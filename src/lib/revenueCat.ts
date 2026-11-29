@@ -5,8 +5,10 @@ import type {
   PurchasesStoreProduct,
 } from '@revenuecat/purchases-capacitor'
 import { syncRevenueCatEntitlement } from './iapApi'
+import type { ProPlan } from '../config'
 import {
   APPLE_SUBSCRIPTIONS_URL,
+  iosProAnnualProductId,
   iosProProductId,
   isIosStoreKitConfigured,
   revenueCatEntitlementId,
@@ -63,20 +65,26 @@ function entitlementActive(info: CustomerInfo): boolean {
   return false
 }
 
-async function pickMonthlyPackage(): Promise<PurchasesPackage> {
+async function pickPlanPackage(plan: ProPlan): Promise<PurchasesPackage> {
   const offerings = await Purchases.getOfferings()
   const current = offerings.current
   if (!current) {
     throw new Error('No subscription offering is available yet. Try again later.')
   }
-  const monthly =
-    current.monthly ??
-    current.availablePackages.find((p: PurchasesPackage) => p.packageType === 'MONTHLY') ??
-    current.availablePackages[0]
-  if (!monthly) {
-    throw new Error('No subscription package found. Check RevenueCat offerings.')
+  const match =
+    plan === 'annual'
+      ? (current.annual ??
+        current.availablePackages.find((p: PurchasesPackage) => p.packageType === 'ANNUAL'))
+      : (current.monthly ??
+        current.availablePackages.find((p: PurchasesPackage) => p.packageType === 'MONTHLY'))
+  if (!match) {
+    throw new Error(
+      plan === 'annual'
+        ? 'No yearly subscription package found. Check RevenueCat offerings.'
+        : 'No monthly subscription package found. Check RevenueCat offerings.',
+    )
   }
-  return monthly
+  return match
 }
 
 async function fetchStoreProductById(productId: string): Promise<PurchasesStoreProduct | null> {
@@ -84,12 +92,20 @@ async function fetchStoreProductById(productId: string): Promise<PurchasesStoreP
   return products[0] ?? null
 }
 
-function priceLabelFromStoreProduct(product: PurchasesStoreProduct): string | null {
+function priceLabelFromStoreProduct(
+  product: PurchasesStoreProduct,
+  period: 'year' | 'month',
+): string | null {
   const price = product.priceString?.trim()
-  return price ? `${price}/month` : null
+  if (!price) return null
+  if (/year|month/i.test(price)) return price
+  return period === 'year' ? `${price}/year` : `${price}/month`
 }
 
 export type DecantiProSubscriptionPreview = {
+  annualPriceLabel: string | null
+  monthlyPriceLabel: string | null
+  /** Yearly price, used by older callers. */
   priceLabel: string | null
   setupHint: string | null
 }
@@ -99,39 +115,53 @@ export async function loadDecantiProSubscriptionPreview(
   supabaseUserId?: string | null,
 ): Promise<DecantiProSubscriptionPreview> {
   if (!isIosStoreKitConfigured()) {
-    return { priceLabel: null, setupHint: null }
+    return { annualPriceLabel: null, monthlyPriceLabel: null, priceLabel: null, setupHint: null }
   }
-  const productId = iosProProductId()
   try {
     await ensureConfigured()
     if (supabaseUserId) {
       await Purchases.logIn({ appUserID: supabaseUserId })
     }
 
-    try {
-      const monthly = await pickMonthlyPackage()
-      const fromOffering = priceLabelFromStoreProduct(monthly.product)
-      if (fromOffering) return { priceLabel: fromOffering, setupHint: null }
-    } catch {
-      // Offerings misconfigured — fall back to direct StoreKit product fetch.
-    }
-
-    const storeProduct = await fetchStoreProductById(productId)
-    const fromStore = storeProduct ? priceLabelFromStoreProduct(storeProduct) : null
-    if (fromStore) {
+    const annualPriceLabel = await priceForPlan('annual')
+    const monthlyPriceLabel = await priceForPlan('monthly')
+    if (annualPriceLabel || monthlyPriceLabel) {
       return {
-        priceLabel: fromStore,
+        annualPriceLabel,
+        monthlyPriceLabel,
+        priceLabel: annualPriceLabel ?? monthlyPriceLabel,
         setupHint: null,
       }
     }
 
     return {
+      annualPriceLabel: null,
+      monthlyPriceLabel: null,
       priceLabel: null,
-      setupHint: `Could not load ${productId} from the App Store. In RevenueCat, confirm the product is App Store (not Test Store only), In-App Purchase key is set under Apps → iOS, and remove empty Yearly/Lifetime packages from the default offering.`,
+      setupHint: `Could not load ${iosProAnnualProductId()} or ${iosProProductId()} from the App Store. In RevenueCat, attach both the yearly and monthly App Store products to the current offering.`,
     }
   } catch (err) {
-    return { priceLabel: null, setupHint: friendlyRevenueCatError(err) }
+    return {
+      annualPriceLabel: null,
+      monthlyPriceLabel: null,
+      priceLabel: null,
+      setupHint: friendlyRevenueCatError(err),
+    }
   }
+}
+
+async function priceForPlan(plan: ProPlan): Promise<string | null> {
+  const period = plan === 'annual' ? 'year' : 'month'
+  try {
+    const pkg = await pickPlanPackage(plan)
+    const fromOffering = priceLabelFromStoreProduct(pkg.product, period)
+    if (fromOffering) return fromOffering
+  } catch {
+    // Offerings misconfigured — fall back to the StoreKit product id.
+  }
+  const productId = plan === 'annual' ? iosProAnnualProductId() : iosProProductId()
+  const storeProduct = await fetchStoreProductById(productId)
+  return storeProduct ? priceLabelFromStoreProduct(storeProduct, period) : null
 }
 
 /** @deprecated Prefer loadDecantiProSubscriptionPreview */
@@ -151,16 +181,17 @@ export async function syncRevenueCatUser(userId: string | null): Promise<void> {
   }
 }
 
-export async function purchaseDecantiPro(): Promise<string | undefined> {
+export async function purchaseDecantiPro(plan: ProPlan = 'annual'): Promise<string | undefined> {
   await ensureConfigured()
-  const productId = iosProProductId()
+  const productId = plan === 'annual' ? iosProAnnualProductId() : iosProProductId()
 
   try {
     let customerInfo: CustomerInfo
     try {
-      const pkg = await pickMonthlyPackage()
+      const pkg = await pickPlanPackage(plan)
       ;({ customerInfo } = await Purchases.purchasePackage({ aPackage: pkg }))
     } catch (packageErr) {
+      if (isUserCancelled(packageErr)) throw packageErr
       const storeProduct = await fetchStoreProductById(productId)
       if (!storeProduct) throw packageErr
       ;({ customerInfo } = await Purchases.purchaseStoreProduct({ product: storeProduct }))

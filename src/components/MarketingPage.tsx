@@ -15,7 +15,7 @@ const FAQS = [
   },
   {
     question: 'Is Decanti free?',
-    answer: `Decanti is free to start, including two AI menu scans. ${APP_NAME} Pro is ${PRO_CONFIG.priceLabel} and adds a larger cellar, label scans, more menu scans, and insights.`,
+    answer: `Decanti is free to start, including two AI menu scans and a cellar of 8 wines. ${APP_NAME} Pro is ${PRO_CONFIG.annualPriceLabel} or ${PRO_CONFIG.monthlyPriceLabel} and adds a larger cellar, label scans, more menu scans, and insights.`,
   },
   {
     question: 'Can I use Decanti on iPhone or Android?',
@@ -25,7 +25,7 @@ const FAQS = [
   {
     question: 'Can I rank wines with friends?',
     answer:
-      'Yes. Share your invite code, or add a friend with the email they use to sign in. When someone new rates a wine with your code, you each get a month of Pro.',
+      'Yes. Share your invite code, or add a friend with the email they use to sign in. When someone new rates a wine with your code, they get extra menu scans, and you get a month of Pro when they subscribe.',
   },
 ] as const
 

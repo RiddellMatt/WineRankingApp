@@ -93,7 +93,7 @@ export function buildPushMessage(input: {
     case 'referral_joined':
       return {
         title,
-        body: `${actorName} joined with your invite. You'll both get a month of Pro when they rate a wine.`,
+        body: `${actorName} joined with your invite. You get a month of Pro when they subscribe.`,
         deepLink: pushDeepLink('manage'),
       }
     case 'referral_qualified': {
@@ -101,8 +101,8 @@ export function buildPushMessage(input: {
       return {
         title,
         body: invited
-          ? `${actorName}'s invite counted. You both have a month of Pro.`
-          : `${actorName} rated a wine with your invite. You both have another month of Pro.`,
+          ? `${actorName}'s invite counted. You have extra menu scans.`
+          : `${actorName} rated a wine with your invite. You get a month of Pro when they subscribe.`,
         deepLink: pushDeepLink('manage'),
       }
     }

@@ -15,9 +15,17 @@ export function isIosStoreKitConfigured(): boolean {
   return nativePlatform() === 'ios' && Boolean(revenueCatIosApiKey())
 }
 
-/** App Store Connect subscription product id (must match RevenueCat / ASC). */
+/** App Store Connect monthly subscription product id (must match RevenueCat / ASC). */
 export function iosProProductId(): string {
   return (import.meta.env.VITE_IOS_PRO_PRODUCT_ID as string | undefined)?.trim() || 'decanti_pro_monthly'
+}
+
+/** App Store Connect yearly subscription product id (must match RevenueCat / ASC). */
+export function iosProAnnualProductId(): string {
+  return (
+    (import.meta.env.VITE_IOS_PRO_ANNUAL_PRODUCT_ID as string | undefined)?.trim() ||
+    'decanti_pro_annual'
+  )
 }
 
 /** Apple subscription management (Settings deep link fallback). */

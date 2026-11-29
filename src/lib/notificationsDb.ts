@@ -117,13 +117,13 @@ export function notificationMessage(n: AppNotification): string {
       return `${name} tried ${p.wine_name} with you`
     }
     case 'referral_joined':
-      return `${name} joined with your invite. You'll both get a month of Pro when they rate a wine.`
+      return `${name} joined with your invite. You get a month of Pro when they subscribe.`
     case 'referral_qualified': {
       const role = (n.payload as { role?: string }).role
       if (role === 'invited') {
-        return `${name}'s invite counted. You both have a month of Pro.`
+        return `${name}'s invite counted. You have extra menu scans.`
       }
-      return `${name} rated a wine with your invite. You both have another month of Pro.`
+      return `${name} rated a wine with your invite. You get a month of Pro when they subscribe.`
     }
     default:
       return 'New notification'

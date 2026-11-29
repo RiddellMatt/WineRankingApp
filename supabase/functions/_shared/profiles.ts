@@ -21,6 +21,7 @@ export async function grantPro(
     if (opts.allowMissing) return false
     throw new Error(`No profile row for user ${userId}`)
   }
+  await rewardReferrerOnPayment(admin, userId)
   return true
 }
 
@@ -130,14 +131,25 @@ export async function grantProByStripeCustomer(
   stripeCustomerId: string,
   stripeSubscriptionId: string | null,
 ): Promise<void> {
-  const { error } = await admin
+  const { data, error } = await admin
     .from('profiles')
     .update({
       is_pro: true,
       stripe_subscription_id: stripeSubscriptionId,
     })
     .eq('stripe_customer_id', stripeCustomerId)
+    .select('id')
   if (error) throw error
+  const userId = data?.[0]?.id
+  if (userId) await rewardReferrerOnPayment(admin, userId)
+}
+
+/** Once-only. A missing migration must not undo the Pro grant. */
+async function rewardReferrerOnPayment(admin: SupabaseClient, userId: string): Promise<void> {
+  const { error } = await admin.rpc('reward_referrer_on_payment', { friend: userId })
+  if (error) {
+    console.warn(`referral reward skipped for ${userId}: ${error.message}`)
+  }
 }
 
 export async function revokeProByStripeCustomer(

@@ -1,3 +1,4 @@
+import type { ProPlan } from '../config'
 import { readFunctionError } from './functionError'
 import { isNativeApp } from './platform'
 import { getSupabase } from './supabase'
@@ -25,10 +26,12 @@ function checkoutBody(): { platform: 'mobile' | 'web' } | undefined {
   return isNativeApp() ? { platform: 'mobile' } : undefined
 }
 
-export async function createProCheckout(): Promise<string> {
-  const body = checkoutBody()
+export async function createProCheckout(plan: ProPlan): Promise<string> {
+  const platform = isNativeApp() ? 'mobile' : undefined
   return readCheckoutUrl(() =>
-    getSupabase().functions.invoke('create-pro-checkout', { body }),
+    getSupabase().functions.invoke('create-pro-checkout', {
+      body: { ...(platform ? { platform } : {}), plan },
+    }),
   )
 }
 

@@ -68,7 +68,7 @@ If the app does not exist yet: **+** → **New App** → iOS → name **Decanti*
    - **Subscription duration:** 1 month.
 
 4. **Subscription pricing**
-   - Set price tier (e.g. **$3.99 USD** or your chosen tier).
+   - Set price tier (**$6.99 USD** for monthly).
    - Apple may ask you to confirm territories; default “all” is fine for v1.
 
 5. **Localization** (required before submission)
@@ -81,7 +81,14 @@ If the app does not exist yet: **+** → **New App** → iOS → name **Decanti*
 
 7. Save. Status may show **Ready to Submit** or **Missing Metadata** until localizations and pricing are complete.
 
-**Send to your agent when done:** the exact **Product ID** (e.g. `decanti_pro_monthly`).
+8. **Add a second subscription** in the same group:
+   - **Reference name:** `Decanti Pro Yearly`
+   - **Product ID:** `decanti_pro_annual`
+   - **Duration:** 1 year
+   - **Price:** $60 USD (or the local equivalent)
+   - Same localization and review screenshot as the monthly product.
+
+**Send to your agent when done:** both product IDs (`decanti_pro_monthly` and `decanti_pro_annual`).
 
 ---
 
@@ -158,10 +165,10 @@ If you use a different identifier, tell the agent and set the same value in Code
 **Where:** **Product catalog** → **Products** (or **Subscriptions**).
 
 1. **+ New** / **Import** from App Store Connect.
-2. Select your subscription **`decanti_pro_monthly`** (your Product ID from Part 1C).
-3. Link it to entitlement **`pro`**.
+2. Select **`decanti_pro_monthly`** and **`decanti_pro_annual`**.
+3. Link both to entitlement **`pro`**.
 
-RevenueCat should show the product as attached to `pro`.
+RevenueCat should show both products attached to `pro`.
 
 ---
 
@@ -170,13 +177,15 @@ RevenueCat should show the product as attached to `pro`.
 **Where:** **Product catalog** → **Offerings**.
 
 1. Open the **default** offering (RevenueCat often creates `default` automatically).
-2. **+ Add package** (or edit existing):
-   - **Identifier:** e.g. `$rc_monthly` or `monthly` (internal package id).
+2. **+ Add package** for the year:
+   - **Package type:** **Annual**.
+   - **Product:** `decanti_pro_annual`.
+3. **+ Add package** for the month:
    - **Package type:** **Monthly**.
-   - **Product:** your App Store subscription linked to `pro`.
-3. Mark this offering as **Current** if the UI asks.
+   - **Product:** `decanti_pro_monthly`.
+4. Mark this offering as **Current** if the UI asks.
 
-The app calls `getOfferings()` and picks `current.monthly` or the first available package.
+The app buys the package that matches the button. A missing yearly package does not fall back to monthly.
 
 ---
 
