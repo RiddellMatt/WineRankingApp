@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type RankingPreference, type SortKey, type Wine, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
+import { canAddTriedWine } from './lib/cellarLimits'
+import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
 import { syncProSubscription } from './lib/checkoutApi'
 import { activatePro, loadProStatus, syncProFromServer } from './pro'
 import { isCheckoutSuccessUrl } from './lib/authRedirect'
@@ -1077,7 +1079,7 @@ export default function App() {
     return { count: cellarTried.length, avg, best }
   }, [cellarTried, rankingPreference])
 
-  const atFreeLimit = !pro && triedCount(wines) >= FREE_WINE_LIMIT
+  const atFreeLimit = !canAddTriedWine(triedCount(wines), pro)
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
 
   function openAddWineChooser() {
@@ -1243,7 +1245,11 @@ export default function App() {
             setProfile(nextProfile)
             setPro(syncProFromServer(nextProfile.isPro, true, nextProfile.proUntil))
             if (!wasQualified && nextProfile.referralStatus === 'qualified') {
-              setReferralNotice('Your invite counted. You and your friend each have a month of Pro.')
+              setReferralNotice(
+                nextProfile.isPro
+                  ? 'Your invite counted. Your friend has a month of Pro.'
+                  : `Your invite counted. You have ${REFERRAL_MENU_SCAN_BONUS} extra menu scans. Your friend gets a month of Pro when you subscribe.`,
+              )
             }
           }
         }
@@ -1276,7 +1282,7 @@ export default function App() {
         goToAccount(true)
         return
       }
-    } else if (!exists && !pro && triedCount(wines) >= FREE_WINE_LIMIT) {
+    } else if (!exists && !canAddTriedWine(triedCount(wines), pro)) {
       goToAccount(true)
       return
     }
@@ -1750,8 +1756,12 @@ export default function App() {
             {cellarSegment === 'tried' && cellarTried.length === 0 ? (
               <section className="empty cellar-empty">
                 <p className="cellar-empty-text">No wines in your cellar yet.</p>
-                <button type="button" className="btn ghost" onClick={goToAddTab}>
-                  Add bottles
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => startAddWine('tried', true)}
+                >
+                  Scan a label
                 </button>
               </section>
             ) : cellarSegment === 'wishlist' && cellarWishlist.length === 0 ? (

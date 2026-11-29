@@ -373,8 +373,8 @@ export function FriendsPanel({
           <section className="friends-invite">
             <h2>Invite a friend</h2>
             <p className="friends-hint">
-              Share your link. It fills in your code. After they rate a wine, you each get a month
-              of Pro.
+              Share your link. It fills in your code. After they rate a wine, they get extra menu
+              scans. You get a month of Pro when they subscribe.
             </p>
             {inviteCode ? (
               <>

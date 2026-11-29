@@ -9,6 +9,9 @@ const DEVICE_RE =
 export const REFERRAL_PRO_DAYS = 30
 export const REFERRAL_PRO_MS = REFERRAL_PRO_DAYS * 24 * 60 * 60 * 1000
 
+/** Lifetime menu scans granted when an invited account rates a wine. Matches the SQL migration. */
+export const REFERRAL_MENU_SCAN_BONUS = 3
+
 const REMEMBERED_CODE_KEY = 'decanti.referral-code'
 const DEVICE_ID_KEY = 'decanti.device-id'
 
@@ -230,7 +233,7 @@ export async function prepareReferralForSession(): Promise<void> {
 export function referralShareText(url: string, lead?: string): string {
   const line = lead?.trim()
   if (line) return `${line} ${url}`
-  return `Rank wines with me on Decanti. Join with my invite and we both get a month of Pro after you rate a bottle. ${url}`
+  return `Rank wines with me on Decanti. Join with my invite. After you rate a wine you get extra menu scans, and I get a month of Pro when you subscribe. ${url}`
 }
 
 export async function shareReferralInvite(code: string, lead?: string): Promise<'shared' | 'copied'> {
