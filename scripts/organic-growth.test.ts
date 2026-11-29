@@ -101,6 +101,24 @@ test('the last free menu scan hides the reasons, and eight wines fill the free c
   assert.equal(cellar.canAddTriedWine(7, false), true)
   assert.equal(cellar.canAddTriedWine(8, false), false)
   assert.equal(cellar.canAddTriedWine(8, true), true)
+  assert.equal(cellar.isFreeCellarFullError(new Error('Free cellar is full.')), true)
+  assert.equal(cellar.isFreeCellarFullError({ message: 'Free cellar is full.' }), true)
+  assert.equal(cellar.isFreeCellarFullError(new Error('network')), false)
+  const synced = cellar.winesWithinFreeCellar(
+    [
+      { status: 'tried', addedAt: 3, name: 'newest' },
+      { status: 'wishlist', addedAt: 1, name: 'later' },
+      { status: 'tried', addedAt: 1, name: 'oldest' },
+      { status: 'tried', addedAt: 2, name: 'middle' },
+    ],
+    false,
+    2,
+  )
+  assert.deepEqual(
+    synced.map((wine: { name: string }) => wine.name),
+    ['later', 'oldest', 'middle'],
+  )
+  assert.equal(cellar.winesWithinFreeCellar(synced, true, 1).length, 3)
 })
 
 test('a new top bottle prompts a share, and editing that bottle does not', () => {

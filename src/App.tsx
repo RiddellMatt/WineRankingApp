@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type RankingPreference, type SortKey, type Wine, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
-import { canAddTriedWine } from './lib/cellarLimits'
+import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
 import { syncProSubscription } from './lib/checkoutApi'
 import { activatePro, loadProStatus, syncProFromServer } from './pro'
@@ -612,7 +612,17 @@ export default function App() {
             `Upload ${local.length} wine${local.length === 1 ? '' : 's'} to your account?`,
           )
           if (upload) {
-            const uploaded = await bulkUpsertWines(cloudUser.id, local)
+            let uploaded
+            try {
+              uploaded = await bulkUpsertWines(cloudUser.id, local)
+            } catch (error) {
+              if (!isFreeCellarFullError(error)) throw error
+              uploaded = await bulkUpsertWines(
+                cloudUser.id,
+                winesWithinFreeCellar(local, false),
+              )
+              if (!cancelled) goToAccount(true)
+            }
             if (!cancelled) setWines(uploaded)
             return
           }
@@ -1205,7 +1215,7 @@ export default function App() {
     }
   }
 
-  async function persistWine(wine: Wine) {
+  async function persistWine(wine: Wine): Promise<boolean> {
     const previousWines = winesRef.current
     let nextWines: Wine[] = []
     setWines((prev) => {
@@ -1254,9 +1264,18 @@ export default function App() {
           }
         }
       } catch (e) {
+        if (isFreeCellarFullError(e)) {
+          setWines(previousWines)
+          winesRef.current = previousWines
+          badgeCellarBaselineRef.current = previousWines
+          applyBadgeProgressChangeRef.current(nextInput, previousInput)
+          goToAccount(true)
+          return false
+        }
         window.alert(`Saved locally but cloud sync failed: ${(e as Error).message}`)
       }
     }
+    return true
   }
 
   async function handleToggleFavorite(wine: Wine) {
@@ -1296,7 +1315,12 @@ export default function App() {
       ? { wine: normalized, score: normalized.rating }
       : null
     if (shareInput) topShareRef.current = shareInput
-    await persistWine(normalized)
+    const saved = await persistWine(normalized)
+    if (!saved) {
+      topShareRef.current = null
+      setFormOpen(false)
+      return
+    }
     setFormOpen(false)
     if (shareInput) {
       setTopShare(shareInput)
