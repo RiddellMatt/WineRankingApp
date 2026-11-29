@@ -12,6 +12,7 @@ Use this on the **TestFlight build you will submit**. Marketing version is 1.0. 
 | `VITE_ADMOB_PRODUCTION_TEST_FALLBACK` | **unset** | optional `true` to show Google test ads when prod has no fill |
 | `VITE_REVENUECAT_IOS_API_KEY` | set | set |
 | `VITE_IOS_PRO_PRODUCT_ID` | `decanti_pro_monthly` | `decanti_pro_monthly` |
+| `VITE_IOS_PRO_ANNUAL_PRODUCT_ID` | `decanti_pro_annual` | `decanti_pro_annual` |
 
 Production banner units default in `src/lib/adConfig.ts`. Info.plist app id is set by `scripts/configure-admob-ios-app-id.mjs` at build time. Publish the AdMob Privacy & messaging GDPR form before this build so the consent path has a message to show. These values are set in the Codemagic dashboard, not in the repo.
 
@@ -30,7 +31,7 @@ Record the build number. Walk this on that install.
 - [ ] Sign in with Apple, and with Google on a second account
 - [ ] Add or edit a wine
 - [ ] Free account: Stats is locked. Pro account: Stats opens
-- [ ] Subscribe shows **Decanti Pro**, **1 month, auto-renews**, the StoreKit price, and links to the privacy policy and terms. Both links open
+- [ ] Subscribe shows yearly as the primary button and monthly as the secondary, each with its StoreKit price, plus links to the privacy policy and terms. Both links open
 - [ ] iPhone never opens a Stripe checkout for Pro. A build without the RevenueCat key says purchases are unavailable
 - [ ] Sandbox purchase shows `[Environment: Sandbox]`, then Pro survives a force-quit. Restore on a second install of the same Apple ID unlocks Pro. `profiles.is_pro` is set. Cancel the sandbox subscription after
 - [ ] On your own wine card, the globe asks you to confirm you are 21 or older before the first Wine-Searcher open. Not now stays in the app. A friend’s cellar has no globe. A favorited wine, a wishlist bottle, and a menu match also offer Find a bottle, and that first open uses the same 21+ check
@@ -45,7 +46,7 @@ Record the build number. Walk this on that install.
 - [ ] Privacy policy URL is `https://decantiwine.com/privacy.html`. The description includes working links to that page and `https://decantiwine.com/terms.html`
 - [ ] App Privacy: account info, photos you supply, purchases, and advertising data. **Tracking = No**
 - [ ] Age rating includes alcohol references (expect 17+). Screenshots are 6.7-inch iPhone only
-- [ ] Review notes name a demo Decanti account and say Pro is Sandbox In-App Purchase, product `decanti_pro_monthly`
+- [ ] Review notes name a demo Decanti account and say Pro is Sandbox In-App Purchase, products `decanti_pro_annual` and `decanti_pro_monthly`
 
 ## After AdMob verification
 

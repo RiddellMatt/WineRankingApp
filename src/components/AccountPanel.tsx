@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { FREE_WINE_LIMIT, PRO_CONFIG } from '../config'
+import { FREE_WINE_LIMIT, PRO_CONFIG, type ProPlan } from '../config'
 import { activatePro } from '../pro'
 import { createBillingPortal, createProCheckout } from '../lib/checkoutApi'
 import {
@@ -94,7 +94,7 @@ export function AccountPanel({
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState('')
   const [showCode, setShowCode] = useState(false)
-  const [checkoutBusy, setCheckoutBusy] = useState(false)
+  const [checkoutPlan, setCheckoutPlan] = useState<ProPlan | null>(null)
   const [restoreBusy, setRestoreBusy] = useState(false)
   const [billingBusy, setBillingBusy] = useState(false)
   const [deleteArmed, setDeleteArmed] = useState(false)
@@ -109,9 +109,9 @@ export function AccountPanel({
     bonusProDays: profile?.bonusProDays,
   })
   const referralOnly = Boolean(pro && profile && !profile.isPro)
-  const [iapPriceLabel, setIapPriceLabel] = useState<string | null>(null)
+  const [iapAnnualPrice, setIapAnnualPrice] = useState<string | null>(null)
+  const [iapMonthlyPrice, setIapMonthlyPrice] = useState<string | null>(null)
   const [iapSetupHint, setIapSetupHint] = useState<string | null>(null)
-  const [iapPreviewLoaded, setIapPreviewLoaded] = useState(false)
 
   const [draftRanking, setDraftRanking] = useState(rankingPreference)
   const [rankingBusy, setRankingBusy] = useState(false)
@@ -132,13 +132,12 @@ export function AccountPanel({
   const savedIconRef = useRef(savedIcon)
   savedThemeRef.current = savedTheme
   savedIconRef.current = savedIcon
-  const priceShown = iapPriceLabel ?? PRO_CONFIG.priceLabel
+  const annualShown = iapAnnualPrice ?? PRO_CONFIG.annualPriceLabel
+  const monthlyShown = iapMonthlyPrice ?? PRO_CONFIG.monthlyPriceLabel
 
-  function subscribeButtonLabel(busy: boolean): string {
+  function subscribeButtonLabel(plan: ProPlan, busy: boolean): string {
     if (busy) return iosIap ? 'Processing…' : 'Starting checkout…'
-    if (iapPriceLabel) return `Subscribe — ${iapPriceLabel}`
-    if (iosIap && iapPreviewLoaded) return 'Subscribe to Pro'
-    return `Subscribe — ${PRO_CONFIG.priceLabel}`
+    return plan === 'annual' ? `Yearly — ${annualShown}` : `Monthly — ${monthlyShown}`
   }
   const resolvedEmail = profile?.email || email || ''
   const resolvedName =
@@ -151,18 +150,17 @@ export function AccountPanel({
 
   useEffect(() => {
     if (!iosIap || pro) {
-      setIapPriceLabel(null)
+      setIapAnnualPrice(null)
+      setIapMonthlyPrice(null)
       setIapSetupHint(null)
-      setIapPreviewLoaded(false)
       return
     }
     let cancelled = false
-    setIapPreviewLoaded(false)
     void loadDecantiProSubscriptionPreview(profile?.id).then((preview) => {
       if (cancelled) return
-      setIapPriceLabel(preview.priceLabel)
+      setIapAnnualPrice(preview.annualPriceLabel)
+      setIapMonthlyPrice(preview.monthlyPriceLabel)
       setIapSetupHint(preview.setupHint)
-      setIapPreviewLoaded(true)
     })
     return () => {
       cancelled = true
@@ -319,7 +317,7 @@ export function AccountPanel({
     }
   }
 
-  async function handleUpgrade() {
+  async function handleUpgrade(plan: ProPlan) {
     setCodeError('')
     if (!canCheckout) {
       onSignIn()
@@ -329,22 +327,22 @@ export function AccountPanel({
       setCodeError('Purchases are unavailable in this build.')
       return
     }
-    setCheckoutBusy(true)
+    setCheckoutPlan(plan)
     try {
       if (path === 'storekit') {
-        const syncNote = await purchaseDecantiPro()
+        const syncNote = await purchaseDecantiPro(plan)
         activatePro()
         onProUnlocked({ fromNativeIap: true })
         setProfileInfo(syncNote ?? 'Decanti Pro is active on your account.')
         return
       }
-      const url = await createProCheckout()
+      const url = await createProCheckout(plan)
       await openExternalUrl(url)
     } catch (err) {
       const message = iosIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err)
       if (message !== iapSetupHint) setCodeError(message)
     } finally {
-      setCheckoutBusy(false)
+      setCheckoutPlan(null)
     }
   }
 
@@ -680,7 +678,7 @@ export function AccountPanel({
               </ul>
 
               <p className="account-subscription-legal">
-                {APP_NAME_PRO} · 1 month, auto-renews · {priceShown}
+                {APP_NAME_PRO} · yearly or monthly, auto-renews
               </p>
               <p className="account-legal-links">
                 <LegalDocLink file="privacy.html">Privacy policy</LegalDocLink>
@@ -695,14 +693,24 @@ export function AccountPanel({
                 <p className="account-hint">Purchases are unavailable in this build.</p>
               ) : path === 'storekit' && canCheckout ? (
                 <>
-                  <button
-                    type="button"
-                    className="btn primary account-upgrade"
-                    disabled={checkoutBusy}
-                    onClick={handleUpgrade}
-                  >
-                    {subscribeButtonLabel(checkoutBusy)}
-                  </button>
+                  <div className="account-plan-choices">
+                    <button
+                      type="button"
+                      className="btn primary account-upgrade"
+                      disabled={checkoutPlan !== null}
+                      onClick={() => void handleUpgrade('annual')}
+                    >
+                      {subscribeButtonLabel('annual', checkoutPlan === 'annual')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost account-upgrade"
+                      disabled={checkoutPlan !== null}
+                      onClick={() => void handleUpgrade('monthly')}
+                    >
+                      {subscribeButtonLabel('monthly', checkoutPlan === 'monthly')}
+                    </button>
+                  </div>
                   <button
                     type="button"
                     className="link-btn account-restore"
@@ -713,14 +721,24 @@ export function AccountPanel({
                   </button>
                 </>
               ) : path === 'external' && canCheckout ? (
-                <button
-                  type="button"
-                  className="btn primary account-upgrade"
-                  disabled={checkoutBusy}
-                  onClick={handleUpgrade}
-                >
-                  {subscribeButtonLabel(checkoutBusy)}
-                </button>
+                <div className="account-plan-choices">
+                  <button
+                    type="button"
+                    className="btn primary account-upgrade"
+                    disabled={checkoutPlan !== null}
+                    onClick={() => void handleUpgrade('annual')}
+                  >
+                    {subscribeButtonLabel('annual', checkoutPlan === 'annual')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost account-upgrade"
+                    disabled={checkoutPlan !== null}
+                    onClick={() => void handleUpgrade('monthly')}
+                  >
+                    {subscribeButtonLabel('monthly', checkoutPlan === 'monthly')}
+                  </button>
+                </div>
               ) : path === 'external' && PRO_CONFIG.paymentUrl ? (
                 <a
                   className="btn primary account-upgrade"
@@ -728,15 +746,11 @@ export function AccountPanel({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  {subscribeButtonLabel(false)}
+                  Subscribe — {PRO_CONFIG.priceLabel}
                 </a>
-              ) : (
-                <p className="account-hint">
-                  {signedIn
-                    ? 'Checkout is not configured on this deployment yet.'
-                    : 'Sign in to subscribe.'}
-                </p>
-              )}
+              ) : signedIn ? (
+                <p className="account-hint">Checkout is not configured on this deployment yet.</p>
+              ) : null}
 
               {canCheckout && (
                 <>

@@ -5934,9 +5934,22 @@ html.show-banner-ad .account-panel {
   margin-top: 0.35rem;
 }
 
+.account-plan-choices {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
 .account-upgrade {
   display: inline-flex;
   margin-bottom: 0.75rem;
+}
+
+.account-plan-choices .account-upgrade {
+  justify-content: center;
+  margin-bottom: 0;
 }
 
 .account-manage-billing {

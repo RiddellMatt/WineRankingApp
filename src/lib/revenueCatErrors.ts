@@ -9,21 +9,21 @@ export function friendlyRevenueCatError(error: unknown): string {
     lower.includes('why-are-offerings-empty')
   ) {
     return (
-      'RevenueCat offerings are not loading App Store products. Check: (1) Product catalog → decanti_pro_monthly is ' +
-      'App Store, not Test Store only. (2) Offerings → default is Current; Monthly uses that product; remove Yearly/Lifetime ' +
-      'packages if they have no App Store product. (3) Apps → iOS → valid In-App Purchase key. (4) Codemagic uses the appl_… ' +
-      'key for this iOS app. (5) App Store Connect subscription is Ready to Submit, not stuck Waiting for Review.'
+      'RevenueCat offerings are not loading App Store products. Check: (1) Product catalog → decanti_pro_annual and ' +
+      'decanti_pro_monthly are App Store, not Test Store only. (2) Offerings → default is Current and has both a Yearly and a ' +
+      'Monthly package. (3) Apps → iOS → valid In-App Purchase key. (4) Codemagic uses the appl_… key for this iOS app. ' +
+      '(5) Both App Store Connect subscriptions are Ready to Submit, not stuck Waiting for Review.'
     )
   }
 
   if (lower.includes('no subscription offering') || lower.includes('offering is available')) {
     return (
-      'No current RevenueCat offering. Mark your default offering as Current and attach a monthly App Store product.'
+      'No current RevenueCat offering. Mark your default offering as Current and attach the yearly and monthly App Store products.'
     )
   }
 
   if (lower.includes('no subscription package') || lower.includes('check revenuecat offerings')) {
-    return 'The current offering has no monthly package. Add a Monthly package in RevenueCat → Offerings → default.'
+    return 'The current offering is missing a yearly or monthly package. Add both in RevenueCat → Offerings → default.'
   }
 
   if (lower.includes('not configured on this build')) {

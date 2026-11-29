@@ -28,6 +28,26 @@ export function webPortalReturnUrl(): string {
   return Deno.env.get('STRIPE_PORTAL_RETURN_URL') ?? `${base}?view=account`
 }
 
+export async function readCheckoutBody(req: Request): Promise<{
+  platform: 'mobile' | 'web'
+  plan: 'annual' | 'monthly' | null
+}> {
+  const contentType = req.headers.get('content-type') ?? ''
+  if (!contentType.includes('application/json')) {
+    return { platform: 'web', plan: null }
+  }
+  try {
+    const body = await req.json()
+    const plan = body?.plan === 'annual' || body?.plan === 'monthly' ? body.plan : null
+    return {
+      platform: body?.platform === 'mobile' ? 'mobile' : 'web',
+      plan,
+    }
+  } catch {
+    return { platform: 'web', plan: null }
+  }
+}
+
 export async function readRequestPlatform(req: Request): Promise<'mobile' | 'web'> {
   const contentType = req.headers.get('content-type') ?? ''
   if (!contentType.includes('application/json')) return 'web'

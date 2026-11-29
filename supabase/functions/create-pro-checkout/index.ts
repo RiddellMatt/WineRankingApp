@@ -2,7 +2,7 @@ import { requireUser } from '../_shared/auth.ts'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import {
   mobileCheckoutUrls,
-  readRequestPlatform,
+  readCheckoutBody,
   webCheckoutUrls,
 } from '../_shared/mobileUrls.ts'
 
@@ -18,14 +18,27 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const platform = await readRequestPlatform(req)
+    const checkout = await readCheckoutBody(req)
+    const platform = checkout.platform
+    const plan = checkout.plan ?? 'monthly'
     const auth = await requireUser(req)
     if (auth instanceof Response) return auth
     const { user, admin } = auth
 
-    const priceId = Deno.env.get('STRIPE_PRICE_ID')
+    const priceId =
+      plan === 'annual'
+        ? Deno.env.get('STRIPE_ANNUAL_PRICE_ID')
+        : (Deno.env.get('STRIPE_MONTHLY_PRICE_ID') ?? Deno.env.get('STRIPE_PRICE_ID'))
     if (!priceId) {
-      return jsonResponse({ error: 'Checkout is not configured yet.' }, 503)
+      return jsonResponse(
+        {
+          error:
+            plan === 'annual'
+              ? 'Yearly checkout is not configured yet.'
+              : 'Checkout is not configured yet.',
+        },
+        503,
+      )
     }
 
     const { data: profile } = await admin
