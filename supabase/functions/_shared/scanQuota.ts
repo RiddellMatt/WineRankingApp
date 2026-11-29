@@ -1,5 +1,21 @@
-/** Free signed-in accounts can run this many AI menu scans before Pro. Label scans stay on Pro. */
+/** Free signed-in accounts can run this many AI menu scans, ever, before Pro. Label scans stay on Pro. */
 export const FREE_MENU_SCANS = 2
+
+export type ScanUsageKind = 'menu' | 'label'
+
+/**
+ * Free menu scans are lifetime. Pro scans, and label scans, reset on the first
+ * UTC day of the month. A null return means count every row for that user.
+ */
+export function usageCountedSince(input: {
+  isPro: boolean
+  usage: ScanUsageKind
+  now?: Date
+}): string | null {
+  if (!input.isPro && input.usage === 'menu') return null
+  const now = input.now ?? new Date()
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString()
+}
 
 export function resolveScanAllowance(input: {
   isPro: boolean

@@ -4,14 +4,19 @@
  */
 
 /** Free plan cap. Users must upgrade to Pro to log more wines than this. */
-export const FREE_WINE_LIMIT = 20
+export const FREE_WINE_LIMIT = 8
 
 /** Free wishlist cap. Pro unlocks unlimited wishlist + save-from-menu. */
 export const FREE_WISHLIST_LIMIT = 5
 
+export type ProPlan = 'annual' | 'monthly'
+
 export const PRO_CONFIG = {
-  /** Fallback when StoreKit/RevenueCat price is unavailable (web Stripe checkout). */
-  priceLabel: '$3.99/month',
+  /** Default purchase. Shown when StoreKit or Stripe has not returned a local price. */
+  annualPriceLabel: '$60/year',
+  monthlyPriceLabel: '$6.99/month',
+  /** Marketing pages lead with the yearly plan. */
+  priceLabel: '$60/year',
   /**
    * Optional legacy Stripe Payment Link. Prefer signed-in checkout via
    * create-pro-checkout Edge Function when Supabase is configured.

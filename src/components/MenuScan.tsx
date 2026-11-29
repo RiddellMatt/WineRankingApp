@@ -12,6 +12,7 @@ import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi } from '../lib/menuScanApi'
 import { menuMatchShareInput } from '../lib/menuShare'
 import { FREE_MENU_SCANS } from '../../supabase/functions/_shared/scanQuota'
+import { menuScanDetailsLocked } from '../lib/menuPaywall'
 import { MENU_SCAN_CONFIG } from '../config'
 import type { RankingPreference, Wine } from '../types'
 import type { ShareWineCardInput } from '../lib/shareWineCard'
@@ -276,9 +277,20 @@ export function MenuScan({
         )}
       </section>
 
+      {state.phase === 'results' && menuScanDetailsLocked(pro, state.remaining) && (
+        <p className="menu-scan-note">
+          Rankings are in.{' '}
+          <button type="button" className="link-btn" onClick={onUpgrade}>
+            Upgrade
+          </button>{' '}
+          for the reasons and to save a bottle.
+        </p>
+      )}
+
       {state.phase === 'results' && (
         <ol className="menu-results">
           {state.matches.map((m, i) => {
+            const detailsLocked = menuScanDetailsLocked(pro, state.remaining)
             const key = matchKey(m, i)
             const saved = isSaved(m) || savedKeys.has(key)
             const saving = savingKey === key
@@ -298,20 +310,24 @@ export function MenuScan({
                   {i === 0 && <span className="best-pick">Top pick</span>}
                   {m.line}
                 </p>
-                {m.description && <p className="menu-desc">{m.description}</p>}
-                <div className="menu-reasons">
-                  {m.reasons.map((r) => (
-                    <span className="menu-reason" key={r}>
-                      {r}
-                    </span>
-                  ))}
-                </div>
-                <div className="menu-taste">
-                  <p className="menu-taste-caption">Typical {taste.basedOn}</p>
-                  <TasteDisplay taste={taste.taste} />
-                </div>
+                {!detailsLocked && m.description && <p className="menu-desc">{m.description}</p>}
+                {!detailsLocked && (
+                  <div className="menu-reasons">
+                    {m.reasons.map((r) => (
+                      <span className="menu-reason" key={r}>
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {!detailsLocked && (
+                  <div className="menu-taste">
+                    <p className="menu-taste-caption">Typical {taste.basedOn}</p>
+                    <TasteDisplay taste={taste.taste} />
+                  </div>
+                )}
                 <div className="menu-result-actions">
-                  {onAddToCellar && (
+                  {!detailsLocked && onAddToCellar && (
                     <button
                       type="button"
                       className={`btn ghost small menu-save-btn ${inCellar ? 'saved' : ''}`}
@@ -321,15 +337,17 @@ export function MenuScan({
                       {inCellar ? 'In your cellar' : 'Add to cellar'}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className={`btn ghost small menu-save-btn ${saved ? 'saved' : ''}`}
-                    disabled={saved || saving}
-                    onClick={() => handleSaveToWishlist(m, key)}
-                  >
-                    {saved ? 'Saved to try ✓' : saving ? 'Saving…' : pro ? '♡ Save to try' : '♡ Save to try · Pro'}
-                  </button>
-                  {i === 0 && (
+                  {!detailsLocked && (
+                    <button
+                      type="button"
+                      className={`btn ghost small menu-save-btn ${saved ? 'saved' : ''}`}
+                      disabled={saved || saving}
+                      onClick={() => handleSaveToWishlist(m, key)}
+                    >
+                      {saved ? 'Saved to try ✓' : saving ? 'Saving…' : pro ? '♡ Save to try' : '♡ Save to try · Pro'}
+                    </button>
+                  )}
+                  {!detailsLocked && i === 0 && (
                     <button
                       type="button"
                       className="btn ghost small menu-save-btn"

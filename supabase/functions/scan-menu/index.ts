@@ -165,7 +165,7 @@ Deno.serve(async (req) => {
         if (e.code === 'pro_required') {
           return jsonResponse(
             {
-              error: `You've used your ${FREE_MENU_SCANS} free AI menu scans. Decanti Pro includes ${MONTHLY_LIMIT} a month.`,
+              error: `You've used your free AI menu scans. Decanti Pro includes ${MONTHLY_LIMIT} a month.`,
               code: 'pro_required',
               remaining: 0,
             },

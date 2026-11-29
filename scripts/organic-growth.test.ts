@@ -9,7 +9,11 @@ import {
   SHARE_PLAY_STORE_URL,
   sharePageRoutingScript,
 } from '../src/lib/storeRouting.ts'
-import { FREE_MENU_SCANS, resolveScanAllowance } from '../supabase/functions/_shared/scanQuota.ts'
+import {
+  FREE_MENU_SCANS,
+  resolveScanAllowance,
+  usageCountedSince,
+} from '../supabase/functions/_shared/scanQuota.ts'
 import { renderWineShareHtml } from '../supabase/functions/_shared/wineShareHtml.ts'
 
 const IPHONE_UA =
@@ -78,6 +82,25 @@ test('free menu scans stop at two, and Pro keeps the monthly cap', () => {
     resolveScanAllowance({ isPro: true, used: 2, monthlyLimit: 30, freeAllowance: 2 }).limit,
     30,
   )
+})
+
+test('free menu scans are lifetime, and Pro scans stay monthly', () => {
+  const now = new Date('2028-11-15T12:00:00.000Z')
+  const monthStart = '2028-11-01T00:00:00.000Z'
+  assert.equal(usageCountedSince({ isPro: false, usage: 'menu', now }), null)
+  assert.equal(usageCountedSince({ isPro: true, usage: 'menu', now }), monthStart)
+  assert.equal(usageCountedSince({ isPro: false, usage: 'label', now }), monthStart)
+})
+
+test('the last free menu scan hides the reasons, and eight wines fill the free cellar', async () => {
+  const paywall = await server.ssrLoadModule('/src/lib/menuPaywall.ts')
+  const cellar = await server.ssrLoadModule('/src/lib/cellarLimits.ts')
+  assert.equal(paywall.menuScanDetailsLocked(false, 0), true)
+  assert.equal(paywall.menuScanDetailsLocked(false, 1), false)
+  assert.equal(paywall.menuScanDetailsLocked(true, 0), false)
+  assert.equal(cellar.canAddTriedWine(7, false), true)
+  assert.equal(cellar.canAddTriedWine(8, false), false)
+  assert.equal(cellar.canAddTriedWine(8, true), true)
 })
 
 test('a new top bottle prompts a share, and editing that bottle does not', () => {

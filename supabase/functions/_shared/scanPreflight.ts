@@ -1,5 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
-import { resolveScanAllowance } from './scanQuota.ts'
+import { resolveScanAllowance, usageCountedSince } from './scanQuota.ts'
 
 export class ScanPreflightError extends Error {
   code: string
@@ -25,36 +25,23 @@ export async function assertProAndScanQuota(
   quotaExceededCode: string,
   freeAllowance = 0,
 ): Promise<ScanQuotaResult> {
-  const full = await admin
-    .from('profiles')
-    .select('is_pro, pro_until')
-    .eq('id', userId)
-    .maybeSingle()
+  const profile = await loadScanEntitlement(admin, userId)
 
-  let profile: { is_pro?: boolean | null; pro_until?: string | null } | null = null
-  if (full.error && /pro_until/.test(full.error.message)) {
-    const basic = await admin.from('profiles').select('is_pro').eq('id', userId).maybeSingle()
-    if (basic.error) throw new Error(basic.error.message)
-    profile = basic.data
-  } else if (full.error) {
-    throw new Error(full.error.message)
-  } else {
-    profile = full.data
-  }
-
-  const until = profile?.pro_until ? Date.parse(profile.pro_until) : Number.NaN
+  const until = profile.pro_until ? Date.parse(profile.pro_until) : Number.NaN
   const invitePro = Number.isFinite(until) && until > Date.now()
-  const isPro = Boolean(profile?.is_pro) || invitePro
+  const isPro = Boolean(profile.is_pro) || invitePro
+  const usage = usageTable === 'menu_scan_usage' ? 'menu' : 'label'
+  const bonus =
+    !isPro && usage === 'menu' ? Math.max(0, profile.bonus_menu_scans ?? 0) : 0
 
-  const monthStart = new Date()
-  monthStart.setUTCDate(1)
-  monthStart.setUTCHours(0, 0, 0, 0)
-
-  const { count, error: countError } = await admin
+  let usageQuery = admin
     .from(usageTable)
     .select('*', { count: 'exact', head: true })
     .eq('user_id', userId)
-    .gte('created_at', monthStart.toISOString())
+  const since = usageCountedSince({ isPro, usage })
+  if (since) usageQuery = usageQuery.gte('created_at', since)
+
+  const { count, error: countError } = await usageQuery
 
   if (countError) {
     throw new Error(countError.message)
@@ -65,7 +52,7 @@ export async function assertProAndScanQuota(
     isPro,
     used,
     monthlyLimit,
-    freeAllowance,
+    freeAllowance: freeAllowance + bonus,
   })
   if (!allowance.allowed) {
     throw new ScanPreflightError(
@@ -75,4 +62,46 @@ export async function assertProAndScanQuota(
   }
 
   return { count: used, limit: allowance.limit }
+}
+
+type ScanEntitlement = {
+  is_pro?: boolean | null
+  pro_until?: string | null
+  bonus_menu_scans?: number | null
+}
+
+async function loadScanEntitlement(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<ScanEntitlement> {
+  const full = await admin
+    .from('profiles')
+    .select('is_pro, pro_until, bonus_menu_scans')
+    .eq('id', userId)
+    .maybeSingle()
+
+  if (!full.error) return full.data ?? {}
+
+  if (/bonus_menu_scans/.test(full.error.message)) {
+    const mid = await admin
+      .from('profiles')
+      .select('is_pro, pro_until')
+      .eq('id', userId)
+      .maybeSingle()
+    if (mid.error && /pro_until/.test(mid.error.message)) {
+      const basic = await admin.from('profiles').select('is_pro').eq('id', userId).maybeSingle()
+      if (basic.error) throw new Error(basic.error.message)
+      return basic.data ?? {}
+    }
+    if (mid.error) throw new Error(mid.error.message)
+    return mid.data ?? {}
+  }
+
+  if (/pro_until/.test(full.error.message)) {
+    const basic = await admin.from('profiles').select('is_pro').eq('id', userId).maybeSingle()
+    if (basic.error) throw new Error(basic.error.message)
+    return basic.data ?? {}
+  }
+
+  throw new Error(full.error.message)
 }
