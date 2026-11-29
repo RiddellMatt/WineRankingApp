@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-kC156JJ0.js","assets/index-BXr57pdZ.js","assets/rolldown-runtime-C0FnF6B9.js","assets/index-CyQg8JK3.css"])))=>i.map(i=>d[i]);
+import{a as e,c as t}from"./index-BXr57pdZ.js";var n=t(`AppIcon`,{web:()=>e(()=>import(`./web-kC156JJ0.js`).then(e=>new e.AppIconWeb),__vite__mapDeps([0,1,2,3]))});export{n as AppIcon};
