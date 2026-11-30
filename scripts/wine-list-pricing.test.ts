@@ -121,6 +121,7 @@ test('blank or impossible inputs do not invent a price', () => {
 test('the sales page names the price and the headline', () => {
   const html = readFileSync(new URL('../wine-list-pricing.html', import.meta.url), 'utf8')
   assert.match(html, /Price every glass from the invoice\./)
+  assert.match(html, /one restaurant or wine bar/)
   assert.match(html, /Buy the Wine List Sheet — \$79/)
   assert.match(html, /\$11 cabernet/)
   assert.doesNotMatch(html, /Decanti Pro/)
