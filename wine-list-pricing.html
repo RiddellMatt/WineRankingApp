@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Price every glass from the invoice — Wine List Sheet</title>
+    <meta
+      name="description"
+      content="Enter what you paid for the bottle. See the glass price, with unsold pours in the math. The Wine List Sheet prices the full list and last month for $79."
+    />
+    <link rel="canonical" href="https://decantiwine.com/wine-list-pricing.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Wine List Sheet" />
+    <meta property="og:title" content="Price every glass from the invoice" />
+    <meta
+      property="og:description"
+      content="A $79 spreadsheet that prices a restaurant wine list from the invoice and totals last month's wine cost."
+    />
+    <meta property="og:url" content="https://decantiwine.com/wine-list-pricing.html" />
+    <meta property="og:image" content="https://decantiwine.com/icons/pwa-512.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Price every glass from the invoice" />
+    <meta
+      name="twitter:description"
+      content="A $79 spreadsheet that prices a restaurant wine list from the invoice and totals last month's wine cost."
+    />
+    <meta name="twitter:image" content="https://decantiwine.com/icons/pwa-512.png" />
+    <meta name="theme-color" content="#12080c" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/wine-list-pricing.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "Wine List Sheet",
+        "description": "A spreadsheet that prices a restaurant wine list from invoice cost and totals last month's wine cost.",
+        "brand": { "@type": "Brand", "name": "Decanti" },
+        "offers": {
+          "@type": "Offer",
+          "price": "79.00",
+          "priceCurrency": "USD",
+          "url": "https://decantiwine.com/wine-list-pricing.html"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <a href="/wine-list-pricing.html">Wine List Sheet</a>
+    </header>
+    <main>
+      <h1>Price every glass from the invoice.</h1>
+      <p class="lede">
+        Type what you paid for the bottle. The price includes the glasses you will not sell. The
+        $79 sheet does this for every wine on the list, and for last month.
+      </p>
+      <a class="btn" data-buy href="#buy">Buy the Wine List Sheet — $79</a>
+      <p id="checkout-note" class="note" hidden></p>
+
+      <h2>Price one glass</h2>
+      <div class="calc">
+        <label>
+          <span>What you paid for the bottle</span>
+          <input id="bottle-cost" type="number" inputmode="decimal" min="0" step="0.01" value="11" />
+        </label>
+        <label>
+          <span>Target pour cost (%)</span>
+          <input id="target-pct" type="number" inputmode="decimal" min="1" max="80" step="0.1" value="25" />
+        </label>
+        <label>
+          <span>Glasses you expect to sell</span>
+          <input id="pours" type="number" inputmode="decimal" min="0.5" step="0.1" value="4.5" />
+        </label>
+        <p id="glass-error" class="error" hidden></p>
+        <div id="glass-result" aria-live="polite">
+          <p class="price-label">Put this on the list</p>
+          <p class="price" id="menu-price">$10</p>
+          <dl class="facts">
+            <div>
+              <dt>Before rounding up</dt>
+              <dd id="exact-price">$9.78</dd>
+            </div>
+            <div>
+              <dt>Wine in the glass</dt>
+              <dd id="cost-per-pour">$2.44</dd>
+            </div>
+            <div>
+              <dt>Pour cost at that price</dt>
+              <dd id="pour-cost">24.4%</dd>
+            </div>
+            <div>
+              <dt>Left after the wine</dt>
+              <dd id="profit">$7.56</dd>
+            </div>
+            <div>
+              <dt>Bottle price at 3×</dt>
+              <dd id="bottle-price">$33</dd>
+            </div>
+          </dl>
+          <p id="glass-sentence" class="sentence">
+            A $11.00 bottle, a 25% target, and 4.5 glasses is $10 on the list.
+          </p>
+        </div>
+        <p class="formula">
+          Glass price = bottle cost ÷ target pour cost ÷ glasses you will sell, rounded up to the
+          next dollar. A 750 ml bottle holds about 25 ounces. Five-ounce service that actually
+          sells 4.5 glasses is the starting point.
+        </p>
+      </div>
+
+      <h2>What last month cost</h2>
+      <p>
+        Wine used is what you started with, plus what you bought, minus what is left. Divide that
+        by wine sales.
+      </p>
+      <div class="calc">
+        <label>
+          <span>Wine on hand at the start ($)</span>
+          <input id="begin" type="number" inputmode="decimal" min="0" step="0.01" value="4200" />
+        </label>
+        <label>
+          <span>Wine you bought ($)</span>
+          <input id="purchases" type="number" inputmode="decimal" min="0" step="0.01" value="3100" />
+        </label>
+        <label>
+          <span>Wine on hand at the end ($)</span>
+          <input id="ending" type="number" inputmode="decimal" min="0" step="0.01" value="3800" />
+        </label>
+        <label>
+          <span>Wine sales ($)</span>
+          <input id="sales" type="number" inputmode="decimal" min="0" step="0.01" value="12000" />
+        </label>
+        <label>
+          <span>Target pour cost (%)</span>
+          <input id="month-target" type="number" inputmode="decimal" min="1" max="80" step="0.1" value="28" />
+        </label>
+        <p id="month-error" class="error" hidden></p>
+        <div id="month-result" aria-live="polite">
+          <p class="month-line">Wine used <strong id="wine-used">$3,500.00</strong></p>
+          <p class="month-line">Actual pour cost <strong id="actual-pour">29.2%</strong></p>
+          <p class="month-line"><strong id="apart">$140.00 over the target</strong></p>
+        </div>
+      </div>
+
+      <h2 id="buy">The sheet is $79</h2>
+      <p>You get one Excel file. It also opens in Google Sheets.</p>
+      <ul>
+        <li>An example list, including the $11 cabernet that prices at $10</li>
+        <li>Blank rows for your wines, with house, mid, and premium targets</li>
+        <li>A glass price and a bottle price for each wine</li>
+        <li>Last month’s wine cost next to your target</li>
+        <li>A Start here tab</li>
+      </ul>
+      <p>The price does not include these:</p>
+      <ul>
+        <li>Typing your wines in</li>
+        <li>Menu design or printing</li>
+        <li>A count of the cellar</li>
+        <li>A connection to the register</li>
+        <li>A phone call</li>
+      </ul>
+      <p>
+        One business may use the file. Do not resell it or post it for other people to copy. It is
+        a calculator. It is not bookkeeping advice or tax advice. The $79 charge does not add
+        sales tax.
+      </p>
+      <a class="btn" data-buy href="#buy">Buy the Wine List Sheet — $79</a>
+
+      <h2>Questions</h2>
+      <p><strong>Does it open in Google Sheets?</strong> Yes. Choose File, Import, Upload, and select the file.</p>
+      <p>
+        <strong>What if the pour is 6 ounces?</strong> A 750 ml bottle holds about 25 ounces. Six-ounce
+        pours are about 4 glasses before spills. Type 4 in “glasses you expect to sell,” or type a
+        pours number on that wine in the sheet.
+      </p>
+      <p>
+        <strong>Will you build the list?</strong> No. You type the costs. The sheet does the prices.
+        If the file will not open, email
+        <a href="mailto:info@decantiwine.com">info@decantiwine.com</a>. If we cannot fix it, we
+        return the $79.
+      </p>
+    </main>
+    <footer>
+      <a href="mailto:info@decantiwine.com">info@decantiwine.com</a>
+      <a href="/privacy.html">Privacy</a>
+      <a href="/">Decanti</a>
+    </footer>
+    <script src="/wine-list-checkout.js"></script>
+    <script type="module" src="/src/wineListPricingPage.ts"></script>
+  </body>
+</html>
