@@ -30,6 +30,14 @@ import { DuplicateWineDialog } from './DuplicateWineDialog'
 import { findCellarDuplicate, normalizePours, type Pour } from '../lib/winePours'
 import { resolveWinePrices } from '../lib/winePrice'
 import { isoDateFromLocal, normalizeTriedOn } from '../lib/wineMoments'
+import {
+  enjoymentAfterNightPick,
+  openingTriedOn,
+  sameNightCompanions,
+  sameNightNote,
+  type NightPick,
+} from '../lib/sameNight'
+import { SameNightCompare } from './SameNightCompare'
 import { WinePhotoField } from './WinePhotoField'
 import { VarietalSelect } from './VarietalSelect'
 import { RegionPicker } from './RegionPicker'
@@ -94,7 +102,14 @@ export function WineForm({
     initialPrices.bottlePrice != null ? String(initialPrices.bottlePrice) : '',
   )
   const [purchasedAt, setPurchasedAt] = useState(initial?.purchasedAt ?? '')
-  const [triedOn, setTriedOn] = useState<string | null>(initial?.triedOn ?? null)
+  const [triedOn, setTriedOn] = useState<string | null>(() =>
+    openingTriedOn({
+      stored: initial?.triedOn,
+      wishlist: wishlistForm,
+      editingExistingTried: !createNew && initial?.status === 'tried',
+      today: isoDateFromLocal(new Date()),
+    }),
+  )
   const [pours, setPours] = useState<Pour[]>(() => normalizePours(initial?.pours))
   const [duplicate, setDuplicate] = useState<Wine | null>(null)
   const allowDuplicateRef = useRef(false)
@@ -103,6 +118,8 @@ export function WineForm({
   const [ratingEnjoyment, setRatingEnjoyment] = useState(
     initial?.ratingEnjoyment ?? initial?.rating ?? 0,
   )
+  const [nightPicks, setNightPicks] = useState<Record<string, NightPick>>({})
+  const [nightNote, setNightNote] = useState<string | null>(null)
   const [ratingValue, setRatingValue] = useState(initial?.ratingValue ?? 0)
   const [taste, setTaste] = useState<TasteProfile>(initial?.taste ?? {})
   // Wines whose taste was customized keep it; otherwise the reference
@@ -226,6 +243,43 @@ export function WineForm({
     }
     return places
   }, [cellarWines])
+
+  const nightOf = normalizeTriedOn(triedOn)
+  const tonight = isoDateFromLocal(new Date())
+  const nightCompanions = useMemo(
+    () =>
+      wishlistForm
+        ? []
+        : sameNightCompanions(triedCellar, {
+            id: initial?.id,
+            triedOn: nightOf,
+            purchasedAt,
+          }),
+    [wishlistForm, triedCellar, initial?.id, nightOf, purchasedAt],
+  )
+  const nightCompanionKey = nightCompanions.map((companion) => companion.id).join('|')
+
+  useEffect(() => {
+    setNightNote(null)
+    setNightPicks({})
+  }, [nightCompanionKey])
+
+  function chooseNightCompanion(companionId: string, pick: NightPick) {
+    const companion = nightCompanions.find((item) => item.id === companionId)
+    if (!companion || !nightOf) return
+    const next = enjoymentAfterNightPick(ratingEnjoyment, companion.enjoyment, pick)
+    setNightNote(
+      sameNightNote({
+        previous: ratingEnjoyment,
+        next,
+        otherName: companion.name,
+        pick,
+        tonight: nightOf === tonight,
+      }),
+    )
+    setRatingEnjoyment(next)
+    setNightPicks((current) => ({ ...current, [companion.id]: pick }))
+  }
 
   const previewRank = useMemo(
     () =>
@@ -723,7 +777,27 @@ export function WineForm({
               <p className="form-rating-hint">
                 How much did you like it? Optional. Save the bottle now and rate it later.
               </p>
-              <ScoreSlider value={ratingEnjoyment} onChange={setRatingEnjoyment} label="Enjoyment" />
+              <ScoreSlider
+                value={ratingEnjoyment}
+                onChange={(value) => {
+                  setRatingEnjoyment(value)
+                  setNightNote(null)
+                  setNightPicks({})
+                }}
+                label="Enjoyment"
+              />
+              {nightOf && (
+                <SameNightCompare
+                  companions={nightCompanions}
+                  place={purchasedAt}
+                  night={nightOf}
+                  today={tonight}
+                  thisName={name}
+                  picks={nightPicks}
+                  note={nightNote}
+                  onPick={(companion, pick) => chooseNightCompanion(companion.id, pick)}
+                />
+              )}
             </div>
             <div className="form-rating">
               <label>Value</label>
