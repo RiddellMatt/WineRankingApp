@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { postsAfterRefresh } from '../lib/pullToRefresh'
 import { ActivityFeed } from './ActivityFeed'
 import { Avatar } from './Avatar'
+import { PullRefreshIndicator } from './PullToRefresh'
+import { usePullToRefresh } from './usePullToRefresh'
 import {
   applyReactionToggle,
   attachReactionsToEvents,
@@ -46,6 +49,18 @@ interface Props {
 }
 
 type FriendsTab = 'feed' | 'manage'
+
+function acceptedFriendIds(rows: Friendship[], userId: string): string[] {
+  return rows
+    .filter((f) => f.status === 'accepted')
+    .map((f) => f.friend?.id ?? (f.requesterId === userId ? f.addresseeId : f.requesterId))
+}
+
+async function fetchVisibleActivity(ids: string[], viewerId: string): Promise<ActivityEvent[]> {
+  const events = await fetchFriendActivity(ids, 30)
+  const withReactions = await attachReactionsToEvents(events, viewerId)
+  return withoutOwnActivity(withReactions, viewerId)
+}
 
 function FriendIdentity({
   friendship,
@@ -106,6 +121,11 @@ export function FriendsPanel({
   const [info, setInfo] = useState('')
   const [inviteMessage, setInviteMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const activityRef = useRef(activity)
+  const activityTicket = useRef(0)
+  /** Set before a pull applies the same friend ids, so the effect does not fetch twice. */
+  const suppressActivityKey = useRef<string | null>(null)
+  activityRef.current = activity
 
   const reload = useCallback(async () => {
     const [rows, blocks] = await Promise.all([fetchFriendships(userId), listMyBlocks()])
@@ -137,41 +157,69 @@ export function FriendsPanel({
       ),
     [friends, userId],
   )
-
-  const loadActivity = useCallback(async () => {
-    if (!friendshipsLoaded) {
-      setActivity([])
-      setActivityLoading(true)
-      return
-    }
-    if (friendIds.length === 0) {
-      setActivity([])
-      setActivityLoading(false)
-      return
-    }
-    setActivity([])
-    setActivityLoading(true)
-    try {
-      const events = await fetchFriendActivity(friendIds, 30)
-      const withReactions = await attachReactionsToEvents(events, userId)
-      setActivity(withoutOwnActivity(withReactions, userId))
-    } catch (e) {
-      setError(String((e as Error).message ?? e))
-      setActivity([])
-    } finally {
-      setActivityLoading(false)
-    }
-  }, [
-    friendshipsLoaded,
-    friendIds,
-    userId,
-  ])
+  const friendKey = useMemo(() => [...friendIds].sort().join(','), [friendIds])
+  const friendIdsRef = useRef(friendIds)
+  friendIdsRef.current = friendIds
 
   useEffect(() => {
-    loadActivity().catch(() => {
-      // error handled in loadActivity
-    })
-  }, [loadActivity])
+    if (!friendshipsLoaded) return
+    const effectKey = `${userId}:${friendKey}`
+    if (suppressActivityKey.current === effectKey) {
+      suppressActivityKey.current = null
+      return
+    }
+    const ids = friendIdsRef.current
+    const ticket = ++activityTicket.current
+    let cancelled = false
+    if (activityRef.current.length === 0) setActivityLoading(true)
+    void (async () => {
+      try {
+        const events = ids.length === 0 ? [] : await fetchVisibleActivity(ids, userId)
+        if (cancelled || ticket !== activityTicket.current) return
+        setActivity(postsAfterRefresh(activityRef.current, { ok: true, posts: events }))
+      } catch (e) {
+        if (cancelled || ticket !== activityTicket.current) return
+        setError(String((e as Error).message ?? e))
+        setActivity(postsAfterRefresh(activityRef.current, { ok: false }))
+      } finally {
+        if (!cancelled && ticket === activityTicket.current) setActivityLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [friendshipsLoaded, friendKey, userId])
+
+  const refreshFeed = useCallback(async () => {
+    const ticket = ++activityTicket.current
+    setError('')
+    try {
+      const [rows, blocks] = await Promise.all([fetchFriendships(userId), listMyBlocks()])
+      if (ticket !== activityTicket.current) return
+      const ids = acceptedFriendIds(rows, userId)
+      suppressActivityKey.current = `${userId}:${[...ids].sort().join(',')}`
+      setFriendships(rows)
+      setBlocked(blocks)
+      onFriendshipsChanged?.(ids.length)
+      setFriendshipsLoaded(true)
+      const events = ids.length === 0 ? [] : await fetchVisibleActivity(ids, userId)
+      if (ticket !== activityTicket.current) return
+      setActivity(postsAfterRefresh(activityRef.current, { ok: true, posts: events }))
+      setActivityLoading(false)
+    } catch (e) {
+      if (ticket !== activityTicket.current) return
+      // Drop the suppress token so a later friend-list change still reloads.
+      suppressActivityKey.current = null
+      setError(String((e as Error).message ?? e))
+      setActivity(postsAfterRefresh(activityRef.current, { ok: false }))
+      setActivityLoading(false)
+    }
+  }, [onFriendshipsChanged, userId])
+
+  const pull = usePullToRefresh({
+    enabled: tab === 'feed',
+    onRefresh: refreshFeed,
+  })
 
   const incoming = friendships.filter(
     (f) => f.status === 'pending' && f.addresseeId === userId,
@@ -348,7 +396,13 @@ export function FriendsPanel({
       </section>
 
       {tab === 'feed' ? (
-        <section className="friends-section">
+        <section className="friends-section" aria-busy={pull.refreshing}>
+          <PullRefreshIndicator
+            offset={pull.offset}
+            refreshing={pull.refreshing}
+            pulling={pull.pulling}
+            ready={pull.ready}
+          />
           <h2>Recent activity</h2>
           <p className="friends-hint">{socialActivityCaption(friendshipsLoaded)}</p>
           <ActivityFeed
