@@ -273,15 +273,9 @@ textarea::placeholder {
 }
 
 .decanti-logo-auth {
-  height: 3.25rem;
-  width: auto;
+  height: auto;
+  width: min(100%, 7rem);
   margin: 0 auto 0.75rem;
-}
-
-.decanti-logo-navy.decanti-logo-auth,
-.decanti-logo-light.decanti-logo-auth {
-  height: clamp(6.5rem, 24vw, 7.75rem);
-  width: clamp(6.5rem, 24vw, 7.75rem);
   object-fit: contain;
   object-position: center;
 }
@@ -6602,6 +6596,24 @@ html.show-banner-ad .account-panel {
     border: none;
     border-radius: 0;
     padding: 0;
+  }
+
+  /* The wordmark sits in the open field above the actions. */
+  .auth-brand {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .auth-screen .decanti-logo-auth {
+    width: auto;
+    height: auto;
+    max-width: 85%;
+    max-height: 100%;
+    margin: 0;
   }
 
   .auth-commit {

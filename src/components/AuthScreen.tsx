@@ -109,7 +109,7 @@ export function AuthScreen() {
     <div className="auth-screen">
       <div className="auth-card">
         <div className="auth-brand">
-          <DecantiLogo context="auth" />
+          <DecantiLogo context="auth" wordmark />
           {!showThemeLogo && <h1 className="brand-wordmark auth-wordmark">{APP_NAME}</h1>}
         </div>
 
