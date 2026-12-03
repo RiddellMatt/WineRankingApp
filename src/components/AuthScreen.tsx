@@ -1,7 +1,9 @@
 import { useState, useEffect, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { APP_DESCRIPTION, APP_NAME } from '../brand'
+import { APP_NAME } from '../brand'
+import { emailFormVisible, usePhoneAuthLayout } from '../lib/authEntry'
 import { DecantiLogo, usesThemeWordmarkLogo } from './DecantiLogo'
+import { LegalDocLink } from './LegalDocLink'
 import { useAppTheme } from '../lib/useAppTheme'
 import { OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
@@ -18,10 +20,17 @@ export function AuthScreen() {
   const theme = useAppTheme()
   const showThemeLogo = usesThemeWordmarkLogo(theme)
   const { signIn, signUp, signInWithOAuth, user, configError } = useAuth()
+  const phone = usePhoneAuthLayout()
   const [referralCode, setReferralCode] = useState(loadRememberedReferralCode)
+  const [emailOpen, setEmailOpen] = useState(() => Boolean(loadRememberedReferralCode()))
   const [mode, setMode] = useState<'signin' | 'signup'>(
     loadRememberedReferralCode() ? 'signup' : 'signin',
   )
+  const showEmail = emailFormVisible({
+    phone,
+    emailOpened: emailOpen,
+    hasReferral: Boolean(normalizeReferralCode(referralCode)),
+  })
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -39,6 +48,7 @@ export function AuthScreen() {
       if (!code) return
       setReferralCode(code)
       setMode('signup')
+      setEmailOpen(true)
     }
     window.addEventListener(REFERRAL_CAPTURED_EVENT, onReferral)
     return () => window.removeEventListener(REFERRAL_CAPTURED_EVENT, onReferral)
@@ -98,121 +108,143 @@ export function AuthScreen() {
   return (
     <div className="auth-screen">
       <div className="auth-card">
-        <DecantiLogo context="auth" />
-        {!showThemeLogo && <h1 className="brand-wordmark auth-wordmark">{APP_NAME}</h1>}
-        <p className="auth-tagline">{APP_DESCRIPTION}</p>
-
-        {configError && <p className="form-error auth-config-error">{configError}</p>}
-
-        <div className="auth-oauth">
-          <button
-            type="button"
-            className="btn oauth google"
-            disabled={busy}
-            onClick={() => handleOAuth('google')}
-          >
-            Continue with Google
-          </button>
-          <button
-            type="button"
-            className="btn oauth apple"
-            disabled={busy}
-            onClick={() => handleOAuth('apple')}
-          >
-            Continue with Apple
-          </button>
+        <div className="auth-brand">
+          <DecantiLogo context="auth" />
+          {!showThemeLogo && <h1 className="brand-wordmark auth-wordmark">{APP_NAME}</h1>}
         </div>
 
-        <div className="auth-divider" aria-hidden="true">
-          <span>or use email</span>
-        </div>
+        <div className="auth-commit">
+          {configError && <p className="form-error auth-config-error">{configError}</p>}
 
-        <form
-          className="auth-form"
-          onSubmit={handleSubmit}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
-            if (!isTextField(e.target) || e.target instanceof HTMLTextAreaElement) return
-            if (focusNextTextField(e.target, e.currentTarget)) e.preventDefault()
-          }}
-        >
-          {mode === 'signup' && (
-            <label className="field">
-              <span>Display name</span>
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                autoComplete="nickname"
-                enterKeyHint="next"
-                placeholder="How friends will see you"
-                minLength={2}
-                maxLength={40}
-                required
-              />
-            </label>
-          )}
-          <label className="field">
-            <span>Email</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              enterKeyHint="next"
-              required
-            />
-          </label>
-          {mode === 'signup' && (
-            <label className="field">
-              <span>Invite code</span>
-              <input
-                type="text"
-                value={referralCode}
-                onChange={(e) => {
-                  setReferralCode(e.target.value)
-                  if (normalizeReferralCode(e.target.value)) rememberReferralCode(e.target.value)
-                  else if (!e.target.value.trim()) clearRememberedReferralCode()
+          <div className="auth-oauth">
+            <button
+              type="button"
+              className="btn oauth google"
+              disabled={busy}
+              onClick={() => handleOAuth('google')}
+            >
+              Continue with Google
+            </button>
+            <button
+              type="button"
+              className="btn oauth apple"
+              disabled={busy}
+              onClick={() => handleOAuth('apple')}
+            >
+              Continue with Apple
+            </button>
+          </div>
+
+          {showEmail ? (
+            <>
+              <div className="auth-divider" aria-hidden="true">
+                <span>or use email</span>
+              </div>
+
+              <form
+                className="auth-form"
+                onSubmit={handleSubmit}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+                  if (!isTextField(e.target) || e.target instanceof HTMLTextAreaElement) return
+                  if (focusNextTextField(e.target, e.currentTarget)) e.preventDefault()
                 }}
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-                enterKeyHint="next"
-                placeholder="Optional"
-                maxLength={16}
-              />
-            </label>
-          )}
-          <label className="field">
-            <span>Password</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              enterKeyHint="go"
-              minLength={6}
-              required
-            />
-          </label>
-          {error && <p className="form-error">{error}</p>}
-          {info && <p className="auth-info">{info}</p>}
-          <button type="submit" className="btn primary auth-submit" disabled={busy}>
-            {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
-          </button>
-        </form>
+              >
+                {mode === 'signup' && (
+                  <label className="field">
+                    <span>Display name</span>
+                    <input
+                      type="text"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      autoComplete="nickname"
+                      enterKeyHint="next"
+                      placeholder="How friends will see you"
+                      minLength={2}
+                      maxLength={40}
+                      required
+                    />
+                  </label>
+                )}
+                <label className="field">
+                  <span>Email</span>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    enterKeyHint="next"
+                    required
+                  />
+                </label>
+                {mode === 'signup' && (
+                  <label className="field">
+                    <span>Invite code</span>
+                    <input
+                      type="text"
+                      value={referralCode}
+                      onChange={(e) => {
+                        setReferralCode(e.target.value)
+                        if (normalizeReferralCode(e.target.value)) {
+                          rememberReferralCode(e.target.value)
+                        } else if (!e.target.value.trim()) clearRememberedReferralCode()
+                      }}
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      placeholder="Optional"
+                      maxLength={16}
+                    />
+                  </label>
+                )}
+                <label className="field">
+                  <span>Password</span>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    enterKeyHint="go"
+                    minLength={6}
+                    required
+                  />
+                </label>
+                {error && <p className="form-error">{error}</p>}
+                {info && <p className="auth-info">{info}</p>}
+                <button type="submit" className="btn primary auth-submit" disabled={busy}>
+                  {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
+                </button>
+              </form>
 
-        <button
-          type="button"
-          className="link-btn auth-toggle"
-          onClick={() => {
-            setMode(mode === 'signin' ? 'signup' : 'signin')
-            setError('')
-            setInfo('')
-          }}
-        >
-          {mode === 'signin' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
-        </button>
+              <button
+                type="button"
+                className="link-btn auth-toggle"
+                onClick={() => {
+                  setMode(mode === 'signin' ? 'signup' : 'signin')
+                  setError('')
+                  setInfo('')
+                }}
+              >
+                {mode === 'signin' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn oauth"
+              disabled={busy}
+              onClick={() => setEmailOpen(true)}
+            >
+              Continue with email
+            </button>
+          )}
+
+          <p className="auth-legal">
+            <LegalDocLink file="privacy.html">Privacy policy</LegalDocLink>
+            <LegalDocLink file="terms.html">Terms of use</LegalDocLink>
+          </p>
+        </div>
       </div>
     </div>
   )
