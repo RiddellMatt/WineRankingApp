@@ -5168,6 +5168,31 @@ html.keyboard-open .auth-screen {
   margin-top: 0.3rem;
 }
 
+.auth-screen .btn {
+  min-height: 44px;
+}
+
+.auth-config-error {
+  margin-bottom: 0.85rem;
+}
+
+.auth-legal {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.35rem 0 0;
+}
+
+.auth-legal a {
+  color: var(--accent);
+  font-size: 0.92rem;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.4rem 0.2rem;
+}
+
 .auth-toggle {
   display: block;
   margin: 1rem auto 0;
@@ -6559,8 +6584,41 @@ html.show-banner-ad .account-panel {
     width: 100%;
   }
 
+  .auth-screen {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    padding-top: max(0.75rem, calc(var(--safe-top) + 0.5rem));
+    padding-bottom: calc(max(0.75rem, var(--safe-bottom)) + var(--keyboard-inset, 0px));
+  }
+
   .auth-card {
-    padding: 1.6rem 1.15rem;
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+  }
+
+  .auth-commit {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    width: 100%;
+    padding-top: 1.25rem;
+  }
+
+  .auth-commit .auth-divider {
+    margin: 0.35rem 0;
+  }
+
+  .auth-commit .auth-toggle {
+    margin: 0;
   }
 
   .app-footer-note {
