@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -11,6 +12,16 @@ export default defineConfig(({ mode }) => {
     // The public site is served at the root of decantiwine.com, including the
     // GitHub Pages build, so web assets stay at /.
     base: isMobile ? './' : '/',
+    build: {
+      rollupOptions: {
+        input: isMobile
+          ? resolve(process.cwd(), 'index.html')
+          : {
+              main: resolve(process.cwd(), 'index.html'),
+              wineListPricing: resolve(process.cwd(), 'wine-list-pricing.html'),
+            },
+      },
+    },
     plugins: [
       react(),
       {
@@ -36,6 +47,8 @@ export default defineConfig(({ mode }) => {
                   /^\/cellar-tracker\.html$/,
                   /^\/privacy\.html$/,
                   /^\/terms\.html$/,
+                  /^\/wine-list-pricing\.html$/,
+                  /^\/wine-list-sheet-thanks\.html$/,
                 ],
               },
               manifest: {
