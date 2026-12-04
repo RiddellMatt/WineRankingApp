@@ -14,7 +14,8 @@ export interface GuideStep {
 }
 
 /**
- * First-run walk through the screens a new account can use.
+ * Optional walk through the screens. An empty cellar does not open it.
+ * Someone can still start it from settings, or with ?guide in development.
  * Stats stays out: it is a Pro screen.
  */
 export const USER_GUIDE_STEPS: GuideStep[] = [
@@ -58,6 +59,11 @@ export const USER_GUIDE_STEPS: GuideStep[] = [
     final: true,
   },
 ]
+
+/** The tour opens only when someone asks for it. */
+export function shouldOpenUserGuide(requested: boolean): boolean {
+  return requested
+}
 
 function storageKey(userId: string): string {
   return `${STORAGE_PREFIX}.user-guide.v1.${userId}`

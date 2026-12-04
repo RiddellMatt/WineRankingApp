@@ -13,7 +13,12 @@ test.after(async () => {
   await server.close()
 })
 
-test('the first-run tour skips Stats and ends by asking for a scan', () => {
+test('an empty cellar does not open the tour', () => {
+  assert.equal(guide.shouldOpenUserGuide(false), false)
+  assert.equal(guide.shouldOpenUserGuide(true), true)
+})
+
+test('the optional tour skips Stats and ends by asking for a scan', () => {
   const steps: { id: string; tab: string; final?: boolean; segment?: string }[] = guide.USER_GUIDE_STEPS
   assert.equal(steps.some((step) => step.tab === 'insights'), false)
   assert.deepEqual(
