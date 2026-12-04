@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type RankingPreference, type SortKey, type Wine, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
@@ -74,10 +74,12 @@ import {
 } from './components/XpFeedbackToasts'
 import { computePlayerXpDelta, decideXpCellarFeedback } from './lib/playerXpFeedback'
 import { RankingPreferenceModal } from './components/RankingPreferenceModal'
+import { CellarExample } from './components/CellarExample'
 import { UserGuide } from './components/UserGuide'
+import { dismissCellarExample, hasDismissedCellarExample, cellarExampleVisible } from './lib/cellarExample'
 import {
-  hasSeenUserGuide,
   markUserGuideSeen,
+  shouldOpenUserGuide,
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
 import { APP_NAME_PRO, STORAGE_PREFIX } from './brand'
@@ -236,6 +238,10 @@ export default function App() {
   const [launchComplete, setLaunchComplete] = useState(() => !isNativeApp())
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideStep, setGuideStep] = useState(0)
+  const exampleUserId = cloudUser?.id ?? null
+  const [exampleDismissed, setExampleDismissed] = useState(() =>
+    hasDismissedCellarExample(exampleUserId),
+  )
   const guideBootedRef = useRef(false)
   const guideOpenRef = useRef(false)
   guideOpenRef.current = guideOpen
@@ -862,6 +868,10 @@ export default function App() {
     return () => document.documentElement.classList.remove('user-guide-open')
   }, [guideOpen])
 
+  useLayoutEffect(() => {
+    setExampleDismissed(hasDismissedCellarExample(exampleUserId))
+  }, [exampleUserId])
+
   useEffect(() => {
     if (!guideOpen) return
     const step = USER_GUIDE_STEPS[guideStep]
@@ -884,17 +894,7 @@ export default function App() {
       })
     if (rankingPending) return
     guideBootedRef.current = true
-    if (forceGuide) {
-      setGuideStep(0)
-      setGuideOpen(true)
-      return
-    }
-    if (!cloudUser) return
-    if (hasSeenUserGuide(cloudUser.id)) return
-    if (wines.length > 0) {
-      markUserGuideSeen(cloudUser.id)
-      return
-    }
+    if (!shouldOpenUserGuide(forceGuide)) return
     setGuideStep(0)
     setGuideOpen(true)
   }, [
@@ -904,7 +904,6 @@ export default function App() {
     cellarReady,
     profileLoaded,
     cloudUser,
-    wines.length,
     forceGuide,
     profile?.rankingPreference,
   ])
@@ -1778,16 +1777,26 @@ export default function App() {
             )}
 
             {cellarSegment === 'tried' && cellarTried.length === 0 ? (
-              <section className="empty cellar-empty">
-                <p className="cellar-empty-text">No wines in your cellar yet.</p>
-                <button
-                  type="button"
-                  className="btn primary"
-                  onClick={() => startAddWine('tried', true)}
-                >
-                  Scan a label
-                </button>
-              </section>
+              cloudUser && !cellarReady ? null : cellarExampleVisible(cellarTried.length, exampleDismissed) ? (
+                <CellarExample
+                  onScan={() => startAddWine('tried', true)}
+                  onRemove={() => {
+                    dismissCellarExample(exampleUserId)
+                    setExampleDismissed(true)
+                  }}
+                />
+              ) : (
+                <section className="empty cellar-empty">
+                  <p className="cellar-empty-text">No wines in your cellar yet.</p>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => startAddWine('tried', true)}
+                  >
+                    Scan a label
+                  </button>
+                </section>
+              )
             ) : cellarSegment === 'wishlist' && cellarWishlist.length === 0 ? (
               <section className="empty cellar-empty">
                 <p className="cellar-empty-text">Nothing on your wishlist yet.</p>
