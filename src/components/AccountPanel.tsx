@@ -31,13 +31,7 @@ import { SettingsCommitBar } from './SettingsCommitBar'
 import { SettingsMenu, type SettingsGroupId } from './SettingsMenu'
 import { LegalDocLink } from './LegalDocLink'
 import type { AccountSettingsSection } from './accountSettings'
-
-const PRO_FEATURES = [
-  'Unlimited wines',
-  'Stats dashboard',
-  'Export & import cellar',
-  'AI menu & label scan',
-] as const
+import { PRO_FEATURES } from '../lib/proOffer'
 
 interface Props {
   profile: UserProfile | null

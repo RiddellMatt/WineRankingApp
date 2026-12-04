@@ -39,25 +39,18 @@ function handleNotificationAction(data: Record<string, unknown> | undefined): vo
   if (tab) emitPushNavigation(tab)
 }
 
-/**
- * Register for iOS (APNs) and Android (FCM) push. No-op on web/PWA.
- */
-export async function startPushNotifications(userId: string): Promise<void> {
-  if (!isNativeApp() || !Capacitor.isNativePlatform()) return
-  if (startedForUser === userId) return
+async function attachPushListeners(userId: string): Promise<boolean> {
+  if (!isNativeApp() || !Capacitor.isNativePlatform()) return false
+  if (startedForUser === userId) return true
 
   await stopPushNotifications()
   startedForUser = userId
 
   const platform: PlatformToken = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android'
-
-  let perm = await PushNotifications.checkPermissions()
-  if (perm.receive === 'prompt') {
-    perm = await PushNotifications.requestPermissions()
-  }
+  const perm = await PushNotifications.checkPermissions()
   if (perm.receive !== 'granted') {
     startedForUser = null
-    return
+    return false
   }
 
   handles.push(
@@ -87,6 +80,28 @@ export async function startPushNotifications(userId: string): Promise<void> {
   )
 
   await PushNotifications.register()
+  return true
+}
+
+/**
+ * Keep an already-granted registration alive. Signing in does not ask.
+ * No-op on web and on the home-screen app.
+ */
+export async function resumeGrantedPushNotifications(userId: string): Promise<void> {
+  await attachPushListeners(userId)
+}
+
+/**
+ * The system dialog, only after Decanti has explained a real subject.
+ * No-op on web. Does not use provisional authorization.
+ */
+export async function requestPushPermissionAfterExplanation(userId: string): Promise<void> {
+  if (!isNativeApp() || !Capacitor.isNativePlatform()) return
+  const current = await PushNotifications.checkPermissions()
+  if (current.receive === 'prompt') {
+    await PushNotifications.requestPermissions()
+  }
+  await attachPushListeners(userId)
 }
 
 export async function stopPushNotifications(): Promise<void> {

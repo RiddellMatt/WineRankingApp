@@ -11,7 +11,7 @@ import { rememberOpenApp, shouldOpenAppDirectly } from './lib/siteEntry'
 import { ACCOUNT_EVENT, CHECKOUT_SUCCESS_EVENT, FRIENDS_PUSH_EVENT } from './lib/mobileDeepLinks'
 import {
   PUSH_NAV_EVENT,
-  startPushNotifications,
+  resumeGrantedPushNotifications,
   stopPushNotifications,
 } from './lib/pushNotifications'
 import { hideNativeSplashOnce, onLaunchComplete } from './lib/nativeSplash'
@@ -76,10 +76,24 @@ import { computePlayerXpDelta, decideXpCellarFeedback } from './lib/playerXpFeed
 import { RankingPreferenceModal } from './components/RankingPreferenceModal'
 import { UserGuide } from './components/UserGuide'
 import {
+  firstGuideIndexAfterExample,
+  guideStepCoversExample,
   hasSeenUserGuide,
   markUserGuideSeen,
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
+import {
+  dismissExampleRanking,
+  exampleRankingDismissed,
+  winesCountingTowardFreeCap,
+} from './lib/exampleRanking'
+import {
+  dismissFirstSessionPrice,
+  firstSessionPriceDismissed,
+  shouldShowFirstSessionPrice,
+} from './lib/firstSessionOffer'
+import { ExampleRanking } from './components/ExampleRanking'
+import { FirstSessionOffer } from './components/FirstSessionOffer'
 import { APP_NAME_PRO, STORAGE_PREFIX } from './brand'
 import { bulkUpsertWines, deleteWine, fetchWines, upsertWine } from './lib/wineDb'
 import { findCellarDuplicate } from './lib/winePours'
@@ -236,6 +250,8 @@ export default function App() {
   const [launchComplete, setLaunchComplete] = useState(() => !isNativeApp())
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideStep, setGuideStep] = useState(0)
+  const [exampleDismissed, setExampleDismissed] = useState(() => exampleRankingDismissed(null))
+  const [priceDismissed, setPriceDismissed] = useState(() => firstSessionPriceDismissed(null))
   const guideBootedRef = useRef(false)
   const guideOpenRef = useRef(false)
   guideOpenRef.current = guideOpen
@@ -844,10 +860,13 @@ export default function App() {
     if (!emailPrefix || profile.displayName.toLowerCase() !== emailPrefix) return
     const key = `${STORAGE_PREFIX}.profile-name-prompt`
     if (sessionStorage.getItem(key) || guideOpen) return
+    // The first empty cellar is the example ranking. Don't pull that session onto Profile.
+    if (!cellarReady) return
+    if (wines.length === 0 && !exampleRankingDismissed(cloudUser.id)) return
     sessionStorage.setItem(key, '1')
     setFriendView(null)
     setView('profile')
-  }, [cloudUser?.email, profile?.displayName, guideOpen])
+  }, [cloudUser?.email, cloudUser?.id, profile?.displayName, guideOpen, cellarReady, wines.length])
 
   useEffect(() => {
     setRankingSetupOpen(
@@ -873,6 +892,12 @@ export default function App() {
   }, [guideOpen, guideStep])
 
   useEffect(() => {
+    const userId = cloudUser?.id ?? null
+    setExampleDismissed(exampleRankingDismissed(userId))
+    setPriceDismissed(firstSessionPriceDismissed(userId))
+  }, [cloudUser?.id])
+
+  useEffect(() => {
     if (guideBootedRef.current) return
     if (!mainAppShell || authGateScreen) return
     if (cloudUser && !profileLoaded) return
@@ -883,9 +908,16 @@ export default function App() {
         profilePending: Boolean(cloudUser) && !profileLoaded,
       })
     if (rankingPending) return
+    const offerStillUp =
+      !forceGuide &&
+      wines.length === 0 &&
+      !exampleRankingDismissed(cloudUser?.id ?? null) &&
+      !firstSessionPriceDismissed(cloudUser?.id ?? null)
+    if (offerStillUp) return
     guideBootedRef.current = true
+    const start = firstGuideIndexAfterExample(USER_GUIDE_STEPS)
     if (forceGuide) {
-      setGuideStep(0)
+      setGuideStep(start)
       setGuideOpen(true)
       return
     }
@@ -895,7 +927,7 @@ export default function App() {
       markUserGuideSeen(cloudUser.id)
       return
     }
-    setGuideStep(0)
+    setGuideStep(start)
     setGuideOpen(true)
   }, [
     mainAppShell,
@@ -907,6 +939,8 @@ export default function App() {
     wines.length,
     forceGuide,
     profile?.rankingPreference,
+    exampleDismissed,
+    priceDismissed,
   ])
 
   useEffect(() => {
@@ -914,7 +948,7 @@ export default function App() {
       void stopPushNotifications()
       return
     }
-    void startPushNotifications(cloudUser.id)
+    void resumeGrantedPushNotifications(cloudUser.id)
     return () => {
       void stopPushNotifications()
     }
@@ -1089,7 +1123,15 @@ export default function App() {
     return { count: cellarTried.length, avg, best }
   }, [cellarTried, rankingPreference])
 
-  const atFreeLimit = !canAddTriedWine(triedCount(wines), pro)
+  const cappedWines = winesCountingTowardFreeCap(wines)
+  const atFreeLimit = !canAddTriedWine(triedCount(cappedWines), pro)
+  const showExampleRanking = cellarTried.length === 0 && !exampleDismissed
+  const showFirstSessionPrice = shouldShowFirstSessionPrice({
+    exampleVisible: showExampleRanking,
+    dismissed: priceDismissed,
+    wineCount: triedCount(cappedWines),
+    pro,
+  })
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
 
   function openAddWineChooser() {
@@ -1142,8 +1184,18 @@ export default function App() {
     setAddWineChooserOpen(false)
     setFormOpen(false)
     setAutoOpenScan(false)
-    setGuideStep(0)
+    setGuideStep(firstGuideIndexAfterExample(USER_GUIDE_STEPS))
     setGuideOpen(true)
+  }
+
+  function hideExampleRanking() {
+    dismissExampleRanking(cloudUser?.id ?? null)
+    setExampleDismissed(true)
+  }
+
+  function hideFirstSessionPrice() {
+    dismissFirstSessionPrice(cloudUser?.id ?? null)
+    setPriceDismissed(true)
   }
 
   function guideScan(destination: AddWineDestination) {
@@ -1537,7 +1589,7 @@ export default function App() {
             offlineMode={offlineMode}
             cloudConfigured={configured}
             pro={pro}
-            wineCount={triedCount(wines)}
+            wineCount={triedCount(cappedWines)}
             wines={wines}
             completedJourneys={completedJourneys}
             rankingPreference={rankingPreference}
@@ -1779,7 +1831,11 @@ export default function App() {
 
             {cellarSegment === 'tried' && cellarTried.length === 0 ? (
               <section className="empty cellar-empty">
-                <p className="cellar-empty-text">No wines in your cellar yet.</p>
+                {showExampleRanking ? (
+                  <ExampleRanking onRemove={hideExampleRanking} />
+                ) : (
+                  <p className="cellar-empty-text">No wines in your cellar yet.</p>
+                )}
                 <button
                   type="button"
                   className="btn primary"
@@ -1787,6 +1843,15 @@ export default function App() {
                 >
                   Scan a label
                 </button>
+                {showFirstSessionPrice && (
+                  <FirstSessionOffer
+                    onDismiss={hideFirstSessionPrice}
+                    onChoosePlan={() => {
+                      hideFirstSessionPrice()
+                      goToAccount(true)
+                    }}
+                  />
+                )}
               </section>
             ) : cellarSegment === 'wishlist' && cellarWishlist.length === 0 ? (
               <section className="empty cellar-empty">
@@ -2002,9 +2067,14 @@ export default function App() {
       {activeGuide && (
         <UserGuide
           step={activeGuide}
-          index={guideStep}
-          total={USER_GUIDE_STEPS.length}
-          onBack={() => setGuideStep((step) => Math.max(0, step - 1))}
+          index={USER_GUIDE_STEPS.slice(0, guideStep).filter((step) => !guideStepCoversExample(step)).length}
+          total={USER_GUIDE_STEPS.filter((step) => !guideStepCoversExample(step)).length}
+          onBack={() =>
+            setGuideStep((step) => {
+              const previous = Math.max(0, step - 1)
+              return guideStepCoversExample(USER_GUIDE_STEPS[previous]) ? step : previous
+            })
+          }
           onNext={() => setGuideStep((step) => Math.min(USER_GUIDE_STEPS.length - 1, step + 1))}
           onDismiss={finishGuide}
           onTried={() => guideScan('tried')}

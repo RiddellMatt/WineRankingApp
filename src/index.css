@@ -806,6 +806,120 @@ textarea::placeholder {
   color: var(--text-dim);
 }
 
+.example-ranking {
+  width: min(100%, 28rem);
+  margin: 0 auto 1.25rem;
+  text-align: left;
+}
+
+.example-ranking-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.example-ranking-kicker {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.example-ranking-note {
+  margin: 0.35rem 0 0.75rem;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+
+.example-ranking-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.example-ranking-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.example-ranking-place {
+  width: 1.4rem;
+  font-weight: 700;
+  font-family: var(--font-display);
+}
+
+.example-ranking-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.example-ranking-name {
+  font-weight: 650;
+}
+
+.example-ranking-meta {
+  color: var(--text-dim);
+  font-size: 0.82rem;
+}
+
+.example-ranking-score {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.first-price {
+  width: min(100%, 28rem);
+  margin: 1.25rem auto 0;
+  padding: 1rem;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.first-price-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.first-price-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.push-ask {
+  padding: 0.9rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.push-ask p {
+  margin: 0;
+}
+
+.push-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
 .profile-panel-header {
   display: flex;
   align-items: flex-start;

@@ -78,3 +78,13 @@ export function markUserGuideSeen(userId: string): void {
     // Private mode or a blocked storage API. The tour can show again next launch.
   }
 }
+
+/** The opening cellar card only restates the list. It must not cover the example ranking. */
+export function guideStepCoversExample(step: GuideStep | undefined): boolean {
+  return step?.id === 'cellar' && step.segment === 'tried'
+}
+
+export function firstGuideIndexAfterExample(steps: readonly GuideStep[] = USER_GUIDE_STEPS): number {
+  const index = steps.findIndex((step) => !guideStepCoversExample(step))
+  return index === -1 ? 0 : index
+}

@@ -30,6 +30,14 @@ import {
 } from '../lib/friendsDb'
 import { requestNotificationsRefresh } from '../lib/notificationsRefresh'
 import { referralInviteUrl, shareReferralInvite } from '../lib/referrals'
+import {
+  mayRequestPushPermission,
+  pushAskSentence,
+  readPushAskDecision,
+  writePushAskDecision,
+} from '../lib/pushAsk'
+import { requestPushPermissionAfterExplanation } from '../lib/pushNotifications'
+import { isNativeApp } from '../lib/platform'
 import type { RankingPreference, Wine } from '../types'
 
 interface Props {
@@ -120,6 +128,9 @@ export function FriendsPanel({
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [inviteMessage, setInviteMessage] = useState('')
+  const [pushAskOpen, setPushAskOpen] = useState(false)
+  const [pushAskName, setPushAskName] = useState<string | undefined>(undefined)
+  const pendingInvite = useRef<(() => Promise<void>) | null>(null)
   const [busy, setBusy] = useState(false)
   const activityRef = useRef(activity)
   const activityTicket = useRef(0)
@@ -234,15 +245,43 @@ export function FriendsPanel({
       ? 'Add a friend to see activity here.'
       : 'No friend activity yet.'
 
+  function offerPushExplanation(name: string | undefined, action: () => Promise<void>) {
+    if (
+      !mayRequestPushPermission({
+        moment: name ? 'add-friend' : 'invite',
+        decision: readPushAskDecision(userId),
+      })
+    ) {
+      void action()
+      return
+    }
+    pendingInvite.current = action
+    setPushAskName(name)
+    setPushAskOpen(true)
+  }
+
+  async function finishPushAsk(decision: 'declined' | 'continued') {
+    writePushAskDecision(userId, decision)
+    setPushAskOpen(false)
+    const action = pendingInvite.current
+    pendingInvite.current = null
+    if (decision === 'continued' && isNativeApp()) {
+      await requestPushPermissionAfterExplanation(userId)
+    }
+    if (action) await action()
+  }
+
   async function handleShareInvite() {
     if (!inviteCode) return
-    setInviteMessage('')
-    try {
-      const result = await shareReferralInvite(inviteCode)
-      setInviteMessage(result === 'copied' ? 'Invite link copied.' : '')
-    } catch (e) {
-      setInviteMessage(String((e as Error).message ?? e))
-    }
+    offerPushExplanation(undefined, async () => {
+      setInviteMessage('')
+      try {
+        const result = await shareReferralInvite(inviteCode)
+        setInviteMessage(result === 'copied' ? 'Invite link copied.' : '')
+      } catch (e) {
+        setInviteMessage(String((e as Error).message ?? e))
+      }
+    })
   }
 
   async function handleCopyInvite() {
@@ -257,6 +296,12 @@ export function FriendsPanel({
   }
 
   async function handleAddFriend() {
+    const name = email.trim()
+    if (!name) return
+    offerPushExplanation(name, () => sendFriendRequestFromForm())
+  }
+
+  async function sendFriendRequestFromForm() {
     setError('')
     setInfo('')
     setBusy(true)
@@ -424,6 +469,20 @@ export function FriendsPanel({
         </section>
       ) : (
         <>
+          {pushAskOpen && (
+            <section className="push-ask" role="dialog" aria-labelledby="push-ask-title">
+              <p id="push-ask-title">{pushAskSentence(pushAskName)}</p>
+              <div className="push-ask-actions">
+                <button type="button" className="btn primary" onClick={() => void finishPushAsk('continued')}>
+                  Continue
+                </button>
+                <button type="button" className="btn ghost" onClick={() => void finishPushAsk('declined')}>
+                  Not now
+                </button>
+              </div>
+            </section>
+          )}
+
           <section className="friends-invite">
             <h2>Invite a friend</h2>
             <p className="friends-hint">
