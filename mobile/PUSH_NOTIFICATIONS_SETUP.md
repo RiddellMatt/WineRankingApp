@@ -148,6 +148,23 @@ If you do not see Webhooks under Database, try **Integrations** → **Database W
 
 ---
 
+## Part E — Daily trial reminders
+
+`send-trial-reminders` pushes "Your Decanti Pro trial ends in 2 days" to anyone whose free trial is about to end. It uses the same `PUSH_DISPATCH_SECRET`.
+
+1. Apply the migration `supabase/migrations/20261206_pro_trials.sql` (`supabase db push`).
+2. Deploy: `npx supabase functions deploy send-trial-reminders --project-ref wqkllahjpusemdpznxfb`
+3. **Dashboard → Integrations → Cron → Create job**
+   - **Name:** `trial-reminders`
+   - **Schedule:** `0 17 * * *` (daily, 17:00 UTC, midday in the US)
+   - **Type:** Supabase Edge Function → `send-trial-reminders`, method `POST`
+   - **Header:** `x-push-dispatch-secret` = your `PUSH_DISPATCH_SECRET`
+4. **Verify:** run the job once by hand; the function logs `{ ok: true, reminded: 0, … }` when nobody is due.
+
+Website trials don't get a push. Turn on Stripe's own reminder instead: **Stripe Dashboard → Settings → Billing → Subscriptions and emails → Send a reminder email 7 days before a free trial ends**. Stripe also sends the customer.subscription.trial_will_end event 3 days before, if you later want your own email.
+
+---
+
 ## Part E — Firebase (Android)
 
 Capacitor Android push needs **Firebase Cloud Messaging**. The app Gradle file already applies the Google Services plugin **when** `android/app/google-services.json` exists.

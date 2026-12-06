@@ -96,10 +96,16 @@ If the app does not exist yet: **+** → **New App** → iOS → name **Decanti*
 
 **Where:** App Store Connect → your app → **Subscriptions** → the yearly subscription → **Subscription Prices** → **Introductory Offers** → **+**.
 
-1. Type **Free**, duration **1 week** (or 2 weeks), all territories.
-2. Save. No code change is needed: the paywall reads the offer from the App Store, checks the person hasn't used a trial before, and shows "Start 7-day free trial" with the terms. People who already used a trial see the normal price.
+1. Type **Free**, duration **2 weeks**, all territories. Keep it on the **yearly** subscription only; monthly has no trial.
+2. Save. The paywall reads the offer from the App Store, checks the person hasn't used a trial before, and shows "Start 14-day free trial" with a timeline and the terms. People who already used a trial see the normal price.
 
-On Google Play, add the same as a **free trial offer** on the `annual` base plan (Part 7A).
+On Google Play, add the same as a **free trial offer** on the `annual` base plan (Part 7A). Website checkout uses the same 14 days (`WEB_TRIAL_DAYS` in `supabase/functions/_shared/proTrial.ts`); keep all three equal.
+
+**Why 14 days:** RevenueCat's 2026 benchmarks show trials of 4 days or less convert to paid at a 25.5% median, versus 42.5% for 17–32 days. Most people open a wine app once or twice a week, so a 3- or 7-day trial often ends before they reach a restaurant menu. Two weeks covers two weekends. Once you have a few hundred trials, test 30 days with RevenueCat Experiments.
+
+**What happens during a trial:** the RevenueCat webhook grants Pro, records the trial in `pro_trials`, and waits to reward an inviting friend until the trial converts to a paid renewal. Two days before the end, `send-trial-reminders` sends a push (set it up in `mobile/PUSH_NOTIFICATIONS_SETUP.md` Part E). Settings shows when the trial ends.
+
+**Webhook events:** make sure RevenueCat sends `CANCELLATION` and `UNCANCELLATION` too, so a trial cancelled in the store gets no reminder.
 
 ### 1D. App-specific shared secret (optional if RevenueCat uses App Store Connect API)
 
@@ -379,7 +385,7 @@ The server side is already store-neutral: the same webhook, entitlement, and `sy
 3. **Monetize → Products → Subscriptions → Create subscription**
    - Product ID: `decanti_pro` (Play product IDs can't be reused, so choose carefully)
    - Add two **base plans**: `annual` (auto-renewing, 1 year, $60) and `monthly` (auto-renewing, 1 month, $6.99)
-   - Optional: add a **free trial offer** on the annual base plan (e.g. 7 days). RevenueCat applies it automatically.
+   - Optional: add a **free trial offer** on the annual base plan (14 days, to match iOS and the website). RevenueCat applies it automatically.
    - Activate both base plans.
 4. **License testers:** Play Console → **Setup → License testing**. Add your Google account so test purchases aren't charged.
 

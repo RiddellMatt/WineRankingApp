@@ -9,6 +9,7 @@ import {
   revokeProBySubscription,
   subscriptionIsActive,
 } from '../_shared/profiles.ts'
+import { markTrialCancelled, markTrialConverted, recordTrialStart } from '../_shared/trials.ts'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -58,19 +59,37 @@ Deno.serve(async (req) => {
         const subscriptionId =
           typeof session.subscription === 'string' ? session.subscription : null
 
+        // A trial starts the subscription without a payment.
+        let trialEnd: number | null = null
+        if (subscriptionId) {
+          try {
+            const subscription = await stripe.subscriptions.retrieve(subscriptionId)
+            if (subscription.status === 'trialing' && subscription.trial_end) {
+              trialEnd = subscription.trial_end
+            }
+          } catch (err) {
+            console.warn(`Could not read subscription ${subscriptionId}: ${String(err)}`)
+          }
+        }
+        const rewardReferrer = trialEnd === null
+
         if (userId) {
           const granted = await grantPro(admin, userId, {
             stripeCustomerId: customerId ?? undefined,
             stripeSubscriptionId: subscriptionId,
             allowMissing: true,
+            rewardReferrer,
           })
           if (granted) {
-            console.log(`Granted Pro via checkout for user ${userId}`)
+            console.log(`Granted Pro via checkout for user ${userId}${trialEnd ? ' (trial)' : ''}`)
+            if (trialEnd) {
+              await recordTrialStart(admin, userId, 'stripe', new Date(trialEnd * 1000))
+            }
           } else {
             console.warn(`checkout.session.completed: no profile for user ${userId}`)
           }
         } else if (customerId) {
-          await grantProByStripeCustomer(admin, customerId, subscriptionId)
+          await grantProByStripeCustomer(admin, customerId, subscriptionId, { rewardReferrer })
           console.log(`Granted Pro via checkout for Stripe customer ${customerId}`)
         } else {
           const email = session.customer_details?.email ?? session.customer_email
@@ -99,17 +118,25 @@ Deno.serve(async (req) => {
         const userId = subscription.metadata?.supabase_user_id
 
         if (subscriptionIsActive(subscription.status)) {
+          const trialing = subscription.status === 'trialing'
           if (userId) {
             const granted = await grantPro(admin, userId, {
               stripeCustomerId: customerId ?? undefined,
               stripeSubscriptionId: subscriptionId,
               allowMissing: true,
+              rewardReferrer: !trialing,
             })
             if (!granted) {
               console.warn(`customer.subscription.updated: no profile for user ${userId}`)
+            } else if (trialing) {
+              await markTrialCancelled(admin, userId, Boolean(subscription.cancel_at_period_end))
+            } else {
+              await markTrialConverted(admin, userId)
             }
           } else if (customerId) {
-            await grantProByStripeCustomer(admin, customerId, subscriptionId)
+            await grantProByStripeCustomer(admin, customerId, subscriptionId, {
+              rewardReferrer: !trialing,
+            })
           }
         } else if (userId) {
           await revokePro(admin, userId)

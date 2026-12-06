@@ -13,6 +13,9 @@ import {
 import { openExternalUrl } from '../lib/openUrl'
 import { deleteMyAccount } from '../lib/deleteAccount'
 import { useProCheckout } from './useProCheckout'
+import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
+import { trialEndLabel } from '../lib/proTrial'
+import { trialIsActive } from '../../supabase/functions/_shared/proTrial'
 import { redeemProOnServer } from '../lib/proApi'
 import { updateDisplayName, uploadAvatar, removeAvatar, type UserProfile } from '../lib/profileDb'
 import type { RankingPreference } from '../types'
@@ -112,6 +115,15 @@ export function AccountPanel({
   const { path, storeIap, canCheckout, checkoutPlan, restoreBusy } = checkout
   const iapSetupHint = checkout.setupHint
   const visibleCodeError = codeError || checkout.error
+  const [myTrial, setMyTrial] = useState<MyTrial | null>(null)
+  const trialActive = trialIsActive(
+    myTrial && {
+      ends_at: myTrial.endsAt,
+      cancelled_at: myTrial.cancelledAt,
+      converted_at: myTrial.convertedAt,
+    },
+    Date.now(),
+  )
   const manageInStoreLabel = `Manage in ${storeName()}`
   const inviteProNote = referralProNote({
     isPro: profile?.isPro,
@@ -153,6 +165,20 @@ export function AccountPanel({
   useEffect(() => {
     setDisplayName(profile?.displayName ?? email?.split('@')[0] ?? '')
   }, [profile?.displayName, email])
+
+  useEffect(() => {
+    if (!signedIn || !pro || !profile?.id) {
+      setMyTrial(null)
+      return
+    }
+    let cancelled = false
+    void fetchMyTrial(profile.id).then((trial) => {
+      if (!cancelled) setMyTrial(trial)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [signedIn, pro, profile?.id])
 
   useEffect(() => {
     if (highlightSubscription) onSettingsSectionChange('subscription')
@@ -604,6 +630,13 @@ export function AccountPanel({
                     : 'Unlimited wines, Stats, export, no ads on this device.'
                   : `${wineCount} of ${FREE_WINE_LIMIT} wines · Stats & export on Pro`}
             </p>
+            {pro && trialActive && myTrial && (
+              <p className="account-hint">
+                {myTrial.cancelledAt
+                  ? `Free trial ends ${trialEndLabel(myTrial.endsAt)} and won’t renew.`
+                  : `Free trial · your yearly plan starts ${trialEndLabel(myTrial.endsAt)}. Cancel before then to pay nothing.`}
+              </p>
+            )}
             {pro && !referralOnly && inviteProNote && (
               <p className="account-hint">{inviteProNote}</p>
             )}

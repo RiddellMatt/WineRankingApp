@@ -2,7 +2,7 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { PushNotifications } from '@capacitor/push-notifications'
 import { getSupabase } from './supabase'
 import { isNativeApp } from './platform'
-import { parseFriendsDeepLink } from './mobileDeepLinks'
+import { ACCOUNT_EVENT, MOBILE_ACCOUNT_REDIRECT, parseFriendsDeepLink } from './mobileDeepLinks'
 
 type PlatformToken = 'ios' | 'android'
 
@@ -35,6 +35,10 @@ function emitPushNavigation(tab: 'feed' | 'manage'): void {
 
 function handleNotificationAction(data: Record<string, unknown> | undefined): void {
   const deepLink = typeof data?.deepLink === 'string' ? data.deepLink : ''
+  if (deepLink.startsWith(MOBILE_ACCOUNT_REDIRECT)) {
+    window.dispatchEvent(new CustomEvent(ACCOUNT_EVENT))
+    return
+  }
   const tab = parseFriendsDeepLink(deepLink)
   if (tab) emitPushNavigation(tab)
 }

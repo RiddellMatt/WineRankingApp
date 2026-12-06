@@ -18,7 +18,7 @@ import {
 } from './iapConfig'
 import { openExternalUrl } from './openUrl'
 import { friendlyRevenueCatError } from './revenueCatErrors'
-import { freeTrialLabel } from './proTrial'
+import { freeTrialLabel, trialPeriodDays } from './proTrial'
 
 let configured = false
 let configurePromise: Promise<void> | null = null
@@ -110,8 +110,10 @@ export type DecantiProSubscriptionPreview = {
   /** Numeric store prices, for the yearly savings badge. */
   annualPrice?: number | null
   monthlyPrice?: number | null
-  /** e.g. "7-day free trial" when this account can still start one on yearly. */
+  /** e.g. "14-day free trial" when this account can still start one on yearly. */
   annualTrialLabel?: string | null
+  /** Trial length in days, when the store states it in days or weeks. */
+  annualTrialDays?: number | null
   /** Yearly price, used by older callers. */
   priceLabel: string | null
   setupHint: string | null
@@ -140,7 +142,7 @@ export async function loadDecantiProSubscriptionPreview(
         monthlyPriceLabel,
         annualPrice: annualProduct?.price ?? null,
         monthlyPrice: monthlyProduct?.price ?? null,
-        annualTrialLabel: annualProduct ? await trialLabelFor(annualProduct) : null,
+        ...(annualProduct ? await trialFor(annualProduct) : {}),
         priceLabel: annualPriceLabel ?? monthlyPriceLabel,
         setupHint: null,
       }
@@ -176,14 +178,21 @@ async function planProduct(plan: ProPlan): Promise<PurchasesStoreProduct | null>
  * the account is eligible for. On iOS, Apple decides, so we ask; an unknown
  * answer shows no trial rather than promise one that may not apply.
  */
-async function trialLabelFor(product: PurchasesStoreProduct): Promise<string | null> {
+async function trialFor(
+  product: PurchasesStoreProduct,
+): Promise<{ annualTrialLabel: string | null; annualTrialDays: number | null }> {
+  const none = { annualTrialLabel: null, annualTrialDays: null }
   try {
     if (storePlatform() === 'android') {
       const phase = product.defaultOption?.freePhase
-      return phase ? freeTrialLabel(phase.billingPeriod) : null
+      if (!phase) return none
+      return {
+        annualTrialLabel: freeTrialLabel(phase.billingPeriod),
+        annualTrialDays: trialPeriodDays(phase.billingPeriod),
+      }
     }
     const intro = product.introPrice
-    if (!intro || intro.price !== 0) return null
+    if (!intro || intro.price !== 0) return none
     const eligibility = await Purchases.checkTrialOrIntroductoryPriceEligibility({
       productIdentifiers: [product.identifier],
     })
@@ -191,11 +200,12 @@ async function trialLabelFor(product: PurchasesStoreProduct): Promise<string | n
       eligibility[product.identifier]?.status !==
       INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE
     ) {
-      return null
+      return none
     }
-    return freeTrialLabel({ unit: intro.periodUnit, value: intro.periodNumberOfUnits })
+    const period = { unit: intro.periodUnit, value: intro.periodNumberOfUnits }
+    return { annualTrialLabel: freeTrialLabel(period), annualTrialDays: trialPeriodDays(period) }
   } catch {
-    return null
+    return none
   }
 }
 

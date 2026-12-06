@@ -3,6 +3,9 @@ import type { ProPlan } from '../config'
 import { APP_NAME_PRO } from '../brand'
 import type { PaywallSource } from '../lib/analytics'
 import { storeName } from '../lib/iapConfig'
+import { isNativeApp } from '../lib/platform'
+import { trialEndLabel } from '../lib/proTrial'
+import { TRIAL_REMINDER_DAYS_BEFORE } from '../../supabase/functions/_shared/proTrial'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { paywallCopy } from '../lib/paywallCopy'
 import { LegalDocLink } from './LegalDocLink'
@@ -58,6 +61,12 @@ export function ProPaywallSheet({
 
   const busy = checkout.checkoutPlan !== null
   const trial = plan === 'annual' ? checkout.annualTrialLabel : null
+  const trialDays = trial ? checkout.annualTrialDays : null
+  const trialEnds = trialDays ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000) : null
+  // Native apps send the reminder push; the website relies on Stripe's reminder email.
+  const showReminderStep =
+    trialDays !== null && trialDays > TRIAL_REMINDER_DAYS_BEFORE && isNativeApp()
+  const benefits = trialEnds ? copy.benefits.slice(0, 3) : copy.benefits
   const priceLabel = plan === 'annual' ? checkout.annualPriceLabel : checkout.monthlyPriceLabel
   const cancelWhere = checkout.path === 'store' ? ` in ${storeName()}` : ''
 
@@ -112,10 +121,29 @@ export function ProPaywallSheet({
         <p className="pro-paywall-lead">{copy.lead}</p>
 
         <ul className="pro-paywall-benefits">
-          {copy.benefits.map((benefit) => (
+          {benefits.map((benefit) => (
             <li key={benefit}>{benefit}</li>
           ))}
         </ul>
+
+        {trialEnds && trialDays && checkout.canCheckout && (
+          <ol className="pro-paywall-timeline" aria-label="How the free trial works">
+            <li>
+              <strong>Today</strong>
+              <span>Every Pro feature, free</span>
+            </li>
+            {showReminderStep && (
+              <li>
+                <strong>Day {trialDays - TRIAL_REMINDER_DAYS_BEFORE}</strong>
+                <span>We remind you before the trial ends</span>
+              </li>
+            )}
+            <li>
+              <strong>{trialEndLabel(trialEnds)}</strong>
+              <span>Yearly starts at {checkout.annualPriceLabel}. Cancel before then and pay nothing.</span>
+            </li>
+          </ol>
+        )}
 
         {checkout.path === 'unavailable' ? (
           <p className="account-hint">Purchases are unavailable in this build.</p>

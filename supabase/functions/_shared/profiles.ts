@@ -8,6 +8,11 @@ export async function grantPro(
     stripeSubscriptionId?: string | null
     /** Webhooks for a deleted account should succeed without recreating the profile. */
     allowMissing?: boolean
+    /**
+     * The referrer is rewarded when the friend pays. A free trial grants Pro
+     * without payment, so trial grants pass false and the conversion pays it.
+     */
+    rewardReferrer?: boolean
   } = {},
 ): Promise<boolean> {
   const patch: Record<string, unknown> = { is_pro: true }
@@ -21,7 +26,7 @@ export async function grantPro(
     if (opts.allowMissing) return false
     throw new Error(`No profile row for user ${userId}`)
   }
-  await rewardReferrerOnPayment(admin, userId)
+  if (opts.rewardReferrer !== false) await rewardReferrerOnPayment(admin, userId)
   return true
 }
 
@@ -130,6 +135,7 @@ export async function grantProByStripeCustomer(
   admin: SupabaseClient,
   stripeCustomerId: string,
   stripeSubscriptionId: string | null,
+  opts: { rewardReferrer?: boolean } = {},
 ): Promise<void> {
   const { data, error } = await admin
     .from('profiles')
@@ -141,7 +147,7 @@ export async function grantProByStripeCustomer(
     .select('id')
   if (error) throw error
   const userId = data?.[0]?.id
-  if (userId) await rewardReferrerOnPayment(admin, userId)
+  if (userId && opts.rewardReferrer !== false) await rewardReferrerOnPayment(admin, userId)
 }
 
 /** Once-only. A missing migration must not undo the Pro grant. */

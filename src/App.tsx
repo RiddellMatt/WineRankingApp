@@ -1035,7 +1035,8 @@ export default function App() {
     if (!cloudUser) return
 
     function openAccountFromReturn() {
-      goToAccount(false)
+      // Billing portal returns and trial reminders both land on the subscription.
+      goToAccount(true)
       if (!isNativeApp()) {
         const url = new URL(window.location.href)
         url.searchParams.delete('view')

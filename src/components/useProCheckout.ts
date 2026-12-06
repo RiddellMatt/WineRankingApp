@@ -14,7 +14,9 @@ import { lastPaywallSource, track } from '../lib/analytics'
 import { openExternalUrl } from '../lib/openUrl'
 import { nativePlatform } from '../lib/platform'
 import { purchasePath } from '../lib/purchasePath'
-import { yearlySavingsPercent } from '../lib/proTrial'
+import { freeTrialLabel, yearlySavingsPercent } from '../lib/proTrial'
+import { fetchMyTrial } from '../lib/trialDb'
+import { WEB_TRIAL_DAYS } from '../../supabase/functions/_shared/proTrial'
 
 export interface ProCheckoutOptions {
   signedIn: boolean
@@ -56,13 +58,38 @@ export function useProCheckout({
     yearlySavingsPercent(60, 6.99),
   )
   const [annualTrialLabel, setAnnualTrialLabel] = useState<string | null>(null)
+  const [annualTrialDays, setAnnualTrialDays] = useState<number | null>(null)
   const [setupHint, setSetupHint] = useState<string | null>(null)
+
+  // Website checkout: one trial per account, enforced again by the server.
+  useEffect(() => {
+    if (path !== 'external' || pro || !canCheckout || !profileId || WEB_TRIAL_DAYS <= 0) {
+      if (path === 'external') {
+        setAnnualTrialLabel(null)
+        setAnnualTrialDays(null)
+      }
+      return
+    }
+    let cancelled = false
+    void fetchMyTrial(profileId).then((trial) => {
+      if (cancelled) return
+      const eligible = trial === null
+      setAnnualTrialLabel(eligible ? freeTrialLabel({ unit: 'DAY', value: WEB_TRIAL_DAYS }) : null)
+      setAnnualTrialDays(eligible ? WEB_TRIAL_DAYS : null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [path, pro, canCheckout, profileId])
 
   useEffect(() => {
     if (!storeIap || pro) {
       setAnnualStorePrice(null)
       setMonthlyStorePrice(null)
-      setAnnualTrialLabel(null)
+      if (storeIap) {
+        setAnnualTrialLabel(null)
+        setAnnualTrialDays(null)
+      }
       setSetupHint(null)
       return
     }
@@ -72,6 +99,7 @@ export function useProCheckout({
       setAnnualStorePrice(preview.annualPriceLabel)
       setMonthlyStorePrice(preview.monthlyPriceLabel)
       setAnnualTrialLabel(preview.annualTrialLabel ?? null)
+      setAnnualTrialDays(preview.annualTrialDays ?? null)
       setSetupHint(preview.setupHint)
       const storeSavings = yearlySavingsPercent(preview.annualPrice, preview.monthlyPrice)
       if (preview.annualPrice != null && preview.monthlyPrice != null) {
@@ -103,12 +131,13 @@ export function useProCheckout({
     setCheckoutPlan(plan)
     const store = path === 'store' ? (storePlatform() ?? 'store') : 'stripe'
     const source = lastPaywallSource() ?? 'settings'
-    track({ name: 'checkout_started', props: { plan, store, source } })
+    const trial = plan === 'annual' && Boolean(annualTrialLabel)
+    track({ name: 'checkout_started', props: { plan, store, source, trial } })
     try {
       if (path === 'store') {
         const result = await purchaseDecantiPro(plan)
         if (result.status === 'cancelled') return false
-        track({ name: 'purchase_completed', props: { plan, store, source } })
+        track({ name: 'purchase_completed', props: { plan, store, source, trial } })
         activatePro()
         onProUnlocked({ fromNativeIap: true })
         onInfo?.(result.syncNote ?? 'Decanti Pro is active on your account.')
@@ -164,6 +193,7 @@ export function useProCheckout({
     annualPriceLabel,
     monthlyPriceLabel,
     annualTrialLabel,
+    annualTrialDays,
     savingsPercent,
     upgrade,
     restore,

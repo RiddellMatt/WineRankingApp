@@ -21,3 +21,18 @@ export function yearlySavingsPercent(
   const percent = Math.floor((1 - annualPrice / (monthlyPrice * 12)) * 100)
   return percent >= 5 ? percent : null
 }
+
+/** Whole days in a store trial period, or null for periods we don't show as a day count. */
+export function trialPeriodDays(period: { unit: string; value: number } | null | undefined): number | null {
+  if (!period || !Number.isFinite(period.value) || period.value <= 0) return null
+  const unit = period.unit.toUpperCase()
+  if (unit === 'DAY') return period.value
+  if (unit === 'WEEK') return period.value * 7
+  return null
+}
+
+/** Short date for trial copy, e.g. "Dec 20". */
+export function trialEndLabel(endsAt: Date | string): string {
+  const date = typeof endsAt === 'string' ? new Date(endsAt) : endsAt
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}

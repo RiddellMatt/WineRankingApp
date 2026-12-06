@@ -35,8 +35,14 @@ export type AnalyticsEvent =
     }
   | { name: 'free_limit_reached'; props: { kind: 'cellar' | 'wishlist' } }
   | { name: 'paywall_viewed'; props: { source: PaywallSource } }
-  | { name: 'checkout_started'; props: { plan: string; store: string; source?: PaywallSource } }
-  | { name: 'purchase_completed'; props: { plan?: string; store: string; source?: PaywallSource } }
+  | {
+      name: 'checkout_started'
+      props: { plan: string; store: string; source?: PaywallSource; trial?: boolean }
+    }
+  | {
+      name: 'purchase_completed'
+      props: { plan?: string; store: string; source?: PaywallSource; trial?: boolean }
+    }
   | { name: 'purchase_failed'; props: { plan: string; store: string; reason: string } }
   | { name: 'purchase_restored'; props: { store: string } }
   | { name: 'promo_redeemed'; props?: Record<string, never> }
