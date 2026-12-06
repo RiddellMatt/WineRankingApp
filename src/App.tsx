@@ -31,7 +31,7 @@ import { isNativeApp } from './lib/platform'
 import { notePaywallSource, track, type PaywallSource } from './lib/analytics'
 import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenueCat'
 import { useAuth } from './context/AuthContext'
-import { AddWineChooser, type AddWineDestination } from './components/AddWineChooser'
+import type { AddWineDestination } from './lib/addWine'
 import { AuthScreen } from './components/AuthScreen'
 import { MarketingPage } from './components/MarketingPage'
 import {
@@ -120,6 +120,8 @@ import { becameTopWine } from './lib/sharePrompt'
 import { maybeRequestStoreReview } from './lib/storeReview'
 import type { ShareWineCardInput } from './lib/shareWineCard'
 import { ShareWineCardSheet } from './components/ShareWineCardSheet'
+import { RankReveal } from './components/RankReveal'
+import { rankPlacement, type RankPlacement } from './lib/rankReveal'
 import { discardLocalProgressIfReset } from './lib/progressReset'
 import { setActiveProgressUser } from './lib/progressStorage'
 import { isSupabaseConfigured } from './lib/supabase'
@@ -233,7 +235,6 @@ export default function App() {
   const [cellarSegment, setCellarSegment] = useState<CellarSegment>('tried')
   const [formMode, setFormMode] = useState<'tried' | 'wishlist'>('tried')
   const [formOpen, setFormOpen] = useState(false)
-  const [addWineChooserOpen, setAddWineChooserOpen] = useState(false)
   const [autoOpenScan, setAutoOpenScan] = useState(false)
   const [editing, setEditing] = useState<Wine | null>(null)
   const [formCreate, setFormCreate] = useState(false)
@@ -259,6 +260,10 @@ export default function App() {
   const [referralNotice, setReferralNotice] = useState('')
   const [topShare, setTopShare] = useState<ShareWineCardInput | null>(null)
   const topShareRef = useRef<ShareWineCardInput | null>(null)
+  // After a new tried wine is saved: where it landed. Points, level-up and the
+  // store review wait until this closes, so only one thing asks for attention.
+  const [rankReveal, setRankReveal] = useState<{ wine: Wine; placement: RankPlacement } | null>(null)
+  const pendingReviewRef = useRef<(() => void) | null>(null)
   const [friendCountLoaded, setFriendCountLoaded] = useState(false)
   const [friendNameById, setFriendNameById] = useState(() => new Map<string, string>())
   const [friendsRequestedTab, setFriendsRequestedTab] = useState<'feed' | 'manage' | null>(null)
@@ -521,12 +526,18 @@ export default function App() {
         saveCompletedJourneysLocal(nextCompleted)
         setCompletedJourneys(nextCompleted)
         pushJourneyCompletions(newJourneys)
-        window.setTimeout(() => {
-          if (topShareRef.current) return
+        const askJourneyReview = () =>
           void maybeRequestStoreReview({
             ratedCount: triedCount(next.wines),
             journeyCompleted: true,
           })
+        window.setTimeout(() => {
+          if (topShareRef.current) return
+          if (pendingReviewRef.current) {
+            pendingReviewRef.current = askJourneyReview
+            return
+          }
+          askJourneyReview()
         }, 900)
       }
 
@@ -1131,10 +1142,6 @@ export default function App() {
   const freeSpotsLeft = pro ? null : FREE_WINE_LIMIT - triedCount(wines)
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
 
-  function openAddWineChooser() {
-    setAddWineChooserOpen(true)
-  }
-
   function goToAddTab() {
     setFriendView(null)
     setView('scan')
@@ -1149,7 +1156,6 @@ export default function App() {
     setFormOpen(false)
     setEditing(null)
     setAutoOpenScan(false)
-    setAddWineChooserOpen(false)
     setFriendView(null)
     setView('cellar')
     setCellarSegment('tried')
@@ -1178,7 +1184,6 @@ export default function App() {
 
   function replayUserGuide() {
     setFriendView(null)
-    setAddWineChooserOpen(false)
     setFormOpen(false)
     setAutoOpenScan(false)
     setGuideStep(0)
@@ -1192,16 +1197,13 @@ export default function App() {
 
   function startAddWine(destination: AddWineDestination, openScan: boolean) {
     if (destination === 'tried' && atFreeLimit) {
-      setAddWineChooserOpen(false)
-      openPaywall('cellar_full')
+        openPaywall('cellar_full')
       return
     }
     if (destination === 'wishlist' && atWishlistLimit) {
-      setAddWineChooserOpen(false)
-      goToAccount(true)
+        goToAccount(true)
       return
     }
-    setAddWineChooserOpen(false)
     setFormMode(destination)
     setEditing(null)
     setFormCreate(false)
@@ -1349,11 +1351,16 @@ export default function App() {
       { ...wine, status: savingWishlist ? 'wishlist' : 'tried' },
       rankingPreference,
     )
-    const promptShare = !savingWishlist && becameTopWine(wines, normalized, rankingPreference)
+    const newTried = !savingWishlist && (!exists || wasWishlist)
+    // A new bottle gets the rank reveal, which offers sharing. An edit that
+    // takes first place still offers the share card straight away.
+    const promptShare =
+      !savingWishlist && !newTried && becameTopWine(wines, normalized, rankingPreference)
     const shareInput: ShareWineCardInput | null = promptShare
       ? { wine: normalized, score: normalized.rating }
       : null
     if (shareInput) topShareRef.current = shareInput
+    const placement = newTried ? rankPlacement(wines, normalized, rankingPreference) : null
     const saved = await persistWine(normalized)
     if (!saved) {
       topShareRef.current = null
@@ -1372,18 +1379,24 @@ export default function App() {
         },
       })
     }
+    const nextList = wines.some((item) => item.id === normalized.id)
+      ? wines.map((item) => (item.id === normalized.id ? normalized : item))
+      : [...wines, normalized]
+    const askForReview = () =>
+      void maybeRequestStoreReview({
+        ratedCount: triedCount(nextList),
+        journeyCompleted: false,
+      })
     if (shareInput) {
       setTopShare(shareInput)
+    } else if (placement) {
+      pendingReviewRef.current = askForReview
+      setRankReveal({ wine: normalized, placement })
+      revealInCellar(normalized)
     } else if (!savingWishlist) {
-      const nextList = wines.some((item) => item.id === normalized.id)
-        ? wines.map((item) => (item.id === normalized.id ? normalized : item))
-        : [...wines, normalized]
       window.setTimeout(() => {
         if (topShareRef.current) return
-        void maybeRequestStoreReview({
-          ratedCount: triedCount(nextList),
-          journeyCompleted: false,
-        })
+        askForReview()
       }, 900)
     }
     setEditing(null)
@@ -1391,6 +1404,27 @@ export default function App() {
     if (!savingWishlist && wasWishlist) {
       setCellarSegment('tried')
     }
+  }
+
+  /** Show the cellar behind the reveal, with the new card in view. */
+  function revealInCellar(wine: Wine) {
+    setFriendView(null)
+    setView('cellar')
+    setCellarSegment('tried')
+    window.setTimeout(() => {
+      const card = document.getElementById(`wine-card-${wine.id}`)
+      if (!card) return
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      card.classList.add('just-added')
+      window.setTimeout(() => card.classList.remove('just-added'), 2400)
+    }, 120)
+  }
+
+  function closeRankReveal() {
+    setRankReveal(null)
+    const review = pendingReviewRef.current
+    pendingReviewRef.current = null
+    if (review) window.setTimeout(review, 600)
   }
 
   async function handleSaveWishlistFromMenu(wine: Wine) {
@@ -1658,7 +1692,8 @@ export default function App() {
             onSaveWishlist={handleSaveWishlistFromMenu}
             onAddToCellar={openTriedDraft}
             isInCellar={wineIsInCellar}
-            onAddWine={openAddWineChooser}
+            onAddWine={startAddWine}
+            cellarFull={atFreeLimit}
           />
         ) : view === 'insights' ? (
           pro ? (
@@ -2029,14 +2064,6 @@ export default function App() {
       </nav>
       )}
 
-      {addWineChooserOpen && (
-        <AddWineChooser
-          cellarLimitReached={atFreeLimit}
-          wishlistLimitReached={atWishlistLimit}
-          onClose={() => setAddWineChooserOpen(false)}
-          onChoose={startAddWine}
-        />
-      )}
 
       {formOpen && (
         <WineForm
@@ -2104,8 +2131,33 @@ export default function App() {
         }}
       />
 
-      <BadgeUnlockToasts items={badgeToastItems} onDismiss={dismissBadgeToast} />
-      <XpFeedbackToasts items={xpToastItems} onDismiss={dismissXpToast} />
+      {rankReveal && (
+        <RankReveal
+          wine={rankReveal.wine}
+          placement={rankReveal.placement}
+          rankingPreference={rankingPreference}
+          onClose={closeRankReveal}
+          onShare={() => {
+            const input = { wine: rankReveal.wine, score: rankReveal.wine.rating }
+            topShareRef.current = input
+            pendingReviewRef.current = null
+            setRankReveal(null)
+            setTopShare(input)
+          }}
+          onAddAnother={() => {
+            closeRankReveal()
+            startAddWine('tried', false)
+          }}
+          onRate={() => {
+            const wine = wines.find((item) => item.id === rankReveal.wine.id) ?? rankReveal.wine
+            closeRankReveal()
+            openCellarWine(wine)
+          }}
+        />
+      )}
+      {/* Badges and points queue behind the rank reveal instead of stacking on it. */}
+      <BadgeUnlockToasts items={rankReveal || topShare ? [] : badgeToastItems} onDismiss={dismissBadgeToast} />
+      <XpFeedbackToasts items={rankReveal || topShare ? [] : xpToastItems} onDismiss={dismissXpToast} />
 
       {!isSupabaseConfigured && (
         <p className="auth-offline-note app-footer-note">
