@@ -117,6 +117,7 @@ import type { ShareWineCardInput } from './lib/shareWineCard'
 import { ShareWineCardSheet } from './components/ShareWineCardSheet'
 import { RankReveal } from './components/RankReveal'
 import { predictScore } from './lib/predictScore'
+import { loadHeldBackWines, saveHeldBackWines } from './lib/heldBackWines'
 import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
 import { rankPlacement, type RankPlacement } from './lib/rankReveal'
 import { discardLocalProgressIfReset } from './lib/progressReset'
@@ -234,9 +235,9 @@ export default function App() {
   // Wines saved on this device when someone signs in to an empty account.
   const [uploadOffer, setUploadOffer] = useState<Wine[] | null>(null)
   const [uploadBusy, setUploadBusy] = useState(false)
-  // The full device list while a free account holds only part of it. Uploaded
-  // in full once the person goes Pro.
-  const heldBackWinesRef = useRef<Wine[] | null>(null)
+  // Set while the held-back device wines are uploading, so the Pro effect and
+  // handleProUnlocked never send them twice.
+  const heldBackUploadingRef = useRef(false)
   const [cellarReady, setCellarReady] = useState(false)
   const [progressResetTick, setProgressResetTick] = useState(0)
   const [pro, setPro] = useState<boolean>(loadProStatus)
@@ -668,8 +669,16 @@ export default function App() {
         if (!isFreeCellarFullError(error)) throw error
         uploaded = await bulkUpsertWines(cloudUser.id, winesWithinFreeCellar(local, false))
       }
-      setWines(uploaded)
-      heldBackWinesRef.current = holdRest && fits.length < local.length ? local : null
+      // Keep anything already in the account (for example a wine logged while
+      // the offer was open); the upload only adds or replaces its own ids.
+      const uploadedIds = new Set(uploaded.map((wine) => wine.id))
+      setWines((current) => [...current.filter((wine) => !uploadedIds.has(wine.id)), ...uploaded])
+      // Hold back only the wines that did not go up, so a later Pro upload
+      // never brings back a bottle the person has deleted since.
+      const sent = new Set(fits)
+      const rest = local.filter((wine) => !sent.has(wine))
+      // Saved on the device, not in memory: web checkout leaves the page.
+      saveHeldBackWines(cloudUser.id, holdRest && rest.length > 0 ? rest : null)
       setUploadOffer(null)
     } catch (e) {
       window.alert(`Could not upload your wines: ${(e as Error).message}`)
@@ -679,16 +688,31 @@ export default function App() {
   }
 
   async function uploadHeldBackWines() {
-    const held = heldBackWinesRef.current
-    if (!held || !cloudUser) return
-    heldBackWinesRef.current = null
+    if (!cloudUser || heldBackUploadingRef.current) return
+    const userId = cloudUser.id
+    const held = loadHeldBackWines(userId)
+    if (!held) return
+    heldBackUploadingRef.current = true
     try {
-      // Upserts by id, so the wines already uploaded are not duplicated.
-      setWines(await bulkUpsertWines(cloudUser.id, held))
+      const added = await bulkUpsertWines(userId, held)
+      saveHeldBackWines(userId, null)
+      const addedIds = new Set(added.map((wine) => wine.id))
+      // Merge into the current cellar: wines logged since the first upload stay.
+      setWines((current) => [...current.filter((wine) => !addedIds.has(wine.id)), ...added])
     } catch {
-      heldBackWinesRef.current = held
+      // Kept on the device; the next Pro load tries again.
+    } finally {
+      heldBackUploadingRef.current = false
     }
   }
+
+  // Device wines held back on the free plan go up once the account is Pro,
+  // including after the web checkout redirect reloads the page.
+  useEffect(() => {
+    if (!cloudUser || !pro || !cellarReady || !profileLoaded) return
+    void uploadHeldBackWines()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudUser?.id, pro, cellarReady, profileLoaded])
 
   function goToAccount(highlightSubscription = false) {
     setFriendView(null)
@@ -712,7 +736,6 @@ export default function App() {
     if (!cloudUser) {
       if (offlineMode) setWines(loadWines())
       setUploadOffer(null)
-      heldBackWinesRef.current = null
       setCellarReady(true)
       return
     }
@@ -723,6 +746,7 @@ export default function App() {
       let discarded = false
       try {
         discarded = await discardLocalProgressIfReset(cloudUser.id)
+        if (discarded) saveHeldBackWines(cloudUser.id, null)
         if (discarded && !cancelled) setProgressResetTick((tick) => tick + 1)
         const cloud = await fetchWines(cloudUser.id)
         const local = discarded ? [] : loadWines()
@@ -960,7 +984,9 @@ export default function App() {
 
   // Wait until nothing else is on screen: the reveal, the share sheet, the
   // wine form, the paywall or the upload offer.
-  const otherSheetOpen = Boolean(rankReveal || topShare || formOpen || paywallSource || uploadOffer)
+  const otherSheetOpen = Boolean(
+    rankReveal || topShare || formOpen || paywallSource || uploadOffer || guideOpen,
+  )
 
   useEffect(() => {
     setRankingSetupOpen(
@@ -996,7 +1022,15 @@ export default function App() {
     if (!mainAppShell || authGateScreen) return
     if (cloudUser && !profileLoaded) return
     if (!forceGuide && !cellarReady) return
-    if (rankingSetupOpen) return
+    // rankingSetupOpen is set by an effect, so it can still read false in the
+    // same commit the question becomes due. Check the condition directly.
+    const rankingPending =
+      rankingSetupOpen ||
+      (rankingQuestionDue &&
+        needsRankingPreferenceSetup(profile?.rankingPreference, {
+          profilePending: Boolean(cloudUser) && !profileLoaded,
+        }))
+    if (rankingPending) return
     guideBootedRef.current = true
     if (!shouldOpenUserGuide(forceGuide)) return
     setGuideStep(0)
@@ -1010,6 +1044,7 @@ export default function App() {
     cloudUser,
     forceGuide,
     profile?.rankingPreference,
+    rankingQuestionDue,
   ])
 
   useEffect(() => {
@@ -1197,10 +1232,30 @@ export default function App() {
     return { count: cellarTried.length, avg, best }
   }, [cellarTried, rankingPreference])
 
+  // Search, sort and filters are hidden below CELLAR_TOOLS_MIN wines, so a
+  // filter set earlier (or on the other segment) must not keep narrowing the
+  // list with no visible way to clear it.
+  const segmentCount = cellarSegment === 'wishlist' ? cellarWishlist.length : cellarTried.length
+  const cellarToolsShown = segmentCount >= CELLAR_TOOLS_MIN
+  useEffect(() => {
+    if (cellarToolsShown) return
+    setSearch('')
+    setTypeFilter('All')
+    setPriceFilter(null)
+    setFavoriteFilter(false)
+  }, [cellarToolsShown])
+
   const cellarTypes = useMemo(() => {
     const base = cellarSegment === 'wishlist' ? cellarWishlist : cellarTried
     return WINE_TYPES.filter((type) => base.some((wine) => wine.type === type))
   }, [cellarSegment, cellarTried, cellarWishlist])
+
+  // Predicted scores for the wishlist, worked out once per cellar change rather
+  // than on every render of the app.
+  const wishlistPredictions = useMemo(
+    () => new Map(cellarWishlist.map((wine) => [wine.id, predictScore(wine, cellarTried, rankingPreference)])),
+    [cellarWishlist, cellarTried, rankingPreference],
+  )
 
   const atFreeLimit = !canAddTriedWine(triedCount(wines), pro)
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
@@ -1260,11 +1315,11 @@ export default function App() {
 
   function startAddWine(destination: AddWineDestination, openScan: boolean) {
     if (destination === 'tried' && atFreeLimit) {
-        openPaywall('cellar_full')
+      openPaywall('cellar_full')
       return
     }
     if (destination === 'wishlist' && atWishlistLimit) {
-        goToAccount(true)
+      openPaywall('wishlist_full')
       return
     }
     setFormMode(destination)
@@ -1852,7 +1907,7 @@ export default function App() {
               </div>
             )}
 
-            {(cellarSegment === 'tried' ? cellarTried : cellarWishlist).length >= CELLAR_TOOLS_MIN && (
+            {cellarToolsShown && (
               <CellarFilterBar
                 search={search}
                 onSearchChange={setSearch}
@@ -1941,7 +1996,7 @@ export default function App() {
                   <WishlistCard
                     key={wine.id}
                     wine={wine}
-                    prediction={predictScore(wine, cellarTried, rankingPreference)}
+                    prediction={wishlistPredictions.get(wine.id) ?? null}
                     predictionLocked={!pro}
                     onUpgrade={() => openPaywall('predicted_score')}
                     onMarkTried={() => {

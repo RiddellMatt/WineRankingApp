@@ -335,6 +335,8 @@ export function MenuScan({
                       wines,
                       rankingPreference,
                     )}
+                    locked={!pro}
+                    onUpgrade={onUpgrade}
                   />
                 )}
                 {!detailsLocked && m.description && <p className="menu-desc">{m.description}</p>}

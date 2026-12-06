@@ -10,6 +10,7 @@ import {
   subscriptionIsActive,
 } from '../_shared/profiles.ts'
 import { markTrialCancelled, markTrialConverted, recordTrialStart } from '../_shared/trials.ts'
+import { WEB_TRIAL_DAYS } from '../_shared/proTrial.ts'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -69,6 +70,12 @@ Deno.serve(async (req) => {
             }
           } catch (err) {
             console.warn(`Could not read subscription ${subscriptionId}: ${String(err)}`)
+            // Without the subscription, a checkout that charged nothing is
+            // still a trial: do not reward the referrer, and record the trial
+            // so the account cannot start another one.
+            if (session.amount_total === 0) {
+              trialEnd = Math.floor(Date.now() / 1000) + WEB_TRIAL_DAYS * 24 * 60 * 60
+            }
           }
         }
         const rewardReferrer = trialEnd === null

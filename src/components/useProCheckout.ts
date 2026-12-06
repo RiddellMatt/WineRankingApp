@@ -15,7 +15,7 @@ import { openExternalUrl } from '../lib/openUrl'
 import { nativePlatform } from '../lib/platform'
 import { purchasePath } from '../lib/purchasePath'
 import { freeTrialLabel, yearlySavingsPercent } from '../lib/proTrial'
-import { fetchMyTrial } from '../lib/trialDb'
+import { hasUsedTrial } from '../lib/trialDb'
 import { WEB_TRIAL_DAYS } from '../../supabase/functions/_shared/proTrial'
 
 export interface ProCheckoutOptions {
@@ -71,9 +71,9 @@ export function useProCheckout({
       return
     }
     let cancelled = false
-    void fetchMyTrial(profileId).then((trial) => {
+    void hasUsedTrial(profileId).then((used) => {
       if (cancelled) return
-      const eligible = trial === null
+      const eligible = !used
       setAnnualTrialLabel(eligible ? freeTrialLabel({ unit: 'DAY', value: WEB_TRIAL_DAYS }) : null)
       setAnnualTrialDays(eligible ? WEB_TRIAL_DAYS : null)
     })

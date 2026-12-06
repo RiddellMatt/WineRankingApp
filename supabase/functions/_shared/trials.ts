@@ -20,15 +20,20 @@ export async function recordTrialStart(
   store: TrialStore,
   endsAt: Date,
 ): Promise<void> {
+  const now = new Date().toISOString()
   await quietly('recordTrialStart', () =>
     admin.from('pro_trials').upsert(
       {
         user_id: userId,
         store,
+        // A new trial replaces any earlier row in full, so an old reminder
+        // stamp cannot silence this trial's reminder.
+        started_at: now,
         ends_at: endsAt.toISOString(),
         cancelled_at: null,
         converted_at: null,
-        updated_at: new Date().toISOString(),
+        reminder_sent_at: null,
+        updated_at: now,
       },
       { onConflict: 'user_id', ignoreDuplicates: false },
     ),

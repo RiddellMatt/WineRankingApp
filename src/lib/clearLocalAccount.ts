@@ -5,6 +5,7 @@ import {
   STORAGE_PREFIX,
   WINE_STORAGE_KEY,
 } from '../brand'
+import { heldBackWinesKey } from './heldBackWines'
 import { badgeTiersStorageKey, journeyCompletionsStorageKey } from './progressStorage'
 
 /** On-device copies of the account. Theme, app icon, and the iOS 21+ shop confirmation stay; they are device preferences. */
@@ -45,7 +46,11 @@ function removeKeys(keys: readonly string[]): void {
 export function clearLocalProgressData(userId?: string | null): void {
   removeKeys(LOCAL_PROGRESS_KEYS)
   if (!userId) return
-  removeKeys([badgeTiersStorageKey(userId), journeyCompletionsStorageKey(userId)])
+  removeKeys([
+    badgeTiersStorageKey(userId),
+    journeyCompletionsStorageKey(userId),
+    heldBackWinesKey(userId),
+  ])
 }
 
 export function clearLocalAccountData(): void {
