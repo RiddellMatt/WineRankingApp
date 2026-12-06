@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { track } from '../lib/analytics'
 import { findCellarDuplicate } from '../lib/winePours'
 import {
   isWishlistDuplicate,
@@ -92,6 +93,10 @@ export function MenuScan({
       setState({ phase: 'scanning', pct: 85, mode: 'ai' })
       const matches = matchParsedMenuWines(parsed, wines, rankingPreference)
       if (!pro) setFreeRemaining(remaining)
+      track({
+        name: 'menu_scan_completed',
+        props: { pro, wines_found: matches.length, free_remaining: pro ? null : (remaining ?? null) },
+      })
       if (matches.length === 0) {
         setState({
           phase: 'failed',
@@ -102,6 +107,10 @@ export function MenuScan({
         setState({ phase: 'results', matches, remaining })
       }
     } catch (err) {
+      track({
+        name: 'menu_scan_failed',
+        props: { reason: err instanceof MenuScanError ? (err.code ?? 'error') : 'error' },
+      })
       if (err instanceof MenuScanError) {
         if (err.code === 'pro_required') {
           setFreeRemaining(0)

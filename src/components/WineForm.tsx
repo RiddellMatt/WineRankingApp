@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { track } from '../lib/analytics'
 import { aiLabelToScanResult, LabelScanError, scanLabelWithAi } from '../lib/labelScanApi'
 import {
   baselineFromAiLabel,
@@ -405,6 +406,7 @@ export function WineForm({
     setScanSummary('')
     try {
       const { label } = await scanLabelWithAi(file)
+      track({ name: 'label_scan_completed', props: { pro: Boolean(pro) } })
       setScanPct(100)
       aiScanBaselineRef.current = baselineFromAiLabel(label)
       applyScan(aiLabelToScanResult(label), 'ai')

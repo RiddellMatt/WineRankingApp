@@ -28,6 +28,7 @@ import { AdBannerProbe } from './components/AdBannerProbe'
 import { setBannerAdDebug } from './lib/bannerAdDebug'
 import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/bannerAds'
 import { isNativeApp } from './lib/platform'
+import { notePaywallSource, track, type PaywallSource } from './lib/analytics'
 import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenueCat'
 import { useAuth } from './context/AuthContext'
 import { AddWineChooser, type AddWineDestination } from './components/AddWineChooser'
@@ -589,6 +590,19 @@ export default function App() {
     setView('profile')
   }
 
+  /** Shows Pro and records which limit or feature led there. */
+  function openPaywall(source: PaywallSource) {
+    notePaywallSource(source)
+    track({ name: 'paywall_viewed', props: { source } })
+    if (source === 'cellar_full' || source === 'wishlist_full') {
+      track({
+        name: 'free_limit_reached',
+        props: { kind: source === 'cellar_full' ? 'cellar' : 'wishlist' },
+      })
+    }
+    goToAccount(true)
+  }
+
   function goToAccount(highlightSubscription = false) {
     setFriendView(null)
     setView('more')
@@ -627,7 +641,7 @@ export default function App() {
                 cloudUser.id,
                 winesWithinFreeCellar(local, false),
               )
-              if (!cancelled) goToAccount(true)
+              if (!cancelled) openPaywall('cellar_full')
             }
             if (!cancelled) setWines(uploaded)
             return
@@ -963,6 +977,7 @@ export default function App() {
         if (isPro || attempts >= 10) {
           goToAccount(true)
           if (isPro) {
+            track({ name: 'purchase_completed', props: { store: 'stripe' } })
             setProfile((prev) => prev ?? p)
           }
           if (!isNativeApp()) {
@@ -1153,7 +1168,7 @@ export default function App() {
   function startAddWine(destination: AddWineDestination, openScan: boolean) {
     if (destination === 'tried' && atFreeLimit) {
       setAddWineChooserOpen(false)
-      goToAccount(true)
+      openPaywall('cellar_full')
       return
     }
     if (destination === 'wishlist' && atWishlistLimit) {
@@ -1171,7 +1186,7 @@ export default function App() {
 
   function openTriedDraft(wine: Wine) {
     if (atFreeLimit) {
-      goToAccount(true)
+      openPaywall('cellar_full')
       return
     }
     setFormMode('tried')
@@ -1268,7 +1283,7 @@ export default function App() {
           winesRef.current = previousWines
           badgeCellarBaselineRef.current = previousWines
           applyBadgeProgressChangeRef.current(nextInput, previousInput)
-          goToAccount(true)
+          openPaywall('cellar_full')
           return false
         }
         window.alert(`Saved locally but cloud sync failed: ${(e as Error).message}`)
@@ -1297,11 +1312,11 @@ export default function App() {
 
     if (savingWishlist) {
       if (!exists && !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT) {
-        goToAccount(true)
+        openPaywall('wishlist_full')
         return
       }
     } else if (!exists && !canAddTriedWine(triedCount(wines), pro)) {
-      goToAccount(true)
+      openPaywall('cellar_full')
       return
     }
 
@@ -1321,6 +1336,17 @@ export default function App() {
       return
     }
     setFormOpen(false)
+    if (!exists || (wasWishlist && !savingWishlist)) {
+      track({
+        name: 'wine_added',
+        props: {
+          status: savingWishlist ? 'wishlist' : 'tried',
+          tried_count: triedCount(wines) + (savingWishlist ? 0 : 1),
+          rated: (normalized.rating ?? 0) > 0,
+          pro,
+        },
+      })
+    }
     if (shareInput) {
       setTopShare(shareInput)
     } else if (!savingWishlist) {
@@ -1344,7 +1370,7 @@ export default function App() {
 
   async function handleSaveWishlistFromMenu(wine: Wine) {
     if (!pro) {
-      goToAccount(true)
+      openPaywall('wishlist_from_menu')
       return
     }
     if (isWishlistDuplicate(wines, wine)) return
@@ -1355,7 +1381,7 @@ export default function App() {
   async function handleSaveWishlistFromFriend(wine: Wine, friendName: string) {
     if (isWishlistDuplicate(wines, wine)) return
     if (!pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT) {
-      goToAccount(true)
+      openPaywall('wishlist_full')
       return
     }
     const key = wishlistIdentityKey(wine)
@@ -1384,7 +1410,7 @@ export default function App() {
 
   function handleExport() {
     if (!pro) {
-      goToAccount(true)
+      openPaywall('export')
       return
     }
     const blob = new Blob([JSON.stringify(wines, null, 2)], { type: 'application/json' })
@@ -1398,7 +1424,7 @@ export default function App() {
 
   function handleImportClick() {
     if (!pro) {
-      goToAccount(true)
+      openPaywall('import')
       return
     }
     importInputRef.current?.click()
@@ -1613,7 +1639,7 @@ export default function App() {
             pro={pro}
             signedIn={Boolean(cloudUser)}
             cloudConfigured={configured}
-            onUpgrade={() => goToAccount(true)}
+            onUpgrade={() => openPaywall('menu_scan')}
             onSaveWishlist={handleSaveWishlistFromMenu}
             onAddToCellar={openTriedDraft}
             isInCellar={wineIsInCellar}
@@ -1633,7 +1659,7 @@ export default function App() {
                 your taste by type, region, and varietal — all in {APP_NAME_PRO}.
               </p>
               <div className="empty-actions">
-                <button className="btn primary" onClick={() => goToAccount(true)}>
+                <button className="btn primary" onClick={() => openPaywall('insights')}>
                   View subscription
                 </button>
               </div>
@@ -1716,7 +1742,7 @@ export default function App() {
             {cellarSegment === 'tried' && atFreeLimit && (
               <div className="limit-banner">
                 <span>You&apos;ve reached the free limit of {FREE_WINE_LIMIT} wines.</span>
-                <button className="btn primary small" onClick={() => goToAccount(true)}>
+                <button className="btn primary small" onClick={() => openPaywall('cellar_limit_banner')}>
                   Upgrade in Account
                 </button>
               </div>
@@ -1727,7 +1753,7 @@ export default function App() {
                 <span>
                   You&apos;ve reached the free wishlist limit of {FREE_WISHLIST_LIMIT} wines.
                 </span>
-                <button className="btn primary small" onClick={() => goToAccount(true)}>
+                <button className="btn primary small" onClick={() => openPaywall('wishlist_limit_banner')}>
                   Upgrade in Account
                 </button>
               </div>
@@ -1844,7 +1870,7 @@ export default function App() {
                     wine={wine}
                     onMarkTried={() => {
                       if (atFreeLimit) {
-                        goToAccount(true)
+                        openPaywall('cellar_full')
                         return
                       }
                       setFormMode('tried')
@@ -2000,7 +2026,7 @@ export default function App() {
           signedIn={Boolean(cloudUser)}
           cloudConfigured={isSupabaseConfigured}
           userId={cloudUser?.id}
-          onUpgrade={() => goToAccount(true)}
+          onUpgrade={() => openPaywall('tasting_tags')}
         />
       )}
 

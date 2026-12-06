@@ -1,4 +1,5 @@
 import { SITE_URL } from '../brand'
+import { track } from './analytics'
 import { isNativeApp } from './platform'
 import { getSupabase } from './supabase'
 
@@ -239,6 +240,7 @@ export function referralShareText(url: string, lead?: string): string {
 export async function shareReferralInvite(code: string, lead?: string): Promise<'shared' | 'copied'> {
   const url = referralInviteUrl(code)
   const text = referralShareText(url, lead)
+  track({ name: 'invite_shared' })
   if (isNativeApp()) {
     const { Share } = await import('@capacitor/share')
     await Share.share({

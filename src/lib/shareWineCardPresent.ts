@@ -1,4 +1,5 @@
 import { formatScoreOutOf } from './scoreScale'
+import { track } from './analytics'
 import { isNativeApp } from './platform'
 import type { ShareCardFormatId } from './shareCardFormats'
 import {
@@ -38,6 +39,7 @@ export async function presentWineCardShareSheet(
   const title = input.wine.vintage ? `${input.wine.name} ${input.wine.vintage}` : input.wine.name
   const caption = wineShareCaption(title, input.scoreLabel ?? formatScoreOutOf(input.score))
   const pageUrl = await publishWineShare(blob, input)
+  track({ name: 'wine_shared', props: { context: formatId } })
   // Android's share plugin appends `url` onto `text`. iOS shares them as separate items.
   // Web file shares often drop `url`, so the link also has to live in the text.
   const text = isNativeApp() ? caption : `${caption} ${pageUrl}`

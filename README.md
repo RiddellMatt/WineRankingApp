@@ -42,6 +42,7 @@ Rank, remember, and share every wine you've tried — with friends, a want-to-tr
 - **Web payments (website only):** Stripe Checkout and Billing Portal (`create-pro-checkout`, `create-billing-portal`, `stripe-webhook`)
 - **iOS and Android payments:** StoreKit and Google Play Billing through RevenueCat (`sync-revenuecat-entitlement`, `revenuecat-webhook`). Native apps never open Stripe.
 - **Ads:** AdMob banners for free users on iOS and Android (`mobile/ADMOB_SETUP.md`)
+- **Analytics:** PostHog product events and funnels, off until `VITE_POSTHOG_KEY` is set (`docs/ANALYTICS.md`)
 - **Affiliate:** the shop button searches Wine-Searcher; set `VITE_WINE_SEARCHER_AFFILIATE_ID` once you have an agreement
 - **Referrals:** an invited friend gets extra menu scans; the referrer gets 30 days of Pro when that friend pays
 - **Promo codes:** `redeem-pro` checks `PRO_UNLOCK_CODES`
@@ -110,5 +111,5 @@ supabase functions deploy <name>         # deploy an Edge Function
 
 ## Deployment
 
-- **Web:** every push to `main` builds and publishes to GitHub Pages at decantiwine.com (`.github/workflows/deploy.yml`). Repository secrets: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_WINE_SEARCHER_AFFILIATE_ID`.
+- **Web:** every push to `main` builds and publishes to GitHub Pages at decantiwine.com (`.github/workflows/deploy.yml`). Repository secrets: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_WINE_SEARCHER_AFFILIATE_ID`, `VITE_POSTHOG_KEY`.
 - **Mobile:** Codemagic builds the native apps; see `mobile/CODEMAGIC_SETUP.md`, `mobile/STORE_RELEASE.md`, and `mobile/RELEASE_CHECKLIST.md`. Fill in `APP_STORE_URL` and `PLAY_STORE_URL` in `src/brand.ts` once the listings are live so share pages show the store buttons.

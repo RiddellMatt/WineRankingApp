@@ -182,7 +182,13 @@ export async function syncRevenueCatUser(userId: string | null): Promise<void> {
   }
 }
 
-export async function purchaseDecantiPro(plan: ProPlan = 'annual'): Promise<string | undefined> {
+export type PurchaseDecantiProResult =
+  | { status: 'purchased'; syncNote?: string }
+  | { status: 'cancelled' }
+
+export async function purchaseDecantiPro(
+  plan: ProPlan = 'annual',
+): Promise<PurchaseDecantiProResult> {
   await ensureConfigured()
   const productId = plan === 'annual' ? proAnnualProductId() : proMonthlyProductId()
 
@@ -205,14 +211,16 @@ export async function purchaseDecantiPro(plan: ProPlan = 'annual'): Promise<stri
     try {
       await syncRevenueCatEntitlement()
     } catch {
-      return (
-        'Decanti Pro is active on this device. Account sync failed — tap Restore purchases in a minute. ' +
-        'If it persists, add REVENUECAT_PROJECT_ID in Supabase (RevenueCat API v2 secret keys).'
-      )
+      return {
+        status: 'purchased',
+        syncNote:
+          'Decanti Pro is active on this device. Account sync failed — tap Restore purchases in a minute. ' +
+          'If it persists, add REVENUECAT_PROJECT_ID in Supabase (RevenueCat API v2 secret keys).',
+      }
     }
-    return undefined
+    return { status: 'purchased' }
   } catch (err) {
-    if (isUserCancelled(err)) return undefined
+    if (isUserCancelled(err)) return { status: 'cancelled' }
     throw new Error(friendlyRevenueCatError(err))
   }
 }

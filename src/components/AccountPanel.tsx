@@ -10,7 +10,14 @@ import {
   restoreDecantiPro,
 } from '../lib/revenueCat'
 import { friendlyRevenueCatError } from '../lib/revenueCatErrors'
-import { storeName } from '../lib/iapConfig'
+import { storeName, storePlatform } from '../lib/iapConfig'
+import {
+  isAnalyticsConfigured,
+  isAnalyticsOptedOut,
+  lastPaywallSource,
+  setAnalyticsOptOut,
+  track,
+} from '../lib/analytics'
 import { openExternalUrl } from '../lib/openUrl'
 import { deleteMyAccount } from '../lib/deleteAccount'
 import { nativePlatform } from '../lib/platform'
@@ -102,6 +109,7 @@ export function AccountPanel({
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [shareUsage, setShareUsage] = useState(() => !isAnalyticsOptedOut())
   const storeIap = isStoreBillingConfigured()
   const path = purchasePath(nativePlatform(), storeIap)
   const manageInStoreLabel = `Manage in ${storeName()}`
@@ -309,6 +317,7 @@ export function AccountPanel({
     }
     try {
       await redeemProOnServer(code)
+      track({ name: 'promo_redeemed' })
       activatePro()
       onProUnlocked()
       setCode('')
@@ -330,18 +339,27 @@ export function AccountPanel({
       return
     }
     setCheckoutPlan(plan)
+    const store = path === 'store' ? (storePlatform() ?? 'store') : 'stripe'
+    const paywallSource = lastPaywallSource() ?? 'settings'
+    track({ name: 'checkout_started', props: { plan, store, source: paywallSource } })
     try {
       if (path === 'store') {
-        const syncNote = await purchaseDecantiPro(plan)
+        const result = await purchaseDecantiPro(plan)
+        if (result.status === 'cancelled') return
+        track({ name: 'purchase_completed', props: { plan, store, source: paywallSource } })
         activatePro()
         onProUnlocked({ fromNativeIap: true })
-        setProfileInfo(syncNote ?? 'Decanti Pro is active on your account.')
+        setProfileInfo(result.syncNote ?? 'Decanti Pro is active on your account.')
         return
       }
       const url = await createProCheckout(plan)
       await openExternalUrl(url)
     } catch (err) {
       const message = storeIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err)
+      track({
+        name: 'purchase_failed',
+        props: { plan, store, reason: message.slice(0, 120) },
+      })
       if (message !== iapSetupHint) setCodeError(message)
     } finally {
       setCheckoutPlan(null)
@@ -354,6 +372,7 @@ export function AccountPanel({
     try {
       const result = await restoreDecantiPro(profile?.id)
       if (result.restored) {
+        track({ name: 'purchase_restored', props: { store: storePlatform() ?? 'store' } })
         activatePro()
         onProUnlocked({ fromNativeIap: true })
         setProfileInfo(
@@ -545,6 +564,27 @@ export function AccountPanel({
               <input value={resolvedEmail} readOnly />
             </label>
           </section>
+
+          {isAnalyticsConfigured() && (
+            <section className="account-section" id="privacy">
+              <h3>Privacy</h3>
+              <ul className="push-settings-list">
+                <li>
+                  <label className="push-settings-row">
+                    <input
+                      type="checkbox"
+                      checked={shareUsage}
+                      onChange={(e) => {
+                        setShareUsage(e.target.checked)
+                        setAnalyticsOptOut(!e.target.checked)
+                      }}
+                    />
+                    <span>Share anonymous usage stats to help improve Decanti</span>
+                  </label>
+                </li>
+              </ul>
+            </section>
+          )}
 
           <section className="account-section account-delete" id="delete-account">
             <h3>Delete account</h3>
