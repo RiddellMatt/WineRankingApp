@@ -12,6 +12,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
    - GitHub → Settings → Secrets and variables → Actions (the website build)
    - Codemagic `decanti_env` group (iOS and Android builds)
 5. EU project only: also set `VITE_POSTHOG_HOST=https://eu.i.posthog.com` in the same places.
+6. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too.
 
 ## Events
 
@@ -47,4 +48,4 @@ People are identified by their Supabase user id. No email, wine text, photos, au
 
 ## Store privacy labels
 
-When analytics are on, declare in **App Store Connect → App Privacy**: *Usage Data → Product Interaction*, linked to the user, used for *Analytics*, **not** used for tracking. In **Google Play → Data safety**: *App activity → App interactions*, collected, not shared, used for *Analytics*, optional (users can turn it off).
+When analytics are on, declare in **App Store Connect → App Privacy**: *Usage Data → Product Interaction* and *Diagnostics → Crash Data*, linked to the user, used for *Analytics* and *App Functionality*, **not** used for tracking. In **Google Play → Data safety**: *App activity → App interactions* and *App info and performance → Crash logs*, collected, not shared, used for *Analytics*, optional (users can turn it off).

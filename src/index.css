@@ -9307,3 +9307,18 @@ button.predicted-score.is-locked {
   cursor: pointer;
   width: auto;
 }
+
+.view-loading {
+  min-height: 40vh;
+}
+
+.app-crash {
+  gap: 0.8rem;
+  text-align: center;
+}
+
+.app-crash-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+}

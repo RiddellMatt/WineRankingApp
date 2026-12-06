@@ -3,6 +3,7 @@
  * SDK is loaded lazily so it never slows the first paint.
  *
  * Privacy: no autocapture, no session recording, no email or wine text.
+ * Crashes are reported with their error message and stack trace.
  * People are identified by their Supabase user id only. A person can opt out
  * in Settings; that stops every event on this device.
  */
@@ -104,6 +105,13 @@ export function setAnalyticsOptOut(optOut: boolean): void {
   }
 }
 
+/** Report an error caught by the app (for example a render crash). */
+export function captureError(error: unknown, context?: Record<string, string | number | boolean>): void {
+  withClient((ph) => {
+    ph.captureException(error, { platform: nativePlatform(), ...context })
+  })
+}
+
 function enabled(): boolean {
   return isAnalyticsConfigured() && !isAnalyticsOptedOut()
 }
@@ -123,6 +131,9 @@ async function ensureLoaded(): Promise<PostHog | null> {
         disable_session_recording: true,
         person_profiles: 'identified_only',
         persistence: 'localStorage',
+        // Uncaught errors and promise rejections go to PostHog error tracking,
+        // so crashes in the field show up before reviews do.
+        capture_exceptions: true,
       })
       posthog.register({ platform: nativePlatform() })
       client = posthog

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
@@ -42,9 +42,6 @@ import {
 } from './components/CellarFilterBar'
 import { WineCard } from './components/WineCard'
 import { WishlistCard } from './components/WishlistCard'
-import { WineForm } from './components/WineForm'
-import { Insights } from './components/Insights'
-import { ScanHub } from './components/ScanHub'
 import { ScanPourOverlay } from './components/ScanPourOverlay'
 import {
   IconBarChart,
@@ -55,11 +52,9 @@ import {
   IconPlus,
 } from './components/icons/UiIcons'
 import { Avatar } from './components/Avatar'
-import { FriendsPanel } from './components/FriendsPanel'
 import { NotificationsBell } from './components/NotificationsBell'
 import { FriendCellarView } from './components/FriendCellarView'
 import { requestNotificationsRefresh } from './lib/notificationsRefresh'
-import { ProfileScreen } from './components/ProfileScreen'
 import { ProPaywallSheet } from './components/ProPaywallSheet'
 import { SETTINGS_SECTION_TITLES, type AccountSettingsSection } from './components/accountSettings'
 import {
@@ -121,7 +116,6 @@ import { maybeRequestStoreReview } from './lib/storeReview'
 import type { ShareWineCardInput } from './lib/shareWineCard'
 import { ShareWineCardSheet } from './components/ShareWineCardSheet'
 import { RankReveal } from './components/RankReveal'
-import { StatsTeaser } from './components/StatsTeaser'
 import { predictScore } from './lib/predictScore'
 import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
 import { rankPlacement, type RankPlacement } from './lib/rankReveal'
@@ -156,6 +150,17 @@ import {
   wishlistIdentityKey,
   wishlistWines,
 } from './lib/wishlist'
+
+// Screens that only some sessions open load on demand, so the first paint
+// (and the marketing page on the website) ships less JavaScript.
+const loadWineForm = () => import('./components/WineForm')
+const loadScanHub = () => import('./components/ScanHub')
+const WineForm = lazy(() => loadWineForm().then((m) => ({ default: m.WineForm })))
+const ScanHub = lazy(() => loadScanHub().then((m) => ({ default: m.ScanHub })))
+const Insights = lazy(() => import('./components/Insights').then((m) => ({ default: m.Insights })))
+const StatsTeaser = lazy(() => import('./components/StatsTeaser').then((m) => ({ default: m.StatsTeaser })))
+const FriendsPanel = lazy(() => import('./components/FriendsPanel').then((m) => ({ default: m.FriendsPanel })))
+const ProfileScreen = lazy(() => import('./components/ProfileScreen').then((m) => ({ default: m.ProfileScreen })))
 
 /** Rated wines before we ask whether taste or value matters more. */
 const RANKING_QUESTION_AFTER = 3
@@ -692,6 +697,16 @@ export default function App() {
     setAccountHighlight(highlightSubscription)
   }
 
+  // Warm the Add tab and the wine form once the app is idle, so the first
+  // tap on + does not wait for a download.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadScanHub()
+      void loadWineForm()
+    }, 2500)
+    return () => window.clearTimeout(timer)
+  }, [])
+
   // Load cloud cellar when signed in.
   useEffect(() => {
     if (!cloudUser) {
@@ -943,15 +958,19 @@ export default function App() {
   const ratedTriedCount = cellarTried.filter((wine) => compositeScore(wine, rankingPreference) > 0).length
   const rankingQuestionDue = ratedTriedCount >= RANKING_QUESTION_AFTER
 
+  // Wait until nothing else is on screen: the reveal, the share sheet, the
+  // wine form, the paywall or the upload offer.
+  const otherSheetOpen = Boolean(rankReveal || topShare || formOpen || paywallSource || uploadOffer)
+
   useEffect(() => {
     setRankingSetupOpen(
       rankingQuestionDue &&
-        !rankReveal &&
+        !otherSheetOpen &&
         needsRankingPreferenceSetup(profile?.rankingPreference, {
           profilePending: Boolean(cloudUser) && !profileLoaded,
         }),
     )
-  }, [profile?.rankingPreference, cloudUser, profileLoaded, progressResetTick, rankingQuestionDue, rankReveal])
+  }, [profile?.rankingPreference, cloudUser, profileLoaded, progressResetTick, rankingQuestionDue, otherSheetOpen])
 
   useEffect(() => {
     document.documentElement.classList.toggle('user-guide-open', guideOpen)
@@ -1641,6 +1660,7 @@ export default function App() {
       </header>
 
       <main ref={contentRef} className="content">
+        <Suspense fallback={<div className="view-loading" aria-busy="true" />}>
         {referralNotice && (
           <div className="referral-notice" role="status">
             <p>{referralNotice}</p>
@@ -1969,6 +1989,7 @@ export default function App() {
             )}
           </>
         )}
+        </Suspense>
       </main>
 
       {!isNativeIosTabBar() && (
@@ -2054,6 +2075,7 @@ export default function App() {
 
 
       {formOpen && (
+        <Suspense fallback={null}>
         <WineForm
           initial={editing}
           formMode={formMode}
@@ -2076,6 +2098,7 @@ export default function App() {
           userId={cloudUser?.id}
           onUpgrade={(source) => openPaywall(source)}
         />
+        </Suspense>
       )}
 
       {paywallSource && (
