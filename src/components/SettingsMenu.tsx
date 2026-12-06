@@ -27,7 +27,7 @@ interface LinkRow {
 
 interface ActionRow {
   kind: 'action'
-  id: 'sign-out' | 'sign-in' | 'tour'
+  id: 'sign-out' | 'sign-in' | 'tour' | 'export' | 'import'
   label: string
   detail?: string
   icon: ReactNode
@@ -40,15 +40,13 @@ interface Props {
   pro: boolean
   cloudConfigured: boolean
   theme: AppTheme
-  openGroups: SettingsGroupId[]
-  onOpenGroupsChange: (
-    groups: SettingsGroupId[] | ((current: SettingsGroupId[]) => SettingsGroupId[]),
-  ) => void
   onSelect: (section: SectionId) => void
   onThemeChange: (theme: AppTheme) => void
   onSignOut?: () => void
   onSignIn?: () => void
   onReplayGuide?: () => void
+  onExport?: () => void
+  onImport?: () => void
 }
 
 export function SettingsMenu({
@@ -56,13 +54,13 @@ export function SettingsMenu({
   pro,
   cloudConfigured,
   theme,
-  openGroups,
-  onOpenGroupsChange,
   onSelect,
   onThemeChange,
   onSignOut,
   onSignIn,
   onReplayGuide,
+  onExport,
+  onImport,
 }: Props) {
   const cellarRows: MenuRow[] = [
     ...(signedIn
@@ -83,6 +81,28 @@ export function SettingsMenu({
       detail: 'How wines are scored',
       icon: <IconRank />,
     },
+    ...(onExport
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'export' as const,
+            label: 'Export cellar',
+            detail: pro ? 'Download a backup file' : `Download a backup file · ${APP_NAME_PRO}`,
+            icon: <IconDoc />,
+          },
+        ]
+      : []),
+    ...(onImport
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'import' as const,
+            label: 'Import cellar',
+            detail: pro ? 'Restore from a backup file' : `Restore from a backup file · ${APP_NAME_PRO}`,
+            icon: <IconDoc />,
+          },
+        ]
+      : []),
   ]
 
   const accountRows: MenuRow[] = [
@@ -163,43 +183,38 @@ export function SettingsMenu({
     },
   ]
 
-  function toggle(id: SettingsGroupId) {
-    onOpenGroupsChange((current) =>
-      current.includes(id) ? current.filter((group) => group !== id) : [...current, id],
-    )
-  }
-
   function runAction(id: ActionRow['id']) {
     if (id === 'sign-out') onSignOut?.()
     if (id === 'sign-in') onSignIn?.()
     if (id === 'tour') onReplayGuide?.()
+    if (id === 'export') onExport?.()
+    if (id === 'import') onImport?.()
   }
 
   return (
     <nav className="settings-menu" aria-label="Settings">
-      {signedIn && onSignOut && (
-        <div className="settings-menu-bar">
-          <button type="button" className="settings-menu-bar-action" onClick={onSignOut}>
-            Sign out
-          </button>
-        </div>
-      )}
-
-      <SettingsGroup
-        id="cellar"
-        label={`Your ${APP_NAME}`}
-        open={openGroups.includes('cellar')}
-        onToggle={toggle}
+      <button
+        type="button"
+        className={`settings-pro-card${pro ? ' is-pro' : ''}`}
+        onClick={() => onSelect('subscription')}
       >
+        <span className="settings-pro-card-icon" aria-hidden="true">
+          <IconCrown />
+        </span>
+        <span className="settings-pro-card-copy">
+          <span className="settings-pro-card-title">{APP_NAME_PRO}</span>
+          <span className="settings-pro-card-detail">
+            {pro ? 'Active. Manage your plan' : 'Unlimited wines, menu scans, and your stats'}
+          </span>
+        </span>
+        <span className="settings-pro-card-cta">{pro ? 'Manage' : 'See plans'}</span>
+      </button>
+
+      <SettingsGroup id="cellar" label={`Your ${APP_NAME}`}>
         <RowList rows={cellarRows} onSelect={onSelect} onAction={runAction} />
       </SettingsGroup>
 
-      <SettingsGroup
-        id="preferences"
-        label="Preferences"
-        open={openGroups.includes('preferences')}
-        onToggle={toggle}
-      >
+      <SettingsGroup id="preferences" label="Preferences">
         <ul className="settings-group-list">
           <li>
             <div className="settings-menu-row settings-menu-row-static">
@@ -244,51 +259,34 @@ export function SettingsMenu({
         </ul>
       </SettingsGroup>
 
-      <SettingsGroup
-        id="account"
-        label="Account"
-        open={openGroups.includes('account')}
-        onToggle={toggle}
-      >
+      <SettingsGroup id="account" label="Account">
         <RowList rows={accountRows} onSelect={onSelect} onAction={runAction} />
       </SettingsGroup>
 
-      <SettingsGroup id="help" label="Help & about" open={openGroups.includes('help')} onToggle={toggle}>
+      <SettingsGroup id="help" label="Help & about">
         <RowList rows={helpRows} onSelect={onSelect} onAction={runAction} />
       </SettingsGroup>
     </nav>
   )
 }
 
+/** A titled group of rows. Always open: the rows are short enough to scan. */
 function SettingsGroup({
   id,
   label,
-  open,
-  onToggle,
   children,
 }: {
   id: SettingsGroupId
   label: string
-  open: boolean
-  onToggle: (id: SettingsGroupId) => void
   children: ReactNode
 }) {
-  const bodyId = `settings-group-${id}`
+  const headingId = `settings-group-${id}`
   return (
-    <section className={`settings-group${open ? ' is-open' : ''}`}>
-      <button
-        type="button"
-        className="settings-group-toggle"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={() => onToggle(id)}
-      >
-        <span>{label}</span>
-        <IconChevron className="settings-group-chevron" />
-      </button>
-      <div id={bodyId} className="settings-group-body" hidden={!open}>
-        {children}
-      </div>
+    <section className="settings-group-wrap" aria-labelledby={headingId}>
+      <h3 id={headingId} className="settings-group-heading">
+        {label}
+      </h3>
+      <div className="settings-group">{children}</div>
     </section>
   )
 }

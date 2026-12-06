@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { RankingPreference, Wine } from '../types'
 import { compositeScore, isWineFavorite } from '../lib/ranking'
 import { getPairings } from '../pairings'
@@ -76,6 +77,8 @@ interface Props {
   onTagFilter?: (tagId: string) => void
   /** Resolved names for {@link Wine.withFriendIds}. */
   withFriendsLabel?: string | null
+  /** Start with the tasting details open. Cards are compact by default. */
+  defaultExpanded?: boolean
 }
 
 export function WineCard({
@@ -93,7 +96,9 @@ export function WineCard({
   activeTagFilter = null,
   onTagFilter,
   withFriendsLabel = null,
+  defaultExpanded = false,
 }: Props) {
+  const [expanded, setExpanded] = useState(defaultExpanded)
   const medal = rank === 1 ? 'gold' : rank === 2 ? 'silver' : rank === 3 ? 'bronze' : ''
   const meta = [wine.varietal, wine.region].filter(Boolean).join(' · ')
   const score = compositeScore(wine, rankingPreference)
@@ -105,7 +110,7 @@ export function WineCard({
   const isTypical = !ownTaste || wine.tasteSource === 'typical'
 
   return (
-    <li id={`wine-card-${wine.id}`} className="wine-card">
+    <li id={`wine-card-${wine.id}`} className={`wine-card${expanded ? ' is-expanded' : ' is-compact'}`}>
       <div
         className={`rank-badge ${medal} ${rank > 0 ? '' : 'unranked'}`}
         aria-label={rank > 0 ? `Rank ${rank}` : 'Not rated yet'}
@@ -144,7 +149,20 @@ export function WineCard({
         </button>
       )}
 
-      <div className="wine-main">
+      <div
+        className="wine-main"
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded}
+        aria-label={`${wine.name}, ${expanded ? 'hide' : 'show'} details`}
+        onClick={() => setExpanded((open) => !open)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          setExpanded((open) => !open)
+        }}
+      >
         <div className="wine-title-row">
           <h3 className="wine-name">
             {wine.name}
@@ -154,6 +172,8 @@ export function WineCard({
         </div>
         {wine.winery && <p className="wine-winery">{wine.winery}</p>}
         {meta && <p className="wine-meta">{meta}</p>}
+        {expanded && (
+          <div className="wine-details" onClick={(e) => e.stopPropagation()}>
         {wine.status !== 'wishlist' && (
           <div className="wine-tastings">
             <p className="wine-times">
@@ -226,6 +246,8 @@ export function WineCard({
             <ShopForWine target={wine} wineName={wine.name} variant="text" />
           </div>
         )}
+          </div>
+        )}
       </div>
 
       <div className="wine-side">
@@ -235,7 +257,7 @@ export function WineCard({
           value={wine.ratingValue}
         />
         <WinePriceLines wine={wine} />
-        {readOnly ? (
+        {!expanded ? null : readOnly ? (
           <div className="wine-readonly-actions">
             <ShareWineButton wine={wine} score={score} attribution={shareAttribution} />
           </div>

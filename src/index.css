@@ -8903,3 +8903,351 @@ html.native-ios-tab-bar .user-guide-card {
     animation: none;
   }
 }
+
+.rank-reveal-actions .upload-local-single {
+  grid-column: 1 / -1;
+}
+
+/* ── Cellar: one-line summary, search row, filter chips ─────────────── */
+
+.cellar-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  margin: 0.2rem 0 0.75rem;
+  font-size: 0.92rem;
+  color: var(--text-dim);
+}
+
+.cellar-summary-item {
+  font: inherit;
+  padding: 0.15rem 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.cellar-summary-item strong {
+  color: var(--text);
+}
+
+.cellar-summary-best {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--brand-gold-soft);
+}
+
+.cellar-summary-limit {
+  font: inherit;
+  margin-left: auto;
+  padding: 0.18rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.cellar-summary-limit.is-near {
+  color: var(--brand-gold);
+  border-color: color-mix(in srgb, var(--brand-gold) 55%, transparent);
+}
+
+.cellar-search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.cellar-search-row .cellar-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cellar-search-row > :last-child {
+  flex: 0 0 auto;
+}
+
+.cellar-chip-row {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.6rem calc(-1 * var(--page-gutter, 0rem)) 0;
+  padding-bottom: 0.15rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cellar-chip-row::-webkit-scrollbar {
+  display: none;
+}
+
+.cellar-chip-row:empty {
+  display: none;
+}
+
+.cellar-chip {
+  font: inherit;
+  flex: 0 0 auto;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.38rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cellar-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.cellar-chip.open {
+  border-color: var(--text-faint);
+}
+
+/* ── More: always-open groups and the Pro card ──────────────────────── */
+
+.settings-group-wrap {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.settings-group-heading {
+  margin: 0 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.settings-pro-card {
+  font: inherit;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  padding: 0.95rem 1rem;
+  text-align: left;
+  color: var(--text);
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--brand-gold) 45%, var(--border));
+  background:
+    radial-gradient(260px 120px at 100% 0%, color-mix(in srgb, var(--brand-gold) 16%, transparent), transparent 70%),
+    var(--surface);
+  cursor: pointer;
+}
+
+.settings-pro-card-icon {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--brand-gold) 18%, transparent);
+  color: var(--brand-gold);
+}
+
+.settings-pro-card-copy {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.settings-pro-card-title {
+  font-weight: 700;
+}
+
+.settings-pro-card-detail {
+  font-size: 0.84rem;
+  color: var(--text-dim);
+}
+
+.settings-pro-card-cta {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--brand-gold);
+  white-space: nowrap;
+}
+
+/* Phone-width website: label the dock tabs like the Android app does. */
+@media (max-width: 720px) {
+  html:not(.native-app) .tabs.tabs-dock .tab {
+    flex-direction: column;
+    gap: 0.12rem;
+  }
+
+  html:not(.native-app) .tabs.tabs-dock .tab-dock-label {
+    display: block;
+    font-size: 0.62rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+}
+
+.cellar-search-row .cellar-sort-menu--bar {
+  width: auto;
+  max-width: 46%;
+}
+
+.cellar-search-row .cellar-sort-trigger--bar {
+  min-height: 100%;
+  padding: 0.5rem 0.85rem;
+  white-space: nowrap;
+}
+
+.cellar-search-row .cellar-sort-trigger--bar .cellar-filter-category-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Compact wine cards: tap to open the tasting details ─────────────── */
+
+.wine-card .wine-main {
+  cursor: pointer;
+  outline: none;
+}
+
+.wine-card .wine-main:focus-visible {
+  box-shadow: 0 0 0 2px var(--brand-gold);
+  border-radius: 8px;
+}
+
+.wine-card.is-compact {
+  padding-top: 1rem;
+  padding-bottom: 0.95rem;
+  align-items: center;
+}
+
+.wine-card.is-compact .wine-main {
+  padding-right: 2.4rem;
+}
+
+.wine-details {
+  cursor: default;
+}
+
+/* Wide layout: keep the score clear of the favorite heart in the corner. */
+@media (min-width: 641px) {
+  .wine-card:has(.wine-favorite-btn) .wine-side {
+    margin-right: 2.6rem;
+  }
+
+  .wine-card.is-compact .wine-main {
+    padding-right: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .wine-card.is-compact {
+    flex-wrap: nowrap;
+    gap: 0.75rem;
+  }
+
+  .wine-card.is-compact .wine-main {
+    padding-right: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .wine-card.is-compact .wine-side {
+    display: flex;
+    width: auto;
+    margin-right: 2.4rem;
+    align-self: center;
+  }
+
+  .wine-card.is-compact .wine-rating {
+    display: flex;
+  }
+
+  .wine-card.is-compact .score-readout-track,
+  .wine-card.is-compact .rating-breakdown,
+  .wine-card.is-compact .wine-price {
+    display: none;
+  }
+
+  .wine-card.is-compact .wine-favorite-btn {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}
+
+/* ── Locked Stats: blurred preview behind one line about the person ─── */
+
+.stats-teaser {
+  position: relative;
+  min-height: 70vh;
+}
+
+.stats-teaser-preview {
+  max-height: 78vh;
+  overflow: hidden;
+  filter: blur(7px) saturate(0.9);
+  opacity: 0.6;
+  pointer-events: none;
+  user-select: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 55%, transparent 100%);
+}
+
+.stats-teaser-card {
+  position: absolute;
+  top: 2.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92%, 26rem);
+  display: grid;
+  justify-items: center;
+  gap: 0.55rem;
+  padding: 1.4rem 1.3rem 1.3rem;
+  text-align: center;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--brand-gold) 40%, var(--border));
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+}
+
+.stats-teaser-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+}
+
+.stats-teaser-lock {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand-gold) 16%, transparent);
+  color: var(--brand-gold);
+}
+
+.stats-teaser-hook {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--brand-gold-soft);
+}
+
+.stats-teaser-sub {
+  margin: 0 0 0.35rem;
+  font-size: 0.88rem;
+  color: var(--text-dim);
+}
+
+.stats-teaser-card .btn {
+  width: 100%;
+}

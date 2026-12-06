@@ -30,7 +30,7 @@ import { AppIconPicker } from './AppIconPicker'
 import { ThemePicker } from './ThemePicker'
 import { PushNotificationSettings } from './PushNotificationSettings'
 import { SettingsCommitBar } from './SettingsCommitBar'
-import { SettingsMenu, type SettingsGroupId } from './SettingsMenu'
+import { SettingsMenu } from './SettingsMenu'
 import { LegalDocLink } from './LegalDocLink'
 import type { AccountSettingsSection } from './accountSettings'
 
@@ -62,6 +62,8 @@ interface Props {
   onBack?: () => void
   backLabel?: string
   onReplayGuide?: () => void
+  onExport?: () => void
+  onImport?: () => void
 }
 
 export function AccountPanel({
@@ -84,6 +86,8 @@ export function AccountPanel({
   onBack,
   backLabel = '← Back',
   onReplayGuide,
+  onExport,
+  onImport,
 }: Props) {
   const subscriptionRef = useRef<HTMLElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
@@ -138,7 +142,6 @@ export function AccountPanel({
   const [rankingSaved, setRankingSaved] = useState(false)
   const rankingSaveLock = useRef(false)
 
-  const [openSettingsGroups, setOpenSettingsGroups] = useState<SettingsGroupId[]>([])
   const [savedTheme, setSavedTheme] = useState<AppTheme>(() => loadStoredTheme())
   const [draftTheme, setDraftTheme] = useState<AppTheme>(() => loadStoredTheme())
   const [savedIcon, setSavedIcon] = useState<AppIconVariant>(() => loadStoredAppIcon())
@@ -433,13 +436,13 @@ export function AccountPanel({
           pro={pro}
           cloudConfigured={cloudConfigured}
           theme={savedTheme}
-          openGroups={openSettingsGroups}
-          onOpenGroupsChange={setOpenSettingsGroups}
           onSelect={(section) => onSettingsSectionChange(section)}
           onThemeChange={applyMenuTheme}
           onSignOut={signedIn ? onSignOut : undefined}
           onSignIn={!signedIn && cloudConfigured ? onSignIn : undefined}
           onReplayGuide={onReplayGuide}
+          onExport={onExport}
+          onImport={onImport}
         />
       )}
 

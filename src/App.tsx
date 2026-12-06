@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { type RankingPreference, type SortKey, type Wine, type WineType } from './types'
+import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
@@ -84,7 +84,7 @@ import {
   shouldOpenUserGuide,
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
-import { APP_NAME_PRO, STORAGE_PREFIX } from './brand'
+import { STORAGE_PREFIX } from './brand'
 import { bulkUpsertWines, deleteWine, fetchWines, upsertWine } from './lib/wineDb'
 import { findCellarDuplicate } from './lib/winePours'
 import { fetchFriendships, type FriendProfile } from './lib/friendsDb'
@@ -121,6 +121,8 @@ import { maybeRequestStoreReview } from './lib/storeReview'
 import type { ShareWineCardInput } from './lib/shareWineCard'
 import { ShareWineCardSheet } from './components/ShareWineCardSheet'
 import { RankReveal } from './components/RankReveal'
+import { StatsTeaser } from './components/StatsTeaser'
+import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
 import { rankPlacement, type RankPlacement } from './lib/rankReveal'
 import { discardLocalProgressIfReset } from './lib/progressReset'
 import { setActiveProgressUser } from './lib/progressStorage'
@@ -153,6 +155,12 @@ import {
   wishlistIdentityKey,
   wishlistWines,
 } from './lib/wishlist'
+
+/** Rated wines before we ask whether taste or value matters more. */
+const RANKING_QUESTION_AFTER = 3
+
+/** Search, sort and filters appear once a list is long enough to need them. */
+const CELLAR_TOOLS_MIN = 5
 
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'rating', label: 'Rating' },
@@ -217,6 +225,12 @@ export default function App() {
     focusWineId?: string
   } | null>(null)
   const [cellarLoading, setCellarLoading] = useState(false)
+  // Wines saved on this device when someone signs in to an empty account.
+  const [uploadOffer, setUploadOffer] = useState<Wine[] | null>(null)
+  const [uploadBusy, setUploadBusy] = useState(false)
+  // The full device list while a free account holds only part of it. Uploaded
+  // in full once the person goes Pro.
+  const heldBackWinesRef = useRef<Wine[] | null>(null)
   const [cellarReady, setCellarReady] = useState(false)
   const [progressResetTick, setProgressResetTick] = useState(0)
   const [pro, setPro] = useState<boolean>(loadProStatus)
@@ -628,10 +642,46 @@ export default function App() {
       activatePro()
       setProfile(p ? { ...p, isPro: true } : p)
       setPro(true)
-      return
+    } else {
+      setProfile(p)
+      setPro(syncProFromServer(p?.isPro, true, p?.proUntil))
     }
-    setProfile(p)
-    setPro(syncProFromServer(p?.isPro, true, p?.proUntil))
+    void uploadHeldBackWines()
+  }
+
+  /** Upload the wines saved on this device. A free account takes what fits. */
+  async function uploadLocalWines(local: Wine[], holdRest: boolean) {
+    if (!cloudUser) return
+    setUploadBusy(true)
+    try {
+      const fits = pro ? local : winesWithinFreeCellar(local, false)
+      let uploaded: Wine[]
+      try {
+        uploaded = await bulkUpsertWines(cloudUser.id, fits)
+      } catch (error) {
+        if (!isFreeCellarFullError(error)) throw error
+        uploaded = await bulkUpsertWines(cloudUser.id, winesWithinFreeCellar(local, false))
+      }
+      setWines(uploaded)
+      heldBackWinesRef.current = holdRest && fits.length < local.length ? local : null
+      setUploadOffer(null)
+    } catch (e) {
+      window.alert(`Could not upload your wines: ${(e as Error).message}`)
+    } finally {
+      setUploadBusy(false)
+    }
+  }
+
+  async function uploadHeldBackWines() {
+    const held = heldBackWinesRef.current
+    if (!held || !cloudUser) return
+    heldBackWinesRef.current = null
+    try {
+      // Upserts by id, so the wines already uploaded are not duplicated.
+      setWines(await bulkUpsertWines(cloudUser.id, held))
+    } catch {
+      heldBackWinesRef.current = held
+    }
   }
 
   function goToAccount(highlightSubscription = false) {
@@ -645,6 +695,8 @@ export default function App() {
   useEffect(() => {
     if (!cloudUser) {
       if (offlineMode) setWines(loadWines())
+      setUploadOffer(null)
+      heldBackWinesRef.current = null
       setCellarReady(true)
       return
     }
@@ -659,26 +711,11 @@ export default function App() {
         const cloud = await fetchWines(cloudUser.id)
         const local = discarded ? [] : loadWines()
         if (!cancelled && cloud.length === 0 && local.length > 0) {
-          const upload = window.confirm(
-            `Upload ${local.length} wine${local.length === 1 ? '' : 's'} to your account?`,
-          )
-          if (upload) {
-            let uploaded
-            try {
-              uploaded = await bulkUpsertWines(cloudUser.id, local)
-            } catch (error) {
-              if (!isFreeCellarFullError(error)) throw error
-              uploaded = await bulkUpsertWines(
-                cloudUser.id,
-                winesWithinFreeCellar(local, false),
-              )
-              if (!cancelled) openPaywall('cellar_full')
-            }
-            if (!cancelled) setWines(uploaded)
-            return
-          }
+          // Ask in the app, not with a browser dialog. The account shows its own
+          // (empty) cellar until the person decides; the device copy is kept.
+          setUploadOffer(local)
         }
-        if (!cancelled) setWines(cloud.length > 0 ? cloud : local)
+        if (!cancelled) setWines(cloud)
       } catch (e) {
         if (!cancelled) {
           window.alert(`Could not load your cellar: ${(e as Error).message}`)
@@ -900,13 +937,20 @@ export default function App() {
     setView('profile')
   }, [cloudUser?.email, profile?.displayName, guideOpen])
 
+  // Taste vs value means little before there is anything to rank. New
+  // cellars rank "both equally" until the third rated wine, then we ask once.
+  const ratedTriedCount = cellarTried.filter((wine) => compositeScore(wine, rankingPreference) > 0).length
+  const rankingQuestionDue = ratedTriedCount >= RANKING_QUESTION_AFTER
+
   useEffect(() => {
     setRankingSetupOpen(
-      needsRankingPreferenceSetup(profile?.rankingPreference, {
-        profilePending: Boolean(cloudUser) && !profileLoaded,
-      }),
+      rankingQuestionDue &&
+        !rankReveal &&
+        needsRankingPreferenceSetup(profile?.rankingPreference, {
+          profilePending: Boolean(cloudUser) && !profileLoaded,
+        }),
     )
-  }, [profile?.rankingPreference, cloudUser, profileLoaded, progressResetTick])
+  }, [profile?.rankingPreference, cloudUser, profileLoaded, progressResetTick, rankingQuestionDue, rankReveal])
 
   useEffect(() => {
     document.documentElement.classList.toggle('user-guide-open', guideOpen)
@@ -932,12 +976,7 @@ export default function App() {
     if (!mainAppShell || authGateScreen) return
     if (cloudUser && !profileLoaded) return
     if (!forceGuide && !cellarReady) return
-    const rankingPending =
-      rankingSetupOpen ||
-      needsRankingPreferenceSetup(profile?.rankingPreference, {
-        profilePending: Boolean(cloudUser) && !profileLoaded,
-      })
-    if (rankingPending) return
+    if (rankingSetupOpen) return
     guideBootedRef.current = true
     if (!shouldOpenUserGuide(forceGuide)) return
     setGuideStep(0)
@@ -1138,8 +1177,12 @@ export default function App() {
     return { count: cellarTried.length, avg, best }
   }, [cellarTried, rankingPreference])
 
+  const cellarTypes = useMemo(() => {
+    const base = cellarSegment === 'wishlist' ? cellarWishlist : cellarTried
+    return WINE_TYPES.filter((type) => base.some((wine) => wine.type === type))
+  }, [cellarSegment, cellarTried, cellarWishlist])
+
   const atFreeLimit = !canAddTriedWine(triedCount(wines), pro)
-  const freeSpotsLeft = pro ? null : FREE_WINE_LIMIT - triedCount(wines)
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
 
   function goToAddTab() {
@@ -1632,6 +1675,8 @@ export default function App() {
             onSignOut={() => signOut()}
             onSignIn={() => exitOffline()}
             onReplayGuide={cloudUser ? replayUserGuide : undefined}
+            onExport={handleExport}
+            onImport={handleImportClick}
             onViewFriendCellar={(id, name, avatarUrl) => {
               void viewFriendCellar(id, name, avatarUrl)
             }}
@@ -1699,21 +1744,11 @@ export default function App() {
           pro ? (
             <Insights wines={cellarTried} rankingPreference={rankingPreference} />
           ) : (
-            <section className="empty locked">
-              <span className="empty-icon" aria-hidden="true">
-                📊
-              </span>
-              <h2>Your cellar, decoded</h2>
-              <p>
-                Your usual score, how each bottle-price range rates, best-value bottles, and
-                your taste by type, region, and varietal — all in {APP_NAME_PRO}.
-              </p>
-              <div className="empty-actions">
-                <button className="btn primary" onClick={() => openPaywall('insights')}>
-                  View subscription
-                </button>
-              </div>
-            </section>
+            <StatsTeaser
+              wines={cellarTried}
+              rankingPreference={rankingPreference}
+              onUpgrade={() => openPaywall('insights')}
+            />
           )
         ) : (
           <>
@@ -1741,71 +1776,40 @@ export default function App() {
               </button>
             </section>
 
-            {cellarSegment === 'tried' && stats && (
-              <section className="stats stats-cellar" aria-label="Cellar summary">
-                <button
-                  type="button"
-                  className="stat stat-link"
-                  onClick={goToInsightsTab}
-                  aria-label="View stats and insights"
-                >
-                  <span className="stat-value">
-                    {stats.count}
-                    {!pro && <span className="stat-limit"> / {FREE_WINE_LIMIT}</span>}
-                  </span>
-                  <span className="stat-label">
-                    {stats.count === 1 ? 'wine tried' : 'wines tried'}
-                  </span>
+            {cellarSegment === 'tried' && stats && stats.count > 0 && (
+              <section className="cellar-summary" aria-label="Cellar summary">
+                <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
+                  <strong>{stats.count}</strong> {stats.count === 1 ? 'wine' : 'wines'}
                 </button>
-                <button
-                  type="button"
-                  className="stat stat-link"
-                  onClick={goToInsightsTab}
-                  aria-label="View average rating in insights"
-                >
-                  <span className="stat-value">{stats.avg == null ? '—' : `${stats.avg.toFixed(1)}/10`}</span>
-                  <span className="stat-label">average rating</span>
-                </button>
-                {stats.best ? (
-                <button
-                  type="button"
-                  className="stat stat-link stat-span-2"
-                  onClick={() => {
-                    if (stats.best) openCellarWine(stats.best)
-                  }}
-                  aria-label={`Open ${stats.best.name}`}
-                >
-                  <span className="stat-value stat-best" title={stats.best.name}>
-                    {stats.best.name}
-                  </span>
-                  <span className="stat-label">current favorite</span>
-                </button>
-                ) : (
-                <div className="stat stat-span-2">
-                  <span className="stat-value stat-best">—</span>
-                  <span className="stat-label">current favorite</span>
-                </div>
+                {stats.avg != null && (
+                  <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
+                    avg <strong>{stats.avg.toFixed(1)}</strong>
+                  </button>
+                )}
+                {stats.best && (
+                  <button
+                    type="button"
+                    className="cellar-summary-item cellar-summary-best"
+                    onClick={() => {
+                      if (stats.best) openCellarWine(stats.best)
+                    }}
+                    aria-label={`Your top wine, ${stats.best.name}`}
+                  >
+                    <span aria-hidden="true">★</span> {stats.best.name}
+                  </button>
+                )}
+                {!pro && (
+                  <button
+                    type="button"
+                    className={`cellar-summary-limit${stats.count >= FREE_WINE_LIMIT - 2 ? ' is-near' : ''}`}
+                    onClick={() => openPaywall('cellar_limit_banner')}
+                    aria-label={`${stats.count} of ${FREE_WINE_LIMIT} free wines used`}
+                  >
+                    {stats.count}/{FREE_WINE_LIMIT} free
+                  </button>
                 )}
               </section>
             )}
-
-            {cellarSegment === 'tried' &&
-              freeSpotsLeft !== null &&
-              freeSpotsLeft > 0 &&
-              freeSpotsLeft <= 2 && (
-                <div className="limit-banner">
-                  <span>
-                    {freeSpotsLeft === 1 ? 'One free spot left' : 'Two free spots left'} in your
-                    cellar.
-                  </span>
-                  <button
-                    className="btn ghost small"
-                    onClick={() => openPaywall('cellar_limit_banner')}
-                  >
-                    Go unlimited
-                  </button>
-                </div>
-              )}
 
             {cellarSegment === 'tried' && atFreeLimit && (
               <div className="limit-banner">
@@ -1827,7 +1831,7 @@ export default function App() {
               </div>
             )}
 
-            {(cellarSegment === 'tried' ? cellarTried : cellarWishlist).length > 0 && (
+            {(cellarSegment === 'tried' ? cellarTried : cellarWishlist).length >= CELLAR_TOOLS_MIN && (
               <CellarFilterBar
                 search={search}
                 onSearchChange={setSearch}
@@ -1846,27 +1850,7 @@ export default function App() {
                 priceBounds={cellarPriceBounds}
                 priceFilter={priceFilter}
                 onPriceFilterChange={setPriceFilter}
-                exportImport={
-                  <div className="data-actions">
-                    <button type="button" className="link-btn" onClick={handleExport}>
-                      Export{!pro && ' 🔒'}
-                    </button>
-                    <button type="button" className="link-btn" onClick={handleImportClick}>
-                      Import{!pro && ' 🔒'}
-                    </button>
-                    <input
-                      ref={importInputRef}
-                      type="file"
-                      accept="application/json"
-                      hidden
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) handleImportFile(file)
-                        e.target.value = ''
-                      }}
-                    />
-                  </div>
-                }
+                availableTypes={cellarTypes}
               />
             )}
 
@@ -2131,6 +2115,30 @@ export default function App() {
         }}
       />
 
+      <input
+        ref={importInputRef}
+        type="file"
+        accept="application/json"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) handleImportFile(file)
+          e.target.value = ''
+        }}
+      />
+      {uploadOffer && (
+        <UploadLocalWinesSheet
+          total={uploadOffer.length}
+          fitsFree={winesWithinFreeCellar(uploadOffer, false).length}
+          pro={pro}
+          busy={uploadBusy}
+          onUpload={() => void uploadLocalWines(uploadOffer, true)}
+          onUpgrade={() => {
+            void uploadLocalWines(uploadOffer, true).then(() => openPaywall('cellar_full'))
+          }}
+          onDismiss={() => setUploadOffer(null)}
+        />
+      )}
       {rankReveal && (
         <RankReveal
           wine={rankReveal.wine}
