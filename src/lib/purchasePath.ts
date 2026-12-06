@@ -1,13 +1,17 @@
-export type PurchasePath = 'storekit' | 'unavailable' | 'external'
+export type PurchasePath = 'store' | 'unavailable' | 'external'
 
 /**
- * iOS digital subscriptions go through StoreKit. A build without the RevenueCat
- * key must not open Stripe or any other external checkout.
+ * Native apps sell Pro only through their store: StoreKit on iOS and Google
+ * Play Billing on Android, both through RevenueCat. A native build without
+ * the RevenueCat key must not open Stripe or any other external checkout.
+ * Only the website uses Stripe.
  */
 export function purchasePath(
   platform: 'ios' | 'android' | 'web',
-  storeKitConfigured: boolean,
+  storeBillingConfigured: boolean,
 ): PurchasePath {
-  if (platform === 'ios') return storeKitConfigured ? 'storekit' : 'unavailable'
+  if (platform === 'ios' || platform === 'android') {
+    return storeBillingConfigured ? 'store' : 'unavailable'
+  }
   return 'external'
 }

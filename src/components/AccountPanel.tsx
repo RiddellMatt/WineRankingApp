@@ -3,13 +3,14 @@ import { FREE_WINE_LIMIT, PRO_CONFIG, type ProPlan } from '../config'
 import { activatePro } from '../pro'
 import { createBillingPortal, createProCheckout } from '../lib/checkoutApi'
 import {
-  isIosStoreKitConfigured,
+  isStoreBillingConfigured,
   loadDecantiProSubscriptionPreview,
-  openAppleSubscriptionManagement,
+  openStoreSubscriptionManagement,
   purchaseDecantiPro,
   restoreDecantiPro,
 } from '../lib/revenueCat'
 import { friendlyRevenueCatError } from '../lib/revenueCatErrors'
+import { storeName } from '../lib/iapConfig'
 import { openExternalUrl } from '../lib/openUrl'
 import { deleteMyAccount } from '../lib/deleteAccount'
 import { nativePlatform } from '../lib/platform'
@@ -101,8 +102,9 @@ export function AccountPanel({
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
-  const iosIap = isIosStoreKitConfigured()
-  const path = purchasePath(nativePlatform(), iosIap)
+  const storeIap = isStoreBillingConfigured()
+  const path = purchasePath(nativePlatform(), storeIap)
+  const manageInStoreLabel = `Manage in ${storeName()}`
   const inviteProNote = referralProNote({
     isPro: profile?.isPro,
     proUntil: profile?.proUntil,
@@ -136,7 +138,7 @@ export function AccountPanel({
   const monthlyShown = iapMonthlyPrice ?? PRO_CONFIG.monthlyPriceLabel
 
   function subscribeButtonLabel(plan: ProPlan, busy: boolean): string {
-    if (busy) return iosIap ? 'Processing…' : 'Starting checkout…'
+    if (busy) return storeIap ? 'Processing…' : 'Starting checkout…'
     return plan === 'annual' ? `Yearly — ${annualShown}` : `Monthly — ${monthlyShown}`
   }
   const resolvedEmail = profile?.email || email || ''
@@ -149,7 +151,7 @@ export function AccountPanel({
   }, [profile?.displayName, email])
 
   useEffect(() => {
-    if (!iosIap || pro) {
+    if (!storeIap || pro) {
       setIapAnnualPrice(null)
       setIapMonthlyPrice(null)
       setIapSetupHint(null)
@@ -165,7 +167,7 @@ export function AccountPanel({
     return () => {
       cancelled = true
     }
-  }, [iosIap, pro, profile?.id])
+  }, [storeIap, pro, profile?.id])
 
   useEffect(() => {
     if (highlightSubscription) onSettingsSectionChange('subscription')
@@ -329,7 +331,7 @@ export function AccountPanel({
     }
     setCheckoutPlan(plan)
     try {
-      if (path === 'storekit') {
+      if (path === 'store') {
         const syncNote = await purchaseDecantiPro(plan)
         activatePro()
         onProUnlocked({ fromNativeIap: true })
@@ -339,7 +341,7 @@ export function AccountPanel({
       const url = await createProCheckout(plan)
       await openExternalUrl(url)
     } catch (err) {
-      const message = iosIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err)
+      const message = storeIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err)
       if (message !== iapSetupHint) setCodeError(message)
     } finally {
       setCheckoutPlan(null)
@@ -359,12 +361,12 @@ export function AccountPanel({
         )
       } else {
         setCodeError(
-          'No active Decanti Pro subscription found for this Apple ID on this account. ' +
-            'If Apple shows an active subscription, sign in with the same Decanti account you used when you subscribed, then tap Restore again.',
+          `No active Decanti Pro subscription found for this ${storeName()} account on this Decanti account. ` +
+            `If ${storeName()} shows an active subscription, sign in with the same Decanti account you used when you subscribed, then tap Restore again.`,
         )
       }
     } catch (err) {
-      setCodeError(iosIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err))
+      setCodeError(storeIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err))
     } finally {
       setRestoreBusy(false)
     }
@@ -374,8 +376,8 @@ export function AccountPanel({
     report('')
     setBillingBusy(true)
     try {
-      if (iosIap) {
-        await openAppleSubscriptionManagement()
+      if (storeIap) {
+        await openStoreSubscriptionManagement()
         return
       }
       const url = await createBillingPortal()
@@ -550,14 +552,14 @@ export function AccountPanel({
               This permanently removes your cellar, photos, and sign-in from Decanti. An App Store
               or Google Play subscription keeps billing until you cancel it with that store.
             </p>
-            {iosIap ? (
+            {storeIap ? (
               <button
                 type="button"
                 className="btn ghost account-manage-billing"
                 disabled={billingBusy || deleteBusy}
                 onClick={() => void handleManageBilling(setDeleteError)}
               >
-                {billingBusy ? 'Opening…' : 'Manage in App Store'}
+                {billingBusy ? 'Opening…' : manageInStoreLabel}
               </button>
             ) : profile?.hasBilling ? (
               <button
@@ -647,7 +649,7 @@ export function AccountPanel({
             {!pro && !signedIn && <p className="account-hint">Sign in to subscribe.</p>}
           </div>
 
-          {pro && !referralOnly && canCheckout && (iosIap || profile?.hasBilling) && (
+          {pro && !referralOnly && canCheckout && (storeIap || profile?.hasBilling) && (
             <button
               type="button"
               className="btn ghost account-manage-billing"
@@ -656,8 +658,8 @@ export function AccountPanel({
             >
               {billingBusy
                 ? 'Opening…'
-                : iosIap
-                  ? 'Manage in App Store'
+                : storeIap
+                  ? manageInStoreLabel
                   : 'Manage subscription'}
             </button>
           )}
@@ -685,13 +687,13 @@ export function AccountPanel({
                 <LegalDocLink file="terms.html">Terms of use</LegalDocLink>
               </p>
 
-              {canCheckout && iosIap && iapSetupHint && (
+              {canCheckout && storeIap && iapSetupHint && (
                 <p className="form-error">{iapSetupHint}</p>
               )}
 
               {path === 'unavailable' ? (
                 <p className="account-hint">Purchases are unavailable in this build.</p>
-              ) : path === 'storekit' && canCheckout ? (
+              ) : path === 'store' && canCheckout ? (
                 <>
                   <div className="account-plan-choices">
                     <button

@@ -39,8 +39,8 @@ Rank, remember, and share every wine you've tried — with friends, a want-to-tr
 | Insights, export | — | ✓ |
 | Banner ads (native apps) | Yes | No |
 
-- **Web payments:** Stripe Checkout and Billing Portal (`create-pro-checkout`, `create-billing-portal`, `stripe-webhook`)
-- **iOS payments:** StoreKit through RevenueCat (`sync-revenuecat-entitlement`, `revenuecat-webhook`)
+- **Web payments (website only):** Stripe Checkout and Billing Portal (`create-pro-checkout`, `create-billing-portal`, `stripe-webhook`)
+- **iOS and Android payments:** StoreKit and Google Play Billing through RevenueCat (`sync-revenuecat-entitlement`, `revenuecat-webhook`). Native apps never open Stripe.
 - **Ads:** AdMob banners for free users on iOS and Android (`mobile/ADMOB_SETUP.md`)
 - **Affiliate:** the shop button searches Wine-Searcher; set `VITE_WINE_SEARCHER_AFFILIATE_ID` once you have an agreement
 - **Referrals:** an invited friend gets extra menu scans; the referrer gets 30 days of Pro when that friend pays

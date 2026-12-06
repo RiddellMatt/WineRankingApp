@@ -28,7 +28,7 @@ import { AdBannerProbe } from './components/AdBannerProbe'
 import { setBannerAdDebug } from './lib/bannerAdDebug'
 import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/bannerAds'
 import { isNativeApp } from './lib/platform'
-import { isIosStoreKitConfigured, reconcileProWithSupabase } from './lib/revenueCat'
+import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenueCat'
 import { useAuth } from './context/AuthContext'
 import { AddWineChooser, type AddWineDestination } from './components/AddWineChooser'
 import { AuthScreen } from './components/AuthScreen'
@@ -668,7 +668,7 @@ export default function App() {
           cloudUser?.id &&
           p &&
           !p.isPro &&
-          isIosStoreKitConfigured()
+          isStoreBillingConfigured()
         ) {
           const synced = await reconcileProWithSupabase(cloudUser.id)
           if (synced && !cancelled) {

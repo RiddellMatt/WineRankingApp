@@ -1,4 +1,4 @@
-/** Shorter, actionable copy for common RevenueCat / StoreKit setup mistakes. */
+/** Shorter, actionable copy for common RevenueCat setup mistakes (App Store and Google Play). */
 export function friendlyRevenueCatError(error: unknown): string {
   const raw = String((error as Error)?.message ?? error ?? 'Purchase failed.')
   const lower = raw.toLowerCase()
@@ -9,16 +9,17 @@ export function friendlyRevenueCatError(error: unknown): string {
     lower.includes('why-are-offerings-empty')
   ) {
     return (
-      'RevenueCat offerings are not loading App Store products. Check: (1) Product catalog → decanti_pro_annual and ' +
-      'decanti_pro_monthly are App Store, not Test Store only. (2) Offerings → default is Current and has both a Yearly and a ' +
-      'Monthly package. (3) Apps → iOS → valid In-App Purchase key. (4) Codemagic uses the appl_… key for this iOS app. ' +
-      '(5) Both App Store Connect subscriptions are Ready to Submit, not stuck Waiting for Review.'
+      'RevenueCat offerings are not loading store products. Check: (1) Product catalog → the yearly and monthly ' +
+      'products exist for this store, not Test Store only. (2) Offerings → default is Current and has both a Yearly and a ' +
+      'Monthly package. (3) iOS: the app has a valid In-App Purchase key and Codemagic uses the appl_… key. ' +
+      'Android: RevenueCat has the Play service account credentials and Codemagic uses the goog_… key. ' +
+      '(4) The subscriptions are approved in App Store Connect, or active in Google Play Console, and the build was installed from TestFlight or a Play testing track.'
     )
   }
 
   if (lower.includes('no subscription offering') || lower.includes('offering is available')) {
     return (
-      'No current RevenueCat offering. Mark your default offering as Current and attach the yearly and monthly App Store products.'
+      'No current RevenueCat offering. Mark your default offering as Current and attach the yearly and monthly store products.'
     )
   }
 
@@ -27,7 +28,7 @@ export function friendlyRevenueCatError(error: unknown): string {
   }
 
   if (lower.includes('not configured on this build')) {
-    return 'In-app purchases are not in this build. Install the latest TestFlight build after Codemagic has VITE_REVENUECAT_IOS_API_KEY set.'
+    return 'In-app purchases are not in this build. Install the latest build after Codemagic has VITE_REVENUECAT_IOS_API_KEY (iOS) or VITE_REVENUECAT_ANDROID_API_KEY (Android) set.'
   }
 
   if (lower.includes('pro is not active') || lower.includes('restore purchases')) {
@@ -39,7 +40,7 @@ export function friendlyRevenueCatError(error: unknown): string {
 
   if (raw.length > 280) {
     const firstLine = raw.split('\n')[0]?.trim()
-    return firstLine && firstLine.length < 280 ? firstLine : 'Subscription failed. Check RevenueCat offerings and App Store product metadata.'
+    return firstLine && firstLine.length < 280 ? firstLine : 'Subscription failed. Check RevenueCat offerings and the store product setup.'
   }
 
   return raw

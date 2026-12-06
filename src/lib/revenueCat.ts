@@ -7,15 +7,16 @@ import type {
 import { syncRevenueCatEntitlement } from './iapApi'
 import type { ProPlan } from '../config'
 import {
-  APPLE_SUBSCRIPTIONS_URL,
-  iosProAnnualProductId,
-  iosProProductId,
-  isIosStoreKitConfigured,
+  isStoreBillingConfigured,
+  proAnnualProductId,
+  proMonthlyProductId,
+  revenueCatApiKey,
   revenueCatEntitlementId,
-  revenueCatIosApiKey,
+  storeName,
+  storePlatform,
+  storeSubscriptionsUrl,
 } from './iapConfig'
 import { openExternalUrl } from './openUrl'
-import { nativePlatform } from './platform'
 import { friendlyRevenueCatError } from './revenueCatErrors'
 
 let configured = false
@@ -29,14 +30,14 @@ function isUserCancelled(error: unknown): boolean {
 }
 
 async function ensureConfigured(): Promise<void> {
-  if (!isIosStoreKitConfigured()) {
+  if (!isStoreBillingConfigured()) {
     throw new Error('In-app purchases are not configured on this build.')
   }
   if (configured) return
   if (configurePromise) return configurePromise
 
   configurePromise = (async () => {
-    const apiKey = revenueCatIosApiKey()!
+    const apiKey = revenueCatApiKey()!
     await Purchases.setLogLevel({ level: import.meta.env.DEV ? LOG_LEVEL.DEBUG : LOG_LEVEL.INFO })
     await Purchases.configure({ apiKey })
     configured = true
@@ -110,11 +111,11 @@ export type DecantiProSubscriptionPreview = {
   setupHint: string | null
 }
 
-/** StoreKit price + setup hint when RevenueCat offerings are misconfigured. */
+/** Store price + setup hint when RevenueCat offerings are misconfigured. */
 export async function loadDecantiProSubscriptionPreview(
   supabaseUserId?: string | null,
 ): Promise<DecantiProSubscriptionPreview> {
-  if (!isIosStoreKitConfigured()) {
+  if (!isStoreBillingConfigured()) {
     return { annualPriceLabel: null, monthlyPriceLabel: null, priceLabel: null, setupHint: null }
   }
   try {
@@ -138,7 +139,7 @@ export async function loadDecantiProSubscriptionPreview(
       annualPriceLabel: null,
       monthlyPriceLabel: null,
       priceLabel: null,
-      setupHint: `Could not load ${iosProAnnualProductId()} or ${iosProProductId()} from the App Store. In RevenueCat, attach both the yearly and monthly App Store products to the current offering.`,
+      setupHint: `Could not load ${proAnnualProductId()} or ${proMonthlyProductId()} from ${storeName()}. In RevenueCat, attach both the yearly and monthly ${storeName()} products to the current offering.`,
     }
   } catch (err) {
     return {
@@ -157,9 +158,9 @@ async function priceForPlan(plan: ProPlan): Promise<string | null> {
     const fromOffering = priceLabelFromStoreProduct(pkg.product, period)
     if (fromOffering) return fromOffering
   } catch {
-    // Offerings misconfigured — fall back to the StoreKit product id.
+    // Offerings misconfigured — fall back to the store product id.
   }
-  const productId = plan === 'annual' ? iosProAnnualProductId() : iosProProductId()
+  const productId = plan === 'annual' ? proAnnualProductId() : proMonthlyProductId()
   const storeProduct = await fetchStoreProductById(productId)
   return storeProduct ? priceLabelFromStoreProduct(storeProduct, period) : null
 }
@@ -172,7 +173,7 @@ export async function fetchDecantiProPriceLabel(): Promise<string | null> {
 
 /** Call after Supabase sign-in so purchases attach to the same user id as webhooks. */
 export async function syncRevenueCatUser(userId: string | null): Promise<void> {
-  if (!isIosStoreKitConfigured()) return
+  if (!isStoreBillingConfigured()) return
   await ensureConfigured()
   if (userId) {
     await Purchases.logIn({ appUserID: userId })
@@ -183,7 +184,7 @@ export async function syncRevenueCatUser(userId: string | null): Promise<void> {
 
 export async function purchaseDecantiPro(plan: ProPlan = 'annual'): Promise<string | undefined> {
   await ensureConfigured()
-  const productId = plan === 'annual' ? iosProAnnualProductId() : iosProProductId()
+  const productId = plan === 'annual' ? proAnnualProductId() : proMonthlyProductId()
 
   try {
     let customerInfo: CustomerInfo
@@ -222,9 +223,9 @@ export type RestoreDecantiProResult = {
   syncNote?: string
 }
 
-/** If StoreKit still shows Pro but Supabase does not, sync without re-prompting Restore. */
+/** If the store still shows Pro but Supabase does not, sync without re-prompting Restore. */
 export async function reconcileProWithSupabase(supabaseUserId: string): Promise<boolean> {
-  if (!isIosStoreKitConfigured()) return false
+  if (!isStoreBillingConfigured()) return false
   try {
     await ensureConfigured()
     await Purchases.logIn({ appUserID: supabaseUserId })
@@ -260,9 +261,19 @@ export async function restoreDecantiPro(
   return { restored: true }
 }
 
-export async function openAppleSubscriptionManagement(): Promise<void> {
-  if (nativePlatform() !== 'ios') return
-  await openExternalUrl(APPLE_SUBSCRIPTIONS_URL)
+/** Opens the store's subscription page (App Store or Google Play). */
+export async function openStoreSubscriptionManagement(): Promise<void> {
+  const store = storePlatform()
+  if (!store) return
+  let url = storeSubscriptionsUrl(store)
+  try {
+    await ensureConfigured()
+    const { customerInfo } = await Purchases.getCustomerInfo()
+    if (customerInfo.managementURL) url = customerInfo.managementURL
+  } catch {
+    // Fall back to the store's general subscriptions page.
+  }
+  await openExternalUrl(url)
 }
 
-export { isIosStoreKitConfigured }
+export { isStoreBillingConfigured }
