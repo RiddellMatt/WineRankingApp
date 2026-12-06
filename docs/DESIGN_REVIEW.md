@@ -2,6 +2,14 @@
 
 I reviewed the app by running it on an iPhone 14–sized screen and on desktop. I logged a few wines, then looked at every tab, the add flow, the share sheet, and Stats. I also read the code behind each problem. Items are ordered by how much I expect them to affect activation and revenue.
 
+## Status (December 6)
+
+Done: everything under Bugs, Flow and UX, and Visual design, plus predicted scores, lazy loading, crash reporting, and tests in CI. Manual entry stays a full button next to Scan label.
+
+Decided: Wine Wrapped and Gift Pro wait until after the January launch. Head-to-head already exists for wines from the same night; across nights it is hard to compare from memory, so it is not planned. Type pills already had a colour per type; the Prosecco looked red only because it was saved as Red.
+
+Still open: the App.tsx split, "Pick 3 wines you've loved" onboarding, a Scan tab, one icon set throughout, and the desktop two-column layout.
+
 ## The five changes that matter most
 
 1. **Make logging a wine take three taps, not eight.** Today the path is **+ → Add wine → My cellar → Enter manually**, and then a form about 2,000px tall shown through a 413px window. The rating, which is the point of the app, sits below the prices and the place. Every extra step cuts how many people reach wine #3, and wine #3 is when the review prompt and the habit kick in.
