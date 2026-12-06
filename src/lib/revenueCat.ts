@@ -1,4 +1,4 @@
-import { LOG_LEVEL, Purchases } from '@revenuecat/purchases-capacitor'
+import { INTRO_ELIGIBILITY_STATUS, LOG_LEVEL, Purchases } from '@revenuecat/purchases-capacitor'
 import type {
   CustomerInfo,
   PurchasesPackage,
@@ -18,6 +18,7 @@ import {
 } from './iapConfig'
 import { openExternalUrl } from './openUrl'
 import { friendlyRevenueCatError } from './revenueCatErrors'
+import { freeTrialLabel } from './proTrial'
 
 let configured = false
 let configurePromise: Promise<void> | null = null
@@ -106,6 +107,11 @@ function priceLabelFromStoreProduct(
 export type DecantiProSubscriptionPreview = {
   annualPriceLabel: string | null
   monthlyPriceLabel: string | null
+  /** Numeric store prices, for the yearly savings badge. */
+  annualPrice?: number | null
+  monthlyPrice?: number | null
+  /** e.g. "7-day free trial" when this account can still start one on yearly. */
+  annualTrialLabel?: string | null
   /** Yearly price, used by older callers. */
   priceLabel: string | null
   setupHint: string | null
@@ -127,9 +133,14 @@ export async function loadDecantiProSubscriptionPreview(
     const annualPriceLabel = await priceForPlan('annual')
     const monthlyPriceLabel = await priceForPlan('monthly')
     if (annualPriceLabel || monthlyPriceLabel) {
+      const annualProduct = await planProduct('annual')
+      const monthlyProduct = await planProduct('monthly')
       return {
         annualPriceLabel,
         monthlyPriceLabel,
+        annualPrice: annualProduct?.price ?? null,
+        monthlyPrice: monthlyProduct?.price ?? null,
+        annualTrialLabel: annualProduct ? await trialLabelFor(annualProduct) : null,
         priceLabel: annualPriceLabel ?? monthlyPriceLabel,
         setupHint: null,
       }
@@ -148,6 +159,43 @@ export async function loadDecantiProSubscriptionPreview(
       priceLabel: null,
       setupHint: friendlyRevenueCatError(err),
     }
+  }
+}
+
+async function planProduct(plan: ProPlan): Promise<PurchasesStoreProduct | null> {
+  try {
+    return (await pickPlanPackage(plan)).product
+  } catch {
+    const productId = plan === 'annual' ? proAnnualProductId() : proMonthlyProductId()
+    return fetchStoreProductById(productId).catch(() => null)
+  }
+}
+
+/**
+ * Free trial this account can start, or null. Google Play only returns offers
+ * the account is eligible for. On iOS, Apple decides, so we ask; an unknown
+ * answer shows no trial rather than promise one that may not apply.
+ */
+async function trialLabelFor(product: PurchasesStoreProduct): Promise<string | null> {
+  try {
+    if (storePlatform() === 'android') {
+      const phase = product.defaultOption?.freePhase
+      return phase ? freeTrialLabel(phase.billingPeriod) : null
+    }
+    const intro = product.introPrice
+    if (!intro || intro.price !== 0) return null
+    const eligibility = await Purchases.checkTrialOrIntroductoryPriceEligibility({
+      productIdentifiers: [product.identifier],
+    })
+    if (
+      eligibility[product.identifier]?.status !==
+      INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE
+    ) {
+      return null
+    }
+    return freeTrialLabel({ unit: intro.periodUnit, value: intro.periodNumberOfUnits })
+  } catch {
+    return null
   }
 }
 

@@ -1,27 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { FREE_WINE_LIMIT, PRO_CONFIG, type ProPlan } from '../config'
 import { activatePro } from '../pro'
-import { createBillingPortal, createProCheckout } from '../lib/checkoutApi'
-import {
-  isStoreBillingConfigured,
-  loadDecantiProSubscriptionPreview,
-  openStoreSubscriptionManagement,
-  purchaseDecantiPro,
-  restoreDecantiPro,
-} from '../lib/revenueCat'
-import { friendlyRevenueCatError } from '../lib/revenueCatErrors'
-import { storeName, storePlatform } from '../lib/iapConfig'
+import { createBillingPortal } from '../lib/checkoutApi'
+import { openStoreSubscriptionManagement } from '../lib/revenueCat'
+import { storeName } from '../lib/iapConfig'
 import {
   isAnalyticsConfigured,
   isAnalyticsOptedOut,
-  lastPaywallSource,
   setAnalyticsOptOut,
   track,
 } from '../lib/analytics'
 import { openExternalUrl } from '../lib/openUrl'
 import { deleteMyAccount } from '../lib/deleteAccount'
-import { nativePlatform } from '../lib/platform'
-import { purchasePath } from '../lib/purchasePath'
+import { useProCheckout } from './useProCheckout'
 import { redeemProOnServer } from '../lib/proApi'
 import { updateDisplayName, uploadAvatar, removeAvatar, type UserProfile } from '../lib/profileDb'
 import type { RankingPreference } from '../types'
@@ -102,16 +93,25 @@ export function AccountPanel({
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState('')
   const [showCode, setShowCode] = useState(false)
-  const [checkoutPlan, setCheckoutPlan] = useState<ProPlan | null>(null)
-  const [restoreBusy, setRestoreBusy] = useState(false)
   const [billingBusy, setBillingBusy] = useState(false)
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [shareUsage, setShareUsage] = useState(() => !isAnalyticsOptedOut())
-  const storeIap = isStoreBillingConfigured()
-  const path = purchasePath(nativePlatform(), storeIap)
+  const checkout = useProCheckout({
+    signedIn,
+    cloudConfigured,
+    offlineMode,
+    pro,
+    profileId: profile?.id,
+    onSignIn,
+    onProUnlocked,
+    onInfo: setProfileInfo,
+  })
+  const { path, storeIap, canCheckout, checkoutPlan, restoreBusy } = checkout
+  const iapSetupHint = checkout.setupHint
+  const visibleCodeError = codeError || checkout.error
   const manageInStoreLabel = `Manage in ${storeName()}`
   const inviteProNote = referralProNote({
     isPro: profile?.isPro,
@@ -119,9 +119,6 @@ export function AccountPanel({
     bonusProDays: profile?.bonusProDays,
   })
   const referralOnly = Boolean(pro && profile && !profile.isPro)
-  const [iapAnnualPrice, setIapAnnualPrice] = useState<string | null>(null)
-  const [iapMonthlyPrice, setIapMonthlyPrice] = useState<string | null>(null)
-  const [iapSetupHint, setIapSetupHint] = useState<string | null>(null)
 
   const [draftRanking, setDraftRanking] = useState(rankingPreference)
   const [rankingBusy, setRankingBusy] = useState(false)
@@ -142,8 +139,8 @@ export function AccountPanel({
   const savedIconRef = useRef(savedIcon)
   savedThemeRef.current = savedTheme
   savedIconRef.current = savedIcon
-  const annualShown = iapAnnualPrice ?? PRO_CONFIG.annualPriceLabel
-  const monthlyShown = iapMonthlyPrice ?? PRO_CONFIG.monthlyPriceLabel
+  const annualShown = checkout.annualPriceLabel
+  const monthlyShown = checkout.monthlyPriceLabel
 
   function subscribeButtonLabel(plan: ProPlan, busy: boolean): string {
     if (busy) return storeIap ? 'Processing…' : 'Starting checkout…'
@@ -152,30 +149,10 @@ export function AccountPanel({
   const resolvedEmail = profile?.email || email || ''
   const resolvedName =
     profile?.displayName || email?.split('@')[0] || 'Wine lover'
-  const canCheckout = signedIn && cloudConfigured && !offlineMode
 
   useEffect(() => {
     setDisplayName(profile?.displayName ?? email?.split('@')[0] ?? '')
   }, [profile?.displayName, email])
-
-  useEffect(() => {
-    if (!storeIap || pro) {
-      setIapAnnualPrice(null)
-      setIapMonthlyPrice(null)
-      setIapSetupHint(null)
-      return
-    }
-    let cancelled = false
-    void loadDecantiProSubscriptionPreview(profile?.id).then((preview) => {
-      if (cancelled) return
-      setIapAnnualPrice(preview.annualPriceLabel)
-      setIapMonthlyPrice(preview.monthlyPriceLabel)
-      setIapSetupHint(preview.setupHint)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [storeIap, pro, profile?.id])
 
   useEffect(() => {
     if (highlightSubscription) onSettingsSectionChange('subscription')
@@ -330,65 +307,12 @@ export function AccountPanel({
 
   async function handleUpgrade(plan: ProPlan) {
     setCodeError('')
-    if (!canCheckout) {
-      onSignIn()
-      return
-    }
-    if (path === 'unavailable') {
-      setCodeError('Purchases are unavailable in this build.')
-      return
-    }
-    setCheckoutPlan(plan)
-    const store = path === 'store' ? (storePlatform() ?? 'store') : 'stripe'
-    const paywallSource = lastPaywallSource() ?? 'settings'
-    track({ name: 'checkout_started', props: { plan, store, source: paywallSource } })
-    try {
-      if (path === 'store') {
-        const result = await purchaseDecantiPro(plan)
-        if (result.status === 'cancelled') return
-        track({ name: 'purchase_completed', props: { plan, store, source: paywallSource } })
-        activatePro()
-        onProUnlocked({ fromNativeIap: true })
-        setProfileInfo(result.syncNote ?? 'Decanti Pro is active on your account.')
-        return
-      }
-      const url = await createProCheckout(plan)
-      await openExternalUrl(url)
-    } catch (err) {
-      const message = storeIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err)
-      track({
-        name: 'purchase_failed',
-        props: { plan, store, reason: message.slice(0, 120) },
-      })
-      if (message !== iapSetupHint) setCodeError(message)
-    } finally {
-      setCheckoutPlan(null)
-    }
+    await checkout.upgrade(plan)
   }
 
   async function handleRestorePurchases() {
     setCodeError('')
-    setRestoreBusy(true)
-    try {
-      const result = await restoreDecantiPro(profile?.id)
-      if (result.restored) {
-        track({ name: 'purchase_restored', props: { store: storePlatform() ?? 'store' } })
-        activatePro()
-        onProUnlocked({ fromNativeIap: true })
-        setProfileInfo(
-          result.syncNote ?? 'Purchases restored — Decanti Pro is active.',
-        )
-      } else {
-        setCodeError(
-          `No active Decanti Pro subscription found for this ${storeName()} account on this Decanti account. ` +
-            `If ${storeName()} shows an active subscription, sign in with the same Decanti account you used when you subscribed, then tap Restore again.`,
-        )
-      }
-    } catch (err) {
-      setCodeError(storeIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err))
-    } finally {
-      setRestoreBusy(false)
-    }
+    await checkout.restore()
   }
 
   async function handleManageBilling(report: (message: string) => void = setCodeError) {
@@ -817,7 +741,7 @@ export function AccountPanel({
                   )}
                 </>
               )}
-              {codeError && <p className="form-error">{codeError}</p>}
+              {visibleCodeError && <p className="form-error">{visibleCodeError}</p>}
             </>
           )}
 

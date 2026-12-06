@@ -59,7 +59,7 @@ interface Props {
   pro?: boolean
   signedIn?: boolean
   cloudConfigured?: boolean
-  onUpgrade?: () => void
+  onUpgrade?: (source: 'label_scan' | 'tasting_tags') => void
   /** Open the label scan file picker once when adding a new wine. */
   autoOpenScan?: boolean
   userId?: string
@@ -647,6 +647,15 @@ export function WineForm({
                 {scanSummary}
               </p>
             )}
+            {!pro && signedIn && cloudConfigured && onUpgrade && scanMode === 'basic' &&
+              (scanState === 'done' || scanState === 'failed') && (
+                <p className="scan-summary">
+                  <button type="button" className="link-btn" onClick={() => onUpgrade('label_scan')}>
+                    Try AI label scan with Pro
+                  </button>{' '}
+                  for more accurate details.
+                </p>
+              )}
           </div>
         )}
 
@@ -908,7 +917,7 @@ export function WineForm({
             onChange={setTastingTags}
             pro={pro}
             cellarWines={triedCellar}
-            onUpgrade={onUpgrade}
+            onUpgrade={onUpgrade ? () => onUpgrade('tasting_tags') : undefined}
           />
         )}
 

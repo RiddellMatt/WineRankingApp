@@ -92,6 +92,15 @@ If the app does not exist yet: **+** → **New App** → iOS → name **Decanti*
 
 ---
 
+### 1C+. Free trial on yearly (recommended)
+
+**Where:** App Store Connect → your app → **Subscriptions** → the yearly subscription → **Subscription Prices** → **Introductory Offers** → **+**.
+
+1. Type **Free**, duration **1 week** (or 2 weeks), all territories.
+2. Save. No code change is needed: the paywall reads the offer from the App Store, checks the person hasn't used a trial before, and shows "Start 7-day free trial" with the terms. People who already used a trial see the normal price.
+
+On Google Play, add the same as a **free trial offer** on the `annual` base plan (Part 7A).
+
 ### 1D. App-specific shared secret (optional if RevenueCat uses App Store Connect API)
 
 RevenueCat’s current setup usually prefers **App Store Connect API** (Part 2). If their wizard asks for **App-Specific Shared Secret**:

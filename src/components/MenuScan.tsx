@@ -257,8 +257,14 @@ export function MenuScan({
           <div className="menu-scan-status">
             {showFreeNote && (
               <p className="menu-scan-note">
-                {freeRemaining} free AI scan{freeRemaining === 1 ? '' : 's'} left. Pro includes{' '}
-                {MENU_SCAN_CONFIG.monthlyLimit} a month.
+                {freeRemaining} free AI scan{freeRemaining === 1 ? '' : 's'} left.{' '}
+                {signedIn ? (
+                  <button type="button" className="link-btn" onClick={onUpgrade}>
+                    Pro includes {MENU_SCAN_CONFIG.monthlyLimit} a month.
+                  </button>
+                ) : (
+                  <>Pro includes {MENU_SCAN_CONFIG.monthlyLimit} a month.</>
+                )}
               </p>
             )}
             {showUpgrade && (

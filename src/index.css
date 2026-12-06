@@ -8469,3 +8469,146 @@ html.user-guide-open .tabs.tabs-dock .tab:not(.tour-target) {
 html.native-ios-tab-bar .user-guide-card {
   bottom: calc(max(4.5rem, var(--safe-bottom) + 3.6rem));
 }
+
+/* Pro paywall sheet */
+.modal-backdrop.pro-paywall-backdrop {
+  align-items: center;
+  padding-top: max(0.75rem, var(--safe-top));
+}
+
+.modal.pro-paywall {
+  max-width: 440px;
+  padding: 1.2rem 1.25rem 1rem;
+  margin: auto 0;
+}
+
+.pro-paywall .modal-header {
+  margin-bottom: 0.6rem;
+}
+
+.pro-paywall .pro-badge {
+  font-size: 0.72rem;
+}
+
+.pro-paywall-title {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  line-height: 1.2;
+  margin: 0 0 0.45rem;
+}
+
+.pro-paywall-lead {
+  margin: 0 0 1rem;
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+
+.pro-paywall-benefits {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.pro-paywall-benefits li {
+  position: relative;
+  padding-left: 1.6rem;
+  font-size: 0.93rem;
+}
+
+.pro-paywall-benefits li::before {
+  content: '✓';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.pro-paywall-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.pro-paywall-plan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pro-paywall-plan.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pro-paywall-plan-name {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.pro-paywall-save {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: linear-gradient(145deg, #f5cf6e, #c8901f);
+  color: #3a2a05;
+  border-radius: 999px;
+  padding: 0.08rem 0.45rem;
+}
+
+.pro-paywall-plan-price {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.pro-paywall-plan-note {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.pro-paywall-cta {
+  width: 100%;
+  min-height: 48px;
+  font-size: 1rem;
+}
+
+.pro-paywall-terms {
+  margin: 0.55rem 0 0;
+  font-size: 0.78rem;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.pro-paywall-links {
+  display: flex;
+  justify-content: center;
+  gap: 1.2rem;
+  margin-top: 0.85rem;
+}
+
+.pro-paywall-legal {
+  justify-content: center;
+  margin-bottom: 0;
+  font-size: 0.78rem;
+  color: var(--text-faint);
+}
+
+.pro-paywall-legal a {
+  font-size: inherit;
+}

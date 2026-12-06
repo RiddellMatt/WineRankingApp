@@ -60,6 +60,7 @@ import { NotificationsBell } from './components/NotificationsBell'
 import { FriendCellarView } from './components/FriendCellarView'
 import { requestNotificationsRefresh } from './lib/notificationsRefresh'
 import { ProfileScreen } from './components/ProfileScreen'
+import { ProPaywallSheet } from './components/ProPaywallSheet'
 import { SETTINGS_SECTION_TITLES, type AccountSettingsSection } from './components/accountSettings'
 import {
   BadgeUnlockToasts,
@@ -219,6 +220,8 @@ export default function App() {
   const [pro, setPro] = useState<boolean>(loadProStatus)
   const [view, setView] = useState<View>('cellar')
   const [accountHighlight, setAccountHighlight] = useState(false)
+  const [paywallSource, setPaywallSource] = useState<PaywallSource | null>(null)
+  const closePaywall = useCallback(() => setPaywallSource(null), [])
   const [profileSettingsSection, setProfileSettingsSection] =
     useState<AccountSettingsSection>('menu')
   const [search, setSearch] = useState('')
@@ -600,7 +603,24 @@ export default function App() {
         props: { kind: source === 'cellar_full' ? 'cellar' : 'wishlist' },
       })
     }
-    goToAccount(true)
+    if (!configured) {
+      // No backend on this build: the settings page explains how to subscribe.
+      goToAccount(true)
+      return
+    }
+    setPaywallSource(source)
+  }
+
+  async function handleProUnlocked(opts?: { fromNativeIap?: boolean }) {
+    const p = await fetchMyProfile()
+    if (opts?.fromNativeIap) {
+      activatePro()
+      setProfile(p ? { ...p, isPro: true } : p)
+      setPro(true)
+      return
+    }
+    setProfile(p)
+    setPro(syncProFromServer(p?.isPro, true, p?.proUntil))
   }
 
   function goToAccount(highlightSubscription = false) {
@@ -1104,6 +1124,7 @@ export default function App() {
   }, [cellarTried, rankingPreference])
 
   const atFreeLimit = !canAddTriedWine(triedCount(wines), pro)
+  const freeSpotsLeft = pro ? null : FREE_WINE_LIMIT - triedCount(wines)
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
 
   function openAddWineChooser() {
@@ -1569,17 +1590,7 @@ export default function App() {
             highlightSubscription={accountHighlight}
             onProfileSaved={setProfile}
             onRankingPreferenceSaved={applyRankingPreference}
-            onProUnlocked={async (opts) => {
-              const p = await fetchMyProfile()
-              if (opts?.fromNativeIap) {
-                activatePro()
-                setProfile(p ? { ...p, isPro: true } : p)
-                setPro(true)
-                return
-              }
-              setProfile(p)
-              setPro(syncProFromServer(p?.isPro, true, p?.proUntil))
-            }}
+            onProUnlocked={handleProUnlocked}
             onSignOut={() => signOut()}
             onSignIn={() => exitOffline()}
             onReplayGuide={cloudUser ? replayUserGuide : undefined}
@@ -1738,6 +1749,24 @@ export default function App() {
                 )}
               </section>
             )}
+
+            {cellarSegment === 'tried' &&
+              freeSpotsLeft !== null &&
+              freeSpotsLeft > 0 &&
+              freeSpotsLeft <= 2 && (
+                <div className="limit-banner">
+                  <span>
+                    {freeSpotsLeft === 1 ? 'One free spot left' : 'Two free spots left'} in your
+                    cellar.
+                  </span>
+                  <button
+                    className="btn ghost small"
+                    onClick={() => openPaywall('cellar_limit_banner')}
+                  >
+                    Go unlimited
+                  </button>
+                </div>
+              )}
 
             {cellarSegment === 'tried' && atFreeLimit && (
               <div className="limit-banner">
@@ -2026,7 +2055,22 @@ export default function App() {
           signedIn={Boolean(cloudUser)}
           cloudConfigured={isSupabaseConfigured}
           userId={cloudUser?.id}
-          onUpgrade={() => openPaywall('tasting_tags')}
+          onUpgrade={(source) => openPaywall(source)}
+        />
+      )}
+
+      {paywallSource && (
+        <ProPaywallSheet
+          source={paywallSource}
+          signedIn={Boolean(cloudUser)}
+          cloudConfigured={configured}
+          offlineMode={offlineMode}
+          pro={pro}
+          profileId={profile?.id}
+          onSignIn={() => exitOffline()}
+          onProUnlocked={handleProUnlocked}
+          onMoreOptions={() => goToAccount(true)}
+          onClose={closePaywall}
         />
       )}
 
