@@ -1057,7 +1057,10 @@ export default function App() {
   }, [wines, offlineMode])
 
   const rankById = useMemo(() => {
-    const ordered = [...cellarTried].sort((a, b) => compareByRank(a, b, rankingPreference))
+    // Only rated wines earn a place; a bottle saved without a score shows a dash.
+    const ordered = cellarTried
+      .filter((w) => compositeScore(w, rankingPreference) > 0)
+      .sort((a, b) => compareByRank(a, b, rankingPreference))
     return new Map(ordered.map((w, i) => [w.id, i + 1]))
   }, [cellarTried, rankingPreference])
 

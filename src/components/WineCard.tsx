@@ -106,7 +106,12 @@ export function WineCard({
 
   return (
     <li id={`wine-card-${wine.id}`} className="wine-card">
-      <div className={`rank-badge ${medal}`}>{rank}</div>
+      <div
+        className={`rank-badge ${medal} ${rank > 0 ? '' : 'unranked'}`}
+        aria-label={rank > 0 ? `Rank ${rank}` : 'Not rated yet'}
+      >
+        {rank > 0 ? rank : '–'}
+      </div>
 
       {!readOnly && onToggleFavorite && (
         <button
