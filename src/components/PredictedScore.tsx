@@ -1,0 +1,48 @@
+import type { ScorePrediction } from '../lib/predictScore'
+import { formatScore, scoreColor } from '../lib/scoreScale'
+import { IconLock } from './icons/UiIcons'
+
+interface Props {
+  prediction: ScorePrediction | null
+  /** Free accounts see that a prediction exists, and unlock it with Pro. */
+  locked?: boolean
+  onUpgrade?: () => void
+  compact?: boolean
+}
+
+/** A likely score out of 10, with what the guess rests on. */
+export function PredictedScore({ prediction, locked = false, onUpgrade, compact = false }: Props) {
+  if (!prediction) return null
+
+  if (locked) {
+    return (
+      <button
+        type="button"
+        className={`predicted-score is-locked${compact ? ' is-compact' : ''}`}
+        onClick={(e) => {
+          e.stopPropagation()
+          onUpgrade?.()
+        }}
+      >
+        <IconLock size={14} />
+        <span>See how much you&apos;d like it</span>
+      </button>
+    )
+  }
+
+  return (
+    <p className={`predicted-score${compact ? ' is-compact' : ''}`}>
+      <span className="predicted-score-value" style={{ color: scoreColor(prediction.score) }}>
+        {formatScore(prediction.score)}
+      </span>
+      <span className="predicted-score-copy">
+        <span className="predicted-score-line">
+          {prediction.alreadyRated ? 'Your score for this one' : 'Your likely score'}
+        </span>
+        {!prediction.alreadyRated && (
+          <span className="predicted-score-basis">Based on {prediction.basis}</span>
+        )}
+      </span>
+    </p>
+  )
+}

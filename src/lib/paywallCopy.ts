@@ -72,6 +72,12 @@ export function paywallCopy(source: PaywallSource): PaywallCopy {
         lead: 'Export a full copy of your cellar, or bring one in.',
         benefits: ordered(['export', 'cellar', 'insights']),
       }
+    case 'predicted_score':
+      return {
+        title: 'Know before you pour',
+        lead: 'See how much you would probably like a bottle, based on every wine you have rated.',
+        benefits: ['Predicted scores from your own ratings', ...ordered(['menu', 'cellar', 'insights']).slice(0, 3)],
+      }
     case 'tasting_tags':
       return {
         title: 'Describe wines your way',

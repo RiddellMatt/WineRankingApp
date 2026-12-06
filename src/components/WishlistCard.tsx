@@ -2,12 +2,17 @@ import { formatWinePriceSummary } from '../lib/winePrice'
 import type { Wine } from '../types'
 import { formatWishlistDate } from '../lib/wishlist'
 import { ShopForWine } from './ShopForWine'
+import { PredictedScore } from './PredictedScore'
+import type { ScorePrediction } from '../lib/predictScore'
 
 interface Props {
   wine: Wine
   onMarkTried: () => void
   onEdit: () => void
   onDelete: () => void
+  prediction?: ScorePrediction | null
+  predictionLocked?: boolean
+  onUpgrade?: () => void
 }
 
 const TYPE_CLASS: Record<string, string> = {
@@ -20,7 +25,15 @@ const TYPE_CLASS: Record<string, string> = {
   Fortified: 'type-fortified',
 }
 
-export function WishlistCard({ wine, onMarkTried, onEdit, onDelete }: Props) {
+export function WishlistCard({
+  wine,
+  onMarkTried,
+  onEdit,
+  onDelete,
+  prediction = null,
+  predictionLocked = false,
+  onUpgrade,
+}: Props) {
   const meta = [wine.varietal, wine.region].filter(Boolean).join(' · ')
   const priceLabel = formatWinePriceSummary(wine)
 
@@ -41,6 +54,7 @@ export function WishlistCard({ wine, onMarkTried, onEdit, onDelete }: Props) {
           <span className="wishlist-saved">Saved {formatWishlistDate(wine.addedAt)}</span>
         </p>
         {wine.notes && <p className="wine-notes">“{wine.notes}”</p>}
+        <PredictedScore prediction={prediction} locked={predictionLocked} onUpgrade={onUpgrade} compact />
       </div>
 
       <div className="wishlist-actions">

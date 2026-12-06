@@ -26,6 +26,8 @@ import { canonicalVarietal, isListedVarietal, typeForVarietal, varietalFitsType 
 import { guessWineType } from '../lib/wineTypeGuess'
 import { IconCamera } from './icons/UiIcons'
 import { wineTypePillClass } from '../lib/wineTypePill'
+import { predictScore } from '../lib/predictScore'
+import { PredictedScore } from './PredictedScore'
 import { ScoreReadout, ScoreSlider } from './ScoreSlider'
 import { TasteInput } from './TasteProfile'
 import { TastingTagsInput } from './TastingTagsInput'
@@ -62,7 +64,7 @@ interface Props {
   pro?: boolean
   signedIn?: boolean
   cloudConfigured?: boolean
-  onUpgrade?: (source: 'label_scan' | 'tasting_tags') => void
+  onUpgrade?: (source: 'label_scan' | 'tasting_tags' | 'predicted_score') => void
   /** Open the label scan file picker once when adding a new wine. */
   autoOpenScan?: boolean
   userId?: string
@@ -299,6 +301,14 @@ export function WineForm({
       ),
     [ratingEnjoyment, ratingValue, rankingPreference],
   )
+
+  // How they'd probably rate it, from their other wines. New bottles only:
+  // once it is rated, the real score is what matters.
+  const prediction = useMemo(() => {
+    if (editingExisting && !promoteFromWishlist) return null
+    if (name.trim().length < 3) return null
+    return predictScore({ name, winery, varietal, region, type }, triedCellar, rankingPreference)
+  }, [editingExisting, promoteFromWishlist, name, winery, varietal, region, type, triedCellar, rankingPreference])
 
   const regionSuggestions = useMemo(
     () =>
@@ -741,6 +751,15 @@ export function WineForm({
             )}
           </div>
         </div>
+
+        {prediction && !prediction.alreadyRated && (
+          <PredictedScore
+            compact
+            prediction={prediction}
+            locked={!pro}
+            onUpgrade={onUpgrade ? () => onUpgrade('predicted_score') : undefined}
+          />
+        )}
 
         {!wishlistForm && (
           <div className="form-ratings form-ratings-quick">

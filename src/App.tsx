@@ -122,6 +122,7 @@ import type { ShareWineCardInput } from './lib/shareWineCard'
 import { ShareWineCardSheet } from './components/ShareWineCardSheet'
 import { RankReveal } from './components/RankReveal'
 import { StatsTeaser } from './components/StatsTeaser'
+import { predictScore } from './lib/predictScore'
 import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
 import { rankPlacement, type RankPlacement } from './lib/rankReveal'
 import { discardLocalProgressIfReset } from './lib/progressReset'
@@ -1920,6 +1921,9 @@ export default function App() {
                   <WishlistCard
                     key={wine.id}
                     wine={wine}
+                    prediction={predictScore(wine, cellarTried, rankingPreference)}
+                    predictionLocked={!pro}
+                    onUpgrade={() => openPaywall('predicted_score')}
                     onMarkTried={() => {
                       if (atFreeLimit) {
                         openPaywall('cellar_full')

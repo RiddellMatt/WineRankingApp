@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { predictScore } from '../lib/predictScore'
+import { PredictedScore } from './PredictedScore'
 import { track } from '../lib/analytics'
 import { findCellarDuplicate } from '../lib/winePours'
 import {
@@ -325,6 +327,16 @@ export function MenuScan({
                   {i === 0 && <span className="best-pick">Top pick</span>}
                   {m.line}
                 </p>
+                {!detailsLocked && (
+                  <PredictedScore
+                    compact
+                    prediction={predictScore(
+                      { ...cellarDraft, extraText: `${m.line} ${m.description ?? ''}` },
+                      wines,
+                      rankingPreference,
+                    )}
+                  />
+                )}
                 {!detailsLocked && m.description && <p className="menu-desc">{m.description}</p>}
                 {!detailsLocked && (
                   <div className="menu-reasons">

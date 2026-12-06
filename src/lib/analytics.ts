@@ -21,6 +21,7 @@ export type PaywallSource =
   | 'import'
   | 'label_scan'
   | 'tasting_tags'
+  | 'predicted_score'
   | 'checkout_return'
   | 'settings'
   | 'other'
