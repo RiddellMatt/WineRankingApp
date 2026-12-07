@@ -17,8 +17,9 @@
     <meta property="og:url" content="https://decantiwine.com/cellar-tracker.html" />
     <meta property="og:image" content="https://decantiwine.com/icons/pwa-512.png" />
     <link rel="stylesheet" href="./guides.css" />
+    
   </head>
-  <body>
+  <body data-app-store="" data-play-store="">
     <header>
       <a href="./">Decanti</a>
     </header>
@@ -37,7 +38,10 @@
         The free cellar holds 8 wines. That is enough to learn the shape of your taste. Pro
         removes the cap and adds label scans and insights.
       </p>
-      <a class="btn" href="./">Open Decanti</a>
+      <a class="btn" id="open-app-store" hidden href="">Download on the App Store</a>
+      <a class="btn" id="open-play-store" hidden href="">Get it on Google Play</a>
+      <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
+      <a class="btn ghost" href="./">About Decanti</a>
     </main>
     <footer>
       <a href="./wine-journal.html">Wine journal</a>
@@ -45,5 +49,7 @@
       <a href="./privacy.html">Privacy</a>
       <a href="./terms.html">Terms</a>
     </footer>
+    <script src="./store-routing.js"></script>
+    <script src="./landing.js"></script>
   </body>
 </html>

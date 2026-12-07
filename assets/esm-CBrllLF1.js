@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-Zuf5BzkV.js","assets/dist-CmmY6pGV.js"])))=>i.map(i=>d[i]);
-import{i as e}from"./dist-CmmY6pGV.js";import{t}from"./preload-helper-Czpn1I53.js";var n=e(`AppIcon`,{web:()=>t(()=>import(`./web-Zuf5BzkV.js`).then(e=>new e.AppIconWeb),__vite__mapDeps([0,1]))});export{n as AppIcon};
