@@ -161,8 +161,6 @@ If you do not see Webhooks under Database, try **Integrations** → **Database W
    - **Header:** `x-push-dispatch-secret` = your `PUSH_DISPATCH_SECRET`
 4. **Verify:** run the job once by hand; the function logs `{ ok: true, reminded: 0, … }` when nobody is due.
 
-Website trials don't get a push. Turn on Stripe's own reminder instead: **Stripe Dashboard → Settings → Billing → Subscriptions and emails → Send a reminder email 7 days before a free trial ends**. Stripe also sends the customer.subscription.trial_will_end event 3 days before, if you later want your own email.
-
 ---
 
 ## Part E — Firebase (Android)
@@ -271,7 +269,7 @@ New **Codemagic** iOS build after capability + profile updates.
 
 ### G1. In the app
 
-1. Install **signed-in** native build (not PWA, not offline mode).
+1. Install **signed-in** native build (not offline mode).
 2. Accept the OS **notification permission** prompt (or enable in iOS Settings → Decanti → Notifications).
 3. Optional: **Profile → Edit** → **Push notifications** — confirm toggles (friend requests on by default).
 

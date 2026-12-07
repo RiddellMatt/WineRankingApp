@@ -1,9 +1,7 @@
 /**
- * Free trial rules shared by the Edge Functions and the app.
- * Store trials (App Store, Google Play) are set up in each store; this length
- * applies to website checkout and should match them.
+ * Free trial rules shared by the Edge Functions and the app. The trial itself
+ * (14 days on yearly) is set up in App Store Connect and Google Play Console.
  */
-export const WEB_TRIAL_DAYS = 14
 
 /** The reminder push goes out this many days before a trial ends. */
 export const TRIAL_REMINDER_DAYS_BEFORE = 2

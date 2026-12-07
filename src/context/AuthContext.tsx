@@ -6,16 +6,10 @@ import {
   type ReactNode,
 } from 'react'
 import type { Provider, Session, User } from '@supabase/supabase-js'
-import { authRedirectUrl, cleanAuthParamsFromUrl } from '../lib/authRedirect'
 import { syncRevenueCatUser } from '../lib/revenueCat'
 import { identifyUser, resetAnalyticsUser } from '../lib/analytics'
 import { startNativeOAuth } from '../lib/mobileOAuth'
 import { isNativeApp } from '../lib/platform'
-import {
-  completeWebOAuthFromUrl,
-  emitWebOAuthError,
-  isWebOAuthCallback,
-} from '../lib/webOAuth'
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase'
 import { STORAGE_PREFIX } from '../brand'
 import { getDeviceId, loadRememberedReferralCode } from '../lib/referrals'
@@ -105,17 +99,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (cancelled) return
       setSession(nextSession)
-      if (nextSession) cleanAuthParamsFromUrl()
       setLoading(false)
     })()
 
-    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       if (cancelled) return
       setSession(next)
       if (next) {
         setOfflineMode(false)
         localStorage.removeItem(OFFLINE_KEY)
-        if (event === 'SIGNED_IN') cleanAuthParamsFromUrl()
       }
       setLoading(false)
     })
@@ -129,25 +121,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (configError) setLoading(false)
   }, [configError])
-
-  // Safari / GitHub Pages: finish OAuth when Google redirects back with ?code=
-  useEffect(() => {
-    if (!configured || !isWebOAuthCallback()) return
-
-    let cancelled = false
-    setLoading(true)
-
-    void completeWebOAuthFromUrl(window.location.href).then((err) => {
-      if (cancelled) return
-      if (err) emitWebOAuthError(err)
-      cleanAuthParamsFromUrl()
-      setLoading(false)
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [configured])
 
   useEffect(() => {
     const userId = session?.user?.id ?? null
@@ -192,20 +165,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function signInWithOAuth(provider: Provider): Promise<string | null> {
     if (configError) return configError
 
-    if (isNativeApp()) {
-      const err = await startNativeOAuth(provider)
-      return err ? friendlyAuthError(err) : null
-    }
-
-    const options: { redirectTo: string; scopes?: string } = {
-      redirectTo: authRedirectUrl(),
-    }
-    if (provider === 'apple') {
-      options.scopes = 'name email'
-    }
-
-    const { error } = await getSupabase().auth.signInWithOAuth({ provider, options })
-    return error ? friendlyAuthError(error.message) : null
+    // Google and Apple sign-in run in the system browser and return to the app.
+    if (!isNativeApp()) return 'Google and Apple sign-in work in the Decanti app.'
+    const err = await startNativeOAuth(provider)
+    return err ? friendlyAuthError(err) : null
   }
 
   async function signOut(): Promise<void> {

@@ -48,10 +48,6 @@ test('the reminder names the store and the day', () => {
   assert.equal(twoDays.title, 'Your Decanti Pro trial ends in 2 days')
 })
 
-test('website trials are 14 days', () => {
-  assert.equal(trial.WEB_TRIAL_DAYS, 14)
-})
-
 test('store trial periods convert to days when they can', () => {
   assert.equal(client.trialPeriodDays({ unit: 'WEEK', value: 2 }), 14)
   assert.equal(client.trialPeriodDays({ unit: 'DAY', value: 14 }), 14)

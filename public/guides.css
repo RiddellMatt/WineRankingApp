@@ -82,3 +82,17 @@ footer {
 footer a {
   margin-right: 0.9rem;
 }
+
+.soon {
+  display: inline-block;
+  margin: 0.4rem 0.6rem 0 0;
+  padding: 0.6rem 1rem;
+  border: 1px dashed #4a2834;
+  border-radius: 999px;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 0.95rem;
+}
+
+.soon[hidden] {
+  display: none;
+}

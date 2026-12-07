@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Decanti — wine ranking app for iPhone and Android</title>
+    <meta
+      name="description"
+      content="Decanti is a wine ranking app for iPhone and Android. Rate every bottle you try, keep a want-to-try list, scan restaurant wine lists, and share your cellar with friends."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="canonical" href="https://decantiwine.com/" />
+    <meta name="theme-color" content="#12080c" />
+    <!-- decanti:app-banner -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Decanti" />
+    <!--
+      iOS share sheets hide the side of a title that matches the domain when a
+      dash, pipe, or colon splits it, so the preview title is just the name.
+    -->
+    <meta name="apple:title" content="Decanti" />
+    <meta property="og:title" content="Decanti" />
+    <meta
+      property="og:description"
+      content="Rate every bottle you try, keep a want-to-try list, and share your cellar with friends."
+    />
+    <meta property="og:url" content="https://decantiwine.com/" />
+    <meta property="og:image" content="https://decantiwine.com/icons/pwa-512.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Decanti" />
+    <meta
+      name="twitter:description"
+      content="Rate every bottle you try, keep a want-to-try list, and share your cellar with friends."
+    />
+    <meta name="twitter:image" content="https://decantiwine.com/icons/pwa-512.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="/site.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "MobileApplication",
+        "name": "Decanti",
+        "applicationCategory": "LifestyleApplication",
+        "operatingSystem": "iOS, Android",
+        "url": "https://decantiwine.com/",
+        "description": "Decanti is a wine ranking app. Rate every bottle you try, keep a want-to-try list, and share your cellar with friends.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Decanti?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Decanti is a wine ranking app for iPhone and Android. You rate the bottles you try, keep a want-to-try list, and share that cellar with friends."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Decanti free?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Decanti is free to start, with a cellar of 8 wines and two AI menu scans. Decanti Pro is $60/year, with a 14-day free trial, or $6.99/month. It adds an unlimited cellar, label scans, more menu scans, predicted scores, and insights."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where can I get Decanti?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Decanti is an app for iPhone and Android. Download it from the App Store or Google Play. One account works on both."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I rank wines with friends?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Share your invite code, or add a friend with the email they use to sign in. A friend who joins with your code gets extra menu scans, and you get a month of Pro when they subscribe."
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body data-app-store="" data-play-store="">
+    <header class="site-bar">
+      <a class="site-brand" href="/">
+        <img src="/icons/apple-touch-icon.png" alt="" width="36" height="36" />
+        <span>Decanti</span>
+      </a>
+      <a class="site-bar-link" href="#get">Get the app</a>
+    </header>
+
+    <main>
+      <section class="notice" id="confirmed" hidden>
+        <h2>Your email is confirmed</h2>
+        <p>Open Decanti on your phone and sign in with the same email.</p>
+      </section>
+      <section class="notice notice--error" id="link-error" hidden>
+        <h2>That link didn't work</h2>
+        <p>It may have expired. Open Decanti on your phone and sign in to get a new one.</p>
+      </section>
+      <section class="notice" id="invite" hidden>
+        <h2>A friend invited you to Decanti</h2>
+        <p>
+          Download the app and enter invite code <strong id="invite-code"></strong> when you create
+          your account. You'll get extra menu scans once you rate your first wine.
+        </p>
+        <a class="btn ghost" id="open-app" href="com.northline.decanti://invite">Already have it? Open Decanti</a>
+      </section>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="kicker">Wine ranking app</p>
+          <h1>Rank every wine you try.</h1>
+          <p class="lead">
+            Rate the bottle, remember what you thought, and see which wines you'd buy again. Decanti
+            keeps your cellar ranked and shares it with friends.
+          </p>
+          <div class="store-row" id="get">
+            <a class="store-btn" id="open-app-store" hidden href="">
+              <span class="store-btn-small">Download on the</span>
+              <span class="store-btn-big">App Store</span>
+            </a>
+            <a class="store-btn" id="open-play-store" hidden href="">
+              <span class="store-btn-small">Get it on</span>
+              <span class="store-btn-big">Google Play</span>
+            </a>
+            <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
+          </div>
+          <p class="fine">Free to start. Pro has a 14-day free trial.</p>
+        </div>
+
+        <div class="phone" aria-hidden="true">
+          <div class="phone-screen">
+            <p class="phone-title">Tried</p>
+            <ol class="phone-list">
+              <li>
+                <span class="rank">1</span>
+                <span class="dot dot--red"></span>
+                <span class="wine"><b>Barolo</b><small>2019 · Piedmont</small></span>
+                <span class="score">9.4</span>
+              </li>
+              <li>
+                <span class="rank">2</span>
+                <span class="dot dot--white"></span>
+                <span class="wine"><b>Chablis Premier Cru</b><small>2021 · Burgundy</small></span>
+                <span class="score">9.0</span>
+              </li>
+              <li>
+                <span class="rank">3</span>
+                <span class="dot dot--sparkling"></span>
+                <span class="wine"><b>Brut Rosé</b><small>NV · Champagne</small></span>
+                <span class="score">8.7</span>
+              </li>
+              <li>
+                <span class="rank">4</span>
+                <span class="dot dot--red"></span>
+                <span class="wine"><b>Rioja Reserva</b><small>2017 · Rioja</small></span>
+                <span class="score">8.3</span>
+              </li>
+              <li>
+                <span class="rank">5</span>
+                <span class="dot dot--rose"></span>
+                <span class="wine"><b>Côtes de Provence</b><small>2023 · Provence</small></span>
+                <span class="score">7.9</span>
+              </li>
+            </ol>
+            <div class="phone-card">
+              <p class="phone-card-kicker">Want to try</p>
+              <p class="phone-card-name">Brunello di Montalcino</p>
+              <p class="phone-card-pred">Your likely score <b>9.1</b></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="features" aria-label="What Decanti does">
+        <article>
+          <h2>A cellar that stays in order</h2>
+          <p>
+            Log the winery, vintage, region, and price in a couple of taps, or snap the label.
+            Ratings run from 1 to 10, and the list re-ranks itself so your favorites sit on top.
+          </p>
+        </article>
+        <article>
+          <h2>Order well from any wine list</h2>
+          <p>
+            Photograph a restaurant wine list and Decanti lines its bottles up with what you already
+            like, then tells you why.
+          </p>
+        </article>
+        <article>
+          <h2>Know before you open it</h2>
+          <p>
+            Decanti predicts how much you'll like a wine from the grapes, regions, and producers you
+            have rated, so the want-to-try list sorts itself.
+          </p>
+        </article>
+        <article>
+          <h2>Drink with friends</h2>
+          <p>
+            Follow people you actually know, see their recent bottles, and compare regions on a wine
+            passport. Your notes stay private until you share a wine.
+          </p>
+        </article>
+      </section>
+
+      <section class="pricing" aria-labelledby="pricing-title">
+        <h2 id="pricing-title">Free to start</h2>
+        <div class="plans">
+          <div class="plan">
+            <h3>Free</h3>
+            <p class="plan-price">$0</p>
+            <ul>
+              <li>A ranked cellar of 8 wines</li>
+              <li>A want-to-try list</li>
+              <li>Two AI menu scans</li>
+              <li>Friends and sharing</li>
+            </ul>
+          </div>
+          <div class="plan plan--pro">
+            <h3>Decanti Pro</h3>
+            <p class="plan-price">$60<span>/year</span></p>
+            <p class="plan-note">14-day free trial, or $6.99/month</p>
+            <ul>
+              <li>Unlimited cellar and wishlist</li>
+              <li>Label scans</li>
+              <li>30 menu scans a month</li>
+              <li>Predicted scores and insights</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">Questions</h2>
+        <details>
+          <summary>What is Decanti?</summary>
+          <p>
+            A wine ranking app for iPhone and Android. You rate the bottles you try, keep a
+            want-to-try list, and share that cellar with friends.
+          </p>
+        </details>
+        <details>
+          <summary>Where can I get it?</summary>
+          <p>
+            Decanti is on the App Store and Google Play. One account works on both, so your cellar
+            follows you to a new phone.
+          </p>
+        </details>
+        <details>
+          <summary>How does the free trial work?</summary>
+          <p>
+            Choose yearly Pro in the app and the first 14 days are free. We send a reminder two days
+            before it ends, and you can cancel any time in the App Store or Google Play.
+          </p>
+        </details>
+        <details>
+          <summary>Can I rank wines with friends?</summary>
+          <p>
+            Yes. Share your invite code, or add a friend with the email they use to sign in. A friend
+            who joins with your code gets extra menu scans, and you get a month of Pro when they
+            subscribe.
+          </p>
+        </details>
+        <details>
+          <summary>How do I delete my account?</summary>
+          <p>
+            In the app, open More, tap Edit profile, and choose Delete account.
+            <a href="/delete-account.html">More about account deletion</a>.
+          </p>
+        </details>
+      </section>
+
+      <section class="guides" aria-label="Guides">
+        <a href="/wine-journal.html">Wine journal</a>
+        <a href="/restaurant-wine-list.html">Restaurant wine list</a>
+        <a href="/cellar-tracker.html">Cellar tracker</a>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+      <a href="/privacy.html">Privacy</a>
+      <a href="/terms.html">Terms</a>
+      <a href="/delete-account.html">Delete account</a>
+      <a href="mailto:info@decantiwine.com">Contact</a>
+      <span>© Decanti</span>
+    </footer>
+
+    <script src="/store-routing.js"></script>
+    <script src="/landing.js"></script>
+  </body>
+</html>

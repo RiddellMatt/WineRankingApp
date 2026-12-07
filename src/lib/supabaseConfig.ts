@@ -68,7 +68,7 @@ export function friendlySupabaseConfigError(code: string | null): string | null 
     case 'invalid_api_key':
       return (
         'Invalid Supabase API key in this build. In Supabase → Project Settings → API, copy the ' +
-        'anon public key into .env.local (and GitHub Pages secrets if using web), then rebuild.'
+        'anon public key into .env.local (and the Codemagic decanti_env group), then rebuild.'
       )
     case 'network_error':
       return 'Could not reach Supabase. Check your network connection and try again.'

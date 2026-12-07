@@ -8,7 +8,9 @@ Done: everything under Bugs, Flow and UX, and Visual design, plus predicted scor
 
 Decided: Wine Wrapped and Gift Pro wait until after the January launch. Head-to-head already exists for wines from the same night; across nights it is hard to compare from memory, so it is not planned. Type pills already had a colour per type; the Prosecco looked red only because it was saved as Red.
 
-Still open: the App.tsx split, "Pick 3 wines you've loved" onboarding, a Scan tab, one icon set throughout, and the desktop two-column layout.
+Still open: the App.tsx split, "Pick 3 wines you've loved" onboarding, a Scan tab, and one icon set throughout.
+
+December 7: decantiwine.com became a landing page that sends people to the App Store and Google Play. The app no longer runs on the web, Pro is sold only in the apps, and Stripe is gone, so the desktop two-column layout is dropped.
 
 ## The five changes that matter most
 

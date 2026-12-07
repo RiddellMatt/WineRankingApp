@@ -1,6 +1,44 @@
-import { defineConfig } from 'vite'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { VitePWA } from 'vite-plugin-pwa'
+import { APP_STORE_URL } from './src/brand.ts'
+
+/**
+ * decantiwine.com is a landing page that sends people to the App Store and
+ * Google Play. The website build swaps index.html for site/index.html, so no
+ * app code ships to the web. `npm run dev` still runs the app in a browser for
+ * development, and `--mode mobile` builds the app for Capacitor.
+ */
+function decantiSite(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'decanti-site',
+    apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler() {
+        return readFileSync(new URL('./site/index.html', import.meta.url), 'utf8')
+      },
+    },
+    // iOS Smart App Banner on every page, once the App Store listing exists.
+    closeBundle() {
+      const appId = APP_STORE_URL.match(/\/id(\d+)/)?.[1]
+      const banner = appId ? `<meta name="apple-itunes-app" content="app-id=${appId}" />` : ''
+      for (const file of readdirSync(outDir)) {
+        if (!file.endsWith('.html')) continue
+        const path = join(outDir, file)
+        const html = readFileSync(path, 'utf8')
+        if (html.includes('<!-- decanti:app-banner -->')) {
+          writeFileSync(path, html.replace('<!-- decanti:app-banner -->', banner))
+        }
+      }
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -8,8 +46,6 @@ export default defineConfig(({ mode }) => {
 
   return {
     // Capacitor loads bundled assets from the app filesystem (relative paths).
-    // The public site is served at the root of decantiwine.com, including the
-    // GitHub Pages build, so web assets stay at /.
     base: isMobile ? './' : '/',
     plugins: [
       react(),
@@ -20,45 +56,7 @@ export default defineConfig(({ mode }) => {
           return html.replace('<html lang="en">', '<html lang="en" class="native-app">')
         },
       },
-      ...(isMobile
-        ? []
-        : [
-            VitePWA({
-              registerType: 'autoUpdate',
-              includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
-              workbox: {
-                // The Android sign-in return page must stay this file, not the app shell.
-                navigateFallbackDenylist: [
-                  /^\/login-callback\.html$/,
-                  /^\/share\.html$/,
-                  /^\/wine-journal\.html$/,
-                  /^\/restaurant-wine-list\.html$/,
-                  /^\/cellar-tracker\.html$/,
-                  /^\/privacy\.html$/,
-                  /^\/terms\.html$/,
-                ],
-              },
-              manifest: {
-                name: 'Decanti',
-                short_name: 'Decanti',
-                description:
-                  'Decanti is a wine ranking app. Rate every bottle you try, keep a want-to-try list, and share your cellar with friends.',
-                theme_color: '#12080c',
-                background_color: '#12080c',
-                display: 'standalone',
-                icons: [
-                  { src: 'icons/pwa-192.png', sizes: '192x192', type: 'image/png' },
-                  { src: 'icons/pwa-512.png', sizes: '512x512', type: 'image/png' },
-                  {
-                    src: 'icons/pwa-512.png',
-                    sizes: '512x512',
-                    type: 'image/png',
-                    purpose: 'maskable',
-                  },
-                ],
-              },
-            }),
-          ]),
+      ...(isMobile ? [] : [decantiSite()]),
     ],
   }
 })
