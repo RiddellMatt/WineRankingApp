@@ -4,7 +4,7 @@
  * and the points computed from those, plus activity, reactions, notifications,
  * scan history, scan uploads, blocks this profile created, and friendships.
  *
- * Keeps the login, display name, email, avatar, Pro, Stripe ids, and push tokens.
+ * Keeps the login, display name, email, avatar, Pro, and push tokens.
  *
  * Dry-run by default. Nothing is deleted until you pass --yes.
  *

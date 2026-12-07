@@ -1,6 +1,6 @@
 # RevenueCat — Decanti Pro (iOS and Android)
 
-Step-by-step setup across **App Store Connect**, **RevenueCat**, **Supabase**, and **Codemagic**. Decanti Pro on iOS uses **Apple In-App Purchase** and on Android uses **Google Play Billing**, both through RevenueCat. Only the website uses **Stripe**. Google Play requires its own billing for digital subscriptions sold inside the app. Android setup is in **Part 7**.
+Step-by-step setup across **App Store Connect**, **RevenueCat**, **Supabase**, and **Codemagic**. Decanti Pro on iOS uses **Apple In-App Purchase** and on Android uses **Google Play Billing**, both through RevenueCat. Pro is not sold on the website. Google Play requires its own billing for digital subscriptions sold inside the app. Android setup is in **Part 7**.
 
 **Bundle ID:** `com.northline.decanti`  
 **App Store Connect app name:** Decanti (Apple ID `6829230183` if unchanged)  
@@ -99,7 +99,7 @@ If the app does not exist yet: **+** → **New App** → iOS → name **Decanti*
 1. Type **Free**, duration **2 weeks**, all territories. Keep it on the **yearly** subscription only; monthly has no trial.
 2. Save. The paywall reads the offer from the App Store, checks the person hasn't used a trial before, and shows "Start 14-day free trial" with a timeline and the terms. People who already used a trial see the normal price.
 
-On Google Play, add the same as a **free trial offer** on the `annual` base plan (Part 7A). Website checkout uses the same 14 days (`WEB_TRIAL_DAYS` in `supabase/functions/_shared/proTrial.ts`); keep all three equal.
+On Google Play, add the same as a **free trial offer** on the `annual` base plan (Part 7A). Keep both stores at 14 days so the app and the website say the same thing.
 
 **Why 14 days:** RevenueCat's 2026 benchmarks show trials of 4 days or less convert to paid at a 25.5% median, versus 42.5% for 17–32 days. Most people open a wine app once or twice a week, so a 3- or 7-day trial often ends before they reach a restaurant menu. Two weeks covers two weekends. Once you have a few hundred trials, test 30 days with RevenueCat Experiments.
 
@@ -321,7 +321,7 @@ Wait for upload to App Store Connect → **TestFlight** → install on device.
 
 ## Part 5 — Test on iPhone (Sandbox)
 
-Use a **free** Decanti account (not already Pro via Stripe) so **Subscribe** is visible.
+Use a **free** Decanti account (not already Pro) so **Subscribe** is visible.
 
 1. **Sandbox Apple ID:** On iOS 18+, often **Settings → Developer → Sandbox Apple Account** (requires Developer Mode). On older iOS, **Settings → App Store** (scroll down) — or sign in when you tap **Subscribe** in TestFlight.
 2. Install **Decanti** from TestFlight.
@@ -342,7 +342,6 @@ Use a **free** Decanti account (not already Pro via Stripe) so **Subscribe** is 
 - **Demo account:** email/password test user (separate from Sandbox Apple ID).  
 - **Notes:** “Decanti Pro is sold via In-App Purchase. For subscription testing, use Sandbox Apple ID on device. Primary login: [demo email].”
 
-Do **not** point reviewers to Stripe for Pro on iOS once IAP is live.
 
 ---
 
@@ -364,11 +363,10 @@ Do **not** point reviewers to Stripe for Pro on iOS once IAP is live.
 
 ## App behavior (reference)
 
-- **iOS + SDK key in build:** Profile uses Apple IAP. It does not open Stripe.
-- **iOS without SDK key:** Subscribe says purchases are unavailable. It does not open Stripe.
-- **Android + SDK key in build:** Profile uses Google Play Billing. It does not open Stripe.
-- **Android without SDK key:** Subscribe says purchases are unavailable. It does not open Stripe.
-- **Web:** Stripe checkout and billing portal.
+- **iOS + SDK key in build:** Profile uses Apple IAP.
+- **Android + SDK key in build:** Profile uses Google Play Billing.
+- **Either without the SDK key:** Subscribe says purchases are unavailable.
+- **Browser (`npm run dev`):** purchases are unavailable. Pro is sold only in the apps.
 - **Manage subscription** opens the store's subscription page (RevenueCat's `managementURL` when it has one).
 - RevenueCat **`app_user_id`** = Supabase user UUID when signed in.
 

@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { jsonResponse } from '../_shared/cors.ts'
-import { grantPro, revokeProIfIapOnly } from '../_shared/profiles.ts'
+import { grantPro, revokePro } from '../_shared/profiles.ts'
 import type { TrialStore } from '../_shared/proTrial.ts'
 import { markTrialCancelled, markTrialConverted, recordTrialStart } from '../_shared/trials.ts'
 
@@ -110,7 +110,7 @@ Deno.serve(async (req) => {
       // Auto-renew turned off during a trial: access lasts until EXPIRATION.
       await markTrialCancelled(admin, userId, true)
     } else if (REVOKE_EVENTS.has(event.type)) {
-      await revokeProIfIapOnly(admin, userId)
+      await revokePro(admin, userId)
       console.log(`RevenueCat ${event.type}: revoked Pro (IAP-only) for ${userId}`)
     }
 

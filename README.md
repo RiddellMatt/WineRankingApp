@@ -2,7 +2,7 @@
 
 Rank, remember, and share every wine you've tried — with friends, a want-to-try list, and AI label and menu scanning.
 
-**Live:** https://decantiwine.com/ · Web (PWA), iOS, and Android from one React codebase.
+An iOS and Android app built with React and Capacitor. **decantiwine.com** is the landing page that sends people to the App Store and Google Play; the app itself does not run on the web.
 
 ## Features
 
@@ -39,8 +39,7 @@ Rank, remember, and share every wine you've tried — with friends, a want-to-tr
 | Insights, export | — | ✓ |
 | Banner ads (native apps) | Yes | No |
 
-- **Web payments (website only):** Stripe Checkout and Billing Portal (`create-pro-checkout`, `create-billing-portal`, `stripe-webhook`)
-- **iOS and Android payments:** StoreKit and Google Play Billing through RevenueCat (`sync-revenuecat-entitlement`, `revenuecat-webhook`). Native apps never open Stripe.
+- **Payments:** StoreKit on iOS and Google Play Billing on Android, both through RevenueCat (`sync-revenuecat-entitlement`, `revenuecat-webhook`). Pro is sold only in the apps; yearly has a 14-day free trial set up in each store, with a reminder push (`send-trial-reminders`).
 - **Ads:** AdMob banners for free users on iOS and Android (`mobile/ADMOB_SETUP.md`)
 - **Analytics:** PostHog product events and funnels, off until `VITE_POSTHOG_KEY` is set (`docs/ANALYTICS.md`)
 - **Affiliate:** the shop button searches Wine-Searcher; set `VITE_WINE_SEARCHER_AFFILIATE_ID` once you have an agreement
@@ -51,7 +50,7 @@ Limits and prices live in `src/config.ts` and `supabase/functions/_shared/scanQu
 
 ## Tech stack
 
-- **Frontend:** React 19, TypeScript, Vite, plain CSS, `vite-plugin-pwa`
+- **Frontend:** React 19, TypeScript, Vite, plain CSS
 - **Native:** Capacitor 8 (`ios/`, `android/`), built in Codemagic (`codemagic.yaml`)
 - **Backend:** Supabase — Postgres with row-level security, Auth (email, Google, Apple), Storage, and Edge Functions (Deno)
 - **AI:** Google Gemini vision for scans; Tesseract.js for on-device OCR
@@ -70,7 +69,8 @@ supabase/
   migrations/          schema changes, applied in date order
   functions/           Edge Functions (scans, payments, push, sharing)
   schema.sql           reference schema
-public/                static pages: guides (SEO), privacy, terms, share
+site/index.html        the decantiwine.com landing page (replaces index.html in the website build)
+public/                static pages: guides (SEO), privacy, terms, share, delete-account
 scripts/               tests, icon and splash generators, build helpers
 mobile/                setup and release runbooks (AdMob, RevenueCat, push, Apple sign-in, stores)
 ```
@@ -80,18 +80,20 @@ mobile/                setup and release runbooks (AdMob, RevenueCat, push, Appl
 ```bash
 npm install
 cp .env.example .env.local   # then fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
-npm run dev                  # http://localhost:5173
+npm run dev                  # the app in a browser, for development: http://localhost:5173
 ```
 
-`.env.example` documents every variable, including the Edge Function secrets (Gemini, Stripe, RevenueCat) that are set in the Supabase dashboard, not in the client.
+The browser build is for development only. Store purchases, Google/Apple sign-in, push, and the camera need a device or simulator (`npm run cap:sync`, then Xcode or Android Studio). Email sign-in works in the browser.
+
+`.env.example` documents every variable, including the Edge Function secrets (Gemini, RevenueCat, push) that are set in the Supabase dashboard, not in the client.
 
 ## Scripts
 
 ```bash
-npm run build                 # type-check and build the web app (dist/)
+npm run build                 # type-check and build the landing site (dist/)
+npm run preview               # serve the landing site
 npm run lint                  # oxlint
-node --test scripts/*.test.*  # unit tests (Node's built-in runner)
-npm run preview               # serve the production build
+npm test                      # unit tests
 
 npm run cap:sync              # build for mobile and sync into ios/ and android/
 npm run cap:ios               # open Xcode
@@ -107,9 +109,10 @@ supabase db push                         # apply migrations
 supabase functions deploy <name>         # deploy an Edge Function
 ```
 
-`supabase/run-in-sql-editor.sql` holds one-off SQL for the dashboard (for example, seeding OAuth profiles). The Stripe webhook URL is `https://<project-ref>.supabase.co/functions/v1/stripe-webhook`.
+`supabase/run-in-sql-editor.sql` holds one-off SQL for the dashboard (for example, seeding OAuth profiles).
 
 ## Deployment
 
-- **Web:** every push to `main` builds and publishes to GitHub Pages at decantiwine.com (`.github/workflows/deploy.yml`). Repository secrets: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_WINE_SEARCHER_AFFILIATE_ID`, `VITE_POSTHOG_KEY`.
-- **Mobile:** Codemagic builds the native apps; see `mobile/CODEMAGIC_SETUP.md`, `mobile/STORE_RELEASE.md`, and `mobile/RELEASE_CHECKLIST.md`. Fill in `APP_STORE_URL` and `PLAY_STORE_URL` in `src/brand.ts` once the listings are live so share pages show the store buttons.
+- **Website:** every push to `main` runs the tests, builds the landing site, and publishes it to GitHub Pages at decantiwine.com (`.github/workflows/deploy.yml`). It needs no secrets.
+- **Mobile:** Codemagic builds the native apps; see `mobile/CODEMAGIC_SETUP.md`, `mobile/STORE_RELEASE.md`, and `mobile/RELEASE_CHECKLIST.md`.
+- **Store links:** once the listings are live, set `APP_STORE_URL` and `PLAY_STORE_URL` in `src/brand.ts` and the `data-app-store` / `data-play-store` attributes on the site pages (`npm test` checks they match). The landing page, guides, and share pages then show the store buttons instead of "Coming soon", and the iOS Smart App Banner turns on.

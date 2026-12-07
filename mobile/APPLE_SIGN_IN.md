@@ -48,13 +48,13 @@ If the app shows **“Apple provider sign in not set up”** (or similar), the *
 
 **Authentication → URL Configuration**
 
-Add to **Redirect URLs** (in addition to GitHub Pages / localhost):
+Add to **Redirect URLs**:
 
 ```
 com.northline.decanti://login-callback
 ```
 
-**Site URL** can stay your GitHub Pages URL for web; mobile uses the custom scheme above.
+**Site URL** stays `https://decantiwine.com/`. Sign-up confirmation emails land there, and the page tells people to open the app. Sign-in itself returns through the custom scheme above.
 
 ---
 

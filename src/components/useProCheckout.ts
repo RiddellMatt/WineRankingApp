@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PRO_CONFIG, type ProPlan } from '../config'
 import { activatePro } from '../pro'
-import { createProCheckout } from '../lib/checkoutApi'
 import {
   isStoreBillingConfigured,
   loadDecantiProSubscriptionPreview,
@@ -11,12 +10,9 @@ import {
 import { friendlyRevenueCatError } from '../lib/revenueCatErrors'
 import { storeName, storePlatform } from '../lib/iapConfig'
 import { lastPaywallSource, track } from '../lib/analytics'
-import { openExternalUrl } from '../lib/openUrl'
 import { nativePlatform } from '../lib/platform'
 import { purchasePath } from '../lib/purchasePath'
-import { freeTrialLabel, yearlySavingsPercent } from '../lib/proTrial'
-import { hasUsedTrial } from '../lib/trialDb'
-import { WEB_TRIAL_DAYS } from '../../supabase/functions/_shared/proTrial'
+import { yearlySavingsPercent } from '../lib/proTrial'
 
 export interface ProCheckoutOptions {
   signedIn: boolean
@@ -61,27 +57,6 @@ export function useProCheckout({
   const [annualTrialDays, setAnnualTrialDays] = useState<number | null>(null)
   const [setupHint, setSetupHint] = useState<string | null>(null)
 
-  // Website checkout: one trial per account, enforced again by the server.
-  useEffect(() => {
-    if (path !== 'external' || pro || !canCheckout || !profileId || WEB_TRIAL_DAYS <= 0) {
-      if (path === 'external') {
-        setAnnualTrialLabel(null)
-        setAnnualTrialDays(null)
-      }
-      return
-    }
-    let cancelled = false
-    void hasUsedTrial(profileId).then((used) => {
-      if (cancelled) return
-      const eligible = !used
-      setAnnualTrialLabel(eligible ? freeTrialLabel({ unit: 'DAY', value: WEB_TRIAL_DAYS }) : null)
-      setAnnualTrialDays(eligible ? WEB_TRIAL_DAYS : null)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [path, pro, canCheckout, profileId])
-
   useEffect(() => {
     if (!storeIap || pro) {
       setAnnualStorePrice(null)
@@ -124,28 +99,23 @@ export function useProCheckout({
       onSignIn()
       return false
     }
-    if (path === 'unavailable') {
+    if (path !== 'store') {
       setError('Purchases are unavailable in this build.')
       return false
     }
     setCheckoutPlan(plan)
-    const store = path === 'store' ? (storePlatform() ?? 'store') : 'stripe'
+    const store = storePlatform() ?? 'store'
     const source = lastPaywallSource() ?? 'settings'
     const trial = plan === 'annual' && Boolean(annualTrialLabel)
     track({ name: 'checkout_started', props: { plan, store, source, trial } })
     try {
-      if (path === 'store') {
-        const result = await purchaseDecantiPro(plan)
-        if (result.status === 'cancelled') return false
-        track({ name: 'purchase_completed', props: { plan, store, source, trial } })
-        activatePro()
-        onProUnlocked({ fromNativeIap: true })
-        onInfo?.(result.syncNote ?? 'Decanti Pro is active on your account.')
-        return true
-      }
-      const url = await createProCheckout(plan)
-      await openExternalUrl(url)
-      return false
+      const result = await purchaseDecantiPro(plan)
+      if (result.status === 'cancelled') return false
+      track({ name: 'purchase_completed', props: { plan, store, source, trial } })
+      activatePro()
+      onProUnlocked({ fromNativeIap: true })
+      onInfo?.(result.syncNote ?? 'Decanti Pro is active on your account.')
+      return true
     } catch (err) {
       const message = formatError(err)
       track({ name: 'purchase_failed', props: { plan, store, reason: message.slice(0, 120) } })

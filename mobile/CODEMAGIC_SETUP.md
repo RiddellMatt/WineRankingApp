@@ -12,7 +12,7 @@ Android Play Store builds are optional in the same `codemagic.yaml` (second work
 | [Codemagic account](https://codemagic.io/) | Free tier available | Cloud Mac CI |
 | App Store Connect app record | — | Bundle ID `com.northline.decanti` |
 
-> **iOS Pro is In-App Purchase.** A release build uses RevenueCat and StoreKit. Web and Android keep Stripe. iOS does not open a Stripe checkout.
+> **Pro is an in-app purchase.** iOS uses StoreKit and Android uses Google Play Billing, both through RevenueCat. Without the RevenueCat key a build says purchases are unavailable.
 
 ## 1. Apple Developer + App Store Connect
 
@@ -83,7 +83,7 @@ https://decantiwine.com/login-callback.html
 3. On success, the IPA uploads to App Store Connect → **TestFlight**.
 4. Add yourself as an internal tester in App Store Connect → install via the TestFlight app on iPhone.
 
-Test **Continue with Google** on the TestFlight build (uses the native deep link, not GitHub Pages).
+Test **Continue with Google** on the TestFlight build (uses the native deep link).
 
 ## 6. Optional — Android Play internal track
 
@@ -98,10 +98,9 @@ Then run the **Android Play internal track** workflow.
 
 ## 7. Recommended release order
 
-1. **Now:** Merge Safari testing PR → iPhone testers use GitHub Pages (`mobile/SAFARI_TESTING.md`).
-2. **Next:** Complete this Codemagic setup → TestFlight internal builds.
-3. **iOS Pro:** RevenueCat / StoreKit. Do not point a reviewer at Stripe.
-4. **Android:** Play internal testing (local Android Studio or Codemagic workflow).
+1. Complete this Codemagic setup → TestFlight internal builds.
+2. **Pro:** RevenueCat / StoreKit on iOS (`mobile/REVENUECAT_SETUP.md`).
+3. **Android:** Play internal testing (local Android Studio or Codemagic workflow).
 
 ## Troubleshooting
 
@@ -113,6 +112,6 @@ Then run the **Android Play internal track** workflow.
 | Codemagic post-process **422 export compliance** | App Store Connect → TestFlight → build → **Provide Export Compliance** (standard HTTPS only). Rebuilds with `ITSAppUsesNonExemptEncryption` in `Info.plist` declare this automatically. Keep `submit_to_testflight: false` until you need **External** TestFlight beta review. |
 | `unknown variable group(s): google_play` | Either merge a `codemagic.yaml` without `google_play` (build AAB only) or create personal **Environment variables** group `google_play` with `GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS` |
 | Blank app / no backend | Check `decanti_env` group has both `VITE_*` variables |
-| Stripe checkout opens on iOS | It should not. iOS uses StoreKit, or shows “Purchases are unavailable” when the RevenueCat key is missing |
+| Subscribe says purchases are unavailable | The build has no RevenueCat key. Add `VITE_REVENUECAT_IOS_API_KEY` / `VITE_REVENUECAT_ANDROID_API_KEY` to `decanti_env` |
 
-See also: `mobile/STORE_RELEASE.md`, `mobile/SAFARI_TESTING.md`.
+See also: `mobile/STORE_RELEASE.md`, `mobile/RELEASE_CHECKLIST.md`.

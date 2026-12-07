@@ -75,10 +75,10 @@ export function renderWineShareHtml(page: WineSharePage): string {
     <p class="score">${score}</p>
     <p>Rank the bottles you try, and keep the list with friends.</p>
     <div class="actions">
-      <a class="btn" id="open-web" href="${escapeHtml(site)}">Open Decanti</a>
+      <a class="btn" id="open-app-store" hidden href="">Download on the App Store</a>
+      <a class="btn" id="open-play-store" hidden href="">Get it on Google Play</a>
       <a class="btn ghost" id="open-app" href="com.northline.decanti://invite">Open in the app</a>
-      <a class="btn ghost" id="open-app-store" hidden href="">Download for iPhone</a>
-      <a class="btn ghost" id="open-play-store" hidden href="">Get it on Google Play</a>
+      <a class="btn ghost" id="open-web" href="${escapeHtml(site)}">About Decanti</a>
     </div>
   </main>
   <script>

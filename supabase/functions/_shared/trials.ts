@@ -65,18 +65,3 @@ export async function markTrialCancelled(
       .is('converted_at', null),
   )
 }
-
-/** One trial per Decanti account on website checkout. Unknown means used, to stay safe. */
-export async function hasUsedTrial(admin: SupabaseClient, userId: string): Promise<boolean> {
-  try {
-    const { data, error } = await admin
-      .from('pro_trials')
-      .select('user_id')
-      .eq('user_id', userId)
-      .maybeSingle()
-    if (error) return true
-    return Boolean(data)
-  } catch {
-    return true
-  }
-}
