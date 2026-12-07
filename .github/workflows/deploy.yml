@@ -24,13 +24,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # Builds the landing site (site/index.html plus public/). No app code or secrets.
       - run: npm run build
-        env:
-          GITHUB_PAGES: 'true'
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_WINE_SEARCHER_AFFILIATE_ID: ${{ secrets.VITE_WINE_SEARCHER_AFFILIATE_ID }}
-          VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
       # Publishes dist/ to the gh-pages branch; GitHub serves it via Pages.
       - uses: peaceiris/actions-gh-pages@v4
         with:

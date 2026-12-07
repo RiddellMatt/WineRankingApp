@@ -63,7 +63,7 @@ export function ProPaywallSheet({
   const trial = plan === 'annual' ? checkout.annualTrialLabel : null
   const trialDays = trial ? checkout.annualTrialDays : null
   const trialEnds = trialDays ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000) : null
-  // Native apps send the reminder push; the website relies on Stripe's reminder email.
+  // The reminder push is sent only in the native apps.
   const showReminderStep =
     trialDays !== null && trialDays > TRIAL_REMINDER_DAYS_BEFORE && isNativeApp()
   const benefits = trialEnds ? copy.benefits.slice(0, 3) : copy.benefits

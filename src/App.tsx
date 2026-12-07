@@ -4,11 +4,8 @@ import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
-import { syncProSubscription } from './lib/checkoutApi'
 import { activatePro, loadProStatus, syncProFromServer } from './pro'
-import { isCheckoutSuccessUrl } from './lib/authRedirect'
-import { rememberOpenApp, shouldOpenAppDirectly } from './lib/siteEntry'
-import { ACCOUNT_EVENT, CHECKOUT_SUCCESS_EVENT, FRIENDS_PUSH_EVENT } from './lib/mobileDeepLinks'
+import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT } from './lib/mobileDeepLinks'
 import {
   PUSH_NAV_EVENT,
   startPushNotifications,
@@ -33,7 +30,6 @@ import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenu
 import { useAuth } from './context/AuthContext'
 import type { AddWineDestination } from './lib/addWine'
 import { AuthScreen } from './components/AuthScreen'
-import { MarketingPage } from './components/MarketingPage'
 import {
   CellarFilterBar,
   priceBoundsFromWines,
@@ -153,7 +149,7 @@ import {
 } from './lib/wishlist'
 
 // Screens that only some sessions open load on demand, so the first paint
-// (and the marketing page on the website) ships less JavaScript.
+// ships less JavaScript.
 const loadWineForm = () => import('./components/WineForm')
 const loadScanHub = () => import('./components/ScanHub')
 const WineForm = lazy(() => loadWineForm().then((m) => ({ default: m.WineForm })))
@@ -273,7 +269,6 @@ export default function App() {
   guideOpenRef.current = guideOpen
   const forceGuide =
     import.meta.env.DEV && new URLSearchParams(window.location.search).has('guide')
-  const [enteredApp, setEnteredApp] = useState(shouldOpenAppDirectly)
   const [rankingSetupOpen, setRankingSetupOpen] = useState(false)
   const [rankingSetupBusy, setRankingSetupBusy] = useState(false)
   const [savingFriendWishlistKey, setSavingFriendWishlistKey] = useState<string | null>(null)
@@ -1077,80 +1072,13 @@ export default function App() {
     if (view !== 'more') setAccountHighlight(false)
   }, [view])
 
-  // After Stripe checkout, poll profile until webhook grants Pro (or timeout).
-  useEffect(() => {
-    if (!cloudUser) return
-
-    let cancelled = false
-    let attempts = 0
-
-    async function pollPro() {
-      try {
-        if (attempts === 0) {
-          try {
-            await syncProSubscription()
-          } catch {
-            // Webhook may still grant Pro; keep polling profile.
-          }
-        }
-
-        const p = await fetchMyProfile()
-        if (cancelled) return
-        setProfile(p)
-        const isPro = syncProFromServer(p?.isPro, true, p?.proUntil)
-        setPro(isPro)
-        if (isPro || attempts >= 10) {
-          goToAccount(true)
-          if (isPro) {
-            track({ name: 'purchase_completed', props: { store: 'stripe' } })
-            setProfile((prev) => prev ?? p)
-          }
-          if (!isNativeApp()) {
-            const url = new URL(window.location.href)
-            url.searchParams.delete('checkout')
-            window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
-          }
-          return
-        }
-        attempts += 1
-        setTimeout(pollPro, 1500)
-      } catch {
-        if (!cancelled && attempts >= 10) {
-          goToAccount(true)
-        }
-      }
-    }
-
-    function startCheckoutPoll() {
-      attempts = 0
-      pollPro()
-    }
-
-    if (isCheckoutSuccessUrl()) startCheckoutPoll()
-
-    window.addEventListener(CHECKOUT_SUCCESS_EVENT, startCheckoutPoll)
-    return () => {
-      cancelled = true
-      window.removeEventListener(CHECKOUT_SUCCESS_EVENT, startCheckoutPoll)
-    }
-  }, [cloudUser?.id])
-
-  // Return URL from Stripe billing portal (web query param or mobile deep link).
+  // Trial reminder pushes open the subscription settings.
   useEffect(() => {
     if (!cloudUser) return
 
     function openAccountFromReturn() {
-      // Billing portal returns and trial reminders both land on the subscription.
       goToAccount(true)
-      if (!isNativeApp()) {
-        const url = new URL(window.location.href)
-        url.searchParams.delete('view')
-        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
-      }
     }
-
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('view') === 'account') openAccountFromReturn()
 
     window.addEventListener(ACCOUNT_EVENT, openAccountFromReturn)
     return () => window.removeEventListener(ACCOUNT_EVENT, openAccountFromReturn)
@@ -1663,16 +1591,6 @@ export default function App() {
   }
 
   if (configured && !offlineMode && !user) {
-    if (!enteredApp) {
-      return (
-        <MarketingPage
-          onOpenApp={() => {
-            rememberOpenApp()
-            setEnteredApp(true)
-          }}
-        />
-      )
-    }
     return <AuthScreen />
   }
 

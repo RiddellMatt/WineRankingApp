@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Ensures iOS and Android native projects register the Decanti URL scheme
- * for Supabase OAuth and Stripe return links. Run after `npx cap sync`.
+ * for Supabase OAuth, push notification and invite links. Run after `npx cap sync`.
  */
 import fs from 'node:fs'
 import path from 'node:path'

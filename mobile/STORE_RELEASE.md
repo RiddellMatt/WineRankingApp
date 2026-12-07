@@ -62,27 +62,9 @@ Enable **Google** and **Apple** providers in Supabase (same as web OAuth setup).
 
 Run **section 5** of `supabase/run-in-sql-editor.sql` so OAuth names/avatars seed profiles.
 
-## 4. Stripe return URLs (mobile)
+## 4. Payments
 
-In **Supabase → Edge Functions → Secrets**, set (optional — defaults match app scheme):
-
-```
-MOBILE_APP_SCHEME=com.northline.decanti
-```
-
-Redeploy checkout functions after pulling this branch:
-
-```bash
-npx supabase functions deploy create-pro-checkout
-npx supabase functions deploy create-billing-portal
-```
-
-The mobile app passes `platform: "mobile"` so Stripe redirects back to:
-
-- `com.northline.decanti://checkout-success`
-- `com.northline.decanti://account` (billing portal)
-
-> **Store note:** iOS sells Decanti Pro with StoreKit and Android with Google Play Billing, both through RevenueCat. Stripe is for the website only. Neither native build opens a Stripe checkout.
+iOS sells Decanti Pro with StoreKit and Android with Google Play Billing, both through RevenueCat (`mobile/REVENUECAT_SETUP.md`). Pro is not sold anywhere else, and the app never opens an outside checkout.
 
 ## 5. App icons & splash
 
@@ -131,8 +113,8 @@ npm run cap:sync
 
 1. ✓ Capacitor shell + deep links (this PR)
 2. Test auth (Google/Apple) on device simulators
-3. Test the Google Play Billing Pro flow on Android with a license tester (see `mobile/REVENUECAT_SETUP.md` Part 7). Do not send a reviewer to Stripe
-4. iOS Pro uses **RevenueCat / StoreKit**. Do not send a reviewer to Stripe
+3. Test the Google Play Billing Pro flow on Android with a license tester (see `mobile/REVENUECAT_SETUP.md` Part 7).
+4. iOS Pro uses **RevenueCat / StoreKit**
 5. TestFlight / Play internal test → production
 
 ## Bundle identifiers
@@ -149,4 +131,4 @@ npm run cap:sync
 | **Invalid API key** on Google sign-in | This is the **Supabase anon key** baked into the app at build time — not your Google OAuth client. In Supabase → **Project Settings → API**, copy the **anon public** key into `.env.local` on your dev machine, then run `npm run cap:sync` and rebuild in Android Studio. |
 | **Stuck on the Supabase or auth.decantiwine.com callback** on Android | Chrome’s sign-in tab does not open `com.northline.decanti://` by itself. Add `https://decantiwine.com/login-callback.html` to Supabase → Authentication → URL Configuration → Redirect URLs, confirm that page loads, then install a build that sends Android sign-in there. |
 | Cloud sync disabled | Same as above — env vars must exist before `npm run build:mobile`. |
-| Google redirect error | Add `com.northline.decanti://login-callback` to Supabase redirect URLs (see `mobile/SAFARI_TESTING.md`). |
+| Google redirect error | Add `com.northline.decanti://login-callback` to Supabase redirect URLs (Authentication → URL Configuration). |

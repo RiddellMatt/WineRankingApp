@@ -6,13 +6,11 @@ import {
   isMissingProColumn,
   isMissingRankingPreferenceColumn,
   isMissingReferralColumn,
-  isMissingStripeColumn,
   PROFILE_COLUMNS_BASE,
   PROFILE_COLUMNS_FULL,
   PROFILE_COLUMNS_NO_AVATAR,
   PROFILE_COLUMNS_NO_PRO,
   PROFILE_COLUMNS_NO_RANKING,
-  PROFILE_COLUMNS_NO_STRIPE,
   PROFILE_COLUMNS_WITH_REFERRAL,
 } from './profileColumns'
 import type { ReferralStatus } from './referrals'
@@ -36,7 +34,6 @@ export interface UserProfile {
   referralCode?: string
   referralStatus?: ReferralStatus | null
   qualifiedReferralCount?: number
-  hasBilling?: boolean
   rankingPreference?: RankingPreference | null
 }
 
@@ -62,7 +59,6 @@ export function mapProfileRow(row: ProfileRow): UserProfile {
     referralCode: row.referral_code ?? undefined,
     referralStatus: parseReferralStatus(row.referral_status),
     qualifiedReferralCount: row.qualified_referral_count ?? 0,
-    hasBilling: Boolean(row.stripe_customer_id),
     rankingPreference: parseRankingPreference(row.ranking_preference),
   }
 }
@@ -76,7 +72,6 @@ async function selectMyProfileRow() {
     PROFILE_COLUMNS_WITH_REFERRAL,
     PROFILE_COLUMNS_FULL,
     PROFILE_COLUMNS_NO_RANKING,
-    PROFILE_COLUMNS_NO_STRIPE,
     PROFILE_COLUMNS_NO_PRO,
     PROFILE_COLUMNS_NO_AVATAR,
     PROFILE_COLUMNS_BASE,
@@ -90,7 +85,6 @@ async function selectMyProfileRow() {
     if (
       !isMissingAvatarColumn(result.error) &&
       !isMissingProColumn(result.error) &&
-      !isMissingStripeColumn(result.error) &&
       !isMissingRankingPreferenceColumn(result.error) &&
       !isMissingReferralColumn(result.error)
     ) {
@@ -269,7 +263,7 @@ export async function fetchProfilesByIds(ids: string[]): Promise<ProfileRow[]> {
   if (ids.length === 0) return []
 
   const supabase = getSupabase()
-  const attempts = [PROFILE_COLUMNS_FULL, PROFILE_COLUMNS_NO_STRIPE, PROFILE_COLUMNS_BASE]
+  const attempts = [PROFILE_COLUMNS_FULL, PROFILE_COLUMNS_NO_RANKING, PROFILE_COLUMNS_BASE]
 
   for (const columns of attempts) {
     const result = await supabase.from('profiles').select(columns).in('id', ids)

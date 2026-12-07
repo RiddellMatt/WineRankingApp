@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { FREE_WINE_LIMIT, PRO_CONFIG, type ProPlan } from '../config'
+import { FREE_WINE_LIMIT, type ProPlan } from '../config'
 import { activatePro } from '../pro'
-import { createBillingPortal } from '../lib/checkoutApi'
 import { openStoreSubscriptionManagement } from '../lib/revenueCat'
 import { storeName } from '../lib/iapConfig'
 import {
@@ -10,7 +9,6 @@ import {
   setAnalyticsOptOut,
   track,
 } from '../lib/analytics'
-import { openExternalUrl } from '../lib/openUrl'
 import { deleteMyAccount } from '../lib/deleteAccount'
 import { useProCheckout } from './useProCheckout'
 import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
@@ -348,12 +346,7 @@ export function AccountPanel({
     report('')
     setBillingBusy(true)
     try {
-      if (storeIap) {
-        await openStoreSubscriptionManagement()
-        return
-      }
-      const url = await createBillingPortal()
-      await openExternalUrl(url)
+      await openStoreSubscriptionManagement()
     } catch (err) {
       report(String((err as Error).message ?? err))
     } finally {
@@ -554,15 +547,6 @@ export function AccountPanel({
               >
                 {billingBusy ? 'Opening…' : manageInStoreLabel}
               </button>
-            ) : profile?.hasBilling ? (
-              <button
-                type="button"
-                className="btn ghost account-manage-billing"
-                disabled={billingBusy || deleteBusy}
-                onClick={() => void handleManageBilling(setDeleteError)}
-              >
-                {billingBusy ? 'Opening…' : 'Manage subscription'}
-              </button>
             ) : null}
             {deleteArmed ? (
               <form className="account-delete-form" onSubmit={handleDeleteAccount}>
@@ -649,18 +633,14 @@ export function AccountPanel({
             {!pro && !signedIn && <p className="account-hint">Sign in to subscribe.</p>}
           </div>
 
-          {pro && !referralOnly && canCheckout && (storeIap || profile?.hasBilling) && (
+          {pro && !referralOnly && canCheckout && storeIap && (
             <button
               type="button"
               className="btn ghost account-manage-billing"
               disabled={billingBusy}
               onClick={() => void handleManageBilling()}
             >
-              {billingBusy
-                ? 'Opening…'
-                : storeIap
-                  ? manageInStoreLabel
-                  : 'Manage subscription'}
+              {billingBusy ? 'Opening…' : manageInStoreLabel}
             </button>
           )}
 
@@ -722,36 +702,6 @@ export function AccountPanel({
                     {restoreBusy ? 'Restoring…' : 'Restore purchases'}
                   </button>
                 </>
-              ) : path === 'external' && canCheckout ? (
-                <div className="account-plan-choices">
-                  <button
-                    type="button"
-                    className="btn primary account-upgrade"
-                    disabled={checkoutPlan !== null}
-                    onClick={() => void handleUpgrade('annual')}
-                  >
-                    {subscribeButtonLabel('annual', checkoutPlan === 'annual')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn ghost account-upgrade"
-                    disabled={checkoutPlan !== null}
-                    onClick={() => void handleUpgrade('monthly')}
-                  >
-                    {subscribeButtonLabel('monthly', checkoutPlan === 'monthly')}
-                  </button>
-                </div>
-              ) : path === 'external' && PRO_CONFIG.paymentUrl ? (
-                <a
-                  className="btn primary account-upgrade"
-                  href={PRO_CONFIG.paymentUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Subscribe — {PRO_CONFIG.priceLabel}
-                </a>
-              ) : signedIn ? (
-                <p className="account-hint">Checkout is not configured on this deployment yet.</p>
               ) : null}
 
               {canCheckout && (

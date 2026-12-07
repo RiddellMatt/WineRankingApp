@@ -18,12 +18,12 @@ test('iOS and Android buy through their store when RevenueCat is configured', ()
   assert.equal(purchasePath('android', true), 'store')
 })
 
-test('a native build without RevenueCat never falls back to Stripe', () => {
+test('a native build without RevenueCat cannot buy', () => {
   assert.equal(purchasePath('ios', false), 'unavailable')
   assert.equal(purchasePath('android', false), 'unavailable')
 })
 
-test('the website uses Stripe checkout', () => {
-  assert.equal(purchasePath('web', false), 'external')
-  assert.equal(purchasePath('web', true), 'external')
+test('a browser never sells Pro', () => {
+  assert.equal(purchasePath('web', false), 'unavailable')
+  assert.equal(purchasePath('web', true), 'unavailable')
 })

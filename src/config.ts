@@ -12,16 +12,11 @@ export const FREE_WISHLIST_LIMIT = 5
 export type ProPlan = 'annual' | 'monthly'
 
 export const PRO_CONFIG = {
-  /** Default purchase. Shown when StoreKit or Stripe has not returned a local price. */
+  /** Default purchase. Shown when the App Store or Google Play has not returned a local price. */
   annualPriceLabel: '$60/year',
   monthlyPriceLabel: '$6.99/month',
   /** Marketing pages lead with the yearly plan. */
   priceLabel: '$60/year',
-  /**
-   * Optional legacy Stripe Payment Link. Prefer signed-in checkout via
-   * create-pro-checkout Edge Function when Supabase is configured.
-   */
-  paymentUrl: '',
 }
 
 export const MENU_SCAN_CONFIG = {

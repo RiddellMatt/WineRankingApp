@@ -7,9 +7,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 1. Create a free PostHog Cloud account (US or EU region). The free tier covers 1M events a month.
 2. **Project settings → Project API key** — copy the `phc_…` key. It is public and safe in the app.
 3. **Project settings → IP data capture** — turn on **Discard client IP data**.
-4. Add `VITE_POSTHOG_KEY` in three places:
+4. Add `VITE_POSTHOG_KEY` in two places:
    - `.env.local` for local testing
-   - GitHub → Settings → Secrets and variables → Actions (the website build)
    - Codemagic `decanti_env` group (iOS and Android builds)
 5. EU project only: also set `VITE_POSTHOG_HOST=https://eu.i.posthog.com` in the same places.
 6. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too.
@@ -24,8 +23,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `free_limit_reached` | A free account hits the cellar or wishlist cap | `kind` |
 | `paywall_viewed` | Anything opens the subscription screen | `source` |
 | `checkout_started` | Yearly or monthly is tapped | `plan`, `store`, `source` |
-| `purchase_completed` | Store purchase finishes, or Stripe checkout returns with Pro | `plan`, `store`, `source` |
-| `purchase_failed` | The store or Stripe returns an error (not a cancel) | `plan`, `store`, `reason` |
+| `purchase_completed` | Store purchase finishes | `plan`, `store`, `source` |
+| `purchase_failed` | The store returns an error (not a cancel) | `plan`, `store`, `reason` |
 | `purchase_restored` | Restore purchases finds Pro | `store` |
 | `promo_redeemed` | A promo code unlocks Pro | |
 | `menu_scan_completed` | AI menu scan returns | `pro`, `wines_found`, `free_remaining` |

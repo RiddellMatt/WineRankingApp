@@ -41,8 +41,6 @@ export interface ProfileRow {
   referral_code?: string | null
   referral_status?: string | null
   qualified_referral_count?: number | null
-  stripe_customer_id?: string | null
-  stripe_subscription_id?: string | null
   ranking_preference?: string | null
 }
 
