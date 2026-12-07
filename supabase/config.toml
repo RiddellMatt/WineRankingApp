@@ -5,3 +5,12 @@ verify_jwt = true
 # Public wine-card previews. Recipients are not signed in, and link crawlers send no JWT.
 [functions.wine-share]
 verify_jwt = false
+
+# RevenueCat sends its own Authorization header, not a Supabase JWT. The
+# function checks it against REVENUECAT_WEBHOOK_AUTHORIZATION.
+[functions.revenuecat-webhook]
+verify_jwt = false
+
+# Called by the daily cron job. The function checks x-push-dispatch-secret.
+[functions.send-trial-reminders]
+verify_jwt = false
