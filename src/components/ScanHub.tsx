@@ -1,5 +1,6 @@
 import { MenuScan } from './MenuScan'
-import { IconWineBottle } from './icons/UiIcons'
+import { IconCamera, IconPen } from './icons/UiIcons'
+import type { AddWineDestination } from '../lib/addWine'
 import type { RankingPreference, Wine } from '../types'
 
 interface Props {
@@ -13,7 +14,9 @@ interface Props {
   onSaveWishlist: (wine: Wine) => void | Promise<void>
   onAddToCellar?: (wine: Wine) => void
   isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
-  onAddWine: () => void
+  /** Start a new wine: straight to the camera, or straight to the form. */
+  onAddWine: (destination: AddWineDestination, openScan: boolean) => void
+  cellarFull?: boolean
 }
 
 export function ScanHub({
@@ -28,21 +31,27 @@ export function ScanHub({
   onAddToCellar,
   isInCellar,
   onAddWine,
+  cellarFull = false,
 }: Props) {
   return (
     <div className="scan-hub">
       <section className="scan-hub-add" aria-labelledby="scan-hub-add-title">
-        <div className="scan-hub-add-head">
-          <span className="scan-hub-icon" aria-hidden="true">
-            <IconWineBottle />
-          </span>
-          <div className="scan-hub-add-copy">
-            <h2 id="scan-hub-add-title">Add a bottle</h2>
-            <p className="scan-hub-add-lead">Cellar or wishlist</p>
-          </div>
+        <h2 id="scan-hub-add-title">Log a wine</h2>
+        <p className="scan-hub-add-lead">
+          {cellarFull
+            ? 'Your free cellar is full. Go Pro to keep logging.'
+            : 'Snap the label, or type the name and rate it.'}
+        </p>
+        <div className="scan-hub-add-actions">
+          <button type="button" className="btn primary scan-hub-add-btn" onClick={() => onAddWine('tried', true)}>
+            <IconCamera size={20} /> Scan label
+          </button>
+          <button type="button" className="btn ghost scan-hub-add-btn" onClick={() => onAddWine('tried', false)}>
+            <IconPen size={20} /> Type it in
+          </button>
         </div>
-        <button type="button" className="btn primary scan-hub-add-btn" onClick={onAddWine}>
-          Add wine
+        <button type="button" className="link-btn scan-hub-wishlist" onClick={() => onAddWine('wishlist', false)}>
+          Want to try it later? Save to your wishlist
         </button>
       </section>
 

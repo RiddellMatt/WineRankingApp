@@ -82,7 +82,7 @@ The mobile app passes `platform: "mobile"` so Stripe redirects back to:
 - `com.northline.decanti://checkout-success`
 - `com.northline.decanti://account` (billing portal)
 
-> **App Store note:** iOS sells Decanti Pro with StoreKit. Stripe stays on web and Android. An iOS build does not open a Stripe checkout.
+> **Store note:** iOS sells Decanti Pro with StoreKit and Android with Google Play Billing, both through RevenueCat. Stripe is for the website only. Neither native build opens a Stripe checkout.
 
 ## 5. App icons & splash
 
@@ -131,7 +131,7 @@ npm run cap:sync
 
 1. ✓ Capacitor shell + deep links (this PR)
 2. Test auth (Google/Apple) on device simulators
-3. Test Stripe Pro flow on Android (Stripe allowed)
+3. Test the Google Play Billing Pro flow on Android with a license tester (see `mobile/REVENUECAT_SETUP.md` Part 7). Do not send a reviewer to Stripe
 4. iOS Pro uses **RevenueCat / StoreKit**. Do not send a reviewer to Stripe
 5. TestFlight / Play internal test → production
 

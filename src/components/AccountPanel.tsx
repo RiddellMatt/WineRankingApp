@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { FREE_WINE_LIMIT, PRO_CONFIG, type ProPlan } from '../config'
 import { activatePro } from '../pro'
-import { createBillingPortal, createProCheckout } from '../lib/checkoutApi'
+import { createBillingPortal } from '../lib/checkoutApi'
+import { openStoreSubscriptionManagement } from '../lib/revenueCat'
+import { storeName } from '../lib/iapConfig'
 import {
-  isIosStoreKitConfigured,
-  loadDecantiProSubscriptionPreview,
-  openAppleSubscriptionManagement,
-  purchaseDecantiPro,
-  restoreDecantiPro,
-} from '../lib/revenueCat'
-import { friendlyRevenueCatError } from '../lib/revenueCatErrors'
+  isAnalyticsConfigured,
+  isAnalyticsOptedOut,
+  setAnalyticsOptOut,
+  track,
+} from '../lib/analytics'
 import { openExternalUrl } from '../lib/openUrl'
 import { deleteMyAccount } from '../lib/deleteAccount'
-import { nativePlatform } from '../lib/platform'
-import { purchasePath } from '../lib/purchasePath'
+import { useProCheckout } from './useProCheckout'
+import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
+import { trialEndLabel } from '../lib/proTrial'
+import { trialIsActive } from '../../supabase/functions/_shared/proTrial'
 import { redeemProOnServer } from '../lib/proApi'
 import { updateDisplayName, uploadAvatar, removeAvatar, type UserProfile } from '../lib/profileDb'
 import type { RankingPreference } from '../types'
@@ -28,7 +30,7 @@ import { AppIconPicker } from './AppIconPicker'
 import { ThemePicker } from './ThemePicker'
 import { PushNotificationSettings } from './PushNotificationSettings'
 import { SettingsCommitBar } from './SettingsCommitBar'
-import { SettingsMenu, type SettingsGroupId } from './SettingsMenu'
+import { SettingsMenu } from './SettingsMenu'
 import { LegalDocLink } from './LegalDocLink'
 import type { AccountSettingsSection } from './accountSettings'
 
@@ -60,6 +62,8 @@ interface Props {
   onBack?: () => void
   backLabel?: string
   onReplayGuide?: () => void
+  onExport?: () => void
+  onImport?: () => void
 }
 
 export function AccountPanel({
@@ -82,6 +86,8 @@ export function AccountPanel({
   onBack,
   backLabel = '← Back',
   onReplayGuide,
+  onExport,
+  onImport,
 }: Props) {
   const subscriptionRef = useRef<HTMLElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
@@ -94,24 +100,41 @@ export function AccountPanel({
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState('')
   const [showCode, setShowCode] = useState(false)
-  const [checkoutPlan, setCheckoutPlan] = useState<ProPlan | null>(null)
-  const [restoreBusy, setRestoreBusy] = useState(false)
   const [billingBusy, setBillingBusy] = useState(false)
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
-  const iosIap = isIosStoreKitConfigured()
-  const path = purchasePath(nativePlatform(), iosIap)
+  const [shareUsage, setShareUsage] = useState(() => !isAnalyticsOptedOut())
+  const checkout = useProCheckout({
+    signedIn,
+    cloudConfigured,
+    offlineMode,
+    pro,
+    profileId: profile?.id,
+    onSignIn,
+    onProUnlocked,
+    onInfo: setProfileInfo,
+  })
+  const { path, storeIap, canCheckout, checkoutPlan, restoreBusy } = checkout
+  const iapSetupHint = checkout.setupHint
+  const visibleCodeError = codeError || checkout.error
+  const [myTrial, setMyTrial] = useState<MyTrial | null>(null)
+  const trialActive = trialIsActive(
+    myTrial && {
+      ends_at: myTrial.endsAt,
+      cancelled_at: myTrial.cancelledAt,
+      converted_at: myTrial.convertedAt,
+    },
+    Date.now(),
+  )
+  const manageInStoreLabel = `Manage in ${storeName()}`
   const inviteProNote = referralProNote({
     isPro: profile?.isPro,
     proUntil: profile?.proUntil,
     bonusProDays: profile?.bonusProDays,
   })
   const referralOnly = Boolean(pro && profile && !profile.isPro)
-  const [iapAnnualPrice, setIapAnnualPrice] = useState<string | null>(null)
-  const [iapMonthlyPrice, setIapMonthlyPrice] = useState<string | null>(null)
-  const [iapSetupHint, setIapSetupHint] = useState<string | null>(null)
 
   const [draftRanking, setDraftRanking] = useState(rankingPreference)
   const [rankingBusy, setRankingBusy] = useState(false)
@@ -119,7 +142,6 @@ export function AccountPanel({
   const [rankingSaved, setRankingSaved] = useState(false)
   const rankingSaveLock = useRef(false)
 
-  const [openSettingsGroups, setOpenSettingsGroups] = useState<SettingsGroupId[]>([])
   const [savedTheme, setSavedTheme] = useState<AppTheme>(() => loadStoredTheme())
   const [draftTheme, setDraftTheme] = useState<AppTheme>(() => loadStoredTheme())
   const [savedIcon, setSavedIcon] = useState<AppIconVariant>(() => loadStoredAppIcon())
@@ -132,40 +154,34 @@ export function AccountPanel({
   const savedIconRef = useRef(savedIcon)
   savedThemeRef.current = savedTheme
   savedIconRef.current = savedIcon
-  const annualShown = iapAnnualPrice ?? PRO_CONFIG.annualPriceLabel
-  const monthlyShown = iapMonthlyPrice ?? PRO_CONFIG.monthlyPriceLabel
+  const annualShown = checkout.annualPriceLabel
+  const monthlyShown = checkout.monthlyPriceLabel
 
   function subscribeButtonLabel(plan: ProPlan, busy: boolean): string {
-    if (busy) return iosIap ? 'Processing…' : 'Starting checkout…'
+    if (busy) return storeIap ? 'Processing…' : 'Starting checkout…'
     return plan === 'annual' ? `Yearly — ${annualShown}` : `Monthly — ${monthlyShown}`
   }
   const resolvedEmail = profile?.email || email || ''
   const resolvedName =
     profile?.displayName || email?.split('@')[0] || 'Wine lover'
-  const canCheckout = signedIn && cloudConfigured && !offlineMode
 
   useEffect(() => {
     setDisplayName(profile?.displayName ?? email?.split('@')[0] ?? '')
   }, [profile?.displayName, email])
 
   useEffect(() => {
-    if (!iosIap || pro) {
-      setIapAnnualPrice(null)
-      setIapMonthlyPrice(null)
-      setIapSetupHint(null)
+    if (!signedIn || !pro || !profile?.id) {
+      setMyTrial(null)
       return
     }
     let cancelled = false
-    void loadDecantiProSubscriptionPreview(profile?.id).then((preview) => {
-      if (cancelled) return
-      setIapAnnualPrice(preview.annualPriceLabel)
-      setIapMonthlyPrice(preview.monthlyPriceLabel)
-      setIapSetupHint(preview.setupHint)
+    void fetchMyTrial(profile.id).then((trial) => {
+      if (!cancelled) setMyTrial(trial)
     })
     return () => {
       cancelled = true
     }
-  }, [iosIap, pro, profile?.id])
+  }, [signedIn, pro, profile?.id])
 
   useEffect(() => {
     if (highlightSubscription) onSettingsSectionChange('subscription')
@@ -307,6 +323,7 @@ export function AccountPanel({
     }
     try {
       await redeemProOnServer(code)
+      track({ name: 'promo_redeemed' })
       activatePro()
       onProUnlocked()
       setCode('')
@@ -319,63 +336,20 @@ export function AccountPanel({
 
   async function handleUpgrade(plan: ProPlan) {
     setCodeError('')
-    if (!canCheckout) {
-      onSignIn()
-      return
-    }
-    if (path === 'unavailable') {
-      setCodeError('Purchases are unavailable in this build.')
-      return
-    }
-    setCheckoutPlan(plan)
-    try {
-      if (path === 'storekit') {
-        const syncNote = await purchaseDecantiPro(plan)
-        activatePro()
-        onProUnlocked({ fromNativeIap: true })
-        setProfileInfo(syncNote ?? 'Decanti Pro is active on your account.')
-        return
-      }
-      const url = await createProCheckout(plan)
-      await openExternalUrl(url)
-    } catch (err) {
-      const message = iosIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err)
-      if (message !== iapSetupHint) setCodeError(message)
-    } finally {
-      setCheckoutPlan(null)
-    }
+    await checkout.upgrade(plan)
   }
 
   async function handleRestorePurchases() {
     setCodeError('')
-    setRestoreBusy(true)
-    try {
-      const result = await restoreDecantiPro(profile?.id)
-      if (result.restored) {
-        activatePro()
-        onProUnlocked({ fromNativeIap: true })
-        setProfileInfo(
-          result.syncNote ?? 'Purchases restored — Decanti Pro is active.',
-        )
-      } else {
-        setCodeError(
-          'No active Decanti Pro subscription found for this Apple ID on this account. ' +
-            'If Apple shows an active subscription, sign in with the same Decanti account you used when you subscribed, then tap Restore again.',
-        )
-      }
-    } catch (err) {
-      setCodeError(iosIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err))
-    } finally {
-      setRestoreBusy(false)
-    }
+    await checkout.restore()
   }
 
   async function handleManageBilling(report: (message: string) => void = setCodeError) {
     report('')
     setBillingBusy(true)
     try {
-      if (iosIap) {
-        await openAppleSubscriptionManagement()
+      if (storeIap) {
+        await openStoreSubscriptionManagement()
         return
       }
       const url = await createBillingPortal()
@@ -462,13 +436,13 @@ export function AccountPanel({
           pro={pro}
           cloudConfigured={cloudConfigured}
           theme={savedTheme}
-          openGroups={openSettingsGroups}
-          onOpenGroupsChange={setOpenSettingsGroups}
           onSelect={(section) => onSettingsSectionChange(section)}
           onThemeChange={applyMenuTheme}
           onSignOut={signedIn ? onSignOut : undefined}
           onSignIn={!signedIn && cloudConfigured ? onSignIn : undefined}
           onReplayGuide={onReplayGuide}
+          onExport={onExport}
+          onImport={onImport}
         />
       )}
 
@@ -544,20 +518,41 @@ export function AccountPanel({
             </label>
           </section>
 
+          {isAnalyticsConfigured() && (
+            <section className="account-section" id="privacy">
+              <h3>Privacy</h3>
+              <ul className="push-settings-list">
+                <li>
+                  <label className="push-settings-row">
+                    <input
+                      type="checkbox"
+                      checked={shareUsage}
+                      onChange={(e) => {
+                        setShareUsage(e.target.checked)
+                        setAnalyticsOptOut(!e.target.checked)
+                      }}
+                    />
+                    <span>Share anonymous usage stats to help improve Decanti</span>
+                  </label>
+                </li>
+              </ul>
+            </section>
+          )}
+
           <section className="account-section account-delete" id="delete-account">
             <h3>Delete account</h3>
             <p id="delete-account-help">
               This permanently removes your cellar, photos, and sign-in from Decanti. An App Store
               or Google Play subscription keeps billing until you cancel it with that store.
             </p>
-            {iosIap ? (
+            {storeIap ? (
               <button
                 type="button"
                 className="btn ghost account-manage-billing"
                 disabled={billingBusy || deleteBusy}
                 onClick={() => void handleManageBilling(setDeleteError)}
               >
-                {billingBusy ? 'Opening…' : 'Manage in App Store'}
+                {billingBusy ? 'Opening…' : manageInStoreLabel}
               </button>
             ) : profile?.hasBilling ? (
               <button
@@ -638,6 +633,13 @@ export function AccountPanel({
                     : 'Unlimited wines, Stats, export, no ads on this device.'
                   : `${wineCount} of ${FREE_WINE_LIMIT} wines · Stats & export on Pro`}
             </p>
+            {pro && trialActive && myTrial && (
+              <p className="account-hint">
+                {myTrial.cancelledAt
+                  ? `Free trial ends ${trialEndLabel(myTrial.endsAt)} and won’t renew.`
+                  : `Free trial · your yearly plan starts ${trialEndLabel(myTrial.endsAt)}. Cancel before then to pay nothing.`}
+              </p>
+            )}
             {pro && !referralOnly && inviteProNote && (
               <p className="account-hint">{inviteProNote}</p>
             )}
@@ -647,7 +649,7 @@ export function AccountPanel({
             {!pro && !signedIn && <p className="account-hint">Sign in to subscribe.</p>}
           </div>
 
-          {pro && !referralOnly && canCheckout && (iosIap || profile?.hasBilling) && (
+          {pro && !referralOnly && canCheckout && (storeIap || profile?.hasBilling) && (
             <button
               type="button"
               className="btn ghost account-manage-billing"
@@ -656,8 +658,8 @@ export function AccountPanel({
             >
               {billingBusy
                 ? 'Opening…'
-                : iosIap
-                  ? 'Manage in App Store'
+                : storeIap
+                  ? manageInStoreLabel
                   : 'Manage subscription'}
             </button>
           )}
@@ -685,13 +687,13 @@ export function AccountPanel({
                 <LegalDocLink file="terms.html">Terms of use</LegalDocLink>
               </p>
 
-              {canCheckout && iosIap && iapSetupHint && (
+              {canCheckout && storeIap && iapSetupHint && (
                 <p className="form-error">{iapSetupHint}</p>
               )}
 
               {path === 'unavailable' ? (
                 <p className="account-hint">Purchases are unavailable in this build.</p>
-              ) : path === 'storekit' && canCheckout ? (
+              ) : path === 'store' && canCheckout ? (
                 <>
                   <div className="account-plan-choices">
                     <button
@@ -775,7 +777,7 @@ export function AccountPanel({
                   )}
                 </>
               )}
-              {codeError && <p className="form-error">{codeError}</p>}
+              {visibleCodeError && <p className="form-error">{visibleCodeError}</p>}
             </>
           )}
 

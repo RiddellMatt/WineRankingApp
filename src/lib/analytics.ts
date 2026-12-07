@@ -1,0 +1,218 @@
+/**
+ * Product analytics (PostHog). Off unless VITE_POSTHOG_KEY is set, and the
+ * SDK is loaded lazily so it never slows the first paint.
+ *
+ * Privacy: no autocapture, no session recording, no email or wine text.
+ * Crashes are reported with their error message and stack trace.
+ * People are identified by their Supabase user id only. A person can opt out
+ * in Settings; that stops every event on this device.
+ */
+import type { PostHog } from 'posthog-js'
+import { nativePlatform } from './platform'
+
+export type PaywallSource =
+  | 'cellar_full'
+  | 'cellar_limit_banner'
+  | 'wishlist_full'
+  | 'wishlist_limit_banner'
+  | 'wishlist_from_menu'
+  | 'menu_scan'
+  | 'insights'
+  | 'export'
+  | 'import'
+  | 'label_scan'
+  | 'tasting_tags'
+  | 'predicted_score'
+  | 'checkout_return'
+  | 'settings'
+  | 'other'
+
+export type AnalyticsEvent =
+  | { name: 'app_opened'; props?: Record<string, never> }
+  | { name: 'signed_up'; props: { method: string } }
+  | { name: 'signed_in'; props: { method: string } }
+  | {
+      name: 'wine_added'
+      props: { status: 'tried' | 'wishlist'; tried_count: number; rated: boolean; pro: boolean }
+    }
+  | { name: 'free_limit_reached'; props: { kind: 'cellar' | 'wishlist' } }
+  | { name: 'paywall_viewed'; props: { source: PaywallSource } }
+  | {
+      name: 'checkout_started'
+      props: { plan: string; store: string; source?: PaywallSource; trial?: boolean }
+    }
+  | {
+      name: 'purchase_completed'
+      props: { plan?: string; store: string; source?: PaywallSource; trial?: boolean }
+    }
+  | { name: 'purchase_failed'; props: { plan: string; store: string; reason: string } }
+  | { name: 'purchase_restored'; props: { store: string } }
+  | { name: 'promo_redeemed'; props?: Record<string, never> }
+  | {
+      name: 'menu_scan_completed'
+      props: { pro: boolean; wines_found: number; free_remaining: number | null }
+    }
+  | { name: 'menu_scan_failed'; props: { reason: string } }
+  | { name: 'label_scan_completed'; props: { pro: boolean } }
+  | { name: 'wine_shared'; props: { context: string } }
+  | { name: 'invite_shared'; props?: Record<string, never> }
+
+const OPT_OUT_KEY = 'decanti.analyticsOptOut'
+const SIGNED_UP_KEY = 'decanti.analyticsSignedUp'
+
+type QueuedCall = (client: PostHog) => void
+
+let client: PostHog | null = null
+let loading: Promise<PostHog | null> | null = null
+const queue: QueuedCall[] = []
+
+function apiKey(): string | undefined {
+  const key = (import.meta.env.VITE_POSTHOG_KEY as string | undefined)?.trim()
+  return key || undefined
+}
+
+function apiHost(): string {
+  return (
+    (import.meta.env.VITE_POSTHOG_HOST as string | undefined)?.trim() || 'https://us.i.posthog.com'
+  )
+}
+
+export function isAnalyticsConfigured(): boolean {
+  return Boolean(apiKey())
+}
+
+export function isAnalyticsOptedOut(): boolean {
+  try {
+    return localStorage.getItem(OPT_OUT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function setAnalyticsOptOut(optOut: boolean): void {
+  try {
+    if (optOut) localStorage.setItem(OPT_OUT_KEY, '1')
+    else localStorage.removeItem(OPT_OUT_KEY)
+  } catch {
+    // Storage blocked; the in-memory client still follows the choice below.
+  }
+  if (optOut) {
+    queue.length = 0
+    client?.opt_out_capturing()
+  } else {
+    client?.opt_in_capturing()
+    void ensureLoaded()
+  }
+}
+
+/** Report an error caught by the app (for example a render crash). */
+export function captureError(error: unknown, context?: Record<string, string | number | boolean>): void {
+  withClient((ph) => {
+    ph.captureException(error, { platform: nativePlatform(), ...context })
+  })
+}
+
+function enabled(): boolean {
+  return isAnalyticsConfigured() && !isAnalyticsOptedOut()
+}
+
+async function ensureLoaded(): Promise<PostHog | null> {
+  if (client) return client
+  if (!enabled()) return null
+  if (loading) return loading
+  loading = (async () => {
+    try {
+      const { default: posthog } = await import('posthog-js')
+      posthog.init(apiKey()!, {
+        api_host: apiHost(),
+        autocapture: false,
+        capture_pageview: false,
+        capture_pageleave: false,
+        disable_session_recording: true,
+        person_profiles: 'identified_only',
+        persistence: 'localStorage',
+        // Uncaught errors and promise rejections go to PostHog error tracking,
+        // so crashes in the field show up before reviews do.
+        capture_exceptions: true,
+      })
+      posthog.register({ platform: nativePlatform() })
+      client = posthog
+      for (const call of queue.splice(0)) call(posthog)
+      return posthog
+    } catch (err) {
+      console.warn('Analytics failed to load:', err)
+      loading = null
+      return null
+    }
+  })()
+  return loading
+}
+
+function withClient(call: QueuedCall): void {
+  if (!enabled()) return
+  if (client) {
+    call(client)
+    return
+  }
+  queue.push(call)
+  void ensureLoaded()
+}
+
+/** Start analytics and record an app open. Safe to call when unconfigured. */
+export function initAnalytics(): void {
+  if (!enabled()) return
+  track({ name: 'app_opened' })
+}
+
+let currentPaywallSource: PaywallSource | undefined
+
+/** Remembers what opened Pro so a later purchase can credit it. */
+export function notePaywallSource(source: PaywallSource): void {
+  currentPaywallSource = source
+}
+
+export function lastPaywallSource(): PaywallSource | undefined {
+  return currentPaywallSource
+}
+
+export function track(event: AnalyticsEvent): void {
+  withClient((ph) => ph.capture(event.name, event.props ?? {}))
+}
+
+/**
+ * Tie events to the signed-in account. `createdAt` lets us record a sign-up
+ * once, including Google and Apple sign-ups that never pass through a form.
+ */
+export function identifyUser(
+  userId: string,
+  info: { createdAt?: string; method?: string; pro?: boolean } = {},
+): void {
+  withClient((ph) => {
+    ph.identify(userId, info.pro === undefined ? undefined : { pro: info.pro })
+  })
+  const method = info.method || 'email'
+  const created = info.createdAt ? Date.parse(info.createdAt) : NaN
+  let alreadyCounted = false
+  try {
+    alreadyCounted = localStorage.getItem(SIGNED_UP_KEY) === userId
+  } catch {
+    // Ignore; worst case we skip the sign-up event.
+  }
+  const isNew = Number.isFinite(created) && Date.now() - created < 10 * 60 * 1000
+  if (isNew && !alreadyCounted) {
+    track({ name: 'signed_up', props: { method } })
+    try {
+      localStorage.setItem(SIGNED_UP_KEY, userId)
+    } catch {
+      // Ignore.
+    }
+  }
+}
+
+export function setUserProperties(props: Record<string, string | number | boolean>): void {
+  withClient((ph) => ph.setPersonProperties(props))
+}
+
+export function resetAnalyticsUser(): void {
+  withClient((ph) => ph.reset())
+}

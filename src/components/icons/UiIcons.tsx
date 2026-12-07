@@ -407,3 +407,43 @@ export function IconHeart({
     </svg>
   )
 }
+
+export function IconCamera({ className = 'ui-icon', size = defaultSize }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M4.5 8.5a2 2 0 0 1 2-2h1.6l1.4-2h5l1.4 2h1.6a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2Z" />
+      <circle cx="12" cy="12.5" r="3.25" />
+    </svg>
+  )
+}
+
+export function IconPen({ className = 'ui-icon', size = defaultSize }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17Z" />
+      <path d="M14 8l3 3" />
+    </svg>
+  )
+}

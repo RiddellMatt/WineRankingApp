@@ -1,6 +1,6 @@
-# RevenueCat + App Store — Decanti Pro (iOS)
+# RevenueCat — Decanti Pro (iOS and Android)
 
-Step-by-step setup across **App Store Connect**, **RevenueCat**, **Supabase**, and **Codemagic**. Decanti Pro on iOS uses **Apple In-App Purchase**; web/Android can keep **Stripe** for now.
+Step-by-step setup across **App Store Connect**, **RevenueCat**, **Supabase**, and **Codemagic**. Decanti Pro on iOS uses **Apple In-App Purchase** and on Android uses **Google Play Billing**, both through RevenueCat. Only the website uses **Stripe**. Google Play requires its own billing for digital subscriptions sold inside the app. Android setup is in **Part 7**.
 
 **Bundle ID:** `com.northline.decanti`  
 **App Store Connect app name:** Decanti (Apple ID `6829230183` if unchanged)  
@@ -91,6 +91,21 @@ If the app does not exist yet: **+** → **New App** → iOS → name **Decanti*
 **Send to your agent when done:** both product IDs (`decanti_pro_monthly` and `decanti_pro_annual`).
 
 ---
+
+### 1C+. Free trial on yearly (recommended)
+
+**Where:** App Store Connect → your app → **Subscriptions** → the yearly subscription → **Subscription Prices** → **Introductory Offers** → **+**.
+
+1. Type **Free**, duration **2 weeks**, all territories. Keep it on the **yearly** subscription only; monthly has no trial.
+2. Save. The paywall reads the offer from the App Store, checks the person hasn't used a trial before, and shows "Start 14-day free trial" with a timeline and the terms. People who already used a trial see the normal price.
+
+On Google Play, add the same as a **free trial offer** on the `annual` base plan (Part 7A). Website checkout uses the same 14 days (`WEB_TRIAL_DAYS` in `supabase/functions/_shared/proTrial.ts`); keep all three equal.
+
+**Why 14 days:** RevenueCat's 2026 benchmarks show trials of 4 days or less convert to paid at a 25.5% median, versus 42.5% for 17–32 days. Most people open a wine app once or twice a week, so a 3- or 7-day trial often ends before they reach a restaurant menu. Two weeks covers two weekends. Once you have a few hundred trials, test 30 days with RevenueCat Experiments.
+
+**What happens during a trial:** the RevenueCat webhook grants Pro, records the trial in `pro_trials`, and waits to reward an inviting friend until the trial converts to a paid renewal. Two days before the end, `send-trial-reminders` sends a push (set it up in `mobile/PUSH_NOTIFICATIONS_SETUP.md` Part E). Settings shows when the trial ends.
+
+**Webhook events:** make sure RevenueCat sends `CANCELLATION` and `UNCANCELLATION` too, so a trial cancelled in the store gets no reminder.
 
 ### 1D. App-specific shared secret (optional if RevenueCat uses App Store Connect API)
 
@@ -342,6 +357,8 @@ Do **not** point reviewers to Stripe for Pro on iOS once IAP is live.
 - [ ] Functions **sync-revenuecat-entitlement** and **revenuecat-webhook** deployed
 - [ ] RevenueCat webhook shows successful test delivery (or 200 after sandbox purchase)
 - [ ] Sandbox purchase tested on TestFlight
+- [ ] Android: Play subscriptions active, RevenueCat Play app linked, `VITE_REVENUECAT_ANDROID_API_KEY` in **decanti_env**
+- [ ] Android: license-tester purchase tested from the Play internal track
 
 ---
 
@@ -349,7 +366,57 @@ Do **not** point reviewers to Stripe for Pro on iOS once IAP is live.
 
 - **iOS + SDK key in build:** Profile uses Apple IAP. It does not open Stripe.
 - **iOS without SDK key:** Subscribe says purchases are unavailable. It does not open Stripe.
-- **Web/Android:** Stripe unchanged.
+- **Android + SDK key in build:** Profile uses Google Play Billing. It does not open Stripe.
+- **Android without SDK key:** Subscribe says purchases are unavailable. It does not open Stripe.
+- **Web:** Stripe checkout and billing portal.
+- **Manage subscription** opens the store's subscription page (RevenueCat's `managementURL` when it has one).
 - RevenueCat **`app_user_id`** = Supabase user UUID when signed in.
+
+---
+
+## Part 7 — Google Play (Android)
+
+The server side is already store-neutral: the same webhook, entitlement, and `sync-revenuecat-entitlement` function handle Play purchases. Only the store setup and one build key are new.
+
+### 7A. Google Play Console
+
+1. **Payments profile:** Play Console → **Setup → Payments profile**. Required before you can create paid products.
+2. **Upload a build first.** Play won't let you create subscriptions until an `.aab` that includes the billing library is on a track. The RevenueCat SDK adds the billing permission, so upload a Codemagic build to the **Internal testing** track.
+3. **Monetize → Products → Subscriptions → Create subscription**
+   - Product ID: `decanti_pro` (Play product IDs can't be reused, so choose carefully)
+   - Add two **base plans**: `annual` (auto-renewing, 1 year, $60) and `monthly` (auto-renewing, 1 month, $6.99)
+   - Optional: add a **free trial offer** on the annual base plan (14 days, to match iOS and the website). RevenueCat applies it automatically.
+   - Activate both base plans.
+4. **License testers:** Play Console → **Setup → License testing**. Add your Google account so test purchases aren't charged.
+
+### 7B. RevenueCat
+
+1. Project → **Apps → + New → Google Play Store**. Package name `com.northline.decanti`.
+2. **Service account credentials:** follow RevenueCat's "Google Play service credentials" guide (create a service account in Google Cloud, grant it access in Play Console → **Users and permissions**, upload the JSON to RevenueCat). New credentials can take up to 36 hours to start working.
+3. **Products:** import `decanti_pro:annual` and `decanti_pro:monthly`, attach both to the **pro** entitlement.
+4. **Offerings → default:** add the Play products to the existing **Yearly** and **Monthly** packages, next to the App Store products.
+5. **Webhook:** the existing webhook works for both stores if it is set for the whole project. If it is limited to the iOS app, add the Android app.
+6. **Real-time developer notifications** (recommended): RevenueCat → Play app → follow the setup to connect Google Cloud Pub/Sub so renewals and cancellations arrive quickly.
+
+### 7C. Codemagic
+
+Add to the **decanti_env** group:
+
+| Variable | Value |
+|----------|-------|
+| `VITE_REVENUECAT_ANDROID_API_KEY` | RevenueCat → API keys → public **Google Play** key (`goog_…`) |
+| `VITE_ANDROID_PRO_PRODUCT_ID` | Optional fallback, e.g. `decanti_pro:monthly` |
+| `VITE_ANDROID_PRO_ANNUAL_PRODUCT_ID` | Optional fallback, e.g. `decanti_pro:annual` |
+
+The app loads prices and packages from the RevenueCat offering first; the product IDs are used only if the offering is misconfigured.
+
+### 7D. Test
+
+1. Install from the Play **internal testing** link with a license-tester account (sideloaded builds can't buy).
+2. Profile → Subscription → choose yearly. Google's test card completes the purchase without charging.
+3. Confirm `profiles.is_pro = true` in Supabase and a 200 in RevenueCat's webhook log.
+4. **Manage in Google Play** should open the Play subscriptions page; cancel there to test expiry.
+
+---
 
 See also: `mobile/CODEMAGIC_SETUP.md`, `mobile/STORE_RELEASE.md`.

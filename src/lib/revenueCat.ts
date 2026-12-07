@@ -1,4 +1,4 @@
-import { LOG_LEVEL, Purchases } from '@revenuecat/purchases-capacitor'
+import { INTRO_ELIGIBILITY_STATUS, LOG_LEVEL, Purchases } from '@revenuecat/purchases-capacitor'
 import type {
   CustomerInfo,
   PurchasesPackage,
@@ -7,16 +7,18 @@ import type {
 import { syncRevenueCatEntitlement } from './iapApi'
 import type { ProPlan } from '../config'
 import {
-  APPLE_SUBSCRIPTIONS_URL,
-  iosProAnnualProductId,
-  iosProProductId,
-  isIosStoreKitConfigured,
+  isStoreBillingConfigured,
+  proAnnualProductId,
+  proMonthlyProductId,
+  revenueCatApiKey,
   revenueCatEntitlementId,
-  revenueCatIosApiKey,
+  storeName,
+  storePlatform,
+  storeSubscriptionsUrl,
 } from './iapConfig'
 import { openExternalUrl } from './openUrl'
-import { nativePlatform } from './platform'
 import { friendlyRevenueCatError } from './revenueCatErrors'
+import { freeTrialLabel, trialPeriodDays } from './proTrial'
 
 let configured = false
 let configurePromise: Promise<void> | null = null
@@ -29,14 +31,14 @@ function isUserCancelled(error: unknown): boolean {
 }
 
 async function ensureConfigured(): Promise<void> {
-  if (!isIosStoreKitConfigured()) {
+  if (!isStoreBillingConfigured()) {
     throw new Error('In-app purchases are not configured on this build.')
   }
   if (configured) return
   if (configurePromise) return configurePromise
 
   configurePromise = (async () => {
-    const apiKey = revenueCatIosApiKey()!
+    const apiKey = revenueCatApiKey()!
     await Purchases.setLogLevel({ level: import.meta.env.DEV ? LOG_LEVEL.DEBUG : LOG_LEVEL.INFO })
     await Purchases.configure({ apiKey })
     configured = true
@@ -105,16 +107,23 @@ function priceLabelFromStoreProduct(
 export type DecantiProSubscriptionPreview = {
   annualPriceLabel: string | null
   monthlyPriceLabel: string | null
+  /** Numeric store prices, for the yearly savings badge. */
+  annualPrice?: number | null
+  monthlyPrice?: number | null
+  /** e.g. "14-day free trial" when this account can still start one on yearly. */
+  annualTrialLabel?: string | null
+  /** Trial length in days, when the store states it in days or weeks. */
+  annualTrialDays?: number | null
   /** Yearly price, used by older callers. */
   priceLabel: string | null
   setupHint: string | null
 }
 
-/** StoreKit price + setup hint when RevenueCat offerings are misconfigured. */
+/** Store price + setup hint when RevenueCat offerings are misconfigured. */
 export async function loadDecantiProSubscriptionPreview(
   supabaseUserId?: string | null,
 ): Promise<DecantiProSubscriptionPreview> {
-  if (!isIosStoreKitConfigured()) {
+  if (!isStoreBillingConfigured()) {
     return { annualPriceLabel: null, monthlyPriceLabel: null, priceLabel: null, setupHint: null }
   }
   try {
@@ -126,9 +135,14 @@ export async function loadDecantiProSubscriptionPreview(
     const annualPriceLabel = await priceForPlan('annual')
     const monthlyPriceLabel = await priceForPlan('monthly')
     if (annualPriceLabel || monthlyPriceLabel) {
+      const annualProduct = await planProduct('annual')
+      const monthlyProduct = await planProduct('monthly')
       return {
         annualPriceLabel,
         monthlyPriceLabel,
+        annualPrice: annualProduct?.price ?? null,
+        monthlyPrice: monthlyProduct?.price ?? null,
+        ...(annualProduct ? await trialFor(annualProduct) : {}),
         priceLabel: annualPriceLabel ?? monthlyPriceLabel,
         setupHint: null,
       }
@@ -138,7 +152,7 @@ export async function loadDecantiProSubscriptionPreview(
       annualPriceLabel: null,
       monthlyPriceLabel: null,
       priceLabel: null,
-      setupHint: `Could not load ${iosProAnnualProductId()} or ${iosProProductId()} from the App Store. In RevenueCat, attach both the yearly and monthly App Store products to the current offering.`,
+      setupHint: `Could not load ${proAnnualProductId()} or ${proMonthlyProductId()} from ${storeName()}. In RevenueCat, attach both the yearly and monthly ${storeName()} products to the current offering.`,
     }
   } catch (err) {
     return {
@@ -150,6 +164,51 @@ export async function loadDecantiProSubscriptionPreview(
   }
 }
 
+async function planProduct(plan: ProPlan): Promise<PurchasesStoreProduct | null> {
+  try {
+    return (await pickPlanPackage(plan)).product
+  } catch {
+    const productId = plan === 'annual' ? proAnnualProductId() : proMonthlyProductId()
+    return fetchStoreProductById(productId).catch(() => null)
+  }
+}
+
+/**
+ * Free trial this account can start, or null. Google Play only returns offers
+ * the account is eligible for. On iOS, Apple decides, so we ask; an unknown
+ * answer shows no trial rather than promise one that may not apply.
+ */
+async function trialFor(
+  product: PurchasesStoreProduct,
+): Promise<{ annualTrialLabel: string | null; annualTrialDays: number | null }> {
+  const none = { annualTrialLabel: null, annualTrialDays: null }
+  try {
+    if (storePlatform() === 'android') {
+      const phase = product.defaultOption?.freePhase
+      if (!phase) return none
+      return {
+        annualTrialLabel: freeTrialLabel(phase.billingPeriod),
+        annualTrialDays: trialPeriodDays(phase.billingPeriod),
+      }
+    }
+    const intro = product.introPrice
+    if (!intro || intro.price !== 0) return none
+    const eligibility = await Purchases.checkTrialOrIntroductoryPriceEligibility({
+      productIdentifiers: [product.identifier],
+    })
+    if (
+      eligibility[product.identifier]?.status !==
+      INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE
+    ) {
+      return none
+    }
+    const period = { unit: intro.periodUnit, value: intro.periodNumberOfUnits }
+    return { annualTrialLabel: freeTrialLabel(period), annualTrialDays: trialPeriodDays(period) }
+  } catch {
+    return none
+  }
+}
+
 async function priceForPlan(plan: ProPlan): Promise<string | null> {
   const period = plan === 'annual' ? 'year' : 'month'
   try {
@@ -157,9 +216,9 @@ async function priceForPlan(plan: ProPlan): Promise<string | null> {
     const fromOffering = priceLabelFromStoreProduct(pkg.product, period)
     if (fromOffering) return fromOffering
   } catch {
-    // Offerings misconfigured — fall back to the StoreKit product id.
+    // Offerings misconfigured — fall back to the store product id.
   }
-  const productId = plan === 'annual' ? iosProAnnualProductId() : iosProProductId()
+  const productId = plan === 'annual' ? proAnnualProductId() : proMonthlyProductId()
   const storeProduct = await fetchStoreProductById(productId)
   return storeProduct ? priceLabelFromStoreProduct(storeProduct, period) : null
 }
@@ -172,7 +231,7 @@ export async function fetchDecantiProPriceLabel(): Promise<string | null> {
 
 /** Call after Supabase sign-in so purchases attach to the same user id as webhooks. */
 export async function syncRevenueCatUser(userId: string | null): Promise<void> {
-  if (!isIosStoreKitConfigured()) return
+  if (!isStoreBillingConfigured()) return
   await ensureConfigured()
   if (userId) {
     await Purchases.logIn({ appUserID: userId })
@@ -181,9 +240,15 @@ export async function syncRevenueCatUser(userId: string | null): Promise<void> {
   }
 }
 
-export async function purchaseDecantiPro(plan: ProPlan = 'annual'): Promise<string | undefined> {
+export type PurchaseDecantiProResult =
+  | { status: 'purchased'; syncNote?: string }
+  | { status: 'cancelled' }
+
+export async function purchaseDecantiPro(
+  plan: ProPlan = 'annual',
+): Promise<PurchaseDecantiProResult> {
   await ensureConfigured()
-  const productId = plan === 'annual' ? iosProAnnualProductId() : iosProProductId()
+  const productId = plan === 'annual' ? proAnnualProductId() : proMonthlyProductId()
 
   try {
     let customerInfo: CustomerInfo
@@ -204,14 +269,16 @@ export async function purchaseDecantiPro(plan: ProPlan = 'annual'): Promise<stri
     try {
       await syncRevenueCatEntitlement()
     } catch {
-      return (
-        'Decanti Pro is active on this device. Account sync failed — tap Restore purchases in a minute. ' +
-        'If it persists, add REVENUECAT_PROJECT_ID in Supabase (RevenueCat API v2 secret keys).'
-      )
+      return {
+        status: 'purchased',
+        syncNote:
+          'Decanti Pro is active on this device. Account sync failed — tap Restore purchases in a minute. ' +
+          'If it persists, add REVENUECAT_PROJECT_ID in Supabase (RevenueCat API v2 secret keys).',
+      }
     }
-    return undefined
+    return { status: 'purchased' }
   } catch (err) {
-    if (isUserCancelled(err)) return undefined
+    if (isUserCancelled(err)) return { status: 'cancelled' }
     throw new Error(friendlyRevenueCatError(err))
   }
 }
@@ -222,9 +289,9 @@ export type RestoreDecantiProResult = {
   syncNote?: string
 }
 
-/** If StoreKit still shows Pro but Supabase does not, sync without re-prompting Restore. */
+/** If the store still shows Pro but Supabase does not, sync without re-prompting Restore. */
 export async function reconcileProWithSupabase(supabaseUserId: string): Promise<boolean> {
-  if (!isIosStoreKitConfigured()) return false
+  if (!isStoreBillingConfigured()) return false
   try {
     await ensureConfigured()
     await Purchases.logIn({ appUserID: supabaseUserId })
@@ -260,9 +327,19 @@ export async function restoreDecantiPro(
   return { restored: true }
 }
 
-export async function openAppleSubscriptionManagement(): Promise<void> {
-  if (nativePlatform() !== 'ios') return
-  await openExternalUrl(APPLE_SUBSCRIPTIONS_URL)
+/** Opens the store's subscription page (App Store or Google Play). */
+export async function openStoreSubscriptionManagement(): Promise<void> {
+  const store = storePlatform()
+  if (!store) return
+  let url = storeSubscriptionsUrl(store)
+  try {
+    await ensureConfigured()
+    const { customerInfo } = await Purchases.getCustomerInfo()
+    if (customerInfo.managementURL) url = customerInfo.managementURL
+  } catch {
+    // Fall back to the store's general subscriptions page.
+  }
+  await openExternalUrl(url)
 }
 
-export { isIosStoreKitConfigured }
+export { isStoreBillingConfigured }

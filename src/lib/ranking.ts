@@ -65,8 +65,13 @@ export function compositeScore(
   return snapScore(enjoyment * weights.enjoyment + value * weights.value)
 }
 
+/** Higher score first. On a tie the more recent bottle leads, then the name. */
 export function compareByRank(a: Wine, b: Wine, pref: RankingPreference): number {
-  return compositeScore(b, pref) - compositeScore(a, pref) || a.name.localeCompare(b.name)
+  return (
+    compositeScore(b, pref) - compositeScore(a, pref) ||
+    (b.addedAt ?? 0) - (a.addedAt ?? 0) ||
+    a.name.localeCompare(b.name)
+  )
 }
 
 export function applyCompositeRating(wine: Wine, pref: RankingPreference): Wine {

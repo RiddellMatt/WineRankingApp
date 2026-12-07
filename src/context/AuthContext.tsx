@@ -8,6 +8,7 @@ import {
 import type { Provider, Session, User } from '@supabase/supabase-js'
 import { authRedirectUrl, cleanAuthParamsFromUrl } from '../lib/authRedirect'
 import { syncRevenueCatUser } from '../lib/revenueCat'
+import { identifyUser, resetAnalyticsUser } from '../lib/analytics'
 import { startNativeOAuth } from '../lib/mobileOAuth'
 import { isNativeApp } from '../lib/platform'
 import {
@@ -155,6 +156,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
   }, [session?.user?.id])
 
+  useEffect(() => {
+    const user = session?.user
+    if (!user) return
+    identifyUser(user.id, {
+      createdAt: user.created_at,
+      method: (user.app_metadata?.provider as string | undefined) ?? 'email',
+    })
+  }, [session?.user])
+
   async function signUp(
     email: string,
     password: string,
@@ -201,6 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function signOut(): Promise<void> {
     await getSupabase().auth.signOut()
     await syncRevenueCatUser(null).catch(() => {})
+    resetAnalyticsUser()
     setSession(null)
   }
 

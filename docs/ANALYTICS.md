@@ -1,0 +1,51 @@
+# Analytics
+
+Decanti sends product events to [PostHog](https://posthog.com). Analytics stay off until `VITE_POSTHOG_KEY` is set, and anyone can opt out in **Settings → Edit profile → Privacy**. Code: `src/lib/analytics.ts`.
+
+## Setup (about 10 minutes)
+
+1. Create a free PostHog Cloud account (US or EU region). The free tier covers 1M events a month.
+2. **Project settings → Project API key** — copy the `phc_…` key. It is public and safe in the app.
+3. **Project settings → IP data capture** — turn on **Discard client IP data**.
+4. Add `VITE_POSTHOG_KEY` in three places:
+   - `.env.local` for local testing
+   - GitHub → Settings → Secrets and variables → Actions (the website build)
+   - Codemagic `decanti_env` group (iOS and Android builds)
+5. EU project only: also set `VITE_POSTHOG_HOST=https://eu.i.posthog.com` in the same places.
+6. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too.
+
+## Events
+
+| Event | When | Properties |
+|-------|------|------------|
+| `app_opened` | App starts | `platform` (on every event) |
+| `signed_up` | First session of a new account, any sign-in method | `method` |
+| `wine_added` | A new tasted or wishlist wine is saved, or a wishlist wine is marked tasted | `status`, `tried_count`, `rated`, `pro` |
+| `free_limit_reached` | A free account hits the cellar or wishlist cap | `kind` |
+| `paywall_viewed` | Anything opens the subscription screen | `source` |
+| `checkout_started` | Yearly or monthly is tapped | `plan`, `store`, `source` |
+| `purchase_completed` | Store purchase finishes, or Stripe checkout returns with Pro | `plan`, `store`, `source` |
+| `purchase_failed` | The store or Stripe returns an error (not a cancel) | `plan`, `store`, `reason` |
+| `purchase_restored` | Restore purchases finds Pro | `store` |
+| `promo_redeemed` | A promo code unlocks Pro | |
+| `menu_scan_completed` | AI menu scan returns | `pro`, `wines_found`, `free_remaining` |
+| `menu_scan_failed` | AI menu scan errors | `reason` (`pro_required`, `quota_exceeded`, …) |
+| `label_scan_completed` | AI label scan returns | `pro` |
+| `wine_shared` | A share card is published | `context` (card format) |
+| `invite_shared` | An invite link is shared | |
+
+`source` values: `cellar_full`, `cellar_limit_banner`, `wishlist_full`, `wishlist_limit_banner`, `wishlist_from_menu`, `menu_scan`, `insights`, `export`, `import`, `tasting_tags`, `settings`.
+
+People are identified by their Supabase user id. No email, wine text, photos, autocapture, or session recordings are sent.
+
+## Dashboards to build first
+
+1. **Activation funnel:** `signed_up` → `wine_added` (tried_count = 1) → `wine_added` (tried_count = 3) → `wine_added` (tried_count = 8).
+2. **Revenue funnel:** `paywall_viewed` → `checkout_started` → `purchase_completed`, broken down by `source`. This shows which limit or feature sells Pro.
+3. **Menu scan value:** `menu_scan_completed` where `pro = false`, then `paywall_viewed` with `source = menu_scan`, then `purchase_completed`.
+4. **Retention:** PostHog's retention insight on `app_opened`, weekly.
+5. **Virality:** count of `wine_shared` and `invite_shared` per week, next to `signed_up`.
+
+## Store privacy labels
+
+When analytics are on, declare in **App Store Connect → App Privacy**: *Usage Data → Product Interaction* and *Diagnostics → Crash Data*, linked to the user, used for *Analytics* and *App Functionality*, **not** used for tracking. In **Google Play → Data safety**: *App activity → App interactions* and *App info and performance → Crash logs*, collected, not shared, used for *Analytics*, optional (users can turn it off).

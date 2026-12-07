@@ -12,12 +12,12 @@ const plistPath = resolve(root, 'ios/App/App/Info.plist')
 const PRODUCTION_IOS_APP_ID = 'ca-app-pub-5228268438882570~1709768455'
 const GOOGLE_SAMPLE_IOS_APP_ID = 'ca-app-pub-3940256099942544~1458002511'
 
-function useTestAdsAtBuildTime() {
+function testAdsAtBuildTime() {
   return process.env.VITE_ADMOB_TEST_MODE !== 'false'
 }
 
 function targetAppId() {
-  return useTestAdsAtBuildTime() ? GOOGLE_SAMPLE_IOS_APP_ID : PRODUCTION_IOS_APP_ID
+  return testAdsAtBuildTime() ? GOOGLE_SAMPLE_IOS_APP_ID : PRODUCTION_IOS_APP_ID
 }
 
 function patchPlist(desiredId) {
@@ -40,7 +40,7 @@ function patchPlist(desiredId) {
   source = source.replace(re, `$1${desiredId}$3`)
   writeFileSync(plistPath, source)
   console.log(
-    `[configure-admob-ios] GADApplicationIdentifier → ${desiredId} (testMode=${useTestAdsAtBuildTime()})`,
+    `[configure-admob-ios] GADApplicationIdentifier → ${desiredId} (testMode=${testAdsAtBuildTime()})`,
   )
 }
 

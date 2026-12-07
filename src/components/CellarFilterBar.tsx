@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { WINE_TYPES, type SortKey, type WineType, type Wine } from '../types'
+import type { SortKey, WineType, Wine } from '../types'
 import type { TastingTagDef } from '../lib/tastingTags'
 import { tastingTagLabel } from '../lib/tastingTags'
 import { listedPrices } from '../lib/winePrice'
@@ -15,7 +15,7 @@ export interface PriceFilterRange {
   max: number
 }
 
-type FilterPanel = 'type' | 'price' | 'tags' | 'favorites'
+type FilterPanel = 'price' | 'tags'
 
 interface Props {
   search: string
@@ -35,7 +35,8 @@ interface Props {
   priceBounds: PriceBounds | null
   priceFilter: PriceFilterRange | null
   onPriceFilterChange: (range: PriceFilterRange | null) => void
-  exportImport: React.ReactNode
+  /** Types that appear in the list; only these get a chip. */
+  availableTypes: readonly WineType[]
 }
 
 function isPriceFilterActive(
@@ -64,16 +65,14 @@ export function CellarFilterBar({
   priceBounds,
   priceFilter,
   onPriceFilterChange,
-  exportImport,
+  availableTypes,
 }: Props) {
   const [openPanel, setOpenPanel] = useState<FilterPanel | null>(null)
   const barRef = useRef<HTMLElement>(null)
   const priceLoId = useId()
   const priceHiId = useId()
 
-  const typeActive = typeFilter !== 'All'
   const tagsActive = tagFilter != null
-  const favoritesActive = favoriteFilter
   const priceActive = isPriceFilterActive(priceFilter, priceBounds)
 
   const priceLo = priceFilter?.min ?? priceBounds?.min ?? 0
@@ -112,122 +111,76 @@ export function CellarFilterBar({
     onPriceFilterChange({ min: lo, max: hi })
   }
 
+  const typeChips: (WineType | 'All')[] =
+    availableTypes.length > 1 ? ['All', ...availableTypes] : []
+  if (typeFilter !== 'All' && !typeChips.includes(typeFilter)) typeChips.push(typeFilter)
+
   return (
     <section className="toolbar cellar-toolbar" ref={barRef}>
-      <div className="cellar-tool-row">
-        <div className="cellar-tool-block cellar-tool-block-half">
-          <h3 className="cellar-filter-heading">Search</h3>
-          <input
-            className="search cellar-search-input"
-            type="search"
-            placeholder="Name, winery, region, tags…"
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                ;(e.currentTarget as HTMLInputElement).blur()
-              }
-            }}
-          />
-        </div>
-
-        <div className="cellar-tool-block cellar-tool-block-half">
-          <h3 className="cellar-filter-heading">Sort by</h3>
-          <CellarSortMenu
-            value={sortKey}
-            options={sortOptions}
-            onChange={onSortChange}
-            layout="bar"
-          />
-        </div>
+      <div className="cellar-search-row">
+        <input
+          className="search cellar-search-input"
+          type="search"
+          placeholder="Search your cellar"
+          aria-label="Search by name, winery, region or tag"
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              ;(e.currentTarget as HTMLInputElement).blur()
+            }
+          }}
+        />
+        <CellarSortMenu value={sortKey} options={sortOptions} onChange={onSortChange} layout="bar" />
       </div>
 
-      <div className="cellar-filter-block">
-        <h3 className="cellar-filter-heading">Filter by</h3>
-        <div className="cellar-filter-categories" role="toolbar" aria-label="Filter cellar">
+      <div className="cellar-chip-row" role="toolbar" aria-label="Filter cellar">
+        {showFavoriteFilter && (
           <button
             type="button"
-            className={`cellar-filter-category ${openPanel === 'type' ? 'open' : ''} ${typeActive ? 'active' : ''}`}
-            aria-expanded={openPanel === 'type'}
-            aria-label={
-              typeActive ? `Type filter, ${typeFilter}` : 'Type filter'
-            }
-            onClick={() => togglePanel('type')}
+            className={`cellar-chip${favoriteFilter ? ' active' : ''}`}
+            aria-pressed={favoriteFilter}
+            onClick={() => onFavoriteFilterChange(!favoriteFilter)}
           >
-            <span className="cellar-filter-category-name">Type</span>
+            <span aria-hidden="true">♥</span> Favorites
           </button>
-          {priceBounds ? (
-            <button
-              type="button"
-              className={`cellar-filter-category ${openPanel === 'price' ? 'open' : ''} ${priceActive ? 'active' : ''}`}
-              aria-expanded={openPanel === 'price'}
-              aria-label={
-                priceActive && priceFilter
-                  ? `Price filter, $${priceFilter.min} to $${priceFilter.max}`
-                  : 'Price filter'
-              }
-              onClick={() => togglePanel('price')}
-            >
-              <span className="cellar-filter-category-name">Price</span>
-            </button>
-          ) : (
-            <span className="cellar-filter-category cellar-filter-category-placeholder" aria-hidden="true" />
-          )}
-          {showTagFilter && tagOptions.length > 0 ? (
-            <button
-              type="button"
-              className={`cellar-filter-category ${openPanel === 'tags' ? 'open' : ''} ${tagsActive ? 'active' : ''}`}
-              aria-expanded={openPanel === 'tags'}
-              aria-label={
-                tagsActive && tagFilter
-                  ? `Tags filter, ${tastingTagLabel(tagFilter)}`
-                  : 'Tags filter'
-              }
-              onClick={() => togglePanel('tags')}
-            >
-              <span className="cellar-filter-category-name">Tags</span>
-            </button>
-          ) : (
-            <span className="cellar-filter-category cellar-filter-category-placeholder" aria-hidden="true" />
-          )}
-          {showFavoriteFilter ? (
-            <button
-              type="button"
-              className={`cellar-filter-category ${openPanel === 'favorites' ? 'open' : ''} ${favoritesActive ? 'active' : ''}`}
-              aria-expanded={openPanel === 'favorites'}
-              aria-label={favoritesActive ? 'Favorites filter, favorites only' : 'Favorites filter'}
-              onClick={() => togglePanel('favorites')}
-            >
-              <span className="cellar-filter-category-name">Favorites</span>
-            </button>
-          ) : (
-            <span className="cellar-filter-category cellar-filter-category-placeholder" aria-hidden="true" />
-          )}
-        </div>
+        )}
+        {typeChips.map((t) => (
+          <button
+            key={t}
+            type="button"
+            className={`cellar-chip${typeFilter === t ? ' active' : ''}`}
+            aria-pressed={typeFilter === t}
+            onClick={() => onTypeFilter(t)}
+          >
+            {t}
+          </button>
+        ))}
+        {priceBounds && (
+          <button
+            type="button"
+            className={`cellar-chip${priceActive ? ' active' : ''}${openPanel === 'price' ? ' open' : ''}`}
+            aria-expanded={openPanel === 'price'}
+            onClick={() => togglePanel('price')}
+          >
+            {priceActive && priceFilter ? `$${priceFilter.min}–$${priceFilter.max}` : 'Price'} ▾
+          </button>
+        )}
+        {showTagFilter && tagOptions.length > 0 && (
+          <button
+            type="button"
+            className={`cellar-chip${tagsActive ? ' active' : ''}${openPanel === 'tags' ? ' open' : ''}`}
+            aria-expanded={openPanel === 'tags'}
+            onClick={() => togglePanel('tags')}
+          >
+            {tagsActive && tagFilter ? tastingTagLabel(tagFilter) : 'Tags'} ▾
+          </button>
+        )}
       </div>
 
       {openPanel && (
         <div className="cellar-filter-sheet" role="region" aria-label={`${openPanel} filter`}>
-          {openPanel === 'type' && (
-            <ul className="cellar-filter-sheet-list">
-              {(['All', ...WINE_TYPES] as const).map((t) => (
-                <li key={t}>
-                  <button
-                    type="button"
-                    className={`cellar-filter-sheet-option ${typeFilter === t ? 'active' : ''}`}
-                    onClick={() => {
-                      onTypeFilter(t)
-                      setOpenPanel(null)
-                    }}
-                  >
-                    {t === 'All' ? 'All types' : t}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-
           {openPanel === 'price' && priceBounds && (
             <div className="cellar-filter-price">
               <p className="cellar-filter-price-readout">
@@ -305,38 +258,8 @@ export function CellarFilterBar({
             </ul>
           )}
 
-          {openPanel === 'favorites' && (
-            <ul className="cellar-filter-sheet-list">
-              <li>
-                <button
-                  type="button"
-                  className={`cellar-filter-sheet-option ${!favoriteFilter ? 'active' : ''}`}
-                  onClick={() => {
-                    onFavoriteFilterChange(false)
-                    setOpenPanel(null)
-                  }}
-                >
-                  All
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  className={`cellar-filter-sheet-option ${favoriteFilter ? 'active' : ''}`}
-                  onClick={() => {
-                    onFavoriteFilterChange(true)
-                    setOpenPanel(null)
-                  }}
-                >
-                  Favorites Only
-                </button>
-              </li>
-            </ul>
-          )}
         </div>
       )}
-
-      <div className="toolbar-row toolbar-row-meta">{exportImport}</div>
     </section>
   )
 }

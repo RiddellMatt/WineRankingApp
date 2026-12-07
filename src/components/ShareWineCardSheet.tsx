@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { saveWineCardToPhotos } from '../lib/saveWineCardToPhotos'
 import {
   SHARE_DESTINATIONS,
@@ -6,7 +6,7 @@ import {
   type ShareCardFormatId,
 } from '../lib/shareCardFormats'
 import { presentWineCardShareSheet } from '../lib/shareWineCardPresent'
-import type { ShareWineCardInput } from '../lib/shareWineCard'
+import { renderShareWineCard, type ShareWineCardInput } from '../lib/shareWineCard'
 
 interface Props {
   open: boolean
@@ -56,6 +56,28 @@ function DestinationIcon({ destId, variant }: { destId: string; variant: string 
 export function ShareWineCardSheet({ open, input, onClose }: Props) {
   const [busy, setBusy] = useState(false)
   const [saveFormat, setSaveFormat] = useState<ShareCardFormatId>('instagram-post')
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+
+  // Show the card people are about to post, so the sheet explains itself.
+  useEffect(() => {
+    if (!open || !input) return
+    let url: string | null = null
+    let cancelled = false
+    renderShareWineCard(input, 'instagram-post')
+      .then((blob) => {
+        if (cancelled) return
+        url = URL.createObjectURL(blob)
+        setPreviewUrl(url)
+      })
+      .catch(() => {
+        // The preview is a nicety; sharing still works without it.
+      })
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+      setPreviewUrl(null)
+    }
+  }, [open, input])
 
   if (!open || !input) return null
 
@@ -108,12 +130,14 @@ export function ShareWineCardSheet({ open, input, onClose }: Props) {
       >
         <div className="share-sheet-grab" aria-hidden="true" />
         <h2 id="share-sheet-title" className="share-sheet-title">
-          Share this page
+          Share your {input.wine.name}
         </h2>
-        <p className="share-sheet-lead">
-          Tap a destination. We&apos;ll size the card, then open the share sheet so you can pick
-          Instagram, Messages, or another app.
-        </p>
+        {previewUrl ? (
+          <img className="share-sheet-preview" src={previewUrl} alt={`Share card for ${input.wine.name}`} />
+        ) : (
+          <div className="share-sheet-preview is-loading" aria-hidden="true" />
+        )}
+        <p className="share-sheet-lead">Pick where to post it. We size the card to fit.</p>
 
         <div className="share-destination-row" role="list">
           {SHARE_DESTINATIONS.map((dest) => (

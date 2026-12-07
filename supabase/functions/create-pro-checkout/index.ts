@@ -5,6 +5,8 @@ import {
   readCheckoutBody,
   webCheckoutUrls,
 } from '../_shared/mobileUrls.ts'
+import { WEB_TRIAL_DAYS } from '../_shared/proTrial.ts'
+import { hasUsedTrial } from '../_shared/trials.ts'
 
 function stripeSecret(): string {
   const key = Deno.env.get('STRIPE_SECRET_KEY')
@@ -62,6 +64,14 @@ Deno.serve(async (req) => {
       'metadata[supabase_user_id]': user.id,
       'subscription_data[metadata][supabase_user_id]': user.id,
     })
+
+    // Yearly includes one free trial per account. Stripe keeps the card on
+    // file and charges when the trial ends unless the person cancels.
+    if (plan === 'annual' && WEB_TRIAL_DAYS > 0 && !(await hasUsedTrial(admin, user.id))) {
+      params.set('subscription_data[trial_period_days]', String(WEB_TRIAL_DAYS))
+      params.set('subscription_data[trial_settings][end_behavior][missing_payment_method]', 'cancel')
+      params.set('payment_method_collection', 'always')
+    }
 
     if (profile?.stripe_customer_id) {
       params.set('customer', profile.stripe_customer_id)

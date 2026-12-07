@@ -1,6 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { jsonResponse } from '../_shared/cors.ts'
 import { grantPro, revokeProIfIapOnly } from '../_shared/profiles.ts'
+import type { TrialStore } from '../_shared/proTrial.ts'
+import { markTrialCancelled, markTrialConverted, recordTrialStart } from '../_shared/trials.ts'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -24,7 +26,19 @@ interface RcWebhookBody {
     type?: string
     app_user_id?: string
     entitlement_ids?: string[] | null
+    /** TRIAL, INTRO, NORMAL, or PROMOTIONAL. */
+    period_type?: string | null
+    expiration_at_ms?: number | null
+    store?: string | null
+    is_trial_conversion?: boolean | null
   }
+}
+
+function trialStore(store: string | null | undefined): TrialStore {
+  if (store === 'APP_STORE' || store === 'MAC_APP_STORE') return 'app_store'
+  if (store === 'PLAY_STORE') return 'play_store'
+  if (store === 'STRIPE') return 'stripe'
+  return 'other'
 }
 
 const GRANT_EVENTS = new Set([
@@ -67,13 +81,34 @@ Deno.serve(async (req) => {
 
     const admin = createClient(supabaseUrl, serviceKey)
 
+    const inTrial = event.period_type === 'TRIAL'
+
     if (GRANT_EVENTS.has(event.type)) {
-      const granted = await grantPro(admin, userId, { allowMissing: true })
+      // A trial is not a payment: the referrer is rewarded when it converts.
+      const granted = await grantPro(admin, userId, {
+        allowMissing: true,
+        rewardReferrer: !inTrial,
+      })
       if (granted) {
-        console.log(`RevenueCat ${event.type}: granted Pro for ${userId}`)
+        console.log(`RevenueCat ${event.type}: granted Pro for ${userId}${inTrial ? ' (trial)' : ''}`)
+        if (inTrial && event.type === 'INITIAL_PURCHASE' && event.expiration_at_ms) {
+          await recordTrialStart(
+            admin,
+            userId,
+            trialStore(event.store),
+            new Date(event.expiration_at_ms),
+          )
+        } else if (inTrial && event.type === 'UNCANCELLATION') {
+          await markTrialCancelled(admin, userId, false)
+        } else if (!inTrial && (event.is_trial_conversion || event.type === 'RENEWAL')) {
+          await markTrialConverted(admin, userId)
+        }
       } else {
         console.log(`RevenueCat ${event.type}: no profile for ${userId}, skipped`)
       }
+    } else if (event.type === 'CANCELLATION' && inTrial) {
+      // Auto-renew turned off during a trial: access lasts until EXPIRATION.
+      await markTrialCancelled(admin, userId, true)
     } else if (REVOKE_EVENTS.has(event.type)) {
       await revokeProIfIapOnly(admin, userId)
       console.log(`RevenueCat ${event.type}: revoked Pro (IAP-only) for ${userId}`)

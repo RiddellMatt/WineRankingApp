@@ -93,6 +93,9 @@ workflows:
       android_signing:
         - decanti_keystore
       groups:
+        # decanti_env also needs VITE_REVENUECAT_ANDROID_API_KEY (goog_…) so Pro
+        # is sold through Google Play Billing. Without it the app shows
+        # "Purchases are unavailable" and never opens Stripe.
         - decanti_env
         # Add `google_play` group + publishing block when Play upload credentials exist
         # (see mobile/CODEMAGIC_SETUP.md §6).
