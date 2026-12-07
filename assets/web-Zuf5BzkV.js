@@ -1,0 +1,1 @@
+import{n as e}from"./dist-CmmY6pGV.js";var t=class extends e{isSupported(){throw this.unimplemented(`isSupported not available on web`)}getName(){throw this.unimplemented(`getName not available on web`)}change(){throw this.unimplemented(`change not available on web`)}reset(){throw this.unimplemented(`reset not available on web`)}};export{t as AppIconWeb};
