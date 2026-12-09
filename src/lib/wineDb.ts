@@ -174,3 +174,35 @@ export async function bulkUpsertWines(
   }
   return normalized.map((w) => applyCompositeRating(w, resolved))
 }
+
+/** Most rows the friend-ratings lookup reads, newest first. */
+const FRIEND_WINES_MAX = 3000
+const FRIEND_WINES_PAGE = 1000
+
+/**
+ * Rated bottles from friends' cellars, for "your friends rated this".
+ * Row-level security returns only cellars the viewer may see.
+ */
+export async function fetchFriendsTriedWines(friendIds: string[]): Promise<{ userId: string; wine: Wine }[]> {
+  if (friendIds.length === 0) return []
+  return withSupabaseAuthRetry(async () => {
+    const out: { userId: string; wine: Wine }[] = []
+    for (let from = 0; from < FRIEND_WINES_MAX; from += FRIEND_WINES_PAGE) {
+      const { data, error } = await getSupabase()
+        .from('wines')
+        .select('*')
+        .in('user_id', friendIds)
+        .order('added_at', { ascending: false })
+        .range(from, from + FRIEND_WINES_PAGE - 1)
+      if (error) throw error
+      const rows = (data ?? []) as (WineRow & { user_id: string })[]
+      // Older rows have no status and count as tried, so filter here, not in the query.
+      for (const row of rows) {
+        const wine = wineFromRow(row)
+        if (wine.status !== 'wishlist') out.push({ userId: row.user_id, wine })
+      }
+      if (rows.length < FRIEND_WINES_PAGE) break
+    }
+    return out
+  })
+}

@@ -29,6 +29,8 @@ import { wineTypePillClass } from '../lib/wineTypePill'
 import { predictScore } from '../lib/predictScore'
 import { PredictedScore } from './PredictedScore'
 import type { TastePrior } from '../lib/tasteQuiz'
+import { findFriendRatings, type FriendWine } from '../lib/friendRatings'
+import { FriendRatingsLine } from './FriendRatingsLine'
 import { ScoreReadout, ScoreSlider } from './ScoreSlider'
 import { TasteInput } from './TasteProfile'
 import { TastingTagsInput } from './TastingTagsInput'
@@ -70,6 +72,8 @@ interface Props {
   autoOpenScan?: boolean
   userId?: string
   tastePrior?: TastePrior | null
+  /** Rated bottles from friends' cellars, for "your friends rated this". */
+  friendWines?: readonly FriendWine[]
   /** Close this form and show the cellar card for a wine already saved. */
   onViewExisting?: (wine: Wine) => void
   /** initial is a prefill for a new bottle, not an edit of that id. */
@@ -91,6 +95,7 @@ export function WineForm({
   autoOpenScan = false,
   userId,
   tastePrior = null,
+  friendWines = [],
   onViewExisting,
   createNew = false,
 }: Props) {
@@ -312,6 +317,14 @@ export function WineForm({
     if (name.trim().length < 3) return null
     return predictScore({ name, winery, varietal, region, type }, triedCellar, rankingPreference, tastePrior)
   }, [editingExisting, promoteFromWishlist, name, winery, varietal, region, type, triedCellar, rankingPreference, tastePrior])
+
+  // What friends thought of this bottle, its winery or its style. New bottles
+  // only, like the prediction.
+  const friendRatings = useMemo(() => {
+    if (editingExisting && !promoteFromWishlist) return null
+    if (name.trim().length < 3) return null
+    return findFriendRatings({ name, winery, varietal, region }, friendWines)
+  }, [editingExisting, promoteFromWishlist, name, winery, varietal, region, friendWines])
 
   const regionSuggestions = useMemo(
     () =>
@@ -763,6 +776,8 @@ export function WineForm({
             onUpgrade={onUpgrade ? () => onUpgrade('predicted_score') : undefined}
           />
         )}
+
+        <FriendRatingsLine ratings={friendRatings} />
 
         {!wishlistForm && (
           <div className="form-ratings form-ratings-quick">

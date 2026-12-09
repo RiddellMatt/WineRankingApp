@@ -3,6 +3,7 @@ import { IconCamera, IconPen } from './icons/UiIcons'
 import type { AddWineDestination } from '../lib/addWine'
 import type { RankingPreference, Wine } from '../types'
 import type { TastePrior } from '../lib/tasteQuiz'
+import type { FriendWine } from '../lib/friendRatings'
 
 interface Props {
   wines: Wine[]
@@ -19,6 +20,7 @@ interface Props {
   onAddWine: (destination: AddWineDestination, openScan: boolean) => void
   cellarFull?: boolean
   tastePrior?: TastePrior | null
+  friendWines?: readonly FriendWine[]
 }
 
 export function ScanHub({
@@ -35,6 +37,7 @@ export function ScanHub({
   onAddWine,
   cellarFull = false,
   tastePrior = null,
+  friendWines,
 }: Props) {
   return (
     <div className="scan-hub">
@@ -70,6 +73,7 @@ export function ScanHub({
         onAddToCellar={onAddToCellar}
         isInCellar={isInCellar}
         tastePrior={tastePrior}
+        friendWines={friendWines}
       />
     </div>
   )

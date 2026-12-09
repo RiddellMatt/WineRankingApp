@@ -88,7 +88,7 @@ import {
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
 import { STORAGE_PREFIX } from './brand'
-import { bulkUpsertWines, deleteWine, fetchWines, upsertWine } from './lib/wineDb'
+import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, upsertWine } from './lib/wineDb'
 import { findCellarDuplicate } from './lib/winePours'
 import { fetchFriendships, type FriendProfile } from './lib/friendsDb'
 import { formatWithFriendsNames, friendNameMapFromProfiles } from './lib/wineWithFriends'
@@ -131,6 +131,7 @@ import type { ShareWineCardInput } from './lib/shareWineCard'
 import { ShareWineCardSheet } from './components/ShareWineCardSheet'
 import { RankReveal } from './components/RankReveal'
 import { predictScore } from './lib/predictScore'
+import type { FriendWine } from './lib/friendRatings'
 import {
   hasSkippedTasteQuiz,
   loadLocalTastePrior,
@@ -316,6 +317,7 @@ export default function App() {
   const pendingReviewRef = useRef<(() => void) | null>(null)
   const [friendCountLoaded, setFriendCountLoaded] = useState(false)
   const [friendNameById, setFriendNameById] = useState(() => new Map<string, string>())
+  const [friendRatedWines, setFriendRatedWines] = useState<FriendWine[]>([])
   const [friendsRequestedTab, setFriendsRequestedTab] = useState<'feed' | 'manage' | null>(null)
   const [badgeToastItems, setBadgeToastItems] = useState<MilestoneToastItem[]>([])
   const [xpToastItems, setXpToastItems] = useState<XpFeedbackToastItem[]>([])
@@ -874,6 +876,31 @@ export default function App() {
       })
       .finally(() => setFriendCountLoaded(true))
   }, [cloudUser?.id])
+
+  // Friends' rated bottles, for "your friends rated this" on scans. Loaded
+  // once the friend list is in, and again when it changes.
+  useEffect(() => {
+    const ids = [...friendNameById.keys()].filter((id) => id !== cloudUser?.id)
+    if (!cloudUser || ids.length === 0) {
+      setFriendRatedWines([])
+      return
+    }
+    let cancelled = false
+    fetchFriendsTriedWines(ids)
+      .then((rows) => {
+        if (cancelled) return
+        setFriendRatedWines(
+          rows.map(({ userId, wine }) => ({ friendId: userId, friendName: friendNameById.get(userId) ?? 'A friend', wine })),
+        )
+      })
+      .catch(() => {
+        // Scans still work without it.
+        if (!cancelled) setFriendRatedWines([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [cloudUser, friendNameById])
 
   useEffect(() => {
     badgeHydratedRef.current = false
@@ -1861,6 +1888,7 @@ export default function App() {
             onAddWine={startAddWine}
             cellarFull={atFreeLimit}
             tastePrior={tastePrior}
+            friendWines={friendRatedWines}
           />
         ) : view === 'insights' ? (
           pro ? (
@@ -2210,6 +2238,7 @@ export default function App() {
           cloudConfigured={isSupabaseConfigured}
           userId={cloudUser?.id}
           tastePrior={tastePrior}
+          friendWines={friendRatedWines}
           onUpgrade={(source) => openPaywall(source)}
         />
         </Suspense>
