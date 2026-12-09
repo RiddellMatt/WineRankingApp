@@ -1,4 +1,4 @@
-import { avatarHue, avatarInitial } from '../lib/avatar'
+import { avatarColor, avatarInitial } from '../lib/avatar'
 
 interface Props {
   displayName: string
@@ -20,7 +20,7 @@ export function Avatar({
 }: Props) {
   const initial = avatarInitial(displayName, email)
   const colorSeed = seed || email || displayName || initial
-  const hue = avatarHue(colorSeed)
+  const color = avatarColor(colorSeed)
   const label = displayName.trim() || email || 'User'
   const classes = `avatar avatar-${size} ${className}`.trim()
 
@@ -35,7 +35,7 @@ export function Avatar({
   return (
     <span
       className={classes}
-      style={{ background: `hsl(${hue} 45% 38%)` }}
+      style={{ background: color }}
       aria-hidden={label ? undefined : true}
       title={label}
     >

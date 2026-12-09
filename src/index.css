@@ -10428,3 +10428,119 @@ a.btn {
   white-space: nowrap;
   padding-inline: 0;
 }
+
+/* ── Colour roles ───────────────────────────────────────
+   Red (--accent) is for actions and alerts: main buttons, the Add tab,
+   unread badges, the favorite heart, focus rings. Selection is neutral,
+   so the one red button on a screen stands out. Gold (--gold) marks
+   rewards: Pro, levels, passport progress and the year recap. */
+:root {
+  --selected-bg: color-mix(in srgb, var(--text) 11%, var(--surface));
+  --selected-border: color-mix(in srgb, var(--text) 34%, var(--border));
+}
+
+/* Segmented controls: a raised neutral pill. */
+.cellar-segment-btn.active,
+.friends-tab.active {
+  background: var(--selected-bg);
+  border-color: transparent;
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+[data-theme='light'] .cellar-segment-btn.active,
+[data-theme='light'] .friends-tab.active {
+  background: var(--surface);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.12),
+    inset 0 0 0 1px var(--border);
+}
+
+/* Chips and tags. */
+.chip.active,
+.cellar-chip.active,
+.tasting-tag-chip.active,
+button.tasting-tag-pill-btn.active,
+.with-friends-chip.active,
+.taste-quiz-option.active {
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--text);
+}
+
+/* A picked sort or filter, and the current option in their menus. */
+.cellar-sort-trigger.active,
+.cellar-filter-category.active.open,
+.cellar-sort-option.active,
+.cellar-filter-sheet-option.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+.cellar-sort-trigger.active .cellar-sort-trigger-value,
+.cellar-sort-trigger.active .cellar-filter-category-name {
+  color: var(--bg);
+}
+
+.cellar-sort-trigger.open,
+.cellar-filter-category.open {
+  border-color: var(--selected-border);
+}
+
+/* The sort button sits at the right of its row, so its menu opens leftward. */
+.cellar-sort-menu--bar .cellar-sort-popover--sheet {
+  left: auto;
+  right: 0;
+  max-width: calc(100vw - 2rem);
+}
+
+/* Tab bar: neutral pill for the current tab; the Add button stays red. */
+.tab.active {
+  border-bottom-color: var(--text);
+}
+
+.tabs.tabs-dock .tab.active,
+html.native-app .tabs.tabs-dock .tab.active {
+  background: var(--selected-bg);
+}
+
+/* Flat buttons: no colored glow, a darker fill when pressed. */
+.btn.primary {
+  box-shadow: none;
+}
+
+.btn.primary:active {
+  background: color-mix(in srgb, var(--accent) 82%, #000);
+}
+
+.tab-fab-bubble {
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.3),
+    0 0 0 3px var(--bg-soft);
+}
+
+.tabs.tabs-dock .tab-fab-bubble {
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.3),
+    0 0 0 2px color-mix(in srgb, var(--surface) 85%, transparent);
+}
+
+/* Rewards in gold. */
+.passport-bar-fill {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 70%, var(--accent)), var(--gold));
+}
+
+.passport-active-journey {
+  border-color: color-mix(in srgb, var(--gold) 40%, var(--border));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--gold) 10%, var(--surface)), var(--surface));
+}
+
+.year-entry {
+  border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 12%, transparent), transparent);
+}
+
+.header-profile.active .avatar {
+  box-shadow: 0 0 0 2px var(--selected-border);
+}
