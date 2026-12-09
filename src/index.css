@@ -1,3 +1,20 @@
+/* ── Type scale ─────────────────────────────────────────────────────────
+   Eleven sizes, after the iOS text styles. Use these instead of new values.
+   Badge digits inside fixed-size circles may go smaller. */
+:root {
+  --fs-11: 0.6875rem;
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-15: 0.9375rem;
+  --fs-16: 1rem;
+  --fs-17: 1.0625rem;
+  --fs-20: 1.25rem;
+  --fs-22: 1.375rem;
+  --fs-24: 1.5rem;
+  --fs-28: 1.75rem;
+  --fs-34: 2.125rem;
+}
+
 @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 :root,
@@ -170,7 +187,7 @@ input,
 select,
 textarea {
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   color: var(--text);
   background: var(--bg-soft);
   border: 1px solid var(--border);
@@ -238,7 +255,7 @@ textarea::placeholder {
 }
 
 .brand-icon {
-  font-size: 2.4rem;
+  font-size: 2.4rem; /* display size, outside the type scale */
   filter: drop-shadow(0 4px 10px rgba(196, 30, 58, 0.4));
 }
 
@@ -291,7 +308,7 @@ textarea::placeholder {
   margin: 0;
   min-width: 0;
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   font-weight: 700;
   letter-spacing: 0.01em;
   text-align: center;
@@ -309,7 +326,7 @@ textarea::placeholder {
 
 .brand-wordmark {
   font-family: var(--font-display);
-  font-size: 1.65rem;
+  font-size: var(--fs-28);
   font-weight: 700;
   margin: 0;
   letter-spacing: 0.04em;
@@ -330,7 +347,7 @@ textarea::placeholder {
 }
 
 .auth-wordmark {
-  font-size: 2.35rem;
+  font-size: 2.35rem; /* display size, outside the type scale */
   text-align: center;
 }
 
@@ -341,21 +358,21 @@ textarea::placeholder {
 
 .brand h1 {
   font-family: var(--font-display);
-  font-size: 1.9rem;
+  font-size: 1.9rem; /* display size, outside the type scale */
   font-weight: 700;
   margin: 0;
   letter-spacing: 0.01em;
 }
 
 .brand h1.brand-wordmark {
-  font-size: 2rem;
+  font-size: 2rem; /* display size, outside the type scale */
   letter-spacing: 0.04em;
 }
 
 .tagline {
   margin: 0;
   color: var(--text-dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 .header-profile {
@@ -382,7 +399,7 @@ textarea::placeholder {
 .header-profile .avatar {
   width: 2.35rem;
   height: 2.35rem;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
 }
 
@@ -472,14 +489,14 @@ textarea::placeholder {
 .notifications-panel-header h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1rem;
+  font-size: var(--fs-16);
 }
 
 .notifications-empty {
   margin: 0;
   padding: 1.25rem 1rem;
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 .notifications-list {
@@ -523,12 +540,12 @@ textarea::placeholder {
 }
 
 .notifications-item-message {
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   line-height: 1.4;
 }
 
 .notifications-item-time {
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-muted);
 }
 
@@ -555,7 +572,7 @@ textarea::placeholder {
   border: none;
   border-bottom: 2px solid transparent;
   color: var(--text-dim);
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   font-weight: 600;
   padding: 0.55rem 0.9rem;
   display: inline-flex;
@@ -681,7 +698,7 @@ textarea::placeholder {
 .scan-hub-add h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -689,7 +706,7 @@ textarea::placeholder {
 
 .scan-hub-add-lead {
   margin: 0.15rem 0 0;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   line-height: 1.3;
   color: var(--text-dim);
 }
@@ -717,7 +734,7 @@ textarea::placeholder {
 .scan-hub-wishlist {
   display: block;
   margin: 0.75rem auto 0;
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
 }
 
 .scan-hub-icon {
@@ -777,13 +794,13 @@ textarea::placeholder {
 
 .scan-hub-row-title {
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   letter-spacing: -0.01em;
   line-height: 1.25;
 }
 
 .scan-hub-row-detail {
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   line-height: 1.3;
   color: var(--text-dim);
 }
@@ -803,7 +820,7 @@ textarea::placeholder {
 .menu-scan-status p {
   margin: 0;
   color: var(--text-dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   line-height: 1.4;
   text-align: left;
 }
@@ -827,7 +844,7 @@ textarea::placeholder {
 
 .cellar-example .cellar-example-kicker {
   margin: 0;
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -893,7 +910,7 @@ textarea::placeholder {
 .profile-panel-name {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: var(--fs-20);
   flex: 0 1 auto;
   min-width: 0;
   line-height: 1.25;
@@ -905,7 +922,7 @@ textarea::placeholder {
 
 .profile-panel-email {
   margin: 0.2rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -922,7 +939,7 @@ textarea::placeholder {
   justify-content: space-between;
   gap: 0.5rem;
   margin-bottom: 0.3rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
 }
 
 .profile-level-title {
@@ -973,7 +990,7 @@ textarea::placeholder {
 
 .profile-panel-ranking h3 {
   margin: 0 0 0.5rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -996,7 +1013,7 @@ textarea::placeholder {
   border: none;
   background: transparent;
   color: var(--text);
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   font-weight: 600;
   padding: 0.1rem 0.15rem;
 }
@@ -1028,7 +1045,7 @@ textarea::placeholder {
   border: none;
   background: transparent;
   color: var(--text-dim);
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1099,11 +1116,11 @@ textarea::placeholder {
 
 .settings-menu-row-label {
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 .settings-menu-row-detail {
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   line-height: 1.3;
   color: var(--text-dim);
 }
@@ -1179,7 +1196,7 @@ textarea::placeholder {
 
 .own-activity-line {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
   color: var(--text);
 }
 
@@ -1191,20 +1208,20 @@ textarea::placeholder {
 
 .own-activity-milestone-icon {
   flex-shrink: 0;
-  font-size: 1.15rem;
+  font-size: var(--fs-17);
   line-height: 1.35;
 }
 
 .own-activity-sub {
   margin: 0.25rem 0 0;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
 .own-activity-time {
   display: block;
   margin-top: 0.35rem;
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
 }
 
@@ -1224,7 +1241,7 @@ textarea::placeholder {
 }
 
 .pro-badge.inline {
-  font-size: 0.7rem;
+  font-size: var(--fs-11);
   transform: translateY(-3px);
   display: inline-block;
 }
@@ -1242,7 +1259,7 @@ textarea::placeholder {
   border: none;
   border-radius: 999px;
   padding: 0.6rem 1.25rem;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   font-weight: 600;
   transition: background 0.15s, transform 0.1s;
 }
@@ -1286,7 +1303,7 @@ textarea::placeholder {
   background: transparent;
   border: none;
   color: var(--text-faint);
-  font-size: 1rem;
+  font-size: var(--fs-16);
   padding: 0.3rem 0.45rem;
   border-radius: 8px;
   transition: background 0.15s, color 0.15s;
@@ -1319,7 +1336,7 @@ a.icon-btn {
   background: transparent;
   border: none;
   color: var(--text-dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   font-weight: 500;
   padding: 0.2rem 0.3rem;
   text-decoration: underline;
@@ -1334,7 +1351,7 @@ a.icon-btn {
 
 .btn.small {
   padding: 0.4rem 0.9rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
 }
 
 /* ── Stats ──────────────────────────────────────────── */
@@ -1393,18 +1410,18 @@ a.icon-btn {
 }
 
 .stats-cellar .stat-value {
-  font-size: 1.2rem;
+  font-size: var(--fs-20);
 }
 
 .stats-cellar .stat-best {
-  font-size: 1rem;
+  font-size: var(--fs-16);
   line-height: 1.35;
   white-space: nowrap;
 }
 
 .stat-value {
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: var(--fs-24);
   font-weight: 700;
   color: var(--text);
   white-space: nowrap;
@@ -1413,19 +1430,19 @@ a.icon-btn {
 }
 
 .stat-best {
-  font-size: 1.15rem;
+  font-size: var(--fs-17);
   line-height: 1.9rem;
 }
 
 .stat-label {
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
 .stat-limit {
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   color: var(--text-faint);
   font-weight: 500;
 }
@@ -1443,7 +1460,7 @@ a.icon-btn {
   border-radius: var(--radius);
   padding: 0.8rem 1.1rem;
   margin-bottom: 1.5rem;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 /* ── Toolbar ────────────────────────────────────────── */
@@ -1522,7 +1539,7 @@ a.icon-btn {
   color: var(--text-dim);
   border-radius: 999px;
   padding: 0.32rem 0.85rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   transition: all 0.15s;
 }
 
@@ -1539,12 +1556,12 @@ a.icon-btn {
 
 .chip-compact {
   padding: 0.26rem 0.65rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   flex-shrink: 0;
 }
 
 .filter-row-label {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1570,7 +1587,7 @@ a.icon-btn {
   border: 1px solid var(--border);
   background: var(--bg-soft);
   color: var(--text);
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   line-height: 1.15;
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
@@ -1585,7 +1602,7 @@ a.icon-btn {
 
 .cellar-sort-trigger-label {
   color: var(--text-faint);
-  font-size: 0.65rem;
+  font-size: var(--fs-11);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1593,7 +1610,7 @@ a.icon-btn {
 
 .cellar-sort-trigger-value {
   font-weight: 600;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
   max-width: 6.5rem;
   overflow: hidden;
@@ -1632,7 +1649,7 @@ a.icon-btn {
   border-radius: calc(var(--radius) - 2px);
   background: transparent;
   color: var(--text-dim);
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   cursor: pointer;
 }
 
@@ -1668,11 +1685,11 @@ a.icon-btn {
 }
 
 .cellar-sort-trigger--bar .cellar-sort-trigger-label {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
 }
 
 .cellar-sort-trigger--bar .cellar-sort-trigger-value {
-  font-size: 1rem;
+  font-size: var(--fs-16);
   max-width: none;
 }
 
@@ -1686,7 +1703,7 @@ a.icon-btn {
 
 .cellar-sort-popover--sheet .cellar-sort-option {
   padding: 0.75rem 0.85rem;
-  font-size: 1rem;
+  font-size: var(--fs-16);
 }
 
 .cellar-tool-row {
@@ -1716,14 +1733,14 @@ a.icon-btn {
 
 .cellar-field-hint {
   margin: -0.15rem 0 0;
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   line-height: 1.35;
   color: var(--text-faint);
 }
 
 .cellar-filter-heading {
   margin: 0.15rem 0 0;
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1773,7 +1790,7 @@ a.icon-btn {
 }
 
 .cellar-filter-category-name {
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--text);
 }
@@ -1807,7 +1824,7 @@ a.icon-btn {
   border-radius: calc(var(--radius) - 2px);
   background: transparent;
   color: var(--text-dim);
-  font-size: 1rem;
+  font-size: var(--fs-16);
   cursor: pointer;
 }
 
@@ -1828,20 +1845,20 @@ a.icon-btn {
 
 .cellar-filter-price-readout {
   margin: 0 0 1rem;
-  font-size: 1.15rem;
+  font-size: var(--fs-17);
   font-weight: 600;
   color: var(--text);
 }
 
 .cellar-filter-price-hint {
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   font-weight: 400;
   color: var(--text-faint);
 }
 
 .cellar-filter-range-label {
   display: block;
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1856,7 +1873,7 @@ a.icon-btn {
 
 .cellar-filter-price-note {
   margin: 1rem 0 0.75rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
 }
 
@@ -1868,7 +1885,7 @@ a.icon-btn {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text-dim);
 }
 
@@ -1932,7 +1949,7 @@ a.icon-btn {
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
   margin: 0.35rem 0 0;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text-muted);
 }
 
@@ -1974,7 +1991,7 @@ a.icon-btn {
 
 .menu-taste-caption {
   margin: 0 0 0.35rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
 }
 
@@ -2057,7 +2074,7 @@ a.icon-btn {
 .friend-favorites-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   font-weight: 600;
 }
 
@@ -2098,7 +2115,7 @@ a.icon-btn {
 .friend-favorite-name {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   font-weight: 700;
   line-height: 1.25;
   display: -webkit-box;
@@ -2110,7 +2127,7 @@ a.icon-btn {
 .friend-favorite-winery {
   margin: 0.3rem 0 0;
   color: var(--text-dim);
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   line-height: 1.3;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -2128,7 +2145,7 @@ a.icon-btn {
 
 .friend-cellar-wishlist-title {
   margin: 0 0 0.65rem;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -2194,7 +2211,7 @@ a.icon-btn {
   justify-content: center;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   background: var(--bg-soft);
   border: 1px solid var(--border);
   color: var(--text-dim);
@@ -2235,7 +2252,7 @@ a.icon-btn {
 
 .wine-name {
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-size: var(--fs-20);
   font-weight: 700;
   margin: 0;
   min-width: 0;
@@ -2248,7 +2265,7 @@ a.icon-btn {
 }
 
 .type-pill {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -2325,14 +2342,14 @@ a.icon-btn {
 .wine-winery {
   margin: 0.1rem 0 0;
   color: var(--text-dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
   font-weight: 500;
 }
 
 .wine-meta {
   margin: 0.1rem 0 0;
   color: var(--text-faint);
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
 }
 
 .wine-tastings {
@@ -2346,7 +2363,7 @@ a.icon-btn {
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--text);
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -2356,7 +2373,7 @@ a.icon-btn {
   padding: 0;
   list-style: none;
   color: var(--text-faint);
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
 }
 
 .wine-tasting-dates li + li {
@@ -2426,7 +2443,7 @@ a.icon-btn {
   gap: 0.35rem;
   margin: 0.15rem 0 0;
   color: var(--text-faint);
-  font-size: 0.83rem;
+  font-size: var(--fs-13);
 }
 
 .wine-purchased-icon {
@@ -2451,7 +2468,7 @@ a.icon-btn {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 500;
   color: var(--text-dim);
 }
@@ -2501,7 +2518,7 @@ a.icon-btn {
   border: none;
   background: transparent;
   color: var(--text);
-  font-size: 1.4rem;
+  font-size: var(--fs-22);
   line-height: 1;
   padding: 0.15rem 0;
   border-radius: 8px;
@@ -2521,7 +2538,7 @@ a.icon-btn {
 .tried-on-weekdays {
   margin-bottom: 0.2rem;
   color: var(--text-faint);
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   text-align: center;
 }
@@ -2532,7 +2549,7 @@ a.icon-btn {
   border-radius: 999px;
   background: transparent;
   color: var(--text);
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
   padding: 0;
 }
 
@@ -2554,7 +2571,7 @@ a.icon-btn {
 .wine-photo-hint {
   margin: 0;
   color: var(--text-faint);
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
 }
 
 .wine-photo-actions {
@@ -2619,7 +2636,7 @@ a.icon-btn {
 
 .wine-photo-more {
   font-family: var(--font-display);
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 .wine-photo-lightbox {
@@ -2662,7 +2679,7 @@ a.icon-btn {
   width: 2.6rem;
   height: 2.6rem;
   border-radius: 999px;
-  font-size: 1.8rem;
+  font-size: var(--fs-28);
   line-height: 1;
   padding: 0;
 }
@@ -2689,7 +2706,7 @@ a.icon-btn {
 .wine-notes {
   margin: 0.5rem 0 0;
   color: var(--text-dim);
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   font-style: italic;
 }
 
@@ -2719,7 +2736,7 @@ a.icon-btn {
 }
 
 .taste-end {
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
 }
 
@@ -2762,7 +2779,7 @@ a.icon-btn {
 
 .taste-section-title {
   display: block;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--text-dim);
   text-transform: uppercase;
@@ -2848,7 +2865,7 @@ a.icon-btn {
   top: 50%;
   transform: translate(-50%, -50%);
   white-space: nowrap;
-  font-size: 0.62rem;
+  font-size: var(--fs-11);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -2856,7 +2873,7 @@ a.icon-btn {
 }
 
 .taste-clear {
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   padding: 0.15rem 0.3rem;
 }
 
@@ -2866,7 +2883,7 @@ a.icon-btn {
 
 .taste-source-caption {
   margin: 0.3rem 0 0;
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
   font-style: italic;
 }
@@ -2887,7 +2904,7 @@ a.icon-btn {
 }
 
 .tasting-tags-label {
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--text-dim);
   text-transform: uppercase;
@@ -2895,7 +2912,7 @@ a.icon-btn {
 }
 
 .tasting-tags-hint {
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
 }
 
@@ -2920,7 +2937,7 @@ a.icon-btn {
 
 .tasting-tags-pro-note {
   margin: 0.55rem 0 0;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
 }
 
@@ -2938,7 +2955,7 @@ a.icon-btn {
 
 .tasting-tags-selected {
   margin: 0.45rem 0 0;
-  font-size: 0.76rem;
+  font-size: var(--fs-12);
   color: var(--text-dim);
 }
 
@@ -2950,7 +2967,7 @@ a.icon-btn {
 }
 
 .tasting-tag-pill {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   border-radius: 999px;
   padding: 0.14rem 0.55rem;
@@ -2977,7 +2994,7 @@ button.tasting-tag-pill-btn.active {
 
 .wine-with-friends {
   margin: 0.35rem 0 0;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   color: var(--star);
   display: flex;
   align-items: center;
@@ -2985,7 +3002,7 @@ button.tasting-tag-pill-btn.active {
 }
 
 .wine-with-friends-icon {
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
   line-height: 1;
 }
 
@@ -2995,7 +3012,7 @@ button.tasting-tag-pill-btn.active {
 
 .with-friends-field-label {
   display: block;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--text-dim);
   margin-bottom: 0.45rem;
@@ -3003,7 +3020,7 @@ button.tasting-tag-pill-btn.active {
 
 .with-friends-hint {
   margin: 0 0 0.55rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   color: var(--text-faint);
   line-height: 1.35;
 }
@@ -3030,7 +3047,7 @@ button.tasting-tag-pill-btn.active {
   border: 1px solid var(--border);
   background: var(--surface-elevated);
   color: var(--text-dim);
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
@@ -3059,12 +3076,12 @@ button.tasting-tag-pill-btn.active {
 
 .taste-caption {
   margin: -0.35rem 0 0.7rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   color: var(--text-faint);
 }
 
 .taste-caption .link-btn {
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   color: var(--star);
 }
 
@@ -3072,13 +3089,13 @@ button.tasting-tag-pill-btn.active {
 
 .menu-scan-status .menu-scan-warning {
   color: var(--star);
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
 }
 
 .menu-scan-quota,
 .menu-scan-note {
   color: var(--text-dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   margin: 0;
 }
 
@@ -3116,7 +3133,7 @@ button.tasting-tag-pill-btn.active {
   justify-content: center;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   background: var(--bg-soft);
   border: 1px solid var(--border);
   color: var(--text-dim);
@@ -3151,7 +3168,7 @@ button.tasting-tag-pill-btn.active {
 .menu-line {
   margin: 0;
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 .best-pick {
@@ -3170,7 +3187,7 @@ button.tasting-tag-pill-btn.active {
 
 .menu-desc {
   margin: 0.2rem 0 0;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   color: var(--text-faint);
   font-style: italic;
 }
@@ -3183,7 +3200,7 @@ button.tasting-tag-pill-btn.active {
 }
 
 .menu-reason {
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-dim);
   background: var(--bg-soft);
   border: 1px solid var(--border);
@@ -3196,7 +3213,7 @@ button.tasting-tag-pill-btn.active {
   font-family: var(--font-display);
   font-weight: 700;
   color: var(--star);
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 /* ── Pairings ───────────────────────────────────────── */
@@ -3210,7 +3227,7 @@ button.tasting-tag-pill-btn.active {
 }
 
 .pairings-label {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -3219,7 +3236,7 @@ button.tasting-tag-pill-btn.active {
 }
 
 .pairing-chip {
-  font-size: 0.76rem;
+  font-size: var(--fs-12);
   color: var(--text-dim);
   background: var(--bg-soft);
   border: 1px solid var(--border);
@@ -3241,7 +3258,7 @@ button.tasting-tag-pill-btn.active {
 
 .scan-summary {
   margin: 0.55rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--star);
 }
 
@@ -3269,7 +3286,7 @@ button.tasting-tag-pill-btn.active {
   margin-left: 0.4rem;
   padding: 0.05rem 0.4rem;
   border-radius: 999px;
-  font-size: 0.68rem;
+  font-size: var(--fs-11);
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -3301,7 +3318,7 @@ button.tasting-tag-pill-btn.active {
 .rating-number {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   color: var(--star);
 }
 
@@ -3310,7 +3327,7 @@ button.tasting-tag-pill-btn.active {
   flex-direction: column;
   align-items: flex-end;
   gap: 0.05rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   line-height: 1.25;
   text-align: right;
   color: var(--text-faint);
@@ -3332,7 +3349,7 @@ button.tasting-tag-pill-btn.active {
 }
 
 .share-wine-btn {
-  font-size: 1rem;
+  font-size: var(--fs-16);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3374,13 +3391,13 @@ button.tasting-tag-pill-btn.active {
 .share-sheet-title {
   margin: 0 0 0.35rem;
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: var(--fs-20);
   text-align: center;
 }
 
 .share-sheet-lead {
   margin: 0 0 1rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text-muted);
   text-align: center;
   line-height: 1.45;
@@ -3425,7 +3442,7 @@ button.tasting-tag-pill-btn.active {
   width: 3.25rem;
   height: 3.25rem;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   font-weight: 800;
   letter-spacing: 0.02em;
   border: 1px solid var(--border);
@@ -3454,7 +3471,7 @@ button.tasting-tag-pill-btn.active {
   border-radius: 999px;
   background: #fff;
   color: #8134af;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   font-weight: 800;
   line-height: 1.1rem;
   text-align: center;
@@ -3474,13 +3491,13 @@ button.tasting-tag-pill-btn.active {
 }
 
 .share-destination-icon-more {
-  font-size: 1.1rem;
+  font-size: var(--fs-17);
   letter-spacing: 0.08em;
   font-weight: 700;
 }
 
 .share-destination-label {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   text-align: center;
   line-height: 1.2;
@@ -3573,7 +3590,7 @@ button.tasting-tag-pill-btn.active {
   width: 4.8rem;
   text-align: right;
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   font-weight: 700;
 }
 
@@ -3616,12 +3633,12 @@ button.tasting-tag-pill-btn.active {
 .score-readout-num {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   color: var(--text-faint);
 }
 
 .score-readout.is-compact .score-readout-num {
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
 }
 
 .score-readout-denom {
@@ -3637,7 +3654,7 @@ button.tasting-tag-pill-btn.active {
 
 .rating-tips h4 {
   margin: 1.1rem 0 0.35rem;
-  font-size: 1rem;
+  font-size: var(--fs-16);
 }
 
 .rating-tip-list {
@@ -3683,7 +3700,7 @@ button.tasting-tag-pill-btn.active {
 }
 
 .rating-tip-kind {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -3701,7 +3718,7 @@ button.tasting-tag-pill-btn.active {
 
 .rating-tip-body {
   color: var(--text-dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
   line-height: 1.4;
 }
 
@@ -3877,7 +3894,7 @@ button.tasting-tag-pill-btn.active {
   margin: 0;
   max-width: 18rem;
   min-height: 2.8em;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   font-weight: 600;
   color: #f7eef1;
   line-height: 1.4;
@@ -4059,7 +4076,7 @@ button.tasting-tag-pill-btn.active {
 .modal-header h2 {
   font-family: var(--font-display);
   margin: 0;
-  font-size: 1.4rem;
+  font-size: var(--fs-22);
 }
 
 .modal-header-titles {
@@ -4068,7 +4085,7 @@ button.tasting-tag-pill-btn.active {
 
 .modal-destination-hint {
   margin: 0.2rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--text-faint);
 }
 
@@ -4097,7 +4114,7 @@ button.tasting-tag-pill-btn.active {
 }
 
 .form-rating > label {
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--text-dim);
   text-transform: uppercase;
@@ -4120,7 +4137,7 @@ button.tasting-tag-pill-btn.active {
 
 .form-rating-hint {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
@@ -4135,7 +4152,7 @@ button.tasting-tag-pill-btn.active {
   margin: 0;
   padding-top: 0.85rem;
   border-top: 1px solid var(--border);
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -4144,20 +4161,20 @@ button.tasting-tag-pill-btn.active {
 
 .same-night-hint {
   margin: -0.5rem 0 0;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   color: var(--text-muted);
 }
 
 .same-night-question {
   margin: 0 0 0.55rem;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
   line-height: 1.4;
   color: var(--text);
 }
 
 .same-night-note {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   line-height: 1.4;
   color: var(--star);
 }
@@ -4168,12 +4185,12 @@ button.tasting-tag-pill-btn.active {
   border-radius: 12px;
   background: var(--bg-soft);
   border: 1px solid var(--border);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .rank-preview-detail {
   color: var(--text-dim);
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
 }
 
 .buy-again-options {
@@ -4188,7 +4205,7 @@ button.tasting-tag-pill-btn.active {
   color: var(--text);
   border-radius: 999px;
   padding: 0.35rem 0.85rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   cursor: pointer;
 }
 
@@ -4230,7 +4247,7 @@ button.tasting-tag-pill-btn.active {
 
 .ranking-preference-desc {
   display: block;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
@@ -4266,7 +4283,7 @@ button.tasting-tag-pill-btn.active {
 
 .rating-part-label {
   min-width: 2.45rem;
-  font-size: 0.68rem;
+  font-size: var(--fs-11);
   font-weight: 600;
   line-height: 1;
   text-align: right;
@@ -4278,7 +4295,7 @@ button.tasting-tag-pill-btn.active {
   margin-top: 0.25rem;
   padding: 0.1rem 0.45rem;
   border-radius: 999px;
-  font-size: 0.68rem;
+  font-size: var(--fs-11);
   background: var(--bg-soft);
   border: 1px solid var(--border);
   color: var(--text-dim);
@@ -4297,7 +4314,7 @@ button.tasting-tag-pill-btn.active {
 }
 
 .field > span {
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 500;
   color: var(--text-dim);
 }
@@ -4312,7 +4329,7 @@ textarea {
 
 .form-error {
   color: var(--danger);
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   margin: 0.8rem 0 0;
 }
 
@@ -4455,7 +4472,7 @@ html.keyboard-open .wine-form-modal .modal-actions-buttons {
 .insights-leaders-modal .modal-header h2 {
   flex: 1;
   min-width: 0;
-  font-size: 1.2rem;
+  font-size: var(--fs-20);
   line-height: 1.35;
   padding-right: 0.35rem;
 }
@@ -4489,7 +4506,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .stamp-wines-modal-icon {
-  font-size: 1.25rem;
+  font-size: var(--fs-20);
 }
 
 .stamp-wines-list,
@@ -4522,7 +4539,7 @@ html.app-scroll-locked.native-app .content {
 .stamp-wine-name,
 .insights-leader-name {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -4530,7 +4547,7 @@ html.app-scroll-locked.native-app .content {
 .stamp-wine-winery,
 .insights-leader-sub {
   margin: 0.15rem 0 0;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
@@ -4545,19 +4562,19 @@ html.app-scroll-locked.native-app .content {
 .stamp-wine-rating {
   font-weight: 600;
   color: var(--star);
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
 }
 
 .stamp-wine-when,
 .insights-leader-when {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
 }
 
 .insights-leader-rank {
   font-weight: 700;
   color: var(--gold);
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   min-width: 1.5rem;
 }
 
@@ -4570,7 +4587,7 @@ html.app-scroll-locked.native-app .content {
 .upgrade-reason {
   color: var(--text-dim);
   margin: 0 0 1.2rem;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 .upgrade-features {
@@ -4598,19 +4615,19 @@ html.app-scroll-locked.native-app .content {
   background: var(--bg-soft);
   border: 1px solid var(--border);
   border-radius: 9px;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   color: var(--star);
 }
 
 .upgrade-features strong {
   display: block;
-  font-size: 0.94rem;
+  font-size: var(--fs-15);
 }
 
 .upgrade-features p {
   margin: 0.1rem 0 0;
   color: var(--text-dim);
-  font-size: 0.84rem;
+  font-size: var(--fs-13);
 }
 
 .upgrade-cta {
@@ -4618,7 +4635,7 @@ html.app-scroll-locked.native-app .content {
   width: 100%;
   text-align: center;
   text-decoration: none;
-  font-size: 1rem;
+  font-size: var(--fs-16);
   padding: 0.75rem 1.25rem;
 }
 
@@ -4635,7 +4652,7 @@ html.app-scroll-locked.native-app .content {
 
 .upgrade-note {
   color: var(--text-faint);
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   text-align: center;
   margin: 0;
 }
@@ -4660,7 +4677,7 @@ html.app-scroll-locked.native-app .content {
 
 .insights-lead {
   margin: 0 0 0.85rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text-dim);
 }
 
@@ -4673,14 +4690,14 @@ html.app-scroll-locked.native-app .content {
 
 .insight-card-hint {
   margin: -0.45rem 0 0.85rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   color: var(--text-faint);
   line-height: 1.35;
 }
 
 .insight-empty-copy {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text-dim);
 }
 
@@ -4703,7 +4720,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .rating-column-count {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   color: var(--text-dim);
   min-height: 1rem;
@@ -4730,7 +4747,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .rating-column-label {
-  font-size: 0.65rem;
+  font-size: var(--fs-11);
   color: var(--text-faint);
   text-align: center;
   line-height: 1.2;
@@ -4769,12 +4786,12 @@ html.app-scroll-locked.native-app .content {
 
 .type-mix-total {
   font-family: var(--font-display);
-  font-size: 1.35rem;
+  font-size: var(--fs-22);
   font-weight: 700;
 }
 
 .type-mix-total-label {
-  font-size: 0.62rem;
+  font-size: var(--fs-11);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-faint);
@@ -4782,7 +4799,7 @@ html.app-scroll-locked.native-app .content {
 
 .type-mix-lead {
   margin-top: 0.2rem;
-  font-size: 0.58rem;
+  font-size: var(--fs-11);
   color: var(--text-dim);
   max-width: 100%;
   overflow: hidden;
@@ -4806,7 +4823,7 @@ html.app-scroll-locked.native-app .content {
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
 }
 
 .type-mix-swatch {
@@ -4833,7 +4850,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .type-mix-legend-avg {
-  font-size: 0.68rem;
+  font-size: var(--fs-11);
   font-weight: 500;
   color: var(--text-faint);
 }
@@ -4855,7 +4872,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .insight-ranked-rank {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 700;
   color: var(--text-faint);
   width: 1.1rem;
@@ -4868,7 +4885,7 @@ html.app-scroll-locked.native-app .content {
 
 .insight-ranked-label {
   display: block;
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   margin-bottom: 0.25rem;
   overflow: hidden;
@@ -4892,7 +4909,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .insight-ranked-meta {
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   display: flex;
@@ -4903,7 +4920,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .insight-ranked-avg {
-  font-size: 0.68rem;
+  font-size: var(--fs-11);
   font-weight: 500;
   color: var(--star);
 }
@@ -4913,7 +4930,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .insights .stats > .stat:not(.stat-feature) .stat-value {
-  font-size: 1.35rem;
+  font-size: var(--fs-22);
   line-height: 1.2;
   white-space: normal;
 }
@@ -4929,11 +4946,11 @@ html.app-scroll-locked.native-app .content {
   overflow: visible;
   text-overflow: unset;
   line-height: 1.35;
-  font-size: 1.12rem;
+  font-size: var(--fs-17);
 }
 
 .stat-tap-hint {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -4951,12 +4968,12 @@ html.app-scroll-locked.native-app .content {
 .insight-card h3 {
   font-family: var(--font-display);
   margin: 0 0 0.9rem;
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
 }
 
 .insight-card-lead {
   margin: -0.45rem 0 0.85rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
@@ -4981,7 +4998,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .price-band-label {
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
@@ -4994,7 +5011,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .price-band-score {
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--star);
@@ -5006,7 +5023,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .price-band-count {
-  font-size: 0.68rem;
+  font-size: var(--fs-11);
   font-weight: 500;
   color: var(--text-faint);
 }
@@ -5032,7 +5049,7 @@ html.app-scroll-locked.native-app .content {
   grid-template-columns: minmax(0, 1fr) minmax(2.25rem, 4.25rem) auto;
   align-items: center;
   gap: 0.5rem 0.65rem;
-  font-size: 0.84rem;
+  font-size: var(--fs-13);
 }
 
 .bar-row-histogram {
@@ -5048,7 +5065,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .insight-group-toolbar-label {
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
@@ -5139,7 +5156,7 @@ html.keyboard-open .auth-screen {
 
 .auth-tagline {
   color: var(--text-dim);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
   margin: 0 0 1.4rem;
 }
 
@@ -5179,7 +5196,7 @@ html.keyboard-open .auth-screen {
   gap: 0.75rem;
   margin: 1.25rem 0;
   color: var(--text-faint);
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
 }
 
 .auth-divider::before,
@@ -5220,7 +5237,7 @@ html.keyboard-open .auth-screen {
 
 .auth-legal a {
   color: var(--accent);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -5234,13 +5251,13 @@ html.keyboard-open .auth-screen {
 
 .auth-offline-note {
   color: var(--text-faint);
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   margin: 0.6rem 0 0;
 }
 
 .auth-info {
   color: var(--star);
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   margin: 0;
 }
 
@@ -5267,7 +5284,7 @@ html.keyboard-open .auth-screen {
   height: 0;
   margin: 0;
   color: var(--text-dim);
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
@@ -5350,7 +5367,7 @@ html.keyboard-open .auth-screen {
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   line-height: 1.25rem;
 }
 
@@ -5410,7 +5427,7 @@ html.keyboard-open .auth-screen {
 .activity-sub {
   margin: 0.2rem 0 0;
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 .activity-meta {
@@ -5418,7 +5435,7 @@ html.keyboard-open .auth-screen {
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
   margin-top: 0.35rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--text-muted);
 }
 
@@ -5448,7 +5465,7 @@ html.keyboard-open .auth-screen {
   border: 1px solid var(--border);
   background: var(--bg-soft);
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   line-height: 1.2;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -5471,13 +5488,13 @@ html.keyboard-open .auth-screen {
 }
 
 .activity-reaction-emoji {
-  font-size: 1rem;
+  font-size: var(--fs-16);
   line-height: 1;
 }
 
 .activity-reaction-count {
   font-weight: 600;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
 }
 
 .friends-invite {
@@ -5493,7 +5510,7 @@ html.keyboard-open .auth-screen {
 
 .friends-hint {
   color: var(--text-dim);
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   margin: 0 0 0.8rem;
 }
 
@@ -5511,7 +5528,7 @@ html.keyboard-open .auth-screen {
 .friends-invite-code {
   margin: 0 0 0.35rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 1.15rem;
+  font-size: var(--fs-17);
   font-weight: 700;
   letter-spacing: 0.14em;
 }
@@ -5569,7 +5586,7 @@ html.keyboard-open .auth-screen {
 }
 
 .friends-email {
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5584,7 +5601,7 @@ html.keyboard-open .auth-screen {
 
 .friends-empty {
   color: var(--text-dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 .friend-back {
@@ -5626,7 +5643,7 @@ html.keyboard-open .auth-screen {
 .account-settings-tab {
   flex: 0 0 auto;
   min-width: 4.1rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   padding: 0.55rem 0.65rem;
 }
 
@@ -5638,7 +5655,7 @@ html.keyboard-open .auth-screen {
 
 .account-cloud-cta-inset p {
   margin: 0 0 0.65rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text-dim);
 }
 
@@ -5671,19 +5688,19 @@ html.show-banner-ad .account-panel {
 .avatar-sm {
   width: 2.5rem;
   height: 2.5rem;
-  font-size: 1rem;
+  font-size: var(--fs-16);
 }
 
 .avatar-md {
   width: 3.5rem;
   height: 3.5rem;
-  font-size: 1.4rem;
+  font-size: var(--fs-22);
 }
 
 .avatar-lg {
   width: 3rem;
   height: 3rem;
-  font-size: 1.2rem;
+  font-size: var(--fs-20);
 }
 
 .avatar-img {
@@ -5719,7 +5736,7 @@ html.show-banner-ad .account-panel {
 .profile-preview-hint {
   margin: 0;
   flex: 1;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text-dim);
   line-height: 1.4;
 }
@@ -5734,7 +5751,7 @@ html.show-banner-ad .account-panel {
 
 .profile-milestone-label {
   margin: 0 0 0.35rem;
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -5743,7 +5760,7 @@ html.show-banner-ad .account-panel {
 
 .profile-milestone-summary {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text);
   line-height: 1.45;
 }
@@ -5854,7 +5871,7 @@ html.show-banner-ad .account-panel {
   border-radius: 999px;
   background: var(--bg-soft);
   border: 1px solid var(--border);
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   flex-shrink: 0;
 }
 
@@ -5886,7 +5903,7 @@ html.show-banner-ad .account-panel {
 
 .badge-tiers-body {
   padding: 0 1.25rem 1.25rem;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
   color: var(--text-dim);
 }
 
@@ -5902,7 +5919,7 @@ html.show-banner-ad .account-panel {
 .badge-tiers-row {
   padding: 0.3rem 0.75rem;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -5929,19 +5946,19 @@ html.show-banner-ad .account-panel {
 .badge-tiers-examples {
   margin: 0.5rem 0 0;
   padding-left: 1.1rem;
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
 }
 
 .account-hero-name {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.35rem;
+  font-size: var(--fs-22);
 }
 
 .account-hero-email {
   margin: 0.2rem 0 0;
   color: var(--text-dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 .account-hero-actions {
@@ -5976,7 +5993,7 @@ html.show-banner-ad .account-panel {
 
 .account-section h3 {
   margin: 0 0 0.85rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -5997,7 +6014,7 @@ html.show-banner-ad .account-panel {
 .account-delete p {
   margin: 0;
   color: var(--text-dim);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .account-delete-form {
@@ -6015,14 +6032,14 @@ html.show-banner-ad .account-panel {
 
 .account-hint {
   margin: 0.35rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--text-faint);
 }
 
 .account-subscription-legal {
   margin: 0.85rem 0 0;
   color: var(--text-dim);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .account-legal-links {
@@ -6034,13 +6051,13 @@ html.show-banner-ad .account-panel {
 
 .account-legal-links a {
   color: var(--accent);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .account-cloud-cta p {
   margin: 0 0 0.85rem;
   color: var(--text-dim);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .account-plan {
@@ -6064,20 +6081,20 @@ html.show-banner-ad .account-panel {
 
 .account-plan-name {
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
 }
 
 .account-plan-detail {
   margin: 0;
   color: var(--text-dim);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .account-pro-features {
   margin: 0.85rem 0;
   padding-left: 1.1rem;
   color: var(--text-dim);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .account-pro-features li + li {
@@ -6148,7 +6165,7 @@ html.show-banner-ad .account-panel {
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
   cursor: pointer;
 }
 
@@ -6266,11 +6283,11 @@ html.show-banner-ad .account-panel {
   }
 
   .brand h1 {
-    font-size: 1.45rem;
+    font-size: var(--fs-24);
   }
 
   .brand-icon {
-    font-size: 2rem;
+    font-size: 2rem; /* display size, outside the type scale */
   }
 
   .header-actions {
@@ -6287,7 +6304,7 @@ html.show-banner-ad .account-panel {
     justify-content: center;
     padding-left: 0.85rem;
     padding-right: 0.85rem;
-    font-size: 0.88rem;
+    font-size: var(--fs-15);
   }
 
   .notifications-panel {
@@ -6340,7 +6357,7 @@ html.show-banner-ad .account-panel {
     min-width: 0;
     max-width: none;
     justify-content: center;
-    font-size: 0.75rem;
+    font-size: var(--fs-12);
     font-weight: 600;
     padding: 0.3rem 0.08rem;
     min-height: 2.45rem;
@@ -6461,7 +6478,7 @@ html.show-banner-ad .account-panel {
   }
 
   .wine-meta {
-    font-size: 0.82rem;
+    font-size: var(--fs-13);
   }
 
   .form-grid {
@@ -6494,13 +6511,13 @@ html.show-banner-ad .account-panel {
   .menu-score {
     width: 2.75rem;
     height: 2.75rem;
-    font-size: 0.95rem;
+    font-size: var(--fs-15);
   }
 
   .bar-row {
     grid-template-columns: minmax(0, 1fr) minmax(2rem, 3.5rem) auto;
     gap: 0.4rem 0.5rem;
-    font-size: 0.78rem;
+    font-size: var(--fs-12);
   }
 
   .bar-row-histogram {
@@ -6674,7 +6691,7 @@ html.show-banner-ad .account-panel {
   }
 
   .app-footer-note {
-    font-size: 0.82rem;
+    font-size: var(--fs-13);
   }
 }
 
@@ -6707,13 +6724,13 @@ html.show-banner-ad .account-panel {
 }
 
 .passport-atlas-metric-value {
-  font-size: 1.5rem;
+  font-size: var(--fs-24);
   font-weight: 700;
   font-family: var(--font-display);
 }
 
 .passport-atlas-metric-label {
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-muted);
   text-align: center;
 }
@@ -6736,13 +6753,13 @@ html.show-banner-ad .account-panel {
 }
 
 .passport-active-journey-icon {
-  font-size: 2rem;
+  font-size: 2rem; /* display size, outside the type scale */
   line-height: 1;
 }
 
 .passport-active-journey-eyebrow {
   margin: 0;
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -6751,19 +6768,19 @@ html.show-banner-ad .account-panel {
 
 .passport-active-journey-title {
   margin: 0.15rem 0 0;
-  font-size: 1.1rem;
+  font-size: var(--fs-17);
   font-family: var(--font-display);
 }
 
 .passport-active-journey-desc {
   margin: 0.25rem 0 0;
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
 .passport-active-journey-nudge {
   margin: 0.75rem 0 0.5rem;
-  font-size: 0.84rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--gold);
 }
@@ -6780,13 +6797,13 @@ html.show-banner-ad .account-panel {
 }
 
 .monthly-challenge-icon {
-  font-size: 1.75rem;
+  font-size: var(--fs-28);
   line-height: 1;
 }
 
 .monthly-challenge-eyebrow {
   margin: 0;
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -6795,13 +6812,13 @@ html.show-banner-ad .account-panel {
 
 .monthly-challenge-head h3 {
   margin: 0.15rem 0 0;
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   font-family: var(--font-display);
 }
 
 .monthly-challenge-desc {
   margin: 0.35rem 0 0;
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
@@ -6819,7 +6836,7 @@ html.show-banner-ad .account-panel {
 
 .monthly-challenge-done {
   margin: 0.5rem 0 0;
-  font-size: 0.84rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--gold);
 }
@@ -6834,7 +6851,7 @@ html.show-banner-ad .account-panel {
 
 .monthly-challenge-join-copy {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
@@ -6846,7 +6863,7 @@ html.show-banner-ad .account-panel {
 
 .monthly-challenge-friends-label {
   margin: 0 0 0.5rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   color: var(--text-dim);
 }
@@ -6864,7 +6881,7 @@ html.show-banner-ad .account-panel {
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
 }
 
 .monthly-challenge-standing.is-you {
@@ -6919,19 +6936,19 @@ html.show-banner-ad .account-panel {
 }
 
 .passport-stamp-icon {
-  font-size: 1.45rem;
+  font-size: var(--fs-24);
   line-height: 1;
 }
 
 .passport-stamp-label {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .passport-stamp-detail {
-  font-size: 0.68rem;
+  font-size: var(--fs-11);
   color: var(--text-muted);
 }
 
@@ -6946,7 +6963,7 @@ html.show-banner-ad .account-panel {
 
 .passport-social-hook .passport-social-message {
   margin: 0 0 0.75rem;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
   line-height: 1.45;
 }
 
@@ -6976,7 +6993,7 @@ html.show-banner-ad .account-panel {
 .passport-details-heading {
   margin: 0 0 0.75rem;
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   color: var(--text);
 }
 
@@ -7003,12 +7020,12 @@ html.show-banner-ad .account-panel {
 }
 
 .journey-list-compact .journey-title {
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
 }
 
 .journey-list-compact .journey-requirement {
   margin: 0.12rem 0 0;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-dim);
   line-height: 1.35;
 }
@@ -7048,7 +7065,7 @@ html.show-banner-ad .account-panel {
 }
 
 .passport-highlight-icon {
-  font-size: 1.35rem;
+  font-size: var(--fs-22);
 }
 
 .passport-stats-row {
@@ -7068,12 +7085,12 @@ html.show-banner-ad .account-panel {
 }
 
 .passport-stat-value {
-  font-size: 1.35rem;
+  font-size: var(--fs-22);
   font-weight: 700;
 }
 
 .passport-stat-label {
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-muted);
   text-align: center;
 }
@@ -7092,13 +7109,13 @@ html.show-banner-ad .account-panel {
 
 .passport-card h3 {
   margin: 0 0 0.75rem;
-  font-size: 1rem;
+  font-size: var(--fs-16);
 }
 
 .passport-empty {
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
   line-height: 1.45;
 }
 
@@ -7116,7 +7133,7 @@ html.show-banner-ad .account-panel {
 }
 
 .passport-bar-label {
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7136,7 +7153,7 @@ html.show-banner-ad .account-panel {
 }
 
 .passport-bar-value {
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   min-width: 1.25rem;
   text-align: right;
@@ -7171,12 +7188,12 @@ html.show-banner-ad .account-panel {
 
 .standing-you {
   display: block;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--text-muted);
 }
 
 .standing-leader {
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   font-weight: 600;
   text-align: right;
   white-space: nowrap;
@@ -7236,7 +7253,7 @@ html.show-banner-ad .account-panel {
 }
 
 .badge-medal-icon {
-  font-size: 1.45rem;
+  font-size: var(--fs-24);
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
 }
 
@@ -7263,7 +7280,7 @@ html.show-banner-ad .account-panel {
 }
 
 .badge-medal-sm .badge-medal-icon {
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
 }
 
 .badge-medal-sm .badge-medal-tier {
@@ -7298,19 +7315,19 @@ html.show-banner-ad .account-panel {
 
 .badge-title {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: var(--fs-16);
 }
 
 .badge-desc {
   margin: 0.15rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--text-muted);
   line-height: 1.35;
 }
 
 .badge-progress {
   margin: 0.35rem 0 0;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--gold);
 }
@@ -7333,7 +7350,7 @@ html.show-banner-ad .account-panel {
 
 .passport-journeys-intro {
   margin: 0 0 0.85rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text-muted);
 }
 
@@ -7361,7 +7378,7 @@ html.show-banner-ad .account-panel {
 }
 
 .journey-icon {
-  font-size: 1.5rem;
+  font-size: var(--fs-24);
   line-height: 1;
 }
 
@@ -7372,18 +7389,18 @@ html.show-banner-ad .account-panel {
 
 .journey-title {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 .journey-desc {
   margin: 0.2rem 0 0.5rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   color: var(--text-muted);
 }
 
 .journey-nudge {
   margin: 0 0 0.45rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--gold);
 }
@@ -7409,7 +7426,7 @@ html.show-banner-ad .account-panel {
 }
 
 .journey-progress-label {
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   color: var(--gold);
   white-space: nowrap;
@@ -7464,7 +7481,7 @@ html.show-banner-ad .account-panel {
   border: none;
   background: transparent;
   color: var(--text-faint);
-  font-size: 1.15rem;
+  font-size: var(--fs-17);
   line-height: 1;
   padding: 0.2rem 0.4rem;
   cursor: pointer;
@@ -7496,7 +7513,7 @@ html.show-banner-ad .account-panel {
   background: transparent;
   color: var(--text);
   padding: 0.55rem 0.75rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   cursor: pointer;
 }
 
@@ -7536,12 +7553,12 @@ html.show-banner-ad .account-panel {
 }
 
 .place-picker-result-title {
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
   font-weight: 600;
 }
 
 .place-picker-result-sub {
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   line-height: 1.3;
   color: var(--text-faint);
 }
@@ -7553,7 +7570,7 @@ html.show-banner-ad .account-panel {
 .place-picker-actions .link-btn {
   align-self: flex-start;
   padding: 0;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
 }
 
 .place-picker-actions .link-btn:disabled {
@@ -7574,7 +7591,7 @@ html.show-banner-ad .account-panel {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-muted);
 }
 
@@ -7622,11 +7639,11 @@ html.show-banner-ad .account-panel {
 
 .friend-milestone-name {
   font-weight: 600;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .friend-milestone-summary {
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   color: var(--text-muted);
 }
 
@@ -7641,7 +7658,7 @@ html.show-banner-ad .account-panel {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   padding: 0.12rem 0.4rem;
   border-radius: 999px;
   background: color-mix(in srgb, var(--gold) 12%, var(--surface-3));
@@ -7734,11 +7751,11 @@ html.show-banner-ad .account-panel {
 
 .theme-option-label {
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 .theme-option-desc {
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   line-height: 1.45;
   color: var(--text-dim);
 }
@@ -7835,7 +7852,7 @@ html.show-banner-ad .account-panel {
   color: var(--text);
   border-radius: 999px;
   padding: 0.45rem 0.95rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18);
   animation: xp-toast-in 0.28s ease;
@@ -7858,7 +7875,7 @@ html.show-banner-ad .account-panel {
 }
 
 .xp-toast-level-kicker {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-dim);
@@ -7867,12 +7884,12 @@ html.show-banner-ad .account-panel {
 
 .xp-toast-level-title {
   font-family: var(--font-display);
-  font-size: 1rem;
+  font-size: var(--fs-16);
   color: var(--text);
 }
 
 .xp-toast-level-xp {
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--gold);
   font-variant-numeric: tabular-nums;
 }
@@ -7902,11 +7919,11 @@ html.show-banner-ad .account-panel {
 
 .badge-toast-title {
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 .badge-toast-desc {
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
@@ -8099,7 +8116,7 @@ html.native-app .tabs.tabs-dock .tab {
   min-width: 0;
   max-width: none;
   justify-content: center;
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   font-weight: 600;
   padding: 0.3rem 0.08rem;
   min-height: 2.45rem;
@@ -8140,7 +8157,7 @@ html.native-app .tab-icon-svg {
 
 html.native-app .tabs.tabs-dock .tab-dock-label {
   display: block;
-  font-size: 0.62rem;
+  font-size: var(--fs-11);
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.01em;
@@ -8244,7 +8261,7 @@ html.native-ios-tab-bar.ad-banner-pending.show-banner-ad::after {
   bottom: calc(var(--tab-bar-height, 3.55rem) + var(--safe-bottom) + var(--banner-ad-height, 0px));
   z-index: 2147483000;
   padding: 0.2rem 0.45rem;
-  font-size: 0.62rem;
+  font-size: var(--fs-11);
   line-height: 1.25;
   text-align: center;
   color: #ffd8df;
@@ -8286,7 +8303,7 @@ html.native-ios-tab-bar .ad-banner-probe {
 
 .user-guide-kicker {
   margin: 0 0 0.25rem;
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -8296,7 +8313,7 @@ html.native-ios-tab-bar .ad-banner-probe {
 .user-guide-card h2 {
   margin: 0 0 0.35rem;
   font-family: var(--font-display);
-  font-size: 1.35rem;
+  font-size: var(--fs-22);
 }
 
 .user-guide-body {
@@ -8355,12 +8372,12 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .pro-paywall .pro-badge {
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
 }
 
 .pro-paywall-title {
   font-family: var(--font-display);
-  font-size: 1.55rem;
+  font-size: var(--fs-24);
   line-height: 1.2;
   margin: 0 0 0.45rem;
 }
@@ -8368,7 +8385,7 @@ html.native-ios-tab-bar .user-guide-card {
 .pro-paywall-lead {
   margin: 0 0 1rem;
   color: var(--text-dim);
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 .pro-paywall-benefits {
@@ -8382,7 +8399,7 @@ html.native-ios-tab-bar .user-guide-card {
 .pro-paywall-benefits li {
   position: relative;
   padding-left: 1.6rem;
-  font-size: 0.93rem;
+  font-size: var(--fs-15);
 }
 
 .pro-paywall-benefits li::before {
@@ -8427,11 +8444,11 @@ html.native-ios-tab-bar .user-guide-card {
   gap: 0.4rem;
   flex-wrap: wrap;
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 .pro-paywall-save {
-  font-size: 0.68rem;
+  font-size: var(--fs-11);
   font-weight: 700;
   letter-spacing: 0.02em;
   background: linear-gradient(145deg, #f5cf6e, #c8901f);
@@ -8441,24 +8458,24 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .pro-paywall-plan-price {
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   font-weight: 700;
 }
 
 .pro-paywall-plan-note {
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-muted);
 }
 
 .pro-paywall-cta {
   width: 100%;
   min-height: 48px;
-  font-size: 1rem;
+  font-size: var(--fs-16);
 }
 
 .pro-paywall-terms {
   margin: 0.55rem 0 0;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
   text-align: center;
 }
@@ -8473,7 +8490,7 @@ html.native-ios-tab-bar .user-guide-card {
 .pro-paywall-legal {
   justify-content: center;
   margin-bottom: 0;
-  font-size: 0.78rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
 }
 
@@ -8494,7 +8511,7 @@ html.native-ios-tab-bar .user-guide-card {
   position: relative;
   display: grid;
   gap: 0.05rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
 }
 
 .pro-paywall-timeline li::before {
@@ -8509,7 +8526,7 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .pro-paywall-timeline strong {
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
 }
 
 .pro-paywall-timeline span {
@@ -8530,7 +8547,7 @@ html.native-ios-tab-bar .user-guide-card {
 
 .type-chip {
   font: inherit;
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   padding: 0.42rem 0.8rem;
   border-radius: 999px;
@@ -8559,7 +8576,7 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .form-ratings-quick .form-rating > label {
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -8587,7 +8604,7 @@ html.native-ios-tab-bar .user-guide-card {
 
 .form-details-toggle-sub {
   grid-column: 1;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   color: var(--text-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8597,7 +8614,7 @@ html.native-ios-tab-bar .user-guide-card {
 .form-details-chevron {
   grid-column: 2;
   grid-row: 1 / span 2;
-  font-size: 1.4rem;
+  font-size: var(--fs-22);
   line-height: 1;
   color: var(--text-faint);
   transition: transform 0.15s ease;
@@ -8681,7 +8698,7 @@ html.native-ios-tab-bar .user-guide-card {
   gap: 0.5rem;
   min-width: 0;
   color: var(--text-dim);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .rank-reveal-wine-name {
@@ -8693,7 +8710,7 @@ html.native-ios-tab-bar .user-guide-card {
 .rank-reveal-title {
   margin: 0.55rem 0 0.2rem;
   font-family: var(--font-display);
-  font-size: 1.7rem;
+  font-size: var(--fs-28);
   letter-spacing: -0.02em;
   line-height: 1.15;
 }
@@ -8708,7 +8725,7 @@ html.native-ios-tab-bar .user-guide-card {
 .rank-reveal-lead {
   margin: 0 0 0.85rem;
   color: var(--text-dim);
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 .rank-reveal-ladder {
@@ -8729,7 +8746,7 @@ html.native-ios-tab-bar .user-guide-card {
   background: var(--bg-soft);
   border: 1px solid var(--border);
   color: var(--text-dim);
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .rank-reveal-row.is-current {
@@ -8830,7 +8847,7 @@ html.native-ios-tab-bar .user-guide-card {
   flex-wrap: wrap;
   gap: 0.25rem 0.9rem;
   margin: 0.2rem 0 0.75rem;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
   color: var(--text-dim);
 }
 
@@ -8860,7 +8877,7 @@ html.native-ios-tab-bar .user-guide-card {
   font: inherit;
   margin-left: auto;
   padding: 0.18rem 0.6rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   border-radius: 999px;
   border: 1px solid var(--border);
@@ -8909,7 +8926,7 @@ html.native-ios-tab-bar .user-guide-card {
 .cellar-chip {
   font: inherit;
   flex: 0 0 auto;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   padding: 0.38rem 0.8rem;
   border-radius: 999px;
@@ -8939,7 +8956,7 @@ html.native-ios-tab-bar .user-guide-card {
 
 .settings-group-heading {
   margin: 0 0.25rem;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--text-faint);
 }
@@ -8983,12 +9000,12 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .settings-pro-card-detail {
-  font-size: 0.84rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
 .settings-pro-card-cta {
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   font-weight: 700;
   color: var(--brand-gold);
   white-space: nowrap;
@@ -9003,7 +9020,7 @@ html.native-ios-tab-bar .user-guide-card {
 
   html:not(.native-app) .tabs.tabs-dock .tab-dock-label {
     display: block;
-    font-size: 0.62rem;
+    font-size: var(--fs-11);
     font-weight: 600;
     line-height: 1;
   }
@@ -9136,7 +9153,7 @@ html.native-ios-tab-bar .user-guide-card {
 .stats-teaser-card h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.35rem;
+  font-size: var(--fs-22);
 }
 
 .stats-teaser-lock {
@@ -9151,14 +9168,14 @@ html.native-ios-tab-bar .user-guide-card {
 
 .stats-teaser-hook {
   margin: 0;
-  font-size: 1.02rem;
+  font-size: var(--fs-16);
   font-weight: 600;
   color: var(--brand-gold-soft);
 }
 
 .stats-teaser-sub {
   margin: 0 0 0.35rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text-dim);
 }
 
@@ -9187,14 +9204,14 @@ html.native-ios-tab-bar .user-guide-card {
 
 .predicted-score-value {
   font-family: var(--font-display);
-  font-size: 1.45rem;
+  font-size: var(--fs-24);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
 .predicted-score.is-compact .predicted-score-value {
-  font-size: 1.15rem;
+  font-size: var(--fs-17);
 }
 
 .predicted-score-copy {
@@ -9205,17 +9222,17 @@ html.native-ios-tab-bar .user-guide-card {
 
 .predicted-score-line {
   font-weight: 600;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .predicted-score-basis {
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   color: var(--text-faint);
 }
 
 button.predicted-score.is-locked {
   font: inherit;
-  font-size: 0.86rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   color: var(--brand-gold);
   cursor: pointer;
@@ -9234,7 +9251,7 @@ button.predicted-score.is-locked {
 .app-crash-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: var(--fs-24);
 }
 
 /* Taste quiz (src/components/TasteQuiz.tsx) */
@@ -9248,13 +9265,13 @@ button.predicted-score.is-locked {
 
 .taste-quiz h2 {
   font-family: var(--font-display);
-  font-size: 1.4rem;
+  font-size: var(--fs-22);
   margin: 0 0 0.5rem;
 }
 
 .taste-quiz-kicker {
   margin: 0 0 0.35rem;
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--accent);
@@ -9267,7 +9284,7 @@ button.predicted-score.is-locked {
 }
 
 .taste-quiz-note {
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   margin-top: 1rem;
 }
 
@@ -9290,7 +9307,7 @@ button.predicted-score.is-locked {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 0.75rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
 }
 
 .taste-quiz-count {
@@ -9314,7 +9331,7 @@ button.predicted-score.is-locked {
   color: var(--text);
   border-radius: 12px;
   padding: 0.8rem 1rem;
-  font-size: 1rem;
+  font-size: var(--fs-16);
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -9331,7 +9348,7 @@ button.predicted-score.is-locked {
 }
 
 .taste-quiz-option-hint {
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
@@ -9351,7 +9368,7 @@ button.predicted-score.is-locked {
 }
 
 .taste-quiz-grape-name {
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   line-height: 1.2;
 }
 
@@ -9398,7 +9415,7 @@ button.predicted-score.is-locked {
 }
 
 .taste-card-label {
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-faint);
@@ -9407,7 +9424,7 @@ button.predicted-score.is-locked {
 .taste-card-summary {
   margin: 0.15rem 0 0;
   font-family: var(--font-display);
-  font-size: 1.1rem;
+  font-size: var(--fs-17);
 }
 
 .taste-card-empty p {
@@ -9459,7 +9476,7 @@ button.predicted-score.is-locked {
   background: none;
   border: 0;
   color: #f7eef1;
-  font-size: 1.3rem;
+  font-size: var(--fs-20);
   padding: 0.4rem 0.6rem;
 }
 
@@ -9488,7 +9505,7 @@ button.predicted-score.is-locked {
 
 .year-kicker {
   margin: 0 0 1rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #e8b04b;
@@ -9505,7 +9522,7 @@ button.predicted-score.is-locked {
 .year-line {
   margin: 0.2rem 0 0;
   font-family: var(--font-display);
-  font-size: 1.8rem;
+  font-size: var(--fs-28);
 }
 
 .year-wine {
@@ -9521,7 +9538,7 @@ button.predicted-score.is-locked {
 
 .year-sub {
   margin: 0.6rem 0 0;
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   color: #c4a8b0;
 }
 
@@ -9536,7 +9553,7 @@ button.predicted-score.is-locked {
 
 .year-score {
   margin: 1rem 0 0;
-  font-size: 2.2rem;
+  font-size: 2.2rem; /* display size, outside the type scale */
   font-weight: 700;
 }
 
@@ -9604,14 +9621,14 @@ button.predicted-score.is-locked {
 }
 
 .year-stat-value {
-  font-size: 2.4rem;
+  font-size: 2.4rem; /* display size, outside the type scale */
   font-weight: 700;
   line-height: 1.1;
 }
 
 .year-stat-label {
   color: #c4a8b0;
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 .year-share {
@@ -9641,12 +9658,12 @@ button.predicted-score.is-locked {
 .year-entry-title {
   display: block;
   font-family: var(--font-display);
-  font-size: 1.1rem;
+  font-size: var(--fs-17);
 }
 
 .year-entry-sub {
   display: block;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
@@ -9663,17 +9680,17 @@ button.predicted-score.is-locked {
   align-items: center;
   gap: 0.45rem;
   margin: 0.4rem 0 0;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   color: var(--text);
 }
 
 .friend-ratings.is-compact {
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
 }
 
 .friend-ratings-tag {
   flex-shrink: 0;
-  font-size: 0.7rem;
+  font-size: var(--fs-11);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   border-radius: 999px;
@@ -9734,7 +9751,7 @@ button.predicted-score.is-locked {
 .import-source p {
   margin: 0.6rem 0 0.1rem;
   color: var(--text-dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
   line-height: 1.45;
 }
 
@@ -9780,13 +9797,13 @@ button.predicted-score.is-locked {
 .import-skipped {
   margin: 0 0 0.85rem;
   color: var(--text-faint);
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
 }
 
 .import-error {
   margin: 0 0 0.85rem;
   color: var(--danger);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 .cellar-import-link {
@@ -9807,7 +9824,7 @@ button.predicted-score.is-locked {
 .shelf-more-note {
   margin: 0 0 0.6rem;
   color: var(--text-dim);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 .shelf-more-actions {
@@ -9843,7 +9860,7 @@ button.predicted-score.is-locked {
   grid-area: rank;
   width: 2.1rem;
   height: 2.1rem;
-  font-size: 0.92rem;
+  font-size: var(--fs-15);
 }
 
 .wine-card.is-compact .wine-main {
@@ -9887,7 +9904,7 @@ button.predicted-score.is-locked {
 }
 
 .wine-card.is-compact .wine-name {
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
   line-height: 1.3;
   overflow-wrap: normal;
   display: -webkit-box;
@@ -9906,12 +9923,12 @@ button.predicted-score.is-locked {
 
 .wine-card.is-compact .wine-winery {
   margin-top: 0.1rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
 }
 
 .wine-card.is-compact .wine-meta {
   margin-top: 0.05rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
 }
 
 .wine-type-dot {
@@ -9980,11 +9997,11 @@ button.predicted-score.is-locked {
 }
 
 .cellar-segment ~ .year-entry .year-entry-title {
-  font-size: 1rem;
+  font-size: var(--fs-16);
 }
 
 .cellar-segment ~ .year-entry .year-entry-sub {
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10014,7 +10031,7 @@ button.predicted-score.is-locked {
   margin: 0 0 0.6rem;
   padding: 0.6rem 0.6rem 0.6rem 0.9rem;
   border-radius: 12px;
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   line-height: 1.35;
   text-align: left;
 }
@@ -10108,7 +10125,7 @@ button.predicted-score.is-locked {
 /* Feed card: time under the wine, then reactions and actions on one row. */
 .activity-time {
   margin: 0.2rem 0 0;
-  font-size: 0.8rem;
+  font-size: var(--fs-13);
   color: var(--text-faint);
 }
 
@@ -10134,7 +10151,7 @@ button.predicted-score.is-locked {
 
 .activity-save-pill {
   font: inherit;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 600;
   min-height: 2rem;
   padding: 0.3rem 0.75rem;
@@ -10205,4 +10222,73 @@ a.btn {
   content: '';
   position: absolute;
   inset: -4px -2px;
+}
+
+/* ── Stats: sentence-case labels, ranked lists like the price bands ──── */
+
+.stat-label {
+  font-size: var(--fs-13);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Hero labels arrive lowercase ("your usual score"). */
+.stat-label::first-letter {
+  text-transform: uppercase;
+}
+
+.insight-ranked-row {
+  align-items: end;
+}
+
+.insight-ranked-rank {
+  align-self: center;
+}
+
+.insight-ranked-meta {
+  min-width: 3.4rem;
+}
+
+.insight-ranked-score {
+  font-size: var(--fs-13);
+  font-weight: 700;
+  color: var(--star);
+}
+
+.insight-ranked-count {
+  font-size: var(--fs-11);
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+/* Visually hidden, still read by screen readers. */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Keep the cellar summary on one line at the 15px size. */
+.cellar-summary {
+  gap: 0.25rem 0.75rem;
+}
+
+.cellar-summary-best {
+  max-width: 9.5rem;
+}
+
+/* Buttons without a set size fell back to the browser's 13.33px. */
+.cellar-segment-btn,
+.friends-tab {
+  font-size: var(--fs-15);
+}
+
+.year-entry-dismiss {
+  font-size: var(--fs-13);
 }

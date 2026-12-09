@@ -41,7 +41,8 @@ function groupBy(
             : rated.reduce((s, w) => s + compositeScore(w, rankingPreference), 0) / rated.length,
       }
     })
-    .sort((a, b) => b.count - a.count)
+    // Most-tasted first; ties go to the higher average.
+    .sort((a, b) => b.count - a.count || b.avg - a.avg)
     .slice(0, 6)
 }
 
@@ -53,7 +54,8 @@ export function Insights({ wines, rankingPreference }: Props) {
     const topSplurge = topInsightWines(wines, 'splurge', rankingPreference, 1)[0]
 
     const histogram: { label: string; value: number; display: string }[] = []
-    for (let band = 10; band >= 1; band -= 1) {
+    // Low to high, left to right, like any other axis.
+    for (let band = 1; band <= 10; band += 1) {
       const count = wines.filter(
         (w) => Math.round(compositeScore(w, rankingPreference)) === band,
       ).length
@@ -114,9 +116,9 @@ export function Insights({ wines, rankingPreference }: Props) {
         >
           <span className="stat-value stat-best">{insights.bestValue?.name ?? '—'}</span>
           <span className="stat-label">
-            best value{' '}
+            Best value
             {insights.bestValue &&
-              `(${formatScore(compositeScore(insights.bestValue, rankingPreference))}/10 at ${formatInsightWinePrice(insights.bestValue, 'value')})`}
+              ` · ${formatScore(compositeScore(insights.bestValue, rankingPreference))}/10 at ${formatInsightWinePrice(insights.bestValue, 'value')}`}
           </span>
         </button>
         <button
@@ -126,9 +128,9 @@ export function Insights({ wines, rankingPreference }: Props) {
         >
           <span className="stat-value stat-best">{insights.splurge?.name ?? '—'}</span>
           <span className="stat-label">
-            biggest splurge{' '}
+            Biggest splurge
             {insights.splurge &&
-              `(${formatInsightWinePrice(insights.splurge, 'splurge')} · ${formatScore(compositeScore(insights.splurge, rankingPreference))}/10)`}
+              ` · ${formatInsightWinePrice(insights.splurge, 'splurge')}, ${formatScore(compositeScore(insights.splurge, rankingPreference))}/10`}
           </span>
         </button>
       </section>
