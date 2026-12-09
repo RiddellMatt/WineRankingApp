@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { REPORT_REASONS, submitReport, type ReportReason } from '../lib/reportsDb'
+import { IconEllipsis } from './icons/UiIcons'
 
 interface Props {
   targetUserId: string
@@ -13,23 +14,28 @@ export function ReportControl({
   targetUserId,
   targetName,
   wineId,
+  variant = 'text',
 }: {
   targetUserId: string
   targetName: string
   wineId?: string
+  /** icon: a quiet "more" button for rows that already have a main action. */
+  variant?: 'text' | 'icon'
 }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <button
         type="button"
-        className="link-btn"
+        className={variant === 'icon' ? 'icon-btn report-icon-btn' : 'link-btn'}
+        aria-label={variant === 'icon' ? `Report ${targetName}` : undefined}
+        title={variant === 'icon' ? 'Report' : undefined}
         onClick={(event) => {
           event.stopPropagation()
           setOpen(true)
         }}
       >
-        Report
+        {variant === 'icon' ? <IconEllipsis /> : 'Report'}
       </button>
       {open && (
         <ReportSheet

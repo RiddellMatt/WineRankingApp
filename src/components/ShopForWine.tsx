@@ -9,7 +9,8 @@ import { IconGlobe } from './icons/UiIcons'
 interface Props {
   target: ShopTarget
   wineName: string
-  variant: 'icon' | 'text'
+  /** icon: globe button. text: plain link. button: secondary pill button. */
+  variant: 'icon' | 'text' | 'button'
 }
 
 export function ShopForWine({ target, wineName, variant }: Props) {
@@ -31,7 +32,8 @@ export function ShopForWine({ target, wineName, variant }: Props) {
     setGateOpen(true)
   }
 
-  const className = variant === 'icon' ? 'icon-btn' : 'link-btn shop-find-btn'
+  const className =
+    variant === 'icon' ? 'icon-btn' : variant === 'button' ? 'btn ghost small' : 'link-btn shop-find-btn'
   const title = `Find ${wineName} on Wine-Searcher`
 
   const control =

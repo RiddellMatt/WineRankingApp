@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { compositeScore } from '../lib/ranking'
 import { rankHeadline, type RankPlacement } from '../lib/rankReveal'
-import { formatScore, scoreColor } from '../lib/scoreScale'
+import { formatScore, scoreTextStyle } from '../lib/scoreScale'
 import type { RankingPreference, Wine } from '../types'
 import { WineTypePill } from './WineTypePill'
 import { IconShare } from './icons/UiIcons'
@@ -35,7 +35,7 @@ function LadderRow({
         {wine.name}
         {wine.vintage ? <span className="rank-reveal-vintage"> {wine.vintage}</span> : null}
       </span>
-      <span className="rank-reveal-score" style={{ color: scoreColor(score) }}>
+      <span className="rank-reveal-score score-text" style={scoreTextStyle(score)}>
         {formatScore(score)}
       </span>
     </li>

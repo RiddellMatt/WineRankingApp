@@ -117,3 +117,12 @@ export function scoreFromTyped(raw: string, fallback: number): number {
   if (!match) return snapScore(fallback)
   return snapScore(Number(match[0].replace(',', '.')))
 }
+
+/**
+ * Inline style for a score shown as text. The raw scale color is too dark on
+ * the Red theme and too light on White; the `score-text` class mixes it toward
+ * the theme's text color so it stays readable (index.css).
+ */
+export function scoreTextStyle(value: number): Record<string, string> {
+  return { '--score-color': scoreColor(value) }
+}
