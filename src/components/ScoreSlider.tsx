@@ -10,6 +10,7 @@ import {
   scoreTextStyle,
   snapScore,
 } from '../lib/scoreScale'
+import { hapticTick } from '../lib/haptics'
 
 interface SliderProps {
   value: number
@@ -31,7 +32,10 @@ export function ScoreSlider({ value, onChange, label }: SliderProps) {
     const rect = el.getBoundingClientRect()
     if (rect.width <= 0) return
     const ratio = (clientX - rect.left) / rect.width
-    onChange(snapScore(ratio * SCORE_MAX))
+    const next = snapScore(ratio * SCORE_MAX)
+    // A tick each time the drag lands on a new whole number.
+    if (Math.floor(next) !== Math.floor(shown)) hapticTick()
+    onChange(next)
   }
 
   function nudge(delta: number) {
