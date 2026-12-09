@@ -8,6 +8,7 @@ import { TasteDisplay } from './TasteProfile'
 import { ShareWineButton } from './ShareWineButton'
 import { tastingTagLabel } from '../lib/tastingTags'
 import { WineTypePill } from './WineTypePill'
+import { wineTypePillClass } from '../lib/wineTypePill'
 import { IconHeart, IconMapPin, IconPencil, IconTrash } from './icons/UiIcons'
 import { ShopForWine } from './ShopForWine'
 import { WinePhotoStrip } from './WinePhotoStrip'
@@ -171,7 +172,19 @@ export function WineCard({
           <WineTypePill type={wine.type} />
         </div>
         {wine.winery && <p className="wine-winery">{wine.winery}</p>}
-        {meta && <p className="wine-meta">{meta}</p>}
+        {(meta || !expanded) && (
+          <p className="wine-meta">
+            {/* Closed cards show the type as a colored dot; the pill comes back when open. */}
+            {!expanded && (
+              <span
+                className={`wine-type-dot ${wineTypePillClass(wine.type).replace('type-', 'dot-')}`}
+                role="img"
+                aria-label={wine.type}
+              />
+            )}
+            {meta || wine.type}
+          </p>
+        )}
         {expanded && (
           <div className="wine-details" onClick={(e) => e.stopPropagation()}>
         {wine.status !== 'wishlist' && (

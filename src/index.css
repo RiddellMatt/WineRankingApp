@@ -9816,3 +9816,211 @@ button.predicted-score.is-locked {
   justify-content: center;
   gap: 0.5rem;
 }
+
+/* ── Cellar: compact rows and a tighter header ──────────────────────────
+   A closed card is one row: rank, three lines of text, and the score with
+   the favorite heart under it. Open cards keep their earlier layout. */
+
+.wine-list {
+  gap: 0.5rem;
+}
+
+.wine-card.is-compact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'rank main score'
+    'rank main fav';
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0;
+  padding: 0.7rem 0.35rem 0.7rem 0.85rem;
+}
+
+.wine-card.is-compact .rank-badge {
+  grid-area: rank;
+  width: 2.1rem;
+  height: 2.1rem;
+  font-size: 0.92rem;
+}
+
+.wine-card.is-compact .wine-main {
+  grid-area: main;
+  padding-right: 0;
+}
+
+.wine-card.is-compact .wine-side {
+  grid-area: score;
+  display: flex;
+  width: auto;
+  margin: 0;
+  padding-right: 0.5rem;
+  align-self: end;
+}
+
+.wine-card.is-compact .wine-favorite-btn {
+  grid-area: fav;
+  position: static;
+  transform: none;
+  justify-self: end;
+  align-self: start;
+  /* 44pt tap area; the negative margins keep the row from growing. */
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.3rem 0 -0.65rem;
+  background: transparent;
+}
+
+.wine-card.is-compact .wine-favorite-btn:active {
+  transform: scale(0.9);
+}
+
+.wine-card.is-compact .wine-title-row {
+  padding-right: 0;
+  flex-wrap: nowrap;
+}
+
+.wine-card.is-compact .wine-title-row .type-pill {
+  display: none;
+}
+
+.wine-card.is-compact .wine-name {
+  font-size: 1.05rem;
+  line-height: 1.3;
+  overflow-wrap: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.wine-card.is-compact .wine-winery,
+.wine-card.is-compact .wine-meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wine-card.is-compact .wine-winery {
+  margin-top: 0.1rem;
+  font-size: 0.88rem;
+}
+
+.wine-card.is-compact .wine-meta {
+  margin-top: 0.05rem;
+  font-size: 0.8rem;
+}
+
+.wine-type-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  vertical-align: 0.05em;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+
+.wine-type-dot.dot-red { background: #d8476a; }
+.wine-type-dot.dot-white { background: #e3cf7a; }
+.wine-type-dot.dot-rose { background: #f19bb2; }
+.wine-type-dot.dot-sparkling { background: #8fbbe6; }
+.wine-type-dot.dot-orange { background: #e89a4f; }
+.wine-type-dot.dot-dessert { background: #d6b25e; }
+.wine-type-dot.dot-fortified { background: #b18be0; }
+
+/* Tried / Want to try: one segmented control instead of two buttons. */
+.cellar-segment {
+  gap: 0;
+  padding: 3px;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-soft);
+}
+
+.cellar-segment-btn {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.75rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-dim);
+}
+
+.cellar-segment-btn:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+.cellar-segment-btn.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.22),
+    inset 0 0 0 1px var(--accent);
+}
+
+.cellar-summary {
+  margin: 0 0 0.6rem;
+}
+
+/* The year banner on the cellar: one compact row. */
+.cellar-segment ~ .year-entry {
+  margin: 0 0 0.6rem;
+  padding: 0.55rem 0.3rem 0.55rem 0.9rem;
+  border-radius: 12px;
+}
+
+.cellar-segment ~ .year-entry > span:first-child {
+  min-width: 0;
+}
+
+.cellar-segment ~ .year-entry .year-entry-title {
+  font-size: 1rem;
+}
+
+.cellar-segment ~ .year-entry .year-entry-sub {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.year-entry-dismiss {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.4rem 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cellar-toolbar {
+  margin-bottom: 0.85rem;
+}
+
+/* The free-limit notice on the cellar: one row, text beside the button. */
+.cellar-segment ~ .limit-banner {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+  margin: 0 0 0.6rem;
+  padding: 0.6rem 0.6rem 0.6rem 0.9rem;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.cellar-segment ~ .limit-banner .btn {
+  width: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
