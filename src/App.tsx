@@ -279,7 +279,15 @@ export default function App() {
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [favoriteFilter, setFavoriteFilter] = useState(false)
   const [priceFilter, setPriceFilter] = useState<PriceFilterRange | null>(null)
-  const [sortKey, setSortKey] = useState<SortKey>('addedAt')
+  // Tried opens in rank order, so the rank badges read 1, 2, 3 down the list.
+  const [sortKey, setSortKey] = useState<SortKey>('rating')
+  // Want to try has no ranks and falls back to Recently added. Coming back to
+  // Tried returns to rank order unless the person picked a sort themselves.
+  const [sortPicked, setSortPicked] = useState(false)
+  const pickSort = useCallback((key: SortKey) => {
+    setSortKey(key)
+    setSortPicked(true)
+  }, [])
   const [cellarSegment, setCellarSegment] = useState<CellarSegment>('tried')
   const [formMode, setFormMode] = useState<'tried' | 'wishlist'>('tried')
   const [formOpen, setFormOpen] = useState(false)
@@ -1953,6 +1961,7 @@ export default function App() {
                 className={`cellar-segment-btn ${cellarSegment === 'tried' ? 'active' : ''}${activeGuide?.segment === 'tried' ? ' tour-target' : ''}`}
                 onClick={() => {
                   setCellarSegment('tried')
+                  if (!sortPicked) setSortKey('rating')
                 }}
               >
                 Tried ({cellarTried.length})
@@ -1993,7 +2002,8 @@ export default function App() {
                     <span aria-hidden="true">★</span> {stats.best.name}
                   </button>
                 )}
-                {!pro && (
+                {/* At the limit, the banner below says it instead. */}
+                {!pro && !atFreeLimit && (
                   <button
                     type="button"
                     className={`cellar-summary-limit${stats.count >= FREE_WINE_LIMIT - 2 ? ' is-near' : ''}`}
@@ -2020,20 +2030,18 @@ export default function App() {
 
             {cellarSegment === 'tried' && atFreeLimit && (
               <div className="limit-banner">
-                <span>You&apos;ve reached the free limit of {FREE_WINE_LIMIT} wines.</span>
+                <span>You&apos;ve used all {FREE_WINE_LIMIT} free wines.</span>
                 <button className="btn primary small" onClick={() => openPaywall('cellar_limit_banner')}>
-                  Upgrade in Account
+                  Upgrade
                 </button>
               </div>
             )}
 
             {cellarSegment === 'wishlist' && atWishlistLimit && (
               <div className="limit-banner">
-                <span>
-                  You&apos;ve reached the free wishlist limit of {FREE_WISHLIST_LIMIT} wines.
-                </span>
+                <span>You&apos;ve used all {FREE_WISHLIST_LIMIT} free wishlist spots.</span>
                 <button className="btn primary small" onClick={() => openPaywall('wishlist_limit_banner')}>
-                  Upgrade in Account
+                  Upgrade
                 </button>
               </div>
             )}
@@ -2044,7 +2052,7 @@ export default function App() {
                 onSearchChange={setSearch}
                 sortKey={sortKey}
                 sortOptions={cellarSortOptions}
-                onSortChange={setSortKey}
+                onSortChange={pickSort}
                 typeFilter={typeFilter}
                 onTypeFilter={setTypeFilter}
                 tagFilter={tagFilter}
