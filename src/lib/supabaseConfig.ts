@@ -77,6 +77,35 @@ export function friendlySupabaseConfigError(code: string | null): string | null 
   }
 }
 
+/**
+ * Email sign-in and sign-up errors in plain words. Supabase's own messages
+ * ("Invalid login credentials") read like system errors.
+ */
+export function friendlyEmailAuthError(message: string): string {
+  if (/invalid login credentials/i.test(message)) {
+    return "That email and password don't match. Check both and try again."
+  }
+  if (/email not confirmed/i.test(message)) {
+    return 'Confirm your email first: open the link we sent you, then sign in.'
+  }
+  if (/already registered|already been registered|user already exists/i.test(message)) {
+    return 'There is already an account with this email. Sign in instead.'
+  }
+  if (/password should be at least|password.*(short|characters)/i.test(message)) {
+    return 'Use at least 6 characters for your password.'
+  }
+  if (/rate limit|too many requests|for security purposes/i.test(message)) {
+    return 'Too many tries in a row. Wait a minute, then try again.'
+  }
+  if (/failed to fetch|network ?error|load failed/i.test(message)) {
+    return "Couldn't reach Decanti. Check your connection and try again."
+  }
+  if (/unable to validate email|invalid email|email address .* invalid/i.test(message)) {
+    return "That email address doesn't look right. Check it and try again."
+  }
+  return friendlyAuthError(message)
+}
+
 export function friendlyAuthError(message: string): string {
   if (/invalid api key/i.test(message)) {
     return (
