@@ -15,7 +15,7 @@ const WINE_TYPES = ['Red', 'White', 'Rosé', 'Sparkling', 'Orange', 'Dessert', '
 const LABEL_PROMPT = `You extract structured wine data from a bottle label photo.
 
 Return ONLY valid JSON matching this schema:
-{"name":"cuvée or wine name","winery":"producer or estate","vintage":2019,"varietal":"grape variety","region":"appellation or region","type":"Red"}
+{"name":"cuvée or wine name","winery":"producer or estate","vintage":2019,"varietal":"grape variety","region":"appellation or region","type":"Red","uncertain":["vintage"]}
 
 Rules:
 - name: the wine or cuvée name without vintage, varietal, region, or winery when those appear separately.
@@ -26,6 +26,7 @@ Rules:
 - type: exactly one of: Red, White, Rosé, Sparkling, Orange, Dessert, Fortified. Infer from varietal or label text when not explicit.
 - Ignore barcodes, government warnings, alcohol percentages, volume, and importer boilerplate.
 - Labels may be in any language; return names in the original language with correct accents.
+- uncertain: the fields you filled in but could not read clearly (blurry, cut off, covered, glare) or had to guess, from: name, winery, vintage, varietal, region, type. Do not list type just because you inferred it from the grape. Use [] when everything was clearly legible. Be honest: a wrong field the person does not check is worse than a flag.
 - If unreadable, return null fields in valid JSON.`
 
 interface AiLabel {
@@ -35,6 +36,22 @@ interface AiLabel {
   varietal?: string | null
   region?: string | null
   type?: string | null
+  uncertain?: unknown
+}
+
+const LABEL_FIELDS = ['name', 'winery', 'vintage', 'varietal', 'region', 'type'] as const
+
+/** Keep only known field names that the scan actually filled in. */
+function normalizeUncertain(raw: unknown, label: Record<string, unknown>): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  for (const item of raw) {
+    const key = String(item ?? '').trim().toLowerCase()
+    if (!(LABEL_FIELDS as readonly string[]).includes(key)) continue
+    if (label[key] == null || label[key] === '') continue
+    if (!out.includes(key)) out.push(key)
+  }
+  return out
 }
 
 function parseJsonFromModel(text: string): { label?: AiLabel } {
@@ -316,7 +333,7 @@ Deno.serve(async (req) => {
       type = inferTypeFromVarietal(varietal)
     }
 
-    const label = {
+    const fields = {
       name: cleanText(raw.name),
       winery: cleanText(raw.winery),
       vintage: normalizeVintage(raw.vintage),
@@ -324,8 +341,9 @@ Deno.serve(async (req) => {
       region: cleanText(raw.region),
       type,
     }
+    const label = { ...fields, uncertain: normalizeUncertain(raw.uncertain, fields) }
 
-    metrics.fieldsExtracted = countLabelFields(label)
+    metrics.fieldsExtracted = countLabelFields(fields)
 
     if (!label.name && !label.winery && !label.varietal) {
       metrics.errorCode = 'no_data'

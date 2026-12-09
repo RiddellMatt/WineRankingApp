@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { track } from '../lib/analytics'
-import { aiLabelToScanResult, LabelScanError, scanLabelWithAi } from '../lib/labelScanApi'
+import {
+  aiLabelToScanResult,
+  LabelScanError,
+  labelScanSummary,
+  scanLabelWithAi,
+  type LabelScanField,
+} from '../lib/labelScanApi'
 import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import {
   baselineFromAiLabel,
@@ -160,6 +166,11 @@ export function WineForm({
   const [scanMode, setScanMode] = useState<'ai' | 'basic'>('basic')
   const [scanPct, setScanPct] = useState(0)
   const [scanSummary, setScanSummary] = useState('')
+  // Fields an AI scan filled in but could not read clearly. Editing one clears it.
+  const [unsureFields, setUnsureFields] = useState<LabelScanField[]>([])
+  const isUnsure = (field: LabelScanField) => unsureFields.includes(field)
+  const clearUnsure = (field: LabelScanField) =>
+    setUnsureFields((current) => (current.includes(field) ? current.filter((f) => f !== field) : current))
   const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null)
   const scanInputRef = useRef<HTMLInputElement>(null)
   const formBodyRef = useRef<HTMLDivElement>(null)
@@ -392,7 +403,7 @@ export function WineForm({
     setTasteBasedOn(basedOn)
   }, [varietal, name, shownType, tasteTouched])
 
-  function applyScan(scan: ScanResult, mode: 'ai' | 'basic') {
+  function applyScan(scan: ScanResult, mode: 'ai' | 'basic', uncertain: LabelScanField[] = []) {
     const found: string[] = []
     // Prefill only; never overwrite something the user already typed.
     if (scan.name && !name.trim()) {
@@ -444,13 +455,20 @@ export function WineForm({
       // The label said what it is. Keep it unless the person changes it.
       if (nextType) setTypeTouched(true)
     }
+    // Only flag what this scan actually filled in.
+    const unsure = uncertain.filter((field) => found.includes(field))
+    setUnsureFields(unsure)
+    if (unsure.some((field) => field !== 'name' && field !== 'type')) setDetailsOpen(true)
     if (found.length === 0) {
       setScanState('failed')
       setScanSummary("Couldn't read anything useful — try a straighter, closer photo in good light.")
     } else {
       setScanState('done')
-      const source = mode === 'ai' ? 'AI label scan' : 'label scan'
-      setScanSummary(`Updated ${found.join(', ')} from ${source}.`)
+      setScanSummary(
+        mode === 'ai'
+          ? labelScanSummary(found, unsure)
+          : `Updated ${found.join(', ')} from label scan.`,
+      )
     }
   }
 
@@ -459,6 +477,7 @@ export function WineForm({
     setScanState('scanning')
     setScanPct(0)
     setScanSummary('')
+    setUnsureFields([])
     const { scanLabel } = await import('../scanner')
     applyScan(await scanLabel(file, setScanPct), 'basic')
   }
@@ -470,13 +489,14 @@ export function WineForm({
     setScanState('scanning')
     setScanPct(15)
     setScanSummary('')
+    setUnsureFields([])
     try {
       const { label, remaining } = await scanLabelWithAi(file)
       if (!pro) setFreeScansLeft(remaining)
       track({ name: 'label_scan_completed', props: { pro: Boolean(pro) } })
       setScanPct(100)
       aiScanBaselineRef.current = baselineFromAiLabel(label)
-      applyScan(aiLabelToScanResult(label), 'ai')
+      applyScan(aiLabelToScanResult(label), 'ai', label.uncertain)
     } catch (err) {
       if (err instanceof LabelScanError) {
         if (err.code === 'not_configured') {
@@ -732,7 +752,11 @@ export function WineForm({
               }}
             />
             {scanSummary && (
-              <p className={`scan-summary ${scanState === 'failed' ? 'failed' : ''}`}>
+              <p
+                className={`scan-summary${scanState === 'failed' ? ' failed' : ''}${
+                  scanState === 'done' && unsureFields.length > 0 ? ' unsure' : ''
+                }`}
+              >
                 {scanSummary}
               </p>
             )}
@@ -754,13 +778,16 @@ export function WineForm({
         )}
 
         <div className="form-grid">
-          <label className="field span-2">
-            <span>Wine name</span>
+          <label className={`field span-2${isUnsure('name') ? ' unsure' : ''}`}>
+            <span>
+              Wine name{isUnsure('name') && <UnsureTag />}
+            </span>
             <input
               ref={nameInputRef}
               value={name}
               onChange={(e) => {
                 setName(e.target.value)
+                clearUnsure('name')
                 if (e.target.value.trim()) {
                   setError((current) => (current === 'Give the wine a name.' ? '' : current))
                 }
@@ -771,8 +798,10 @@ export function WineForm({
               aria-invalid={error === 'Give the wine a name.' || undefined}
             />
           </label>
-          <div className="field span-2">
-            <span id="wine-type-label">Type</span>
+          <div className={`field span-2${isUnsure('type') ? ' unsure' : ''}`}>
+            <span id="wine-type-label">
+              Type{isUnsure('type') && <UnsureTag />}
+            </span>
             <div className="type-chips" role="radiogroup" aria-labelledby="wine-type-label">
               {WINE_TYPES.map((t) => (
                 <button
@@ -784,6 +813,7 @@ export function WineForm({
                   onClick={() => {
                     setType(t)
                     setTypeTouched(true)
+                    clearUnsure('type')
                     setVarietal((current) => (varietalFitsType(current, t) ? current : ''))
                     setError((current) => (current === 'Pick a type.' ? '' : current))
                   }}
@@ -871,38 +901,62 @@ export function WineForm({
         {detailsOpen && (
           <div className="form-details">
         <div className="form-grid">
-          <label className="field">
-            <span>Winery</span>
+          <label className={`field${isUnsure('winery') ? ' unsure' : ''}`}>
+            <span>
+              Winery{isUnsure('winery') && <UnsureTag />}
+            </span>
             <input
               value={winery}
-              onChange={(e) => setWinery(e.target.value)}
+              onChange={(e) => {
+                setWinery(e.target.value)
+                clearUnsure('winery')
+              }}
               placeholder="e.g. Marchesi di Barolo"
               enterKeyHint="next"
               autoComplete="organization"
             />
           </label>
-          <label className="field">
-            <span>Vintage</span>
+          <label className={`field${isUnsure('vintage') ? ' unsure' : ''}`}>
+            <span>
+              Vintage{isUnsure('vintage') && <UnsureTag />}
+            </span>
             <input
               type="number"
               inputMode="numeric"
               min="1900"
               max="2100"
               value={vintage}
-              onChange={(e) => setVintage(e.target.value)}
+              onChange={(e) => {
+                setVintage(e.target.value)
+                clearUnsure('vintage')
+              }}
               placeholder="e.g. 2019"
               enterKeyHint="next"
             />
           </label>
-          <label className="field">
-            <span>Varietal</span>
-            <VarietalSelect value={varietal} wineType={shownType} onChange={setVarietal} />
+          <label className={`field${isUnsure('varietal') ? ' unsure' : ''}`}>
+            <span>
+              Varietal{isUnsure('varietal') && <UnsureTag />}
+            </span>
+            <VarietalSelect
+              value={varietal}
+              wineType={shownType}
+              onChange={(value) => {
+                setVarietal(value)
+                clearUnsure('varietal')
+              }}
+            />
           </label>
-          <label className="field span-2">
-            <span>Region</span>
+          <label className={`field span-2${isUnsure('region') ? ' unsure' : ''}`}>
+            <span>
+              Region{isUnsure('region') && <UnsureTag />}
+            </span>
             <RegionPicker
               value={region}
-              onChange={setRegion}
+              onChange={(value) => {
+                setRegion(value)
+                clearUnsure('region')
+              }}
               suggestionChips={regionSuggestions.length > 0 && !region.trim() ? regionSuggestions : []}
             />
             {journeyHints.length > 0 && (
@@ -1126,4 +1180,8 @@ export function WineForm({
       )}
     </div>
   )
+}
+
+function UnsureTag() {
+  return <span className="unsure-tag">Check</span>
 }

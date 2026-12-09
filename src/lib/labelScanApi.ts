@@ -15,6 +15,9 @@ export class LabelScanError extends Error {
   }
 }
 
+export const LABEL_SCAN_FIELDS = ['name', 'winery', 'vintage', 'varietal', 'region', 'type'] as const
+export type LabelScanField = (typeof LABEL_SCAN_FIELDS)[number]
+
 export interface AiLabelScan {
   name: string | null
   winery: string | null
@@ -22,6 +25,45 @@ export interface AiLabelScan {
   varietal: string | null
   region: string | null
   type: WineType | null
+  /** Fields the AI filled in but could not read clearly. */
+  uncertain: LabelScanField[]
+}
+
+export function normalizeUncertainFields(raw: unknown): LabelScanField[] {
+  if (!Array.isArray(raw)) return []
+  const out: LabelScanField[] = []
+  for (const item of raw) {
+    const key = String(item ?? '').trim().toLowerCase()
+    if ((LABEL_SCAN_FIELDS as readonly string[]).includes(key) && !out.includes(key as LabelScanField)) {
+      out.push(key as LabelScanField)
+    }
+  }
+  return out
+}
+
+const FIELD_WORDS: Record<LabelScanField, string> = {
+  name: 'name',
+  winery: 'winery',
+  vintage: 'vintage',
+  varietal: 'grape',
+  region: 'region',
+  type: 'type',
+}
+
+/**
+ * The line under the scan button. With unsure fields it asks the person to
+ * check them; otherwise it lists what was filled in.
+ */
+export function labelScanSummary(found: readonly string[], unsure: readonly LabelScanField[]): string {
+  if (unsure.length > 0) {
+    const words = unsure.map((field) => FIELD_WORDS[field])
+    const list =
+      words.length === 1
+        ? words[0]
+        : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
+    return `We think this is right, but the label wasn't clear. Check the ${list}.`
+  }
+  return `Updated ${found.join(', ')} from AI label scan.`
 }
 
 export interface LabelScanResult {
@@ -84,6 +126,7 @@ export async function scanLabelWithAi(file: File): Promise<LabelScanResult> {
       varietal: raw.varietal ?? null,
       region: raw.region ?? null,
       type: normalizeWineType(raw.type),
+      uncertain: normalizeUncertainFields(raw.uncertain),
     },
     remaining: payload.remaining ?? 0,
   }

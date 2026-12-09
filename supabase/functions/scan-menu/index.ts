@@ -304,9 +304,12 @@ Deno.serve(async (req) => {
       return new Response(null, { status: 499 })
     }
 
-    await admin.from('menu_scan_usage').insert({ user_id: user.id })
+    // A photo with no wines found does not use up a scan.
+    if (wines.length > 0) {
+      await admin.from('menu_scan_usage').insert({ user_id: user.id })
+    }
 
-    const remaining = Math.max(0, quotaLimit - quotaCount - 1)
+    const remaining = Math.max(0, quotaLimit - quotaCount - (wines.length > 0 ? 1 : 0))
     await flushMetrics(status)
 
     return jsonResponse({ wines, remaining })
