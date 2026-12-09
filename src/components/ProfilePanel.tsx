@@ -16,6 +16,9 @@ import {
 import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
 import { computePlayerLevel } from '../lib/playerLevel'
 import { ProfileLevelBar } from './ProfileLevelBar'
+import { TasteCard } from './TasteCard'
+import { YearRecapEntry } from './YearRecapEntry'
+import type { TastePrior } from '../lib/tasteQuiz'
 import type { UserProfile } from '../lib/profileDb'
 import type { RankingPreference, Wine } from '../types'
 
@@ -29,6 +32,11 @@ interface Props {
   completedJourneys: Set<string>
   rankingPreference: RankingPreference
   onViewFriendCellar: (friendId: string, friendName: string, avatarUrl?: string) => void
+  tastePrior?: TastePrior | null
+  onTakeTasteQuiz?: () => void
+  /** Set when there's a year worth recapping. */
+  yearRecap?: { year: number; soFar: boolean } | null
+  onOpenYearRecap?: () => void
 }
 
 export function ProfilePanel({
@@ -39,6 +47,10 @@ export function ProfilePanel({
   completedJourneys,
   rankingPreference,
   onViewFriendCellar,
+  tastePrior = null,
+  onTakeTasteQuiz,
+  yearRecap = null,
+  onOpenYearRecap,
 }: Props) {
   const [tab, setTab] = useState<ProfileTab>('activity')
   const [friendCount, setFriendCount] = useState(0)
@@ -153,6 +165,12 @@ export function ProfilePanel({
           <ProfileLevelBar level={playerLevel} />
         </div>
       </header>
+
+      {yearRecap && onOpenYearRecap && (
+        <YearRecapEntry year={yearRecap.year} soFar={yearRecap.soFar} onOpen={onOpenYearRecap} />
+      )}
+
+      <TasteCard prior={tastePrior} onTakeQuiz={onTakeTasteQuiz} />
 
       <section className="profile-tabs friends-tabs" aria-label="Profile views">
         <button

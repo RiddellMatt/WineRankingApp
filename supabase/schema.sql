@@ -15,6 +15,11 @@ create table public.profiles (
     ranking_preference is null
     or ranking_preference in ('taste_first', 'balanced', 'value_first')
   ),
+  -- Taste quiz result (TastePrior in src/lib/tasteQuiz.ts). Friends can read it.
+  taste_prior jsonb check (
+    taste_prior is null
+    or (jsonb_typeof(taste_prior) = 'object' and pg_column_size(taste_prior) <= 4096)
+  ),
   -- Bumped by scripts/reset-profile.sql. A newer value tells the app to drop
   -- cached cellar, badges, and journeys instead of uploading them again.
   progress_generation bigint not null default 0,

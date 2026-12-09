@@ -2,6 +2,7 @@ import { MenuScan } from './MenuScan'
 import { IconCamera, IconPen } from './icons/UiIcons'
 import type { AddWineDestination } from '../lib/addWine'
 import type { RankingPreference, Wine } from '../types'
+import type { TastePrior } from '../lib/tasteQuiz'
 
 interface Props {
   wines: Wine[]
@@ -17,6 +18,7 @@ interface Props {
   /** Start a new wine: straight to the camera, or straight to the form. */
   onAddWine: (destination: AddWineDestination, openScan: boolean) => void
   cellarFull?: boolean
+  tastePrior?: TastePrior | null
 }
 
 export function ScanHub({
@@ -32,6 +34,7 @@ export function ScanHub({
   isInCellar,
   onAddWine,
   cellarFull = false,
+  tastePrior = null,
 }: Props) {
   return (
     <div className="scan-hub">
@@ -66,6 +69,7 @@ export function ScanHub({
         onSaveWishlist={onSaveWishlist}
         onAddToCellar={onAddToCellar}
         isInCellar={isInCellar}
+        tastePrior={tastePrior}
       />
     </div>
   )

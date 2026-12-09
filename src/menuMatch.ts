@@ -4,6 +4,7 @@ import { containsPhrase, findPhrase, findRegion } from './textMatch'
 import { compositeScore, wineEnjoyment } from './lib/ranking'
 import { formatScoreAverage, formatScoreOutOf } from './lib/scoreScale'
 import { formatMenuWineLine, normalizeMenuWineFields } from './lib/menuWineParse'
+import { quizFit, type TastePrior } from './lib/tasteQuiz'
 
 export interface ParsedMenuWine {
   vintage: string
@@ -228,6 +229,7 @@ export function matchParsedMenuWines(
   parsed: ParsedMenuWine[],
   cellar: Wine[],
   rankingPreference: RankingPreference = 'balanced',
+  tastePrior: TastePrior | null = null,
 ): MenuMatch[] {
   const varietalPrefs = new Map<string, Preference>()
   for (const w of cellar) {
@@ -285,6 +287,12 @@ export function matchParsedMenuWines(
     } else {
       const pref = varietalHit ? varietalPrefs.get(varietalHit[0]) : undefined
       const typePref = varietalHit ? typePrefs.get(varietalHit[1].toLowerCase()) : undefined
+      // The taste quiz fills in where the cellar has nothing on this grape.
+      // A grape they named in the quiz beats their average for the type.
+      const fit =
+        !pref && tastePrior
+          ? quizFit(tastePrior, { name: `${winery} ${wineName}`, extraText: searchText })
+          : null
       if (pref) {
         score = pref.avg * 9 + 5
         const label = varietalHit![0].replace(/(^|\s)\S/g, (c) => c.toUpperCase())
@@ -293,9 +301,20 @@ export function matchParsedMenuWines(
             pref.count === 1 ? 'wine' : 'wines'
           }`,
         )
+      } else if (fit?.fromGrape) {
+        score = fit.score * 9 + 5
+        reasons.push(fit.reason)
       } else if (typePref) {
         score = typePref.avg * 7.5 + 5
         reasons.push(`You average ${formatScoreAverage(typePref.avg)} on ${varietalHit![1]} wines`)
+      } else if (fit) {
+        score = fit.score * 9 + 5
+        reasons.push(fit.reason)
+        // Something they haven't tried: explorers get a nudge toward it,
+        // people who stick to favourites a nudge away.
+        const nudge = Math.round((tastePrior!.adventure - 0.5) * 8)
+        score += nudge
+        if (nudge >= 2) reasons.push('Something new to explore')
       } else {
         score = 50
         reasons.push(
@@ -333,6 +352,7 @@ export function matchMenu(
   menuText: string,
   cellar: Wine[],
   rankingPreference: RankingPreference = 'balanced',
+  tastePrior: TastePrior | null = null,
 ): MenuMatch[] {
   const parsedRaw = parseMenuWines(menuText)
   const parsed: ParsedMenuWine[] = parsedRaw.map((w) => ({
@@ -341,5 +361,5 @@ export function matchMenu(
     price: w.price,
     description: w.description.join(' ') || undefined,
   }))
-  return matchParsedMenuWines(parsed, cellar, rankingPreference)
+  return matchParsedMenuWines(parsed, cellar, rankingPreference, tastePrior)
 }

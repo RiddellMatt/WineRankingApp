@@ -22,7 +22,8 @@ export interface ShareWineCardInput {
   scoreMax?: number
 }
 
-const COLORS = {
+/** Card colors; the year-in-wine card uses them too. */
+export const COLORS = {
   bgTop: '#1c0e14',
   bgBottom: '#12080c',
   surface: '#26141c',
@@ -34,7 +35,7 @@ const COLORS = {
   accent: '#c41e3a',
 }
 
-function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+export function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const words = text.split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
 
@@ -53,7 +54,7 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   return lines
 }
 
-function drawDecanterMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, scale: number) {
+export function drawDecanterMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, scale: number) {
   ctx.save()
   ctx.translate(cx, cy)
   ctx.scale(scale, scale)
@@ -114,7 +115,7 @@ function drawScoreBar(
   ctx.restore()
 }
 
-function roundRect(
+export function roundRect(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,

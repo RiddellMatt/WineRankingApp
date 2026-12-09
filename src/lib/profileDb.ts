@@ -16,6 +16,7 @@ import {
 import type { ReferralStatus } from './referrals'
 import { assertCleanText } from './contentFilter'
 import { saveLocalRankingPreference } from './ranking'
+import { parseTastePrior, type TastePrior } from './tasteQuiz'
 
 export const AVATAR_BUCKET = 'avatars'
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
@@ -274,4 +275,36 @@ export async function fetchProfilesByIds(ids: string[]): Promise<ProfileRow[]> {
   }
 
   return []
+}
+
+function isMissingTastePriorColumn(error: { code?: string; message: string } | null): boolean {
+  return Boolean(error && (error.code === '42703' || error.message.includes('taste_prior')))
+}
+
+/**
+ * Someone's taste quiz result: their own, or a friend's for their profile.
+ * Null when they haven't taken it, or the database doesn't have the column yet.
+ */
+export async function fetchTastePrior(userId: string): Promise<TastePrior | null> {
+  const { data, error } = await getSupabase()
+    .from('profiles')
+    .select('taste_prior')
+    .eq('id', userId)
+    .maybeSingle()
+  if (error) {
+    if (isMissingTastePriorColumn(error)) return null
+    throw error
+  }
+  return parseTastePrior((data as { taste_prior?: unknown } | null)?.taste_prior)
+}
+
+/** Save the signed-in person's taste quiz result. Pass null to clear it. */
+export async function saveTastePrior(prior: TastePrior | null): Promise<void> {
+  const { data: { user } } = await getSupabase().auth.getUser()
+  if (!user) throw new Error('Not signed in')
+  const { error } = await getSupabase()
+    .from('profiles')
+    .update({ taste_prior: prior })
+    .eq('id', user.id)
+  if (error && !isMissingTastePriorColumn(error)) throw error
 }

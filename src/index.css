@@ -9202,3 +9202,423 @@ button.predicted-score.is-locked {
   font-family: var(--font-display);
   font-size: 1.5rem;
 }
+
+/* Taste quiz (src/components/TasteQuiz.tsx) */
+.taste-quiz-backdrop {
+  z-index: 1250;
+}
+
+.taste-quiz {
+  max-width: 30rem;
+}
+
+.taste-quiz h2 {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  margin: 0 0 0.5rem;
+}
+
+.taste-quiz-kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.taste-quiz-lead,
+.taste-quiz-note {
+  margin: 0 0 1rem;
+  color: var(--text-dim);
+}
+
+.taste-quiz-note {
+  font-size: 0.85rem;
+  margin-top: 1rem;
+}
+
+.taste-quiz-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  overflow: hidden;
+  margin-bottom: 0.75rem;
+}
+
+.taste-quiz-progress > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.taste-quiz-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.taste-quiz-count {
+  color: var(--text-faint);
+}
+
+.taste-quiz-options {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+
+.taste-quiz-options.is-multi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.taste-quiz-option {
+  text-align: left;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 0.8rem 1rem;
+  font-size: 1rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.taste-quiz-option.active,
+.taste-quiz-option:hover {
+  border-color: var(--accent);
+}
+
+.taste-quiz-option.active {
+  background: var(--accent-soft);
+}
+
+.taste-quiz-option-hint {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.taste-quiz-grapes {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.taste-quiz-grapes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.taste-quiz-grape-name {
+  font-size: 0.95rem;
+  line-height: 1.2;
+}
+
+.taste-quiz-grape-choices {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.taste-quiz-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+.taste-quiz-links {
+  display: flex;
+  justify-content: space-between;
+}
+
+.taste-quiz-summary {
+  margin-bottom: 1rem;
+}
+
+.taste-quiz-suggest {
+  margin: 1rem 0 0;
+}
+
+/* Taste card on profiles */
+.taste-card {
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  margin: 0.75rem 0;
+}
+
+.taste-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.taste-card-label {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.taste-card-summary {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+}
+
+.taste-card-empty p {
+  margin: 0 0 0.6rem;
+  color: var(--text-dim);
+}
+
+/* Your year in wine (src/components/YearInWine.tsx) */
+.year-recap {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse at 85% 8%, rgba(196, 30, 58, 0.28), transparent 55%),
+    radial-gradient(ellipse at 10% 90%, rgba(232, 176, 75, 0.1), transparent 50%),
+    linear-gradient(180deg, #1c0e14, #12080c);
+  color: #f7eef1;
+  padding:
+    calc(var(--safe-top, 0px) + 0.75rem)
+    max(1.25rem, var(--safe-right, 0px))
+    calc(var(--safe-bottom, 0px) + 1.5rem)
+    max(1.25rem, var(--safe-left, 0px));
+}
+
+.year-progress {
+  display: flex;
+  gap: 4px;
+  margin-right: 2.5rem;
+}
+
+.year-progress span {
+  flex: 1;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(247, 238, 241, 0.2);
+}
+
+.year-progress span.done {
+  background: #e8b04b;
+}
+
+.year-close {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 0.2rem);
+  right: max(0.75rem, var(--safe-right, 0px));
+  z-index: 2;
+  background: none;
+  border: 0;
+  color: #f7eef1;
+  font-size: 1.3rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.year-slide {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 30rem;
+  width: 100%;
+  margin: 0 auto;
+  animation: year-in 0.35s ease both;
+}
+
+@keyframes year-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.year-kicker {
+  margin: 0 0 1rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e8b04b;
+}
+
+.year-big {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(4.5rem, 24vw, 7.5rem);
+  line-height: 1;
+  color: #f4d58d;
+}
+
+.year-line {
+  margin: 0.2rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.8rem;
+}
+
+.year-wine {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 9vw, 2.8rem);
+  line-height: 1.15;
+}
+
+.year-taste {
+  font-style: italic;
+}
+
+.year-sub {
+  margin: 0.6rem 0 0;
+  font-size: 1.05rem;
+  color: #c4a8b0;
+}
+
+.year-line-small {
+  margin: 1.5rem 0 0;
+  color: #c4a8b0;
+}
+
+.year-line-small strong {
+  color: #f7eef1;
+}
+
+.year-score {
+  margin: 1rem 0 0;
+  font-size: 2.2rem;
+  font-weight: 700;
+}
+
+.year-runners {
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: runner 1;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.year-runners li {
+  counter-increment: runner;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: #c4a8b0;
+}
+
+.year-runners li::before {
+  content: counter(runner) '.';
+  margin-right: 0.5rem;
+  color: #917580;
+}
+
+.year-runners li span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.year-tap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.year-tap-back {
+  left: -1.25rem;
+  width: 30%;
+}
+
+.year-tap-next {
+  right: -1.25rem;
+  width: 70%;
+}
+
+.year-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.year-stat {
+  border: 1px solid #4a2834;
+  background: #26141c;
+  border-radius: 16px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.year-stat-value {
+  font-size: 2.4rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.year-stat-label {
+  color: #c4a8b0;
+  font-size: 0.9rem;
+}
+
+.year-share {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 2rem;
+}
+
+/* Entry points */
+.year-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--accent);
+  background: linear-gradient(120deg, var(--accent-soft), transparent);
+  color: var(--text);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  margin: 0.75rem 0;
+  cursor: pointer;
+}
+
+.year-entry-title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+}
+
+.year-entry-sub {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.year-entry-dismiss {
+  background: none;
+  border: 0;
+  color: var(--text-faint);
+  padding: 0.25rem 0.4rem;
+}
