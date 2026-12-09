@@ -10564,17 +10564,25 @@ html.native-app .tabs.tabs-dock .tab.active {
   box-shadow: 0 0 0 2px var(--selected-border);
 }
 
-/* Add tab: the red circle takes up only an icon's height (22px) in the
-   layout and rises above the bar, so "Add" lines up with the other labels. */
+/* Add tab: the red circle takes up only an icon's height in the layout and
+   rises above the bar, so "Add" lines up with the other labels. */
+.tabs.tabs-dock {
+  --tab-icon-size: 1.375rem; /* the 22px icons */
+}
+
+html.native-app .tabs.tabs-dock {
+  --tab-icon-size: 1.45rem; /* matches html.native-app .tab-icon-svg */
+}
+
 .tabs.tabs-dock .tab-fab {
   align-self: auto;
   padding-bottom: 0.3rem;
 }
 
 .tabs.tabs-dock .tab-fab-bubble {
-  margin-top: calc(1.375rem - 2.85rem);
+  margin-top: calc(var(--tab-icon-size) - 2.85rem);
 }
 
 html.native-app .tabs.tabs-dock .tab-fab-bubble {
-  margin-top: calc(1.375rem - 1.55rem);
+  margin-top: calc(var(--tab-icon-size) - 1.55rem);
 }
