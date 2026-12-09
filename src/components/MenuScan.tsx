@@ -19,6 +19,8 @@ import { menuScanDetailsLocked } from '../lib/menuPaywall'
 import { MENU_SCAN_CONFIG } from '../config'
 import type { RankingPreference, Wine } from '../types'
 import type { TastePrior } from '../lib/tasteQuiz'
+import { findFriendRatings, type FriendWine } from '../lib/friendRatings'
+import { FriendRatingsLine } from './FriendRatingsLine'
 import type { ShareWineCardInput } from '../lib/shareWineCard'
 import { ScanPourOverlay } from './ScanPourOverlay'
 import { ShareWineCardSheet } from './ShareWineCardSheet'
@@ -36,6 +38,8 @@ interface Props {
   onAddToCellar?: (wine: Wine) => void
   isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
   tastePrior?: TastePrior | null
+  /** Rated bottles from friends' cellars, for "your friends rated this". */
+  friendWines?: readonly FriendWine[]
 }
 
 type State =
@@ -62,6 +66,7 @@ export function MenuScan({
   onAddToCellar,
   isInCellar,
   tastePrior = null,
+  friendWines = [],
 }: Props) {
   const [state, setState] = useState<State>({ phase: 'idle' })
   const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set())
@@ -343,6 +348,17 @@ export function MenuScan({
                     onUpgrade={onUpgrade}
                   />
                 )}
+                <FriendRatingsLine
+                  compact
+                  ratings={findFriendRatings(
+                    {
+                      name: m.wineName ?? m.line,
+                      winery: m.winery,
+                      extraText: `${m.line} ${m.description ?? ''}`,
+                    },
+                    friendWines,
+                  )}
+                />
                 {!detailsLocked && m.description && <p className="menu-desc">{m.description}</p>}
                 {!detailsLocked && (
                   <div className="menu-reasons">

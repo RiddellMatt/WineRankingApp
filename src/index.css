@@ -9622,3 +9622,50 @@ button.predicted-score.is-locked {
   color: var(--text-faint);
   padding: 0.25rem 0.4rem;
 }
+
+/* Friends rated this (src/components/FriendRatingsLine.tsx) */
+.friend-ratings {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.friend-ratings.is-compact {
+  font-size: 0.82rem;
+}
+
+.friend-ratings-tag {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 0.12rem 0.5rem;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+
+.friend-ratings.is-wine .friend-ratings-tag {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.friend-ratings-text {
+  min-width: 0;
+}
+
+.friend-ratings.is-style .friend-ratings-text {
+  color: var(--text-dim);
+}
+
+.friend-ratings-dot {
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  margin-left: auto;
+}

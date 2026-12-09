@@ -21,6 +21,7 @@ An iOS and Android app built with React and Capacitor. **decantiwine.com** is th
 
 **Social**
 - Friends, activity feed with reactions, notifications and push notifications
+- "Your friends rated this" on label and menu scans (`src/lib/friendRatings.ts`): the same wine from a friend's cellar (any vintage), else other wines from the same winery, else the same grape and region, labelled so it's clear how close the match is
 - Friend cellars, public profiles, share cards and share links (`wine-share` function, `public/share.html`)
 - Invite codes and referrals; blocking and reporting
 
