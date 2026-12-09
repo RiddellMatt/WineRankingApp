@@ -2338,6 +2338,13 @@ export default function App() {
             closeTasteQuiz(false)
             startAddWine('tried', true)
           }}
+          onRankingPreference={
+            needsRankingPreferenceSetup(profile?.rankingPreference, {
+              profilePending: Boolean(cloudUser) && !profileLoaded,
+            })
+              ? applyRankingPreference
+              : undefined
+          }
         />
       )}
 
