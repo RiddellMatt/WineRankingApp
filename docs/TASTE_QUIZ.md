@@ -1,6 +1,6 @@
 # Taste quiz: design sketch
 
-Status: proposal, not built. Written 2026-12-09.
+Status: built (2026-12-09). Code: `src/lib/tasteQuiz.ts`, `src/components/TasteQuiz.tsx`, `src/components/TasteCard.tsx`, migration `20261209_taste_prior.sql`.
 
 ## Why
 
@@ -33,7 +33,7 @@ Runs once after sign-up, before the empty cellar. It comes before the existing r
 7. **Bubbles**: Love them / Now and then / Rarely. Signals fizz, and adds to the Sparkling preference.
 8. **Grapes you know** (optional, "Skip if you're not sure"): a grid of about 12 common grapes, each with *Love*, *Fine*, *Not for me* and *Haven't tried* (the default). The grapes: Cabernet Sauvignon, Merlot, Pinot Noir, Syrah/Shiraz, Malbec, Tempranillo, Chardonnay, Sauvignon Blanc, Pinot Grigio, Riesling, Prosecco, Rosé. Filter the grid by the types picked in step 2.
 9. **Exploring**: "On a menu, do you…" Stick to what I know / Mix it up / Always try something new.
-10. **Spend** (optional): what you usually pay for a glass and for a bottle, in 4 ranges each.
+10. **Spend** (optional): what you usually pay for a bottle, in 4 ranges.
 11. **Result screen** (see below).
 
 Show a progress bar, and give every question a "Not sure" answer that leaves that axis unchanged.
@@ -113,10 +113,16 @@ Suggested mappings (to tune once there's test data):
 - `supabase/migrations/<date>_taste_prior.sql`: the column, and the reset function update.
 - Tests in `scripts/` alongside the existing ones.
 
-## Decisions to make
+## Decisions
 
-1. **Skippable or required?** The recommendation is skippable, with a reminder card in the empty cellar.
-2. **Predicted scores for free users.** `PredictedScore` is locked for free accounts today. Showing quiz-based predictions free, at least on the first menu scan, would make the quiz pay off right away.
-3. **Grape grid placement.** Step 8 as above, or offered first to people who don't pick "I'm just starting out".
-4. **Share card.** At launch, or later.
-5. **Public profiles.** Whether the summary line ("Bold & dry") shows on public profiles and friend cellars.
+1. **Skippable.** The quiz opens once, after sign-up, when nothing else is on screen. Skipping is remembered on the device. It can be taken or retaken from Settings → Taste quiz, or from the taste card on your profile.
+2. **Free users see quiz-based predictions.** A predicted score that rests on the quiz (fewer than 3 rated wines) is open to everyone. Once the guess comes from the cellar, it is Pro, as before. Menu scan ranking and reasons use the quiz for free users too.
+3. **Sharing at launch, as text.** The result screen has "Share my taste", which shares the summary line and a link. A designed image card can come later.
+4. **Public.** The taste summary and bars show on your profile and on the profile friends see (`FriendCellarView`). The stored answers are readable by anyone who can view the profile, so they hold nothing more personal than the quiz itself.
+
+## What changed from the sketch
+
+- One spend question (a bottle), not two.
+- Zinfandel replaces Rosé in the grape grid; rosé is covered by the first question.
+- The summary leads with the most telling words: body, then dry or sweet, then crisp or soft, and "off-dry" only when nothing sharper is left.
+- `private.reset_profile` does not clear the quiz. It resets progress (cellar, badges, points), and the quiz is a preference, like the theme.

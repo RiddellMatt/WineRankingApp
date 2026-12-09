@@ -67,6 +67,7 @@ import {
 } from './components/XpFeedbackToasts'
 import { computePlayerXpDelta, decideXpCellarFeedback } from './lib/playerXpFeedback'
 import { RankingPreferenceModal } from './components/RankingPreferenceModal'
+import { TasteQuiz } from './components/TasteQuiz'
 import { CellarExample } from './components/CellarExample'
 import { UserGuide } from './components/UserGuide'
 import { dismissCellarExample, hasDismissedCellarExample, cellarExampleVisible } from './lib/cellarExample'
@@ -105,7 +106,13 @@ import {
   syncJourneyCompletions,
 } from './lib/journeyDb'
 import type { BadgeInput } from './lib/badges'
-import { fetchMyProfile, updateRankingPreference, type UserProfile } from './lib/profileDb'
+import {
+  fetchMyProfile,
+  fetchTastePrior,
+  saveTastePrior,
+  updateRankingPreference,
+  type UserProfile,
+} from './lib/profileDb'
 import { prepareReferralForSession } from './lib/referrals'
 import { becameTopWine } from './lib/sharePrompt'
 import { maybeRequestStoreReview } from './lib/storeReview'
@@ -113,6 +120,14 @@ import type { ShareWineCardInput } from './lib/shareWineCard'
 import { ShareWineCardSheet } from './components/ShareWineCardSheet'
 import { RankReveal } from './components/RankReveal'
 import { predictScore } from './lib/predictScore'
+import {
+  hasSkippedTasteQuiz,
+  loadLocalTastePrior,
+  markTasteQuizSkipped,
+  newerTastePrior,
+  saveLocalTastePrior,
+  type TastePrior,
+} from './lib/tasteQuiz'
 import { loadHeldBackWines, saveHeldBackWines } from './lib/heldBackWines'
 import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
 import { rankPlacement, type RankPlacement } from './lib/rankReveal'
@@ -257,6 +272,10 @@ export default function App() {
   const [formCreate, setFormCreate] = useState(false)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileLoaded, setProfileLoaded] = useState(false)
+  const [tastePrior, setTastePrior] = useState<TastePrior | null>(null)
+  const [tastePriorLoaded, setTastePriorLoaded] = useState(false)
+  const [tasteQuiz, setTasteQuiz] = useState<{ retake: boolean } | null>(null)
+  const tasteQuizOfferedRef = useRef(false)
   const [launchComplete, setLaunchComplete] = useState(() => !isNativeApp())
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideStep, setGuideStep] = useState(0)
@@ -980,7 +999,7 @@ export default function App() {
   // Wait until nothing else is on screen: the reveal, the share sheet, the
   // wine form, the paywall or the upload offer.
   const otherSheetOpen = Boolean(
-    rankReveal || topShare || formOpen || paywallSource || uploadOffer || guideOpen,
+    rankReveal || topShare || formOpen || paywallSource || uploadOffer || guideOpen || tasteQuiz,
   )
 
   useEffect(() => {
@@ -1041,6 +1060,82 @@ export default function App() {
     profile?.rankingPreference,
     rankingQuestionDue,
   ])
+
+  // Taste quiz: the copy on this device straight away, then the account's,
+  // keeping whichever was taken more recently.
+  const tasteUserId = cloudUser?.id ?? null
+  useEffect(() => {
+    let cancelled = false
+    tasteQuizOfferedRef.current = false
+    // A quiz taken before signing in carries over to the account.
+    const local = loadLocalTastePrior(tasteUserId) ?? (tasteUserId ? loadLocalTastePrior(null) : null)
+    setTastePrior(local)
+    if (!tasteUserId || !configured) {
+      setTastePriorLoaded(true)
+      return
+    }
+    // Until the account answers, don't offer the quiz: they may have taken it
+    // on another phone.
+    setTastePriorLoaded(false)
+    void fetchTastePrior(tasteUserId)
+      .then((remote) => {
+        if (cancelled) return
+        const best = newerTastePrior(local, remote)
+        setTastePrior(best)
+        saveLocalTastePrior(tasteUserId, best)
+        // Taken offline or before sign-in: save it to the account now.
+        if (best && best !== remote) void saveTastePrior(best).catch(() => {})
+        setTastePriorLoaded(true)
+      })
+      .catch(() => {
+        // Offline: keep the device copy and don't offer the quiz this launch.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tasteUserId, configured])
+
+  // Offer the quiz once, to someone who hasn't taken or skipped it, when
+  // nothing else is on screen.
+  useEffect(() => {
+    if (tasteQuizOfferedRef.current) return
+    if (!mainAppShell || authGateScreen || !cellarReady || !tastePriorLoaded) return
+    if (cloudUser && !profileLoaded) return
+    if (rankingSetupOpen || guideOpen || uploadOffer) return
+    tasteQuizOfferedRef.current = true
+    if (tastePrior || hasSkippedTasteQuiz(tasteUserId)) return
+    setTasteQuiz({ retake: false })
+  }, [
+    mainAppShell,
+    authGateScreen,
+    cellarReady,
+    tastePriorLoaded,
+    cloudUser,
+    profileLoaded,
+    rankingSetupOpen,
+    guideOpen,
+    uploadOffer,
+    tastePrior,
+    tasteUserId,
+  ])
+
+  async function completeTasteQuiz(prior: TastePrior) {
+    setTastePrior(prior)
+    saveLocalTastePrior(tasteUserId, prior)
+    if (cloudUser && configured) {
+      // Kept on the device if this fails; the next launch saves it.
+      await saveTastePrior(prior).catch(() => {})
+    }
+  }
+
+  function closeTasteQuiz(skipped: boolean) {
+    if (skipped && !tastePrior) markTasteQuizSkipped(tasteUserId)
+    setTasteQuiz(null)
+  }
+
+  function openTasteQuiz() {
+    setTasteQuiz({ retake: Boolean(tastePrior) })
+  }
 
   useEffect(() => {
     if (!configured || !cloudUser?.id) {
@@ -1181,8 +1276,8 @@ export default function App() {
   // Predicted scores for the wishlist, worked out once per cellar change rather
   // than on every render of the app.
   const wishlistPredictions = useMemo(
-    () => new Map(cellarWishlist.map((wine) => [wine.id, predictScore(wine, cellarTried, rankingPreference)])),
-    [cellarWishlist, cellarTried, rankingPreference],
+    () => new Map(cellarWishlist.map((wine) => [wine.id, predictScore(wine, cellarTried, rankingPreference, tastePrior)])),
+    [cellarWishlist, cellarTried, rankingPreference, tastePrior],
   )
 
   const atFreeLimit = !canAddTriedWine(triedCount(wines), pro)
@@ -1669,6 +1764,8 @@ export default function App() {
             onSignOut={() => signOut()}
             onSignIn={() => exitOffline()}
             onReplayGuide={cloudUser ? replayUserGuide : undefined}
+            tastePrior={tastePrior}
+            onTakeTasteQuiz={openTasteQuiz}
             onExport={handleExport}
             onImport={handleImportClick}
             onViewFriendCellar={(id, name, avatarUrl) => {
@@ -1733,6 +1830,7 @@ export default function App() {
             isInCellar={wineIsInCellar}
             onAddWine={startAddWine}
             cellarFull={atFreeLimit}
+            tastePrior={tastePrior}
           />
         ) : view === 'insights' ? (
           pro ? (
@@ -2069,6 +2167,7 @@ export default function App() {
           signedIn={Boolean(cloudUser)}
           cloudConfigured={isSupabaseConfigured}
           userId={cloudUser?.id}
+          tastePrior={tastePrior}
           onUpgrade={(source) => openPaywall(source)}
         />
         </Suspense>
@@ -2086,6 +2185,25 @@ export default function App() {
           onProUnlocked={handleProUnlocked}
           onMoreOptions={() => goToAccount(true)}
           onClose={closePaywall}
+        />
+      )}
+
+      {tasteQuiz && (
+        <TasteQuiz
+          retake={tasteQuiz.retake}
+          initialAnswers={tastePrior?.answers}
+          onComplete={completeTasteQuiz}
+          onSkip={() => closeTasteQuiz(true)}
+          onClose={() => closeTasteQuiz(false)}
+          onScanMenu={() => {
+            closeTasteQuiz(false)
+            setFriendView(null)
+            setView('scan')
+          }}
+          onAddWine={() => {
+            closeTasteQuiz(false)
+            startAddWine('tried', true)
+          }}
         />
       )}
 

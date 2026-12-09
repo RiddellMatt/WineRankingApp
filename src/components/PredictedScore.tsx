@@ -4,7 +4,10 @@ import { IconLock } from './icons/UiIcons'
 
 interface Props {
   prediction: ScorePrediction | null
-  /** Free accounts see that a prediction exists, and unlock it with Pro. */
+  /**
+   * Free accounts see that a prediction exists, and unlock it with Pro.
+   * Guesses from the taste quiz stay open to everyone.
+   */
   locked?: boolean
   onUpgrade?: () => void
   compact?: boolean
@@ -14,7 +17,7 @@ interface Props {
 export function PredictedScore({ prediction, locked = false, onUpgrade, compact = false }: Props) {
   if (!prediction) return null
 
-  if (locked) {
+  if (locked && !prediction.fromQuiz) {
     return (
       <button
         type="button"
@@ -25,7 +28,7 @@ export function PredictedScore({ prediction, locked = false, onUpgrade, compact 
         }}
       >
         <IconLock size={14} />
-        <span>See how much you&apos;d like it</span>
+        <span>See how much you&apos;d like it, from your ratings</span>
       </button>
     )
   }

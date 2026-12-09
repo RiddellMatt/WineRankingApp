@@ -28,6 +28,7 @@ import { IconCamera } from './icons/UiIcons'
 import { wineTypePillClass } from '../lib/wineTypePill'
 import { predictScore } from '../lib/predictScore'
 import { PredictedScore } from './PredictedScore'
+import type { TastePrior } from '../lib/tasteQuiz'
 import { ScoreReadout, ScoreSlider } from './ScoreSlider'
 import { TasteInput } from './TasteProfile'
 import { TastingTagsInput } from './TastingTagsInput'
@@ -68,6 +69,7 @@ interface Props {
   /** Open the label scan file picker once when adding a new wine. */
   autoOpenScan?: boolean
   userId?: string
+  tastePrior?: TastePrior | null
   /** Close this form and show the cellar card for a wine already saved. */
   onViewExisting?: (wine: Wine) => void
   /** initial is a prefill for a new bottle, not an edit of that id. */
@@ -88,6 +90,7 @@ export function WineForm({
   onUpgrade,
   autoOpenScan = false,
   userId,
+  tastePrior = null,
   onViewExisting,
   createNew = false,
 }: Props) {
@@ -307,8 +310,8 @@ export function WineForm({
   const prediction = useMemo(() => {
     if (editingExisting && !promoteFromWishlist) return null
     if (name.trim().length < 3) return null
-    return predictScore({ name, winery, varietal, region, type }, triedCellar, rankingPreference)
-  }, [editingExisting, promoteFromWishlist, name, winery, varietal, region, type, triedCellar, rankingPreference])
+    return predictScore({ name, winery, varietal, region, type }, triedCellar, rankingPreference, tastePrior)
+  }, [editingExisting, promoteFromWishlist, name, winery, varietal, region, type, triedCellar, rankingPreference, tastePrior])
 
   const regionSuggestions = useMemo(
     () =>

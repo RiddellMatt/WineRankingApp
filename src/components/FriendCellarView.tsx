@@ -5,6 +5,9 @@ import { blockUser } from '../lib/blocksDb'
 import { Avatar } from './Avatar'
 import { ReportControl } from './ReportSheet'
 import { ProfileLevelBar } from './ProfileLevelBar'
+import { TasteCard } from './TasteCard'
+import { fetchTastePrior } from '../lib/profileDb'
+import type { TastePrior } from '../lib/tasteQuiz'
 import { WineCard } from './WineCard'
 import { computePlayerLevel } from '../lib/playerLevel'
 import { compareByRank, isWineFavorite } from '../lib/ranking'
@@ -37,6 +40,8 @@ export interface FriendCellarViewProps {
   /** Report and block. Omitted on the owner's own preview. */
   canModerate?: boolean
   onBlocked?: () => void
+  /** Their taste quiz result. Left out, it is loaded from their profile. */
+  tastePrior?: TastePrior | null
 }
 
 export function FriendCellarView({
@@ -58,7 +63,9 @@ export function FriendCellarView({
   friendNameById,
   canModerate = false,
   onBlocked,
+  tastePrior,
 }: FriendCellarViewProps) {
+  const [loadedPrior, setLoadedPrior] = useState<TastePrior | null>(null)
   const [safetyError, setSafetyError] = useState('')
   const [blockBusy, setBlockBusy] = useState(false)
   const [favoritesOpen, setFavoritesOpen] = useState(false)
@@ -104,6 +111,22 @@ export function FriendCellarView({
       cancelled = true
     }
   }, [userId])
+
+  useEffect(() => {
+    if (tastePrior !== undefined) return
+    let cancelled = false
+    setLoadedPrior(null)
+    void fetchTastePrior(userId)
+      .then((prior) => {
+        if (!cancelled) setLoadedPrior(prior)
+      })
+      .catch(() => {
+        // No taste card is fine; the cellar still shows.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [userId, tastePrior])
 
   useEffect(() => {
     document.querySelector('.content')?.scrollTo({ top: 0 })
@@ -217,6 +240,7 @@ export function FriendCellarView({
           {safetyError && <p className="form-error">{safetyError}</p>}
         </div>
       </div>
+      <TasteCard prior={tastePrior !== undefined ? tastePrior : loadedPrior} />
       {favorites.length > 0 && (
         <section className="friend-favorites" aria-label="Favorites">
           <div className="friend-favorites-head">

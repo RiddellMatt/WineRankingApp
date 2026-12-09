@@ -60,6 +60,7 @@ interface Props {
   onBack?: () => void
   backLabel?: string
   onReplayGuide?: () => void
+  onTakeTasteQuiz?: () => void
   onExport?: () => void
   onImport?: () => void
 }
@@ -84,6 +85,7 @@ export function AccountPanel({
   onBack,
   backLabel = '← Back',
   onReplayGuide,
+  onTakeTasteQuiz,
   onExport,
   onImport,
 }: Props) {
@@ -434,6 +436,7 @@ export function AccountPanel({
           onSignOut={signedIn ? onSignOut : undefined}
           onSignIn={!signedIn && cloudConfigured ? onSignIn : undefined}
           onReplayGuide={onReplayGuide}
+          onTakeTasteQuiz={onTakeTasteQuiz}
           onExport={onExport}
           onImport={onImport}
         />

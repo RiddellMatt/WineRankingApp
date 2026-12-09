@@ -3,6 +3,7 @@ import { ProfilePanel } from './ProfilePanel'
 import type { AccountSettingsSection } from './accountSettings'
 import type { RankingPreference, Wine } from '../types'
 import type { ComponentProps } from 'react'
+import type { TastePrior } from '../lib/tasteQuiz'
 
 type AccountPanelProps = ComponentProps<typeof AccountPanel>
 
@@ -18,6 +19,8 @@ interface Props extends AccountPanelProps {
   wines: Wine[]
   completedJourneys?: Set<string>
   onViewFriendCellar: (friendId: string, friendName: string, avatarUrl?: string) => void
+  tastePrior?: TastePrior | null
+  onTakeTasteQuiz?: () => void
 }
 
 export function ProfileScreen({
@@ -35,6 +38,8 @@ export function ProfileScreen({
   offlineMode,
   cloudConfigured,
   onSignIn,
+  tastePrior,
+  onTakeTasteQuiz,
   ...accountProps
 }: Props) {
   if (surface === 'profile') {
@@ -52,6 +57,8 @@ export function ProfileScreen({
           completedJourneys={completedJourneys}
           rankingPreference={rankingPreference}
           onViewFriendCellar={onViewFriendCellar}
+          tastePrior={tastePrior}
+          onTakeTasteQuiz={onTakeTasteQuiz}
         />
       )
     }
@@ -84,6 +91,7 @@ export function ProfileScreen({
       settingsSection={settingsSection}
       onSettingsSectionChange={onSettingsSectionChange}
       onBack={settingsSection !== 'menu' ? () => onSettingsSectionChange('menu') : undefined}
+      onTakeTasteQuiz={onTakeTasteQuiz}
       backLabel="← More"
     />
   )

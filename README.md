@@ -12,6 +12,7 @@ An iOS and Android app built with React and Capacitor. **decantiwine.com** is th
 - Ranked cellar with sorting, filters, and search; a wishlist for bottles to try
 - Taste profiles (Light↔Bold, Smooth↔Tannic, Dry↔Sweet, Soft↔Acidic, Gentle↔Fizzy) seeded from a per-varietal dataset (`src/tasteData.ts`)
 - Food pairings by varietal (`src/pairings.ts`)
+- A 60-second taste quiz at sign-up builds a starting taste profile (`src/lib/tasteQuiz.ts`). Menu scans and predicted scores use it until real ratings take over; it shows on your profile and can be retaken from Settings
 - Compare bottles from the same night while rating; tag the friends you drank with
 
 **AI scanning** (Gemini vision via Supabase Edge Functions)

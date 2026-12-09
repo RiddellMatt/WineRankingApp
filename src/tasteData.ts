@@ -57,6 +57,9 @@ const VARIETAL_PROFILES: [string[], TasteProfile][] = [
   [['madeira'], { body: 70, tannin: 20, sweetness: 70, acidity: 90 }],
 ]
 
+/** The first name of each grape or style in the reference profiles. */
+export const REFERENCE_VARIETALS: readonly string[] = VARIETAL_PROFILES.map(([keywords]) => keywords[0])
+
 const TYPE_PROFILES: Record<WineType, TasteProfile> = {
   Red: { body: 65, tannin: 60, sweetness: 12, acidity: 60 },
   White: { body: 45, sweetness: 15, acidity: 70 },

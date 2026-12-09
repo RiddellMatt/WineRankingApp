@@ -3,6 +3,7 @@ import { containsPhrase, findPhrase, findRegion } from '../textMatch'
 import { compositeScore } from './ranking'
 import { snapScore } from './scoreScale'
 import type { RankingPreference, Wine, WineType } from '../types'
+import { quizFit, type TastePrior } from './tasteQuiz'
 
 /** Rated wines needed before a prediction means anything. */
 export const PREDICTION_MIN_RATED = 3
@@ -25,6 +26,11 @@ export interface ScorePrediction {
   basis: string
   /** True when this exact wine is already in the cellar. */
   alreadyRated: boolean
+  /**
+   * True while the guess starts from the taste quiz, before enough wines are
+   * rated to predict from the cellar. Free accounts see these.
+   */
+  fromQuiz: boolean
 }
 
 interface Signal {
@@ -71,9 +77,12 @@ export function predictScore(
   target: WineLike,
   cellar: readonly Wine[],
   pref: RankingPreference,
+  tastePrior?: TastePrior | null,
 ): ScorePrediction | null {
   const rated = cellar.filter((wine) => wine.status !== 'wishlist' && compositeScore(wine, pref) > 0)
-  if (rated.length < PREDICTION_MIN_RATED) return null
+  const quiz = tastePrior ? quizFit(tastePrior, target) : null
+  const fromQuiz = rated.length < PREDICTION_MIN_RATED
+  if (fromQuiz && !quiz) return null
 
   const exact = rated.find((wine) => sameWine(target, wine))
   if (exact) {
@@ -82,10 +91,13 @@ export function predictScore(
       confidence: 'high',
       basis: 'you have rated this one',
       alreadyRated: true,
+      fromQuiz: false,
     }
   }
 
-  const overall = average(rated.map((wine) => compositeScore(wine, pref)))
+  // The starting point: their average once there are enough ratings, the
+  // taste quiz before that.
+  const overall = fromQuiz ? quiz!.score : average(rated.map((wine) => compositeScore(wine, pref)))
   const signals: Signal[] = []
 
   const winery = target.winery?.trim().toLowerCase()
@@ -131,20 +143,28 @@ export function predictScore(
     }
   }
 
-  // The overall average counts as two wines of evidence, so one bottle of a
+  // Once the cellar is the starting point, the quiz still counts a little,
+  // about as much as one rated bottle of the grape, and fades as ratings grow.
+  if (!fromQuiz && quiz) {
+    signals.push({ avg: quiz.score, count: 1, weight: 1, basis: 'your taste quiz' })
+  }
+
+  // The starting point counts as two wines of evidence, so one bottle of a
   // grape moves the guess but does not decide it.
   const prior = 2
   const evidence = signals.reduce((sum, s) => sum + s.weight * s.count, 0)
   const raw = (prior * overall + signals.reduce((sum, s) => sum + s.weight * s.count * s.avg, 0)) / (prior + evidence)
 
   // Name the most specific thing the guess rests on: signals are pushed
-  // winery, grape, region, then type, so the first is the most telling.
-  const basis = signals[0]?.basis ?? `your average across ${rated.length} wines`
+  // winery, grape, region, type, then the quiz, so the first is the most telling.
+  const basis = signals[0]?.basis ?? (fromQuiz ? 'your taste quiz' : `your average across ${rated.length} wines`)
 
   return {
     score: snapScore(raw),
-    confidence: evidence >= 5 ? 'high' : evidence >= 2 ? 'medium' : 'low',
+    // A guess from the quiz alone stays low confidence however it lands.
+    confidence: fromQuiz ? (evidence >= 2 ? 'medium' : 'low') : evidence >= 5 ? 'high' : evidence >= 2 ? 'medium' : 'low',
     basis,
     alreadyRated: false,
+    fromQuiz,
   }
 }

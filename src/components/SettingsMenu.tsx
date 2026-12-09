@@ -27,7 +27,7 @@ interface LinkRow {
 
 interface ActionRow {
   kind: 'action'
-  id: 'sign-out' | 'sign-in' | 'tour' | 'export' | 'import'
+  id: 'sign-out' | 'sign-in' | 'tour' | 'export' | 'import' | 'taste-quiz'
   label: string
   detail?: string
   icon: ReactNode
@@ -45,6 +45,7 @@ interface Props {
   onSignOut?: () => void
   onSignIn?: () => void
   onReplayGuide?: () => void
+  onTakeTasteQuiz?: () => void
   onExport?: () => void
   onImport?: () => void
 }
@@ -59,6 +60,7 @@ export function SettingsMenu({
   onSignOut,
   onSignIn,
   onReplayGuide,
+  onTakeTasteQuiz,
   onExport,
   onImport,
 }: Props) {
@@ -81,6 +83,17 @@ export function SettingsMenu({
       detail: 'How wines are scored',
       icon: <IconRank />,
     },
+    ...(onTakeTasteQuiz
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'taste-quiz' as const,
+            label: 'Taste quiz',
+            detail: 'Retake it to update your taste profile',
+            icon: <IconTaste />,
+          },
+        ]
+      : []),
     ...(onExport
       ? [
           {
@@ -187,6 +200,7 @@ export function SettingsMenu({
     if (id === 'sign-out') onSignOut?.()
     if (id === 'sign-in') onSignIn?.()
     if (id === 'tour') onReplayGuide?.()
+    if (id === 'taste-quiz') onTakeTasteQuiz?.()
     if (id === 'export') onExport?.()
     if (id === 'import') onImport?.()
   }
@@ -418,6 +432,20 @@ function IconRank() {
         d="m12 3 2.1 4.6 5 .6-3.7 3.4.9 5L12 14.8 7.7 16.6l.9-5L4.9 8.2l5-.6L12 3Z"
         stroke="currentColor"
         strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function IconTaste() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M7 3h10l-.6 6.2A4.4 4.4 0 0 1 12 13.2a4.4 4.4 0 0 1-4.4-4L7 3ZM12 13.2V20M8.5 20h7"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
         strokeLinejoin="round"
       />
     </svg>

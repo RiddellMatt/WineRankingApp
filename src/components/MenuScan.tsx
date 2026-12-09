@@ -18,6 +18,7 @@ import { FREE_MENU_SCANS } from '../../supabase/functions/_shared/scanQuota'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
 import { MENU_SCAN_CONFIG } from '../config'
 import type { RankingPreference, Wine } from '../types'
+import type { TastePrior } from '../lib/tasteQuiz'
 import type { ShareWineCardInput } from '../lib/shareWineCard'
 import { ScanPourOverlay } from './ScanPourOverlay'
 import { ShareWineCardSheet } from './ShareWineCardSheet'
@@ -34,6 +35,7 @@ interface Props {
   onSaveWishlist: (wine: Wine) => void | Promise<void>
   onAddToCellar?: (wine: Wine) => void
   isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
+  tastePrior?: TastePrior | null
 }
 
 type State =
@@ -59,6 +61,7 @@ export function MenuScan({
   onSaveWishlist,
   onAddToCellar,
   isInCellar,
+  tastePrior = null,
 }: Props) {
   const [state, setState] = useState<State>({ phase: 'idle' })
   const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set())
@@ -74,7 +77,7 @@ export function MenuScan({
     setState({ phase: 'scanning', pct: 0, mode: 'basic' })
     const { ocrImage } = await import('../scanner')
     const text = await ocrImage(file, (pct) => setState({ phase: 'scanning', pct, mode: 'basic' }))
-    const matches = matchMenu(text, wines, rankingPreference)
+    const matches = matchMenu(text, wines, rankingPreference, tastePrior)
     if (matches.length === 0) {
       setState({
         phase: 'failed',
@@ -93,7 +96,7 @@ export function MenuScan({
     try {
       const { wines: parsed, remaining } = await scanMenuWithAi(file)
       setState({ phase: 'scanning', pct: 85, mode: 'ai' })
-      const matches = matchParsedMenuWines(parsed, wines, rankingPreference)
+      const matches = matchParsedMenuWines(parsed, wines, rankingPreference, tastePrior)
       if (!pro) setFreeRemaining(remaining)
       track({
         name: 'menu_scan_completed',
@@ -334,6 +337,7 @@ export function MenuScan({
                       { ...cellarDraft, extraText: `${m.line} ${m.description ?? ''}` },
                       wines,
                       rankingPreference,
+                      tastePrior,
                     )}
                     locked={!pro}
                     onUpgrade={onUpgrade}

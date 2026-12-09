@@ -16,6 +16,8 @@ import {
 import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
 import { computePlayerLevel } from '../lib/playerLevel'
 import { ProfileLevelBar } from './ProfileLevelBar'
+import { TasteCard } from './TasteCard'
+import type { TastePrior } from '../lib/tasteQuiz'
 import type { UserProfile } from '../lib/profileDb'
 import type { RankingPreference, Wine } from '../types'
 
@@ -29,6 +31,8 @@ interface Props {
   completedJourneys: Set<string>
   rankingPreference: RankingPreference
   onViewFriendCellar: (friendId: string, friendName: string, avatarUrl?: string) => void
+  tastePrior?: TastePrior | null
+  onTakeTasteQuiz?: () => void
 }
 
 export function ProfilePanel({
@@ -39,6 +43,8 @@ export function ProfilePanel({
   completedJourneys,
   rankingPreference,
   onViewFriendCellar,
+  tastePrior = null,
+  onTakeTasteQuiz,
 }: Props) {
   const [tab, setTab] = useState<ProfileTab>('activity')
   const [friendCount, setFriendCount] = useState(0)
@@ -153,6 +159,8 @@ export function ProfilePanel({
           <ProfileLevelBar level={playerLevel} />
         </div>
       </header>
+
+      <TasteCard prior={tastePrior} onTakeQuiz={onTakeTasteQuiz} />
 
       <section className="profile-tabs friends-tabs" aria-label="Profile views">
         <button
