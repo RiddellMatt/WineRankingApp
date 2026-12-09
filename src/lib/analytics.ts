@@ -8,7 +8,7 @@
  * in Settings; that stops every event on this device.
  */
 import type { PostHog } from 'posthog-js'
-import { nativePlatform } from './platform'
+import { isNativeApp, nativePlatform } from './platform'
 
 export type PaywallSource =
   | 'cellar_full'
@@ -68,6 +68,10 @@ export type AnalyticsEvent =
   | { name: 'taste_quiz_skipped'; props: { step: string } }
   | { name: 'taste_quiz_completed'; props: { retake: boolean; grapes_rated: number } }
   | { name: 'taste_quiz_shared'; props?: Record<string, never> }
+  | {
+      name: 'ranking_preference_set'
+      props: { preference: string; source: 'quiz' | 'prompt' | 'settings' }
+    }
   | { name: 'year_recap_opened'; props: { source: 'profile' | 'cellar_banner'; year: number } }
   | { name: 'year_recap_shared'; props: { format: 'story' | 'post' } }
   | { name: 'history_import_opened'; props: { source: 'settings' | 'empty_cellar' } }
@@ -156,7 +160,12 @@ async function ensureLoaded(): Promise<PostHog | null> {
         // so crashes in the field show up before reviews do.
         capture_exceptions: true,
       })
-      posthog.register({ platform: nativePlatform() })
+      posthog.register({
+        platform: nativePlatform(),
+        // Dev builds and the preview server; filtered out of launch numbers.
+        app_env: import.meta.env.DEV ? 'dev' : 'release',
+        ...(await appVersion()),
+      })
       client = posthog
       for (const call of queue.splice(0)) call(posthog)
       return posthog
@@ -167,6 +176,18 @@ async function ensureLoaded(): Promise<PostHog | null> {
     }
   })()
   return loading
+}
+
+/** Version and build from the store build, so releases can be compared. */
+async function appVersion(): Promise<{ app_version: string; app_build: string }> {
+  if (!isNativeApp()) return { app_version: 'web', app_build: 'web' }
+  try {
+    const { App } = await import('@capacitor/app')
+    const info = await App.getInfo()
+    return { app_version: info.version, app_build: info.build }
+  } catch {
+    return { app_version: 'unknown', app_build: 'unknown' }
+  }
 }
 
 function withClient(call: QueuedCall): void {

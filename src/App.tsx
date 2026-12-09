@@ -1442,7 +1442,10 @@ export default function App() {
     return Boolean(findCellarDuplicate(wines, { ...wine, id: 'draft', status: 'tried' }))
   }
 
-  async function applyRankingPreference(preference: RankingPreference) {
+  async function applyRankingPreference(
+    preference: RankingPreference,
+    source: 'quiz' | 'prompt' | 'settings',
+  ) {
     saveLocalRankingPreference(preference)
     if (cloudUser) {
       const updatedProfile = await updateRankingPreference(preference)
@@ -1458,12 +1461,13 @@ export default function App() {
       return next
     })
     setRankingSetupOpen(false)
+    track({ name: 'ranking_preference_set', props: { preference, source } })
   }
 
   async function handleRankingPreferenceChoose(preference: RankingPreference) {
     setRankingSetupBusy(true)
     try {
-      await applyRankingPreference(preference)
+      await applyRankingPreference(preference, 'prompt')
     } catch (e) {
       window.alert(`Could not save ranking preference: ${(e as Error).message}`)
     } finally {
@@ -1868,7 +1872,7 @@ export default function App() {
             rankingPreference={rankingPreference}
             highlightSubscription={accountHighlight}
             onProfileSaved={setProfile}
-            onRankingPreferenceSaved={applyRankingPreference}
+            onRankingPreferenceSaved={(preference) => applyRankingPreference(preference, 'settings')}
             onProUnlocked={handleProUnlocked}
             onSignOut={() => signOut()}
             onSignIn={() => exitOffline()}
@@ -2345,7 +2349,7 @@ export default function App() {
             needsRankingPreferenceSetup(profile?.rankingPreference, {
               profilePending: Boolean(cloudUser) && !profileLoaded,
             })
-              ? applyRankingPreference
+              ? (preference) => applyRankingPreference(preference, 'quiz')
               : undefined
           }
         />
