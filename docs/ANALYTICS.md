@@ -19,6 +19,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 |-------|------|------------|
 | `app_opened` | App starts | Every event also carries `platform`, `app_env` (`dev` or `release`), `app_version` and `app_build` (store version and build number; `web` on the website) |
 | `signed_up` | First session of a new account, any sign-in method | `method` |
+| `password_reset_requested` | "Forgot password?" sends a reset email | |
+| `password_reset_completed` | A new password is saved from a reset link | |
 | `wine_added` | A new tasted or wishlist wine is saved, or a wishlist wine is marked tasted | `status`, `tried_count`, `rated`, `pro` |
 | `free_limit_reached` | A free account hits the cellar or wishlist cap | `kind` |
 | `paywall_viewed` | Anything opens the subscription screen | `source` |

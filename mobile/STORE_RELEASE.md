@@ -56,7 +56,31 @@ Rebuild after changing env: `npm run cap:sync`.
 
 ```
 com.northline.decanti://login-callback
+https://decantiwine.com/reset-password.html
 ```
+
+The second line is for password reset emails (see below).
+
+### Password reset (email accounts)
+
+"Forgot password?" on the email sign-in screen sends a reset email. Its link opens
+`https://decantiwine.com/reset-password.html`, which opens the app at
+`com.northline.decanti://reset-password`, where the person chooses a new password.
+
+1. **Custom SMTP (required).** Supabase's built-in email service only sends to members
+   of your Supabase team, a few emails an hour. Set up an email provider (Resend, Postmark,
+   AWS SES…) under **Authentication → Emails → SMTP Settings**, then raise
+   **Authentication → Rate Limits → emails per hour** from 30.
+2. **Redirect URL (required).** Add `https://decantiwine.com/reset-password.html` as above.
+3. **Reset email template (recommended).** In **Authentication → Emails → Reset Password**,
+   change the link to:
+
+   ```html
+   <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">Reset your password</a>
+   ```
+
+   The default link works too, but only on the phone where the reset was asked for, and
+   email security scanners that open links in advance can use it up. The app accepts both.
 
 Enable **Google** and **Apple** providers in Supabase (same as web OAuth setup). Step-by-step Apple: [APPLE_SIGN_IN.md](./APPLE_SIGN_IN.md).
 

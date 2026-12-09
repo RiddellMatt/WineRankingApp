@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Ensures iOS and Android native projects register the Decanti URL scheme
- * for Supabase OAuth, push notification and invite links. Run after `npx cap sync`.
+ * for Supabase OAuth, password reset, push notification and invite links. Run after `npx cap sync`.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -50,6 +50,7 @@ const ANDROID_VIEW_FILTER = `            <intent-filter>
                 <data android:scheme="${SCHEME}" android:host="account" />
                 <data android:scheme="${SCHEME}" android:host="friends" />
                 <data android:scheme="${SCHEME}" android:host="invite" />
+                <data android:scheme="${SCHEME}" android:host="reset-password" />
             </intent-filter>`
 
 function patchAndroidManifest() {
@@ -74,10 +75,15 @@ function patchAndroidManifest() {
     manifest = manifest.replace('</activity>', `${ANDROID_VIEW_FILTER}\n        </activity>`)
   }
 
-  if (!manifest.includes('android:host="invite"')) {
+  // Hosts added after the first release: add them to filters that predate them.
+  for (const [after, host] of [
+    ['friends', 'invite'],
+    ['invite', 'reset-password'],
+  ]) {
+    if (manifest.includes(`android:host="${host}"`)) continue
     manifest = manifest.replaceAll(
-      `<data android:scheme="${SCHEME}" android:host="friends" />`,
-      `<data android:scheme="${SCHEME}" android:host="friends" />\n                <data android:scheme="${SCHEME}" android:host="invite" />`,
+      `<data android:scheme="${SCHEME}" android:host="${after}" />`,
+      `<data android:scheme="${SCHEME}" android:host="${after}" />\n                <data android:scheme="${SCHEME}" android:host="${host}" />`,
     )
   }
 

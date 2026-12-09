@@ -100,10 +100,34 @@ export function friendlyEmailAuthError(message: string): string {
   if (/failed to fetch|network ?error|load failed/i.test(message)) {
     return "Couldn't reach Decanti. Check your connection and try again."
   }
+  if (/not authorized|error sending|smtp/i.test(message)) {
+    return "We couldn't send the email right now. Try again in a little while."
+  }
   if (/unable to validate email|invalid email|email address .* invalid/i.test(message)) {
     return "That email address doesn't look right. Check it and try again."
   }
   return friendlyAuthError(message)
+}
+
+export const RESET_LINK_FAILED =
+  "That reset link didn't work. It may have expired or been used already, or it was opened on another device. Ask for a new link below."
+
+/** Password reset errors: the email link, then saving the new password. */
+export function friendlyPasswordResetError(message: string): string {
+  if (
+    /expired|invalid or has|otp|flow state|code verifier|code_verifier|session missing|access_denied/i.test(
+      message,
+    )
+  ) {
+    return RESET_LINK_FAILED
+  }
+  if (/different from the old password|same.*password/i.test(message)) {
+    return "That's your current password. Choose a different one."
+  }
+  if (/weak|pwned|easy to guess/i.test(message)) {
+    return 'That password is too easy to guess. Try a longer one.'
+  }
+  return friendlyEmailAuthError(message)
 }
 
 export function friendlyAuthError(message: string): string {

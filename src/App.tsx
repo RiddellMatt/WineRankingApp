@@ -30,6 +30,7 @@ import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenu
 import { useAuth } from './context/AuthContext'
 import type { AddWineDestination } from './lib/addWine'
 import { AuthScreen } from './components/AuthScreen'
+import { NewPasswordScreen } from './components/NewPasswordScreen'
 import {
   CellarFilterBar,
   priceBoundsFromWines,
@@ -245,6 +246,7 @@ export default function App() {
     signOut,
     exitOffline,
     configured,
+    passwordRecovery,
   } = useAuth()
   const cloudUser = user && !offlineMode ? user : null
   setActiveProgressUser(cloudUser?.id ?? null)
@@ -1800,6 +1802,10 @@ export default function App() {
 
   if (configured && !offlineMode && !user) {
     return <AuthScreen />
+  }
+
+  if (configured && !offlineMode && passwordRecovery) {
+    return <NewPasswordScreen />
   }
 
   const activeGuide = guideOpen ? USER_GUIDE_STEPS[guideStep] : undefined
