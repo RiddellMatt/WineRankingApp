@@ -50,6 +50,7 @@ export function useProCheckout({
   const [error, setError] = useState('')
   const [annualStorePrice, setAnnualStorePrice] = useState<string | null>(null)
   const [monthlyStorePrice, setMonthlyStorePrice] = useState<string | null>(null)
+  const [annualStorePerMonth, setAnnualStorePerMonth] = useState<string | null>(null)
   const [savingsPercent, setSavingsPercent] = useState<number | null>(() =>
     yearlySavingsPercent(60, 6.99),
   )
@@ -61,6 +62,7 @@ export function useProCheckout({
     if (!storeIap || pro) {
       setAnnualStorePrice(null)
       setMonthlyStorePrice(null)
+      setAnnualStorePerMonth(null)
       if (storeIap) {
         setAnnualTrialLabel(null)
         setAnnualTrialDays(null)
@@ -73,6 +75,7 @@ export function useProCheckout({
       if (cancelled) return
       setAnnualStorePrice(preview.annualPriceLabel)
       setMonthlyStorePrice(preview.monthlyPriceLabel)
+      setAnnualStorePerMonth(preview.annualPerMonthLabel ?? null)
       setAnnualTrialLabel(preview.annualTrialLabel ?? null)
       setAnnualTrialDays(preview.annualTrialDays ?? null)
       setSetupHint(preview.setupHint)
@@ -88,6 +91,8 @@ export function useProCheckout({
 
   const annualPriceLabel = annualStorePrice ?? PRO_CONFIG.annualPriceLabel
   const monthlyPriceLabel = monthlyStorePrice ?? PRO_CONFIG.monthlyPriceLabel
+  // A store price comes with its own per-month figure; the fallback pairs with the fallback price.
+  const annualPerMonthLabel = annualStorePrice ? annualStorePerMonth : PRO_CONFIG.annualPerMonthLabel
 
   function formatError(err: unknown): string {
     return storeIap ? friendlyRevenueCatError(err) : String((err as Error).message ?? err)
@@ -162,6 +167,7 @@ export function useProCheckout({
     setupHint,
     annualPriceLabel,
     monthlyPriceLabel,
+    annualPerMonthLabel,
     annualTrialLabel,
     annualTrialDays,
     savingsPercent,

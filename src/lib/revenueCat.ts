@@ -107,6 +107,8 @@ function priceLabelFromStoreProduct(
 export type DecantiProSubscriptionPreview = {
   annualPriceLabel: string | null
   monthlyPriceLabel: string | null
+  /** Yearly price per month in the store's currency, e.g. "$5.00/month". */
+  annualPerMonthLabel?: string | null
   /** Numeric store prices, for the yearly savings badge. */
   annualPrice?: number | null
   monthlyPrice?: number | null
@@ -140,6 +142,9 @@ export async function loadDecantiProSubscriptionPreview(
       return {
         annualPriceLabel,
         monthlyPriceLabel,
+        annualPerMonthLabel: annualProduct?.pricePerMonthString
+          ? `${annualProduct.pricePerMonthString}/month`
+          : null,
         annualPrice: annualProduct?.price ?? null,
         monthlyPrice: monthlyProduct?.price ?? null,
         ...(annualProduct ? await trialFor(annualProduct) : {}),
