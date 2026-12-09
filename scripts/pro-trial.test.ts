@@ -53,3 +53,12 @@ test('store trial periods convert to days when they can', () => {
   assert.equal(client.trialPeriodDays({ unit: 'DAY', value: 14 }), 14)
   assert.equal(client.trialPeriodDays({ unit: 'MONTH', value: 1 }), null)
 })
+
+test('a trial starts on a first purchase or a resubscribe, not on a paid renewal', () => {
+  assert.equal(trial.eventStartsTrial('INITIAL_PURCHASE', 'TRIAL'), true)
+  assert.equal(trial.eventStartsTrial('RENEWAL', 'TRIAL'), true)
+  assert.equal(trial.eventStartsTrial('RENEWAL', 'NORMAL'), false)
+  assert.equal(trial.eventStartsTrial('INITIAL_PURCHASE', 'NORMAL'), false)
+  assert.equal(trial.eventStartsTrial('PRODUCT_CHANGE', 'TRIAL'), false)
+  assert.equal(trial.eventStartsTrial('UNCANCELLATION', 'TRIAL'), false)
+})

@@ -32,6 +32,15 @@ export function trialIsActive(trial: TrialRow | null | undefined, nowMs: number)
 
 export type TrialStore = 'app_store' | 'play_store' | 'stripe' | 'other'
 
+/**
+ * True when a RevenueCat event starts a free trial. A first purchase arrives
+ * as INITIAL_PURCHASE; someone resubscribing after an earlier subscription
+ * expired arrives as RENEWAL. Both carry period_type TRIAL.
+ */
+export function eventStartsTrial(eventType: string, periodType: string | null | undefined): boolean {
+  return periodType === 'TRIAL' && (eventType === 'INITIAL_PURCHASE' || eventType === 'RENEWAL')
+}
+
 export function trialStoreName(store: string): string {
   if (store === 'play_store') return 'Google Play'
   if (store === 'app_store') return 'the App Store'

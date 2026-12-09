@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { jsonResponse } from '../_shared/cors.ts'
 import { grantPro, revokePro } from '../_shared/profiles.ts'
-import type { TrialStore } from '../_shared/proTrial.ts'
+import { eventStartsTrial, type TrialStore } from '../_shared/proTrial.ts'
 import { markTrialCancelled, markTrialConverted, recordTrialStart } from '../_shared/trials.ts'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
       })
       if (granted) {
         console.log(`RevenueCat ${event.type}: granted Pro for ${userId}${inTrial ? ' (trial)' : ''}`)
-        if (inTrial && event.type === 'INITIAL_PURCHASE' && event.expiration_at_ms) {
+        if (eventStartsTrial(event.type, event.period_type) && event.expiration_at_ms) {
           await recordTrialStart(
             admin,
             userId,
