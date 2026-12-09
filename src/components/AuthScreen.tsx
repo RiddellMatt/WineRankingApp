@@ -19,11 +19,20 @@ import {
 export function AuthScreen() {
   const theme = useAppTheme()
   const showThemeLogo = usesThemeWordmarkLogo(theme)
-  const { signIn, signUp, signInWithOAuth, user, configError } = useAuth()
+  const {
+    signIn,
+    signUp,
+    signInWithOAuth,
+    sendPasswordReset,
+    resetLinkError,
+    clearResetLinkError,
+    user,
+    configError,
+  } = useAuth()
   const phone = usePhoneAuthLayout()
   const [referralCode, setReferralCode] = useState(loadRememberedReferralCode)
   const [emailOpen, setEmailOpen] = useState(() => Boolean(loadRememberedReferralCode()))
-  const [mode, setMode] = useState<'signin' | 'signup'>(
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>(
     loadRememberedReferralCode() ? 'signup' : 'signin',
   )
   const showEmail = emailFormVisible({
@@ -41,6 +50,22 @@ export function AuthScreen() {
   useEffect(() => {
     if (user) setBusy(false)
   }, [user])
+
+  // A reset link that failed lands here, ready to send a new one.
+  useEffect(() => {
+    if (!resetLinkError) return
+    setEmailOpen(true)
+    setMode('forgot')
+    setInfo('')
+    setError(resetLinkError)
+    clearResetLinkError()
+  }, [resetLinkError, clearResetLinkError])
+
+  function switchMode(next: 'signin' | 'signup' | 'forgot') {
+    setMode(next)
+    setError('')
+    setInfo('')
+  }
 
   useEffect(() => {
     function onReferral() {
@@ -90,6 +115,20 @@ export function AuthScreen() {
     setError('')
     setInfo('')
     setBusy(true)
+    if (mode === 'forgot') {
+      const err = await sendPasswordReset(email.trim())
+      setBusy(false)
+      if (err) {
+        setError(err)
+        return
+      }
+      setInfo(
+        isNativeApp()
+          ? 'If there is an account for this email, a reset link is on its way. Open it on this phone.'
+          : 'If there is an account for this email, a reset link is on its way.',
+      )
+      return
+    }
     const err =
       mode === 'signup'
         ? await signUp(email.trim(), password, displayName.trim(), referralCode.trim())
@@ -118,30 +157,39 @@ export function AuthScreen() {
         <div className="auth-commit">
           {configError && <p className="form-error auth-config-error">{configError}</p>}
 
-          <div className="auth-oauth">
-            <button
-              type="button"
-              className="btn oauth google"
-              disabled={busy}
-              onClick={() => handleOAuth('google')}
-            >
-              Continue with Google
-            </button>
-            <button
-              type="button"
-              className="btn oauth apple"
-              disabled={busy}
-              onClick={() => handleOAuth('apple')}
-            >
-              Continue with Apple
-            </button>
-          </div>
+          {mode !== 'forgot' && (
+            <div className="auth-oauth">
+              <button
+                type="button"
+                className="btn oauth google"
+                disabled={busy}
+                onClick={() => handleOAuth('google')}
+              >
+                Continue with Google
+              </button>
+              <button
+                type="button"
+                className="btn oauth apple"
+                disabled={busy}
+                onClick={() => handleOAuth('apple')}
+              >
+                Continue with Apple
+              </button>
+            </div>
+          )}
 
           {showEmail ? (
             <>
-              <div className="auth-divider" aria-hidden="true">
-                <span>or use email</span>
-              </div>
+              {mode === 'forgot' ? (
+                <div className="auth-reset-intro">
+                  <h2>Reset your password</h2>
+                  <p>Enter your account email. We'll send a link to choose a new password.</p>
+                </div>
+              ) : (
+                <div className="auth-divider" aria-hidden="true">
+                  <span>or use email</span>
+                </div>
+              )}
 
               <form
                 className="auth-form"
@@ -175,7 +223,7 @@ export function AuthScreen() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     autoComplete="email"
-                    enterKeyHint="next"
+                    enterKeyHint={mode === 'forgot' ? 'send' : 'next'}
                     required
                   />
                 </label>
@@ -200,41 +248,58 @@ export function AuthScreen() {
                     />
                   </label>
                 )}
-                <label className="field">
-                  <span>Password</span>
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                    enterKeyHint="go"
-                    minLength={6}
-                    required
-                    aria-describedby={mode === 'signup' ? 'auth-password-hint' : undefined}
-                  />
-                  {mode === 'signup' && (
-                    <span id="auth-password-hint" className="auth-field-hint">
-                      At least 6 characters
-                    </span>
-                  )}
-                </label>
+                {mode !== 'forgot' && (
+                  <label className="field">
+                    <span>Password</span>
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                      enterKeyHint="go"
+                      minLength={6}
+                      required
+                      aria-describedby={mode === 'signup' ? 'auth-password-hint' : undefined}
+                    />
+                    {mode === 'signup' && (
+                      <span id="auth-password-hint" className="auth-field-hint">
+                        At least 6 characters
+                      </span>
+                    )}
+                  </label>
+                )}
+                {mode === 'signin' && (
+                  <button
+                    type="button"
+                    className="link-btn auth-forgot"
+                    onClick={() => switchMode('forgot')}
+                  >
+                    Forgot password?
+                  </button>
+                )}
                 {error && <p className="form-error">{error}</p>}
                 {info && <p className="auth-info">{info}</p>}
                 <button type="submit" className="btn primary auth-submit" disabled={busy}>
-                  {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
+                  {busy
+                    ? 'Please wait…'
+                    : mode === 'signup'
+                      ? 'Create account'
+                      : mode === 'forgot'
+                        ? 'Send reset link'
+                        : 'Sign in'}
                 </button>
               </form>
 
               <button
                 type="button"
                 className="link-btn auth-toggle"
-                onClick={() => {
-                  setMode(mode === 'signin' ? 'signup' : 'signin')
-                  setError('')
-                  setInfo('')
-                }}
+                onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
               >
-                {mode === 'signin' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
+                {mode === 'signin'
+                  ? 'Need an account? Sign up'
+                  : mode === 'forgot'
+                    ? 'Back to sign in'
+                    : 'Already have an account? Sign in'}
               </button>
             </>
           ) : (

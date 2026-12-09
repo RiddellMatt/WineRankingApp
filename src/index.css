@@ -5280,6 +5280,33 @@ html.keyboard-open .auth-screen {
   margin: 0;
 }
 
+/* "Forgot password?" sits under the password field, at its right edge. */
+.auth-forgot {
+  align-self: flex-end;
+  min-height: 44px;
+  margin: -0.6rem 0 -0.4rem;
+  font-size: var(--fs-15);
+}
+
+/* Heading for the reset and new-password steps, in place of the "or use email" line. */
+.auth-reset-intro {
+  text-align: center;
+}
+
+.auth-reset-intro h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auth-reset-intro p {
+  margin: 0.35rem 0 0;
+  font-size: var(--fs-15);
+  color: var(--text-dim);
+}
+
 .app-footer-note {
   order: 4;
   text-align: center;

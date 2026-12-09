@@ -44,6 +44,7 @@
                 <data android:scheme="com.northline.decanti" android:host="account" />
                 <data android:scheme="com.northline.decanti" android:host="friends" />
                 <data android:scheme="com.northline.decanti" android:host="invite" />
+                <data android:scheme="com.northline.decanti" android:host="reset-password" />
             </intent-filter>
         </activity-alias>
 
@@ -69,6 +70,7 @@
                 <data android:scheme="com.northline.decanti" android:host="account" />
                 <data android:scheme="com.northline.decanti" android:host="friends" />
                 <data android:scheme="com.northline.decanti" android:host="invite" />
+                <data android:scheme="com.northline.decanti" android:host="reset-password" />
             </intent-filter>
         </activity-alias>
 

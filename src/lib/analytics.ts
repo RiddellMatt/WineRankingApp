@@ -33,6 +33,8 @@ export type AnalyticsEvent =
   | { name: 'app_opened'; props?: Record<string, never> }
   | { name: 'signed_up'; props: { method: string } }
   | { name: 'signed_in'; props: { method: string } }
+  | { name: 'password_reset_requested'; props?: Record<string, never> }
+  | { name: 'password_reset_completed'; props?: Record<string, never> }
   | {
       name: 'wine_added'
       props: { status: 'tried' | 'wishlist'; tried_count: number; rated: boolean; pro: boolean }

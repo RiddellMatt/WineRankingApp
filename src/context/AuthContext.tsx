@@ -7,15 +7,24 @@ import {
 } from 'react'
 import type { Provider, Session, User } from '@supabase/supabase-js'
 import { syncRevenueCatUser } from '../lib/revenueCat'
-import { identifyUser, resetAnalyticsUser } from '../lib/analytics'
+import { identifyUser, resetAnalyticsUser, track } from '../lib/analytics'
 import { startNativeOAuth } from '../lib/mobileOAuth'
 import { isNativeApp } from '../lib/platform'
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase'
 import { STORAGE_PREFIX } from '../brand'
 import { getDeviceId, loadRememberedReferralCode } from '../lib/referrals'
+import { passwordResetRedirectUrl } from '../lib/passwordReset'
+import {
+  completePasswordResetFromUrl,
+  PASSWORD_RECOVERY_EVENT,
+  RESET_LINK_ERROR_EVENT,
+  takePendingRecovery,
+  takePendingResetLinkError,
+} from '../lib/passwordRecovery'
 import {
   friendlyAuthError,
   friendlyEmailAuthError,
+  friendlyPasswordResetError,
   friendlySupabaseConfigError,
   getSupabaseEnv,
   looksLikePlaceholderConfig,
@@ -39,6 +48,15 @@ interface AuthState {
   signOut: () => Promise<void>
   exitOffline: () => void
   configError: string | null
+  /** Email a link to choose a new password. */
+  sendPasswordReset: (email: string) => Promise<string | null>
+  /** Signed in from a reset link: choose a new password before the app opens. */
+  passwordRecovery: boolean
+  /** A reset link that failed, in plain words, for the sign-in screen. */
+  resetLinkError: string | null
+  clearResetLinkError: () => void
+  updatePassword: (password: string) => Promise<string | null>
+  finishPasswordRecovery: () => void
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -61,6 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     forgetOfflineChoice()
     return false
   })
+  const [passwordRecovery, setPasswordRecovery] = useState(takePendingRecovery)
+  const [resetLinkError, setResetLinkError] = useState(takePendingResetLinkError)
   const [configError, setConfigError] = useState<string | null>(() => {
     const { url, anonKey } = getSupabaseEnv()
     if (!url || !anonKey) return friendlySupabaseConfigError('missing')
@@ -103,8 +123,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
     })()
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
       if (cancelled) return
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
+      if (event === 'SIGNED_OUT') setPasswordRecovery(false)
       setSession(next)
       if (next) {
         setOfflineMode(false)
@@ -122,6 +144,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (configError) setLoading(false)
   }, [configError])
+
+  // Reset links: the app hears about them from initNativeShell; a browser reads its own address.
+  useEffect(() => {
+    function onRecovery() {
+      takePendingRecovery()
+      setPasswordRecovery(true)
+      setResetLinkError(null)
+    }
+    function onLinkError() {
+      setResetLinkError(takePendingResetLinkError())
+    }
+    window.addEventListener(PASSWORD_RECOVERY_EVENT, onRecovery)
+    window.addEventListener(RESET_LINK_ERROR_EVENT, onLinkError)
+    if (configured && !isNativeApp()) {
+      void completePasswordResetFromUrl(window.location.href, false)
+    }
+    return () => {
+      window.removeEventListener(PASSWORD_RECOVERY_EVENT, onRecovery)
+      window.removeEventListener(RESET_LINK_ERROR_EVENT, onLinkError)
+    }
+  }, [configured])
 
   useEffect(() => {
     const userId = session?.user?.id ?? null
@@ -163,6 +206,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error ? friendlyEmailAuthError(error.message) : null
   }
 
+  async function sendPasswordReset(email: string): Promise<string | null> {
+    const { error } = await getSupabase().auth.resetPasswordForEmail(email, {
+      redirectTo: passwordResetRedirectUrl(isNativeApp(), window.location.origin),
+    })
+    if (error) return friendlyEmailAuthError(error.message)
+    track({ name: 'password_reset_requested' })
+    return null
+  }
+
+  async function updatePassword(password: string): Promise<string | null> {
+    const { error } = await getSupabase().auth.updateUser({ password })
+    if (error) return friendlyPasswordResetError(error.message)
+    track({ name: 'password_reset_completed' })
+    return null
+  }
+
+  function finishPasswordRecovery(): void {
+    setPasswordRecovery(false)
+  }
+
   async function signInWithOAuth(provider: Provider): Promise<string | null> {
     if (configError) return configError
 
@@ -198,6 +261,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOut,
         exitOffline,
         configError,
+        sendPasswordReset,
+        passwordRecovery: passwordRecovery && Boolean(session),
+        resetLinkError,
+        clearResetLinkError: () => setResetLinkError(null),
+        updatePassword,
+        finishPasswordRecovery,
       }}
     >
       {children}
