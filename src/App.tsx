@@ -80,6 +80,8 @@ import {
   recapYearFor,
 } from './lib/yearInWine'
 import { CellarExample } from './components/CellarExample'
+import { ImportHistorySheet } from './components/ImportHistorySheet'
+import { MAX_IMPORT_WINES, type ImportPreview } from './lib/wineImport'
 import { UserGuide } from './components/UserGuide'
 import { dismissCellarExample, hasDismissedCellarExample, cellarExampleVisible } from './lib/cellarExample'
 import {
@@ -257,6 +259,7 @@ export default function App() {
   const [cellarLoading, setCellarLoading] = useState(false)
   // Wines saved on this device when someone signs in to an empty account.
   const [uploadOffer, setUploadOffer] = useState<Wine[] | null>(null)
+  const [historyImportOpen, setHistoryImportOpen] = useState(false)
   const [uploadBusy, setUploadBusy] = useState(false)
   // Set while the held-back device wines are uploading, so the Pro effect and
   // handleProUnlocked never send them twice.
@@ -1677,6 +1680,39 @@ export default function App() {
     URL.revokeObjectURL(url)
   }
 
+  function openHistoryImport(source: 'settings' | 'empty_cellar') {
+    track({ name: 'history_import_opened', props: { source } })
+    setHistoryImportOpen(true)
+  }
+
+  /** Save wines brought in from Vivino, CellarTracker or a spreadsheet. */
+  async function handleHistoryImport(now: Wine[], later: Wine[], preview: ImportPreview) {
+    const prepared = now.map((wine) => applyCompositeRating(wine, rankingPreference))
+    let saved = prepared
+    if (cloudUser) {
+      if (prepared.length > 0) {
+        try {
+          saved = await bulkUpsertWines(cloudUser.id, prepared, rankingPreference)
+        } catch (error) {
+          if (isFreeCellarFullError(error)) throw new Error('Your free cellar is full.')
+          throw error
+        }
+      }
+      if (later.length > 0) {
+        const held = loadHeldBackWines(cloudUser.id) ?? []
+        saveHeldBackWines(cloudUser.id, [...held, ...later].slice(0, MAX_IMPORT_WINES))
+      }
+    }
+    if (saved.length > 0) {
+      const savedIds = new Set(saved.map((wine) => wine.id))
+      setWines((current) => [...current.filter((wine) => !savedIds.has(wine.id)), ...saved])
+    }
+    track({
+      name: 'history_import_completed',
+      props: { source: preview.source, imported: saved.length, held_back: later.length, pro },
+    })
+  }
+
   function handleImportClick() {
     if (!pro) {
       openPaywall('import')
@@ -1825,6 +1861,7 @@ export default function App() {
             onOpenYearRecap={() => openYearRecap('profile')}
             onExport={handleExport}
             onImport={handleImportClick}
+            onImportHistory={() => openHistoryImport('settings')}
             onViewFriendCellar={(id, name, avatarUrl) => {
               void viewFriendCellar(id, name, avatarUrl)
             }}
@@ -2020,6 +2057,7 @@ export default function App() {
               cloudUser && !cellarReady ? null : cellarExampleVisible(cellarTried.length, exampleDismissed) ? (
                 <CellarExample
                   onScan={() => startAddWine('tried', true)}
+                  onImport={() => openHistoryImport('empty_cellar')}
                   onRemove={() => {
                     dismissCellarExample(exampleUserId)
                     setExampleDismissed(true)
@@ -2034,6 +2072,13 @@ export default function App() {
                     onClick={() => startAddWine('tried', true)}
                   >
                     Scan a label
+                  </button>
+                  <button
+                    type="button"
+                    className="link-btn cellar-import-link"
+                    onClick={() => openHistoryImport('empty_cellar')}
+                  >
+                    Import from Vivino or CellarTracker
                   </button>
                 </section>
               )
@@ -2305,6 +2350,21 @@ export default function App() {
           setTopShare(null)
         }}
       />
+
+      {historyImportOpen && (
+        <ImportHistorySheet
+          existing={wines}
+          pro={pro}
+          freeSlots={pro ? null : Math.max(0, FREE_WINE_LIMIT - triedCount(wines))}
+          canHoldBack={!!cloudUser}
+          onImport={handleHistoryImport}
+          onUpgrade={() => {
+            setHistoryImportOpen(false)
+            openPaywall('history_import')
+          }}
+          onClose={() => setHistoryImportOpen(false)}
+        />
+      )}
 
       <input
         ref={importInputRef}

@@ -148,6 +148,8 @@ export async function deleteWine(wineId: string): Promise<void> {
   }
 }
 
+const UPSERT_BATCH = 500
+
 export async function bulkUpsertWines(
   userId: string,
   wines: Wine[],
@@ -163,8 +165,11 @@ export async function bulkUpsertWines(
   const resolved = pref ?? resolveRankingPreference()
   const rows = normalized.map((w) => wineToRow(userId, w, resolved))
   await prepareReferralForSession()
-  const { error } = await getSupabase().from('wines').upsert(rows)
-  if (error) throw error
+  // Large imports go up in batches so no single request is too big.
+  for (let i = 0; i < rows.length; i += UPSERT_BATCH) {
+    const { error } = await getSupabase().from('wines').upsert(rows.slice(i, i + UPSERT_BATCH))
+    if (error) throw error
+  }
   if (rows.some((row) => row.status === 'tried' && Number(row.rating) > 0)) {
     try {
       await retryReferralQualification()

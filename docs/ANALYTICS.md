@@ -39,6 +39,10 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `taste_quiz_shared` | The taste result is shared | |
 | `year_recap_opened` | "Your year in wine" opens | `source` (`profile`, `cellar_banner`), `year` |
 | `year_recap_shared` | The year card is shared | `format` (`story`, `post`) |
+| `history_import_opened` | The Vivino / CellarTracker import opens | `source` (`settings`, `empty_cellar`) |
+| `history_import_previewed` | A file was read | `source` (`vivino`, `cellartracker`, `spreadsheet`), `wines`, `unrated`, `duplicates` |
+| `history_import_failed` | A file couldn't be used | `reason` (`empty`, `not_csv`, `no_name_column`, `no_rating_column`, `no_wines`, `too_big`, `unreadable`) |
+| `history_import_completed` | Imported wines were saved | `source`, `imported`, `held_back`, `pro` |
 
 `source` values: `cellar_full`, `cellar_limit_banner`, `wishlist_full`, `wishlist_limit_banner`, `wishlist_from_menu`, `menu_scan`, `insights`, `export`, `import`, `tasting_tags`, `settings`.
 

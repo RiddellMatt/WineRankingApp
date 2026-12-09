@@ -63,6 +63,7 @@ interface Props {
   onTakeTasteQuiz?: () => void
   onExport?: () => void
   onImport?: () => void
+  onImportHistory?: () => void
 }
 
 export function AccountPanel({
@@ -88,6 +89,7 @@ export function AccountPanel({
   onTakeTasteQuiz,
   onExport,
   onImport,
+  onImportHistory,
 }: Props) {
   const subscriptionRef = useRef<HTMLElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
@@ -439,6 +441,7 @@ export function AccountPanel({
           onTakeTasteQuiz={onTakeTasteQuiz}
           onExport={onExport}
           onImport={onImport}
+          onImportHistory={onImportHistory}
         />
       )}
 

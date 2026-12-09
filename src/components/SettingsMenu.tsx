@@ -27,7 +27,7 @@ interface LinkRow {
 
 interface ActionRow {
   kind: 'action'
-  id: 'sign-out' | 'sign-in' | 'tour' | 'export' | 'import' | 'taste-quiz'
+  id: 'sign-out' | 'sign-in' | 'tour' | 'export' | 'import' | 'import-history' | 'taste-quiz'
   label: string
   detail?: string
   icon: ReactNode
@@ -48,6 +48,7 @@ interface Props {
   onTakeTasteQuiz?: () => void
   onExport?: () => void
   onImport?: () => void
+  onImportHistory?: () => void
 }
 
 export function SettingsMenu({
@@ -63,6 +64,7 @@ export function SettingsMenu({
   onTakeTasteQuiz,
   onExport,
   onImport,
+  onImportHistory,
 }: Props) {
   const cellarRows: MenuRow[] = [
     ...(signedIn
@@ -105,12 +107,23 @@ export function SettingsMenu({
           },
         ]
       : []),
+    ...(onImportHistory
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'import-history' as const,
+            label: 'Import from Vivino or CellarTracker',
+            detail: 'Bring the wines you have rated',
+            icon: <IconDoc />,
+          },
+        ]
+      : []),
     ...(onImport
       ? [
           {
             kind: 'action' as const,
             id: 'import' as const,
-            label: 'Import cellar',
+            label: 'Restore a backup',
             detail: pro ? 'Restore from a backup file' : `Restore from a backup file · ${APP_NAME_PRO}`,
             icon: <IconDoc />,
           },
@@ -203,6 +216,7 @@ export function SettingsMenu({
     if (id === 'taste-quiz') onTakeTasteQuiz?.()
     if (id === 'export') onExport?.()
     if (id === 'import') onImport?.()
+    if (id === 'import-history') onImportHistory?.()
   }
 
   return (

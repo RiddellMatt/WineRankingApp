@@ -20,6 +20,7 @@ export type PaywallSource =
   | 'insights'
   | 'export'
   | 'import'
+  | 'history_import'
   | 'label_scan'
   | 'tasting_tags'
   | 'predicted_score'
@@ -63,6 +64,13 @@ export type AnalyticsEvent =
   | { name: 'taste_quiz_shared'; props?: Record<string, never> }
   | { name: 'year_recap_opened'; props: { source: 'profile' | 'cellar_banner'; year: number } }
   | { name: 'year_recap_shared'; props: { format: 'story' | 'post' } }
+  | { name: 'history_import_opened'; props: { source: 'settings' | 'empty_cellar' } }
+  | { name: 'history_import_failed'; props: { reason: string } }
+  | {
+      name: 'history_import_previewed'
+      props: { source: string; wines: number; unrated: number; duplicates: number }
+    }
+  | { name: 'history_import_completed'; props: { source: string; imported: number; held_back: number; pro: boolean } }
 
 const OPT_OUT_KEY = 'decanti.analyticsOptOut'
 const SIGNED_UP_KEY = 'decanti.analyticsSignedUp'
