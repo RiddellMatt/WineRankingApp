@@ -67,6 +67,7 @@ import {
 } from './components/XpFeedbackToasts'
 import { computePlayerXpDelta, decideXpCellarFeedback } from './lib/playerXpFeedback'
 import { RankingPreferenceModal } from './components/RankingPreferenceModal'
+import { hapticSuccess, hapticTap } from './lib/haptics'
 import { TasteQuiz } from './components/TasteQuiz'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
@@ -1582,6 +1583,8 @@ export default function App() {
       return
     }
     setFormOpen(false)
+    if (shareInput || placement) hapticSuccess()
+    else hapticTap()
     if (!exists || (wasWishlist && !savingWishlist)) {
       track({
         name: 'wine_added',
