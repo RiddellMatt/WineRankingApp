@@ -43,8 +43,10 @@ import { isoDateFromLocal, normalizeTriedOn } from '../lib/wineMoments'
 import {
   enjoymentAfterNightPick,
   openingTriedOn,
+  companionDayLabel,
   sameNightCompanions,
   sameNightNote,
+  sameWeekCompanions,
   type NightPick,
 } from '../lib/sameNight'
 import { SameNightCompare } from './SameNightCompare'
@@ -277,7 +279,21 @@ export function WineForm({
           }),
     [wishlistForm, triedCellar, initial?.id, nightOf, purchasedAt],
   )
-  const nightCompanionKey = nightCompanions.map((companion) => companion.id).join('|')
+  const weekCompanions = useMemo(
+    () =>
+      wishlistForm
+        ? []
+        : sameWeekCompanions(triedCellar, {
+            id: initial?.id,
+            triedOn: nightOf,
+            purchasedAt,
+            type,
+          }),
+    [wishlistForm, triedCellar, initial?.id, nightOf, purchasedAt, type],
+  )
+  const nightCompanionKey = [...nightCompanions, ...weekCompanions]
+    .map((companion) => companion.id)
+    .join('|')
 
   useEffect(() => {
     setNightNote(null)
@@ -285,7 +301,9 @@ export function WineForm({
   }, [nightCompanionKey])
 
   function chooseNightCompanion(companionId: string, pick: NightPick) {
-    const companion = nightCompanions.find((item) => item.id === companionId)
+    const companion = [...nightCompanions, ...weekCompanions].find(
+      (item) => item.id === companionId,
+    )
     if (!companion || !nightOf) return
     const next = enjoymentAfterNightPick(ratingEnjoyment, companion.enjoyment, pick)
     setNightNote(
@@ -295,6 +313,8 @@ export function WineForm({
         otherName: companion.name,
         pick,
         tonight: nightOf === tonight,
+        otherDayLabel:
+          companion.when === 'week' ? companionDayLabel(companion.day, tonight) : undefined,
       }),
     )
     setRatingEnjoyment(next)
@@ -808,6 +828,7 @@ export function WineForm({
               {nightOf && (
                 <SameNightCompare
                   companions={nightCompanions}
+                  weekCompanions={weekCompanions}
                   place={purchasedAt}
                   night={nightOf}
                   today={tonight}
