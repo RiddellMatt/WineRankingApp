@@ -363,3 +363,17 @@ export function matchMenu(
   }))
   return matchParsedMenuWines(parsed, cellar, rankingPreference, tastePrior)
 }
+
+/** Results from another photo of the same shelf join the list once each, best first. */
+export function mergeMenuMatches(previous: MenuMatch[], next: MenuMatch[]): MenuMatch[] {
+  if (previous.length === 0) return next
+  const key = (m: MenuMatch) => m.line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const seen = new Set(previous.map(key))
+  const added = next.filter((m) => {
+    const k = key(m)
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+  return [...previous, ...added].sort((a, b) => b.score - a.score)
+}

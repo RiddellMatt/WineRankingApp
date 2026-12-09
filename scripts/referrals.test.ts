@@ -79,10 +79,10 @@ test('a second account on a known device does not qualify', () => {
   assert.equal(referrals.signupDeviceBlocksReferral(null, ['device-a']), false)
 })
 
-test('an invite grants extra menu scans, and Pro follows a subscription', () => {
+test('an invite grants extra free AI scans, and Pro follows a subscription', () => {
   assert.equal(referrals.REFERRAL_MENU_SCAN_BONUS, 3)
   const text = referrals.referralShareText('https://decantiwine.com/?ref=K7H2M9QX')
-  assert.match(text, /extra menu scans/)
+  assert.match(text, /extra free AI scans/)
   assert.match(text, /when you subscribe/)
   assert.doesNotMatch(text, /both get a month/)
 })

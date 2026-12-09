@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createServer, type ViteDevServer } from 'vite'
+
+const server: ViteDevServer = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
+const menu = await server.ssrLoadModule('/src/menuMatch.ts')
+const free = await server.ssrLoadModule('/src/lib/freeScans.ts')
+const copy = await server.ssrLoadModule('/src/lib/paywallCopy.ts')
+
+test.after(async () => {
+  await server.close()
+})
+
+const match = (line: string, score: number) => ({ line, score, reasons: [] })
+
+test('a second shelf photo adds new bottles once, best first', () => {
+  const first = [match('Catena Malbec 2021', 80), match('Cloudy Bay Sauvignon Blanc', 60)]
+  const second = [match('catena malbec, 2021', 80), match('Ridge Geyserville', 90), match('Ridge  Geyserville', 90)]
+  const merged = menu.mergeMenuMatches(first, second)
+  assert.deepEqual(
+    merged.map((m: { line: string }) => m.line),
+    ['Ridge Geyserville', 'Catena Malbec 2021', 'Cloudy Bay Sauvignon Blanc'],
+  )
+  assert.equal(menu.mergeMenuMatches([], second), second)
+})
+
+test('shelf results match on the grape and region the label shows', () => {
+  const cellar = [
+    { id: '1', name: 'Malbec', winery: 'Catena', vintage: 2019, type: 'Red', varietal: 'Malbec', region: 'Mendoza',
+      ratingEnjoyment: 9, rating: 9, status: 'tried', notes: '', purchasedAt: '', price: null, taste: {}, addedAt: 1 },
+    { id: '2', name: 'Sauvignon Blanc', winery: 'Kim Crawford', vintage: 2022, type: 'White', varietal: 'Sauvignon Blanc',
+      region: 'Marlborough', ratingEnjoyment: 4, rating: 4, status: 'tried', notes: '', purchasedAt: '', price: null, taste: {}, addedAt: 2 },
+  ]
+  const shelf = [
+    { vintage: '2021', winery: 'Zuccardi', name: 'Serie A', price: '$19.99', description: 'Malbec · Mendoza · Red' },
+    { vintage: '2023', winery: 'Oyster Bay', name: 'Estate', price: '$16.99', description: 'Sauvignon Blanc · Marlborough · White' },
+  ]
+  const ranked = menu.matchParsedMenuWines(shelf, cellar, 'taste_first')
+  assert.match(ranked[0].line, /Zuccardi/)
+})
+
+test('free scans are one lifetime allowance, plus any invite bonus', () => {
+  assert.equal(free.remainingFreeScans(0), 5)
+  assert.equal(free.remainingFreeScans(4), 1)
+  assert.equal(free.remainingFreeScans(9), 0)
+  assert.equal(free.remainingFreeScans(5, 3), 3)
+  free.setFreeScansLeft(2)
+  assert.equal(free.freeScansLeft(), 2)
+  free.setFreeScansLeft(-1)
+  assert.equal(free.freeScansLeft(), 0)
+})
+
+test('the shelf paywall talks about shops', () => {
+  const shelf = copy.paywallCopy('shelf_scan')
+  assert.match(shelf.title, /shop/)
+  assert.match(shelf.benefits[0], /shelf scans/)
+})

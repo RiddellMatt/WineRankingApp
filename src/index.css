@@ -9759,3 +9759,26 @@ button.predicted-score.is-locked {
   display: block;
   margin: 0.9rem auto 0;
 }
+
+/* ── Shelf scan: more photos or one label ───────────────────────────── */
+
+.shelf-more {
+  margin: 0.75rem 0 0;
+  padding: 0.85rem 1rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.shelf-more-note {
+  margin: 0 0 0.6rem;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+
+.shelf-more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}

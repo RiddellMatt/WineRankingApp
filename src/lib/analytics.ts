@@ -22,6 +22,7 @@ export type PaywallSource =
   | 'import'
   | 'history_import'
   | 'label_scan'
+  | 'shelf_scan'
   | 'tasting_tags'
   | 'predicted_score'
   | 'checkout_return'
@@ -54,6 +55,11 @@ export type AnalyticsEvent =
       props: { pro: boolean; wines_found: number; free_remaining: number | null }
     }
   | { name: 'menu_scan_failed'; props: { reason: string } }
+  | {
+      name: 'shelf_scan_completed'
+      props: { pro: boolean; wines_found: number; more_photos: boolean; free_remaining: number | null }
+    }
+  | { name: 'shelf_scan_failed'; props: { reason: string } }
   | { name: 'label_scan_completed'; props: { pro: boolean } }
   | { name: 'wine_shared'; props: { context: string } }
   | { name: 'invite_shared'; props?: Record<string, never> }

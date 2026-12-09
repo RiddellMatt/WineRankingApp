@@ -121,7 +121,7 @@ export function notificationMessage(n: AppNotification): string {
     case 'referral_qualified': {
       const role = (n.payload as { role?: string }).role
       if (role === 'invited') {
-        return `${name}'s invite counted. You have extra menu scans.`
+        return `${name}'s invite counted. You have extra free AI scans.`
       }
       return `${name} rated a wine with your invite. You get a month of Pro when they subscribe.`
     }

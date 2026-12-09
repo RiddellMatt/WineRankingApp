@@ -5,6 +5,7 @@ import { callGeminiVision, type VisionAttemptSample } from '../_shared/geminiVis
 import { recordScanEvent } from '../_shared/scanMetrics.ts'
 import { assertProAndScanQuota, ScanPreflightError } from '../_shared/scanPreflight.ts'
 import { deleteScanUpload, resolveScanImageFromBody } from '../_shared/scanImage.ts'
+import { FREE_AI_SCANS } from '../_shared/scanQuota.ts'
 
 const MONTHLY_LIMIT = 30
 const MAX_IMAGE_CHARS = 6_000_000
@@ -201,6 +202,7 @@ Deno.serve(async (req) => {
     const preflightStart = Date.now()
 
     let quotaCount = 0
+    let quotaLimit = MONTHLY_LIMIT
     let imageBase64: string
     let mimeType: string
     let cleanupPath: string | undefined
@@ -214,10 +216,12 @@ Deno.serve(async (req) => {
           MONTHLY_LIMIT,
           'pro_required',
           'quota_exceeded',
+          FREE_AI_SCANS,
         ),
         resolveScanImageFromBody(admin, user.id, body),
       ])
       quotaCount = quota.count
+      quotaLimit = quota.limit
       imageBase64 = resolved.imageBase64
       mimeType = resolved.mimeType
       cleanupPath = resolved.cleanupPath
@@ -231,7 +235,11 @@ Deno.serve(async (req) => {
         await flushMetrics('error')
         if (e.code === 'pro_required') {
           return jsonResponse(
-            { error: 'AI label scan is a Pro feature.', code: 'pro_required' },
+            {
+              error: `You've used your free AI scans. Decanti Pro includes ${MONTHLY_LIMIT} label scans a month.`,
+              code: 'pro_required',
+              remaining: 0,
+            },
             403,
           )
         }
@@ -336,7 +344,7 @@ Deno.serve(async (req) => {
 
     await admin.from('label_scan_usage').insert({ user_id: user.id })
 
-    const remaining = MONTHLY_LIMIT - quotaCount - 1
+    const remaining = Math.max(0, quotaLimit - quotaCount - 1)
     await flushMetrics('success')
 
     return jsonResponse({ label, remaining })

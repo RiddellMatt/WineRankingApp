@@ -2,9 +2,10 @@
 /**
  * Completely reset one profile's progress: cellar, wishlist, badges, journeys,
  * and the points computed from those, plus activity, reactions, notifications,
- * scan history, scan uploads, blocks this profile created, and friendships.
+ * scan logs, scan uploads, blocks this profile created, and friendships.
  *
- * Keeps the login, display name, email, avatar, Pro, and push tokens.
+ * Keeps the login, display name, email, avatar, Pro, push tokens, and scan
+ * usage, so a reset does not refill free AI scans.
  *
  * Dry-run by default. Nothing is deleted until you pass --yes.
  *
@@ -46,8 +47,8 @@ export function planResetSteps({ keepFriends }) {
     { table: 'user_journey_completions', match: ['user_id'] },
     { table: 'user_reports', match: ['reporter_id'] },
     { table: 'wines', match: ['user_id'] },
-    { table: 'menu_scan_usage', match: ['user_id'] },
-    { table: 'label_scan_usage', match: ['user_id'] },
+    // menu_scan_usage and label_scan_usage are kept: they count a free
+    // account's lifetime AI scans, so clearing them would refill the free 5.
     { table: 'ai_scan_events', match: ['user_id'] },
     { table: 'ai_scan_corrections', match: ['user_id'] },
   ]

@@ -29,6 +29,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `promo_redeemed` | A promo code unlocks Pro | |
 | `menu_scan_completed` | AI menu scan returns | `pro`, `wines_found`, `free_remaining` |
 | `menu_scan_failed` | AI menu scan errors | `reason` (`pro_required`, `quota_exceeded`, …) |
+| `shelf_scan_completed` | AI shop-shelf scan returns | `pro`, `wines_found` (this photo), `more_photos` (added to an earlier shelf photo), `free_remaining` |
+| `shelf_scan_failed` | AI shop-shelf scan errors | `reason` |
 | `label_scan_completed` | AI label scan returns | `pro` |
 | `wine_shared` | A share card is published | `context` (card format) |
 | `invite_shared` | An invite link is shared | |

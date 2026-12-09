@@ -10,11 +10,11 @@ import {
   menuMatchToWishlist,
 } from '../lib/wishlist'
 import { TasteDisplay } from './TasteProfile'
-import { matchMenu, matchParsedMenuWines, type MenuMatch } from '../menuMatch'
+import { matchMenu, matchParsedMenuWines, mergeMenuMatches, type MenuMatch } from '../menuMatch'
 import { ShopForWine } from './ShopForWine'
-import { MenuScanError, scanMenuWithAi } from '../lib/menuScanApi'
+import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
 import { menuMatchShareInput } from '../lib/menuShare'
-import { FREE_MENU_SCANS } from '../../supabase/functions/_shared/scanQuota'
+import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
 import { MENU_SCAN_CONFIG } from '../config'
 import type { RankingPreference, Wine } from '../types'
@@ -24,7 +24,7 @@ import { FriendRatingsLine } from './FriendRatingsLine'
 import type { ShareWineCardInput } from '../lib/shareWineCard'
 import { ScanPourOverlay } from './ScanPourOverlay'
 import { ShareWineCardSheet } from './ShareWineCardSheet'
-import { IconChevron, IconWineList } from './icons/UiIcons'
+import { IconChevron, IconWineBottle, IconWineList } from './icons/UiIcons'
 
 interface Props {
   wines: Wine[]
@@ -33,7 +33,10 @@ interface Props {
   pro: boolean
   signedIn: boolean
   cloudConfigured: boolean
-  onUpgrade: () => void
+  /** Open the paywall; shelf scans say so. */
+  onUpgrade: (source?: 'menu_scan' | 'shelf_scan') => void
+  /** Scan one bottle's label, for a bottle the shelf photo missed. */
+  onScanBottle?: () => void
   onSaveWishlist: (wine: Wine) => void | Promise<void>
   onAddToCellar?: (wine: Wine) => void
   isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
@@ -45,7 +48,7 @@ interface Props {
 type State =
   | { phase: 'idle' }
   | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic' }
-  | { phase: 'results'; matches: MenuMatch[]; remaining?: number }
+  | { phase: 'results'; matches: MenuMatch[]; remaining?: number; source: MenuScanMode }
   | { phase: 'failed'; message: string }
 
 function scoreClass(score: number): string {
@@ -62,6 +65,7 @@ export function MenuScan({
   signedIn,
   cloudConfigured,
   onUpgrade,
+  onScanBottle,
   onSaveWishlist,
   onAddToCellar,
   isInCellar,
@@ -72,8 +76,12 @@ export function MenuScan({
   const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set())
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const shelfInputRef = useRef<HTMLInputElement>(null)
+  // The shelf being added to: more photos of it join the same results.
+  const appendShelfRef = useRef(false)
+  const [source, setSource] = useState<MenuScanMode>('menu')
   const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null)
-  const [freeRemaining, setFreeRemaining] = useState(FREE_MENU_SCANS)
+  const freeRemaining = useFreeScansLeft()
   const [shareInput, setShareInput] = useState<ShareWineCardInput | null>(null)
   const ratedCount = wines.length
   const aiAvailable = signedIn && cloudConfigured && (pro || freeRemaining > 0)
@@ -90,62 +98,81 @@ export function MenuScan({
           "Couldn't spot any wines on that photo. Try a closer, straighter shot of the wine list in good light.",
       })
     } else {
-      setState({ phase: 'results', matches })
+      setState({ phase: 'results', matches, source: 'menu' })
     }
   }
 
-  async function runAiScan(file: File) {
+  async function runAiScan(file: File, mode: MenuScanMode, append: MenuMatch[] = []) {
     const preview = URL.createObjectURL(file)
     setAiPreviewUrl(preview)
     setState({ phase: 'scanning', pct: 15, mode: 'ai' })
     try {
-      const { wines: parsed, remaining } = await scanMenuWithAi(file)
+      const { wines: parsed, remaining } = await scanMenuWithAi(file, mode)
       setState({ phase: 'scanning', pct: 85, mode: 'ai' })
-      const matches = matchParsedMenuWines(parsed, wines, rankingPreference, tastePrior)
-      if (!pro) setFreeRemaining(remaining)
-      track({
-        name: 'menu_scan_completed',
-        props: { pro, wines_found: matches.length, free_remaining: pro ? null : (remaining ?? null) },
-      })
+      const found = matchParsedMenuWines(parsed, wines, rankingPreference, tastePrior)
+      const matches = mergeMenuMatches(append, found)
+      if (!pro) setFreeScansLeft(remaining)
+      if (mode === 'shelf') {
+        track({
+          name: 'shelf_scan_completed',
+          props: {
+            pro,
+            wines_found: found.length,
+            more_photos: append.length > 0,
+            free_remaining: pro ? null : (remaining ?? null),
+          },
+        })
+      } else {
+        track({
+          name: 'menu_scan_completed',
+          props: { pro, wines_found: matches.length, free_remaining: pro ? null : (remaining ?? null) },
+        })
+      }
       if (matches.length === 0) {
         setState({
           phase: 'failed',
           message:
-            "Couldn't spot any wines on that photo. Try a closer, straighter shot of the wine list in good light.",
+            mode === 'shelf'
+              ? "Couldn't read any labels in that photo. Get a little closer so the labels fill more of the frame, in good light."
+              : "Couldn't spot any wines on that photo. Try a closer, straighter shot of the wine list in good light.",
         })
       } else {
-        setState({ phase: 'results', matches, remaining })
+        setState({ phase: 'results', matches, remaining, source: mode })
       }
     } catch (err) {
       track({
-        name: 'menu_scan_failed',
+        name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed',
         props: { reason: err instanceof MenuScanError ? (err.code ?? 'error') : 'error' },
       })
       if (err instanceof MenuScanError) {
         if (err.code === 'pro_required') {
-          setFreeRemaining(0)
-          onUpgrade()
+          setFreeScansLeft(0)
+          onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
           setState({
             phase: 'failed',
-            message: err.message || 'Menu scan is a Pro feature. Upgrade in Account.',
+            message: err.message || 'AI scans are a Pro feature. Upgrade in Account.',
           })
           return
         }
         if (err.code === 'auth_required') {
           setState({
             phase: 'failed',
-            message: 'Sign in to use menu scan.',
+            message: mode === 'shelf' ? 'Sign in to scan a shelf.' : 'Sign in to use menu scan.',
           })
           return
         }
         if (err.code === 'quota_exceeded') {
           setState({
             phase: 'failed',
-            message: 'No AI menu scans left this month.',
+            message: 'No AI menu and shelf scans left this month.',
           })
           return
         }
         if (err.code === 'not_configured') {
+          if (mode === 'shelf') {
+            setState({ phase: 'failed', message: 'Shelf scan is not set up yet.' })
+            return
+          }
           await runBasicScan(file)
           return
         }
@@ -162,10 +189,24 @@ export function MenuScan({
     }
   }
 
-  async function handleFile(file: File) {
+  async function handleFile(file: File, mode: MenuScanMode) {
+    const append =
+      mode === 'shelf' && appendShelfRef.current && state.phase === 'results' && state.source === 'shelf'
+        ? state.matches
+        : []
+    appendShelfRef.current = false
     try {
       if (aiAvailable) {
-        await runAiScan(file)
+        await runAiScan(file, mode, append)
+      } else if (mode === 'shelf') {
+        // Reading a whole shelf needs the AI scan; the on-device reader can't.
+        setState({
+          phase: 'failed',
+          message: signedIn
+            ? "You've used your free AI scans. Pro includes shelf scans."
+            : 'Sign in to scan a shelf.',
+        })
+        if (signedIn) onUpgrade('shelf_scan')
       } else {
         await runBasicScan(file)
       }
@@ -185,6 +226,14 @@ export function MenuScan({
         ? 'Scanning…'
         : `Reading menu… ${state.pct}%`
       : null
+  const menuDetail = (source === 'menu' && scanningLabel) || 'Rank the list against your cellar'
+  const shelfDetail = (source === 'shelf' && scanningLabel) || 'Find the bottle on the shelf that suits you'
+
+  function pickPhoto(mode: MenuScanMode, append = false) {
+    setSource(mode)
+    appendShelfRef.current = append
+    ;(mode === 'shelf' ? shelfInputRef : inputRef).current?.click()
+  }
 
   const showQuota = aiAvailable && state.phase === 'results' && state.remaining != null
   const showFreeNote = aiAvailable && !pro && !showQuota
@@ -237,7 +286,7 @@ export function MenuScan({
           type="button"
           className="scan-hub-row"
           disabled={state.phase === 'scanning'}
-          onClick={() => inputRef.current?.click()}
+          onClick={() => pickPhoto('menu')}
         >
           <span className="scan-hub-icon scan-hub-icon-muted" aria-hidden="true">
             <IconWineList />
@@ -246,9 +295,22 @@ export function MenuScan({
             <span className="scan-hub-row-title" id="scan-hub-menu-title">
               Scan a menu
             </span>
-            <span className="scan-hub-row-detail">
-              {scanningLabel ?? 'Rank the list against your cellar'}
-            </span>
+            <span className="scan-hub-row-detail">{menuDetail}</span>
+          </span>
+          <IconChevron className="scan-hub-row-chevron" size={16} />
+        </button>
+        <button
+          type="button"
+          className="scan-hub-row"
+          disabled={state.phase === 'scanning'}
+          onClick={() => pickPhoto('shelf')}
+        >
+          <span className="scan-hub-icon scan-hub-icon-muted" aria-hidden="true">
+            <IconWineBottle />
+          </span>
+          <span className="scan-hub-row-copy">
+            <span className="scan-hub-row-title">Scan a shop shelf</span>
+            <span className="scan-hub-row-detail">{shelfDetail}</span>
           </span>
           <IconChevron className="scan-hub-row-chevron" size={16} />
         </button>
@@ -259,7 +321,19 @@ export function MenuScan({
           hidden
           onChange={(e) => {
             const file = e.target.files?.[0]
-            if (file) handleFile(file)
+            if (file) handleFile(file, 'menu')
+            e.target.value = ''
+          }}
+        />
+        <input
+          ref={shelfInputRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) handleFile(file, 'shelf')
+            else appendShelfRef.current = false
             e.target.value = ''
           }}
         />
@@ -269,7 +343,7 @@ export function MenuScan({
               <p className="menu-scan-note">
                 {freeRemaining} free AI scan{freeRemaining === 1 ? '' : 's'} left.{' '}
                 {signedIn ? (
-                  <button type="button" className="link-btn" onClick={onUpgrade}>
+                  <button type="button" className="link-btn" onClick={() => onUpgrade()}>
                     Pro includes {MENU_SCAN_CONFIG.monthlyLimit} a month.
                   </button>
                 ) : (
@@ -279,10 +353,10 @@ export function MenuScan({
             )}
             {showUpgrade && (
               <p className="menu-scan-note">
-                <button type="button" className="link-btn" onClick={onUpgrade}>
+                <button type="button" className="link-btn" onClick={() => onUpgrade()}>
                   Upgrade
                 </button>{' '}
-                for more AI menu scans.
+                for more AI menu and shelf scans.
               </p>
             )}
             {showSignIn && <p className="menu-scan-note">Sign in to use AI menu scan.</p>}
@@ -305,7 +379,11 @@ export function MenuScan({
       {state.phase === 'results' && menuScanDetailsLocked(pro, state.remaining) && (
         <p className="menu-scan-note">
           Rankings are in.{' '}
-          <button type="button" className="link-btn" onClick={onUpgrade}>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => onUpgrade(state.source === 'shelf' ? 'shelf_scan' : 'menu_scan')}
+          >
             Upgrade
           </button>{' '}
           for the reasons and to save a bottle.
@@ -345,7 +423,7 @@ export function MenuScan({
                       tastePrior,
                     )}
                     locked={!pro}
-                    onUpgrade={onUpgrade}
+                    onUpgrade={() => onUpgrade()}
                   />
                 )}
                 <FriendRatingsLine
@@ -421,6 +499,25 @@ export function MenuScan({
             )
           })}
         </ol>
+      )}
+      {state.phase === 'results' && state.source === 'shelf' && (
+        <div className="shelf-more">
+          <p className="shelf-more-note">Missing a bottle?</p>
+          <div className="shelf-more-actions">
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => pickPhoto('shelf', true)}
+            >
+              Add another photo
+            </button>
+            {onScanBottle && (
+              <button type="button" className="btn ghost small" onClick={onScanBottle}>
+                Scan just that label
+              </button>
+            )}
+          </div>
+        </div>
       )}
       <ShareWineCardSheet
         open={shareInput != null}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { track } from '../lib/analytics'
 import { aiLabelToScanResult, LabelScanError, scanLabelWithAi } from '../lib/labelScanApi'
+import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import {
   baselineFromAiLabel,
   reportLabelScanCorrection,
@@ -162,7 +163,9 @@ export function WineForm({
   const formBodyRef = useRef<HTMLDivElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const aiScanBaselineRef = useRef<LabelScanBaseline | null>(null)
-  const aiAvailable = pro && signedIn && cloudConfigured
+  const freeScans = useFreeScansLeft()
+  // Free accounts use their shared free AI scans; then the on-device reader takes over.
+  const aiAvailable = signedIn && cloudConfigured && (pro || freeScans > 0)
   const triedCellar = useMemo(() => triedWines(cellarWines), [cellarWines])
 
   useEffect(() => {
@@ -448,7 +451,8 @@ export function WineForm({
     setScanPct(15)
     setScanSummary('')
     try {
-      const { label } = await scanLabelWithAi(file)
+      const { label, remaining } = await scanLabelWithAi(file)
+      if (!pro) setFreeScansLeft(remaining)
       track({ name: 'label_scan_completed', props: { pro: Boolean(pro) } })
       setScanPct(100)
       aiScanBaselineRef.current = baselineFromAiLabel(label)
@@ -465,6 +469,7 @@ export function WineForm({
           return
         }
         if (err.code === 'pro_required' || err.code === 'auth_required') {
+          if (err.code === 'pro_required') setFreeScansLeft(0)
           await runBasicScan(file)
           return
         }
@@ -720,6 +725,11 @@ export function WineForm({
                   for more accurate details.
                 </p>
               )}
+            {!pro && signedIn && cloudConfigured && aiAvailable && scanState === 'idle' && (
+              <p className="scan-summary">
+                {freeScans} free AI scan{freeScans === 1 ? '' : 's'} left, for labels, menus and shelves.
+              </p>
+            )}
           </div>
         )}
 

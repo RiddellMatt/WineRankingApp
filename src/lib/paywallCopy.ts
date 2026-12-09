@@ -11,7 +11,7 @@ export interface PaywallCopy {
 const BENEFITS = {
   cellar: 'Unlimited wines in your cellar',
   wishlist: 'Unlimited want-to-try list',
-  menu: `${MENU_SCAN_CONFIG.monthlyLimit} AI menu scans a month`,
+  menu: `${MENU_SCAN_CONFIG.monthlyLimit} AI menu and shelf scans a month`,
   label: `${LABEL_SCAN_CONFIG.monthlyLimit} AI label scans a month`,
   insights: 'Stats on your taste and best-value bottles',
   export: 'Export and import your cellar',
@@ -52,6 +52,12 @@ export function paywallCopy(source: PaywallSource): PaywallCopy {
         title: 'Order the right bottle, every time',
         lead: 'Snap any wine list and see which bottles fit your taste, and why.',
         benefits: ordered(['menu', 'wishlist', 'cellar']),
+      }
+    case 'shelf_scan':
+      return {
+        title: 'Pick the right bottle in the shop',
+        lead: 'Snap the shelf and see which bottles suit your taste, best first.',
+        benefits: ordered(['menu', 'label', 'cellar']),
       }
     case 'label_scan':
       return {
