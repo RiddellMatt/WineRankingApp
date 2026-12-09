@@ -1,0 +1,122 @@
+# Taste quiz: design sketch
+
+Status: proposal, not built. Written 2026-12-09.
+
+## Why
+
+A new account has an empty cellar, and the app's taste features need ratings to work:
+
+- **Menu scan** (`matchParsedMenuWines` in `src/menuMatch.ts`) gives every wine a score of 50 with "New territory for your cellar" when the cellar is empty. Free users get 2 menu scans for the life of the account, so the first one can rank nothing.
+- **Predicted scores** (`predictScore` in `src/lib/predictScore.ts`) return nothing until `PREDICTION_MIN_RATED` (3) wines are rated.
+
+Swirl, the closest competitor, starts with a short taste questionnaire so its recommendations work from the first minute. A 60-second quiz gives Decanti the same start and makes the first menu scan useful.
+
+## Goals
+
+- About 60 seconds, all taps, no typing.
+- Useful for beginners: questions about everyday tastes, not wine jargon.
+- Useful for people who know wine: they can rate grapes directly.
+- Skippable, and can be retaken from settings.
+- Free for everyone. This is how people decide whether to keep the app, so it stays outside the paywall.
+- Real ratings take over as they come in: the quiz is a starting guess, not a permanent setting.
+
+## Flow
+
+Runs once after sign-up, before the empty cellar. It comes before the existing ranking preference prompt (`RankingPreferenceModal`), which still appears after a few wines are rated.
+
+1. **Intro**: "Tell us how you like to drink. 60 seconds, and menu scans start working for you." Buttons: *Start* and *Skip for now*.
+2. **What do you usually reach for?** Multi-select chips: Red, White, Rosé, Sparkling, Sweet or dessert, Orange, "I'm just starting out".
+3. **Coffee**: Black / A splash of milk / Sweet and milky / I don't drink coffee. Signals bitterness and tannin tolerance, plus some of sweetness.
+4. **Chocolate**: Dark / Milk / White. Signals sweetness and bitterness.
+5. **Fruit**: Grapefruit or lemon / Green apple / Ripe peach or mango. Signals acidity.
+6. **Texture**: "If wine were milk, you'd want…" Skim / Whole / Cream. Signals body.
+7. **Bubbles**: Love them / Now and then / Rarely. Signals fizz, and adds to the Sparkling preference.
+8. **Grapes you know** (optional, "Skip if you're not sure"): a grid of about 12 common grapes, each with *Love*, *Fine*, *Not for me* and *Haven't tried* (the default). The grapes: Cabernet Sauvignon, Merlot, Pinot Noir, Syrah/Shiraz, Malbec, Tempranillo, Chardonnay, Sauvignon Blanc, Pinot Grigio, Riesling, Prosecco, Rosé. Filter the grid by the types picked in step 2.
+9. **Exploring**: "On a menu, do you…" Stick to what I know / Mix it up / Always try something new.
+10. **Spend** (optional): what you usually pay for a glass and for a bottle, in 4 ranges each.
+11. **Result screen** (see below).
+
+Show a progress bar, and give every question a "Not sure" answer that leaves that axis unchanged.
+
+## What the answers produce
+
+A `TastePrior`, stored per user:
+
+```ts
+interface TastePrior {
+  version: 1
+  /** Preferred point on each axis, 0–100, matching TasteProfile. */
+  target: TasteProfile
+  /** How far from target before enjoyment drops. Wider for "Not sure" answers. */
+  tolerance: Partial<Record<keyof TasteProfile, number>>
+  /** Liking by type on the 0–10 scale; missing means neutral. */
+  types: Partial<Record<WineType, number>>
+  /** Liking by grape on the 0–10 scale, from step 8. Keys match VARIETALS keywords. */
+  grapes: Record<string, number>
+  /** 0 = sticks to favourites, 1 = always explores. */
+  adventure: number
+  /** Optional price ranges, for later use in menu sorting and insights. */
+  spend?: { glass?: [number, number]; bottle?: [number, number] }
+  answers: Record<string, string | string[]>
+  completedAt: number
+}
+```
+
+Suggested mappings (to tune once there's test data):
+
+| Answer | Effect |
+|---|---|
+| Coffee black / splash / sweet | tannin target 75 / 55 / 30; sweetness +0 / +5 / +20 |
+| Chocolate dark / milk / white | sweetness target 10 / 30 / 55 |
+| Fruit grapefruit / apple / mango | acidity target 85 / 65 / 40 |
+| Milk skim / whole / cream | body target 30 / 55 / 80 |
+| Bubbles love / sometimes / rarely | fizz target 85 / 60 / 20; Sparkling type 8 / 6.5 / 4.5 |
+| Type picked in step 2 | that type 7.5; types not picked 5.5 |
+| Grape love / fine / not for me | that grape 8.5 / 6.5 / 3.5 |
+| Not sure | axis left at the type default from `TYPE_PROFILES`, tolerance widened |
+
+## How the prior is used
+
+**Fit score.** To score a wine from the prior alone, look up its taste profile with `lookupTaste` (`src/tasteData.ts`), measure how far each axis is from `target`, scaled by `tolerance`, and turn that into a score out of 10. Average it with the type liking. A grape answer from step 8 replaces the axis calculation for that grape, because the person told us directly.
+
+**Predicted score.** In `predictScore`, add the prior as a weak signal worth about 2 wines of evidence, the same weight as the existing overall-average prior. Real ratings for the same grape, region or winery outweigh it quickly. With a prior, show predictions from 0 rated wines instead of 3, with confidence `low` and a basis such as "your taste quiz".
+
+**Menu scan.** In `matchParsedMenuWines`, when a wine has no grape or type match in the cellar, use the fit score instead of the flat 50, with a reason such as "Fits your taste for bold, dry reds". `adventure` decides how much a grape the person hasn't tried gains or loses.
+
+**Fading out.** Once someone has rated about 10 wines, the prior has almost no effect, because real evidence outweighs it. No special handling is needed.
+
+## Result screen
+
+- A one-line taste summary built from the target, e.g. "Bold, dry reds with structure" or "Crisp, fresh whites and bubbles".
+- The taste bars, reusing the existing taste profile display (`TasteProfile.tsx`).
+- Three grapes to try: the closest matches in `VARIETAL_PROFILES` that the person didn't mark as tried.
+- Next steps: *Scan a menu* and *Add your first wine*.
+- Optional: a share card ("My wine taste: Bold & dry"), built on the existing share cards. It's cheap to make and spreads the app.
+
+## Storage
+
+- New column `profiles.taste_prior jsonb`, nullable. Only the owner can read or write it (row-level security), like the rest of the profile's private settings.
+- Keep a copy in local storage so the quiz works before sign-in is finished and while offline.
+- Store the raw `answers` alongside the derived prior, so the mappings can be retuned later without asking anyone to retake the quiz.
+- The existing profile reset (`20261121_reset_profile_clears_cellar_and_points.sql`) should clear it too.
+
+## Analytics
+
+`taste_quiz_started`, `taste_quiz_step` (with step id), `taste_quiz_skipped` (with step), `taste_quiz_completed`, `taste_quiz_retaken`. After launch, compare menu-scan saves and conversion to Pro between people who took the quiz and people who skipped it.
+
+## Files to build
+
+- `src/lib/tasteQuiz.ts`: questions, answer-to-prior mapping, fit score, summary line. Pure functions, unit tested.
+- `src/components/TasteQuiz.tsx`: the flow and result screen.
+- `src/lib/predictScore.ts` and `src/menuMatch.ts`: accept an optional `TastePrior`.
+- `src/App.tsx`: show the quiz on first run; add "Retake taste quiz" in settings.
+- `supabase/migrations/<date>_taste_prior.sql`: the column, and the reset function update.
+- Tests in `scripts/` alongside the existing ones.
+
+## Decisions to make
+
+1. **Skippable or required?** The recommendation is skippable, with a reminder card in the empty cellar.
+2. **Predicted scores for free users.** `PredictedScore` is locked for free accounts today. Showing quiz-based predictions free, at least on the first menu scan, would make the quiz pay off right away.
+3. **Grape grid placement.** Step 8 as above, or offered first to people who don't pick "I'm just starting out".
+4. **Share card.** At launch, or later.
+5. **Public profiles.** Whether the summary line ("Bold & dry") shows on public profiles and friend cellars.
