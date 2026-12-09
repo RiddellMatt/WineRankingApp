@@ -77,7 +77,16 @@ export function RatingColumnChart({
   maxValue: number
 }) {
   return (
-    <div className="rating-column-chart" role="img" aria-label="Rating distribution">
+    <div
+      className="rating-column-chart"
+      role="img"
+      aria-label={`Rating distribution: ${
+        histogram
+          .filter((d) => d.value > 0)
+          .map((d) => `${d.value} at ${d.label}`)
+          .join(', ') || 'no ratings yet'
+      }`}
+    >
       {histogram.map((d) => {
         const height = maxValue > 0 ? Math.max((d.value / maxValue) * 100, d.value > 0 ? 8 : 2) : 2
         return (
@@ -136,8 +145,8 @@ export function RankedBreakdown({
     return <p className="insight-empty-copy">{emptyHint}</p>
   }
 
-  const max = Math.max(...data.map((d) => d.count), 1)
-
+  // Same layout as the price bands: the bar is the average score out of 10,
+  // and the count sits under it, so one-bottle groups don't all look equal.
   return (
     <ol className="insight-ranked-list" aria-label={title}>
       {data.map((d, index) => (
@@ -147,16 +156,18 @@ export function RankedBreakdown({
             <span className="insight-ranked-label" title={d.label}>
               {d.label}
             </span>
-            <div className="insight-ranked-track">
-              <div
-                className="insight-ranked-fill"
-                style={{ width: `${Math.max((d.count / max) * 100, 6)}%` }}
-              />
+            <div className="insight-ranked-track" aria-hidden="true">
+              {d.avg > 0 && (
+                <div
+                  className="insight-ranked-fill"
+                  style={{ width: `${Math.max((d.avg / 10) * 100, 6)}%` }}
+                />
+              )}
             </div>
           </div>
           <span className="insight-ranked-meta">
-            {d.count}
-            <span className="insight-ranked-avg">{formatScoreAverage(d.avg)}</span>
+            <span className="insight-ranked-score">{d.avg > 0 ? formatScoreAverage(d.avg) : '—'}</span>
+            <span className="insight-ranked-count">{d.count === 1 ? '1 wine' : `${d.count} wines`}</span>
           </span>
         </li>
       ))}

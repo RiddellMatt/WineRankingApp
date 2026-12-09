@@ -403,8 +403,11 @@ export function FriendsPanel({
             pulling={pull.pulling}
             ready={pull.ready}
           />
-          <h2>Recent activity</h2>
-          <p className="friends-hint">{socialActivityCaption(friendshipsLoaded)}</p>
+          {/* The Feed tab already says what this is; the heading stays for screen readers. */}
+          <h2 className="visually-hidden">Recent activity</h2>
+          {!friendshipsLoaded && (
+            <p className="friends-hint">{socialActivityCaption(friendshipsLoaded)}</p>
+          )}
           <ActivityFeed
             events={activity}
             viewerId={userId}
