@@ -7,11 +7,12 @@
 --   select * from private.reset_profile('you@example.com', true);
 --
 -- Wipes the cellar, the wishlist, badges, journeys, and points, plus activity,
--- reactions, notifications, scan history, blocks this profile created, and
+-- reactions, notifications, scan logs, blocks this profile created, and
 -- reports it filed. Points are not a stored number: they are calculated from
 -- tried bottles, badge tiers, and finished journeys, so those rows are removed
 -- and the result includes cellar, wishlist, and points.
--- Keeps the login, display name, email, avatar, Pro, Stripe ids, and push tokens.
+-- Keeps the login, display name, email, avatar, Pro, Stripe ids, push tokens,
+-- and scan usage, so a reset does not refill free AI scans.
 -- Not granted to anon or authenticated.
 -- After a reset, the database rejects the phone's old cellar and old points
 -- if the app tries to upload them again. Bottles and points added after the
@@ -415,18 +416,16 @@ begin
   return next;
 
   if to_regclass('public.menu_scan_usage') is not null then
-    delete from public.menu_scan_usage where user_id = uid;
-    get diagnostics deleted = row_count;
+    select count(*) into deleted from public.menu_scan_usage where user_id = uid;
     step := 'menu_scan_usage';
-    detail := deleted::text;
+    detail := 'kept ' || deleted::text;
     return next;
   end if;
 
   if to_regclass('public.label_scan_usage') is not null then
-    delete from public.label_scan_usage where user_id = uid;
-    get diagnostics deleted = row_count;
+    select count(*) into deleted from public.label_scan_usage where user_id = uid;
     step := 'label_scan_usage';
-    detail := deleted::text;
+    detail := 'kept ' || deleted::text;
     return next;
   end if;
 
