@@ -17,12 +17,12 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 
 | Event | When | Properties |
 |-------|------|------------|
-| `app_opened` | App starts | `platform` (on every event) |
+| `app_opened` | App starts | Every event also carries `platform`, `app_env` (`dev` or `release`), `app_version` and `app_build` (store version and build number; `web` on the website) |
 | `signed_up` | First session of a new account, any sign-in method | `method` |
 | `wine_added` | A new tasted or wishlist wine is saved, or a wishlist wine is marked tasted | `status`, `tried_count`, `rated`, `pro` |
 | `free_limit_reached` | A free account hits the cellar or wishlist cap | `kind` |
 | `paywall_viewed` | Anything opens the subscription screen | `source` |
-| `checkout_started` | Yearly or monthly is tapped | `plan`, `store`, `source` |
+| `checkout_started` | Yearly or monthly is tapped | `plan`, `store`, `source`, `trial` |
 | `purchase_completed` | Store purchase finishes | `plan`, `store`, `source` |
 | `purchase_failed` | The store returns an error (not a cancel) | `plan`, `store`, `reason` |
 | `purchase_restored` | Restore purchases finds Pro | `store` |
@@ -35,10 +35,11 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `wine_shared` | A share card is published | `context` (card format) |
 | `invite_shared` | An invite link is shared | |
 | `taste_quiz_started` | The taste quiz opens | `retake` |
-| `taste_quiz_step` | A quiz question is answered | `step` |
+| `taste_quiz_step` | A quiz question is answered | `step` (`ranking` for the last question, when asked) |
 | `taste_quiz_skipped` | The quiz is closed before the end | `step` (where they left) |
 | `taste_quiz_completed` | The quiz is finished and saved | `retake`, `grapes_rated` |
 | `taste_quiz_shared` | The taste result is shared | |
+| `ranking_preference_set` | Someone picks taste, value or both for ranking | `preference` (`taste_first`, `balanced`, `value_first`), `source` (`quiz`, `prompt` for quiz skippers after 3 rated wines, `settings`) |
 | `year_recap_opened` | "Your year in wine" opens | `source` (`profile`, `cellar_banner`), `year` |
 | `year_recap_shared` | The year card is shared | `format` (`story`, `post`) |
 | `history_import_opened` | The Vivino / CellarTracker import opens | `source` (`settings`, `empty_cellar`) |
@@ -46,9 +47,16 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `history_import_failed` | A file couldn't be used | `reason` (`empty`, `not_csv`, `no_name_column`, `no_rating_column`, `no_wines`, `too_big`, `unreadable`) |
 | `history_import_completed` | Imported wines were saved | `source`, `imported`, `held_back`, `pro` |
 
-`source` values: `cellar_full`, `cellar_limit_banner`, `wishlist_full`, `wishlist_limit_banner`, `wishlist_from_menu`, `menu_scan`, `insights`, `export`, `import`, `tasting_tags`, `settings`.
+`source` values: `cellar_full`, `cellar_limit_banner`, `wishlist_full`, `wishlist_limit_banner`, `wishlist_from_menu`, `menu_scan`, `insights`, `export`, `import`, `history_import`, `label_scan`, `shelf_scan`, `tasting_tags`, `predicted_score`, `checkout_return`, `settings`, `other`.
 
 People are identified by their Supabase user id. No email, wine text, photos, autocapture, or session recordings are sent.
+
+## Keep your own testing out
+
+The **Decanti launch** dashboard has *Filter out internal and test users* on for every tile. It drops:
+
+- events from dev builds and the preview server (`app_env = dev`), and
+- anyone in the **Internal / Test users** cohort. Add yourself once your account exists: open your person in PostHog (**People**, search your Supabase user id), and set the property `$internal_or_test_user` to `true`. Do the same for TestFlight testers.
 
 ## Dashboards to build first
 
@@ -57,6 +65,13 @@ People are identified by their Supabase user id. No email, wine text, photos, au
 3. **Menu scan value:** `menu_scan_completed` where `pro = false`, then `paywall_viewed` with `source = menu_scan`, then `purchase_completed`.
 4. **Retention:** PostHog's retention insight on `app_opened`, weekly.
 5. **Virality:** count of `wine_shared` and `invite_shared` per week, next to `signed_up`.
+6. **Onboarding:** `taste_quiz_started` → `taste_quiz_completed` → first tasted `wine_added`, within 7 days, plus `taste_quiz_skipped` by `step` to see which question people quit on.
+7. **Ranking choice:** `ranking_preference_set` by `source`, to check the quiz now catches most people.
+8. **Scan failures:** `menu_scan_failed` and `shelf_scan_failed` by `reason`.
+9. **Free limit to purchase:** `free_limit_reached` → `paywall_viewed` → `purchase_completed`, by `kind`.
+10. **Releases:** weekly users of `app_opened` by `app_version`.
+
+All ten are on the **Decanti launch** dashboard in PostHog.
 
 ## Store privacy labels
 
