@@ -182,3 +182,57 @@ test('a new tasted bottle starts on today, and an existing blank date stays blan
   assert.equal(night.thisBottleChoice('Barolo Riserva'), 'This Barolo Riserva')
   assert.equal(night.thisBottleChoice('  '), 'This bottle')
 })
+
+test('bottles from the week around it are offered, capped, same type first', () => {
+  const companions = night.sameWeekCompanions(
+    [
+      bottle({ id: 'same-night', name: 'Pinot Noir' }),
+      bottle({ id: 'white-2d', name: 'Chablis', type: 'white', triedOn: '2026-11-30' }),
+      bottle({ id: 'red-5d', name: 'Rioja', type: 'red', triedOn: '2026-11-27', purchasedAt: 'Home' }),
+      bottle({ id: 'red-1d', name: 'Malbec', type: 'red', triedOn: '2026-12-01' }),
+      bottle({ id: 'red-7d', name: 'Syrah', type: 'red', triedOn: '2026-11-25' }),
+      bottle({ id: 'red-8d', name: 'Barolo', type: 'red', triedOn: '2026-11-24' }),
+      bottle({ id: 'unrated', name: 'Gamay', type: 'red', triedOn: '2026-12-01', ratingEnjoyment: 0 }),
+      bottle({ id: 'wish', name: 'Brunello', type: 'red', triedOn: '2026-12-01', status: 'wishlist' }),
+      bottle({ id: 'other-place-tonight', name: 'Cava', type: 'sparkling', purchasedAt: 'Bar' }),
+    ],
+    { id: 'barolo', triedOn: today, purchasedAt: 'Osteria', type: 'red' },
+  )
+  assert.deepEqual(
+    companions.map((item: { id: string }) => item.id),
+    ['red-1d', 'red-5d', 'red-7d'],
+  )
+  assert.equal(companions[0].when, 'week')
+  assert.equal(companions[0].day, '2026-12-01')
+  assert.equal(companions[1].place, 'Home')
+})
+
+test('a bottle poured again within the week uses its closest day', () => {
+  const companions = night.sameWeekCompanions(
+    [bottle({ id: 'old', name: 'Rioja', triedOn: '2026-01-01', pours: [{ triedOn: '2026-11-29' }] })],
+    { triedOn: today, purchasedAt: 'Home' },
+  )
+  assert.deepEqual(
+    companions.map((item: { id: string; day: string }) => [item.id, item.day]),
+    [['old', '2026-11-29']],
+  )
+  assert.deepEqual(night.sameWeekCompanions([bottle({})], { triedOn: null, purchasedAt: '' }), [])
+})
+
+test('day labels and the note for a bottle from another day', () => {
+  assert.equal(night.companionDayLabel(today, today), 'today')
+  assert.equal(night.companionDayLabel('2026-12-01', today), 'yesterday')
+  assert.match(night.companionDayLabel('2026-11-28', today), /^on [A-Z][a-z]+day$/)
+  assert.match(night.companionDayLabel('2026-11-20', today), /^on /)
+  assert.equal(
+    night.sameNightNote({
+      previous: 7,
+      next: 7.75,
+      otherName: 'Rioja',
+      pick: 'this',
+      tonight: true,
+      otherDayLabel: 'yesterday',
+    }),
+    'Moved from 7 to 7.75, just above the Rioja you had yesterday.',
+  )
+})
