@@ -1,5 +1,5 @@
 import type { ScorePrediction } from '../lib/predictScore'
-import { formatScore, scoreColor } from '../lib/scoreScale'
+import { formatScore, scoreTextStyle } from '../lib/scoreScale'
 import { IconLock } from './icons/UiIcons'
 
 interface Props {
@@ -35,7 +35,7 @@ export function PredictedScore({ prediction, locked = false, onUpgrade, compact 
 
   return (
     <p className={`predicted-score${compact ? ' is-compact' : ''}`}>
-      <span className="predicted-score-value" style={{ color: scoreColor(prediction.score) }}>
+      <span className="predicted-score-value score-text" style={scoreTextStyle(prediction.score)}>
         {formatScore(prediction.score)}
       </span>
       <span className="predicted-score-copy">

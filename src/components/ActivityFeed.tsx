@@ -17,7 +17,7 @@ import {
 } from '../lib/activityFeed'
 import { activityWithFriendsClause, viewerIsTagged } from '../lib/wineWithFriends'
 import { compositeScore } from '../lib/ranking'
-import { formatScoreOutOf, scoreColor } from '../lib/scoreScale'
+import { formatScoreOutOf, scoreTextStyle } from '../lib/scoreScale'
 import { isWishlist, wishlistIdentityKey } from '../lib/wishlist'
 import type { RankingPreference, Wine } from '../types'
 import type { BadgeTier } from '../lib/badges'
@@ -248,83 +248,79 @@ export function ActivityFeed({
                 <span className="activity-wine">{title.trim() || 'a wine'}</span>
                 {withFriends && <span className="activity-with-friends"> {withFriends}</span>}
                 {event.type === 'logged' && !isWishlist(wine) && score > 0 && (
-                  <span className="activity-rating" style={{ color: scoreColor(score) }}>
+                  <span className="activity-rating score-text" style={scoreTextStyle(score)}>
                     {' '}
                     · {formatScoreOutOf(score)}
                   </span>
                 )}
               </p>
               {subtitle && <p className="activity-sub">{subtitle}</p>}
-              <div className="activity-meta">
-                <span>{formatActivityTime(event.at)}</span>
-                {!isOwn && (
-                  <button
-                    type="button"
-                    className="link-btn"
-                    onClick={() => openFriendWine(wine.id)}
-                  >
-                    View wine
-                  </button>
+              <p className="activity-time">{formatActivityTime(event.at)}</p>
+              {/* Reactions on the left; save, share and report on the right.
+                  The whole card opens the wine, so there is no separate link. */}
+              <div className="activity-footer">
+                {canReact && (
+                  <div className="activity-reactions" role="group" aria-label="React to this activity">
+                    {ACTIVITY_REACTIONS.map(({ type, emoji, label }) => {
+                      const count = reactions?.counts[type] ?? 0
+                      const active = reactions?.myReaction === type
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          className={`activity-reaction-btn ${active ? 'active' : ''}`}
+                          disabled={reactionBusy}
+                          aria-pressed={active}
+                          aria-label={`${label}${count > 0 ? `, ${count}` : ''}`}
+                          title={label}
+                          onClick={() => onToggleReaction!(event, type)}
+                        >
+                          <span className="activity-reaction-emoji" aria-hidden="true">
+                            {emoji}
+                          </span>
+                          {count > 0 && (
+                            <span className="activity-reaction-count">{count}</span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
                 )}
-                {canShare && (
-                  <ShareWineButton
-                    wine={wine}
-                    score={score}
-                    attribution={shareAttribution}
-                    compact
-                  />
-                )}
-                {canSave && (
-                  <button
-                    type="button"
-                    className={`link-btn activity-save-btn ${saved ? 'saved' : ''}`}
-                    disabled={saved || saving}
-                    onClick={() => onSaveToWishlist!(wine, name)}
-                  >
-                    {saved ? 'Saved to try ✓' : saving ? 'Saving…' : '♡ Save to try'}
-                  </button>
-                )}
-                {canAddToCellar && (
-                  <button
-                    type="button"
-                    className={`link-btn activity-save-btn ${alreadyInCellar ? 'saved' : ''}`}
-                    disabled={alreadyInCellar}
-                    onClick={() => onAddToCellar!(wine)}
-                  >
-                    {alreadyInCellar ? 'In your cellar' : 'Add to cellar'}
-                  </button>
-                )}
-                {!isOwn && (
-                  <ReportControl targetUserId={event.actor.id} targetName={name} wineId={wine.id} />
-                )}
-              </div>
-              {canReact && (
-                <div className="activity-reactions" role="group" aria-label="React to this activity">
-                  {ACTIVITY_REACTIONS.map(({ type, emoji, label }) => {
-                    const count = reactions?.counts[type] ?? 0
-                    const active = reactions?.myReaction === type
-                    return (
-                      <button
-                        key={type}
-                        type="button"
-                        className={`activity-reaction-btn ${active ? 'active' : ''}`}
-                        disabled={reactionBusy}
-                        aria-pressed={active}
-                        aria-label={`${label}${count > 0 ? `, ${count}` : ''}`}
-                        title={label}
-                        onClick={() => onToggleReaction!(event, type)}
-                      >
-                        <span className="activity-reaction-emoji" aria-hidden="true">
-                          {emoji}
-                        </span>
-                        {count > 0 && (
-                          <span className="activity-reaction-count">{count}</span>
-                        )}
-                      </button>
-                    )
-                  })}
+                <div className="activity-actions">
+                  {canSave && (
+                    <button
+                      type="button"
+                      className={`activity-save-pill ${saved ? 'saved' : ''}`}
+                      disabled={saved || saving}
+                      aria-label={saved ? 'Saved to try' : `Save to try, ${title.trim() || 'this wine'}`}
+                      onClick={() => onSaveToWishlist!(wine, name)}
+                    >
+                      {saved ? 'Saved ✓' : saving ? 'Saving…' : '♡ Save'}
+                    </button>
+                  )}
+                  {canAddToCellar && (
+                    <button
+                      type="button"
+                      className={`activity-save-pill ${alreadyInCellar ? 'saved' : ''}`}
+                      disabled={alreadyInCellar}
+                      onClick={() => onAddToCellar!(wine)}
+                    >
+                      {alreadyInCellar ? 'In your cellar' : 'Add to cellar'}
+                    </button>
+                  )}
+                  {canShare && (
+                    <ShareWineButton wine={wine} score={score} attribution={shareAttribution} />
+                  )}
+                  {!isOwn && (
+                    <ReportControl
+                      targetUserId={event.actor.id}
+                      targetName={name}
+                      wineId={wine.id}
+                      variant="icon"
+                    />
+                  )}
                 </div>
-              )}
+              </div>
             </div>
           </li>
         )

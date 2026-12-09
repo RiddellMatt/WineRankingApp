@@ -7,6 +7,7 @@ import {
   scoreColor,
   scoreFromTyped,
   scoreGradientCss,
+  scoreTextStyle,
   snapScore,
 } from '../lib/scoreScale'
 
@@ -88,8 +89,8 @@ export function ScoreSlider({ value, onChange, label }: SliderProps) {
       {draft === null ? (
         <button
           type="button"
-          className="score-slider-value"
-          style={{ color }}
+          className={`score-slider-value${rated ? ' score-text' : ''}`}
+          style={rated ? scoreTextStyle(shown) : { color }}
           aria-label={rated ? `${formatScore(shown)} out of 10. Tap to type a score` : 'No score yet. Tap to type a score'}
           onClick={() => setDraft(rated ? formatScore(shown) : '')}
         >
@@ -135,7 +136,10 @@ export function ScoreReadout({
           />
         </span>
       )}
-      <span className="score-readout-num" style={color ? { color } : undefined}>
+      <span
+        className={`score-readout-num${rated ? ' score-text' : ''}`}
+        style={rated ? scoreTextStyle(value) : undefined}
+      >
         {rated ? formatScore(value) : '—'}
         {rated && !compact && <span className="score-readout-denom">/10</span>}
       </span>

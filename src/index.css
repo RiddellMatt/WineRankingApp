@@ -10024,3 +10024,185 @@ button.predicted-score.is-locked {
   flex-shrink: 0;
   white-space: nowrap;
 }
+
+/* ── Readable text, 44pt tap areas, one tab style, clear button levels ── */
+
+/* Faint text reaches 4.5:1 on cards in both themes. */
+:root,
+[data-theme='classic'] {
+  --text-faint: #a08490;
+  --score-text-tint: #ffffff;
+  --score-text-amount: 42%;
+}
+
+[data-theme='light'] {
+  --text-faint: #6e696a;
+  --score-text-tint: #000000;
+  /* 35% keeps mid-scale yellows (5–6) above 4.5:1 on white. */
+  --score-text-amount: 35%;
+}
+
+/* Scores keep their red-to-green hue, mixed toward the theme's text color. */
+.score-text {
+  color: color-mix(in oklab, var(--score-color), var(--score-text-tint) var(--score-text-amount)) !important;
+}
+
+/* Icon buttons get a 44pt tap area. */
+.icon-btn {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+/* Small pills keep their look; an invisible margin makes them 44pt tall. */
+.cellar-chip,
+.activity-reaction-btn,
+.cellar-summary-item,
+.cellar-summary-limit {
+  position: relative;
+}
+
+.cellar-chip::after,
+.activity-reaction-btn::after,
+.cellar-summary-item::after,
+.cellar-summary-limit::after {
+  content: '';
+  position: absolute;
+  inset: -5px -3px;
+}
+
+.cellar-summary-item::after,
+.cellar-summary-limit::after {
+  inset: -9px -4px;
+}
+
+/* Social and Profile tabs match the Tried / Want to try control. */
+.friends-tabs {
+  gap: 0;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-soft);
+}
+
+.friends-tab {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-dim);
+}
+
+.friends-tab:hover {
+  color: var(--text);
+}
+
+.friends-tab.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.22),
+    inset 0 0 0 1px var(--accent);
+}
+
+/* Feed card: time under the wine, then reactions and actions on one row. */
+.activity-time {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-faint);
+}
+
+.activity-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.5rem;
+  margin: 0.45rem -0.5rem 0 0;
+}
+
+.activity-footer .activity-reactions {
+  margin: 0;
+}
+
+.activity-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  margin-left: auto;
+}
+
+.activity-save-pill {
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-height: 2rem;
+  padding: 0.3rem 0.75rem;
+  margin-right: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  position: relative;
+}
+
+.activity-save-pill::after {
+  content: '';
+  position: absolute;
+  inset: -6px -3px;
+}
+
+.activity-save-pill.saved,
+.activity-save-pill:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+/* Want to try card: main action, secondary action, then icons at the end. */
+.wishlist-actions {
+  gap: 0.5rem;
+}
+
+.wishlist-actions-end {
+  display: inline-flex;
+  margin-left: auto;
+  margin-right: -0.5rem;
+}
+
+/* Feed footer fits one row on a phone: smaller visible buttons, same 44pt taps. */
+.activity-footer .activity-reaction-btn {
+  padding: 0.22rem 0.45rem;
+}
+
+.activity-actions .icon-btn {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0.3rem;
+  position: relative;
+}
+
+.activity-actions .icon-btn::after {
+  content: '';
+  position: absolute;
+  inset: -4px -2px;
+}
+
+a.btn {
+  text-decoration: none;
+}
+
+/* Same compact icon buttons as the feed, so the wishlist actions stay on one row. */
+.wishlist-actions-end .icon-btn {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0.3rem;
+  position: relative;
+}
+
+.wishlist-actions-end .icon-btn::after {
+  content: '';
+  position: absolute;
+  inset: -4px -2px;
+}
