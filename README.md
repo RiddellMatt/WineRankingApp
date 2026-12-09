@@ -27,6 +27,8 @@ An iOS and Android app built with React and Capacitor. **decantiwine.com** is th
 **Progress**
 - XP and levels, badges with tiers, monthly challenges, journeys, and a Wine Passport of regions
 
+**Your year in wine** — a Wrapped-style recap of the year (tastings, favorite bottles, grapes, countries, the friend you drank with most, best find, your taste) as tap-through slides and a share card for Stories or a post (`src/lib/yearInWine.ts`). Free for everyone; the cellar shows a banner for it from December 1 to January 15, and the profile links to it all year
+
 **Insights** (Pro) — usual score, sweet-spot price, best-value bottles, rating distribution, taste profile by type, region, and varietal
 
 ## Monetization

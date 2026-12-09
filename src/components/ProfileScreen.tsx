@@ -21,6 +21,8 @@ interface Props extends AccountPanelProps {
   onViewFriendCellar: (friendId: string, friendName: string, avatarUrl?: string) => void
   tastePrior?: TastePrior | null
   onTakeTasteQuiz?: () => void
+  yearRecap?: { year: number; soFar: boolean } | null
+  onOpenYearRecap?: () => void
 }
 
 export function ProfileScreen({
@@ -40,6 +42,8 @@ export function ProfileScreen({
   onSignIn,
   tastePrior,
   onTakeTasteQuiz,
+  yearRecap,
+  onOpenYearRecap,
   ...accountProps
 }: Props) {
   if (surface === 'profile') {
@@ -59,6 +63,8 @@ export function ProfileScreen({
           onViewFriendCellar={onViewFriendCellar}
           tastePrior={tastePrior}
           onTakeTasteQuiz={onTakeTasteQuiz}
+          yearRecap={yearRecap}
+          onOpenYearRecap={onOpenYearRecap}
         />
       )
     }

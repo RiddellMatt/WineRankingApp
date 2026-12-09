@@ -61,6 +61,8 @@ export type AnalyticsEvent =
   | { name: 'taste_quiz_skipped'; props: { step: string } }
   | { name: 'taste_quiz_completed'; props: { retake: boolean; grapes_rated: number } }
   | { name: 'taste_quiz_shared'; props?: Record<string, never> }
+  | { name: 'year_recap_opened'; props: { source: 'profile' | 'cellar_banner'; year: number } }
+  | { name: 'year_recap_shared'; props: { format: 'story' | 'post' } }
 
 const OPT_OUT_KEY = 'decanti.analyticsOptOut'
 const SIGNED_UP_KEY = 'decanti.analyticsSignedUp'

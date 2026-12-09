@@ -37,6 +37,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `taste_quiz_skipped` | The quiz is closed before the end | `step` (where they left) |
 | `taste_quiz_completed` | The quiz is finished and saved | `retake`, `grapes_rated` |
 | `taste_quiz_shared` | The taste result is shared | |
+| `year_recap_opened` | "Your year in wine" opens | `source` (`profile`, `cellar_banner`), `year` |
+| `year_recap_shared` | The year card is shared | `format` (`story`, `post`) |
 
 `source` values: `cellar_full`, `cellar_limit_banner`, `wishlist_full`, `wishlist_limit_banner`, `wishlist_from_menu`, `menu_scan`, `insights`, `export`, `import`, `tasting_tags`, `settings`.
 

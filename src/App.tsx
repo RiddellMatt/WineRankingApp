@@ -68,6 +68,17 @@ import {
 import { computePlayerXpDelta, decideXpCellarFeedback } from './lib/playerXpFeedback'
 import { RankingPreferenceModal } from './components/RankingPreferenceModal'
 import { TasteQuiz } from './components/TasteQuiz'
+import { YearInWine } from './components/YearInWine'
+import { YearRecapEntry } from './components/YearRecapEntry'
+import {
+  buildYearInWine,
+  dismissRecapBanner,
+  hasYearToRecap,
+  isRecapBannerDismissed,
+  isRecapSeason,
+  isYearSoFar,
+  recapYearFor,
+} from './lib/yearInWine'
 import { CellarExample } from './components/CellarExample'
 import { UserGuide } from './components/UserGuide'
 import { dismissCellarExample, hasDismissedCellarExample, cellarExampleVisible } from './lib/cellarExample'
@@ -276,6 +287,10 @@ export default function App() {
   const [tastePriorLoaded, setTastePriorLoaded] = useState(false)
   const [tasteQuiz, setTasteQuiz] = useState<{ retake: boolean } | null>(null)
   const tasteQuizOfferedRef = useRef(false)
+  const [yearRecapOpen, setYearRecapOpen] = useState(false)
+  const [recapBannerDismissed, setRecapBannerDismissed] = useState(() =>
+    isRecapBannerDismissed(recapYearFor()),
+  )
   const [launchComplete, setLaunchComplete] = useState(() => !isNativeApp())
   const [guideOpen, setGuideOpen] = useState(false)
   const [guideStep, setGuideStep] = useState(0)
@@ -999,7 +1014,7 @@ export default function App() {
   // Wait until nothing else is on screen: the reveal, the share sheet, the
   // wine form, the paywall or the upload offer.
   const otherSheetOpen = Boolean(
-    rankReveal || topShare || formOpen || paywallSource || uploadOffer || guideOpen || tasteQuiz,
+    rankReveal || topShare || formOpen || paywallSource || uploadOffer || guideOpen || tasteQuiz || yearRecapOpen,
   )
 
   useEffect(() => {
@@ -1279,6 +1294,19 @@ export default function App() {
     () => new Map(cellarWishlist.map((wine) => [wine.id, predictScore(wine, cellarTried, rankingPreference, tastePrior)])),
     [cellarWishlist, cellarTried, rankingPreference, tastePrior],
   )
+
+  // Your year in wine: worked out from the cellar, only when someone can see it.
+  const recapYear = recapYearFor()
+  const yearRecap = useMemo(
+    () => buildYearInWine(cellarTried, recapYear, rankingPreference, friendNameById),
+    [cellarTried, recapYear, rankingPreference, friendNameById],
+  )
+  const yearRecapReady = hasYearToRecap(yearRecap)
+
+  function openYearRecap(source: 'profile' | 'cellar_banner') {
+    track({ name: 'year_recap_opened', props: { source, year: recapYear } })
+    setYearRecapOpen(true)
+  }
 
   const atFreeLimit = !canAddTriedWine(triedCount(wines), pro)
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
@@ -1766,6 +1794,8 @@ export default function App() {
             onReplayGuide={cloudUser ? replayUserGuide : undefined}
             tastePrior={tastePrior}
             onTakeTasteQuiz={openTasteQuiz}
+            yearRecap={yearRecapReady ? { year: recapYear, soFar: isYearSoFar(recapYear) } : null}
+            onOpenYearRecap={() => openYearRecap('profile')}
             onExport={handleExport}
             onImport={handleImportClick}
             onViewFriendCellar={(id, name, avatarUrl) => {
@@ -1901,6 +1931,18 @@ export default function App() {
                   </button>
                 )}
               </section>
+            )}
+
+            {cellarSegment === 'tried' && yearRecapReady && isRecapSeason() && !recapBannerDismissed && (
+              <YearRecapEntry
+                year={recapYear}
+                soFar={isYearSoFar(recapYear)}
+                onOpen={() => openYearRecap('cellar_banner')}
+                onDismiss={() => {
+                  dismissRecapBanner(recapYear)
+                  setRecapBannerDismissed(true)
+                }}
+              />
             )}
 
             {cellarSegment === 'tried' && atFreeLimit && (
@@ -2187,6 +2229,8 @@ export default function App() {
           onClose={closePaywall}
         />
       )}
+
+      {yearRecapOpen && <YearInWine recap={yearRecap} onClose={() => setYearRecapOpen(false)} />}
 
       {tasteQuiz && (
         <TasteQuiz
