@@ -12,3 +12,23 @@ export function avatarHue(seed: string): number {
   }
   return Math.abs(hash) % 360
 }
+
+/**
+ * Fills for photo-less avatars: muted tones picked to sit with burgundy and
+ * terracotta, each keeping white initials above 5.5:1 contrast.
+ */
+export const AVATAR_COLORS = [
+  '#8a2e44', // burgundy
+  '#6a3d6e', // plum
+  '#3f5573', // slate
+  '#2f6363', // teal
+  '#5f6332', // olive
+  '#8a5a1f', // amber
+  '#9a4630', // rust
+  '#7d4a5c', // mauve
+] as const
+
+/** Stable palette color from a user id or name. */
+export function avatarColor(seed: string): string {
+  return AVATAR_COLORS[avatarHue(seed) % AVATAR_COLORS.length]
+}
