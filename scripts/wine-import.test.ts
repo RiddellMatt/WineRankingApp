@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createServer, type ViteDevServer } from 'vite'
+
+const server: ViteDevServer = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
+const lib = await server.ssrLoadModule('/src/lib/wineImport.ts')
+
+test.after(async () => {
+  await server.close()
+})
+
+const now = new Date(2026, 11, 9)
+let n = 0
+const opts = { now, newId: () => `id-${++n}` }
+
+const VIVINO = [
+  'Winery,Wine name,Vintage,Region,Country,Regional wine style,Average rating,Scan date,Scan/Review Location,Your rating,Your review,Personal Note,Wine type',
+  'Catena Zapata,Malbec Argentino,2019,Mendoza,Argentina,Argentinian Malbec,4.3,2024-05-01 19:22:11,"Bar Lupo, London",4.5,"Plush, dark fruit",,Red Wine',
+  'Catena Zapata,Malbec Argentino,2019,Mendoza,Argentina,Argentinian Malbec,4.3,2025-02-14 20:00:00,Home,4,"Still great",,Red Wine',
+  'Cloudy Bay,Sauvignon Blanc,2023,Marlborough,New Zealand,New Zealand Sauvignon Blanc,4.0,2025-07-04,,3.5,,Pool party,White Wine',
+  'Moët & Chandon,Impérial Brut,,Champagne,France,Champagne,4.1,2025-12-31,,,,,Sparkling',
+].join('\n')
+
+const CELLARTRACKER = [
+  'iNote,iWine,Type,Color,Category,Vintage,Wine,Locale,Producer,Varietal,MasterVarietal,Country,Region,SubRegion,Appellation,TastingDate,Rating,TastingNotes,Price',
+  '1,11,Red,Red,Dry,2016,Giacomo Conterno Barolo Cascina Francia,"Italy, Piedmont",Giacomo Conterno,Nebbiolo,Nebbiolo,Italy,Piedmont,Langhe,Barolo,3/14/2024,96,Stunning,180',
+  '2,12,White - Sparkling,White,Sparkling,2012,Krug Vintage Brut,"France, Champagne",Krug,Champagne Blend,Champagne Blend,France,Champagne,Unknown,Champagne,12/25/2023,90-92,,',
+  '3,13,Red,Red,Dry,2020,Ridge Geyserville,"USA, California",Ridge,Zinfandel Blend,Zinfandel,USA,California,Sonoma County,Alexander Valley,1/2/2025,85,,45',
+].join('\r\n')
+
+test('parses quoted CSV with escaped quotes, newlines and other delimiters', () => {
+  assert.deepEqual(lib.parseCsv('a,b\n"x, y","say ""hi""\nthere"\n'), [['a', 'b'], ['x, y', 'say "hi"\nthere']])
+  assert.deepEqual(lib.parseCsv('a;b\r\n1;2'), [['a', 'b'], ['1', '2']])
+  assert.deepEqual(lib.parseCsv('a\tb\n1\t2\n\n'), [['a', 'b'], ['1', '2']])
+})
+
+test('decodes UTF-8 and falls back to Windows-1252', () => {
+  assert.equal(lib.decodeImportBytes(new TextEncoder().encode('﻿Rosé')), 'Rosé')
+  assert.equal(lib.decodeImportBytes(new Uint8Array([0x52, 0x6f, 0x73, 0xe9])), 'Rosé')
+})
+
+test('converts ratings from each scale', () => {
+  assert.equal(lib.toDecantiScore('4.5', 5), 9)
+  assert.equal(lib.toDecantiScore('3', 5), 6)
+  assert.equal(lib.toDecantiScore('90', 100), 8)
+  assert.equal(lib.toDecantiScore('100', 100), 10)
+  assert.equal(lib.toDecantiScore('90-92', 100), 8.25)
+  assert.equal(lib.toDecantiScore('93+', 100), 8.5)
+  assert.equal(lib.toDecantiScore('', 100), null)
+  assert.equal(lib.toDecantiScore('0', 5), null)
+  assert.equal(lib.toDecantiScore('7,5', 10), 7.5)
+})
+
+test('reads dates in the formats the exports use', () => {
+  assert.equal(lib.parseImportDate('2024-05-01 19:22:11', now), '2024-05-01')
+  assert.equal(lib.parseImportDate('3/14/2024', now), '2024-03-14')
+  assert.equal(lib.parseImportDate('14/03/2024', now), '2024-03-14')
+  assert.equal(lib.parseImportDate('2/30/2024', now), null)
+  assert.equal(lib.parseImportDate('2030-01-01', now), null)
+  assert.equal(lib.parseImportDate('soon', now), null)
+})
+
+test('maps export wine types', () => {
+  assert.equal(lib.importWineType('White - Sparkling'), 'Sparkling')
+  assert.equal(lib.importWineType('Red - Fortified'), 'Fortified')
+  assert.equal(lib.importWineType('White - Sweet/Dessert'), 'Dessert')
+  assert.equal(lib.importWineType('Rosé Wine'), 'Rosé')
+  assert.equal(lib.importWineType('White Wine'), 'White')
+  assert.equal(lib.importWineType('Red Wine'), 'Red')
+  assert.equal(lib.importWineType(''), undefined)
+})
+
+test('imports a Vivino export', () => {
+  const result = lib.parseWineImport(VIVINO, [], opts)
+  assert.equal(result.ok, true)
+  const { preview } = result
+  assert.equal(preview.source, 'vivino')
+  assert.equal(preview.rows, 4)
+  assert.equal(preview.unrated, 1)
+  assert.equal(preview.wines.length, 2)
+
+  const catena = preview.wines.find((w: { winery: string }) => w.winery === 'Catena Zapata')
+  assert.equal(catena.name, 'Malbec Argentino')
+  assert.equal(catena.vintage, 2019)
+  assert.equal(catena.type, 'Red')
+  assert.equal(catena.varietal, 'Malbec')
+  assert.equal(catena.region, 'Mendoza, Argentina')
+  assert.equal(catena.triedOn, '2024-05-01')
+  assert.deepEqual(catena.pours, [{ triedOn: '2025-02-14' }])
+  // The latest rating counts.
+  assert.equal(catena.ratingEnjoyment, 8)
+  assert.equal(catena.notes, 'Plush, dark fruit\n\nStill great')
+  assert.equal(catena.purchasedAt, 'Bar Lupo, London')
+  assert.equal(catena.tasteSource, 'typical')
+  assert.ok(catena.taste.body != null)
+  assert.equal(catena.status, 'tried')
+
+  const cloudy = preview.wines.find((w: { winery: string }) => w.winery === 'Cloudy Bay')
+  assert.equal(cloudy.type, 'White')
+  assert.equal(cloudy.ratingEnjoyment, 7)
+  assert.equal(cloudy.notes, 'Pool party')
+})
+
+test('a style named after its region is not taken as the grape', () => {
+  const csv = 'Winery,Wine name,Region,Country,Regional wine style,Your rating,Wine type\nBollinger,Special Cuvée,Champagne,France,Champagne,5,Sparkling'
+  const [wine] = lib.parseWineImport(csv, [], opts).preview.wines
+  assert.equal(wine.varietal, '')
+  assert.equal(wine.region, 'Champagne, France')
+  assert.equal(wine.type, 'Sparkling')
+})
+
+test('imports a CellarTracker export', () => {
+  const result = lib.parseWineImport(CELLARTRACKER, [], opts)
+  assert.equal(result.ok, true)
+  const { preview } = result
+  assert.equal(preview.source, 'cellartracker')
+  assert.equal(preview.wines.length, 3)
+
+  const [barolo, krug, ridge] = preview.wines
+  assert.equal(barolo.name, 'Barolo Cascina Francia')
+  assert.equal(barolo.winery, 'Giacomo Conterno')
+  assert.equal(barolo.varietal, 'Nebbiolo')
+  assert.equal(barolo.region, 'Barolo, Italy')
+  assert.equal(barolo.ratingEnjoyment, 9.25)
+  assert.equal(barolo.bottlePrice, 180)
+  assert.equal(barolo.triedOn, '2024-03-14')
+  assert.equal(barolo.notes, 'Stunning')
+
+  assert.equal(krug.type, 'Sparkling')
+  assert.equal(krug.region, 'Champagne, France')
+  assert.equal(krug.ratingEnjoyment, 8.25)
+
+  assert.equal(ridge.ratingEnjoyment, 7)
+  assert.equal(ridge.addedAt, new Date('2025-01-02T12:00:00').getTime())
+})
+
+test('skips wines already in the cellar', () => {
+  const existing = [{ id: 'x', name: 'Sauvignon Blanc', winery: 'Cloudy Bay', vintage: 2023, status: 'tried' }]
+  const result = lib.parseWineImport(VIVINO, existing, opts)
+  assert.equal(result.preview.duplicates, 1)
+  assert.equal(result.preview.wines.length, 1)
+})
+
+test('reads a plain spreadsheet and guesses its rating scale', () => {
+  const csv = 'Name,Producer,Score,Grape\nOld Vine Zin,Ridge,88,Zinfandel\nRIESLING KABINETT,DR. LOOSEN,91,'
+  const result = lib.parseWineImport(csv, [], opts)
+  assert.equal(result.preview.source, 'spreadsheet')
+  assert.equal(result.preview.wines[0].ratingEnjoyment, 7.5)
+  assert.equal(result.preview.wines[1].name, 'Riesling Kabinett')
+  assert.equal(result.preview.wines[1].winery, 'Dr. Loosen')
+  assert.equal(result.preview.wines[1].type, 'White')
+
+  const tens = lib.parseWineImport('Wine,Rating\nA,7\nB,9.5', [], opts)
+  assert.equal(tens.preview.wines[1].ratingEnjoyment, 9.5)
+})
+
+test('explains files it cannot use', () => {
+  assert.deepEqual(lib.parseWineImport('', [], opts), { ok: false, error: 'empty' })
+  assert.deepEqual(lib.parseWineImport('[{"id":1}]', [], opts), { ok: false, error: 'not_csv' })
+  assert.deepEqual(lib.parseWineImport('Foo,Bar\n1,2', [], opts), { ok: false, error: 'no_name_column' })
+  assert.deepEqual(lib.parseWineImport('Wine,Vintage\nA,2019', [], opts), { ok: false, error: 'no_rating_column' })
+  assert.deepEqual(lib.parseWineImport('Wine,Rating\nA,\nB,', [], opts), { ok: false, error: 'no_wines' })
+})
+
+test('leaves out notes with blocked words', () => {
+  const result = lib.parseWineImport('Wine,Rating,Notes\nA,8,this is shit', [], opts)
+  assert.equal(result.preview.notesRemoved, 1)
+  assert.equal(result.preview.wines[0].notes, '')
+})
+
+test('a free account takes its best-rated wines first', () => {
+  const wines = [
+    { id: 'a', ratingEnjoyment: 6, addedAt: 1 },
+    { id: 'b', ratingEnjoyment: 9, addedAt: 2 },
+    { id: 'c', ratingEnjoyment: 8, addedAt: 3 },
+  ]
+  const split = lib.splitImportForPlan(wines, 2)
+  assert.deepEqual(split.now.map((w: { id: string }) => w.id), ['b', 'c'])
+  assert.deepEqual(split.later.map((w: { id: string }) => w.id), ['a'])
+  assert.equal(lib.splitImportForPlan(wines, null).later.length, 0)
+  assert.equal(lib.splitImportForPlan(wines, -3).now.length, 0)
+})

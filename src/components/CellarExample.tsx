@@ -4,9 +4,10 @@ import { ScoreReadout } from './ScoreSlider'
 interface Props {
   onScan: () => void
   onRemove: () => void
+  onImport?: () => void
 }
 
-export function CellarExample({ onScan, onRemove }: Props) {
+export function CellarExample({ onScan, onRemove, onImport }: Props) {
   const { rank, name, winery, score } = CELLAR_EXAMPLE
 
   return (
@@ -37,6 +38,11 @@ export function CellarExample({ onScan, onRemove }: Props) {
           Remove example
         </button>
       </div>
+      {onImport && (
+        <button type="button" className="link-btn cellar-import-link" onClick={onImport}>
+          Import from Vivino or CellarTracker
+        </button>
+      )}
     </section>
   )
 }

@@ -72,6 +72,12 @@ export function paywallCopy(source: PaywallSource): PaywallCopy {
         lead: 'Export a full copy of your cellar, or bring one in.',
         benefits: ordered(['export', 'cellar', 'insights']),
       }
+    case 'history_import':
+      return {
+        title: 'Bring your whole history',
+        lead: 'Import every wine you have rated in Vivino or CellarTracker, and rank them all.',
+        benefits: ordered(['cellar', 'insights', 'menu']),
+      }
     case 'predicted_score':
       return {
         title: 'Know before you pour',

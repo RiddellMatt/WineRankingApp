@@ -30,6 +30,8 @@ An iOS and Android app built with React and Capacitor. **decantiwine.com** is th
 
 **Your year in wine** — a Wrapped-style recap of the year (tastings, favorite bottles, grapes, countries, the friend you drank with most, best find, your taste) as tap-through slides and a share card for Stories or a post (`src/lib/yearInWine.ts`). Free for everyone; the cellar shows a banner for it from December 1 to January 15, and the profile links to it all year
 
+**Import from Vivino or CellarTracker** — bring a rated history in from a Vivino data export (`full_wine_list.csv`), a CellarTracker CSV export, or any spreadsheet with a name and rating column (`src/lib/wineImport.ts`). Ratings are converted to the 10-point scale (Vivino ×2, CellarTracker 100 points → (points − 50) ÷ 5), repeat tastings become pours, and wines already in the cellar are skipped. Free accounts get their best-rated wines up to the free limit; the rest stay on the device and upload when the account goes Pro. Opened from Settings and the empty cellar.
+
 **Insights** (Pro) — usual score, sweet-spot price, best-value bottles, rating distribution, taste profile by type, region, and varietal
 
 ## Monetization
