@@ -1,0 +1,60 @@
+import { useSyncExternalStore } from 'react'
+import { FREE_AI_SCANS } from '../../supabase/functions/_shared/scanQuota'
+import { getSupabase } from './supabase'
+
+/**
+ * Free AI scans left on this account: one lifetime allowance shared by label,
+ * menu and shelf scans. The server enforces it; this copy keeps every scan
+ * screen showing the same number.
+ */
+let left = FREE_AI_SCANS
+const listeners = new Set<() => void>()
+
+export function freeScansLeft(): number {
+  return left
+}
+
+export function setFreeScansLeft(value: number): void {
+  const next = Math.max(0, Math.floor(value))
+  if (next === left) return
+  left = next
+  for (const listener of listeners) listener()
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function useFreeScansLeft(): number {
+  return useSyncExternalStore(subscribe, freeScansLeft, freeScansLeft)
+}
+
+/** Free scans left, from the scans used so far and any referral bonus. */
+export function remainingFreeScans(used: number, bonus = 0): number {
+  return Math.max(0, FREE_AI_SCANS + Math.max(0, bonus) - Math.max(0, used))
+}
+
+/** Read the account's scan history to show the right number before the first scan. */
+export async function refreshFreeScansLeft(userId: string): Promise<void> {
+  const supabase = getSupabase()
+  const countRows = async (table: 'label_scan_usage' | 'menu_scan_usage') => {
+    const { count, error } = await supabase
+      .from(table)
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', userId)
+    if (error) throw error
+    return count ?? 0
+  }
+  try {
+    const [labels, menus, profile] = await Promise.all([
+      countRows('label_scan_usage'),
+      countRows('menu_scan_usage'),
+      supabase.from('profiles').select('bonus_menu_scans').eq('id', userId).maybeSingle(),
+    ])
+    const bonus = profile.error ? 0 : Number(profile.data?.bonus_menu_scans ?? 0)
+    setFreeScansLeft(remainingFreeScans(labels + menus, bonus))
+  } catch {
+    // Keep the last known number; the server still decides each scan.
+  }
+}

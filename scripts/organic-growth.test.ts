@@ -10,7 +10,7 @@ import {
   sharePageRoutingScript,
 } from '../src/lib/storeRouting.ts'
 import {
-  FREE_MENU_SCANS,
+  FREE_AI_SCANS,
   resolveScanAllowance,
   usageCountedSince,
 } from '../supabase/functions/_shared/scanQuota.ts'
@@ -60,14 +60,14 @@ function bottle(id: string, enjoyment: number) {
   }
 }
 
-test('free menu scans stop at two, and Pro keeps the monthly cap', () => {
-  assert.equal(FREE_MENU_SCANS, 2)
+test('free AI scans stop at five, and Pro keeps the monthly cap', () => {
+  assert.equal(FREE_AI_SCANS, 5)
   assert.deepEqual(
-    resolveScanAllowance({ isPro: false, used: 0, monthlyLimit: 30, freeAllowance: 2 }),
-    { allowed: true, limit: 2 },
+    resolveScanAllowance({ isPro: false, used: 4, monthlyLimit: 30, freeAllowance: 5 }),
+    { allowed: true, limit: 5 },
   )
   assert.equal(
-    resolveScanAllowance({ isPro: false, used: 2, monthlyLimit: 30, freeAllowance: 2 }).code,
+    resolveScanAllowance({ isPro: false, used: 5, monthlyLimit: 30, freeAllowance: 5 }).code,
     'pro_required',
   )
   assert.equal(
@@ -84,12 +84,13 @@ test('free menu scans stop at two, and Pro keeps the monthly cap', () => {
   )
 })
 
-test('free menu scans are lifetime, and Pro scans stay monthly', () => {
+test('free scans of every kind are lifetime, and Pro scans stay monthly', () => {
   const now = new Date('2028-11-15T12:00:00.000Z')
   const monthStart = '2028-11-01T00:00:00.000Z'
   assert.equal(usageCountedSince({ isPro: false, usage: 'menu', now }), null)
   assert.equal(usageCountedSince({ isPro: true, usage: 'menu', now }), monthStart)
-  assert.equal(usageCountedSince({ isPro: false, usage: 'label', now }), monthStart)
+  assert.equal(usageCountedSince({ isPro: false, usage: 'label', now }), null)
+  assert.equal(usageCountedSince({ isPro: true, usage: 'label', now }), monthStart)
 })
 
 test('the last free menu scan hides the reasons, and eight wines fill the free cellar', async () => {

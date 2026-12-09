@@ -3,7 +3,7 @@ import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import { rankModelsForScan, saveVisionSamples } from '../_shared/geminiModelHealth.ts'
 import { callGeminiVision, type VisionAttemptSample } from '../_shared/geminiVision.ts'
 import { recordScanEvent } from '../_shared/scanMetrics.ts'
-import { FREE_MENU_SCANS } from '../_shared/scanQuota.ts'
+import { FREE_AI_SCANS } from '../_shared/scanQuota.ts'
 import { assertProAndScanQuota, ScanPreflightError } from '../_shared/scanPreflight.ts'
 import { deleteScanUpload, resolveScanImageFromBody } from '../_shared/scanImage.ts'
 
@@ -25,8 +25,31 @@ Rules:
 - For two-column menus, read each column top-to-bottom; do not merge unrelated wines.
 - If no wines found, return {"wines":[]}.`
 
+/** A shop shelf: the same output as a menu, read from bottle labels and shelf tags. */
+const SHELF_PROMPT = `You extract wines from a photo of bottles on a wine shop shelf.
+
+Return ONLY valid JSON matching this schema:
+{"wines":[{"vintage":"2020 or NV","winery":"producer/winery name only","name":"wine or cuvée name only","price":"$24.99 or null","varietal":"grape or null","region":"appellation or region or null","type":"Red"}]}
+
+Rules:
+- Include each different wine whose label you can read well enough to name the producer or the wine. List a wine once even if several bottles of it are shown.
+- Skip bottles whose labels are too small, blurred or hidden to read. Never guess a wine you cannot read.
+- price: the shelf tag price that belongs to that wine, only when the tag clearly sits under or next to it. Otherwise null.
+- vintage: use "NV" when non-vintage or not visible.
+- winery: producer, château, estate or brand ONLY.
+- name: wine or cuvée name ONLY — do not repeat the producer; no vintage or price.
+- varietal: primary grape if shown on the label or tag. null if not visible.
+- region: appellation or region if shown (e.g. "Rioja", "Napa Valley"). null if not visible.
+- type: exactly one of Red, White, Rosé, Sparkling, Orange, Dessert, Fortified. Infer from the grape, bottle or label when not explicit.
+- Labels may be in any language; keep names in the original language with correct accents.
+- Ignore spirits, beer, signs and promotional cards.
+- If no wines are readable, return {"wines":[]}.`
+
 interface AiWine {
   vintage?: string
+  varietal?: string | null
+  region?: string | null
+  type?: string | null
   winery?: string
   name?: string
   price?: string | null
@@ -56,6 +79,17 @@ function parseJsonFromModel(text: string): { wines?: AiWine[] } {
   }
 
   throw new Error('Could not parse menu results.')
+}
+
+function cleanField(value: unknown): string {
+  const text = value == null ? '' : String(value).trim()
+  return /^(null|unknown|n\/a)$/i.test(text) ? '' : text
+}
+
+/** Grape, region and type from a shelf label, as the blurb the app matches on. */
+function shelfDescription(w: AiWine): string | null {
+  const parts = [cleanField(w.varietal), cleanField(w.region), cleanField(w.type)].filter(Boolean)
+  return parts.length > 0 ? parts.join(' · ') : null
 }
 
 function approxImageBytes(base64Length: number): number {
@@ -128,6 +162,7 @@ Deno.serve(async (req) => {
     admin = createClient(supabaseUrl, serviceKey)
 
     const body = await req.json()
+    const shelf = body?.mode === 'shelf'
     const preflightStart = Date.now()
 
     let quotaCount = 0
@@ -145,7 +180,7 @@ Deno.serve(async (req) => {
           MONTHLY_LIMIT,
           'pro_required',
           'quota_exceeded',
-          FREE_MENU_SCANS,
+          FREE_AI_SCANS,
         ),
         resolveScanImageFromBody(admin, user.id, body),
       ])
@@ -165,7 +200,7 @@ Deno.serve(async (req) => {
         if (e.code === 'pro_required') {
           return jsonResponse(
             {
-              error: `You've used your free AI menu scans. Decanti Pro includes ${MONTHLY_LIMIT} a month.`,
+              error: `You've used your free AI scans. Decanti Pro includes ${MONTHLY_LIMIT} menu and shelf scans a month.`,
               code: 'pro_required',
               remaining: 0,
             },
@@ -174,7 +209,7 @@ Deno.serve(async (req) => {
         }
         return jsonResponse(
           {
-            error: `You've used all ${MONTHLY_LIMIT} AI menu scans this month.`,
+            error: `You've used all ${MONTHLY_LIMIT} AI menu and shelf scans this month.`,
             code: 'quota_exceeded',
             remaining: 0,
           },
@@ -207,7 +242,7 @@ Deno.serve(async (req) => {
         Deno.env.get('GEMINI_MODEL'),
         req.signal,
       )
-      vision = await callGeminiVision(geminiKey, mimeType, imageBase64, MENU_PROMPT, req.signal, {
+      vision = await callGeminiVision(geminiKey, mimeType, imageBase64, shelf ? SHELF_PROMPT : MENU_PROMPT, req.signal, {
         models: ranked.map((entry) => entry.model),
         onSample: (sample) => attemptSamples.push(sample),
       })
@@ -247,8 +282,9 @@ Deno.serve(async (req) => {
           winery,
           name,
           price: w.price != null && String(w.price).trim() ? String(w.price).trim() : null,
-          description:
-            w.description != null && String(w.description).trim()
+          description: shelf
+            ? shelfDescription(w)
+            : w.description != null && String(w.description).trim()
               ? String(w.description).trim()
               : null,
         }

@@ -18,6 +18,7 @@ An iOS and Android app built with React and Capacitor. **decantiwine.com** is th
 **AI scanning** (Gemini vision via Supabase Edge Functions)
 - **Label scan** — photograph a label to prefill the wine form
 - **Menu scan** — photograph a restaurant wine list; wines are ranked against your own ratings and taste (`src/menuMatch.ts`) with plain-English reasons
+- **Shelf scan** — photograph a wine shop shelf; the same function reads each visible label and its shelf price (`mode: 'shelf'` in `scan-menu`) and the bottles are ranked like a menu. More photos of the same shelf join the results, and a missed bottle can be label-scanned on its own
 
 **Social**
 - Friends, activity feed with reactions, notifications and push notifications
@@ -40,8 +41,9 @@ An iOS and Android app built with React and Capacitor. **decantiwine.com** is th
 |---|---|---|
 | Tasted wines | 8 (enforced in the database) | Unlimited |
 | Wishlist | 5 | Unlimited |
-| Menu scans | 2, lifetime | 30 per month |
-| Label scans | — | 30 per month |
+| AI scans (label, menu or shelf) | 5, lifetime, shared | — |
+| Menu and shelf scans | from the 5 | 30 per month |
+| Label scans | from the 5 | 30 per month |
 | Insights, export | — | ✓ |
 | Banner ads (native apps) | Yes | No |
 
@@ -49,7 +51,7 @@ An iOS and Android app built with React and Capacitor. **decantiwine.com** is th
 - **Ads:** AdMob banners for free users on iOS and Android (`mobile/ADMOB_SETUP.md`)
 - **Analytics:** PostHog product events and funnels, off until `VITE_POSTHOG_KEY` is set (`docs/ANALYTICS.md`)
 - **Affiliate:** the shop button searches Wine-Searcher; set `VITE_WINE_SEARCHER_AFFILIATE_ID` once you have an agreement
-- **Referrals:** an invited friend gets extra menu scans; the referrer gets 30 days of Pro when that friend pays
+- **Referrals:** an invited friend gets extra free AI scans; the referrer gets 30 days of Pro when that friend pays
 - **Promo codes:** `redeem-pro` checks `PRO_UNLOCK_CODES`
 
 Limits and prices live in `src/config.ts` and `supabase/functions/_shared/scanQuota.ts`; keep the client and Edge Functions in step. Pro status is stored server-side and set only by the payment webhooks and sync functions.

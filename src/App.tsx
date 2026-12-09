@@ -81,6 +81,7 @@ import {
 } from './lib/yearInWine'
 import { CellarExample } from './components/CellarExample'
 import { ImportHistorySheet } from './components/ImportHistorySheet'
+import { refreshFreeScansLeft } from './lib/freeScans'
 import { MAX_IMPORT_WINES, type ImportPreview } from './lib/wineImport'
 import { UserGuide } from './components/UserGuide'
 import { dismissCellarExample, hasDismissedCellarExample, cellarExampleVisible } from './lib/cellarExample'
@@ -739,6 +740,12 @@ export default function App() {
       heldBackUploadingRef.current = false
     }
   }
+
+  // Free AI scans are shared by label, menu and shelf scans; show the real count.
+  useEffect(() => {
+    if (!cloudUser || pro) return
+    void refreshFreeScansLeft(cloudUser.id)
+  }, [cloudUser, pro])
 
   // Device wines held back on the free plan go up once the account is Pro,
   // including after the web checkout redirect reloads the page.
@@ -1498,7 +1505,7 @@ export default function App() {
               setReferralNotice(
                 nextProfile.isPro
                   ? 'Your invite counted. Your friend has a month of Pro.'
-                  : `Your invite counted. You have ${REFERRAL_MENU_SCAN_BONUS} extra menu scans. Your friend gets a month of Pro when you subscribe.`,
+                  : `Your invite counted. You have ${REFERRAL_MENU_SCAN_BONUS} extra free AI scans. Your friend gets a month of Pro when you subscribe.`,
               )
             }
           }
@@ -1918,7 +1925,8 @@ export default function App() {
             pro={pro}
             signedIn={Boolean(cloudUser)}
             cloudConfigured={configured}
-            onUpgrade={() => openPaywall('menu_scan')}
+            onUpgrade={(source) => openPaywall(source ?? 'menu_scan')}
+            onScanBottle={() => startAddWine('wishlist', true)}
             onSaveWishlist={handleSaveWishlistFromMenu}
             onAddToCellar={openTriedDraft}
             isInCellar={wineIsInCellar}

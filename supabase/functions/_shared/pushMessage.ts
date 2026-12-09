@@ -101,7 +101,7 @@ export function buildPushMessage(input: {
       return {
         title,
         body: invited
-          ? `${actorName}'s invite counted. You have extra menu scans.`
+          ? `${actorName}'s invite counted. You have extra free AI scans.`
           : `${actorName} rated a wine with your invite. You get a month of Pro when they subscribe.`,
         deepLink: pushDeepLink('manage'),
       }

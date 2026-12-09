@@ -21,7 +21,7 @@ test('a full cellar leads with unlimited wines', () => {
 })
 
 test('a menu scan leads with menu scans', () => {
-  assert.match(paywallCopy('menu_scan').benefits[0], /menu scans/)
+  assert.match(paywallCopy('menu_scan').benefits[0], /menu and shelf scans/)
 })
 
 test('every source gets a title and no more than four benefits', () => {

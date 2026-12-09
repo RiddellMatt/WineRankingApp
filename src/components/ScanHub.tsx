@@ -12,7 +12,9 @@ interface Props {
   pro: boolean
   signedIn: boolean
   cloudConfigured: boolean
-  onUpgrade: () => void
+  onUpgrade: (source?: 'menu_scan' | 'shelf_scan') => void
+  /** Scan one bottle's label from shelf results. */
+  onScanBottle?: () => void
   onSaveWishlist: (wine: Wine) => void | Promise<void>
   onAddToCellar?: (wine: Wine) => void
   isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
@@ -31,6 +33,7 @@ export function ScanHub({
   signedIn,
   cloudConfigured,
   onUpgrade,
+  onScanBottle,
   onSaveWishlist,
   onAddToCellar,
   isInCellar,
@@ -69,6 +72,7 @@ export function ScanHub({
         signedIn={signedIn}
         cloudConfigured={cloudConfigured}
         onUpgrade={onUpgrade}
+        onScanBottle={onScanBottle}
         onSaveWishlist={onSaveWishlist}
         onAddToCellar={onAddToCellar}
         isInCellar={isInCellar}
