@@ -663,7 +663,7 @@ textarea::placeholder {
 
 .tab-fab:hover .tab-fab-bubble,
 .tab-fab.active .tab-fab-bubble {
-  background: #e02545;
+  background: var(--accent-hover);
   transform: scale(1.04);
 }
 
@@ -10585,4 +10585,46 @@ html.native-app .tabs.tabs-dock {
 
 html.native-app .tabs.tabs-dock .tab-fab-bubble {
   margin-top: calc(var(--tab-icon-size) - 1.55rem);
+}
+
+/* ── Wine form: a sheet from the bottom, like the Pro sheet ──────────────
+   Edge to edge, rounded only on top, with a grabber, sliding up on open.
+   The keyboard inset stays on the backdrop, so the sheet still ends above
+   the keyboard; the home-indicator space moves inside the sheet. */
+/* `html` matches the specificity of the phone-build rule it replaces. */
+html .modal-backdrop.modal-backdrop.wine-form-backdrop {
+  padding: max(0.75rem, calc(var(--safe-top) + 0.5rem)) 0 var(--keyboard-inset, 0px);
+}
+
+html.keyboard-open .modal-backdrop.modal-backdrop.wine-form-backdrop {
+  padding-top: max(0.35rem, calc(var(--safe-top) + 0.2rem));
+}
+
+.modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wine-form-modal {
+  border-radius: 20px 20px 0 0;
+  border-bottom: 0;
+  padding-top: 0.5rem;
+  padding-bottom: max(1rem, var(--safe-bottom));
+  animation: pro-paywall-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html.keyboard-open .modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wine-form-modal {
+  padding-bottom: 0.75rem;
+}
+
+.wine-form-modal::before {
+  content: '';
+  flex-shrink: 0;
+  align-self: center;
+  width: 2.25rem;
+  height: 0.3rem;
+  margin-bottom: 0.6rem;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wine-form-modal {
+    animation: none;
+  }
 }
