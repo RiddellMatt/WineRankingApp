@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { APP_NAME } from '../brand'
+import { APP_NAME, APP_TAGLINE } from '../brand'
 import { emailFormVisible, usePhoneAuthLayout } from '../lib/authEntry'
 import { DecantiLogo, usesThemeWordmarkLogo } from './DecantiLogo'
 import { LegalDocLink } from './LegalDocLink'
@@ -111,6 +111,8 @@ export function AuthScreen() {
         <div className="auth-brand">
           <DecantiLogo context="auth" wordmark />
           {!showThemeLogo && <h1 className="brand-wordmark auth-wordmark">{APP_NAME}</h1>}
+          {/* On the welcome screen only; the email forms need the room. */}
+          {!showEmail && <p className="auth-tagline">{APP_TAGLINE}</p>}
         </div>
 
         <div className="auth-commit">
@@ -208,7 +210,13 @@ export function AuthScreen() {
                     enterKeyHint="go"
                     minLength={6}
                     required
+                    aria-describedby={mode === 'signup' ? 'auth-password-hint' : undefined}
                   />
+                  {mode === 'signup' && (
+                    <span id="auth-password-hint" className="auth-field-hint">
+                      At least 6 characters
+                    </span>
+                  )}
                 </label>
                 {error && <p className="form-error">{error}</p>}
                 {info && <p className="auth-info">{info}</p>}

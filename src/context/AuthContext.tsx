@@ -15,6 +15,7 @@ import { STORAGE_PREFIX } from '../brand'
 import { getDeviceId, loadRememberedReferralCode } from '../lib/referrals'
 import {
   friendlyAuthError,
+  friendlyEmailAuthError,
   friendlySupabaseConfigError,
   getSupabaseEnv,
   looksLikePlaceholderConfig,
@@ -154,12 +155,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password,
       options: { data },
     })
-    return error?.message ?? null
+    return error ? friendlyEmailAuthError(error.message) : null
   }
 
   async function signIn(email: string, password: string): Promise<string | null> {
     const { error } = await getSupabase().auth.signInWithPassword({ email, password })
-    return error?.message ?? null
+    return error ? friendlyEmailAuthError(error.message) : null
   }
 
   async function signInWithOAuth(provider: Provider): Promise<string | null> {
