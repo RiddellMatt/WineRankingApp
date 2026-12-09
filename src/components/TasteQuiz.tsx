@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { SITE_URL } from '../brand'
 import { track } from '../lib/analytics'
 import { isNativeApp } from '../lib/platform'
+import { RANKING_PREFERENCE_OPTIONS } from '../lib/ranking'
 import {
   buildTastePrior,
   quizGrapesFor,
@@ -10,9 +11,11 @@ import {
   tasteSummary,
   type GrapeAnswer,
   type QuizChoiceStep,
+  type QuizStep,
   type TastePrior,
   type TasteQuizAnswers,
 } from '../lib/tasteQuiz'
+import type { RankingPreference } from '../types'
 import { TasteDisplay } from './TasteProfile'
 
 interface Props {
@@ -27,6 +30,26 @@ interface Props {
   onClose: () => void
   onScanMenu?: () => void
   onAddWine?: () => void
+  /**
+   * Ends the quiz with the ranking question, so new users get one setup flow.
+   * Left out once a preference is set; the old prompt still covers skippers.
+   */
+  onRankingPreference?: (preference: RankingPreference) => Promise<void>
+}
+
+/** Asked last, after the value questions; it is saved as a setting, not in the prior. */
+interface RankingStep {
+  kind: 'ranking'
+  id: 'ranking'
+  title: string
+  lead: string
+}
+
+const RANKING_STEP: RankingStep = {
+  kind: 'ranking',
+  id: 'ranking',
+  title: 'When you rank wines, what matters most?',
+  lead: 'You can change this anytime in Settings → Ranking preference.',
 }
 
 const GRAPE_CHOICES: { id: GrapeAnswer; label: string }[] = [
@@ -62,10 +85,12 @@ export function TasteQuiz({
   onClose,
   onScanMenu,
   onAddWine,
+  onRankingPreference,
 }: Props) {
   // -1 is the intro; a retake starts at the first question.
   const [index, setIndex] = useState(retake ? 0 : -1)
   const [answers, setAnswers] = useState<TasteQuizAnswers>(initialAnswers ?? {})
+  const [ranking, setRanking] = useState<RankingPreference | null>(null)
   const [result, setResult] = useState<TastePrior | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -78,11 +103,15 @@ export function TasteQuiz({
     }
   }, [retake])
 
-  const total = TASTE_QUIZ_STEPS.length
-  const step = index >= 0 && index < total ? TASTE_QUIZ_STEPS[index] : null
+  // Fixed at open, so saving the answer can't drop the step mid-quiz.
+  const [steps] = useState<(QuizStep | RankingStep)[]>(() =>
+    onRankingPreference ? [...TASTE_QUIZ_STEPS, RANKING_STEP] : TASTE_QUIZ_STEPS,
+  )
+  const total = steps.length
+  const step = index >= 0 && index < total ? steps[index] : null
   const grapes = useMemo(() => quizGrapesFor(answers.types), [answers.types])
 
-  async function finish(final: TasteQuizAnswers) {
+  async function finish(final: TasteQuizAnswers, rankingChoice: RankingPreference | null = ranking) {
     // Grapes hidden by the type filter don't count.
     const shown = new Set(quizGrapesFor(final.types).map((g) => g.key))
     const kept = Object.fromEntries(Object.entries(final.grapes ?? {}).filter(([k]) => shown.has(k)))
@@ -90,6 +119,10 @@ export function TasteQuiz({
     setSaving(true)
     setError('')
     try {
+      if (rankingChoice && onRankingPreference) {
+        await onRankingPreference(rankingChoice)
+        track({ name: 'taste_quiz_step', props: { step: 'ranking' } })
+      }
       await onComplete(prior)
       track({
         name: 'taste_quiz_completed',
@@ -107,6 +140,13 @@ export function TasteQuiz({
     if (step) track({ name: 'taste_quiz_step', props: { step: step.id } })
     if (index + 1 >= total) void finish(updated)
     else setIndex(index + 1)
+  }
+
+  function chooseRanking(preference: RankingPreference) {
+    setRanking(preference)
+    if (advanceTimer.current != null) window.clearTimeout(advanceTimer.current)
+    // The last step: finish rather than next(), which would log the step twice.
+    advanceTimer.current = window.setTimeout(() => void finish(answers, preference), 180)
   }
 
   function choose(s: QuizChoiceStep, optionId: string) {
@@ -222,7 +262,23 @@ export function TasteQuiz({
             <h2 id="taste-quiz-title">{step.title}</h2>
             {'lead' in step && step.lead && <p className="taste-quiz-lead">{step.lead}</p>}
 
-            {step.kind === 'grapes' ? (
+            {step.kind === 'ranking' ? (
+              <div className="taste-quiz-options">
+                {RANKING_PREFERENCE_OPTIONS.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    className={`taste-quiz-option ${ranking === o.value ? 'active' : ''}`}
+                    aria-pressed={ranking === o.value}
+                    disabled={saving}
+                    onClick={() => chooseRanking(o.value)}
+                  >
+                    <span>{o.title}</span>
+                    <span className="taste-quiz-option-hint">{o.description}</span>
+                  </button>
+                ))}
+              </div>
+            ) : step.kind === 'grapes' ? (
               <ul className="taste-quiz-grapes">
                 {grapes.map((g) => (
                   <li key={g.key}>
@@ -266,13 +322,15 @@ export function TasteQuiz({
 
             {error && <p className="form-error">{error}</p>}
 
-            {(step.kind !== 'single' || step.optional || error) && (
+            {((step.kind !== 'single' && step.kind !== 'ranking') ||
+              (step.kind === 'single' && step.optional) ||
+              error) && (
               <div className="taste-quiz-actions">
                 <button
                   type="button"
                   className="btn primary"
                   disabled={saving}
-                  onClick={() => next()}
+                  onClick={() => (step.kind === 'ranking' ? void finish(answers) : next())}
                 >
                   {saving
                     ? 'Saving…'
