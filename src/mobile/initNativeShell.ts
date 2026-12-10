@@ -9,6 +9,7 @@ import { emitMobileDeepLinkEvent, parseMobileDeepLink } from '../lib/mobileDeepL
 import { captureReferralFromUrl } from '../lib/referrals'
 import { completePasswordResetFromUrl } from '../lib/passwordRecovery'
 import { StatusBar, Style } from '@capacitor/status-bar'
+import { applyDynamicType } from '../lib/dynamicType'
 
 async function handleDeepLink(url: string): Promise<void> {
   captureReferralFromUrl(url)
@@ -40,6 +41,7 @@ export async function initNativeShell(): Promise<void> {
   if (nativePlatform() === 'ios') {
     document.documentElement.classList.add('native-ios')
     document.body.classList.add('native-ios')
+    applyDynamicType()
   }
 
   try {
@@ -65,7 +67,10 @@ export async function initNativeShell(): Promise<void> {
   })
 
   await App.addListener('appStateChange', ({ isActive }) => {
-    if (isActive) void refreshSession()
+    if (!isActive) return
+    void refreshSession()
+    // The phone's text size may have changed while the app was in the background.
+    if (nativePlatform() === 'ios') applyDynamicType()
   })
 
   // Safety net if auth never resolves (App hides splash when loading finishes).

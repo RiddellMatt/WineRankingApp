@@ -7604,8 +7604,9 @@ html.native-app {
 html.native-app input,
 html.native-app select,
 html.native-app textarea {
-  /* iOS zooms focused fields under 16px even when page zoom is off */
-  font-size: 16px;
+  /* iOS zooms focused fields under 16px even when page zoom is off.
+     max() keeps them growing with Dynamic Type. */
+  font-size: max(16px, 1rem);
 }
 
 html.native-app body {
@@ -10420,4 +10421,31 @@ button.predicted-score.is-locked {
 .toast-dismiss:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* ---------- Dynamic Type: let side-by-side pieces wrap at large text sizes ---------- */
+
+.taste-quiz-prompt-actions {
+  flex-wrap: wrap;
+}
+
+.taste-quiz-prompt-actions .btn {
+  flex: 1 1 8rem;
+}
+
+.settings-pro-card {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.settings-pro-card-copy {
+  flex: 1 1 7rem;
+}
+
+.settings-pro-card-cta {
+  margin-left: auto;
+}
+
+.scan-hub-add-actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 }
