@@ -67,11 +67,13 @@ function isMostlyGarbage(line: string): boolean {
   return clean / line.length < 0.65
 }
 
+/** Distinct words worth matching on. A word repeated in name and winery counts once. */
 function significantTokens(text: string): string[] {
-  return text
+  const words = text
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter((t) => t.length >= 4 && !STOPWORDS.has(t))
+  return [...new Set(words)]
 }
 
 /**
