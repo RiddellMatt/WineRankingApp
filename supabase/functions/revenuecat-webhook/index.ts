@@ -3,6 +3,7 @@ import { jsonResponse } from '../_shared/cors.ts'
 import { grantPro, revokePro } from '../_shared/profiles.ts'
 import { eventStartsTrial, type TrialStore } from '../_shared/proTrial.ts'
 import { markTrialCancelled, markTrialConverted, recordTrialStart } from '../_shared/trials.ts'
+import { captureServerEvent } from '../_shared/posthog.ts'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -98,10 +99,14 @@ Deno.serve(async (req) => {
             trialStore(event.store),
             new Date(event.expiration_at_ms),
           )
+          await captureServerEvent(admin, userId, 'trial_started', { store: trialStore(event.store) })
         } else if (inTrial && event.type === 'UNCANCELLATION') {
           await markTrialCancelled(admin, userId, false)
+          await captureServerEvent(admin, userId, 'trial_uncancelled', { store: trialStore(event.store) })
         } else if (!inTrial && (event.is_trial_conversion || event.type === 'RENEWAL')) {
-          await markTrialConverted(admin, userId)
+          if (await markTrialConverted(admin, userId)) {
+            await captureServerEvent(admin, userId, 'trial_converted', { store: trialStore(event.store) })
+          }
         }
       } else {
         console.log(`RevenueCat ${event.type}: no profile for ${userId}, skipped`)
@@ -109,6 +114,7 @@ Deno.serve(async (req) => {
     } else if (event.type === 'CANCELLATION' && inTrial) {
       // Auto-renew turned off during a trial: access lasts until EXPIRATION.
       await markTrialCancelled(admin, userId, true)
+      await captureServerEvent(admin, userId, 'trial_cancelled', { store: trialStore(event.store) })
     } else if (REVOKE_EVENTS.has(event.type)) {
       await revokePro(admin, userId)
       console.log(`RevenueCat ${event.type}: revoked Pro (IAP-only) for ${userId}`)

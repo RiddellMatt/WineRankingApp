@@ -40,15 +40,25 @@ export async function recordTrialStart(
   )
 }
 
-export async function markTrialConverted(admin: SupabaseClient, userId: string): Promise<void> {
+/** Returns true the first time a trial is marked converted. */
+export async function markTrialConverted(admin: SupabaseClient, userId: string): Promise<boolean> {
   const now = new Date().toISOString()
-  await quietly('markTrialConverted', () =>
-    admin
+  try {
+    const { data, error } = await admin
       .from('pro_trials')
       .update({ converted_at: now, updated_at: now })
       .eq('user_id', userId)
-      .is('converted_at', null),
-  )
+      .is('converted_at', null)
+      .select('user_id')
+    if (error) {
+      console.warn(`markTrialConverted skipped: ${error.message}`)
+      return false
+    }
+    return (data?.length ?? 0) > 0
+  } catch (err) {
+    console.warn(`markTrialConverted skipped: ${String(err)}`)
+    return false
+  }
 }
 
 export async function markTrialCancelled(

@@ -176,8 +176,10 @@ export async function sendNativePush(
   title: string,
   body: string,
   deepLink: string,
+  /** What the push is about, so the app can count opens by kind. */
+  kind = '',
 ): Promise<{ ok: boolean; error?: string }> {
-  const data = { deepLink }
+  const data: Record<string, string> = kind ? { deepLink, kind } : { deepLink }
   if (platform === 'android') {
     return sendFcmPush(token, title, body, data)
   }
