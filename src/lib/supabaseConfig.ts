@@ -77,6 +77,10 @@ export function friendlySupabaseConfigError(code: string | null): string | null 
   }
 }
 
+/** Sign-in before the confirmation link was opened. The sign-in screen offers to resend it. */
+export const EMAIL_NOT_CONFIRMED =
+  'Confirm your email first: open the link we sent you, then sign in.'
+
 /**
  * Email sign-in and sign-up errors in plain words. Supabase's own messages
  * ("Invalid login credentials") read like system errors.
@@ -85,9 +89,7 @@ export function friendlyEmailAuthError(message: string): string {
   if (/invalid login credentials/i.test(message)) {
     return "That email and password don't match. Check both and try again."
   }
-  if (/email not confirmed/i.test(message)) {
-    return 'Confirm your email first: open the link we sent you, then sign in.'
-  }
+  if (/email not confirmed/i.test(message)) return EMAIL_NOT_CONFIRMED
   if (/already registered|already been registered|user already exists/i.test(message)) {
     return 'There is already an account with this email. Sign in instead.'
   }

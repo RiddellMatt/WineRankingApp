@@ -8,6 +8,7 @@ import { useAppTheme } from '../lib/useAppTheme'
 import { OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
+import { EMAIL_NOT_CONFIRMED } from '../lib/supabaseConfig'
 import {
   clearRememberedReferralCode,
   loadRememberedReferralCode,
@@ -24,6 +25,7 @@ export function AuthScreen() {
     signUp,
     signInWithOAuth,
     sendPasswordReset,
+    resendConfirmation,
     resetLinkError,
     clearResetLinkError,
     user,
@@ -46,6 +48,17 @@ export function AuthScreen() {
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
+  // The address waiting on a confirmation link, so it can be sent again.
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState('')
+  const [resendWait, setResendWait] = useState(0)
+  const [resending, setResending] = useState(false)
+
+  // Supabase allows one confirmation email a minute per address.
+  useEffect(() => {
+    if (resendWait <= 0) return
+    const id = window.setTimeout(() => setResendWait((s) => s - 1), 1000)
+    return () => window.clearTimeout(id)
+  }, [resendWait])
 
   useEffect(() => {
     if (user) setBusy(false)
@@ -65,6 +78,21 @@ export function AuthScreen() {
     setMode(next)
     setError('')
     setInfo('')
+    setUnconfirmedEmail('')
+  }
+
+  async function handleResend() {
+    setError('')
+    setInfo('')
+    setResending(true)
+    const err = await resendConfirmation(unconfirmedEmail)
+    setResending(false)
+    if (err) {
+      setError(err)
+      return
+    }
+    setInfo(`A new confirmation link is on its way to ${unconfirmedEmail}.`)
+    setResendWait(60)
   }
 
   useEffect(() => {
@@ -114,6 +142,7 @@ export function AuthScreen() {
     e.preventDefault()
     setError('')
     setInfo('')
+    setUnconfirmedEmail('')
     setBusy(true)
     if (mode === 'forgot') {
       const err = await sendPasswordReset(email.trim())
@@ -129,19 +158,33 @@ export function AuthScreen() {
       )
       return
     }
-    const err =
-      mode === 'signup'
-        ? await signUp(email.trim(), password, displayName.trim(), referralCode.trim())
-        : await signIn(email.trim(), password)
-    setBusy(false)
-    if (err) {
-      setError(err)
+    if (mode === 'signup') {
+      const { error: err, needsConfirmation } = await signUp(
+        email.trim(),
+        password,
+        displayName.trim(),
+        referralCode.trim(),
+      )
+      setBusy(false)
+      if (err) {
+        setError(err)
+        return
+      }
+      // Without a confirmation step, sign-up has already signed them in.
+      if (needsConfirmation) {
+        setInfo(
+          `We sent a confirmation link to ${email.trim()}. Open it, then come back here and sign in.`,
+        )
+        setMode('signin')
+        setUnconfirmedEmail(email.trim())
+        setResendWait(60)
+      }
       return
     }
-    if (mode === 'signup') {
-      setInfo('Check your email to confirm your account, then sign in.')
-      setMode('signin')
-    }
+    const err = await signIn(email.trim(), password)
+    setBusy(false)
+    if (err) setError(err)
+    if (err === EMAIL_NOT_CONFIRMED) setUnconfirmedEmail(email.trim())
   }
 
   return (
@@ -279,6 +322,20 @@ export function AuthScreen() {
                 )}
                 {error && <p className="form-error">{error}</p>}
                 {info && <p className="auth-info">{info}</p>}
+                {unconfirmedEmail && mode === 'signin' && (
+                  <button
+                    type="button"
+                    className="link-btn auth-resend"
+                    disabled={resending || resendWait > 0}
+                    onClick={handleResend}
+                  >
+                    {resending
+                      ? 'Sending…'
+                      : resendWait > 0
+                        ? `Resend confirmation email (${resendWait}s)`
+                        : 'Resend confirmation email'}
+                  </button>
+                )}
                 <button type="submit" className="btn primary auth-submit" disabled={busy}>
                   {busy
                     ? 'Please wait…'
