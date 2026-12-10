@@ -1882,7 +1882,7 @@ a.icon-btn {
 
 .wine-card-highlight {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px rgba(196, 30, 58, 0.35);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .friend-favorites {
@@ -5469,8 +5469,8 @@ html.show-banner-ad .account-panel {
 .profile-milestone-strip {
   margin-bottom: 1rem;
   padding: 0.75rem 0.85rem;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-2, var(--surface));
   border: 1px solid var(--border);
 }
 
@@ -5695,7 +5695,7 @@ html.show-banner-ad .account-panel {
 
 .account-section-highlight {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px rgba(182, 44, 74, 0.25);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 .account-section h3 {
@@ -7942,12 +7942,9 @@ html.ad-banner-pending.show-banner-ad::after {
   right: 0;
   bottom: calc(var(--tab-bar-height, 3.55rem) + var(--safe-bottom));
   height: var(--banner-ad-height, 50px);
-  background: linear-gradient(
-    180deg,
-    rgba(196, 30, 58, 0.12) 0%,
-    rgba(196, 30, 58, 0.22) 100%
-  );
-  border-top: 1px dashed rgba(196, 30, 58, 0.45);
+  /* Holds the banner's place while it loads: a quiet strip, not a debug box. */
+  background: var(--bg-soft);
+  border-top: 1px solid var(--border);
   pointer-events: none;
   z-index: 18;
 }
