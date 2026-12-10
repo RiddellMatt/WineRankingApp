@@ -299,9 +299,9 @@ export function matchParsedMenuWines(
         score = pref.avg * 9 + 5
         const label = varietalHit![0].replace(/(^|\s)\S/g, (c) => c.toUpperCase())
         reasons.push(
-          `You average ${formatScoreAverage(pref.avg)} across ${pref.count} ${label} ${
-            pref.count === 1 ? 'wine' : 'wines'
-          }`,
+          pref.count === 1
+            ? `You rated a ${label} ${formatScoreOutOf(pref.avg)}`
+            : `You average ${formatScoreAverage(pref.avg)} across ${pref.count} ${label} wines`,
         )
       } else if (fit?.fromGrape) {
         score = fit.score * 9 + 5

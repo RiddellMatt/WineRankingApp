@@ -362,7 +362,9 @@ export function MenuScan({
             {showSignIn && <p className="menu-scan-note">Sign in to use AI menu scan.</p>}
             {showQuota && state.phase === 'results' && (
               <p className="menu-scan-quota">
-                {state.remaining} AI scan{state.remaining === 1 ? '' : 's'} left this month
+                {/* Free scans are a lifetime allowance; Pro's reset each month. */}
+                {state.remaining} {pro ? 'AI' : 'free AI'} scan{state.remaining === 1 ? '' : 's'} left
+                {pro ? ' this month' : ''}
               </p>
             )}
             {ratedCount === 0 && (
