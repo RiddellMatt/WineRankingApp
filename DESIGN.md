@@ -49,7 +49,7 @@ Status messages are neutral grey, never gold or red, so they don't read as error
 ## Controls
 
 - Every tap target is at least 44×44px. Small text links get an invisible 44px layer.
-- Sheets have a grabber, a `CloseButton`, and one sticky primary action within thumb reach.
+- Sheets have a grabber, a `CloseButton`, and one sticky primary action within thumb reach. The grabber works: dragging it closes the sheet (see Navigation).
 - Destructive actions sit away from other actions and ask first (`askConfirm`).
 
 ## Motion
@@ -61,7 +61,23 @@ Same screens, but motion decides whether they feel cheap or finished. Use the to
 - **Press:** buttons, chips, tabs and filter controls shrink to `--press-scale` (0.96) while held and spring back. Whole-width cards shrink to `--press-scale-card` (0.98). Grouped settings rows only darken, as on iOS.
 - **Lists:** rows arrive one after another, `--stagger-step` (35ms) apart, for the first eight rows only.
 - **Origin:** things open from what was tapped. Menus grow out of their button, filter panels unfold down from the filter bar, and bottom sheets slide up from the bottom edge. Centred dialogs fade in and rise a little.
+- **Exit:** things leave the way they came, a little faster (`--dur-fast` to `--dur-base`). A sheet slides back down, a pushed page slides back out to the right, a dialog fades. Nothing just vanishes, except when switching tabs.
 - **Reduced motion:** every animation and press scale is turned off under `prefers-reduced-motion`.
+
+## Navigation
+
+How screens move, modelled on iOS. See Motion for timings.
+
+- **Tabs** (Cellar, Social, Add, Stats, More) switch instantly, with no slide.
+- **Pushed pages** go one level deeper inside a tab: a settings page, a friend's cellar. They slide in from the right over the current screen, which shifts a little to the left. Back and the page title share the nav bar (`BackButton` in the left slot). Back, or a swipe from the left edge, slides the page out to the right.
+- **Sheets** are for a task or for one item: Add wine, wine details, the Pro sheet. They slide up from the bottom and cover most of the screen, with the screen behind still visible at the top. Drag the grabber or the top of the sheet down to close it: past a quarter of its height, or with a quick flick, it closes; otherwise it springs back. A sheet with unsaved input asks before a drag closes it.
+- **Full-screen sheets** are for flows of several steps that need the whole screen: the taste quiz, sign-in, the year recap. They have a nav bar with Back and Close, a progress indicator when there are steps, and a footer pinned within thumb reach.
+- **Wine details** open as a sheet over the list from the tapped card, so the list keeps its place. Cards don't expand inside the list.
+
+## Screen layout
+
+- **One promo at a time.** Above a list, show at most one promo card: a limit reached, the year recap in season, the taste quiz, a guest save prompt. When several apply, the most urgent wins (a limit first, then anything time-limited, then the rest), and the others wait their turn. A short status line, such as the cellar summary, doesn't count as a promo.
+- **Content first.** At 375×667 the first item of a list shows without scrolling.
 
 ## States
 
