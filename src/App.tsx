@@ -55,6 +55,7 @@ import { requestNotificationsRefresh } from './lib/notificationsRefresh'
 import { LoadError } from './components/LoadError'
 import { CellarSkeleton } from './components/CellarSkeleton'
 import { ProPaywallSheet } from './components/ProPaywallSheet'
+import { BackButton } from './components/BackButton'
 import { SETTINGS_SECTION_TITLES, type AccountSettingsSection } from './components/accountSettings'
 import {
   BadgeUnlockToasts,
@@ -378,6 +379,9 @@ export default function App() {
     }
     return VIEW_PAGE_TITLES[view]
   }, [view, friendView, profileSettingsSection])
+
+  // A settings page is pushed from More: Back and its title share the nav bar, as in iOS.
+  const settingsPushed = view === 'more' && profileSettingsSection !== 'menu'
 
   const headerProfileLabel =
     profile?.displayName?.trim() ||
@@ -1895,22 +1899,26 @@ export default function App() {
   return (
     <div className="app">
       <header className="header">
-        <div className="header-inner">
-          <button
-            type="button"
-            className={`header-profile${view === 'profile' ? ' active' : ''}`}
-            aria-label="Profile"
-            aria-current={view === 'profile' ? 'page' : undefined}
-            onClick={openProfile}
-          >
-            <Avatar
-              displayName={headerProfileLabel}
-              email={profile?.email ?? cloudUser?.email}
-              avatarUrl={profile?.avatarUrl}
-              seed={profile?.id ?? cloudUser?.id}
-              size="sm"
-            />
-          </button>
+        <div className={`header-inner${settingsPushed ? ' is-pushed' : ''}`}>
+          {settingsPushed ? (
+            <BackButton label="More" onClick={() => setProfileSettingsSection('menu')} />
+          ) : (
+            <button
+              type="button"
+              className={`header-profile${view === 'profile' ? ' active' : ''}`}
+              aria-label="Profile"
+              aria-current={view === 'profile' ? 'page' : undefined}
+              onClick={openProfile}
+            >
+              <Avatar
+                displayName={headerProfileLabel}
+                email={profile?.email ?? cloudUser?.email}
+                avatarUrl={profile?.avatarUrl}
+                seed={profile?.id ?? cloudUser?.id}
+                size="sm"
+              />
+            </button>
+          )}
           <h1 className="header-page-title">{headerPageTitle}</h1>
           <div className="header-actions">
             {cloudUser && !isGuest && view === 'friends' && !friendView && (

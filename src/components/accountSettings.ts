@@ -10,9 +10,9 @@ export type AccountSettingsSection =
 export const SETTINGS_SECTION_TITLES: Record<AccountSettingsSection, string> = {
   menu: 'Settings',
   profile: 'Edit profile',
-  subscription: 'Manage subscription',
+  subscription: 'Subscription',
   appearance: 'Appearance',
-  notifications: 'Notification settings',
+  notifications: 'Notifications',
   ranking: 'Ranking preference',
   'rating-tips': 'Rating tips',
 }

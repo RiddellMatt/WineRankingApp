@@ -19,6 +19,7 @@ import { activityWithFriendsClause, viewerIsTagged } from '../lib/wineWithFriend
 import { compositeScore } from '../lib/ranking'
 import { formatScore, formatScoreOutOf, scoreTextStyle } from '../lib/scoreScale'
 import { isWishlist, wishlistIdentityKey } from '../lib/wishlist'
+import { wineTypePillClass } from '../lib/wineTypePill'
 import type { RankingPreference, Wine } from '../types'
 import type { BadgeTier } from '../lib/badges'
 import { BadgeMedal } from './BadgeMedal'
@@ -298,6 +299,16 @@ export function ActivityFeed({
                 )}
               </div>
               <p className="activity-sub activity-sub-meta">
+                {/* The wine's colour, as on Cellar cards, so the feed scans at a glance. */}
+                {wine.type?.trim() && (
+                  <span className="activity-sub-type">
+                    <span
+                      className={`wine-type-dot ${wineTypePillClass(wine.type).replace('type-', 'dot-')}`}
+                      aria-hidden="true"
+                    />
+                    {wine.type}
+                  </span>
+                )}
                 {subtitle && <span className="activity-sub-text">{subtitle}</span>}
                 <span className="activity-sub-time">{formatActivityTime(event.at)}</span>
               </p>

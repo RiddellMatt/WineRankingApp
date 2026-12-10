@@ -160,9 +160,6 @@ export function ProfilePanel({
             <h2 className="profile-panel-name">{displayName}</h2>
             {pro && <span className="pro-badge">PRO</span>}
           </div>
-          {(profile.email ?? email) && (
-            <p className="profile-panel-email">{profile.email ?? email}</p>
-          )}
           <ProfileLevelBar level={playerLevel} />
         </div>
       </header>
@@ -203,6 +200,7 @@ export function ProfilePanel({
             events={activity}
             viewerId={profile.id}
             emptyHint="Wines you log or save will show up here."
+            rankingPreference={rankingPreference}
           />
         </section>
       )}

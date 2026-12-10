@@ -96,9 +96,7 @@ export function ProfileScreen({
       {...accountProps}
       settingsSection={settingsSection}
       onSettingsSectionChange={onSettingsSectionChange}
-      onBack={settingsSection !== 'menu' ? () => onSettingsSectionChange('menu') : undefined}
       onTakeTasteQuiz={onTakeTasteQuiz}
-      backLabel="More"
     />
   )
 }

@@ -16,6 +16,8 @@ import {
   type TasteQuizAnswers,
 } from '../lib/tasteQuiz'
 import type { RankingPreference } from '../types'
+import { CloseButton } from './CloseButton'
+import { IconChevron } from './icons/UiIcons'
 import { TasteDisplay } from './TasteProfile'
 
 interface Props {
@@ -87,8 +89,8 @@ export function TasteQuiz({
   onAddWine,
   onRankingPreference,
 }: Props) {
-  // -1 is the intro; a retake starts at the first question.
-  const [index, setIndex] = useState(retake ? 0 : -1)
+  // The Cellar card is the intro, so the sheet opens on the first question.
+  const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<TasteQuizAnswers>(initialAnswers ?? {})
   const [ranking, setRanking] = useState<RankingPreference | null>(null)
   const [result, setResult] = useState<TastePrior | null>(null)
@@ -175,7 +177,7 @@ export function TasteQuiz({
   }
 
   function skip() {
-    track({ name: 'taste_quiz_skipped', props: { step: step?.id ?? 'intro' } })
+    track({ name: 'taste_quiz_skipped', props: { step: step?.id ?? 'result' } })
     onSkip()
   }
 
@@ -183,9 +185,13 @@ export function TasteQuiz({
     const summary = tasteSummary(result)
     const suggestions = suggestGrapes(result)
     return (
-      <div className="modal-backdrop taste-quiz-backdrop">
-        <div className="modal taste-quiz" role="dialog" aria-labelledby="taste-quiz-title">
-          <p className="taste-quiz-kicker">Your taste</p>
+      <div className="taste-quiz" role="dialog" aria-modal="true" aria-labelledby="taste-quiz-title">
+        <header className="taste-quiz-bar">
+          <span />
+          <span className="taste-quiz-count">Your taste</span>
+          <CloseButton onClick={onClose} label="Done" />
+        </header>
+        <div className="taste-quiz-body">
           <h2 id="taste-quiz-title" className="taste-quiz-summary">{summary}</h2>
           <TasteDisplay taste={result.target} />
           {suggestions.length > 0 && (
@@ -197,157 +203,168 @@ export function TasteQuiz({
             Menu scans and predicted scores use this until you&apos;ve rated a few wines. Your ratings
             take over from there. Friends see your taste on your profile.
           </p>
-          <div className="taste-quiz-actions">
-            {onScanMenu && (
-              <button type="button" className="btn primary" onClick={onScanMenu}>
-                Scan a wine list
-              </button>
-            )}
-            {onAddWine && (
-              <button type="button" className="btn ghost" onClick={onAddWine}>
-                Add a wine you&apos;ve tried
-              </button>
-            )}
-            <div className="taste-quiz-links">
-              <button type="button" className="link-btn" onClick={() => void shareTaste(summary)}>
-                Share my taste
-              </button>
-              <button type="button" className="link-btn" onClick={onClose}>
-                Done
-              </button>
-            </div>
-          </div>
         </div>
+        <footer className="taste-quiz-footer">
+          {onScanMenu && (
+            <button type="button" className="btn primary" onClick={onScanMenu}>
+              Scan a wine list
+            </button>
+          )}
+          {onAddWine && (
+            <button type="button" className="btn ghost" onClick={onAddWine}>
+              Add a wine you&apos;ve tried
+            </button>
+          )}
+          <div className="taste-quiz-links">
+            <button type="button" className="link-btn" onClick={() => void shareTaste(summary)}>
+              Share my taste
+            </button>
+            <button type="button" className="link-btn" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        </footer>
       </div>
     )
   }
 
+  if (!step) return null
+  const picked =
+    step.kind === 'multi'
+      ? ((answers[step.id] as string[] | undefined) ?? []).length > 0
+      : step.kind === 'grapes'
+        ? Object.keys(answers.grapes ?? {}).length > 0
+        : step.kind === 'ranking'
+          ? ranking != null
+          : answers[step.id] != null
+  // Single choices and the ranking question move on when tapped.
+  const needsContinue = step.kind === 'multi' || step.kind === 'grapes' || (step.kind === 'single' && step.optional)
+  const last = index + 1 >= total
+
   return (
-    <div className="modal-backdrop taste-quiz-backdrop">
-      <div className="modal taste-quiz" role="dialog" aria-labelledby="taste-quiz-title">
-        {index === -1 ? (
-          <>
-            <p className="taste-quiz-kicker">Taste quiz · 60 seconds</p>
-            <h2 id="taste-quiz-title">How do you like to drink?</h2>
-            <p className="taste-quiz-lead">
-              A few quick questions, no wine knowledge needed. Your answers rank wine lists for you
-              from your first scan.
-            </p>
-            <div className="taste-quiz-actions">
-              <button type="button" className="btn primary" onClick={() => setIndex(0)}>
-                Start
-              </button>
-              <button type="button" className="link-btn" onClick={skip}>
-                Skip for now
-              </button>
-            </div>
-          </>
-        ) : step ? (
-          <>
-            <div className="taste-quiz-progress" aria-hidden="true">
-              <div style={{ width: `${((index + 1) / total) * 100}%` }} />
-            </div>
-            <div className="taste-quiz-top">
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => (index === 0 ? skip() : setIndex(index - 1))}
-              >
-                {/* "Skip" is the answer button's word for passing on a question. */}
-                {index === 0 ? (retake ? 'Cancel' : 'Not now') : '← Back'}
-              </button>
-              <span className="taste-quiz-count">
-                {index + 1} of {total}
-              </span>
-            </div>
-            <h2 id="taste-quiz-title">{step.title}</h2>
-            {'lead' in step && step.lead && <p className="taste-quiz-lead">{step.lead}</p>}
-
-            {step.kind === 'ranking' ? (
-              <div className="taste-quiz-options">
-                {RANKING_PREFERENCE_OPTIONS.map((o) => (
-                  <button
-                    key={o.value}
-                    type="button"
-                    className={`taste-quiz-option ${ranking === o.value ? 'active' : ''}`}
-                    aria-pressed={ranking === o.value}
-                    disabled={saving}
-                    onClick={() => chooseRanking(o.value)}
-                  >
-                    <span>{o.title}</span>
-                    <span className="taste-quiz-option-hint">{o.description}</span>
-                  </button>
-                ))}
-              </div>
-            ) : step.kind === 'grapes' ? (
-              <ul className="taste-quiz-grapes">
-                {grapes.map((g) => (
-                  <li key={g.key}>
-                    <span className="taste-quiz-grape-name">{g.label}</span>
-                    <span className="taste-quiz-grape-choices">
-                      {GRAPE_CHOICES.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          className={`chip chip-compact ${answers.grapes?.[g.key] === c.id ? 'active' : ''}`}
-                          aria-pressed={answers.grapes?.[g.key] === c.id}
-                          onClick={() => setGrape(g.key, c.id)}
-                        >
-                          {c.label}
-                        </button>
-                      ))}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className={`taste-quiz-options ${step.kind === 'multi' ? 'is-multi' : ''}`}>
-                {step.options.map((o) => {
-                  const value = answers[step.id]
-                  const active = Array.isArray(value) ? value.includes(o.id) : value === o.id
-                  return (
-                    <button
-                      key={o.id}
-                      type="button"
-                      className={`taste-quiz-option ${active ? 'active' : ''}`}
-                      aria-pressed={active}
-                      onClick={() => choose(step, o.id)}
-                    >
-                      <span>{o.label}</span>
-                      {o.hint && <span className="taste-quiz-option-hint">{o.hint}</span>}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-
-            {error && <p className="form-error">{error}</p>}
-
-            {((step.kind !== 'single' && step.kind !== 'ranking') ||
-              (step.kind === 'single' && step.optional) ||
-              error) && (
-              <div className="taste-quiz-actions">
-                <button
-                  type="button"
-                  className="btn primary"
-                  disabled={saving}
-                  onClick={() => (step.kind === 'ranking' ? void finish(answers) : next())}
-                >
-                  {saving
-                    ? 'Saving…'
-                    : index + 1 >= total
-                      ? 'See my taste'
-                      : step.kind === 'multi' && !(answers.types ?? []).length
-                        ? 'Skip'
-                        : step.kind === 'grapes' && !Object.keys(answers.grapes ?? {}).length
-                          ? 'Skip'
-                          : 'Next'}
-                </button>
-              </div>
-            )}
-          </>
-        ) : null}
+    <div className="taste-quiz" role="dialog" aria-modal="true" aria-labelledby="taste-quiz-title">
+      <header className="taste-quiz-bar">
+        {index > 0 ? (
+          <button type="button" className="nav-back" onClick={() => setIndex(index - 1)}>
+            <IconChevron className="ui-icon nav-back-chevron" size={22} />
+            <span>Back</span>
+          </button>
+        ) : (
+          <span />
+        )}
+        <span className="taste-quiz-count">
+          {index + 1} of {total}
+        </span>
+        <CloseButton onClick={skip} label={retake ? 'Cancel quiz' : 'Close quiz'} />
+      </header>
+      <div
+        className="taste-quiz-progress"
+        role="progressbar"
+        aria-label="Quiz progress"
+        aria-valuemin={1}
+        aria-valuemax={total}
+        aria-valuenow={index + 1}
+      >
+        <div style={{ width: `${((index + 1) / total) * 100}%` }} />
       </div>
+
+      <div className="taste-quiz-body" key={step.id}>
+        {index === 0 && !retake && (
+          <p className="taste-quiz-intro">About a minute, no wine knowledge needed.</p>
+        )}
+        <h2 id="taste-quiz-title">{step.title}</h2>
+        {'lead' in step && step.lead && <p className="taste-quiz-lead">{step.lead}</p>}
+
+        {step.kind === 'ranking' ? (
+          <div className="taste-quiz-options">
+            {RANKING_PREFERENCE_OPTIONS.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                className={`taste-quiz-option ${ranking === o.value ? 'active' : ''}`}
+                aria-pressed={ranking === o.value}
+                disabled={saving}
+                onClick={() => chooseRanking(o.value)}
+              >
+                <span>{o.title}</span>
+                <span className="taste-quiz-option-hint">{o.description}</span>
+              </button>
+            ))}
+          </div>
+        ) : step.kind === 'grapes' ? (
+          <ul className="taste-quiz-grapes">
+            {grapes.map((g) => (
+              <li key={g.key}>
+                <span className="taste-quiz-grape-name">{g.label}</span>
+                <span className="taste-quiz-grape-choices">
+                  {GRAPE_CHOICES.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={`chip chip-compact ${answers.grapes?.[g.key] === c.id ? 'active' : ''}`}
+                      aria-pressed={answers.grapes?.[g.key] === c.id}
+                      onClick={() => setGrape(g.key, c.id)}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className={`taste-quiz-options ${step.kind === 'multi' ? 'is-multi' : ''}`}>
+            {step.options.map((o) => {
+              const value = answers[step.id]
+              const active = Array.isArray(value) ? value.includes(o.id) : value === o.id
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  className={`taste-quiz-option ${active ? 'active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => choose(step, o.id)}
+                >
+                  <span>{o.label}</span>
+                  {o.hint && <span className="taste-quiz-option-hint">{o.hint}</span>}
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {(needsContinue || error || saving) && (
+        <footer className="taste-quiz-footer">
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          {(needsContinue || error) && (
+            <button
+              type="button"
+              className="btn primary"
+              disabled={saving || (!picked && !error)}
+              onClick={() => (step.kind === 'ranking' ? void finish(answers) : next())}
+            >
+              {saving ? 'Saving…' : error ? 'Try again' : last ? 'See my taste' : 'Continue'}
+            </button>
+          )}
+          {needsContinue && !error && (
+            <button
+              type="button"
+              className="link-btn taste-quiz-skip"
+              disabled={saving}
+              style={{ visibility: picked ? 'hidden' : undefined }}
+              onClick={() => next()}
+            >
+              Skip this question
+            </button>
+          )}
+          {saving && !needsContinue && <p className="taste-quiz-saving">Saving…</p>}
+        </footer>
+      )}
     </div>
   )
 }
