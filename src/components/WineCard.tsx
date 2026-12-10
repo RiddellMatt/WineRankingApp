@@ -15,6 +15,7 @@ import { WinePhotoStrip } from './WinePhotoStrip'
 import { formatTriedOn } from '../lib/wineMoments'
 import { tastingMoments, timesTried } from '../lib/winePours'
 import { formatDollars, winePriceParts } from '../lib/winePrice'
+import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 function WinePriceLines({ wine }: { wine: Wine }) {
   const parts = winePriceParts(wine)
@@ -213,7 +214,7 @@ export function WineCard({
         {withFriendsLabel && (
           <p className="wine-with-friends">
             <span className="wine-with-friends-icon" aria-hidden="true">
-              🥂
+              <MilestoneGlyph icon="👥" />
             </span>
             {withFriendsLabel}
           </p>

@@ -4,6 +4,7 @@ import { formatScoreOutOf } from '../lib/scoreScale'
 import type { PassportStamp } from '../lib/passportAtlas'
 import type { RankingPreference, Wine } from '../types'
 import { CloseButton } from './CloseButton'
+import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 interface Props {
   stamp: PassportStamp
@@ -23,7 +24,7 @@ export function StampWinesModal({ stamp, wines, rankingPreference, onClose }: Pr
           <div className="modal-header-titles">
             <h2 id="stamp-wines-title">
               <span className="stamp-wines-modal-icon" aria-hidden="true">
-                {stamp.icon}
+                <MilestoneGlyph icon={stamp.icon} />
               </span>{' '}
               {stamp.label}
             </h2>

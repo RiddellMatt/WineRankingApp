@@ -1,3 +1,5 @@
+import { IconClose } from './icons/UiIcons'
+
 interface Props {
   year: number
   soFar: boolean
@@ -29,7 +31,7 @@ export function YearRecapEntry({ year, soFar, onOpen, onDismiss }: Props) {
             onDismiss()
           }}
         >
-          ✕
+          <IconClose size={12} />
         </button>
       ) : (
         <span aria-hidden="true">→</span>

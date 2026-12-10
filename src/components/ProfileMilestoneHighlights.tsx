@@ -1,5 +1,6 @@
 import { tierLabel } from '../lib/badges'
 import type { FriendMilestoneSummary } from '../lib/friendMilestones'
+import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 interface Props {
   summary: FriendMilestoneSummary
@@ -23,7 +24,9 @@ export function ProfileMilestoneHighlights({ summary }: Props) {
                   key={badge.id}
                   title={`${badge.title} — ${tierLabel(badge.tier)}`}
                 >
-                  <span aria-hidden="true">{badge.icon}</span>
+                  <span className="friend-milestone-badge-icon" aria-hidden="true">
+                    <MilestoneGlyph icon={badge.icon} />
+                  </span>
                   <span className="friend-milestone-badge-tier">{tierLabel(badge.tier)}</span>
                 </span>
               ))}

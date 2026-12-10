@@ -13,6 +13,7 @@ import {
 } from '../lib/monthlyChallenges'
 import type { MonthlyChallengeFriendRow } from '../lib/monthlyChallenges'
 import type { Wine } from '../types'
+import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 interface Props {
   wines: Wine[]
@@ -71,7 +72,7 @@ export function MonthlyChallengeCard({
     <section className="passport-card monthly-challenge-card" aria-labelledby="monthly-challenge-title">
       <div className="monthly-challenge-head">
         <span className="monthly-challenge-icon" aria-hidden="true">
-          {challenge.icon}
+          <MilestoneGlyph icon={challenge.icon} />
         </span>
         <div className="monthly-challenge-head-text">
           <p className="monthly-challenge-eyebrow">{monthDisplayLabel(now)} challenge</p>

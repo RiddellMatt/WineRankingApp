@@ -23,6 +23,7 @@ import { winesForPassportStamp } from '../lib/passportStampWines'
 import type { RankingPreference } from '../types'
 import { shareReferralInvite } from '../lib/referrals'
 import { showError } from '../lib/feedback'
+import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 interface Props {
   userId: string
@@ -74,7 +75,7 @@ function ActiveJourneyCard({ journey }: { journey: NonNullable<ReturnType<typeof
     <article className="passport-active-journey">
       <div className="passport-active-journey-head">
         <span className="passport-active-journey-icon" aria-hidden="true">
-          {journey.icon}
+          <MilestoneGlyph icon={journey.icon} />
         </span>
         <div>
           <p className="passport-active-journey-eyebrow">Active journey</p>
@@ -103,7 +104,7 @@ function StampCell({ stamp, onSelect }: { stamp: PassportStamp; onSelect: () => 
         onClick={onSelect}
       >
         <span className="passport-stamp-icon" aria-hidden="true">
-          {stamp.icon}
+          <MilestoneGlyph icon={stamp.icon} />
         </span>
         <span className="passport-stamp-label">{stamp.label}</span>
         {stamp.kind === 'journey' && (
@@ -208,7 +209,7 @@ export function WinePassport({
       {passport.highlight && (
         <section className="passport-highlight">
           <span className="passport-highlight-icon" aria-hidden="true">
-            🥂
+            <MilestoneGlyph icon="🌍" />
           </span>
           <p>{passport.highlight}</p>
         </section>
@@ -336,7 +337,7 @@ export function WinePassport({
                 key={journey.id}
               >
                 <span className="journey-icon" aria-hidden="true">
-                  {journey.icon}
+                  <MilestoneGlyph icon={journey.icon} />
                 </span>
                 <div className="journey-copy">
                   <h4 className="journey-title">{journey.title}</h4>

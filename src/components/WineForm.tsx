@@ -65,6 +65,7 @@ import { WithFriendsPicker } from './WithFriendsPicker'
 import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
 import { normalizeWithFriendIds } from '../lib/wineWithFriends'
 import { CloseButton } from './CloseButton'
+import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 interface Props {
   initial: Wine | null
@@ -964,7 +965,7 @@ export function WineForm({
                 {journeyHints.map((hint) => (
                   <li className="journey-form-hint" key={hint.id}>
                     <span className="journey-form-hint-icon" aria-hidden="true">
-                      {hint.icon}
+                      <MilestoneGlyph icon={hint.icon} />
                     </span>
                     <span className="journey-form-hint-line">{hint.line}</span>
                   </li>

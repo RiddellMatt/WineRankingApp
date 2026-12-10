@@ -48,6 +48,10 @@ function uniqueDrinkLocations(wines: Wine[]): number {
   return countDrinkLocations(wines).length
 }
 
+function winesLabel(count: number): string {
+  return count === 1 ? '1 wine' : `${count} wines`
+}
+
 export function buildPersonalPassport(wines: Wine[]): PersonalPassport {
   const tried = triedWines(wines)
   const countries = countOriginCountries(tried)
@@ -58,13 +62,13 @@ export function buildPersonalPassport(wines: Wine[]): PersonalPassport {
   let highlight: string | null = null
   if (originCombos.length > 0) {
     const top = originCombos[0]!
-    highlight = `You've tried the most ${top.label} wines (${top.count})`
+    highlight = `Most logged: ${top.label} (${winesLabel(top.count)})`
   } else if (countries.length > 0) {
     const top = countries[0]!
-    highlight = `Most logged from ${top.label} (${top.count} wines)`
+    highlight = `Most logged from ${top.label} (${winesLabel(top.count)})`
   } else if (drinkLocations.length > 0) {
     const top = drinkLocations[0]!
-    highlight = `Most wines enjoyed in ${top.label} (${top.count})`
+    highlight = `Most wines enjoyed in ${top.label} (${winesLabel(top.count)})`
   }
 
   return {
