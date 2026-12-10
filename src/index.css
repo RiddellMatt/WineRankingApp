@@ -11264,3 +11264,33 @@ html .auth-screen.auth-save .auth-card {
     animation: none;
   }
 }
+
+/* Centred dialogs fade and sink a little on the way out (useDialogExit);
+   the confirm sheet slides back down. */
+.modal-backdrop.is-fading-out {
+  animation: backdrop-clear var(--dur-fast) var(--ease-out) forwards;
+  pointer-events: none;
+}
+
+.modal-backdrop.is-fading-out > .modal {
+  animation: dialog-fade-out var(--dur-fast) var(--ease-out) forwards;
+}
+
+.modal-backdrop.is-fading-out > .confirm-sheet {
+  animation: sheet-slide-down var(--dur-fast) var(--ease-out) forwards;
+}
+
+@keyframes dialog-fade-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop.is-fading-out,
+  .modal-backdrop.is-fading-out > .modal,
+  .modal-backdrop.is-fading-out > .confirm-sheet {
+    animation: none;
+  }
+}

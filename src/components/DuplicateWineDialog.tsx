@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useDialogExit } from '../lib/useSheetDismiss'
 import type { Wine } from '../types'
 import { formatTriedOn, isoDateFromLocal } from '../lib/wineMoments'
 import { tastingMoments, timesTried } from '../lib/winePours'
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function DuplicateWineDialog({ existing, onView, onLogAnyway, onHadAgain, onDismiss }: Props) {
+  const exit = useDialogExit(onDismiss)
   const today = isoDateFromLocal(new Date())
   const [triedOn, setTriedOn] = useState(today)
   const times = timesTried(existing)
@@ -19,7 +21,7 @@ export function DuplicateWineDialog({ existing, onView, onLogAnyway, onHadAgain,
   const who = existing.winery ? `${existing.name} · ${existing.winery}` : existing.name
 
   return (
-    <div className="modal-backdrop duplicate-wine-backdrop">
+    <div className={`modal-backdrop duplicate-wine-backdrop${exit.closingClass}`}>
       <div
         className="modal duplicate-wine-dialog"
         role="dialog"
@@ -57,7 +59,7 @@ export function DuplicateWineDialog({ existing, onView, onLogAnyway, onHadAgain,
           <button type="button" className="btn ghost" onClick={onLogAnyway}>
             Save as a new bottle
           </button>
-          <button type="button" className="btn ghost" onClick={onDismiss}>
+          <button type="button" className="btn ghost" onClick={exit.close}>
             Keep editing
           </button>
         </div>
