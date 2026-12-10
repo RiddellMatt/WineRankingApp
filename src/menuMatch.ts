@@ -67,11 +67,13 @@ function isMostlyGarbage(line: string): boolean {
   return clean / line.length < 0.65
 }
 
+/** Distinct words worth matching on. A word repeated in name and winery counts once. */
 function significantTokens(text: string): string[] {
-  return text
+  const words = text
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter((t) => t.length >= 4 && !STOPWORDS.has(t))
+  return [...new Set(words)]
 }
 
 /**
@@ -297,9 +299,9 @@ export function matchParsedMenuWines(
         score = pref.avg * 9 + 5
         const label = varietalHit![0].replace(/(^|\s)\S/g, (c) => c.toUpperCase())
         reasons.push(
-          `You average ${formatScoreAverage(pref.avg)} across ${pref.count} ${label} ${
-            pref.count === 1 ? 'wine' : 'wines'
-          }`,
+          pref.count === 1
+            ? `You rated a ${label} ${formatScoreOutOf(pref.avg)}`
+            : `You average ${formatScoreAverage(pref.avg)} across ${pref.count} ${label} wines`,
         )
       } else if (fit?.fromGrape) {
         score = fit.score * 9 + 5

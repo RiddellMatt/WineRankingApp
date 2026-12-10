@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { FREE_WINE_LIMIT, type ProPlan } from '../config'
+import { FREE_WINE_LIMIT } from '../config'
+import { FREE_AI_SCANS } from '../../supabase/functions/_shared/scanQuota'
+import { useFreeScansLeft } from '../lib/freeScans'
+import { paywallCopy } from '../lib/paywallCopy'
 import { activatePro } from '../pro'
 import { openStoreSubscriptionManagement } from '../lib/revenueCat'
 import { storeName } from '../lib/iapConfig'
@@ -32,13 +35,6 @@ import { SettingsMenu } from './SettingsMenu'
 import { LegalDocLink } from './LegalDocLink'
 import type { AccountSettingsSection } from './accountSettings'
 
-const PRO_FEATURES = [
-  'Unlimited wines',
-  'Stats dashboard',
-  'Export & import cellar',
-  'AI menu & label scan',
-] as const
-
 interface Props {
   profile: UserProfile | null
   email?: string
@@ -64,6 +60,8 @@ interface Props {
   onExport?: () => void
   onImport?: () => void
   onImportHistory?: () => void
+  /** Opens the Pro plans sheet, the one place Pro is bought. */
+  onUpgrade?: () => void
 }
 
 export function AccountPanel({
@@ -90,6 +88,7 @@ export function AccountPanel({
   onExport,
   onImport,
   onImportHistory,
+  onUpgrade,
 }: Props) {
   const subscriptionRef = useRef<HTMLElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
@@ -118,7 +117,8 @@ export function AccountPanel({
     onProUnlocked,
     onInfo: setProfileInfo,
   })
-  const { path, storeIap, canCheckout, checkoutPlan, restoreBusy } = checkout
+  const { path, storeIap, canCheckout, restoreBusy } = checkout
+  const freeScans = useFreeScansLeft()
   const iapSetupHint = checkout.setupHint
   const visibleCodeError = codeError || checkout.error
   const [myTrial, setMyTrial] = useState<MyTrial | null>(null)
@@ -156,13 +156,6 @@ export function AccountPanel({
   const savedIconRef = useRef(savedIcon)
   savedThemeRef.current = savedTheme
   savedIconRef.current = savedIcon
-  const annualShown = checkout.annualPriceLabel
-  const monthlyShown = checkout.monthlyPriceLabel
-
-  function subscribeButtonLabel(plan: ProPlan, busy: boolean): string {
-    if (busy) return storeIap ? 'Processing…' : 'Starting checkout…'
-    return plan === 'annual' ? `Yearly — ${annualShown}` : `Monthly — ${monthlyShown}`
-  }
   const resolvedEmail = profile?.email || email || ''
   const resolvedName =
     profile?.displayName || email?.split('@')[0] || 'Wine lover'
@@ -336,11 +329,6 @@ export function AccountPanel({
     }
   }
 
-  async function handleUpgrade(plan: ProPlan) {
-    setCodeError('')
-    await checkout.upgrade(plan)
-  }
-
   async function handleRestorePurchases() {
     setCodeError('')
     await checkout.restore()
@@ -434,6 +422,7 @@ export function AccountPanel({
           cloudConfigured={cloudConfigured}
           theme={savedTheme}
           onSelect={(section) => onSettingsSectionChange(section)}
+          onSeePlans={signedIn && path !== 'unavailable' ? onUpgrade : undefined}
           onThemeChange={applyMenuTheme}
           onSignOut={signedIn ? onSignOut : undefined}
           onSignIn={!signedIn && cloudConfigured ? onSignIn : undefined}
@@ -606,43 +595,86 @@ export function AccountPanel({
       {settingsSection === 'subscription' && (
         <section
           ref={subscriptionRef}
-          className={`account-section ${highlightSubscription ? 'account-section-highlight' : ''}`}
+          className={`account-section sub-page ${highlightSubscription ? 'account-section-highlight' : ''}`}
           id="subscription"
         >
-          <div className={`account-plan ${pro ? 'pro' : 'free'}`}>
-            <div className="account-plan-header">
-              <span className="account-plan-name">{pro ? APP_NAME_PRO : 'Free plan'}</span>
+          <div className={`sub-status ${pro ? 'pro' : 'free'}`}>
+            <div className="sub-status-head">
+              <span className="sub-status-name">{pro ? APP_NAME_PRO : 'Free plan'}</span>
               {pro && <span className="pro-badge">PRO</span>}
             </div>
-            <p className="account-plan-detail">
-              {referralOnly && inviteProNote
-                ? inviteProNote
-                : pro
-                  ? signedIn
-                    ? 'Unlimited wines, Stats, export, AI scan, no ads.'
-                    : 'Unlimited wines, Stats, export, no ads on this device.'
-                  : `${wineCount} of ${FREE_WINE_LIMIT} wines · Stats & export on Pro`}
-            </p>
-            {pro && trialActive && myTrial && (
-              <p className="account-hint">
-                {myTrial.cancelledAt
-                  ? `Free trial ends ${trialEndLabel(myTrial.endsAt)} and won’t renew.`
-                  : `Free trial · your yearly plan starts ${trialEndLabel(myTrial.endsAt)}. Cancel before then to pay nothing.`}
+            {pro ? (
+              <p className="sub-status-detail">
+                {referralOnly && inviteProNote
+                  ? inviteProNote
+                  : trialActive && myTrial
+                    ? myTrial.cancelledAt
+                      ? `Free trial ends ${trialEndLabel(myTrial.endsAt)} and won’t renew.`
+                      : `Free trial · yearly starts ${trialEndLabel(myTrial.endsAt)}. Cancel before then to pay nothing.`
+                    : storeIap && !referralOnly
+                      ? `Billed through ${storeName()}. Thanks for supporting Decanti.`
+                      : 'Every Pro feature is on.'}
               </p>
+            ) : (
+              <div className="sub-usage">
+                <div className="sub-usage-row">
+                  <span>Wines</span>
+                  <span>
+                    {Math.min(wineCount, FREE_WINE_LIMIT)} of {FREE_WINE_LIMIT}
+                  </span>
+                </div>
+                <div
+                  className={`sub-meter${wineCount >= FREE_WINE_LIMIT ? ' full' : wineCount >= FREE_WINE_LIMIT - 2 ? ' near' : ''}`}
+                  role="progressbar"
+                  aria-label="Wines used on the free plan"
+                  aria-valuemin={0}
+                  aria-valuemax={FREE_WINE_LIMIT}
+                  aria-valuenow={Math.min(wineCount, FREE_WINE_LIMIT)}
+                >
+                  <span style={{ width: `${Math.min(100, (wineCount / FREE_WINE_LIMIT) * 100)}%` }} />
+                </div>
+                {signedIn && (
+                  <div className="sub-usage-row">
+                    <span>Free AI scans</span>
+                    <span>
+                      {freeScans} of {FREE_AI_SCANS} left
+                    </span>
+                  </div>
+                )}
+              </div>
             )}
-            {pro && !referralOnly && inviteProNote && (
-              <p className="account-hint">{inviteProNote}</p>
-            )}
-            {!pro && signedIn && (
-              <p className="account-hint">Subscribe to sync Pro across devices.</p>
-            )}
-            {!pro && !signedIn && <p className="account-hint">Sign in to subscribe.</p>}
+            {pro && !referralOnly && inviteProNote && <p className="sub-status-note">{inviteProNote}</p>}
           </div>
+
+          {(!pro || referralOnly) && (
+            <div className="sub-offer">
+              <h3 className="sub-heading">With {APP_NAME_PRO}</h3>
+              <ul className="pro-paywall-benefits sub-features">
+                {paywallCopy('settings').benefits.map((benefit) => (
+                  <li key={benefit}>{benefit}</li>
+                ))}
+              </ul>
+
+              {canCheckout && storeIap && iapSetupHint && <p className="form-error">{iapSetupHint}</p>}
+
+              {path === 'unavailable' ? (
+                <p className="sub-muted">Purchases are unavailable in this build.</p>
+              ) : !signedIn ? (
+                <button type="button" className="btn primary sub-cta" onClick={onSignIn}>
+                  Sign in to subscribe
+                </button>
+              ) : onUpgrade ? (
+                <button type="button" className="btn primary sub-cta" onClick={onUpgrade}>
+                  See plans
+                </button>
+              ) : null}
+            </div>
+          )}
 
           {pro && !referralOnly && canCheckout && storeIap && (
             <button
               type="button"
-              className="btn ghost account-manage-billing"
+              className="btn ghost sub-cta"
               disabled={billingBusy}
               onClick={() => void handleManageBilling()}
             >
@@ -650,100 +682,47 @@ export function AccountPanel({
             </button>
           )}
 
-          {pro && !referralOnly && (
-            <p className="account-legal-links">
-              <LegalDocLink file="privacy.html">Privacy policy</LegalDocLink>
-              <LegalDocLink file="terms.html">Terms of use</LegalDocLink>
-            </p>
+          {showCode && canCheckout && (!pro || referralOnly) && (
+            <form className="account-code-row sub-code-row" onSubmit={handleRedeem}>
+              <input
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value)
+                  setCodeError('')
+                }}
+                placeholder="Promo code"
+                aria-label="Promo code"
+                autoFocus
+              />
+              <button type="submit" className="btn ghost">
+                Redeem
+              </button>
+            </form>
           )}
+          {visibleCodeError && <p className="form-error">{visibleCodeError}</p>}
 
-          {(!pro || referralOnly) && (
-            <>
-              <ul className="account-pro-features">
-                {PRO_FEATURES.map((feature) => (
-                  <li key={feature}>{feature}</li>
-                ))}
-              </ul>
-
-              <p className="account-subscription-legal">
-                {APP_NAME_PRO} · yearly or monthly, auto-renews
-              </p>
-              <p className="account-legal-links">
-                <LegalDocLink file="privacy.html">Privacy policy</LegalDocLink>
-                <LegalDocLink file="terms.html">Terms of use</LegalDocLink>
-              </p>
-
-              {canCheckout && storeIap && iapSetupHint && (
-                <p className="form-error">{iapSetupHint}</p>
-              )}
-
-              {path === 'unavailable' ? (
-                <p className="account-hint">Purchases are unavailable in this build.</p>
-              ) : path === 'store' && canCheckout ? (
-                <>
-                  <div className="account-plan-choices">
-                    <button
-                      type="button"
-                      className="btn primary account-upgrade"
-                      disabled={checkoutPlan !== null}
-                      onClick={() => void handleUpgrade('annual')}
-                    >
-                      {subscribeButtonLabel('annual', checkoutPlan === 'annual')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn ghost account-upgrade"
-                      disabled={checkoutPlan !== null}
-                      onClick={() => void handleUpgrade('monthly')}
-                    >
-                      {subscribeButtonLabel('monthly', checkoutPlan === 'monthly')}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    className="link-btn account-restore"
-                    disabled={restoreBusy}
-                    onClick={handleRestorePurchases}
-                  >
-                    {restoreBusy ? 'Restoring…' : 'Restore purchases'}
-                  </button>
-                </>
-              ) : null}
-
-              {canCheckout && (
-                <>
-                  {showCode ? (
-                    <form className="account-code-row" onSubmit={handleRedeem}>
-                      <input
-                        value={code}
-                        onChange={(e) => {
-                          setCode(e.target.value)
-                          setCodeError('')
-                        }}
-                        placeholder="Promo code"
-                      />
-                      <button type="submit" className="btn ghost">
-                        Redeem
-                      </button>
-                    </form>
-                  ) : (
-                    <button type="button" className="link-btn" onClick={() => setShowCode(true)}>
-                      Have a promo code?
-                    </button>
-                  )}
-                </>
-              )}
-              {visibleCodeError && <p className="form-error">{visibleCodeError}</p>}
-            </>
-          )}
+          <div className="sub-links">
+            {path === 'store' && canCheckout && (!pro || referralOnly) && (
+              <button
+                type="button"
+                className="link-btn"
+                disabled={restoreBusy}
+                onClick={handleRestorePurchases}
+              >
+                {restoreBusy ? 'Restoring…' : 'Restore purchases'}
+              </button>
+            )}
+            {canCheckout && (!pro || referralOnly) && !showCode && (
+              <button type="button" className="link-btn" onClick={() => setShowCode(true)}>
+                Promo code
+              </button>
+            )}
+            <LegalDocLink file="privacy.html">Privacy</LegalDocLink>
+            <LegalDocLink file="terms.html">Terms</LegalDocLink>
+          </div>
 
           {!signedIn && cloudConfigured && offlineMode && (
-            <div className="account-cloud-cta account-cloud-cta-inset">
-              <p>Sign in to sync Pro and your cellar across devices.</p>
-              <button type="button" className="btn primary small" onClick={onSignIn}>
-                Sign in or create account
-              </button>
-            </div>
+            <p className="sub-muted">Signing in also syncs your cellar across devices.</p>
           )}
         </section>
       )}

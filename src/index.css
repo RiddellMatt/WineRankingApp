@@ -1791,12 +1791,38 @@ a.icon-btn {
   margin-top: 0.55rem;
 }
 
+/* Add and Save side by side at one width; share and shop as links below. */
 .menu-result-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.menu-result-actions > .btn {
+  width: 100%;
+  min-width: 0;
+  justify-content: center;
+  white-space: nowrap;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+/* A lone button (locked details) keeps a natural width. */
+.menu-result-actions > .btn:only-of-type {
+  grid-column: 1 / -1;
+}
+
+.menu-result-links {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem 0.85rem;
-  margin-top: 0.65rem;
+  gap: 0.2rem 1.1rem;
+}
+
+.menu-result-links:empty {
+  display: none;
 }
 
 .menu-taste {
@@ -1856,7 +1882,7 @@ a.icon-btn {
 
 .wine-card-highlight {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px rgba(196, 30, 58, 0.35);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .friend-favorites {
@@ -5047,13 +5073,13 @@ html.keyboard-open .auth-screen {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.6rem;
 }
 
 .activity-item {
   display: flex;
-  gap: 0.75rem;
-  padding: 0.9rem 1rem;
+  gap: 0.7rem;
+  padding: 0.75rem 0.85rem 0.6rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -5065,9 +5091,11 @@ html.keyboard-open .auth-screen {
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.activity-item-interactive:hover {
-  border-color: rgba(196, 30, 58, 0.45);
-  background: var(--bg-soft);
+@media (hover: hover) {
+  .activity-item-interactive:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    background: var(--bg-soft);
+  }
 }
 
 .activity-item-interactive:focus-visible {
@@ -5082,7 +5110,59 @@ html.keyboard-open .auth-screen {
 
 .activity-line {
   margin: 0;
-  line-height: 1.45;
+  line-height: 1.4;
+}
+
+/* Who did what on the left, the score in its own column like the cellar. */
+.activity-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.activity-head .activity-line {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-score {
+  flex: none;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-20);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-score small {
+  font-size: var(--fs-12);
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+/* Winery and when, on one line. */
+.activity-sub-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: var(--fs-13);
+}
+
+.activity-sub-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-sub-time {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.activity-sub-text + .activity-sub-time::before {
+  content: '·';
+  margin-right: 0.45rem;
 }
 
 .activity-wine {
@@ -5100,14 +5180,6 @@ html.keyboard-open .auth-screen {
   font-size: var(--fs-15);
 }
 
-.activity-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  margin-top: 0.35rem;
-  font-size: var(--fs-13);
-  color: var(--text-muted);
-}
 
 .activity-empty {
   text-align: center;
@@ -5299,18 +5371,12 @@ html.keyboard-open .auth-screen {
   display: flex;
   align-items: center;
   min-height: 2rem;
+  /* The panel's gap already spaces the toolbar from the page below it. */
+  margin-bottom: -0.35rem;
 }
 
-.account-cloud-cta-inset {
-  margin-top: 1rem;
-  padding: 0.85rem 0;
-  border-top: 1px solid var(--border);
-}
-
-.account-cloud-cta-inset p {
-  margin: 0 0 0.65rem;
-  font-size: var(--fs-15);
-  color: var(--text-dim);
+.account-settings-toolbar .friend-back {
+  margin-bottom: 0;
 }
 
 html.show-banner-ad .account-panel {
@@ -5403,8 +5469,8 @@ html.show-banner-ad .account-panel {
 .profile-milestone-strip {
   margin-bottom: 1rem;
   padding: 0.75rem 0.85rem;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-2, var(--surface));
   border: 1px solid var(--border);
 }
 
@@ -5506,7 +5572,9 @@ html.show-banner-ad .account-panel {
   pointer-events: none;
 }
 
-.activity-body--milestone {
+/* Room for the medal beside the text; the footer row can run under it. */
+.activity-body--milestone .activity-line,
+.activity-body--milestone .activity-sub {
   padding-right: 2.85rem;
 }
 
@@ -5627,7 +5695,7 @@ html.show-banner-ad .account-panel {
 
 .account-section-highlight {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px rgba(182, 44, 74, 0.25);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 .account-section h3 {
@@ -5675,23 +5743,8 @@ html.show-banner-ad .account-panel {
   color: var(--text-faint);
 }
 
-.account-subscription-legal {
-  margin: 0.85rem 0 0;
-  color: var(--text-dim);
-  font-size: var(--fs-15);
-}
 
-.account-legal-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.9rem;
-  margin: 0.55rem 0 0.85rem;
-}
 
-.account-legal-links a {
-  color: var(--accent);
-  font-size: var(--fs-15);
-}
 
 .account-cloud-cta p {
   margin: 0 0 0.85rem;
@@ -5699,63 +5752,159 @@ html.show-banner-ad .account-panel {
   font-size: var(--fs-15);
 }
 
-.account-plan {
-  border-radius: 10px;
-  padding: 0.85rem 1rem;
-  background: var(--bg-soft);
+
+
+
+
+
+
+
+
+
+
+/* Manage subscription: one status card, the Pro list, one action, quiet links. */
+.account-section.sub-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.sub-page.account-section-highlight {
+  box-shadow: none;
+}
+
+.sub-page.account-section-highlight .sub-status {
+  border-color: var(--accent);
+}
+
+.sub-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  border-radius: 12px;
+  padding: 1rem 1.05rem 1.05rem;
+  background: var(--surface);
   border: 1px solid var(--border);
 }
 
-.account-plan.pro {
-  border-color: rgba(200, 144, 31, 0.45);
-  background: rgba(200, 144, 31, 0.08);
+.sub-status {
+  border-radius: 12px;
+  padding: 1rem 1.05rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
-.account-plan-header {
+.sub-status.pro {
+  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
+  background: color-mix(in srgb, var(--gold) 8%, var(--surface));
+}
+
+.sub-status-head {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+}
+
+.sub-status-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--fs-20);
+}
+
+.sub-status-detail,
+.sub-status-note {
+  margin: 0.4rem 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-15);
+  line-height: 1.45;
+}
+
+.sub-usage {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.sub-usage-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-15);
+  color: var(--text-dim);
+}
+
+.sub-usage-row span:last-child {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.sub-meter {
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  overflow: hidden;
   margin-bottom: 0.35rem;
 }
 
-.account-plan-name {
-  font-weight: 700;
-  font-size: var(--fs-17);
+.sub-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-dim);
 }
 
-.account-plan-detail {
+.sub-meter.near span {
+  background: var(--gold);
+}
+
+.sub-meter.full span {
+  background: var(--accent);
+}
+
+.account-section h3.sub-heading {
   margin: 0;
-  color: var(--text-dim);
-  font-size: var(--fs-15);
 }
 
-.account-pro-features {
-  margin: 0.85rem 0;
-  padding-left: 1.1rem;
-  color: var(--text-dim);
-  font-size: var(--fs-15);
+.sub-features {
+  margin: 0;
 }
 
-.account-pro-features li + li {
-  margin-top: 0.35rem;
-}
-
-.account-plan-choices {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.account-upgrade {
-  display: inline-flex;
-  margin-bottom: 0.75rem;
-}
-
-.account-plan-choices .account-upgrade {
+.sub-cta {
+  width: 100%;
   justify-content: center;
-  margin-bottom: 0;
+}
+
+.sub-code-row {
+  margin-top: 0;
+}
+
+.sub-muted {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.sub-links {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.1rem;
+}
+
+.sub-links .link-btn,
+.sub-links a {
+  font-size: var(--fs-13);
+  color: var(--text-faint);
+  min-height: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sub-links a {
+  text-decoration: underline;
 }
 
 .account-manage-billing {
@@ -7077,20 +7226,19 @@ html.show-banner-ad .account-panel {
   font-weight: 600;
 }
 
-/* Feed card: time under the wine, then reactions and actions on one row. */
-.activity-time {
-  margin: 0.2rem 0 0;
-  font-size: var(--fs-13);
-  color: var(--text-faint);
-}
+/* Feed card footer: reactions and actions on one row. */
 
 .activity-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.35rem 0.5rem;
-  margin: 0.45rem -0.5rem 0 0;
+  gap: 0.3rem 0.4rem;
+  margin: 0.4rem -0.5rem 0 0;
+}
+
+.activity-footer:empty {
+  display: none;
 }
 
 .activity-footer .activity-reactions {
@@ -7105,16 +7253,24 @@ html.show-banner-ad .account-panel {
 }
 
 /* Feed footer fits one row on a phone: smaller visible buttons, same 44pt taps. */
+.activity-footer .activity-reactions {
+  gap: 0.3rem;
+}
+
 .activity-footer .activity-reaction-btn {
-  padding: 0.22rem 0.45rem;
+  padding: 0.18rem 0.42rem;
+}
+
+.activity-footer .activity-reaction-emoji {
+  font-size: var(--fs-15);
 }
 
 .activity-save-pill {
   font: inherit;
   font-size: var(--fs-13);
   font-weight: 600;
-  min-height: 2rem;
-  padding: 0.3rem 0.75rem;
+  min-height: 1.85rem;
+  padding: 0.25rem 0.7rem;
   margin-right: 0.2rem;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -7786,12 +7942,9 @@ html.ad-banner-pending.show-banner-ad::after {
   right: 0;
   bottom: calc(var(--tab-bar-height, 3.55rem) + var(--safe-bottom));
   height: var(--banner-ad-height, 50px);
-  background: linear-gradient(
-    180deg,
-    rgba(196, 30, 58, 0.12) 0%,
-    rgba(196, 30, 58, 0.22) 100%
-  );
-  border-top: 1px dashed rgba(196, 30, 58, 0.45);
+  /* Holds the banner's place while it loads: a quiet strip, not a debug box. */
+  background: var(--bg-soft);
+  border-top: 1px solid var(--border);
   pointer-events: none;
   z-index: 18;
 }

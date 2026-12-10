@@ -253,7 +253,8 @@ export function TasteQuiz({
                 className="link-btn"
                 onClick={() => (index === 0 ? skip() : setIndex(index - 1))}
               >
-                {index === 0 ? (retake ? 'Cancel' : 'Skip') : '← Back'}
+                {/* "Skip" is the answer button's word for passing on a question. */}
+                {index === 0 ? (retake ? 'Cancel' : 'Not now') : '← Back'}
               </button>
               <span className="taste-quiz-count">
                 {index + 1} of {total}

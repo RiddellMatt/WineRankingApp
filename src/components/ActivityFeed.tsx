@@ -17,7 +17,7 @@ import {
 } from '../lib/activityFeed'
 import { activityWithFriendsClause, viewerIsTagged } from '../lib/wineWithFriends'
 import { compositeScore } from '../lib/ranking'
-import { formatScoreOutOf, scoreTextStyle } from '../lib/scoreScale'
+import { formatScore, formatScoreOutOf, scoreTextStyle } from '../lib/scoreScale'
 import { isWishlist, wishlistIdentityKey } from '../lib/wishlist'
 import type { RankingPreference, Wine } from '../types'
 import type { BadgeTier } from '../lib/badges'
@@ -78,6 +78,39 @@ export function ActivityFeed({
     )
   }
 
+  function renderReactions(
+    event: ActivityEvent,
+    reactions: ActivityEvent['reactions'],
+    busy: boolean,
+    groupLabel: string,
+  ) {
+    return (
+      <div className="activity-reactions" role="group" aria-label={groupLabel}>
+        {ACTIVITY_REACTIONS.map(({ type, emoji, label }) => {
+          const count = reactions?.counts[type] ?? 0
+          const active = reactions?.myReaction === type
+          return (
+            <button
+              key={type}
+              type="button"
+              className={`activity-reaction-btn ${active ? 'active' : ''}`}
+              disabled={busy}
+              aria-pressed={active}
+              aria-label={`${label}${count > 0 ? `, ${count}` : ''}`}
+              title={label}
+              onClick={() => onToggleReaction!(event, type)}
+            >
+              <span className="activity-reaction-emoji" aria-hidden="true">
+                {emoji}
+              </span>
+              {count > 0 && <span className="activity-reaction-count">{count}</span>}
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+
   return (
     <ol className="activity-feed">
       {events.map((event) => {
@@ -128,52 +161,29 @@ export function ActivityFeed({
                 {milestoneDetail && (
                   <p className="activity-sub activity-milestone-headline">{milestoneDetail}</p>
                 )}
-                <div className="activity-meta">
-                  <span>{formatActivityTime(event.at)}</span>
+                <p className="activity-sub activity-sub-meta">{formatActivityTime(event.at)}</p>
+                <div className="activity-footer">
+                  {canReact &&
+                    renderReactions(event, reactions, reactionBusy, 'React to this milestone')}
                   {!isOwn && (
-                    <button
-                      type="button"
-                      className="link-btn"
-                      onClick={() =>
-                        onViewCellar(
-                          event.actor.id,
-                          actorLabel(event.actor, viewerId),
-                          event.actor.avatarUrl,
-                        )
-                      }
-                    >
-                      View cellar
-                    </button>
+                    <div className="activity-actions">
+                      <button
+                        type="button"
+                        className="activity-save-pill"
+                        onClick={() =>
+                          onViewCellar(
+                            event.actor.id,
+                            actorLabel(event.actor, viewerId),
+                            event.actor.avatarUrl,
+                          )
+                        }
+                      >
+                        View cellar
+                      </button>
+                      <ReportControl targetUserId={event.actor.id} targetName={name} variant="icon" />
+                    </div>
                   )}
-                  {!isOwn && <ReportControl targetUserId={event.actor.id} targetName={name} />}
                 </div>
-                {canReact && (
-                  <div className="activity-reactions" role="group" aria-label="React to this milestone">
-                    {ACTIVITY_REACTIONS.map(({ type, emoji, label }) => {
-                      const count = reactions?.counts[type] ?? 0
-                      const active = reactions?.myReaction === type
-                      return (
-                        <button
-                          key={type}
-                          type="button"
-                          className={`activity-reaction-btn ${active ? 'active' : ''}`}
-                          disabled={reactionBusy}
-                          aria-pressed={active}
-                          aria-label={`${label}${count > 0 ? `, ${count}` : ''}`}
-                          title={label}
-                          onClick={() => onToggleReaction!(event, type)}
-                        >
-                          <span className="activity-reaction-emoji" aria-hidden="true">
-                            {emoji}
-                          </span>
-                          {count > 0 && (
-                            <span className="activity-reaction-count">{count}</span>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
               </div>
             </li>
           )
@@ -189,7 +199,8 @@ export function ActivityFeed({
           event.type === 'logged' &&
           !isWishlist(wine) &&
           Boolean(onSaveToWishlist)
-        const canShare = event.type === 'logged' && !isWishlist(wine) && score > 0
+        const showScore = event.type === 'logged' && !isWishlist(wine) && score > 0
+        const canShare = showScore
         const shareAttribution = isOwn ? undefined : `${name}'s pick`
         const saved = canSave && (isWishlistSaved?.(wine) ?? false)
         const saving = canSave && savingWishlistKey === wishlistIdentityKey(wine)
@@ -243,49 +254,31 @@ export function ActivityFeed({
               size="sm"
             />
             <div className="activity-body">
-              <p className="activity-line">
-                <strong>{name}</strong> {activityEventLabel(event.type)}{' '}
-                <span className="activity-wine">{title.trim() || 'a wine'}</span>
-                {withFriends && <span className="activity-with-friends"> {withFriends}</span>}
-                {event.type === 'logged' && !isWishlist(wine) && score > 0 && (
-                  <span className="activity-rating score-text" style={scoreTextStyle(score)}>
-                    {' '}
-                    · {formatScoreOutOf(score)}
+              <div className="activity-head">
+                <p className="activity-line">
+                  <strong>{name}</strong> {activityEventLabel(event.type)}{' '}
+                  <span className="activity-wine">{title.trim() || 'a wine'}</span>
+                  {withFriends && <span className="activity-with-friends"> {withFriends}</span>}
+                </p>
+                {showScore && (
+                  <span
+                    className="activity-score score-text"
+                    style={scoreTextStyle(score)}
+                    aria-label={`Rated ${formatScoreOutOf(score)}`}
+                  >
+                    {formatScore(score)}
+                    <small>/10</small>
                   </span>
                 )}
+              </div>
+              <p className="activity-sub activity-sub-meta">
+                {subtitle && <span className="activity-sub-text">{subtitle}</span>}
+                <span className="activity-sub-time">{formatActivityTime(event.at)}</span>
               </p>
-              {subtitle && <p className="activity-sub">{subtitle}</p>}
-              <p className="activity-time">{formatActivityTime(event.at)}</p>
               {/* Reactions on the left; save, share and report on the right.
                   The whole card opens the wine, so there is no separate link. */}
               <div className="activity-footer">
-                {canReact && (
-                  <div className="activity-reactions" role="group" aria-label="React to this activity">
-                    {ACTIVITY_REACTIONS.map(({ type, emoji, label }) => {
-                      const count = reactions?.counts[type] ?? 0
-                      const active = reactions?.myReaction === type
-                      return (
-                        <button
-                          key={type}
-                          type="button"
-                          className={`activity-reaction-btn ${active ? 'active' : ''}`}
-                          disabled={reactionBusy}
-                          aria-pressed={active}
-                          aria-label={`${label}${count > 0 ? `, ${count}` : ''}`}
-                          title={label}
-                          onClick={() => onToggleReaction!(event, type)}
-                        >
-                          <span className="activity-reaction-emoji" aria-hidden="true">
-                            {emoji}
-                          </span>
-                          {count > 0 && (
-                            <span className="activity-reaction-count">{count}</span>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
+                {canReact && renderReactions(event, reactions, reactionBusy, 'React to this activity')}
                 <div className="activity-actions">
                   {canSave && (
                     <button

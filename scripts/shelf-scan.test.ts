@@ -55,3 +55,19 @@ test('the shelf paywall talks about shops', () => {
   assert.match(shelf.title, /shop/)
   assert.match(shelf.benefits[0], /shelf scans/)
 })
+
+test('a word shared by name and winery does not count twice toward "In your cellar"', () => {
+  const cellar = [
+    { id: '1', name: 'Barolo Cannubi', winery: 'Marchesi di Barolo', vintage: 2018, type: 'Red', varietal: 'Nebbiolo',
+      region: 'Piedmont', ratingEnjoyment: 9.5, rating: 9.5, status: 'tried', notes: '', purchasedAt: '', price: null, taste: {}, addedAt: 1 },
+  ]
+  const list = [
+    { vintage: '2019', winery: 'Pio Cesare', name: 'Barolo', price: '$118', description: 'Nebbiolo, Piedmont' },
+    { vintage: '2018', winery: 'Marchesi di Barolo', name: 'Barolo Cannubi', price: '$140' },
+  ]
+  const ranked = menu.matchParsedMenuWines(list, cellar, 'taste_first')
+  const other = ranked.find((m: { line: string }) => /Pio Cesare/.test(m.line))
+  const same = ranked.find((m: { line: string }) => /Cannubi/.test(m.line))
+  assert.ok(!other.reasons.some((r: string) => r.startsWith('In your cellar')))
+  assert.ok(same.reasons.some((r: string) => r.startsWith('In your cellar')))
+})
