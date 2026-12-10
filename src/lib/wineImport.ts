@@ -38,9 +38,37 @@ export interface ImportPreview {
   notesRemoved: number
 }
 
-export type ImportError = 'empty' | 'not_csv' | 'no_name_column' | 'no_rating_column' | 'no_wines'
+export type ImportError =
+  | 'empty'
+  | 'not_csv'
+  | 'no_name_column'
+  | 'no_rating_column'
+  | 'no_wines'
+  | 'numbers_file'
 
-export type ImportResult = { ok: true; preview: ImportPreview } | { ok: false; error: ImportError }
+/**
+ * The column titles didn't say which column is the wine and which the rating,
+ * and the contents didn't settle it either: ask, with our best guess filled in.
+ */
+export interface ColumnChoice {
+  /** One label per column: its title, or "Column C" when it has none. */
+  labels: string[]
+  /** Up to three example values per column. */
+  examples: string[][]
+  name: number | null
+  rating: number | null
+}
+
+/** Which column is which, when the person picked them. */
+export interface ColumnPick {
+  name: number
+  rating: number
+}
+
+export type ImportResult =
+  | { ok: true; preview: ImportPreview }
+  | { ok: false; error: ImportError }
+  | { ok: false; error: 'pick_columns'; choice: ColumnChoice }
 
 export const IMPORT_ERROR_MESSAGES: Record<ImportError, string> = {
   empty: 'That file is empty.',
@@ -48,6 +76,8 @@ export const IMPORT_ERROR_MESSAGES: Record<ImportError, string> = {
   no_name_column: "We couldn't find a column with wine names in that file.",
   no_rating_column: "We couldn't find your ratings in that file. Only rated wines can be imported.",
   no_wines: 'There were no rated wines in that file.',
+  numbers_file:
+    "That's a Numbers file. In Numbers, choose File → Export To → Excel or CSV, then pick the new file.",
 }
 
 /** Most wines one import takes. */
@@ -160,7 +190,7 @@ type Field =
 
 /** Header names tried for each field, in order. Compared without case or punctuation. */
 const ALIASES: Record<Field, string[]> = {
-  name: ['wine name', 'wine', 'name', 'wine label', 'label'],
+  name: ['wine name', 'wine', 'name', 'wine label', 'label', 'bottle', 'cuvee', 'cuvée', 'title'],
   winery: ['winery', 'producer', 'domaine', 'estate', 'maker'],
   vintage: ['vintage', 'year'],
   type: ['wine type', 'type', 'category'],
@@ -171,7 +201,20 @@ const ALIASES: Record<Field, string[]> = {
   subregion: ['sub region', 'subregion'],
   region: ['region'],
   country: ['country'],
-  rating: ['your rating', 'my rating', 'my score', 'rating', 'score', 'my', 'pscore', 'points'],
+  rating: [
+    'your rating',
+    'my rating',
+    'my score',
+    'rating',
+    'score',
+    'my',
+    'pscore',
+    'points',
+    'stars',
+    'my stars',
+    'grade',
+    'rate',
+  ],
   date: [
     'tasting date',
     'date tasted',
@@ -180,6 +223,11 @@ const ALIASES: Record<Field, string[]> = {
     'scan date',
     'review date',
     'date',
+    'date drank',
+    'drank',
+    'drunk',
+    'tasted',
+    'when',
   ],
   place: ['scan review location', 'location tasted', 'where', 'place'],
   review: ['your review', 'tasting notes', 'tasting note', 'review', 'consumption note'],
@@ -220,6 +268,129 @@ export function detectImportSource(header: string[]): ImportSource {
     return 'cellartracker'
   }
   return 'spreadsheet'
+}
+
+/** True when a file's header names a wine column and a rating column. */
+export function looksLikeWineTable(table: string[][]): boolean {
+  return table.slice(0, 5).some((row) => {
+    const columns = findColumns(row)
+    return columns.name != null && columns.rating != null
+  })
+}
+
+const RATING_WORDS = /star|rat|score|point|pts|grade|mark|like/
+const NAME_WORDS = /wine|name|label|bottle|title|cuvee/
+
+/** A score as people type it: 4, 4.5, 8,5, 92, or a range like 90-92. */
+function isScoreLike(value: string): boolean {
+  return /^\d{1,3}(?:[.,]\d+)?(?:\s*[-–]\s*\d{1,3})?$/.test(value)
+}
+
+interface ColumnStats {
+  index: number
+  key: string
+  /** Share of rows with a value. */
+  fill: number
+  /** Share of values that look like a score. */
+  scoreShare: number
+  highest: number
+  years: boolean
+  money: boolean
+  /** Average length times how varied the values are: high for wine names. */
+  nameWeight: number
+}
+
+function columnStats(header: string[], body: string[][], skip: Set<number>): ColumnStats[] {
+  const rows = body.slice(0, 300)
+  const width = Math.max(header.length, ...rows.map((row) => row.length))
+  const stats: ColumnStats[] = []
+  for (let index = 0; index < width; index++) {
+    if (skip.has(index)) continue
+    const values = rows.map((row) => clean(row[index])).filter(Boolean)
+    if (values.length === 0) continue
+    const numbers = values.filter(isScoreLike).flatMap(numbersIn)
+    const averageLength = values.reduce((sum, v) => sum + v.length, 0) / values.length
+    stats.push({
+      index,
+      key: headerKey(header[index] ?? ''),
+      fill: values.length / rows.length,
+      scoreShare: values.filter(isScoreLike).length / values.length,
+      highest: numbers.length ? Math.max(...numbers) : 0,
+      years: numbers.length > 0 && numbers.every((n) => Number.isInteger(n) && n >= 1900 && n <= 2100),
+      money: values.some((v) => /[$€£¥]/.test(v)),
+      nameWeight: averageLength * (new Set(values.map((v) => v.toLowerCase())).size / values.length),
+    })
+  }
+  return stats
+}
+
+/** The best candidate, and whether it clearly beats the next one. */
+function pick<T>(ranked: { item: T; strong: boolean; weight: number }[]): { item: T | null; sure: boolean } {
+  const sorted = [...ranked].sort((a, b) => Number(b.strong) - Number(a.strong) || b.weight - a.weight)
+  const [best, next] = sorted
+  if (!best) return { item: null, sure: false }
+  if (!next) return { item: best.item, sure: true }
+  if (best.strong && !next.strong) return { item: best.item, sure: true }
+  return { item: best.item, sure: best.strong === next.strong && best.weight >= next.weight * 1.5 }
+}
+
+/**
+ * Work out the wine and rating columns from what's in them, for files whose
+ * titles we don't recognise. A rating column is mostly numbers no higher than
+ * 100 that aren't years or prices; the wine column is the longest, most varied
+ * text. Titles that hint at either (Stars, Bottle…) break ties.
+ */
+export function guessColumns(
+  header: string[],
+  body: string[][],
+  known: { name?: number; rating?: number; taken?: number[] } = {},
+): { name: number | null; rating: number | null; sure: boolean } {
+  const taken = new Set(known.taken ?? [])
+  if (known.name != null) taken.add(known.name)
+  if (known.rating != null) taken.add(known.rating)
+  const stats = columnStats(header, body, taken)
+
+  let rating = { item: known.rating ?? null, sure: known.rating != null }
+  if (known.rating == null) {
+    rating = pick(
+      stats
+        .filter((c) => c.fill >= 0.2 && c.scoreShare >= 0.8 && !c.years && !c.money && c.highest > 0 && c.highest <= 100)
+        .map((c) => ({ item: c.index, strong: RATING_WORDS.test(c.key), weight: c.fill })),
+    )
+  }
+  let name = { item: known.name ?? null, sure: known.name != null }
+  if (known.name == null) {
+    name = pick(
+      stats
+        .filter((c) => c.index !== rating.item && c.fill >= 0.5 && c.scoreShare <= 0.2 && c.nameWeight >= 3)
+        .map((c) => ({ item: c.index, strong: NAME_WORDS.test(c.key), weight: c.nameWeight })),
+    )
+  }
+  return { name: name.item, rating: rating.item, sure: name.sure && rating.sure }
+}
+
+function columnLetter(index: number): string {
+  let label = ''
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+    label = String.fromCharCode(65 + ((n - 1) % 26)) + label
+  }
+  return label
+}
+
+function columnChoice(header: string[], body: string[][], guess: { name: number | null; rating: number | null }): ColumnChoice {
+  const width = Math.max(header.length, ...body.slice(0, 50).map((row) => row.length))
+  const labels: string[] = []
+  const examples: string[][] = []
+  for (let i = 0; i < width; i++) {
+    labels.push(clean(header[i]) || `Column ${columnLetter(i)}`)
+    examples.push(
+      body
+        .map((row) => clean(row[i]))
+        .filter(Boolean)
+        .slice(0, 3),
+    )
+  }
+  return { labels, examples, name: guess.name, rating: guess.rating }
 }
 
 // ── Values ──────────────────────────────────────────────────────────────────
@@ -373,28 +544,62 @@ interface Options {
   newId?: () => string
 }
 
+/** Read a CSV or tab-separated export. */
 export function parseWineImport(
   text: string,
   existing: readonly Wine[],
   options: Options = {},
 ): ImportResult {
-  const now = options.now ?? new Date()
-  const newId = options.newId ?? (() => crypto.randomUUID())
   if (!text.trim()) return { ok: false, error: 'empty' }
   if (/^\s*[[{]/.test(text) || /^PK/.test(text)) return { ok: false, error: 'not_csv' }
+  return parseWineTable(parseCsv(text), existing, options)
+}
 
-  const table = parseCsv(text)
+/**
+ * Turn rows from any export (CSV, Excel, a zip's CSV) into wines. Columns are
+ * found by their titles, then by their contents; if neither is sure, the
+ * result asks which column is which, and `options.columns` carries the answer.
+ */
+export function parseWineTable(
+  table: string[][],
+  existing: readonly Wine[],
+  options: Options & { columns?: ColumnPick } = {},
+): ImportResult {
+  const now = options.now ?? new Date()
+  const newId = options.newId ?? (() => crypto.randomUUID())
+  table = table.filter((row) => row.some((cell) => cell.trim() !== ''))
   if (table.length === 0) return { ok: false, error: 'empty' }
+  if (Math.max(...table.slice(0, 20).map((row) => row.length)) < 2) return { ok: false, error: 'not_csv' }
+
   // Some exports put a title line above the header: use the first row with a name column.
-  const headerIndex = table.findIndex((row, i) => i < 5 && findColumns(row).name != null)
-  if (headerIndex < 0) {
-    return { ok: false, error: table[0].length < 2 ? 'not_csv' : 'no_name_column' }
+  const headerIndex = Math.max(0, table.findIndex((row, i) => i < 5 && findColumns(row).name != null))
+  let header = table[headerIndex]
+  let columns: Columns = findColumns(header)
+  let body = table.slice(headerIndex + 1)
+
+  if (options.columns) {
+    const { name, rating } = options.columns
+    for (const field of Object.keys(columns) as Field[]) {
+      if (columns[field] === name || columns[field] === rating) delete columns[field]
+    }
+    columns = { ...columns, name, rating }
+  } else if (columns.name == null || columns.rating == null) {
+    const taken = Object.entries(columns)
+      .filter(([field]) => field !== 'name' && field !== 'rating')
+      .map(([, index]) => index as number)
+    const guess = guessColumns(header, body, { name: columns.name, rating: columns.rating, taken })
+    // No header row at all: the first row already holds a score where the rating goes.
+    if (guess.rating != null && headerIndex === 0 && isScoreLike(clean(header[guess.rating]))) {
+      body = table
+      header = []
+    }
+    // Nothing that could be a wine name, or a rating: asking wouldn't help.
+    if (guess.name == null) return { ok: false, error: 'no_name_column' }
+    if (guess.rating == null) return { ok: false, error: 'no_rating_column' }
+    if (!guess.sure) return { ok: false, error: 'pick_columns', choice: columnChoice(header, body, guess) }
+    columns = { ...columns, name: guess.name, rating: guess.rating }
   }
-  const header = table[headerIndex]
-  const columns = findColumns(header)
-  if (columns.rating == null) return { ok: false, error: 'no_rating_column' }
   const source = detectImportSource(header)
-  const body = table.slice(headerIndex + 1)
 
   const cell = (row: string[], field: Field) => {
     const index = columns[field]
