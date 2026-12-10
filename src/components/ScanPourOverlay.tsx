@@ -20,10 +20,12 @@ interface Props {
   previewUrl?: string | null
   /** 0–100 when the caller reports upload progress; omit for indeterminate. */
   progress?: number
+  /** Shows a Cancel button that stops the scan. */
+  onCancel?: () => void
 }
 
 /** Full-screen loading overlay while AI reads a label or menu photo. */
-export function ScanPourOverlay({ open, variant, previewUrl, progress }: Props) {
+export function ScanPourOverlay({ open, variant, previewUrl, progress, onCancel }: Props) {
   const [stageIndex, setStageIndex] = useState(0)
   const lines = variant === 'label' ? WINE_FACTS : MENU_LINES
   const intervalMs = variant === 'label' ? WINE_FACT_MS : MENU_STAGE_MS
@@ -96,6 +98,11 @@ export function ScanPourOverlay({ open, variant, previewUrl, progress }: Props) 
         <p className="scan-pour-message" key={stageIndex}>
           {message}
         </p>
+        {onCancel && (
+          <button type="button" className="btn ghost scan-pour-cancel" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
       </div>
     </div>,
     document.body,

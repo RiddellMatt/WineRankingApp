@@ -11,6 +11,8 @@ export async function invokeEdgeFunction<T = unknown>(
   functionName: string,
   body: Record<string, unknown>,
   timeoutMs = DEFAULT_INVOKE_TIMEOUT_MS,
+  /** Lets the person cancel; the scan functions skip charging a scan for an aborted request. */
+  signal?: AbortSignal,
 ) {
   const supabase = getSupabase()
   const {
@@ -39,5 +41,6 @@ export async function invokeEdgeFunction<T = unknown>(
     body,
     headers: { Authorization: `Bearer ${accessToken}` },
     timeout: timeoutMs,
+    signal,
   })
 }

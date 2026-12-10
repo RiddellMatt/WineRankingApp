@@ -23,7 +23,8 @@ export function statsTeaserHook(wines: readonly Wine[], pref: RankingPreference)
   const overall = rated.reduce((sum, wine) => sum + compositeScore(wine, pref), 0) / rated.length
   const top = averages[0]
   if (averages.length > 1 && top.avg - overall >= 0.25) {
-    return `You rate ${top.type.toLowerCase()} wines ${formatScore(top.avg - overall)} points above your average.`
+    const gap = formatScore(top.avg - overall)
+    return `You rate ${top.type.toLowerCase()} wines ${gap} ${gap === '1' ? 'point' : 'points'} above your average.`
   }
   return `Your usual score is ${formatScore(overall)} across ${rated.length} wines.`
 }

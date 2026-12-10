@@ -111,14 +111,6 @@ export function scoreRgb(value: number): { r: number; g: number; b: number } {
   }
 }
 
-export function scoreGradientCss(): string {
-  const stops = SCORE_STOPS.map((stop) => {
-    const pct = (stop.at / SCORE_MAX) * 100
-    return `hsl(${stop.h} ${stop.s}% ${stop.l}%) ${pct}%`
-  })
-  return `linear-gradient(90deg, ${stops.join(', ')})`
-}
-
 /** Pull the first number out of a typed score and snap it to a quarter. */
 export function scoreFromTyped(raw: string, fallback: number): number {
   const trimmed = raw.trim()

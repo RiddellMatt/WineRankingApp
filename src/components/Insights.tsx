@@ -16,6 +16,7 @@ import type { RankingPreference, Wine } from '../types'
 interface Props {
   wines: Wine[]
   rankingPreference: RankingPreference
+  onLogWine?: () => void
 }
 
 function groupBy(
@@ -46,7 +47,7 @@ function groupBy(
     .slice(0, 6)
 }
 
-export function Insights({ wines, rankingPreference }: Props) {
+export function Insights({ wines, rankingPreference, onLogWine }: Props) {
   const [leadersOpen, setLeadersOpen] = useState<InsightsLeaderKind | null>(null)
 
   const insights = useMemo(() => {
@@ -88,8 +89,13 @@ export function Insights({ wines, rankingPreference }: Props) {
   if (wines.length === 0) {
     return (
       <section className="empty">
-        <h2>No data yet</h2>
-        <p>Add some wines and your insights will appear here.</p>
+        <h2>No wines yet</h2>
+        <p>Log a wine and your stats start here.</p>
+        {onLogWine && (
+          <button type="button" className="btn primary" onClick={onLogWine}>
+            Log your first wine
+          </button>
+        )}
       </section>
     )
   }

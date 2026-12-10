@@ -1,7 +1,7 @@
 import { useState, useEffect, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { APP_NAME, APP_TAGLINE } from '../brand'
-import { emailFormVisible, usePhoneAuthLayout } from '../lib/authEntry'
+import { authFieldErrors, emailFormVisible, usePhoneAuthLayout, type AuthField } from '../lib/authEntry'
 import { DecantiLogo, usesThemeWordmarkLogo } from './DecantiLogo'
 import { LegalDocLink } from './LegalDocLink'
 import { useAppTheme } from '../lib/useAppTheme'
@@ -9,6 +9,7 @@ import { OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
 import { EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
+import { BackButton } from './BackButton'
 import { CloseButton } from './CloseButton'
 import {
   clearRememberedReferralCode,
@@ -67,6 +68,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthField, string>>>({})
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
   // The address waiting on a confirmation link, so it can be sent again.
@@ -97,6 +99,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   function switchMode(next: 'signin' | 'signup' | 'forgot') {
     setMode(next)
+    setFieldErrors({})
     setError('')
     setInfo('')
     setUnconfirmedEmail('')
@@ -163,8 +166,19 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
   }
 
-  async function handleSubmit(e: FormEvent) {
+  function clearFieldError(field: AuthField) {
+    if (fieldErrors[field]) setFieldErrors(({ [field]: _gone, ...rest }) => rest)
+  }
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    const invalid = authFieldErrors({ mode, displayName, email, password })
+    setFieldErrors(invalid)
+    const first = (['displayName', 'email', 'password'] as const).find((field) => invalid[field])
+    if (first) {
+      e.currentTarget.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus()
+      return
+    }
     setError('')
     setInfo('')
     setUnconfirmedEmail('')
@@ -238,17 +252,32 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     if (err) setError(err)
   }
 
+  // On a phone, email is a step after the welcome choices; give it a way back.
+  const canGoBack = phone && emailOpen && !save && !normalizeReferralCode(referralCode)
+
+  function backToChoices() {
+    setEmailOpen(false)
+    switchMode('signin')
+  }
+
   return (
     <div
-      className={`auth-screen${save ? ' auth-save' : ''}`}
+      className={`auth-screen${save ? ' auth-save' : ''}${phone && showEmail && !save ? ' auth-email-step' : ''}`}
       role={save ? 'dialog' : undefined}
       aria-modal={save ? true : undefined}
       aria-labelledby={save ? 'auth-save-title' : undefined}
     >
+      {save && <div className="auth-save-scrim" aria-hidden="true" onClick={busy ? undefined : save.onClose} />}
       <div className="auth-card">
         {save && (
           <div className="auth-save-header">
+            <span className="auth-save-grabber" aria-hidden="true" />
             <CloseButton onClick={save.onClose} disabled={busy} />
+          </div>
+        )}
+        {canGoBack && (
+          <div className="auth-back">
+            <BackButton label="Back" onClick={backToChoices} />
           </div>
         )}
         {save ? (
@@ -272,19 +301,19 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             <div className="auth-oauth">
               <button
                 type="button"
-                className="btn oauth google"
-                disabled={busy}
-                onClick={() => handleOAuth('google')}
-              >
-                Continue with Google
-              </button>
-              <button
-                type="button"
                 className="btn oauth apple"
                 disabled={busy}
                 onClick={() => handleOAuth('apple')}
               >
                 Continue with Apple
+              </button>
+              <button
+                type="button"
+                className="btn oauth google"
+                disabled={busy}
+                onClick={() => handleOAuth('google')}
+              >
+                Continue with Google
               </button>
             </div>
           )}
@@ -315,6 +344,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
               <form
                 className="auth-form"
+                noValidate
                 onSubmit={handleSubmit}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
@@ -323,12 +353,18 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                 }}
               >
                 {mode === 'signup' && (
-                  <label className="field">
+                  <label className={`field${fieldErrors.displayName ? ' has-error' : ''}`}>
                     <span>Display name</span>
                     <input
                       type="text"
+                      name="displayName"
                       value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
+                      onChange={(e) => {
+                        setDisplayName(e.target.value)
+                        clearFieldError('displayName')
+                      }}
+                      aria-invalid={fieldErrors.displayName ? true : undefined}
+                      aria-describedby={fieldErrors.displayName ? 'auth-name-error' : undefined}
                       autoComplete="nickname"
                       enterKeyHint="next"
                       placeholder="How friends will see you"
@@ -336,18 +372,38 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                       maxLength={40}
                       required
                     />
+                    {fieldErrors.displayName && (
+                      <span id="auth-name-error" className="field-error">
+                        {fieldErrors.displayName}
+                      </span>
+                    )}
                   </label>
                 )}
-                <label className="field">
+                <label className={`field${fieldErrors.email ? ' has-error' : ''}`}>
                   <span>Email</span>
                   <input
                     type="email"
+                    name="email"
+                    inputMode="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value)
+                      clearFieldError('email')
+                    }}
                     autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     enterKeyHint={mode === 'forgot' ? 'send' : 'next'}
                     required
+                    aria-invalid={fieldErrors.email ? true : undefined}
+                    aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
                   />
+                  {fieldErrors.email && (
+                    <span id="auth-email-error" className="field-error">
+                      {fieldErrors.email}
+                    </span>
+                  )}
                 </label>
                 {mode === 'signup' && !save && (
                   <label className="field">
@@ -371,19 +427,33 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                   </label>
                 )}
                 {mode !== 'forgot' && (
-                  <label className="field">
+                  <label className={`field${fieldErrors.password ? ' has-error' : ''}`}>
                     <span>Password</span>
                     <input
                       type="password"
+                      name="password"
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value)
+                        clearFieldError('password')
+                      }}
+                      aria-invalid={fieldErrors.password ? true : undefined}
                       autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                       enterKeyHint="go"
                       minLength={6}
                       required
-                      aria-describedby={mode === 'signup' ? 'auth-password-hint' : undefined}
+                      aria-describedby={
+                        [fieldErrors.password && 'auth-password-error', mode === 'signup' && !fieldErrors.password && 'auth-password-hint']
+                          .filter(Boolean)
+                          .join(' ') || undefined
+                      }
                     />
-                    {mode === 'signup' && (
+                    {fieldErrors.password && (
+                      <span id="auth-password-error" className="field-error">
+                        {fieldErrors.password}
+                      </span>
+                    )}
+                    {mode === 'signup' && !fieldErrors.password && (
                       <span id="auth-password-hint" className="auth-field-hint">
                         At least 6 characters
                       </span>
@@ -459,6 +529,11 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             </button>
           )}
           {!save && !showEmail && error && <p className="form-error">{error}</p>}
+          {save && (
+            <button type="button" className="link-btn auth-not-now" disabled={busy} onClick={save.onClose}>
+              Not now
+            </button>
+          )}
 
           <p className="auth-legal">
             <LegalDocLink file="privacy.html">Privacy policy</LegalDocLink>

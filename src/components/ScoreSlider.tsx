@@ -6,7 +6,6 @@ import {
   formatScoreOutOf,
   scoreColor,
   scoreFromTyped,
-  scoreGradientCss,
   scoreTextStyle,
   snapScore,
 } from '../lib/scoreScale'
@@ -85,8 +84,8 @@ export function ScoreSlider({ value, onChange, label }: SliderProps) {
         }}
       >
         <span className="score-track-bar" aria-hidden="true">
-          <span className="score-track-scale" style={{ background: scoreGradientCss() }} />
-          <span className="score-track-rest" style={{ left: pct }} />
+          {/* One solid fill in the score's own colour, not a rainbow of every score. */}
+          <span className="score-track-fill" style={{ width: pct, background: color }} />
         </span>
         <span className="score-thumb" style={{ left: pct, background: color }} aria-hidden="true" />
       </div>

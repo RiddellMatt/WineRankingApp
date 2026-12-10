@@ -103,9 +103,11 @@ export function aiLabelToScanResult(label: AiLabelScan): ScanResult {
   }
 }
 
-export async function scanLabelWithAi(file: File): Promise<LabelScanResult> {
+export async function scanLabelWithAi(file: File, signal?: AbortSignal): Promise<LabelScanResult> {
   const body = await buildAiScanInvokeBody(file)
-  const { data, error } = await invokeEdgeFunction<ScanLabelPayload>('scan-label', body)
+  if (signal?.aborted) throw new LabelScanError('Scan cancelled.', 'cancelled')
+  const { data, error } = await invokeEdgeFunction<ScanLabelPayload>('scan-label', body, undefined, signal)
+  if (signal?.aborted) throw new LabelScanError('Scan cancelled.', 'cancelled')
 
   if (error) {
     const { message, code } = await readFunctionError(error, data)

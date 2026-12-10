@@ -33,3 +33,28 @@ export function usePhoneAuthLayout(): boolean {
 
   return phone
 }
+
+export type AuthField = 'displayName' | 'email' | 'password'
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** Plain words for a field that can't be sent yet, in the order the form shows them. */
+export function authFieldErrors(input: {
+  mode: 'signin' | 'signup' | 'forgot'
+  displayName: string
+  email: string
+  password: string
+}): Partial<Record<AuthField, string>> {
+  const errors: Partial<Record<AuthField, string>> = {}
+  if (input.mode === 'signup' && input.displayName.trim().length < 2) {
+    errors.displayName = 'Add the name friends will see.'
+  }
+  const email = input.email.trim()
+  if (!email) errors.email = 'Enter your email address.'
+  else if (!EMAIL_PATTERN.test(email)) errors.email = 'Check the email address.'
+  if (input.mode !== 'forgot') {
+    if (!input.password) errors.password = input.mode === 'signup' ? 'Choose a password.' : 'Enter your password.'
+    else if (input.mode === 'signup' && input.password.length < 6) errors.password = 'Use at least 6 characters.'
+  }
+  return errors
+}
