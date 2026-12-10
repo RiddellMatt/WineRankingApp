@@ -281,6 +281,18 @@ textarea::placeholder {
   object-position: center;
 }
 
+/* A pushed settings page: Back takes the left slot, so it needs room for
+   its label; the right slot matches it so the title stays centred. */
+.header-inner.is-pushed {
+  grid-template-columns: minmax(5rem, 1fr) minmax(0, auto) minmax(5rem, 1fr);
+  gap: 0.25rem;
+}
+
+.header-inner.is-pushed .nav-back {
+  justify-self: start;
+  margin: 0;
+}
+
 .header-page-title {
   margin: 0;
   min-width: 0;
@@ -860,14 +872,6 @@ textarea::placeholder {
   flex: 0 0 auto;
 }
 
-.profile-panel-email {
-  margin: 0.2rem 0 0;
-  font-size: var(--fs-13);
-  color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .profile-level {
   margin-top: 0.55rem;
   max-width: 100%;
@@ -1094,6 +1098,17 @@ textarea::placeholder {
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--bg-soft);
+}
+
+.own-activity-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.own-activity-head .activity-score {
+  flex-shrink: 0;
 }
 
 .own-activity-line {
@@ -4276,9 +4291,45 @@ button.tasting-tag-pill-btn.active {
   cursor: pointer;
 }
 
-.ranking-preference-card.active,
-.ranking-preference-card:hover:not(:disabled) {
-  border-color: var(--accent);
+.account-ranking-list .ranking-preference-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--text);
+}
+
+/* The settings list marks the choice with a neutral check, not the accent. */
+.ranking-preference-card.active {
+  border-color: var(--selected-border);
+  background: var(--selected-bg);
+}
+
+@media (hover: hover) {
+  .ranking-preference-card:hover:not(:disabled) {
+    border-color: var(--text-faint);
+  }
+}
+
+.ranking-preference-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.ranking-preference-check {
+  flex: 0 0 1.25rem;
+  display: flex;
+  justify-content: center;
+  color: var(--text);
+}
+
+.ranking-preference-status {
+  margin: 0.75rem 0 0;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+.ranking-preference-status .form-error {
+  margin: 0;
 }
 
 .ranking-preference-card:disabled {
@@ -5367,6 +5418,17 @@ html.keyboard-open .auth-screen {
   color: var(--text-faint);
 }
 
+.activity-sub-type {
+  flex: none;
+  white-space: nowrap;
+}
+
+.activity-sub-type .wine-type-dot {
+  margin-right: 0.3rem;
+}
+
+.activity-sub-type + .activity-sub-text::before,
+.activity-sub-type + .activity-sub-time::before,
 .activity-sub-text + .activity-sub-time::before {
   content: '·';
   margin-right: 0.45rem;
@@ -5442,6 +5504,16 @@ html.keyboard-open .auth-screen {
 .activity-reaction-emoji {
   font-size: var(--fs-16);
   line-height: 1;
+}
+
+/* Pale emoji such as the champagne glass fade into the White theme's light
+   chips: a hairline outline keeps them readable without recolouring them. */
+[data-theme='light'] .activity-reaction-btn:not(.active) {
+  background: color-mix(in srgb, var(--text) 7%, var(--surface));
+}
+
+[data-theme='light'] .activity-reaction-emoji {
+  filter: drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.4));
 }
 
 .activity-reaction-count {
@@ -9317,27 +9389,74 @@ button.predicted-score.is-locked {
   font-size: var(--fs-24);
 }
 
-/* Taste quiz (src/components/TasteQuiz.tsx) */
-.taste-quiz-backdrop {
+/* Taste quiz (src/components/TasteQuiz.tsx): a full-screen sheet with a
+   fixed bar, a scrolling question and a pinned footer, so the buttons stay
+   put from one question to the next. */
+.taste-quiz {
+  position: fixed;
+  inset: 0;
   z-index: 1250;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  padding-top: var(--safe-top);
+  animation: pro-paywall-up var(--dur-slow) var(--ease-out);
 }
 
-.taste-quiz {
-  max-width: 30rem;
+.taste-quiz-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 0.5rem 0 0.25rem;
+}
+
+.taste-quiz-bar > :last-child {
+  justify-self: end;
+}
+
+.taste-quiz-count {
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.taste-quiz-progress {
+  height: 4px;
+  margin: 0 1.25rem;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  overflow: hidden;
+}
+
+.taste-quiz-progress > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--dur-base) var(--ease-out);
+}
+
+.taste-quiz-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 1.5rem 1.25rem 1rem;
+  width: 100%;
+  max-width: 34rem;
+  margin: 0 auto;
+  animation: motion-fade-in var(--dur-base) var(--ease-out);
 }
 
 .taste-quiz h2 {
   font-family: var(--font-display);
-  font-size: var(--fs-22);
+  font-size: var(--fs-24);
+  line-height: 1.2;
   margin: 0 0 0.5rem;
 }
 
-.taste-quiz-kicker {
-  margin: 0 0 0.35rem;
-  font-size: var(--fs-12);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
+.taste-quiz-intro {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
 }
 
 .taste-quiz-lead,
@@ -9351,30 +9470,39 @@ button.predicted-score.is-locked {
   margin-top: 1rem;
 }
 
-.taste-quiz-progress {
-  height: 4px;
-  border-radius: 999px;
-  background: var(--bg-soft);
-  overflow: hidden;
-  margin-bottom: 0.75rem;
-}
-
-.taste-quiz-progress > div {
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.2s ease;
-}
-
-.taste-quiz-top {
+.taste-quiz-footer {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.75rem;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 0.75rem 1.25rem calc(0.75rem + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  border-top: 1px solid var(--border);
+}
+
+.taste-quiz-footer .form-error {
+  margin: 0 0 0.25rem;
+}
+
+.taste-quiz-skip {
+  align-self: center;
+  min-height: 44px;
+  color: var(--text-dim);
+}
+
+.taste-quiz-saving {
+  margin: 0;
+  text-align: center;
+  color: var(--text-dim);
   font-size: var(--fs-13);
 }
 
-.taste-quiz-count {
-  color: var(--text-faint);
+@media (prefers-reduced-motion: reduce) {
+  .taste-quiz,
+  .taste-quiz-body {
+    animation: none;
+  }
 }
 
 .taste-quiz-options {
@@ -9401,9 +9529,10 @@ button.predicted-score.is-locked {
   gap: 0.15rem;
 }
 
-.taste-quiz-option.active,
-.taste-quiz-option:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .taste-quiz-option:hover {
+    border-color: var(--text-faint);
+  }
 }
 
 .taste-quiz-option.active {
@@ -9442,16 +9571,13 @@ button.predicted-score.is-locked {
   gap: 0.3rem;
 }
 
-.taste-quiz-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  margin-top: 1.25rem;
-}
-
 .taste-quiz-links {
   display: flex;
   justify-content: space-between;
+}
+
+.taste-quiz-links .link-btn {
+  min-height: 44px;
 }
 
 .taste-quiz-summary {
@@ -9492,9 +9618,33 @@ button.predicted-score.is-locked {
   font-size: var(--fs-17);
 }
 
-.taste-card-empty p {
-  margin: 0 0 0.6rem;
-  color: var(--text-dim);
+.taste-card-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.taste-card-empty-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.taste-card-empty-text {
+  font-size: var(--fs-15);
+}
+
+.taste-card-chevron {
+  flex-shrink: 0;
+  color: var(--text-faint);
 }
 
 /* Your year in wine (src/components/YearInWine.tsx) */

@@ -6,12 +6,17 @@ import {
 import { activityWithFriendsClause } from '../lib/wineWithFriends'
 import { BADGE_DEFINITIONS, type BadgeTier } from '../lib/badges'
 import { WineTypePill } from './WineTypePill'
+import { compositeScore } from '../lib/ranking'
+import { formatScore, formatScoreOutOf, scoreTextStyle } from '../lib/scoreScale'
+import { isWishlist } from '../lib/wishlist'
+import type { RankingPreference } from '../types'
 import { BadgeMedal } from './BadgeMedal'
 
 interface Props {
   events: ActivityEvent[]
   viewerId: string
   emptyHint: string
+  rankingPreference: RankingPreference
 }
 
 function badgeIconForEvent(event: ActivityEvent): string | null {
@@ -22,7 +27,7 @@ function badgeIconForEvent(event: ActivityEvent): string | null {
   return BADGE_DEFINITIONS.find((def) => def.id === id)?.icon ?? null
 }
 
-export function OwnActivityFeed({ events, viewerId, emptyHint }: Props) {
+export function OwnActivityFeed({ events, viewerId, emptyHint, rankingPreference }: Props) {
   if (events.length === 0) {
     return (
       <section className="activity-empty own-activity-empty">
@@ -75,13 +80,27 @@ export function OwnActivityFeed({ events, viewerId, emptyHint }: Props) {
         const title = [wine.name, wine.vintage].filter(Boolean).join(' ')
         const withFriends = activityWithFriendsClause(event.withFriends, viewerId)
         const actionPrefix = event.type === 'saved_to_try' ? 'Saved' : 'Tried'
+        // The same score the Social feed shows, so your own log reads the same way.
+        const score = event.type === 'saved_to_try' || isWishlist(wine) ? 0 : compositeScore(wine, rankingPreference)
         return (
           <li className="own-activity-item own-activity-wine" key={event.id}>
-            <p className="own-activity-line">
-              {actionPrefix}{' '}
-              <span className="own-activity-wine-title">{title || 'a wine'}</span>
-              {withFriends && <span className="activity-with-friends"> {withFriends}</span>}
-            </p>
+            <div className="own-activity-head">
+              <p className="own-activity-line">
+                {actionPrefix}{' '}
+                <span className="own-activity-wine-title">{title || 'a wine'}</span>
+                {withFriends && <span className="activity-with-friends"> {withFriends}</span>}
+              </p>
+              {score > 0 && (
+                <span
+                  className="activity-score score-text"
+                  style={scoreTextStyle(score)}
+                  aria-label={`Rated ${formatScoreOutOf(score)}`}
+                >
+                  {formatScore(score)}
+                  <small>/10</small>
+                </span>
+              )}
+            </div>
             {event.wine?.winery?.trim() && (
               <p className="own-activity-sub">{event.wine.winery.trim()}</p>
             )}

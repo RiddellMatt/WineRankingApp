@@ -466,3 +466,23 @@ export function IconClose({ className = 'ui-icon', size = 14 }: IconProps) {
     </svg>
   )
 }
+
+/** SF Symbol–style checkmark, for the chosen row in a settings list. */
+export function IconCheck({ className = 'ui-icon', size = defaultSize }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  )
+}

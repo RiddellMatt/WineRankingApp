@@ -1,5 +1,6 @@
 import { tasteSummary, type TastePrior } from '../lib/tasteQuiz'
 import { TasteDisplay } from './TasteProfile'
+import { IconChevron } from './icons/UiIcons'
 
 interface Props {
   prior: TastePrior | null
@@ -11,14 +12,15 @@ interface Props {
 export function TasteCard({ prior, onTakeQuiz }: Props) {
   if (!prior) {
     if (!onTakeQuiz) return null
+    // A quiet row, not a second call to action: the Cellar card already asks.
     return (
-      <section className="taste-card taste-card-empty">
-        <span className="taste-card-label">Your taste</span>
-        <p>Take the 60-second taste quiz so menu scans rank wines for you from the start.</p>
-        <button type="button" className="btn primary small" onClick={onTakeQuiz}>
-          Take the taste quiz
-        </button>
-      </section>
+      <button type="button" className="taste-card taste-card-empty" onClick={onTakeQuiz}>
+        <span className="taste-card-empty-copy">
+          <span className="taste-card-label">Your taste</span>
+          <span className="taste-card-empty-text">Take the 60-second quiz to rank menus for you</span>
+        </span>
+        <IconChevron className="ui-icon taste-card-chevron" />
+      </button>
     )
   }
 

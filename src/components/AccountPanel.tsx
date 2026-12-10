@@ -216,29 +216,22 @@ export function AccountPanel({
     }
   }, [])
 
-  function chooseRanking(preference: RankingPreference) {
-    setDraftRanking(preference)
-    setRankingError('')
-    setRankingSaved(false)
-  }
-
-  function cancelRanking() {
-    setDraftRanking(rankingPreference)
-    setRankingError('')
-    setRankingSaved(false)
-  }
-
-  async function saveRanking() {
-    if (draftRanking === rankingPreference || rankingSaveLock.current) return
+  // Applies on tap, like an iOS settings list; a failed save puts the old choice back.
+  async function chooseRanking(preference: RankingPreference) {
+    if (preference === draftRanking || rankingSaveLock.current) return
+    const previous = draftRanking
     rankingSaveLock.current = true
+    setDraftRanking(preference)
     setRankingError('')
     setRankingSaved(false)
     setRankingBusy(true)
     try {
-      await onRankingPreferenceSaved(draftRanking)
+      await onRankingPreferenceSaved(preference)
       setRankingSaved(true)
     } catch (err) {
-      setRankingError(String((err as Error).message ?? err))
+      console.error('Ranking preference save failed', err)
+      setDraftRanking(previous)
+      setRankingError("Couldn't save that. Check your connection and try again.")
     } finally {
       rankingSaveLock.current = false
       setRankingBusy(false)
@@ -297,7 +290,6 @@ export function AccountPanel({
     }
   }
 
-  const rankingDirty = draftRanking !== rankingPreference
   const appearanceDirty = draftTheme !== savedTheme || draftIcon !== savedIcon
 
   async function handleSaveProfile(e: FormEvent) {
@@ -772,18 +764,18 @@ export function AccountPanel({
       {settingsSection === 'ranking' && (
         <RankingPreferencePicker
           value={draftRanking}
-          onChange={chooseRanking}
+          onChange={(preference) => void chooseRanking(preference)}
           disabled={rankingBusy}
         >
-          <SettingsCommitBar
-            hint="Save changes to update how your wines are scored."
-            dirty={rankingDirty}
-            busy={rankingBusy}
-            saved={rankingSaved}
-            error={rankingError}
-            onSave={() => void saveRanking()}
-            onCancel={cancelRanking}
-          />
+          <p className="ranking-preference-status" role="status">
+            {rankingError ? (
+              <span className="form-error">{rankingError}</span>
+            ) : rankingSaved ? (
+              'Saved. Your wines are scored this way now.'
+            ) : (
+              'Changes how every wine in your cellar is scored.'
+            )}
+          </p>
         </RankingPreferencePicker>
       )}
 
