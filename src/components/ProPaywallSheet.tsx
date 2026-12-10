@@ -9,6 +9,7 @@ import { lockAppScroll } from '../lib/lockAppScroll'
 import { paywallCopy } from '../lib/paywallCopy'
 import { LegalDocLink } from './LegalDocLink'
 import { useProCheckout } from './useProCheckout'
+import { CloseButton } from './CloseButton'
 
 interface Props {
   source: PaywallSource
@@ -105,15 +106,7 @@ export function ProPaywallSheet({
         <div className="pro-paywall-body">
           <div className="modal-header">
             <span className="pro-badge">PRO</span>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onClose}
-              disabled={busy}
-              aria-label="Close"
-            >
-              ×
-            </button>
+            <CloseButton onClick={onClose} disabled={busy} />
           </div>
 
           <h2 id="pro-paywall-title" className="pro-paywall-title">
@@ -203,22 +196,22 @@ export function ProPaywallSheet({
                 {ctaLabel}
               </button>
               {checkout.canCheckout && <p className="pro-paywall-terms">{terms}</p>}
+              {checkout.path === 'store' && checkout.canCheckout && (
+                <button
+                  type="button"
+                  className="pro-paywall-restore"
+                  disabled={checkout.restoreBusy || busy}
+                  onClick={() => void handleRestore()}
+                >
+                  {checkout.restoreBusy ? 'Restoring…' : 'Restore purchases'}
+                </button>
+              )}
             </>
           )}
 
           {checkout.error && <p className="form-error">{checkout.error}</p>}
 
           <div className="pro-paywall-links">
-            {checkout.path === 'store' && checkout.canCheckout && (
-              <button
-                type="button"
-                className="link-btn"
-                disabled={checkout.restoreBusy || busy}
-                onClick={() => void handleRestore()}
-              >
-                {checkout.restoreBusy ? 'Restoring…' : 'Restore purchases'}
-              </button>
-            )}
             <button
               type="button"
               className="link-btn"

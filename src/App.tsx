@@ -70,6 +70,7 @@ import { computePlayerXpDelta, decideXpCellarFeedback } from './lib/playerXpFeed
 import { RankingPreferenceModal } from './components/RankingPreferenceModal'
 import { hapticSuccess, hapticTap } from './lib/haptics'
 import { TasteQuiz } from './components/TasteQuiz'
+import { TasteQuizPrompt } from './components/TasteQuizPrompt'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
 import {
@@ -302,7 +303,6 @@ export default function App() {
   const [tastePrior, setTastePrior] = useState<TastePrior | null>(null)
   const [tastePriorLoaded, setTastePriorLoaded] = useState(false)
   const [tasteQuiz, setTasteQuiz] = useState<{ retake: boolean } | null>(null)
-  const tasteQuizOfferedRef = useRef(false)
   const [yearRecapOpen, setYearRecapOpen] = useState(false)
   const [recapBannerDismissed, setRecapBannerDismissed] = useState(() =>
     isRecapBannerDismissed(recapYearFor()),
@@ -1130,7 +1130,6 @@ export default function App() {
   const tasteUserId = cloudUser?.id ?? null
   useEffect(() => {
     let cancelled = false
-    tasteQuizOfferedRef.current = false
     // A quiz taken before signing in carries over to the account.
     const local = loadLocalTastePrior(tasteUserId) ?? (tasteUserId ? loadLocalTastePrior(null) : null)
     setTastePrior(local)
@@ -1159,29 +1158,19 @@ export default function App() {
     }
   }, [tasteUserId, configured])
 
-  // Offer the quiz once, to someone who hasn't taken or skipped it, when
-  // nothing else is on screen.
+  // Offer the quiz as a card on the cellar, never as a sheet over a first
+  // launch: people see their cellar first and take the quiz when they choose.
+  const [tasteQuizDismissed, setTasteQuizDismissed] = useState(() => hasSkippedTasteQuiz(tasteUserId))
   useEffect(() => {
-    if (tasteQuizOfferedRef.current) return
-    if (!mainAppShell || authGateScreen || !cellarReady || !tastePriorLoaded) return
-    if (cloudUser && !profileLoaded) return
-    if (rankingSetupOpen || guideOpen || uploadOffer) return
-    tasteQuizOfferedRef.current = true
-    if (tastePrior || hasSkippedTasteQuiz(tasteUserId)) return
-    setTasteQuiz({ retake: false })
-  }, [
-    mainAppShell,
-    authGateScreen,
-    cellarReady,
-    tastePriorLoaded,
-    cloudUser,
-    profileLoaded,
-    rankingSetupOpen,
-    guideOpen,
-    uploadOffer,
-    tastePrior,
-    tasteUserId,
-  ])
+    setTasteQuizDismissed(hasSkippedTasteQuiz(tasteUserId))
+  }, [tasteUserId])
+  const tasteQuizPromptVisible =
+    tastePriorLoaded && !tastePrior && !tasteQuizDismissed && (!cloudUser || profileLoaded)
+
+  function dismissTasteQuizPrompt() {
+    markTasteQuizSkipped(tasteUserId)
+    setTasteQuizDismissed(true)
+  }
 
   async function completeTasteQuiz(prior: TastePrior) {
     setTastePrior(prior)
@@ -1193,7 +1182,7 @@ export default function App() {
   }
 
   function closeTasteQuiz(skipped: boolean) {
-    if (skipped && !tastePrior) markTasteQuizSkipped(tasteUserId)
+    if (skipped && !tastePrior) dismissTasteQuizPrompt()
     setTasteQuiz(null)
   }
 
@@ -1907,7 +1896,7 @@ export default function App() {
               friendNameById={friendNameById}
               rankingPreference={rankingPreference}
               shareAttribution={`From ${friendView.name}'s cellar`}
-              backButton={{ label: '← Back to friends', onClick: () => setFriendView(null) }}
+              backButton={{ label: 'Friends', onClick: () => setFriendView(null) }}
               onSaveToWishlist={(wine) => handleSaveWishlistFromFriend(wine, friendView.name)}
               completedJourneys={friendCompletedJourneys}
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}
@@ -1966,6 +1955,7 @@ export default function App() {
               wines={cellarTried}
               rankingPreference={rankingPreference}
               onUpgrade={() => openPaywall('insights')}
+              onLogWine={goToAddTab}
             />
           )
         ) : (
@@ -1994,6 +1984,10 @@ export default function App() {
                 Want to try ({cellarWishlist.length})
               </button>
             </section>
+
+            {cellarSegment === 'tried' && cellarTried.length > 0 && tasteQuizPromptVisible && (
+              <TasteQuizPrompt onStart={openTasteQuiz} onDismiss={dismissTasteQuizPrompt} />
+            )}
 
             {cellarSegment === 'tried' && stats && stats.count > 0 && (
               <section className="cellar-summary" aria-label="Cellar summary">
@@ -2086,32 +2080,43 @@ export default function App() {
 
             {cellarSegment === 'tried' && cellarTried.length === 0 ? (
               cloudUser && !cellarReady ? null : cellarExampleVisible(cellarTried.length, exampleDismissed) ? (
-                <CellarExample
-                  onScan={() => startAddWine('tried', true)}
-                  onImport={() => openHistoryImport('empty_cellar')}
-                  onRemove={() => {
-                    dismissCellarExample(exampleUserId)
-                    setExampleDismissed(true)
-                  }}
-                />
+                // With an empty cellar the example and its Scan button come first.
+                <>
+                  <CellarExample
+                    onScan={() => startAddWine('tried', true)}
+                    onImport={() => openHistoryImport('empty_cellar')}
+                    onRemove={() => {
+                      dismissCellarExample(exampleUserId)
+                      setExampleDismissed(true)
+                    }}
+                  />
+                  {tasteQuizPromptVisible && (
+                    <TasteQuizPrompt onStart={openTasteQuiz} onDismiss={dismissTasteQuizPrompt} />
+                  )}
+                </>
               ) : (
-                <section className="empty cellar-empty">
-                  <p className="cellar-empty-text">No wines in your cellar yet.</p>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    onClick={() => startAddWine('tried', true)}
-                  >
-                    Scan a label
-                  </button>
-                  <button
-                    type="button"
-                    className="link-btn cellar-import-link"
-                    onClick={() => openHistoryImport('empty_cellar')}
-                  >
-                    Import from Vivino or CellarTracker
-                  </button>
-                </section>
+                <>
+                  <section className="empty cellar-empty">
+                    <p className="cellar-empty-text">No wines in your cellar yet.</p>
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={() => startAddWine('tried', true)}
+                    >
+                      Scan a label
+                    </button>
+                    <button
+                      type="button"
+                      className="link-btn cellar-import-link"
+                      onClick={() => openHistoryImport('empty_cellar')}
+                    >
+                      Import from Vivino or CellarTracker
+                    </button>
+                  </section>
+                  {tasteQuizPromptVisible && (
+                    <TasteQuizPrompt onStart={openTasteQuiz} onDismiss={dismissTasteQuizPrompt} />
+                  )}
+                </>
               )
             ) : cellarSegment === 'wishlist' && cellarWishlist.length === 0 ? (
               <section className="empty cellar-empty">

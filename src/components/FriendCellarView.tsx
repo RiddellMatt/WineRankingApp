@@ -14,6 +14,7 @@ import { compareByRank, isWineFavorite } from '../lib/ranking'
 import { triedWines, wishlistIdentityKey, wishlistWines } from '../lib/wishlist'
 import { formatWithFriendsNames } from '../lib/wineWithFriends'
 import type { RankingPreference, Wine } from '../types'
+import { BackButton } from './BackButton'
 
 function sortWinesByRating(wines: Wine[], rankingPreference: RankingPreference): Wine[] {
   return [...wines].sort((a, b) => compareByRank(a, b, rankingPreference))
@@ -178,9 +179,7 @@ export function FriendCellarView({
   if (favoritesOpen) {
     return (
       <>
-        <button type="button" className="btn ghost friend-back" onClick={() => setFavoritesOpen(false)}>
-          ← Cellar
-        </button>
+        <BackButton label="Cellar" onClick={() => setFavoritesOpen(false)} />
         {toolbar}
         <h2 className="friend-cellar-title friend-favorites-screen-title">{possessive} favorites</h2>
         <ol className="wine-list">
@@ -193,9 +192,7 @@ export function FriendCellarView({
   return (
     <>
       {backButton && (
-        <button type="button" className="btn ghost friend-back" onClick={backButton.onClick}>
-          {backButton.label}
-        </button>
+        <BackButton label={backButton.label} onClick={backButton.onClick} />
       )}
       {toolbar}
       <div className="friend-cellar-header">

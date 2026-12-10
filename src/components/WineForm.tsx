@@ -64,6 +64,7 @@ import { ScanPourOverlay } from './ScanPourOverlay'
 import { WithFriendsPicker } from './WithFriendsPicker'
 import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
 import { normalizeWithFriendIds } from '../lib/wineWithFriends'
+import { CloseButton } from './CloseButton'
 
 interface Props {
   initial: Wine | null
@@ -703,9 +704,7 @@ export function WineForm({
               <p className="modal-destination-hint">{destinationHint}</p>
             )}
           </div>
-          <button type="button" className="icon-btn" onClick={finishClose} aria-label="Close">
-            ✕
-          </button>
+          <CloseButton onClick={finishClose} />
         </div>
 
         <div

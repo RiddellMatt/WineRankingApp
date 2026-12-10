@@ -21,7 +21,7 @@ import { redeemProOnServer } from '../lib/proApi'
 import { updateDisplayName, uploadAvatar, removeAvatar, type UserProfile } from '../lib/profileDb'
 import type { RankingPreference } from '../types'
 import { applyAppIcon, loadStoredAppIcon, type AppIconVariant } from '../lib/appIcon'
-import { applyTheme, loadStoredTheme, previewTheme, type AppTheme } from '../lib/themes'
+import { applyTheme, loadThemePreference, previewTheme, type ThemePreference } from '../lib/themes'
 import { RankingPreferencePicker } from './RankingPreferencePicker'
 import { RatingTips } from './RatingTips'
 import { APP_NAME_PRO } from '../brand'
@@ -34,6 +34,7 @@ import { SettingsCommitBar } from './SettingsCommitBar'
 import { SettingsMenu } from './SettingsMenu'
 import { LegalDocLink } from './LegalDocLink'
 import type { AccountSettingsSection } from './accountSettings'
+import { BackButton } from './BackButton'
 
 interface Props {
   profile: UserProfile | null
@@ -82,7 +83,7 @@ export function AccountPanel({
   settingsSection,
   onSettingsSectionChange,
   onBack,
-  backLabel = '← Back',
+  backLabel = 'Back',
   onReplayGuide,
   onTakeTasteQuiz,
   onExport,
@@ -144,8 +145,8 @@ export function AccountPanel({
   const [rankingSaved, setRankingSaved] = useState(false)
   const rankingSaveLock = useRef(false)
 
-  const [savedTheme, setSavedTheme] = useState<AppTheme>(() => loadStoredTheme())
-  const [draftTheme, setDraftTheme] = useState<AppTheme>(() => loadStoredTheme())
+  const [savedTheme, setSavedTheme] = useState<ThemePreference>(() => loadThemePreference())
+  const [draftTheme, setDraftTheme] = useState<ThemePreference>(() => loadThemePreference())
   const [savedIcon, setSavedIcon] = useState<AppIconVariant>(() => loadStoredAppIcon())
   const [draftIcon, setDraftIcon] = useState<AppIconVariant>(() => loadStoredAppIcon())
   const [appearanceBusy, setAppearanceBusy] = useState(false)
@@ -204,7 +205,7 @@ export function AccountPanel({
 
   useEffect(() => {
     return () => {
-      previewTheme(loadStoredTheme())
+      previewTheme(loadThemePreference())
     }
   }, [])
 
@@ -237,14 +238,14 @@ export function AccountPanel({
     }
   }
 
-  function chooseTheme(next: AppTheme) {
+  function chooseTheme(next: ThemePreference) {
     setDraftTheme(next)
     setAppearanceError('')
     setAppearanceSaved(false)
     previewTheme(next)
   }
 
-  function applyMenuTheme(next: AppTheme) {
+  function applyMenuTheme(next: ThemePreference) {
     setDraftTheme(next)
     setSavedTheme(next)
     setAppearanceError('')
@@ -402,9 +403,7 @@ export function AccountPanel({
     <div className="account-panel">
       {onBack && (
         <div className="account-settings-toolbar">
-          <button type="button" className="btn ghost friend-back" onClick={onBack}>
-            {backLabel}
-          </button>
+          <BackButton label={backLabel} onClick={onBack} />
         </div>
       )}
 

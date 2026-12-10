@@ -5,6 +5,7 @@ import { compositeScore } from '../lib/ranking'
 import { formatScoreOutOf } from '../lib/scoreScale'
 import { formatInsightWinePrice, type InsightsLeaderKind } from '../lib/insightsLeaders'
 import type { RankingPreference, Wine } from '../types'
+import { CloseButton } from './CloseButton'
 
 const TITLES: Record<InsightsLeaderKind, string> = {
   value: 'Best value',
@@ -30,9 +31,7 @@ export function InsightsLeadersModal({ kind, wines, rankingPreference, onClose }
       <div className="modal insights-leaders-modal" role="dialog" aria-labelledby="insights-leaders-title">
         <div className="modal-header insights-leaders-header">
           <h2 id="insights-leaders-title">Your top 3 · {TITLES[kind]}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
+          <CloseButton onClick={onClose} />
         </div>
         <div className="insights-leaders-body">
           {wines.length === 0 ? (
