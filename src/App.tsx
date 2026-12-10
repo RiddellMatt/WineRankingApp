@@ -370,7 +370,8 @@ export default function App() {
     const el = contentRef.current
     if (!el) return
     el.scrollTop = 0
-  }, [view, friendView])
+    // A settings page opens at its top, not where the list above it was scrolled to.
+  }, [view, friendView, profileSettingsSection])
 
   const lastNativeTabRef = useRef<NativeTabId>(view === 'profile' ? 'cellar' : view)
   if (view !== 'profile') lastNativeTabRef.current = view
