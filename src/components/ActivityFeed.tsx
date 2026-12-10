@@ -23,6 +23,8 @@ import type { RankingPreference, Wine } from '../types'
 import type { BadgeTier } from '../lib/badges'
 import { BadgeMedal } from './BadgeMedal'
 import { ReportControl } from './ReportSheet'
+import { MilestoneGlyph } from './icons/MilestoneGlyph'
+import { IconHeart } from './icons/UiIcons'
 
 interface Props {
   events: ActivityEvent[]
@@ -95,7 +97,7 @@ export function ActivityFeed({
     return (
       <section className="activity-empty">
         <span className="empty-icon" aria-hidden="true">
-          🥂
+          <MilestoneGlyph icon="🥂" />
         </span>
         <p>{emptyHint}</p>
       </section>
@@ -312,7 +314,8 @@ export function ActivityFeed({
                       aria-label={saved ? 'Saved to try' : `Save to try, ${title.trim() || 'this wine'}`}
                       onClick={() => onSaveToWishlist!(wine, name)}
                     >
-                      {saved ? 'Saved ✓' : saving ? 'Saving…' : '♡ Save'}
+                      <IconHeart className="ui-icon activity-save-icon" size={14} filled={saved} />
+                      {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}
                     </button>
                   )}
                   {canAddToCellar && (

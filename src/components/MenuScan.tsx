@@ -24,7 +24,7 @@ import { FriendRatingsLine } from './FriendRatingsLine'
 import type { ShareWineCardInput } from '../lib/shareWineCard'
 import { ScanPourOverlay } from './ScanPourOverlay'
 import { ShareWineCardSheet } from './ShareWineCardSheet'
-import { IconChevron, IconWineBottle, IconWineList } from './icons/UiIcons'
+import { IconChevron, IconHeart, IconWineBottle, IconWineList } from './icons/UiIcons'
 
 interface Props {
   wines: Wine[]
@@ -473,7 +473,8 @@ export function MenuScan({
                       disabled={saved || saving}
                       onClick={() => handleSaveToWishlist(m, key)}
                     >
-                      {saved ? 'Saved ✓' : saving ? 'Saving…' : pro ? '♡ Save to try' : '♡ Save · Pro'}
+                      <IconHeart size={16} filled={saved} />
+                      {saved ? 'Saved to try' : saving ? 'Saving…' : pro ? 'Save to try' : 'Save · Pro'}
                     </button>
                   )}
                   {/* Secondary actions read as links under the two buttons. */}

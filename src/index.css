@@ -2856,8 +2856,10 @@ button.tasting-tag-pill-btn.active {
 }
 
 .wine-with-friends-icon {
+  display: inline-flex;
   font-size: var(--fs-15);
   line-height: 1;
+  color: var(--text-dim);
 }
 
 .with-friends-field {
@@ -3297,7 +3299,7 @@ button.tasting-tag-pill-btn.active {
   font-weight: 800;
   letter-spacing: 0.02em;
   border: 1px solid var(--border);
-  background: var(--surface-2);
+  background: var(--surface-hover);
 }
 
 .share-destination-icon-instagram {
@@ -3590,6 +3592,7 @@ button.tasting-tag-pill-btn.active {
   font-size: 3rem;
   display: block;
   margin-bottom: 0.5rem;
+  color: var(--text-faint);
 }
 
 .empty h2 {
@@ -5470,7 +5473,7 @@ html.show-banner-ad .account-panel {
   margin-bottom: 1rem;
   padding: 0.75rem 0.85rem;
   border-radius: var(--radius);
-  background: var(--surface-2, var(--surface));
+  background: var(--surface-hover);
   border: 1px solid var(--border);
 }
 
@@ -6451,9 +6454,8 @@ html.show-banner-ad .account-panel {
 .passport-active-journey {
   padding: 1.1rem 1.15rem;
   border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
-  border-color: color-mix(in srgb, var(--gold) 40%, var(--border));
-  background: linear-gradient(145deg, color-mix(in srgb, var(--gold) 10%, var(--surface)), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--border));
+  background: color-mix(in srgb, var(--gold) 6%, var(--surface));
 }
 
 .passport-active-journey-head {
@@ -6463,8 +6465,10 @@ html.show-banner-ad .account-panel {
 }
 
 .passport-active-journey-icon {
+  display: flex;
   font-size: 2rem; /* display size, outside the type scale */
   line-height: 1;
+  color: var(--gold);
 }
 
 .passport-active-journey-eyebrow {
@@ -6507,8 +6511,10 @@ html.show-banner-ad .account-panel {
 }
 
 .monthly-challenge-icon {
+  display: flex;
   font-size: var(--fs-28);
   line-height: 1;
+  color: var(--gold);
 }
 
 .monthly-challenge-eyebrow {
@@ -6646,8 +6652,11 @@ html.show-banner-ad .account-panel {
 }
 
 .passport-stamp-icon {
+  display: flex;
+  justify-content: center;
   font-size: var(--fs-24);
   line-height: 1;
+  color: var(--gold);
 }
 
 .passport-stamp-label {
@@ -6765,8 +6774,8 @@ html.show-banner-ad .account-panel {
   gap: 0.75rem;
   padding: 1rem 1.1rem;
   border-radius: var(--radius);
-  background: linear-gradient(135deg, rgba(122, 31, 61, 0.18), rgba(90, 44, 59, 0.08));
-  border: 1px solid rgba(122, 31, 61, 0.25);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
 }
 
 .passport-highlight p {
@@ -6775,7 +6784,9 @@ html.show-banner-ad .account-panel {
 }
 
 .passport-highlight-icon {
+  display: flex;
   font-size: var(--fs-22);
+  color: var(--gold);
 }
 
 .passport-grid {
@@ -6832,7 +6843,7 @@ html.show-banner-ad .account-panel {
 .passport-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 70%, var(--accent)), var(--gold));
+  background: var(--gold);
 }
 
 .passport-bar-value {
@@ -6871,10 +6882,6 @@ html.show-banner-ad .account-panel {
   border-radius: var(--radius);
 }
 
-.badge-card.locked {
-  opacity: 0.72;
-}
-
 .badge-medal {
   position: relative;
   flex-shrink: 0;
@@ -6884,68 +6891,67 @@ html.show-banner-ad .account-panel {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow:
-    inset 0 2px 5px rgba(255, 255, 255, 0.45),
-    inset 0 -3px 6px rgba(0, 0, 0, 0.35),
-    0 4px 10px rgba(0, 0, 0, 0.28);
-  border: 2px solid rgba(255, 255, 255, 0.25);
+  /* Ink for the glyph on the metal fills below. */
+  color: #2a1a14;
 }
 
 .badge-medal-icon {
-  font-size: var(--fs-24);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+  display: flex;
+  font-size: 1.75rem;
+  line-height: 1;
 }
 
 .badge-medal-tier {
   position: absolute;
-  bottom: -0.35rem;
+  bottom: -0.45rem;
   left: 50%;
   transform: translateX(-50%);
-  padding: 0.1rem 0.4rem;
+  padding: 0.08rem 0.45rem;
   border-radius: 999px;
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 650;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
   white-space: nowrap;
 }
 
 .badge-medal-sm {
   width: 2.65rem;
   height: 2.65rem;
-  border-width: 1.5px;
 }
 
 .badge-medal-sm .badge-medal-icon {
-  font-size: var(--fs-17);
+  font-size: 1.2rem;
 }
 
 .badge-medal-sm .badge-medal-tier {
-  font-size: 0.52rem;
-  padding: 0.05rem 0.32rem;
-  bottom: -0.28rem;
+  font-size: 0.56rem;
+  padding: 0.02rem 0.32rem;
+  bottom: -0.38rem;
 }
 
+/* Not earned yet: an outline, so earned medals carry the colour. */
 .badge-tier-locked {
-  background: #5a5a5a;
+  background: transparent;
+  border: 1.5px dashed color-mix(in srgb, var(--text-faint) 55%, transparent);
+  color: var(--text-faint);
 }
 
 .badge-tier-bronze {
-  background: #b8652a;
+  background: #c98a5a;
 }
 
 .badge-tier-silver {
-  background: #aeb4bc;
+  background: #c3c8cf;
 }
 
 .badge-tier-gold {
-  background: #d4b429;
+  background: #e3bf4a;
 }
 
 .badge-tier-diamond {
-  background: #6eb8d4;
+  background: #8fcde3;
 }
 
 .badge-copy {
@@ -7001,18 +7007,24 @@ html.show-banner-ad .account-panel {
   align-items: flex-start;
   padding: 0.75rem;
   border-radius: 12px;
-  background: var(--surface-2);
+  background: var(--surface-hover);
   border: 1px solid var(--border);
 }
 
 .journey-card.complete {
   border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
-  background: color-mix(in srgb, var(--gold) 8%, var(--surface-2));
+  background: color-mix(in srgb, var(--gold) 8%, var(--surface-hover));
 }
 
 .journey-icon {
+  display: flex;
   font-size: var(--fs-24);
   line-height: 1;
+  color: var(--text-faint);
+}
+
+.journey-card.complete .journey-icon {
+  color: var(--gold);
 }
 
 .journey-copy {
@@ -7048,14 +7060,14 @@ html.show-banner-ad .account-panel {
   flex: 1;
   height: 6px;
   border-radius: 999px;
-  background: var(--surface-3);
+  background: var(--surface-hover);
   overflow: hidden;
 }
 
 .journey-progress-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 70%, white));
+  background: var(--gold);
 }
 
 .journey-progress-label {
@@ -7214,7 +7226,9 @@ html.show-banner-ad .account-panel {
 }
 
 .journey-form-hint-icon {
+  display: flex;
   flex-shrink: 0;
+  color: var(--gold);
 }
 
 .journey-form-hint-line {
@@ -7266,6 +7280,9 @@ html.show-banner-ad .account-panel {
 }
 
 .activity-save-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   font: inherit;
   font-size: var(--fs-13);
   font-weight: 600;
@@ -7326,8 +7343,14 @@ html.show-banner-ad .account-panel {
   font-size: var(--fs-12);
   padding: 0.12rem 0.4rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--gold) 12%, var(--surface-3));
+  background: color-mix(in srgb, var(--gold) 12%, var(--surface-hover));
   border: 1px solid color-mix(in srgb, var(--gold) 25%, var(--border));
+}
+
+.friend-milestone-badge-icon {
+  display: inline-flex;
+  font-size: 1.15em;
+  color: var(--gold);
 }
 
 .friend-milestone-badge-tier {
@@ -8779,9 +8802,7 @@ html.native-ios-tab-bar .user-guide-card {
   color: var(--text);
   border-radius: 18px;
   border: 1px solid color-mix(in srgb, var(--brand-gold) 45%, var(--border));
-  background:
-    radial-gradient(260px 120px at 100% 0%, color-mix(in srgb, var(--brand-gold) 16%, transparent), transparent 70%),
-    var(--surface);
+  background: var(--surface);
   cursor: pointer;
 }
 
@@ -9493,7 +9514,7 @@ button.predicted-score.is-locked {
   margin: 0.75rem 0;
   cursor: pointer;
   border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
-  background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 12%, transparent), transparent);
+  background: color-mix(in srgb, var(--gold) 7%, var(--surface));
 }
 
 .year-entry-title {

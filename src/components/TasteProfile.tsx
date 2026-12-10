@@ -1,5 +1,6 @@
 import type { PointerEvent } from 'react'
 import { TASTE_AXES, type TasteProfile, type WineType } from '../types'
+import { IconClose } from './icons/UiIcons'
 
 /** Read-only pill-on-track rows, shown on wine cards. */
 export function TasteDisplay({ taste }: { taste: TasteProfile }) {
@@ -78,7 +79,7 @@ export function TasteInput({ taste, wineType, onChange }: InputProps) {
                 onChange(next)
               }}
             >
-              ✕
+              <IconClose size={12} />
             </button>
           </div>
         )

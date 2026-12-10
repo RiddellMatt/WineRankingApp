@@ -1,4 +1,5 @@
 import { tierLabel, type BadgeTier } from '../lib/badges'
+import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 export const BADGE_TIER_CLASS: Record<BadgeTier, string> = {
   locked: 'badge-tier-locked',
@@ -25,7 +26,9 @@ export function BadgeMedal({ icon, tier, size = 'md', tierCaption }: Props) {
       className={`badge-medal ${BADGE_TIER_CLASS[tier]} ${size === 'sm' ? 'badge-medal-sm' : ''}`}
       aria-hidden="true"
     >
-      <span className="badge-medal-icon">{icon}</span>
+      <span className="badge-medal-icon">
+        <MilestoneGlyph icon={icon} />
+      </span>
       {showRibbon && ribbon && <span className="badge-medal-tier">{ribbon}</span>}
     </span>
   )

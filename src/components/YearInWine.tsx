@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { formatScoreOutOf, scoreColor } from '../lib/scoreScale'
 import { isYearSoFar, type YearInWine as Recap } from '../lib/yearInWine'
 import { shareYearInWine, yearCardStats, type YearCardFormat } from '../lib/yearInWineCard'
+import { IconClose } from './icons/UiIcons'
 
 interface Props {
   recap: Recap
@@ -208,7 +209,7 @@ export function YearInWine({ recap, onClose }: Props) {
         ))}
       </div>
       <button type="button" className="year-close" aria-label="Close" onClick={onClose}>
-        ✕
+        <IconClose size={16} />
       </button>
 
       {slide ? (
