@@ -49,6 +49,10 @@ The on-screen `[test env=…]` chip is controlled by **`VITE_ADMOB_DEBUG_PROBE=t
 2. Complete **payments** profile (tax, bank / payment method). You must do this before you can be paid.
 3. Accept AdMob terms.
 
+### app-ads.txt
+
+`public/app-ads.txt` is served at `https://decantiwine.com/app-ads.txt` and names the publisher id `pub-5228268438882570`. AdMob checks it against the **developer website** on each store listing, so set that to `https://decantiwine.com` in App Store Connect and Play Console. Then in AdMob → **Apps → app-ads.txt**, check the status reads *Verified* (it can take a day).
+
 ### 2. Register the app (once per store)
 
 In AdMob → **Apps** → **Add app**:
