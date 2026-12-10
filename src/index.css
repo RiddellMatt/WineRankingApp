@@ -10513,3 +10513,8 @@ button.predicted-score.is-locked {
 .guest-save-social {
   margin-top: 1rem;
 }
+
+/* The save sheet keeps its buttons right under the reason, not pinned to the bottom. */
+.auth-screen.auth-save .auth-commit {
+  margin-top: 0;
+}
