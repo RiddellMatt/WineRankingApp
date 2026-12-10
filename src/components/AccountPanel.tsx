@@ -53,6 +53,9 @@ interface Props {
   /** After StoreKit/RevenueCat unlock; keeps Pro in UI when Supabase sync is still catching up. */
   onProUnlocked: (opts?: { fromNativeIap?: boolean }) => void
   onSignOut: () => void
+  /** Guest account: offer saving it instead of signing out. */
+  guest?: boolean
+  onSaveAccount?: () => void
   onSignIn: () => void
   settingsSection: AccountSettingsSection
   onSettingsSectionChange: (section: AccountSettingsSection) => void
@@ -81,6 +84,8 @@ export function AccountPanel({
   onProfileSaved,
   onProUnlocked,
   onSignOut,
+  guest = false,
+  onSaveAccount,
   onSignIn,
   settingsSection,
   onSettingsSectionChange,
@@ -427,7 +432,8 @@ export function AccountPanel({
           onSeePlans={signedIn && path !== 'unavailable' ? onUpgrade : undefined}
           onThemeChange={applyMenuTheme}
           onSignOut={signedIn ? onSignOut : undefined}
-          onSignIn={!signedIn && cloudConfigured ? onSignIn : undefined}
+          onSignIn={guest ? onSaveAccount : !signedIn && cloudConfigured ? onSignIn : undefined}
+          guest={guest}
           onReplayGuide={onReplayGuide}
           onTakeTasteQuiz={onTakeTasteQuiz}
           onExport={onExport}

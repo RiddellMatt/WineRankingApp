@@ -10449,3 +10449,67 @@ button.predicted-score.is-locked {
 .scan-hub-add-actions {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 }
+
+/* ---------- Guest accounts ---------- */
+
+.auth-guest {
+  display: block;
+  min-height: 44px;
+  margin: 0.4rem auto 0;
+  padding: 0 0.75rem;
+  font-size: var(--fs-15);
+}
+
+/* The save sheet sits over everything, the paywall included. */
+.auth-screen.auth-save {
+  position: fixed;
+  inset: 0;
+  z-index: 12400;
+  height: auto;
+  background: var(--bg);
+  padding-top: calc(var(--safe-top) + 0.75rem);
+  padding-bottom: calc(max(1.5rem, var(--safe-bottom)) + var(--keyboard-inset, 0px));
+}
+
+.auth-save-header {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 0.25rem;
+}
+
+.auth-save-intro {
+  margin: 0 0 1.25rem;
+  text-align: center;
+}
+
+.auth-save-intro h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-28);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.auth-save-intro p {
+  margin: 0.5rem 0 0;
+  font-size: var(--fs-15);
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.auth-signin-instead {
+  width: 100%;
+  margin-top: 0.6rem;
+}
+
+.pro-paywall-guest-note {
+  margin: 0.5rem 0 0;
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.guest-save-social {
+  margin-top: 1rem;
+}

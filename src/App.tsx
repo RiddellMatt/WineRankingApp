@@ -72,7 +72,7 @@ import { hapticSuccess, hapticTap } from './lib/haptics'
 import { TasteQuiz } from './components/TasteQuiz'
 import { TasteQuizPrompt } from './components/TasteQuizPrompt'
 import { formatAverageNumber } from './lib/scoreScale'
-import { askConfirm, failureMessage, isNetworkError, showError } from './lib/feedback'
+import { askConfirm, failureMessage, isNetworkError, showError, showToast } from './lib/feedback'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
 import {
@@ -132,7 +132,9 @@ import {
   updateRankingPreference,
   type UserProfile,
 } from './lib/profileDb'
-import { prepareReferralForSession } from './lib/referrals'
+import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
+import { clearGuestCarryOver, saveGuestCarryOver, takeGuestCarryOver } from './lib/guestCarryOver'
+import { GuestSaveCard, guestNudgeDue, dismissGuestNudge } from './components/GuestSaveCard'
 import { becameTopWine } from './lib/sharePrompt'
 import { maybeRequestStoreReview } from './lib/storeReview'
 import type { ShareWineCardInput } from './lib/shareWineCard'
@@ -250,6 +252,7 @@ export default function App() {
     exitOffline,
     configured,
     passwordRecovery,
+    isGuest,
   } = useAuth()
   const cloudUser = user && !offlineMode ? user : null
   setActiveProgressUser(cloudUser?.id ?? null)
@@ -340,6 +343,10 @@ export default function App() {
   const [friendsRequestedTab, setFriendsRequestedTab] = useState<'feed' | 'manage' | null>(null)
   /** Bumped when a friend request is answered outside the Friends tab. */
   const [friendsRefreshToken, setFriendsRefreshToken] = useState(0)
+  // Guest accounts: why the save sheet is open, or null when it is closed.
+  const [saveAccountReason, setSaveAccountReason] = useState<string | null>(null)
+  const [guestNudgeTick, setGuestNudgeTick] = useState(0)
+  const wasGuestRef = useRef<{ id: string } | null>(null)
   const [badgeToastItems, setBadgeToastItems] = useState<MilestoneToastItem[]>([])
   const [xpToastItems, setXpToastItems] = useState<XpFeedbackToastItem[]>([])
   const [completedJourneys, setCompletedJourneys] = useState<Set<string>>(() =>
@@ -762,8 +769,38 @@ export default function App() {
   // Free AI scans are shared by label, menu and shelf scans; show the real count.
   useEffect(() => {
     if (!cloudUser || pro) return
-    void refreshFreeScansLeft(cloudUser.id)
-  }, [cloudUser, pro])
+    void refreshFreeScansLeft(cloudUser.id, isGuest)
+  }, [cloudUser, pro, isGuest])
+
+  // A guest who saves the account keeps the same user id. Finish the parts
+  // that waited for a real account: referral credit and the full free scans.
+  useEffect(() => {
+    if (!cloudUser) {
+      wasGuestRef.current = null
+      return
+    }
+    if (isGuest) {
+      wasGuestRef.current = { id: cloudUser.id }
+      return
+    }
+    const was = wasGuestRef.current
+    wasGuestRef.current = null
+    if (!was || was.id !== cloudUser.id) return
+    setSaveAccountReason(null)
+    clearGuestCarryOver()
+    const providers = ((cloudUser.app_metadata?.providers as string[] | undefined) ?? []).filter(
+      (provider) => provider !== 'anonymous',
+    )
+    track({ name: 'guest_saved', props: { method: providers[providers.length - 1] ?? 'email' } })
+    void retryReferralQualification().catch(() => {})
+    void refreshFreeScansLeft(cloudUser.id, false)
+    void fetchMyProfile().then((p) => p && setProfile(p))
+    showToast('Account saved. Your cellar is safe.')
+  }, [cloudUser, isGuest])
+
+  function openSaveAccount(reason: string) {
+    setSaveAccountReason(reason)
+  }
 
   // Device wines held back on the free plan go up once the account is Pro,
   // including after the web checkout redirect reloads the page.
@@ -809,7 +846,11 @@ export default function App() {
         if (discarded && !cancelled) setProgressResetTick((tick) => tick + 1)
         const cloud = await fetchWines(cloudUser.id)
         const local = discarded ? [] : loadWines()
-        if (!cancelled && cloud.length === 0 && local.length > 0) {
+        // A guest who signed in to an existing account: offer their wines here.
+        const carried = isGuest ? null : takeGuestCarryOver(cloudUser.id)
+        if (!cancelled && carried) {
+          setUploadOffer(carried)
+        } else if (!cancelled && cloud.length === 0 && local.length > 0) {
           // Ask in the app, not with a browser dialog. The account shows its own
           // (empty) cellar until the person decides; the device copy is kept.
           setUploadOffer(local)
@@ -1868,7 +1909,7 @@ export default function App() {
           </button>
           <h1 className="header-page-title">{headerPageTitle}</h1>
           <div className="header-actions">
-            {cloudUser && view === 'friends' && !friendView && (
+            {cloudUser && !isGuest && view === 'friends' && !friendView && (
               <NotificationsBell
                 enabled
                 userId={cloudUser.id}
@@ -1920,6 +1961,8 @@ export default function App() {
             onProUnlocked={handleProUnlocked}
             onSignOut={() => signOut()}
             onSignIn={() => exitOffline()}
+            guest={isGuest}
+            onSaveAccount={() => openSaveAccount('Add a login so your cellar is safe if you lose or replace this phone.')}
             onReplayGuide={cloudUser ? replayUserGuide : undefined}
             tastePrior={tastePrior}
             onTakeTasteQuiz={openTasteQuiz}
@@ -1954,6 +1997,11 @@ export default function App() {
                 requestNotificationsRefresh()
                 setFriendView(null)
               }}
+            />
+          ) : cloudUser && isGuest ? (
+            <GuestSaveCard
+              variant="social"
+              onSave={() => openSaveAccount('Friends find you by your account, so save it before you add anyone.')}
             />
           ) : cloudUser ? (
             <FriendsPanel
@@ -2034,8 +2082,20 @@ export default function App() {
               </button>
             </section>
 
-            {cellarSegment === 'tried' && cellarTried.length > 0 && tasteQuizPromptVisible && (
-              <TasteQuizPrompt onStart={openTasteQuiz} onDismiss={dismissTasteQuizPrompt} />
+            {cellarSegment === 'tried' && isGuest && guestNudgeDue(cellarTried.length, guestNudgeTick) ? (
+              <GuestSaveCard
+                variant="cellar"
+                count={cellarTried.length}
+                onSave={() => openSaveAccount('A guest cellar is lost if you delete the app or change phones. Add a login to keep it.')}
+                onDismiss={() => {
+                  dismissGuestNudge(cellarTried.length)
+                  setGuestNudgeTick((n) => n + 1)
+                }}
+              />
+            ) : (
+              cellarSegment === 'tried' &&
+              cellarTried.length > 0 &&
+              tasteQuizPromptVisible && <TasteQuizPrompt onStart={openTasteQuiz} onDismiss={dismissTasteQuizPrompt} />
             )}
 
             {cellarSegment === 'tried' && stats && stats.count > 0 && (
@@ -2383,9 +2443,23 @@ export default function App() {
           pro={pro}
           profileId={profile?.id}
           onSignIn={() => exitOffline()}
+          guest={isGuest}
+          onSaveAccount={() => openSaveAccount('Pro is tied to your account, so it follows you to a new phone.')}
           onProUnlocked={handleProUnlocked}
           onMoreOptions={() => goToAccount(true)}
           onClose={closePaywall}
+        />
+      )}
+
+      {saveAccountReason && isGuest && (
+        <AuthScreen
+          save={{
+            reason: saveAccountReason,
+            onClose: () => setSaveAccountReason(null),
+            onBeforeSignIn: () => {
+              if (cloudUser) saveGuestCarryOver(cloudUser.id, wines)
+            },
+          }}
         />
       )}
 

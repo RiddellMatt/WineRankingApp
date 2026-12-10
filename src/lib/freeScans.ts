@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { FREE_AI_SCANS } from '../../supabase/functions/_shared/scanQuota'
+import { FREE_AI_SCANS, freeAiScansFor } from '../../supabase/functions/_shared/scanQuota'
 import { getSupabase } from './supabase'
 
 /**
@@ -31,12 +31,12 @@ export function useFreeScansLeft(): number {
 }
 
 /** Free scans left, from the scans used so far and any referral bonus. */
-export function remainingFreeScans(used: number, bonus = 0): number {
-  return Math.max(0, FREE_AI_SCANS + Math.max(0, bonus) - Math.max(0, used))
+export function remainingFreeScans(used: number, bonus = 0, isGuest = false): number {
+  return Math.max(0, freeAiScansFor(isGuest) + Math.max(0, bonus) - Math.max(0, used))
 }
 
 /** Read the account's scan history to show the right number before the first scan. */
-export async function refreshFreeScansLeft(userId: string): Promise<void> {
+export async function refreshFreeScansLeft(userId: string, isGuest = false): Promise<void> {
   const supabase = getSupabase()
   const countRows = async (table: 'label_scan_usage' | 'menu_scan_usage') => {
     const { count, error } = await supabase
@@ -53,7 +53,7 @@ export async function refreshFreeScansLeft(userId: string): Promise<void> {
       supabase.from('profiles').select('bonus_menu_scans').eq('id', userId).maybeSingle(),
     ])
     const bonus = profile.error ? 0 : Number(profile.data?.bonus_menu_scans ?? 0)
-    setFreeScansLeft(remainingFreeScans(labels + menus, bonus))
+    setFreeScansLeft(remainingFreeScans(labels + menus, bonus, isGuest))
   } catch {
     // Keep the last known number; the server still decides each scan.
   }

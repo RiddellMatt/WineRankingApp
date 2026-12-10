@@ -140,7 +140,20 @@ export function friendlyPasswordResetError(message: string): string {
   return friendlyEmailAuthError(message)
 }
 
+/** Shown when a guest tries to save with an Apple, Google or email login that already has an account. */
+export const IDENTITY_ALREADY_USED =
+  'That login already has a Decanti account. Sign in to it instead, and we will offer to bring your wines over.'
+
 export function friendlyAuthError(message: string): string {
+  if (/identity.*already.*(linked|exists)|identity_already_exists|already been registered|email_exists/i.test(message)) {
+    return IDENTITY_ALREADY_USED
+  }
+  if (/manual linking is disabled|manual_linking_disabled/i.test(message)) {
+    return 'Saving a guest account is turned off for now. Try again later.'
+  }
+  if (/anonymous sign-ins are disabled|anonymous_provider_disabled/i.test(message)) {
+    return "Trying Decanti without an account isn't available right now. Sign in or create an account to continue."
+  }
   if (/invalid api key/i.test(message)) {
     return (
       friendlySupabaseConfigError('invalid_api_key') ??

@@ -5,7 +5,7 @@ import { callGeminiVision, type VisionAttemptSample } from '../_shared/geminiVis
 import { recordScanEvent } from '../_shared/scanMetrics.ts'
 import { assertProAndScanQuota, ScanPreflightError } from '../_shared/scanPreflight.ts'
 import { deleteScanUpload, resolveScanImageFromBody } from '../_shared/scanImage.ts'
-import { FREE_AI_SCANS } from '../_shared/scanQuota.ts'
+import { freeAiScansFor } from '../_shared/scanQuota.ts'
 
 const MONTHLY_LIMIT = 30
 const MAX_IMAGE_CHARS = 6_000_000
@@ -233,7 +233,7 @@ Deno.serve(async (req) => {
           MONTHLY_LIMIT,
           'pro_required',
           'quota_exceeded',
-          FREE_AI_SCANS,
+          freeAiScansFor(user.is_anonymous === true),
         ),
         resolveScanImageFromBody(admin, user.id, body),
       ])

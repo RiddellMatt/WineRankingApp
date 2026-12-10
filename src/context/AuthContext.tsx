@@ -46,6 +46,14 @@ interface AuthState {
   ) => Promise<SignUpResult>
   signIn: (email: string, password: string) => Promise<string | null>
   signInWithOAuth: (provider: Provider) => Promise<string | null>
+  /** True for a guest (Supabase anonymous user) who has not saved the account yet. */
+  isGuest: boolean
+  /** Start a guest account so the app opens without a sign-up form. */
+  continueAsGuest: () => Promise<string | null>
+  /** Save a guest account with Apple or Google. Keeps the same user id and data. */
+  saveGuestWithOAuth: (provider: Provider) => Promise<string | null>
+  /** Save a guest account with an email and password. */
+  saveGuestWithEmail: (email: string, password: string, displayName?: string) => Promise<SignUpResult>
   signOut: () => Promise<void>
   exitOffline: () => void
   configError: string | null
@@ -257,6 +265,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return err ? friendlyAuthError(err) : null
   }
 
+  async function continueAsGuest(): Promise<string | null> {
+    if (configError) return configError
+    const code = loadRememberedReferralCode().trim()
+    const data: Record<string, string> = { device_id: getDeviceId() }
+    if (code) data.referral_code = code
+    const { error } = await getSupabase().auth.signInAnonymously({ options: { data } })
+    return error ? friendlyAuthError(error.message) : null
+  }
+
+  async function saveGuestWithOAuth(provider: Provider): Promise<string | null> {
+    if (configError) return configError
+    if (!isNativeApp()) return 'Google and Apple sign-in work in the Decanti app.'
+    const err = await startNativeOAuth(provider, { link: true })
+    return err ? friendlyAuthError(err) : null
+  }
+
+  async function saveGuestWithEmail(
+    email: string,
+    password: string,
+    displayName?: string,
+  ): Promise<SignUpResult> {
+    const trimmedName = displayName?.trim()
+    const { data: result, error } = await getSupabase().auth.updateUser({
+      email,
+      password,
+      data: trimmedName ? { display_name: trimmedName } : undefined,
+    })
+    if (error) return { error: friendlyAuthError(friendlyEmailAuthError(error.message)), needsConfirmation: false }
+    // When Supabase asks to confirm the address, the email waits in new_email.
+    const needsConfirmation = Boolean(result.user?.new_email) && !result.user?.email
+    return { error: null, needsConfirmation }
+  }
+
   async function signOut(): Promise<void> {
     await getSupabase().auth.signOut()
     await syncRevenueCatUser(null).catch(() => {})
@@ -281,6 +322,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resendConfirmation,
         signIn,
         signInWithOAuth,
+        isGuest: Boolean(session?.user?.is_anonymous),
+        continueAsGuest,
+        saveGuestWithOAuth,
+        saveGuestWithEmail,
         signOut,
         exitOffline,
         configError,

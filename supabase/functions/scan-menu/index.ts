@@ -3,7 +3,7 @@ import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import { rankModelsForScan, saveVisionSamples } from '../_shared/geminiModelHealth.ts'
 import { callGeminiVision, type VisionAttemptSample } from '../_shared/geminiVision.ts'
 import { recordScanEvent } from '../_shared/scanMetrics.ts'
-import { FREE_AI_SCANS } from '../_shared/scanQuota.ts'
+import { freeAiScansFor } from '../_shared/scanQuota.ts'
 import { assertProAndScanQuota, ScanPreflightError } from '../_shared/scanPreflight.ts'
 import { deleteScanUpload, resolveScanImageFromBody } from '../_shared/scanImage.ts'
 
@@ -180,7 +180,7 @@ Deno.serve(async (req) => {
           MONTHLY_LIMIT,
           'pro_required',
           'quota_exceeded',
-          FREE_AI_SCANS,
+          freeAiScansFor(user.is_anonymous === true),
         ),
         resolveScanImageFromBody(admin, user.id, body),
       ])

@@ -19,6 +19,9 @@ interface Props {
   pro: boolean
   profileId?: string | null
   onSignIn: () => void
+  /** A guest account: buying and restoring wait until the account is saved. */
+  guest?: boolean
+  onSaveAccount?: () => void
   onProUnlocked: (opts?: { fromNativeIap?: boolean }) => void
   /** Opens subscription settings (promo codes, manage billing). */
   onMoreOptions: () => void
@@ -37,6 +40,8 @@ export function ProPaywallSheet({
   pro,
   profileId,
   onSignIn,
+  guest = false,
+  onSaveAccount,
   onProUnlocked,
   onMoreOptions,
   onClose,
@@ -72,6 +77,7 @@ export function ProPaywallSheet({
 
   let ctaLabel: string
   if (busy) ctaLabel = checkout.storeIap ? 'Processing…' : 'Starting checkout…'
+  else if (guest) ctaLabel = 'Save your account to continue'
   else if (!checkout.canCheckout) ctaLabel = 'Sign in to continue'
   else if (trial) ctaLabel = `Start ${trial}`
   else ctaLabel = plan === 'annual' ? 'Continue with yearly' : 'Continue with monthly'
@@ -81,6 +87,11 @@ export function ProPaywallSheet({
     : `${priceLabel}, auto-renews until you cancel${cancelWhere}.`
 
   async function handleContinue() {
+    if (guest && onSaveAccount) {
+      // The paywall stays open underneath, ready once the account is saved.
+      onSaveAccount()
+      return
+    }
     if (!checkout.canCheckout) {
       onClose()
       onSignIn()
@@ -91,6 +102,10 @@ export function ProPaywallSheet({
   }
 
   async function handleRestore() {
+    if (guest && onSaveAccount) {
+      onSaveAccount()
+      return
+    }
     const done = await checkout.restore()
     if (done) onClose()
   }
@@ -195,8 +210,13 @@ export function ProPaywallSheet({
               >
                 {ctaLabel}
               </button>
-              {checkout.canCheckout && <p className="pro-paywall-terms">{terms}</p>}
-              {checkout.path === 'store' && checkout.canCheckout && (
+              {guest && (
+                <p className="pro-paywall-guest-note">
+                  Pro belongs to your account, so save it first. You keep your cellar.
+                </p>
+              )}
+              {(checkout.canCheckout || guest) && priceLabel && <p className="pro-paywall-terms">{terms}</p>}
+              {checkout.path === 'store' && (checkout.canCheckout || guest) && (
                 <button
                   type="button"
                   className="pro-paywall-restore"
