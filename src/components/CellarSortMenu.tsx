@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { SortKey } from '../types'
+import { placeMenuNear, type MenuPlacement } from '../lib/menuPlacement'
 
 export interface CellarSortOption {
   key: SortKey
@@ -17,6 +18,18 @@ export function CellarSortMenu({ value, options, onChange, layout = 'compact' }:
   const [open, setOpen] = useState(false)
   const [sortPicked, setSortPicked] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const [placement, setPlacement] = useState<MenuPlacement>({ above: false, maxHeight: null })
+
+  // Open downward when the menu fits above the tab bar; otherwise open on the
+  // side with more room, capped to that room (it scrolls inside).
+  useLayoutEffect(() => {
+    if (!open) return
+    const trigger = rootRef.current
+    const popover = popoverRef.current
+    if (!trigger || !popover) return
+    setPlacement(placeMenuNear(trigger, popover.scrollHeight))
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -63,7 +76,9 @@ export function CellarSortMenu({ value, options, onChange, layout = 'compact' }:
       </button>
       {open && (
         <div
-          className={`cellar-sort-popover ${layout === 'bar' ? 'cellar-sort-popover--sheet' : ''}`}
+          ref={popoverRef}
+          className={`cellar-sort-popover ${layout === 'bar' ? 'cellar-sort-popover--sheet' : ''}${placement.above ? ' is-above' : ''}`}
+          style={placement.maxHeight != null ? { maxHeight: placement.maxHeight } : undefined}
           role="listbox"
           aria-label="Sort cellar"
         >

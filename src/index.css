@@ -4036,6 +4036,16 @@ button.tasting-tag-pill-btn.active {
   animation: motion-pop-in var(--dur-fast) var(--ease-out);
 }
 
+/* With no room below (near the tab bar), the menu opens upward and grows
+   from the button's bottom corner instead. */
+.cellar-sort-popover.is-above,
+.cellar-sort-menu--bar .cellar-sort-popover--sheet.is-above {
+  top: auto;
+  bottom: calc(100% + 0.35rem);
+  margin-top: 0;
+  transform-origin: bottom right;
+}
+
 .cellar-filter-sheet {
   transform-origin: top center;
   animation: motion-unfold var(--dur-fast) var(--ease-out);
