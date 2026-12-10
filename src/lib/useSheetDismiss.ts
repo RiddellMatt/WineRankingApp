@@ -129,3 +129,36 @@ export function useSheetDismiss<T extends HTMLElement = HTMLDivElement>({ onClos
     },
   }
 }
+
+/** How long a centred dialog takes to fade out; matches `--dur-fast`. */
+const DIALOG_EXIT_MS = 150
+
+/**
+ * Exit for centred dialogs (DESIGN.md, Motion): they fade and sink a little
+ * instead of vanishing. Add `closingClass` to the backdrop and call `close`
+ * wherever the dialog is dismissed.
+ */
+export function useDialogExit(onClose: () => void) {
+  const [closing, setClosing] = useState(false)
+  const closingRef = useRef(false)
+  const timer = useRef<number | null>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => () => {
+    if (timer.current != null) window.clearTimeout(timer.current)
+  }, [])
+
+  const close = useCallback(() => {
+    if (closingRef.current) return
+    if (reducedMotion()) {
+      onCloseRef.current()
+      return
+    }
+    closingRef.current = true
+    setClosing(true)
+    timer.current = window.setTimeout(() => onCloseRef.current(), DIALOG_EXIT_MS)
+  }, [])
+
+  return { close, closingClass: closing ? ' is-fading-out' : '' }
+}

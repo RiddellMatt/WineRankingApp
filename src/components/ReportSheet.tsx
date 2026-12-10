@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useDialogExit } from '../lib/useSheetDismiss'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { REPORT_REASONS, submitReport, type ReportReason } from '../lib/reportsDb'
 import { IconEllipsis } from './icons/UiIcons'
@@ -51,6 +52,7 @@ export function ReportControl({
 }
 
 function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props) {
+  const exit = useDialogExit(onClose)
   const [reason, setReason] = useState<ReportReason | ''>('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -79,20 +81,20 @@ function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props) {
 
   return (
     <div
-      className="modal-backdrop"
+      className={`modal-backdrop${exit.closingClass}`}
       role="presentation"
-      onClick={(event) => event.target === event.currentTarget && onClose()}
+      onClick={(event) => event.target === event.currentTarget && exit.close()}
     >
       <div className="modal report-sheet" role="dialog" aria-labelledby="report-sheet-title">
         <div className="modal-header">
           <h2 id="report-sheet-title">Report {targetName}</h2>
-          <CloseButton onClick={onClose} />
+          <CloseButton onClick={exit.close} />
         </div>
         {sent ? (
           <>
             <p>Thanks. We’ll review this report.</p>
             <div className="modal-actions">
-              <button type="button" className="btn primary" onClick={onClose}>
+              <button type="button" className="btn primary" onClick={exit.close}>
                 Done
               </button>
             </div>
@@ -128,7 +130,7 @@ function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props) {
             </label>
             {error && <p className="form-error">{error}</p>}
             <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={onClose} disabled={busy}>
+              <button type="button" className="btn ghost" onClick={exit.close} disabled={busy}>
                 Cancel
               </button>
               <button type="submit" className="btn primary" disabled={busy || !reason}>

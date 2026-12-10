@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useDialogExit } from '../lib/useSheetDismiss'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { CloseButton } from './CloseButton'
 
@@ -9,25 +10,26 @@ interface Props {
 }
 
 export function ShopAgeGate({ wineName, onConfirm, onClose }: Props) {
+  const exit = useDialogExit(onClose)
   useEffect(() => lockAppScroll(), [])
 
   return (
     <div
-      className="modal-backdrop"
+      className={`modal-backdrop${exit.closingClass}`}
       role="presentation"
-      onClick={(event) => event.target === event.currentTarget && onClose()}
+      onClick={(event) => event.target === event.currentTarget && exit.close()}
     >
       <div className="modal shop-age-gate" role="dialog" aria-labelledby="shop-age-title">
         <div className="modal-header">
           <h2 id="shop-age-title">Are you 21 or older?</h2>
-          <CloseButton onClick={onClose} />
+          <CloseButton onClick={exit.close} />
         </div>
         <p>
           Wine-Searcher is a retailer search for {wineName}. Confirm once on this device to open
           it.
         </p>
         <div className="modal-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
+          <button type="button" className="btn ghost" onClick={exit.close}>
             Not now
           </button>
           <button type="button" className="btn primary" onClick={onConfirm}>

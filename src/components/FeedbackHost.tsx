@@ -43,12 +43,25 @@ export function FeedbackHost() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirm])
 
+  // The answered sheet stays a moment to slide away (DESIGN.md, Motion);
+  // the answer itself goes back at once.
+  const [leaving, setLeaving] = useState<ConfirmRequest | null>(null)
+  useEffect(() => {
+    if (!leaving) return
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const timer = window.setTimeout(() => setLeaving(null), reduced ? 0 : 150)
+    return () => window.clearTimeout(timer)
+  }, [leaving])
+
   function answer(ok: boolean) {
     setConfirm((current) => {
       current?.resolve(ok)
+      if (current) setLeaving(current)
       return null
     })
   }
+
+  const shownConfirm = confirm ?? leaving
 
   return (
     <>
@@ -69,29 +82,33 @@ export function FeedbackHost() {
         )}
       </div>
 
-      {confirm && (
-        <div className="modal-backdrop confirm-sheet-backdrop" role="presentation" onClick={(e) => e.target === e.currentTarget && answer(false)}>
+      {shownConfirm && (
+        <div
+          className={`modal-backdrop confirm-sheet-backdrop${confirm ? '' : ' is-fading-out'}`}
+          role="presentation"
+          onClick={(e) => e.target === e.currentTarget && confirm && answer(false)}
+        >
           <div
             className="confirm-sheet"
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="confirm-sheet-title"
-            aria-describedby={confirm.message ? 'confirm-sheet-message' : undefined}
+            aria-describedby={shownConfirm.message ? 'confirm-sheet-message' : undefined}
           >
             <div className="confirm-sheet-copy">
-              <h2 id="confirm-sheet-title">{confirm.title}</h2>
-              {confirm.message && <p id="confirm-sheet-message">{confirm.message}</p>}
+              <h2 id="confirm-sheet-title">{shownConfirm.title}</h2>
+              {shownConfirm.message && <p id="confirm-sheet-message">{shownConfirm.message}</p>}
             </div>
             <button
               ref={confirmButton}
               type="button"
-              className={`confirm-sheet-btn${confirm.destructive ? ' is-destructive' : ''}`}
+              className={`confirm-sheet-btn${shownConfirm.destructive ? ' is-destructive' : ''}`}
               onClick={() => answer(true)}
             >
-              {confirm.confirmLabel}
+              {shownConfirm.confirmLabel}
             </button>
             <button type="button" className="confirm-sheet-btn confirm-sheet-cancel" onClick={() => answer(false)}>
-              {confirm.cancelLabel}
+              {shownConfirm.cancelLabel}
             </button>
           </div>
         </div>

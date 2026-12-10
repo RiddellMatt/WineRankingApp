@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useDialogExit } from '../lib/useSheetDismiss'
 import { formatActivityTime } from '../lib/activityFeed'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { compositeScore } from '../lib/ranking'
@@ -20,18 +21,19 @@ interface Props {
 }
 
 export function InsightsLeadersModal({ kind, wines, rankingPreference, onClose }: Props) {
+  const exit = useDialogExit(onClose)
   useEffect(() => lockAppScroll(), [])
 
   return (
     <div
-      className="modal-backdrop insights-leaders-backdrop"
+      className={`modal-backdrop insights-leaders-backdrop${exit.closingClass}`}
       role="presentation"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onMouseDown={(e) => e.target === e.currentTarget && exit.close()}
     >
       <div className="modal insights-leaders-modal" role="dialog" aria-labelledby="insights-leaders-title">
         <div className="modal-header insights-leaders-header">
           <h2 id="insights-leaders-title">Your top 3 · {TITLES[kind]}</h2>
-          <CloseButton onClick={onClose} />
+          <CloseButton onClick={exit.close} />
         </div>
         <div className="insights-leaders-body">
           {wines.length === 0 ? (
@@ -59,7 +61,7 @@ export function InsightsLeadersModal({ kind, wines, rankingPreference, onClose }
           )}
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn primary" onClick={onClose}>
+          <button type="button" className="btn primary" onClick={exit.close}>
             Done
           </button>
         </div>

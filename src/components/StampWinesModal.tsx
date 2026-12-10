@@ -1,4 +1,5 @@
 import { formatActivityTime } from '../lib/activityFeed'
+import { useDialogExit } from '../lib/useSheetDismiss'
 import { compositeScore } from '../lib/ranking'
 import { formatScoreOutOf } from '../lib/scoreScale'
 import type { PassportStamp } from '../lib/passportAtlas'
@@ -14,10 +15,11 @@ interface Props {
 }
 
 export function StampWinesModal({ stamp, wines, rankingPreference, onClose }: Props) {
+  const exit = useDialogExit(onClose)
   return (
     <div
-      className="modal-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      className={`modal-backdrop${exit.closingClass}`}
+      onMouseDown={(e) => e.target === e.currentTarget && exit.close()}
     >
       <div className="modal stamp-wines-modal" role="dialog" aria-labelledby="stamp-wines-title">
         <div className="modal-header">
@@ -32,7 +34,7 @@ export function StampWinesModal({ stamp, wines, rankingPreference, onClose }: Pr
               {stamp.kind === 'journey' ? stamp.detail : `${wines.length} wines`}
             </p>
           </div>
-          <CloseButton onClick={onClose} />
+          <CloseButton onClick={exit.close} />
         </div>
         {wines.length === 0 ? (
           <p className="passport-empty">No wines in this stamp yet.</p>
@@ -57,7 +59,7 @@ export function StampWinesModal({ stamp, wines, rankingPreference, onClose }: Pr
           </ol>
         )}
         <div className="modal-actions">
-          <button type="button" className="btn primary" onClick={onClose}>
+          <button type="button" className="btn primary" onClick={exit.close}>
             Done
           </button>
         </div>
