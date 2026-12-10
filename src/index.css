@@ -4877,6 +4877,19 @@ html.keyboard-open .auth-screen {
   font-size: var(--fs-15);
 }
 
+/* "Resend confirmation email" under the sign-up message; greyed while it counts down. */
+.auth-resend {
+  align-self: flex-start;
+  min-height: 44px;
+  margin: -0.6rem 0 -0.4rem;
+  font-size: var(--fs-15);
+}
+
+.auth-resend:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* Heading for the reset and new-password steps, in place of the "or use email" line. */
 .auth-reset-intro {
   text-align: center;

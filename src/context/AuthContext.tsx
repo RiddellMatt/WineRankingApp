@@ -48,6 +48,8 @@ interface AuthState {
   signOut: () => Promise<void>
   exitOffline: () => void
   configError: string | null
+  /** Send the sign-up confirmation email again. */
+  resendConfirmation: (email: string) => Promise<string | null>
   /** Email a link to choose a new password. */
   sendPasswordReset: (email: string) => Promise<string | null>
   /** Signed in from a reset link: choose a new password before the app opens. */
@@ -215,6 +217,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error ? friendlyEmailAuthError(error.message) : null
   }
 
+  async function resendConfirmation(email: string): Promise<string | null> {
+    const { error } = await getSupabase().auth.resend({ type: 'signup', email })
+    if (error) return friendlyEmailAuthError(error.message)
+    track({ name: 'confirmation_email_resent' })
+    return null
+  }
+
   async function sendPasswordReset(email: string): Promise<string | null> {
     const { error } = await getSupabase().auth.resetPasswordForEmail(email, {
       redirectTo: passwordResetRedirectUrl(isNativeApp(), window.location.origin),
@@ -265,6 +274,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user: session?.user ?? null,
         offlineMode: !configured || offlineMode,
         signUp,
+        resendConfirmation,
         signIn,
         signInWithOAuth,
         signOut,
