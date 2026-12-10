@@ -71,7 +71,8 @@ interface Props {
   formMode?: 'tried' | 'wishlist'
   cellarWines?: Wine[]
   completedJourneys?: Set<string>
-  onSave: (wine: Wine) => void
+  /** `labelScanned` is true when a label scan filled in this form. */
+  onSave: (wine: Wine, meta: { labelScanned: boolean }) => void
   onClose: () => void
   rankingPreference: RankingPreference
   pro?: boolean
@@ -635,7 +636,7 @@ export function WineForm({
     }
     allowDuplicateRef.current = false
     setDuplicate(null)
-    onSave(wine)
+    onSave(wine, { labelScanned: scanState === 'done' })
   }
 
   function recordAgain(triedOnAgain: string | null) {
@@ -644,7 +645,7 @@ export function WineForm({
     onSave({
       ...duplicate,
       pours: [...normalizePours(duplicate.pours), { triedOn: date }],
-    })
+    }, { labelScanned: scanState === 'done' })
   }
 
   const modalTitle = promoteFromWishlist
@@ -1172,7 +1173,7 @@ export function WineForm({
             allowDuplicateRef.current = true
             setDuplicate(null)
             const pending = pendingWineRef.current
-            if (pending) onSave(pending)
+            if (pending) onSave(pending, { labelScanned: scanState === 'done' })
           }}
           onHadAgain={recordAgain}
         />

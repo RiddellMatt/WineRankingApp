@@ -12,6 +12,7 @@ import {
   setAnalyticsOptOut,
   track,
 } from '../lib/analytics'
+import { saveAnalyticsOptOutToAccount } from '../lib/analyticsOptOutSync'
 import { deleteMyAccount } from '../lib/deleteAccount'
 import { useProCheckout } from './useProCheckout'
 import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
@@ -517,6 +518,7 @@ export function AccountPanel({
                       onChange={(e) => {
                         setShareUsage(e.target.checked)
                         setAnalyticsOptOut(!e.target.checked)
+                        void saveAnalyticsOptOutToAccount(!e.target.checked)
                       }}
                     />
                     <span>Share anonymous usage stats to help improve Decanti</span>

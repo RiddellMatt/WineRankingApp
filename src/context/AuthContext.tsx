@@ -8,6 +8,7 @@ import {
 import type { Provider, Session, User } from '@supabase/supabase-js'
 import { syncRevenueCatUser } from '../lib/revenueCat'
 import { identifyUser, resetAnalyticsUser, track } from '../lib/analytics'
+import { syncAnalyticsOptOut } from '../lib/analyticsOptOutSync'
 import { startNativeOAuth } from '../lib/mobileOAuth'
 import { isNativeApp } from '../lib/platform'
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase'
@@ -188,7 +189,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     identifyUser(user.id, {
       createdAt: user.created_at,
       method: (user.app_metadata?.provider as string | undefined) ?? 'email',
+      // Email sign-ups carry the code in metadata; Google and Apple keep it on the device.
+      referred: Boolean(user.user_metadata?.referral_code || loadRememberedReferralCode()),
     })
+    syncAnalyticsOptOut(user)
   }, [session?.user])
 
   async function signUp(

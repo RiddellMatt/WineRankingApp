@@ -29,16 +29,30 @@ export type PaywallSource =
   | 'settings'
   | 'other'
 
+/** How a wine got into the cellar or wishlist. */
+export type WineAddMethod =
+  | 'manual'
+  | 'label_scan'
+  | 'from_wishlist'
+  | 'menu'
+  | 'friend'
+
 export type AnalyticsEvent =
   | { name: 'app_opened'; props?: Record<string, never> }
-  | { name: 'signed_up'; props: { method: string } }
+  | { name: 'signed_up'; props: { method: string; referred: boolean } }
   | { name: 'signed_in'; props: { method: string } }
   | { name: 'password_reset_requested'; props?: Record<string, never> }
   | { name: 'password_reset_completed'; props?: Record<string, never> }
   | { name: 'confirmation_email_resent'; props?: Record<string, never> }
   | {
       name: 'wine_added'
-      props: { status: 'tried' | 'wishlist'; tried_count: number; rated: boolean; pro: boolean }
+      props: {
+        status: 'tried' | 'wishlist'
+        tried_count: number
+        rated: boolean
+        pro: boolean
+        method: WineAddMethod
+      }
     }
   | { name: 'free_limit_reached'; props: { kind: 'cellar' | 'wishlist' } }
   | { name: 'paywall_viewed'; props: { source: PaywallSource } }
@@ -66,6 +80,10 @@ export type AnalyticsEvent =
   | { name: 'label_scan_completed'; props: { pro: boolean } }
   | { name: 'wine_shared'; props: { context: string } }
   | { name: 'invite_shared'; props?: Record<string, never> }
+  | { name: 'friend_request_sent'; props?: Record<string, never> }
+  | { name: 'friend_added'; props: { friends: number } }
+  | { name: 'push_opened'; props: { kind: string } }
+  | { name: 'review_prompt_shown'; props: { rated_count: number } }
   | { name: 'taste_quiz_started'; props: { retake: boolean } }
   | { name: 'taste_quiz_step'; props: { step: string } }
   | { name: 'taste_quiz_skipped'; props: { step: string } }
@@ -87,6 +105,7 @@ export type AnalyticsEvent =
 
 const OPT_OUT_KEY = 'decanti.analyticsOptOut'
 const SIGNED_UP_KEY = 'decanti.analyticsSignedUp'
+const LAST_USER_KEY = 'decanti.analyticsLastUser'
 
 type QueuedCall = (client: PostHog) => void
 
@@ -227,30 +246,44 @@ export function track(event: AnalyticsEvent): void {
 /**
  * Tie events to the signed-in account. `createdAt` lets us record a sign-up
  * once, including Google and Apple sign-ups that never pass through a form.
+ * A returning account that is new to this device records `signed_in` instead.
  */
 export function identifyUser(
   userId: string,
-  info: { createdAt?: string; method?: string; pro?: boolean } = {},
+  info: { createdAt?: string; method?: string; pro?: boolean; referred?: boolean } = {},
 ): void {
   withClient((ph) => {
     ph.identify(userId, info.pro === undefined ? undefined : { pro: info.pro })
   })
   const method = info.method || 'email'
   const created = info.createdAt ? Date.parse(info.createdAt) : NaN
-  let alreadyCounted = false
-  try {
-    alreadyCounted = localStorage.getItem(SIGNED_UP_KEY) === userId
-  } catch {
-    // Ignore; worst case we skip the sign-up event.
-  }
+  const signedUpHere = readKey(SIGNED_UP_KEY) === userId
+  const lastUser = readKey(LAST_USER_KEY)
+  writeKey(LAST_USER_KEY, userId)
   const isNew = Number.isFinite(created) && Date.now() - created < 10 * 60 * 1000
-  if (isNew && !alreadyCounted) {
-    track({ name: 'signed_up', props: { method } })
-    try {
-      localStorage.setItem(SIGNED_UP_KEY, userId)
-    } catch {
-      // Ignore.
-    }
+  if (isNew) {
+    if (signedUpHere) return
+    track({ name: 'signed_up', props: { method, referred: Boolean(info.referred) } })
+    writeKey(SIGNED_UP_KEY, userId)
+    return
+  }
+  // Session restores on app start are not sign-ins: only a new account here is.
+  if (lastUser !== userId) track({ name: 'signed_in', props: { method } })
+}
+
+function readKey(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeKey(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // Ignore; worst case an event is counted twice or skipped.
   }
 }
 
@@ -259,5 +292,10 @@ export function setUserProperties(props: Record<string, string | number | boolea
 }
 
 export function resetAnalyticsUser(): void {
+  try {
+    localStorage.removeItem(LAST_USER_KEY)
+  } catch {
+    // Ignore.
+  }
   withClient((ph) => ph.reset())
 }
