@@ -1,0 +1,69 @@
+# Decanti design system
+
+The rules the app's UI already follows. Read this before changing a screen, and keep new work inside it. The tokens live at the top of `src/index.css`.
+
+## Platform
+
+Decanti is an iPhone app first (React + Capacitor in a WKWebView). Android is second, and the website is a landing page only. Screens should feel native on iOS, not like a web page in a frame.
+
+## Themes
+
+- **Red** (`data-theme='classic'`): dark, wine palette. Light mode's counterpart.
+- **White** (`data-theme='light'`): light, with terracotta highlights.
+- **Automatic** is the default: White in light mode, Red in dark mode.
+
+Use theme tokens, never hard-coded colours, so both themes work. Check every change in both.
+
+## Colour roles
+
+| Token | Use |
+|---|---|
+| `--accent` | Actions and alerts: the main button, the Add tab, unread badges, the favourite heart, focus rings. One red button per screen. |
+| `--selected-bg`, `--selected-border` | Selection. Neutral, so the red button stands out. |
+| `--gold` | Rewards: Pro, levels, badges, passport, journeys, challenges, the year recap. Gold on Red, terracotta on White. |
+| `--text`, `--text-dim`, `--text-faint` | Text, from primary to quiet. `--text-faint` still reaches 4.5:1 on cards. |
+| `--surface`, `--surface-hover`, `--border` | Cards and their raised or pressed state. There is no `--surface-2`. |
+
+Status messages are neutral grey, never gold or red, so they don't read as errors.
+
+## Type
+
+- Body font: Inter (`--font-body`). Display font: Plus Jakarta Sans (`--font-display`).
+- Use the eleven-step scale `--fs-11` … `--fs-34`, modelled on the iOS text styles. Don't add new sizes.
+- In the iOS app the root size follows the phone's text size (Dynamic Type), so size text in rem.
+- Use uppercase only for small eyebrow labels, not for headings or buttons.
+
+## Shape and spacing
+
+- Card radius: `--radius` (14px). Pills and chips: 999px.
+- Cards are flat: a surface colour and a 1px border. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the Instagram icon and the story-style year recap.
+
+## Icons
+
+- Line icons only, drawn on a 24px grid with a 1.75 stroke and round caps, in `currentColor`.
+- UI icons: `src/components/icons/UiIcons.tsx`.
+- Badge, challenge and journey icons: `src/components/icons/MilestoneGlyph.tsx`. The data files keep an emoji as the stored key (it's saved in activity rows), and this component draws it.
+- No emoji as icons. The exceptions are content: country flags on passport stamps, and the feed reactions (🥂 🔥 👏).
+- Close buttons use `CloseButton` (a round disc). Back buttons use `BackButton` (a chevron plus the previous screen's name).
+
+## Controls
+
+- Every tap target is at least 44×44px. Small text links get an invisible 44px layer.
+- Sheets have a grabber, a `CloseButton`, and one sticky primary action within thumb reach.
+- Destructive actions sit away from other actions and ask first (`askConfirm`).
+
+## States
+
+Design every state, not just the full one:
+
+- **Empty:** one sentence and one action that fills the screen (for example "Log your first wine").
+- **Loading:** placeholder rows, never a blank page.
+- **Error:** say what failed in plain words, with a way to retry. Use `showToast` or `showError` from `src/lib/feedback.ts`, never `window.alert`. Raw errors go to the console.
+- **Offline:** the offline pill shows above the tab bar.
+- **Long text and small screens:** check at 375×667 (iPhone SE) and 430×932 (Pro Max).
+
+## Copy
+
+- Use the product's words: cellar, log, rate, want to try, passport, journey.
+- Use specific labels ("Add to cellar", "Save to try"), not "Submit" or "OK".
+- Never show developer words such as "Supabase" or a raw error message to people using the app.
