@@ -1896,7 +1896,7 @@ export default function App() {
               friendNameById={friendNameById}
               rankingPreference={rankingPreference}
               shareAttribution={`From ${friendView.name}'s cellar`}
-              backButton={{ label: '← Back to friends', onClick: () => setFriendView(null) }}
+              backButton={{ label: 'Friends', onClick: () => setFriendView(null) }}
               onSaveToWishlist={(wine) => handleSaveWishlistFromFriend(wine, friendView.name)}
               completedJourneys={friendCompletedJourneys}
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}

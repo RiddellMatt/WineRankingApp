@@ -34,6 +34,7 @@ import { SettingsCommitBar } from './SettingsCommitBar'
 import { SettingsMenu } from './SettingsMenu'
 import { LegalDocLink } from './LegalDocLink'
 import type { AccountSettingsSection } from './accountSettings'
+import { BackButton } from './BackButton'
 
 interface Props {
   profile: UserProfile | null
@@ -82,7 +83,7 @@ export function AccountPanel({
   settingsSection,
   onSettingsSectionChange,
   onBack,
-  backLabel = '← Back',
+  backLabel = 'Back',
   onReplayGuide,
   onTakeTasteQuiz,
   onExport,
@@ -402,9 +403,7 @@ export function AccountPanel({
     <div className="account-panel">
       {onBack && (
         <div className="account-settings-toolbar">
-          <button type="button" className="btn ghost friend-back" onClick={onBack}>
-            {backLabel}
-          </button>
+          <BackButton label={backLabel} onClick={onBack} />
         </div>
       )}
 

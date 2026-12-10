@@ -98,7 +98,7 @@ export function ProfileScreen({
       onSettingsSectionChange={onSettingsSectionChange}
       onBack={settingsSection !== 'menu' ? () => onSettingsSectionChange('menu') : undefined}
       onTakeTasteQuiz={onTakeTasteQuiz}
-      backLabel="← More"
+      backLabel="More"
     />
   )
 }

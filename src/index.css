@@ -10014,3 +10014,110 @@ button.predicted-score.is-locked {
   font-size: var(--fs-15);
   color: var(--text-dim);
 }
+
+/* ── 44pt touch targets ──────────────────────────────────
+   Text links keep their look; an invisible layer makes the tap area 44px
+   tall (the same pattern as .btn.small). */
+.link-btn {
+  position: relative;
+}
+
+.link-btn::after,
+.sub-links a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+.sub-links a {
+  position: relative;
+}
+
+/* Segmented controls: Tried / Want to try, Feed / Friends, Activity / Badges / Passport. */
+.cellar-segment-btn,
+.friends-tab {
+  min-height: 44px;
+}
+
+.header-profile {
+  width: 44px;
+  height: 44px;
+}
+
+.notifications-trigger::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 999px;
+}
+
+.activity-save-pill {
+  position: relative;
+}
+
+.activity-save-pill::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+/* Feed reactions: 44px tall taps without making the pills bigger. */
+.activity-reaction-btn::after,
+.activity-footer .activity-reaction-btn::after {
+  inset: auto -4px;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+/* Report and Block on a friend's cellar: further apart. */
+.friend-cellar-safety {
+  gap: 0.35rem 1.75rem;
+}
+
+/* iOS-style back: chevron and the previous screen's name. */
+.nav-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  min-height: 44px;
+  margin: 0 0 0.5rem -0.55rem;
+  padding: 0 0.6rem 0 0.15rem;
+  border: 0;
+  background: transparent;
+  /* The red accent is only 3.4:1 on the dark theme, so text color there. */
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-17);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav-back:active {
+  opacity: 0.55;
+}
+
+.nav-back-chevron {
+  transform: scaleX(-1);
+}
+
+.account-settings-toolbar .nav-back {
+  margin-bottom: 0;
+}
+
+[data-theme='light'] .nav-back {
+  color: var(--accent);
+}
+
+/* .btn.small is 32px with a 1px border: 7px each way makes the tap 44px. */
+.btn.small::after {
+  inset: -7px 0;
+}
