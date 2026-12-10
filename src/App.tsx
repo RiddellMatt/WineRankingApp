@@ -25,7 +25,7 @@ import { AdBannerProbe } from './components/AdBannerProbe'
 import { setBannerAdDebug } from './lib/bannerAdDebug'
 import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/bannerAds'
 import { isNativeApp } from './lib/platform'
-import { notePaywallSource, track, type PaywallSource } from './lib/analytics'
+import { notePaywallSource, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
 import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenueCat'
 import { useAuth } from './context/AuthContext'
 import type { AddWineDestination } from './lib/addWine'
@@ -330,6 +330,8 @@ export default function App() {
   // store review wait until this closes, so only one thing asks for attention.
   const [rankReveal, setRankReveal] = useState<{ wine: Wine; placement: RankPlacement } | null>(null)
   const pendingReviewRef = useRef<(() => void) | null>(null)
+  // How the open add-wine form was reached, for the wine_added event.
+  const formMethodRef = useRef<WineAddMethod>('manual')
   const [friendCountLoaded, setFriendCountLoaded] = useState(false)
   const [friendNameById, setFriendNameById] = useState(() => new Map<string, string>())
   const [friendRatedWines, setFriendRatedWines] = useState<FriendWine[]>([])
@@ -1411,6 +1413,7 @@ export default function App() {
       openPaywall('wishlist_full')
       return
     }
+    formMethodRef.current = 'manual'
     setFormMode(destination)
     setEditing(null)
     setFormCreate(false)
@@ -1418,11 +1421,12 @@ export default function App() {
     setFormOpen(true)
   }
 
-  function openTriedDraft(wine: Wine) {
+  function openTriedDraft(wine: Wine, method: WineAddMethod = 'menu') {
     if (atFreeLimit) {
       openPaywall('cellar_full')
       return
     }
+    formMethodRef.current = method
     setFormMode('tried')
     setEditing(wine)
     setFormCreate(true)
@@ -1543,7 +1547,7 @@ export default function App() {
     })
   }
 
-  async function handleSave(wine: Wine) {
+  async function handleSave(wine: Wine, meta: { labelScanned: boolean } = { labelScanned: false }) {
     const savingWishlist = wine.status === 'wishlist'
     const exists = wines.some((w) => w.id === wine.id)
     const wasWishlist = exists && wines.find((w) => w.id === wine.id)?.status === 'wishlist'
@@ -1589,6 +1593,11 @@ export default function App() {
           tried_count: triedCount(wines) + (savingWishlist ? 0 : 1),
           rated: (normalized.rating ?? 0) > 0,
           pro,
+          method: meta.labelScanned
+            ? 'label_scan'
+            : wasWishlist
+              ? 'from_wishlist'
+              : formMethodRef.current,
         },
       })
     }
@@ -1647,7 +1656,20 @@ export default function App() {
     }
     if (isWishlistDuplicate(wines, wine)) return
     const normalized = applyCompositeRating({ ...wine, status: 'wishlist' }, rankingPreference)
-    await persistWine(normalized)
+    if (await persistWine(normalized)) trackWishlistAdd(normalized, 'menu')
+  }
+
+  function trackWishlistAdd(wine: Wine, method: WineAddMethod) {
+    track({
+      name: 'wine_added',
+      props: {
+        status: 'wishlist',
+        tried_count: triedCount(wines),
+        rated: (wine.rating ?? 0) > 0,
+        pro,
+        method,
+      },
+    })
   }
 
   async function handleSaveWishlistFromFriend(wine: Wine, friendName: string) {
@@ -1661,7 +1683,7 @@ export default function App() {
     try {
       const stub = friendWineToWishlist(wine, friendName)
       const normalized = applyCompositeRating(stub, rankingPreference)
-      await persistWine(normalized)
+      if (await persistWine(normalized)) trackWishlistAdd(normalized, 'friend')
     } finally {
       setSavingFriendWishlistKey(null)
     }
@@ -1915,7 +1937,7 @@ export default function App() {
               qualifiedReferralCount={profile?.qualifiedReferralCount ?? 0}
               onViewCellar={viewFriendCellar}
               onSaveToWishlist={handleSaveWishlistFromFriend}
-              onAddToCellar={(wine) => openTriedDraft(friendWineToTriedDraft(wine))}
+              onAddToCellar={(wine) => openTriedDraft(friendWineToTriedDraft(wine), 'friend')}
               isInCellar={wineIsInCellar}
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}
               savingWishlistKey={savingFriendWishlistKey}
@@ -1940,7 +1962,7 @@ export default function App() {
             onUpgrade={(source) => openPaywall(source ?? 'menu_scan')}
             onScanBottle={() => startAddWine('wishlist', true)}
             onSaveWishlist={handleSaveWishlistFromMenu}
-            onAddToCellar={openTriedDraft}
+            onAddToCellar={(wine) => openTriedDraft(wine, 'menu')}
             isInCellar={wineIsInCellar}
             onAddWine={startAddWine}
             cellarFull={atFreeLimit}

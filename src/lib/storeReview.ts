@@ -1,3 +1,4 @@
+import { track } from './analytics'
 import { isNativeApp } from './platform'
 import { shouldRequestStoreReview } from './storeReviewPrompt'
 
@@ -30,6 +31,8 @@ export async function maybeRequestStoreReview(input: {
   if (!isNativeApp()) return
   if (!shouldRequestStoreReview({ ...input, alreadyAsked: alreadyAsked() })) return
   markAsked()
+  // The store decides whether the sheet really appears; this counts the asks.
+  track({ name: 'review_prompt_shown', props: { rated_count: input.ratedCount } })
   try {
     const { InAppReview } = await import('@capacitor-community/in-app-review')
     await InAppReview.requestReview()

@@ -1,6 +1,7 @@
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
 import { PushNotifications } from '@capacitor/push-notifications'
 import { getSupabase } from './supabase'
+import { track } from './analytics'
 import { isNativeApp } from './platform'
 import { ACCOUNT_EVENT, MOBILE_ACCOUNT_REDIRECT, parseFriendsDeepLink } from './mobileDeepLinks'
 
@@ -43,6 +44,14 @@ function handleNotificationAction(data: Record<string, unknown> | undefined): vo
   if (tab) emitPushNavigation(tab)
 }
 
+/** The push's `kind` (set by the server), or a guess from its link for older pushes. */
+export function pushKind(data: Record<string, unknown> | undefined): string {
+  if (typeof data?.kind === 'string' && data.kind) return data.kind.slice(0, 40)
+  const deepLink = typeof data?.deepLink === 'string' ? data.deepLink : ''
+  if (deepLink.startsWith(MOBILE_ACCOUNT_REDIRECT)) return 'account'
+  return deepLink ? 'friends' : 'unknown'
+}
+
 /**
  * Register for iOS (APNs) and Android (FCM) push. No-op on web/PWA.
  */
@@ -78,6 +87,8 @@ export async function startPushNotifications(userId: string): Promise<void> {
 
   handles.push(
     await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+      const data = action.notification.data as Record<string, unknown> | undefined
+      track({ name: 'push_opened', props: { kind: pushKind(data) } })
       handleNotificationAction(action.notification.data as Record<string, unknown>)
     }),
   )

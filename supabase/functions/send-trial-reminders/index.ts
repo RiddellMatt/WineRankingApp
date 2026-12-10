@@ -62,6 +62,7 @@ Deno.serve(async (req) => {
         message.title,
         message.body,
         ACCOUNT_DEEP_LINK,
+        'trial_reminder',
       )
       if (!sent.ok && /not registered|Unregistered|410|404/i.test(sent.error ?? '')) {
         await admin.from('push_device_tokens').delete().eq('token', row.token)

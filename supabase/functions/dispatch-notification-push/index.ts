@@ -112,6 +112,7 @@ Deno.serve(async (req) => {
         message.title,
         message.body,
         message.deepLink,
+        record.type,
       )
       results.push({ platform, ...sent })
       if (!sent.ok && /not registered|Unregistered|410|404/i.test(sent.error ?? '')) {

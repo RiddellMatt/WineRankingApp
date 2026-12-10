@@ -1,3 +1,4 @@
+import { track } from '../lib/analytics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { postsAfterRefresh } from '../lib/pullToRefresh'
 import { ActivityFeed } from './ActivityFeed'
@@ -276,6 +277,7 @@ export function FriendsPanel({
         return
       }
       await sendFriendRequest(profile.id)
+      track({ name: 'friend_request_sent' })
       setEmail('')
       setInfo(`Friend request sent to ${profile.displayName}.`)
       await reload()
@@ -290,6 +292,10 @@ export function FriendsPanel({
     setError('')
     try {
       await respondToRequest(id, status)
+      if (status === 'accepted') {
+        const friends = friendships.filter((f) => f.status === 'accepted').length + 1
+        track({ name: 'friend_added', props: { friends } })
+      }
       await reload()
     } catch (e) {
       setError(String((e as Error).message ?? e))

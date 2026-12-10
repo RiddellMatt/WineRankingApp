@@ -70,6 +70,7 @@ Ranked by launch risk. Each is a checklist to run on the build you will submit.
 - [ ] `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
 - [ ] `VITE_REVENUECAT_IOS_API_KEY`; product IDs can stay at their defaults
 - [ ] `VITE_POSTHOG_KEY`, missing from the list in `codemagic.yaml`'s comment. Without it you launch blind
+- [ ] The same key as a Supabase function secret `POSTHOG_KEY` (Edge Functions → Secrets), then redeploy `revenuecat-webhook`, `dispatch-notification-push` and `send-trial-reminders`. This turns on the trial events and tags pushes by kind
 - [ ] `VITE_ADMOB_TEST_MODE=false`, only after AdMob shows the app as verified
 - [ ] `VITE_ADMOB_DEBUG_PROBE`, `VITE_ADMOB_SHOW_FOR_PRO` and `VITE_ADMOB_PRODUCTION_TEST_FALLBACK` **not set**
 - [ ] In the build log: `[configure-admob-ios] GADApplicationIdentifier → ca-app-pub-5228268438882570~1709768455`
@@ -146,6 +147,6 @@ Plans only; nothing here is built. For each, I checked whether the events in `do
 | 4 | **App Store listing (ASO).** Name and subtitle with search words ("Decanti: Wine Tracker & Menu Scanner"). Screenshots led by the menu scan. Ask for a rating after wine #3 and a good scan, not on launch | Most installs will come from App Store search. Ratings decide whether you show up | **No, and it doesn't need to.** Impressions, page views and downloads by keyword live in **App Store Connect → Analytics**. **Gap:** add `review_prompt_shown` so you can see how often the prompt fires, next to the rating count in App Store Connect |
 | 5 | **Retention pushes.** Friend activity and reactions, monthly challenge progress, a Friday-evening "Out to dinner? Scan the wine list" (opt-in), and Your Year in Wine in December and January | Habit apps live or die in weeks 1–4; one useful nudge a week is the target | **Partly.** Weekly retention on `app_opened` works. **Gap:** there's no `push_opened` event, so you can't tell which pushes bring people back. Add it with `kind` (`friend`, `reaction`, `challenge`, `trial`, `dinner`) |
 
-Also noted: `signed_in` is declared in `src/lib/analytics.ts` but never sent. Either send it on sign-in (useful for counting returning devices) or remove it.
+**Update:** the measurement gaps above are now closed: `wine_added.method`, `signed_up.referred`, `friend_request_sent`, `friend_added`, `push_opened` by `kind`, `review_prompt_shown`, `signed_in`, and server-side `trial_started` / `trial_cancelled` / `trial_converted`. Still open: counting share-page visits in the `wine-share` function (`seed_pick` arrives with growth item #1). See `docs/ANALYTICS.md`.
 
 **Suggested order:** week 1, events for #1, #2 and #5 (small changes, so data is there from day one). Weeks 2–4: #1 onboarding. Month 2: #2 share prompts and #3 paywall moments. Month 3: ASO iteration from the first two months of App Store Connect data.
