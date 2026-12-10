@@ -217,20 +217,21 @@ Deno.serve(async (req) => {
         )
       }
       await flushMetrics('error')
-      return jsonResponse({ error: String(e) }, 400)
+      console.error('scan-menu: bad request', e)
+      return jsonResponse({ error: "Couldn't read that photo. Try again.", code: 'bad_request' }, 400)
     }
 
     if (!imageBase64 || imageBase64.length > MAX_IMAGE_CHARS) {
       await deleteScanUpload(admin, cleanupPath)
       metrics.errorCode = 'image_too_large'
       await flushMetrics('error')
-      return jsonResponse({ error: 'Image is missing or too large.' }, 400)
+      return jsonResponse({ error: 'That photo is too large. Try a smaller one.', code: 'bad_image' }, 400)
     }
     if (!mimeType.startsWith('image/')) {
       await deleteScanUpload(admin, cleanupPath)
       metrics.errorCode = 'bad_mime'
       await flushMetrics('error')
-      return jsonResponse({ error: 'File must be an image.' }, 400)
+      return jsonResponse({ error: 'That file isn\'t a photo. Pick a photo and try again.', code: 'bad_image' }, 400)
     }
 
     let vision
@@ -257,8 +258,11 @@ Deno.serve(async (req) => {
       }
       metrics.errorCode = 'gemini_failed'
       await flushMetrics('error')
-      const message = e instanceof Error && e.message ? e.message : String(e)
-      return jsonResponse({ error: message }, 502)
+      console.error('scan-menu: vision request failed', e)
+      return jsonResponse(
+        { error: 'The scan service is busy. Try again in a moment.', code: 'upstream_error' },
+        502,
+      )
     } finally {
       await saveVisionSamples(admin, attemptSamples)
       await deleteScanUpload(admin, cleanupPath)
@@ -270,7 +274,7 @@ Deno.serve(async (req) => {
     } catch {
       metrics.errorCode = 'parse_failed'
       await flushMetrics('error')
-      return jsonResponse({ error: 'Could not parse menu results.' }, 502)
+      return jsonResponse({ error: "Couldn't read that photo. Try again.", code: 'scan_failed' }, 502)
     }
 
     const wines = (parsed.wines ?? [])
@@ -316,6 +320,7 @@ Deno.serve(async (req) => {
   } catch (e) {
     metrics.errorCode = 'unexpected'
     await flushMetrics('error')
-    return jsonResponse({ error: String(e) }, 500)
+    console.error('scan-menu: unexpected error', e)
+    return jsonResponse({ error: 'Something went wrong. Try again in a moment.', code: 'server_error' }, 500)
   }
 })

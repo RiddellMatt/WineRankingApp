@@ -13,6 +13,7 @@ import { isNativeApp, nativePlatform } from './platform'
 export type PaywallSource =
   | 'cellar_full'
   | 'cellar_limit_banner'
+  | 'cellar_counter'
   | 'wishlist_full'
   | 'wishlist_limit_banner'
   | 'wishlist_from_menu'

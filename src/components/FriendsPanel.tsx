@@ -31,7 +31,8 @@ import {
 import { requestNotificationsRefresh } from '../lib/notificationsRefresh'
 import { referralInviteUrl, shareReferralInvite } from '../lib/referrals'
 import type { RankingPreference, Wine } from '../types'
-import { askConfirm } from '../lib/feedback'
+import { askConfirm, failureMessage } from '../lib/feedback'
+import { LoadError } from './LoadError'
 
 interface Props {
   userId: string
@@ -125,6 +126,9 @@ export function FriendsPanel({
   const [togglingReactionKey, setTogglingReactionKey] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
+  /** The feed couldn't load and there's nothing older to show. */
+  const [feedLoadFailed, setFeedLoadFailed] = useState(false)
+  const [feedRetry, setFeedRetry] = useState(0)
   const [info, setInfo] = useState('')
   const [inviteMessage, setInviteMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -144,8 +148,14 @@ export function FriendsPanel({
   }, [userId, onFriendshipsChanged])
 
   useEffect(() => {
-    reload().catch((e) => setError(String(e.message ?? e)))
-  }, [reload, refreshToken])
+    reload()
+      .then(() => setFeedLoadFailed(false))
+      .catch((e) => {
+        console.warn('Could not load friends', e)
+        setFeedLoadFailed(true)
+        setActivityLoading(false)
+      })
+  }, [reload, refreshToken, feedRetry])
 
   useEffect(() => {
     if (!requestedTab) return
@@ -184,9 +194,12 @@ export function FriendsPanel({
         const events = ids.length === 0 ? [] : await fetchVisibleActivity(ids, userId)
         if (cancelled || ticket !== activityTicket.current) return
         setActivity(postsAfterRefresh(activityRef.current, { ok: true, posts: events }))
+        setFeedLoadFailed(false)
       } catch (e) {
         if (cancelled || ticket !== activityTicket.current) return
-        setError(String((e as Error).message ?? e))
+        console.warn('Could not load activity', e)
+        if (activityRef.current.length === 0) setFeedLoadFailed(true)
+        else setError(failureMessage("Couldn't refresh the feed.", e))
         setActivity(postsAfterRefresh(activityRef.current, { ok: false }))
       } finally {
         if (!cancelled && ticket === activityTicket.current) setActivityLoading(false)
@@ -195,7 +208,7 @@ export function FriendsPanel({
     return () => {
       cancelled = true
     }
-  }, [friendshipsLoaded, friendKey, userId])
+  }, [friendshipsLoaded, friendKey, userId, feedRetry])
 
   const refreshFeed = useCallback(async () => {
     const ticket = ++activityTicket.current
@@ -213,11 +226,14 @@ export function FriendsPanel({
       if (ticket !== activityTicket.current) return
       setActivity(postsAfterRefresh(activityRef.current, { ok: true, posts: events }))
       setActivityLoading(false)
+      setFeedLoadFailed(false)
     } catch (e) {
       if (ticket !== activityTicket.current) return
       // Drop the suppress token so a later friend-list change still reloads.
       suppressActivityKey.current = null
-      setError(String((e as Error).message ?? e))
+      console.warn('Could not refresh the feed', e)
+      if (activityRef.current.length === 0) setFeedLoadFailed(true)
+      else setError(failureMessage("Couldn't refresh the feed.", e))
       setActivity(postsAfterRefresh(activityRef.current, { ok: false }))
       setActivityLoading(false)
     }
@@ -248,7 +264,8 @@ export function FriendsPanel({
       const result = await shareReferralInvite(inviteCode)
       setInviteMessage(result === 'copied' ? 'Invite link copied.' : '')
     } catch (e) {
-      setInviteMessage(String((e as Error).message ?? e))
+      console.warn('Invite share failed', e)
+      setInviteMessage("Couldn't open sharing. Try Copy link instead.")
     }
   }
 
@@ -259,7 +276,8 @@ export function FriendsPanel({
       await navigator.clipboard.writeText(referralInviteUrl(inviteCode))
       setInviteMessage('Invite link copied.')
     } catch (e) {
-      setInviteMessage(String((e as Error).message ?? e))
+      console.warn('Invite copy failed', e)
+      setInviteMessage("Couldn't copy the link.")
     }
   }
 
@@ -288,7 +306,8 @@ export function FriendsPanel({
       setInfo(`Friend request sent to ${profile.displayName}.`)
       await reload()
     } catch (e) {
-      setError(String((e as Error).message ?? e))
+      setError(failureMessage("Couldn't send the request.", e))
+      console.warn('Friends action failed', e)
     } finally {
       setBusy(false)
     }
@@ -304,7 +323,8 @@ export function FriendsPanel({
       }
       await reload()
     } catch (e) {
-      setError(String((e as Error).message ?? e))
+      setError(failureMessage("Couldn't answer the request.", e))
+      console.warn('Friends action failed', e)
     }
   }
 
@@ -320,7 +340,8 @@ export function FriendsPanel({
       await removeFriendship(id)
       await reload()
     } catch (e) {
-      setError(String((e as Error).message ?? e))
+      setError(failureMessage("Couldn't remove this friend.", e))
+      console.warn('Friends action failed', e)
     }
   }
 
@@ -340,7 +361,8 @@ export function FriendsPanel({
       await reload()
       setInfo(`${name} is blocked.`)
     } catch (e) {
-      setError(String((e as Error).message ?? e))
+      setError(failureMessage("Couldn't block this person.", e))
+      console.warn('Friends action failed', e)
     }
   }
 
@@ -353,7 +375,8 @@ export function FriendsPanel({
       await reload()
       setInfo(`${person.displayName} is unblocked.`)
     } catch (e) {
-      setError(String((e as Error).message ?? e))
+      setError(failureMessage("Couldn't unblock this person.", e))
+      console.warn('Friends action failed', e)
     }
   }
 
@@ -385,7 +408,8 @@ export function FriendsPanel({
       requestNotificationsRefresh()
     } catch (e) {
       setActivity(previous)
-      setError(String((e as Error).message ?? e))
+      setError(failureMessage("Couldn't save your reaction.", e))
+      console.warn('Friends action failed', e)
     } finally {
       setTogglingReactionKey(null)
     }
@@ -423,6 +447,17 @@ export function FriendsPanel({
           />
           {/* The Feed tab already says what this is; the heading stays for screen readers. */}
           <h2 className="visually-hidden">Recent activity</h2>
+          {feedLoadFailed && activity.length === 0 ? (
+            <LoadError
+              className="feed-load-error"
+              message={failureMessage("Couldn't load your feed.", null)}
+              onRetry={() => {
+                setFeedLoadFailed(false)
+                setActivityLoading(true)
+                setFeedRetry((n) => n + 1)
+              }}
+            />
+          ) : (
           <ActivityFeed
             events={activity}
             viewerId={userId}
@@ -469,6 +504,7 @@ export function FriendsPanel({
             onToggleReaction={handleToggleReaction}
             togglingReactionKey={togglingReactionKey}
           />
+          )}
         </section>
       ) : (
         <>

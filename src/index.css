@@ -10218,6 +10218,71 @@ button.predicted-score.is-locked {
   width: 35%;
 }
 
+/* Cellar loading: placeholder rows shaped like wine cards. */
+.cellar-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.1rem 1.2rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.cellar-skeleton-lines {
+  flex: 1;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.cellar-skeleton-score {
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 1.4rem;
+}
+
+/* A failed load or action: a plain sentence and Try again. Neutral, not red. */
+.load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.load-error-message {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-15);
+  line-height: 1.4;
+  text-align: left;
+}
+
+.load-error-retry {
+  flex: 0 0 auto;
+  color: var(--text);
+}
+
+.cellar-load-error {
+  margin-bottom: 0.75rem;
+}
+
+.feed-load-error {
+  margin-top: 0.25rem;
+}
+
+.menu-scan-status .load-error-message {
+  color: var(--text);
+  font-size: var(--fs-15);
+}
+
+.scan-summary-error {
+  margin-top: 0.5rem;
+}
+
 .feed-invite {
   display: grid;
   gap: 0.5rem;

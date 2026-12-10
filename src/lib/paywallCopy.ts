@@ -27,8 +27,19 @@ function ordered(first: (keyof typeof BENEFITS)[]): string[] {
 }
 
 /** Headline and benefits for the moment that opened Pro. */
-export function paywallCopy(source: PaywallSource): PaywallCopy {
+export function paywallCopy(source: PaywallSource, context: { winesUsed?: number } = {}): PaywallCopy {
   switch (source) {
+    case 'cellar_counter': {
+      const left = FREE_WINE_LIMIT - (context.winesUsed ?? 0)
+      if (context.winesUsed !== undefined && left > 0) {
+        return {
+          title: `${left} free wine${left === 1 ? '' : 's'} left`,
+          lead: `Free accounts keep ${FREE_WINE_LIMIT} wines. Pro keeps every bottle you taste.`,
+          benefits: ordered(['cellar', 'insights', 'menu']),
+        }
+      }
+      return paywallCopy('cellar_full')
+    }
     case 'cellar_full':
     case 'cellar_limit_banner':
       return {

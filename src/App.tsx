@@ -52,6 +52,8 @@ import { Avatar } from './components/Avatar'
 import { NotificationsBell } from './components/NotificationsBell'
 import { FriendCellarView } from './components/FriendCellarView'
 import { requestNotificationsRefresh } from './lib/notificationsRefresh'
+import { LoadError } from './components/LoadError'
+import { CellarSkeleton } from './components/CellarSkeleton'
 import { ProPaywallSheet } from './components/ProPaywallSheet'
 import { SETTINGS_SECTION_TITLES, type AccountSettingsSection } from './components/accountSettings'
 import {
@@ -268,6 +270,9 @@ export default function App() {
     focusWineId?: string
   } | null>(null)
   const [cellarLoading, setCellarLoading] = useState(false)
+  /** The account's cellar couldn't load; the wines on this phone are shown instead. */
+  const [cellarLoadFailed, setCellarLoadFailed] = useState<'offline' | 'error' | null>(null)
+  const [cellarRetry, setCellarRetry] = useState(0)
   // Wines saved on this device when someone signs in to an empty account.
   const [uploadOffer, setUploadOffer] = useState<Wine[] | null>(null)
   const [historyImportOpen, setHistoryImportOpen] = useState(false)
@@ -833,10 +838,12 @@ export default function App() {
     if (!cloudUser) {
       if (offlineMode) setWines(loadWines())
       setUploadOffer(null)
+      setCellarLoadFailed(null)
       setCellarReady(true)
       return
     }
     setCellarReady(false)
+    setCellarLoadFailed(null)
     let cancelled = false
     setCellarLoading(true)
     ;(async () => {
@@ -859,12 +866,8 @@ export default function App() {
         if (!cancelled) setWines(cloud)
       } catch (e) {
         if (!cancelled) {
-          showError(
-            isNetworkError(e)
-              ? "You're offline, so your cellar couldn't load from your account. Showing the wines saved on this phone."
-              : "Couldn't load your cellar from your account. Showing the wines saved on this phone.",
-            e,
-          )
+          console.warn("Couldn't load the cellar from the account", e)
+          setCellarLoadFailed(isNetworkError(e) ? 'offline' : 'error')
           setWines(discarded ? [] : loadWines())
         }
       } finally {
@@ -877,7 +880,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [cloudUser?.id, offlineMode])
+  }, [cloudUser?.id, offlineMode, cellarRetry])
 
   // Load profile for signed-in users.
   useEffect(() => {
@@ -1936,8 +1939,10 @@ export default function App() {
             </button>
           </div>
         )}
-        {cellarLoading && view !== 'profile' && view !== 'more' && (
-          <p className="auth-info">Syncing cellar…</p>
+        {cellarLoading && (
+          <p className="visually-hidden" role="status">
+            Loading your cellar…
+          </p>
         )}
 
         {view === 'profile' || view === 'more' ? (
@@ -2058,6 +2063,17 @@ export default function App() {
           )
         ) : (
           <>
+            {cellarLoadFailed && (
+              <LoadError
+                className="cellar-load-error"
+                message={
+                  cellarLoadFailed === 'offline'
+                    ? "You're offline. Showing the wines saved on this phone."
+                    : "Couldn't reach your account. Showing the wines saved on this phone."
+                }
+                onRetry={() => setCellarRetry((n) => n + 1)}
+              />
+            )}
             <section className="cellar-segment" aria-label="Cellar view">
               <button
                 type="button"
@@ -2126,7 +2142,7 @@ export default function App() {
                   <button
                     type="button"
                     className={`cellar-summary-limit${stats.count >= FREE_WINE_LIMIT - 2 ? ' is-near' : ''}`}
-                    onClick={() => openPaywall('cellar_limit_banner')}
+                    onClick={() => openPaywall('cellar_counter')}
                     aria-label={`${stats.count} of ${FREE_WINE_LIMIT} free wines used`}
                   >
                     {stats.count}/{FREE_WINE_LIMIT} free
@@ -2189,7 +2205,9 @@ export default function App() {
             )}
 
             {cellarSegment === 'tried' && cellarTried.length === 0 ? (
-              cloudUser && !cellarReady ? null : cellarExampleVisible(cellarTried.length, exampleDismissed) ? (
+              cloudUser && !cellarReady ? (
+                <CellarSkeleton />
+              ) : cellarLoadFailed ? null : cellarExampleVisible(cellarTried.length, exampleDismissed) ? (
                 // With an empty cellar the example and its Scan button come first.
                 <>
                   <CellarExample
@@ -2438,6 +2456,7 @@ export default function App() {
       {paywallSource && (
         <ProPaywallSheet
           source={paywallSource}
+          winesUsed={triedCount(wines)}
           signedIn={Boolean(cloudUser)}
           cloudConfigured={configured}
           offlineMode={offlineMode}
@@ -2587,7 +2606,7 @@ export default function App() {
 
       {!isSupabaseConfigured && (
         <p className="auth-offline-note app-footer-note">
-          Cloud sync disabled — add Supabase keys to enable accounts and friends.
+          Your cellar is saved on this phone only.
         </p>
       )}
 

@@ -799,8 +799,8 @@ export function AccountPanel({
 
       {!cloudConfigured && settingsSection === 'subscription' && (
         <section className="account-section account-cloud-cta">
-          <h3>Cloud sync</h3>
-          <p>Accounts and friends require Supabase configuration on this deployment.</p>
+          <h3>Accounts</h3>
+          <p>Accounts and friends aren&apos;t available in this version of Decanti. Your cellar is saved on this phone.</p>
         </section>
       )}
     </div>
