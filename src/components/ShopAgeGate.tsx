@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { lockAppScroll } from '../lib/lockAppScroll'
+import { CloseButton } from './CloseButton'
 
 interface Props {
   wineName: string
@@ -19,9 +20,7 @@ export function ShopAgeGate({ wineName, onConfirm, onClose }: Props) {
       <div className="modal shop-age-gate" role="dialog" aria-labelledby="shop-age-title">
         <div className="modal-header">
           <h2 id="shop-age-title">Are you 21 or older?</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
-            ×
-          </button>
+          <CloseButton onClick={onClose} />
         </div>
         <p>
           Wine-Searcher is a retailer search for {wineName}. Confirm once on this device to open

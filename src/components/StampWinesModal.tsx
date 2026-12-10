@@ -3,6 +3,7 @@ import { compositeScore } from '../lib/ranking'
 import { formatScoreOutOf } from '../lib/scoreScale'
 import type { PassportStamp } from '../lib/passportAtlas'
 import type { RankingPreference, Wine } from '../types'
+import { CloseButton } from './CloseButton'
 
 interface Props {
   stamp: PassportStamp
@@ -30,9 +31,7 @@ export function StampWinesModal({ stamp, wines, rankingPreference, onClose }: Pr
               {stamp.kind === 'journey' ? stamp.detail : `${wines.length} wines`}
             </p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
+          <CloseButton onClick={onClose} />
         </div>
         {wines.length === 0 ? (
           <p className="passport-empty">No wines in this stamp yet.</p>

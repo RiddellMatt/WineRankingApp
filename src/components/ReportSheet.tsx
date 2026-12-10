@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { REPORT_REASONS, submitReport, type ReportReason } from '../lib/reportsDb'
 import { IconEllipsis } from './icons/UiIcons'
+import { CloseButton } from './CloseButton'
 
 interface Props {
   targetUserId: string
@@ -85,9 +86,7 @@ function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props) {
       <div className="modal report-sheet" role="dialog" aria-labelledby="report-sheet-title">
         <div className="modal-header">
           <h2 id="report-sheet-title">Report {targetName}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
-            ×
-          </button>
+          <CloseButton onClick={onClose} />
         </div>
         {sent ? (
           <>

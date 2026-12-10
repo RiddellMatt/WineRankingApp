@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { STANDARD_BADGE_THRESHOLDS, tierLabel, type BadgeTier } from '../lib/badges'
 import { lockAppScroll } from '../lib/lockAppScroll'
+import { CloseButton } from './CloseButton'
 
 const TIERS: BadgeTier[] = ['bronze', 'silver', 'gold', 'diamond']
 
@@ -20,9 +21,7 @@ export function BadgeTiersModal({ onClose }: Props) {
       <div className="modal badge-tiers-modal" role="dialog" aria-labelledby="badge-tiers-title">
         <div className="modal-header">
           <h2 id="badge-tiers-title">Badge tiers</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
-            ×
-          </button>
+          <CloseButton onClick={onClose} />
         </div>
         <div className="badge-tiers-body">
           <p>Four tiers per badge — log progress to level up.</p>
