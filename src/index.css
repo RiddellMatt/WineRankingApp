@@ -13,10 +13,17 @@
   --fs-24: 1.5rem;
   --fs-28: 1.75rem;
   --fs-34: 2.125rem;
+  --selected-bg: color-mix(in srgb, var(--text) 11%, var(--surface));
+  --selected-border: color-mix(in srgb, var(--text) 34%, var(--border));
 }
 
 @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
+/* Colour roles: red (--accent) is for actions and alerts (main buttons, the
+   Add tab, unread badges, the favorite heart, focus rings). Selection is
+   neutral (--selected-bg, --selected-border), so the one red button on a
+   screen stands out. Gold (--gold) marks rewards: Pro, levels, passport
+   progress and the year recap. Faint text reaches 4.5:1 on cards. */
 :root,
 [data-theme='classic'] {
   color-scheme: dark;
@@ -27,7 +34,6 @@
   --border: #4a2834;
   --text: #f7eef1;
   --text-dim: #c4a8b0;
-  --text-faint: #917580;
   --text-muted: #c4a8b0;
   --accent: #c41e3a;
   --accent-hover: #db3450;
@@ -63,37 +69,9 @@
   --content-scroll-pad: 1.25rem;
   --modal-sheet-top-gap: 15dvh;
   --keyboard-inset: 0px;
-}
-
-[data-theme='navy'] {
-  color-scheme: dark;
-  --bg: #1a3674;
-  --bg-soft: #152d63;
-  --surface: #1e3470;
-  --surface-hover: #243c7e;
-  --border: #3d5f9e;
-  --text: #ffffff;
-  --text-dim: #c8d4ec;
-  --text-faint: #8fa3cc;
-  --text-muted: #c8d4ec;
-  --accent: #d4af6a;
-  --accent-hover: #e2c078;
-  --accent-soft: rgba(212, 175, 106, 0.2);
-  --on-accent: #1a1408;
-  --brand-gold: #f0d080;
-  --brand-gold-soft: #f5e6c0;
-  --wordmark-gradient: none;
-  --star: #f0d080;
-  --star-empty: #2f4a8a;
-  --gold: #f0d080;
-  --silver: #b9c0cb;
-  --bronze: #c98a5a;
-  --danger: #e06a6a;
-  --body-gradient:
-    radial-gradient(900px 480px at 78% -5%, rgba(212, 175, 106, 0.16) 0%, transparent 55%),
-    radial-gradient(700px 420px at 8% 100%, rgba(255, 255, 255, 0.07) 0%, transparent 52%),
-    linear-gradient(180deg, #1e3470 0%, #1a3674 100%);
-  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  --text-faint: #a08490;
+  --score-text-tint: #ffffff;
+  --score-text-amount: 42%;
 }
 
 [data-theme='light'] {
@@ -105,7 +83,6 @@
   --border: #e2e2e2;
   --text: #231f20;
   --text-dim: #5a5556;
-  --text-faint: #8a8586;
   --text-muted: #5a5556;
   --accent: #a35447;
   --accent-hover: #8f483d;
@@ -122,6 +99,10 @@
   --danger: #c0392b;
   --body-gradient: linear-gradient(180deg, #fafafa 0%, #ffffff 100%);
   --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  --text-faint: #6e696a;
+  --score-text-tint: #000000;
+  /* 35% keeps mid-scale yellows (5–6) above 4.5:1 on white. */
+  --score-text-amount: 35%;
 }
 
 * {
@@ -137,10 +118,6 @@ html {
 }
 
 html[data-theme='classic'] {
-  color-scheme: dark;
-}
-
-html[data-theme='navy'] {
   color-scheme: dark;
 }
 
@@ -254,11 +231,6 @@ textarea::placeholder {
   flex: 1 1 auto;
 }
 
-.brand-icon {
-  font-size: 2.4rem; /* display size, outside the type scale */
-  filter: drop-shadow(0 4px 10px rgba(196, 30, 58, 0.4));
-}
-
 .brand-mark {
   flex-shrink: 0;
   display: block;
@@ -281,7 +253,6 @@ textarea::placeholder {
   align-self: center;
 }
 
-.decanti-logo-navy.decanti-logo-header,
 .decanti-logo-light.decanti-logo-header {
   height: clamp(2.35rem, 9vw, 2.85rem);
   width: clamp(2.35rem, 9vw, 2.85rem);
@@ -295,13 +266,6 @@ textarea::placeholder {
   margin: 0 auto 0.75rem;
   object-fit: contain;
   object-position: center;
-}
-
-.brand-text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.05rem;
 }
 
 .header-page-title {
@@ -319,11 +283,6 @@ textarea::placeholder {
   white-space: nowrap;
 }
 
-.brand-pro-line {
-  margin: 0;
-  line-height: 1;
-}
-
 .brand-wordmark {
   font-family: var(--font-display);
   font-size: var(--fs-28);
@@ -337,7 +296,6 @@ textarea::placeholder {
   -webkit-text-fill-color: transparent;
 }
 
-[data-theme='navy'] .brand-wordmark,
 [data-theme='light'] .brand-wordmark {
   background: none;
   -webkit-text-fill-color: currentColor;
@@ -369,12 +327,6 @@ textarea::placeholder {
   letter-spacing: 0.04em;
 }
 
-.tagline {
-  margin: 0;
-  color: var(--text-dim);
-  font-size: var(--fs-15);
-}
-
 .header-profile {
   flex: 0 0 auto;
   display: inline-flex;
@@ -401,10 +353,6 @@ textarea::placeholder {
   height: 2.35rem;
   font-size: var(--fs-15);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
-}
-
-.header-profile.active .avatar {
-  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .header-actions {
@@ -583,17 +531,12 @@ textarea::placeholder {
   transition: color 0.15s, border-color 0.15s;
 }
 
-.tab-text-short {
-  display: none;
-}
-
 .tab:hover {
   color: var(--text);
 }
 
 .tab.active {
   color: var(--text);
-  border-bottom-color: var(--accent);
 }
 
 .tab.tab-icon {
@@ -608,14 +551,6 @@ textarea::placeholder {
 
 .tab-dock-label {
   display: none;
-}
-
-.tab-pro-badge {
-  position: absolute;
-  top: 0.15rem;
-  right: 0.05rem;
-  font-size: 0.5rem;
-  padding: 0.1rem 0.25rem;
 }
 
 .tab-lock-badge {
@@ -655,10 +590,10 @@ textarea::placeholder {
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
-  box-shadow:
-    0 4px 14px rgba(196, 30, 58, 0.45),
-    0 0 0 3px var(--bg-soft);
   transition: transform 0.15s, background 0.15s;
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.3),
+    0 0 0 3px var(--bg-soft);
 }
 
 .tab-fab:hover .tab-fab-bubble,
@@ -676,23 +611,12 @@ textarea::placeholder {
   color: inherit;
 }
 
-
 .scan-hub-add {
   margin-bottom: 0.15rem;
   padding: 1rem 0.9rem 0.9rem;
   border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--bg-soft);
-}
-
-.scan-hub-add-head {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.scan-hub-add-copy {
-  min-width: 0;
 }
 
 .scan-hub-add h2 {
@@ -977,49 +901,11 @@ textarea::placeholder {
   transition: width 0.35s ease;
 }
 
-.profile-panel-edit {
-  flex-shrink: 0;
-}
-
-.profile-panel-ranking {
-  margin: 0 0 0.85rem;
-  padding: 0;
-  border: none;
-  background: transparent;
-}
-
-.profile-panel-ranking h3 {
-  margin: 0 0 0.5rem;
-  font-size: var(--fs-13);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-}
-
 .settings-menu {
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
   flex: 1;
-}
-
-.settings-menu-bar {
-  display: flex;
-  justify-content: flex-end;
-  min-height: 1.5rem;
-}
-
-.settings-menu-bar-action {
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-size: var(--fs-15);
-  font-weight: 600;
-  padding: 0.1rem 0.15rem;
-}
-
-.settings-menu-bar-action:active {
-  color: var(--accent);
 }
 
 .settings-group {
@@ -1200,18 +1086,6 @@ textarea::placeholder {
   color: var(--text);
 }
 
-.own-activity-milestone-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.55rem;
-}
-
-.own-activity-milestone-icon {
-  flex-shrink: 0;
-  font-size: var(--fs-17);
-  line-height: 1.35;
-}
-
 .own-activity-sub {
   margin: 0.25rem 0 0;
   font-size: var(--fs-13);
@@ -1282,11 +1156,16 @@ textarea::placeholder {
 .btn.primary {
   background: var(--accent);
   color: #fff;
-  box-shadow: 0 4px 16px rgba(182, 44, 74, 0.35);
+  box-shadow: none;
 }
 
 .btn.primary:hover {
   background: var(--accent-hover);
+}
+
+/* Flat buttons: no colored glow, a darker fill when pressed. */
+.btn.primary:active {
+  background: color-mix(in srgb, var(--accent) 82%, #000);
 }
 
 .btn.ghost {
@@ -1382,12 +1261,6 @@ a.icon-btn {
   margin-bottom: 1.5rem;
 }
 
-.stats-cellar {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
-  margin-bottom: 1rem;
-}
-
 .stat {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1397,10 +1270,6 @@ a.icon-btn {
   flex-direction: column;
   gap: 0.15rem;
   min-width: 0;
-}
-
-.stats-cellar .stat {
-  padding: 0.65rem 0.8rem;
 }
 
 .stat-link {
@@ -1424,20 +1293,6 @@ a.icon-btn {
   outline-offset: 2px;
 }
 
-.stat-span-2 {
-  grid-column: 1 / -1;
-}
-
-.stats-cellar .stat-value {
-  font-size: var(--fs-20);
-}
-
-.stats-cellar .stat-best {
-  font-size: var(--fs-16);
-  line-height: 1.35;
-  white-space: nowrap;
-}
-
 .stat-value {
   font-family: var(--font-display);
   font-size: var(--fs-24);
@@ -1454,16 +1309,15 @@ a.icon-btn {
 }
 
 .stat-label {
-  font-size: var(--fs-12);
   color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: var(--fs-13);
+  text-transform: none;
+  letter-spacing: 0;
 }
 
-.stat-limit {
-  font-size: var(--fs-15);
-  color: var(--text-faint);
-  font-weight: 500;
+/* Hero labels arrive lowercase ("your usual score"). */
+.stat-label::first-letter {
+  text-transform: uppercase;
 }
 
 /* ── Free limit banner ──────────────────────────────── */
@@ -1495,61 +1349,11 @@ a.icon-btn {
 
 .cellar-toolbar {
   gap: 0.45rem;
-}
-
-.toolbar-row {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-width: 0;
-}
-
-.toolbar-row-search {
-  align-items: stretch;
-}
-
-.toolbar-row-search .search {
-  flex: 1;
-  min-width: 0;
-}
-
-.toolbar-row-meta {
-  justify-content: flex-start;
-}
-
-.type-filters-scroll {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  margin: 0 -0.15rem;
-  padding: 0 0.15rem;
-}
-
-.type-filters-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.toolbar-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.data-actions {
-  display: flex;
-  gap: 0.8rem;
+  margin-bottom: 0.85rem;
 }
 
 .search {
   width: 100%;
-}
-
-.type-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
 }
 
 .chip {
@@ -1567,26 +1371,17 @@ a.icon-btn {
   border-color: var(--text-faint);
 }
 
+/* Chips and tags. */
 .chip.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: #f6c9d4;
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--text);
 }
 
 .chip-compact {
   padding: 0.26rem 0.65rem;
   font-size: var(--fs-13);
   flex-shrink: 0;
-}
-
-.filter-row-label {
-  font-size: var(--fs-12);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-faint);
-  flex-shrink: 0;
-  padding-right: 0.15rem;
 }
 
 .cellar-sort-menu {
@@ -1641,11 +1436,6 @@ a.icon-btn {
   color: var(--text);
 }
 
-.cellar-sort-trigger.active .cellar-sort-trigger-value,
-.cellar-sort-trigger.active .cellar-filter-category-name {
-  color: var(--on-accent);
-}
-
 .cellar-sort-popover {
   position: absolute;
   top: calc(100% + 0.35rem);
@@ -1685,6 +1475,12 @@ a.icon-btn {
   font-weight: 600;
 }
 
+.cellar-sort-option.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
 .cellar-sort-menu--bar {
   width: 100%;
   flex-shrink: 1;
@@ -1692,6 +1488,9 @@ a.icon-btn {
 
 .cellar-sort-menu--bar .cellar-sort-popover--sheet {
   margin-top: 0.35rem;
+  left: auto;
+  right: 0;
+  max-width: calc(100vw - 2rem);
 }
 
 .cellar-sort-trigger--bar {
@@ -1725,51 +1524,8 @@ a.icon-btn {
   font-size: var(--fs-16);
 }
 
-.cellar-tool-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.45rem;
-  width: 100%;
-  align-items: end;
-}
-
-.cellar-tool-block,
-.cellar-filter-block {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  width: 100%;
-  min-width: 0;
-}
-
-.cellar-tool-block-half {
-  min-width: 0;
-}
-
 .cellar-search-input {
   width: 100%;
-}
-
-.cellar-field-hint {
-  margin: -0.15rem 0 0;
-  font-size: var(--fs-12);
-  line-height: 1.35;
-  color: var(--text-faint);
-}
-
-.cellar-filter-heading {
-  margin: 0.15rem 0 0;
-  font-size: var(--fs-12);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-faint);
-}
-
-.cellar-filter-categories {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.45rem;
 }
 
 .cellar-filter-category {
@@ -1786,13 +1542,6 @@ a.icon-btn {
   transition: border-color 0.15s, background 0.15s;
 }
 
-.cellar-filter-category-placeholder {
-  visibility: hidden;
-  pointer-events: none;
-  border-color: transparent;
-  background: transparent;
-}
-
 .cellar-filter-category:hover,
 .cellar-filter-category.open {
   border-color: var(--accent);
@@ -1806,6 +1555,12 @@ a.icon-btn {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
+}
+
+.cellar-filter-category.active.open {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
 }
 
 .cellar-filter-category-name {
@@ -1853,9 +1608,10 @@ a.icon-btn {
 }
 
 .cellar-filter-sheet-option.active {
-  background: var(--accent);
-  color: var(--on-accent);
   font-weight: 600;
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
 }
 
 .cellar-filter-price {
@@ -1867,12 +1623,6 @@ a.icon-btn {
   font-size: var(--fs-17);
   font-weight: 600;
   color: var(--text);
-}
-
-.cellar-filter-price-hint {
-  font-size: var(--fs-13);
-  font-weight: 400;
-  color: var(--text-faint);
 }
 
 .cellar-filter-range-label {
@@ -1900,46 +1650,86 @@ a.icon-btn {
   width: 100%;
 }
 
-.sort-control {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: var(--fs-15);
-  color: var(--text-dim);
-}
-
-.sort-control select {
-  padding: 0.4rem 0.6rem;
-}
-
 /* ── Cellar segment (tried / wishlist) ───────────────── */
 
 .cellar-segment {
   display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
+  gap: 0;
+  padding: 3px;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-soft);
+}
+
+/* The year banner on the cellar: one compact row. */
+.cellar-segment ~ .year-entry {
+  margin: 0 0 0.6rem;
+  padding: 0.55rem 0.3rem 0.55rem 0.9rem;
+  border-radius: 12px;
+}
+
+.cellar-segment ~ .year-entry > span:first-child {
+  min-width: 0;
+}
+
+.cellar-segment ~ .year-entry .year-entry-title {
+  font-size: var(--fs-16);
+}
+
+.cellar-segment ~ .year-entry .year-entry-sub {
+  font-size: var(--fs-13);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The free-limit notice on the cellar: one row, text beside the button. */
+.cellar-segment ~ .limit-banner {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+  margin: 0 0 0.6rem;
+  padding: 0.6rem 0.6rem 0.6rem 0.9rem;
+  border-radius: 12px;
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  text-align: left;
+}
+
+.cellar-segment ~ .limit-banner .btn {
+  width: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .cellar-segment-btn {
   flex: 1;
-  padding: 0.65rem 0.75rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-muted);
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
+  font-size: var(--fs-15);
 }
 
 .cellar-segment-btn:hover {
-  background: var(--surface-hover);
+  background: transparent;
+  color: var(--text);
 }
 
+/* Segmented controls: a raised neutral pill. */
 .cellar-segment-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  background: var(--selected-bg);
+  border-color: transparent;
   color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+[data-theme='light'] .cellar-segment-btn.active {
+  background: var(--surface);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.12),
+    inset 0 0 0 1px var(--border);
 }
 
 /* ── Wishlist ───────────────────────────────────────── */
@@ -1981,11 +1771,14 @@ a.icon-btn {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
+  gap: 0.5rem;
 }
 
-.wishlist-remove {
+/* Want to try card: main action, secondary action, then icons at the end. */
+.wishlist-actions-end {
+  display: inline-flex;
   margin-left: auto;
+  margin-right: -0.5rem;
 }
 
 .shop-find-btn {
@@ -2033,19 +1826,6 @@ a.icon-btn {
   opacity: 0.75;
 }
 
-.wine-readonly-actions .wine-save-wishlist-btn {
-  margin-top: 0.5rem;
-  width: 100%;
-}
-
-.wine-save-wishlist-btn.saved {
-  opacity: 0.75;
-}
-
-.activity-save-btn.saved {
-  opacity: 0.75;
-}
-
 /* ── Wine list ──────────────────────────────────────── */
 
 .wine-list {
@@ -2054,7 +1834,7 @@ a.icon-btn {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
+  gap: 0.5rem;
 }
 
 .wine-card {
@@ -2203,6 +1983,59 @@ a.icon-btn {
 
 .wine-favorite-btn:active {
   transform: scale(0.94);
+}
+
+.wine-card.is-compact .wine-favorite-btn {
+  grid-area: fav;
+  position: static;
+  transform: none;
+  justify-self: end;
+  align-self: start;
+  /* 44pt tap area; the negative margins keep the row from growing. */
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.3rem 0 -0.65rem;
+  background: transparent;
+}
+
+.wine-card.is-compact .wine-favorite-btn:active {
+  transform: scale(0.9);
+}
+
+.wine-card.is-compact .wine-title-row {
+  padding-right: 0;
+  flex-wrap: nowrap;
+}
+
+.wine-card.is-compact .wine-title-row .type-pill {
+  display: none;
+}
+
+.wine-card.is-compact .wine-name {
+  font-size: var(--fs-17);
+  line-height: 1.3;
+  overflow-wrap: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.wine-card.is-compact .wine-winery {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 0.1rem;
+  font-size: var(--fs-15);
+}
+
+.wine-card.is-compact .wine-meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 0.05rem;
+  font-size: var(--fs-13);
 }
 
 .wine-favorite-icon {
@@ -2463,15 +2296,12 @@ a.icon-btn {
   margin: 0.15rem 0 0;
   color: var(--text-faint);
   font-size: var(--fs-13);
+  flex-wrap: wrap;
 }
 
 .wine-purchased-icon {
   flex-shrink: 0;
   opacity: 0.85;
-}
-
-.wine-purchased {
-  flex-wrap: wrap;
 }
 
 .tried-on-field,
@@ -2711,17 +2541,6 @@ a.icon-btn {
   right: 0.6rem;
 }
 
-.wine-save-wishlist-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-}
-
-.wine-wishlist-icon {
-  flex-shrink: 0;
-}
-
 .wine-notes {
   margin: 0.5rem 0 0;
   color: var(--text-dim);
@@ -2930,28 +2749,10 @@ a.icon-btn {
   letter-spacing: 0.05em;
 }
 
-.tasting-tags-hint {
-  font-size: var(--fs-12);
-  color: var(--text-faint);
-}
-
 .tasting-tags-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
-}
-
-.tag-filters {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.tasting-tag-chip.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: #f6c9d4;
 }
 
 .tasting-tags-pro-note {
@@ -3005,10 +2806,16 @@ button.tasting-tag-pill-btn:hover {
   color: var(--text);
 }
 
+.tasting-tag-chip.active {
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--text);
+}
+
 button.tasting-tag-pill-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: #f6c9d4;
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--text);
 }
 
 .wine-with-friends {
@@ -3077,15 +2884,15 @@ button.tasting-tag-pill-btn.active {
   font-size: 0.65rem;
 }
 
-.with-friends-chip.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text);
-}
-
 .with-friends-chip:disabled:not(.active) {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.with-friends-chip.active {
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--text);
 }
 
 .activity-with-friends {
@@ -3273,6 +3080,10 @@ button.tasting-tag-pill-btn.active {
 .scan-btn {
   width: 100%;
   border-style: dashed;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
 }
 
 .scan-summary {
@@ -3332,13 +3143,6 @@ button.tasting-tag-pill-btn.active {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-}
-
-.rating-number {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--fs-17);
-  color: var(--star);
 }
 
 .wine-price {
@@ -3531,11 +3335,6 @@ button.tasting-tag-pill-btn.active {
   margin-top: 0.25rem;
   padding-top: 0.65rem;
   border-top: 1px solid var(--border);
-}
-
-.share-sheet-save-hint {
-  text-align: center;
-  max-width: 18rem;
 }
 
 .share-sheet-cancel {
@@ -3743,6 +3542,11 @@ button.tasting-tag-pill-btn.active {
 
 .rank-preview .score-readout {
   font-weight: 700;
+}
+
+/* Scores keep their red-to-green hue, mixed toward the theme's text color. */
+.score-text {
+  color: color-mix(in oklab, var(--score-color), var(--score-text-tint) var(--score-text-amount)) !important;
 }
 
 /* ── Empty state ────────────────────────────────────── */
@@ -4108,17 +3912,6 @@ button.tasting-tag-pill-btn.active {
   color: var(--text-faint);
 }
 
-
-
-
-
-
-
-
-
-
-
-
 .form-rating {
   background: var(--bg-soft);
   border: 1px solid var(--border);
@@ -4306,17 +4099,6 @@ button.tasting-tag-pill-btn.active {
   font-weight: 600;
   line-height: 1;
   text-align: right;
-  color: var(--text-dim);
-}
-
-.buy-again-chip {
-  display: inline-block;
-  margin-top: 0.25rem;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  font-size: var(--fs-11);
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
   color: var(--text-dim);
 }
 
@@ -4597,101 +4379,6 @@ html.app-scroll-locked.native-app .content {
   min-width: 1.5rem;
 }
 
-/* ── Upgrade modal ──────────────────────────────────── */
-
-.upgrade-modal {
-  max-width: 440px;
-}
-
-.upgrade-reason {
-  color: var(--text-dim);
-  margin: 0 0 1.2rem;
-  font-size: var(--fs-15);
-}
-
-.upgrade-features {
-  list-style: none;
-  margin: 0 0 1.4rem;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-}
-
-.upgrade-features li {
-  display: flex;
-  gap: 0.8rem;
-  align-items: flex-start;
-}
-
-.feature-icon {
-  width: 2rem;
-  height: 2rem;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  font-size: var(--fs-15);
-  color: var(--star);
-}
-
-.upgrade-features strong {
-  display: block;
-  font-size: var(--fs-15);
-}
-
-.upgrade-features p {
-  margin: 0.1rem 0 0;
-  color: var(--text-dim);
-  font-size: var(--fs-13);
-}
-
-.upgrade-cta {
-  display: block;
-  width: 100%;
-  text-align: center;
-  text-decoration: none;
-  font-size: var(--fs-16);
-  padding: 0.75rem 1.25rem;
-}
-
-.upgrade-cta:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.upgrade-cta-placeholder {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.upgrade-note {
-  color: var(--text-faint);
-  font-size: var(--fs-13);
-  text-align: center;
-  margin: 0;
-}
-
-.upgrade-modal .link-btn {
-  display: block;
-  margin: 0.9rem auto 0;
-}
-
-.code-row {
-  display: flex;
-  gap: 0.6rem;
-  margin-top: 0.9rem;
-}
-
-.code-row input {
-  flex: 1;
-  text-transform: uppercase;
-}
-
 /* ── Insights ───────────────────────────────────────── */
 
 .insights-lead {
@@ -4705,13 +4392,6 @@ html.app-scroll-locked.native-app .content {
   grid-template-columns: 1.15fr 1fr;
   gap: 0.9rem;
   margin-bottom: 0.9rem;
-}
-
-.insight-card-hint {
-  margin: -0.45rem 0 0.85rem;
-  font-size: var(--fs-13);
-  color: var(--text-faint);
-  line-height: 1.35;
 }
 
 .insight-empty-copy {
@@ -4816,16 +4496,6 @@ html.app-scroll-locked.native-app .content {
   color: var(--text-faint);
 }
 
-.type-mix-lead {
-  margin-top: 0.2rem;
-  font-size: var(--fs-11);
-  color: var(--text-dim);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .type-mix-legend {
   list-style: none;
   margin: 0;
@@ -4887,7 +4557,7 @@ html.app-scroll-locked.native-app .content {
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: 0.5rem 0.65rem;
-  align-items: center;
+  align-items: end;
 }
 
 .insight-ranked-rank {
@@ -4896,6 +4566,7 @@ html.app-scroll-locked.native-app .content {
   color: var(--text-faint);
   width: 1.1rem;
   text-align: right;
+  align-self: center;
 }
 
 .insight-ranked-main {
@@ -4936,12 +4607,19 @@ html.app-scroll-locked.native-app .content {
   align-items: flex-end;
   gap: 0.05rem;
   color: var(--text);
+  min-width: 3.4rem;
 }
 
-.insight-ranked-avg {
+.insight-ranked-score {
+  font-size: var(--fs-13);
+  font-weight: 700;
+  color: var(--star);
+}
+
+.insight-ranked-count {
   font-size: var(--fs-11);
   font-weight: 500;
-  color: var(--star);
+  color: var(--text-faint);
 }
 
 .insights .stats {
@@ -4966,14 +4644,6 @@ html.app-scroll-locked.native-app .content {
   text-overflow: unset;
   line-height: 1.35;
   font-size: var(--fs-17);
-}
-
-.stat-tap-hint {
-  font-size: var(--fs-12);
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-top: 0.35rem;
 }
 
 .insight-card {
@@ -5057,76 +4727,6 @@ html.app-scroll-locked.native-app .content {
   margin-bottom: 0;
 }
 
-.bar-chart {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.bar-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(2.25rem, 4.25rem) auto;
-  align-items: center;
-  gap: 0.5rem 0.65rem;
-  font-size: var(--fs-13);
-}
-
-.bar-row-histogram {
-  grid-template-columns: 3.25rem minmax(2.25rem, 1fr) auto;
-}
-
-.insight-group-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-  margin: 0.25rem 0 0.85rem;
-}
-
-.insight-group-toolbar-label {
-  font-size: var(--fs-13);
-  color: var(--text-dim);
-}
-
-.insight-metric-toggle {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.bar-label {
-  color: var(--text-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.bar-track {
-  background: var(--bg-soft);
-  border-radius: 99px;
-  height: 0.42rem;
-  overflow: hidden;
-}
-
-.bar-fill {
-  height: 100%;
-  border-radius: 99px;
-  background: linear-gradient(90deg, #8a2138, var(--accent));
-  transition: width 0.3s ease;
-}
-
-.bar-value {
-  color: var(--text);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.bar-value em {
-  font-style: normal;
-  color: var(--text-faint);
-  font-weight: 400;
-}
-
 .empty.locked {
   border-style: solid;
   background: var(--surface);
@@ -5162,21 +4762,9 @@ html.keyboard-open .auth-screen {
   text-align: center;
 }
 
-.auth-icon {
-  font-size: 2.5rem;
-  display: block;
-  margin-bottom: 0.5rem;
-}
-
 .auth-card h1 {
   font-family: var(--font-display);
   margin: 0 0 0.35rem;
-}
-
-.auth-tagline {
-  color: var(--text-dim);
-  font-size: var(--fs-15);
-  margin: 0 0 1.4rem;
 }
 
 .auth-oauth {
@@ -5382,28 +4970,47 @@ html.keyboard-open .auth-screen {
 
 .friends-tabs {
   display: flex;
-  gap: 0.5rem;
+  gap: 0;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-soft);
 }
 
 .friends-tab {
   flex: 1;
-  padding: 0.65rem 0.75rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-muted);
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: var(--fs-15);
+}
+
+/* Social and Profile tabs match the Tried / Want to try control. */
+.friends-tab:hover {
+  color: var(--text);
 }
 
 .friends-tab.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  background: var(--selected-bg);
+  border-color: transparent;
   color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+[data-theme='light'] .friends-tab.active {
+  background: var(--surface);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.12),
+    inset 0 0 0 1px var(--border);
 }
 
 .friends-tab-badge {
@@ -5491,10 +5098,6 @@ html.keyboard-open .auth-screen {
   color: var(--text-muted);
 }
 
-.activity-loading {
-  margin: 0;
-}
-
 .activity-reactions {
   display: flex;
   flex-wrap: wrap;
@@ -5515,6 +5118,7 @@ html.keyboard-open .auth-screen {
   line-height: 1.2;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  position: relative;
 }
 
 .activity-reaction-btn:hover:not(:disabled) {
@@ -5531,6 +5135,12 @@ html.keyboard-open .auth-screen {
 .activity-reaction-btn:disabled {
   opacity: 0.65;
   cursor: wait;
+}
+
+.activity-reaction-btn::after {
+  content: '';
+  position: absolute;
+  inset: -5px -3px;
 }
 
 .activity-reaction-emoji {
@@ -5674,25 +5284,6 @@ html.keyboard-open .auth-screen {
   min-height: 2rem;
 }
 
-.account-settings-tabs {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  padding-bottom: 0.15rem;
-}
-
-.account-settings-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.account-settings-tab {
-  flex: 0 0 auto;
-  min-width: 4.1rem;
-  font-size: var(--fs-13);
-  padding: 0.55rem 0.65rem;
-}
-
 .account-cloud-cta-inset {
   margin-top: 1rem;
   padding: 0.85rem 0;
@@ -5729,6 +5320,11 @@ html.show-banner-ad .account-panel {
   font-weight: 700;
   flex-shrink: 0;
   user-select: none;
+}
+
+/* Rewards in gold. */
+.header-profile.active .avatar {
+  box-shadow: 0 0 0 2px var(--selected-border);
 }
 
 .avatar-sm {
@@ -5881,13 +5477,6 @@ html.show-banner-ad .account-panel {
   margin-top: 0.35rem;
 }
 
-.own-activity-wine-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.5rem;
-}
-
 .activity-item.activity-milestone {
   position: relative;
 }
@@ -5906,19 +5495,6 @@ html.show-banner-ad .account-panel {
 
 .own-activity-wine-title {
   font-weight: 600;
-}
-
-.own-activity-badge-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.65rem;
-  height: 1.65rem;
-  border-radius: 999px;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  font-size: var(--fs-15);
-  flex-shrink: 0;
 }
 
 .own-activity-milestone-row {
@@ -6181,23 +5757,6 @@ html.show-banner-ad .account-panel {
   min-width: 10rem;
 }
 
-.account-signout {
-  background: transparent;
-  border: none;
-  padding: 0;
-}
-
-.account-signout-btn {
-  width: 100%;
-  justify-content: center;
-  color: var(--text-dim);
-}
-
-.account-signout-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 .push-settings-list {
   list-style: none;
   margin: 0.75rem 0 0;
@@ -6251,8 +5810,9 @@ html.show-banner-ad .account-panel {
   body {
     overscroll-behavior: none;
     overscroll-behavior-x: none;
-    overflow-x: hidden;
     touch-action: pan-y;
+    height: 100dvh;
+    overflow: hidden;
   }
 
   #root,
@@ -6266,12 +5826,6 @@ html.show-banner-ad .account-panel {
 
   body {
     padding: 0;
-  }
-
-  html,
-  body {
-    height: 100dvh;
-    overflow: hidden;
   }
 
   #root {
@@ -6291,6 +5845,10 @@ html.show-banner-ad .account-panel {
 
   .header {
     flex-shrink: 0;
+    padding-top: max(0.35rem, var(--safe-top));
+    padding-bottom: 0.25rem;
+    margin-bottom: 0.4rem;
+    border-bottom: none;
   }
 
   .header,
@@ -6298,13 +5856,6 @@ html.show-banner-ad .account-panel {
   .app-footer-note {
     padding-left: max(0.85rem, var(--safe-left));
     padding-right: max(0.85rem, var(--safe-right));
-  }
-
-  .header {
-    padding-top: max(0.35rem, var(--safe-top));
-    padding-bottom: 0.25rem;
-    margin-bottom: 0.4rem;
-    border-bottom: none;
   }
 
   .content {
@@ -6321,6 +5872,7 @@ html.show-banner-ad .account-panel {
   .app-footer-note {
     order: 3;
     padding-bottom: 0.5rem;
+    font-size: var(--fs-13);
   }
 
   .header-inner {
@@ -6330,10 +5882,6 @@ html.show-banner-ad .account-panel {
 
   .brand h1 {
     font-size: var(--fs-24);
-  }
-
-  .brand-icon {
-    font-size: 2rem; /* display size, outside the type scale */
   }
 
   .header-actions {
@@ -6360,14 +5908,6 @@ html.show-banner-ad .account-panel {
     right: max(0.75rem, var(--safe-right));
     width: auto;
     max-width: none;
-  }
-
-  .tab-text-long {
-    display: none;
-  }
-
-  .tab-text-short {
-    display: inline;
   }
 
   .tabs.tabs-dock {
@@ -6420,17 +5960,12 @@ html.show-banner-ad .account-panel {
   }
 
   .tabs.tabs-dock .tab.active {
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
     color: var(--text);
   }
 
   .tabs.tabs-dock .tab-fab-bubble {
     width: 2.85rem;
     height: 2.85rem;
-    margin-top: -0.95rem;
-    box-shadow:
-      0 6px 18px rgba(196, 30, 58, 0.5),
-      0 0 0 2px color-mix(in srgb, var(--surface) 85%, transparent);
   }
 
   .tab .pro-badge {
@@ -6458,6 +5993,7 @@ html.show-banner-ad .account-panel {
 
   .wine-card {
     flex-wrap: wrap;
+    scroll-margin-bottom: calc(var(--tab-bar-height, 4.25rem) + var(--safe-bottom) + 1rem);
   }
 
   .wine-side {
@@ -6519,10 +6055,6 @@ html.show-banner-ad .account-panel {
     max-width: 100%;
   }
 
-  .wine-card {
-    scroll-margin-bottom: calc(var(--tab-bar-height, 4.25rem) + var(--safe-bottom) + 1rem);
-  }
-
   .wine-meta {
     font-size: var(--fs-13);
   }
@@ -6533,11 +6065,6 @@ html.show-banner-ad .account-panel {
 
   .field.span-2 {
     grid-column: span 1;
-  }
-
-  .toolbar-bottom {
-    flex-direction: column;
-    align-items: stretch;
   }
 
   .limit-banner {
@@ -6558,16 +6085,6 @@ html.show-banner-ad .account-panel {
     width: 2.75rem;
     height: 2.75rem;
     font-size: var(--fs-15);
-  }
-
-  .bar-row {
-    grid-template-columns: minmax(0, 1fr) minmax(2rem, 3.5rem) auto;
-    gap: 0.4rem 0.5rem;
-    font-size: var(--fs-12);
-  }
-
-  .bar-row-histogram {
-    grid-template-columns: 3rem minmax(2rem, 1fr) auto;
   }
 
   .modal-backdrop {
@@ -6595,10 +6112,11 @@ html.show-banner-ad .account-panel {
   .wine-form-modal {
     margin-left: auto;
     margin-right: auto;
-    width: 100%;
     max-width: min(560px, 100%);
     flex: 1 1 auto;
     align-self: stretch;
+    padding: 1.25rem 1.1rem;
+    width: 100%;
   }
 
   .modal:not(.wine-form-modal):not(.insights-leaders-modal) {
@@ -6608,11 +6126,6 @@ html.show-banner-ad .account-panel {
       100dvh - var(--safe-top) - var(--safe-bottom) - var(--modal-sheet-top-gap) - 1rem - var(--keyboard-inset, 0px)
     );
     overflow-y: auto;
-  }
-
-  .wine-form-modal {
-    padding: 1.25rem 1.1rem;
-    width: 100%;
   }
 
   .modal-actions {
@@ -6629,10 +6142,6 @@ html.show-banner-ad .account-panel {
 
   .modal-actions .btn {
     width: 100%;
-  }
-
-  .code-row {
-    flex-direction: column;
   }
 
   .friends-add-row {
@@ -6675,10 +6184,6 @@ html.show-banner-ad .account-panel {
 
   .account-hero-actions .btn {
     flex: 1;
-  }
-
-  .account-signout-btn {
-    width: 100%;
   }
 
   .auth-screen {
@@ -6735,10 +6240,6 @@ html.show-banner-ad .account-panel {
   .auth-commit .auth-toggle {
     margin: 0;
   }
-
-  .app-footer-note {
-    font-size: var(--fs-13);
-  }
 }
 
 /* ── Wine passport ───────────────────────────────────── */
@@ -6785,11 +6286,8 @@ html.show-banner-ad .account-panel {
   padding: 1.1rem 1.15rem;
   border-radius: var(--radius);
   border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--accent) 12%, var(--surface)),
-    var(--surface)
-  );
+  border-color: color-mix(in srgb, var(--gold) 40%, var(--border));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--gold) 10%, var(--surface)), var(--surface));
 }
 
 .passport-active-journey-head {
@@ -7114,33 +6612,6 @@ html.show-banner-ad .account-panel {
   font-size: var(--fs-22);
 }
 
-.passport-stats-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.65rem;
-}
-
-.passport-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 0.85rem 0.5rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.passport-stat-value {
-  font-size: var(--fs-22);
-  font-weight: 700;
-}
-
-.passport-stat-label {
-  font-size: var(--fs-12);
-  color: var(--text-muted);
-  text-align: center;
-}
-
 .passport-grid {
   display: grid;
   gap: 0.85rem;
@@ -7194,8 +6665,8 @@ html.show-banner-ad .account-panel {
 
 .passport-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--accent), #a04562);
   border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 70%, var(--accent)), var(--gold));
 }
 
 .passport-bar-value {
@@ -7203,50 +6674,6 @@ html.show-banner-ad .account-panel {
   font-weight: 600;
   min-width: 1.25rem;
   text-align: right;
-}
-
-.standings-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.standing-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.65rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.standing-row:last-child {
-  border-bottom: none;
-}
-
-.standing-category {
-  display: block;
-  font-weight: 600;
-}
-
-.standing-you {
-  display: block;
-  font-size: var(--fs-13);
-  color: var(--text-muted);
-}
-
-.standing-leader {
-  font-size: var(--fs-15);
-  font-weight: 600;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.standing-leader.you-lead {
-  color: var(--gold);
 }
 
 .passport-friend-avatars {
@@ -7393,12 +6820,6 @@ html.show-banner-ad .account-panel {
 }
 
 /* ── Passport journeys ───────────────────────────────── */
-
-.passport-journeys-intro {
-  margin: 0 0 0.85rem;
-  font-size: var(--fs-15);
-  color: var(--text-muted);
-}
 
 .journey-list {
   display: grid;
@@ -7609,21 +7030,6 @@ html.show-banner-ad .account-panel {
   color: var(--text-faint);
 }
 
-.place-picker-actions {
-  display: flex;
-}
-
-.place-picker-actions .link-btn {
-  align-self: flex-start;
-  padding: 0;
-  font-size: var(--fs-13);
-}
-
-.place-picker-actions .link-btn:disabled {
-  opacity: 0.7;
-  cursor: default;
-}
-
 .journey-form-hints {
   list-style: none;
   margin: 0.45rem 0 0;
@@ -7654,44 +7060,84 @@ html.show-banner-ad .account-panel {
   font-weight: 600;
 }
 
-/* ── Friend milestones (passport) ─────────────────────── */
-
-.friend-milestones-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.friend-milestone-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
-  padding: 0.65rem 0.75rem;
-  border-radius: 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-
-.friend-milestone-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.friend-milestone-name {
-  font-weight: 600;
-  font-size: var(--fs-15);
-}
-
-.friend-milestone-summary {
+/* Feed card: time under the wine, then reactions and actions on one row. */
+.activity-time {
+  margin: 0.2rem 0 0;
   font-size: var(--fs-13);
-  color: var(--text-muted);
+  color: var(--text-faint);
 }
+
+.activity-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.5rem;
+  margin: 0.45rem -0.5rem 0 0;
+}
+
+.activity-footer .activity-reactions {
+  margin: 0;
+}
+
+.activity-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  margin-left: auto;
+}
+
+/* Feed footer fits one row on a phone: smaller visible buttons, same 44pt taps. */
+.activity-footer .activity-reaction-btn {
+  padding: 0.22rem 0.45rem;
+}
+
+.activity-save-pill {
+  font: inherit;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  min-height: 2rem;
+  padding: 0.3rem 0.75rem;
+  margin-right: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  position: relative;
+}
+
+.activity-save-pill::after {
+  content: '';
+  position: absolute;
+  inset: -6px -3px;
+}
+
+.activity-save-pill.saved {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.activity-save-pill:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.activity-actions .icon-btn {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0.3rem;
+  position: relative;
+}
+
+.activity-actions .icon-btn::after {
+  content: '';
+  position: absolute;
+  inset: -4px -2px;
+}
+
+/* ── Friend milestones (passport) ─────────────────────── */
 
 .friend-milestone-badges {
   display: flex;
@@ -7714,11 +7160,6 @@ html.show-banner-ad .account-panel {
 .friend-milestone-badge-tier {
   font-weight: 600;
   color: var(--gold);
-}
-
-.friend-milestone-view {
-  align-self: center;
-  flex-shrink: 0;
 }
 
 /* ── Theme picker ────────────────────────────────────── */
@@ -7772,19 +7213,6 @@ html.show-banner-ad .account-panel {
 .theme-preview-logo .theme-preview-img {
   aspect-ratio: 1;
   object-fit: contain;
-}
-
-.theme-swatches {
-  display: flex;
-  gap: 0.25rem;
-  flex-shrink: 0;
-}
-
-.theme-swatch {
-  width: 1.15rem;
-  height: 1.15rem;
-  border-radius: 999px;
-  border: 1px solid rgba(127, 127, 127, 0.25);
 }
 
 .theme-option-copy {
@@ -8008,22 +7436,28 @@ html.native-app textarea {
 }
 
 html.native-app body {
-  padding-bottom: 0;
   /* Horizontal safe area lives on .header/.content — avoid double inset + 100vw bleed */
-  padding-left: 0;
-  padding-right: 0;
   overscroll-behavior: none;
   overscroll-behavior-x: none;
   touch-action: pan-y;
   min-height: 100dvh;
   /* fixed backgrounds repaint badly in WKWebView when pulling past scroll top */
   background-attachment: scroll;
+  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  padding: 0;
 }
 
 html.native-app #root {
   overscroll-behavior: none;
   min-height: 100dvh;
   background: var(--bg);
+  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
 }
 
 html.native-app .app {
@@ -8038,21 +7472,6 @@ html.native-app .app {
   overflow: hidden;
   touch-action: pan-y;
   overscroll-behavior-x: none;
-}
-
-html.native-app #root {
-  overflow: hidden;
-  width: 100%;
-  max-width: 100%;
-  height: 100dvh;
-}
-
-html.native-app body {
-  overflow: hidden;
-  width: 100%;
-  max-width: 100%;
-  height: 100dvh;
-  padding: 0;
 }
 
 /* The iOS keyboard plugin writes a short body height. If that pixel value
@@ -8074,6 +7493,10 @@ html.native-app .app-footer-note {
 
 html.native-app .header {
   flex-shrink: 0;
+  padding-top: max(0.35rem, var(--safe-top));
+  padding-bottom: 0.25rem;
+  margin-bottom: 0.4rem;
+  border-bottom: none;
 }
 
 html.native-app .content {
@@ -8104,13 +7527,6 @@ html.show-banner-ad.native-app:not(.native-ios-tab-bar) .content {
         calc(max(var(--banner-ad-height, 50px), 50px) + var(--tab-bar-height) + 1rem)
       ) + var(--safe-bottom) + 0.5rem + var(--keyboard-inset, 0px)
   );
-}
-
-html.native-app .header {
-  padding-top: max(0.35rem, var(--safe-top));
-  padding-bottom: 0.25rem;
-  margin-bottom: 0.4rem;
-  border-bottom: none;
 }
 
 html.native-app .header-inner {
@@ -8155,6 +7571,7 @@ html.native-app .tabs.tabs-dock {
   box-shadow:
     0 10px 36px rgba(0, 0, 0, 0.42),
     inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent);
+  --tab-icon-size: 1.45rem; /* matches html.native-app .tab-icon-svg */
 }
 
 html.native-app .tabs.tabs-dock .tab {
@@ -8179,17 +7596,19 @@ html.native-app .tabs.tabs-dock .tab {
 }
 
 html.native-app .tabs.tabs-dock .tab.active {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
   color: var(--text);
   border-top-color: transparent;
+  background: var(--selected-bg);
 }
 
-html.native-app .tab-text-long {
-  display: none;
+/* Tab bar: neutral pill for the current tab; the Add button stays red. */
+.tab.active {
+  border-bottom-color: var(--text);
 }
 
-html.native-app .tab-text-short {
-  display: none;
+/* The sort button sits at the right of its row, so its menu opens leftward. */
+.tabs.tabs-dock .tab.active {
+  background: var(--selected-bg);
 }
 
 html.native-app .tab.tab-icon {
@@ -8212,8 +7631,15 @@ html.native-app .tabs.tabs-dock .tab-dock-label {
 html.native-app .tabs.tabs-dock .tab-fab-bubble {
   width: 1.55rem;
   height: 1.55rem;
-  margin-top: 0;
   box-shadow: none;
+  margin-top: calc(var(--tab-icon-size) - 1.55rem);
+}
+
+.tabs.tabs-dock .tab-fab-bubble {
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.3),
+    0 0 0 2px color-mix(in srgb, var(--surface) 85%, transparent);
+  margin-top: calc(var(--tab-icon-size) - 2.85rem);
 }
 
 html.native-app .tab-fab .tab-fab-icon {
@@ -8228,6 +7654,24 @@ html.native-app .auth-screen {
   overflow-x: hidden;
 }
 
+.auth-tagline {
+  margin: 0.5rem 0 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: var(--fs-17);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.auth-field-hint {
+  font-size: var(--fs-12);
+  color: var(--text-faint);
+}
+
+.auth-brand {
+  flex-direction: column;
+}
+
 html.native-app .modal-backdrop {
   align-items: flex-start;
   overflow-y: auto;
@@ -8239,6 +7683,48 @@ html.native-app .modal-backdrop.wine-form-backdrop {
   padding-top: max(0.35rem, calc(var(--safe-top) + 0.25rem));
   padding-bottom: calc(max(0.5rem, var(--safe-bottom)) + var(--keyboard-inset, 0px));
   align-items: stretch;
+}
+
+/* The wine form is a sheet from the bottom, like the Pro sheet: edge to edge,
+   rounded only on top, with a grabber, sliding up on open. The keyboard inset
+   stays on the backdrop, so the sheet still ends above the keyboard; the
+   home-indicator space moves inside the sheet. */
+/* `html` matches the specificity of the phone-build rule it replaces. */
+html .modal-backdrop.modal-backdrop.wine-form-backdrop {
+  padding: max(0.75rem, calc(var(--safe-top) + 0.5rem)) 0 var(--keyboard-inset, 0px);
+}
+
+html.keyboard-open .modal-backdrop.modal-backdrop.wine-form-backdrop {
+  padding-top: max(0.35rem, calc(var(--safe-top) + 0.2rem));
+}
+
+.modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wine-form-modal {
+  border-radius: 20px 20px 0 0;
+  border-bottom: 0;
+  padding-top: 0.5rem;
+  padding-bottom: max(1rem, var(--safe-bottom));
+  animation: pro-paywall-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html.keyboard-open .modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wine-form-modal {
+  padding-bottom: 0.75rem;
+}
+
+.wine-form-modal::before {
+  content: '';
+  flex-shrink: 0;
+  align-self: center;
+  width: 2.25rem;
+  height: 0.3rem;
+  margin-bottom: 0.6rem;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wine-form-modal {
+    animation: none;
+  }
 }
 
 html.native-app .modal-backdrop.insights-leaders-backdrop {
@@ -8390,6 +7876,17 @@ html.user-guide-open .tabs.tabs-dock .tab:not(.tour-target) {
   opacity: 0.45;
 }
 
+/* Add tab: the red circle takes up only an icon's height in the layout and
+   rises above the bar, so "Add" lines up with the other labels. */
+.tabs.tabs-dock {
+  --tab-icon-size: 1.375rem; /* the 22px icons */
+}
+
+.tabs.tabs-dock .tab-fab {
+  align-self: auto;
+  padding-bottom: 0.3rem;
+}
+
 .tour-target {
   position: relative;
   z-index: 210;
@@ -8407,10 +7904,44 @@ html.native-ios-tab-bar .user-guide-card {
   padding-top: max(0.75rem, var(--safe-top));
 }
 
+/* The Pro sheet rises from the bottom. Its body scrolls; the button, renewal
+   terms, restore and legal links stay on screen at every phone size. */
+.modal-backdrop.modal-backdrop.pro-paywall-backdrop > .modal.pro-paywall {
+  /* Outranks the shared mobile .modal rule: the body scrolls, not the sheet. */
+  padding: 0;
+  overflow: hidden;
+  max-height: calc(100dvh - max(1.5rem, calc(var(--safe-top) + 0.5rem)));
+}
+
+.modal-backdrop.modal-backdrop.pro-paywall-backdrop {
+  align-items: flex-end;
+  /* Let the sheet grow almost to the top so the benefits stay visible. */
+  padding: max(1.5rem, calc(var(--safe-top) + 0.5rem)) 0 0;
+}
+
 .modal.pro-paywall {
-  max-width: 440px;
-  padding: 1.2rem 1.25rem 1rem;
-  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  animation: pro-paywall-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes pro-paywall-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal.pro-paywall {
+    animation: none;
+  }
 }
 
 .pro-paywall .modal-header {
@@ -8461,15 +7992,13 @@ html.native-ios-tab-bar .user-guide-card {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
-  margin-bottom: 0.9rem;
+  margin-bottom: 0.5rem;
 }
 
 .pro-paywall-plan {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.2rem;
-  padding: 0.75rem 0.85rem;
   border-radius: 12px;
   border: 1.5px solid var(--border);
   background: transparent;
@@ -8477,6 +8006,9 @@ html.native-ios-tab-bar .user-guide-card {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  position: relative;
+  padding: 0.7rem 0.8rem 0.75rem;
+  gap: 0.15rem;
 }
 
 .pro-paywall-plan.selected {
@@ -8491,6 +8023,7 @@ html.native-ios-tab-bar .user-guide-card {
   flex-wrap: wrap;
   font-weight: 600;
   font-size: var(--fs-15);
+  padding-right: 1.6rem;
 }
 
 .pro-paywall-save {
@@ -8513,6 +8046,30 @@ html.native-ios-tab-bar .user-guide-card {
   color: var(--text-muted);
 }
 
+/* Plan cards: a check circle marks the choice, not color alone. */
+.pro-paywall-plan-check {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+}
+
+.pro-paywall-plan.selected .pro-paywall-plan-check {
+  border-color: var(--accent);
+  background: var(--accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 0.85rem no-repeat;
+}
+
+.pro-paywall-plan-sub {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
 .pro-paywall-cta {
   width: 100%;
   min-height: 48px;
@@ -8520,28 +8077,20 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .pro-paywall-terms {
-  margin: 0.55rem 0 0;
   font-size: var(--fs-12);
   color: var(--text-faint);
   text-align: center;
+  margin: 0.5rem 0 0;
+  line-height: 1.4;
 }
 
 .pro-paywall-links {
   display: flex;
   justify-content: center;
-  gap: 1.2rem;
-  margin-top: 0.85rem;
-}
-
-.pro-paywall-legal {
-  justify-content: center;
-  margin-bottom: 0;
+  flex-wrap: nowrap;
+  gap: 0.9rem;
+  margin-top: 0.4rem;
   font-size: var(--fs-12);
-  color: var(--text-faint);
-}
-
-.pro-paywall-legal a {
-  font-size: inherit;
 }
 
 .pro-paywall-timeline {
@@ -8577,6 +8126,31 @@ html.native-ios-tab-bar .user-guide-card {
 
 .pro-paywall-timeline span {
   color: var(--text-dim);
+}
+
+.pro-paywall-grabber {
+  flex-shrink: 0;
+  align-self: center;
+  width: 2.25rem;
+  height: 5px;
+  margin: 0.5rem 0 0;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.pro-paywall-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem 1.25rem 0.25rem;
+}
+
+.pro-paywall-footer {
+  flex-shrink: 0;
+  padding: 0.75rem 1.25rem max(0.75rem, var(--safe-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .rank-badge.unranked {
@@ -8681,13 +8255,6 @@ html.native-ios-tab-bar .user-guide-card {
 .wine-form-submit {
   flex: 1;
   width: 100%;
-}
-
-.scan-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
 }
 
 /* ── Share card preview ─────────────────────────────── */
@@ -8891,10 +8458,10 @@ html.native-ios-tab-bar .user-guide-card {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.25rem 0.9rem;
-  margin: 0.2rem 0 0.75rem;
   font-size: var(--fs-15);
   color: var(--text-dim);
+  margin: 0 0 0.6rem;
+  gap: 0.25rem 0.75rem;
 }
 
 .cellar-summary-item {
@@ -8905,18 +8472,25 @@ html.native-ios-tab-bar .user-guide-card {
   color: inherit;
   cursor: pointer;
   min-width: 0;
+  position: relative;
 }
 
 .cellar-summary-item strong {
   color: var(--text);
 }
 
+.cellar-summary-item::after {
+  content: '';
+  position: absolute;
+  inset: -9px -4px;
+}
+
 .cellar-summary-best {
-  max-width: 12rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--brand-gold-soft);
+  max-width: 9.5rem;
 }
 
 .cellar-summary-limit {
@@ -8930,11 +8504,18 @@ html.native-ios-tab-bar .user-guide-card {
   background: transparent;
   color: var(--text-faint);
   cursor: pointer;
+  position: relative;
 }
 
 .cellar-summary-limit.is-near {
   color: var(--brand-gold);
   border-color: color-mix(in srgb, var(--brand-gold) 55%, transparent);
+}
+
+.cellar-summary-limit::after {
+  content: '';
+  position: absolute;
+  inset: -9px -4px;
 }
 
 .cellar-search-row {
@@ -8981,16 +8562,24 @@ html.native-ios-tab-bar .user-guide-card {
   color: var(--text-dim);
   white-space: nowrap;
   cursor: pointer;
-}
-
-.cellar-chip.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--text);
+  position: relative;
 }
 
 .cellar-chip.open {
   border-color: var(--text-faint);
+}
+
+/* Small pills keep their look; an invisible margin makes them 44pt tall. */
+.cellar-chip::after {
+  content: '';
+  position: absolute;
+  inset: -5px -3px;
+}
+
+.cellar-chip.active {
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--text);
 }
 
 /* ── More: always-open groups and the Pro card ──────────────────────── */
@@ -9100,48 +8689,77 @@ html.native-ios-tab-bar .user-guide-card {
   border-radius: 8px;
 }
 
+/* A closed card (.is-compact) is one row: rank, three lines of text, and the
+   score with the favorite heart under it. */
 .wine-card.is-compact {
-  padding-top: 1rem;
-  padding-bottom: 0.95rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'rank main score'
+    'rank main fav';
+  grid-template-rows: auto auto;
+  align-content: center;
   align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0;
+  padding: 0.7rem 0.35rem 0.7rem 0.85rem;
+}
+
+.wine-card.is-compact .rank-badge {
+  grid-area: rank;
+  width: 2.1rem;
+  height: 2.1rem;
+  font-size: var(--fs-15);
 }
 
 .wine-card.is-compact .wine-main {
-  padding-right: 2.4rem;
+  grid-area: main;
+  padding-right: 0;
 }
 
 .wine-details {
   cursor: default;
 }
 
+.wine-type-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  vertical-align: 0.05em;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+
+.wine-type-dot.dot-red { background: #d8476a; }
+
+.wine-type-dot.dot-white { background: #e3cf7a; }
+
+.wine-type-dot.dot-rose { background: #f19bb2; }
+
+.wine-type-dot.dot-sparkling { background: #8fbbe6; }
+
+.wine-type-dot.dot-orange { background: #e89a4f; }
+
+.wine-type-dot.dot-dessert { background: #d6b25e; }
+
+.wine-type-dot.dot-fortified { background: #b18be0; }
+
 /* Wide layout: keep the score clear of the favorite heart in the corner. */
 @media (min-width: 641px) {
   .wine-card:has(.wine-favorite-btn) .wine-side {
     margin-right: 2.6rem;
-  }
-
-  .wine-card.is-compact .wine-main {
-    padding-right: 0;
   }
 }
 
 @media (max-width: 640px) {
   .wine-card.is-compact {
     flex-wrap: nowrap;
-    gap: 0.75rem;
   }
 
   .wine-card.is-compact .wine-main {
-    padding-right: 0;
     flex: 1 1 auto;
     min-width: 0;
-  }
-
-  .wine-card.is-compact .wine-side {
-    display: flex;
-    width: auto;
-    margin-right: 2.4rem;
-    align-self: center;
   }
 
   .wine-card.is-compact .wine-rating {
@@ -9156,7 +8774,6 @@ html.native-ios-tab-bar .user-guide-card {
 
   .wine-card.is-compact .wine-favorite-btn {
     top: 50%;
-    transform: translateY(-50%);
   }
 }
 
@@ -9227,6 +8844,10 @@ html.native-ios-tab-bar .user-guide-card {
 
 .stats-teaser-card .btn {
   width: 100%;
+}
+
+a.btn {
+  text-decoration: none;
 }
 
 /* ── Predicted score ────────────────────────────────── */
@@ -9390,7 +9011,9 @@ button.predicted-score.is-locked {
 }
 
 .taste-quiz-option.active {
-  background: var(--accent-soft);
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--text);
 }
 
 .taste-quiz-option-hint {
@@ -9693,12 +9316,13 @@ button.predicted-score.is-locked {
   width: 100%;
   text-align: left;
   border: 1px solid var(--accent);
-  background: linear-gradient(120deg, var(--accent-soft), transparent);
   color: var(--text);
   border-radius: 14px;
   padding: 0.85rem 1rem;
   margin: 0.75rem 0;
   cursor: pointer;
+  border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 12%, transparent), transparent);
 }
 
 .year-entry-title {
@@ -9718,6 +9342,15 @@ button.predicted-score.is-locked {
   border: 0;
   color: var(--text-faint);
   padding: 0.25rem 0.4rem;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.4rem 0;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: var(--fs-13);
 }
 
 /* Friends rated this (src/components/FriendRatingsLine.tsx) */
@@ -9880,433 +9513,6 @@ button.predicted-score.is-locked {
   gap: 0.5rem;
 }
 
-/* ── Cellar: compact rows and a tighter header ──────────────────────────
-   A closed card is one row: rank, three lines of text, and the score with
-   the favorite heart under it. Open cards keep their earlier layout. */
-
-.wine-list {
-  gap: 0.5rem;
-}
-
-.wine-card.is-compact {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'rank main score'
-    'rank main fav';
-  grid-template-rows: auto auto;
-  align-content: center;
-  align-items: center;
-  column-gap: 0.75rem;
-  row-gap: 0;
-  padding: 0.7rem 0.35rem 0.7rem 0.85rem;
-}
-
-.wine-card.is-compact .rank-badge {
-  grid-area: rank;
-  width: 2.1rem;
-  height: 2.1rem;
-  font-size: var(--fs-15);
-}
-
-.wine-card.is-compact .wine-main {
-  grid-area: main;
-  padding-right: 0;
-}
-
-.wine-card.is-compact .wine-side {
-  grid-area: score;
-  display: flex;
-  width: auto;
-  margin: 0;
-  padding-right: 0.5rem;
-  align-self: end;
-}
-
-.wine-card.is-compact .wine-favorite-btn {
-  grid-area: fav;
-  position: static;
-  transform: none;
-  justify-self: end;
-  align-self: start;
-  /* 44pt tap area; the negative margins keep the row from growing. */
-  width: 2.75rem;
-  height: 2.75rem;
-  margin: -0.3rem 0 -0.65rem;
-  background: transparent;
-}
-
-.wine-card.is-compact .wine-favorite-btn:active {
-  transform: scale(0.9);
-}
-
-.wine-card.is-compact .wine-title-row {
-  padding-right: 0;
-  flex-wrap: nowrap;
-}
-
-.wine-card.is-compact .wine-title-row .type-pill {
-  display: none;
-}
-
-.wine-card.is-compact .wine-name {
-  font-size: var(--fs-17);
-  line-height: 1.3;
-  overflow-wrap: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-}
-
-.wine-card.is-compact .wine-winery,
-.wine-card.is-compact .wine-meta {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.wine-card.is-compact .wine-winery {
-  margin-top: 0.1rem;
-  font-size: var(--fs-15);
-}
-
-.wine-card.is-compact .wine-meta {
-  margin-top: 0.05rem;
-  font-size: var(--fs-13);
-}
-
-.wine-type-dot {
-  display: inline-block;
-  width: 0.5rem;
-  height: 0.5rem;
-  margin-right: 0.4rem;
-  border-radius: 50%;
-  vertical-align: 0.05em;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
-}
-
-.wine-type-dot.dot-red { background: #d8476a; }
-.wine-type-dot.dot-white { background: #e3cf7a; }
-.wine-type-dot.dot-rose { background: #f19bb2; }
-.wine-type-dot.dot-sparkling { background: #8fbbe6; }
-.wine-type-dot.dot-orange { background: #e89a4f; }
-.wine-type-dot.dot-dessert { background: #d6b25e; }
-.wine-type-dot.dot-fortified { background: #b18be0; }
-
-/* Tried / Want to try: one segmented control instead of two buttons. */
-.cellar-segment {
-  gap: 0;
-  padding: 3px;
-  margin-bottom: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg-soft);
-}
-
-.cellar-segment-btn {
-  min-height: 2.5rem;
-  padding: 0.45rem 0.75rem;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text-dim);
-}
-
-.cellar-segment-btn:hover {
-  background: transparent;
-  color: var(--text);
-}
-
-.cellar-segment-btn.active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.22),
-    inset 0 0 0 1px var(--accent);
-}
-
-.cellar-summary {
-  margin: 0 0 0.6rem;
-}
-
-/* The year banner on the cellar: one compact row. */
-.cellar-segment ~ .year-entry {
-  margin: 0 0 0.6rem;
-  padding: 0.55rem 0.3rem 0.55rem 0.9rem;
-  border-radius: 12px;
-}
-
-.cellar-segment ~ .year-entry > span:first-child {
-  min-width: 0;
-}
-
-.cellar-segment ~ .year-entry .year-entry-title {
-  font-size: var(--fs-16);
-}
-
-.cellar-segment ~ .year-entry .year-entry-sub {
-  font-size: var(--fs-13);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.year-entry-dismiss {
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  margin: -0.4rem 0;
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.cellar-toolbar {
-  margin-bottom: 0.85rem;
-}
-
-/* The free-limit notice on the cellar: one row, text beside the button. */
-.cellar-segment ~ .limit-banner {
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 0.75rem;
-  margin: 0 0 0.6rem;
-  padding: 0.6rem 0.6rem 0.6rem 0.9rem;
-  border-radius: 12px;
-  font-size: var(--fs-13);
-  line-height: 1.35;
-  text-align: left;
-}
-
-.cellar-segment ~ .limit-banner .btn {
-  width: auto;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-/* ── Readable text, 44pt tap areas, one tab style, clear button levels ── */
-
-/* Faint text reaches 4.5:1 on cards in both themes. */
-:root,
-[data-theme='classic'] {
-  --text-faint: #a08490;
-  --score-text-tint: #ffffff;
-  --score-text-amount: 42%;
-}
-
-[data-theme='light'] {
-  --text-faint: #6e696a;
-  --score-text-tint: #000000;
-  /* 35% keeps mid-scale yellows (5–6) above 4.5:1 on white. */
-  --score-text-amount: 35%;
-}
-
-/* Scores keep their red-to-green hue, mixed toward the theme's text color. */
-.score-text {
-  color: color-mix(in oklab, var(--score-color), var(--score-text-tint) var(--score-text-amount)) !important;
-}
-
-/* Icon buttons get a 44pt tap area. */
-.icon-btn {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-}
-
-/* Small pills keep their look; an invisible margin makes them 44pt tall. */
-.cellar-chip,
-.activity-reaction-btn,
-.cellar-summary-item,
-.cellar-summary-limit {
-  position: relative;
-}
-
-.cellar-chip::after,
-.activity-reaction-btn::after,
-.cellar-summary-item::after,
-.cellar-summary-limit::after {
-  content: '';
-  position: absolute;
-  inset: -5px -3px;
-}
-
-.cellar-summary-item::after,
-.cellar-summary-limit::after {
-  inset: -9px -4px;
-}
-
-/* Social and Profile tabs match the Tried / Want to try control. */
-.friends-tabs {
-  gap: 0;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg-soft);
-}
-
-.friends-tab {
-  min-height: 2.5rem;
-  padding: 0.45rem 0.6rem;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text-dim);
-}
-
-.friends-tab:hover {
-  color: var(--text);
-}
-
-.friends-tab.active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.22),
-    inset 0 0 0 1px var(--accent);
-}
-
-/* Feed card: time under the wine, then reactions and actions on one row. */
-.activity-time {
-  margin: 0.2rem 0 0;
-  font-size: var(--fs-13);
-  color: var(--text-faint);
-}
-
-.activity-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.35rem 0.5rem;
-  margin: 0.45rem -0.5rem 0 0;
-}
-
-.activity-footer .activity-reactions {
-  margin: 0;
-}
-
-.activity-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.1rem;
-  margin-left: auto;
-}
-
-.activity-save-pill {
-  font: inherit;
-  font-size: var(--fs-13);
-  font-weight: 600;
-  min-height: 2rem;
-  padding: 0.3rem 0.75rem;
-  margin-right: 0.2rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  white-space: nowrap;
-  cursor: pointer;
-  position: relative;
-}
-
-.activity-save-pill::after {
-  content: '';
-  position: absolute;
-  inset: -6px -3px;
-}
-
-.activity-save-pill.saved,
-.activity-save-pill:disabled {
-  color: var(--text-faint);
-  cursor: default;
-}
-
-/* Want to try card: main action, secondary action, then icons at the end. */
-.wishlist-actions {
-  gap: 0.5rem;
-}
-
-.wishlist-actions-end {
-  display: inline-flex;
-  margin-left: auto;
-  margin-right: -0.5rem;
-}
-
-/* Feed footer fits one row on a phone: smaller visible buttons, same 44pt taps. */
-.activity-footer .activity-reaction-btn {
-  padding: 0.22rem 0.45rem;
-}
-
-.activity-actions .icon-btn {
-  min-width: 2.25rem;
-  min-height: 2.25rem;
-  padding: 0.3rem;
-  position: relative;
-}
-
-.activity-actions .icon-btn::after {
-  content: '';
-  position: absolute;
-  inset: -4px -2px;
-}
-
-a.btn {
-  text-decoration: none;
-}
-
-/* Same compact icon buttons as the feed, so the wishlist actions stay on one row. */
-.wishlist-actions-end .icon-btn {
-  min-width: 2.25rem;
-  min-height: 2.25rem;
-  padding: 0.3rem;
-  position: relative;
-}
-
-.wishlist-actions-end .icon-btn::after {
-  content: '';
-  position: absolute;
-  inset: -4px -2px;
-}
-
-/* ── Stats: sentence-case labels, ranked lists like the price bands ──── */
-
-.stat-label {
-  font-size: var(--fs-13);
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-/* Hero labels arrive lowercase ("your usual score"). */
-.stat-label::first-letter {
-  text-transform: uppercase;
-}
-
-.insight-ranked-row {
-  align-items: end;
-}
-
-.insight-ranked-rank {
-  align-self: center;
-}
-
-.insight-ranked-meta {
-  min-width: 3.4rem;
-}
-
-.insight-ranked-score {
-  font-size: var(--fs-13);
-  font-weight: 700;
-  color: var(--star);
-}
-
-.insight-ranked-count {
-  font-size: var(--fs-11);
-  font-weight: 500;
-  color: var(--text-faint);
-}
-
 /* Visually hidden, still read by screen readers. */
 .visually-hidden {
   position: absolute !important;
@@ -10320,140 +9526,46 @@ a.btn {
   border: 0;
 }
 
-/* Keep the cellar summary on one line at the 15px size. */
-.cellar-summary {
-  gap: 0.25rem 0.75rem;
-}
+/* ── Overrides that must come last ───────────────────────────────────────
+   Each rule below outranks a rule above for an element that can carry both
+   classes: the sort button is also a filter category, an icon button can be
+   a tour target or sit in the feed, the Pro sheet links are link buttons.
+   Moving one earlier would change how those elements look. */
 
-.cellar-summary-best {
-  max-width: 9.5rem;
-}
-
-/* Buttons without a set size fell back to the browser's 13.33px. */
-.cellar-segment-btn,
-.friends-tab {
-  font-size: var(--fs-15);
-}
-
-.year-entry-dismiss {
-  font-size: var(--fs-13);
-}
-
-/* ── Pro paywall: a sheet from the bottom, with the button pinned ────────
-   The body scrolls; the button, renewal terms, restore and legal links stay
-   on screen at every phone size. */
-
-.modal-backdrop.modal-backdrop.pro-paywall-backdrop > .modal.pro-paywall {
-  /* Outranks the shared mobile .modal rule: the body scrolls, not the sheet. */
-  padding: 0;
-  overflow: hidden;
-  max-height: calc(100dvh - max(1.5rem, calc(var(--safe-top) + 0.5rem)));
-}
-
-.modal-backdrop.modal-backdrop.pro-paywall-backdrop {
-  align-items: flex-end;
-  /* Let the sheet grow almost to the top so the benefits stay visible. */
-  padding: max(1.5rem, calc(var(--safe-top) + 0.5rem)) 0 0;
-}
-
-.modal.pro-paywall {
+.wine-card.is-compact .wine-side {
+  grid-area: score;
   display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 480px;
-  margin: 0 auto;
-  padding: 0;
-  overflow: hidden;
-  border-bottom: 0;
-  border-radius: 20px 20px 0 0;
-  animation: pro-paywall-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  width: auto;
+  margin: 0;
+  padding-right: 0.5rem;
+  align-self: end;
 }
 
-@keyframes pro-paywall-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .modal.pro-paywall {
-    animation: none;
-  }
-}
-
-.pro-paywall-grabber {
-  flex-shrink: 0;
-  align-self: center;
-  width: 2.25rem;
-  height: 5px;
-  margin: 0.5rem 0 0;
-  border-radius: 999px;
-  background: var(--border);
-}
-
-.pro-paywall-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0.5rem 1.25rem 0.25rem;
-}
-
-.pro-paywall-footer {
-  flex-shrink: 0;
-  padding: 0.75rem 1.25rem max(0.75rem, var(--safe-bottom));
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-}
-
-/* Plan cards: a check circle marks the choice, not color alone. */
-.pro-paywall-plans {
-  margin-bottom: 0.5rem;
-}
-
-.pro-paywall-plan {
-  position: relative;
-  padding: 0.7rem 0.8rem 0.75rem;
-  gap: 0.15rem;
-}
-
-.pro-paywall-plan-check {
-  position: absolute;
-  top: 0.7rem;
-  right: 0.7rem;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 50%;
-  border: 1.5px solid var(--border);
-}
-
-.pro-paywall-plan.selected .pro-paywall-plan-check {
-  border-color: var(--accent);
-  background: var(--accent)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / 0.85rem no-repeat;
-}
-
-.pro-paywall-plan-name {
-  padding-right: 1.6rem;
-}
-
-.pro-paywall-plan-sub {
-  font-size: var(--fs-13);
-  font-weight: 600;
+.cellar-segment-btn {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.75rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
   color: var(--text-dim);
 }
 
-.pro-paywall-terms {
-  margin: 0.5rem 0 0;
-  line-height: 1.4;
+.icon-btn {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
 }
 
-.pro-paywall-links {
-  flex-wrap: nowrap;
-  gap: 0.9rem;
-  margin-top: 0.4rem;
-  font-size: var(--fs-12);
+.wishlist-actions-end .icon-btn {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0.3rem;
+  position: relative;
+}
+
+.wishlist-actions-end .icon-btn::after {
+  content: '';
+  position: absolute;
+  inset: -4px -2px;
 }
 
 .pro-paywall-links .link-btn,
@@ -10475,50 +9587,7 @@ a.btn {
   padding-inline: 0;
 }
 
-/* ── Colour roles ───────────────────────────────────────
-   Red (--accent) is for actions and alerts: main buttons, the Add tab,
-   unread badges, the favorite heart, focus rings. Selection is neutral,
-   so the one red button on a screen stands out. Gold (--gold) marks
-   rewards: Pro, levels, passport progress and the year recap. */
-:root {
-  --selected-bg: color-mix(in srgb, var(--text) 11%, var(--surface));
-  --selected-border: color-mix(in srgb, var(--text) 34%, var(--border));
-}
-
-/* Segmented controls: a raised neutral pill. */
-.cellar-segment-btn.active,
-.friends-tab.active {
-  background: var(--selected-bg);
-  border-color: transparent;
-  color: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
-}
-
-[data-theme='light'] .cellar-segment-btn.active,
-[data-theme='light'] .friends-tab.active {
-  background: var(--surface);
-  box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.12),
-    inset 0 0 0 1px var(--border);
-}
-
-/* Chips and tags. */
-.chip.active,
-.cellar-chip.active,
-.tasting-tag-chip.active,
-button.tasting-tag-pill-btn.active,
-.with-friends-chip.active,
-.taste-quiz-option.active {
-  background: var(--selected-bg);
-  border-color: var(--selected-border);
-  color: var(--text);
-}
-
-/* A picked sort or filter, and the current option in their menus. */
-.cellar-sort-trigger.active,
-.cellar-filter-category.active.open,
-.cellar-sort-option.active,
-.cellar-filter-sheet-option.active {
+.cellar-sort-trigger.active {
   background: var(--text);
   border-color: var(--text);
   color: var(--bg);
@@ -10529,148 +9598,10 @@ button.tasting-tag-pill-btn.active,
   color: var(--bg);
 }
 
-.cellar-sort-trigger.open,
-.cellar-filter-category.open {
+.cellar-sort-trigger.open {
   border-color: var(--selected-border);
 }
 
-/* The sort button sits at the right of its row, so its menu opens leftward. */
-.cellar-sort-menu--bar .cellar-sort-popover--sheet {
-  left: auto;
-  right: 0;
-  max-width: calc(100vw - 2rem);
-}
-
-/* Tab bar: neutral pill for the current tab; the Add button stays red. */
-.tab.active {
-  border-bottom-color: var(--text);
-}
-
-.tabs.tabs-dock .tab.active,
-html.native-app .tabs.tabs-dock .tab.active {
-  background: var(--selected-bg);
-}
-
-/* Flat buttons: no colored glow, a darker fill when pressed. */
-.btn.primary {
-  box-shadow: none;
-}
-
-.btn.primary:active {
-  background: color-mix(in srgb, var(--accent) 82%, #000);
-}
-
-.tab-fab-bubble {
-  box-shadow:
-    0 3px 10px rgba(0, 0, 0, 0.3),
-    0 0 0 3px var(--bg-soft);
-}
-
-.tabs.tabs-dock .tab-fab-bubble {
-  box-shadow:
-    0 3px 10px rgba(0, 0, 0, 0.3),
-    0 0 0 2px color-mix(in srgb, var(--surface) 85%, transparent);
-}
-
-/* Rewards in gold. */
-.passport-bar-fill {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 70%, var(--accent)), var(--gold));
-}
-
-.passport-active-journey {
-  border-color: color-mix(in srgb, var(--gold) 40%, var(--border));
-  background: linear-gradient(145deg, color-mix(in srgb, var(--gold) 10%, var(--surface)), var(--surface));
-}
-
-.year-entry {
-  border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
-  background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 12%, transparent), transparent);
-}
-
-.header-profile.active .avatar {
-  box-shadow: 0 0 0 2px var(--selected-border);
-}
-
-/* Add tab: the red circle takes up only an icon's height in the layout and
-   rises above the bar, so "Add" lines up with the other labels. */
-.tabs.tabs-dock {
-  --tab-icon-size: 1.375rem; /* the 22px icons */
-}
-
-html.native-app .tabs.tabs-dock {
-  --tab-icon-size: 1.45rem; /* matches html.native-app .tab-icon-svg */
-}
-
-.tabs.tabs-dock .tab-fab {
-  align-self: auto;
-  padding-bottom: 0.3rem;
-}
-
-.tabs.tabs-dock .tab-fab-bubble {
-  margin-top: calc(var(--tab-icon-size) - 2.85rem);
-}
-
-html.native-app .tabs.tabs-dock .tab-fab-bubble {
-  margin-top: calc(var(--tab-icon-size) - 1.55rem);
-}
-
-/* ── Wine form: a sheet from the bottom, like the Pro sheet ──────────────
-   Edge to edge, rounded only on top, with a grabber, sliding up on open.
-   The keyboard inset stays on the backdrop, so the sheet still ends above
-   the keyboard; the home-indicator space moves inside the sheet. */
-/* `html` matches the specificity of the phone-build rule it replaces. */
-html .modal-backdrop.modal-backdrop.wine-form-backdrop {
-  padding: max(0.75rem, calc(var(--safe-top) + 0.5rem)) 0 var(--keyboard-inset, 0px);
-}
-
-html.keyboard-open .modal-backdrop.modal-backdrop.wine-form-backdrop {
-  padding-top: max(0.35rem, calc(var(--safe-top) + 0.2rem));
-}
-
-.modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wine-form-modal {
-  border-radius: 20px 20px 0 0;
-  border-bottom: 0;
-  padding-top: 0.5rem;
-  padding-bottom: max(1rem, var(--safe-bottom));
-  animation: pro-paywall-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-html.keyboard-open .modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wine-form-modal {
-  padding-bottom: 0.75rem;
-}
-
-.wine-form-modal::before {
-  content: '';
-  flex-shrink: 0;
-  align-self: center;
-  width: 2.25rem;
-  height: 0.3rem;
-  margin-bottom: 0.6rem;
-  border-radius: 999px;
-  background: var(--border);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wine-form-modal {
-    animation: none;
-  }
-}
-
-/* ── Sign-in: tagline under the logo, password rule on sign-up ─────────── */
-.auth-tagline {
-  margin: 0.5rem 0 0;
-  text-align: center;
-  font-family: var(--font-display);
-  font-size: var(--fs-17);
-  font-weight: 600;
-  color: var(--text-dim);
-}
-
-.auth-field-hint {
-  font-size: var(--fs-12);
-  color: var(--text-faint);
-}
-
-.auth-brand {
-  flex-direction: column;
+.cellar-filter-category.open {
+  border-color: var(--selected-border);
 }
