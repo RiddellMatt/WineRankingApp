@@ -37,3 +37,21 @@ test('an invite on a phone opens the email fields it needs', () => {
     true,
   )
 })
+
+test('an empty sign-in names both missing fields in plain words', () => {
+  assert.deepEqual(authEntry.authFieldErrors({ mode: 'signin', displayName: '', email: '', password: '' }), {
+    email: 'Enter your email address.',
+    password: 'Enter your password.',
+  })
+})
+
+test('a mistyped email and a short new password are caught before sending', () => {
+  assert.deepEqual(
+    authEntry.authFieldErrors({ mode: 'signup', displayName: 'Sam', email: 'sam@example', password: 'abc' }),
+    { email: 'Check the email address.', password: 'Use at least 6 characters.' },
+  )
+})
+
+test('a password reset only needs the email', () => {
+  assert.deepEqual(authEntry.authFieldErrors({ mode: 'forgot', displayName: '', email: ' sam@example.com ', password: '' }), {})
+})

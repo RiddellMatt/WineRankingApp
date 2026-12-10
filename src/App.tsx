@@ -2052,7 +2052,7 @@ export default function App() {
           />
         ) : view === 'insights' ? (
           pro ? (
-            <Insights wines={cellarTried} rankingPreference={rankingPreference} />
+            <Insights wines={cellarTried} rankingPreference={rankingPreference} onLogWine={goToAddTab} />
           ) : (
             <StatsTeaser
               wines={cellarTried}

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { predictScore } from '../lib/predictScore'
 import { PredictedScore } from './PredictedScore'
 import { track } from '../lib/analytics'
@@ -26,7 +26,7 @@ import { FriendRatingsLine } from './FriendRatingsLine'
 import type { ShareWineCardInput } from '../lib/shareWineCard'
 import { ScanPourOverlay } from './ScanPourOverlay'
 import { ShareWineCardSheet } from './ShareWineCardSheet'
-import { IconChevron, IconHeart, IconWineBottle, IconWineList } from './icons/UiIcons'
+import { IconCamera, IconChevron, IconHeart, IconWineBottle, IconWineList } from './icons/UiIcons'
 
 interface Props {
   wines: Wine[]
@@ -87,6 +87,24 @@ export function MenuScan({
   const [shareInput, setShareInput] = useState<ShareWineCardInput | null>(null)
   const ratedCount = wines.length
   const aiAvailable = signedIn && cloudConfigured && (pro || freeRemaining > 0)
+  // The AI request in flight, so Cancel can stop it, and what to go back to.
+  const scanAbortRef = useRef<AbortController | null>(null)
+  const beforeScanRef = useRef<State>({ phase: 'idle' })
+  const resultsRef = useRef<HTMLDivElement>(null)
+
+  // New results open at their header, not wherever the page was scrolled.
+  const resultsKey = state.phase === 'results' ? state.matches.length : -1
+  useEffect(() => {
+    if (resultsKey < 0) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    resultsRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+  }, [resultsKey])
+
+  function cancelScan() {
+    scanAbortRef.current?.abort()
+    scanAbortRef.current = null
+    setState(beforeScanRef.current)
+  }
 
   async function runBasicScan(file: File) {
     setState({ phase: 'scanning', pct: 0, mode: 'basic' })
@@ -107,9 +125,13 @@ export function MenuScan({
   async function runAiScan(file: File, mode: MenuScanMode, append: MenuMatch[] = []) {
     const preview = URL.createObjectURL(file)
     setAiPreviewUrl(preview)
+    const controller = new AbortController()
+    scanAbortRef.current = controller
+    beforeScanRef.current = state.phase === 'results' ? state : { phase: 'idle' }
     setState({ phase: 'scanning', pct: 15, mode: 'ai' })
     try {
-      const { wines: parsed, remaining } = await scanMenuWithAi(file, mode)
+      const { wines: parsed, remaining } = await scanMenuWithAi(file, mode, controller.signal)
+      if (controller.signal.aborted) return
       setState({ phase: 'scanning', pct: 85, mode: 'ai' })
       const found = matchParsedMenuWines(parsed, wines, rankingPreference, tastePrior)
       const matches = mergeMenuMatches(append, found)
@@ -142,6 +164,8 @@ export function MenuScan({
         setState({ phase: 'results', matches, remaining, source: mode })
       }
     } catch (err) {
+      // Cancelled: the state is already back where it was.
+      if (controller.signal.aborted) return
       track({
         name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed',
         props: { reason: err instanceof MenuScanError ? (err.code ?? 'error') : 'error' },
@@ -192,6 +216,7 @@ export function MenuScan({
         retry: { file, mode },
       })
     } finally {
+      if (scanAbortRef.current === controller) scanAbortRef.current = null
       URL.revokeObjectURL(preview)
       setAiPreviewUrl(null)
     }
@@ -288,6 +313,7 @@ export function MenuScan({
         variant="menu"
         previewUrl={aiPreviewUrl}
         progress={state.phase === 'scanning' && state.mode === 'ai' ? state.pct : undefined}
+        onCancel={cancelScan}
       />
       <section className="scan-hub-scan" aria-labelledby="scan-hub-menu-title">
         <button
@@ -398,6 +424,22 @@ export function MenuScan({
         )}
       </section>
 
+      {state.phase === 'results' && (
+        <div className="menu-results-header" ref={resultsRef}>
+          <h2 className="menu-results-title">
+            {state.matches.length} {state.matches.length === 1 ? 'wine' : 'wines'}{' '}
+            {state.source === 'shelf' ? 'on this shelf' : 'on this menu'}
+          </h2>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => pickPhoto(state.source)}
+          >
+            <IconCamera size={16} /> Scan again
+          </button>
+        </div>
+      )}
+
       {state.phase === 'results' && menuScanDetailsLocked(pro, state.remaining) && (
         <p className="menu-scan-note">
           Rankings are in.{' '}
@@ -426,9 +468,12 @@ export function MenuScan({
               Boolean(findCellarDuplicate(wines, { ...cellarDraft, id: 'draft' }))
             return (
             <li className="menu-result" key={key}>
-              <div className={`menu-score ${scoreClass(m.score)}`}>
-                {m.score}
-                <span className="menu-score-label">match</span>
+              <div
+                className={`menu-score ${scoreClass(m.score)}`}
+                aria-label={`${m.score}% match`}
+              >
+                <span aria-hidden="true">{m.score}%</span>
+                <span className="menu-score-label" aria-hidden="true">match</span>
               </div>
               <div className="menu-result-main">
                 <p className="menu-line">
@@ -520,7 +565,12 @@ export function MenuScan({
                   </div>
                 </div>
               </div>
-              {m.price && <span className="menu-price">{m.price}</span>}
+              {m.price && (
+                <span className="menu-price">
+                  <span className="menu-price-value">{m.price}</span>
+                  <span className="menu-price-label">price</span>
+                </span>
+              )}
             </li>
             )
           })}

@@ -29,3 +29,8 @@ test('a favourite type stands out', () => {
 test('one type falls back to the usual score', () => {
   assert.match(statsTeaserHook([wine('Red', 8), wine('Red', 8), wine('Red', 8)], 'taste_first'), /usual score is 8 across 3/)
 })
+
+test('a one-point gap says point, not points', () => {
+  const hook = statsTeaserHook([wine('Red', 9), wine('Red', 9), wine('White', 7), wine('White', 7)], 'taste_first')
+  assert.match(hook, /You rate red wines 1 point above your average/)
+})

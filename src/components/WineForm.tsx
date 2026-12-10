@@ -181,6 +181,8 @@ export function WineForm({
   const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null)
   const scanInputRef = useRef<HTMLInputElement>(null)
   const formBodyRef = useRef<HTMLDivElement>(null)
+  const ratingRef = useRef<HTMLDivElement>(null)
+  const scanAbortRef = useRef<AbortController | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const aiScanBaselineRef = useRef<LabelScanBaseline | null>(null)
   const freeScans = useFreeScansLeft()
@@ -471,12 +473,21 @@ export function WineForm({
       setScanSummary("Couldn't read anything useful — try a straighter, closer photo in good light.")
     } else {
       setScanState('done')
+      // Nothing to double-check: take the person to the one thing left to do.
+      if (unsure.length === 0) revealRating()
       setScanSummary(
         mode === 'ai'
           ? labelScanSummary(found, unsure)
           : `Updated ${found.join(', ')} from label scan.`,
       )
     }
+  }
+
+  function revealRating() {
+    window.setTimeout(() => {
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      ratingRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+    }, 80)
   }
 
   async function runBasicScan(file: File) {
@@ -498,14 +509,19 @@ export function WineForm({
     setScanSummary('')
     setScanRetryFile(null)
     setUnsureFields([])
+    const controller = new AbortController()
+    scanAbortRef.current = controller
     try {
-      const { label, remaining } = await scanLabelWithAi(file)
+      const { label, remaining } = await scanLabelWithAi(file, controller.signal)
+      if (controller.signal.aborted) return
       if (!pro) setFreeScansLeft(remaining)
       track({ name: 'label_scan_completed', props: { pro: Boolean(pro) } })
       setScanPct(100)
       aiScanBaselineRef.current = baselineFromAiLabel(label)
       applyScan(aiLabelToScanResult(label), 'ai', label.uncertain)
     } catch (err) {
+      // Cancelled: the form is already back as it was.
+      if (controller.signal.aborted) return
       if (err instanceof LabelScanError) {
         if (err.code === 'not_configured') {
           await runBasicScan(file)
@@ -531,6 +547,7 @@ export function WineForm({
       setScanSummary("Couldn't read that photo. Try again in a moment.")
       setScanRetryFile(file)
     } finally {
+      if (scanAbortRef.current === controller) scanAbortRef.current = null
       URL.revokeObjectURL(preview)
       setAiPreviewUrl(null)
     }
@@ -701,7 +718,17 @@ export function WineForm({
         if (isTextField(document.activeElement)) dismissKeyboard()
       }}
     >
-      <ScanPourOverlay open={aiScanning} variant="label" previewUrl={aiPreviewUrl} />
+      <ScanPourOverlay
+        open={aiScanning}
+        variant="label"
+        previewUrl={aiPreviewUrl}
+        onCancel={() => {
+          scanAbortRef.current?.abort()
+          scanAbortRef.current = null
+          setScanState('idle')
+          setScanSummary('')
+        }}
+      />
       <form
         className="modal wine-form-modal"
         onSubmit={handleSubmit}
@@ -855,7 +882,7 @@ export function WineForm({
         <FriendRatingsLine ratings={friendRatings} />
 
         {!wishlistForm && (
-          <div className="form-ratings form-ratings-quick">
+          <div className="form-ratings form-ratings-quick" ref={ratingRef}>
             <div className="form-rating">
               <label>Your rating</label>
               <p className="form-rating-hint">

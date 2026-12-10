@@ -33,9 +33,20 @@ function parsePayload(data: unknown): ScanMenuPayload {
 /** A wine list, or the bottles on a shop shelf. */
 export type MenuScanMode = 'menu' | 'shelf'
 
-export async function scanMenuWithAi(file: File, mode: MenuScanMode = 'menu'): Promise<MenuScanResult> {
+export async function scanMenuWithAi(
+  file: File,
+  mode: MenuScanMode = 'menu',
+  signal?: AbortSignal,
+): Promise<MenuScanResult> {
   const body = await buildAiScanInvokeBody(file)
-  const { data, error } = await invokeEdgeFunction<ScanMenuPayload>('scan-menu', { ...body, mode })
+  if (signal?.aborted) throw new MenuScanError('Scan cancelled.', 'cancelled')
+  const { data, error } = await invokeEdgeFunction<ScanMenuPayload>(
+    'scan-menu',
+    { ...body, mode },
+    undefined,
+    signal,
+  )
+  if (signal?.aborted) throw new MenuScanError('Scan cancelled.', 'cancelled')
 
   if (error) {
     const { message, code } = await readFunctionError(error, data)
