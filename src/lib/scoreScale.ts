@@ -47,6 +47,16 @@ export function formatScoreOutOf(value: number): string {
   return `${formatScore(value)}/10`
 }
 
+/**
+ * An average as a bare number: exact when it lands on a quarter step (one
+ * 9.25 wine reads 9.25, not 9.3), otherwise one decimal.
+ */
+export function formatAverageNumber(value: number): string {
+  const quarters = value * 4
+  if (Math.abs(quarters - Math.round(quarters)) < 1e-9) return formatScore(value)
+  return (Math.round(value * 10) / 10).toFixed(1)
+}
+
 /** Averages are not forced onto a quarter step. */
 export function formatScoreAverage(value: number): string {
   if (!(value > 0)) return '—'

@@ -76,3 +76,11 @@ test('overall is the ranking blend, snapped to a quarter', () => {
   )
   assert.equal(tasteFirst, scale.snapScore(8 * 0.6 + 5 * 0.4))
 })
+
+test('An average on a quarter step reads exactly; others round to one decimal', () => {
+  assert.equal(scale.formatAverageNumber(9.25), '9.25')
+  assert.equal(scale.formatAverageNumber(8.5), '8.5')
+  assert.equal(scale.formatAverageNumber(8), '8')
+  assert.equal(scale.formatAverageNumber(26 / 3), '8.7')
+  assert.equal(scale.formatAverageNumber(7.84), '7.8')
+})

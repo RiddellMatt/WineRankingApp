@@ -121,3 +121,17 @@ export async function fetchProfile(userId: string): Promise<FriendProfile | null
   const rows = await fetchProfilesByIds([userId])
   return rows[0] ? mapProfile(rows[0]) : null
 }
+
+/** Current status of each friendship, for requests shown outside the Friends tab. */
+export async function fetchFriendshipStatuses(
+  ids: string[],
+): Promise<Map<string, Friendship['status']>> {
+  const statuses = new Map<string, Friendship['status']>()
+  if (ids.length === 0) return statuses
+  const { data, error } = await getSupabase().from('friendships').select('id, status').in('id', ids)
+  if (error) throw error
+  for (const row of (data ?? []) as { id: string; status: Friendship['status'] }[]) {
+    statuses.set(row.id, row.status)
+  }
+  return statuses
+}

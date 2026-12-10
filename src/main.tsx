@@ -12,6 +12,7 @@ import { installKeyboardInset } from './lib/keyboardInset.ts'
 import { initNativeShell } from './mobile/initNativeShell.ts'
 import { initAnalytics } from './lib/analytics.ts'
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx'
+import { FeedbackHost } from './components/FeedbackHost.tsx'
 
 migrateLegacyStorageKeys()
 captureReferralFromLocation()
@@ -27,6 +28,7 @@ createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <App />
         <AppLaunchOverlay />
+        <FeedbackHost />
       </AuthProvider>
     </AppErrorBoundary>
   </StrictMode>,

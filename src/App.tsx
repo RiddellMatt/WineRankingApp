@@ -71,6 +71,8 @@ import { RankingPreferenceModal } from './components/RankingPreferenceModal'
 import { hapticSuccess, hapticTap } from './lib/haptics'
 import { TasteQuiz } from './components/TasteQuiz'
 import { TasteQuizPrompt } from './components/TasteQuizPrompt'
+import { formatAverageNumber } from './lib/scoreScale'
+import { askConfirm, failureMessage, isNetworkError, showError } from './lib/feedback'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
 import {
@@ -336,6 +338,8 @@ export default function App() {
   const [friendNameById, setFriendNameById] = useState(() => new Map<string, string>())
   const [friendRatedWines, setFriendRatedWines] = useState<FriendWine[]>([])
   const [friendsRequestedTab, setFriendsRequestedTab] = useState<'feed' | 'manage' | null>(null)
+  /** Bumped when a friend request is answered outside the Friends tab. */
+  const [friendsRefreshToken, setFriendsRefreshToken] = useState(0)
   const [badgeToastItems, setBadgeToastItems] = useState<MilestoneToastItem[]>([])
   const [xpToastItems, setXpToastItems] = useState<XpFeedbackToastItem[]>([])
   const [completedJourneys, setCompletedJourneys] = useState<Set<string>>(() =>
@@ -730,7 +734,7 @@ export default function App() {
       saveHeldBackWines(cloudUser.id, holdRest && rest.length > 0 ? rest : null)
       setUploadOffer(null)
     } catch (e) {
-      window.alert(`Could not upload your wines: ${(e as Error).message}`)
+      showError(failureMessage("Couldn't upload your wines.", e), e)
     } finally {
       setUploadBusy(false)
     }
@@ -813,7 +817,12 @@ export default function App() {
         if (!cancelled) setWines(cloud)
       } catch (e) {
         if (!cancelled) {
-          window.alert(`Could not load your cellar: ${(e as Error).message}`)
+          showError(
+            isNetworkError(e)
+              ? "You're offline, so your cellar couldn't load from your account. Showing the wines saved on this phone."
+              : "Couldn't load your cellar from your account. Showing the wines saved on this phone.",
+            e,
+          )
           setWines(discarded ? [] : loadWines())
         }
       } finally {
@@ -1465,7 +1474,7 @@ export default function App() {
     try {
       await applyRankingPreference(preference, 'prompt')
     } catch (e) {
-      window.alert(`Could not save ranking preference: ${(e as Error).message}`)
+      showError(failureMessage("Couldn't save your ranking preference.", e), e)
     } finally {
       setRankingSetupBusy(false)
     }
@@ -1528,7 +1537,12 @@ export default function App() {
           openPaywall('cellar_full')
           return false
         }
-        window.alert(`Saved locally but cloud sync failed: ${(e as Error).message}`)
+        showError(
+          isNetworkError(e)
+            ? "Saved on this phone, but you're offline, so it isn't in your account yet."
+            : "Saved on this phone, but it didn't save to your account. Please try again.",
+          e,
+        )
       }
     }
     return true
@@ -1691,13 +1705,24 @@ export default function App() {
 
   async function handleDelete(wine: Wine) {
     const label = wine.status === 'wishlist' ? 'wishlist' : 'cellar'
-    if (!window.confirm(`Remove “${wine.name}” from your ${label}?`)) return
+    const ok = await askConfirm({
+      title: `Remove “${wine.name}”?`,
+      message: `It comes off your ${label}.`,
+      confirmLabel: 'Remove',
+      destructive: true,
+    })
+    if (!ok) return
     setWines((prev) => prev.filter((w) => w.id !== wine.id))
     if (cloudUser) {
       try {
         await deleteWine(wine.id)
       } catch (e) {
-        window.alert(`Removed locally but cloud delete failed: ${(e as Error).message}`)
+        showError(
+          isNetworkError(e)
+            ? "Removed on this phone, but you're offline, so it's still in your account."
+            : "Removed on this phone, but not from your account. Please try again.",
+          e,
+        )
       }
     }
   }
@@ -1777,7 +1802,7 @@ export default function App() {
         winesRef.current = synced
       }
     } catch {
-      window.alert("That file doesn't look like a Decanti export.")
+      showError("That file doesn't look like a Decanti export.")
     }
   }
 
@@ -1798,7 +1823,7 @@ export default function App() {
       setFriendView({ id: friendId, name: friendName, avatarUrl, focusWineId })
       setView('friends')
     } catch (e) {
-      window.alert(`Could not load their cellar: ${(e as Error).message}`)
+      showError(failureMessage("Couldn't load their cellar.", e), e)
     } finally {
       setCellarLoading(false)
     }
@@ -1852,6 +1877,7 @@ export default function App() {
                   setView('friends')
                   setFriendsRequestedTab(tab)
                 }}
+                onFriendshipsChanged={() => setFriendsRefreshToken((n) => n + 1)}
               />
             )}
           </div>
@@ -1932,6 +1958,7 @@ export default function App() {
           ) : cloudUser ? (
             <FriendsPanel
               userId={cloudUser.id}
+              refreshToken={friendsRefreshToken}
               rankingPreference={rankingPreference}
               inviteCode={profile?.referralCode}
               qualifiedReferralCount={profile?.qualifiedReferralCount ?? 0}
@@ -2018,7 +2045,7 @@ export default function App() {
                 </button>
                 {stats.avg != null && (
                   <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
-                    avg <strong>{stats.avg.toFixed(1)}</strong>
+                    avg <strong>{formatAverageNumber(stats.avg)}</strong>
                   </button>
                 )}
                 {stats.best && (

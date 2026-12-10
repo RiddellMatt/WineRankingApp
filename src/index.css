@@ -7604,8 +7604,9 @@ html.native-app {
 html.native-app input,
 html.native-app select,
 html.native-app textarea {
-  /* iOS zooms focused fields under 16px even when page zoom is off */
-  font-size: 16px;
+  /* iOS zooms focused fields under 16px even when page zoom is off.
+     max() keeps them growing with Dynamic Type. */
+  font-size: max(16px, 1rem);
 }
 
 html.native-app body {
@@ -10148,4 +10149,303 @@ button.predicted-score.is-locked {
 /* .btn.small is 32px with a 1px border: 7px each way makes the tap 44px. */
 .btn.small::after {
   inset: -7px 0;
+}
+
+/* ── Social: feed placeholders and the no-friends invite ── */
+.skeleton {
+  display: block;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+.activity-skeleton-item {
+  align-items: center;
+}
+
+.skeleton-avatar {
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+}
+
+.activity-skeleton-lines {
+  flex: 1;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+}
+
+.skeleton-line {
+  height: 0.8rem;
+}
+
+.skeleton-line-short {
+  width: 35%;
+}
+
+.feed-invite {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding: 1.25rem 1.1rem 0.75rem;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.feed-invite-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+}
+
+.feed-invite-lead {
+  margin: 0 0 0.35rem;
+  font-size: var(--fs-15);
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.feed-invite-actions {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.feed-invite-actions .btn {
+  min-height: 44px;
+}
+
+.feed-invite .feed-invite-email {
+  justify-self: center;
+  min-height: 44px;
+  font-size: var(--fs-15);
+}
+
+/* Friend request answered from the bell. */
+.notifications-row {
+  border-bottom: 1px solid var(--border);
+}
+
+.notifications-row:last-child {
+  border-bottom: none;
+}
+
+.notifications-row .notifications-item {
+  border-bottom: none;
+}
+
+.notifications-request-actions {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0 1rem 0.85rem 3.4rem;
+}
+
+.notifications-request-actions .btn {
+  flex: 1;
+}
+
+.notifications-request-done {
+  margin: 0;
+  padding: 0 1rem 0.85rem 3.4rem;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+.notifications-request-error {
+  margin: 0;
+  padding: 0.5rem 1rem 0.75rem;
+}
+
+/* ---------- App feedback: offline banner, toasts, confirm sheet ---------- */
+
+.offline-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 0.5rem);
+  transform: translateX(-50%);
+  z-index: 12000;
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.offline-banner + .toast-region {
+  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 3.6rem);
+}
+
+.toast-region {
+  position: fixed;
+  left: max(0.75rem, var(--safe-left));
+  right: max(0.75rem, var(--safe-right));
+  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 0.5rem);
+  z-index: 12000;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 28rem;
+  padding: 0.35rem 0.35rem 0.35rem 1rem;
+  border-radius: 14px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--fs-15);
+  line-height: 1.35;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  animation: toast-in 180ms ease-out;
+}
+
+.toast > span {
+  flex: 1;
+  padding: 0.45rem 0;
+}
+
+.toast-error {
+  border-left: 4px solid var(--danger);
+}
+
+.toast-dismiss {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+
+.modal-backdrop.confirm-sheet-backdrop {
+  z-index: 12500;
+  align-items: flex-end;
+  padding: 1rem max(0.5rem, var(--safe-right)) max(0.75rem, var(--safe-bottom)) max(0.5rem, var(--safe-left));
+}
+
+.confirm-sheet {
+  width: 100%;
+  max-width: 26rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.confirm-sheet-copy {
+  padding: 1rem 1.1rem 0.9rem;
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.confirm-sheet-copy h2 {
+  margin: 0;
+  font-size: var(--fs-17);
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.confirm-sheet-copy p {
+  margin: 0.35rem 0 0;
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.confirm-sheet-btn {
+  min-height: 52px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-17);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.confirm-sheet-btn.is-destructive {
+  color: var(--danger);
+}
+
+.confirm-sheet-btn.confirm-sheet-cancel {
+  margin-top: 0.15rem;
+  color: var(--text);
+}
+
+.confirm-sheet-btn:focus-visible,
+.toast-dismiss:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Dynamic Type: let side-by-side pieces wrap at large text sizes ---------- */
+
+.taste-quiz-prompt-actions {
+  flex-wrap: wrap;
+}
+
+.taste-quiz-prompt-actions .btn {
+  flex: 1 1 8rem;
+}
+
+.settings-pro-card {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.settings-pro-card-copy {
+  flex: 1 1 7rem;
+}
+
+.settings-pro-card-cta {
+  margin-left: auto;
+}
+
+.scan-hub-add-actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 }
