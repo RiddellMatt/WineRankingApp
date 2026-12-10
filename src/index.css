@@ -1,3 +1,6 @@
+/* Fonts. An @import must come before every rule, or browsers ignore it. */
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
 /* ── Type scale ─────────────────────────────────────────────────────────
    Eleven sizes, after the iOS text styles. Use these instead of new values.
    Badge digits inside fixed-size circles may go smaller. */
@@ -16,8 +19,6 @@
   --selected-bg: color-mix(in srgb, var(--text) 11%, var(--surface));
   --selected-border: color-mix(in srgb, var(--text) 34%, var(--border));
 }
-
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 /* Colour roles: red (--accent) is for actions and alerts (main buttons, the
    Add tab, unread badges, the favorite heart, focus rings). Selection is
