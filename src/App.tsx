@@ -71,6 +71,7 @@ import { RankingPreferenceModal } from './components/RankingPreferenceModal'
 import { hapticSuccess, hapticTap } from './lib/haptics'
 import { TasteQuiz } from './components/TasteQuiz'
 import { TasteQuizPrompt } from './components/TasteQuizPrompt'
+import { formatAverageNumber } from './lib/scoreScale'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
 import {
@@ -1996,7 +1997,7 @@ export default function App() {
                 </button>
                 {stats.avg != null && (
                   <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
-                    avg <strong>{stats.avg.toFixed(1)}</strong>
+                    avg <strong>{formatAverageNumber(stats.avg)}</strong>
                   </button>
                 )}
                 {stats.best && (

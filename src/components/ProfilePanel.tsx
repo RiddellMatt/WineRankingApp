@@ -201,7 +201,7 @@ export function ProfilePanel({
           <OwnActivityFeed
             events={activity}
             viewerId={profile.id}
-            emptyHint="Log or save wines in Scan to see activity here."
+            emptyHint="Wines you log or save will show up here."
           />
         </section>
       )}
