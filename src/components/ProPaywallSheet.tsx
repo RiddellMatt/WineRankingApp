@@ -13,6 +13,8 @@ import { CloseButton } from './CloseButton'
 
 interface Props {
   source: PaywallSource
+  /** Wines in the cellar, for copy that counts what's left. */
+  winesUsed?: number
   signedIn: boolean
   cloudConfigured: boolean
   offlineMode: boolean
@@ -34,6 +36,7 @@ interface Props {
  */
 export function ProPaywallSheet({
   source,
+  winesUsed,
   signedIn,
   cloudConfigured,
   offlineMode,
@@ -56,7 +59,7 @@ export function ProPaywallSheet({
     onSignIn,
     onProUnlocked,
   })
-  const copy = paywallCopy(source)
+  const copy = paywallCopy(source, { winesUsed })
 
   useEffect(() => lockAppScroll(), [])
 

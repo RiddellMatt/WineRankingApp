@@ -273,12 +273,14 @@ export async function purchaseDecantiPro(
 
     try {
       await syncRevenueCatEntitlement()
-    } catch {
+    } catch (err) {
+      // Usually REVENUECAT_PROJECT_ID is missing or sync-revenuecat-entitlement isn't deployed.
+      console.warn('Pro entitlement sync failed after purchase', err)
       return {
         status: 'purchased',
         syncNote:
-          'Decanti Pro is active on this device. Account sync failed — tap Restore purchases in a minute. ' +
-          'If it persists, add REVENUECAT_PROJECT_ID in Supabase (RevenueCat API v2 secret keys).',
+          "Decanti Pro is active on this phone. We couldn't link it to your account yet. " +
+          'Tap Restore purchases in a minute.',
       }
     }
     return { status: 'purchased' }
@@ -322,11 +324,13 @@ export async function restoreDecantiPro(
   }
   try {
     await syncRevenueCatEntitlement()
-  } catch {
+  } catch (err) {
+    // Usually REVENUECAT_PROJECT_ID is missing or sync-revenuecat-entitlement isn't deployed.
+    console.warn('Pro entitlement sync failed after restore', err)
     return {
       restored: true,
       syncNote:
-        'Pro restored on this device. Account sync failed — confirm REVENUECAT_PROJECT_ID is set in Supabase and sync-revenuecat-entitlement is redeployed, then try Restore again.',
+        "Pro is restored on this phone. We couldn't link it to your account yet. Try Restore purchases again in a minute.",
     }
   }
   return { restored: true }

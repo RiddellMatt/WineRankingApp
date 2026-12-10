@@ -7,6 +7,8 @@ import {
   scanLabelWithAi,
   type LabelScanField,
 } from '../lib/labelScanApi'
+import { isRetryableScanError, scanErrorMessage } from '../lib/functionError'
+import { LoadError } from './LoadError'
 import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import {
   baselineFromAiLabel,
@@ -169,6 +171,8 @@ export function WineForm({
   const [scanMode, setScanMode] = useState<'ai' | 'basic'>('basic')
   const [scanPct, setScanPct] = useState(0)
   const [scanSummary, setScanSummary] = useState('')
+  /** The photo to send again when a scan failed for a reason a retry could fix. */
+  const [scanRetryFile, setScanRetryFile] = useState<File | null>(null)
   // Fields an AI scan filled in but could not read clearly. Editing one clears it.
   const [unsureFields, setUnsureFields] = useState<LabelScanField[]>([])
   const isUnsure = (field: LabelScanField) => unsureFields.includes(field)
@@ -492,6 +496,7 @@ export function WineForm({
     setScanState('scanning')
     setScanPct(15)
     setScanSummary('')
+    setScanRetryFile(null)
     setUnsureFields([])
     try {
       const { label, remaining } = await scanLabelWithAi(file)
@@ -517,11 +522,14 @@ export function WineForm({
           return
         }
         setScanState('failed')
-        setScanSummary(err.message)
+        setScanSummary(scanErrorMessage(err.message, err.code))
+        if (isRetryableScanError(err.code)) setScanRetryFile(file)
         return
       }
+      console.warn('Label scan failed', err)
       setScanState('failed')
-      setScanSummary('Label scan failed. Try another photo.')
+      setScanSummary("Couldn't read that photo. Try again in a moment.")
+      setScanRetryFile(file)
     } finally {
       URL.revokeObjectURL(preview)
       setAiPreviewUrl(null)
@@ -752,7 +760,13 @@ export function WineForm({
                 e.target.value = ''
               }}
             />
-            {scanSummary && (
+            {scanSummary && scanState === 'failed' && scanRetryFile ? (
+              <LoadError
+                className="scan-summary-error"
+                message={scanSummary}
+                onRetry={() => void handleScanFile(scanRetryFile)}
+              />
+            ) : scanSummary && (
               <p
                 className={`scan-summary${scanState === 'failed' ? ' failed' : ''}${
                   scanState === 'done' && unsureFields.length > 0 ? ' unsure' : ''

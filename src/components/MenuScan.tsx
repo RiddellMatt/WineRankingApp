@@ -13,6 +13,8 @@ import { TasteDisplay } from './TasteProfile'
 import { matchMenu, matchParsedMenuWines, mergeMenuMatches, type MenuMatch } from '../menuMatch'
 import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
+import { isRetryableScanError, scanErrorMessage } from '../lib/functionError'
+import { LoadError } from './LoadError'
 import { menuMatchShareInput } from '../lib/menuShare'
 import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
@@ -49,7 +51,7 @@ type State =
   | { phase: 'idle' }
   | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic' }
   | { phase: 'results'; matches: MenuMatch[]; remaining?: number; source: MenuScanMode }
-  | { phase: 'failed'; message: string }
+  | { phase: 'failed'; message: string; retry?: { file: File; mode: MenuScanMode } }
 
 function scoreClass(score: number): string {
   if (score >= 85) return 'great'
@@ -170,18 +172,24 @@ export function MenuScan({
         }
         if (err.code === 'not_configured') {
           if (mode === 'shelf') {
-            setState({ phase: 'failed', message: 'Shelf scan is not set up yet.' })
+            setState({ phase: 'failed', message: "Shelf scan isn't available right now." })
             return
           }
           await runBasicScan(file)
           return
         }
-        setState({ phase: 'failed', message: err.message })
+        setState({
+          phase: 'failed',
+          message: scanErrorMessage(err.message, err.code),
+          retry: isRetryableScanError(err.code) ? { file, mode } : undefined,
+        })
         return
       }
+      console.warn('Menu scan failed', err)
       setState({
         phase: 'failed',
-        message: 'Menu scan failed. Try another photo.',
+        message: "Couldn't read that photo. Try again in a moment.",
+        retry: { file, mode },
       })
     } finally {
       URL.revokeObjectURL(preview)
@@ -371,9 +379,21 @@ export function MenuScan({
               <p className="menu-scan-warning">Rate a few wines first for picks tailored to you.</p>
             )}
             {showOcrNote && (
-              <p className="menu-scan-note">Using on-device OCR — connect Supabase for AI menu scan.</p>
+              <p className="menu-scan-note">Reading the menu on this phone. AI menu scan isn’t available right now.</p>
             )}
-            {state.phase === 'failed' && <p className="form-error">{state.message}</p>}
+            {state.phase === 'failed' && (
+              <LoadError
+                message={state.message}
+                onRetry={
+                  state.retry
+                    ? () => {
+                        const { file, mode } = state.retry!
+                        void handleFile(file, mode)
+                      }
+                    : undefined
+                }
+              />
+            )}
           </div>
         )}
       </section>
