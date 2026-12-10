@@ -41,6 +41,7 @@ export type AnalyticsEvent =
   | { name: 'app_opened'; props?: Record<string, never> }
   | { name: 'signed_up'; props: { method: string; referred: boolean } }
   | { name: 'signed_in'; props: { method: string } }
+  | { name: 'guest_saved'; props: { method: string } }
   | { name: 'password_reset_requested'; props?: Record<string, never> }
   | { name: 'password_reset_completed'; props?: Record<string, never> }
   | { name: 'confirmation_email_resent'; props?: Record<string, never> }

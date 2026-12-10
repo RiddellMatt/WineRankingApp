@@ -4,6 +4,17 @@
  */
 export const FREE_AI_SCANS = 5
 
+/**
+ * Guests (anonymous accounts) get part of that allowance. Saving the account
+ * unlocks the rest, so reinstalling to farm scans gains little.
+ */
+export const GUEST_AI_SCANS = 2
+
+/** Lifetime free AI scans for a free account, guest or saved. */
+export function freeAiScansFor(isGuest: boolean): number {
+  return isGuest ? GUEST_AI_SCANS : FREE_AI_SCANS
+}
+
 export type ScanUsageKind = 'menu' | 'label'
 
 /**

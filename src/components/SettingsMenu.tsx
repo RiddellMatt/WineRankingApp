@@ -46,6 +46,8 @@ interface Props {
   onThemeChange: (theme: ThemePreference) => void
   onSignOut?: () => void
   onSignIn?: () => void
+  /** A guest account: the sign-in row becomes "Save your account". */
+  guest?: boolean
   onReplayGuide?: () => void
   onTakeTasteQuiz?: () => void
   onExport?: () => void
@@ -63,6 +65,7 @@ export function SettingsMenu({
   onThemeChange,
   onSignOut,
   onSignIn,
+  guest = false,
   onReplayGuide,
   onTakeTasteQuiz,
   onExport,
@@ -154,18 +157,18 @@ export function SettingsMenu({
       icon: <IconCard />,
       proMark: pro,
     },
-    ...(!signedIn && cloudConfigured && onSignIn
+    ...((!signedIn || guest) && cloudConfigured && onSignIn
       ? [
           {
             kind: 'action' as const,
             id: 'sign-in' as const,
-            label: 'Sign in',
-            detail: 'Sync your cellar across devices',
+            label: guest ? 'Save your account' : 'Sign in',
+            detail: guest ? 'Keep your cellar if you lose this phone' : 'Sync your cellar across devices',
             icon: <IconUser />,
           },
         ]
       : []),
-    ...(signedIn && onSignOut
+    ...(signedIn && !guest && onSignOut
       ? [
           {
             kind: 'action' as const,

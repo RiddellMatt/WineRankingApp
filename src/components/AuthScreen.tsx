@@ -8,7 +8,8 @@ import { useAppTheme } from '../lib/useAppTheme'
 import { OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
-import { EMAIL_NOT_CONFIRMED } from '../lib/supabaseConfig'
+import { EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
+import { CloseButton } from './CloseButton'
 import {
   clearRememberedReferralCode,
   loadRememberedReferralCode,
@@ -17,7 +18,22 @@ import {
   rememberReferralCode,
 } from '../lib/referrals'
 
-export function AuthScreen() {
+/** Survives the trip to the system browser and back. */
+let lastProvider: 'google' | 'apple' = 'apple'
+
+export interface SaveAccountOptions {
+  /** Why we're asking now, in one sentence. */
+  reason: string
+  onClose: () => void
+  /** Called before signing in to a different, existing account, so the guest's wines can come along. */
+  onBeforeSignIn: () => void
+}
+
+/**
+ * The welcome screen, or with `save`, the sheet a guest uses to save their
+ * account: the same buttons, but they link a login to the guest's user id.
+ */
+export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const theme = useAppTheme()
   const showThemeLogo = usesThemeWordmarkLogo(theme)
   const {
@@ -30,13 +46,18 @@ export function AuthScreen() {
     clearResetLinkError,
     user,
     configError,
+    continueAsGuest,
+    saveGuestWithOAuth,
+    saveGuestWithEmail,
   } = useAuth()
   const phone = usePhoneAuthLayout()
   const [referralCode, setReferralCode] = useState(loadRememberedReferralCode)
   const [emailOpen, setEmailOpen] = useState(() => Boolean(loadRememberedReferralCode()))
   const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>(
-    loadRememberedReferralCode() ? 'signup' : 'signin',
+    save || loadRememberedReferralCode() ? 'signup' : 'signin',
   )
+  // The provider whose login already has an account, to offer signing in to it.
+  const [takenProvider, setTakenProvider] = useState<'google' | 'apple' | null>(null)
   const showEmail = emailFormVisible({
     phone,
     emailOpened: emailOpen,
@@ -61,8 +82,8 @@ export function AuthScreen() {
   }, [resendWait])
 
   useEffect(() => {
-    if (user) setBusy(false)
-  }, [user])
+    if (user && !save) setBusy(false)
+  }, [user, save])
 
   // A reset link that failed lands here, ready to send a new one.
   useEffect(() => {
@@ -113,7 +134,9 @@ export function AuthScreen() {
     }
     function onOAuthError(event: Event) {
       setBusy(false)
-      setError(String((event as CustomEvent<string>).detail ?? 'Sign in failed.'))
+      const message = String((event as CustomEvent<string>).detail ?? 'Sign in failed.')
+      setError(message)
+      if (message === IDENTITY_ALREADY_USED) setTakenProvider(lastProvider)
     }
     window.addEventListener(OAUTH_SUCCESS_EVENT, onOAuthSuccess)
     window.addEventListener(OAUTH_ERROR_EVENT, onOAuthError)
@@ -123,11 +146,13 @@ export function AuthScreen() {
     }
   }, [])
 
-  async function handleOAuth(provider: 'google' | 'apple') {
+  async function handleOAuth(provider: 'google' | 'apple', signInInstead = false) {
     setError('')
     setInfo('')
     setBusy(true)
-    const err = await signInWithOAuth(provider)
+    lastProvider = provider
+    if (signInInstead) save?.onBeforeSignIn()
+    const err = save && !signInInstead ? await saveGuestWithOAuth(provider) : await signInWithOAuth(provider)
     if (err) {
       setBusy(false)
       setError(err)
@@ -158,6 +183,23 @@ export function AuthScreen() {
       )
       return
     }
+    if (mode === 'signup' && save) {
+      const { error: err, needsConfirmation } = await saveGuestWithEmail(
+        email.trim(),
+        password,
+        displayName.trim(),
+      )
+      setBusy(false)
+      if (err) {
+        setError(err)
+        return
+      }
+      if (needsConfirmation) {
+        setInfo(`Open the link we sent to ${email.trim()} to finish saving your account.`)
+      }
+      return
+    }
+    if (mode === 'signin' && save) save.onBeforeSignIn()
     if (mode === 'signup') {
       const { error: err, needsConfirmation } = await signUp(
         email.trim(),
@@ -187,15 +229,41 @@ export function AuthScreen() {
     if (err === EMAIL_NOT_CONFIRMED) setUnconfirmedEmail(email.trim())
   }
 
+  async function handleGuest() {
+    setError('')
+    setInfo('')
+    setBusy(true)
+    const err = await continueAsGuest()
+    setBusy(false)
+    if (err) setError(err)
+  }
+
   return (
-    <div className="auth-screen">
+    <div
+      className={`auth-screen${save ? ' auth-save' : ''}`}
+      role={save ? 'dialog' : undefined}
+      aria-modal={save ? true : undefined}
+      aria-labelledby={save ? 'auth-save-title' : undefined}
+    >
       <div className="auth-card">
+        {save && (
+          <div className="auth-save-header">
+            <CloseButton onClick={save.onClose} disabled={busy} />
+          </div>
+        )}
+        {save ? (
+          <div className="auth-save-intro">
+            <h1 id="auth-save-title">Save your account</h1>
+            <p>{save.reason}</p>
+          </div>
+        ) : (
         <div className="auth-brand">
           <DecantiLogo context="auth" wordmark />
           {!showThemeLogo && <h1 className="brand-wordmark auth-wordmark">{APP_NAME}</h1>}
           {/* On the welcome screen only; the email forms need the room. */}
           {!showEmail && <p className="auth-tagline">{APP_TAGLINE}</p>}
         </div>
+        )}
 
         <div className="auth-commit">
           {configError && <p className="form-error auth-config-error">{configError}</p>}
@@ -219,6 +287,17 @@ export function AuthScreen() {
                 Continue with Apple
               </button>
             </div>
+          )}
+
+          {save && takenProvider && (
+            <button
+              type="button"
+              className="btn auth-signin-instead"
+              disabled={busy}
+              onClick={() => handleOAuth(takenProvider, true)}
+            >
+              Sign in with {takenProvider === 'apple' ? 'Apple' : 'Google'} instead
+            </button>
           )}
 
           {showEmail ? (
@@ -270,7 +349,7 @@ export function AuthScreen() {
                     required
                   />
                 </label>
-                {mode === 'signup' && (
+                {mode === 'signup' && !save && (
                   <label className="field">
                     <span>Invite code</span>
                     <input
@@ -340,7 +419,9 @@ export function AuthScreen() {
                   {busy
                     ? 'Please wait…'
                     : mode === 'signup'
-                      ? 'Create account'
+                      ? save
+                        ? 'Save account'
+                        : 'Create account'
                       : mode === 'forgot'
                         ? 'Send reset link'
                         : 'Sign in'}
@@ -353,7 +434,9 @@ export function AuthScreen() {
                 onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
               >
                 {mode === 'signin'
-                  ? 'Need an account? Sign up'
+                  ? save
+                    ? 'New here? Save this account instead'
+                    : 'Need an account? Sign up'
                   : mode === 'forgot'
                     ? 'Back to sign in'
                     : 'Already have an account? Sign in'}
@@ -369,6 +452,13 @@ export function AuthScreen() {
               Continue with email
             </button>
           )}
+
+          {!save && mode !== 'forgot' && (
+            <button type="button" className="link-btn auth-guest" disabled={busy} onClick={() => void handleGuest()}>
+              Try it first, no account needed
+            </button>
+          )}
+          {!save && !showEmail && error && <p className="form-error">{error}</p>}
 
           <p className="auth-legal">
             <LegalDocLink file="privacy.html">Privacy policy</LegalDocLink>

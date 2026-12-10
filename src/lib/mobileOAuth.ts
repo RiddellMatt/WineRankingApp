@@ -100,7 +100,10 @@ export async function completeOAuthFromUrl(url: string): Promise<boolean> {
  * Android returns via https://decantiwine.com/login-callback.html, which opens the scheme.
  * PKCE state is stored via Capacitor Preferences for exchangeCodeForSession on return.
  */
-export async function startNativeOAuth(provider: Provider): Promise<string | null> {
+export async function startNativeOAuth(
+  provider: Provider,
+  opts: { link?: boolean } = {},
+): Promise<string | null> {
   const options: { redirectTo: string; skipBrowserRedirect: boolean; scopes?: string } = {
     redirectTo: authRedirectUrl(),
     skipBrowserRedirect: true,
@@ -109,7 +112,11 @@ export async function startNativeOAuth(provider: Provider): Promise<string | nul
     options.scopes = 'name email'
   }
 
-  const { data, error } = await getSupabase().auth.signInWithOAuth({ provider, options })
+  // Linking adds the identity to the signed-in guest, keeping the same user id.
+  const auth = getSupabase().auth
+  const { data, error } = opts.link
+    ? await auth.linkIdentity({ provider, options })
+    : await auth.signInWithOAuth({ provider, options })
   if (error) return error.message
   if (!data.url) return 'Could not start sign in.'
 
