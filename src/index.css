@@ -9577,17 +9577,16 @@ button.predicted-score.is-locked {
   overflow-y: auto;
 }
 
-.import-sources {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0 0 1rem;
-}
-
+/* "How do I get my file?": one quiet note under the button. */
 .import-source {
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg-soft);
   padding: 0.7rem 0.9rem;
+}
+
+.import-help {
+  margin: 0.9rem 0 0.25rem;
 }
 
 .import-source summary {
@@ -9596,7 +9595,7 @@ button.predicted-score.is-locked {
   color: var(--text);
 }
 
-.import-source ol,
+.import-source ul,
 .import-source p {
   margin: 0.6rem 0 0.1rem;
   color: var(--text-dim);
@@ -9604,12 +9603,41 @@ button.predicted-score.is-locked {
   line-height: 1.45;
 }
 
-.import-source ol {
-  padding-left: 1.2rem;
+.import-source ul {
+  padding-left: 1.1rem;
 }
 
 .import-source li + li {
-  margin-top: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.import-source strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Which column is which: a label, a picker and a peek at the values. */
+.import-column {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0 0 0.85rem;
+}
+
+.import-column-label {
+  font-weight: 600;
+  font-size: var(--fs-15);
+}
+
+.import-column select {
+  width: 100%;
+}
+
+.import-column-examples {
+  color: var(--text-faint);
+  font-size: var(--fs-13);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .import-top {
