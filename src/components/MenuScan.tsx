@@ -473,27 +473,30 @@ export function MenuScan({
                       disabled={saved || saving}
                       onClick={() => handleSaveToWishlist(m, key)}
                     >
-                      {saved ? 'Saved to try ✓' : saving ? 'Saving…' : pro ? '♡ Save to try' : '♡ Save to try · Pro'}
+                      {saved ? 'Saved ✓' : saving ? 'Saving…' : pro ? '♡ Save to try' : '♡ Save · Pro'}
                     </button>
                   )}
-                  {!detailsLocked && i === 0 && (
-                    <button
-                      type="button"
-                      className="btn ghost small menu-save-btn"
-                      onClick={() => setShareInput(menuMatchShareInput(m))}
-                    >
-                      Share this pick
-                    </button>
-                  )}
-                  <ShopForWine
-                    target={{
-                      name: m.wineName || m.line,
-                      winery: m.winery,
-                      vintage: m.vintage,
-                    }}
-                    wineName={m.wineName || m.line}
-                    variant="text"
-                  />
+                  {/* Secondary actions read as links under the two buttons. */}
+                  <div className="menu-result-links">
+                    {!detailsLocked && i === 0 && (
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={() => setShareInput(menuMatchShareInput(m))}
+                      >
+                        Share this pick
+                      </button>
+                    )}
+                    <ShopForWine
+                      target={{
+                        name: m.wineName || m.line,
+                        winery: m.winery,
+                        vintage: m.vintage,
+                      }}
+                      wineName={m.wineName || m.line}
+                      variant="text"
+                    />
+                  </div>
                 </div>
               </div>
               {m.price && <span className="menu-price">{m.price}</span>}

@@ -1791,12 +1791,38 @@ a.icon-btn {
   margin-top: 0.55rem;
 }
 
+/* Add and Save side by side at one width; share and shop as links below. */
 .menu-result-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.menu-result-actions > .btn {
+  width: 100%;
+  min-width: 0;
+  justify-content: center;
+  white-space: nowrap;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+/* A lone button (locked details) keeps a natural width. */
+.menu-result-actions > .btn:only-of-type {
+  grid-column: 1 / -1;
+}
+
+.menu-result-links {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem 0.85rem;
-  margin-top: 0.65rem;
+  gap: 0.2rem 1.1rem;
+}
+
+.menu-result-links:empty {
+  display: none;
 }
 
 .menu-taste {
