@@ -56,6 +56,7 @@ import { LoadError } from './components/LoadError'
 import { CellarSkeleton } from './components/CellarSkeleton'
 import { ProPaywallSheet } from './components/ProPaywallSheet'
 import { BackButton } from './components/BackButton'
+import { playPopIn, playPopOut, playPushIn } from './lib/navMotion'
 import { SETTINGS_SECTION_TITLES, type AccountSettingsSection } from './components/accountSettings'
 import {
   BadgeUnlockToasts,
@@ -382,6 +383,50 @@ export default function App() {
 
   // A settings page is pushed from More: Back and its title share the nav bar, as in iOS.
   const settingsPushed = view === 'more' && profileSettingsSection !== 'menu'
+
+  // Push and back motion for pages one level deep: a settings page, a
+  // friend's cellar (DESIGN.md, Navigation). Tab switches stay instant.
+  const navMotionRef = useRef<{ kind: 'push' } | { kind: 'pop'; out: Animation | null } | null>(null)
+  const navPageKey = `${view}:${view === 'more' ? profileSettingsSection : ''}:${view === 'friends' ? (friendView?.id ?? '') : ''}`
+  useLayoutEffect(() => {
+    const motion = navMotionRef.current
+    navMotionRef.current = null
+    if (!motion) return
+    if (motion.kind === 'push') playPushIn(contentRef.current)
+    else playPopIn(contentRef.current, motion.out)
+  }, [navPageKey])
+
+  function pushPage(go: () => void) {
+    navMotionRef.current = { kind: 'push' }
+    go()
+  }
+
+  const popLock = useRef(false)
+  async function popPage(go: () => void) {
+    if (popLock.current) return
+    popLock.current = true
+    try {
+      const out = await playPopOut(contentRef.current)
+      navMotionRef.current = { kind: 'pop', out }
+      go()
+    } finally {
+      popLock.current = false
+    }
+  }
+
+  // A pushed page puts Back in the nav bar's left slot, in place of the avatar.
+  const friendPushed = view === 'friends' && Boolean(cloudUser && friendView)
+  const navBack = settingsPushed
+    ? { label: 'More', onClick: () => changeSettingsSection('menu') }
+    : friendPushed
+      ? { label: 'Friends', onClick: () => void popPage(() => setFriendView(null)) }
+      : null
+
+  const changeSettingsSection = (section: AccountSettingsSection) => {
+    if (section === profileSettingsSection) return
+    if (section === 'menu') void popPage(() => setProfileSettingsSection('menu'))
+    else pushPage(() => setProfileSettingsSection(section))
+  }
 
   const headerProfileLabel =
     profile?.displayName?.trim() ||
@@ -1407,6 +1452,22 @@ export default function App() {
   }
 
   const atFreeLimit = !canAddTriedWine(triedCount(wines), pro)
+
+  // One promo above the Cellar list at a time (DESIGN.md, Screen layout): a
+  // limit first, then the time-limited year recap, then the rest. The others
+  // wait their turn, so wines show above the fold.
+  const cellarPromo: 'limit' | 'recap' | 'guest' | 'quiz' | null =
+    cellarSegment !== 'tried'
+      ? null
+      : atFreeLimit
+        ? 'limit'
+        : yearRecapReady && isRecapSeason() && !recapBannerDismissed
+          ? 'recap'
+          : isGuest && guestNudgeDue(cellarTried.length, guestNudgeTick)
+            ? 'guest'
+            : cellarTried.length > 0 && tasteQuizPromptVisible
+              ? 'quiz'
+              : null
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
 
   function goToAddTab() {
@@ -1869,8 +1930,10 @@ export default function App() {
       ])
       setFriendWines(list)
       setFriendCompletedJourneys(journeyMap.get(friendId) ?? new Set())
-      setFriendView({ id: friendId, name: friendName, avatarUrl, focusWineId })
-      setView('friends')
+      pushPage(() => {
+        setFriendView({ id: friendId, name: friendName, avatarUrl, focusWineId })
+        setView('friends')
+      })
     } catch (e) {
       showError(failureMessage("Couldn't load their cellar.", e), e)
     } finally {
@@ -1899,9 +1962,9 @@ export default function App() {
   return (
     <div className="app">
       <header className="header">
-        <div className={`header-inner${settingsPushed ? ' is-pushed' : ''}`}>
-          {settingsPushed ? (
-            <BackButton label="More" onClick={() => setProfileSettingsSection('menu')} />
+        <div className={`header-inner${navBack ? ' is-pushed' : ''}`}>
+          {navBack ? (
+            <BackButton label={navBack.label} onClick={navBack.onClick} />
           ) : (
             <button
               type="button"
@@ -1958,7 +2021,7 @@ export default function App() {
             surface={view}
             profileLoaded={profileLoaded}
             settingsSection={profileSettingsSection}
-            onSettingsSectionChange={setProfileSettingsSection}
+            onSettingsSectionChange={changeSettingsSection}
             profile={profile}
             email={cloudUser?.email}
             signedIn={Boolean(cloudUser)}
@@ -2001,7 +2064,6 @@ export default function App() {
               friendNameById={friendNameById}
               rankingPreference={rankingPreference}
               shareAttribution={`From ${friendView.name}'s cellar`}
-              backButton={{ label: 'Friends', onClick: () => setFriendView(null) }}
               onSaveToWishlist={(wine) => handleSaveWishlistFromFriend(wine, friendView.name)}
               completedJourneys={friendCompletedJourneys}
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}
@@ -2107,22 +2169,6 @@ export default function App() {
               </button>
             </section>
 
-            {cellarSegment === 'tried' && isGuest && guestNudgeDue(cellarTried.length, guestNudgeTick) ? (
-              <GuestSaveCard
-                variant="cellar"
-                count={cellarTried.length}
-                onSave={() => openSaveAccount('A guest cellar is lost if you delete the app or change phones. Add a login to keep it.')}
-                onDismiss={() => {
-                  dismissGuestNudge(cellarTried.length)
-                  setGuestNudgeTick((n) => n + 1)
-                }}
-              />
-            ) : (
-              cellarSegment === 'tried' &&
-              cellarTried.length > 0 &&
-              tasteQuizPromptVisible && <TasteQuizPrompt onStart={openTasteQuiz} onDismiss={dismissTasteQuizPrompt} />
-            )}
-
             {cellarSegment === 'tried' && stats && stats.count > 0 && (
               <section className="cellar-summary" aria-label="Cellar summary">
                 <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
@@ -2159,7 +2205,16 @@ export default function App() {
               </section>
             )}
 
-            {cellarSegment === 'tried' && yearRecapReady && isRecapSeason() && !recapBannerDismissed && (
+            {cellarPromo === 'limit' && (
+              <div className="limit-banner">
+                <span>You&apos;ve used all {FREE_WINE_LIMIT} free wines.</span>
+                <button className="btn primary small" onClick={() => openPaywall('cellar_limit_banner')}>
+                  Upgrade
+                </button>
+              </div>
+            )}
+
+            {cellarPromo === 'recap' && (
               <YearRecapEntry
                 year={recapYear}
                 soFar={isYearSoFar(recapYear)}
@@ -2171,13 +2226,20 @@ export default function App() {
               />
             )}
 
-            {cellarSegment === 'tried' && atFreeLimit && (
-              <div className="limit-banner">
-                <span>You&apos;ve used all {FREE_WINE_LIMIT} free wines.</span>
-                <button className="btn primary small" onClick={() => openPaywall('cellar_limit_banner')}>
-                  Upgrade
-                </button>
-              </div>
+            {cellarPromo === 'guest' && (
+              <GuestSaveCard
+                variant="cellar"
+                count={cellarTried.length}
+                onSave={() => openSaveAccount('A guest cellar is lost if you delete the app or change phones. Add a login to keep it.')}
+                onDismiss={() => {
+                  dismissGuestNudge(cellarTried.length)
+                  setGuestNudgeTick((n) => n + 1)
+                }}
+              />
+            )}
+
+            {cellarPromo === 'quiz' && (
+              <TasteQuizPrompt onStart={openTasteQuiz} onDismiss={dismissTasteQuizPrompt} />
             )}
 
             {cellarSegment === 'wishlist' && atWishlistLimit && (

@@ -12,6 +12,9 @@ const EDGE_PX = 24
 const MIN_DISTANCE_PX = 70
 const MAX_DRIFT_PX = 45
 
+/** Back buttons on screen, newest last. Only the newest, the innermost page, takes the swipe. */
+const swipeStack: symbol[] = []
+
 /** iOS-style back control: a left chevron and the previous screen's name, 44pt tall. */
 export function BackButton({ label, onClick }: Props) {
   const onBack = useRef(onClick)
@@ -19,6 +22,8 @@ export function BackButton({ label, onClick }: Props) {
 
   // Swipe right from the left edge goes back, while this button is on screen.
   useEffect(() => {
+    const id = Symbol('back')
+    swipeStack.push(id)
     let start: { x: number; y: number } | null = null
     const onStart = (event: TouchEvent) => {
       const touch = event.touches[0]
@@ -30,7 +35,8 @@ export function BackButton({ label, onClick }: Props) {
       const dx = touch.clientX - start.x
       const dy = Math.abs(touch.clientY - start.y)
       start = null
-      if (dx >= MIN_DISTANCE_PX && dy <= MAX_DRIFT_PX && !document.querySelector('[aria-modal="true"]')) {
+      const innermost = swipeStack[swipeStack.length - 1] === id
+      if (innermost && dx >= MIN_DISTANCE_PX && dy <= MAX_DRIFT_PX && !document.querySelector('[aria-modal="true"]')) {
         onBack.current()
       }
     }
@@ -41,6 +47,7 @@ export function BackButton({ label, onClick }: Props) {
     window.addEventListener('touchend', onEnd, { passive: true })
     window.addEventListener('touchcancel', onCancel, { passive: true })
     return () => {
+      swipeStack.splice(swipeStack.indexOf(id), 1)
       window.removeEventListener('touchstart', onStart)
       window.removeEventListener('touchend', onEnd)
       window.removeEventListener('touchcancel', onCancel)

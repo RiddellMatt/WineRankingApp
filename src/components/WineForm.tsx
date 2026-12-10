@@ -67,6 +67,8 @@ import { WithFriendsPicker } from './WithFriendsPicker'
 import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
 import { normalizeWithFriendIds } from '../lib/wineWithFriends'
 import { CloseButton } from './CloseButton'
+import { askConfirm } from '../lib/feedback'
+import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 interface Props {
@@ -205,6 +207,28 @@ export function WineForm({
     releaseKeyboardFrameSoon()
     onClose()
   }
+
+  // Something typed or rated that closing would throw away.
+  const hasUnsavedInput = () =>
+    name !== (initial?.name ?? '') ||
+    winery !== (initial?.winery ?? '') ||
+    vintage !== (initial?.vintage?.toString() ?? '') ||
+    notes !== (initial?.notes ?? '') ||
+    ratingEnjoyment !== (initial?.ratingEnjoyment ?? initial?.rating ?? 0) ||
+    ratingValue !== (initial?.ratingValue ?? 0)
+
+  const sheet = useSheetDismiss<HTMLFormElement>({
+    onClose: finishClose,
+    canClose: async () =>
+      !hasUnsavedInput() ||
+      askConfirm({
+        title: initial?.id ? 'Discard your changes?' : 'Discard this wine?',
+        message: "What you've entered won't be saved.",
+        confirmLabel: 'Discard',
+        cancelLabel: 'Keep editing',
+        destructive: true,
+      }),
+  })
 
   useEffect(() => {
     return () => releaseKeyboardFrameSoon()
@@ -710,7 +734,7 @@ export function WineForm({
 
   return (
     <div
-      className="modal-backdrop wine-form-backdrop"
+      className={`modal-backdrop wine-form-backdrop${sheet.closingClass}`}
       onMouseDown={(e) => {
         if (e.target !== e.currentTarget) return
         // The dimmed margin is not a way out. A tap there only puts the
@@ -730,18 +754,20 @@ export function WineForm({
         }}
       />
       <form
+        ref={sheet.sheetRef}
         className="modal wine-form-modal"
         onSubmit={handleSubmit}
         onKeyDown={onFormKeyDown}
       >
-        <div className="modal-header">
+        <span className="sheet-grabber" aria-hidden="true" {...sheet.dragHandleProps} />
+        <div className="modal-header" {...sheet.dragHandleProps}>
           <div className="modal-header-titles">
             <h2>{modalTitle}</h2>
             {destinationHint && (
               <p className="modal-destination-hint">{destinationHint}</p>
             )}
           </div>
-          <CloseButton onClick={finishClose} />
+          <CloseButton onClick={() => void sheet.close(true)} />
         </div>
 
         <div

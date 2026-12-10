@@ -8183,17 +8183,6 @@ html.keyboard-open .modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wi
   padding-bottom: 0.75rem;
 }
 
-.wine-form-modal::before {
-  content: '';
-  flex-shrink: 0;
-  align-self: center;
-  width: 2.25rem;
-  height: 0.3rem;
-  margin-bottom: 0.6rem;
-  border-radius: 999px;
-  background: var(--border);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .modal-backdrop.modal-backdrop.wine-form-backdrop > .modal.wine-form-modal {
     animation: none;
@@ -8596,16 +8585,6 @@ html.native-ios-tab-bar .user-guide-card {
 
 .pro-paywall-timeline span {
   color: var(--text-dim);
-}
-
-.pro-paywall-grabber {
-  flex-shrink: 0;
-  align-self: center;
-  width: 2.25rem;
-  height: 5px;
-  margin: 0.5rem 0 0;
-  border-radius: 999px;
-  background: var(--border);
 }
 
 .pro-paywall-body {
@@ -11068,6 +11047,220 @@ html .auth-screen.auth-save .auth-card {
 
 @media (prefers-reduced-motion: reduce) {
   .auth-screen.auth-save .auth-card {
+    animation: none;
+  }
+}
+
+/* ── Sheet exit and drag to dismiss (src/lib/useSheetDismiss.ts) ── */
+
+/* The grabber and header are the drag handle, so the page doesn't scroll
+   under the finger while the sheet follows it. */
+[data-sheet-handle] {
+  touch-action: none;
+}
+
+/* A real grabber: a visible 36×5 bar inside a 44px-tall drag area. */
+.sheet-grabber {
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 22px;
+  padding-top: 0.5rem;
+  cursor: grab;
+}
+
+.sheet-grabber::before {
+  content: '';
+  width: 2.25rem;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.modal-backdrop.is-closing {
+  /* Only the dimming fades; the sheet itself slides. */
+  animation: backdrop-clear var(--dur-base) var(--ease-out) forwards;
+  pointer-events: none;
+}
+
+.modal-backdrop.is-sliding-out > .modal {
+  animation: sheet-slide-down var(--dur-base) var(--ease-out) forwards;
+}
+
+@keyframes backdrop-clear {
+  to {
+    background-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@keyframes sheet-slide-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop.is-closing,
+  .modal-backdrop.is-sliding-out > .modal {
+    animation: none;
+  }
+}
+
+/* The save-account sheet is not a .modal, so it gets its own exit rules. */
+.auth-screen.auth-save.is-closing .auth-save-scrim {
+  animation: motion-fade-out-scrim var(--dur-base) var(--ease-out) forwards;
+}
+
+.auth-screen.auth-save.is-closing {
+  pointer-events: none;
+}
+
+.auth-screen.auth-save.is-sliding-out .auth-card {
+  animation: sheet-slide-down var(--dur-base) var(--ease-out) forwards;
+}
+
+@keyframes motion-fade-out-scrim {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-screen.auth-save.is-closing .auth-save-scrim,
+  .auth-screen.auth-save.is-sliding-out .auth-card {
+    animation: none;
+  }
+}
+
+/* ── Wine details sheet (WineDetailSheet in src/components/WineCard.tsx) ──
+   Opens over the list from the tapped card; the body scrolls and Edit stays
+   pinned within thumb reach. */
+.modal-backdrop.modal-backdrop.wine-detail-backdrop {
+  align-items: flex-end;
+  padding: max(var(--modal-sheet-top-gap), calc(var(--safe-top) + 0.75rem)) 0 0;
+}
+
+.modal-backdrop.modal-backdrop.wine-detail-backdrop > .modal.wine-detail-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 480px;
+  max-height: 100%;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  animation: pro-paywall-up var(--dur-base) var(--ease-out);
+}
+
+.wine-detail-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.25rem 0.75rem 0.5rem 1.25rem;
+}
+
+.wine-detail-titles {
+  flex: 1;
+  min-width: 0;
+  padding-top: 0.35rem;
+}
+
+.wine-detail-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-22);
+  line-height: 1.2;
+}
+
+.wine-detail-name .wine-vintage {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.wine-detail-winery {
+  margin: 0.2rem 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-15);
+}
+
+.wine-detail-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem 1.25rem 1rem;
+}
+
+.wine-detail-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.wine-detail-summary .wine-rating {
+  flex-shrink: 0;
+}
+
+.wine-detail-facts {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+  text-align: right;
+}
+
+.wine-detail-meta {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+.wine-detail-facts .wine-price {
+  align-items: flex-end;
+}
+
+.wine-detail-sheet .wine-details {
+  margin: 0;
+}
+
+.wine-detail-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem max(0.75rem, var(--safe-bottom));
+  border-top: 1px solid var(--border);
+}
+
+.wine-detail-footer > .btn {
+  flex: 1;
+  gap: 0.4rem;
+}
+
+.wine-detail-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Delete sits apart from Share and Shop. */
+.wine-detail-delete {
+  margin-left: 0.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop.modal-backdrop.wine-detail-backdrop > .modal.wine-detail-sheet {
     animation: none;
   }
 }

@@ -250,8 +250,9 @@ export function ActivityFeed({
 
         function onWineActivityClick(e: MouseEvent) {
           if (isOwn) return
-          const target = e.target as HTMLElement
-          if (target.closest('button, a, [role="button"]')) return
+          // The card itself has role="button", so only a control inside it counts.
+          const control = (e.target as HTMLElement).closest('button, a, [role="button"]')
+          if (control && control !== e.currentTarget) return
           openFriendWine(wine.id)
         }
 
