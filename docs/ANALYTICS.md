@@ -11,18 +11,20 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
    - `.env.local` for local testing
    - Codemagic `decanti_env` group (iOS and Android builds)
 5. EU project only: also set `VITE_POSTHOG_HOST=https://eu.i.posthog.com` in the same places.
-6. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too.
+6. **Trial results (server).** Trial starts, cancellations and trial-to-paid happen in the App Store, so the `revenuecat-webhook` function sends them. Add the same `phc_…` key as a Supabase function secret: **Supabase → Edge Functions → Secrets → `POSTHOG_KEY`** (and `POSTHOG_HOST` for an EU project). Then redeploy `revenuecat-webhook`. Without the secret these events are simply not sent.
+7. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too.
 
 ## Events
 
 | Event | When | Properties |
 |-------|------|------------|
 | `app_opened` | App starts | Every event also carries `platform`, `app_env` (`dev` or `release`), `app_version` and `app_build` (store version and build number; `web` on the website) |
-| `signed_up` | First session of a new account, any sign-in method | `method` |
+| `signed_up` | First session of a new account, any sign-in method | `method`, `referred` (an invite code was used) |
+| `signed_in` | An existing account signs in on this device (not app restarts) | `method` |
 | `password_reset_requested` | "Forgot password?" sends a reset email | |
 | `password_reset_completed` | A new password is saved from a reset link | |
 | `confirmation_email_resent` | "Resend confirmation email" sends a new sign-up link | |
-| `wine_added` | A new tasted or wishlist wine is saved, or a wishlist wine is marked tasted | `status`, `tried_count`, `rated`, `pro` |
+| `wine_added` | A new tasted or wishlist wine is saved, or a wishlist wine is marked tasted | `status`, `tried_count`, `rated`, `pro`, `method` (`manual`, `label_scan`, `from_wishlist`, `menu` for menu and shelf scans, `friend`) |
 | `free_limit_reached` | A free account hits the cellar or wishlist cap | `kind` |
 | `paywall_viewed` | Anything opens the subscription screen | `source` |
 | `checkout_started` | Yearly or monthly is tapped | `plan`, `store`, `source`, `trial` |
@@ -37,6 +39,14 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `label_scan_completed` | AI label scan returns | `pro` |
 | `wine_shared` | A share card is published | `context` (card format) |
 | `invite_shared` | An invite link is shared | |
+| `friend_request_sent` | A friend request is sent | |
+| `friend_added` | A friend request is accepted (counted on the accepting side) | `friends` (count after accepting) |
+| `push_opened` | A push notification is tapped | `kind` (`reaction`, `friend_request`, `friend_accepted`, `friend_badge_unlock`, `friend_journey_complete`, `wine_with_friend`, `referral_qualified`, `referral_joined`, `trial_reminder`; `friends` or `account` for pushes sent before the server update) |
+| `review_prompt_shown` | The app asks the store for the rating sheet (Apple may still not show it) | `rated_count` |
+| `trial_started` | *Server.* A free trial starts in the store | `store` |
+| `trial_cancelled` | *Server.* Auto-renew is turned off during a trial | `store` |
+| `trial_uncancelled` | *Server.* Auto-renew is turned back on during a trial | `store` |
+| `trial_converted` | *Server.* The first paid period after a trial | `store` |
 | `taste_quiz_started` | The taste quiz opens | `retake` |
 | `taste_quiz_step` | A quiz question is answered | `step` (`ranking` for the last question, when asked) |
 | `taste_quiz_skipped` | The quiz is closed before the end | `step` (where they left) |
@@ -51,6 +61,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `history_import_completed` | Imported wines were saved | `source`, `imported`, `held_back`, `pro` |
 
 `source` values: `cellar_full`, `cellar_limit_banner`, `wishlist_full`, `wishlist_limit_banner`, `wishlist_from_menu`, `menu_scan`, `insights`, `export`, `import`, `history_import`, `label_scan`, `shelf_scan`, `tasting_tags`, `predicted_score`, `checkout_return`, `settings`, `other`.
+
+Server events carry `platform = server`. They follow the same opt-out: the app copies the Settings switch to the account (`analytics_opt_out` in the user's metadata), and the server skips anyone who turned it off.
 
 People are identified by their Supabase user id. No email, wine text, photos, autocapture, or session recordings are sent.
 
@@ -73,8 +85,12 @@ The **Decanti launch** dashboard has *Filter out internal and test users* on for
 8. **Scan failures:** `menu_scan_failed` and `shelf_scan_failed` by `reason`.
 9. **Free limit to purchase:** `free_limit_reached` → `paywall_viewed` → `purchase_completed`, by `kind`.
 10. **Releases:** weekly users of `app_opened` by `app_version`.
+11. **Trial to paid:** `trial_started` → `trial_converted`, with `trial_cancelled` alongside. Needs the `POSTHOG_KEY` function secret.
+12. **Invites:** `invite_shared` per week next to `signed_up` where `referred = true`, then `friend_added`.
+13. **Pushes that bring people back:** `push_opened` by `kind`, per week.
+14. **How wines get added:** `wine_added` by `method`.
 
-All ten are on the **Decanti launch** dashboard in PostHog.
+The first ten are on the **Decanti launch** dashboard in PostHog. Add 11–14 once the events arrive.
 
 ## Store privacy labels
 
