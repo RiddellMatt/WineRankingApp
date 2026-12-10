@@ -335,6 +335,8 @@ export default function App() {
   const [friendNameById, setFriendNameById] = useState(() => new Map<string, string>())
   const [friendRatedWines, setFriendRatedWines] = useState<FriendWine[]>([])
   const [friendsRequestedTab, setFriendsRequestedTab] = useState<'feed' | 'manage' | null>(null)
+  /** Bumped when a friend request is answered outside the Friends tab. */
+  const [friendsRefreshToken, setFriendsRefreshToken] = useState(0)
   const [badgeToastItems, setBadgeToastItems] = useState<MilestoneToastItem[]>([])
   const [xpToastItems, setXpToastItems] = useState<XpFeedbackToastItem[]>([])
   const [completedJourneys, setCompletedJourneys] = useState<Set<string>>(() =>
@@ -1831,6 +1833,7 @@ export default function App() {
                   setView('friends')
                   setFriendsRequestedTab(tab)
                 }}
+                onFriendshipsChanged={() => setFriendsRefreshToken((n) => n + 1)}
               />
             )}
           </div>
@@ -1911,6 +1914,7 @@ export default function App() {
           ) : cloudUser ? (
             <FriendsPanel
               userId={cloudUser.id}
+              refreshToken={friendsRefreshToken}
               rankingPreference={rankingPreference}
               inviteCode={profile?.referralCode}
               qualifiedReferralCount={profile?.qualifiedReferralCount ?? 0}

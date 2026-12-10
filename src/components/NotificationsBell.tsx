@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconBell } from './icons/UiIcons'
 import { Avatar } from './Avatar'
-import { friendDisplayLabel } from '../lib/friendsDb'
+import { fetchFriendshipStatuses, friendDisplayLabel, respondToRequest } from '../lib/friendsDb'
 import {
   fetchNotifications,
   fetchUnreadNotificationCount,
@@ -12,20 +12,32 @@ import {
   notificationMessage,
   type AppNotification,
 } from '../lib/notificationsDb'
-import { NOTIFICATIONS_REFRESH_EVENT } from '../lib/notificationsRefresh'
+import { NOTIFICATIONS_REFRESH_EVENT, requestNotificationsRefresh } from '../lib/notificationsRefresh'
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase'
 
 interface Props {
   enabled: boolean
   userId: string
   onNavigateFriends: (tab: 'feed' | 'manage') => void
+  /** After a request is answered here, so the Friends list can reload. */
+  onFriendshipsChanged?: () => void
 }
 
-export function NotificationsBell({ enabled, userId, onNavigateFriends }: Props) {
+type RequestState = 'pending' | 'accepted' | 'declined' | 'busy' | 'other'
+
+function friendshipIdOf(item: AppNotification): string | null {
+  if (item.type !== 'friend_request') return null
+  const id = (item.payload as { friendship_id?: string } | null)?.friendship_id
+  return typeof id === 'string' && id ? id : null
+}
+
+export function NotificationsBell({ enabled, userId, onNavigateFriends, onFriendshipsChanged }: Props) {
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<AppNotification[]>([])
   const [unread, setUnread] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [requests, setRequests] = useState<Record<string, RequestState>>({})
+  const [requestError, setRequestError] = useState('')
   const panelRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
@@ -86,6 +98,52 @@ export function NotificationsBell({ enabled, userId, onNavigateFriends }: Props)
     setLoading(true)
     refresh().finally(() => setLoading(false))
   }, [open, enabled, refresh])
+
+  // Requests answered elsewhere (or withdrawn) don't get buttons here.
+  const requestIdsKey = items.map(friendshipIdOf).filter(Boolean).join(',')
+  useEffect(() => {
+    if (!open || !requestIdsKey) return
+    let cancelled = false
+    void fetchFriendshipStatuses(requestIdsKey.split(','))
+      .then((statuses) => {
+        if (cancelled) return
+        setRequests((prev) => {
+          const next = { ...prev }
+          for (const id of requestIdsKey.split(',')) {
+            if (next[id] === 'accepted' || next[id] === 'declined' || next[id] === 'busy') continue
+            next[id] = statuses.get(id) === 'pending' ? 'pending' : 'other'
+          }
+          return next
+        })
+      })
+      .catch(() => {
+        // No buttons: tapping the notification still opens Friends.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, requestIdsKey])
+
+  async function handleRespond(item: AppNotification, friendshipId: string, status: 'accepted' | 'declined') {
+    setRequestError('')
+    setRequests((prev) => ({ ...prev, [friendshipId]: 'busy' }))
+    try {
+      await respondToRequest(friendshipId, status)
+      setRequests((prev) => ({ ...prev, [friendshipId]: status }))
+      if (!item.readAt) {
+        await markNotificationRead(item.id).catch(() => {})
+        setItems((prev) =>
+          prev.map((n) => (n.id === item.id ? { ...n, readAt: new Date().toISOString() } : n)),
+        )
+        setUnread((prev) => Math.max(0, prev - 1))
+      }
+      onFriendshipsChanged?.()
+      requestNotificationsRefresh()
+    } catch {
+      setRequests((prev) => ({ ...prev, [friendshipId]: 'pending' }))
+      setRequestError("Couldn't answer that request. Check your connection and try again.")
+    }
+  }
 
   useEffect(() => {
     if (!open) return
@@ -173,8 +231,10 @@ export function NotificationsBell({ enabled, userId, onNavigateFriends }: Props)
             <ul className="notifications-list">
               {items.map((item) => {
                 const name = item.actor ? friendDisplayLabel(item.actor, 'Someone') : 'Someone'
+                const friendshipId = friendshipIdOf(item)
+                const requestState = friendshipId ? requests[friendshipId] : undefined
                 return (
-                  <li key={item.id}>
+                  <li key={item.id} className="notifications-row">
                     <button
                       type="button"
                       className={`notifications-item ${item.readAt ? 'read' : 'unread'}`}
@@ -198,11 +258,37 @@ export function NotificationsBell({ enabled, userId, onNavigateFriends }: Props)
                         </span>
                       </span>
                     </button>
+                    {friendshipId && (requestState === 'pending' || requestState === 'busy') && (
+                      <div className="notifications-request-actions" role="group" aria-label={`Friend request from ${name}`}>
+                        <button
+                          type="button"
+                          className="btn primary small"
+                          disabled={requestState === 'busy'}
+                          onClick={() => void handleRespond(item, friendshipId, 'accepted')}
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="btn ghost small"
+                          disabled={requestState === 'busy'}
+                          onClick={() => void handleRespond(item, friendshipId, 'declined')}
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    )}
+                    {friendshipId && (requestState === 'accepted' || requestState === 'declined') && (
+                      <p className="notifications-request-done" role="status">
+                        {requestState === 'accepted' ? `You and ${name} are now friends.` : 'Request declined.'}
+                      </p>
+                    )}
                   </li>
                 )
               })}
             </ul>
           )}
+          {requestError && <p className="form-error notifications-request-error">{requestError}</p>}
         </div>
       )}
     </div>

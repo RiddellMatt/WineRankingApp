@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { Avatar } from './Avatar'
 import { ShareWineButton } from './ShareWineButton'
 import {
@@ -30,6 +30,8 @@ interface Props {
   rankingPreference: RankingPreference
   loading?: boolean
   emptyHint: string
+  /** Replaces the plain hint when the feed is empty, e.g. an invite card. */
+  emptyContent?: ReactNode
   reactionsEnabled?: boolean
   onViewCellar: (
     friendId: string,
@@ -53,6 +55,7 @@ export function ActivityFeed({
   rankingPreference,
   loading = false,
   emptyHint,
+  emptyContent,
   reactionsEnabled = false,
   onViewCellar,
   onSaveToWishlist,
@@ -63,8 +66,29 @@ export function ActivityFeed({
   onToggleReaction,
   togglingReactionKey = null,
 }: Props) {
-  if (loading) {
-    return null
+  if (loading && events.length === 0) {
+    return (
+      <>
+        <p className="visually-hidden" role="status">
+          Loading activity…
+        </p>
+        <ol className="activity-feed activity-skeleton" aria-hidden="true">
+          {[0, 1, 2].map((row) => (
+            <li className="activity-item activity-skeleton-item" key={row}>
+              <span className="skeleton skeleton-avatar" />
+              <span className="activity-skeleton-lines">
+                <span className="skeleton skeleton-line" style={{ width: row === 1 ? '62%' : '80%' }} />
+                <span className="skeleton skeleton-line skeleton-line-short" />
+              </span>
+            </li>
+          ))}
+        </ol>
+      </>
+    )
+  }
+
+  if (events.length === 0 && emptyContent) {
+    return <>{emptyContent}</>
   }
 
   if (events.length === 0) {

@@ -10149,3 +10149,123 @@ button.predicted-score.is-locked {
 .btn.small::after {
   inset: -7px 0;
 }
+
+/* ── Social: feed placeholders and the no-friends invite ── */
+.skeleton {
+  display: block;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+.activity-skeleton-item {
+  align-items: center;
+}
+
+.skeleton-avatar {
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+}
+
+.activity-skeleton-lines {
+  flex: 1;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+}
+
+.skeleton-line {
+  height: 0.8rem;
+}
+
+.skeleton-line-short {
+  width: 35%;
+}
+
+.feed-invite {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding: 1.25rem 1.1rem 0.75rem;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.feed-invite-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+}
+
+.feed-invite-lead {
+  margin: 0 0 0.35rem;
+  font-size: var(--fs-15);
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.feed-invite-actions {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.feed-invite-actions .btn {
+  min-height: 44px;
+}
+
+.feed-invite .feed-invite-email {
+  justify-self: center;
+  min-height: 44px;
+  font-size: var(--fs-15);
+}
+
+/* Friend request answered from the bell. */
+.notifications-row {
+  border-bottom: 1px solid var(--border);
+}
+
+.notifications-row:last-child {
+  border-bottom: none;
+}
+
+.notifications-row .notifications-item {
+  border-bottom: none;
+}
+
+.notifications-request-actions {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0 1rem 0.85rem 3.4rem;
+}
+
+.notifications-request-actions .btn {
+  flex: 1;
+}
+
+.notifications-request-done {
+  margin: 0;
+  padding: 0 1rem 0.85rem 3.4rem;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+.notifications-request-error {
+  margin: 0;
+  padding: 0.5rem 1rem 0.75rem;
+}

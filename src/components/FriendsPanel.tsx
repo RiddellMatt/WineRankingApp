@@ -13,7 +13,6 @@ import {
 } from '../lib/activityReactions'
 import {
   fetchFriendActivity,
-  socialActivityCaption,
   withoutOwnActivity,
   type ActivityEvent,
   type WineActivityEventType,
@@ -46,6 +45,8 @@ interface Props {
   onRequestedTabHandled?: () => void
   inviteCode?: string
   qualifiedReferralCount?: number
+  /** Changes when friendships changed elsewhere (a request answered from the bell). */
+  refreshToken?: number
 }
 
 type FriendsTab = 'feed' | 'manage'
@@ -66,10 +67,13 @@ function FriendIdentity({
   friendship,
   userId,
   fallbackLabel,
+  showEmail = false,
 }: {
   friendship: Friendship
   userId: string
   fallbackLabel?: string
+  /** Only for requests you sent, where you typed the address yourself. */
+  showEmail?: boolean
 }) {
   const name = friendDisplayLabel(friendship.friend, fallbackLabel ?? 'Someone')
   const friend = friendship.friend
@@ -88,7 +92,7 @@ function FriendIdentity({
       />
       <div className="friends-identity">
         <span className="friends-name">{name}</span>
-        {friend?.email && <span className="friends-email">{friend.email}</span>}
+        {showEmail && friend?.email && <span className="friends-email">{friend.email}</span>}
       </div>
     </div>
   )
@@ -108,6 +112,7 @@ export function FriendsPanel({
   onRequestedTabHandled,
   inviteCode,
   qualifiedReferralCount = 0,
+  refreshToken = 0,
 }: Props) {
   const [tab, setTab] = useState<FriendsTab>('feed')
   const [friendships, setFriendships] = useState<Friendship[]>([])
@@ -138,7 +143,7 @@ export function FriendsPanel({
 
   useEffect(() => {
     reload().catch((e) => setError(String(e.message ?? e)))
-  }, [reload])
+  }, [reload, refreshToken])
 
   useEffect(() => {
     if (!requestedTab) return
@@ -405,15 +410,42 @@ export function FriendsPanel({
           />
           {/* The Feed tab already says what this is; the heading stays for screen readers. */}
           <h2 className="visually-hidden">Recent activity</h2>
-          {!friendshipsLoaded && (
-            <p className="friends-hint">{socialActivityCaption(friendshipsLoaded)}</p>
-          )}
           <ActivityFeed
             events={activity}
             viewerId={userId}
             rankingPreference={rankingPreference}
-            loading={activityLoading}
+            loading={activityLoading || !friendshipsLoaded}
             emptyHint={feedEmptyHint}
+            emptyContent={
+              friendshipsLoaded && friendIds.length === 0 ? (
+                <section className="feed-invite" aria-labelledby="feed-invite-title">
+                  <h2 id="feed-invite-title" className="feed-invite-title">
+                    Rank wines with friends
+                  </h2>
+                  <p className="feed-invite-lead">
+                    See what your friends are drinking, how they rate it, and save their best bottles to try.
+                  </p>
+                  {inviteCode ? (
+                    <div className="feed-invite-actions">
+                      <button type="button" className="btn primary" onClick={() => void handleShareInvite()}>
+                        Invite friends
+                      </button>
+                      <button type="button" className="btn ghost" onClick={() => void handleCopyInvite()}>
+                        Copy link
+                      </button>
+                    </div>
+                  ) : null}
+                  {inviteMessage && (
+                    <p className={inviteMessage === 'Invite link copied.' ? 'auth-info' : 'form-error'}>
+                      {inviteMessage}
+                    </p>
+                  )}
+                  <button type="button" className="link-btn feed-invite-email" onClick={() => setTab('manage')}>
+                    Add someone by email
+                  </button>
+                </section>
+              ) : undefined
+            }
             reactionsEnabled={friendIds.length > 0}
             onViewCellar={onViewCellar}
             onSaveToWishlist={onSaveToWishlist}
@@ -427,6 +459,33 @@ export function FriendsPanel({
         </section>
       ) : (
         <>
+          {incoming.length > 0 && (
+            <section className="friends-section">
+              <h3>Requests for you</h3>
+              <ul className="friends-list">
+                {incoming.map((f) => (
+                  <li className="friends-row" key={f.id}>
+                    <FriendIdentity friendship={f} userId={userId} />
+                    <div className="friends-row-actions">
+                      <button
+                        className="btn primary small"
+                        onClick={() => handleRespond(f.id, 'accepted')}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        className="btn ghost small"
+                        onClick={() => handleRespond(f.id, 'declined')}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section className="friends-invite">
             <h2>Invite a friend</h2>
             <p className="friends-hint">
@@ -492,40 +551,13 @@ export function FriendsPanel({
             {error && <p className="form-error">{error}</p>}
           </section>
 
-          {incoming.length > 0 && (
-            <section className="friends-section">
-              <h3>Requests for you</h3>
-              <ul className="friends-list">
-                {incoming.map((f) => (
-                  <li className="friends-row" key={f.id}>
-                    <FriendIdentity friendship={f} userId={userId} />
-                    <div className="friends-row-actions">
-                      <button
-                        className="btn primary small"
-                        onClick={() => handleRespond(f.id, 'accepted')}
-                      >
-                        Accept
-                      </button>
-                      <button
-                        className="btn ghost small"
-                        onClick={() => handleRespond(f.id, 'declined')}
-                      >
-                        Decline
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
           {outgoing.length > 0 && (
             <section className="friends-section">
               <h3>Pending sent</h3>
               <ul className="friends-list">
                 {outgoing.map((f) => (
                   <li className="friends-row" key={f.id}>
-                    <FriendIdentity friendship={f} userId={userId} fallbackLabel="Pending" />
+                    <FriendIdentity friendship={f} userId={userId} fallbackLabel="Pending" showEmail />
                     <button className="btn ghost small" onClick={() => handleRemove(f.id)}>
                       Cancel
                     </button>
