@@ -8,6 +8,16 @@ Before you build, restyle, polish or review any screen, sheet, component or styl
 - For iPhone screens and flows, also use the iOS design and review skills when they're available.
 - Render the change before you call it done: 375×667 and 430×932, in the Red and White themes. Report what you checked and what you couldn't, such as native-only purchases, the camera or a real device.
 
+## Reviewing design and dev reels
+
+When reviewing a reel or video with the `reel-review` skill, check it against:
+
+- `DESIGN.md`: colour roles, type scale, controls, states and the Motion section.
+- `src/index.css`: the design tokens at the top, including the motion curves, durations and press scales.
+- `src/components/`: shared controls such as sheets, `CloseButton`, `BackButton` and the cellar list and filter bar.
+
+Decanti is an iPhone-first app built with React and Capacitor (web code in a native shell), so judge suggestions by how they'd feel on an iPhone.
+
 ## Checks before a pull request
 
 - `npx tsc -b`, `npm test`, `npm run lint` (warnings shouldn't go up) and `npm run build`.
