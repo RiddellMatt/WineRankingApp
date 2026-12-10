@@ -19,6 +19,14 @@ export function getSupabaseEnv(): { url?: string; anonKey?: string } {
   }
 }
 
+/**
+ * A key the app may ship with: the legacy anon JWT (eyJ…) or a publishable
+ * key (sb_publishable_…). Secret keys (sb_secret_…) never belong in the client.
+ */
+export function isClientSupabaseKey(key: string): boolean {
+  return key.startsWith('eyJ') || key.startsWith('sb_publishable_')
+}
+
 export function looksLikePlaceholderConfig(url?: string, anonKey?: string): boolean {
   const trimmedUrl = url?.trim() ?? ''
   const trimmedKey = anonKey?.trim() ?? ''
@@ -26,7 +34,7 @@ export function looksLikePlaceholderConfig(url?: string, anonKey?: string): bool
   if (trimmedUrl.includes(PLACEHOLDER_URL)) return true
   if (trimmedKey === PLACEHOLDER_KEY) return true
   if (!trimmedUrl.includes('.supabase.co')) return true
-  if (!trimmedKey.startsWith('eyJ')) return true
+  if (!isClientSupabaseKey(trimmedKey)) return true
   return false
 }
 

@@ -32,3 +32,11 @@ test('Supabase email errors read as plain sentences', () => {
 test('unknown errors pass through unchanged', () => {
   assert.equal(config.friendlyEmailAuthError('Something new'), 'Something new')
 })
+
+test('Publishable and legacy anon keys count as configured; secret keys do not', () => {
+  const url = 'https://abcd.supabase.co'
+  assert.equal(config.looksLikePlaceholderConfig(url, 'eyJhbGciOiJIUzI1NiJ9.x.y'), false)
+  assert.equal(config.looksLikePlaceholderConfig(url, 'sb_publishable_abc123'), false)
+  assert.equal(config.looksLikePlaceholderConfig(url, 'sb_secret_abc123'), true)
+  assert.equal(config.looksLikePlaceholderConfig(url, 'your-anon-key-here'), true)
+})

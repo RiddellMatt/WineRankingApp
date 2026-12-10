@@ -70,8 +70,12 @@ if (/\/rest\/v1\/?$/i.test(process.env.VITE_SUPABASE_URL?.trim() ?? '')) {
   )
 }
 
-if (!key.startsWith('eyJ')) {
-  fail('VITE_SUPABASE_ANON_KEY does not look like a Supabase anon JWT.')
+if (key.startsWith('sb_secret_')) {
+  fail('VITE_SUPABASE_ANON_KEY is a secret key. Use the publishable key (sb_publishable_…) or the legacy anon key.')
+}
+
+if (!key.startsWith('eyJ') && !key.startsWith('sb_publishable_')) {
+  fail('VITE_SUPABASE_ANON_KEY does not look like a Supabase publishable key (sb_publishable_…) or anon JWT (eyJ…).')
 }
 
 console.log('[env check] Supabase env vars present.')
