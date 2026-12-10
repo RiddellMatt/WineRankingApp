@@ -22,6 +22,7 @@ import { StampWinesModal } from './StampWinesModal'
 import { winesForPassportStamp } from '../lib/passportStampWines'
 import type { RankingPreference } from '../types'
 import { shareReferralInvite } from '../lib/referrals'
+import { showError } from '../lib/feedback'
 
 interface Props {
   userId: string
@@ -272,7 +273,7 @@ export function WinePassport({
                   className="btn ghost small passport-social-share"
                   onClick={() => {
                     void shareReferralInvite(inviteCode, social.message).catch((err: unknown) => {
-                      window.alert((err as Error).message || 'Could not share that.')
+                      showError("Couldn't share that. Please try again.", err)
                     })
                   }}
                 >

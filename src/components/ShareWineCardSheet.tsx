@@ -7,6 +7,7 @@ import {
 } from '../lib/shareCardFormats'
 import { presentWineCardShareSheet } from '../lib/shareWineCardPresent'
 import { renderShareWineCard, type ShareWineCardInput } from '../lib/shareWineCard'
+import { showError, showToast } from '../lib/feedback'
 
 interface Props {
   open: boolean
@@ -87,12 +88,12 @@ export function ShareWineCardSheet({ open, input, onClose }: Props) {
     try {
       const result = await presentWineCardShareSheet(input!, formatId)
       if (result === 'downloaded') {
-        window.alert('Share card saved to your downloads.')
+        showToast('Share card saved to your downloads.')
       }
       onClose()
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
-        window.alert((e as Error).message || 'Could not share this wine card.')
+        showError("Couldn't share this wine card. Please try again.", e)
       }
     } finally {
       setBusy(false)
@@ -103,10 +104,10 @@ export function ShareWineCardSheet({ open, input, onClose }: Props) {
     setBusy(true)
     try {
       await saveWineCardToPhotos(input!, saveFormat)
-      window.alert('Saved to your photo library.')
+      showToast('Saved to your photo library.')
       onClose()
     } catch (e) {
-      window.alert((e as Error).message || 'Could not save to Photos.')
+      showError("Couldn't save to Photos. Check that Decanti may add photos in Settings, then try again.", e)
     } finally {
       setBusy(false)
     }

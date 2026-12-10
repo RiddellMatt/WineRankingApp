@@ -30,6 +30,7 @@ import {
 import { requestNotificationsRefresh } from '../lib/notificationsRefresh'
 import { referralInviteUrl, shareReferralInvite } from '../lib/referrals'
 import type { RankingPreference, Wine } from '../types'
+import { askConfirm } from '../lib/feedback'
 
 interface Props {
   userId: string
@@ -302,7 +303,13 @@ export function FriendsPanel({
   }
 
   async function handleRemove(id: string) {
-    if (!window.confirm('Remove this friendship?')) return
+    const ok = await askConfirm({
+      title: 'Remove this friend?',
+      message: 'You stop seeing each other\'s activity. You can add them again later.',
+      confirmLabel: 'Remove friend',
+      destructive: true,
+    })
+    if (!ok) return
     try {
       await removeFriendship(id)
       await reload()
@@ -312,13 +319,13 @@ export function FriendsPanel({
   }
 
   async function handleBlock(friendId: string, name: string) {
-    if (
-      !window.confirm(
-        `Block ${name}? They disappear from your friends, feed, and notifications until you unblock them.`,
-      )
-    ) {
-      return
-    }
+    const ok = await askConfirm({
+      title: `Block ${name}?`,
+      message: 'They disappear from your friends, feed, and notifications until you unblock them.',
+      confirmLabel: 'Block',
+      destructive: true,
+    })
+    if (!ok) return
     setError('')
     setInfo('')
     try {

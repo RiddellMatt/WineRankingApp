@@ -15,6 +15,7 @@ import { triedWines, wishlistIdentityKey, wishlistWines } from '../lib/wishlist'
 import { formatWithFriendsNames } from '../lib/wineWithFriends'
 import type { RankingPreference, Wine } from '../types'
 import { BackButton } from './BackButton'
+import { askConfirm } from '../lib/feedback'
 
 function sortWinesByRating(wines: Wine[], rankingPreference: RankingPreference): Wine[] {
   return [...wines].sort((a, b) => compareByRank(a, b, rankingPreference))
@@ -212,14 +213,14 @@ export function FriendCellarView({
                 type="button"
                 className="link-btn"
                 disabled={blockBusy}
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      `Block ${displayName}? They disappear from your friends, feed, and notifications until you unblock them.`,
-                    )
-                  ) {
-                    return
-                  }
+                onClick={async () => {
+                  const ok = await askConfirm({
+                    title: `Block ${displayName}?`,
+                    message: 'They disappear from your friends, feed, and notifications until you unblock them.',
+                    confirmLabel: 'Block',
+                    destructive: true,
+                  })
+                  if (!ok) return
                   setBlockBusy(true)
                   setSafetyError('')
                   void blockUser(userId)

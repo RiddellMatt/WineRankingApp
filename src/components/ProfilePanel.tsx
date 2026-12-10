@@ -21,6 +21,7 @@ import { YearRecapEntry } from './YearRecapEntry'
 import type { TastePrior } from '../lib/tasteQuiz'
 import type { UserProfile } from '../lib/profileDb'
 import type { RankingPreference, Wine } from '../types'
+import { askConfirm } from '../lib/feedback'
 
 type ProfileTab = 'activity' | 'badges' | 'passport'
 
@@ -132,14 +133,14 @@ export function ProfilePanel({
 
   const badgeTestingEnabled = isBadgeTestingEnabled()
 
-  function handleResetBadgeProgress() {
-    if (
-      !window.confirm(
-        'Reset all earned badge tiers? The page will reload and unlock toasts may appear again for tiers you already qualify for.',
-      )
-    ) {
-      return
-    }
+  async function handleResetBadgeProgress() {
+    const ok = await askConfirm({
+      title: 'Reset all earned badge tiers?',
+      message: 'The page will reload and unlock toasts may appear again for tiers you already qualify for.',
+      confirmLabel: 'Reset',
+      destructive: true,
+    })
+    if (!ok) return
     resetEarnedBadgeProgressForTesting()
     window.location.reload()
   }

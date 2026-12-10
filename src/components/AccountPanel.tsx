@@ -35,6 +35,7 @@ import { SettingsMenu } from './SettingsMenu'
 import { LegalDocLink } from './LegalDocLink'
 import type { AccountSettingsSection } from './accountSettings'
 import { BackButton } from './BackButton'
+import { askConfirm } from '../lib/feedback'
 
 interface Props {
   profile: UserProfile | null
@@ -384,7 +385,8 @@ export function AccountPanel({
 
   async function handleRemoveAvatar() {
     if (!profile?.avatarUrl) return
-    if (!window.confirm('Remove your profile photo?')) return
+    const ok = await askConfirm({ title: 'Remove your profile photo?', confirmLabel: 'Remove photo', destructive: true })
+    if (!ok) return
     setProfileError('')
     setProfileInfo('')
     setAvatarBusy(true)
