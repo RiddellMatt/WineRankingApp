@@ -10,6 +10,7 @@ import { paywallCopy } from '../lib/paywallCopy'
 import { LegalDocLink } from './LegalDocLink'
 import { useProCheckout } from './useProCheckout'
 import { CloseButton } from './CloseButton'
+import { useSheetDismiss } from '../lib/useSheetDismiss'
 
 interface Props {
   source: PaywallSource
@@ -68,6 +69,9 @@ export function ProPaywallSheet({
   }, [pro, onClose])
 
   const busy = checkout.checkoutPlan !== null
+  // Closing by hand slides the sheet down; closes that hand off to another
+  // screen (sign in, promo code) stay instant.
+  const sheet = useSheetDismiss({ onClose, locked: busy })
   const trial = plan === 'annual' ? checkout.annualTrialLabel : null
   const trialDays = trial ? checkout.annualTrialDays : null
   const trialEnds = trialDays ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000) : null
@@ -115,16 +119,22 @@ export function ProPaywallSheet({
 
   return (
     <div
-      className="modal-backdrop pro-paywall-backdrop"
+      className={`modal-backdrop pro-paywall-backdrop${sheet.closingClass}`}
       role="presentation"
-      onClick={(event) => event.target === event.currentTarget && !busy && onClose()}
+      onClick={(event) => event.target === event.currentTarget && !busy && void sheet.close()}
     >
-      <div className="modal pro-paywall" role="dialog" aria-modal="true" aria-labelledby="pro-paywall-title">
-        <span className="pro-paywall-grabber" aria-hidden="true" />
+      <div
+        ref={sheet.sheetRef}
+        className="modal pro-paywall"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pro-paywall-title"
+      >
+        <span className="sheet-grabber" aria-hidden="true" {...sheet.dragHandleProps} />
         <div className="pro-paywall-body">
-          <div className="modal-header">
+          <div className="modal-header" {...sheet.dragHandleProps}>
             <span className="pro-badge">PRO</span>
-            <CloseButton onClick={onClose} disabled={busy} />
+            <CloseButton onClick={() => void sheet.close()} disabled={busy} />
           </div>
 
           <h2 id="pro-paywall-title" className="pro-paywall-title">

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { RankingPreference, Wine } from '../types'
 import { compositeScore, isWineFavorite } from '../lib/ranking'
 import { getPairings } from '../pairings'
@@ -16,6 +17,9 @@ import { formatTriedOn } from '../lib/wineMoments'
 import { tastingMoments, timesTried } from '../lib/winePours'
 import { formatDollars, winePriceParts } from '../lib/winePrice'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
+import { CloseButton } from './CloseButton'
+import { lockAppScroll } from '../lib/lockAppScroll'
+import { useSheetDismiss } from '../lib/useSheetDismiss'
 
 function WinePriceLines({ wine }: { wine: Wine }) {
   const parts = winePriceParts(wine)
@@ -79,8 +83,6 @@ interface Props {
   onTagFilter?: (tagId: string) => void
   /** Resolved names for {@link Wine.withFriendIds}. */
   withFriendsLabel?: string | null
-  /** Start with the tasting details open. Cards are compact by default. */
-  defaultExpanded?: boolean
 }
 
 export function WineCard({
@@ -98,9 +100,10 @@ export function WineCard({
   activeTagFilter = null,
   onTagFilter,
   withFriendsLabel = null,
-  defaultExpanded = false,
 }: Props) {
-  const [expanded, setExpanded] = useState(defaultExpanded)
+  // Details open in a sheet over the list (DESIGN.md, Navigation), so the
+  // list keeps its place and every card stays the same height.
+  const [detailOpen, setDetailOpen] = useState(false)
   const medal = rank === 1 ? 'gold' : rank === 2 ? 'silver' : rank === 3 ? 'bronze' : ''
   const meta = [wine.varietal, wine.region].filter(Boolean).join(' · ')
   const score = compositeScore(wine, rankingPreference)
@@ -111,83 +114,8 @@ export function WineCard({
   const taste = ownTaste ? wine.taste : reference.taste
   const isTypical = !ownTaste || wine.tasteSource === 'typical'
 
-  return (
-    <li id={`wine-card-${wine.id}`} className={`wine-card${expanded ? ' is-expanded' : ' is-compact'}`}>
-      <div
-        className={`rank-badge ${medal} ${rank > 0 ? '' : 'unranked'}`}
-        aria-label={rank > 0 ? `Rank ${rank}` : 'Not rated yet'}
-      >
-        {rank > 0 ? rank : '–'}
-      </div>
-
-      {!readOnly && onToggleFavorite && (
-        <button
-          type="button"
-          className={`wine-favorite-btn ${favorited ? 'active' : ''}`}
-          aria-label={favorited ? `Unfavorite ${wine.name}` : `Favorite ${wine.name}`}
-          title={favorited ? 'Remove from favorites' : 'Add to favorites'}
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggleFavorite()
-          }}
-        >
-          <IconHeart className="wine-favorite-icon" size={20} filled={favorited} />
-        </button>
-      )}
-
-      {readOnly && onSaveToWishlist && (
-        <button
-          type="button"
-          className={`wine-favorite-btn wine-wishlist-save-btn ${wishlistSaved ? 'active' : ''}`}
-          aria-label={wishlistSaved ? 'Saved to try' : `Save ${wine.name} to try`}
-          title={wishlistSaved ? 'Saved to try' : 'Save to try'}
-          disabled={wishlistSaved || wishlistSaving}
-          onClick={(e) => {
-            e.stopPropagation()
-            onSaveToWishlist()
-          }}
-        >
-          <IconHeart className="wine-favorite-icon" size={20} filled={wishlistSaved} />
-        </button>
-      )}
-
-      <div
-        className="wine-main"
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded}
-        aria-label={`${wine.name}, ${expanded ? 'hide' : 'show'} details`}
-        onClick={() => setExpanded((open) => !open)}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return
-          if (e.key !== 'Enter' && e.key !== ' ') return
-          e.preventDefault()
-          setExpanded((open) => !open)
-        }}
-      >
-        <div className="wine-title-row">
-          <h3 className="wine-name">
-            {wine.name}
-            {wine.vintage && <span className="wine-vintage"> {wine.vintage}</span>}
-          </h3>
-          <WineTypePill type={wine.type} />
-        </div>
-        {wine.winery && <p className="wine-winery">{wine.winery}</p>}
-        {(meta || !expanded) && (
-          <p className="wine-meta">
-            {/* Closed cards show the type as a colored dot; the pill comes back when open. */}
-            {!expanded && (
-              <span
-                className={`wine-type-dot ${wineTypePillClass(wine.type).replace('type-', 'dot-')}`}
-                role="img"
-                aria-label={wine.type}
-              />
-            )}
-            {meta || wine.type}
-          </p>
-        )}
-        {expanded && (
-          <div className="wine-details" onClick={(e) => e.stopPropagation()}>
+  const details = (
+    <div className="wine-details">
         {wine.status !== 'wishlist' && (
           <div className="wine-tastings">
             <p className="wine-times">
@@ -231,7 +159,10 @@ export function WineCard({
                   type="button"
                   key={id}
                   className={`tasting-tag-pill tasting-tag-pill-btn ${activeTagFilter === id ? 'active' : ''}`}
-                  onClick={() => onTagFilter(id)}
+                  onClick={() => {
+                    setDetailOpen(false)
+                    onTagFilter(id)
+                  }}
                 >
                   {tastingTagLabel(id)}
                 </button>
@@ -261,7 +192,79 @@ export function WineCard({
           </div>
         )}
           </div>
-        )}
+  )
+
+  return (
+    <li id={`wine-card-${wine.id}`} className="wine-card is-compact">
+      <div
+        className={`rank-badge ${medal} ${rank > 0 ? '' : 'unranked'}`}
+        aria-label={rank > 0 ? `Rank ${rank}` : 'Not rated yet'}
+      >
+        {rank > 0 ? rank : '–'}
+      </div>
+
+      {!readOnly && onToggleFavorite && (
+        <button
+          type="button"
+          className={`wine-favorite-btn ${favorited ? 'active' : ''}`}
+          aria-label={favorited ? `Unfavorite ${wine.name}` : `Favorite ${wine.name}`}
+          title={favorited ? 'Remove from favorites' : 'Add to favorites'}
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggleFavorite()
+          }}
+        >
+          <IconHeart className="wine-favorite-icon" size={20} filled={favorited} />
+        </button>
+      )}
+
+      {readOnly && onSaveToWishlist && (
+        <button
+          type="button"
+          className={`wine-favorite-btn wine-wishlist-save-btn ${wishlistSaved ? 'active' : ''}`}
+          aria-label={wishlistSaved ? 'Saved to try' : `Save ${wine.name} to try`}
+          title={wishlistSaved ? 'Saved to try' : 'Save to try'}
+          disabled={wishlistSaved || wishlistSaving}
+          onClick={(e) => {
+            e.stopPropagation()
+            onSaveToWishlist()
+          }}
+        >
+          <IconHeart className="wine-favorite-icon" size={20} filled={wishlistSaved} />
+        </button>
+      )}
+
+      <div
+        className="wine-main"
+        role="button"
+        tabIndex={0}
+        aria-haspopup="dialog"
+        aria-label={`${wine.name}, show details`}
+        onClick={() => setDetailOpen(true)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          setDetailOpen(true)
+        }}
+      >
+        <div className="wine-title-row">
+          <h3 className="wine-name">
+            {wine.name}
+            {wine.vintage && <span className="wine-vintage"> {wine.vintage}</span>}
+          </h3>
+          <WineTypePill type={wine.type} />
+        </div>
+        {wine.winery && <p className="wine-winery">{wine.winery}</p>}
+        <p className="wine-meta">
+          {/* Cards show the type as a coloured dot; the sheet shows the pill. */}
+          <span
+            className={`wine-type-dot ${wineTypePillClass(wine.type).replace('type-', 'dot-')}`}
+            role="img"
+            aria-label={wine.type}
+          />
+          {meta || wine.type}
+        </p>
       </div>
 
       <div className="wine-side">
@@ -271,28 +274,159 @@ export function WineCard({
           value={wine.ratingValue}
         />
         <WinePriceLines wine={wine} />
-        {!expanded ? null : readOnly ? (
-          <div className="wine-readonly-actions">
-            <ShareWineButton wine={wine} score={score} attribution={shareAttribution} />
-          </div>
-        ) : (
-          <div className="wine-actions">
-            <ShareWineButton wine={wine} score={score} />
-            <button className="icon-btn" onClick={onEdit} aria-label={`Edit ${wine.name}`} title="Edit">
-              <IconPencil />
-            </button>
-            <button
-              className="icon-btn danger"
-              onClick={onDelete}
-              aria-label={`Delete ${wine.name}`}
-              title="Delete"
-            >
-              <IconTrash />
-            </button>
-            <ShopForWine target={wine} wineName={wine.name} variant="icon" />
-          </div>
-        )}
       </div>
+      {detailOpen &&
+        createPortal(
+          <WineDetailSheet
+            wine={wine}
+            score={score}
+            meta={meta}
+            readOnly={readOnly}
+            shareAttribution={shareAttribution}
+            onSaveToWishlist={onSaveToWishlist}
+            wishlistSaved={wishlistSaved}
+            wishlistSaving={wishlistSaving}
+            onClose={() => setDetailOpen(false)}
+            onEdit={() => {
+              setDetailOpen(false)
+              onEdit()
+            }}
+            onDelete={() => {
+              setDetailOpen(false)
+              onDelete()
+            }}
+          >
+            {details}
+          </WineDetailSheet>,
+          document.body,
+        )}
     </li>
+  )
+}
+
+interface DetailSheetProps {
+  wine: Wine
+  score: number
+  meta: string
+  readOnly: boolean
+  shareAttribution?: string
+  onSaveToWishlist?: () => void
+  wishlistSaved: boolean
+  wishlistSaving: boolean
+  onClose: () => void
+  onEdit: () => void
+  onDelete: () => void
+  children: ReactNode
+}
+
+/** One wine's details, as a bottom sheet over the list. */
+function WineDetailSheet({
+  wine,
+  score,
+  meta,
+  readOnly,
+  shareAttribution,
+  onSaveToWishlist,
+  wishlistSaved,
+  wishlistSaving,
+  onClose,
+  onEdit,
+  onDelete,
+  children,
+}: DetailSheetProps) {
+  const sheet = useSheetDismiss({ onClose })
+  const closeSheet = sheet.close
+  const titleId = `wine-detail-title-${wine.id}`
+
+  useEffect(() => lockAppScroll(), [])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') void closeSheet()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [closeSheet])
+
+  return (
+    <div
+      className={`modal-backdrop wine-detail-backdrop${sheet.closingClass}`}
+      role="presentation"
+      onClick={(e) => e.target === e.currentTarget && void sheet.close()}
+    >
+      <div
+        ref={sheet.sheetRef}
+        className="modal wine-detail-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
+        <span className="sheet-grabber" aria-hidden="true" {...sheet.dragHandleProps} />
+        <header className="wine-detail-header" {...sheet.dragHandleProps}>
+          <div className="wine-detail-titles">
+            <h2 id={titleId} className="wine-detail-name">
+              {wine.name}
+              {wine.vintage && <span className="wine-vintage"> {wine.vintage}</span>}
+            </h2>
+            {wine.winery && <p className="wine-detail-winery">{wine.winery}</p>}
+          </div>
+          <CloseButton onClick={() => void sheet.close()} />
+        </header>
+
+        <div className="wine-detail-body">
+          <div className="wine-detail-summary">
+            <WineScore score={score} taste={wine.ratingEnjoyment} value={wine.ratingValue} />
+            <div className="wine-detail-facts">
+              <WineTypePill type={wine.type} />
+              {meta && <p className="wine-detail-meta">{meta}</p>}
+              <WinePriceLines wine={wine} />
+            </div>
+          </div>
+          {children}
+        </div>
+
+        <footer className="wine-detail-footer">
+          {readOnly ? (
+            <>
+              {onSaveToWishlist && (
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={wishlistSaved || wishlistSaving}
+                  onClick={onSaveToWishlist}
+                >
+                  <IconHeart size={18} filled={wishlistSaved} />
+                  {wishlistSaved ? 'Saved to try' : 'Save to try'}
+                </button>
+              )}
+              <div className="wine-detail-tools">
+                <ShareWineButton wine={wine} score={score} attribution={shareAttribution} />
+              </div>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn ghost wine-detail-edit" onClick={onEdit}>
+                <IconPencil />
+                Edit
+              </button>
+              <div className="wine-detail-tools">
+                <ShareWineButton wine={wine} score={score} />
+                <ShopForWine target={wine} wineName={wine.name} variant="icon" />
+                {/* Kept apart from the other tools; deleting asks first. */}
+                <button
+                  type="button"
+                  className="icon-btn danger wine-detail-delete"
+                  onClick={onDelete}
+                  aria-label={`Delete ${wine.name}`}
+                  title="Delete"
+                >
+                  <IconTrash />
+                </button>
+              </div>
+            </>
+          )}
+        </footer>
+      </div>
+    </div>
   )
 }

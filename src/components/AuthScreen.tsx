@@ -11,6 +11,7 @@ import { isNativeApp } from '../lib/platform'
 import { EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
 import { BackButton } from './BackButton'
 import { CloseButton } from './CloseButton'
+import { useSheetDismiss } from '../lib/useSheetDismiss'
 import {
   clearRememberedReferralCode,
   loadRememberedReferralCode,
@@ -255,6 +256,9 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   // On a phone, email is a step after the welcome choices; give it a way back.
   const canGoBack = phone && emailOpen && !save && !normalizeReferralCode(referralCode)
 
+  // The save sheet slides down when closed by hand, and drags down to close.
+  const saveSheet = useSheetDismiss({ onClose: () => save?.onClose(), locked: busy })
+
   function backToChoices() {
     setEmailOpen(false)
     switchMode('signin')
@@ -262,17 +266,23 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   return (
     <div
-      className={`auth-screen${save ? ' auth-save' : ''}${phone && showEmail && !save ? ' auth-email-step' : ''}`}
+      className={`auth-screen${save ? ` auth-save${saveSheet.closingClass}` : ''}${phone && showEmail && !save ? ' auth-email-step' : ''}`}
       role={save ? 'dialog' : undefined}
       aria-modal={save ? true : undefined}
       aria-labelledby={save ? 'auth-save-title' : undefined}
     >
-      {save && <div className="auth-save-scrim" aria-hidden="true" onClick={busy ? undefined : save.onClose} />}
-      <div className="auth-card">
+      {save && (
+        <div
+          className="auth-save-scrim"
+          aria-hidden="true"
+          onClick={busy ? undefined : () => void saveSheet.close()}
+        />
+      )}
+      <div className="auth-card" ref={save ? saveSheet.sheetRef : undefined}>
         {save && (
-          <div className="auth-save-header">
+          <div className="auth-save-header" {...saveSheet.dragHandleProps}>
             <span className="auth-save-grabber" aria-hidden="true" />
-            <CloseButton onClick={save.onClose} disabled={busy} />
+            <CloseButton onClick={() => void saveSheet.close()} disabled={busy} />
           </div>
         )}
         {canGoBack && (
@@ -530,7 +540,12 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           )}
           {!save && !showEmail && error && <p className="form-error">{error}</p>}
           {save && (
-            <button type="button" className="link-btn auth-not-now" disabled={busy} onClick={save.onClose}>
+            <button
+              type="button"
+              className="link-btn auth-not-now"
+              disabled={busy}
+              onClick={() => void saveSheet.close()}
+            >
               Not now
             </button>
           )}
