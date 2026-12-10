@@ -1955,6 +1955,7 @@ export default function App() {
               wines={cellarTried}
               rankingPreference={rankingPreference}
               onUpgrade={() => openPaywall('insights')}
+              onLogWine={goToAddTab}
             />
           )
         ) : (
