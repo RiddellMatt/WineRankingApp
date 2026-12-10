@@ -42,7 +42,7 @@ interface AuthState {
     password: string,
     displayName?: string,
     referralCode?: string,
-  ) => Promise<string | null>
+  ) => Promise<SignUpResult>
   signIn: (email: string, password: string) => Promise<string | null>
   signInWithOAuth: (provider: Provider) => Promise<string | null>
   signOut: () => Promise<void>
@@ -58,6 +58,13 @@ interface AuthState {
   updatePassword: (password: string) => Promise<string | null>
   finishPasswordRecovery: () => void
 }
+
+/**
+ * After sign-up: an error in plain words, or whether the person must open a
+ * confirmation email first. When "Confirm email" is off in Supabase, sign-up
+ * signs them straight in and there is no email to wait for.
+ */
+export type SignUpResult = { error: string | null; needsConfirmation: boolean }
 
 const AuthContext = createContext<AuthState | null>(null)
 
@@ -187,18 +194,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string,
     displayName?: string,
     referralCode?: string,
-  ): Promise<string | null> {
+  ): Promise<SignUpResult> {
     const trimmedName = displayName?.trim()
     const code = (referralCode || loadRememberedReferralCode()).trim()
     const data: Record<string, string> = { device_id: getDeviceId() }
     if (trimmedName) data.display_name = trimmedName
     if (code) data.referral_code = code
-    const { error } = await getSupabase().auth.signUp({
+    const { data: result, error } = await getSupabase().auth.signUp({
       email,
       password,
       options: { data },
     })
-    return error ? friendlyEmailAuthError(error.message) : null
+    if (error) return { error: friendlyEmailAuthError(error.message), needsConfirmation: false }
+    // A session means the account is ready and the person is signed in.
+    return { error: null, needsConfirmation: !result.session }
   }
 
   async function signIn(email: string, password: string): Promise<string | null> {

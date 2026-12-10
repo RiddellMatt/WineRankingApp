@@ -129,19 +129,30 @@ export function AuthScreen() {
       )
       return
     }
-    const err =
-      mode === 'signup'
-        ? await signUp(email.trim(), password, displayName.trim(), referralCode.trim())
-        : await signIn(email.trim(), password)
-    setBusy(false)
-    if (err) {
-      setError(err)
+    if (mode === 'signup') {
+      const { error: err, needsConfirmation } = await signUp(
+        email.trim(),
+        password,
+        displayName.trim(),
+        referralCode.trim(),
+      )
+      setBusy(false)
+      if (err) {
+        setError(err)
+        return
+      }
+      // Without a confirmation step, sign-up has already signed them in.
+      if (needsConfirmation) {
+        setInfo(
+          `We sent a confirmation link to ${email.trim()}. Open it, then come back here and sign in.`,
+        )
+        setMode('signin')
+      }
       return
     }
-    if (mode === 'signup') {
-      setInfo('Check your email to confirm your account, then sign in.')
-      setMode('signin')
-    }
+    const err = await signIn(email.trim(), password)
+    setBusy(false)
+    if (err) setError(err)
   }
 
   return (
