@@ -24,7 +24,8 @@
    Add tab, unread badges, the favorite heart, focus rings). Selection is
    neutral (--selected-bg, --selected-border), so the one red button on a
    screen stands out. Gold (--gold) marks rewards: Pro, levels, passport
-   progress and the year recap. Faint text reaches 4.5:1 on cards. */
+   progress and the year recap. Status messages (.auth-info) are neutral
+   grey, so they never look like errors. Faint text reaches 4.5:1 on cards. */
 :root,
 [data-theme='classic'] {
   color-scheme: dark;
@@ -4864,7 +4865,9 @@ html.keyboard-open .auth-screen {
 }
 
 .auth-info {
-  color: var(--star);
+  /* Status and confirmations ("Saved.", "Loading…", "We sent a link") stay
+     neutral, so only errors are red and gold keeps meaning rewards. */
+  color: var(--text-dim);
   font-size: var(--fs-15);
   margin: 0;
 }
