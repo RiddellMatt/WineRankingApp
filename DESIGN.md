@@ -52,6 +52,17 @@ Status messages are neutral grey, never gold or red, so they don't read as error
 - Sheets have a grabber, a `CloseButton`, and one sticky primary action within thumb reach.
 - Destructive actions sit away from other actions and ask first (`askConfirm`).
 
+## Motion
+
+Same screens, but motion decides whether they feel cheap or finished. Use the tokens at the top of `src/index.css`:
+
+- **Curves:** `--ease-out` (fast start, soft stop) for anything arriving or moving; `--ease-spring` (a small overshoot) for a control settling back after a press. Never `linear`, except for something that spins without end, like a loading ring.
+- **Durations:** `--dur-fast` (150ms) for colour changes, fades and small menus; `--dur-base` (250ms) for sheets, dialogs and rows; `--dur-slow` (350ms) for larger one-off moments. Keep everyday motion at 150–300ms. Celebrations, such as the rank reveal, may run longer.
+- **Press:** buttons, chips, tabs and filter controls shrink to `--press-scale` (0.96) while held and spring back. Whole-width cards shrink to `--press-scale-card` (0.98). Grouped settings rows only darken, as on iOS.
+- **Lists:** rows arrive one after another, `--stagger-step` (35ms) apart, for the first eight rows only.
+- **Origin:** things open from what was tapped. Menus grow out of their button, filter panels unfold down from the filter bar, and bottom sheets slide up from the bottom edge. Centred dialogs fade in and rise a little.
+- **Reduced motion:** every animation and press scale is turned off under `prefers-reduced-motion`.
+
 ## States
 
 Design every state, not just the full one:

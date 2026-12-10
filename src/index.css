@@ -18,6 +18,17 @@
   --fs-34: 2.125rem;
   --selected-bg: color-mix(in srgb, var(--text) 11%, var(--surface));
   --selected-border: color-mix(in srgb, var(--text) 34%, var(--border));
+
+  /* Motion: one curve for things arriving, one springy curve for things
+     settling back, and three durations. See "Motion" in DESIGN.md. */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 150ms;
+  --dur-base: 250ms;
+  --dur-slow: 350ms;
+  --press-scale: 0.96;
+  --press-scale-card: 0.98;
+  --stagger-step: 35ms;
 }
 
 /* Colour roles: red (--accent) is for actions and alerts (main buttons, the
@@ -530,7 +541,10 @@ textarea::placeholder {
   gap: 0.4rem;
   flex-shrink: 0;
   white-space: nowrap;
-  transition: color 0.15s, border-color 0.15s;
+  transition:
+    color 0.15s,
+    border-color 0.15s,
+    transform var(--dur-base) var(--ease-spring);
 }
 
 .tab:hover {
@@ -1148,11 +1162,12 @@ textarea::placeholder {
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
-  transition: background 0.15s, transform 0.1s;
+  transition: background var(--dur-fast), transform var(--dur-base) var(--ease-spring);
 }
 
 .btn:active {
-  transform: scale(0.97);
+  transform: scale(var(--press-scale));
+  transition: background var(--dur-fast), transform 100ms var(--ease-out);
 }
 
 .btn.primary {
@@ -1365,7 +1380,7 @@ a.icon-btn {
   border-radius: 999px;
   padding: 0.32rem 0.85rem;
   font-size: var(--fs-13);
-  transition: all 0.15s;
+  transition: all 0.15s, transform var(--dur-base) var(--ease-spring);
 }
 
 .chip:hover {
@@ -1406,7 +1421,10 @@ a.icon-btn {
   font-size: var(--fs-12);
   line-height: 1.15;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    transform var(--dur-base) var(--ease-spring);
 }
 
 .cellar-sort-trigger:hover,
@@ -1541,7 +1559,10 @@ a.icon-btn {
   background: var(--bg-soft);
   color: var(--text-dim);
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    transform var(--dur-base) var(--ease-spring);
 }
 
 .cellar-filter-category:hover,
@@ -1874,7 +1895,10 @@ a.icon-btn {
   border-radius: var(--radius);
   padding: 1.1rem 1.2rem;
   padding-top: 1.35rem;
-  transition: background 0.15s, border-color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform var(--dur-base) var(--ease-spring);
   max-width: 100%;
   min-width: 0;
   overflow-x: clip;
@@ -3752,7 +3776,7 @@ button.tasting-tag-pill-btn.active {
   font-weight: 600;
   color: #f7eef1;
   line-height: 1.4;
-  animation: scan-pour-message-in 0.45s ease both;
+  animation: scan-pour-message-in var(--dur-slow) var(--ease-out) both;
 }
 
 @keyframes scan-pour-sweep {
@@ -3862,7 +3886,7 @@ button.tasting-tag-pill-btn.active {
   justify-content: center;
   pointer-events: all;
   opacity: 1;
-  transition: opacity 0.5s ease;
+  transition: opacity var(--dur-slow) var(--ease-out);
 }
 
 .app-launch-overlay--exit {
@@ -3918,6 +3942,142 @@ button.tasting-tag-pill-btn.active {
   width: 100%;
   max-width: 560px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+/* ── Motion ─────────────────────────────────────────── */
+
+/* Dialogs: the dimmed backdrop fades in and the card rises a little into
+   place. The Pro sheet and wine form slide up from the bottom instead
+   (pro-paywall-up), and the confirm sheet rises from the bottom edge. */
+.modal-backdrop {
+  animation: motion-fade-in var(--dur-fast) var(--ease-out);
+}
+
+.modal-backdrop > .modal {
+  animation: motion-rise-in var(--dur-base) var(--ease-out);
+}
+
+.modal-backdrop.confirm-sheet-backdrop > .confirm-sheet {
+  animation: pro-paywall-up var(--dur-base) var(--ease-out);
+}
+
+/* The share sheet slides up from the bottom, like the Pro sheet. */
+.share-sheet-backdrop {
+  animation: motion-fade-in var(--dur-fast) var(--ease-out);
+}
+
+.share-sheet-panel {
+  animation: pro-paywall-up var(--dur-base) var(--ease-out);
+}
+
+/* The sort menu grows out of its button (its top right corner), and a
+   filter panel unfolds down from the filter bar above it. */
+.cellar-sort-popover {
+  transform-origin: top right;
+  animation: motion-pop-in var(--dur-fast) var(--ease-out);
+}
+
+.cellar-filter-sheet {
+  transform-origin: top center;
+  animation: motion-unfold var(--dur-fast) var(--ease-out);
+}
+
+/* Press: controls shrink a little while held and spring back on release. */
+.tab:active,
+.chip:active,
+.cellar-sort-trigger:active,
+.cellar-filter-category:active {
+  transform: scale(var(--press-scale));
+  transition-duration: 100ms;
+  transition-timing-function: var(--ease-out);
+}
+
+/* Whole-width cards shrink less, so the edges don't jump. */
+.wine-card:has(> .wine-main:active) {
+  transform: scale(var(--press-scale-card));
+  transition-duration: 100ms;
+  transition-timing-function: var(--ease-out);
+}
+
+/* Lists: rows arrive one after another, a step apart. Only the first eight
+   are spaced; the rest arrive with the eighth. backwards keeps a row hidden
+   only during its delay, so nothing stays transformed afterwards. */
+.wine-list > li,
+.wishlist-list > li {
+  animation: motion-row-in var(--dur-base) var(--ease-out) backwards;
+  animation-delay: calc(var(--stagger-step) * 7);
+}
+
+.wine-list > li:nth-child(1),
+.wishlist-list > li:nth-child(1) { animation-delay: 0ms; }
+.wine-list > li:nth-child(2),
+.wishlist-list > li:nth-child(2) { animation-delay: var(--stagger-step); }
+.wine-list > li:nth-child(3),
+.wishlist-list > li:nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+.wine-list > li:nth-child(4),
+.wishlist-list > li:nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
+.wine-list > li:nth-child(5),
+.wishlist-list > li:nth-child(5) { animation-delay: calc(var(--stagger-step) * 4); }
+.wine-list > li:nth-child(6),
+.wishlist-list > li:nth-child(6) { animation-delay: calc(var(--stagger-step) * 5); }
+.wine-list > li:nth-child(7),
+.wishlist-list > li:nth-child(7) { animation-delay: calc(var(--stagger-step) * 6); }
+
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+
+@keyframes motion-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes motion-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scaleY(0.96);
+  }
+}
+
+@keyframes motion-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .modal-backdrop > .modal,
+  .modal-backdrop.confirm-sheet-backdrop > .confirm-sheet,
+  .cellar-sort-popover,
+  .cellar-filter-sheet,
+  .share-sheet-backdrop,
+  .share-sheet-panel,
+  .wine-list > li,
+  .wishlist-list > li {
+    animation: none;
+  }
+
+  .btn:active,
+  .tab:active,
+  .chip:active,
+  .cellar-sort-trigger:active,
+  .cellar-filter-category:active,
+  .wine-card:has(> .wine-main:active) {
+    transform: none;
+  }
 }
 
 .modal-header {
