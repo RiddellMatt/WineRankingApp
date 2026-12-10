@@ -31,7 +31,7 @@ Record the build number. Walk this on that install.
 - [ ] Sign in with Apple, and with Google on a second account
 - [ ] Add or edit a wine
 - [ ] Free account: Stats is locked. Pro account: Stats opens
-- [ ] Subscribe shows yearly as the primary button and monthly as the secondary, each with its StoreKit price, plus links to the privacy policy and terms. Both links open
+- [ ] The Pro sheet (Stats, a free limit, or More → Decanti Pro → See plans) shows Yearly selected and Monthly beside it, each with its StoreKit price, the 14-day trial on Yearly, the renewal terms under the button, and Restore purchases, Privacy and Terms. Both links open. Manage subscription shows your plan and opens the same sheet
 - [ ] A build without the RevenueCat key says purchases are unavailable
 - [ ] Sandbox purchase shows `[Environment: Sandbox]`, then Pro survives a force-quit. Restore on a second install of the same Apple ID unlocks Pro. `profiles.is_pro` is set. Cancel the sandbox subscription after
 - [ ] On your own wine card, the globe asks you to confirm you are 21 or older before the first Wine-Searcher open. Not now stays in the app. A friend’s cellar has no globe. A favorited wine, a wishlist bottle, and a menu match also offer Find a bottle, and that first open uses the same 21+ check

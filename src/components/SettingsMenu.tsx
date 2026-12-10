@@ -41,6 +41,8 @@ interface Props {
   cloudConfigured: boolean
   theme: AppTheme
   onSelect: (section: SectionId) => void
+  /** Free accounts: the Pro card opens the plans sheet directly. */
+  onSeePlans?: () => void
   onThemeChange: (theme: AppTheme) => void
   onSignOut?: () => void
   onSignIn?: () => void
@@ -54,6 +56,7 @@ interface Props {
 export function SettingsMenu({
   signedIn,
   pro,
+  onSeePlans,
   cloudConfigured,
   theme,
   onSelect,
@@ -224,7 +227,7 @@ export function SettingsMenu({
       <button
         type="button"
         className={`settings-pro-card${pro ? ' is-pro' : ''}`}
-        onClick={() => onSelect('subscription')}
+        onClick={() => (!pro && onSeePlans ? onSeePlans() : onSelect('subscription'))}
       >
         <span className="settings-pro-card-icon" aria-hidden="true">
           <IconCrown />

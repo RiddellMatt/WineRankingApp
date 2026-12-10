@@ -1891,6 +1891,7 @@ export default function App() {
             onExport={handleExport}
             onImport={handleImportClick}
             onImportHistory={() => openHistoryImport('settings')}
+            onUpgrade={() => openPaywall('settings')}
             onViewFriendCellar={(id, name, avatarUrl) => {
               void viewFriendCellar(id, name, avatarUrl)
             }}
