@@ -1,7 +1,10 @@
 import { STORAGE_PREFIX } from '../brand'
 import { isNativeApp } from './platform'
 
+/** The theme on screen. */
 export type AppTheme = 'classic' | 'light'
+/** What the person chose: a theme, or 'system' to follow the phone's light/dark setting. */
+export type ThemePreference = AppTheme | 'system'
 
 export const THEME_STORAGE_KEY = `${STORAGE_PREFIX}.theme`
 export const THEME_CHANGE_EVENT = 'decanti:theme-change'
@@ -47,19 +50,44 @@ export function isAppTheme(value: string | null | undefined): value is AppTheme 
   return value === 'classic' || value === 'light'
 }
 
-export function loadStoredTheme(): AppTheme {
+export function isThemePreference(value: string | null | undefined): value is ThemePreference {
+  return value === 'system' || isAppTheme(value)
+}
+
+const DARK_QUERY = '(prefers-color-scheme: dark)'
+
+function systemTheme(): AppTheme {
+  try {
+    return window.matchMedia(DARK_QUERY).matches ? 'classic' : 'light'
+  } catch {
+    return 'classic'
+  }
+}
+
+/** The saved choice. New installs follow the system. */
+export function loadThemePreference(): ThemePreference {
   try {
     const stored = localStorage.getItem(THEME_STORAGE_KEY)
     if (stored === 'navy') return 'classic'
-    if (isAppTheme(stored)) return stored
+    if (isThemePreference(stored)) return stored
   } catch {
     // ignore
   }
-  return 'classic'
+  return 'system'
+}
+
+export function resolveTheme(preference: ThemePreference): AppTheme {
+  return preference === 'system' ? systemTheme() : preference
+}
+
+/** The theme to show now, with 'system' resolved. */
+export function loadStoredTheme(): AppTheme {
+  return resolveTheme(loadThemePreference())
 }
 
 /** Paint the theme in the document without writing storage or native chrome. */
-export function previewTheme(theme: AppTheme): void {
+export function previewTheme(preference: ThemePreference): void {
+  const theme = resolveTheme(preference)
   document.documentElement.dataset.theme = theme
 
   const meta = document.querySelector('meta[name="theme-color"]')
@@ -68,18 +96,18 @@ export function previewTheme(theme: AppTheme): void {
   window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: theme }))
 }
 
-/** Preview the theme and keep it across launches. */
-export function applyTheme(theme: AppTheme): void {
-  previewTheme(theme)
+/** Preview the theme and keep the choice across launches. */
+export function applyTheme(preference: ThemePreference): void {
+  previewTheme(preference)
 
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme)
+    localStorage.setItem(THEME_STORAGE_KEY, preference)
   } catch {
     // ignore
   }
 
   if (isNativeApp()) {
-    void updateNativeChrome(theme)
+    void updateNativeChrome(resolveTheme(preference))
   }
 }
 
@@ -94,8 +122,28 @@ async function updateNativeChrome(theme: AppTheme): Promise<void> {
   }
 }
 
+let watchingSystem = false
+
+/** Repaint when the phone switches light/dark, while the saved choice is 'system'. */
+function watchSystemTheme(): void {
+  if (watchingSystem) return
+  try {
+    const query = window.matchMedia(DARK_QUERY)
+    query.addEventListener('change', () => {
+      if (loadThemePreference() !== 'system') return
+      previewTheme('system')
+      if (isNativeApp()) void updateNativeChrome(systemTheme())
+    })
+    watchingSystem = true
+  } catch {
+    // matchMedia unavailable
+  }
+}
+
 export function initTheme(): AppTheme {
-  const theme = loadStoredTheme()
-  applyTheme(theme)
-  return theme
+  const preference = loadThemePreference()
+  previewTheme(preference)
+  if (isNativeApp()) void updateNativeChrome(resolveTheme(preference))
+  watchSystemTheme()
+  return resolveTheme(preference)
 }

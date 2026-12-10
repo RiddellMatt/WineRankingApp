@@ -9908,3 +9908,79 @@ button.predicted-score.is-locked {
   border-color: var(--text-faint);
   font-weight: 600;
 }
+
+/* Theme switch in More: Automatic · White · Red, each a 44px target. */
+.settings-theme-switch {
+  gap: 0.1rem;
+  margin-right: -0.35rem;
+}
+
+.settings-theme-choice {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.settings-theme-choice.is-selected,
+[data-theme='light'] .settings-theme-choice.is-selected {
+  box-shadow: none;
+}
+
+.settings-theme-disc {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.settings-theme-choice-light .settings-theme-disc {
+  background: #ffffff;
+  color: #231f20;
+}
+
+.settings-theme-choice-classic .settings-theme-disc {
+  background: #12080c;
+  color: #f7eef1;
+}
+
+.settings-theme-choice-system .settings-theme-disc {
+  background: linear-gradient(135deg, #ffffff 50%, #12080c 50%);
+  color: #a08490;
+}
+
+.settings-theme-choice.is-selected .settings-theme-disc {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+}
+
+[data-theme='light'] .settings-theme-choice.is-selected .settings-theme-disc {
+  box-shadow: 0 0 0 2px var(--bg-soft), 0 0 0 4px var(--accent);
+}
+
+.settings-theme-choice:focus-visible {
+  outline: none;
+}
+
+.settings-theme-choice:focus-visible .settings-theme-disc {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+
+/* Automatic option on the Appearance page: both logos side by side. */
+.theme-preview-split {
+  display: flex;
+}
+
+.theme-preview-split .theme-preview-img {
+  width: 50%;
+}
+
+@media (max-width: 719px) {
+  .theme-preview-split.theme-preview-logo {
+    width: min(100%, 15rem);
+  }
+}

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { APP_NAME, APP_NAME_PRO } from '../brand'
 import { legalDocHref, onLegalDocClick, type LegalDoc } from '../lib/legalDocs'
-import { THEME_OPTIONS, type AppTheme } from '../lib/themes'
+import { type ThemePreference } from '../lib/themes'
 import type { AccountSettingsSection } from './accountSettings'
 
 export type SettingsGroupId = 'cellar' | 'preferences' | 'account' | 'help'
@@ -39,11 +39,11 @@ interface Props {
   signedIn: boolean
   pro: boolean
   cloudConfigured: boolean
-  theme: AppTheme
+  theme: ThemePreference
   onSelect: (section: SectionId) => void
   /** Free accounts: the Pro card opens the plans sheet directly. */
   onSeePlans?: () => void
-  onThemeChange: (theme: AppTheme) => void
+  onThemeChange: (theme: ThemePreference) => void
   onSignOut?: () => void
   onSignIn?: () => void
   onReplayGuide?: () => void
@@ -254,25 +254,24 @@ export function SettingsMenu({
               </span>
               <span className="settings-menu-row-copy">
                 <span className="settings-menu-row-label">Theme</span>
+                <span className="settings-menu-row-detail">{THEME_CHOICE_NAMES[theme]}</span>
               </span>
               <div className="settings-theme-switch" role="group" aria-label="Theme">
-                {THEME_OPTIONS.map((option) => {
-                  const selected = theme === option.id
-                  const light = option.id === 'light'
+                {THEME_CHOICES.map((choice) => {
+                  const selected = theme === choice.id
                   return (
                     <button
-                      key={option.id}
+                      key={choice.id}
                       type="button"
-                      className={`settings-theme-choice${selected ? ' is-selected' : ''}`}
+                      className={`settings-theme-choice settings-theme-choice-${choice.id}${selected ? ' is-selected' : ''}`}
                       aria-pressed={selected}
-                      aria-label={`${option.label} theme`}
-                      onClick={() => onThemeChange(option.id)}
-                      style={{
-                        background: option.swatches[0],
-                        color: light ? '#231f20' : '#f7eef1',
-                      }}
+                      aria-label={choice.label}
+                      title={choice.label}
+                      onClick={() => onThemeChange(choice.id)}
                     >
-                      {light ? <IconSun /> : <IconMoon />}
+                      <span className="settings-theme-disc" aria-hidden="true">
+                        {choice.id === 'light' ? <IconSun /> : choice.id === 'classic' ? <IconMoon /> : null}
+                      </span>
                     </button>
                   )
                 })}
@@ -476,6 +475,18 @@ function IconTheme() {
       <path d="M12 4a8 8 0 0 0 0 16V4Z" fill="currentColor" />
     </svg>
   )
+}
+
+const THEME_CHOICES: { id: ThemePreference; label: string }[] = [
+  { id: 'system', label: 'Automatic theme, follows your phone' },
+  { id: 'light', label: 'White theme' },
+  { id: 'classic', label: 'Red theme' },
+]
+
+const THEME_CHOICE_NAMES: Record<ThemePreference, string> = {
+  system: 'Automatic',
+  light: 'White',
+  classic: 'Red',
 }
 
 function IconSun() {
