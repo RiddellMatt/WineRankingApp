@@ -5,13 +5,15 @@ import {
   lockedBadgeSnapshot,
 } from './badgeUnlocks'
 import { CHALLENGE_COMPLETE_XP, completedChallengeMonths } from './monthlyChallenges'
-import { isWishlist, triedWines } from './wishlist'
+import { isWishlist, triedFromWishlist, triedWines } from './wishlist'
 import type { Wine } from '../types'
 
 const WINE_BASE_XP = 10
 const WINE_REGION_XP = 4
 const WINE_TAGS_XP = 5
 const WINE_TASTE_XP = 3
+/** A wine saved to try, then tried on a later day. */
+export const WISHLIST_TRIED_XP = 5
 /** Each "Which did you like more?" answer saved on a wine. */
 export const WINE_COMPARISON_XP = 2
 /** Comparisons that earn XP on one wine, so a big night out doesn't swamp the rest. */
@@ -63,6 +65,7 @@ export function xpForWine(wine: Wine): number {
   ) {
     xp += WINE_TASTE_XP
   }
+  if (triedFromWishlist(wine)) xp += WISHLIST_TRIED_XP
   const comparisons = Math.min(wine.comparedWithIds?.length ?? 0, MAX_XP_COMPARISONS_PER_WINE)
   xp += comparisons * WINE_COMPARISON_XP
   return xp

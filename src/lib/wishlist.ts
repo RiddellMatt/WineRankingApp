@@ -13,6 +13,22 @@ export function triedWines(wines: Wine[]): Wine[] {
   return wines.filter((w) => !isWishlist(w))
 }
 
+function localDay(ms: number): string {
+  const d = new Date(ms)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/**
+ * A tried wine that was saved to try first. Marking a saved wine as tried
+ * keeps the day it was saved, so a tasting dated after that day means it came
+ * off the list. A wine saved and tried on the same day doesn't count.
+ */
+export function triedFromWishlist(wine: Pick<Wine, 'status' | 'addedAt' | 'triedOn'>): boolean {
+  if (isWishlist(wine) || !wine.triedOn || !wine.addedAt) return false
+  return wine.triedOn.slice(0, 10) > localDay(wine.addedAt)
+}
+
 export function wishlistWines(wines: Wine[]): Wine[] {
   return wines.filter(isWishlist)
 }
