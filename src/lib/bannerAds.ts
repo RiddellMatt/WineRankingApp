@@ -168,8 +168,31 @@ async function ensureConsent(): Promise<boolean> {
     }
     return true
   } catch (err) {
-    console.warn('AdMob banner: consent check failed (continuing)', err)
+    // Consent status unknown: keep serving, but only non-personalized ads.
+    console.warn('AdMob banner: consent check failed (continuing non-personalized)', err)
+    requestNonPersonalizedAds = true
+    setBannerAdDebug('consent', 'failed → npa')
     return true
+  }
+}
+
+/**
+ * iOS 14+: ask for App Tracking Transparency after the Google consent step.
+ * Without it AdMob can't use the device's ad id, so iPhone banners stay
+ * non-personalized. iOS shows the system prompt once; later calls are no-ops.
+ * Never blocks ads: a denial just means limited ads.
+ */
+async function ensureTrackingAuthorization(): Promise<void> {
+  if (Capacitor.getPlatform() !== 'ios' || requestNonPersonalizedAds) return
+  try {
+    const { status } = await withTimeout(AdMob.trackingAuthorizationStatus(), 5_000, 'ATT status')
+    setBannerAdDebug('att', status)
+    if (status !== 'notDetermined') return
+    await withTimeout(AdMob.requestTrackingAuthorization(), 120_000, 'ATT prompt')
+    const after = await AdMob.trackingAuthorizationStatus()
+    setBannerAdDebug('att', after.status)
+  } catch (err) {
+    console.warn('AdMob banner: tracking authorization check failed (continuing)', err)
   }
 }
 
@@ -391,6 +414,8 @@ export async function startBannerAds(): Promise<void> {
       await detachListeners()
       return
     }
+
+    await ensureTrackingAuthorization()
 
     setBannerAdDebug('init', 'sdk')
     await withTimeout(

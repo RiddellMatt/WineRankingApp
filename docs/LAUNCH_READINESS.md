@@ -34,7 +34,7 @@ Ranked by launch risk, highest first.
 | 11 | Four lint warnings in `src/App.tsx` (missing `cloudUser` in effect dependencies) | Low | Fine for launch. Clean up with the planned App.tsx split |
 | 12 | Design review leftovers: App.tsx is 2,480 lines; "Pick 3 wines you've loved" onboarding; one icon set | Low for launch | First sprint after launch (see Growth #1) |
 
-Checked and fine: iPhone-only build (`TARGETED_DEVICE_FAMILY = 1`), version 1.0, export compliance pre-answered (`ITSAppUsesNonExemptEncryption = false`), camera, photo and location usage strings, no App Tracking Transparency prompt, and a 21+ check before Wine-Searcher. Report, block and delete-account flows are wired as the checklist describes. A build without the RevenueCat key says purchases are unavailable.
+Checked and fine: iPhone-only build (`TARGETED_DEVICE_FAMILY = 1`), version 1.0, export compliance pre-answered (`ITSAppUsesNonExemptEncryption = false`), camera, photo and location usage strings, an App Tracking Transparency prompt for free accounts, and a 21+ check before Find a bottle. Report, block and delete-account flows are wired as the checklist describes. A build without the RevenueCat key says purchases are unavailable.
 
 ---
 
@@ -57,10 +57,10 @@ Ranked by launch risk. Each is a checklist to run on the build you will submit.
   - Contact Info (email): App Functionality, linked to the user
   - User Content (photos): App Functionality
   - Purchases: App Functionality
-  - Identifiers and Usage Data (advertising): Third-Party Advertising, not tracking
+  - Identifiers and Usage Data (advertising): Third-Party Advertising, **used for tracking**
   - Product Interaction and Crash Data (PostHog): Analytics, linked to the user, not tracking
   - **Location**: "Use current location" sends the phone's position to Photon (OpenStreetMap) to find the place name. Declare *Coarse Location → App Functionality, not linked to the user*. The current checklist leaves this out
-  - Tracking: **No**
+  - Tracking: **Yes** (AdMob, after the ATT prompt)
 - [ ] Age rating questionnaire answered with frequent alcohol references (expect 17+)
 - [ ] 6.7-inch iPhone screenshots only. Lead with the menu scan results, then the ranked cellar, then the friend feed
 - [ ] Review notes: a demo account email and password with a few wines in it. Say Pro is an auto-renewable subscription testable in Sandbox (`decanti_pro_annual`, `decanti_pro_monthly`), and say where to find it: More → Decanti Pro

@@ -89,6 +89,8 @@
 	<string>Decanti uses your location when you tap Use current location, to tag where you drank a wine.</string>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-5228268438882570~1709768455</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Allowing this lets free Decanti show ads that fit you better. You can still use every feature if you say no.</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>
