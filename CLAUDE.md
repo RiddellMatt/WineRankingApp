@@ -35,6 +35,14 @@ Decanti is an iPhone-first app built with React and Capacitor (web code in a nat
 
 When asked to scout or scrape Reddit for feature ideas, app ideas or threads to reply to, use the `reddit-scout` skill (`.claude/skills/reddit-scout/`). It only reads; replies are drafts the user posts by hand.
 
+## Test account
+
+`testdecanti@gmail.com` ("Testuser", Pro) is the designated development account in the production Supabase project. Use it, never a real user's account, to sign in and check signed-in screens.
+
+- Password: the `DECANTI_TEST_PASSWORD` environment variable, if set. Never write it into the repo.
+- Its cellar is seeded (16 tried wines across 11 countries, 3 wishlist), so badges, journeys, the rhythm line, the December challenge and the year recap have something to show. Wines added after the seed carry today's `added_at`, because the account was reset.
+- To start it over: `select * from private.reset_profile('testdecanti@gmail.com');`, then reseed. Ask the user before resetting or reseeding.
+
 ## iOS simulator screenshots: ask first, checkpoints only
 
 Codemagic's `ios-sim-screens` workflow screenshots the app in the iOS simulator (`mobile/CODEMAGIC_SETUP.md`, section 7). It costs about 8–12 build minutes, so:
