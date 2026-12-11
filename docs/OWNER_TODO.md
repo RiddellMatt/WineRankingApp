@@ -6,6 +6,10 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Take the reworked taste quiz on the next build** (2026-12-11, taste quiz sweetness PR)
+  On a TestFlight build, go to Settings, then Taste quiz. Answer as a dry-white drinker: White, Dry, Zesty, Sweet and milky coffee. Check the result reads as dry whites (for example "Light, dry whites") and the suggested grapes are dry whites. Also check that an account which took the old quiz no longer shows "sweet" unless it picked Sweet.
+  Why: the result screen and saved profiles were checked only in tests and a desktop browser.
+
 - [ ] **Add the reset code to the Reset Password email** (2026-12-11, reset code PR)
   1. In the Supabase dashboard, go to Authentication, then Emails, then Reset Password, and paste the template from `mobile/STORE_RELEASE.md` §3. It shows `{{ .Token }}` (the code) and keeps the link.
   2. Under Authentication, then Providers, then Email, check Email OTP Length is 6.

@@ -13,9 +13,9 @@ test.after(async () => {
 
 const boldRedLover = quiz.buildTastePrior({
   types: ['Red'],
+  sweetness: 'dry',
   coffee: 'black',
-  chocolate: 'dark',
-  fruit: 'apple',
+  zest: 'fresh',
   texture: 'cream',
   bubbles: 'rarely',
   grapes: { malbec: 'love', merlot: 'no' },
@@ -24,9 +24,9 @@ const boldRedLover = quiz.buildTastePrior({
 
 const crispWhiteLover = quiz.buildTastePrior({
   types: ['White', 'Sparkling'],
+  sweetness: 'fruity',
   coffee: 'splash',
-  chocolate: 'milk',
-  fruit: 'citrus',
+  zest: 'zesty',
   texture: 'skim',
   bubbles: 'love',
   explore: 'new',
@@ -39,7 +39,7 @@ const wine = (name: string, score: number, extra: Record<string, unknown> = {}) 
 })
 
 test('answers become a taste profile', () => {
-  assert.deepEqual(boldRedLover.target, { tannin: 75, sweetness: 10, acidity: 65, body: 80, fizz: 20 })
+  assert.deepEqual(boldRedLover.target, { sweetness: 5, tannin: 75, acidity: 62, body: 80, fizz: 20 })
   assert.equal(boldRedLover.types.Red, 7.5)
   assert.equal(boldRedLover.types.White, 5.5)
   assert.equal(boldRedLover.grapes.malbec, 8.5)
@@ -47,10 +47,50 @@ test('answers become a taste profile', () => {
 })
 
 test('"Not sure" leaves an axis out', () => {
-  const prior = quiz.buildTastePrior({ chocolate: 'unsure', fruit: 'unsure', texture: 'unsure' })
+  const prior = quiz.buildTastePrior({ sweetness: 'unsure', zest: 'unsure', texture: 'unsure' })
   assert.equal(prior.target.sweetness, undefined)
   assert.equal(prior.target.acidity, undefined)
   assert.equal(prior.target.body, undefined)
+})
+
+test('a dry-white drinker who takes sweet, milky coffee still gets a dry profile', () => {
+  const prior = quiz.buildTastePrior({
+    types: ['White'],
+    sweetness: 'dry',
+    coffee: 'sweet',
+    zest: 'zesty',
+    texture: 'skim',
+    bubbles: 'sometimes',
+    grapes: { 'sauvignon blanc': 'love' },
+  })
+  assert.equal(prior.target.sweetness, 5)
+  assert.equal(quiz.tasteSummary(prior), 'Light, dry whites')
+  const sancerre = quiz.quizFit(prior, { name: 'Sancerre Sauvignon Blanc', type: 'White' })
+  const moscato = quiz.quizFit(prior, { name: 'Moscato d’Asti', type: 'White' })
+  assert.ok(sancerre.score > moscato.score, `${sancerre.score} vs ${moscato.score}`)
+})
+
+test('coffee and chocolate never set sweetness', () => {
+  const prior = quiz.buildTastePrior({ coffee: 'sweet', chocolate: 'white' })
+  assert.equal(prior.target.sweetness, undefined)
+  assert.equal(prior.target.tannin, 35)
+})
+
+test('a prior saved by the old quiz is rebuilt without the coffee and chocolate guess', () => {
+  const old = {
+    version: 1,
+    target: { tannin: 30, sweetness: 50, acidity: 85 },
+    types: { White: 7.5 },
+    grapes: {},
+    adventure: 0.5,
+    answers: { types: ['White'], coffee: 'sweet', chocolate: 'milk', fruit: 'citrus' },
+    completedAt: 5,
+  }
+  const parsed = quiz.parseTastePrior(old)
+  assert.equal(parsed.target.sweetness, undefined)
+  assert.equal(parsed.target.acidity, 85)
+  assert.equal(parsed.completedAt, 5)
+  assert.ok(!quiz.tasteSummary(parsed).toLowerCase().includes('sweet'))
 })
 
 test('"Rarely" on bubbles wins over ticking sparkling', () => {
@@ -60,7 +100,7 @@ test('"Rarely" on bubbles wins over ticking sparkling', () => {
 
 test('the summary reads like a person would say it', () => {
   assert.equal(quiz.tasteSummary(boldRedLover), 'Bold, dry reds with structure')
-  assert.equal(quiz.tasteSummary(crispWhiteLover), 'Light, crisp bubbles and whites')
+  assert.equal(quiz.tasteSummary(crispWhiteLover), 'Light, dry bubbles and whites')
   assert.equal(quiz.tasteSummary(quiz.buildTastePrior({})), 'Open to everything')
 })
 
