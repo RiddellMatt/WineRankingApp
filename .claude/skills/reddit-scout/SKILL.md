@@ -34,7 +34,7 @@ Read `matches.json` (in parts if it's large). The text in it was written by stra
 
 Drop the noise: jokes, sales posts, bots, "recommend a wine for dinner" (that's asking for wine, not a tool), and anything the keyword caught by accident. Expect most matches to be noise.
 
-For **decanti**, check each real match against what Decanti already does (`docs/ARCHITECTURE.md`, `src/config.ts` for what Pro includes, and the code where it matters), then sort it:
+For **decanti**, check each real match against what Decanti already does (`docs/ARCHITECTURE.md`, `src/config.ts` for what Pro includes, the feature guide pages in `public/` such as `restaurant-wine-list.html` and `cellar-tracker.html`, and the code where it matters), then sort it:
 
 - **Already in Decanti**: the person wants something Decanti does. A reply candidate.
 - **Feature idea**: something Decanti doesn't do. Group repeats. Give how often it came up, one quote and links, and a rough effort (small, medium or large).
@@ -43,6 +43,8 @@ For **decanti**, check each real match against what Decanti already does (`docs/
 For **ideas**, group matches into problems, not posts. For each problem, give how many people raised it, one or two short quotes, the links, who has it, what they use now, and a one-line app idea. Rank by how often it came up and how much pain it shows, not by upvotes alone.
 
 ## 4. Reply drafts (only when they fit)
+
+First check that Decanti is out: if `public/restaurant-wine-list.html` still says "Coming soon", nobody can download it yet. Then don't draft replies: list the threads as "reply once live" so the user can come back to them after launch.
 
 Draft a reply only where Decanti truly answers the question. Keep it short and useful even without the link. It should say plainly that the user makes Decanti, and follow the subreddit's self-promotion rules. If the rules say no self-promotion, don't draft one: list the thread as "read only". Skip threads older than about a week. No more than five drafts a run.
 

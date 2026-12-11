@@ -40,7 +40,7 @@ ASK = [
     r"any(one)? (got|have|know)( any)? (recommendations?|recs|suggestions?) for",
     r"(app|tool) recommendations?",
     r"looking for an? (app|tool|website|way|system)",
-    r"(does|do) (anyone|anybody|you( guys)?) (use|know|recommend)",
+    r"(does|do) (anyone|anybody|you( guys)?) (use|know of|recommend) an? (app|tool|site|website|program|software|system)",
     r"what (app|apps|tool|tools|software) do (you|people|y'?all)",
     r"how do (you|people|y'?all) (keep track|track|organi[sz]e|log|remember|manage)",
     r"i wish (there was|there were|someone would|i could)",
@@ -52,14 +52,20 @@ ASK = [
 ]
 
 # Extra wine-only topics, so a plain "cellar tracking" post still counts.
+# Plain mentions ("tasting notes", "ready to drink") are everywhere in wine
+# posts, so topics only count next to a tool, a habit or a complaint.
 WINE_TOPICS = [
     r"vivino|cellartracker|cellar tracker|delectable|invintory|wine-searcher|wine searcher",
-    r"(track|log|catalog|inventory|organi[sz]e)\w* (my |our )?(cellar|wines?|bottles?|collection)",
-    r"tasting notes?",
-    r"drinking windows?|when to drink|ready to drink",
-    r"(scan|photo|picture)\w* (of )?(the |a )?labels?",
+    r"(track|log|catalog|inventory|organi[sz]e)\w* (my |our |your )?(cellar|wines?|bottles?|collection)",
+    r"(app|track|log|keep|record|store|write)\w* .{0,25}tasting notes?",
+    r"(how|where) do (you|i|people) (find|check|know|figure out) .{0,30}(drinking window|when to drink|ready to drink)",
+    r"(scan|photo|picture)\w* (of )?(the |a )?(labels?|wine list)",
     r"remember (which|what) wines?",
+    r"pdf wine lists?",
 ]
+
+# Bots and mod notices, e.g. r/wine's "include tasting notes" reminder.
+SKIP_AUTHORS = {"AutoModerator", "[deleted]"}
 
 
 def get(path, params, tries=5):
@@ -118,6 +124,9 @@ def main():
         scanned[sub] = {"posts": len(posts), "comments": len(comments)}
         print(f"r/{sub}: {len(posts)} posts, {len(comments)} comments", file=sys.stderr)
         time.sleep(1.5)
+        posts = [p for p in posts if p.get("author") not in SKIP_AUTHORS]
+        comments = [c for c in comments
+                    if c.get("author") not in SKIP_AUTHORS and c.get("distinguished") != "moderator"]
         for p in posts:
             text = f"{p.get('title', '')}\n{p.get('selftext') or ''}"
             m = rx.search(text)
