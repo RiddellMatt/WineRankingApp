@@ -7,6 +7,9 @@ export interface PlayerXpDelta {
   previousLevel: number
   newLevel: number
   newTitle: string
+  /** Progress through the level before and after, 0–100, for the pop-up's bar. */
+  previousPercent: number
+  newPercent: number
 }
 
 function toLevelInput(input: BadgeInput): PlayerLevelInput {
@@ -59,5 +62,7 @@ export function computePlayerXpDelta(previous: BadgeInput, next: BadgeInput): Pl
     previousLevel: previousLevel.level,
     newLevel: newLevel.level,
     newTitle: newLevel.title,
+    previousPercent: previousLevel.progressPercent,
+    newPercent: newLevel.progressPercent,
   }
 }

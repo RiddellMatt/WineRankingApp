@@ -962,7 +962,8 @@ textarea::placeholder {
     color-mix(in srgb, var(--accent) 70%, var(--gold)),
     var(--gold)
   );
-  transition: width 0.35s ease;
+  /* A fill is a one-off moment, so it may run longer than everyday motion. */
+  transition: width calc(var(--dur-slow) * 2) var(--ease-out);
 }
 
 .settings-menu {
@@ -8044,8 +8045,36 @@ html.show-banner-ad .account-panel {
 }
 
 .xp-toast-gain {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
   color: var(--gold);
   font-variant-numeric: tabular-nums;
+}
+
+/* Progress through the level, filling after the toast has arrived. */
+.xp-toast-progress {
+  display: block;
+  width: 100%;
+  min-width: 5.5rem;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gold) 22%, transparent);
+  overflow: hidden;
+}
+
+.xp-toast-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+  transition: width calc(var(--dur-slow) * 2) var(--ease-out) var(--dur-base);
+}
+
+.xp-toast-level .xp-toast-progress {
+  margin-top: 0.3rem;
 }
 
 .xp-toast-level {
@@ -8082,6 +8111,7 @@ html.show-banner-ad .account-panel {
 }
 
 .xp-toast-level-copy {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
@@ -8170,7 +8200,9 @@ html.show-banner-ad .account-panel {
   .badge-toast,
   .badge-toast .badge-medal,
   .xp-toast,
-  .xp-toast-level-num {
+  .xp-toast-level-num,
+  .xp-toast-progress-fill,
+  .profile-level-fill {
     animation: none;
     transition: none;
   }
@@ -11079,7 +11111,12 @@ button.predicted-score.is-locked {
   font-size: var(--fs-15);
   line-height: 1.35;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-  animation: toast-in 180ms ease-out;
+  animation: toast-in var(--dur-base) var(--ease-out) backwards;
+}
+
+.toast.is-leaving {
+  animation: toast-out var(--dur-fast) var(--ease-out) forwards;
+  pointer-events: none;
 }
 
 .toast > span {
@@ -11112,8 +11149,16 @@ button.predicted-score.is-locked {
   }
 }
 
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .toast {
+  .toast,
+  .toast.is-leaving {
     animation: none;
   }
 }

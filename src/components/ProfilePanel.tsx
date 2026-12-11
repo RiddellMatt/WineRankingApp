@@ -15,6 +15,7 @@ import {
 } from '../lib/badgeUnlocks'
 import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
 import { computePlayerLevel } from '../lib/playerLevel'
+import { STORAGE_PREFIX } from '../brand'
 import { ProfileLevelBar } from './ProfileLevelBar'
 import { TastingRhythmRow } from './TastingRhythmRow'
 import { TasteCard } from './TasteCard'
@@ -161,7 +162,7 @@ export function ProfilePanel({
             <h2 className="profile-panel-name">{displayName}</h2>
             {pro && <span className="pro-badge">PRO</span>}
           </div>
-          <ProfileLevelBar level={playerLevel} />
+          <ProfileLevelBar level={playerLevel} seenKey={`${STORAGE_PREFIX}.level-seen.${profile.id}`} />
           <TastingRhythmRow wines={wines} />
         </div>
       </header>
