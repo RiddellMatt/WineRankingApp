@@ -910,6 +910,50 @@ textarea::placeholder {
   overflow: hidden;
 }
 
+.profile-rhythm {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+  font-size: var(--fs-12);
+}
+
+.profile-rhythm-dots {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.profile-rhythm-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--text-faint);
+  background: transparent;
+  opacity: 0.6;
+}
+
+.profile-rhythm-dot.active {
+  opacity: 1;
+  border-color: var(--gold);
+  background: var(--gold);
+}
+
+.profile-rhythm-dot.current {
+  border-style: dashed;
+  opacity: 1;
+}
+
+.profile-rhythm-label {
+  min-width: 0;
+  color: var(--text-dim);
+}
+
+.profile-rhythm-label strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .profile-level-fill {
   height: 100%;
   border-radius: 999px;

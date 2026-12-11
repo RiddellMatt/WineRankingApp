@@ -16,6 +16,7 @@ import {
 import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
 import { computePlayerLevel } from '../lib/playerLevel'
 import { ProfileLevelBar } from './ProfileLevelBar'
+import { TastingRhythmRow } from './TastingRhythmRow'
 import { TasteCard } from './TasteCard'
 import { YearRecapEntry } from './YearRecapEntry'
 import type { TastePrior } from '../lib/tasteQuiz'
@@ -161,6 +162,7 @@ export function ProfilePanel({
             {pro && <span className="pro-badge">PRO</span>}
           </div>
           <ProfileLevelBar level={playerLevel} />
+          <TastingRhythmRow wines={wines} />
         </div>
       </header>
 
