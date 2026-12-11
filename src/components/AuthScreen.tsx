@@ -12,6 +12,8 @@ import { isNativeApp } from '../lib/platform'
 import { EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
 import { BackButton } from './BackButton'
 import { CloseButton } from './CloseButton'
+import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
+import { RESET_CODE_LENGTH } from '../lib/passwordReset'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import {
   clearRememberedReferralCode,
@@ -23,6 +25,8 @@ import {
 
 /** Survives the trip to the system browser and back. */
 let lastProvider: 'google' | 'apple' = 'apple'
+
+type AuthMode = 'signin' | 'signup' | 'forgot' | 'code'
 
 export interface SaveAccountOptions {
   /** Why we're asking now, in one sentence. */
@@ -44,6 +48,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     signUp,
     signInWithOAuth,
     sendPasswordReset,
+    verifyResetCode,
     resendConfirmation,
     resetLinkError,
     clearResetLinkError,
@@ -56,7 +61,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const phone = usePhoneAuthLayout()
   const [referralCode, setReferralCode] = useState(loadRememberedReferralCode)
   const [emailOpen, setEmailOpen] = useState(() => Boolean(loadRememberedReferralCode()))
-  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>(
+  // 'code': the reset email is sent, and its code is typed here.
+  const [mode, setMode] = useState<AuthMode>(
     save || loadRememberedReferralCode() ? 'signup' : 'signin',
   )
   // The provider whose login already has an account, to offer signing in to it.
@@ -77,6 +83,10 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [unconfirmedEmail, setUnconfirmedEmail] = useState('')
   const [resendWait, setResendWait] = useState(0)
   const [resending, setResending] = useState(false)
+  const [code, setCode] = useState('')
+  const [codeStatus, setCodeStatus] = useState<ResetCodeStatus>('idle')
+  const [codeAttempt, setCodeAttempt] = useState(0)
+  const resetting = mode === 'forgot' || mode === 'code'
 
   // Supabase allows one confirmation email a minute per address.
   useEffect(() => {
@@ -99,12 +109,46 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     clearResetLinkError()
   }, [resetLinkError, clearResetLinkError])
 
-  function switchMode(next: 'signin' | 'signup' | 'forgot') {
+  function switchMode(next: AuthMode) {
     setMode(next)
     setFieldErrors({})
     setError('')
     setInfo('')
     setUnconfirmedEmail('')
+    setCode('')
+    setCodeStatus('idle')
+  }
+
+  async function handleVerifyCode(value: string) {
+    if (codeStatus === 'checking' || value.length !== RESET_CODE_LENGTH) return
+    setError('')
+    setInfo('')
+    setCodeStatus('checking')
+    // The code signs in to that account, so a guest's wines come along as with signing in.
+    save?.onBeforeSignIn()
+    const err = await verifyResetCode(email.trim(), value)
+    if (err) {
+      setCodeStatus('wrong')
+      setCodeAttempt((n) => n + 1)
+      setError(err)
+    }
+    // On success the new-password screen takes over.
+  }
+
+  async function handleResendCode() {
+    setError('')
+    setInfo('')
+    setCode('')
+    setCodeStatus('idle')
+    setResending(true)
+    const err = await sendPasswordReset(email.trim())
+    setResending(false)
+    if (err) {
+      setError(err)
+      return
+    }
+    setInfo('A new code is on its way.')
+    setResendWait(60)
   }
 
   async function handleResend() {
@@ -180,6 +224,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (mode === 'code') return
     const invalid = authFieldErrors({ mode, displayName, email, password })
     setFieldErrors(invalid)
     const first = (['displayName', 'email', 'password'] as const).find((field) => invalid[field])
@@ -198,11 +243,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
         setError(err)
         return
       }
-      setInfo(
-        isNativeApp()
-          ? 'If there is an account for this email, a reset link is on its way. Open it on this phone.'
-          : 'If there is an account for this email, a reset link is on its way.',
-      )
+      switchMode('code')
+      setResendWait(60)
       return
     }
     if (mode === 'signup' && save) {
@@ -264,7 +306,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const canGoBack = phone && emailOpen && !save && !normalizeReferralCode(referralCode)
 
   // The save sheet slides down when closed by hand, and drags down to close.
-  const saveSheet = useSheetDismiss({ onClose: () => save?.onClose(), locked: busy })
+  const saveSheet = useSheetDismiss({ onClose: () => save?.onClose(), locked: busy || codeStatus === 'checking' })
 
   function backToChoices() {
     setEmailOpen(false)
@@ -314,7 +356,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
         <div className="auth-commit">
           {configError && <p className="form-error auth-config-error">{configError}</p>}
 
-          {mode !== 'forgot' && (
+          {!resetting && (
             <div className="auth-oauth">
               <button
                 type="button"
@@ -346,12 +388,70 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             </button>
           )}
 
-          {showEmail ? (
+          {showEmail && mode === 'code' ? (
+            <>
+              <div className="auth-reset-intro">
+                <h2>Enter the code</h2>
+                <p>
+                  We emailed a {RESET_CODE_LENGTH}-digit code to <span className="auth-reset-email">{email.trim()}</span>.
+                  Tapping the link in the email works too.
+                </p>
+              </div>
+              <form
+                className="auth-form auth-code-form"
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void handleVerifyCode(code)
+                }}
+              >
+                <ResetCodeField
+                  value={code}
+                  onChange={(next) => {
+                    setCode(next)
+                    if (codeStatus === 'wrong') {
+                      setCodeStatus('idle')
+                      setError('')
+                    }
+                  }}
+                  onComplete={(next) => void handleVerifyCode(next)}
+                  status={codeStatus}
+                  attempt={codeAttempt}
+                  describedBy={error ? 'auth-code-error' : undefined}
+                />
+                <div className="auth-code-status" aria-live="polite">
+                  {codeStatus === 'checking' ? (
+                    <p className="auth-info">Checking…</p>
+                  ) : error ? (
+                    <p id="auth-code-error" className="form-error">{error}</p>
+                  ) : info ? (
+                    <p className="auth-info">{info}</p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  className="link-btn auth-resend auth-code-resend"
+                  disabled={resending || resendWait > 0 || codeStatus === 'checking'}
+                  onClick={() => void handleResendCode()}
+                >
+                  {resending ? 'Sending…' : resendWait > 0 ? `Send a new code (${resendWait}s)` : 'Send a new code'}
+                </button>
+              </form>
+              <button
+                type="button"
+                className="link-btn auth-toggle"
+                disabled={codeStatus === 'checking'}
+                onClick={() => switchMode('forgot')}
+              >
+                Use a different email
+              </button>
+            </>
+          ) : showEmail ? (
             <>
               {mode === 'forgot' ? (
                 <div className="auth-reset-intro">
                   <h2>Reset your password</h2>
-                  <p>Enter your account email. We'll send a link to choose a new password.</p>
+                  <p>Enter your account email. We'll send a code to choose a new password.</p>
                 </div>
               ) : (
                 <div className="auth-divider" aria-hidden="true">
@@ -510,7 +610,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                         ? 'Save account'
                         : 'Create account'
                       : mode === 'forgot'
-                        ? 'Send reset link'
+                        ? 'Send code'
                         : 'Sign in'}
                 </button>
               </form>
@@ -540,7 +640,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             </button>
           )}
 
-          {!save && mode !== 'forgot' && (
+          {!save && !resetting && (
             <button type="button" className="link-btn auth-guest" disabled={busy} onClick={() => void handleGuest()}>
               Try it first, no account needed
             </button>

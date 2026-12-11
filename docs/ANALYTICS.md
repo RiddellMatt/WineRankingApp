@@ -22,7 +22,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `signed_up` | First session of a new account, any sign-in method | `method`, `referred` (an invite code was used) |
 | `signed_in` | An existing account signs in on this device (not app restarts) | `method` |
 | `password_reset_requested` | "Forgot password?" sends a reset email | |
-| `password_reset_completed` | A new password is saved from a reset link | |
+| `password_reset_code_verified` | The code from the reset email is accepted in the app | |
+| `password_reset_completed` | A new password is saved from a reset link or code | |
 | `confirmation_email_resent` | "Resend confirmation email" sends a new sign-up link | |
 | `wine_added` | A new tasted or wishlist wine is saved, or a wishlist wine is marked tasted | `status`, `tried_count`, `rated`, `pro`, `method` (`manual`, `label_scan`, `from_wishlist`, `menu` for menu and shelf scans, `friend`) |
 | `free_limit_reached` | A free account hits the cellar or wishlist cap | `kind` |

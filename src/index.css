@@ -5206,6 +5206,141 @@ html.keyboard-open .auth-screen {
   color: var(--text-dim);
 }
 
+/* The reset email's code, typed as six tiles. One transparent input sits on
+   top, so iOS can offer the code and a paste fills every tile. */
+.auth-reset-email {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.reset-code {
+  position: relative;
+  margin-top: 0.25rem;
+}
+
+.reset-code-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  letter-spacing: 2.5rem;
+  z-index: 1;
+}
+
+.reset-code-input::selection {
+  background: transparent;
+}
+
+.reset-code-tiles {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.reset-code-tile {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 3.25rem;
+  height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-family: var(--font-display);
+  font-size: var(--fs-24);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.reset-code-tile.is-filled {
+  border-color: var(--selected-border);
+}
+
+.reset-code-tile.is-active {
+  border-color: var(--accent);
+}
+
+/* A caret in the empty tile that takes the next digit. */
+.reset-code-tile.is-active:not(.is-filled)::after {
+  content: '';
+  width: 2px;
+  height: 1.4rem;
+  border-radius: 1px;
+  background: var(--text);
+  animation: reset-code-caret 1s steps(1) infinite;
+}
+
+.reset-code-digit {
+  animation: motion-pop-in var(--dur-fast) var(--ease-spring);
+}
+
+.reset-code.is-checking .reset-code-tile {
+  opacity: 0.55;
+}
+
+.reset-code.is-wrong .reset-code-tile {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.reset-code.is-wrong .reset-code-tiles {
+  animation: reset-code-shake var(--dur-slow) var(--ease-out);
+}
+
+/* Keeps the form from jumping between "Checking…", an error and nothing. */
+.auth-code-status {
+  min-height: 1.4rem;
+  text-align: center;
+}
+
+.auth-code-status .form-error {
+  margin: 0;
+}
+
+.auth-code-resend {
+  align-self: center;
+  margin: 0;
+}
+
+@keyframes reset-code-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes reset-code-shake {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reset-code-tile.is-active:not(.is-filled)::after,
+  .reset-code-digit,
+  .reset-code.is-wrong .reset-code-tiles {
+    animation: none;
+  }
+}
+
 .app-footer-note {
   order: 4;
   text-align: center;

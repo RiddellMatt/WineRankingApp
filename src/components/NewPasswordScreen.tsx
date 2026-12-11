@@ -4,7 +4,7 @@ import { APP_NAME } from '../brand'
 import { DecantiLogo, usesThemeWordmarkLogo } from './DecantiLogo'
 import { useAppTheme } from '../lib/useAppTheme'
 
-/** Opens from a password reset link, signed in, before the rest of the app. */
+/** Opens after a password reset link or code, signed in, before the rest of the app. */
 export function NewPasswordScreen() {
   const theme = useAppTheme()
   const showThemeLogo = usesThemeWordmarkLogo(theme)

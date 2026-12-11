@@ -53,6 +53,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 - `AuthContext.tsx`: email and password, Google and Apple, and guests (`signInAnonymously`; `isGuest` is `user.is_anonymous`).
 - Google, and Apple on Android: a browser flow in `lib/mobileOAuth.ts` that returns through `com.northline.decanti://login-callback`.
 - Apple on iOS: native sheet, `lib/appleSignIn.ts` plus `DecantiAppleSignInPlugin` in `ios/App/App/DecantiBridgeViewController.swift`. Setup in `mobile/APPLE_SIGN_IN.md`.
+- Password reset: the email carries a 6-digit code, typed in `AuthScreen` (`ResetCodeField`, `verifyResetCode`), and a link handled by `lib/passwordRecovery.ts`. Both end on `NewPasswordScreen`.
 - Saving a guest links the new login to the same user id (`linkIdentity`); `lib/guestCarryOver.ts` brings a guest's wines into an existing account.
 
 ## Pro and purchases
