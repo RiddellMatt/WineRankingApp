@@ -6,9 +6,6 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
-- [ ] **Apply the scan reservation migration, then deploy `scan-menu` and `scan-label`** (2026-12-11, scan quota PR)
-  Once the PR is merged: in the Supabase dashboard, run `supabase/migrations/20261212_scan_usage_reservations.sql` in the SQL editor (or `supabase db push`). Then deploy both functions (`supabase functions deploy scan-menu scan-label`). Keep this order: the new functions need the `counted` column.
-  Why: until then, parallel requests can get past the scan quota, and failed scans can be retried without limit, each one a paid Gemini call.
 - [ ] **Put a hard limit on Gemini usage** (2026-12-11, reel review)
   In Google Cloud console, go to APIs & Services, then Generative Language API, then Quotas, and lower requests per day to a level you're happy to pay for. A budget alert only emails you; it doesn't stop the spending.
   Why: a bug or an abused key would otherwise run up the bill until someone notices.
@@ -18,4 +15,5 @@ Newest first. Each item says where it came from and why it matters.
 
 ## Done
 
-Nothing yet.
+- [x] **Apply the scan reservation migration, then deploy `scan-menu` and `scan-label`** (2026-12-11, PR #274)
+  Claude applied `20261212_scan_usage_reservations.sql` and deployed both functions (scan-label v44, scan-menu v43), then checked the live files match the repo and the `counted` column exists on both usage tables.
