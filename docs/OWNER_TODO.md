@@ -6,6 +6,11 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Save the test account's password as an environment variable** (2026-12-11, test account)
+  1. In claude.ai, open this cloud environment's settings and add `DECANTI_TEST_PASSWORD` with the password for testdecanti@gmail.com.
+  2. If the simulator screenshots should sign in later, add the same variable in Codemagic too.
+  Why: Claude can then sign in as the test account in future sessions without the password ever being pasted into a chat or committed.
+
 - [ ] **Sign off on the iOS simulator screenshots workflow, then reconnect Codemagic's push trigger** (2026-12-11, simulator screenshots PR)
   1. Review the PR: `ios-sim-screens` in `codemagic.yaml` is manual only, capped at 20 minutes, about 8–12 build minutes a run. Merge it if you're happy with that. Claude asks before every run.
   2. In Codemagic, open the app, then Settings, then Webhooks, and check a GitHub webhook exists and recent deliveries succeed. If not, add it (Codemagic shows the URL), or reconnect the repository.

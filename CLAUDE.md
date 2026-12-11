@@ -40,7 +40,7 @@ When asked to scout or scrape Reddit for feature ideas, app ideas or threads to 
 `testdecanti@gmail.com` ("Testuser", Pro) is the designated development account in the production Supabase project. Use it, never a real user's account, to sign in and check signed-in screens.
 
 - Password: the `DECANTI_TEST_PASSWORD` environment variable, if set. Never write it into the repo.
-- Its cellar is seeded (16 tried wines across 11 countries, 3 wishlist), so badges, journeys, the rhythm line, the December challenge and the year recap have something to show. Wines added after the seed carry today's `added_at`, because the account was reset.
+- Its cellar is seeded (16 tried wines across 11 countries, 3 wishlist), so badges, journeys, the rhythm line, the December challenge and the year recap have something to show. The seeded wines' tasting dates are spread through 2026, but all were added on 2026-12-11: after a reset the database refuses older `added_at` values.
 - To start it over: `select * from private.reset_profile('testdecanti@gmail.com');`, then reseed. Ask the user before resetting or reseeding.
 
 ## iOS simulator screenshots: ask first, checkpoints only
