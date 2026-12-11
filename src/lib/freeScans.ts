@@ -39,12 +39,15 @@ export function remainingFreeScans(used: number, bonus = 0, isGuest = false): nu
 export async function refreshFreeScansLeft(userId: string, isGuest = false): Promise<void> {
   const supabase = getSupabase()
   const countRows = async (table: 'label_scan_usage' | 'menu_scan_usage') => {
-    const { count, error } = await supabase
-      .from(table)
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', userId)
-    if (error) throw error
-    return count ?? 0
+    const query = () =>
+      supabase.from(table).select('*', { count: 'exact', head: true }).eq('user_id', userId)
+    // Failed and empty scans keep a row with counted = false; they don't use a scan.
+    const counted = await query().eq('counted', true)
+    if (!counted.error) return counted.count ?? 0
+    // Before the counted column exists, every row was a used scan.
+    const all = await query()
+    if (all.error) throw all.error
+    return all.count ?? 0
   }
   try {
     const [labels, menus, profile] = await Promise.all([

@@ -19,6 +19,7 @@ const USER_FACING_CODES = new Set([
   'auth_required',
   'pro_required',
   'quota_exceeded',
+  'rate_limited',
   'no_data',
   'bad_image',
 ])

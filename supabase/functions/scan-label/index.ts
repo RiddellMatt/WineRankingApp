@@ -3,7 +3,12 @@ import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import { rankModelsForScan, saveVisionSamples } from '../_shared/geminiModelHealth.ts'
 import { callGeminiVision, type VisionAttemptSample } from '../_shared/geminiVision.ts'
 import { recordScanEvent } from '../_shared/scanMetrics.ts'
-import { assertProAndScanQuota, ScanPreflightError } from '../_shared/scanPreflight.ts'
+import {
+  assertProAndScanQuota,
+  reserveScan,
+  ScanPreflightError,
+  type ScanReservation,
+} from '../_shared/scanPreflight.ts'
 import { deleteScanUpload, resolveScanImageFromBody } from '../_shared/scanImage.ts'
 import { freeAiScansFor } from '../_shared/scanQuota.ts'
 
@@ -158,6 +163,7 @@ Deno.serve(async (req) => {
   const requestStarted = Date.now()
   let userId: string | null = null
   let admin: ReturnType<typeof createClient> | null = null
+  let reservation: ScanReservation | null = null
   const metrics: {
     durationMsPreflight?: number
     durationMsImage?: number
@@ -242,14 +248,33 @@ Deno.serve(async (req) => {
       imageBase64 = resolved.imageBase64
       mimeType = resolved.mimeType
       cleanupPath = resolved.cleanupPath
+      // Hold the scan before the paid Gemini call; released if the scan fails.
+      reservation = await reserveScan(
+        admin,
+        user.id,
+        'label_scan_usage',
+        quota,
+        'pro_required',
+        'quota_exceeded',
+      )
       metrics.durationMsPreflight = Date.now() - preflightStart
       metrics.durationMsImage = Date.now() - preflightStart
       metrics.imageBytes = approxImageBytes(imageBase64.length)
     } catch (e) {
+      await deleteScanUpload(admin, cleanupPath)
       if (e instanceof ScanPreflightError) {
         metrics.errorCode = e.code
         metrics.durationMsPreflight = Date.now() - preflightStart
         await flushMetrics('error')
+        if (e.code === 'rate_limited') {
+          return jsonResponse(
+            {
+              error: "You've scanned a lot today. Try again tomorrow.",
+              code: 'rate_limited',
+            },
+            429,
+          )
+        }
         if (e.code === 'pro_required') {
           return jsonResponse(
             {
@@ -276,12 +301,14 @@ Deno.serve(async (req) => {
 
     if (!imageBase64 || imageBase64.length > MAX_IMAGE_CHARS) {
       await deleteScanUpload(admin, cleanupPath)
+      await reservation?.release()
       metrics.errorCode = 'image_too_large'
       await flushMetrics('error')
       return jsonResponse({ error: 'That photo is too large. Try a smaller one.', code: 'bad_image' }, 400)
     }
     if (!mimeType.startsWith('image/')) {
       await deleteScanUpload(admin, cleanupPath)
+      await reservation?.release()
       metrics.errorCode = 'bad_mime'
       await flushMetrics('error')
       return jsonResponse({ error: 'That file isn\'t a photo. Pick a photo and try again.', code: 'bad_image' }, 400)
@@ -304,6 +331,7 @@ Deno.serve(async (req) => {
       metrics.fallbackAttempts = Math.max(0, vision.attempts - 1)
       metrics.durationMsGemini = vision.durationMs
     } catch (e) {
+      await reservation?.release()
       if (req.signal.aborted) {
         metrics.errorCode = 'client_aborted'
         await flushMetrics('error')
@@ -325,6 +353,7 @@ Deno.serve(async (req) => {
     try {
       parsed = parseJsonFromModel(vision.text)
     } catch {
+      await reservation?.release()
       metrics.errorCode = 'parse_failed'
       await flushMetrics('error')
       return jsonResponse({ error: "Couldn't read that photo. Try again.", code: 'scan_failed' }, 502)
@@ -350,6 +379,7 @@ Deno.serve(async (req) => {
     metrics.fieldsExtracted = countLabelFields(fields)
 
     if (!label.name && !label.winery && !label.varietal) {
+      await reservation?.release()
       metrics.errorCode = 'no_data'
       await flushMetrics('no_data')
       return jsonResponse(
@@ -359,18 +389,18 @@ Deno.serve(async (req) => {
     }
 
     if (req.signal.aborted) {
+      await reservation?.release()
       metrics.errorCode = 'client_aborted'
       await flushMetrics('error')
       return new Response(null, { status: 499 })
     }
-
-    await admin.from('label_scan_usage').insert({ user_id: user.id })
 
     const remaining = Math.max(0, quotaLimit - quotaCount - 1)
     await flushMetrics('success')
 
     return jsonResponse({ label, remaining })
   } catch (e) {
+    await reservation?.release()
     metrics.errorCode = 'unexpected'
     await flushMetrics('error')
     console.error('scan-label: unexpected error', e)

@@ -46,5 +46,7 @@ test('the label prompt asks for uncertain fields and the server filters them', (
 
 test('a menu or shelf photo with no wines does not use up a scan', () => {
   const source = readFileSync('supabase/functions/scan-menu/index.ts', 'utf8')
-  assert.match(source, /if \(wines\.length > 0\) \{\s*await admin\.from\('menu_scan_usage'\)\.insert/)
+  // The scan is reserved before Gemini runs and released when nothing is found.
+  assert.match(source, /if \(wines\.length === 0\) \{\s*await reservation\?\.release\(\)/)
+  assert.doesNotMatch(source, /from\('menu_scan_usage'\)\.insert/)
 })

@@ -15,6 +15,21 @@ export function freeAiScansFor(isGuest: boolean): number {
   return isGuest ? GUEST_AI_SCANS : FREE_AI_SCANS
 }
 
+/**
+ * Scan attempts per account in any 24 hours, label and menu together, counting
+ * failed and empty scans. Each attempt is a paid Gemini call, so this bounds
+ * what one account can cost even when its scans don't use up its quota.
+ */
+export const DAILY_SCAN_ATTEMPTS = 40
+
+/**
+ * Whether a reserved scan may go ahead: `before` is the counted scans that
+ * were reserved ahead of it, so only the first `limit` of a burst get through.
+ */
+export function reservationAllowed(before: number, limit: number): boolean {
+  return before < limit
+}
+
 export type ScanUsageKind = 'menu' | 'label'
 
 /**
