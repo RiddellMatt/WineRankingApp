@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
  * flag on a passport stamp, is shown as it is.
  */
 const GLYPHS: Record<string, ReactNode> = {
-  // Wine glass: First Pour, monthly log
+  // Wine glass: First Pour, style sampler challenge
   '🍷': (
     <>
       <path d="M7 3h10l-.4 4.6a4.6 4.6 0 0 1-9.2 0z" />
@@ -35,11 +35,11 @@ const GLYPHS: Record<string, ReactNode> = {
       <path d="M8.5 11h7M8.5 14.5h7M8.5 18h4" />
     </>
   ),
-  // Plane: Traveler
+  // Plane: Traveler, new places challenge
   '✈': (
     <path d="M12 2.75c.85 0 1.4.85 1.4 1.9v4.6l6.85 4.4v1.6l-6.85-2v4.4l2.2 1.7v1.6L12 20.1l-3.6.85v-1.6l2.2-1.7v-4.4l-6.85 2v-1.6l6.85-4.4v-4.6c0-1.05.55-1.9 1.4-1.9z" />
   ),
-  // Two people: Social
+  // Two people: Social, share-a-bottle challenge
   '👥': (
     <>
       <circle cx="9" cy="8" r="3.25" />
@@ -55,7 +55,7 @@ const GLYPHS: Record<string, ReactNode> = {
       <path d="M15.6 8.4 13.6 13.6 8.4 15.6 10.4 10.4z" />
     </>
   ),
-  // Two flutes: Host, Champagne
+  // Two flutes: Host, Champagne, sparkling challenge
   '🥂': (
     <>
       <g transform="translate(10.1 3.25) rotate(14)">
@@ -73,6 +73,29 @@ const GLYPHS: Record<string, ReactNode> = {
     <>
       <path d="M3.5 12.1V4.5a1 1 0 0 1 1-1h7.6a1 1 0 0 1 .7.3l7.9 7.9a1 1 0 0 1 0 1.4l-7.6 7.6a1 1 0 0 1-1.4 0l-7.9-7.9a1 1 0 0 1-.3-.7z" />
       <circle cx="8" cy="8" r="1.4" />
+    </>
+  ),
+  // Sliders: taste profile challenge
+  '🎚': (
+    <>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </>
+  ),
+  // Balance scale: value rating challenge
+  '⚖': (
+    <>
+      <path d="M12 3.5V20M8 20.5h8M5 6.5h14" />
+      <path d="M6.5 6.5 3.5 13a3 3 0 0 0 6 0z" />
+      <path d="M17.5 6.5 14.5 13a3 3 0 0 0 6 0z" />
+    </>
+  ),
+  // Hourglass: aged wine challenge
+  '⏳': (
+    <>
+      <path d="M6.5 3h11M6.5 21h11" />
+      <path d="M7.5 3c0 4.5 4.5 6 4.5 9s-4.5 4.5-4.5 9M16.5 3c0 4.5-4.5 6-4.5 9s4.5 4.5 4.5 9" />
     </>
   ),
   // Sun over hills: Tuscany

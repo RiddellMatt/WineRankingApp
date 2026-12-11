@@ -1,15 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Avatar } from './Avatar'
 import type { FriendCellarSnapshot } from '../lib/explorerStats'
 import {
   buildMonthlyChallengeFriends,
   challengeForMonth,
   computeMonthlyChallengeProgress,
-  loadMonthlyChallengeJoined,
   monthDisplayLabel,
   monthlyChallengeDetailLine,
-  monthKey,
-  saveMonthlyChallengeJoined,
 } from '../lib/monthlyChallenges'
 import type { MonthlyChallengeFriendRow } from '../lib/monthlyChallenges'
 import type { Wine } from '../types'
@@ -33,9 +30,7 @@ export function MonthlyChallengeCard({
   viewerAvatarUrl,
 }: Props) {
   const now = useMemo(() => new Date(), [])
-  const key = monthKey(now)
   const challenge = useMemo(() => challengeForMonth(now), [now])
-  const [joined, setJoined] = useState(() => loadMonthlyChallengeJoined(key))
 
   const progress = useMemo(
     () => computeMonthlyChallengeProgress(challenge, wines, completedJourneys, now),
@@ -63,11 +58,6 @@ export function MonthlyChallengeCard({
 
   const pct = progress.percent
 
-  function handleJoin() {
-    saveMonthlyChallengeJoined(key, true)
-    setJoined(true)
-  }
-
   return (
     <section className="passport-card monthly-challenge-card" aria-labelledby="monthly-challenge-title">
       <div className="monthly-challenge-head">
@@ -81,35 +71,29 @@ export function MonthlyChallengeCard({
         </div>
       </div>
 
-      {joined ? (
-        <>
-          <div className="monthly-challenge-progress-row">
-            <div className="journey-progress-track monthly-challenge-track">
-              <div
-                className={`journey-progress-fill monthly-challenge-fill ${progress.complete ? 'complete' : ''}`}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <span className="journey-progress-label">{progress.progressLabel}</span>
-          </div>
-          {progress.complete && (
-            <p className="monthly-challenge-done" role="status">
-              Challenge complete — nice work this month.
-            </p>
-          )}
-        </>
-      ) : (
-        <div className="monthly-challenge-join">
-          <p className="monthly-challenge-join-copy">
-            Optional monthly goal — join to track progress and compare with friends.
-          </p>
-          <button type="button" className="btn primary small" onClick={handleJoin}>
-            Join challenge
-          </button>
+      <div className="monthly-challenge-progress-row">
+        <div
+          className="journey-progress-track monthly-challenge-track"
+          role="progressbar"
+          aria-label={`${challenge.title} progress`}
+          aria-valuemin={0}
+          aria-valuemax={progress.target}
+          aria-valuenow={progress.current}
+        >
+          <div
+            className={`journey-progress-fill monthly-challenge-fill ${progress.complete ? 'complete' : ''}`}
+            style={{ width: `${pct}%` }}
+          />
         </div>
+        <span className="journey-progress-label">{progress.progressLabel}</span>
+      </div>
+      {progress.complete && (
+        <p className="monthly-challenge-done" role="status">
+          Challenge complete — nice work this month.
+        </p>
       )}
 
-      {joined && friendSnapshots.length > 0 && (
+      {friendSnapshots.length > 0 && (
         <div className="monthly-challenge-friends">
           <p className="monthly-challenge-friends-label">This month among friends</p>
           <ul className="monthly-challenge-standings">

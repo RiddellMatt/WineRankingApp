@@ -6871,20 +6871,6 @@ html.show-banner-ad .account-panel {
   color: var(--gold);
 }
 
-.monthly-challenge-join {
-  margin-top: 0.85rem;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.65rem;
-}
-
-.monthly-challenge-join-copy {
-  margin: 0;
-  font-size: var(--fs-13);
-  color: var(--text-dim);
-}
-
 .monthly-challenge-friends {
   margin-top: 1rem;
   padding-top: 0.85rem;

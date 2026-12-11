@@ -65,6 +65,8 @@ export interface WineRow {
   notes: string
   tasting_tags?: string[] | null
   with_friend_ids?: string[] | null
+  /** Added by the 20261211 wine comparisons migration. */
+  compared_with_ids?: string[] | null
   purchased_at: string
   tried_on?: string | null
   pours?: { triedOn?: string | null; tried_on?: string | null }[] | null
