@@ -1,0 +1,82 @@
+# Decanti architecture map
+
+Where things live, so a change starts in the right file. Keep it short: update a line when you move something, not a section per feature.
+
+## Stack
+
+React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase for auth, Postgres and edge functions. RevenueCat for in-app purchases, PostHog for analytics and errors, Gemini for AI scans. `site/` is the landing page only.
+
+## Folders
+
+| Path | What's there |
+|---|---|
+| `src/App.tsx` | The app shell: views, tab bar, pushed pages and most sheets. Large; search it rather than read it. |
+| `src/index.css` | All styles. Design tokens at the top (see `DESIGN.md`). Large; search by class name. |
+| `src/components/` | Screens, sheets and shared controls (`CloseButton`, `BackButton`, the cellar list and filter bar). |
+| `src/lib/` | Logic and data access. `*Db.ts` files talk to Supabase tables. |
+| `src/context/AuthContext.tsx` | The only React context: session, sign-in, guests. |
+| `src/config.ts` | Free limits, prices, scan quotas. |
+| `supabase/migrations/` | Schema history; the newest file wins for a function or trigger. |
+| `supabase/functions/` | Edge functions (below), shared code in `_shared/`. |
+| `scripts/` | Tests (`*.test.ts`) and build tools (icons, AdMob patches, deep links). |
+| `ios/App`, `android/` | Native projects. App-local iOS code is in `ios/App/App/`. |
+| `mobile/` | Setup guides: Apple sign-in, RevenueCat, AdMob, push, Codemagic, releases. |
+| `public/` | Static pages: privacy, terms, share, login and password-reset callbacks. |
+
+## App shell
+
+- No router. `App.tsx` holds `view: 'cellar' | 'scan' | 'insights' | 'friends' | 'more' | 'profile'` and renders one of: the cellar list (inline), `ScanHub` (Add), `Insights` or `StatsTeaser` (Stats), `FriendsPanel` or `FriendCellarView` (Social), `ProfileScreen` (More).
+- Pushed pages are state in `App.tsx` (settings sections, a friend's cellar), animated by `lib/navMotion.ts`.
+- Sheets are rendered from `App.tsx` (WineForm, ProPaywallSheet, share, import, rank reveal, taste quiz). Drag-to-close is `lib/useSheetDismiss.ts`.
+- On iOS the tab bar is native (`lib/nativeTabBar.ts`, `@capawesome/capacitor-tab-bar`); on the web it's HTML in `App.tsx`.
+
+## Data
+
+- Supabase tables and their client files:
+  - `wines`: `wineDb.ts`
+  - `profiles`: `profileDb.ts`
+  - `friendships`: `friendsDb.ts`
+  - `activity_events` and reactions: `activityEventsDb.ts`, `activityReactions.ts`
+  - `notifications`: `notificationsDb.ts`
+  - `user_badge_tiers`, `user_journey_completions`: `badgeDb.ts`, `journeyDb.ts`
+  - `user_blocks`, `user_reports`: `blocksDb.ts`, `reportsDb.ts`
+  - `pro_trials`: `trialDb.ts`
+  - `wine_shares`: `wineShare.ts`
+  - Scan usage and corrections are written by edge functions.
+- New users get a `profiles` row from an `auth.users` trigger (latest in `20261123_referrals.sql`); `sync_profile_from_auth_user` (in `20261210_guest_accounts.sql`) keeps email and placeholder names in step.
+- Local storage: `src/storage.ts` (`decanti.wines.v1`), keys in `src/brand.ts`. Without Supabase config the app runs on local storage only. Native sessions are kept in Capacitor Preferences (`lib/capacitorAuthStorage.ts`).
+
+## Auth
+
+- `AuthContext.tsx`: email and password, Google and Apple, and guests (`signInAnonymously`; `isGuest` is `user.is_anonymous`).
+- Google, and Apple on Android: a browser flow in `lib/mobileOAuth.ts` that returns through `com.northline.decanti://login-callback`.
+- Apple on iOS: native sheet, `lib/appleSignIn.ts` plus `DecantiAppleSignInPlugin` in `ios/App/App/DecantiBridgeViewController.swift`. Setup in `mobile/APPLE_SIGN_IN.md`.
+- Saving a guest links the new login to the same user id (`linkIdentity`); `lib/guestCarryOver.ts` brings a guest's wines into an existing account.
+
+## Pro and purchases
+
+- Limits and prices: `src/config.ts`.
+- Who is Pro: `syncProFromServer` in `src/pro.ts`. Signed in, the profile's `is_pro` or an unexpired `pro_until` decides.
+- Buying: only in the native apps (`lib/purchasePath.ts`). `lib/revenueCat.ts` buys and restores; `components/useProCheckout.ts` is shared by the paywall and subscription settings; `revenuecat-webhook` grants or revokes Pro on the server.
+- Paywall: `components/ProPaywallSheet.tsx`, copy per moment in `lib/paywallCopy.ts`. Trials: `lib/proTrial.ts`, `pro_trials`, `send-trial-reminders`.
+
+## AI scans
+
+- Menu and shelf: `lib/menuScanApi.ts` → `scan-menu`; UI `components/MenuScan.tsx`, `ScanHub.tsx`; matching in `src/menuMatch.ts`.
+- Label: `lib/labelScanApi.ts` → `scan-label`.
+- Both use Gemini through `supabase/functions/_shared/geminiVision.ts`. Monthly quotas are in `config.ts` and must match `_shared/scanQuota.ts`.
+
+## Edge functions
+
+`scan-menu`, `scan-label`, `log-scan-correction` (AI scans) · `redeem-pro`, `revenuecat-webhook`, `sync-revenuecat-entitlement` (Pro) · `register-push-token`, `dispatch-notification-push`, `send-trial-reminders` (push) · `wine-share` (share pages) · `delete-account`.
+
+## Native vs web
+
+- `lib/platform.ts`: `isNativeApp()`, `nativePlatform()`.
+- Native only: purchases, push, AdMob banners (off for Pro), haptics, native tab bar, native Apple sign-in, app icon, in-app review.
+- Builds: Codemagic (`codemagic.yaml`). `ios-testflight` and `android-play-internal` run on pushes to `main`, or start one by hand. Locally: `npm run cap:sync`.
+
+## Analytics and tests
+
+- `lib/analytics.ts`: PostHog events and `captureError`. Event list in `docs/ANALYTICS.md`.
+- `npm test` runs `scripts/*.test.*` with `node:test`; tests load app modules through Vite's `ssrLoadModule` (see `scripts/apple-sign-in.test.ts`).

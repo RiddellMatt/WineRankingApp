@@ -1,5 +1,9 @@
 # Decanti: working notes for Claude
 
+## Finding your way
+
+`docs/ARCHITECTURE.md` maps the folders, the app shell, Supabase tables, auth, Pro and purchases, AI scans, edge functions and native vs web. Read it before exploring, and update the line you make stale when you move something.
+
 ## UI work: always use the no-ui-slop skill
 
 Before you build, restyle, polish or review any screen, sheet, component or stylesheet, invoke the `no-ui-slop` skill (`/no-ui-slop`) and follow it. This applies even when the request doesn't mention it, and even for small visual changes.
@@ -10,7 +14,7 @@ Before you build, restyle, polish or review any screen, sheet, component or styl
 
 ## Reviewing design and dev reels
 
-When reviewing a reel or video with the `reel-review` skill, check it against:
+When reviewing a reel or video, use the `reel-review` skill (`.claude/skills/reel-review/`). Check it against:
 
 - `DESIGN.md`: colour roles, type scale, controls, states and the Motion section.
 - `src/index.css`: the design tokens at the top, including the motion curves, durations and press scales.
