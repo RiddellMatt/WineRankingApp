@@ -6,6 +6,12 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Add the reset code to the Reset Password email** (2026-12-11, reset code PR)
+  1. In the Supabase dashboard, go to Authentication, then Emails, then Reset Password, and paste the template from `mobile/STORE_RELEASE.md` §3. It shows `{{ .Token }}` (the code) and keeps the link.
+  2. Under Authentication, then Providers, then Email, check Email OTP Length is 6.
+  3. On a TestFlight build: Forgot password?, enter your email, then check the keyboard offers the code from Mail, it fills all six boxes and goes straight to choosing a new password. Also type a wrong code once and check the boxes turn red and shake.
+  Why: until the template shows the code, the app asks for a code the email doesn't contain (the link still works). iOS code autofill can only be checked on a real phone.
+
 - [ ] **Ship an app build with the badge, challenge and comparison XP changes** (2026-12-11, PRs #272, #273, #276)
   Build and submit the iOS app from `main` as usual. The database changes it needs are already live.
   Why: the new badge goals, Platinum tier, twelve monthly challenges and comparison XP only reach people once they update. Until then, older builds show Platinum badges as Gold.

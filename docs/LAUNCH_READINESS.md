@@ -79,7 +79,7 @@ Ranked by launch risk. Each is a checklist to run on the build you will submit.
 - [ ] Custom SMTP set up (Resend, Postmark or similar). The built-in sender only mails your own team, so new sign-ups never get their confirmation email
 - [ ] Authentication → Rate Limits: emails per hour raised above 30
 - [ ] Redirect URLs include `com.northline.decanti://login-callback`, `https://decantiwine.com/reset-password.html` and `https://decantiwine.com/login-callback.html`
-- [ ] Reset Password email template uses the `token_hash` link from `mobile/STORE_RELEASE.md` §3
+- [ ] Reset Password email template shows `{{ .Token }}` and the `token_hash` link from `mobile/STORE_RELEASE.md` §3
 - [ ] Authentication → Sign In / Providers → **Apple** → Client IDs: `com.northline.decanti.auth,com.northline.decanti` (keep the Services ID, add the bundle ID). Native Sign in with Apple on iOS needs the bundle ID; until it's added the app falls back to Apple's web page (`mobile/APPLE_SIGN_IN.md` §2)
 - [ ] Sign up with a brand-new email address on the release build. The confirmation arrives, and the link opens the app
 

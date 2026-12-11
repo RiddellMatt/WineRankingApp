@@ -49,3 +49,14 @@ export function parsePasswordResetParams(url: string): PasswordResetParams {
 export function isPasswordResetUrl(url: string): boolean {
   return url.startsWith(MOBILE_RESET_REDIRECT)
 }
+
+/**
+ * Digits in a reset code. Supabase's Email OTP Length, under Authentication →
+ * Providers → Email, must match: the reset email shows the code as `{{ .Token }}`.
+ */
+export const RESET_CODE_LENGTH = 6
+
+/** Keep only digits, up to the code's length: typing, paste and autofill all go through this. */
+export function cleanResetCode(raw: string): string {
+  return raw.replace(/\D/g, '').slice(0, RESET_CODE_LENGTH)
+}

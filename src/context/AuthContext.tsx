@@ -18,6 +18,7 @@ import { getDeviceId, loadRememberedReferralCode } from '../lib/referrals'
 import { passwordResetRedirectUrl } from '../lib/passwordReset'
 import {
   completePasswordResetFromUrl,
+  notePasswordRecovery,
   PASSWORD_RECOVERY_EVENT,
   RESET_LINK_ERROR_EVENT,
   takePendingRecovery,
@@ -27,6 +28,7 @@ import {
   friendlyAuthError,
   friendlyEmailAuthError,
   friendlyPasswordResetError,
+  friendlyResetCodeError,
   friendlySupabaseConfigError,
   getSupabaseEnv,
   looksLikePlaceholderConfig,
@@ -60,8 +62,10 @@ interface AuthState {
   configError: string | null
   /** Send the sign-up confirmation email again. */
   resendConfirmation: (email: string) => Promise<string | null>
-  /** Email a link to choose a new password. */
+  /** Email a link, and a code, to choose a new password. */
   sendPasswordReset: (email: string) => Promise<string | null>
+  /** Sign in with the code from the reset email; the new-password screen follows. */
+  verifyResetCode: (email: string, code: string) => Promise<string | null>
   /** Signed in from a reset link: choose a new password before the app opens. */
   passwordRecovery: boolean
   /** A reset link that failed, in plain words, for the sign-in screen. */
@@ -246,6 +250,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null
   }
 
+  async function verifyResetCode(email: string, code: string): Promise<string | null> {
+    const { error } = await getSupabase().auth.verifyOtp({ email, token: code, type: 'recovery' })
+    if (error) return friendlyResetCodeError(error.message)
+    track({ name: 'password_reset_code_verified' })
+    // Supabase sends PASSWORD_RECOVERY too; this also covers listeners added later.
+    notePasswordRecovery()
+    return null
+  }
+
   async function updatePassword(password: string): Promise<string | null> {
     const { error } = await getSupabase().auth.updateUser({ password })
     if (error) return friendlyPasswordResetError(error.message)
@@ -334,6 +347,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         exitOffline,
         configError,
         sendPasswordReset,
+        verifyResetCode,
         passwordRecovery: passwordRecovery && Boolean(session),
         resetLinkError,
         clearResetLinkError: () => setResetLinkError(null),

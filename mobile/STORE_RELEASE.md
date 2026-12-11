@@ -63,24 +63,30 @@ The second line is for password reset emails (see below).
 
 ### Password reset (email accounts)
 
-"Forgot password?" on the email sign-in screen sends a reset email. Its link opens
+"Forgot password?" on the email sign-in screen sends a reset email with a 6-digit code
+and a link. The code is typed straight into the app. The link opens
 `https://decantiwine.com/reset-password.html`, which opens the app at
-`com.northline.decanti://reset-password`, where the person chooses a new password.
+`com.northline.decanti://reset-password`. Either way the person then chooses a new password.
 
 1. **Custom SMTP (required).** Supabase's built-in email service only sends to members
    of your Supabase team, a few emails an hour. Set up an email provider (Resend, Postmark,
    AWS SES…) under **Authentication → Emails → SMTP Settings**, then raise
    **Authentication → Rate Limits → emails per hour** from 30.
 2. **Redirect URL (required).** Add `https://decantiwine.com/reset-password.html` as above.
-3. **Reset email template (recommended).** In **Authentication → Emails → Reset Password**,
-   change the link to:
+3. **Reset email template (required for the code).** In **Authentication → Emails → Reset Password**,
+   set the body to show the code, with the link as a backup:
 
    ```html
-   <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">Reset your password</a>
+   <h2>Reset your Decanti password</h2>
+   <p>Enter this code in the app:</p>
+   <p style="font-size:28px;font-weight:600;letter-spacing:6px">{{ .Token }}</p>
+   <p>Or <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">reset your password with this link</a>.</p>
    ```
 
-   The default link works too, but only on the phone where the reset was asked for, and
-   email security scanners that open links in advance can use it up. The app accepts both.
+   The app expects 6 digits: keep **Authentication → Providers → Email → Email OTP Length** at 6
+   (it's `RESET_CODE_LENGTH` in `src/lib/passwordReset.ts`). Without `{{ .Token }}` the email
+   has no code and only the link works. The default link works too, but only on the phone where
+   the reset was asked for, and email security scanners that open links in advance can use it up.
 
 Enable **Google** and **Apple** providers in Supabase (same as web OAuth setup). Step-by-step Apple: [APPLE_SIGN_IN.md](./APPLE_SIGN_IN.md).
 

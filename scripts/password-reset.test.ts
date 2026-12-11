@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createServer, type ViteDevServer } from 'vite'
 import {
+  cleanResetCode,
   isPasswordResetUrl,
   MOBILE_RESET_REDIRECT,
   parsePasswordResetParams,
   PASSWORD_RESET_PAGE,
   passwordResetRedirectUrl,
+  RESET_CODE_LENGTH,
 } from '../src/lib/passwordReset.ts'
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -77,4 +79,27 @@ test('the reset page opens the app on both phones', () => {
   const manifest = read('android/app/src/main/AndroidManifest.xml')
   assert.match(manifest, /android:host="reset-password"/)
   assert.match(read('scripts/configure-deeplinks.mjs'), /android:host="reset-password"/)
+})
+
+test('reset codes keep only digits, up to the code length', () => {
+  assert.equal(RESET_CODE_LENGTH, 6)
+  assert.equal(cleanResetCode('482913'), '482913')
+  assert.equal(cleanResetCode(' 482 913 '), '482913')
+  assert.equal(cleanResetCode('482-913'), '482913')
+  assert.equal(cleanResetCode('48291355'), '482913')
+  assert.equal(cleanResetCode('abc'), '')
+})
+
+test('a wrong or used reset code reads as a plain sentence', () => {
+  assert.equal(config.friendlyResetCodeError('Token has expired or is invalid'), config.RESET_CODE_FAILED)
+  assert.equal(config.friendlyResetCodeError('otp_expired'), config.RESET_CODE_FAILED)
+  assert.doesNotMatch(config.friendlyResetCodeError('Token has expired or is invalid'), /token|otp/i)
+})
+
+test('the code step offers iOS autofill and checks the code itself', () => {
+  const field = read('src/components/ResetCodeField.tsx')
+  assert.match(field, /autoComplete="one-time-code"/)
+  assert.match(field, /inputMode="numeric"/)
+  const auth = read('src/context/AuthContext.tsx')
+  assert.match(auth, /verifyOtp\(\{ email, token: code, type: 'recovery' \}\)/)
 })

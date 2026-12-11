@@ -122,6 +122,14 @@ export function friendlyEmailAuthError(message: string): string {
 export const RESET_LINK_FAILED =
   "That reset link didn't work. It may have expired or been used already, or it was opened on another device. Ask for a new link below."
 
+export const RESET_CODE_FAILED = "That code didn't work. Check the digits, or send a new code."
+
+/** A reset code typed in the app: a wrong or used-up code, or a limit. */
+export function friendlyResetCodeError(message: string): string {
+  if (/expired|invalid|otp|token|not found/i.test(message)) return RESET_CODE_FAILED
+  return friendlyEmailAuthError(message)
+}
+
 /** Password reset errors: the email link, then saving the new password. */
 export function friendlyPasswordResetError(message: string): string {
   if (
