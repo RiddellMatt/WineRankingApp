@@ -5934,6 +5934,7 @@ html.show-banner-ad .account-panel {
   text-shadow: none;
 }
 
+.badge-tiers-row.badge-tier-platinum .badge-tiers-name,
 .badge-tiers-row.badge-tier-diamond .badge-tiers-name {
   color: #0a2a38;
   text-shadow: none;
@@ -7261,6 +7262,10 @@ html.show-banner-ad .account-panel {
 
 .badge-tier-gold {
   background: #e3bf4a;
+}
+
+.badge-tier-platinum {
+  background: #cbc3ea;
 }
 
 .badge-tier-diamond {

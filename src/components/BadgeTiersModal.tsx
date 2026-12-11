@@ -1,10 +1,8 @@
 import { useEffect } from 'react'
 import { useDialogExit } from '../lib/useSheetDismiss'
-import { BADGE_DEFINITIONS, tierLabel, type BadgeTier } from '../lib/badges'
+import { BADGE_DEFINITIONS, EARNED_TIERS, tierLabel } from '../lib/badges'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { CloseButton } from './CloseButton'
-
-const TIERS: BadgeTier[] = ['bronze', 'silver', 'gold', 'diamond']
 
 interface Props {
   onClose: () => void
@@ -26,9 +24,9 @@ export function BadgeTiersModal({ onClose }: Props) {
           <CloseButton onClick={exit.close} />
         </div>
         <div className="badge-tiers-body">
-          <p>Every badge has four tiers. Each one has its own goals.</p>
+          <p>Every badge has five tiers. Each one has its own goals.</p>
           <ul className="badge-tiers-legend">
-            {TIERS.map((tier) => (
+            {EARNED_TIERS.map((tier) => (
               <li key={tier} className={`badge-tiers-row badge-tier-${tier}`}>
                 <span className="badge-tiers-name">{tierLabel(tier)}</span>
               </li>

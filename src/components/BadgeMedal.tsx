@@ -6,6 +6,7 @@ export const BADGE_TIER_CLASS: Record<BadgeTier, string> = {
   bronze: 'badge-tier-bronze',
   silver: 'badge-tier-silver',
   gold: 'badge-tier-gold',
+  platinum: 'badge-tier-platinum',
   diamond: 'badge-tier-diamond',
 }
 

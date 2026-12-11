@@ -22,6 +22,7 @@ const TIER_LABEL: Record<string, string> = {
   bronze: 'Bronze',
   silver: 'Silver',
   gold: 'Gold',
+  platinum: 'Platinum',
   diamond: 'Diamond',
 }
 
