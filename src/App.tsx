@@ -638,9 +638,9 @@ export default function App() {
       if (delta.gained <= 0) return
       const items: XpFeedbackToastItem[] = []
       if (delta.leveledUp) {
-        items.push(createLevelUpToast(delta.newLevel, delta.newTitle, delta.gained))
+        items.push(createLevelUpToast(delta.newLevel, delta.newTitle, delta.gained, delta.newPercent))
       } else {
-        items.push(createXpGainToast(delta.gained))
+        items.push(createXpGainToast(delta.gained, delta.previousPercent, delta.newPercent))
       }
       setXpToastItems((prev) => [...prev, ...items])
     },

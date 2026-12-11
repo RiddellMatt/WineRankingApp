@@ -3,12 +3,16 @@ import { setFeedbackListener, type ConfirmRequest, type ToastRequest } from '../
 import { useOnline } from '../lib/useOnline'
 
 const TOAST_MS = 4500
+/** The toast's exit, matching --dur-fast. */
+const TOAST_EXIT_MS = 150
 
 /** Draws toasts, confirm sheets and the offline banner for the whole app. */
 export function FeedbackHost() {
   const [toast, setToast] = useState<ToastRequest | null>(null)
+  const [toastLeaving, setToastLeaving] = useState(false)
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
   const timer = useRef<number | undefined>(undefined)
+  const exitTimer = useRef<number | undefined>(undefined)
   const confirmButton = useRef<HTMLButtonElement>(null)
   const online = useOnline()
 
@@ -16,8 +20,10 @@ export function FeedbackHost() {
     setFeedbackListener({
       toast: (next) => {
         window.clearTimeout(timer.current)
+        window.clearTimeout(exitTimer.current)
+        setToastLeaving(false)
         setToast(next)
-        timer.current = window.setTimeout(() => setToast(null), TOAST_MS)
+        timer.current = window.setTimeout(hideToast, TOAST_MS)
       },
       confirm: (next) => {
         setConfirm((current) => {
@@ -29,8 +35,23 @@ export function FeedbackHost() {
     return () => {
       setFeedbackListener(null)
       window.clearTimeout(timer.current)
+      window.clearTimeout(exitTimer.current)
     }
+    // hideToast only touches refs and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  /** Slides the toast away (DESIGN.md, Motion), then removes it. */
+  function hideToast() {
+    window.clearTimeout(timer.current)
+    window.clearTimeout(exitTimer.current)
+    setToastLeaving(true)
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    exitTimer.current = window.setTimeout(() => {
+      setToast(null)
+      setToastLeaving(false)
+    }, reduced ? 0 : TOAST_EXIT_MS)
+  }
 
   useEffect(() => {
     if (!confirm) return
@@ -73,9 +94,9 @@ export function FeedbackHost() {
 
       <div className="toast-region" aria-live="polite">
         {toast && (
-          <div key={toast.id} className={`toast toast-${toast.tone}`} role={toast.tone === 'error' ? 'alert' : 'status'}>
+          <div key={toast.id} className={`toast toast-${toast.tone}${toastLeaving ? ' is-leaving' : ''}`} role={toast.tone === 'error' ? 'alert' : 'status'}>
             <span>{toast.message}</span>
-            <button type="button" className="toast-dismiss" aria-label="Dismiss" onClick={() => setToast(null)}>
+            <button type="button" className="toast-dismiss" aria-label="Dismiss" onClick={hideToast}>
               OK
             </button>
           </div>
