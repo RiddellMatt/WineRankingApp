@@ -2,6 +2,10 @@ import type { PostgrestError } from '@supabase/supabase-js'
 import {
   BADGE_DEFINITIONS,
   compareTiers,
+  legacyTierLabel,
+  maxTier,
+  tierFromRank,
+  tierRank,
   type BadgeTier,
 } from './badges'
 import { lockedBadgeSnapshot, maxTierSnapshot, type BadgeTierSnapshot } from './badgeUnlocks'
@@ -11,9 +15,20 @@ import { getSupabase } from './supabase'
 interface BadgeTierRow {
   user_id: string
   badge_id: string
+  /** What builds without platinum read: platinum is stored as gold. */
   tier: BadgeTier
+  /** The real tier, 0 (locked) to 5 (diamond). The server keeps the two columns in step. */
+  tier_rank?: number | null
   updated_at: string
   earned_generation?: number
+}
+
+/** Columns to read. tier_rank is set by the 20261211 badge migration. */
+const TIER_COLUMNS = 'user_id, badge_id, tier, tier_rank, updated_at'
+
+function rowTier(row: BadgeTierRow): BadgeTier {
+  const fromRank = row.tier_rank != null ? tierFromRank(row.tier_rank) : 'locked'
+  return maxTier(fromRank, row.tier)
 }
 
 export function isMissingBadgeTiersTable(error: PostgrestError | null): boolean {
@@ -29,7 +44,7 @@ function snapshotFromRows(rows: BadgeTierRow[]): BadgeTierSnapshot {
   const snapshot = lockedBadgeSnapshot()
   for (const row of rows) {
     if (BADGE_DEFINITIONS.some((def) => def.id === row.badge_id)) {
-      snapshot[row.badge_id] = row.tier
+      snapshot[row.badge_id] = rowTier(row)
     }
   }
   return snapshot
@@ -37,20 +52,24 @@ function snapshotFromRows(rows: BadgeTierRow[]): BadgeTierSnapshot {
 
 function rowsFromSnapshot(userId: string, snapshot: BadgeTierSnapshot): BadgeTierRow[] {
   const earnedGeneration = localProgressGeneration(userId)
-  return BADGE_DEFINITIONS.map((def) => ({
-    user_id: userId,
-    badge_id: def.id,
-    tier: snapshot[def.id] ?? 'locked',
-    updated_at: new Date().toISOString(),
-    earned_generation: earnedGeneration,
-  })).filter((row) => row.tier !== 'locked')
+  return BADGE_DEFINITIONS.map((def) => {
+    const tier = snapshot[def.id] ?? 'locked'
+    return {
+      user_id: userId,
+      badge_id: def.id,
+      tier: legacyTierLabel(tier),
+      tier_rank: tierRank(tier),
+      updated_at: new Date().toISOString(),
+      earned_generation: earnedGeneration,
+    }
+  }).filter((row) => row.tier !== 'locked')
 }
 
 /** Fetch earned badge tiers from Supabase. Returns null if table missing. */
 export async function fetchEarnedBadgeTiers(userId: string): Promise<BadgeTierSnapshot | null> {
   const { data, error } = await getSupabase()
     .from('user_badge_tiers')
-    .select('user_id, badge_id, tier, updated_at')
+    .select(TIER_COLUMNS)
     .eq('user_id', userId)
 
   if (error) {
@@ -74,7 +93,7 @@ export async function fetchEarnedBadgeTiersForUsers(
 
   const { data, error } = await getSupabase()
     .from('user_badge_tiers')
-    .select('user_id, badge_id, tier, updated_at')
+    .select(TIER_COLUMNS)
     .in('user_id', userIds)
 
   if (error) {

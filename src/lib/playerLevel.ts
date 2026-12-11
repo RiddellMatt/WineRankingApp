@@ -18,6 +18,7 @@ const BADGE_TIER_XP: Record<BadgeTier, number> = {
   bronze: 20,
   silver: 45,
   gold: 90,
+  platinum: 120,
   diamond: 150,
 }
 
