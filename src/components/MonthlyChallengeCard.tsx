@@ -3,6 +3,7 @@ import { Avatar } from './Avatar'
 import type { FriendCellarSnapshot } from '../lib/explorerStats'
 import {
   buildMonthlyChallengeFriends,
+  CHALLENGE_COMPLETE_XP,
   challengeForMonth,
   computeMonthlyChallengeProgress,
   monthDisplayLabel,
@@ -14,7 +15,6 @@ import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 interface Props {
   wines: Wine[]
-  completedJourneys: ReadonlySet<string>
   friendSnapshots?: FriendCellarSnapshot[]
   viewerId?: string
   viewerEmail?: string
@@ -23,7 +23,6 @@ interface Props {
 
 export function MonthlyChallengeCard({
   wines,
-  completedJourneys,
   friendSnapshots = [],
   viewerId = 'you',
   viewerEmail,
@@ -33,8 +32,8 @@ export function MonthlyChallengeCard({
   const challenge = useMemo(() => challengeForMonth(now), [now])
 
   const progress = useMemo(
-    () => computeMonthlyChallengeProgress(challenge, wines, completedJourneys, now),
-    [challenge, wines, completedJourneys, now],
+    () => computeMonthlyChallengeProgress(challenge, wines, now),
+    [challenge, wines, now],
   )
 
   const friendRows = useMemo(() => {
@@ -42,7 +41,6 @@ export function MonthlyChallengeCard({
     const rows = buildMonthlyChallengeFriends(
       challenge,
       wines,
-      completedJourneys,
       friendSnapshots.map((f) => ({
         id: f.id,
         name: f.name,
@@ -54,7 +52,7 @@ export function MonthlyChallengeCard({
     const you = rows.find((r) => r.isYou)
     const others = rows.filter((r) => !r.isYou).slice(0, 4)
     return you ? [you, ...others] : others.slice(0, 5)
-  }, [challenge, wines, completedJourneys, friendSnapshots, now])
+  }, [challenge, wines, friendSnapshots, now])
 
   const pct = progress.percent
 
@@ -67,7 +65,9 @@ export function MonthlyChallengeCard({
         <div className="monthly-challenge-head-text">
           <p className="monthly-challenge-eyebrow">{monthDisplayLabel(now)} challenge</p>
           <h3 id="monthly-challenge-title">{challenge.title}</h3>
-          <p className="monthly-challenge-desc">{monthlyChallengeDetailLine(challenge)}</p>
+          <p className="monthly-challenge-desc">
+            {monthlyChallengeDetailLine(challenge)}. Worth {CHALLENGE_COMPLETE_XP} XP.
+          </p>
         </div>
       </div>
 
@@ -89,7 +89,7 @@ export function MonthlyChallengeCard({
       </div>
       {progress.complete && (
         <p className="monthly-challenge-done" role="status">
-          Challenge complete — nice work this month.
+          +{CHALLENGE_COMPLETE_XP} XP earned.
         </p>
       )}
 

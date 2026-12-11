@@ -4,6 +4,7 @@ import {
   loadEarnedBadgeTiers,
   lockedBadgeSnapshot,
 } from './badgeUnlocks'
+import { CHALLENGE_COMPLETE_XP, completedChallengeMonths } from './monthlyChallenges'
 import { isWishlist, triedWines } from './wishlist'
 import type { Wine } from '../types'
 
@@ -32,6 +33,8 @@ export interface PlayerLevelInput {
   wines: Wine[]
   friendCount: number
   completedJourneys: ReadonlySet<string>
+  /** Today, for which monthly challenges count. */
+  now?: Date
 }
 
 export interface PlayerLevelState {
@@ -88,6 +91,7 @@ export function computeTotalXp(
     total += xpForWine(wine)
   }
   total += input.completedJourneys.size * JOURNEY_COMPLETE_XP
+  total += completedChallengeMonths(input.wines, input.now).length * CHALLENGE_COMPLETE_XP
   total += badgeXpFromEarnedLedger(earnedBadgeTiers(earnedOverride))
   return total
 }

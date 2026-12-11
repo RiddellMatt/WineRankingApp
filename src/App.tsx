@@ -1465,7 +1465,6 @@ export default function App() {
       wines,
       year: recapYear,
       earnedTiers,
-      completedJourneys,
       currentLevel: computePlayerLevel({ wines, friendCount, completedJourneys }, earnedTiers).level,
     })
   }, [yearRecapOpen, wines, recapYear, completedJourneys, friendCount])

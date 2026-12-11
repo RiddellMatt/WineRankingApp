@@ -1,7 +1,7 @@
 import { BADGE_DEFINITIONS, computeBadgeProgress, tierRank, type BadgeTier } from './badges'
 import type { BadgeTierSnapshot } from './badgeUnlocks'
 import { JOURNEY_DEFINITIONS, matchingJourneyWines } from './journeys'
-import { computeMonthlyChallengeProgress, MONTHLY_CHALLENGES } from './monthlyChallenges'
+import { CHALLENGE_COMPLETE_XP, completedChallengeMonths } from './monthlyChallenges'
 import {
   badgeXpFromEarnedLedger,
   JOURNEY_COMPLETE_XP,
@@ -25,12 +25,6 @@ import type { Wine } from '../types'
 
 /** Badges whose tier follows from tried wines and their dates. */
 const DATED_BADGES: ReadonlySet<string> = new Set(['first_pour', 'explorer', 'traveler', 'pathfinder'])
-
-/**
- * The first month whose challenge was the one in today's list. Months before
- * it had other challenges, so they can't be scored with this list.
- */
-export const CHALLENGES_SINCE = { year: 2026, month: 11 }
 
 export interface YearBadgeStep {
   id: string
@@ -57,7 +51,6 @@ export interface YearProgressInput {
   year: number
   /** Badge tiers held today; used for the badges that can't be dated. */
   earnedTiers: BadgeTierSnapshot
-  completedJourneys: ReadonlySet<string>
   /** The level shown on the profile today, for a year still going. */
   currentLevel?: number
   now?: Date
@@ -92,13 +85,16 @@ function snapshotBefore(wines: readonly Wine[], day: string, earnedTiers: BadgeT
   for (const badge of computeBadgeProgress({ wines: tried, friendCount: 0, completedJourneys: journeys })) {
     tiers[badge.id] = DATED_BADGES.has(badge.id) ? badge.tier : (earnedTiers[badge.id] ?? 'locked')
   }
-  let xp = journeys.size * JOURNEY_COMPLETE_XP + badgeXpFromEarnedLedger(tiers)
+  const [y, m, d] = day.split('-').map(Number)
+  const lastMoment = new Date(y!, m! - 1, d!).getTime() - 1
+  const challenges = completedChallengeMonths([...wines], new Date(lastMoment)).length
+  let xp = journeys.size * JOURNEY_COMPLETE_XP + challenges * CHALLENGE_COMPLETE_XP + badgeXpFromEarnedLedger(tiers)
   for (const wine of tried) xp += xpForWine(wine)
   return { xp, tiers, journeys }
 }
 
 export function buildYearProgress(input: YearProgressInput): YearProgress {
-  const { wines, year, earnedTiers, completedJourneys, currentLevel } = input
+  const { wines, year, earnedTiers, currentLevel } = input
   const now = input.now ?? new Date()
   const ongoing = year === now.getFullYear()
   const start = snapshotBefore(wines, `${year}-01-01`, earnedTiers)
@@ -122,14 +118,9 @@ export function buildYearProgress(input: YearProgressInput): YearProgress {
     (j) => j.title,
   )
 
-  const challenges: string[] = []
-  const lastMonth = ongoing ? now.getMonth() : 11
-  for (let month = 0; month <= lastMonth; month++) {
-    if (year < CHALLENGES_SINCE.year || (year === CHALLENGES_SINCE.year && month < CHALLENGES_SINCE.month)) continue
-    const challenge = MONTHLY_CHALLENGES[month]!
-    const progress = computeMonthlyChallengeProgress(challenge, [...wines], completedJourneys, new Date(year, month, 15))
-    if (progress.complete) challenges.push(challenge.title)
-  }
+  const challenges = completedChallengeMonths([...wines], ongoing ? now : new Date(year, 11, 31))
+    .filter((c) => c.month.startsWith(`${year}-`))
+    .map((c) => c.challenge.title)
 
   return { startLevel, endLevel, endTitle: levelTitle(endLevel), badges, journeys, challenges }
 }
