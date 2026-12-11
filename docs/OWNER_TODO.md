@@ -7,7 +7,7 @@ Newest first. Each item says where it came from and why it matters.
 ## To do
 
 - [ ] **Save the test account's password as an environment variable** (2026-12-11, test account)
-  1. In claude.ai, open this cloud environment's settings and add `DECANTI_TEST_PASSWORD` with the password for testdecanti@gmail.com.
+  1. In a Claude Code cloud session, open the cloud environment menu in the session's title bar, choose Edit, and add an environment variable `DECANTI_TEST_PASSWORD` with the password for testdecanti@gmail.com. A new session picks it up.
   2. If the simulator screenshots should sign in later, add the same variable in Codemagic too.
   Why: Claude can then sign in as the test account in future sessions without the password ever being pasted into a chat or committed.
 
