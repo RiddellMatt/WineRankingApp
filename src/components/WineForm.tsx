@@ -57,6 +57,7 @@ import {
   sameWeekCompanions,
   type NightPick,
 } from '../lib/sameNight'
+import { mergeComparedWithIds } from '../lib/wineComparisons'
 import { SameNightCompare } from './SameNightCompare'
 import { WinePhotoField } from './WinePhotoField'
 import { VarietalSelect } from './VarietalSelect'
@@ -647,6 +648,13 @@ export function WineForm({
             ? tastingTags
             : tastingTags.filter((id) => catalogTags(false).some((t) => t.id === id)),
         withFriendIds: wishlistForm ? [] : normalizeWithFriendIds(withFriendIds),
+        // Answers to "Which did you like more?" still standing at save. Moving
+        // the rating slider clears them, so these match the saved score.
+        comparedWithIds: mergeComparedWithIds(
+          editingExisting ? initial!.comparedWithIds : [],
+          wishlistForm ? [] : Object.keys(nightPicks),
+          editingExisting ? initial!.id : undefined,
+        ),
         purchasedAt: purchasedAt.trim(),
         triedOn: wishlistForm ? null : triedOn,
         pours: wishlistForm ? [] : normalizePours(pours),

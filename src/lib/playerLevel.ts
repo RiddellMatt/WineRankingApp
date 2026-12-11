@@ -11,6 +11,10 @@ const WINE_BASE_XP = 10
 const WINE_REGION_XP = 4
 const WINE_TAGS_XP = 5
 const WINE_TASTE_XP = 3
+/** Each "Which did you like more?" answer saved on a wine. */
+export const WINE_COMPARISON_XP = 2
+/** Comparisons that earn XP on one wine, so a big night out doesn't swamp the rest. */
+export const MAX_XP_COMPARISONS_PER_WINE = 3
 const JOURNEY_COMPLETE_XP = 35
 
 const BADGE_TIER_XP: Record<BadgeTier, number> = {
@@ -56,6 +60,8 @@ export function xpForWine(wine: Wine): number {
   ) {
     xp += WINE_TASTE_XP
   }
+  const comparisons = Math.min(wine.comparedWithIds?.length ?? 0, MAX_XP_COMPARISONS_PER_WINE)
+  xp += comparisons * WINE_COMPARISON_XP
   return xp
 }
 

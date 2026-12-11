@@ -4,6 +4,7 @@ import { normalizeTriedOn, normalizeWinePhotos } from './wineMoments'
 import { snapScore, toTenPoint } from './scoreScale'
 import { normalizePours } from './winePours'
 import { resolveWinePrices } from './winePrice'
+import { mergeComparedWithIds } from './wineComparisons'
 
 export const RANKING_PREFERENCE_OPTIONS: {
   value: RankingPreference
@@ -137,6 +138,7 @@ export function normalizeWine(raw: Partial<Wine>): Wine {
     notes: raw.notes ?? '',
     tastingTags: Array.isArray(raw.tastingTags) ? raw.tastingTags : [],
     withFriendIds: Array.isArray(raw.withFriendIds) ? raw.withFriendIds : [],
+    comparedWithIds: mergeComparedWithIds(raw.comparedWithIds, [], raw.id),
     purchasedAt: raw.purchasedAt ?? '',
     triedOn: normalizeTriedOn(raw.triedOn),
     pours: normalizePours(raw.pours),
