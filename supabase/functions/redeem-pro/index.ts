@@ -50,11 +50,13 @@ Deno.serve(async (req) => {
       .eq('id', user.id)
 
     if (updateError) {
-      return jsonResponse({ error: updateError.message }, 500)
+      console.error(updateError)
+      return jsonResponse({ error: 'Could not unlock Pro. Try again.' }, 500)
     }
 
     return jsonResponse({ ok: true, isPro: true })
   } catch (e) {
-    return jsonResponse({ error: String(e) }, 500)
+    console.error(e)
+    return jsonResponse({ error: 'Could not unlock Pro. Try again.' }, 500)
   }
 })
