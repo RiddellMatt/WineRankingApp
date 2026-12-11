@@ -7,7 +7,7 @@ Newest first. Each item says where it came from and why it matters.
 ## To do
 
 - [ ] **Ship an app build with the badge, challenge and comparison XP changes** (2026-12-11, PRs #272, #273, #276)
-  The comparisons migration is applied, so build and submit the iOS app from `main` as usual.
+  Build and submit the iOS app from `main` as usual. The database changes it needs are already live.
   Why: the new badge goals, Platinum tier, twelve monthly challenges and comparison XP only reach people once they update. Until then, older builds show Platinum badges as Gold.
 - [ ] **Check the new gamification on a real iPhone** (2026-12-11, PRs #272, #273, #276)
   On a signed-in TestFlight build:
@@ -24,10 +24,9 @@ Newest first. Each item says where it came from and why it matters.
 
 ## Done
 
+- [x] **Apply the scan reservation migration, then deploy `scan-menu` and `scan-label`** (2026-12-11, scan quota PR) `scan_usage_reservations` is applied (both usage tables have `counted`), and both functions were redeployed after it merged.
 - [x] **Apply the wine comparisons migration** (2026-12-11, PR #276)
-  Applied to production: `wines.compared_with_ids` exists. Claude checked this on 2026-12-11.
-- [x] **Apply the scan reservation migration, then deploy `scan-menu` and `scan-label`** (2026-12-11, PR #274)
-  Claude applied `20261212_scan_usage_reservations.sql` and deployed both functions (scan-label v44, scan-menu v43), then checked the live files match the repo and the `counted` column exists on both usage tables.
+  `wine_compared_with_ids` is applied to production: `wines.compared_with_ids` exists with its 20-item limit, so builds from `main` can save wines.
 - [x] **Apply the badge goals and Platinum migration** (2026-12-11, PR #272)
   `badge_goals_per_badge` is applied to production: `user_badge_tiers.tier_rank` exists, and the new goals and trigger are live.
 - [x] **Redeploy `dispatch-notification-push` with the Platinum label** (2026-12-11, PR #272)
