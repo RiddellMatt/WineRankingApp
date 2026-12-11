@@ -131,6 +131,7 @@ import {
 import type { BadgeInput } from './lib/badges'
 import {
   fetchMyProfile,
+  PROFILE_CHANGED_EVENT,
   fetchTastePrior,
   saveTastePrior,
   updateRankingPreference,
@@ -978,6 +979,15 @@ export default function App() {
     return () => {
       cancelled = true
     }
+  }, [cloudUser?.id])
+
+  useEffect(() => {
+    if (!cloudUser?.id) return
+    function reloadProfile() {
+      void fetchMyProfile().then((p) => p && setProfile(p))
+    }
+    window.addEventListener(PROFILE_CHANGED_EVENT, reloadProfile)
+    return () => window.removeEventListener(PROFILE_CHANGED_EVENT, reloadProfile)
   }, [cloudUser?.id])
 
   useEffect(() => {
