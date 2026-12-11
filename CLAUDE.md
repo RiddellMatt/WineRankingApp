@@ -35,6 +35,14 @@ Decanti is an iPhone-first app built with React and Capacitor (web code in a nat
 
 When asked to scout or scrape Reddit for feature ideas, app ideas or threads to reply to, use the `reddit-scout` skill (`.claude/skills/reddit-scout/`). It only reads; replies are drafts the user posts by hand.
 
+## iOS simulator screenshots: ask first, checkpoints only
+
+Codemagic's `ios-sim-screens` workflow screenshots the app in the iOS simulator (`mobile/CODEMAGIC_SETUP.md`, section 7). It costs about 8–12 build minutes, so:
+
+- Never run it per change. Chromium renders stay the check for every UI change; they're also close to Android.
+- Recommend a run only when the real iOS engine would answer something Chromium can't (safe areas, the tab bar, fonts, Safari quirks), and at a checkpoint: before a TestFlight build, or after a batch of screen changes.
+- Always ask the user before starting a run, naming the branch and devices. One iPhone (SE) by default; add Pro Max only when large-screen layout is in question. No Android emulator by default.
+
 ## Checks before a pull request
 
 - `npx tsc -b`, `npm test`, `npm run lint` (warnings shouldn't go up) and `npm run build`.

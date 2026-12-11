@@ -77,7 +77,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 
 - `lib/platform.ts`: `isNativeApp()`, `nativePlatform()`.
 - Native only: purchases, push, AdMob banners (off for Pro), haptics, native tab bar, native Apple sign-in, app icon, in-app review.
-- Builds: Codemagic (`codemagic.yaml`). `ios-testflight` and `android-play-internal` run on pushes to `main`, or start one by hand. Locally: `npm run cap:sync`.
+- Builds: Codemagic (`codemagic.yaml`). `ios-testflight` and `android-play-internal` are set to run on pushes to `main`, or start one by hand. `ios-sim-screens` is manual only: a simulator build in screenshot mode (`src/lib/screenshotMode.ts`, `scripts/sim-screenshots.sh`) that saves screenshots as artifacts. Locally: `npm run cap:sync`.
 
 ## Analytics and tests
 
