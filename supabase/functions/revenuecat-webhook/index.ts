@@ -123,6 +123,7 @@ Deno.serve(async (req) => {
     return jsonResponse({ ok: true })
   } catch (err) {
     console.error('revenuecat-webhook error:', err)
-    return jsonResponse({ error: String(err) }, 500)
+    console.error(err)
+    return jsonResponse({ error: 'Webhook failed.' }, 500)
   }
 })

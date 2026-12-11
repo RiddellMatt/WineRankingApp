@@ -83,6 +83,7 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ ok: true, changed })
   } catch (e) {
-    return jsonResponse({ error: String(e) }, 500)
+    console.error(e)
+    return jsonResponse({ error: 'Could not save the correction.' }, 500)
   }
 })
