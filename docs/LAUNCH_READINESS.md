@@ -80,6 +80,7 @@ Ranked by launch risk. Each is a checklist to run on the build you will submit.
 - [ ] Authentication → Rate Limits: emails per hour raised above 30
 - [ ] Redirect URLs include `com.northline.decanti://login-callback`, `https://decantiwine.com/reset-password.html` and `https://decantiwine.com/login-callback.html`
 - [ ] Reset Password email template uses the `token_hash` link from `mobile/STORE_RELEASE.md` §3
+- [ ] Authentication → Sign In / Providers → **Apple** → Client IDs: `com.northline.decanti.auth,com.northline.decanti` (keep the Services ID, add the bundle ID). Native Sign in with Apple on iOS needs the bundle ID; until it's added the app falls back to Apple's web page (`mobile/APPLE_SIGN_IN.md` §2)
 - [ ] Sign up with a brand-new email address on the release build. The confirmation arrives, and the link opens the app
 
 ### 5. AdMob
@@ -97,6 +98,7 @@ Walk the manual smoke list in `mobile/RELEASE_CHECKLIST.md`, plus what this PR c
 - [ ] More → Manage subscription (free): plan card with the wines meter, See plans, Restore purchases, Promo code. On Pro: "Billed through App Store" and Manage in App Store
 - [ ] Social feed cards: reactions, Save, Add to cellar, share and the ••• menu all work
 - [ ] A menu scan on a free account says "N free AI scans left"
+- [ ] Continue with Apple opens Apple's sheet over the app (Face ID), not a web page. Cancelling returns to the sign-in screen. A first-time Apple sign-in shows your name in the profile. Saving a guest account with Apple keeps its wines
 
 ### 8. Launch day
 - [ ] Send me the App Store ID (and the Play URL when Android goes live) to fill the store links (item 8 above)
