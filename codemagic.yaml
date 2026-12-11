@@ -23,6 +23,7 @@ workflows:
         # VITE_POSTHOG_KEY=phc_…   # analytics; without it no events are sent
         # VITE_IOS_PRO_PRODUCT_ID=decanti_pro_monthly
         # VITE_WINE_SEARCHER_AFFILIATE_ID=   # optional; bare id or ?Xaff= id
+        # VITE_SHOP_RETAILER_NAME / VITE_SHOP_URL_TEMPLATE / VITE_SHOP_AFFILIATE_LINK   # optional retailer affiliate (see .env.example)
         - decanti_env
       vars:
         XCODE_PROJECT: ios/App/App.xcodeproj

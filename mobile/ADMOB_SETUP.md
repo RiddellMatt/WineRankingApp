@@ -124,8 +124,9 @@ If `VITE_ADMOB_TEST_MODE=false` and a banner id is missing, the app **will not**
 
 1. Open [AdMob iOS quick-start — Info.plist](https://developers.google.com/admob/ios/quick-start#update_your_infoplist).
 2. `SKAdNetworkItems` in `Info.plist` is Google’s current AdMob list from [Privacy strategies](https://developers.google.com/admob/ios/privacy/strategies). Keep `GADApplicationIdentifier` as `ca-app-pub-5228268438882570~1709768455`.
-3. **App Store Connect** → your app → **App Privacy**: data used to deliver advertising, **Tracking = No**.
-4. Do not add `NSUserTrackingUsageDescription`. The app does not request App Tracking Transparency, and iOS banner ads are non-personalized.
+3. **App Store Connect** → your app → **App Privacy**: Identifiers (Device ID) and Usage Data (Advertising Data), used for Third-Party Advertising, **used for tracking = Yes**. Tracking must be **Yes** before submitting a build that shows the prompt.
+4. `NSUserTrackingUsageDescription` is set in `Info.plist`. On iOS, free users see the App Tracking Transparency prompt after the Google consent step (`ensureTrackingAuthorization` in `src/lib/bannerAds.ts`). Allowed: personalized ads. Denied or restricted: AdMob serves limited, non-personalized ads. Pro users never see it because banners don't start for them.
+5. If the consent check fails, the app still shows banners but requests them as non-personalized (`npa`).
 
 ### 7. Consent (UMP) — required in EU/UK and similar
 

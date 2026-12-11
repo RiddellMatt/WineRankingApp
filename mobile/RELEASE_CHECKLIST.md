@@ -34,17 +34,18 @@ Record the build number. Walk this on that install.
 - [ ] The Pro sheet (Stats, a free limit, or More → Decanti Pro → See plans) shows Yearly selected and Monthly beside it, each with its StoreKit price, the 14-day trial on Yearly, the renewal terms under the button, and Restore purchases, Privacy and Terms. Both links open. Manage subscription shows your plan and opens the same sheet
 - [ ] A build without the RevenueCat key says purchases are unavailable
 - [ ] Sandbox purchase shows `[Environment: Sandbox]`, then Pro survives a force-quit. Restore on a second install of the same Apple ID unlocks Pro. `profiles.is_pro` is set. Cancel the sandbox subscription after
-- [ ] On your own wine card, the globe asks you to confirm you are 21 or older before the first Wine-Searcher open. Not now stays in the app. A friend’s cellar has no globe. A favorited wine, a wishlist bottle, and a menu match also offer Find a bottle, and that first open uses the same 21+ check
+- [ ] On your own wine card, the globe asks you to confirm you are 21 or older before the first Find a bottle open. Not now stays in the app. A friend’s cellar has no globe. A favorited wine, a wishlist bottle, and a menu match also offer Find a bottle, and that first open uses the same 21+ check
 - [ ] Report someone from their cellar or the activity feed and see the in-app confirmation. Block them and confirm they disappear. Unblock brings them back
 - [ ] Settings → Edit profile → Delete account, typing DELETE, signs you out. That account cannot sign back into the same data
 - [ ] Free: bottom banner, no `[test env=…]` probe strip. Pro: no banner and no empty gutter
-- [ ] iOS does not show the App Tracking Transparency prompt
+- [ ] Free account, fresh install: iOS shows the App Tracking Transparency prompt once, after any Google consent form. Pro account: no prompt
+- [ ] Find a bottle with an affiliate build opens in Safari (not the in-app sheet)
 
 ## App Store Connect, same build
 
 - [ ] Paid Apps agreement is Active
 - [ ] Privacy policy URL is `https://decantiwine.com/privacy.html`. The description includes working links to that page and `https://decantiwine.com/terms.html`
-- [ ] App Privacy: account info, photos you supply, purchases, and advertising data. **Tracking = No**
+- [ ] App Privacy: account info, photos you supply, purchases, and advertising data. **Tracking = Yes** (Device ID and Advertising Data, Third-Party Advertising)
 - [ ] Age rating includes alcohol references (expect 17+). Screenshots are 6.7-inch iPhone only
 - [ ] Review notes name a demo Decanti account and say Pro is Sandbox In-App Purchase, products `decanti_pro_annual` and `decanti_pro_monthly`
 

@@ -5,11 +5,12 @@ import { CloseButton } from './CloseButton'
 
 interface Props {
   wineName: string
+  retailerName: string
   onConfirm: () => void
   onClose: () => void
 }
 
-export function ShopAgeGate({ wineName, onConfirm, onClose }: Props) {
+export function ShopAgeGate({ wineName, retailerName, onConfirm, onClose }: Props) {
   const exit = useDialogExit(onClose)
   useEffect(() => lockAppScroll(), [])
 
@@ -25,8 +26,10 @@ export function ShopAgeGate({ wineName, onConfirm, onClose }: Props) {
           <CloseButton onClick={exit.close} />
         </div>
         <p>
-          Wine-Searcher is a retailer search for {wineName}. Confirm once on this device to open
-          it.
+          {retailerName === 'Wine-Searcher'
+            ? `Wine-Searcher is a retailer search for ${wineName}.`
+            : `This opens ${retailerName} to find ${wineName}.`}{' '}
+          Confirm once on this device to open it.
         </p>
         <div className="modal-actions">
           <button type="button" className="btn ghost" onClick={exit.close}>

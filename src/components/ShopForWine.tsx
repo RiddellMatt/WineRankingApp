@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { shopLinksAreAffiliate, shopUrl, type ShopTarget } from '../lib/shopLink'
-import { openExternalUrl } from '../lib/openUrl'
+import { shopLinksAreAffiliate, shopRetailerName, shopUrl, type ShopTarget } from '../lib/shopLink'
+import { openExternalUrl, openInSystemBrowser } from '../lib/openUrl'
 import { nativePlatform } from '../lib/platform'
 import { confirmShopAge, hasShopAgeConfirmation, shopTapAction } from '../lib/shopAge'
 import { ShopAgeGate } from './ShopAgeGate'
@@ -16,11 +16,14 @@ interface Props {
 export function ShopForWine({ target, wineName, variant }: Props) {
   const [gateOpen, setGateOpen] = useState(false)
   const href = shopUrl(target)
+  const retailer = shopRetailerName()
   const accessibleName =
-    variant === 'icon' ? `Find ${wineName} on Wine-Searcher` : `Find a bottle, ${wineName}`
+    variant === 'icon' ? `Find ${wineName} on ${retailer}` : `Find a bottle, ${wineName}`
 
   async function openShop() {
-    await openExternalUrl(href)
+    // Affiliate links open in Safari itself so the referral cookie outlives this visit.
+    if (shopLinksAreAffiliate()) await openInSystemBrowser(href)
+    else await openExternalUrl(href)
   }
 
   function onIosShop() {
@@ -34,7 +37,7 @@ export function ShopForWine({ target, wineName, variant }: Props) {
 
   const className =
     variant === 'icon' ? 'icon-btn' : variant === 'button' ? 'btn ghost small' : 'link-btn shop-find-btn'
-  const title = `Find ${wineName} on Wine-Searcher`
+  const title = `Find ${wineName} on ${retailer}`
 
   const control =
     nativePlatform() === 'ios' ? (
@@ -62,6 +65,7 @@ export function ShopForWine({ target, wineName, variant }: Props) {
       {gateOpen && (
         <ShopAgeGate
           wineName={wineName}
+          retailerName={retailer}
           onConfirm={() => {
             confirmShopAge()
             setGateOpen(false)
