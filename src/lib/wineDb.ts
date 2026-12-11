@@ -1,5 +1,6 @@
 import type { Wine, WineType, TasteProfile, RankingPreference, WineStatus } from '../types'
 import { normalizeWithFriendIds } from './wineWithFriends'
+import { mergeComparedWithIds } from './wineComparisons'
 import { withSupabaseAuthRetry } from './supabaseAuthRetry'
 import { getSupabase, type WineRow } from './supabase'
 import { assertCleanText } from './contentFilter'
@@ -53,6 +54,7 @@ export function wineFromRow(row: WineRow): Wine {
     notes: row.notes,
     tastingTags: Array.isArray(row.tasting_tags) ? row.tasting_tags : [],
     withFriendIds: normalizeWithFriendIds(row.with_friend_ids),
+    comparedWithIds: mergeComparedWithIds(row.compared_with_ids, [], row.id),
     purchasedAt: row.purchased_at,
     triedOn: normalizeTriedOn(row.tried_on),
     pours: normalizePours(row.pours),
@@ -92,6 +94,7 @@ export function wineToRow(
     notes: normalized.notes,
     tasting_tags: normalized.tastingTags ?? [],
     with_friend_ids: normalizeWithFriendIds(normalized.withFriendIds),
+    compared_with_ids: mergeComparedWithIds(normalized.comparedWithIds, [], normalized.id),
     purchased_at: normalized.purchasedAt,
     tried_on: normalizeTriedOn(normalized.triedOn),
     pours: normalizePours(normalized.pours),

@@ -71,6 +71,12 @@ export interface Wine {
   tastingTags?: string[]
   /** Accepted friends tagged on this pour (Beli-style "with you"). */
   withFriendIds?: string[]
+  /**
+   * Other bottles this one was compared with ("Which did you like more?") when
+   * it was logged. Earns ranking XP. Only the count matters: an id can go stale
+   * if that bottle is deleted or moved to a new account.
+   */
+  comparedWithIds?: string[]
   purchasedAt: string
   /** Calendar day the bottle was first tasted, YYYY-MM-DD. Optional. */
   triedOn?: string | null
