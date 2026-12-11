@@ -31,6 +31,10 @@ When reviewing a reel or video, use the `reel-review` skill (`.claude/skills/ree
 
 Decanti is an iPhone-first app built with React and Capacitor (web code in a native shell), so judge suggestions by how they'd feel on an iPhone.
 
+## Scouting Reddit for ideas
+
+When asked to scout or scrape Reddit for feature ideas, app ideas or threads to reply to, use the `reddit-scout` skill (`.claude/skills/reddit-scout/`). It only reads; replies are drafts the user posts by hand.
+
 ## Checks before a pull request
 
 - `npx tsc -b`, `npm test`, `npm run lint` (warnings shouldn't go up) and `npm run build`.
