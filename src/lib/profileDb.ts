@@ -104,6 +104,9 @@ export async function fetchMyProfile(): Promise<UserProfile | null> {
   })
 }
 
+/** Fired when the profile changed outside the screens that edit it, so the app reloads it. */
+export const PROFILE_CHANGED_EVENT = 'decanti:profile-changed'
+
 export async function updateDisplayName(displayName: string): Promise<UserProfile> {
   const trimmed = displayName.trim()
   if (trimmed.length < 2) throw new Error('Display name must be at least 2 characters.')

@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import AuthenticationServices
 
 /// Keeps WKWebView underlay on-brand during rubber-banding (TestFlight overscroll feedback).
 final class DecantiBridgeViewController: CAPBridgeViewController {
@@ -7,6 +8,8 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        // App-local plugins are registered here; they are not npm packages.
+        bridge?.registerPluginInstance(DecantiAppleSignInPlugin())
         applyScrollChromeIfNeeded()
     }
 
@@ -43,5 +46,82 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
         webView.backgroundColor = underlay
         scroll.backgroundColor = underlay
         view.backgroundColor = underlay
+    }
+}
+
+/// Native Sign in with Apple: Apple's own sheet (Face ID, no web page). The web
+/// layer hands the identity token to Supabase with signInWithIdToken.
+@objc(DecantiAppleSignInPlugin)
+public class DecantiAppleSignInPlugin: CAPPlugin, CAPBridgedPlugin,
+    ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    public let identifier = "DecantiAppleSignInPlugin"
+    public let jsName = "DecantiAppleSignIn"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "authorize", returnType: CAPPluginReturnPromise)
+    ]
+
+    private var pendingCall: CAPPluginCall?
+    private var activeController: ASAuthorizationController?
+
+    /// `nonce` is the SHA-256 (hex) of the raw nonce the web layer keeps for Supabase.
+    @objc func authorize(_ call: CAPPluginCall) {
+        guard let hashedNonce = call.getString("nonce"), !hashedNonce.isEmpty else {
+            call.reject("Missing nonce.", "INVALID")
+            return
+        }
+        DispatchQueue.main.async {
+            if let previous = self.pendingCall {
+                previous.reject("Sign in with Apple was cancelled.", "CANCELED")
+            }
+            let request = ASAuthorizationAppleIDProvider().createRequest()
+            request.requestedScopes = [.fullName, .email]
+            request.nonce = hashedNonce
+
+            let controller = ASAuthorizationController(authorizationRequests: [request])
+            controller.delegate = self
+            controller.presentationContextProvider = self
+            self.pendingCall = call
+            self.activeController = controller
+            controller.performRequests()
+        }
+    }
+
+    public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        return bridge?.webView?.window ?? ASPresentationAnchor()
+    }
+
+    public func authorizationController(
+        controller: ASAuthorizationController,
+        didCompleteWithAuthorization authorization: ASAuthorization
+    ) {
+        guard let call = takePendingCall() else { return }
+        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let tokenData = credential.identityToken,
+              let token = String(data: tokenData, encoding: .utf8) else {
+            call.reject("Apple did not return a sign-in token.", "NO_TOKEN")
+            return
+        }
+        // Apple sends the name only the first time someone signs in to the app.
+        call.resolve([
+            "identityToken": token,
+            "givenName": credential.fullName?.givenName ?? "",
+            "familyName": credential.fullName?.familyName ?? ""
+        ])
+    }
+
+    public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        guard let call = takePendingCall() else { return }
+        if let authError = error as? ASAuthorizationError, authError.code == .canceled {
+            call.reject("Sign in with Apple was cancelled.", "CANCELED")
+            return
+        }
+        call.reject(error.localizedDescription, "FAILED")
+    }
+
+    private func takePendingCall() -> CAPPluginCall? {
+        let call = pendingCall
+        pendingCall = nil
+        activeController = nil
+        return call
     }
 }

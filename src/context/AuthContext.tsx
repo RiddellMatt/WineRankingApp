@@ -10,6 +10,7 @@ import { syncRevenueCatUser } from '../lib/revenueCat'
 import { identifyUser, resetAnalyticsUser, track } from '../lib/analytics'
 import { syncAnalyticsOptOut } from '../lib/analyticsOptOutSync'
 import { startNativeOAuth } from '../lib/mobileOAuth'
+import { hasNativeAppleSignIn, signInWithAppleNative } from '../lib/appleSignIn'
 import { isNativeApp } from '../lib/platform'
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase'
 import { STORAGE_PREFIX } from '../brand'
@@ -261,6 +262,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Google and Apple sign-in run in the system browser and return to the app.
     if (!isNativeApp()) return 'Google and Apple sign-in work in the Decanti app.'
+    // On iOS, Apple uses its own sheet instead of a web page.
+    if (provider === 'apple' && hasNativeAppleSignIn()) return signInWithAppleNative()
     const err = await startNativeOAuth(provider)
     return err ? friendlyAuthError(err) : null
   }
@@ -277,6 +280,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function saveGuestWithOAuth(provider: Provider): Promise<string | null> {
     if (configError) return configError
     if (!isNativeApp()) return 'Google and Apple sign-in work in the Decanti app.'
+    if (provider === 'apple' && hasNativeAppleSignIn()) return signInWithAppleNative({ link: true })
     const err = await startNativeOAuth(provider, { link: true })
     return err ? friendlyAuthError(err) : null
   }

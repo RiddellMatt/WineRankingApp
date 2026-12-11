@@ -6,6 +6,7 @@ import { DecantiLogo, usesThemeWordmarkLogo } from './DecantiLogo'
 import { LegalDocLink } from './LegalDocLink'
 import { useAppTheme } from '../lib/useAppTheme'
 import { OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
+import { APPLE_SIGN_IN_CANCELLED, hasNativeAppleSignIn } from '../lib/appleSignIn'
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
 import { EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
@@ -157,12 +158,18 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     lastProvider = provider
     if (signInInstead) save?.onBeforeSignIn()
     const err = save && !signInInstead ? await saveGuestWithOAuth(provider) : await signInWithOAuth(provider)
+    if (err === APPLE_SIGN_IN_CANCELLED) {
+      setBusy(false)
+      return
+    }
     if (err) {
       setBusy(false)
       setError(err)
+      if (err === IDENTITY_ALREADY_USED) setTakenProvider(provider)
       return
     }
-    if (!isNativeApp()) {
+    // The browser flow finishes later, from the deep link; Apple's native sheet is done now.
+    if (!isNativeApp() || (provider === 'apple' && hasNativeAppleSignIn())) {
       setBusy(false)
     }
   }

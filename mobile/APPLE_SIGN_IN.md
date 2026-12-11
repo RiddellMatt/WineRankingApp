@@ -1,6 +1,10 @@
 # Sign in with Apple — setup (Supabase + Apple Developer)
 
-Decanti uses **Supabase Auth OAuth** for Apple (same flow as Google): the app opens the system browser → Apple → Supabase → `com.northline.decanti://login-callback`.
+On **iOS**, Decanti uses **native Sign in with Apple**: Apple's own sheet (Face ID, no web page) returns an identity token, and the app signs in with `supabase.auth.signInWithIdToken` (or `linkIdentity` when a guest saves their account). The plugin is `DecantiAppleSignInPlugin` in `ios/App/App/DecantiBridgeViewController.swift`; the web side is `src/lib/appleSignIn.ts`.
+
+On **Android** (and iOS builds without the plugin), Apple uses **Supabase Auth OAuth**, the same flow as Google: the app opens the system browser → Apple → Supabase → `com.northline.decanti://login-callback`.
+
+If Supabase rejects the native token because the bundle ID isn't one of the Apple provider's client IDs (see section 2), the app falls back to the browser flow.
 
 If the app shows **“Apple provider sign in not set up”** (or similar), the **Apple provider is disabled or incomplete in Supabase**, not missing app code.
 
@@ -41,7 +45,7 @@ If the app shows **“Apple provider sign in not set up”** (or similar), the *
 | Field | Value |
 |--------|--------|
 | Enable Apple provider | **On** |
-| Client ID | Your **Services ID** (e.g. `com.northline.decanti.auth`) — **not** the bundle id |
+| Client IDs | Your **Services ID** and the **bundle ID**, comma-separated: `com.northline.decanti.auth,com.northline.decanti`. The Services ID is for the browser flow; the bundle ID is for native iOS tokens. |
 | Secret Key | Contents of the `.p8` file |
 | Key ID | From Apple |
 | Team ID | From Apple |
@@ -70,7 +74,7 @@ After entitlements + Apple portal + Supabase:
 
 1. Push to `main` → Codemagic **iOS TestFlight** workflow (or local `npm run cap:sync`).
 2. Install new TestFlight build.
-3. **Continue with Apple** should open Apple’s page (not an instant error).
+3. **Continue with Apple** should open Apple's sheet over the app (Face ID), not a web page.
 
 ---
 
@@ -79,7 +83,8 @@ After entitlements + Apple portal + Supabase:
 | Symptom | Fix |
 |---------|-----|
 | Error before browser opens | Turn on Apple in Supabase; fill Services ID, Team ID, Key ID, secret |
-| `invalid_client` | Client ID must be **Services ID**, not `com.northline.decanti` |
+| `invalid_client` (browser flow) | The **Services ID** must be in Client IDs |
+| iOS shows Apple's sheet, then a web page | Supabase rejected the native token: add `com.northline.decanti` to the Apple provider's Client IDs |
 | Redirect fails | Add `com.northline.decanti://login-callback` in Supabase Redirect URLs |
 | Apple rejects domain | Services ID → domain = `xxx.supabase.co`, return URL = `https://xxx.supabase.co/auth/v1/callback` |
 | Works on web, not TestFlight | Same Supabase project; confirm new build has updated entitlements / profile |
