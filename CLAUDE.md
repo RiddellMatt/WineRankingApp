@@ -4,6 +4,15 @@
 
 `docs/ARCHITECTURE.md` maps the folders, the app shell, Supabase tables, auth, Pro and purchases, AI scans, edge functions and native vs web. Read it before exploring, and update the line you make stale when you move something.
 
+## Your to-do list: keep it up to date every session
+
+`docs/OWNER_TODO.md` is the running checklist of things only the user can do: dashboard settings, deploys and migrations, secrets, store and account steps, and checks on a real device.
+
+- Whenever a session leaves something for the user to do, add it under To do before the session ends, on the session's branch: newest first, with the date, where it came from (the PR or task), the exact steps, and one line on why it matters.
+- If you can confirm an item is done (a setting, a deployed function, an applied migration), tick it and move it to Done.
+- Don't add things you can do yourself, and don't duplicate an item that's already listed: update it.
+- End your reply by naming any items you added.
+
 ## UI work: always use the no-ui-slop skill
 
 Before you build, restyle, polish or review any screen, sheet, component or stylesheet, invoke the `no-ui-slop` skill (`/no-ui-slop`) and follow it. This applies even when the request doesn't mention it, and even for small visual changes.

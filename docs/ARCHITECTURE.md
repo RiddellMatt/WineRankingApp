@@ -18,6 +18,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 | `src/config.ts` | Free limits, prices, scan quotas. |
 | `supabase/migrations/` | Schema history; the newest file wins for a function or trigger. |
 | `supabase/functions/` | Edge functions (below), shared code in `_shared/`. |
+| `docs/OWNER_TODO.md` | The user's running to-do list of things only they can do (see `CLAUDE.md`). |
 | `scripts/` | Tests (`*.test.ts`) and build tools (icons, AdMob patches, deep links). |
 | `ios/App`, `android/` | Native projects. App-local iOS code is in `ios/App/App/`. |
 | `mobile/` | Setup guides: Apple sign-in, RevenueCat, AdMob, push, Codemagic, releases. |

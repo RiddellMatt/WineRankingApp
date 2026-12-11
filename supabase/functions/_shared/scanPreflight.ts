@@ -1,5 +1,10 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
-import { resolveScanAllowance, usageCountedSince } from './scanQuota.ts'
+import {
+  DAILY_SCAN_ATTEMPTS,
+  reservationAllowed,
+  resolveScanAllowance,
+  usageCountedSince,
+} from './scanQuota.ts'
 
 export class ScanPreflightError extends Error {
   code: string
@@ -11,15 +16,45 @@ export class ScanPreflightError extends Error {
   }
 }
 
+type UsageTable = 'label_scan_usage' | 'menu_scan_usage'
+
 export interface ScanQuotaResult {
   count: number
   limit: number
+  isPro: boolean
+  /** The tables and window the quota counts, so a reservation can recheck them. */
+  tables: UsageTable[]
+  since: string | null
+}
+
+/** Counts a user's usage rows; only counted ones unless `countedOnly` is false. */
+async function countUsage(
+  admin: SupabaseClient,
+  userId: string,
+  tables: UsageTable[],
+  options: { since?: string | null; before?: string; countedOnly?: boolean },
+): Promise<number> {
+  const counts = await Promise.all(
+    tables.map(async (table) => {
+      let query = admin
+        .from(table)
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId)
+      if (options.countedOnly !== false) query = query.eq('counted', true)
+      if (options.since) query = query.gte('created_at', options.since)
+      if (options.before) query = query.lt('created_at', options.before)
+      const { count, error } = await query
+      if (error) throw new Error(error.message)
+      return count ?? 0
+    }),
+  )
+  return counts.reduce((a, b) => a + b, 0)
 }
 
 export async function assertProAndScanQuota(
   admin: SupabaseClient,
   userId: string,
-  usageTable: 'label_scan_usage' | 'menu_scan_usage',
+  usageTable: UsageTable,
   monthlyLimit: number,
   proRequiredCode: string,
   quotaExceededCode: string,
@@ -37,23 +72,10 @@ export async function assertProAndScanQuota(
 
   // Pro counts this kind of scan this month; free counts every AI scan ever,
   // label and menu together, against one shared allowance.
-  const tables: ('label_scan_usage' | 'menu_scan_usage')[] = isPro
+  const tables: UsageTable[] = isPro
     ? [usageTable]
     : ['label_scan_usage', 'menu_scan_usage']
-  const counts = await Promise.all(
-    tables.map(async (table) => {
-      let usageQuery = admin
-        .from(table)
-        .select('*', { count: 'exact', head: true })
-        .eq('user_id', userId)
-      if (since) usageQuery = usageQuery.gte('created_at', since)
-      const { count, error } = await usageQuery
-      if (error) throw new Error(error.message)
-      return count ?? 0
-    }),
-  )
-
-  const used = counts.reduce((a, b) => a + b, 0)
+  const used = await countUsage(admin, userId, tables, { since })
   const allowance = resolveScanAllowance({
     isPro,
     used,
@@ -67,7 +89,68 @@ export async function assertProAndScanQuota(
     )
   }
 
-  return { count: used, limit: allowance.limit }
+  return { count: used, limit: allowance.limit, isPro, tables, since }
+}
+
+export interface ScanReservation {
+  /** Marks the scan as not used up: a failed or empty scan. Safe to call twice. */
+  release: () => Promise<void>
+}
+
+/**
+ * Holds a scan before Gemini is called, so parallel requests can't all pass
+ * the quota check. Inserts a counted usage row, then lets it through only if
+ * fewer than `limit` counted rows came before it. Every attempt, counted or
+ * not, also counts toward a daily cap, which bounds what retries can cost.
+ */
+export async function reserveScan(
+  admin: SupabaseClient,
+  userId: string,
+  usageTable: UsageTable,
+  quota: ScanQuotaResult,
+  proRequiredCode: string,
+  quotaExceededCode: string,
+): Promise<ScanReservation> {
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const attempts = await countUsage(admin, userId, ['label_scan_usage', 'menu_scan_usage'], {
+    since: dayAgo,
+    countedOnly: false,
+  })
+  if (attempts >= DAILY_SCAN_ATTEMPTS) {
+    throw new ScanPreflightError('Too many scans today', 'rate_limited')
+  }
+
+  const { data, error } = await admin
+    .from(usageTable)
+    .insert({ user_id: userId, counted: true })
+    .select('id, created_at')
+    .single()
+  if (error || !data) throw new Error(error?.message ?? 'Could not reserve a scan')
+  const row = data as { id: string; created_at: string }
+
+  let released = false
+  const release = async () => {
+    if (released) return
+    released = true
+    const { error: updateError } = await admin
+      .from(usageTable)
+      .update({ counted: false })
+      .eq('id', row.id)
+    if (updateError) console.error('scan reservation: release failed', updateError.message)
+  }
+
+  const before = await countUsage(admin, userId, quota.tables, {
+    since: quota.since,
+    before: row.created_at,
+  })
+  if (!reservationAllowed(before, quota.limit)) {
+    await release()
+    throw new ScanPreflightError(
+      'Quota exceeded',
+      quota.isPro ? quotaExceededCode : proRequiredCode,
+    )
+  }
+  return { release }
 }
 
 type ScanEntitlement = {
