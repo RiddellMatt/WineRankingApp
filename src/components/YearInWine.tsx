@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { formatScoreOutOf, scoreColor } from '../lib/scoreScale'
 import { isYearSoFar, type YearInWine as Recap } from '../lib/yearInWine'
+import { hasYearProgress, type YearProgress } from '../lib/yearProgress'
+import { tierLabel } from '../lib/badges'
 import { shareYearInWine, yearCardStats, type YearCardFormat } from '../lib/yearInWineCard'
 import { IconClose } from './icons/UiIcons'
 
 interface Props {
   recap: Recap
+  /** Levels, badges, journeys and challenges from the year. */
+  progress?: YearProgress | null
   onClose: () => void
 }
 
@@ -27,7 +31,53 @@ function listWords(words: string[], max = 3): string {
   return `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`
 }
 
-function buildSlides(recap: Recap): Slide[] {
+function progressSlide(progress: YearProgress, soFar: boolean): Slide {
+  const gained = progress.endLevel - progress.startLevel
+  const since = soFar ? 'since January' : 'this year'
+  const tiers = progress.badges.reduce((n, b) => n + b.steps, 0)
+  return {
+    id: 'progress',
+    kicker: 'Your year in progress',
+    body: (
+      <>
+        <p className="year-big">{progress.endLevel}</p>
+        <p className="year-line">level reached</p>
+        <p className="year-sub">
+          {progress.endTitle}.{' '}
+          {gained > 0
+            ? `Up ${plural(gained, 'level')} ${since}, from level ${progress.startLevel}.`
+            : 'The same level as at the start of the year.'}
+        </p>
+        <ul className="year-feats">
+          {progress.badges.length > 0 && (
+            <li>
+              <strong>{plural(tiers, 'badge tier')}</strong>:{' '}
+              {listWords(progress.badges.map((b) => `${b.title} ${tierLabel(b.tier)}`))}
+            </li>
+          )}
+          {progress.journeys.length > 0 && (
+            <li>
+              <strong>{progress.journeys.length === 1 ? 'Journey finished' : `${progress.journeys.length} journeys finished`}</strong>:{' '}
+              {listWords(progress.journeys)}
+            </li>
+          )}
+          {progress.challenges.length > 0 && (
+            <li>
+              <strong>
+                {progress.challenges.length === 1
+                  ? 'Monthly challenge done'
+                  : `${progress.challenges.length} monthly challenges done`}
+              </strong>
+              : {listWords(progress.challenges)}
+            </li>
+          )}
+        </ul>
+      </>
+    ),
+  }
+}
+
+function buildSlides(recap: Recap, progress?: YearProgress | null): Slide[] {
   const slides: Slide[] = []
   const soFar = isYearSoFar(recap.year)
 
@@ -157,6 +207,8 @@ function buildSlides(recap: Recap): Slide[] {
     })
   }
 
+  if (hasYearProgress(progress)) slides.push(progressSlide(progress, soFar))
+
   if (recap.tasteLine) {
     slides.push({
       id: 'taste',
@@ -168,8 +220,8 @@ function buildSlides(recap: Recap): Slide[] {
   return slides
 }
 
-export function YearInWine({ recap, onClose }: Props) {
-  const slides = useMemo(() => buildSlides(recap), [recap])
+export function YearInWine({ recap, progress, onClose }: Props) {
+  const slides = useMemo(() => buildSlides(recap, progress), [recap, progress])
   // The last index is the summary and share screen.
   const last = slides.length
   const [index, setIndex] = useState(0)

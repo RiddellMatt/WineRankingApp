@@ -3,13 +3,16 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   AGED_WINE_YEARS,
+  CHALLENGE_COMPLETE_XP,
   MONTHLY_CHALLENGES,
+  completedChallengeMonths,
   buildMonthlyChallengeFriends,
   challengeForMonth,
   computeMonthlyChallengeProgress,
   monthlyChallengeDetailLine,
   type MonthlyChallengeKind,
 } from '../src/lib/monthlyChallenges.ts'
+import { computeTotalXp, xpForWine } from '../src/lib/playerLevel.ts'
 import type { Wine } from '../src/types.ts'
 
 const NOW = new Date(2026, 11, 15, 12) // 15 December 2026, local time
@@ -43,9 +46,9 @@ function challenge(kind: MonthlyChallengeKind) {
   return MONTHLY_CHALLENGES.find((c) => c.kind === kind)!
 }
 
-function count(kind: MonthlyChallengeKind, wines: Wine[], journeys: ReadonlySet<string> = new Set()) {
+function count(kind: MonthlyChallengeKind, wines: Wine[]) {
   const c = challenge(kind)
-  return computeMonthlyChallengeProgress({ ...c, target: 99 }, wines, journeys, NOW).current
+  return computeMonthlyChallengeProgress({ ...c, target: 99 }, wines, NOW).current
 }
 
 test('twelve challenges, one per calendar month, none repeated in a year', () => {
@@ -127,15 +130,46 @@ test(`aged wine needs a vintage at least ${AGED_WINE_YEARS} years back`, () => {
   assert.equal(count('aged', wines), 1)
 })
 
-test('journey wines skip journeys already completed', () => {
+test('journey wines skip journeys finished before the month', () => {
   const wines = [wine({ region: 'Chianti Classico, Tuscany' }), wine({ region: 'Rioja, Spain' })]
   assert.equal(count('journey_wines', wines), 2)
-  assert.equal(count('journey_wines', wines, new Set(['tuscany'])), 1)
+  const tuscanyDone = [1, 2, 3].map(() => wine({ region: 'Tuscany, Italy', addedAt: LAST_MONTH }))
+  assert.equal(count('journey_wines', [...tuscanyDone, ...wines]), 1)
+})
+
+test('finishing a journey during the month never lowers the count', () => {
+  const wines = [1, 2, 3, 4].map(() => wine({ region: 'Chianti, Tuscany' }))
+  assert.equal(count('journey_wines', wines), 4)
+})
+
+test('completed months are rewarded from December 2026 on', () => {
+  const sparkling = (y: number, m: number) => wine({ type: 'Sparkling', addedAt: new Date(y, m, 10).getTime() })
+  const wines = [
+    // November 2026 had a different challenge, so these earn nothing.
+    ...[1, 2].map(() => wine({ varietal: 'Gamay', addedAt: new Date(2026, 10, 3).getTime() })),
+    sparkling(2026, 11), sparkling(2026, 11),
+    // January 2027: two new grapes.
+    wine({ varietal: 'Assyrtiko', addedAt: new Date(2027, 0, 5).getTime() }),
+    wine({ varietal: 'Furmint', addedAt: new Date(2027, 0, 6).getTime() }),
+  ]
+  assert.deepEqual(completedChallengeMonths(wines, NOW).map((c) => c.month), ['2026-12'])
+  assert.deepEqual(
+    completedChallengeMonths(wines, new Date(2027, 1, 1)).map((c) => [c.month, c.challenge.title]),
+    [['2026-12', 'Bubbles'], ['2027-01', 'New grapes']],
+  )
+})
+
+test('a completed challenge adds its XP to the level', () => {
+  const base = { friendCount: 0, completedJourneys: new Set<string>(), now: NOW }
+  const one = [wine({ type: 'Sparkling' })]
+  const two = [...one, wine({ type: 'Sparkling' })]
+  const gained = computeTotalXp({ ...base, wines: two }, {}) - computeTotalXp({ ...base, wines: one }, {})
+  assert.equal(gained, xpForWine(two[1]!) + CHALLENGE_COMPLETE_XP)
 })
 
 test('progress caps at the target and reads Complete', () => {
   const c = challenge('sparkling')
-  const p = computeMonthlyChallengeProgress(c, [1, 2, 3].map(() => wine({ type: 'Sparkling' })), new Set(), NOW)
+  const p = computeMonthlyChallengeProgress(c, [1, 2, 3].map(() => wine({ type: 'Sparkling' })), NOW)
   assert.deepEqual(p, { current: c.target, target: c.target, complete: true, percent: 100, progressLabel: 'Complete' })
 })
 
@@ -144,7 +178,6 @@ test('friends are ranked with you by the same rules', () => {
   const rows = buildMonthlyChallengeFriends(
     c,
     [wine({ type: 'Sparkling' })],
-    new Set(),
     [
       { id: 'a', name: 'Ana', tried: [wine({ type: 'Sparkling' }), wine({ type: 'Sparkling' })] },
       { id: 'b', name: 'Ben', tried: [wine({ type: 'Red' })] },

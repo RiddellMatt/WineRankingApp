@@ -4,6 +4,7 @@ import {
   loadEarnedBadgeTiers,
   lockedBadgeSnapshot,
 } from './badgeUnlocks'
+import { CHALLENGE_COMPLETE_XP, completedChallengeMonths } from './monthlyChallenges'
 import { isWishlist, triedWines } from './wishlist'
 import type { Wine } from '../types'
 
@@ -15,7 +16,7 @@ const WINE_TASTE_XP = 3
 export const WINE_COMPARISON_XP = 2
 /** Comparisons that earn XP on one wine, so a big night out doesn't swamp the rest. */
 export const MAX_XP_COMPARISONS_PER_WINE = 3
-const JOURNEY_COMPLETE_XP = 35
+export const JOURNEY_COMPLETE_XP = 35
 
 const BADGE_TIER_XP: Record<BadgeTier, number> = {
   locked: 0,
@@ -32,6 +33,8 @@ export interface PlayerLevelInput {
   wines: Wine[]
   friendCount: number
   completedJourneys: ReadonlySet<string>
+  /** Today, for which monthly challenges count. */
+  now?: Date
 }
 
 export interface PlayerLevelState {
@@ -65,7 +68,8 @@ export function xpForWine(wine: Wine): number {
   return xp
 }
 
-function badgeXpFromEarnedLedger(earned: BadgeTierSnapshot): number {
+/** XP from a set of badge tiers. */
+export function badgeXpFromEarnedLedger(earned: BadgeTierSnapshot): number {
   let xp = 0
   for (const def of BADGE_DEFINITIONS) {
     const tier = earned[def.id] ?? 'locked'
@@ -87,6 +91,7 @@ export function computeTotalXp(
     total += xpForWine(wine)
   }
   total += input.completedJourneys.size * JOURNEY_COMPLETE_XP
+  total += completedChallengeMonths(input.wines, input.now).length * CHALLENGE_COMPLETE_XP
   total += badgeXpFromEarnedLedger(earnedBadgeTiers(earnedOverride))
   return total
 }
@@ -113,7 +118,11 @@ export function computePlayerLevel(
   input: PlayerLevelInput,
   earnedOverride?: BadgeTierSnapshot | null,
 ): PlayerLevelState {
-  const totalXp = computeTotalXp(input, earnedOverride)
+  return levelForXp(computeTotalXp(input, earnedOverride))
+}
+
+/** The level a total of XP reaches. */
+export function levelForXp(totalXp: number): PlayerLevelState {
   let level = 1
   while (level < MAX_LEVEL && totalXp >= xpRequiredForLevel(level + 1)) {
     level += 1

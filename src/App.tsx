@@ -79,6 +79,8 @@ import { formatAverageNumber } from './lib/scoreScale'
 import { askConfirm, failureMessage, isNetworkError, showError, showToast } from './lib/feedback'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
+import { buildYearProgress } from './lib/yearProgress'
+import { computePlayerLevel } from './lib/playerLevel'
 import {
   buildYearInWine,
   dismissRecapBanner,
@@ -1455,6 +1457,17 @@ export default function App() {
     [cellarTried, recapYear, rankingPreference, friendNameById],
   )
   const yearRecapReady = hasYearToRecap(yearRecap)
+  // Levels, badges and challenges from the year, only while the recap is open.
+  const yearProgress = useMemo(() => {
+    if (!yearRecapOpen) return null
+    const earnedTiers = loadEarnedBadgeTiers() ?? lockedBadgeSnapshot()
+    return buildYearProgress({
+      wines,
+      year: recapYear,
+      earnedTiers,
+      currentLevel: computePlayerLevel({ wines, friendCount, completedJourneys }, earnedTiers).level,
+    })
+  }, [yearRecapOpen, wines, recapYear, completedJourneys, friendCount])
 
   function openYearRecap(source: 'profile' | 'cellar_banner') {
     track({ name: 'year_recap_opened', props: { source, year: recapYear } })
@@ -2563,7 +2576,7 @@ export default function App() {
         />
       )}
 
-      {yearRecapOpen && <YearInWine recap={yearRecap} onClose={() => setYearRecapOpen(false)} />}
+      {yearRecapOpen && <YearInWine recap={yearRecap} progress={yearProgress} onClose={() => setYearRecapOpen(false)} />}
 
       {tasteQuiz && (
         <TasteQuiz

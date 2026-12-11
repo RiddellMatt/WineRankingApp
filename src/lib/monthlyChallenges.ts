@@ -1,7 +1,7 @@
 import type { Wine } from '../types'
 import { triedWines } from './wishlist'
 import { wineOriginCountry } from './wineGeo'
-import { JOURNEY_DEFINITIONS, wineMatchesJourney } from './journeys'
+import { JOURNEY_DEFINITIONS, matchingJourneyWines, wineMatchesJourney } from './journeys'
 
 export type MonthlyChallengeKind =
   | 'new_varietals'
@@ -208,15 +208,18 @@ function countNewInMonth(
   return fresh.size
 }
 
-function countJourneyWinesInMonth(
-  wines: Wine[],
-  key: string,
-  completedJourneys: ReadonlySet<string>,
-): number {
-  const inMonth = winesAddedInMonth(wines, key)
-  const openJourneys = JOURNEY_DEFINITIONS.filter((j) => !completedJourneys.has(j.id))
+/**
+ * Wines this month toward a journey that wasn't finished when the month began.
+ * Journeys finished during the month still count, so the total never drops.
+ */
+function countJourneyWinesInMonth(wines: Wine[], key: string): number {
+  const { start } = monthRangeMs(key)
+  const before = triedWines(wines).filter((w) => w.addedAt < start)
+  const openJourneys = JOURNEY_DEFINITIONS.filter(
+    (j) => matchingJourneyWines(before, j).length < j.requiredWines,
+  )
   let count = 0
-  for (const w of inMonth) {
+  for (const w of winesAddedInMonth(wines, key)) {
     if (openJourneys.some((j) => wineMatchesJourney(w, j))) count += 1
   }
   return count
@@ -238,7 +241,6 @@ function progressFromCount(current: number, target: number): MonthlyChallengePro
 export function computeMonthlyChallengeProgress(
   challenge: MonthlyChallengeDefinition,
   wines: Wine[],
-  completedJourneys: ReadonlySet<string>,
   refDate: Date = new Date(),
 ): MonthlyChallengeProgress {
   const key = monthKey(refDate)
@@ -256,7 +258,7 @@ export function computeMonthlyChallengeProgress(
       current = inMonth().filter((w) => (w.tastingTags?.length ?? 0) > 0).length
       break
     case 'journey_wines':
-      current = countJourneyWinesInMonth(wines, key, completedJourneys)
+      current = countJourneyWinesInMonth(wines, key)
       break
     case 'new_countries':
       current = countNewInMonth(wines, key, wineOriginCountry)
@@ -295,14 +297,52 @@ export function computeMonthlyChallengeProgress(
   return progressFromCount(current, challenge.target)
 }
 
+/** XP for each monthly challenge completed. */
+export const CHALLENGE_COMPLETE_XP = 30
+
+/**
+ * The first month whose challenge was the one in today's list. Months before
+ * it had other challenges, so they can't be scored or rewarded with this list.
+ */
+export const CHALLENGES_SINCE = { year: 2026, month: 11 }
+
+export interface CompletedChallengeMonth {
+  /** e.g. "2026-12" */
+  month: string
+  challenge: MonthlyChallengeDefinition
+}
+
+/**
+ * Every month, from the start of today's list up to this one, whose challenge
+ * the wines complete. Worked out from the wines alone, so it's the same on
+ * every device and when a friend views your level.
+ */
+export function completedChallengeMonths(wines: Wine[], now: Date = new Date()): CompletedChallengeMonth[] {
+  const done: CompletedChallengeMonth[] = []
+  let y = CHALLENGES_SINCE.year
+  let m = CHALLENGES_SINCE.month
+  while (y < now.getFullYear() || (y === now.getFullYear() && m <= now.getMonth())) {
+    const day = new Date(y, m, 15)
+    const challenge = challengeForMonth(day)
+    if (computeMonthlyChallengeProgress(challenge, wines, day).complete) {
+      done.push({ month: monthKey(day), challenge })
+    }
+    m += 1
+    if (m > 11) {
+      m = 0
+      y += 1
+    }
+  }
+  return done
+}
+
 export function buildMonthlyChallengeFriends(
   challenge: MonthlyChallengeDefinition,
   yourWines: Wine[],
-  yourCompletedJourneys: ReadonlySet<string>,
   friends: { id: string; name: string; avatarUrl?: string; tried: Wine[] }[],
   refDate: Date = new Date(),
 ): MonthlyChallengeFriendRow[] {
-  const you = computeMonthlyChallengeProgress(challenge, yourWines, yourCompletedJourneys, refDate)
+  const you = computeMonthlyChallengeProgress(challenge, yourWines, refDate)
   const rows: MonthlyChallengeFriendRow[] = [
     {
       id: 'you',
@@ -317,7 +357,6 @@ export function buildMonthlyChallengeFriends(
       const progress = computeMonthlyChallengeProgress(
         challenge,
         f.tried,
-        new Set<string>(),
         refDate,
       )
       return {

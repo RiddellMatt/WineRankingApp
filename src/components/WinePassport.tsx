@@ -188,7 +188,6 @@ export function WinePassport({
       <div className="wine-passport wine-passport-atlas">
         <MonthlyChallengeCard
           wines={wines}
-          completedJourneys={completedJourneys}
           friendSnapshots={friendSnapshots}
           viewerId={userId}
           viewerEmail={viewerEmail}
@@ -228,7 +227,6 @@ export function WinePassport({
 
       <MonthlyChallengeCard
         wines={wines}
-        completedJourneys={completedJourneys}
         friendSnapshots={friendSnapshots}
         viewerId={userId}
         viewerEmail={viewerEmail}
