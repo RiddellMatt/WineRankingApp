@@ -47,7 +47,7 @@ ASK = [
     r"someone (should|needs to) (make|build)",
     r"(would|i'?d) (pay|love) for an? (app|tool)",
     r"alternative to \w+",
-    r"(frustrat|annoy|hate|sick of|tired of)\w* .{0,40}(app|track|spreadsheet|notes)",
+    r"\b(frustrat|annoy|hate|sick of|tired of)\w* .{0,40}\b(app|track|spreadsheet|notes)",
     r"spreadsheet",
 ]
 
@@ -113,7 +113,7 @@ def main():
 
     subs = [s.strip() for s in a.subs.split(",")] if a.subs else MODES[a.mode]
     pats = ASK + (WINE_TOPICS if a.mode == "decanti" or a.subs else [])
-    rx = re.compile("|".join(f"(?:{p})" for p in pats), re.I)
+    rx = re.compile("|".join(rf"(?:\b{p})" for p in pats), re.I)
     since = int(time.time() - a.days * 86400)
 
     matches, scanned = [], {}
