@@ -66,7 +66,7 @@ export function MonthlyChallengeCard({
           <p className="monthly-challenge-eyebrow">{monthDisplayLabel(now)} challenge</p>
           <h3 id="monthly-challenge-title">{challenge.title}</h3>
           <p className="monthly-challenge-desc">
-            {monthlyChallengeDetailLine(challenge)}. Worth {CHALLENGE_COMPLETE_XP} XP.
+            {monthlyChallengeDetailLine(challenge)}. Worth {CHALLENGE_COMPLETE_XP} points.
           </p>
         </div>
       </div>
@@ -89,7 +89,7 @@ export function MonthlyChallengeCard({
       </div>
       {progress.complete && (
         <p className="monthly-challenge-done" role="status">
-          +{CHALLENGE_COMPLETE_XP} XP earned.
+          +{CHALLENGE_COMPLETE_XP} points earned.
         </p>
       )}
 
