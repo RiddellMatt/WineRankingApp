@@ -407,10 +407,10 @@ export function WineForm({
 
   const journeyHints = useMemo(() => {
     if (wishlistForm) return []
-    return journeyFormHints(region, cellarWines, completedJourneys, {
+    return journeyFormHints({ region, varietal }, cellarWines, completedJourneys, {
       excludeWineId: initial?.id,
     })
-  }, [wishlistForm, region, cellarWines, completedJourneys, initial?.id])
+  }, [wishlistForm, region, varietal, cellarWines, completedJourneys, initial?.id])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

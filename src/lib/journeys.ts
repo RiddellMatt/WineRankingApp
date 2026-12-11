@@ -7,10 +7,12 @@ export interface JourneyDefinition {
   title: string
   description: string
   icon: string
-  /** Display label for the region focus */
+  /** Display label for the region or grape */
   regionLabel: string
-  /** Keywords matched against wine region text (longest wins for display) */
+  /** Keywords matched against the wine's region, or its grape for a grape journey */
   keywords: readonly string[]
+  /** What the keywords are matched against. Region when left out. */
+  matchOn?: 'region' | 'grape'
   /** Tried wines needed to complete */
   requiredWines: number
 }
@@ -21,6 +23,7 @@ export interface JourneyProgress {
   description: string
   icon: string
   regionLabel: string
+  matchOn: 'region' | 'grape'
   requiredWines: number
   current: number
   completed: boolean
@@ -130,6 +133,46 @@ export const JOURNEY_DEFINITIONS: JourneyDefinition[] = [
     keywords: ['barossa', 'barossa valley', 'eden valley'],
     requiredWines: 3,
   },
+  {
+    id: 'pinot-noir',
+    title: 'Pinot Noir Path',
+    description: 'Log 3 tried Pinot Noir wines',
+    icon: '🍇',
+    regionLabel: 'Pinot Noir',
+    matchOn: 'grape',
+    keywords: ['pinot noir', 'pinot nero', 'spätburgunder', 'spatburgunder', 'blauburgunder'],
+    requiredWines: 3,
+  },
+  {
+    id: 'cabernet',
+    title: 'Cabernet Circuit',
+    description: 'Log 3 tried Cabernet Sauvignon wines',
+    icon: '🍇',
+    regionLabel: 'Cabernet Sauvignon',
+    matchOn: 'grape',
+    keywords: ['cabernet sauvignon', 'cab sauv'],
+    requiredWines: 3,
+  },
+  {
+    id: 'riesling',
+    title: 'Riesling Run',
+    description: 'Log 3 tried Riesling wines',
+    icon: '🍇',
+    regionLabel: 'Riesling',
+    matchOn: 'grape',
+    keywords: ['riesling'],
+    requiredWines: 3,
+  },
+  {
+    id: 'chardonnay',
+    title: 'Chardonnay Circle',
+    description: 'Log 3 tried Chardonnay wines',
+    icon: '🍇',
+    regionLabel: 'Chardonnay',
+    matchOn: 'grape',
+    keywords: ['chardonnay'],
+    requiredWines: 3,
+  },
 ]
 
 const JOURNEY_COMPLETE_LINES: Record<string, string> = {
@@ -143,13 +186,18 @@ const JOURNEY_COMPLETE_LINES: Record<string, string> = {
   douro: 'Douro Drift complete. Port path sealed.',
   mosel: 'Mosel March done. Riesling route recorded.',
   barossa: 'Barossa Beat complete. Shiraz stamp acquired.',
+  'pinot-noir': 'Pinot Noir Path walked. Three pours of the fussiest grape.',
+  cabernet: 'Cabernet Circuit closed. Structure, noted.',
+  riesling: 'Riesling Run done. Dry to sweet, all logged.',
+  chardonnay: 'Chardonnay Circle complete. Oaked or not, you know it now.',
 }
 
 export function wineMatchesJourney(
-  wine: Pick<Wine, 'region'>,
-  journey: Pick<JourneyDefinition, 'keywords'>,
+  wine: { region?: string | null; varietal?: string | null },
+  journey: Pick<JourneyDefinition, 'keywords' | 'matchOn'>,
 ): boolean {
-  const text = wine.region.trim().toLowerCase()
+  const field = journey.matchOn === 'grape' ? wine.varietal : wine.region
+  const text = (field ?? '').trim().toLowerCase()
   if (!text) return false
   return journey.keywords.some((keyword) => containsPhrase(text, keyword))
 }
@@ -164,7 +212,7 @@ export function matchingJourneyWines(
 function countTowardJourney(
   wines: Wine[],
   journey: JourneyDefinition,
-  options?: { excludeWineId?: string; extraRegion?: string },
+  options?: { excludeWineId?: string; extra?: { region: string; varietal: string } },
 ): number {
   let count = matchingJourneyWines(wines, journey).length
   if (options?.excludeWineId) {
@@ -173,7 +221,7 @@ function countTowardJourney(
       count = Math.max(0, count - 1)
     }
   }
-  if (options?.extraRegion && wineMatchesJourney({ region: options.extraRegion }, journey)) {
+  if (options?.extra && wineMatchesJourney(options.extra, journey)) {
     count += 1
   }
   return count
@@ -181,11 +229,15 @@ function countTowardJourney(
 
 export function journeyPassportNudge(progress: Pick<
   JourneyProgress,
-  'earnedComplete' | 'current' | 'requiredWines' | 'regionLabel' | 'title'
+  'earnedComplete' | 'current' | 'requiredWines' | 'regionLabel' | 'title' | 'matchOn'
 >): string | null {
   if (progress.earnedComplete) return null
   const { current, requiredWines, regionLabel, title } = progress
-  if (current === 0) return `Add ${regionLabel} on 3 tried wines to finish`
+  if (current === 0) {
+    return progress.matchOn === 'grape'
+      ? `Log ${requiredWines} tried ${regionLabel} wines to finish`
+      : `Add ${regionLabel} on ${requiredWines} tried wines to finish`
+  }
   const remaining = requiredWines - current
   if (remaining <= 0) return null
   if (remaining === 1) return `One more ${regionLabel} wine finishes ${title}`
@@ -198,22 +250,22 @@ export function journeyCompleteMessage(journey: JourneyDefinition): string {
 
 /** Hints while logging a tried wine — shows projected journey progress after save. */
 export function journeyFormHints(
-  region: string,
+  draft: { region: string; varietal?: string },
   cellarWines: Wine[],
   completedJourneys: ReadonlySet<string>,
   options?: { excludeWineId?: string },
 ): JourneyFormHint[] {
-  const trimmed = region.trim()
-  if (!trimmed) return []
+  const extra = { region: draft.region.trim(), varietal: (draft.varietal ?? '').trim() }
+  if (!extra.region && !extra.varietal) return []
 
   const hints: JourneyFormHint[] = []
   for (const def of JOURNEY_DEFINITIONS) {
     if (completedJourneys.has(def.id)) continue
-    if (!wineMatchesJourney({ region: trimmed }, def)) continue
+    if (!wineMatchesJourney(extra, def)) continue
 
     const afterSave = countTowardJourney(cellarWines, def, {
       excludeWineId: options?.excludeWineId,
-      extraRegion: trimmed,
+      extra,
     })
     const display = Math.min(afterSave, def.requiredWines)
 
@@ -253,6 +305,7 @@ export function computeJourneyProgress(
       description: def.description,
       icon: def.icon,
       regionLabel: def.regionLabel,
+      matchOn: def.matchOn ?? 'region',
       requiredWines: def.requiredWines,
       current,
       completed,
