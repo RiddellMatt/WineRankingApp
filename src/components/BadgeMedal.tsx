@@ -16,10 +16,12 @@ interface Props {
   size?: 'md' | 'sm'
   /** Override ribbon text (e.g. journey “Done”). */
   tierCaption?: string
+  /** Leave the tier ribbon off, where the text beside it already names the tier. */
+  ribbon?: boolean
 }
 
-export function BadgeMedal({ icon, tier, size = 'md', tierCaption }: Props) {
-  const showRibbon = tier !== 'locked' || tierCaption != null
+export function BadgeMedal({ icon, tier, size = 'md', tierCaption, ribbon: withRibbon = true }: Props) {
+  const showRibbon = withRibbon && (tier !== 'locked' || tierCaption != null)
   const ribbon = tierCaption ?? (tier !== 'locked' ? tierLabel(tier) : null)
 
   return (
