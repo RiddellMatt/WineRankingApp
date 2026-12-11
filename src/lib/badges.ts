@@ -6,8 +6,22 @@ import { APP_NAME } from '../brand'
 
 export type BadgeTier = 'locked' | 'bronze' | 'silver' | 'gold' | 'diamond'
 
-/** Shared tier goals for every badge (bronze → diamond). */
-export const STANDARD_BADGE_THRESHOLDS: [number, number, number, number] = [10, 25, 50, 100]
+/**
+ * Tier goals (bronze → diamond) per badge. Bronze comes early so a new cellar
+ * earns something in its first session; diamond stays reachable.
+ * Mirrored on the server in private.badge_tier_requirement: change both together,
+ * and keep every goal at or below the server's until the migration is live.
+ */
+export const BADGE_THRESHOLDS = {
+  first_pour: [1, 10, 25, 100],
+  explorer: [2, 5, 10, 20],
+  curator: [3, 10, 25, 50],
+  traveler: [3, 10, 25, 50],
+  social: [1, 5, 15, 30],
+  /** Diamond means every journey in JOURNEY_DEFINITIONS (10 today). */
+  pathfinder: [1, 3, 6, 10],
+  host: [1, 3, 10, 25],
+} as const satisfies Record<string, readonly [number, number, number, number]>
 
 export interface BadgeDefinition {
   id: string
@@ -44,49 +58,49 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
     title: 'First Pour',
     description: 'Log wines to your cellar',
     icon: '🍷',
-    thresholds: STANDARD_BADGE_THRESHOLDS,
+    thresholds: [...BADGE_THRESHOLDS.first_pour],
   },
   {
     id: 'explorer',
     title: 'Globetrotter',
     description: 'Try wines from different countries',
     icon: '🌍',
-    thresholds: STANDARD_BADGE_THRESHOLDS,
+    thresholds: [...BADGE_THRESHOLDS.explorer],
   },
   {
     id: 'curator',
     title: 'Curator',
     description: 'Build your want-to-try list',
     icon: '📋',
-    thresholds: STANDARD_BADGE_THRESHOLDS,
+    thresholds: [...BADGE_THRESHOLDS.curator],
   },
   {
     id: 'traveler',
     title: 'Traveler',
     description: 'Log where you drank it — cities & trips count',
     icon: '✈️',
-    thresholds: STANDARD_BADGE_THRESHOLDS,
+    thresholds: [...BADGE_THRESHOLDS.traveler],
   },
   {
     id: 'social',
     title: 'Social',
     description: `Connect with friends on ${APP_NAME}`,
     icon: '👥',
-    thresholds: STANDARD_BADGE_THRESHOLDS,
+    thresholds: [...BADGE_THRESHOLDS.social],
   },
   {
     id: 'pathfinder',
     title: 'Pathfinder',
     description: 'Complete passport journeys',
     icon: '🧭',
-    thresholds: STANDARD_BADGE_THRESHOLDS,
+    thresholds: [...BADGE_THRESHOLDS.pathfinder],
   },
   {
     id: 'host',
     title: 'Host',
     description: 'Friends who joined with your invite and rated a wine',
     icon: '🥂',
-    thresholds: [1, 3, 10, 25],
+    thresholds: [...BADGE_THRESHOLDS.host],
   },
 ]
 

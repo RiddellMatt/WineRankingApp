@@ -517,6 +517,12 @@ set search_path = public
 as $$
   select case
     when private.badge_tier_rank(tier) = 0 then 0
+    when badge_id = 'first_pour' then (array[1, 10, 25, 100])[private.badge_tier_rank(tier)]
+    when badge_id = 'explorer' then (array[2, 5, 10, 20])[private.badge_tier_rank(tier)]
+    when badge_id = 'curator' then (array[3, 10, 25, 50])[private.badge_tier_rank(tier)]
+    when badge_id = 'traveler' then (array[3, 10, 25, 50])[private.badge_tier_rank(tier)]
+    when badge_id = 'social' then (array[1, 5, 15, 30])[private.badge_tier_rank(tier)]
+    when badge_id = 'pathfinder' then (array[1, 3, 6, 10])[private.badge_tier_rank(tier)]
     when badge_id = 'host' then (array[1, 3, 10, 25])[private.badge_tier_rank(tier)]
     else (array[10, 25, 50, 100])[private.badge_tier_rank(tier)]
   end

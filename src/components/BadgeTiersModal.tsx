@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useDialogExit } from '../lib/useSheetDismiss'
-import { STANDARD_BADGE_THRESHOLDS, tierLabel, type BadgeTier } from '../lib/badges'
+import { BADGE_DEFINITIONS, tierLabel, type BadgeTier } from '../lib/badges'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { CloseButton } from './CloseButton'
 
@@ -26,7 +26,7 @@ export function BadgeTiersModal({ onClose }: Props) {
           <CloseButton onClick={exit.close} />
         </div>
         <div className="badge-tiers-body">
-          <p>Four tiers per badge — log progress to level up.</p>
+          <p>Every badge has four tiers. Each one has its own goals.</p>
           <ul className="badge-tiers-legend">
             {TIERS.map((tier) => (
               <li key={tier} className={`badge-tiers-row badge-tier-${tier}`}>
@@ -34,10 +34,14 @@ export function BadgeTiersModal({ onClose }: Props) {
               </li>
             ))}
           </ul>
-          <p className="badge-tiers-note">
-            Goals: {STANDARD_BADGE_THRESHOLDS[0]} / {STANDARD_BADGE_THRESHOLDS[1]} /{' '}
-            {STANDARD_BADGE_THRESHOLDS[2]} / {STANDARD_BADGE_THRESHOLDS[3]} (bronze → diamond)
-          </p>
+          <ul className="badge-tiers-goals" aria-label="Goals, bronze to diamond">
+            {BADGE_DEFINITIONS.map((def) => (
+              <li key={def.id} className="badge-tiers-goal">
+                <span className="badge-tiers-goal-name">{def.title}</span>
+                <span className="badge-tiers-goal-steps">{def.thresholds.join(' · ')}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
     </div>
