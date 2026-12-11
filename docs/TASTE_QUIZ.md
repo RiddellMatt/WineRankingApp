@@ -26,9 +26,9 @@ Runs once after sign-up, before the empty cellar. It comes before the existing r
 
 1. **Intro**: "Tell us how you like to drink. 60 seconds, and menu scans start working for you." Buttons: *Start* and *Skip for now*.
 2. **What do you usually reach for?** Multi-select chips: Red, White, Rosé, Sparkling, Sweet or dessert, Orange, "I'm just starting out".
-3. **Coffee**: Black / A splash of milk / Sweet and milky / I don't drink coffee. Signals bitterness and tannin tolerance, plus some of sweetness.
-4. **Chocolate**: Dark / Milk / White. Signals sweetness and bitterness.
-5. **Fruit**: Grapefruit or lemon / Green apple / Ripe peach or mango. Signals acidity.
+3. **Sweetness** (asked directly since 2026-12-11): "How sweet do you like your wine?" Dry / Dry but fruity / A touch sweet / Sweet. The lead line says fruity isn't the same as sweet.
+4. **Feel**: "How should it feel when you sip?" Zesty / Fresh / Smooth. Signals acidity.
+5. **Coffee or tea**: Strong and black / With a splash of milk / Sweet and milky / I don't drink either. Signals bitterness and tannin tolerance only.
 6. **Texture**: "If wine were milk, you'd want…" Skim / Whole / Cream. Signals body.
 7. **Bubbles**: Love them / Now and then / Rarely. Signals fizz, and adds to the Sparkling preference.
 8. **Grapes you know** (optional, "Skip if you're not sure"): a grid of about 12 common grapes, each with *Love*, *Fine*, *Not for me* and *Haven't tried* (the default). The grapes: Cabernet Sauvignon, Merlot, Pinot Noir, Syrah/Shiraz, Malbec, Tempranillo, Chardonnay, Sauvignon Blanc, Pinot Grigio, Riesling, Prosecco, Rosé. Filter the grid by the types picked in step 2.
@@ -66,9 +66,9 @@ Suggested mappings (to tune once there's test data):
 
 | Answer | Effect |
 |---|---|
-| Coffee black / splash / sweet | tannin target 75 / 55 / 30; sweetness +0 / +5 / +20 |
-| Chocolate dark / milk / white | sweetness target 10 / 30 / 55 |
-| Fruit grapefruit / apple / mango | acidity target 85 / 65 / 40 |
+| Sweetness dry / dry but fruity / a touch / sweet | sweetness target 5 / 15 / 40 / 70 |
+| Feel zesty / fresh / smooth | acidity target 85 / 62 / 40 |
+| Coffee or tea black / splash / sweet | tannin target 75 / 55 / 35 (no effect on sweetness) |
 | Milk skim / whole / cream | body target 30 / 55 / 80 |
 | Bubbles love / sometimes / rarely | fizz target 85 / 60 / 20; Sparkling type 8 / 6.5 / 4.5 |
 | Type picked in step 2 | that type 7.5; types not picked 5.5 |
@@ -126,3 +126,18 @@ Suggested mappings (to tune once there's test data):
 - Zinfandel replaces Rosé in the grape grid; rosé is covered by the first question.
 - The summary leads with the most telling words: body, then dry or sweet, then crisp or soft, and "off-dry" only when nothing sharper is left.
 - `private.reset_profile` does not clear the quiz. It resets progress (cellar, badges, points), and the quiz is a preference, like the theme.
+
+## Revision, 2026-12-11: ask about sweetness directly
+
+A dry-white drinker got a sweet-white profile. Sweet, milky coffee added 20 to sweetness and milk chocolate set it to 30, which came to 50, or "sweet". The fruit question also asked people to choose between lemon or grapefruit and peach or mango as a snack, and few people pick lemon.
+
+What established quizzes do:
+
+- Tim Hanni's Vinotype quiz (the source of the coffee question that Winc and Bright Cellars use) uses coffee and sweeteners to measure **taste sensitivity**: how much bitterness and intensity someone tolerates. It isn't meant to tell whether someone likes sweet wine.
+- Wine Folly's "common palate" pairs sweet against dry directly (Coke against unsweetened iced tea) and warns that these proxies are imperfect.
+- Beginner guides (Vivino, Dummies) warn that people mistake fruitiness for sweetness, so the two should be asked about separately.
+- VinePair's palate quiz asks for the feel in plain words: "Something crisp and refreshing" or "Something rich and decadent".
+
+So the quiz now asks about sweetness directly, with a "Dry but fruity" answer for people who confuse the two, and asks about acidity as a feel (zesty, fresh, smooth). Coffee stays, but now only for tannin. Chocolate is gone.
+
+Saved priors are rebuilt from their raw answers when they load (`parseTastePrior`), so people who took the old quiz lose the sweetness that coffee and chocolate guessed at. They don't need to retake it. Their old fruit answer still counts for acidity until they retake.
