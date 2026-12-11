@@ -7408,7 +7408,9 @@ html.show-banner-ad .account-panel {
   flex: 1;
   height: 6px;
   border-radius: 999px;
-  background: var(--surface-hover);
+  /* The same track as the level bar, so it shows on a card in both themes. */
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
   overflow: hidden;
 }
 
