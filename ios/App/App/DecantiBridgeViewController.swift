@@ -11,6 +11,7 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
         // App-local plugins are registered here; they are not npm packages.
         bridge?.registerPluginInstance(DecantiAppleSignInPlugin())
         bridge?.registerPluginInstance(DecantiAppearancePlugin())
+        DecantiAppearancePlugin.bridgeController = self
         applyScrollChromeIfNeeded()
     }
 
@@ -52,14 +53,29 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
             // iOS 26 shades the top of a scroll view under the status bar. Over the
             // dark underlay it showed as a dark band at the top, even in the White theme.
             scroll.topEdgeEffect.isHidden = true
+            // The tab bar plugin makes the bar a bottom edge element, so iOS shades the
+            // scroll view behind it. With Reduce Transparency on, iOS draws that shade
+            // as an opaque band in the underlay colour, and the bar turned dark over it,
+            // even in the White theme (seen on an iPhone 14 Pro).
+            scroll.bottomEdgeEffect.isHidden = true
         }
         #endif
 
+        // Red's background until the web layer sends the theme (DecantiAppearancePlugin).
         let underlay = UIColor(red: 18 / 255, green: 8 / 255, blue: 12 / 255, alpha: 1)
         webView.isOpaque = true
-        webView.backgroundColor = underlay
-        scroll.backgroundColor = underlay
-        view.backgroundColor = underlay
+        applyUnderlay(underlay)
+    }
+
+    /// The colour behind the page: seen while rubber-banding, and by anything iOS
+    /// draws over the web view's edges. It follows the theme, so White never shows
+    /// a dark band.
+    func applyUnderlay(_ color: UIColor) {
+        guard let webView = webView else { return }
+        webView.backgroundColor = color
+        webView.scrollView.backgroundColor = color
+        // The tab bar plugin puts the bar in the web view's superview.
+        webView.superview?.backgroundColor = color
     }
 }
 
@@ -75,11 +91,14 @@ public class DecantiAppearancePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setStyle", returnType: CAPPluginReturnPromise)
     ]
 
-    /// The last style the web layer asked for, kept so it can be applied again
-    /// once the view is in a window.
+    /// The last style and background the web layer asked for, kept so they can be
+    /// applied again once the view is in a window.
     private static var currentStyle: UIUserInterfaceStyle = .unspecified
+    private static var currentBackground: UIColor?
+    static weak var bridgeController: DecantiBridgeViewController?
 
     /// `style`: "light", "dark", or anything else to follow the system again.
+    /// `background`: the theme's page colour as #rrggbb.
     @objc func setStyle(_ call: CAPPluginCall) {
         let style: UIUserInterfaceStyle
         switch call.getString("style") ?? "" {
@@ -87,11 +106,26 @@ public class DecantiAppearancePlugin: CAPPlugin, CAPBridgedPlugin {
         case "dark": style = .dark
         default: style = .unspecified
         }
+        let background = DecantiAppearancePlugin.color(fromHex: call.getString("background") ?? "")
         DispatchQueue.main.async {
             DecantiAppearancePlugin.currentStyle = style
+            if let background = background {
+                DecantiAppearancePlugin.currentBackground = background
+            }
             DecantiAppearancePlugin.applyCurrentStyle()
             call.resolve()
         }
+    }
+
+    private static func color(fromHex hex: String) -> UIColor? {
+        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
+        return UIColor(
+            red: CGFloat((value >> 16) & 0xFF) / 255,
+            green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255,
+            alpha: 1
+        )
     }
 
     /// Sets every window of the app. The window, not the view controller, is what
@@ -104,6 +138,9 @@ public class DecantiAppearancePlugin: CAPPlugin, CAPBridgedPlugin {
             for window in scene.windows {
                 window.overrideUserInterfaceStyle = currentStyle
             }
+        }
+        if let background = currentBackground {
+            bridgeController?.applyUnderlay(background)
         }
     }
 }

@@ -12,7 +12,7 @@ Newest first. Each item says where it came from and why it matters.
   2. Tap a wine and check Edit, Share and Delete have a clear gap above the tab bar. Check Add to cellar in the Add wine sheet and the Pro sheet's button the same way.
   3. Drag the filter chips up and down: the row should only scroll sideways.
   4. Signed in, tap the heart on a wine and check no points toast shows (it showed +144 before).
-  5. Set your phone to dark mode and the app to White (More, then Theme), then close the app fully and reopen it: the tab bar should be light glass with the selected tab in terracotta (build 124 kept a dark bar after a relaunch; fixed in the PR after #290). Switch the app to Red: the bar turns dark with the red tint. Then pick Automatic and switch the phone between light and dark: the app and bar should follow.
+  5. Set your phone to dark mode and the app to White (More, then Theme), then close the app fully and reopen it: the tab bar should be light glass with the selected tab in terracotta, and the wine list should run on underneath it with no black band. Check it with Settings, Accessibility, Display & Text Size, Reduce Transparency on (as it is on your iPhone 14 Pro) and off.
   Why: the edge effect, the native tab bar and the points toast for a signed-in account only show on a phone, so they were checked in code and a desktop browser only.
 
 - [ ] **Take the reworked taste quiz on the next build** (2026-12-11, taste quiz sweetness PR)
