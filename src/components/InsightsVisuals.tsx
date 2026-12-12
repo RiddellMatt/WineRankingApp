@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { BottlePriceBand } from '../lib/insightHero'
 import { formatScoreAverage } from '../lib/scoreScale'
 
@@ -69,40 +70,79 @@ export function TypeMixDonut({ data, total }: { data: GroupDatum[]; total: numbe
   )
 }
 
-export function RatingColumnChart({
+/**
+ * How many wines landed on each whole score, 1–10, as a line: the shape of
+ * your ratings (usually a hump around your typical score) reads at a glance.
+ * Tap a point to read its count; until then the readout names the peak.
+ */
+export function RatingLineChart({
   histogram,
   maxValue,
 }: {
   histogram: { label: string; value: number; display: string }[]
   maxValue: number
 }) {
+  const [selected, setSelected] = useState<number | null>(null)
+  const total = histogram.reduce((sum, d) => sum + d.value, 0)
+  const peakIndex = histogram.reduce(
+    (best, d, i) => (d.value > histogram[best].value ? i : best),
+    0,
+  )
+  const n = histogram.length
+  // Percent coordinates; the top 12% stays clear so the peak dot isn't clipped.
+  const points = histogram.map((d, i) => ({
+    x: ((i + 0.5) / n) * 100,
+    y: 100 - (maxValue > 0 ? (d.value / maxValue) * 88 : 0),
+  }))
+  const line = points.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x},${pt.y}`).join(' ')
+  const area = `${line} L${points[n - 1].x},100 L${points[0].x},100 Z`
+
+  const wines = (count: number) => (count === 1 ? '1 wine' : `${count} wines`)
+  const shown = selected ?? peakIndex
+  const readout =
+    total === 0
+      ? 'No ratings yet'
+      : selected == null
+        ? `Most often ${histogram[peakIndex].label} · ${wines(histogram[peakIndex].value)}`
+        : `Rated ${histogram[selected].label} · ${wines(histogram[selected].value)}`
+
   return (
-    <div
-      className="rating-column-chart"
-      role="img"
-      aria-label={`Rating distribution: ${
-        histogram
-          .filter((d) => d.value > 0)
-          .map((d) => `${d.value} at ${d.label}`)
-          .join(', ') || 'no ratings yet'
-      }`}
-    >
-      {histogram.map((d) => {
-        const height = maxValue > 0 ? Math.max((d.value / maxValue) * 100, d.value > 0 ? 8 : 2) : 2
-        return (
-          <div className="rating-column" key={d.label}>
-            <span className="rating-column-count">{d.value > 0 ? d.display : ''}</span>
-            <div className="rating-column-track">
-              <div
-                className="rating-column-fill"
-                style={{ height: `${height}%` }}
-                title={`${d.label}: ${d.value} wines`}
-              />
-            </div>
-            <span className="rating-column-label">{d.label}</span>
-          </div>
-        )
-      })}
+    <div className="rating-line-chart">
+      <p className="rating-line-readout" aria-live="polite">
+        {readout}
+      </p>
+      <div className="rating-line-plot">
+        <svg
+          className="rating-line-svg"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <line className="rating-line-baseline" x1="0" y1="100" x2="100" y2="100" />
+          {total > 0 && <path className="rating-line-area" d={area} />}
+          <path className="rating-line-path" d={line} />
+        </svg>
+        {histogram.map((d, i) => (
+          <button
+            type="button"
+            key={d.label}
+            className={`rating-line-point${i === shown && total > 0 ? ' is-shown' : ''}${
+              d.value === 0 ? ' is-zero' : ''
+            }`}
+            style={{ left: `${points[i].x}%`, top: `${points[i].y}%`, width: `${100 / n}%` }}
+            aria-label={`Rated ${d.label}: ${wines(d.value)}`}
+            aria-pressed={selected === i}
+            onClick={() => setSelected((cur) => (cur === i ? null : i))}
+          >
+            <span className="rating-line-dot" aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+      <div className="rating-line-labels" aria-hidden="true">
+        {histogram.map((d) => (
+          <span key={d.label}>{d.label}</span>
+        ))}
+      </div>
     </div>
   )
 }

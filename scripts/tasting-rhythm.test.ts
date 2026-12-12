@@ -26,7 +26,7 @@ test('consecutive weeks add up, this week included', () => {
   assert.equal(r.weeks, 4)
   assert.equal(r.activeThisWeek, true)
   assert.equal(r.atRisk, false)
-  assert.equal(rhythmLabel(r), '4-week rhythm')
+  assert.equal(rhythmLabel(r), '4-week streak')
   assert.deepEqual(r.recent, ['missed', 'missed', 'missed', 'missed', 'active', 'active', 'active', 'active'])
 })
 
@@ -46,7 +46,7 @@ test('after a missed week, this week is the last chance', () => {
   const r = rhythm([2, 3].map((w) => tastedWeeksAgo(w)))
   assert.equal(r.weeks, 2)
   assert.equal(r.atRisk, true)
-  assert.equal(rhythmLabel(r), '2-week rhythm · due this week')
+  assert.equal(rhythmLabel(r), '2-week streak · due this week')
   assert.equal(rhythm([3, 4].map((w) => tastedWeeksAgo(w))).weeks, 0)
 })
 
@@ -67,5 +67,5 @@ test('weeks start on Monday', () => {
 test('an empty cellar invites a first week', () => {
   const r = rhythm([])
   assert.equal(r.weeks, 0)
-  assert.equal(rhythmLabel(r), 'Log or save a wine to start a weekly rhythm')
+  assert.equal(rhythmLabel(r), 'Log or save a wine to start a weekly streak')
 })

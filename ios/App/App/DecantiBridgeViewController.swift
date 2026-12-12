@@ -40,6 +40,13 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
             // Safe areas come from CSS; avoid UIKit inset animation fighting layout on cold start.
             scroll.contentInsetAdjustmentBehavior = .never
         }
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            // iOS 26 shades the top of a scroll view under the status bar. Over the
+            // dark underlay it showed as a dark band at the top, even in the White theme.
+            scroll.topEdgeEffect.isHidden = true
+        }
+        #endif
 
         let underlay = UIColor(red: 18 / 255, green: 8 / 255, blue: 12 / 255, alpha: 1)
         webView.isOpaque = true

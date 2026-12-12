@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Check the cellar fixes on a real iPhone** (2026-12-12, cellar page fixes PR)
+  On a TestFlight build, in the White theme:
+  1. Scroll the cellar and check the dark shade at the top under the status bar is gone (it was iOS 26's scroll edge effect, turned off in `DecantiBridgeViewController.swift`).
+  2. Tap a wine and check Edit, Share and Delete have a clear gap above the tab bar. Open the Pro sheet and check its button the same way.
+  3. Drag the filter chips up and down: the row should only scroll sideways.
+  4. Signed in, tap the heart on a wine and check no points toast shows (it showed +144 before).
+  Why: the edge effect, the native tab bar and the points toast for a signed-in account only show on a phone, so they were checked in code and a desktop browser only.
+
 - [ ] **Take the reworked taste quiz on the next build** (2026-12-11, taste quiz sweetness PR)
   On a TestFlight build, go to Settings, then Taste quiz. Answer as a dry-white drinker: White, Dry, Zesty, Sweet and milky coffee. Check the result reads as dry whites (for example "Light, dry whites") and the suggested grapes are dry whites. Also check that an account which took the old quiz no longer shows "sweet" unless it picked Sweet.
   Why: the result screen and saved profiles were checked only in tests and a desktop browser.
