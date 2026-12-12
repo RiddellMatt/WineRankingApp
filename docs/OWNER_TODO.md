@@ -13,7 +13,7 @@ Newest first. Each item says where it came from and why it matters.
   Why: the app's guest button calls Supabase's anonymous sign-in, but the project has never had an anonymous user and the rate-limit row for them is locked, so the button most likely shows an error.
 
 - [ ] **Set up custom SMTP so auth emails reach users** (2026-12-12, to-do review; `mobile/STORE_RELEASE.md` §3 step 1)
-  1. Create an account with an email provider (Resend is the simplest; Postmark and AWS SES also work), verify the `decantiwine.com` domain there, and create SMTP credentials.
+  1. Create an account with an email provider (Resend is the simplest; Postmark and AWS SES also work), verify the `decantiwine.com` domain there, and create SMTP credentials. In progress 2026-12-12: Resend account made, DNS records added, waiting for Resend to show Verified. Then create a Sending-access API key. Supabase values: host `smtp.resend.com`, port 465, username `resend`, password the `re_…` key, sender `no-reply@decantiwine.com`, name Decanti. The `info@` mailbox isn't affected.
   2. In the Supabase dashboard, go to Authentication, then Emails, then SMTP Settings, turn on custom SMTP and enter the host, port, user, password and a sender such as `no-reply@decantiwine.com`.
   3. Under Authentication, then Rate Limits, raise "Rate limit for sending emails" from 2 to about 30 an hour (it unlocks once SMTP is set).
   4. Send yourself a password reset from the app and check it arrives.
