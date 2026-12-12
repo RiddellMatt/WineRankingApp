@@ -73,7 +73,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 
 ## Edge functions
 
-`scan-menu`, `scan-label`, `log-scan-correction` (AI scans) · `redeem-pro`, `revenuecat-webhook`, `sync-revenuecat-entitlement` (Pro) · `register-push-token`, `dispatch-notification-push`, `send-trial-reminders` (push) · `wine-share` (share pages) · `delete-account`.
+`scan-menu`, `scan-label`, `log-scan-correction` (AI scans) · `redeem-pro`, `revenuecat-webhook`, `sync-revenuecat-entitlement` (Pro) · `register-push-token` (an install secret guards token takeovers, `_shared/pushTokenClaim.ts`), `dispatch-notification-push`, `send-trial-reminders` (push) · `wine-share` (share pages) · `delete-account`.
 
 Failures go to PostHog error tracking through `captureServerError` (`_shared/posthog.ts`, payload in `_shared/serverError.ts`). `redeem-pro` caps wrong codes per account per day (`_shared/redeemLimit.ts`, table `pro_code_attempts`).
 

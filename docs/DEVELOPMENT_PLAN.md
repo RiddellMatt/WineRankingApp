@@ -9,13 +9,14 @@ From `docs/RELEASE_EVALUATION.md` (the `#` numbers below are its item numbers). 
 | # | Item | Status |
 |---|---|---|
 | 1, 2 | Offline saves and launch: per-account cellar copy on the phone, plus a queue of unsynced changes that sends on launch, reconnect and resume | ✅ |
-| 3 | `delete-account` removes wine photos, including sub-folders | ✅ ⏳ redeploy |
-| 4 | Apply the share-link, Pro-code limit and security-audit migrations to the live project | ⏳ owner |
-| 5 | Daily cap on free and guest AI scans across all accounts | ✅ ⏳ migration and redeploy |
+| 3 | `delete-account` removes wine photos, including sub-folders | ✅ |
+| 4 | Apply the share-link, Pro-code limit and security-audit migrations to the live project | ✅ applied 2026-12-12 |
+| 5 | Daily cap on free and guest AI scans across all accounts | ✅ |
 | 5 | CAPTCHA on anonymous sign-ins | ⏳ owner setting, then app wiring |
 | 6 | Remove `allowNavigation` from the Capacitor config | ✅ ⏳ device test |
 | 7 | Android `allowBackup="false"` | ✅ |
-| 9 | RLS policies call `auth.uid()` once per query; index the 5 foreign keys | ✅ ⏳ migration |
+| 8 | Push tokens: another account can take over a saved token only with that install's secret (`_shared/pushTokenClaim.ts`) | ✅ ⏳ migration and redeploy after merge |
+| 9 | RLS policies call `auth.uid()` once per query; index the 5 foreign keys | ✅ |
 | 10 | Remove the Stripe-era deep-link hosts | ✅ |
 | 11 | Each tab keeps its scroll position | ✅ |
 | 12 | Tapping the current tab scrolls to the top, or goes back to the tab's first page | ✅ |
