@@ -7,7 +7,7 @@ Newest first. Each item says where it came from and why it matters.
 ## To do
 
 - [ ] **Turn on anonymous sign-ins so guest mode works** (2026-12-12, to-do review)
-  1. In the Supabase dashboard, go to Authentication, then Sign In / Providers, turn on **Allow anonymous sign-ins** and save.
+  1. ~~Turn on **Allow anonymous sign-ins**.~~ Done 2026-12-12. Claude reviewed the RLS policies afterwards: every table is limited to the user's own rows or their friends', and guests can't send friend requests (a restrictive policy), so guests only see their own data.
   2. Then do the rate-limit item below: the "Rate limit for anonymous users" row stays greyed out until this is on.
   3. On a phone, sign out and tap "Try it first, no account needed": you should land in the app as a guest.
   Why: the app's guest button calls Supabase's anonymous sign-in, but the project has never had an anonymous user and the rate-limit row for them is locked, so the button most likely shows an error.
