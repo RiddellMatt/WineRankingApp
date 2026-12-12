@@ -113,7 +113,8 @@ export function applyTheme(preference: ThemePreference): void {
 }
 
 interface DecantiAppearancePlugin {
-  setStyle(options: { style: 'light' | 'dark' | 'system' }): Promise<void>
+  /** `background`: the theme's page colour, shown behind the page and the tab bar. */
+  setStyle(options: { style: 'light' | 'dark' | 'system'; background: string }): Promise<void>
 }
 
 /** App-local plugin in ios/App/App/DecantiBridgeViewController.swift. */
@@ -137,6 +138,7 @@ async function updateNativeChrome(theme: AppTheme, preference: ThemePreference):
     try {
       await NativeAppearance.setStyle({
         style: preference === 'system' ? 'system' : theme === 'light' ? 'light' : 'dark',
+        background: THEME_META[theme],
       })
     } catch {
       // older build without the plugin
