@@ -8,31 +8,6 @@ Newest first. Each item says where it came from and why it matters.
 
 Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can see (Supabase, PostHog, Codemagic, GitHub) and left the rest for you.
 
-### Supabase dashboard
-
-- [ ] **Make password-reset emails reach users** (2026-12-12, to-do review; merges the custom SMTP and reset-code items from 2026-12-11; `mobile/STORE_RELEASE.md` §3)
-  1. In progress: Resend account made and DNS records added for `decantiwine.com`; wait for Resend to show Verified, then under API Keys create a key with Sending access.
-  2. In Supabase, go to Authentication, then Emails, then SMTP Settings, and enter: host `smtp.resend.com`, port 465, username `resend`, password the `re_…` key, sender `no-reply@decantiwine.com`, name Decanti. Save. The email limit goes up to 30 an hour by itself. The `info@` mailbox isn't affected.
-  3. Under Authentication, then Emails, then Reset Password, paste the template from `mobile/STORE_RELEASE.md` §3 (it shows `{{ .Token }}`, the 6-digit code, and keeps the link). Under Providers, then Email, check Email OTP Length is 6.
-  4. Send yourself a reset from the app and check it arrives with a code.
-  Why: Supabase's built-in sender only delivers to your Supabase team, so real users' reset emails never arrive, and without the template the app asks for a code the email doesn't contain.
-
-### Codemagic
-
-- [ ] **Fix the push trigger, then start a new build from `main`** (2026-12-11, simulator screenshots PR; merges the "ship an app build" item)
-  1. In Codemagic, open the app, then Settings, then Webhooks, and check a GitHub webhook exists and recent deliveries succeed. If not, copy the URL Codemagic shows and add it in GitHub (repo Settings, Webhooks), or reconnect the repository. Still broken on 2026-12-12: PRs #293–#301 merged today and none started a build.
-  2. Start **iOS TestFlight** and **Android Play internal track** on `main` by hand.
-  3. When you're happy with a build, submit it for App Store review as usual.
-  Why: the current TestFlight build (from #292, 2026-12-12) has the gamification, taste quiz and cellar fixes, but not the release fixes (offline saves, sign-in hardening, transitions) or the button feedback, which need this build.
-
-### Google AI Studio
-
-- [ ] **Decide on Gemini billing before launch** (2026-12-12, to-do review)
-  1. In AI Studio, under Usage & Billing, then Rate Limit, check the requests per day for the Flash and Flash-Lite models on the Free tier, and compare them with the app's daily cap of 400 free and guest scans plus Pro scans.
-  2. Read Google's Gemini API terms for the Free tier: Google may use free-tier prompts and images to improve its products, and a paid tier doesn't. Decanti sends users' label and menu photos.
-  3. If either is a problem, click Set up billing on the key, then under Spend set a monthly spend limit.
-  Why: on the Free tier scans start failing once Google's daily limit is hit, and users' photos may be used by Google, which the privacy policy should match.
-
 ### Claude Code environment
 
 - [ ] **Save the test account's password as an environment variable** (2026-12-11, test account; not set as of 2026-12-12)
@@ -58,8 +33,11 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   2. With a friend account, unlock a badge: the friend gets "… earned 🍷 First Pour" in the feed and as a push. Then check your profile, friends list and avatar upload still load.
   3. Sign out and tap "Try it first, no account needed": you land in the app as a guest (no guest has signed in yet).
   4. Share a wine and open the link in a private browser window.
+  5. Password reset email: tap Forgot password? with your email. An email from Decanti should arrive (check spam the first time) with a 6-digit code.
 
-### iPhone and Android: on the next build (after the Codemagic item)
+### iPhone and Android: on the next build
+
+Ask Claude to start the iOS and Android builds from `main` (you start builds by asking; automatic builds on push are off by choice). When you're happy with a build, submit it for App Store review.
 
 - [ ] **Release fixes** (2026-12-12, release plan PR #297; plan in `docs/DEVELOPMENT_PLAN.md`):
   1. Offline saves: sign in, Airplane Mode on, add a wine and delete another, force-quit and reopen: both changes show. Airplane Mode off and reopen: they're in your account.
@@ -68,15 +46,25 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   4. Scroll the cellar, switch to Stats and back: same place. Tap Cellar again: scrolls to the top.
   5. Delete a throwaway account with a wine photo: the photo URL no longer opens.
   6. Android: AdMob banners and wine photos still load.
-  7. Forgot password (once the Supabase email item is done): the keyboard offers the code from Mail, it fills all six boxes; a wrong code turns them red and shakes.
+  7. Forgot password: the keyboard offers the code from Mail, it fills all six boxes; a wrong code turns them red and shakes.
 - [ ] **Button feedback** (2026-12-12, PR #300):
   1. Tap a wine's heart: it pops with a light tap; unfavouriting gives neither.
   2. More, then Push notifications: iOS-style switches; tapping the text or the switch flips it with no blue flash; with "Allow push notifications" off, the others are greyed out.
   3. Social with no friends: Copy link shows "Copied" for about 1.5 seconds and the link pastes.
   Why (both phone groups): haptics, native transitions, offline storage and code autofill only show on a real phone.
 
+## Parked
+
+- [ ] **Decide on Gemini billing before launch** (2026-12-12, to-do review; parked by you 2026-12-12)
+  1. In AI Studio, under Usage & Billing, then Rate Limit, check the requests per day for the Flash and Flash-Lite models on the Free tier, and compare them with the app's daily cap of 400 free and guest scans plus Pro scans.
+  2. Read Google's Gemini API terms for the Free tier: Google may use free-tier prompts and images to improve its products, and a paid tier doesn't. Decanti sends users' label and menu photos.
+  3. If either is a problem, click Set up billing on the key, then under Spend set a monthly spend limit.
+  Why: on the Free tier scans start failing once Google's daily limit is hit, and users' photos may be used by Google, which the privacy policy should match.
+
 ## Done
 
+- [x] **Make password-reset emails reach users** (2026-12-12, to-do review) Custom SMTP through Resend is on: the auth logs show the email limit going from 2 to 30 an hour at 21:30 UTC. Reset template and OTP length done by you. The first real send is in the iPhone checks.
+- [x] **Fix Codemagic's push trigger** (2026-12-11) Not wanted: you'd rather ask Claude to start builds, which it does through the Codemagic API.
 - [x] **Limit guest sign-ups per IP** (2026-12-12, launch checks PR) You set "Rate limit for anonymous users" to 10 on 2026-12-12.
 - [x] **Check `POSTHOG_KEY` is set for edge functions** (2026-12-12, launch checks PR) You confirmed it on 2026-12-12. The first server error or trial event will show it working in PostHog.
 - [x] **Turn on leaked-password protection** (2026-12-11, Supabase security advisor) Confirmed 2026-12-12: the advisor no longer flags it.
