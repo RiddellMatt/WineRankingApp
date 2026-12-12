@@ -9,6 +9,7 @@ import { TasteDisplay } from './TasteProfile'
 import { ShareWineButton } from './ShareWineButton'
 import { tastingTagLabel } from '../lib/tastingTags'
 import { WineTypePill } from './WineTypePill'
+import { hapticTap } from '../lib/haptics'
 import { wineTypePillClass } from '../lib/wineTypePill'
 import { IconHeart, IconMapPin, IconPencil, IconTrash } from './icons/UiIcons'
 import { ShopForWine } from './ShopForWine'
@@ -107,6 +108,8 @@ export function WineCard({
   // Details open in a sheet over the list (DESIGN.md, Navigation), so the
   // list keeps its place and every card stays the same height.
   const [detailOpen, setDetailOpen] = useState(false)
+  // Pops the heart once when a wine becomes a favourite.
+  const [heartPop, setHeartPop] = useState(false)
   const medal = rank === 1 ? 'gold' : rank === 2 ? 'silver' : rank === 3 ? 'bronze' : ''
   const meta = [wine.varietal, wine.region].filter(Boolean).join(' · ')
   const score = compositeScore(wine, rankingPreference)
@@ -216,13 +219,19 @@ export function WineCard({
       {!readOnly && onToggleFavorite && (
         <button
           type="button"
-          className={`wine-favorite-btn ${favorited ? 'active' : ''}`}
+          className={`wine-favorite-btn ${favorited ? 'active' : ''} ${heartPop ? 'is-popping' : ''}`}
           aria-label={favorited ? `Unfavorite ${wine.name}` : `Favorite ${wine.name}`}
+          aria-pressed={favorited}
           title={favorited ? 'Remove from favorites' : 'Add to favorites'}
           onClick={(e) => {
             e.stopPropagation()
+            if (!favorited) {
+              setHeartPop(true)
+              hapticTap()
+            }
             onToggleFavorite()
           }}
+          onAnimationEnd={() => setHeartPop(false)}
         >
           <IconHeart className="wine-favorite-icon" size={20} filled={favorited} />
         </button>

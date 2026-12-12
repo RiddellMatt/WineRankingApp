@@ -100,6 +100,8 @@ export function PushNotificationSettings({ userId, signedIn, cloudConfigured }: 
           <label className="push-settings-row">
             <input
               type="checkbox"
+              role="switch"
+              className="settings-switch"
               checked={draft.enabled}
               disabled={loading || busy}
               onChange={(e) => update('enabled', e.target.checked)}
@@ -111,6 +113,8 @@ export function PushNotificationSettings({ userId, signedIn, cloudConfigured }: 
           <label className="push-settings-row">
             <input
               type="checkbox"
+              role="switch"
+              className="settings-switch"
               checked={draft.friend_requests}
               disabled={loading || busy || !draft.enabled}
               onChange={(e) => update('friend_requests', e.target.checked)}
@@ -122,6 +126,8 @@ export function PushNotificationSettings({ userId, signedIn, cloudConfigured }: 
           <label className="push-settings-row">
             <input
               type="checkbox"
+              role="switch"
+              className="settings-switch"
               checked={draft.friend_accepted}
               disabled={loading || busy || !draft.enabled}
               onChange={(e) => update('friend_accepted', e.target.checked)}
@@ -133,6 +139,8 @@ export function PushNotificationSettings({ userId, signedIn, cloudConfigured }: 
           <label className="push-settings-row">
             <input
               type="checkbox"
+              role="switch"
+              className="settings-switch"
               checked={draft.reactions}
               disabled={loading || busy || !draft.enabled}
               onChange={(e) => update('reactions', e.target.checked)}
@@ -144,6 +152,8 @@ export function PushNotificationSettings({ userId, signedIn, cloudConfigured }: 
           <label className="push-settings-row">
             <input
               type="checkbox"
+              role="switch"
+              className="settings-switch"
               checked={draft.tagged_with_you}
               disabled={loading || busy || !draft.enabled}
               onChange={(e) => update('tagged_with_you', e.target.checked)}
@@ -155,6 +165,8 @@ export function PushNotificationSettings({ userId, signedIn, cloudConfigured }: 
           <label className="push-settings-row">
             <input
               type="checkbox"
+              role="switch"
+              className="settings-switch"
               checked={draft.friend_milestones}
               disabled={loading || busy || !draft.enabled}
               onChange={(e) => update('friend_milestones', e.target.checked)}

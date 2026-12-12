@@ -514,6 +514,8 @@ export function AccountPanel({
                   <label className="push-settings-row">
                     <input
                       type="checkbox"
+                      role="switch"
+                      className="settings-switch"
                       checked={shareUsage}
                       onChange={(e) => {
                         setShareUsage(e.target.checked)
