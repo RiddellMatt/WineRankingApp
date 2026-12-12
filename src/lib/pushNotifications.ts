@@ -3,7 +3,14 @@ import { PushNotifications } from '@capacitor/push-notifications'
 import { getSupabase } from './supabase'
 import { track } from './analytics'
 import { isNativeApp } from './platform'
-import { ACCOUNT_EVENT, MOBILE_ACCOUNT_REDIRECT, parseFriendsDeepLink } from './mobileDeepLinks'
+import {
+  ACCOUNT_EVENT,
+  MOBILE_ACCOUNT_REDIRECT,
+  MOBILE_SCAN_LINK,
+  parseFriendsDeepLink,
+  requestScan,
+} from './mobileDeepLinks'
+import { STORAGE_PREFIX } from '../brand'
 
 type PlatformToken = 'ios' | 'android'
 
@@ -11,10 +18,39 @@ let startedForUser: string | null = null
 let lastToken: string | null = null
 let handles: PluginListenerHandle[] = []
 
+/**
+ * A random secret for this install, kept across sign-outs (it is not in
+ * LOCAL_ACCOUNT_KEYS). The server lets an account take over a push token that
+ * another account registered only when it presents the same secret, so
+ * knowing someone's token is not enough to receive their pushes.
+ */
+const PUSH_INSTALL_KEY = `${STORAGE_PREFIX}.push-install.v1`
+
+function pushInstallSecret(): string | undefined {
+  try {
+    let secret = localStorage.getItem(PUSH_INSTALL_KEY)
+    if (!secret) {
+      secret = crypto.randomUUID()
+      localStorage.setItem(PUSH_INSTALL_KEY, secret)
+    }
+    return secret
+  } catch {
+    return undefined
+  }
+}
+
+function deviceTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    return undefined
+  }
+}
+
 async function registerTokenWithServer(token: string, platform: PlatformToken): Promise<void> {
   lastToken = token
   const { error } = await getSupabase().functions.invoke('register-push-token', {
-    body: { token, platform },
+    body: { token, platform, installSecret: pushInstallSecret(), timeZone: deviceTimeZone() },
   })
   if (error) {
     console.warn('register-push-token failed', error)
@@ -36,6 +72,10 @@ function emitPushNavigation(tab: 'feed' | 'manage'): void {
 
 function handleNotificationAction(data: Record<string, unknown> | undefined): void {
   const deepLink = typeof data?.deepLink === 'string' ? data.deepLink : ''
+  if (deepLink.startsWith(MOBILE_SCAN_LINK)) {
+    requestScan()
+    return
+  }
   if (deepLink.startsWith(MOBILE_ACCOUNT_REDIRECT)) {
     window.dispatchEvent(new CustomEvent(ACCOUNT_EVENT))
     return

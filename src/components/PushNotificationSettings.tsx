@@ -6,6 +6,7 @@ import {
   type PushNotificationPrefs,
 } from '../lib/pushPrefs'
 import { isNativeApp } from '../lib/platform'
+import { cancelAllHowWasIt } from '../lib/howWasIt'
 import { SettingsCommitBar } from './SettingsCommitBar'
 
 interface Props {
@@ -21,7 +22,9 @@ function samePrefs(a: PushNotificationPrefs, b: PushNotificationPrefs): boolean 
     a.friend_accepted === b.friend_accepted &&
     a.reactions === b.reactions &&
     a.friend_milestones === b.friend_milestones &&
-    a.tagged_with_you === b.tagged_with_you
+    a.tagged_with_you === b.tagged_with_you &&
+    a.how_was_it === b.how_was_it &&
+    a.dinner_nudge === b.dinner_nudge
   )
 }
 
@@ -82,6 +85,7 @@ export function PushNotificationSettings({ userId, signedIn, cloudConfigured }: 
       await savePushNotificationPrefs(userId, draft)
       setSavedPrefs(draft)
       setSaved(true)
+      if (!draft.enabled || !draft.how_was_it) void cancelAllHowWasIt()
     } catch (e) {
       setError(String((e as Error).message ?? e))
     } finally {
@@ -172,6 +176,38 @@ export function PushNotificationSettings({ userId, signedIn, cloudConfigured }: 
               onChange={(e) => update('friend_milestones', e.target.checked)}
             />
             <span>Friend badges &amp; journeys</span>
+          </label>
+        </li>
+        <li>
+          <label className="push-settings-row">
+            <input
+              type="checkbox"
+              role="switch"
+              className="settings-switch"
+              checked={draft.how_was_it}
+              disabled={loading || busy || !draft.enabled}
+              onChange={(e) => update('how_was_it', e.target.checked)}
+            />
+            <span>
+              How was it?
+              <small className="push-settings-detail">The morning after you save a wine from a menu</small>
+            </span>
+          </label>
+        </li>
+        <li>
+          <label className="push-settings-row">
+            <input
+              type="checkbox"
+              role="switch"
+              className="settings-switch"
+              checked={draft.dinner_nudge}
+              disabled={loading || busy || !draft.enabled}
+              onChange={(e) => update('dinner_nudge', e.target.checked)}
+            />
+            <span>
+              Friday dinner reminder
+              <small className="push-settings-detail">A nudge to scan the wine list, Friday at 6pm</small>
+            </span>
           </label>
         </li>
       </ul>

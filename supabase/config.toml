@@ -14,3 +14,9 @@ verify_jwt = false
 # Called by the daily cron job. The function checks x-push-dispatch-secret.
 [functions.send-trial-reminders]
 verify_jwt = false
+
+[functions.send-dinner-nudges]
+verify_jwt = false
+
+[functions.top-list]
+verify_jwt = false

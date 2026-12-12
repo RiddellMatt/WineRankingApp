@@ -35,4 +35,5 @@ export async function deleteMyAccount(): Promise<void> {
   if (!data?.ok) throw new Error('Could not delete the account.')
 
   clearLocalAccountData()
+  void import('./howWasIt').then((m) => m.cancelAllHowWasIt())
 }

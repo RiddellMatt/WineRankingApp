@@ -59,6 +59,7 @@ export type AnalyticsEvent =
     }
   | { name: 'free_limit_reached'; props: { kind: 'cellar' | 'wishlist' } }
   | { name: 'pour_logged'; props: { times: number; source: 'details' } }
+  | { name: 'how_was_it_opened'; props: Record<string, never> }
   | { name: 'paywall_viewed'; props: { source: PaywallSource } }
   | {
       name: 'checkout_started'
@@ -105,6 +106,9 @@ export type AnalyticsEvent =
       name: 'history_import_previewed'
       props: { source: string; wines: number; unrated: number; duplicates: number }
     }
+  | { name: 'top_list_shared'; props: { count: number; linked: boolean } }
+  | { name: 'loved_wines_opened'; props: Record<string, never> }
+  | { name: 'loved_wines_added'; props: { count: number; signed_in: boolean } }
   | { name: 'history_import_completed'; props: { source: string; imported: number; held_back: number; pro: boolean } }
 
 const OPT_OUT_KEY = 'decanti.analyticsOptOut'

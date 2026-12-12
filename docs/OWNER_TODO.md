@@ -6,6 +6,22 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Check the phase 2 features on a phone** (2026-12-12, phase 2 features PR #302; plan in `docs/DEVELOPMENT_PLAN.md`)
+  Claude applies the three new migrations, deploys `register-push-token`, `send-dinner-nudges` and `top-list`, and sets up the Friday cron job once the PR is merged. Then, on a TestFlight build:
+  1. **How was it?** Scan a wine list and save a wine to Want to try. Allow notifications if asked. The next morning at 10 a "How was it?" notification should arrive; tapping it opens the form to log and rate that wine. To test sooner, set the phone's clock forward a day.
+  2. **Friday dinner reminder:** More, then Push notifications: turn on "Friday dinner reminder" and save. On Friday at 6pm local time a push should arrive; tapping it opens the Add tab.
+  3. **Siri:** say "Hey Siri, scan a wine list in Decanti", or find "Scan Wine List" in the Shortcuts app. Decanti should open on the Add tab.
+  4. **Swipe-back:** on a settings page, drag from the left edge slowly: the page follows your finger. Let go early and it springs back; go past about a third, or flick, and it goes back.
+  5. **Wine details (iOS 18+):** tap a wine: its card should grow into the details sheet. Closing still slides the sheet down.
+  6. **Pick 3 wines:** on a fresh account with an empty cellar, tap "Pick 3 wines you've loved", pick three, score them and add them.
+  7. **Share my top 10:** under the tried list, tap "Share my top …" and open the link on another phone: a page with the list and download buttons.
+  8. On an iPhone SE, the cellar should show the first two wines without scrolling.
+  Why: notifications, Siri, gestures and the card animation only run on a real phone. The Friday push is off unless someone turns it on, because Apple treats it as a promotion.
+
+- [ ] **Set up the home-screen widget** (2026-12-12, phase 2 features PR #302)
+  Follow `mobile/WIDGET_SETUP.md`: create the App Group and the widget's App ID in Apple Developer, add the Widget Extension target in Xcode with the ready-made `ios/DecantiWidget/DecantiWidget.swift`, and add its provisioning profile in Codemagic. Then tell Claude, who adds the small native piece that feeds it.
+  Why: a widget needs a new signed app extension and an App Group, which only the account owner can create; adding them from code alone would break TestFlight signing.
+
 - [ ] **Check the new button feedback on a phone** (2026-12-12, reel review: button feedback PR)
   On a TestFlight build:
   1. In the cellar, tap a wine's heart: it should pop and you should feel a light tap. Tapping it again to unfavourite gives no pop and no tap.
@@ -17,7 +33,7 @@ Newest first. Each item says where it came from and why it matters.
   1. ~~Run the migrations.~~ Done 2026-12-12: Claude applied the share-links, Pro-code, security-audit and release-hardening migrations to the live project.
   2. ~~Deploy `delete-account`, `scan-menu` and `scan-label`.~~ Done 2026-12-12 (Claude deployed them from `main`).
   3. Optional: under Edge Functions, then Secrets, set `FREE_SCAN_DAILY_CAP` to change the daily limit on free and guest AI scans across everyone (default 400). When it's reached, free scans say "busy, try again in a few hours", and the "Edge function failed" alert emails you.
-  4. Build with `npm run cap:sync` (the Capacitor config changed), then on a TestFlight build:
+  4. On a TestFlight build (Codemagic runs `npx cap sync` itself, so the changed Capacitor config is picked up):
      - **Offline saves:** sign in, turn on Airplane Mode, add a wine and delete another, then force-quit and reopen. Both changes should still show. Turn Airplane Mode off and reopen the app: they should be in your account (check on a second device or in Supabase).
      - **Sign-in:** Google and Apple sign-in still work. The app no longer lets Google or Supabase pages load inside it, so a problem here would show as a blank page.
      - **Transitions:** More, then any settings page: the More list should slide a little to the left under the new page, then slide back on Back. On iOS 17 or older, the page slides in over the background instead.
