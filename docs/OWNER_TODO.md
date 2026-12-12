@@ -17,15 +17,6 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   4. Send yourself a reset from the app and check it arrives with a code.
   Why: Supabase's built-in sender only delivers to your Supabase team, so real users' reset emails never arrive, and without the template the app asks for a code the email doesn't contain.
 
-- [ ] **Limit guest sign-ups per IP** (2026-12-12, launch checks PR; anonymous sign-ins turned on 2026-12-12 and RLS reviewed: every table is limited to the user's own rows or their friends', and guests can't send friend requests)
-  1. Under Authentication, then Rate Limits, set "Rate limit for anonymous users" to 10 and save. Claude can't see this setting; tick it once done.
-  2. Optional: CAPTCHA under Attack Protection needs an app change, so ask Claude first.
-  Why: each guest gets 2 free AI scans; a script making endless guests could otherwise run them up.
-
-- [ ] **Check `POSTHOG_KEY` is set for edge functions** (2026-12-12, launch checks PR)
-  Under Edge Functions, then Secrets, check `POSTHOG_KEY` is listed. If not, add it with the `phc_…` Project token from PostHog (Settings, Project, General), not a secret API key. Claude can't list secrets, and no server event has reached PostHog yet, so it can't confirm this from there.
-  Why: without it, edge-function errors never reach PostHog and the "Edge function failed" alert can't fire.
-
 ### Codemagic
 
 - [ ] **Fix the push trigger, then start a new build from `main`** (2026-12-11, simulator screenshots PR; merges the "ship an app build" item)
@@ -86,6 +77,8 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
 ## Done
 
+- [x] **Limit guest sign-ups per IP** (2026-12-12, launch checks PR) You set "Rate limit for anonymous users" to 10 on 2026-12-12.
+- [x] **Check `POSTHOG_KEY` is set for edge functions** (2026-12-12, launch checks PR) You confirmed it on 2026-12-12. The first server error or trial event will show it working in PostHog.
 - [x] **Turn on leaked-password protection** (2026-12-11, Supabase security advisor) Confirmed 2026-12-12: the advisor no longer flags it.
 - [x] **Read the two new PostHog alerts** (2026-12-12, launch checks PR) Confirmed 2026-12-12: "Error spike: more than 3 errors in an hour" and "Edge function failed" are enabled, checked hourly, email you, and neither is firing.
 - [x] **Turn on anonymous sign-ins** (2026-12-12, to-do review) Turned on 2026-12-12; Claude reviewed the RLS policies (guests only see their own data). The Supabase advisor now lists "Anonymous Access Policies" warnings for each table: expected, covered by that review.
