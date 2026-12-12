@@ -2,6 +2,7 @@ import { requireUser } from '../_shared/auth.ts'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import { grantPro } from '../_shared/profiles.ts'
 import { revenueCatUserHasPro } from '../_shared/revenuecat.ts'
+import { captureServerError } from '../_shared/posthog.ts'
 
 const ENTITLEMENT_ID = Deno.env.get('REVENUECAT_ENTITLEMENT_ID')?.trim() || 'pro'
 
@@ -33,6 +34,7 @@ Deno.serve(async (req) => {
     })
   } catch (err) {
     console.error(err)
+    await captureServerError('sync-revenuecat-entitlement', err)
     const message = String(err)
     if (message.includes('REVENUECAT_PROJECT_ID')) {
       return jsonResponse({ error: message }, 503)

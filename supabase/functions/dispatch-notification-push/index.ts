@@ -6,6 +6,7 @@ import {
   shouldSendPushForType,
 } from '../_shared/pushMessage.ts'
 import { sendNativePush } from '../_shared/pushSend.ts'
+import { captureServerError } from '../_shared/posthog.ts'
 
 const WEBHOOK_SECRET = Deno.env.get('PUSH_DISPATCH_SECRET')?.trim()
 
@@ -130,6 +131,7 @@ Deno.serve(async (req) => {
     })
   } catch (err) {
     console.error(err)
+    await captureServerError('dispatch-notification-push', err)
     return jsonResponse({ error: 'Dispatch failed' }, 500)
   }
 })

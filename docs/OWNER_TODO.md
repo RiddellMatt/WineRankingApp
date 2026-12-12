@@ -6,6 +6,22 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Apply the Pro code limit and deploy the edge functions** (2026-12-12, reel review: launch checks PR)
+  1. In the Supabase dashboard, open the SQL editor and run `supabase/migrations/20261212_pro_code_attempts.sql`. Do this first: until it's applied, `redeem-pro` lets every attempt through and reports an error.
+  2. Under Edge Functions, then Secrets, check `POSTHOG_KEY` is set (the same `phc_…` key as the app). Without it, server errors aren't sent and the "Edge function failed" alert never fires.
+  3. Deploy every function this PR touched: `supabase functions deploy redeem-pro scan-label scan-menu revenuecat-webhook delete-account log-scan-correction register-push-token sync-revenuecat-entitlement dispatch-notification-push send-trial-reminders`.
+  4. To check it works: in the app, enter a wrong Pro code six times. The sixth should say "Too many tries. Try again tomorrow."
+  Why: until this is deployed, the code guessing limit isn't on and edge-function failures still only go to the Supabase logs, which nobody watches.
+
+- [ ] **Limit anonymous sign-ups per IP** (2026-12-12, reel review: launch checks PR)
+  1. In the Supabase dashboard, go to Authentication, then Rate Limits, and set anonymous sign-ins per hour per IP to a low number, such as 10.
+  2. Optional: under Authentication, then Attack Protection, turn on CAPTCHA (Turnstile or hCaptcha). The app would need a small change to send the token, so ask Claude first.
+  Why: each guest gets 2 free AI scans. A script making endless guest accounts could get around the per-account scan caps and run up the Gemini bill.
+
+- [ ] **Read the two new PostHog alerts** (2026-12-12, reel review: launch checks PR)
+  Claude created two alerts, checked hourly, that email you: "Error spike: more than 3 errors in an hour" and "Edge function failed" (any server error). Find them under Alerts in PostHog. If the emails get noisy, raise the threshold there rather than turning them off. To get them in Slack as well, open an alert and add Slack as a destination.
+  Why: until now errors were recorded but nobody was told, so you'd only hear about a broken scan from a review.
+
 - [ ] **Check the cellar fixes on a real iPhone** (2026-12-12, cellar page fixes PR)
   On a TestFlight build, in the White theme:
   1. Scroll the cellar and check the dark shade at the top under the status bar is gone (it was iOS 26's scroll edge effect, turned off in `DecantiBridgeViewController.swift`).

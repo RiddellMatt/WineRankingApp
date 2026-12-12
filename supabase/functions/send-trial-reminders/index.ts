@@ -11,6 +11,7 @@ import {
   trialReminderDue,
   trialReminderMessage,
 } from '../_shared/proTrial.ts'
+import { captureServerError } from '../_shared/posthog.ts'
 
 const SECRET = Deno.env.get('PUSH_DISPATCH_SECRET')?.trim()
 const ACCOUNT_DEEP_LINK = 'com.northline.decanti://account'
@@ -40,6 +41,7 @@ Deno.serve(async (req) => {
 
   if (error) {
     console.error('send-trial-reminders query failed:', error)
+    await captureServerError('send-trial-reminders', error)
     return jsonResponse({ error: error.message }, 500)
   }
 

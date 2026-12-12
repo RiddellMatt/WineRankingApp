@@ -1,0 +1,56 @@
+{
+  "version": "5",
+  "remote": {
+    "https://deno.land/std@0.221.0/encoding/_util.ts": "beacef316c1255da9bc8e95afb1fa56ed69baef919c88dc06ae6cb7a6103d376",
+    "https://deno.land/std@0.221.0/encoding/base64.ts": "8ccae67a1227b875340a8582ff707f37b131df435b07080d3bb58e07f5f97807",
+    "https://deno.land/std@0.221.0/encoding/base64url.ts": "9cc46cf510436be63ac00ebf97a7de1993e603ca58e1853b344bf90d80ea9945",
+    "https://deno.land/x/djwt@v3.0.2/algorithm.ts": "b1c6645f9dbd6e6c47c123a3b18c28b956f91c65ed17f5b6d5d968fc3750542b",
+    "https://deno.land/x/djwt@v3.0.2/deps.ts": "a7954fe567f2097b4f6aca11d091b6df658e485a817ac4dee47257ed5c28fd6e",
+    "https://deno.land/x/djwt@v3.0.2/mod.ts": "962d8f2c4d6a4db111f45d777b152356aec31ba7db0ca664601175a422629857",
+    "https://deno.land/x/djwt@v3.0.2/signature.ts": "16238fbf558267c85dd6c0178045f006c8b914a7301db87149f3318326569272",
+    "https://deno.land/x/djwt@v3.0.2/util.ts": "5cb264d2125c553678e11446bcfa0494025d120e3f59d0a3ab38f6800def697d",
+    "https://esm.sh/@supabase/supabase-js@2.49.1": "947c71e163ca8bb5b538eccb5ee86fbc8da6bcb916a861586db5fad1af4701bb"
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@capacitor-community/admob@^8.3.0",
+        "npm:@capacitor-community/app-icon@7",
+        "npm:@capacitor-community/in-app-review@8",
+        "npm:@capacitor-community/media@^9.1.0",
+        "npm:@capacitor/action-sheet@^8.1.1",
+        "npm:@capacitor/android@^8.5.0",
+        "npm:@capacitor/app@^8.1.1",
+        "npm:@capacitor/browser@^8.0.4",
+        "npm:@capacitor/cli@^8.5.0",
+        "npm:@capacitor/core@^8.5.0",
+        "npm:@capacitor/filesystem@^8.1.5",
+        "npm:@capacitor/haptics@^8.0.2",
+        "npm:@capacitor/ios@^8.5.0",
+        "npm:@capacitor/keyboard@^8.0.5",
+        "npm:@capacitor/preferences@^8.0.1",
+        "npm:@capacitor/push-notifications@^8.1.3",
+        "npm:@capacitor/share@^8.0.3",
+        "npm:@capacitor/splash-screen@^8.0.2",
+        "npm:@capacitor/status-bar@^8.0.3",
+        "npm:@capawesome/capacitor-tab-bar@0.1",
+        "npm:@revenuecat/purchases-capacitor@14",
+        "npm:@supabase/supabase-js@^2.112.3",
+        "npm:@types/node@^24.13.3",
+        "npm:@types/react-dom@^19.2.3",
+        "npm:@types/react@^19.2.17",
+        "npm:@vitejs/plugin-react@^6.0.4",
+        "npm:fflate@~0.8.4",
+        "npm:oxlint@^1.75.0",
+        "npm:posthog-js@^1.457.11",
+        "npm:react-dom@^19.2.8",
+        "npm:react@^19.2.8",
+        "npm:sharp@~0.33.5",
+        "npm:tesseract.js@7",
+        "npm:tsx@^4.23.12",
+        "npm:typescript@~6.0.2",
+        "npm:vite@^8.2.0"
+      ]
+    }
+  }
+}
