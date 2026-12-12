@@ -41,7 +41,7 @@ Newest first. Each item says where it came from and why it matters.
   Why: until this is deployed, the code guessing limit isn't on and edge-function failures still only go to the Supabase logs, which nobody watches.
 
 - [ ] **Limit anonymous sign-ups per IP** (2026-12-12, reel review: launch checks PR)
-  1. In the Supabase dashboard, go to Authentication, then Rate Limits, and set anonymous sign-ins per hour per IP to a low number, such as 10.
+  1. In the Supabase dashboard, go to Authentication, then Rate Limits, find the row "Rate limit for anonymous users" (per hour, per IP; default 30) and set it to a low number, such as 10. Don't use the "Web3 sign-ups and sign-ins" row: it also shows 30 but is locked because Web3 sign-in isn't on, and Decanti doesn't use it.
   2. Optional: under Authentication, then Attack Protection, turn on CAPTCHA (Turnstile or hCaptcha). The app would need a small change to send the token, so ask Claude first. Since 2026-12-12 the scan functions also cap free and guest scans across everyone per day (item above), so this is a second layer rather than the only one.
   Why: each guest gets 2 free AI scans. A script making endless guest accounts could get around the per-account scan caps and run up the Gemini bill.
 
