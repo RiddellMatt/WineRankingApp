@@ -11,7 +11,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 ### Claude Code environment
 
 - [ ] **Save the test account's password as an environment variable** (2026-12-11, test account; not set as of 2026-12-12)
-  1. In a Claude Code cloud session, open the environment menu in the session's title bar, choose Edit, and add `DECANTI_TEST_PASSWORD` with the password for testdecanti@gmail.com. A new session picks it up.
+  1. ~~Add `DECANTI_TEST_PASSWORD` to the WineRankingApp environment.~~ Saved 2026-12-12 (Claude saw the variable on the environment). Left: in the next new session, ask Claude to sign in as the test account to confirm the password works.
   2. If the simulator screenshots should sign in later, add the same variable in Codemagic.
   Why: Claude can then check signed-in screens without the password being pasted into a chat or committed.
 
