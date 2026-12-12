@@ -6622,6 +6622,7 @@ html.show-banner-ad .account-panel {
   min-height: 44px;
   font-size: var(--fs-15);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* iOS-style switch, drawn on the real checkbox so it keeps its keyboard and
