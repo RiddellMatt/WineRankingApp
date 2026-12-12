@@ -3,7 +3,13 @@ import { PushNotifications } from '@capacitor/push-notifications'
 import { getSupabase } from './supabase'
 import { track } from './analytics'
 import { isNativeApp } from './platform'
-import { ACCOUNT_EVENT, MOBILE_ACCOUNT_REDIRECT, parseFriendsDeepLink } from './mobileDeepLinks'
+import {
+  ACCOUNT_EVENT,
+  MOBILE_ACCOUNT_REDIRECT,
+  MOBILE_SCAN_LINK,
+  parseFriendsDeepLink,
+  requestScan,
+} from './mobileDeepLinks'
 import { STORAGE_PREFIX } from '../brand'
 
 type PlatformToken = 'ios' | 'android'
@@ -33,10 +39,18 @@ function pushInstallSecret(): string | undefined {
   }
 }
 
+function deviceTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    return undefined
+  }
+}
+
 async function registerTokenWithServer(token: string, platform: PlatformToken): Promise<void> {
   lastToken = token
   const { error } = await getSupabase().functions.invoke('register-push-token', {
-    body: { token, platform, installSecret: pushInstallSecret() },
+    body: { token, platform, installSecret: pushInstallSecret(), timeZone: deviceTimeZone() },
   })
   if (error) {
     console.warn('register-push-token failed', error)
@@ -58,6 +72,10 @@ function emitPushNavigation(tab: 'feed' | 'manage'): void {
 
 function handleNotificationAction(data: Record<string, unknown> | undefined): void {
   const deepLink = typeof data?.deepLink === 'string' ? data.deepLink : ''
+  if (deepLink.startsWith(MOBILE_SCAN_LINK)) {
+    requestScan()
+    return
+  }
   if (deepLink.startsWith(MOBILE_ACCOUNT_REDIRECT)) {
     window.dispatchEvent(new CustomEvent(ACCOUNT_EVENT))
     return

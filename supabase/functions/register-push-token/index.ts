@@ -6,6 +6,7 @@ import {
   hashInstallSecret,
   normalizeInstallSecret,
 } from '../_shared/pushTokenClaim.ts'
+import { normalizeTimeZone } from '../_shared/dinnerNudge.ts'
 
 interface Body {
   token?: string
@@ -13,6 +14,8 @@ interface Body {
   remove?: boolean
   /** The install's own random secret; see `_shared/pushTokenClaim.ts`. */
   installSecret?: string
+  /** The phone's IANA time zone, for the Friday dinner push. */
+  timeZone?: string
 }
 
 Deno.serve(async (req) => {
@@ -90,8 +93,15 @@ Deno.serve(async (req) => {
       updated_at: new Date().toISOString(),
     }
     if (hasSecretColumn && secretHash) row.install_secret_hash = secretHash
+    const timeZone = normalizeTimeZone(body.timeZone)
+    if (timeZone) row.time_zone = timeZone
 
-    const { error } = await admin.from('push_device_tokens').upsert(row, { onConflict: 'token' })
+    let { error } = await admin.from('push_device_tokens').upsert(row, { onConflict: 'token' })
+    // Before the dinner-nudge migration there's no time_zone column: save the rest.
+    if (error && row.time_zone && /time_zone/.test(error.message)) {
+      delete row.time_zone
+      ;({ error } = await admin.from('push_device_tokens').upsert(row, { onConflict: 'token' }))
+    }
 
     if (error) {
       console.error(error)

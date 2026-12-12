@@ -8,6 +8,10 @@ export interface PushNotificationPrefs {
   friend_milestones: boolean
   /** A friend tagged you on a wine they logged. */
   tagged_with_you: boolean
+  /** "How was it?" the morning after saving a wine from a menu (a reminder on the phone). */
+  how_was_it: boolean
+  /** Friday evening "Out to dinner?" nudge to scan the wine list. Off until chosen: it's a promotion. */
+  dinner_nudge: boolean
 }
 
 export const DEFAULT_PUSH_PREFS: PushNotificationPrefs = {
@@ -17,6 +21,8 @@ export const DEFAULT_PUSH_PREFS: PushNotificationPrefs = {
   reactions: true,
   friend_milestones: true,
   tagged_with_you: true,
+  how_was_it: true,
+  dinner_nudge: false,
 }
 
 function normalizePrefs(raw: unknown): PushNotificationPrefs {
@@ -29,6 +35,8 @@ function normalizePrefs(raw: unknown): PushNotificationPrefs {
     reactions: o.reactions !== false,
     friend_milestones: o.friend_milestones !== false,
     tagged_with_you: o.tagged_with_you !== false,
+    how_was_it: o.how_was_it !== false,
+    dinner_nudge: o.dinner_nudge === true,
   }
 }
 
