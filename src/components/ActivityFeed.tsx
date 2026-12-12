@@ -189,28 +189,29 @@ export function ActivityFeed({
                   <p className="activity-sub activity-milestone-headline">{milestoneDetail}</p>
                 )}
                 <p className="activity-sub activity-sub-meta">{formatActivityTime(event.at)}</p>
-                <div className="activity-footer">
-                  {canReact &&
-                    renderReactions(event, reactions, reactionBusy, 'React to this milestone')}
-                  {!isOwn && (
-                    <div className="activity-actions">
-                      <button
-                        type="button"
-                        className="activity-save-pill"
-                        onClick={() =>
-                          onViewCellar(
-                            event.actor.id,
-                            actorLabel(event.actor, viewerId),
-                            event.actor.avatarUrl,
-                          )
-                        }
-                      >
-                        View cellar
-                      </button>
-                      <ReportControl targetUserId={event.actor.id} targetName={name} variant="icon" />
-                    </div>
-                  )}
-                </div>
+              </div>
+              {/* The footer spans the card, under the avatar too, so it stays one row on a small phone. */}
+              <div className="activity-footer">
+                {canReact &&
+                  renderReactions(event, reactions, reactionBusy, 'React to this milestone')}
+                {!isOwn && (
+                  <div className="activity-actions">
+                    <button
+                      type="button"
+                      className="activity-save-pill"
+                      onClick={() =>
+                        onViewCellar(
+                          event.actor.id,
+                          actorLabel(event.actor, viewerId),
+                          event.actor.avatarUrl,
+                        )
+                      }
+                    >
+                      View cellar
+                    </button>
+                    <ReportControl targetUserId={event.actor.id} targetName={name} variant="icon" />
+                  </div>
+                )}
               </div>
             </li>
           )
@@ -313,45 +314,46 @@ export function ActivityFeed({
                 {subtitle && <span className="activity-sub-text">{subtitle}</span>}
                 <span className="activity-sub-time">{formatActivityTime(event.at)}</span>
               </p>
-              {/* Reactions on the left; save, share and report on the right.
-                  The whole card opens the wine, so there is no separate link. */}
-              <div className="activity-footer">
-                {canReact && renderReactions(event, reactions, reactionBusy, 'React to this activity')}
-                <div className="activity-actions">
-                  {canSave && (
-                    <button
-                      type="button"
-                      className={`activity-save-pill ${saved ? 'saved' : ''}`}
-                      disabled={saved || saving}
-                      aria-label={saved ? 'Saved to try' : `Save to try, ${title.trim() || 'this wine'}`}
-                      onClick={() => onSaveToWishlist!(wine, name)}
-                    >
-                      <IconHeart className="ui-icon activity-save-icon" size={14} filled={saved} />
-                      {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}
-                    </button>
-                  )}
-                  {canAddToCellar && (
-                    <button
-                      type="button"
-                      className={`activity-save-pill ${alreadyInCellar ? 'saved' : ''}`}
-                      disabled={alreadyInCellar}
-                      onClick={() => onAddToCellar!(wine)}
-                    >
-                      {alreadyInCellar ? 'In your cellar' : 'Add to cellar'}
-                    </button>
-                  )}
-                  {canShare && (
-                    <ShareWineButton wine={wine} score={score} attribution={shareAttribution} />
-                  )}
-                  {!isOwn && (
-                    <ReportControl
-                      targetUserId={event.actor.id}
-                      targetName={name}
-                      wineId={wine.id}
-                      variant="icon"
-                    />
-                  )}
-                </div>
+            </div>
+            {/* Reactions on the left; save, share and report on the right. The row
+                spans the card, under the avatar too, so it stays one row on a small
+                phone. The whole card opens the wine, so there is no separate link. */}
+            <div className="activity-footer">
+              {canReact && renderReactions(event, reactions, reactionBusy, 'React to this activity')}
+              <div className="activity-actions">
+                {canSave && (
+                  <button
+                    type="button"
+                    className={`activity-save-pill ${saved ? 'saved' : ''}`}
+                    disabled={saved || saving}
+                    aria-label={saved ? 'Saved to try' : `Save to try, ${title.trim() || 'this wine'}`}
+                    onClick={() => onSaveToWishlist!(wine, name)}
+                  >
+                    <IconHeart className="ui-icon activity-save-icon" size={14} filled={saved} />
+                    {saved ? 'Saved' : saving ? 'Saving…' : 'Save'}
+                  </button>
+                )}
+                {canAddToCellar && (
+                  <button
+                    type="button"
+                    className={`activity-save-pill ${alreadyInCellar ? 'saved' : ''}`}
+                    disabled={alreadyInCellar}
+                    onClick={() => onAddToCellar!(wine)}
+                  >
+                    {alreadyInCellar ? 'In your cellar' : 'Add to cellar'}
+                  </button>
+                )}
+                {canShare && (
+                  <ShareWineButton wine={wine} score={score} attribution={shareAttribution} />
+                )}
+                {!isOwn && (
+                  <ReportControl
+                    targetUserId={event.actor.id}
+                    targetName={name}
+                    wineId={wine.id}
+                    variant="icon"
+                  />
+                )}
               </div>
             </div>
           </li>
