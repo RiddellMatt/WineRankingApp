@@ -15,7 +15,7 @@ Newest first. Each item says where it came from and why it matters.
 
 - [ ] **Deploy the release fixes and check them on a phone** (2026-12-12, development plan PR; plan in `docs/DEVELOPMENT_PLAN.md`)
   1. ~~Run the migrations.~~ Done 2026-12-12: Claude applied the share-links, Pro-code, security-audit and release-hardening migrations to the live project.
-  2. Deploy: `supabase functions deploy delete-account scan-menu scan-label`.
+  2. ~~Deploy `delete-account`, `scan-menu` and `scan-label`.~~ Done 2026-12-12 (Claude deployed them from `main`).
   3. Optional: under Edge Functions, then Secrets, set `FREE_SCAN_DAILY_CAP` to change the daily limit on free and guest AI scans across everyone (default 400). When it's reached, free scans say "busy, try again in a few hours", and the "Edge function failed" alert emails you.
   4. Build with `npm run cap:sync` (the Capacitor config changed), then on a TestFlight build:
      - **Offline saves:** sign in, turn on Airplane Mode, add a wine and delete another, then force-quit and reopen. Both changes should still show. Turn Airplane Mode off and reopen the app: they should be in your account (check on a second device or in Supabase).
@@ -27,16 +27,16 @@ Newest first. Each item says where it came from and why it matters.
   Why: these fix lost offline saves, photos left public after account deletion, and an open-ended AI scan bill. They only take effect once deployed, and the native and offline parts can only be checked on a phone.
 
 - [ ] **Apply the security audit fixes and redeploy push** (2026-12-13, security audit PR; details in `docs/SECURITY_AUDIT.md`)
-  1. Under Edge Functions, then Secrets, check `PUSH_DISPATCH_SECRET` is set and matches the `x-push-dispatch-secret` header on the notifications webhook (Database, then Webhooks). The redeployed function refuses to run without it, so push would stop.
+  1. ~~Check `PUSH_DISPATCH_SECRET` matches the webhook.~~ Confirmed 2026-12-12: after redeploying, a test call with the webhook's header was accepted.
   2. ~~Run `20261213_security_audit_fixes.sql`.~~ Done 2026-12-12 (Claude applied it). Step 1 matters now: deploy push soon so the webhook secret check and the database guard are both live.
-  3. Deploy: `supabase functions deploy dispatch-notification-push`.
+  3. ~~Deploy `dispatch-notification-push`.~~ Done 2026-12-12 (version 20).
   4. To check it works: on a test account with a friend, unlock a badge and check the friend still gets "… earned 🍷 First Pour" in the feed and as a push. Then open the app and check your profile, friends list and avatar upload still load.
   Why: until it's applied, a script can push any text to all its friends, a friend request reveals private profile fields, and anyone can host any file in your public buckets.
 
 - [ ] **Apply the Pro code limit and deploy the edge functions** (2026-12-12, reel review: launch checks PR)
   1. ~~Run `20261212_pro_code_attempts.sql`.~~ Done 2026-12-12 (Claude applied it).
   2. Under Edge Functions, then Secrets, check `POSTHOG_KEY` is set (the same `phc_…` key as the app). Without it, server errors aren't sent and the "Edge function failed" alert never fires.
-  3. Deploy every function this PR touched: `supabase functions deploy redeem-pro scan-label scan-menu revenuecat-webhook delete-account log-scan-correction register-push-token sync-revenuecat-entitlement dispatch-notification-push send-trial-reminders`.
+  3. ~~Deploy every function this PR touched.~~ Done 2026-12-12: Claude deployed all ten from `main`, and each one starts and answers.
   4. To check it works: in the app, enter a wrong Pro code six times. The sixth should say "Too many tries. Try again tomorrow."
   Why: until this is deployed, the code guessing limit isn't on and edge-function failures still only go to the Supabase logs, which nobody watches.
 
