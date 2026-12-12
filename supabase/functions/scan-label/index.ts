@@ -11,6 +11,7 @@ import {
 } from '../_shared/scanPreflight.ts'
 import { deleteScanUpload, resolveScanImageFromBody } from '../_shared/scanImage.ts'
 import { freeAiScansFor } from '../_shared/scanQuota.ts'
+import { captureServerError } from '../_shared/posthog.ts'
 
 const MONTHLY_LIMIT = 30
 const MAX_IMAGE_CHARS = 6_000_000
@@ -340,6 +341,7 @@ Deno.serve(async (req) => {
       metrics.errorCode = 'gemini_failed'
       await flushMetrics('error')
       console.error('scan-label: vision request failed', e)
+      await captureServerError('scan-label', e, { step: 'gemini' })
       return jsonResponse(
         { error: 'The scan service is busy. Try again in a moment.', code: 'upstream_error' },
         502,
@@ -404,6 +406,7 @@ Deno.serve(async (req) => {
     metrics.errorCode = 'unexpected'
     await flushMetrics('error')
     console.error('scan-label: unexpected error', e)
+    await captureServerError('scan-label', e)
     return jsonResponse({ error: 'Something went wrong. Try again in a moment.', code: 'server_error' }, 500)
   }
 })

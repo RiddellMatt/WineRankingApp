@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { requireUser } from '../_shared/auth.ts'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
+import { captureServerError } from '../_shared/posthog.ts'
 
 /** Folders are `{userId}/{file}`. Postgres rows cascade from auth.users; these objects do not. */
 const BUCKETS = ['avatars', 'ai-scan-uploads', 'share-cards']
@@ -38,6 +39,7 @@ Deno.serve(async (req) => {
     const { error: deleteError } = await admin.auth.admin.deleteUser(user.id)
     if (deleteError) {
       console.error('delete-account: deleteUser failed', deleteError.message)
+      await captureServerError('delete-account', deleteError, { step: 'delete_user' })
       return jsonResponse(
         { error: 'Account deletion did not finish. Sign in and try again.' },
         500,
@@ -47,6 +49,7 @@ Deno.serve(async (req) => {
     return jsonResponse({ ok: true })
   } catch (err) {
     console.error('delete-account:', err)
+    await captureServerError('delete-account', err)
     return jsonResponse({ error: 'Could not delete the account.' }, 500)
   }
 })

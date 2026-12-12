@@ -1,4 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
+import { serverErrorEvent } from './serverError.ts'
 
 /**
  * Server-side PostHog events for things the app cannot see, such as a trial
@@ -35,5 +36,29 @@ export async function captureServerEvent(
     if (!res.ok) console.warn(`PostHog ${event} failed: ${res.status}`)
   } catch (err) {
     console.warn(`PostHog ${event} failed: ${String(err)}`)
+  }
+}
+
+/**
+ * Sends an edge-function failure to PostHog error tracking (see
+ * `serverError.ts`). Off unless POSTHOG_KEY is set. Never throws.
+ */
+export async function captureServerError(
+  fn: string,
+  err: unknown,
+  context: Record<string, string | number | boolean> = {},
+): Promise<void> {
+  const apiKey = Deno.env.get('POSTHOG_KEY')?.trim()
+  if (!apiKey) return
+  const host = Deno.env.get('POSTHOG_HOST')?.trim() || 'https://us.i.posthog.com'
+  try {
+    const res = await fetch(`${host.replace(/\/$/, '')}/i/v0/e/`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ api_key: apiKey, ...serverErrorEvent(fn, err, context) }),
+    })
+    if (!res.ok) console.warn(`PostHog server error report failed: ${res.status}`)
+  } catch (e) {
+    console.warn(`PostHog server error report failed: ${String(e)}`)
   }
 }

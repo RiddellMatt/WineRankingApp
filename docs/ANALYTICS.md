@@ -12,7 +12,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
    - Codemagic `decanti_env` group (iOS and Android builds)
 5. EU project only: also set `VITE_POSTHOG_HOST=https://eu.i.posthog.com` in the same places.
 6. **Trial results (server).** Trial starts, cancellations and trial-to-paid happen in the App Store, so the `revenuecat-webhook` function sends them. Add the same `phc_…` key as a Supabase function secret: **Supabase → Edge Functions → Secrets → `POSTHOG_KEY`** (and `POSTHOG_HOST` for an EU project). Then redeploy `revenuecat-webhook`. Without the secret these events are simply not sent.
-7. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too.
+7. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too. Edge functions send their failures as `$exception` with `platform = server` and `function` (the function's name) through `captureServerError` in `supabase/functions/_shared/posthog.ts`. They carry no user id or person profile, so they're sent whatever the opt-out. They need the `POSTHOG_KEY` secret too. Two alerts email you: **Error spike** (more than 3 errors of any kind in an hour) and **Edge function failed** (any server error in an hour).
 
 ## Events
 

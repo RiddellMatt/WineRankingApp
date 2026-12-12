@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
+import { captureServerError } from '../_shared/posthog.ts'
 
 const LABEL_FIELDS = ['name', 'winery', 'vintage', 'varietal', 'region', 'type'] as const
 
@@ -84,6 +85,7 @@ Deno.serve(async (req) => {
     return jsonResponse({ ok: true, changed })
   } catch (e) {
     console.error(e)
+    await captureServerError('log-scan-correction', e)
     return jsonResponse({ error: 'Could not save the correction.' }, 500)
   }
 })

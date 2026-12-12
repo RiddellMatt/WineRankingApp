@@ -1,5 +1,6 @@
 import { requireUser } from '../_shared/auth.ts'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
+import { captureServerError } from '../_shared/posthog.ts'
 
 interface Body {
   token?: string
@@ -66,6 +67,7 @@ Deno.serve(async (req) => {
     return jsonResponse({ ok: true })
   } catch (err) {
     console.error(err)
+    await captureServerError('register-push-token', err)
     return jsonResponse({ error: 'Unexpected error.' }, 500)
   }
 })

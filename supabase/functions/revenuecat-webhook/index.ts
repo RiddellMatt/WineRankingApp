@@ -3,7 +3,7 @@ import { jsonResponse } from '../_shared/cors.ts'
 import { grantPro, revokePro } from '../_shared/profiles.ts'
 import { eventStartsTrial, type TrialStore } from '../_shared/proTrial.ts'
 import { markTrialCancelled, markTrialConverted, recordTrialStart } from '../_shared/trials.ts'
-import { captureServerEvent } from '../_shared/posthog.ts'
+import { captureServerEvent, captureServerError } from '../_shared/posthog.ts'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -123,6 +123,7 @@ Deno.serve(async (req) => {
     return jsonResponse({ ok: true })
   } catch (err) {
     console.error('revenuecat-webhook error:', err)
+    await captureServerError('revenuecat-webhook', err)
     return jsonResponse({ error: 'Webhook failed.' }, 500)
   }
 })
