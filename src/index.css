@@ -1,5 +1,3 @@
-/* Fonts. An @import must come before every rule, or browsers ignore it. */
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 /* ── Type scale ─────────────────────────────────────────────────────────
    Eleven sizes, after the iOS text styles. Use these instead of new values.
@@ -70,8 +68,8 @@
     radial-gradient(1100px 520px at 72% -8%, rgba(196, 30, 58, 0.22) 0%, transparent 55%),
     radial-gradient(800px 400px at 12% 0%, rgba(232, 176, 75, 0.08) 0%, transparent 50%),
     linear-gradient(180deg, var(--bg-soft) 0%, var(--bg) 100%);
-  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
-  --font-body: 'Inter', system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans Variable', 'Inter Variable', system-ui, sans-serif;
+  --font-body: 'Inter Variable', system-ui, sans-serif;
   --radius: 14px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -111,7 +109,7 @@
   --bronze: #a35447;
   --danger: #c0392b;
   --body-gradient: linear-gradient(180deg, #fafafa 0%, #ffffff 100%);
-  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans Variable', 'Inter Variable', system-ui, sans-serif;
   --text-faint: #6e696a;
   --score-text-tint: #000000;
   /* 35% keeps mid-scale yellows (5–6) above 4.5:1 on white. */

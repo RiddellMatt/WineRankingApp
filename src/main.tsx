@@ -1,5 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+// Fonts ship inside the app: no request to Google, and they work offline.
+import '@fontsource-variable/inter/wght.css'
+import '@fontsource-variable/plus-jakarta-sans/wght.css'
 import './index.css'
 import App from './App.tsx'
 import { AppLaunchOverlay } from './components/AppLaunchOverlay.tsx'
