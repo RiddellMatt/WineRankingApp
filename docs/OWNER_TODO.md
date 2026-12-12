@@ -6,6 +6,13 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Check the new button feedback on a phone** (2026-12-12, reel review: button feedback PR)
+  On a TestFlight build:
+  1. In the cellar, tap a wine's heart: it should pop and you should feel a light tap. Tapping it again to unfavourite gives no pop and no tap.
+  2. More, then Push notifications: the rows now have iOS-style switches. Tap a row's text and its switch: both should flip it, with no blue tap flash or focus ring. With "Allow push notifications" off, the other switches should be greyed out and not respond.
+  3. Social with no friends yet: tap Copy link. It should show a check and "Copied" for about a second and a half, then go back, and the link should paste.
+  Why: haptics and native tap behaviour only show on a real iPhone; the browser checks can't cover them.
+
 - [ ] **Deploy the release fixes and check them on a phone** (2026-12-12, development plan PR; plan in `docs/DEVELOPMENT_PLAN.md`)
   1. Run the three older migrations first (the items below), then in the SQL editor run `supabase/migrations/20261214_release_hardening.sql`. It adds the free-scan counter, makes the access rules faster and adds five indexes. It's safe to run twice.
   2. Deploy: `supabase functions deploy delete-account scan-menu scan-label`.

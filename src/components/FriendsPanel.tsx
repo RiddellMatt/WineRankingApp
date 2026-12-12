@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { postsAfterRefresh } from '../lib/pullToRefresh'
 import { ActivityFeed } from './ActivityFeed'
 import { Avatar } from './Avatar'
+import { IconCheck } from './icons/UiIcons'
 import { PullRefreshIndicator } from './PullToRefresh'
 import { usePullToRefresh } from './usePullToRefresh'
 import {
@@ -131,6 +132,15 @@ export function FriendsPanel({
   const [feedRetry, setFeedRetry] = useState(0)
   const [info, setInfo] = useState('')
   const [inviteMessage, setInviteMessage] = useState('')
+  // Copy link turns into "Copied" for a moment, then goes back.
+  const [linkCopied, setLinkCopied] = useState(false)
+  const linkCopiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (linkCopiedTimer.current) clearTimeout(linkCopiedTimer.current)
+    },
+    [],
+  )
   const [busy, setBusy] = useState(false)
   const activityRef = useRef(activity)
   const activityTicket = useRef(0)
@@ -274,7 +284,9 @@ export function FriendsPanel({
     setInviteMessage('')
     try {
       await navigator.clipboard.writeText(referralInviteUrl(inviteCode))
-      setInviteMessage('Invite link copied.')
+      setLinkCopied(true)
+      if (linkCopiedTimer.current) clearTimeout(linkCopiedTimer.current)
+      linkCopiedTimer.current = setTimeout(() => setLinkCopied(false), 1600)
     } catch (e) {
       console.warn('Invite copy failed', e)
       setInviteMessage("Couldn't copy the link.")
@@ -478,8 +490,22 @@ export function FriendsPanel({
                       <button type="button" className="btn primary" onClick={() => void handleShareInvite()}>
                         Invite friends
                       </button>
-                      <button type="button" className="btn ghost" onClick={() => void handleCopyInvite()}>
-                        Copy link
+                      <button
+                        type="button"
+                        className={`btn ghost invite-copy-btn ${linkCopied ? 'is-copied' : ''}`}
+                        onClick={() => void handleCopyInvite()}
+                      >
+                        {linkCopied ? (
+                          <>
+                            <IconCheck size={18} />
+                            Copied
+                          </>
+                        ) : (
+                          'Copy link'
+                        )}
+                        <span className="visually-hidden" aria-live="polite">
+                          {linkCopied ? 'Invite link copied' : ''}
+                        </span>
                       </button>
                     </div>
                   ) : null}
@@ -555,8 +581,22 @@ export function FriendsPanel({
                   <button type="button" className="btn primary" onClick={() => void handleShareInvite()}>
                     Share invite
                   </button>
-                  <button type="button" className="btn ghost" onClick={() => void handleCopyInvite()}>
-                    Copy link
+                  <button
+                    type="button"
+                    className={`btn ghost invite-copy-btn ${linkCopied ? 'is-copied' : ''}`}
+                    onClick={() => void handleCopyInvite()}
+                  >
+                    {linkCopied ? (
+                      <>
+                        <IconCheck size={18} />
+                        Copied
+                      </>
+                    ) : (
+                      'Copy link'
+                    )}
+                    <span className="visually-hidden" aria-live="polite">
+                      {linkCopied ? 'Invite link copied' : ''}
+                    </span>
                   </button>
                 </div>
               </>
