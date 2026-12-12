@@ -7,7 +7,7 @@ Newest first. Each item says where it came from and why it matters.
 ## To do
 
 - [ ] **Deploy the release fixes and check them on a phone** (2026-12-12, development plan PR; plan in `docs/DEVELOPMENT_PLAN.md`)
-  1. Run the three older migrations first (the items below), then in the SQL editor run `supabase/migrations/20261214_release_hardening.sql`. It adds the free-scan counter, makes the access rules faster and adds five indexes. It's safe to run twice.
+  1. ~~Run the migrations.~~ Done 2026-12-12: Claude applied the share-links, Pro-code, security-audit and release-hardening migrations to the live project.
   2. Deploy: `supabase functions deploy delete-account scan-menu scan-label`.
   3. Optional: under Edge Functions, then Secrets, set `FREE_SCAN_DAILY_CAP` to change the daily limit on free and guest AI scans across everyone (default 400). When it's reached, free scans say "busy, try again in a few hours", and the "Edge function failed" alert emails you.
   4. Build with `npm run cap:sync` (the Capacitor config changed), then on a TestFlight build:
@@ -21,17 +21,13 @@ Newest first. Each item says where it came from and why it matters.
 
 - [ ] **Apply the security audit fixes and redeploy push** (2026-12-13, security audit PR; details in `docs/SECURITY_AUDIT.md`)
   1. Under Edge Functions, then Secrets, check `PUSH_DISPATCH_SECRET` is set and matches the `x-push-dispatch-secret` header on the notifications webhook (Database, then Webhooks). The redeployed function refuses to run without it, so push would stop.
-  2. In the SQL editor, run `supabase/migrations/20261213_security_audit_fixes.sql`.
+  2. ~~Run `20261213_security_audit_fixes.sql`.~~ Done 2026-12-12 (Claude applied it). Step 1 matters now: deploy push soon so the webhook secret check and the database guard are both live.
   3. Deploy: `supabase functions deploy dispatch-notification-push`.
   4. To check it works: on a test account with a friend, unlock a badge and check the friend still gets "… earned 🍷 First Pour" in the feed and as a push. Then open the app and check your profile, friends list and avatar upload still load.
   Why: until it's applied, a script can push any text to all its friends, a friend request reveals private profile fields, and anyone can host any file in your public buckets.
 
-- [ ] **Apply the share-links migration** (2026-12-13, security audit)
-  In the SQL editor, run `supabase/migrations/20261127_organic_shares.sql`. Then share a wine from the app and open the link in a private browser window: it should show the wine card.
-  Why: the live database has no `wine_shares` table or `share-cards` bucket, so every share link currently fails.
-
 - [ ] **Apply the Pro code limit and deploy the edge functions** (2026-12-12, reel review: launch checks PR)
-  1. In the Supabase dashboard, open the SQL editor and run `supabase/migrations/20261212_pro_code_attempts.sql`. Do this first: until it's applied, `redeem-pro` lets every attempt through and reports an error.
+  1. ~~Run `20261212_pro_code_attempts.sql`.~~ Done 2026-12-12 (Claude applied it).
   2. Under Edge Functions, then Secrets, check `POSTHOG_KEY` is set (the same `phc_…` key as the app). Without it, server errors aren't sent and the "Edge function failed" alert never fires.
   3. Deploy every function this PR touched: `supabase functions deploy redeem-pro scan-label scan-menu revenuecat-webhook delete-account log-scan-correction register-push-token sync-revenuecat-entitlement dispatch-notification-push send-trial-reminders`.
   4. To check it works: in the app, enter a wrong Pro code six times. The sixth should say "Too many tries. Try again tomorrow."
@@ -82,6 +78,8 @@ Newest first. Each item says where it came from and why it matters.
   Why: it stops people signing up with passwords already exposed in data breaches.
 
 ## Done
+
+- [x] **Apply the share-links migration** (2026-12-13, security audit). Claude applied `20261127_organic_shares.sql` on 2026-12-12; the `wine_shares` table and `share-cards` bucket now exist. Worth one check: share a wine and open the link in a private browser window.
 
 - [x] **Apply the scan reservation migration, then deploy `scan-menu` and `scan-label`** (2026-12-11, scan quota PR) `scan_usage_reservations` is applied (both usage tables have `counted`), and both functions were redeployed after it merged.
 - [x] **Apply the wine comparisons migration** (2026-12-11, PR #276)
