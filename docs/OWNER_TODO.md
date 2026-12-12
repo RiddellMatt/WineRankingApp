@@ -64,7 +64,7 @@ Newest first. Each item says where it came from and why it matters.
   Why: Claude can then sign in as the test account in future sessions without the password ever being pasted into a chat or committed.
 
 - [ ] **Sign off on the iOS simulator screenshots workflow, then reconnect Codemagic's push trigger** (2026-12-11, simulator screenshots PR)
-  1. Review the PR: `ios-sim-screens` in `codemagic.yaml` is manual only, capped at 20 minutes, about 8–12 build minutes a run. Merge it if you're happy with that. Claude asks before every run.
+  1. ~~Review and merge the PR.~~ Done: `ios-sim-screens` is in `codemagic.yaml` on `main` (confirmed 2026-12-12). Manual only, about 8–12 build minutes a run; Claude asks before every run.
   2. In Codemagic, open the app, then Settings, then Webhooks, and check a GitHub webhook exists and recent deliveries succeed. If not, add it (Codemagic shows the URL), or reconnect the repository.
   Why: the screenshots let Claude check screens in the real iOS engine without your phone. Separately, no build has started on a push to `main` since PR #269; today's TestFlight build was started by hand.
 
@@ -90,7 +90,7 @@ Newest first. Each item says where it came from and why it matters.
 - [ ] **Put a hard limit on Gemini usage** (2026-12-11, reel review)
   In Google Cloud console, go to APIs & Services, then Generative Language API, then Quotas, and lower requests per day to a level you're happy to pay for. A budget alert only emails you; it doesn't stop the spending.
   Why: a bug or an abused key would otherwise run up the bill until someone notices.
-- [ ] **Turn on leaked-password protection** (2026-12-11, Supabase security advisor)
+- [ ] **Turn on leaked-password protection** (2026-12-11, Supabase security advisor; still off when re-checked 2026-12-12)
   In the Supabase dashboard, go to Authentication, then the password security settings, and turn on the check against leaked passwords (HaveIBeenPwned).
   Why: it stops people signing up with passwords already exposed in data breaches.
 
