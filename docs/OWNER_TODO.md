@@ -6,6 +6,19 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Turn on anonymous sign-ins so guest mode works** (2026-12-12, to-do review)
+  1. In the Supabase dashboard, go to Authentication, then Sign In / Providers, turn on **Allow anonymous sign-ins** and save.
+  2. Then do the rate-limit item below: the "Rate limit for anonymous users" row stays greyed out until this is on.
+  3. On a phone, sign out and tap "Try it first, no account needed": you should land in the app as a guest.
+  Why: the app's guest button calls Supabase's anonymous sign-in, but the project has never had an anonymous user and the rate-limit row for them is locked, so the button most likely shows an error.
+
+- [ ] **Set up custom SMTP so auth emails reach users** (2026-12-12, to-do review; `mobile/STORE_RELEASE.md` §3 step 1)
+  1. Create an account with an email provider (Resend is the simplest; Postmark and AWS SES also work), verify the `decantiwine.com` domain there, and create SMTP credentials.
+  2. In the Supabase dashboard, go to Authentication, then Emails, then SMTP Settings, turn on custom SMTP and enter the host, port, user, password and a sender such as `no-reply@decantiwine.com`.
+  3. Under Authentication, then Rate Limits, raise "Rate limit for sending emails" from 2 to about 30 an hour (it unlocks once SMTP is set).
+  4. Send yourself a password reset from the app and check it arrives.
+  Why: the Rate Limits page shows emails capped at 2 an hour and the per-user interval locked, which means Supabase's built-in sender is in use: it only delivers to members of your Supabase team, so real users' reset emails never arrive.
+
 - [ ] **Check the new button feedback on a phone** (2026-12-12, reel review: button feedback PR)
   On a TestFlight build:
   1. In the cellar, tap a wine's heart: it should pop and you should feel a light tap. Tapping it again to unfavourite gives no pop and no tap.
@@ -41,7 +54,7 @@ Newest first. Each item says where it came from and why it matters.
   Why: until this is deployed, the code guessing limit isn't on and edge-function failures still only go to the Supabase logs, which nobody watches.
 
 - [ ] **Limit anonymous sign-ups per IP** (2026-12-12, reel review: launch checks PR)
-  1. In the Supabase dashboard, go to Authentication, then Rate Limits, find the row "Rate limit for anonymous users" (per hour, per IP; default 30) and set it to a low number, such as 10. Don't use the "Web3 sign-ups and sign-ins" row: it also shows 30 but is locked because Web3 sign-in isn't on, and Decanti doesn't use it.
+  1. First turn on anonymous sign-ins (item above). Then in the Supabase dashboard, go to Authentication, then Rate Limits, find the row "Rate limit for anonymous users" (per hour, per IP; default 30) and set it to a low number, such as 10. Don't use the "Web3 sign-ups and sign-ins" row: it also shows 30 but is locked because Web3 sign-in isn't on, and Decanti doesn't use it.
   2. Optional: under Authentication, then Attack Protection, turn on CAPTCHA (Turnstile or hCaptcha). The app would need a small change to send the token, so ask Claude first. Since 2026-12-12 the scan functions also cap free and guest scans across everyone per day (item above), so this is a second layer rather than the only one.
   Why: each guest gets 2 free AI scans. A script making endless guest accounts could get around the per-account scan caps and run up the Gemini bill.
 
