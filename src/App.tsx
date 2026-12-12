@@ -3,6 +3,7 @@ import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineT
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
+import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
 import { activatePro, loadProStatus, syncProFromServer } from './pro'
 import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT } from './lib/mobileDeepLinks'
@@ -103,6 +104,17 @@ import {
 } from './lib/userGuide'
 import { STORAGE_PREFIX } from './brand'
 import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, upsertWine } from './lib/wineDb'
+import {
+  applyOutbox,
+  flushOutbox,
+  loadCellarCache,
+  loadOutbox,
+  outboxEntryId,
+  queueDelete,
+  queueUpsert,
+  saveCellarCache,
+  saveOutbox,
+} from './lib/cellarSync'
 import { findCellarDuplicate } from './lib/winePours'
 import { fetchFriendships, type FriendProfile } from './lib/friendsDb'
 import { formatWithFriendsNames, friendNameMapFromProfiles } from './lib/wineWithFriends'
@@ -915,12 +927,20 @@ export default function App() {
           // (empty) cellar until the person decides; the device copy is kept.
           setUploadOffer(local)
         }
-        if (!cancelled) setWines(cloud)
+        if (!cancelled) {
+          // Changes made without signal sit on top until the account has them.
+          setWines(applyOutbox(cloud, loadOutbox(cloudUser.id)))
+          void flushCellarOutboxRef.current()
+        }
       } catch (e) {
         if (!cancelled) {
           console.warn("Couldn't load the cellar from the account", e)
           setCellarLoadFailed(isNetworkError(e) ? 'offline' : 'error')
-          setWines(discarded ? [] : loadWines())
+          // The last copy of this account's cellar on the phone, not the
+          // device-only cellar, which is usually empty once signed in.
+          setWines(
+            discarded ? [] : applyOutbox(loadCellarCache(cloudUser.id) ?? [], loadOutbox(cloudUser.id)),
+          )
         }
       } finally {
         if (!cancelled) {
@@ -1354,6 +1374,27 @@ export default function App() {
     if (offlineMode) saveWines(wines)
   }, [wines, offlineMode])
 
+  // Keep a copy of the signed-in cellar on the phone, so it opens without signal.
+  useEffect(() => {
+    if (!cloudUser?.id || !cellarReady || cellarLoading) return
+    saveCellarCache(cloudUser.id, wines)
+  }, [wines, cloudUser?.id, cellarReady, cellarLoading])
+
+  // Send changes made without signal when the connection or the app comes back.
+  useEffect(() => {
+    if (!cloudUser?.id) return
+    const flush = () => void flushCellarOutboxRef.current()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') flush()
+    }
+    window.addEventListener('online', flush)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('online', flush)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [cloudUser?.id])
+
   const rankById = useMemo(() => {
     // Only rated wines earn a place; a bottle saved without a score shows a dash.
     const ordered = cellarTried
@@ -1641,6 +1682,7 @@ export default function App() {
       try {
         const wasQualified = profile?.referralStatus === 'qualified'
         const synced = await upsertWine(cloudUser.id, wine, rankingPreference)
+        dropQueuedChange(cloudUser.id, wine.id)
         setWines((prev) => {
           const next = prev.map((w) => (w.id === wine.id ? synced : w))
           winesRef.current = next
@@ -1672,16 +1714,81 @@ export default function App() {
           openPaywall('cellar_full')
           return false
         }
+        if (e instanceof Error && e.message === CONTENT_REJECTED_MESSAGE) {
+          showError(e.message, e)
+          return true
+        }
+        saveOutbox(cloudUser.id, queueUpsert(loadOutbox(cloudUser.id), wine, rankingPreference))
         showError(
           isNetworkError(e)
-            ? "Saved on this phone, but you're offline, so it isn't in your account yet."
-            : "Saved on this phone, but it didn't save to your account. Please try again.",
+            ? "Saved on this phone. It goes to your account when you're back online."
+            : "Saved on this phone. It hasn't reached your account yet, so Decanti will try again.",
           e,
         )
       }
     }
     return true
   }
+
+  /** A newer save reached the account, so an older queued one mustn't overwrite it. */
+  function dropQueuedChange(userId: string, wineId: string) {
+    const queued = loadOutbox(userId)
+    if (queued.some((e) => outboxEntryId(e) === wineId)) {
+      saveOutbox(userId, queued.filter((e) => outboxEntryId(e) !== wineId))
+    }
+  }
+
+  /** Send queued changes; see `lib/cellarSync.ts`. */
+  const flushingOutboxRef = useRef(false)
+  async function flushCellarOutbox(): Promise<void> {
+    const userId = cloudUser?.id
+    if (!userId || flushingOutboxRef.current) return
+    const queued = loadOutbox(userId)
+    if (queued.length === 0) return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+    flushingOutboxRef.current = true
+    try {
+      const result = await flushOutbox(queued, {
+        upsert: (wine, pref) => upsertWine(userId, wine, pref ?? rankingPreference),
+        remove: (id) => deleteWine(id),
+        isNetworkError,
+      })
+      // Keep anything queued while this ran, and whatever didn't go through.
+      const sent = new Set(
+        queued
+          .filter((e) => !result.remaining.includes(e))
+          .map((e) => `${outboxEntryId(e)}:${e.queuedAt}`),
+      )
+      saveOutbox(
+        userId,
+        loadOutbox(userId).filter((e) => !sent.has(`${outboxEntryId(e)}:${e.queuedAt}`)),
+      )
+      if (result.saved.length > 0) {
+        const savedById = new Map(result.saved.map((s) => [s.queuedId, s.wine]))
+        setWines((prev) => {
+          const next = prev.map((w) => savedById.get(w.id) ?? w)
+          winesRef.current = next
+          badgeCellarBaselineRef.current = next
+          return next
+        })
+      }
+      if (result.rejected.length > 0) {
+        const first = result.rejected[0]!.error
+        showError(
+          isFreeCellarFullError(first)
+            ? "Some wines saved on this phone didn't fit in your free cellar, so they're not in your account."
+            : "Some changes saved on this phone couldn't be saved to your account.",
+          first,
+        )
+        // Show the account's copy again, with anything still queued on top.
+        setCellarRetry((n) => n + 1)
+      }
+    } finally {
+      flushingOutboxRef.current = false
+    }
+  }
+  const flushCellarOutboxRef = useRef(flushCellarOutbox)
+  flushCellarOutboxRef.current = flushCellarOutbox
 
   async function handleToggleFavorite(wine: Wine) {
     const next = {
@@ -1851,11 +1958,13 @@ export default function App() {
     if (cloudUser) {
       try {
         await deleteWine(wine.id)
+        dropQueuedChange(cloudUser.id, wine.id)
       } catch (e) {
+        saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
         showError(
           isNetworkError(e)
-            ? "Removed on this phone, but you're offline, so it's still in your account."
-            : "Removed on this phone, but not from your account. Please try again.",
+            ? "Removed on this phone. It comes off your account when you're back online."
+            : "Removed on this phone. It's still in your account, so Decanti will try again.",
           e,
         )
       }

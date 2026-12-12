@@ -13,18 +13,14 @@ const config: CapacitorConfig = {
     backgroundColor: '#12080c',
   },
   android: {
-    allowMixedContent: true,
+    // No http:// content inside the app (SECURITY_AUDIT.md #9).
+    allowMixedContent: false,
   },
   server: {
     androidScheme: 'https',
-    allowNavigation: [
-      'accounts.google.com',
-      'www.google.com',
-      '*.google.com',
-      '*.googleapis.com',
-      'appleid.apple.com',
-      '*.supabase.co',
-    ],
+    // No allowNavigation: sign-in opens in the system browser or Apple's sheet,
+    // so no outside site ever needs to load in the app's WebView, where it
+    // would reach the native bridge (RELEASE_EVALUATION.md #6).
   },
   plugins: {
     SplashScreen: {

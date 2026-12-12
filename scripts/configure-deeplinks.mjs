@@ -45,8 +45,6 @@ const ANDROID_VIEW_FILTER = `            <intent-filter>
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${SCHEME}" android:host="login-callback" />
-                <data android:scheme="${SCHEME}" android:host="checkout-success" />
-                <data android:scheme="${SCHEME}" android:host="checkout-cancel" />
                 <data android:scheme="${SCHEME}" android:host="account" />
                 <data android:scheme="${SCHEME}" android:host="friends" />
                 <data android:scheme="${SCHEME}" android:host="invite" />
@@ -74,6 +72,9 @@ function patchAndroidManifest() {
   if (!manifest.includes(`android:scheme="${SCHEME}"`)) {
     manifest = manifest.replace('</activity>', `${ANDROID_VIEW_FILTER}\n        </activity>`)
   }
+
+  // Stripe checkout hosts are gone: purchases are in-app only.
+  manifest = manifest.replace(/\n\s*<data android:scheme="[^"]+" android:host="checkout-(success|cancel)" \/>/g, '')
 
   // Hosts added after the first release: add them to filters that predate them.
   for (const [after, host] of [

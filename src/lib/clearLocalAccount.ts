@@ -5,6 +5,7 @@ import {
   STORAGE_PREFIX,
   WINE_STORAGE_KEY,
 } from '../brand'
+import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
 import { heldBackWinesKey } from './heldBackWines'
 import { badgeTiersStorageKey, journeyCompletionsStorageKey } from './progressStorage'
 
@@ -50,11 +51,29 @@ export function clearLocalProgressData(userId?: string | null): void {
     badgeTiersStorageKey(userId),
     journeyCompletionsStorageKey(userId),
     heldBackWinesKey(userId),
+    cellarCacheKey(userId),
+    cellarOutboxKey(userId),
   ])
+}
+
+/** Signed-in cellar copies and unsent changes (`cellarSync.ts`), for every account on this phone. */
+function removeCellarCopies(): void {
+  try {
+    const prefixes = [`${STORAGE_PREFIX}.cellar-cache.v1.`, `${STORAGE_PREFIX}.cellar-outbox.v1.`]
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && prefixes.some((p) => key.startsWith(p))) keys.push(key)
+    }
+    removeKeys(keys)
+  } catch {
+    // Private mode or a blocked storage API.
+  }
 }
 
 export function clearLocalAccountData(): void {
   removeKeys(LOCAL_ACCOUNT_KEYS)
+  removeCellarCopies()
   try {
     sessionStorage.removeItem(PROFILE_PROMPT_KEY)
   } catch {

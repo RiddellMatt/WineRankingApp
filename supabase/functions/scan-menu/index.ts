@@ -15,6 +15,7 @@ import { captureServerError } from '../_shared/posthog.ts'
 
 const MONTHLY_LIMIT = 30
 const MAX_IMAGE_CHARS = 6_000_000
+const FUNCTION_NAME = 'scan-menu'
 
 const MENU_PROMPT = `You extract wines from restaurant menu photos.
 
@@ -214,6 +215,18 @@ Deno.serve(async (req) => {
         metrics.errorCode = e.code
         metrics.durationMsPreflight = Date.now() - preflightStart
         await flushMetrics('error')
+        if (e.code === 'free_scans_busy') {
+          await captureServerError(FUNCTION_NAME, new Error('Free scan daily cap reached'), {
+            step: 'free_scan_cap',
+          })
+          return jsonResponse(
+            {
+              error: 'Free AI scans are busy right now. Try again in a few hours.',
+              code: 'rate_limited',
+            },
+            429,
+          )
+        }
         if (e.code === 'rate_limited') {
           return jsonResponse(
             {
