@@ -7,7 +7,7 @@ Newest first. Each item says where it came from and why it matters.
 ## To do
 
 - [ ] **Check the phase 2 features on a phone** (2026-12-12, phase 2 features PR #302; plan in `docs/DEVELOPMENT_PLAN.md`)
-  Claude applies the three new migrations, deploys `register-push-token`, `send-dinner-nudges` and `top-list`, and sets up the Friday cron job once the PR is merged. Then, on a TestFlight build:
+  Server side is live (2026-12-12): the three migrations are applied, `register-push-token`, `send-dinner-nudges` and `top-list` are deployed, and the `dinner-nudges` cron job runs hourly on Fridays and Saturdays UTC. Then, on a TestFlight build:
   1. **How was it?** Scan a wine list and save a wine to Want to try. Allow notifications if asked. The next morning at 10 a "How was it?" notification should arrive; tapping it opens the form to log and rate that wine. To test sooner, set the phone's clock forward a day.
   2. **Friday dinner reminder:** More, then Push notifications: turn on "Friday dinner reminder" and save. On Friday at 6pm local time a push should arrive; tapping it opens the Add tab.
   3. **Siri:** say "Hey Siri, scan a wine list in Decanti", or find "Scan Wine List" in the Shortcuts app. Decanti should open on the Add tab.
