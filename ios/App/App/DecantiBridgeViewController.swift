@@ -10,6 +10,7 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         // App-local plugins are registered here; they are not npm packages.
         bridge?.registerPluginInstance(DecantiAppleSignInPlugin())
+        bridge?.registerPluginInstance(DecantiAppearancePlugin())
         applyScrollChromeIfNeeded()
     }
 
@@ -53,6 +54,36 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
         webView.backgroundColor = underlay
         scroll.backgroundColor = underlay
         view.backgroundColor = underlay
+    }
+}
+
+/// Tells iOS whether the app is showing its light (White) or dark (Red) theme.
+/// The native tab bar's glass, alerts and the keyboard follow the system's
+/// light or dark mode, not the web theme, so without this the White theme on a
+/// phone in dark mode got a dark tab bar.
+@objc(DecantiAppearancePlugin)
+public class DecantiAppearancePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "DecantiAppearancePlugin"
+    public let jsName = "DecantiAppearance"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setStyle", returnType: CAPPluginReturnPromise)
+    ]
+
+    /// `style`: "light", "dark", or anything else to follow the system again.
+    @objc func setStyle(_ call: CAPPluginCall) {
+        let style: UIUserInterfaceStyle
+        switch call.getString("style") ?? "" {
+        case "light": style = .light
+        case "dark": style = .dark
+        default: style = .unspecified
+        }
+        DispatchQueue.main.async {
+            // The view controller covers the tab bar (it sits in the controller's
+            // view); the window also covers alerts, sheets and the keyboard.
+            self.bridge?.viewController?.overrideUserInterfaceStyle = style
+            self.bridge?.viewController?.view.window?.overrideUserInterfaceStyle = style
+            call.resolve()
+        }
     }
 }
 

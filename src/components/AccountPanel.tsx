@@ -759,7 +759,12 @@ export function AccountPanel({
         />
       )}
 
-      {settingsSection === 'rating-tips' && <RatingTips />}
+      {settingsSection === 'rating-tips' && (
+        <RatingTips
+          rankingPreference={rankingPreference}
+          onOpenRankingPreference={() => onSettingsSectionChange('ranking')}
+        />
+      )}
 
       {settingsSection === 'ranking' && (
         <RankingPreferencePicker
