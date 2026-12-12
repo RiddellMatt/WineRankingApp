@@ -6,6 +6,12 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Decide on Gemini billing before launch** (2026-12-12, to-do review)
+  1. In AI Studio, under Usage & Billing, then Rate Limit, check the requests per day for the Flash and Flash-Lite models on the Free tier, and compare them with the app's daily cap of 400 free and guest scans plus Pro scans.
+  2. Read Google's Gemini API terms for the Free tier: Google may use free-tier prompts and images to improve its products, and a paid tier doesn't. Decanti sends users' label and menu photos.
+  3. If either is a problem, click Set up billing on the key, then under Spend set a monthly spend limit.
+  Why: on the Free tier scans start failing once Google's daily limit is hit, and users' photos may be used by Google, which the privacy policy should match.
+
 - [ ] **Turn on anonymous sign-ins so guest mode works** (2026-12-12, to-do review)
   1. ~~Turn on **Allow anonymous sign-ins**.~~ Done 2026-12-12. Claude reviewed the RLS policies afterwards: every table is limited to the user's own rows or their friends', and guests can't send friend requests (a restrictive policy), so guests only see their own data.
   2. Then do the rate-limit item below: the "Rate limit for anonymous users" row stays greyed out until this is on.
@@ -100,14 +106,13 @@ Newest first. Each item says where it came from and why it matters.
   2. Open Passport and check the December "Bubbles" challenge shows progress without a Join button.
   3. Log two wines for the same night, answer "Which did you like more?", and check the XP toast after saving.
   Why: these were only checked in a desktop browser. The XP toast needs a synced account, so it couldn't be seen there.
-- [ ] **Put a hard limit on Gemini usage** (2026-12-11, reel review)
-  In Google Cloud console, go to APIs & Services, then Generative Language API, then Quotas, and lower requests per day to a level you're happy to pay for. A budget alert only emails you; it doesn't stop the spending.
-  Why: a bug or an abused key would otherwise run up the bill until someone notices.
 - [ ] **Turn on leaked-password protection** (2026-12-11, Supabase security advisor; still off when re-checked 2026-12-12)
   In the Supabase dashboard, go to Authentication, then the password security settings, and turn on the check against leaked passwords (HaveIBeenPwned).
   Why: it stops people signing up with passwords already exposed in data breaches.
 
 ## Done
+
+- [x] **Put a hard limit on Gemini usage** (2026-12-11, reel review) Checked 2026-12-12: Decanti's only Gemini key (`…7hAQ`) is in the AI Studio project `gen-lang-client-0648259307` (also named "WineRankingApp", but not the Cloud project `winerankingapp`), on the Free tier with no billing. Google can't charge for it, and the free limits already stop requests. If billing is ever set up on it, set the per-day quota or a spend limit then (AI Studio, Usage & Billing).
 
 - [x] **Apply the share-links migration** (2026-12-13, security audit). Claude applied `20261127_organic_shares.sql` on 2026-12-12; the `wine_shares` table and `share-cards` bucket now exist. Worth one check: share a wine and open the link in a private browser window.
 
