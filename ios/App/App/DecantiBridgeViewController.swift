@@ -14,6 +14,12 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
         applyScrollChromeIfNeeded()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // The theme can be sent before this view is in a window; apply it now.
+        DecantiAppearancePlugin.applyCurrentStyle()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         // WebView is nil until after first layout; apply once (re-applying every layout caused top-edge flicker).
@@ -69,6 +75,10 @@ public class DecantiAppearancePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setStyle", returnType: CAPPluginReturnPromise)
     ]
 
+    /// The last style the web layer asked for, kept so it can be applied again
+    /// once the view is in a window.
+    private static var currentStyle: UIUserInterfaceStyle = .unspecified
+
     /// `style`: "light", "dark", or anything else to follow the system again.
     @objc func setStyle(_ call: CAPPluginCall) {
         let style: UIUserInterfaceStyle
@@ -78,11 +88,22 @@ public class DecantiAppearancePlugin: CAPPlugin, CAPBridgedPlugin {
         default: style = .unspecified
         }
         DispatchQueue.main.async {
-            // The view controller covers the tab bar (it sits in the controller's
-            // view); the window also covers alerts, sheets and the keyboard.
-            self.bridge?.viewController?.overrideUserInterfaceStyle = style
-            self.bridge?.viewController?.view.window?.overrideUserInterfaceStyle = style
+            DecantiAppearancePlugin.currentStyle = style
+            DecantiAppearancePlugin.applyCurrentStyle()
             call.resolve()
+        }
+    }
+
+    /// Sets every window of the app. The window, not the view controller, is what
+    /// reaches the native tab bar: Capacitor's controller view is the web view
+    /// itself, and the tab bar plugin adds the bar beside it, in the web view's
+    /// superview. Setting only `view.window` missed the bar when the theme arrived
+    /// at launch, before the web view was in a window.
+    static func applyCurrentStyle() {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                window.overrideUserInterfaceStyle = currentStyle
+            }
         }
     }
 }
