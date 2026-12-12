@@ -13,8 +13,17 @@ import { initNativeShell } from './mobile/initNativeShell.ts'
 import { initAnalytics } from './lib/analytics.ts'
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx'
 import { FeedbackHost } from './components/FeedbackHost.tsx'
+import { hasCompletedRankingPreferenceSetup, saveLocalRankingPreference } from './lib/ranking.ts'
+import { SCREENSHOT_MODE } from './lib/screenshotMode.ts'
+import { loadWines, SAMPLE_WINES, saveWines } from './storage.ts'
 
 migrateLegacyStorageKeys()
+// Screenshot builds start on the sample cellar instead of an empty one.
+if (SCREENSHOT_MODE) {
+  if (loadWines().length === 0) saveWines(SAMPLE_WINES)
+  // Answer the one-time ranking question so it doesn't cover every screen.
+  if (!hasCompletedRankingPreferenceSetup()) saveLocalRankingPreference('balanced')
+}
 captureReferralFromLocation()
 initTheme()
 void initAppIcon()

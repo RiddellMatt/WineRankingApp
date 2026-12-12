@@ -96,7 +96,17 @@ Only needed if you want Codemagic to upload AABs (you can also build locally in 
 
 Then run the **Android Play internal track** workflow.
 
-## 7. Recommended release order
+## 7. Simulator screenshots (`ios-sim-screens`)
+
+Builds the app for the iOS simulator and takes screenshots of a fixed set of screens, so changes can be checked in the real iOS engine (WebKit) without a phone. No signing, no upload, nothing reaches TestFlight.
+
+- **Started by hand only.** It has no push trigger. Claude recommends a run at a checkpoint (before a TestFlight build, or after a batch of screen changes) and asks before starting one.
+- **Cost:** about 8–12 build minutes on one iPhone (iPhone SE by default). It stops at 20 minutes.
+- **What it shows:** a sample cellar (`VITE_SCREENSHOT_MODE=1`, `src/lib/screenshotMode.ts`), with no Supabase keys, so nothing touches real data. Screens: cellar, add wine, year recap, and a badge plus level-up toast batch, in light and dark appearance. The profile needs a signed-in account, so it isn't included.
+- **Run it:** Codemagic → app → Start new build → workflow **iOS simulator screenshots**, branch to check. Set `SIM_DEVICES` to `iPhone SE|Pro Max` to add the large phone, or `SIM_SCREENS` to a shorter list.
+- **Results:** PNGs in the build's artifacts (`screenshots/`).
+
+## 8. Recommended release order
 
 1. Complete this Codemagic setup → TestFlight internal builds.
 2. **Pro:** RevenueCat / StoreKit on iOS (`mobile/REVENUECAT_SETUP.md`).

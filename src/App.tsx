@@ -83,6 +83,7 @@ import { askConfirm, failureMessage, isNetworkError, showError, showToast } from
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
 import { buildYearProgress } from './lib/yearProgress'
+import { SCREENSHOT_EVENT, SCREENSHOT_MODE, type ScreenshotScreen } from './lib/screenshotMode'
 import { computePlayerLevel } from './lib/playerLevel'
 import {
   buildYearInWine,
@@ -686,6 +687,40 @@ export default function App() {
 
   const dismissXpToast = useCallback((toastId: string) => {
     setXpToastItems((prev) => prev.filter((item) => item.toastId !== toastId))
+  }, [])
+
+  // Screenshot builds only: a deep link opens one screen for the simulator to
+  // capture (see src/lib/screenshotMode.ts). Release builds skip this.
+  useEffect(() => {
+    if (!SCREENSHOT_MODE) return
+    const onScreen = (event: Event) => {
+      const screen = (event as CustomEvent<ScreenshotScreen>).detail
+      setFormOpen(false)
+      setYearRecapOpen(false)
+      setBadgeToastItems([])
+      setXpToastItems([])
+      setFriendView(null)
+      setView('cellar')
+      setCellarSegment('tried')
+      if (screen === 'add') {
+        setFormMode('tried')
+        setEditing(null)
+        setFormCreate(true)
+        setFormOpen(true)
+      } else if (screen === 'recap') {
+        setYearRecapOpen(true)
+      } else if (screen === 'toasts') {
+        setBadgeToastItems([
+          ...createBadgeToastItems([
+            { id: 'first_pour', title: 'First Pour', description: '', icon: '🍷', tier: 'platinum', previousTier: 'gold' },
+            { id: 'explorer', title: 'Globetrotter', description: '', icon: '🌍', tier: 'bronze', previousTier: 'locked' },
+          ]),
+        ])
+        setXpToastItems([createLevelUpToast(8, 'Enthusiast', 60, 35)])
+      }
+    }
+    window.addEventListener(SCREENSHOT_EVENT, onScreen)
+    return () => window.removeEventListener(SCREENSHOT_EVENT, onScreen)
   }, [])
 
   const pushXpFeedback = useCallback(

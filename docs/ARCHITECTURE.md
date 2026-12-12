@@ -82,7 +82,7 @@ Failures go to PostHog error tracking through `captureServerError` (`_shared/pos
 - `lib/platform.ts`: `isNativeApp()`, `nativePlatform()`.
 - Native only: purchases, push, AdMob banners (off for Pro), haptics, native tab bar, native Apple sign-in, app icon, in-app review.
 - Theme on native: `updateNativeChrome` in `lib/themes.ts` sets the status bar, pins iOS light or dark mode for an explicit White or Red choice (`DecantiAppearancePlugin` in `DecantiBridgeViewController.swift`) and retints the tab bar (`setNativeTabBarTheme`).
-- Builds: Codemagic (`codemagic.yaml`). `ios-testflight` and `android-play-internal` run on pushes to `main`, or start one by hand. Locally: `npm run cap:sync`.
+- Builds: Codemagic (`codemagic.yaml`). `ios-testflight` and `android-play-internal` are set to run on pushes to `main`, or start one by hand. `ios-sim-screens` is manual only: a simulator build in screenshot mode (`src/lib/screenshotMode.ts`, `scripts/sim-screenshots.sh`) that saves screenshots as artifacts. Locally: `npm run cap:sync`.
 
 ## Analytics and tests
 

@@ -130,3 +130,53 @@ workflows:
             -PversionName=1.0.$UPDATED_BUILD_NUMBER
     artifacts:
       - android/app/build/outputs/**/*.aab
+
+  # Screenshots of the app in the iOS simulator, so Claude can check the real
+  # iOS engine (safe areas, tab bar, fonts, Safari quirks) without a phone.
+  # Started by hand only, never on push: Claude recommends a run at a
+  # checkpoint (before a TestFlight build, or after a batch of screen changes)
+  # and asks first. About 8–12 minutes on one iPhone. No signing, no upload.
+  # Setup and cost: mobile/CODEMAGIC_SETUP.md, "Simulator screenshots".
+  ios-sim-screens:
+    name: iOS simulator screenshots
+    # A stuck run stops here instead of burning minutes.
+    max_build_duration: 20
+    instance_type: mac_mini_m2
+    environment:
+      # No env group: without Supabase keys the app runs on the phone alone,
+      # and screenshot mode seeds a sample cellar (src/lib/screenshotMode.ts).
+      vars:
+        VITE_SCREENSHOT_MODE: "1"
+        # "iPhone SE|Pro Max" adds the large phone (a few more minutes).
+        SIM_DEVICES: iPhone SE
+      node: v22
+      xcode: latest
+    cache:
+      cache_paths:
+        - $HOME/.npm
+    scripts:
+      - name: Install npm dependencies
+        script: npm ci
+      - name: Build the web bundle in screenshot mode and sync iOS
+        script: |
+          npx tsc -b
+          npx vite build --mode mobile
+          node scripts/patch-admob-ios-banner-z.mjs
+          node scripts/configure-admob-ios-app-id.mjs
+          npx cap sync ios
+          node scripts/configure-deeplinks.mjs
+      - name: Build the app for the simulator
+        script: |
+          xcodebuild \
+            -project "$CM_BUILD_DIR/ios/App/App.xcodeproj" \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/sim \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tail -40
+      - name: Take screenshots
+        script: scripts/sim-screenshots.sh
+    artifacts:
+      - screenshots/*.png

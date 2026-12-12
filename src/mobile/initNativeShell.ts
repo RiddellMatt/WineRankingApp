@@ -1,4 +1,5 @@
 import { App } from '@capacitor/app'
+import { parseScreenshotLink, SCREENSHOT_EVENT, SCREENSHOT_MODE } from '../lib/screenshotMode'
 import { getSupabase } from '../lib/supabase'
 import { hideNativeSplashOnce, initLaunchEpoch } from '../lib/nativeSplash'
 import { isNativeApp, nativePlatform } from '../lib/platform'
@@ -12,6 +13,13 @@ import { StatusBar, Style } from '@capacitor/status-bar'
 import { applyDynamicType } from '../lib/dynamicType'
 
 async function handleDeepLink(url: string): Promise<void> {
+  if (SCREENSHOT_MODE) {
+    const screen = parseScreenshotLink(url)
+    if (screen) {
+      window.dispatchEvent(new CustomEvent(SCREENSHOT_EVENT, { detail: screen }))
+      return
+    }
+  }
   captureReferralFromUrl(url)
   if (await completeOAuthFromUrl(url)) return
   if (await completePasswordResetFromUrl(url, true)) return
