@@ -27,7 +27,7 @@ export function TastingRhythmRow({ wines }: Props) {
       )}
       {rhythm.weeks > 0 ? (
         <span className="profile-rhythm-label">
-          <strong>{rhythm.weeks}-week rhythm</strong>
+          <strong>{rhythm.weeks}-week streak</strong>
           {rhythm.atRisk && ' · due this week'}
         </span>
       ) : (

@@ -53,10 +53,10 @@ export function ScanHub({
         </p>
         <div className="scan-hub-add-actions">
           <button type="button" className="btn primary scan-hub-add-btn" onClick={() => onAddWine('tried', true)}>
-            <IconCamera size={20} /> Scan label
+            <IconCamera size={26} /> Scan label
           </button>
           <button type="button" className="btn ghost scan-hub-add-btn" onClick={() => onAddWine('tried', false)}>
-            <IconPen size={20} /> Type it in
+            <IconPen size={26} /> Type it in
           </button>
         </div>
         <button type="button" className="link-btn scan-hub-wishlist" onClick={() => onAddWine('wishlist', false)}>

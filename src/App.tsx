@@ -1650,12 +1650,14 @@ export default function App() {
 
   async function persistWine(wine: Wine): Promise<boolean> {
     const previousWines = winesRef.current
-    let nextWines: Wine[] = []
-    setWines((prev) => {
-      const exists = prev.some((w) => w.id === wine.id)
-      nextWines = exists ? prev.map((w) => (w.id === wine.id ? wine : w)) : [...prev, wine]
-      return nextWines
-    })
+    // Build the next cellar here, not inside a setWines updater: React can run
+    // an updater later, which left this empty and made the next render count the
+    // whole cellar as new points (a favourite tap showed +144).
+    const exists = previousWines.some((w) => w.id === wine.id)
+    const nextWines = exists
+      ? previousWines.map((w) => (w.id === wine.id ? wine : w))
+      : [...previousWines, wine]
+    setWines(nextWines)
     winesRef.current = nextWines
     badgeCellarBaselineRef.current = nextWines
     ensureBadgeHydrated({ seedIfMissing: false })

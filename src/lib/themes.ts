@@ -1,3 +1,4 @@
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { STORAGE_PREFIX } from '../brand'
 import { isNativeApp } from './platform'
 
@@ -107,11 +108,20 @@ export function applyTheme(preference: ThemePreference): void {
   }
 
   if (isNativeApp()) {
-    void updateNativeChrome(resolveTheme(preference))
+    void updateNativeChrome(resolveTheme(preference), preference)
   }
 }
 
-async function updateNativeChrome(theme: AppTheme): Promise<void> {
+interface DecantiAppearancePlugin {
+  /** `background`: the theme's page colour, shown behind the page and the tab bar. */
+  setStyle(options: { style: 'light' | 'dark' | 'system'; background: string }): Promise<void>
+}
+
+/** App-local plugin in ios/App/App/DecantiBridgeViewController.swift. */
+const APPEARANCE_PLUGIN = 'DecantiAppearance'
+const NativeAppearance = registerPlugin<DecantiAppearancePlugin>(APPEARANCE_PLUGIN)
+
+async function updateNativeChrome(theme: AppTheme, preference: ThemePreference): Promise<void> {
   try {
     const { StatusBar, Style } = await import('@capacitor/status-bar')
     const color = THEME_META[theme]
@@ -119,6 +129,26 @@ async function updateNativeChrome(theme: AppTheme): Promise<void> {
     await StatusBar.setBackgroundColor({ color })
   } catch {
     // unavailable in web preview
+  }
+  // The native tab bar, alerts and keyboard follow iOS light or dark mode, not
+  // the web theme. Pin them to an explicit choice. Automatic stays unpinned:
+  // pinning also changes prefers-color-scheme in the web view, so it could no
+  // longer follow the phone.
+  if (Capacitor.isPluginAvailable(APPEARANCE_PLUGIN)) {
+    try {
+      await NativeAppearance.setStyle({
+        style: preference === 'system' ? 'system' : theme === 'light' ? 'light' : 'dark',
+        background: THEME_META[theme],
+      })
+    } catch {
+      // older build without the plugin
+    }
+  }
+  try {
+    const { setNativeTabBarTheme } = await import('./nativeTabBar')
+    await setNativeTabBarTheme(theme)
+  } catch {
+    // tab bar not shown
   }
 }
 
@@ -132,7 +162,7 @@ function watchSystemTheme(): void {
     query.addEventListener('change', () => {
       if (loadThemePreference() !== 'system') return
       previewTheme('system')
-      if (isNativeApp()) void updateNativeChrome(systemTheme())
+      if (isNativeApp()) void updateNativeChrome(systemTheme(), 'system')
     })
     watchingSystem = true
   } catch {
@@ -143,7 +173,7 @@ function watchSystemTheme(): void {
 export function initTheme(): AppTheme {
   const preference = loadThemePreference()
   previewTheme(preference)
-  if (isNativeApp()) void updateNativeChrome(resolveTheme(preference))
+  if (isNativeApp()) void updateNativeChrome(resolveTheme(preference), preference)
   watchSystemTheme()
   return resolveTheme(preference)
 }

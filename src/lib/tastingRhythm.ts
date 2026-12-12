@@ -2,7 +2,7 @@ import type { Wine } from '../types'
 import { tastingDays } from './yearInWine'
 
 /**
- * Weekly tasting rhythm: how many weeks running you've used your cellar.
+ * Weekly tasting rhythm, shown as a streak: how many weeks running you've used your cellar.
  *
  * A week counts when you log a tasting, pour a bottle again or save a wine to
  * try, so saving a bottle keeps it going without drinking anything. One missed
@@ -98,8 +98,8 @@ export function computeTastingRhythm(wines: readonly Wine[], now: Date = new Dat
 
 /** The line next to the dots. */
 export function rhythmLabel(rhythm: TastingRhythm): string {
-  if (rhythm.weeks === 0) return 'Log or save a wine to start a weekly rhythm'
-  const run = `${rhythm.weeks}-week rhythm`
+  if (rhythm.weeks === 0) return 'Log or save a wine to start a weekly streak'
+  const run = `${rhythm.weeks}-week streak`
   if (rhythm.atRisk) return `${run} · due this week`
   return run
 }

@@ -10,7 +10,15 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         // App-local plugins are registered here; they are not npm packages.
         bridge?.registerPluginInstance(DecantiAppleSignInPlugin())
+        bridge?.registerPluginInstance(DecantiAppearancePlugin())
+        DecantiAppearancePlugin.bridgeController = self
         applyScrollChromeIfNeeded()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // The theme can be sent before this view is in a window; apply it now.
+        DecantiAppearancePlugin.applyCurrentStyle()
     }
 
     override func viewDidLayoutSubviews() {
@@ -40,12 +48,100 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
             // Safe areas come from CSS; avoid UIKit inset animation fighting layout on cold start.
             scroll.contentInsetAdjustmentBehavior = .never
         }
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            // iOS 26 shades the top of a scroll view under the status bar. Over the
+            // dark underlay it showed as a dark band at the top, even in the White theme.
+            scroll.topEdgeEffect.isHidden = true
+            // The tab bar plugin makes the bar a bottom edge element, so iOS shades the
+            // scroll view behind it. With Reduce Transparency on, iOS draws that shade
+            // as an opaque band in the underlay colour, and the bar turned dark over it,
+            // even in the White theme (seen on an iPhone 14 Pro).
+            scroll.bottomEdgeEffect.isHidden = true
+        }
+        #endif
 
+        // Red's background until the web layer sends the theme (DecantiAppearancePlugin).
         let underlay = UIColor(red: 18 / 255, green: 8 / 255, blue: 12 / 255, alpha: 1)
         webView.isOpaque = true
-        webView.backgroundColor = underlay
-        scroll.backgroundColor = underlay
-        view.backgroundColor = underlay
+        applyUnderlay(underlay)
+    }
+
+    /// The colour behind the page: seen while rubber-banding, and by anything iOS
+    /// draws over the web view's edges. It follows the theme, so White never shows
+    /// a dark band.
+    func applyUnderlay(_ color: UIColor) {
+        guard let webView = webView else { return }
+        webView.backgroundColor = color
+        webView.scrollView.backgroundColor = color
+        // The tab bar plugin puts the bar in the web view's superview.
+        webView.superview?.backgroundColor = color
+    }
+}
+
+/// Tells iOS whether the app is showing its light (White) or dark (Red) theme.
+/// The native tab bar's glass, alerts and the keyboard follow the system's
+/// light or dark mode, not the web theme, so without this the White theme on a
+/// phone in dark mode got a dark tab bar.
+@objc(DecantiAppearancePlugin)
+public class DecantiAppearancePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "DecantiAppearancePlugin"
+    public let jsName = "DecantiAppearance"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setStyle", returnType: CAPPluginReturnPromise)
+    ]
+
+    /// The last style and background the web layer asked for, kept so they can be
+    /// applied again once the view is in a window.
+    private static var currentStyle: UIUserInterfaceStyle = .unspecified
+    private static var currentBackground: UIColor?
+    static weak var bridgeController: DecantiBridgeViewController?
+
+    /// `style`: "light", "dark", or anything else to follow the system again.
+    /// `background`: the theme's page colour as #rrggbb.
+    @objc func setStyle(_ call: CAPPluginCall) {
+        let style: UIUserInterfaceStyle
+        switch call.getString("style") ?? "" {
+        case "light": style = .light
+        case "dark": style = .dark
+        default: style = .unspecified
+        }
+        let background = DecantiAppearancePlugin.color(fromHex: call.getString("background") ?? "")
+        DispatchQueue.main.async {
+            DecantiAppearancePlugin.currentStyle = style
+            if let background = background {
+                DecantiAppearancePlugin.currentBackground = background
+            }
+            DecantiAppearancePlugin.applyCurrentStyle()
+            call.resolve()
+        }
+    }
+
+    private static func color(fromHex hex: String) -> UIColor? {
+        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
+        return UIColor(
+            red: CGFloat((value >> 16) & 0xFF) / 255,
+            green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+
+    /// Sets every window of the app. The window, not the view controller, is what
+    /// reaches the native tab bar: Capacitor's controller view is the web view
+    /// itself, and the tab bar plugin adds the bar beside it, in the web view's
+    /// superview. Setting only `view.window` missed the bar when the theme arrived
+    /// at launch, before the web view was in a window.
+    static func applyCurrentStyle() {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                window.overrideUserInterfaceStyle = currentStyle
+            }
+        }
+        if let background = currentBackground {
+            bridgeController?.applyUnderlay(background)
+        }
     }
 }
 

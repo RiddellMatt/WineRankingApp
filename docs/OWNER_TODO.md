@@ -6,6 +6,15 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Check the cellar fixes on a real iPhone** (2026-12-12, cellar page fixes PR)
+  On a TestFlight build, in the White theme:
+  1. Scroll the cellar and check the dark shade at the top under the status bar is gone (it was iOS 26's scroll edge effect, turned off in `DecantiBridgeViewController.swift`).
+  2. Tap a wine and check Edit, Share and Delete have a clear gap above the tab bar. Check Add to cellar in the Add wine sheet and the Pro sheet's button the same way.
+  3. Drag the filter chips up and down: the row should only scroll sideways.
+  4. Signed in, tap the heart on a wine and check no points toast shows (it showed +144 before).
+  5. Set your phone to dark mode and the app to White (More, then Theme), then close the app fully and reopen it: the tab bar should be light glass with the selected tab in terracotta, and the wine list should run on underneath it with no black band. Check it with Settings, Accessibility, Display & Text Size, Reduce Transparency on (as it is on your iPhone 14 Pro) and off.
+  Why: the edge effect, the native tab bar and the points toast for a signed-in account only show on a phone, so they were checked in code and a desktop browser only.
+
 - [ ] **Save the test account's password as an environment variable** (2026-12-11, test account)
   1. In a Claude Code cloud session, open the cloud environment menu in the session's title bar, choose Edit, and add an environment variable `DECANTI_TEST_PASSWORD` with the password for testdecanti@gmail.com. A new session picks it up.
   2. If the simulator screenshots should sign in later, add the same variable in Codemagic too.
@@ -15,6 +24,10 @@ Newest first. Each item says where it came from and why it matters.
   1. Review the PR: `ios-sim-screens` in `codemagic.yaml` is manual only, capped at 20 minutes, about 8–12 build minutes a run. Merge it if you're happy with that. Claude asks before every run.
   2. In Codemagic, open the app, then Settings, then Webhooks, and check a GitHub webhook exists and recent deliveries succeed. If not, add it (Codemagic shows the URL), or reconnect the repository.
   Why: the screenshots let Claude check screens in the real iOS engine without your phone. Separately, no build has started on a push to `main` since PR #269; today's TestFlight build was started by hand.
+
+- [ ] **Take the reworked taste quiz on the next build** (2026-12-11, taste quiz sweetness PR)
+  On a TestFlight build, go to Settings, then Taste quiz. Answer as a dry-white drinker: White, Dry, Zesty, Sweet and milky coffee. Check the result reads as dry whites (for example "Light, dry whites") and the suggested grapes are dry whites. Also check that an account which took the old quiz no longer shows "sweet" unless it picked Sweet.
+  Why: the result screen and saved profiles were checked only in tests and a desktop browser.
 
 - [ ] **Add the reset code to the Reset Password email** (2026-12-11, reset code PR)
   1. In the Supabase dashboard, go to Authentication, then Emails, then Reset Password, and paste the template from `mobile/STORE_RELEASE.md` §3. It shows `{{ .Token }}` (the code) and keeps the link.

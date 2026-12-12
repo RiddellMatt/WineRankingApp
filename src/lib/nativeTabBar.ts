@@ -1,11 +1,23 @@
 import { Capacitor } from '@capacitor/core'
 import { TabBar, type Tab } from '@capawesome/capacitor-tab-bar'
 import { refreshBannerMargin } from './bannerAds'
+import type { AppTheme } from './themes'
 
 export type NativeTabId = 'cellar' | 'friends' | 'scan' | 'insights' | 'more'
 
-/** Classic Decanti accent — matches `--accent` on the default theme. */
-const NATIVE_TAB_SELECTED = '#c41e3a'
+/**
+ * Selected tab tint per theme. Red: `--accent`. White: `--accent-hover`, the
+ * deeper terracotta, because plain `--accent` falls to 4.2:1 on the bar's
+ * selected pill and this keeps it above 4.5:1.
+ */
+const NATIVE_TAB_SELECTED: Record<AppTheme, string> = {
+  classic: '#c41e3a',
+  light: '#8f483d',
+}
+
+function currentTheme(): AppTheme {
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'classic'
+}
 
 let visible = false
 let listenerReady = false
@@ -78,7 +90,7 @@ export async function syncNativeTabBar(options: {
   const selectedTabId = pickSelected(tabs, options.selected)
 
   try {
-    await TabBar.setColors({ selectedColor: NATIVE_TAB_SELECTED })
+    await TabBar.setColors({ selectedColor: NATIVE_TAB_SELECTED[currentTheme()] })
     await TabBar.setTabs({ tabs, selectedTabId })
     if (!visible) {
       await TabBar.show()
@@ -100,5 +112,15 @@ export async function selectNativeTab(id: NativeTabId): Promise<void> {
     await TabBar.selectTabById({ id })
   } catch {
     // Ignore sync errors.
+  }
+}
+
+/** Retint the selected tab when the theme changes. */
+export async function setNativeTabBarTheme(theme: AppTheme): Promise<void> {
+  if (!isNativeIosTabBar() || !visible) return
+  try {
+    await TabBar.setColors({ selectedColor: NATIVE_TAB_SELECTED[theme] })
+  } catch {
+    // Web / unimplemented.
   }
 }

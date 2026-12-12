@@ -7,7 +7,7 @@ import { InsightsLeadersModal } from './InsightsLeadersModal'
 import {
   BottlePriceBands,
   RankedBreakdown,
-  RatingColumnChart,
+  RatingLineChart,
   TypeMixDonut,
   type GroupDatum,
 } from './InsightsVisuals'
@@ -144,7 +144,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
       <div className="insight-hero">
         <section className="insight-card insight-card-ratings">
           <h3>Your ratings</h3>
-          <RatingColumnChart histogram={insights.histogram} maxValue={maxHist} />
+          <RatingLineChart histogram={insights.histogram} maxValue={maxHist} />
         </section>
 
         <section className="insight-card insight-card-type">

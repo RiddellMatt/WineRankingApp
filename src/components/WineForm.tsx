@@ -1092,7 +1092,7 @@ export function WineForm({
           <div className="form-ratings">
             <div className="form-rating">
               <label>Value</label>
-              <p className="form-rating-hint">Worth the price? Optional. Same 0 to 10 scale.</p>
+              <p className="form-rating-hint">Worth the price? Optional. 1 to 10.</p>
               <ScoreSlider value={ratingValue} onChange={setRatingValue} label="Value" />
             </div>
           </div>

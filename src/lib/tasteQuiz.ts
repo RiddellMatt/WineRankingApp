@@ -6,10 +6,14 @@ import { TASTE_AXES, type TasteProfile, type WineType } from '../types'
 import { snapScore } from './scoreScale'
 
 /**
- * The onboarding taste quiz. A few everyday questions (coffee, chocolate,
- * fruit) become a starting taste profile, so predictions and menu scans work
- * before someone has rated anything. Real ratings outweigh it as they arrive.
- * Design notes: docs/TASTE_QUIZ.md.
+ * The onboarding taste quiz. A few short questions become a starting taste
+ * profile, so predictions and menu scans work before someone has rated
+ * anything. Real ratings outweigh it as they arrive.
+ *
+ * Sweetness and acidity are asked about directly, in plain words, rather than
+ * guessed from coffee, chocolate or fruit: those guesses gave dry-white
+ * drinkers a sweet profile. Coffee stays, but only as a hint of how much
+ * bitterness and grip (tannin) someone enjoys. Design notes: docs/TASTE_QUIZ.md.
  */
 
 export type TasteAxis = keyof TasteProfile
@@ -17,15 +21,22 @@ export type GrapeAnswer = 'love' | 'fine' | 'no'
 
 export interface TasteQuizAnswers {
   types?: string[]
+  sweetness?: string
   coffee?: string
-  chocolate?: string
-  fruit?: string
+  zest?: string
   texture?: string
   bubbles?: string
   grapes?: Record<string, GrapeAnswer>
   explore?: string
   spend?: string
+  /** No longer asked; kept so answers saved by older versions still parse. */
+  chocolate?: string
+  /** No longer asked; read only when there's no `zest` answer. */
+  fruit?: string
 }
+
+/** Answers no longer asked: the quiz never shows a step for them. */
+type RetiredAnswer = 'chocolate' | 'fruit'
 
 export interface TastePrior {
   version: 1
@@ -51,7 +62,7 @@ export interface QuizOption {
 
 export interface QuizChoiceStep {
   kind: 'single' | 'multi'
-  id: Exclude<keyof TasteQuizAnswers, 'grapes'>
+  id: Exclude<keyof TasteQuizAnswers, 'grapes' | RetiredAnswer>
   title: string
   lead?: string
   options: QuizOption[]
@@ -88,35 +99,37 @@ export const TASTE_QUIZ_STEPS: QuizStep[] = [
   },
   {
     kind: 'single',
+    id: 'sweetness',
+    title: 'How sweet do you like your wine?',
+    lead: "Fruity isn't the same as sweet: a dry wine can still taste of fruit.",
+    options: [
+      { id: 'dry', label: 'Dry', hint: 'Not sweet at all' },
+      { id: 'fruity', label: 'Dry but fruity', hint: 'Juicy fruit, no sugar' },
+      { id: 'touch', label: 'A touch sweet', hint: 'Like many Rieslings' },
+      { id: 'sweet', label: 'Sweet', hint: 'Like Moscato or dessert wine' },
+      NOT_SURE,
+    ],
+  },
+  {
+    kind: 'single',
+    id: 'zest',
+    title: 'How should it feel when you sip?',
+    options: [
+      { id: 'zesty', label: 'Zesty', hint: 'Bright and mouth-watering' },
+      { id: 'fresh', label: 'Fresh', hint: 'Lively but balanced' },
+      { id: 'smooth', label: 'Smooth', hint: 'Soft and mellow, not tart' },
+      NOT_SURE,
+    ],
+  },
+  {
+    kind: 'single',
     id: 'coffee',
-    title: 'How do you take your coffee?',
+    title: 'How do you take your coffee or tea?',
     options: [
-      { id: 'black', label: 'Black' },
-      { id: 'splash', label: 'A splash of milk' },
+      { id: 'black', label: 'Strong and black' },
+      { id: 'splash', label: 'With a splash of milk' },
       { id: 'sweet', label: 'Sweet and milky' },
-      { id: 'none', label: "I don't drink coffee" },
-    ],
-  },
-  {
-    kind: 'single',
-    id: 'chocolate',
-    title: 'Pick a chocolate.',
-    options: [
-      { id: 'dark', label: 'Dark' },
-      { id: 'milk', label: 'Milk' },
-      { id: 'white', label: 'White' },
-      NOT_SURE,
-    ],
-  },
-  {
-    kind: 'single',
-    id: 'fruit',
-    title: 'Which fruit sounds best right now?',
-    options: [
-      { id: 'citrus', label: 'Grapefruit or lemon' },
-      { id: 'apple', label: 'Green apple' },
-      { id: 'ripe', label: 'Ripe peach or mango' },
-      NOT_SURE,
+      { id: 'none', label: "I don't drink either" },
     ],
   },
   {
@@ -222,17 +235,20 @@ const SPEND_RANGES: Record<string, [number, number]> = {
 export function buildTastePrior(answers: TasteQuizAnswers, now = Date.now()): TastePrior {
   const target: TasteProfile = {}
 
-  const coffee = answers.coffee
-  if (coffee === 'black') target.tannin = 75
-  else if (coffee === 'splash') target.tannin = 55
-  else if (coffee === 'sweet') target.tannin = 30
-  const coffeeSweet = coffee === 'sweet' ? 20 : coffee === 'splash' ? 5 : 0
+  // Asked directly. The old chocolate answer is ignored: it said more about
+  // dessert than about wine.
+  const sweetness = { dry: 5, fruity: 15, touch: 40, sweet: 70 }[answers.sweetness ?? '']
+  if (sweetness != null) target.sweetness = sweetness
 
-  const chocolate = { dark: 10, milk: 30, white: 55 }[answers.chocolate ?? '']
-  if (chocolate != null) target.sweetness = Math.min(100, chocolate + coffeeSweet)
-  else if (coffee === 'sweet') target.sweetness = 40
+  // Bitterness in coffee or tea is a fair guide to how much tannin someone
+  // enjoys. It says nothing about sweetness.
+  const tannin = { black: 75, splash: 55, sweet: 35 }[answers.coffee ?? '']
+  if (tannin != null) target.tannin = tannin
 
-  const acidity = { citrus: 85, apple: 65, ripe: 40 }[answers.fruit ?? '']
+  const acidity =
+    answers.zest != null
+      ? { zesty: 85, fresh: 62, smooth: 40 }[answers.zest]
+      : { citrus: 85, apple: 65, ripe: 40 }[answers.fruit ?? '']
   if (acidity != null) target.acidity = acidity
 
   const body = { skim: 30, whole: 55, cream: 80 }[answers.texture ?? '']
@@ -285,6 +301,12 @@ export function parseTastePrior(raw: unknown): TastePrior | null {
   if (!raw || typeof raw !== 'object') return null
   const value = raw as Partial<TastePrior>
   if (value.version !== 1 || !value.target || typeof value.target !== 'object') return null
+  const completedAt = typeof value.completedAt === 'number' ? value.completedAt : 0
+  // Rebuild from the raw answers so changes to the mapping reach everyone
+  // who took the quiz, without asking them to take it again.
+  if (value.answers && typeof value.answers === 'object' && Object.keys(value.answers).length > 0) {
+    return buildTastePrior(value.answers, completedAt)
+  }
   return {
     version: 1,
     target: value.target,
@@ -293,7 +315,7 @@ export function parseTastePrior(raw: unknown): TastePrior | null {
     adventure: typeof value.adventure === 'number' ? value.adventure : 0.5,
     spend: value.spend,
     answers: value.answers ?? {},
-    completedAt: typeof value.completedAt === 'number' ? value.completedAt : 0,
+    completedAt,
   }
 }
 

@@ -315,39 +315,42 @@ export function MenuScan({
         progress={state.phase === 'scanning' && state.mode === 'ai' ? state.pct : undefined}
         onCancel={cancelScan}
       />
-      <section className="scan-hub-scan" aria-labelledby="scan-hub-menu-title">
-        <button
-          type="button"
-          className="scan-hub-row"
-          disabled={state.phase === 'scanning'}
-          onClick={() => pickPhoto('menu')}
-        >
-          <span className="scan-hub-icon scan-hub-icon-muted" aria-hidden="true">
-            <IconWineList />
-          </span>
-          <span className="scan-hub-row-copy">
-            <span className="scan-hub-row-title" id="scan-hub-menu-title">
-              Scan a menu
+      <section className="scan-hub-scan" aria-labelledby="scan-hub-choose-title">
+        <h2 className="scan-hub-section-title" id="scan-hub-choose-title">
+          Choosing a wine
+        </h2>
+        <div className="scan-hub-modes">
+          <button
+            type="button"
+            className="scan-hub-row"
+            disabled={state.phase === 'scanning'}
+            onClick={() => pickPhoto('menu')}
+          >
+            <span className="scan-hub-icon scan-hub-icon-muted" aria-hidden="true">
+              <IconWineList />
             </span>
-            <span className="scan-hub-row-detail">{menuDetail}</span>
-          </span>
-          <IconChevron className="scan-hub-row-chevron" size={16} />
-        </button>
-        <button
-          type="button"
-          className="scan-hub-row"
-          disabled={state.phase === 'scanning'}
-          onClick={() => pickPhoto('shelf')}
-        >
-          <span className="scan-hub-icon scan-hub-icon-muted" aria-hidden="true">
-            <IconWineBottle />
-          </span>
-          <span className="scan-hub-row-copy">
-            <span className="scan-hub-row-title">Scan a shop shelf</span>
-            <span className="scan-hub-row-detail">{shelfDetail}</span>
-          </span>
-          <IconChevron className="scan-hub-row-chevron" size={16} />
-        </button>
+            <span className="scan-hub-row-copy">
+              <span className="scan-hub-row-title">Scan a menu</span>
+              <span className="scan-hub-row-detail">{menuDetail}</span>
+            </span>
+            <IconChevron className="scan-hub-row-chevron" size={16} />
+          </button>
+          <button
+            type="button"
+            className="scan-hub-row"
+            disabled={state.phase === 'scanning'}
+            onClick={() => pickPhoto('shelf')}
+          >
+            <span className="scan-hub-icon scan-hub-icon-muted" aria-hidden="true">
+              <IconWineBottle />
+            </span>
+            <span className="scan-hub-row-copy">
+              <span className="scan-hub-row-title">Scan a shop shelf</span>
+              <span className="scan-hub-row-detail">{shelfDetail}</span>
+            </span>
+            <IconChevron className="scan-hub-row-chevron" size={16} />
+          </button>
+        </div>
         <input
           ref={inputRef}
           type="file"
