@@ -31,11 +31,14 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Method not allowed' }, 405)
   }
 
-  if (WEBHOOK_SECRET) {
-    const provided = req.headers.get('x-push-dispatch-secret')
-    if (provided !== WEBHOOK_SECRET) {
-      return jsonResponse({ error: 'Unauthorized' }, 401)
-    }
+  // Fail closed: without the secret, any signed-in user could call this
+  // function and push any text to any account.
+  if (!WEBHOOK_SECRET) {
+    console.error('PUSH_DISPATCH_SECRET is not set')
+    return jsonResponse({ error: 'Not configured' }, 500)
+  }
+  if (req.headers.get('x-push-dispatch-secret') !== WEBHOOK_SECRET) {
+    return jsonResponse({ error: 'Unauthorized' }, 401)
   }
 
   try {
@@ -47,13 +50,19 @@ Deno.serve(async (req) => {
 
     let record: WebhookPayload['record'] | null = null
 
-    if ('record' in body && body.record?.id) {
-      record = body.record as WebhookPayload['record']
-    } else if ('notification_id' in body && body.notification_id) {
+    // Only the id is taken from the request. The row itself is read from the
+    // table, so the push always matches a notification that really exists.
+    const notificationId =
+      'record' in body && body.record?.id
+        ? body.record.id
+        : 'notification_id' in body
+          ? body.notification_id
+          : undefined
+    if (notificationId) {
       const { data } = await admin
         .from('notifications')
         .select('id, recipient_id, actor_id, type, payload')
-        .eq('id', body.notification_id)
+        .eq('id', notificationId)
         .maybeSingle()
       record = data as WebhookPayload['record'] | null
     }

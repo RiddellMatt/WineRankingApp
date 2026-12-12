@@ -6,6 +6,17 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Apply the security audit fixes and redeploy push** (2026-12-13, security audit PR; details in `docs/SECURITY_AUDIT.md`)
+  1. Under Edge Functions, then Secrets, check `PUSH_DISPATCH_SECRET` is set and matches the `x-push-dispatch-secret` header on the notifications webhook (Database, then Webhooks). The redeployed function refuses to run without it, so push would stop.
+  2. In the SQL editor, run `supabase/migrations/20261213_security_audit_fixes.sql`.
+  3. Deploy: `supabase functions deploy dispatch-notification-push`.
+  4. To check it works: on a test account with a friend, unlock a badge and check the friend still gets "… earned 🍷 First Pour" in the feed and as a push. Then open the app and check your profile, friends list and avatar upload still load.
+  Why: until it's applied, a script can push any text to all its friends, a friend request reveals private profile fields, and anyone can host any file in your public buckets.
+
+- [ ] **Apply the share-links migration** (2026-12-13, security audit)
+  In the SQL editor, run `supabase/migrations/20261127_organic_shares.sql`. Then share a wine from the app and open the link in a private browser window: it should show the wine card.
+  Why: the live database has no `wine_shares` table or `share-cards` bucket, so every share link currently fails.
+
 - [ ] **Apply the Pro code limit and deploy the edge functions** (2026-12-12, reel review: launch checks PR)
   1. In the Supabase dashboard, open the SQL editor and run `supabase/migrations/20261212_pro_code_attempts.sql`. Do this first: until it's applied, `redeem-pro` lets every attempt through and reports an error.
   2. Under Edge Functions, then Secrets, check `POSTHOG_KEY` is set (the same `phc_…` key as the app). Without it, server errors aren't sent and the "Edge function failed" alert never fires.

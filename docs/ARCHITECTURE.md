@@ -36,9 +36,9 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 
 - Supabase tables and their client files:
   - `wines`: `wineDb.ts`
-  - `profiles`: `profileDb.ts`
+  - `profiles`: `profileDb.ts`. The app can read only the columns granted in `20261213_security_audit_fixes.sql`: grant a new column there before the app selects it.
   - `friendships`: `friendsDb.ts`
-  - `activity_events` and reactions: `activityEventsDb.ts`, `activityReactions.ts`
+  - `activity_events` and reactions: `activityEventsDb.ts`, `activityReactions.ts`. `guard_activity_event` rebuilds each event from server badge and journey catalogs (`20261213_security_audit_fixes.sql`), kept in step by `scripts/activity-event-guard.test.ts`.
   - `notifications`: `notificationsDb.ts`
   - `user_badge_tiers`, `user_journey_completions`: `badgeDb.ts`, `journeyDb.ts`
   - `user_blocks`, `user_reports`: `blocksDb.ts`, `reportsDb.ts`
