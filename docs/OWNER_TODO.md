@@ -6,6 +6,18 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Publish Decanti under a company, not your name** (2026-12-12, legal checklist review, PR #305)
+  You want neither your name nor your home address public. With paid Pro and ads, Apple shows a "trader" address, phone and email on the EU App Store page (Digital Services Act), Google Play shows the developer's name and address once you sell in-app purchases, and an individual Apple account lists your legal name as the seller everywhere. Only a company avoids all of that.
+  1. **Pick the name.** It's the small-print seller, not marketing: "Decanti LLC" (or Ltd) is simplest. Check it's free with your state or country's business registry. You don't need "Northline": `com.northline.decanti` is a permanent ID users never see.
+  2. **Form the company** with a registered-agent address, so the agent's address is on file instead of yours. In the US, some states list owners' names in public filings; a formation service or accountant can tell you how to keep yours off (for example, a state that doesn't publish members, with registration in your home state if needed).
+  3. **Get a business address and phone** for the store pages: the registered agent's address or a virtual office (Apple and Google verify it; a plain PO box may be refused), and a business number such as a Google Voice line.
+  4. **Get a free D-U-N-S number** for the company (Apple's lookup tool in the developer account links to the request form). It can take a week or two.
+  5. **Apple:** ask Apple Developer Support to convert the individual account to an organisation account under the company. Then App Store Connect, then Business: set the DSA trader status with the company's address, phone and email.
+  6. **Google Play:** create or convert to an organisation account under the company, and use the company's payments profile.
+  7. **Bank and tax:** open a business bank account and point Apple and Google payouts at it.
+  8. Tell Claude the company name and contact email, and it'll add them to the terms and privacy pages (no address needed there).
+  Why: this keeps your name and home address off the store pages. It's easiest before launch: the account change goes through Apple support, and the EU App Store won't offer the app without a trader declaration. Not legal advice; check the details for your country with an accountant or formation service.
+
 - [ ] **Check the phase 2 features on a phone** (2026-12-12, phase 2 features PR #302; plan in `docs/DEVELOPMENT_PLAN.md`)
   Claude applies the three new migrations, deploys `register-push-token`, `send-dinner-nudges` and `top-list`, and sets up the Friday cron job once the PR is merged. Then, on a TestFlight build:
   1. **How was it?** Scan a wine list and save a wine to Want to try. Allow notifications if asked. The next morning at 10 a "How was it?" notification should arrive; tapping it opens the form to log and rate that wine. To test sooner, set the phone's clock forward a day.
