@@ -83,6 +83,8 @@ interface Props {
   onTagFilter?: (tagId: string) => void
   /** Resolved names for {@link Wine.withFriendIds}. */
   withFriendsLabel?: string | null
+  /** Log another time this bottle was opened, dated today. */
+  onPourAgain?: () => void
 }
 
 export function WineCard({
@@ -100,6 +102,7 @@ export function WineCard({
   activeTagFilter = null,
   onTagFilter,
   withFriendsLabel = null,
+  onPourAgain,
 }: Props) {
   // Details open in a sheet over the list (DESIGN.md, Navigation), so the
   // list keeps its place and every card stays the same height.
@@ -118,9 +121,16 @@ export function WineCard({
     <div className="wine-details">
         {wine.status !== 'wishlist' && (
           <div className="wine-tastings">
-            <p className="wine-times">
-              {timesTried(wine) === 1 ? 'Tried once' : `Tried ${timesTried(wine)} times`}
-            </p>
+            <div className="wine-times-row">
+              <p className="wine-times">
+                {timesTried(wine) === 1 ? 'Tried once' : `Tried ${timesTried(wine)} times`}
+              </p>
+              {onPourAgain && !readOnly && (
+                <button type="button" className="btn ghost small wine-pour-again" onClick={onPourAgain}>
+                  Had it again
+                </button>
+              )}
+            </div>
             {(tastingMoments(wine).length > 1 || tastingMoments(wine).some((moment) => moment.triedOn)) && (
               <ul className="wine-tasting-dates">
                 {[...tastingMoments(wine)].reverse().map((moment, index) => (

@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { computeTastingRhythm } from './lib/tastingRhythm'
 import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
@@ -57,7 +59,7 @@ import { LoadError } from './components/LoadError'
 import { CellarSkeleton } from './components/CellarSkeleton'
 import { ProPaywallSheet } from './components/ProPaywallSheet'
 import { BackButton } from './components/BackButton'
-import { playPopIn, playPopOut, playPushIn } from './lib/navMotion'
+import { playPopIn, playPopOut, playPushIn, playTitleIn, startPageTransition } from './lib/navMotion'
 import { SETTINGS_SECTION_TITLES, type AccountSettingsSection } from './components/accountSettings'
 import {
   BadgeUnlockToasts,
@@ -115,7 +117,7 @@ import {
   saveCellarCache,
   saveOutbox,
 } from './lib/cellarSync'
-import { findCellarDuplicate } from './lib/winePours'
+import { findCellarDuplicate, normalizePours, timesTried } from './lib/winePours'
 import { fetchFriendships, type FriendProfile } from './lib/friendsDb'
 import { formatWithFriendsNames, friendNameMapFromProfiles } from './lib/wineWithFriends'
 import { fetchCompletedJourneysForUsers } from './lib/journeyDb'
@@ -401,6 +403,7 @@ export default function App() {
 
   // Push and back motion for pages one level deep: a settings page, a
   // friend's cellar (DESIGN.md, Navigation). Tab switches stay instant.
+  const headerTitleRef = useRef<HTMLHeadingElement>(null)
   const navMotionRef = useRef<{ kind: 'push' } | { kind: 'pop'; out: Animation | null } | null>(null)
   const navPageKey = `${view}:${view === 'more' ? profileSettingsSection : ''}:${view === 'friends' ? (friendView?.id ?? '') : ''}`
   useLayoutEffect(() => {
@@ -409,9 +412,11 @@ export default function App() {
     if (!motion) return
     if (motion.kind === 'push') playPushIn(contentRef.current)
     else playPopIn(contentRef.current, motion.out)
+    playTitleIn(headerTitleRef.current, motion.kind)
   }, [navPageKey])
 
   function pushPage(go: () => void) {
+    if (startPageTransition('push', () => flushSync(go))) return
     navMotionRef.current = { kind: 'push' }
     go()
   }
@@ -419,6 +424,7 @@ export default function App() {
   const popLock = useRef(false)
   async function popPage(go: () => void) {
     if (popLock.current) return
+    if (startPageTransition('pop', () => flushSync(go))) return
     popLock.current = true
     try {
       const out = await playPopOut(contentRef.current)
@@ -1563,6 +1569,7 @@ export default function App() {
   }
 
   const atFreeLimit = !canAddTriedWine(triedCount(wines), pro)
+  const rhythm = useMemo(() => computeTastingRhythm(wines), [wines])
 
   // One promo above the Cellar list at a time (DESIGN.md, Screen layout): a
   // limit first, then the time-limited year recap, then the rest. The others
@@ -1836,6 +1843,17 @@ export default function App() {
   }
   const flushCellarOutboxRef = useRef(flushCellarOutbox)
   flushCellarOutboxRef.current = flushCellarOutbox
+
+  /** "Had it again" on the wine details: one more pour, dated today, without the form. */
+  async function handlePourAgain(wine: Wine) {
+    const now = new Date()
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const next = { ...wine, pours: [...normalizePours(wine.pours), { triedOn: today }] }
+    if (!(await persistWine(applyCompositeRating(next, rankingPreference)))) return
+    hapticSuccess()
+    showToast(`Logged. You've had it ${timesTried(next)} times.`)
+    track({ name: 'pour_logged', props: { times: timesTried(next), source: 'details' } })
+  }
 
   async function handleToggleFavorite(wine: Wine) {
     const next = {
@@ -2163,7 +2181,7 @@ export default function App() {
               />
             </button>
           )}
-          <h1 className="header-page-title">{headerPageTitle}</h1>
+          <h1 ref={headerTitleRef} className="header-page-title">{headerPageTitle}</h1>
           <div className="header-actions">
             {cloudUser && !isGuest && view === 'friends' && !friendView && (
               <NotificationsBell
@@ -2355,10 +2373,23 @@ export default function App() {
                 <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
                   <strong>{stats.count}</strong> {stats.count === 1 ? 'wine' : 'wines'}
                 </button>
-                {stats.avg != null && (
-                  <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
-                    avg <strong>{formatAverageNumber(stats.avg)}</strong>
+                {/* A streak of two weeks or more takes the average's place: the
+                    average is on Stats, and the streak is a reason to log today. */}
+                {rhythm.weeks >= 2 ? (
+                  <button
+                    type="button"
+                    className="cellar-summary-item"
+                    onClick={openProfile}
+                    aria-label={`${rhythm.weeks}-week streak${rhythm.atRisk && !rhythm.activeThisWeek ? ', due this week' : ''}`}
+                  >
+                    <strong>{rhythm.weeks}</strong>-week streak
                   </button>
+                ) : (
+                  stats.avg != null && (
+                    <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
+                      avg <strong>{formatAverageNumber(stats.avg)}</strong>
+                    </button>
+                  )
                 )}
                 {stats.best && (
                   <button
@@ -2499,9 +2530,11 @@ export default function App() {
               )
             ) : cellarSegment === 'wishlist' && cellarWishlist.length === 0 ? (
               <section className="empty cellar-empty">
-                <p className="cellar-empty-text">Nothing on your wishlist yet.</p>
-                <button type="button" className="btn ghost" onClick={goToAddTab}>
-                  Add bottles
+                <p className="cellar-empty-text">
+                  Nothing to try yet. Scan a wine list or a shop shelf, then save the bottles you like.
+                </p>
+                <button type="button" className="btn primary" onClick={() => selectTab('scan')}>
+                  Scan a wine list
                 </button>
               </section>
             ) : visible.length === 0 ? (
@@ -2584,6 +2617,7 @@ export default function App() {
                     }}
                     onToggleFavorite={() => void handleToggleFavorite(wine)}
                     onDelete={() => handleDelete(wine)}
+                    onPourAgain={() => void handlePourAgain(wine)}
                   />
                 ))}
               </ol>

@@ -28,7 +28,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 ## App shell
 
 - No router. `App.tsx` holds `view: 'cellar' | 'scan' | 'insights' | 'friends' | 'more' | 'profile'` and renders one of: the cellar list (inline), `ScanHub` (Add), `Insights` or `StatsTeaser` (Stats), `FriendsPanel` or `FriendCellarView` (Social), `ProfileScreen` (More).
-- Pushed pages are state in `App.tsx` (settings sections, a friend's cellar), animated by `lib/navMotion.ts`.
+- Pushed pages are state in `App.tsx` (settings sections, a friend's cellar), animated by `lib/navMotion.ts`: View Transitions where the WebView has them (iOS 18+, CSS at the end of `index.css`), Web Animations otherwise. Each tab keeps its scroll position (`selectTab`).
 - Sheets are rendered from `App.tsx` (WineForm, ProPaywallSheet, share, import, rank reveal, taste quiz). Drag-to-close is `lib/useSheetDismiss.ts`.
 - On iOS the tab bar is native (`lib/nativeTabBar.ts`, `@capawesome/capacitor-tab-bar`); on the web it's HTML in `App.tsx`.
 
@@ -47,6 +47,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
   - Scan usage and corrections are written by edge functions.
 - New users get a `profiles` row from an `auth.users` trigger (latest in `20261123_referrals.sql`); `sync_profile_from_auth_user` (in `20261210_guest_accounts.sql`) keeps email and placeholder names in step.
 - Local storage: `src/storage.ts` (`decanti.wines.v1`), keys in `src/brand.ts`. Without Supabase config the app runs on local storage only. Native sessions are kept in Capacitor Preferences (`lib/capacitorAuthStorage.ts`).
+- Signed in, `lib/cellarSync.ts` keeps a copy of the account's cellar on the phone and a queue of saves and removals that didn't reach the server. `App.tsx` shows the queue on top of the fetched cellar and sends it on launch, reconnect and resume.
 
 ## Auth
 
@@ -66,6 +67,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 ## AI scans
 
 - Menu and shelf: `lib/menuScanApi.ts` → `scan-menu`; UI `components/MenuScan.tsx`, `ScanHub.tsx`; matching in `src/menuMatch.ts`.
+- Free and guest scans across all accounts are capped per day (`FREE_SCAN_DAILY_CAP`, `_shared/scanPreflight.ts`).
 - Label: `lib/labelScanApi.ts` → `scan-label`.
 - Both use Gemini through `supabase/functions/_shared/geminiVision.ts`. Monthly quotas are in `config.ts` and must match `_shared/scanQuota.ts`.
 

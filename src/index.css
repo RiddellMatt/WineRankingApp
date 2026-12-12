@@ -9402,7 +9402,8 @@ html.native-ios-tab-bar .user-guide-card {
 .cellar-summary {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  /* One line: the top wine's name gives way (ellipsis) before anything wraps. */
+  flex-wrap: nowrap;
   font-size: var(--fs-15);
   color: var(--text-dim);
   margin: 0 0 0.6rem;
@@ -9410,6 +9411,8 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .cellar-summary-item {
+  flex-shrink: 0;
+  white-space: nowrap;
   font: inherit;
   padding: 0.15rem 0;
   border: none;
@@ -9431,6 +9434,7 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .cellar-summary-best {
+  flex-shrink: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -9439,6 +9443,8 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .cellar-summary-limit {
+  flex-shrink: 0;
+  white-space: nowrap;
   font: inherit;
   margin-left: auto;
   padding: 0.18rem 0.6rem;
@@ -11641,6 +11647,39 @@ html .auth-screen.auth-save .auth-card {
   }
 }
 
+/* Share, import and upload sheets use their own panels, with the same exit. */
+.share-sheet-backdrop.is-closing,
+.rank-reveal-backdrop.is-closing {
+  animation: backdrop-clear var(--dur-base) var(--ease-out) forwards;
+  pointer-events: none;
+}
+
+.share-sheet-backdrop.is-sliding-out > .share-sheet-panel,
+.rank-reveal-backdrop.is-sliding-out > .rank-reveal-panel {
+  animation: sheet-slide-down var(--dur-base) var(--ease-out) forwards;
+}
+
+/* The bar is 4px; an invisible layer makes a 44px-tall drag area around it. */
+.share-sheet-grab[data-sheet-handle] {
+  position: relative;
+  cursor: grab;
+}
+
+.share-sheet-grab[data-sheet-handle]::before {
+  content: '';
+  position: absolute;
+  inset: -20px -48px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-sheet-backdrop.is-closing,
+  .rank-reveal-backdrop.is-closing,
+  .share-sheet-backdrop.is-sliding-out > .share-sheet-panel,
+  .rank-reveal-backdrop.is-sliding-out > .rank-reveal-panel {
+    animation: none;
+  }
+}
+
 /* The save-account sheet is not a .modal, so it gets its own exit rules. */
 .auth-screen.auth-save.is-closing .auth-save-scrim {
   animation: motion-fade-out-scrim var(--dur-base) var(--ease-out) forwards;
@@ -11765,6 +11804,18 @@ html .auth-screen.auth-save .auth-card {
   margin: 0;
 }
 
+/* "Tried 3 times" with Had it again beside it, in the wine details. */
+.wine-times-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.wine-times-row .wine-times {
+  margin: 0;
+}
+
 .wine-detail-footer {
   flex-shrink: 0;
   display: flex;
@@ -11830,5 +11881,84 @@ html.native-ios-tab-bar .pro-paywall-footer {
   .modal-backdrop.is-fading-out > .modal,
   .modal-backdrop.is-fading-out > .confirm-sheet {
     animation: none;
+  }
+}
+
+/* ── Push and pop with View Transitions (startPageTransition in lib/navMotion.ts) ──
+   iOS 18 WebKit and later. The old page stays in view and shifts a little to
+   the left under the new one; Back reverses it. The title cross-fades. Older
+   WebViews use the Web Animations fallback in the same file. */
+html.vt-push .content,
+html.vt-pop .content {
+  view-transition-name: page;
+}
+
+html.vt-push .header-page-title,
+html.vt-pop .header-page-title {
+  view-transition-name: nav-title;
+}
+
+/* The avatar and Back share the nav bar's left slot: cross-fade them too. */
+html.vt-push .header-inner > :first-child,
+html.vt-pop .header-inner > :first-child {
+  view-transition-name: nav-left;
+}
+
+html.vt-push::view-transition-old(root),
+html.vt-push::view-transition-new(root),
+html.vt-pop::view-transition-old(root),
+html.vt-pop::view-transition-new(root),
+html.vt-push::view-transition-group(page),
+html.vt-pop::view-transition-group(page) {
+  animation: none;
+}
+
+html.vt-push::view-transition-old(page) {
+  animation: vt-page-under var(--dur-base) var(--ease-out) both;
+}
+
+html.vt-push::view-transition-new(page) {
+  animation: vt-page-in var(--dur-base) var(--ease-out) both;
+}
+
+html.vt-pop::view-transition-old(page) {
+  z-index: 1;
+  animation: vt-page-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+html.vt-pop::view-transition-new(page) {
+  animation: vt-page-back 220ms var(--ease-out) both;
+}
+
+html.vt-push::view-transition-group(nav-title),
+html.vt-pop::view-transition-group(nav-title),
+html.vt-push::view-transition-group(nav-left),
+html.vt-pop::view-transition-group(nav-left) {
+  animation-duration: var(--dur-fast);
+}
+
+@keyframes vt-page-under {
+  to {
+    transform: translateX(-25%);
+    opacity: 0.6;
+  }
+}
+
+@keyframes vt-page-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes vt-page-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes vt-page-back {
+  from {
+    transform: translateX(-25%);
+    opacity: 0.6;
   }
 }

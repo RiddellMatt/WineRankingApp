@@ -42,7 +42,8 @@ test('a new wine lands between its neighbours', () => {
   assert.equal(placement.total, 4)
   assert.equal(placement.above.id, 'Barolo')
   assert.equal(placement.below.id, 'Rioja')
-  assert.equal(rankHeadline(placement), '#2 of 4 in your cellar')
+  // A move onto the podium is news.
+  assert.equal(rankHeadline(placement), 'New #2 of 4 in your cellar')
 })
 
 test('a wine that beats the top is the new number one', () => {
@@ -62,4 +63,17 @@ test('a tie goes to the more recent bottle', () => {
   const older = wine('Aaa', 8, 1)
   const newer = wine('Zzz', 8, 5)
   assert.ok(compareByRank(newer, older, 'taste_first') < 0)
+})
+
+test('a new wine in second or third place says so, once there are more than three', () => {
+  const cellar = [wine('a', 9), wine('b', 8), wine('c', 7), wine('d', 6)]
+  const second = rankPlacement(cellar, wine('new', 8.5), 'enjoyment')
+  assert.equal(second.rank, 2)
+  assert.equal(rankHeadline(second), 'New #2 of 5 in your cellar')
+  // Staying put isn't news.
+  const same = rankPlacement(cellar, wine('b', 8), 'enjoyment')
+  assert.equal(same.newPodium, false)
+  // With three or fewer wines, every place is on the podium.
+  const small = rankPlacement([wine('a', 9)], wine('new', 8), 'enjoyment')
+  assert.equal(rankHeadline(small), '#2 of 2')
 })

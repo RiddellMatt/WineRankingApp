@@ -26,6 +26,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `password_reset_completed` | A new password is saved from a reset link or code | |
 | `confirmation_email_resent` | "Resend confirmation email" sends a new sign-up link | |
 | `wine_added` | A new tasted or wishlist wine is saved, or a wishlist wine is marked tasted | `status`, `tried_count`, `rated`, `pro`, `method` (`manual`, `label_scan`, `from_wishlist`, `menu` for menu and shelf scans, `friend`) |
+| `pour_logged` | **Had it again** on a wine's details logs another pour, dated today | `times` (times tried, after this one), `source` (`details`) |
 | `free_limit_reached` | A free account hits the cellar or wishlist cap | `kind` |
 | `paywall_viewed` | Anything opens the subscription screen | `source` |
 | `checkout_started` | Yearly or monthly is tapped | `plan`, `store`, `source`, `trial` |

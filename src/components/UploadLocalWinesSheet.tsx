@@ -1,3 +1,5 @@
+import { useSheetDismiss } from '../lib/useSheetDismiss'
+
 interface Props {
   /** Every wine saved on this device, tried and wishlist. */
   total: number
@@ -17,18 +19,25 @@ interface Props {
 export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUpload, onUpgrade, onDismiss }: Props) {
   const overCap = !pro && fitsFree < total
   const plural = (n: number) => `${n} wine${n === 1 ? '' : 's'}`
+  const sheet = useSheetDismiss({ onClose: onDismiss, locked: busy })
 
   return (
     <div
-      className="rank-reveal-backdrop"
+      className={`rank-reveal-backdrop${sheet.closingClass}`}
       role="presentation"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onDismiss()
+        if (e.target === e.currentTarget && !busy) void sheet.close()
       }}
     >
-      <div className="rank-reveal-panel" role="dialog" aria-modal="true" aria-labelledby="upload-local-title">
-        <div className="share-sheet-grab" aria-hidden="true" />
-        <h2 id="upload-local-title" className="rank-reveal-title">
+      <div
+        ref={sheet.sheetRef}
+        className="rank-reveal-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="upload-local-title"
+      >
+        <div className="share-sheet-grab" aria-hidden="true" {...sheet.dragHandleProps} />
+        <h2 id="upload-local-title" className="rank-reveal-title" {...sheet.dragHandleProps}>
           Bring your wines with you?
         </h2>
         <p className="rank-reveal-lead">
@@ -52,7 +61,7 @@ export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUp
             </button>
           )}
         </div>
-        <button type="button" className="link-btn rank-reveal-done" disabled={busy} onClick={onDismiss}>
+        <button type="button" className="link-btn rank-reveal-done" disabled={busy} onClick={() => void sheet.close()}>
           Not now
         </button>
       </div>

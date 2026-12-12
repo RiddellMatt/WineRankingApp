@@ -28,19 +28,19 @@ From `docs/RELEASE_EVALUATION.md` (the `#` numbers below are its item numbers). 
 
 | # | Item | Status |
 |---|---|---|
-| 21 | Drag-to-close and slide-out exit on the remaining sheets | see below |
-| 20 | Nav-bar title cross-fade on push and pop | see below |
-| 18 | Keep the previous page visible under a push | see below |
-| 19 | Interactive swipe-back that follows the finger | see below |
-| 22 | Fade in a lazy tab's first load | see below |
-| 26 | Weekly streak in the cellar header | see below |
-| 27 | "New #2 / #3" rank toasts | see below |
-| 28 | Empty Want to try leads to the menu scan | see below |
-| 25 | "Had it again" on the wine detail | see below |
-| 13 | Shorter cellar header on small phones | see below |
-| 24 | "How was it?" local notification after saving a menu wine | later: needs a native plugin and a device test |
-| 29 | Friday-evening "Out to dinner?" push | later: server schedule and a preference |
-| 30 | "Pick 3 wines you've loved" onboarding | later: needs the bottle list and design |
-| 23 | Wine card grows into the detail sheet | later |
-| 31, 32 | Home-screen widget, Siri shortcut | later: native Swift |
-| 33, 34 | Value insights for Pro, shareable top-10 page | later |
+| 18 | The previous page stays visible under a push and shifts a little to the left (View Transitions, iOS 18+; older iOS keeps the slide-in) | ✅ ⏳ device check |
+| 20 | Nav-bar title, avatar and Back cross-fade on push and pop | ✅ |
+| 21 | Drag-to-close and slide-down exit on the share card, import and upload sheets. The ranking-preference choice is required, so it has no close, and Notifications is a dropdown, not a sheet | ✅ |
+| 26 | A streak of 2+ weeks shows in the cellar summary, in place of the average (which is on Stats). The summary stays on one line; the top wine's name gives way first | ✅ |
+| 27 | Rank reveal says "New #2 of 9 in your cellar" when a wine moves onto the podium, as well as for a new #1 | ✅ |
+| 28 | An empty Want to try leads to the wine-list scan | ✅ |
+| 25 | "Had it again" on a wine's details logs a pour dated today, without the form (`pour_logged` event) | ✅ |
+| 19 | Swipe-back that follows the finger | Later: needs the old page's picture during the drag, which View Transitions can't scrub. Best done and tuned on a device |
+| 22 | Fade in a lazy tab's first load | Later: small, and only visible on a slow first open |
+| 13 | Shorter cellar header on small phones | Later: the summary now stays on one line, which helps. Collapsing the filter row on scroll needs a design pass |
+| 24 | "How was it?" local notification after saving a menu wine | Later: needs `@capacitor/local-notifications`, a permission moment and a device test |
+| 29 | Friday-evening "Out to dinner?" push | Later: server schedule and a preference |
+| 30 | "Pick 3 wines you've loved" onboarding | Later: needs the bottle list and design |
+| 23 | Wine card grows into the detail sheet | Later |
+| 31, 32 | Home-screen widget, Siri shortcut | Later: native Swift |
+| 33, 34 | Value insights for Pro, shareable top-10 page | Later |

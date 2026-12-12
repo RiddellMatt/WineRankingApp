@@ -58,6 +58,7 @@ export type AnalyticsEvent =
       }
     }
   | { name: 'free_limit_reached'; props: { kind: 'cellar' | 'wishlist' } }
+  | { name: 'pour_logged'; props: { times: number; source: 'details' } }
   | { name: 'paywall_viewed'; props: { source: PaywallSource } }
   | {
       name: 'checkout_started'

@@ -10,6 +10,8 @@ export interface RankPlacement {
   below: Wine | null
   /** True when this save moved the wine into first place. */
   newTop: boolean
+  /** True when this save moved the wine up into second or third place. */
+  newPodium?: boolean
 }
 
 function rankedTried(list: readonly Wine[], pref: RankingPreference): Wine[] {
@@ -30,13 +32,17 @@ export function rankPlacement(
   if (index < 0) {
     return { rank: null, total: ranked.length, above: null, below: null, newTop: false }
   }
-  const previousTop = rankedTried(before, pref)[0]
+  const rankedBefore = rankedTried(before, pref)
+  const previousTop = rankedBefore[0]
+  const previousIndex = rankedBefore.findIndex((wine) => wine.id === saved.id)
+  const rank = index + 1
   return {
-    rank: index + 1,
+    rank,
     total: ranked.length,
     above: ranked[index - 1] ?? null,
     below: ranked[index + 1] ?? null,
     newTop: index === 0 && previousTop?.id !== saved.id,
+    newPodium: (rank === 2 || rank === 3) && (previousIndex < 0 || previousIndex + 1 > rank),
   }
 }
 
@@ -46,6 +52,7 @@ export function rankHeadline(placement: RankPlacement): string {
   if (rank == null) return 'Saved to your cellar'
   if (total === 1) return 'Your first ranked wine'
   if (newTop) return 'Your new #1'
+  if (placement.newPodium && total > 3) return `New #${rank} of ${total} in your cellar`
   if (rank === 1) return 'Still your #1'
   if (rank === total) return `#${rank} of ${total}`
   return `#${rank} of ${total} in your cellar`
