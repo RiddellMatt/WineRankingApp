@@ -19,7 +19,10 @@ export function YearRecapEntry({ year, soFar, onOpen, onDismiss }: Props) {
     }}>
       <span>
         <span className="year-entry-title">Your {year} in wine{soFar ? ' so far' : ''}</span>
-        <span className="year-entry-sub">Your favorite bottles, grapes and places, ready to share</span>
+        <span className="year-entry-sub">
+          {/* The cellar banner is one line: the short version fits an iPhone SE. */}
+          {onDismiss ? 'Your top bottles, grapes and places' : 'Your favorite bottles, grapes and places, ready to share'}
+        </span>
       </span>
       {onDismiss ? (
         <button

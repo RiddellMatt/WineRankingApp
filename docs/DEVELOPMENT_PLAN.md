@@ -20,8 +20,8 @@ From `docs/RELEASE_EVALUATION.md` (the `#` numbers below are its item numbers). 
 | 11 | Each tab keeps its scroll position | ✅ |
 | 12 | Tapping the current tab scrolls to the top, or goes back to the tab's first page | ✅ |
 | 14 | Year-recap banner text fits at 375 wide | ✅ |
-| 15, 16 | 44pt touch areas on the cellar stats chips and Stats histogram bars | ✅ |
-| 17 | Lint warnings in `App.tsx` | ✅ |
+| 15, 16 | 44pt touch areas on the cellar stats chips and Stats histogram bars | Not needed: both already reach 44pt (an invisible `::after` layer on the chips; the bars sit edge to edge and are 44pt tall). The evaluation measured the visible box only |
+| 17 | Lint warnings in `App.tsx`: the 4 effects key on the account id on purpose and now say so. The 9 fast-refresh warnings only affect development reloads and are left | ✅ |
 | Other | Share links use the stored session; resume refreshes the session only near expiry | ✅ |
 
 ## Phase 2: features and enhancements

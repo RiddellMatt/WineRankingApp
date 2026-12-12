@@ -101,7 +101,7 @@ export async function assertProAndScanQuota(
 export const DEFAULT_FREE_SCAN_DAILY_CAP = 400
 
 export function freeScanDailyCap(): number {
-  const raw = Number(Deno.env.get('FREE_SCAN_DAILY_CAP'))
+  const raw = Number(typeof Deno === 'undefined' ? undefined : Deno.env.get('FREE_SCAN_DAILY_CAP'))
   return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_FREE_SCAN_DAILY_CAP
 }
 

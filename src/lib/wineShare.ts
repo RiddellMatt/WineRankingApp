@@ -58,9 +58,12 @@ export async function publishWineShare(blob: Blob, input: ShareWineCardInput): P
 
   try {
     const supabase = getSupabase()
+    // The stored session is enough to name the folder; the insert below is
+    // checked by the server either way, so no extra round trip first.
     const {
-      data: { user },
-    } = await supabase.auth.getUser()
+      data: { session },
+    } = await supabase.auth.getSession()
+    const user = session?.user
     if (!user) return fallback
 
     const { data: profile } = await supabase

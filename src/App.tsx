@@ -443,17 +443,61 @@ export default function App() {
     else pushPage(() => setProfileSettingsSection(section))
   }
 
+  /**
+   * A tab tap. Another tab: remember this one's scroll and switch. The tab
+   * you're on: go back to its first page, or scroll to the top if already there.
+   */
+  function selectTab(id: NativeTabId) {
+    const el = contentRef.current
+    if (id === view) {
+      if (id === 'friends' && friendView) {
+        void popPage(() => setFriendView(null))
+      } else if (id === 'more' && profileSettingsSection !== 'menu') {
+        changeSettingsSection('menu')
+        setAccountHighlight(false)
+      } else if (el && el.scrollTop > 0) {
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        el.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+      }
+      return
+    }
+    const onFirstPage =
+      !(view === 'friends' && friendView) && !(view === 'more' && profileSettingsSection !== 'menu')
+    if (el && onFirstPage) tabScrollRef.current[view] = el.scrollTop
+    restoreTabScrollRef.current = id
+    setFriendView(null)
+    if (id === 'more') {
+      setProfileSettingsSection('menu')
+      setAccountHighlight(false)
+    }
+    setView(id)
+  }
+  const selectTabRef = useRef(selectTab)
+  selectTabRef.current = selectTab
+
   const headerProfileLabel =
     profile?.displayName?.trim() ||
     profile?.email?.split('@')[0] ||
     cloudUser?.email?.split('@')[0] ||
     'You'
 
-  useEffect(() => {
+  // Each tab keeps its place, as in iOS: switching tabs puts the list back
+  // where it was. A pushed page (settings, a friend's cellar) opens at its top.
+  const tabScrollRef = useRef<Partial<Record<View, number>>>({})
+  const restoreTabScrollRef = useRef<View | null>(null)
+  useLayoutEffect(() => {
     const el = contentRef.current
     if (!el) return
-    el.scrollTop = 0
-    // A settings page opens at its top, not where the list above it was scrolled to.
+    const restoring = restoreTabScrollRef.current === view
+    restoreTabScrollRef.current = null
+    const saved = restoring ? (tabScrollRef.current[view] ?? 0) : 0
+    el.scrollTop = saved
+    if (saved > 0) {
+      // A lazy tab may not be tall enough yet on the first frame.
+      requestAnimationFrame(() => {
+        if (el.scrollTop < saved) el.scrollTop = saved
+      })
+    }
   }, [view, friendView, profileSettingsSection])
 
   const lastNativeTabRef = useRef<NativeTabId>(view === 'profile' ? 'cellar' : view)
@@ -476,12 +520,7 @@ export default function App() {
     if (!isNativeIosTabBar()) return
     setNativeTabBarSelectHandler((id) => {
       if (guideOpenRef.current) return
-      setFriendView(null)
-      if (id === 'more') {
-        setProfileSettingsSection('menu')
-        setAccountHighlight(false)
-      }
-      setView(id)
+      selectTabRef.current(id)
     })
     return () => setNativeTabBarSelectHandler(null)
   }, [])
@@ -952,6 +991,8 @@ export default function App() {
     return () => {
       cancelled = true
     }
+    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser?.id, offlineMode, cellarRetry])
 
   // Load profile for signed-in users.
@@ -1001,6 +1042,8 @@ export default function App() {
     return () => {
       cancelled = true
     }
+    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser?.id])
 
   useEffect(() => {
@@ -1034,6 +1077,8 @@ export default function App() {
         setFriendNameById(new Map())
       })
       .finally(() => setFriendCountLoaded(true))
+    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser?.id])
 
   // Friends' rated bottles, for "your friends rated this" on scans. Loaded
@@ -1367,6 +1412,8 @@ export default function App() {
 
     window.addEventListener(ACCOUNT_EVENT, openAccountFromReturn)
     return () => window.removeEventListener(ACCOUNT_EVENT, openAccountFromReturn)
+    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser?.id])
 
   // Persist offline cellar locally.
@@ -2553,10 +2600,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'cellar' ? 'active' : ''}${activeGuide?.tab === 'cellar' ? ' tour-target' : ''}`}
           aria-label="Cellar"
           aria-current={view === 'cellar' ? 'page' : undefined}
-          onClick={() => {
-            setFriendView(null)
-            setView('cellar')
-          }}
+          onClick={() => selectTab('cellar')}
         >
           <IconCellarList className="tab-icon-svg" size={22} />
           <span className="tab-dock-label">Cellar</span>
@@ -2567,10 +2611,7 @@ export default function App() {
             className={`tab tab-icon ${view === 'friends' ? 'active' : ''}${activeGuide?.tab === 'friends' ? ' tour-target' : ''}`}
             aria-label="Social"
             aria-current={view === 'friends' ? 'page' : undefined}
-            onClick={() => {
-              setFriendView(null)
-              setView('friends')
-            }}
+            onClick={() => selectTab('friends')}
           >
             <IconChatBubble className="tab-icon-svg" size={22} />
             <span className="tab-dock-label">Social</span>
@@ -2581,10 +2622,7 @@ export default function App() {
           className={`tab tab-icon tab-fab ${view === 'scan' ? 'active' : ''}${activeGuide?.tab === 'scan' ? ' tour-target' : ''}`}
           aria-label="Add"
           aria-current={view === 'scan' ? 'page' : undefined}
-          onClick={() => {
-            setFriendView(null)
-            setView('scan')
-          }}
+          onClick={() => selectTab('scan')}
         >
           <span className="tab-fab-bubble" aria-hidden="true">
             <IconPlus className="tab-fab-icon" size={28} />
@@ -2596,10 +2634,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'insights' ? 'active' : ''}`}
           aria-label={pro ? 'Stats' : 'Stats (Pro feature)'}
           aria-current={view === 'insights' ? 'page' : undefined}
-          onClick={() => {
-            setFriendView(null)
-            setView('insights')
-          }}
+          onClick={() => selectTab('insights')}
         >
           <IconBarChart className="tab-icon-svg" size={22} />
           <span className="tab-dock-label">Stats</span>
@@ -2614,12 +2649,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'more' ? 'active' : ''}${activeGuide?.tab === 'more' ? ' tour-target' : ''}`}
           aria-label="More"
           aria-current={view === 'more' ? 'page' : undefined}
-          onClick={() => {
-            setFriendView(null)
-            setProfileSettingsSection('menu')
-            setAccountHighlight(false)
-            setView('more')
-          }}
+          onClick={() => selectTab('more')}
         >
           <IconEllipsis className="tab-icon-svg tab-icon-more" size={22} />
           <span className="tab-dock-label">More</span>

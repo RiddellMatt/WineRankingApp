@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  DEFAULT_FREE_SCAN_DAILY_CAP,
+  freeScanCapAllows,
   reserveScan,
   ScanPreflightError,
   type ScanQuotaResult,
@@ -119,4 +121,10 @@ test('failed and empty scans still count toward the daily attempt cap', async ()
   const { admin, tables } = fakeAdmin({ label_scan_usage: uncounted })
   await assert.rejects(reserve(admin, freeQuota(5)), (e: ScanPreflightError) => e.code === 'rate_limited')
   assert.equal(tables.menu_scan_usage.length, 0)
+})
+
+test('the free-scan cap lets scans through until the day is used up', () => {
+  assert.equal(freeScanCapAllows(0, DEFAULT_FREE_SCAN_DAILY_CAP), true)
+  assert.equal(freeScanCapAllows(DEFAULT_FREE_SCAN_DAILY_CAP - 1, DEFAULT_FREE_SCAN_DAILY_CAP), true)
+  assert.equal(freeScanCapAllows(DEFAULT_FREE_SCAN_DAILY_CAP, DEFAULT_FREE_SCAN_DAILY_CAP), false)
 })
