@@ -4599,6 +4599,12 @@ html.keyboard-open .wine-form-modal .modal-actions-buttons {
   border-top: 1px solid var(--border);
 }
 
+/* The sheet ends at the native tab bar's top edge (--safe-bottom), so give
+   Add to cellar its own gap above the bar. */
+html.native-ios-tab-bar .wine-form-modal .modal-actions {
+  padding-bottom: 1rem;
+}
+
 .modal-actions-buttons {
   display: flex;
   justify-content: flex-end;
