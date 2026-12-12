@@ -54,9 +54,9 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
             // dark underlay it showed as a dark band at the top, even in the White theme.
             scroll.topEdgeEffect.isHidden = true
             // The tab bar plugin makes the bar a bottom edge element, so iOS shades the
-            // scroll view behind it. When iOS draws that shade as an opaque band (for
-            // example with Reduce Transparency on) it took the dark underlay, and the
-            // glass bar turned dark over it, even in the White theme.
+            // scroll view behind it. With Reduce Transparency on, iOS draws that shade
+            // as an opaque band in the underlay colour, and the bar turned dark over it,
+            // even in the White theme (seen on an iPhone 14 Pro).
             scroll.bottomEdgeEffect.isHidden = true
         }
         #endif
