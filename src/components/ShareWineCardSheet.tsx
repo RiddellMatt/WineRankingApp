@@ -8,6 +8,7 @@ import {
 import { presentWineCardShareSheet } from '../lib/shareWineCardPresent'
 import { renderShareWineCard, type ShareWineCardInput } from '../lib/shareWineCard'
 import { showError, showToast } from '../lib/feedback'
+import { useSheetDismiss } from '../lib/useSheetDismiss'
 
 interface Props {
   open: boolean
@@ -55,13 +56,18 @@ function DestinationIcon({ destId, variant }: { destId: string; variant: string 
 }
 
 export function ShareWineCardSheet({ open, input, onClose }: Props) {
+  if (!open || !input) return null
+  return <ShareWineCardPanel input={input} onClose={onClose} />
+}
+
+function ShareWineCardPanel({ input, onClose }: { input: ShareWineCardInput; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [saveFormat, setSaveFormat] = useState<ShareCardFormatId>('instagram-post')
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const sheet = useSheetDismiss({ onClose, locked: busy })
 
   // Show the card people are about to post, so the sheet explains itself.
   useEffect(() => {
-    if (!open || !input) return
     let url: string | null = null
     let cancelled = false
     renderShareWineCard(input, 'instagram-post')
@@ -78,19 +84,17 @@ export function ShareWineCardSheet({ open, input, onClose }: Props) {
       if (url) URL.revokeObjectURL(url)
       setPreviewUrl(null)
     }
-  }, [open, input])
-
-  if (!open || !input) return null
+  }, [input])
 
   async function shareVia(formatId: ShareCardFormatId) {
     setBusy(true)
     setSaveFormat(formatId)
     try {
-      const result = await presentWineCardShareSheet(input!, formatId)
+      const result = await presentWineCardShareSheet(input, formatId)
       if (result === 'downloaded') {
         showToast('Share card saved to your downloads.')
       }
-      onClose()
+      void sheet.close(true)
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
         showError("Couldn't share this wine card. Please try again.", e)
@@ -103,9 +107,9 @@ export function ShareWineCardSheet({ open, input, onClose }: Props) {
   async function saveCurrentSize() {
     setBusy(true)
     try {
-      await saveWineCardToPhotos(input!, saveFormat)
+      await saveWineCardToPhotos(input, saveFormat)
       showToast('Saved to your photo library.')
-      onClose()
+      void sheet.close(true)
     } catch (e) {
       showError("Couldn't save to Photos. Check that Decanti may add photos in Settings, then try again.", e)
     } finally {
@@ -117,20 +121,21 @@ export function ShareWineCardSheet({ open, input, onClose }: Props) {
 
   return (
     <div
-      className="share-sheet-backdrop"
+      className={`share-sheet-backdrop${sheet.closingClass}`}
       role="presentation"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose()
+        if (e.target === e.currentTarget && !busy) void sheet.close()
       }}
     >
       <div
+        ref={sheet.sheetRef}
         className="share-sheet-panel"
         role="dialog"
         aria-labelledby="share-sheet-title"
         aria-modal="true"
       >
-        <div className="share-sheet-grab" aria-hidden="true" />
-        <h2 id="share-sheet-title" className="share-sheet-title">
+        <div className="share-sheet-grab" aria-hidden="true" {...sheet.dragHandleProps} />
+        <h2 id="share-sheet-title" className="share-sheet-title" {...sheet.dragHandleProps}>
           Share your {input.wine.name}
         </h2>
         {previewUrl ? (
@@ -166,7 +171,7 @@ export function ShareWineCardSheet({ open, input, onClose }: Props) {
           >
             Save image ({saveLabel})
           </button>
-          <button type="button" className="link-btn share-sheet-cancel" disabled={busy} onClick={onClose}>
+          <button type="button" className="link-btn share-sheet-cancel" disabled={busy} onClick={() => void sheet.close()}>
             Cancel
           </button>
         </div>

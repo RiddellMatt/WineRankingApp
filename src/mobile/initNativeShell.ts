@@ -24,7 +24,10 @@ async function refreshSession(): Promise<void> {
     const {
       data: { session },
     } = await getSupabase().auth.getSession()
-    if (session) {
+    // Refresh only when the token is close to expiring. Rotating the refresh
+    // token on every resume races the client's own auto-refresh.
+    const expiresAtMs = (session?.expires_at ?? 0) * 1000
+    if (session && expiresAtMs - Date.now() < 5 * 60 * 1000) {
       await getSupabase().auth.refreshSession()
     }
   } catch {

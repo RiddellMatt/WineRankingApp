@@ -56,3 +56,44 @@ export function playPopIn(el: HTMLElement | null, popOut: Animation | null = nul
     { duration: POP_IN_MS, easing: EASE_OUT },
   )
 }
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (update: () => void) => { finished: Promise<void> }
+}
+
+/**
+ * Push or pop with the View Transitions API where the WebView has it (iOS 18
+ * and later): the browser keeps a picture of the old page, so it can shift a
+ * little to the left under the new one, as in iOS, instead of vanishing. The
+ * nav-bar title cross-fades at the same time. `update` must apply the change
+ * synchronously (wrap React state in `flushSync`). Returns false when the API
+ * is missing or motion is reduced; the caller then uses `playPushIn` and
+ * `playPopOut`.
+ */
+export function startPageTransition(kind: 'push' | 'pop', update: () => void): boolean {
+  const doc = typeof document === 'undefined' ? null : (document as ViewTransitionDocument)
+  if (!doc?.startViewTransition || reducedMotion()) return false
+  const root = doc.documentElement
+  root.classList.add(`vt-${kind}`)
+  try {
+    const transition = doc.startViewTransition(update)
+    transition.finished.finally(() => root.classList.remove(`vt-${kind}`))
+  } catch {
+    root.classList.remove(`vt-${kind}`)
+    return false
+  }
+  return true
+}
+
+/** Fallback title change: the new title fades in, from the side it came from. */
+export function playTitleIn(el: HTMLElement | null, kind: 'push' | 'pop'): void {
+  if (!canAnimate(el)) return
+  const from = kind === 'push' ? '12px' : '-12px'
+  el.animate(
+    [
+      { transform: `translateX(${from})`, opacity: 0 },
+      { transform: 'translateX(0)', opacity: 1 },
+    ],
+    { duration: 150, easing: EASE_OUT },
+  )
+}

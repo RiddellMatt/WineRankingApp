@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createServer, type ViteDevServer } from 'vite'
+
+const server: ViteDevServer = await createServer({
+  server: { middlewareMode: true },
+  appType: 'custom',
+  logLevel: 'error',
+})
+const sync = await server.ssrLoadModule('/src/lib/cellarSync.ts')
+
+test.after(async () => {
+  await server.close()
+})
+
+const wine = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, status: 'tried', ...extra })
+
+test('queued changes replace each other per wine', () => {
+  let box = sync.queueUpsert([], wine('a', { rating: 7 }), undefined, 1)
+  box = sync.queueUpsert(box, wine('a', { rating: 9 }), undefined, 2)
+  assert.equal(box.length, 1)
+  assert.equal(box[0].wine.rating, 9)
+  box = sync.queueDelete(box, 'a', 3)
+  assert.deepEqual(box.map((e: { op: string }) => e.op), ['delete'])
+})
+
+test('applyOutbox puts edits, new wines and removals on top of the account copy', () => {
+  const cloud = [wine('a'), wine('b'), wine('c')]
+  let box = sync.queueUpsert([], wine('b', { rating: 8 }), undefined, 1)
+  box = sync.queueDelete(box, 'c', 2)
+  box = sync.queueUpsert(box, wine('new'), undefined, 3)
+  const merged = sync.applyOutbox(cloud, box)
+  assert.deepEqual(merged.map((w: { id: string }) => w.id), ['new', 'a', 'b'])
+  assert.equal(merged[2].rating, 8)
+})
+
+test('flushOutbox stops at a connection error and keeps the rest queued', async () => {
+  const box = [
+    { op: 'upsert', wine: wine('a'), queuedAt: 1 },
+    { op: 'upsert', wine: wine('b'), queuedAt: 2 },
+    { op: 'delete', id: 'c', queuedAt: 3 },
+  ]
+  const result = await sync.flushOutbox(box, {
+    upsert: async (w: { id: string }) => {
+      if (w.id === 'b') throw new Error('Failed to fetch')
+      return w
+    },
+    remove: async () => {},
+    isNetworkError: (e: Error) => /fetch/.test(e.message),
+  })
+  assert.deepEqual(result.saved.map((s: { queuedId: string }) => s.queuedId), ['a'])
+  assert.deepEqual(result.remaining.map((e: { queuedAt: number }) => e.queuedAt), [2, 3])
+})
+
+test('flushOutbox drops a change the account refuses and carries on', async () => {
+  const box = [
+    { op: 'upsert', wine: wine('a'), queuedAt: 1 },
+    { op: 'delete', id: 'b', queuedAt: 2 },
+  ]
+  const removed: string[] = []
+  const result = await sync.flushOutbox(box, {
+    upsert: async () => {
+      throw new Error('free cellar is full')
+    },
+    remove: async (id: string) => {
+      removed.push(id)
+    },
+    isNetworkError: () => false,
+  })
+  assert.equal(result.rejected.length, 1)
+  assert.deepEqual(removed, ['b'])
+  assert.equal(result.remaining.length, 0)
+})

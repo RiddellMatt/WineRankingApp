@@ -6,6 +6,19 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+- [ ] **Deploy the release fixes and check them on a phone** (2026-12-12, development plan PR; plan in `docs/DEVELOPMENT_PLAN.md`)
+  1. Run the three older migrations first (the items below), then in the SQL editor run `supabase/migrations/20261214_release_hardening.sql`. It adds the free-scan counter, makes the access rules faster and adds five indexes. It's safe to run twice.
+  2. Deploy: `supabase functions deploy delete-account scan-menu scan-label`.
+  3. Optional: under Edge Functions, then Secrets, set `FREE_SCAN_DAILY_CAP` to change the daily limit on free and guest AI scans across everyone (default 400). When it's reached, free scans say "busy, try again in a few hours", and the "Edge function failed" alert emails you.
+  4. Build with `npm run cap:sync` (the Capacitor config changed), then on a TestFlight build:
+     - **Offline saves:** sign in, turn on Airplane Mode, add a wine and delete another, then force-quit and reopen. Both changes should still show. Turn Airplane Mode off and reopen the app: they should be in your account (check on a second device or in Supabase).
+     - **Sign-in:** Google and Apple sign-in still work. The app no longer lets Google or Supabase pages load inside it, so a problem here would show as a blank page.
+     - **Transitions:** More, then any settings page: the More list should slide a little to the left under the new page, then slide back on Back. On iOS 17 or older, the page slides in over the background instead.
+     - **Tabs:** scroll the cellar, switch to Stats and back: you're where you left off. Tap Cellar again: it scrolls to the top.
+     - **Delete account:** on a test account with a wine photo, delete the account, then check the photo URL no longer opens.
+  5. On Android, check AdMob banners and wine photos still load (mixed content is now off).
+  Why: these fix lost offline saves, photos left public after account deletion, and an open-ended AI scan bill. They only take effect once deployed, and the native and offline parts can only be checked on a phone.
+
 - [ ] **Apply the security audit fixes and redeploy push** (2026-12-13, security audit PR; details in `docs/SECURITY_AUDIT.md`)
   1. Under Edge Functions, then Secrets, check `PUSH_DISPATCH_SECRET` is set and matches the `x-push-dispatch-secret` header on the notifications webhook (Database, then Webhooks). The redeployed function refuses to run without it, so push would stop.
   2. In the SQL editor, run `supabase/migrations/20261213_security_audit_fixes.sql`.
@@ -26,7 +39,7 @@ Newest first. Each item says where it came from and why it matters.
 
 - [ ] **Limit anonymous sign-ups per IP** (2026-12-12, reel review: launch checks PR)
   1. In the Supabase dashboard, go to Authentication, then Rate Limits, and set anonymous sign-ins per hour per IP to a low number, such as 10.
-  2. Optional: under Authentication, then Attack Protection, turn on CAPTCHA (Turnstile or hCaptcha). The app would need a small change to send the token, so ask Claude first.
+  2. Optional: under Authentication, then Attack Protection, turn on CAPTCHA (Turnstile or hCaptcha). The app would need a small change to send the token, so ask Claude first. Since 2026-12-12 the scan functions also cap free and guest scans across everyone per day (item above), so this is a second layer rather than the only one.
   Why: each guest gets 2 free AI scans. A script making endless guest accounts could get around the per-account scan caps and run up the Gemini bill.
 
 - [ ] **Read the two new PostHog alerts** (2026-12-12, reel review: launch checks PR)

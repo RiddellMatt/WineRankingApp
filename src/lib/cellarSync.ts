@@ -1,0 +1,158 @@
+import type { RankingPreference, Wine } from '../types'
+import { STORAGE_PREFIX } from '../brand'
+import { normalizeWine } from './ranking'
+
+/**
+ * A signed-in cellar kept on the phone, so it opens without signal, and a queue
+ * of changes the account hasn't received yet. Each wine has at most one queued
+ * change: the latest edit, or its removal.
+ */
+export type OutboxEntry =
+  | { op: 'upsert'; wine: Wine; pref?: RankingPreference; queuedAt: number }
+  | { op: 'delete'; id: string; queuedAt: number }
+
+export function cellarCacheKey(userId: string): string {
+  return `${STORAGE_PREFIX}.cellar-cache.v1.${userId}`
+}
+
+export function cellarOutboxKey(userId: string): string {
+  return `${STORAGE_PREFIX}.cellar-outbox.v1.${userId}`
+}
+
+export function outboxEntryId(entry: OutboxEntry): string {
+  return entry.op === 'upsert' ? entry.wine.id : entry.id
+}
+
+/** Replace any queued change for the same wine. */
+export function queueUpsert(outbox: OutboxEntry[], wine: Wine, pref?: RankingPreference, now = Date.now()): OutboxEntry[] {
+  return [...outbox.filter((e) => outboxEntryId(e) !== wine.id), { op: 'upsert', wine, pref, queuedAt: now }]
+}
+
+export function queueDelete(outbox: OutboxEntry[], id: string, now = Date.now()): OutboxEntry[] {
+  return [...outbox.filter((e) => outboxEntryId(e) !== id), { op: 'delete', id, queuedAt: now }]
+}
+
+/** The cellar as the person last left it: the account's copy with queued changes on top. */
+export function applyOutbox(wines: Wine[], outbox: OutboxEntry[]): Wine[] {
+  if (outbox.length === 0) return wines
+  const byId = new Map(wines.map((w) => [w.id, w]))
+  for (const entry of outbox) {
+    if (entry.op === 'delete') byId.delete(entry.id)
+    else byId.set(entry.wine.id, entry.wine)
+  }
+  // Keep the account's order; new wines go first, as a fresh save does.
+  const known = new Set(wines.map((w) => w.id))
+  const added = outbox
+    .filter((e): e is Extract<OutboxEntry, { op: 'upsert' }> => e.op === 'upsert' && !known.has(e.wine.id))
+    .map((e) => e.wine)
+  const kept = wines.filter((w) => byId.has(w.id)).map((w) => byId.get(w.id)!)
+  return [...added, ...kept]
+}
+
+function read<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : null
+  } catch {
+    return null
+  }
+}
+
+function write(key: string, value: unknown): boolean {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Photos not yet uploaded are data URLs; too large to keep in the cellar copy. */
+function withoutLocalPhotos(wine: Wine): Wine {
+  if (!wine.photos?.some((url) => url.startsWith('data:'))) return wine
+  return { ...wine, photos: wine.photos.filter((url) => !url.startsWith('data:')) }
+}
+
+export function loadCellarCache(userId: string): Wine[] | null {
+  const raw = read<Partial<Wine>[]>(cellarCacheKey(userId))
+  if (!Array.isArray(raw)) return null
+  return raw.map((w) => normalizeWine({ purchasedAt: '', taste: {}, ...w }))
+}
+
+export function saveCellarCache(userId: string, wines: Wine[]): void {
+  write(cellarCacheKey(userId), wines.map(withoutLocalPhotos))
+}
+
+export function loadOutbox(userId: string): OutboxEntry[] {
+  const raw = read<OutboxEntry[]>(cellarOutboxKey(userId))
+  return Array.isArray(raw) ? raw.filter((e) => e && (e.op === 'upsert' || e.op === 'delete')) : []
+}
+
+export function saveOutbox(userId: string, outbox: OutboxEntry[]): void {
+  if (outbox.length === 0) {
+    try {
+      localStorage.removeItem(cellarOutboxKey(userId))
+    } catch {
+      // ignore
+    }
+    return
+  }
+  // A full phone can't hold new photos: keep the wine, drop its unsent photos.
+  if (!write(cellarOutboxKey(userId), outbox)) {
+    write(
+      cellarOutboxKey(userId),
+      outbox.map((e) => (e.op === 'upsert' ? { ...e, wine: withoutLocalPhotos(e.wine) } : e)),
+    )
+  }
+}
+
+export function clearCellarCache(userId: string): void {
+  try {
+    localStorage.removeItem(cellarCacheKey(userId))
+  } catch {
+    // ignore
+  }
+}
+
+export interface FlushDeps {
+  upsert: (wine: Wine, pref?: RankingPreference) => Promise<Wine>
+  remove: (id: string) => Promise<void>
+  isNetworkError: (error: unknown) => boolean
+}
+
+export interface FlushResult {
+  /** Wines the account saved, as it returned them (ids can change). */
+  saved: { queuedId: string; wine: Wine }[]
+  /** Changes the account refused for good, such as the free cellar cap. */
+  rejected: { entry: OutboxEntry; error: unknown }[]
+  /** Still queued: the connection dropped part way. */
+  remaining: OutboxEntry[]
+}
+
+/**
+ * Send queued changes oldest first. A connection error stops the run and keeps
+ * the rest queued; any other error drops that one change, so a change the
+ * account will never take can't block the queue.
+ */
+export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promise<FlushResult> {
+  const queue = [...outbox].sort((a, b) => a.queuedAt - b.queuedAt)
+  const result: FlushResult = { saved: [], rejected: [], remaining: [] }
+  for (let i = 0; i < queue.length; i++) {
+    const entry = queue[i]!
+    try {
+      if (entry.op === 'upsert') {
+        const wine = await deps.upsert(entry.wine, entry.pref)
+        result.saved.push({ queuedId: entry.wine.id, wine })
+      } else {
+        await deps.remove(entry.id)
+      }
+    } catch (error) {
+      if (deps.isNetworkError(error)) {
+        result.remaining = queue.slice(i)
+        return result
+      }
+      result.rejected.push({ entry, error })
+    }
+  }
+  return result
+}

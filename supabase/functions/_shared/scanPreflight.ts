@@ -92,6 +92,40 @@ export async function assertProAndScanQuota(
   return { count: used, limit: allowance.limit, isPro, tables, since }
 }
 
+/**
+ * Free and guest scans across every account in any 24 hours. New guest
+ * accounts each get free scans, so without an overall cap a script that keeps
+ * signing up could run up the Gemini bill. Pro scans don't count. Set
+ * `FREE_SCAN_DAILY_CAP` in the function secrets to change it.
+ */
+export const DEFAULT_FREE_SCAN_DAILY_CAP = 400
+
+export function freeScanDailyCap(): number {
+  const raw = Number(typeof Deno === 'undefined' ? undefined : Deno.env.get('FREE_SCAN_DAILY_CAP'))
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_FREE_SCAN_DAILY_CAP
+}
+
+export function freeScanCapAllows(usedToday: number, cap: number): boolean {
+  return usedToday < cap
+}
+
+/** Free scans in both usage tables since `since`, or null when the column isn't there yet. */
+async function countFreeScansToday(admin: SupabaseClient, since: string): Promise<number | null> {
+  const counts = await Promise.all(
+    (['label_scan_usage', 'menu_scan_usage'] as UsageTable[]).map(async (table) => {
+      const { count, error } = await admin
+        .from(table)
+        .select('*', { count: 'exact', head: true })
+        .eq('free', true)
+        .gte('created_at', since)
+      if (error) return null
+      return count ?? 0
+    }),
+  )
+  if (counts.some((c) => c === null)) return null
+  return (counts as number[]).reduce((a, b) => a + b, 0)
+}
+
 export interface ScanReservation {
   /** Marks the scan as not used up: a failed or empty scan. Safe to call twice. */
   release: () => Promise<void>
@@ -120,11 +154,28 @@ export async function reserveScan(
     throw new ScanPreflightError('Too many scans today', 'rate_limited')
   }
 
-  const { data, error } = await admin
+  const free = !quota.isPro
+  if (free) {
+    const used = await countFreeScansToday(admin, dayAgo)
+    if (used !== null && !freeScanCapAllows(used, freeScanDailyCap())) {
+      throw new ScanPreflightError('Free scan cap reached', 'free_scans_busy')
+    }
+  }
+
+  let inserted = await admin
     .from(usageTable)
-    .insert({ user_id: userId, counted: true })
+    .insert({ user_id: userId, counted: true, free })
     .select('id, created_at')
     .single()
+  // Before the `free` column's migration, insert without it.
+  if (inserted.error && /free/.test(inserted.error.message)) {
+    inserted = await admin
+      .from(usageTable)
+      .insert({ user_id: userId, counted: true })
+      .select('id, created_at')
+      .single()
+  }
+  const { data, error } = inserted
   if (error || !data) throw new Error(error?.message ?? 'Could not reserve a scan')
   const row = data as { id: string; created_at: string }
 

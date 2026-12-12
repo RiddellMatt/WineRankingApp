@@ -1,8 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { computeTastingRhythm } from './lib/tastingRhythm'
 import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
+import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
 import { activatePro, loadProStatus, syncProFromServer } from './pro'
 import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT } from './lib/mobileDeepLinks'
@@ -56,7 +59,7 @@ import { LoadError } from './components/LoadError'
 import { CellarSkeleton } from './components/CellarSkeleton'
 import { ProPaywallSheet } from './components/ProPaywallSheet'
 import { BackButton } from './components/BackButton'
-import { playPopIn, playPopOut, playPushIn } from './lib/navMotion'
+import { playPopIn, playPopOut, playPushIn, playTitleIn, startPageTransition } from './lib/navMotion'
 import { SETTINGS_SECTION_TITLES, type AccountSettingsSection } from './components/accountSettings'
 import {
   BadgeUnlockToasts,
@@ -103,7 +106,18 @@ import {
 } from './lib/userGuide'
 import { STORAGE_PREFIX } from './brand'
 import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, upsertWine } from './lib/wineDb'
-import { findCellarDuplicate } from './lib/winePours'
+import {
+  applyOutbox,
+  flushOutbox,
+  loadCellarCache,
+  loadOutbox,
+  outboxEntryId,
+  queueDelete,
+  queueUpsert,
+  saveCellarCache,
+  saveOutbox,
+} from './lib/cellarSync'
+import { findCellarDuplicate, normalizePours, timesTried } from './lib/winePours'
 import { fetchFriendships, type FriendProfile } from './lib/friendsDb'
 import { formatWithFriendsNames, friendNameMapFromProfiles } from './lib/wineWithFriends'
 import { fetchCompletedJourneysForUsers } from './lib/journeyDb'
@@ -389,6 +403,7 @@ export default function App() {
 
   // Push and back motion for pages one level deep: a settings page, a
   // friend's cellar (DESIGN.md, Navigation). Tab switches stay instant.
+  const headerTitleRef = useRef<HTMLHeadingElement>(null)
   const navMotionRef = useRef<{ kind: 'push' } | { kind: 'pop'; out: Animation | null } | null>(null)
   const navPageKey = `${view}:${view === 'more' ? profileSettingsSection : ''}:${view === 'friends' ? (friendView?.id ?? '') : ''}`
   useLayoutEffect(() => {
@@ -397,9 +412,11 @@ export default function App() {
     if (!motion) return
     if (motion.kind === 'push') playPushIn(contentRef.current)
     else playPopIn(contentRef.current, motion.out)
+    playTitleIn(headerTitleRef.current, motion.kind)
   }, [navPageKey])
 
   function pushPage(go: () => void) {
+    if (startPageTransition('push', () => flushSync(go))) return
     navMotionRef.current = { kind: 'push' }
     go()
   }
@@ -407,6 +424,7 @@ export default function App() {
   const popLock = useRef(false)
   async function popPage(go: () => void) {
     if (popLock.current) return
+    if (startPageTransition('pop', () => flushSync(go))) return
     popLock.current = true
     try {
       const out = await playPopOut(contentRef.current)
@@ -431,17 +449,61 @@ export default function App() {
     else pushPage(() => setProfileSettingsSection(section))
   }
 
+  /**
+   * A tab tap. Another tab: remember this one's scroll and switch. The tab
+   * you're on: go back to its first page, or scroll to the top if already there.
+   */
+  function selectTab(id: NativeTabId) {
+    const el = contentRef.current
+    if (id === view) {
+      if (id === 'friends' && friendView) {
+        void popPage(() => setFriendView(null))
+      } else if (id === 'more' && profileSettingsSection !== 'menu') {
+        changeSettingsSection('menu')
+        setAccountHighlight(false)
+      } else if (el && el.scrollTop > 0) {
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        el.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+      }
+      return
+    }
+    const onFirstPage =
+      !(view === 'friends' && friendView) && !(view === 'more' && profileSettingsSection !== 'menu')
+    if (el && onFirstPage) tabScrollRef.current[view] = el.scrollTop
+    restoreTabScrollRef.current = id
+    setFriendView(null)
+    if (id === 'more') {
+      setProfileSettingsSection('menu')
+      setAccountHighlight(false)
+    }
+    setView(id)
+  }
+  const selectTabRef = useRef(selectTab)
+  selectTabRef.current = selectTab
+
   const headerProfileLabel =
     profile?.displayName?.trim() ||
     profile?.email?.split('@')[0] ||
     cloudUser?.email?.split('@')[0] ||
     'You'
 
-  useEffect(() => {
+  // Each tab keeps its place, as in iOS: switching tabs puts the list back
+  // where it was. A pushed page (settings, a friend's cellar) opens at its top.
+  const tabScrollRef = useRef<Partial<Record<View, number>>>({})
+  const restoreTabScrollRef = useRef<View | null>(null)
+  useLayoutEffect(() => {
     const el = contentRef.current
     if (!el) return
-    el.scrollTop = 0
-    // A settings page opens at its top, not where the list above it was scrolled to.
+    const restoring = restoreTabScrollRef.current === view
+    restoreTabScrollRef.current = null
+    const saved = restoring ? (tabScrollRef.current[view] ?? 0) : 0
+    el.scrollTop = saved
+    if (saved > 0) {
+      // A lazy tab may not be tall enough yet on the first frame.
+      requestAnimationFrame(() => {
+        if (el.scrollTop < saved) el.scrollTop = saved
+      })
+    }
   }, [view, friendView, profileSettingsSection])
 
   const lastNativeTabRef = useRef<NativeTabId>(view === 'profile' ? 'cellar' : view)
@@ -464,12 +526,7 @@ export default function App() {
     if (!isNativeIosTabBar()) return
     setNativeTabBarSelectHandler((id) => {
       if (guideOpenRef.current) return
-      setFriendView(null)
-      if (id === 'more') {
-        setProfileSettingsSection('menu')
-        setAccountHighlight(false)
-      }
-      setView(id)
+      selectTabRef.current(id)
     })
     return () => setNativeTabBarSelectHandler(null)
   }, [])
@@ -915,12 +972,20 @@ export default function App() {
           // (empty) cellar until the person decides; the device copy is kept.
           setUploadOffer(local)
         }
-        if (!cancelled) setWines(cloud)
+        if (!cancelled) {
+          // Changes made without signal sit on top until the account has them.
+          setWines(applyOutbox(cloud, loadOutbox(cloudUser.id)))
+          void flushCellarOutboxRef.current()
+        }
       } catch (e) {
         if (!cancelled) {
           console.warn("Couldn't load the cellar from the account", e)
           setCellarLoadFailed(isNetworkError(e) ? 'offline' : 'error')
-          setWines(discarded ? [] : loadWines())
+          // The last copy of this account's cellar on the phone, not the
+          // device-only cellar, which is usually empty once signed in.
+          setWines(
+            discarded ? [] : applyOutbox(loadCellarCache(cloudUser.id) ?? [], loadOutbox(cloudUser.id)),
+          )
         }
       } finally {
         if (!cancelled) {
@@ -932,6 +997,8 @@ export default function App() {
     return () => {
       cancelled = true
     }
+    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser?.id, offlineMode, cellarRetry])
 
   // Load profile for signed-in users.
@@ -981,6 +1048,8 @@ export default function App() {
     return () => {
       cancelled = true
     }
+    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser?.id])
 
   useEffect(() => {
@@ -1014,6 +1083,8 @@ export default function App() {
         setFriendNameById(new Map())
       })
       .finally(() => setFriendCountLoaded(true))
+    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser?.id])
 
   // Friends' rated bottles, for "your friends rated this" on scans. Loaded
@@ -1347,12 +1418,35 @@ export default function App() {
 
     window.addEventListener(ACCOUNT_EVENT, openAccountFromReturn)
     return () => window.removeEventListener(ACCOUNT_EVENT, openAccountFromReturn)
+    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser?.id])
 
   // Persist offline cellar locally.
   useEffect(() => {
     if (offlineMode) saveWines(wines)
   }, [wines, offlineMode])
+
+  // Keep a copy of the signed-in cellar on the phone, so it opens without signal.
+  useEffect(() => {
+    if (!cloudUser?.id || !cellarReady || cellarLoading) return
+    saveCellarCache(cloudUser.id, wines)
+  }, [wines, cloudUser?.id, cellarReady, cellarLoading])
+
+  // Send changes made without signal when the connection or the app comes back.
+  useEffect(() => {
+    if (!cloudUser?.id) return
+    const flush = () => void flushCellarOutboxRef.current()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') flush()
+    }
+    window.addEventListener('online', flush)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('online', flush)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [cloudUser?.id])
 
   const rankById = useMemo(() => {
     // Only rated wines earn a place; a bottle saved without a score shows a dash.
@@ -1475,6 +1569,7 @@ export default function App() {
   }
 
   const atFreeLimit = !canAddTriedWine(triedCount(wines), pro)
+  const rhythm = useMemo(() => computeTastingRhythm(wines), [wines])
 
   // One promo above the Cellar list at a time (DESIGN.md, Screen layout): a
   // limit first, then the time-limited year recap, then the rest. The others
@@ -1641,6 +1736,7 @@ export default function App() {
       try {
         const wasQualified = profile?.referralStatus === 'qualified'
         const synced = await upsertWine(cloudUser.id, wine, rankingPreference)
+        dropQueuedChange(cloudUser.id, wine.id)
         setWines((prev) => {
           const next = prev.map((w) => (w.id === wine.id ? synced : w))
           winesRef.current = next
@@ -1672,15 +1768,91 @@ export default function App() {
           openPaywall('cellar_full')
           return false
         }
+        if (e instanceof Error && e.message === CONTENT_REJECTED_MESSAGE) {
+          showError(e.message, e)
+          return true
+        }
+        saveOutbox(cloudUser.id, queueUpsert(loadOutbox(cloudUser.id), wine, rankingPreference))
         showError(
           isNetworkError(e)
-            ? "Saved on this phone, but you're offline, so it isn't in your account yet."
-            : "Saved on this phone, but it didn't save to your account. Please try again.",
+            ? "Saved on this phone. It goes to your account when you're back online."
+            : "Saved on this phone. It hasn't reached your account yet, so Decanti will try again.",
           e,
         )
       }
     }
     return true
+  }
+
+  /** A newer save reached the account, so an older queued one mustn't overwrite it. */
+  function dropQueuedChange(userId: string, wineId: string) {
+    const queued = loadOutbox(userId)
+    if (queued.some((e) => outboxEntryId(e) === wineId)) {
+      saveOutbox(userId, queued.filter((e) => outboxEntryId(e) !== wineId))
+    }
+  }
+
+  /** Send queued changes; see `lib/cellarSync.ts`. */
+  const flushingOutboxRef = useRef(false)
+  async function flushCellarOutbox(): Promise<void> {
+    const userId = cloudUser?.id
+    if (!userId || flushingOutboxRef.current) return
+    const queued = loadOutbox(userId)
+    if (queued.length === 0) return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+    flushingOutboxRef.current = true
+    try {
+      const result = await flushOutbox(queued, {
+        upsert: (wine, pref) => upsertWine(userId, wine, pref ?? rankingPreference),
+        remove: (id) => deleteWine(id),
+        isNetworkError,
+      })
+      // Keep anything queued while this ran, and whatever didn't go through.
+      const sent = new Set(
+        queued
+          .filter((e) => !result.remaining.includes(e))
+          .map((e) => `${outboxEntryId(e)}:${e.queuedAt}`),
+      )
+      saveOutbox(
+        userId,
+        loadOutbox(userId).filter((e) => !sent.has(`${outboxEntryId(e)}:${e.queuedAt}`)),
+      )
+      if (result.saved.length > 0) {
+        const savedById = new Map(result.saved.map((s) => [s.queuedId, s.wine]))
+        setWines((prev) => {
+          const next = prev.map((w) => savedById.get(w.id) ?? w)
+          winesRef.current = next
+          badgeCellarBaselineRef.current = next
+          return next
+        })
+      }
+      if (result.rejected.length > 0) {
+        const first = result.rejected[0]!.error
+        showError(
+          isFreeCellarFullError(first)
+            ? "Some wines saved on this phone didn't fit in your free cellar, so they're not in your account."
+            : "Some changes saved on this phone couldn't be saved to your account.",
+          first,
+        )
+        // Show the account's copy again, with anything still queued on top.
+        setCellarRetry((n) => n + 1)
+      }
+    } finally {
+      flushingOutboxRef.current = false
+    }
+  }
+  const flushCellarOutboxRef = useRef(flushCellarOutbox)
+  flushCellarOutboxRef.current = flushCellarOutbox
+
+  /** "Had it again" on the wine details: one more pour, dated today, without the form. */
+  async function handlePourAgain(wine: Wine) {
+    const now = new Date()
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const next = { ...wine, pours: [...normalizePours(wine.pours), { triedOn: today }] }
+    if (!(await persistWine(applyCompositeRating(next, rankingPreference)))) return
+    hapticSuccess()
+    showToast(`Logged. You've had it ${timesTried(next)} times.`)
+    track({ name: 'pour_logged', props: { times: timesTried(next), source: 'details' } })
   }
 
   async function handleToggleFavorite(wine: Wine) {
@@ -1851,11 +2023,13 @@ export default function App() {
     if (cloudUser) {
       try {
         await deleteWine(wine.id)
+        dropQueuedChange(cloudUser.id, wine.id)
       } catch (e) {
+        saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
         showError(
           isNetworkError(e)
-            ? "Removed on this phone, but you're offline, so it's still in your account."
-            : "Removed on this phone, but not from your account. Please try again.",
+            ? "Removed on this phone. It comes off your account when you're back online."
+            : "Removed on this phone. It's still in your account, so Decanti will try again.",
           e,
         )
       }
@@ -2007,7 +2181,7 @@ export default function App() {
               />
             </button>
           )}
-          <h1 className="header-page-title">{headerPageTitle}</h1>
+          <h1 ref={headerTitleRef} className="header-page-title">{headerPageTitle}</h1>
           <div className="header-actions">
             {cloudUser && !isGuest && view === 'friends' && !friendView && (
               <NotificationsBell
@@ -2199,10 +2373,23 @@ export default function App() {
                 <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
                   <strong>{stats.count}</strong> {stats.count === 1 ? 'wine' : 'wines'}
                 </button>
-                {stats.avg != null && (
-                  <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
-                    avg <strong>{formatAverageNumber(stats.avg)}</strong>
+                {/* A streak of two weeks or more takes the average's place: the
+                    average is on Stats, and the streak is a reason to log today. */}
+                {rhythm.weeks >= 2 ? (
+                  <button
+                    type="button"
+                    className="cellar-summary-item"
+                    onClick={openProfile}
+                    aria-label={`${rhythm.weeks}-week streak${rhythm.atRisk && !rhythm.activeThisWeek ? ', due this week' : ''}`}
+                  >
+                    <strong>{rhythm.weeks}</strong>-week streak
                   </button>
+                ) : (
+                  stats.avg != null && (
+                    <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
+                      avg <strong>{formatAverageNumber(stats.avg)}</strong>
+                    </button>
+                  )
                 )}
                 {stats.best && (
                   <button
@@ -2343,9 +2530,11 @@ export default function App() {
               )
             ) : cellarSegment === 'wishlist' && cellarWishlist.length === 0 ? (
               <section className="empty cellar-empty">
-                <p className="cellar-empty-text">Nothing on your wishlist yet.</p>
-                <button type="button" className="btn ghost" onClick={goToAddTab}>
-                  Add bottles
+                <p className="cellar-empty-text">
+                  Nothing to try yet. Scan a wine list or a shop shelf, then save the bottles you like.
+                </p>
+                <button type="button" className="btn primary" onClick={() => selectTab('scan')}>
+                  Scan a wine list
                 </button>
               </section>
             ) : visible.length === 0 ? (
@@ -2428,6 +2617,7 @@ export default function App() {
                     }}
                     onToggleFavorite={() => void handleToggleFavorite(wine)}
                     onDelete={() => handleDelete(wine)}
+                    onPourAgain={() => void handlePourAgain(wine)}
                   />
                 ))}
               </ol>
@@ -2444,10 +2634,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'cellar' ? 'active' : ''}${activeGuide?.tab === 'cellar' ? ' tour-target' : ''}`}
           aria-label="Cellar"
           aria-current={view === 'cellar' ? 'page' : undefined}
-          onClick={() => {
-            setFriendView(null)
-            setView('cellar')
-          }}
+          onClick={() => selectTab('cellar')}
         >
           <IconCellarList className="tab-icon-svg" size={22} />
           <span className="tab-dock-label">Cellar</span>
@@ -2458,10 +2645,7 @@ export default function App() {
             className={`tab tab-icon ${view === 'friends' ? 'active' : ''}${activeGuide?.tab === 'friends' ? ' tour-target' : ''}`}
             aria-label="Social"
             aria-current={view === 'friends' ? 'page' : undefined}
-            onClick={() => {
-              setFriendView(null)
-              setView('friends')
-            }}
+            onClick={() => selectTab('friends')}
           >
             <IconChatBubble className="tab-icon-svg" size={22} />
             <span className="tab-dock-label">Social</span>
@@ -2472,10 +2656,7 @@ export default function App() {
           className={`tab tab-icon tab-fab ${view === 'scan' ? 'active' : ''}${activeGuide?.tab === 'scan' ? ' tour-target' : ''}`}
           aria-label="Add"
           aria-current={view === 'scan' ? 'page' : undefined}
-          onClick={() => {
-            setFriendView(null)
-            setView('scan')
-          }}
+          onClick={() => selectTab('scan')}
         >
           <span className="tab-fab-bubble" aria-hidden="true">
             <IconPlus className="tab-fab-icon" size={28} />
@@ -2487,10 +2668,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'insights' ? 'active' : ''}`}
           aria-label={pro ? 'Stats' : 'Stats (Pro feature)'}
           aria-current={view === 'insights' ? 'page' : undefined}
-          onClick={() => {
-            setFriendView(null)
-            setView('insights')
-          }}
+          onClick={() => selectTab('insights')}
         >
           <IconBarChart className="tab-icon-svg" size={22} />
           <span className="tab-dock-label">Stats</span>
@@ -2505,12 +2683,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'more' ? 'active' : ''}${activeGuide?.tab === 'more' ? ' tour-target' : ''}`}
           aria-label="More"
           aria-current={view === 'more' ? 'page' : undefined}
-          onClick={() => {
-            setFriendView(null)
-            setProfileSettingsSection('menu')
-            setAccountHighlight(false)
-            setView('more')
-          }}
+          onClick={() => selectTab('more')}
         >
           <IconEllipsis className="tab-icon-svg tab-icon-more" size={22} />
           <span className="tab-dock-label">More</span>

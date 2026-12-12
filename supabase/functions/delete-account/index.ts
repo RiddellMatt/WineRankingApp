@@ -4,7 +4,7 @@ import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import { captureServerError } from '../_shared/posthog.ts'
 
 /** Folders are `{userId}/{file}`. Postgres rows cascade from auth.users; these objects do not. */
-const BUCKETS = ['avatars', 'ai-scan-uploads', 'share-cards']
+const BUCKETS = ['avatars', 'wine-photos', 'ai-scan-uploads', 'share-cards']
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -54,14 +54,30 @@ Deno.serve(async (req) => {
   }
 })
 
+/**
+ * Removes everything under `{userId}/`, including sub-folders: wine photos
+ * live at `{userId}/{wineId}/{file}`. Storage lists one level at a time, and
+ * a folder shows up as an entry with no id.
+ */
 async function removeUserFolder(
   admin: SupabaseClient,
   bucket: string,
   userId: string,
 ): Promise<void> {
+  await removeFolder(admin, bucket, userId, 0)
+}
+
+const MAX_DEPTH = 4
+
+async function removeFolder(
+  admin: SupabaseClient,
+  bucket: string,
+  folder: string,
+  depth: number,
+): Promise<void> {
   const pageSize = 100
   for (;;) {
-    const { data, error } = await admin.storage.from(bucket).list(userId, {
+    const { data, error } = await admin.storage.from(bucket).list(folder, {
       limit: pageSize,
       offset: 0,
     })
@@ -73,15 +89,20 @@ async function removeUserFolder(
       throw error
     }
 
-    const names = (data ?? [])
-      .filter((entry) => entry.id && entry.name && !entry.name.startsWith('.'))
-      .map((entry) => entry.name)
-    if (names.length === 0) return
+    const entries = (data ?? []).filter((entry) => entry.name && !entry.name.startsWith('.'))
+    const files = entries.filter((entry) => entry.id).map((entry) => `${folder}/${entry.name}`)
+    const folders = entries.filter((entry) => !entry.id).map((entry) => `${folder}/${entry.name}`)
 
-    const { error: removeError } = await admin.storage
-      .from(bucket)
-      .remove(names.map((name) => `${userId}/${name}`))
-    if (removeError) throw removeError
-    if (names.length < pageSize) return
+    if (depth < MAX_DEPTH) {
+      for (const sub of folders) await removeFolder(admin, bucket, sub, depth + 1)
+    }
+    if (files.length > 0) {
+      const { error: removeError } = await admin.storage.from(bucket).remove(files)
+      if (removeError) throw removeError
+    }
+    // A full page means there may be more. Emptied folders drop out of the
+    // next listing; stop if nothing on this page could be removed.
+    if (entries.length < pageSize) return
+    if (files.length === 0 && (folders.length === 0 || depth >= MAX_DEPTH)) return
   }
 }

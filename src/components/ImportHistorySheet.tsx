@@ -13,6 +13,7 @@ import {
   type ImportPreview,
 } from '../lib/wineImport'
 import { readImportFile } from '../lib/importFile'
+import { useSheetDismiss } from '../lib/useSheetDismiss'
 
 /** Every format the importer reads by itself, so people pick their export as it came. */
 const ACCEPT = [
@@ -139,18 +140,26 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
   }
 
   const busy = step === 'saving'
+  const sheet = useSheetDismiss({ onClose, locked: busy })
+  const closeSheet = () => void sheet.close()
   const sourceLabel = preview ? IMPORT_SOURCE_LABELS[preview.source] : ''
 
   return (
     <div
-      className="rank-reveal-backdrop"
+      className={`rank-reveal-backdrop${sheet.closingClass}`}
       role="presentation"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose()
+        if (e.target === e.currentTarget && !busy) void sheet.close()
       }}
     >
-      <div className="rank-reveal-panel import-sheet" role="dialog" aria-modal="true" aria-labelledby="import-title">
-        <div className="share-sheet-grab" aria-hidden="true" />
+      <div
+        ref={sheet.sheetRef}
+        className="rank-reveal-panel import-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-title"
+      >
+        <div className="share-sheet-grab" aria-hidden="true" {...sheet.dragHandleProps} />
 
         {step === 'pick' && (
           <>
@@ -205,7 +214,7 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
               </ul>
               <p>Only wines with your own rating are imported.</p>
             </details>
-            <button type="button" className="link-btn rank-reveal-done" onClick={onClose}>
+            <button type="button" className="link-btn rank-reveal-done" onClick={closeSheet}>
               Cancel
             </button>
           </>
@@ -365,7 +374,7 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
               <button
                 type="button"
                 className={`btn ${result.later > 0 ? 'ghost' : 'primary upload-local-single'}`}
-                onClick={onClose}
+                onClick={closeSheet}
               >
                 See my cellar
               </button>
