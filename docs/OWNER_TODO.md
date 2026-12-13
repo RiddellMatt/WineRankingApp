@@ -19,22 +19,26 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   - If it's refused, the backups are Lowcountry App Studio LLC or Lowcountry Software LLC. Search them the same way.
   - Optional: search the USPTO for software trademarks at https://tmsearch.uspto.gov.
 
-  **2. Buy the domain** (about $10–$15 a year)
-  - Try lowcountrylabs.com first, then .co or .dev. Cloudflare Registrar (https://www.cloudflare.com/products/registrar/) and Porkbun (https://porkbun.com) sell at close to cost with free privacy, so your name isn't in the public domain records.
-  - Why now: Apple's organisation membership checks that the company has a public website on its own domain and an email address on that domain (https://developer.apple.com/programs/enroll/).
+  **2. Buy the domain**: done 2026-12-13 if checkout went through: **lowcountrylabs.app** at Cloudflare Registrar ($8.20 the first year, then $14.20 a year; privacy included). Confirm the verification email within 15 days. Once the LLC exists, set the registrant Organization to Lowcountry Labs LLC (Cloudflare, Domain Registration, Manage). Apple's organisation membership wants a public website and an email on the company's own domain (https://developer.apple.com/programs/enroll/).
 
-  **3. Form the LLC with Northwest Registered Agent** (state fee $110, possibly plus a $15 online records fee; Northwest's package about $39, with the first year of agent service included, then about $125 a year)
-  - Start at https://www.northwestregisteredagent.com/llc/south-carolina. Pick "Lowcountry Labs LLC", single member, member-managed.
-  - Ask them to act as **organizer** and use **their South Carolina address** as the registered office and principal office, so neither your name nor your home address goes on the filing. South Carolina's public record doesn't list members or managers.
-  - Ask in writing whether their address can also be used as the business address for the D-U-N-S number and for the App Store and Google Play pages, and whether they forward and scan mail.
-  - Approval usually comes within a few business days. You get the filed **Articles of Organization**: save the PDF, because every later step asks for it.
-  - Doing it yourself instead: file the Articles at https://businessfilings.sc.gov (the state fee is the same) and pay for a registered agent separately.
+  **3a. Get a Charleston business address with a suite number** (before filing; about $10–$25 a month)
+  - Northwest's own suite addresses (Full Identity) aren't offered in South Carolina, and their shared agent address won't verify for D-U-N-S, Apple or Google (Northwest confirmed on 2026-12-13). So the business address comes from a separate provider in Charleston.
+  - Start with a virtual mailbox (iPostal1 or Anytime Mailbox, Charleston location; or a UPS Store mailbox). Expect USPS Form 1583 with an online notary, which takes a day or two. If D&B, Apple or Google rejects it as a virtual mailbox, move up to a virtual office (Regus or Davinci Virtual, about $50–$100 a month), which comes with a service agreement as proof.
+  - Use this address for: the organizer's address, the principal office if South Carolina won't take Northwest's, the EIN, the bank, D-U-N-S, Apple, Google and the website. Never use your home address.
+
+  **3b. Form the LLC with Northwest Registered Agent** (total $164: $39 package with the first year of agent service included, plus the $125 state fee, which is $110 plus a $15 online fee; then about $125 a year)
+  - Start at https://www.northwestregisteredagent.com/llc/south-carolina. Single member, member-managed. **Turn off "South Carolina Renewal Service"** ($100 plus fees for a report an ordinary SC LLC doesn't file) and skip the add-ons (EIN, phone, S corp election, publication, certified copy, hosting, Full Identity, office lease).
+  - Northwest is the registered agent, so its address is the registered office and your home address isn't on the filing. Its Privacy by Default and mail scanning are included.
+  - **Organizer:** Northwest can't sign as organizer. The organizer's name and address go on the Articles. Recommended: sign yourself, with the 3a address. Your name then appears only on this filing, which isn't shown on the store pages. To keep your name off entirely, ask a trusted family member or a local attorney to be organizer.
+  - **Principal office:** Northwest's address if South Carolina allows it (Mark said he'd check), otherwise the 3a address. South Carolina doesn't require members on the Articles.
+  - Ask to see the draft Articles before they file. Approval usually comes within a few business days. Save the filed **Articles of Organization** PDF, because every later step asks for it.
+  - Doing it yourself instead: file at https://businessfilings.sc.gov and pay for a registered agent separately. It isn't cheaper, because Northwest's first year of agent service is included.
 
   **4. Sign a single-member operating agreement** (free, 15 min)
   - Use Northwest's free template, which comes with formation, or any South Carolina single-member LLC template. Fill in the company name, you as sole member and owner of 100%, and that profits go to you. Sign it and keep it with the Articles. It's not filed anywhere, but banks ask for it.
 
   **5. Get an EIN** (free, about 10 minutes)
-  - Apply at https://www.irs.gov/businesses/small-businesses-self-employed/apply-for-an-employer-identification-number-ein-online, open Mon–Fri during the IRS's online hours. Choose Limited Liability Company, 1 member, located in South Carolina, reason "Started a new business". Use the registered agent's address as the mailing address if they forward mail; you're the "responsible party" with your SSN, which isn't made public.
+  - Apply at https://www.irs.gov/businesses/small-businesses-self-employed/apply-for-an-employer-identification-number-ein-online, open Mon–Fri during the IRS's online hours. Choose Limited Liability Company, 1 member, located in South Carolina, reason "Started a new business". Use the 3a business address as the mailing address; you're the "responsible party" with your SSN, which isn't made public.
   - Download the **CP 575 confirmation letter** at the end; it isn't easy to get again. Never pay a third-party site for an EIN.
 
   **6. Open a business bank account** (usually free)
@@ -48,7 +52,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
   **8. Get a D-U-N-S number** (free; Apple says allow up to 5 business days, Google says up to 30 days)
   - Use Apple's lookup tool: https://developer.apple.com/support/D-U-N-S/. If the company isn't found, it links to Dun & Bradstreet's free request for Apple developers. Don't pay D&B for faster processing.
-  - The legal name and address you give D&B must match the Articles exactly, including "LLC" and the registered agent's address. Apple and Google read the name and address from D&B, so any later change happens at D&B first.
+  - The legal name and address you give D&B must match the Articles exactly, including "LLC", and use the 3a business address. Apple and Google read the name and address from D&B, so any later change happens at D&B first.
 
   **9. Apple: convert to an organisation account, then fill in business details**
   - Request the conversion at https://developer.apple.com/contact/ under Membership and Account, then Account Updates and Renewals. Say you want to convert your individual membership to an organisation membership for Lowcountry Labs LLC, and include the legal name, D-U-N-S number, legal address, business phone and website. Say you're the owner with authority to sign for the company. Apple doesn't accept DBAs or trade names, only the legal entity.
