@@ -10,17 +10,81 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
 ### Company and store accounts
 
-- [ ] **Publish Decanti under a company, not your name** (2026-12-12, legal checklist review, PR #305)
-  You want neither your name nor your home address public. With paid Pro and ads, Apple shows a "trader" address, phone and email on the EU App Store page (Digital Services Act), Google Play shows the developer's name and address once you sell in-app purchases, and an individual Apple account lists your legal name as the seller everywhere. Only a company avoids all of that.
-  1. **Pick the name.** It's the small-print seller, not marketing: "Decanti LLC" (or Ltd) is simplest. Check it's free with your state or country's business registry. You don't need "Northline": `com.northline.decanti` is a permanent ID users never see.
-  2. **Form the company in South Carolina** (you live there, so forming elsewhere would mean registering in SC as well). File Articles of Organization online with the SC Secretary of State: $110, usually approved in a few business days. Use a commercial registered agent with a South Carolina street address (a PO box isn't allowed; Northwest Registered Agent, about $125 a year, is a common privacy-focused pick) and have it, or a formation service, sign as organizer, so its name and address are on the public record instead of yours; check the filed form before submitting. SC has no yearly annual-report fee for an ordinary LLC. Also check whether your city or county needs a local business license for a home business.
-  3. **Get a business address and phone** for the store pages: the registered agent's address or a virtual office (Apple and Google verify it; a plain PO box may be refused), and a business number such as a Google Voice line.
-  4. **Get a free D-U-N-S number** for the company (Apple's lookup tool in the developer account links to the request form). It can take a week or two.
-  5. **Apple:** ask Apple Developer Support to convert the individual account to an organisation account under the company. Then App Store Connect, then Business: set the DSA trader status with the company's address, phone and email.
-  6. **Google Play:** create or convert to an organisation account under the company, and use the company's payments profile.
-  7. **Bank and tax:** open a business bank account and point Apple and Google payouts at it.
-  8. Tell Claude the company name and contact email, and it'll add them to the terms and privacy pages (no address needed there).
-  Why: this keeps your name and home address off the store pages. It's easiest before launch: the account change goes through Apple support, and the EU App Store won't offer the app without a trader declaration. Not legal advice; check the details for your country with an accountant or formation service.
+- [ ] **Set up Lowcountry Labs Software LLC and publish Decanti under it** (2026-12-12, legal checklist review, PR #305; name chosen 2026-12-13; steps expanded in PR #306)
+  Goal: neither your name nor your home address on the store pages or the state record. About 3–5 weeks end to end; about $300 to start and $130–$250 a year. Do it in this order, because each step needs the one before. Prices and links were checked on 2026-12-13; confirm prices at checkout.
+
+  **Status, 2026-12-13:** done: 1 (name), 2 (domain), 3b (filing submitted). Waiting on: iPostal1 approving the mailbox (Form 1583 notarised 2026-12-13, about 1–2 business days) and South Carolina approving the LLC (Northwest submits by 2026-12-17, then a few business days). Next, once the state approves: 4 (operating agreement), 5 (EIN), the business-use Form 1583 in 3a, then 6 (bank). Meanwhile: the phone (retry Google Voice after 2026-12-15), email and website from step 7.
+
+  **1. Confirm the name with the state**: done 2026-12-13.
+  - Searched 2026-12-13 at https://businessfilings.sc.gov/BusinessFiling/Entity/Search: the only near-match is **Lowcountry Labs, LLP, which has expired** (formed 2020). "LowCountry Labs and Medical Courier LLC" and "Low country lab services llc" are active but have different names. ("Low Country Apps, LLC" is active since 2016, so Lowcountry Apps was ruled out.)
+  - **Decided 2026-12-13: Lowcountry Labs Software LLC.** Northwest's name check flagged "Lowcountry Labs LLC" because South Carolina keeps a dissolved entity's name protected for 120 days to 2 years, and "LLC" vs "LLP" isn't enough of a difference. "Software" makes it distinct and still matches lowcountrylabs.app. Use the full name, spelled exactly, on every formal form (EIN, bank, D-U-N-S, Form 1583, Apple, Google); "Lowcountry Labs" is fine for the website and emails.
+  - Optional: search the USPTO for software trademarks at https://tmsearch.uspto.gov.
+
+  **2. Buy the domain**: done 2026-12-13, active with auto-renew on: **lowcountrylabs.app** at Cloudflare Registrar ($8.20 the first year, then $14.20 a year; privacy included). Confirm the verification email within 15 days. Once the LLC exists, set the registrant Organization to Lowcountry Labs Software LLC (Cloudflare, Domain Registration, Manage). Apple's organisation membership wants a public website and an email on the company's own domain (https://developer.apple.com/programs/enroll/).
+
+  **3a. Get a Charleston business address with a suite number** (before filing; about $10–$25 a month). Signed up 2026-12-13: **iPostal1, 78 Folly Road Ste B9 #1439, Charleston, SC 29407**. Always include "#1439", or mail can be returned. It's a Standard location, paid monthly; switch to yearly once D-U-N-S and Apple accept it. USPS Form 1583 (personal use) notarised online 2026-12-13; waiting for iPostal1 to approve the mailbox. Once the Articles are approved, file a new Form 1583 for **business use** (section 7: Lowcountry Labs Software LLC, software development, place of registration Charleston County, SC; signed by you as owner) and add the LLC as a recipient. Until then, address mail to "Lowcountry Labs Software LLC, c/o" your name.
+  - Northwest's own suite addresses (Full Identity) aren't offered in South Carolina, and their shared agent address won't verify for D-U-N-S, Apple or Google (Northwest confirmed on 2026-12-13). So the business address comes from a separate provider in Charleston.
+  - Start with a virtual mailbox (iPostal1 or Anytime Mailbox, Charleston location; or a UPS Store mailbox). Expect USPS Form 1583 with an online notary, which takes a day or two. If D&B, Apple or Google rejects it as a virtual mailbox, move up to a virtual office (Regus or Davinci Virtual, about $50–$100 a month), which comes with a service agreement as proof.
+  - Use this address for: the organizer's address, the principal office if South Carolina won't take Northwest's, the EIN, the bank, D-U-N-S, Apple, Google and the website. Never use your home address.
+
+  **3b. Form the LLC with Northwest Registered Agent**: submitted 2026-12-13, waiting on the state (total $164: $39 package with the first year of agent service included, plus the $125 state fee, which is $110 plus a $15 online fee; then about $125 a year)
+  - **Submitted 2026-12-13**, standard processing (Northwest sends it to the state by 2026-12-17). The filing uses Northwest's Rivers Ave address as principal, mailing and registered agent address; member-managed, with you as sole member (not printed). Waiting on state approval, then download the Articles from Northwest, Documents.
+  - Start at https://www.northwestregisteredagent.com/llc/south-carolina. Single member, member-managed. **Turn off "South Carolina Renewal Service"** ($100 plus fees for a report an ordinary SC LLC doesn't file) and skip the add-ons (EIN, phone, S corp election, publication, certified copy, hosting, Full Identity, office lease).
+  - Northwest is the registered agent, so its address is the registered office and your home address isn't on the filing. Its Privacy by Default and mail scanning are included.
+  - **Organizer:** the review page had no organizer field. If Northwest sends a document to sign, sign it. Your name would then appear only on this filing, which isn't shown on the store pages.
+  - **Designated (principal) office:** Northwest's registered agent address. Northwest confirmed on 2026-12-13 that South Carolina allows it; a later change uses a Notice of Change form, not an amendment. Members aren't printed on the South Carolina Articles (Northwest confirmed); your member details stay in the operating agreement and Northwest's records. As member-managed, no managers are listed.
+  - Ask to see the draft Articles before they file. Approval usually comes within a few business days. Save the filed **Articles of Organization** PDF, because every later step asks for it.
+  - Doing it yourself instead: file at https://businessfilings.sc.gov and pay for a registered agent separately. It isn't cheaper, because Northwest's first year of agent service is included.
+
+  **4. Sign a single-member operating agreement** (free, 15 min)
+  - Use Northwest's free template, which comes with formation, or any South Carolina single-member LLC template, or ask Claude to draft one for Lowcountry Labs Software LLC. Fill in the company name, you as sole member and owner of 100%, and that profits go to you. Sign it and keep it with the Articles. It's not filed anywhere, but banks ask for it.
+
+  **5. Get an EIN** (free, about 10 minutes)
+  - Apply at https://www.irs.gov/businesses/small-businesses-self-employed/apply-for-an-employer-identification-number-ein-online, open Mon–Fri during the IRS's online hours. Choose Limited Liability Company, 1 member, located in South Carolina, reason "Started a new business". Use the 3a business address as the mailing address; you're the "responsible party" with your SSN, which isn't made public.
+  - Download the **CP 575 confirmation letter** at the end; it isn't easy to get again. Never pay a third-party site for an EIN.
+
+  **6. Open a business bank account** (usually free)
+  - Bring the Articles, the EIN letter, the operating agreement and your ID. A local bank or credit union, or an online one such as Mercury, Relay or Novo, works. Order a business debit card.
+  - From now on, every app payout and every app cost goes through this account. Mixing personal and business money is the main way to lose the LLC's protection.
+
+  **7. Business email, phone and website**
+  - **Email:** set up an address like hello@ or admin@ on the domain: Google Workspace (https://workspace.google.com/pricing, about $7 a month), Zoho Mail (https://www.zoho.com/mail/, which has a cheap plan) or iCloud+ custom email domains if you already pay for iCloud+. Use it for Apple, Google, D&B and the bank.
+  - **Phone:** get a number that isn't your personal one. It's shown on the EU App Store page, D&B and Google Play, and Apple and Google may call it to verify.
+    - Tried 2026-12-13: Google Voice's free Basic plan, on a separate new Google account made for the business. It said "Google Voice is not currently available for this account", which is common for brand-new accounts. Use the account normally for a day or two (sign in on the phone, two-step verification on with your real mobile, no VPN), then try again after 2026-12-15 at https://voice.google.com (For personal use), or in the Google Voice app. Pick a Charleston 843 number and verify it with your real mobile.
+    - If it still refuses: use your established personal Google account for Google Voice, or get a second real line as an eSIM from Tello or US Mobile (about $5–$10 a month; carrier numbers pass verification checks more reliably).
+    - Settings: forward calls to your mobile, turn on call screening, record a "Lowcountry Labs" voicemail greeting, and turn on voicemail transcripts to email. Make a call or send a text every couple of months, or Google takes the number back. Don't use it for security codes; keep your real mobile for two-step verification everywhere.
+  - **Website:** a one-page Lowcountry Labs site with the company name, a short line about what you make, Decanti with a link to decantiwine.com, and a contact email. **Ask Claude to build it**; it can be hosted the same way as decantiwine.com.
+
+  **8. Get a D-U-N-S number** (free; Apple says allow up to 5 business days, Google says up to 30 days)
+  - Use Apple's lookup tool: https://developer.apple.com/support/D-U-N-S/. If the company isn't found, it links to Dun & Bradstreet's free request for Apple developers. Don't pay D&B for faster processing.
+  - The legal name and address you give D&B must match the Articles exactly, including "LLC", and use the 3a business address. Apple and Google read the name and address from D&B, so any later change happens at D&B first.
+
+  **9. Apple: convert to an organisation account, then fill in business details**
+  - Request the conversion at https://developer.apple.com/contact/ under Membership and Account, then Account Updates and Renewals. Say you want to convert your individual membership to an organisation membership for Lowcountry Labs Software LLC, and include the legal name, D-U-N-S number, legal address, business phone and website. Say you're the owner with authority to sign for the company. Apple doesn't accept DBAs or trade names, only the legal entity.
+  - Your apps, App Store Connect records and TestFlight builds stay with the account. Once it's done, make a TestFlight build to confirm Codemagic signing still works. Developer forum reports say the seller name on the App Store can take a little while to switch.
+  - Then in App Store Connect (https://appstoreconnect.apple.com), Business: replace the tax form with a **W-9 for the LLC with its EIN**, change the bank account to the business one, and under **Compliance, Digital Services Act**, declare that you're a trader with the business address, phone and email. Apple's guide: https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-compliance-information. Apps without trader status aren't offered in the EU.
+
+  **10. Google Play: organisation account under the LLC**
+  - Create a new developer account as an **organisation** at https://play.google.com/console/signup ($25 once). It needs the D-U-N-S number, business email and phone, and a website. Requirements: https://support.google.com/googleplay/android-developer/answer/13628312.
+  - Set up its payments profile as a business, with the EIN and the business bank account.
+  - If Decanti already exists on your personal Play account, transfer it once the new account is verified: https://support.google.com/googleplay/android-developer/answer/6230247. Integrations (service accounts, API access) don't move: after the transfer, reconnect RevenueCat (https://www.revenuecat.com/docs/revenuecat-support/common-tickets/update-after-developer-account-transfer) and Codemagic's Play upload key. If it isn't on Play yet, create it in the new account and skip the transfer.
+
+  **11. Update the other services**
+  - **AdMob:** set the payments profile to the business, with the EIN and business bank, under Payments. Google doesn't always let an individual profile change to a business one; if it won't, it'll offer a new profile.
+  - **RevenueCat, Supabase, Codemagic, the domain registrar:** change billing to the business card and the account's company name to Lowcountry Labs Software LLC where offered.
+
+  **12. City of Charleston business license** (renewed every year)
+  - Inside Charleston city limits, a home-based business needs the **Home Occupation Application & Business License**: https://charleston-sc.gov/138. Send it by email to businesslicense@charleston-sc.gov, by mail, or in person at the Permit Center, 2 George Street (843-724-3711). Ask them whether it can be filed online. Renewals are online through the city's Customer Self Service portal.
+  - Outside city limits, check with your county or town instead.
+
+  **13. Tell Claude the LLC is approved**
+  - Claude adds "Lowcountry Labs Software LLC" and the business email to the terms and privacy pages (no address needed there). The bundle ID `com.northline.decanti` stays: it can't change, and users never see it.
+
+  **Ongoing**
+  - Renew the registered agent and the city license each year. South Carolina has no annual report fee for an ordinary LLC.
+  - Taxes: the LLC's profit goes on your own federal return (Schedule C) and South Carolina return. Once there's profit, pay quarterly estimated taxes.
+  - Federal beneficial ownership (BOI) reports no longer apply to US-formed companies (FinCEN, March 2025: https://www.fincen.gov/boi).
+  Why: this keeps your name and home address off the store pages and state records, and keeps the app's money and legal risk separate from yours. It's easiest before launch, while there's little to move, and the EU App Store won't offer the app without the trader details. Not legal or tax advice; a short call with a local accountant before you file is worth it.
 
 ### Apple Developer, Xcode and Codemagic
 
