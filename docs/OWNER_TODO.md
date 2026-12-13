@@ -8,6 +8,12 @@ Newest first. Each item says where it came from and why it matters.
 
 Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can see (Supabase, PostHog, Codemagic, GitHub) and left the rest for you.
 
+### Apple Developer, Xcode and Codemagic
+
+- [ ] **Set up the home-screen widget** (2026-12-12, phase 2 features PR #302)
+  Follow `mobile/WIDGET_SETUP.md`: create the App Group and the widget's App ID in Apple Developer, add the Widget Extension target in Xcode with the ready-made `ios/DecantiWidget/DecantiWidget.swift`, and add its provisioning profile in Codemagic. Then tell Claude, who adds the small native piece that feeds it.
+  Why: a widget needs a new signed app extension and an App Group, which only the account owner can create; adding them from code alone would break TestFlight signing.
+
 ### Claude Code environment
 
 - [ ] **Save the test account's password as an environment variable** (2026-12-11, test account; not set as of 2026-12-12)
@@ -35,9 +41,9 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   4. Share a wine and open the link in a private browser window.
   5. Password reset email: tap Forgot password? with your email. An email from Decanti should arrive (check spam the first time) with a 6-digit code.
 
-### iPhone and Android: on the next build
+### iPhone and Android: on the TestFlight build from #301 (started 2026-12-12)
 
-Ask Claude to start the iOS and Android builds from `main` (you start builds by asking; automatic builds on push are off by choice). When you're happy with a build, submit it for App Store review.
+The iOS build from #301 finished and uploaded to TestFlight on 2026-12-12. Android hasn't been built: ask Claude when you want it. You start builds by asking; automatic builds on push are off by choice. When you're happy with a build, submit it for App Store review.
 
 - [ ] **Release fixes** (2026-12-12, release plan PR #297; plan in `docs/DEVELOPMENT_PLAN.md`):
   1. Offline saves: sign in, Airplane Mode on, add a wine and delete another, force-quit and reopen: both changes show. Airplane Mode off and reopen: they're in your account.
@@ -52,6 +58,21 @@ Ask Claude to start the iOS and Android builds from `main` (you start builds by 
   2. More, then Push notifications: iOS-style switches; tapping the text or the switch flips it with no blue flash; with "Allow push notifications" off, the others are greyed out.
   3. Social with no friends: Copy link shows "Copied" for about 1.5 seconds and the link pastes.
   Why (both phone groups): haptics, native transitions, offline storage and code autofill only show on a real phone.
+
+### iPhone: on a build from after PR #302
+
+The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next build: ask Claude to start one. Claude also applies the phase 2 migrations, deploys `register-push-token`, `send-dinner-nudges` and `top-list`, and sets up the Friday cron job.
+
+- [ ] **Phase 2 features** (2026-12-12, PR #302; plan in `docs/DEVELOPMENT_PLAN.md`):
+  1. **How was it?** Scan a wine list and save a wine to Want to try. Allow notifications if asked. The next morning at 10 a "How was it?" notification should arrive; tapping it opens the form to log and rate that wine. To test sooner, set the phone's clock forward a day.
+  2. **Friday dinner reminder:** More, then Push notifications: turn on "Friday dinner reminder" and save. On Friday at 6pm local time a push should arrive; tapping it opens the Add tab.
+  3. **Siri:** say "Hey Siri, scan a wine list in Decanti", or find "Scan Wine List" in the Shortcuts app. Decanti should open on the Add tab.
+  4. **Swipe-back:** on a settings page, drag from the left edge slowly: the page follows your finger. Let go early and it springs back; go past about a third, or flick, and it goes back.
+  5. **Wine details (iOS 18+):** tap a wine: its card should grow into the details sheet. Closing still slides the sheet down.
+  6. **Pick 3 wines:** on a fresh account with an empty cellar, tap "Pick 3 wines you've loved", pick three, score them and add them.
+  7. **Share my top 10:** under the tried list, tap "Share my top …" and open the link on another phone: a page with the list and download buttons.
+  8. On an iPhone SE, the cellar should show the first two wines without scrolling.
+  Why: notifications, Siri, gestures and the card animation only run on a real phone. The Friday push is off unless someone turns it on, because Apple treats it as a promotion.
 
 ## Parked
 

@@ -33,6 +33,8 @@ export function playPushIn(el: HTMLElement | null): void {
  * page underneath has rendered, so the old page never flashes back.
  */
 export function playPopOut(el: HTMLElement | null): Promise<Animation | null> {
+  const dragged = takeDragOut()
+  if (dragged) return Promise.resolve(dragged)
   if (!canAnimate(el)) return Promise.resolve(null)
   const animation = el.animate(
     [{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }],
@@ -73,6 +75,8 @@ type ViewTransitionDocument = Document & {
 export function startPageTransition(kind: 'push' | 'pop', update: () => void): boolean {
   const doc = typeof document === 'undefined' ? null : (document as ViewTransitionDocument)
   if (!doc?.startViewTransition || reducedMotion()) return false
+  // A swipe-back already moved the page off screen: finish with the plain pop.
+  if (kind === 'pop' && dragOut) return false
   const root = doc.documentElement
   root.classList.add(`vt-${kind}`)
   try {
@@ -96,4 +100,102 @@ export function playTitleIn(el: HTMLElement | null, kind: 'push' | 'pop'): void 
     ],
     { duration: 150, easing: EASE_OUT },
   )
+}
+
+/**
+ * Swipe-back that follows the finger (BackButton): while the finger drags
+ * from the left edge, the page moves with it. If the swipe goes back, the
+ * page finishes sliding out and the animation is kept here for `playPopOut`,
+ * so Back doesn't replay it from the start. Otherwise the page springs back.
+ */
+let dragOut: Animation | null = null
+
+function takeDragOut(): Animation | null {
+  const animation = dragOut
+  dragOut = null
+  return animation
+}
+
+export interface PageDrag {
+  move(dx: number): void
+  /** Finish the swipe; resolves true once the page is off screen and Back should run. */
+  release(commit: boolean, velocity: number): Promise<boolean>
+}
+
+export function startPageDrag(el: HTMLElement | null): PageDrag | null {
+  if (!canAnimate(el)) return null
+  const width = el.getBoundingClientRect().width || window.innerWidth
+  let x = 0
+  el.style.willChange = 'transform'
+  el.style.boxShadow = '-8px 0 24px rgba(0, 0, 0, 0.25)'
+  const clear = () => {
+    el.style.transform = ''
+    el.style.willChange = ''
+    el.style.boxShadow = ''
+  }
+  return {
+    move(dx) {
+      x = Math.max(0, Math.min(width, dx))
+      el.style.transform = `translateX(${x}px)`
+    },
+    async release(commit, velocity) {
+      const remaining = commit ? width - x : x
+      // Faster flicks finish faster, within the everyday motion range.
+      const speed = Math.max(Math.abs(velocity), 0.8)
+      const duration = Math.round(Math.min(280, Math.max(120, remaining / speed)))
+      const animation = el.animate(
+        [{ transform: `translateX(${x}px)` }, { transform: `translateX(${commit ? width : 0}px)` }],
+        { duration, easing: EASE_OUT, fill: 'forwards' },
+      )
+      el.style.transform = ''
+      try {
+        await animation.finished
+      } catch {
+        // Cancelled: treat as sprung back.
+      }
+      el.style.willChange = ''
+      el.style.boxShadow = ''
+      if (!commit) {
+        animation.cancel()
+        clear()
+        return false
+      }
+      dragOut = animation
+      // If Back didn't pick the page up (it never called playPopOut), bring it back.
+      window.setTimeout(() => {
+        if (dragOut === animation) {
+          dragOut = null
+          animation.cancel()
+        }
+      }, 800)
+      return true
+    },
+  }
+}
+
+/**
+ * Open something from the element that was tapped, with View Transitions
+ * (iOS 18+): the element and the opened view share `name`, so the browser
+ * grows one into the other (a wine card into its detail sheet). `update` must
+ * apply the change synchronously. Returns false when the API is missing or
+ * motion is reduced, and the caller opens as usual.
+ */
+export function startGrowTransition(from: HTMLElement | null, name: string, update: () => void): boolean {
+  const doc = typeof document === 'undefined' ? null : (document as ViewTransitionDocument)
+  if (!from || !doc?.startViewTransition || reducedMotion()) return false
+  const root = doc.documentElement
+  root.classList.add('vt-grow')
+  from.style.setProperty('view-transition-name', name)
+  try {
+    const transition = doc.startViewTransition(() => {
+      from.style.removeProperty('view-transition-name')
+      update()
+    })
+    transition.finished.finally(() => root.classList.remove('vt-grow'))
+  } catch {
+    from.style.removeProperty('view-transition-name')
+    root.classList.remove('vt-grow')
+    return false
+  }
+  return true
 }

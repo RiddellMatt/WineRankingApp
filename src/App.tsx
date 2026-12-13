@@ -8,7 +8,7 @@ import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from '.
 import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
 import { activatePro, loadProStatus, syncProFromServer } from './pro'
-import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT } from './lib/mobileDeepLinks'
+import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT, SCAN_EVENT, takePendingScan } from './lib/mobileDeepLinks'
 import {
   PUSH_NAV_EVENT,
   startPushNotifications,
@@ -47,6 +47,7 @@ import {
   IconBarChart,
   IconChatBubble,
   IconCellarList,
+  IconShare,
   IconEllipsis,
   IconLock,
   IconPlus,
@@ -56,6 +57,17 @@ import { NotificationsBell } from './components/NotificationsBell'
 import { FriendCellarView } from './components/FriendCellarView'
 import { requestNotificationsRefresh } from './lib/notificationsRefresh'
 import { LoadError } from './components/LoadError'
+import { ViewLoading } from './components/ViewLoading'
+import { TOP_LIST_MIN, TOP_LIST_SIZE, topListEntries, topListTitle } from './lib/topList'
+import { shareTopList } from './lib/topListShare'
+import {
+  HOW_WAS_IT_EVENT,
+  cancelHowWasItExcept,
+  listenForHowWasIt,
+  scheduleHowWasIt,
+  takePendingHowWasIt,
+} from './lib/howWasIt'
+import { fetchPushNotificationPrefs } from './lib/pushPrefs'
 import { CellarSkeleton } from './components/CellarSkeleton'
 import { ProPaywallSheet } from './components/ProPaywallSheet'
 import { BackButton } from './components/BackButton'
@@ -217,6 +229,7 @@ const ScanHub = lazy(() => loadScanHub().then((m) => ({ default: m.ScanHub })))
 const Insights = lazy(() => import('./components/Insights').then((m) => ({ default: m.Insights })))
 const StatsTeaser = lazy(() => import('./components/StatsTeaser').then((m) => ({ default: m.StatsTeaser })))
 const FriendsPanel = lazy(() => import('./components/FriendsPanel').then((m) => ({ default: m.FriendsPanel })))
+const PickLovedWines = lazy(() => import('./components/PickLovedWines').then((m) => ({ default: m.PickLovedWines })))
 const ProfileScreen = lazy(() => import('./components/ProfileScreen').then((m) => ({ default: m.ProfileScreen })))
 
 /** Rated wines before we ask whether taste or value matters more. */
@@ -290,6 +303,7 @@ export default function App() {
     focusWineId?: string
   } | null>(null)
   const [cellarLoading, setCellarLoading] = useState(false)
+  const [lovedWinesOpen, setLovedWinesOpen] = useState(false)
   /** The account's cellar couldn't load; the wines on this phone are shown instead. */
   const [cellarLoadFailed, setCellarLoadFailed] = useState<'offline' | 'error' | null>(null)
   const [cellarRetry, setCellarRetry] = useState(0)
@@ -439,7 +453,14 @@ export default function App() {
   // A pushed page puts Back in the nav bar's left slot, in place of the avatar.
   const friendPushed = view === 'friends' && Boolean(cloudUser && friendView)
   const navBack = settingsPushed
-    ? { label: 'More', onClick: () => changeSettingsSection('menu') }
+    ? {
+        label: 'More',
+        // Clear the "See plans" highlight too, or AccountPanel pushes Subscription straight back.
+        onClick: () => {
+          setAccountHighlight(false)
+          changeSettingsSection('menu')
+        },
+      }
     : friendPushed
       ? { label: 'Friends', onClick: () => void popPage(() => setFriendView(null)) }
       : null
@@ -1462,6 +1483,55 @@ export default function App() {
     if (offlineMode) saveWines(wines)
   }, [wines, offlineMode])
 
+  // "How was it?" reminders: drop ones for wines already logged or deleted.
+  useEffect(() => {
+    if (!cloudUser?.id || !cellarReady || cellarLoading) return
+    void cancelHowWasItExcept(new Set(wines.filter((w) => w.status === 'wishlist').map((w) => w.id)))
+  }, [wines, cloudUser?.id, cellarReady, cellarLoading])
+
+  useEffect(() => {
+    void listenForHowWasIt()
+  }, [])
+
+  // The Friday dinner push opens the Add tab, ready to scan a wine list.
+  useEffect(() => {
+    const onScan = () => {
+      if (!takePendingScan()) return
+      setFriendView(null)
+      setView('scan')
+    }
+    window.addEventListener(SCAN_EVENT, onScan)
+    onScan()
+    return () => window.removeEventListener(SCAN_EVENT, onScan)
+  }, [])
+
+  // A tap on the reminder opens the form to log and rate that wine.
+  const [howWasItWineId, setHowWasItWineId] = useState<string | null>(null)
+  useEffect(() => {
+    const onOpen = (event: Event) => setHowWasItWineId(String((event as CustomEvent).detail))
+    window.addEventListener(HOW_WAS_IT_EVENT, onOpen)
+    const pending = takePendingHowWasIt()
+    if (pending) setHowWasItWineId(pending)
+    return () => window.removeEventListener(HOW_WAS_IT_EVENT, onOpen)
+  }, [])
+  useEffect(() => {
+    if (!howWasItWineId || !cellarReady || cellarLoading) return
+    const wine = wines.find((w) => w.id === howWasItWineId)
+    setHowWasItWineId(null)
+    if (!wine || wine.status !== 'wishlist') return
+    track({ name: 'how_was_it_opened', props: {} })
+    setView('cellar')
+    if (!canAddTriedWine(triedCount(wines), pro)) {
+      openPaywall('cellar_full')
+      return
+    }
+    setFormMode('tried')
+    setEditing(wine)
+    setFormCreate(false)
+    setFormOpen(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the cellar can show the wine
+  }, [howWasItWineId, cellarReady, cellarLoading, wines])
+
   // Keep a copy of the signed-in cellar on the phone, so it opens without signal.
   useEffect(() => {
     if (!cloudUser?.id || !cellarReady || cellarLoading) return
@@ -2012,7 +2082,19 @@ export default function App() {
     }
     if (isWishlistDuplicate(wines, wine)) return
     const normalized = applyCompositeRating({ ...wine, status: 'wishlist' }, rankingPreference)
-    if (await persistWine(normalized)) trackWishlistAdd(normalized, 'menu')
+    if (await persistWine(normalized)) {
+      trackWishlistAdd(normalized, 'menu')
+      void remindHowWasIt(normalized)
+    }
+  }
+
+  /** "How was it?" the next morning, unless switched off in Notifications. */
+  async function remindHowWasIt(wine: Wine) {
+    if (cloudUser?.id) {
+      const prefs = await fetchPushNotificationPrefs(cloudUser.id).catch(() => null)
+      if (prefs && (!prefs.enabled || !prefs.how_was_it)) return
+    }
+    await scheduleHowWasIt({ id: wine.id, name: wine.name })
   }
 
   function trackWishlistAdd(wine: Wine, method: WineAddMethod) {
@@ -2091,6 +2173,43 @@ export default function App() {
   }
 
   /** Save wines brought in from Vivino, CellarTracker or a spreadsheet. */
+  const [sharingTopList, setSharingTopList] = useState(false)
+  async function handleShareTopList() {
+    if (sharingTopList) return
+    const entries = topListEntries(wines, rankingPreference)
+    if (entries.length < TOP_LIST_MIN) return
+    setSharingTopList(true)
+    try {
+      const result = await shareTopList(topListTitle(profile?.displayName, entries.length), entries)
+      if (result === 'copied') showToast('Copied your top list.')
+      if (result !== 'cancelled') track({ name: 'top_list_shared', props: { count: entries.length, linked: Boolean(cloudUser) } })
+    } catch (err) {
+      console.error(err)
+      showError('Your list didn’t share. Try again.')
+    } finally {
+      setSharingTopList(false)
+    }
+  }
+
+  /** "Pick 3 wines you've loved": add the picks as tried wines in one go. */
+  async function handleLovedWines(picks: Wine[]) {
+    const prepared = picks.map((wine) => applyCompositeRating(wine, rankingPreference))
+    let saved = prepared
+    if (cloudUser) {
+      try {
+        saved = await bulkUpsertWines(cloudUser.id, prepared, rankingPreference)
+      } catch (error) {
+        if (isFreeCellarFullError(error)) throw new Error('Your free cellar is full.')
+        console.error(error)
+        throw new Error('Those wines didn’t save. Check your connection and try again.')
+      }
+    }
+    const savedIds = new Set(saved.map((wine) => wine.id))
+    setWines((current) => [...current.filter((wine) => !savedIds.has(wine.id)), ...saved])
+    setLovedWinesOpen(false)
+    track({ name: 'loved_wines_added', props: { count: saved.length, signed_in: Boolean(cloudUser) } })
+  }
+
   async function handleHistoryImport(now: Wine[], later: Wine[], preview: ImportPreview) {
     const prepared = now.map((wine) => applyCompositeRating(wine, rankingPreference))
     let saved = prepared
@@ -2198,7 +2317,7 @@ export default function App() {
       <header className="header">
         <div className={`header-inner${navBack ? ' is-pushed' : ''}`}>
           {navBack ? (
-            <BackButton label={navBack.label} onClick={navBack.onClick} />
+            <BackButton label={navBack.label} onClick={navBack.onClick} dragTarget={() => contentRef.current} />
           ) : (
             <button
               type="button"
@@ -2235,7 +2354,7 @@ export default function App() {
       </header>
 
       <main ref={contentRef} className="content">
-        <Suspense fallback={<div className="view-loading" aria-busy="true" />}>
+        <Suspense fallback={<ViewLoading />}>
         {referralNotice && (
           <div className="referral-notice" role="status">
             <p>{referralNotice}</p>
@@ -2528,6 +2647,10 @@ export default function App() {
                 // With an empty cellar the example and its Scan button come first.
                 <>
                   <CellarExample
+                    onPickLoved={() => {
+                      track({ name: 'loved_wines_opened', props: {} })
+                      setLovedWinesOpen(true)
+                    }}
                     onScan={() => startAddWine('tried', true)}
                     onImport={() => openHistoryImport('empty_cellar')}
                     onRemove={() => {
@@ -2656,6 +2779,21 @@ export default function App() {
                   />
                 ))}
               </ol>
+            )}
+            {cellarSegment === 'tried' &&
+              !(tagFilter || favoriteFilter || search.trim() || typeFilter !== 'All' || priceFilter != null) &&
+              cellarTried.length >= TOP_LIST_MIN && (
+              <div className="cellar-share-top">
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  disabled={sharingTopList}
+                  onClick={() => void handleShareTopList()}
+                >
+                  <IconShare size={16} />
+                  {sharingTopList ? 'Preparing…' : `Share my top ${Math.min(cellarTried.length, TOP_LIST_SIZE)}`}
+                </button>
+              </div>
             )}
           </>
         )}
@@ -2840,6 +2978,18 @@ export default function App() {
         }}
       />
 
+      {lovedWinesOpen && (
+        <Suspense fallback={null}>
+          <PickLovedWines
+            onSave={handleLovedWines}
+            onAddOther={() => {
+              setLovedWinesOpen(false)
+              startAddWine('tried', false)
+            }}
+            onClose={() => setLovedWinesOpen(false)}
+          />
+        </Suspense>
+      )}
       {historyImportOpen && (
         <ImportHistorySheet
           existing={wines}

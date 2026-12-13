@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { bottlePriceBands, buildInsightHero } from '../lib/insightHero'
 import { compositeScore, wineEnjoyment } from '../lib/ranking'
-import { formatScore } from '../lib/scoreScale'
+import { formatScore, formatScoreAverage } from '../lib/scoreScale'
+import { VALUE_MIN_PRICED, greatForLess, priceVerdict } from '../lib/valueInsights'
 import { formatInsightWinePrice, topInsightWines, type InsightsLeaderKind } from '../lib/insightsLeaders'
 import { InsightsLeadersModal } from './InsightsLeadersModal'
 import {
@@ -80,6 +81,8 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
 
   const hero = useMemo(() => buildInsightHero(wines), [wines])
   const priceBands = useMemo(() => bottlePriceBands(wines), [wines])
+  const verdict = useMemo(() => priceVerdict(wines), [wines])
+  const forLess = useMemo(() => greatForLess(wines, 'region'), [wines])
 
   const leadersWines = useMemo(
     () => (leadersOpen ? topInsightWines(wines, leadersOpen, rankingPreference, 3) : []),
@@ -157,6 +160,34 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
         <h3>By bottle price</h3>
         <p className="insight-card-lead">Average enjoyment in each range, even from a single bottle.</p>
         <BottlePriceBands bands={priceBands} />
+      </section>
+
+      <section className="insight-card insight-value">
+        <h3>Value</h3>
+        {verdict ? (
+          <>
+            <p className="insight-value-verdict">{verdict.sentence}</p>
+            {forLess.length > 0 && (
+              <>
+                <p className="insight-card-lead">Great wine for less: places you score at or above your average, cheapest first.</p>
+                <ol className="insight-value-list">
+                  {forLess.map((g) => (
+                    <li key={g.label}>
+                      <span className="insight-value-label">{g.label}</span>
+                      <span className="insight-value-meta">
+                        {formatScoreAverage(g.avg)} · about ${g.avgPrice} · {g.count} wines
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+          </>
+        ) : (
+          <p className="insight-empty-copy">
+            Add bottle prices to {VALUE_MIN_PRICED} or more wines to see whether spending more pays off for you.
+          </p>
+        )}
       </section>
 
       <div className="insight-grid insight-grid-breakdowns">

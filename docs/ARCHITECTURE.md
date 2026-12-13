@@ -28,7 +28,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 ## App shell
 
 - No router. `App.tsx` holds `view: 'cellar' | 'scan' | 'insights' | 'friends' | 'more' | 'profile'` and renders one of: the cellar list (inline), `ScanHub` (Add), `Insights` or `StatsTeaser` (Stats), `FriendsPanel` or `FriendCellarView` (Social), `ProfileScreen` (More).
-- Pushed pages are state in `App.tsx` (settings sections, a friend's cellar), animated by `lib/navMotion.ts`: View Transitions where the WebView has them (iOS 18+, CSS at the end of `index.css`), Web Animations otherwise. Each tab keeps its scroll position (`selectTab`).
+- Pushed pages are state in `App.tsx` (settings sections, a friend's cellar), animated by `lib/navMotion.ts`: View Transitions where the WebView has them (iOS 18+, CSS at the end of `index.css`), Web Animations otherwise. Swipe-back follows the finger (`startPageDrag`, wired through `BackButton`'s `dragTarget`), and a wine card grows into its detail sheet (`startGrowTransition`). Each tab keeps its scroll position (`selectTab`).
 - Sheets are rendered from `App.tsx` (WineForm, ProPaywallSheet, share, import, rank reveal, taste quiz). Drag-to-close is `lib/useSheetDismiss.ts`.
 - On iOS the tab bar is native (`lib/nativeTabBar.ts`, `@capawesome/capacitor-tab-bar`); on the web it's HTML in `App.tsx`.
 
@@ -73,14 +73,14 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 
 ## Edge functions
 
-`scan-menu`, `scan-label`, `log-scan-correction` (AI scans) · `redeem-pro`, `revenuecat-webhook`, `sync-revenuecat-entitlement` (Pro) · `register-push-token`, `dispatch-notification-push`, `send-trial-reminders` (push) · `wine-share` (share pages) · `delete-account`.
+`scan-menu`, `scan-label`, `log-scan-correction` (AI scans) · `redeem-pro`, `revenuecat-webhook`, `sync-revenuecat-entitlement` (Pro) · `register-push-token` (an install secret guards token takeovers, `_shared/pushTokenClaim.ts`; it also stores the phone's time zone), `dispatch-notification-push`, `send-trial-reminders`, `send-dinner-nudges` (push; the last two run from cron) · `top-list` (shared top-10 pages, table `top_list_shares`) · `wine-share` (share pages) · `delete-account`.
 
 Failures go to PostHog error tracking through `captureServerError` (`_shared/posthog.ts`, payload in `_shared/serverError.ts`). `redeem-pro` caps wrong codes per account per day (`_shared/redeemLimit.ts`, table `pro_code_attempts`).
 
 ## Native vs web
 
 - `lib/platform.ts`: `isNativeApp()`, `nativePlatform()`.
-- Native only: purchases, push, AdMob banners (off for Pro), haptics, native tab bar, native Apple sign-in, app icon, in-app review.
+- Native only: purchases, push, local "How was it?" reminders (`lib/howWasIt.ts`), AdMob banners (off for Pro), haptics, native tab bar, native Apple sign-in, app icon, in-app review, the Siri shortcut (`ios/App/App/DecantiShortcuts.swift`, opens `com.northline.decanti://scan`). The home-screen widget's code is in `ios/DecantiWidget/`, not yet in the project (`mobile/WIDGET_SETUP.md`).
 - Theme on native: `updateNativeChrome` in `lib/themes.ts` sets the status bar, pins iOS light or dark mode for an explicit White or Red choice (`DecantiAppearancePlugin` in `DecantiBridgeViewController.swift`) and retints the tab bar (`setNativeTabBarTheme`).
 - Builds: Codemagic (`codemagic.yaml`). `ios-testflight` and `android-play-internal` are set to run on pushes to `main`, or start one by hand. `ios-sim-screens` is manual only: a simulator build in screenshot mode (`src/lib/screenshotMode.ts`, `scripts/sim-screenshots.sh`) that saves screenshots as artifacts. Locally: `npm run cap:sync`.
 

@@ -317,6 +317,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signOut(): Promise<void> {
     await getSupabase().auth.signOut()
+    void import('../lib/howWasIt').then((m) => m.cancelAllHowWasIt())
     await syncRevenueCatUser(null).catch(() => {})
     resetAnalyticsUser()
     setSession(null)

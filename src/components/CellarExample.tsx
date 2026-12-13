@@ -2,12 +2,14 @@ import { CELLAR_EXAMPLE, CELLAR_EXAMPLE_CAPTION } from '../lib/cellarExample'
 import { ScoreReadout } from './ScoreSlider'
 
 interface Props {
+  /** "Pick 3 wines you've loved": the quickest way to a first ranking. */
+  onPickLoved?: () => void
   onScan: () => void
   onRemove: () => void
   onImport?: () => void
 }
 
-export function CellarExample({ onScan, onRemove, onImport }: Props) {
+export function CellarExample({ onPickLoved, onScan, onRemove, onImport }: Props) {
   const { rank, name, winery, score } = CELLAR_EXAMPLE
 
   return (
@@ -31,9 +33,20 @@ export function CellarExample({ onScan, onRemove, onImport }: Props) {
       </div>
       <p className="cellar-example-caption">{CELLAR_EXAMPLE_CAPTION}</p>
       <div className="cellar-example-actions">
-        <button type="button" className="btn primary" onClick={onScan}>
-          Scan a label
-        </button>
+        {onPickLoved ? (
+          <>
+            <button type="button" className="btn primary" onClick={onPickLoved}>
+              Pick 3 wines you’ve loved
+            </button>
+            <button type="button" className="btn ghost" onClick={onScan}>
+              Scan a label
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn primary" onClick={onScan}>
+            Scan a label
+          </button>
+        )}
         <button type="button" className="link-btn" onClick={onRemove}>
           Remove example
         </button>

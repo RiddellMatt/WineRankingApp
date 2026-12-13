@@ -6677,6 +6677,13 @@ html.show-banner-ad .account-panel {
   cursor: default;
 }
 
+.push-settings-detail {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .settings-switch,
   .settings-switch::before {
@@ -9959,6 +9966,32 @@ button.predicted-score.is-locked {
   min-height: 40vh;
 }
 
+.view-loading-rows {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.5rem;
+  animation: view-reveal var(--dur-fast) var(--ease-out) both;
+}
+
+/* A lazily loaded tab fades in on its first open (ViewLoading.tsx). */
+.content--reveal > * {
+  animation: view-reveal var(--dur-base) var(--ease-out) both;
+}
+
+@keyframes view-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-loading-rows,
+  .content--reveal > * {
+    animation: none;
+  }
+}
+
 .app-crash {
   gap: 0.8rem;
   text-align: center;
@@ -12056,4 +12089,221 @@ html.vt-pop::view-transition-group(nav-left) {
     transform: translateX(-25%);
     opacity: 0.6;
   }
+}
+
+/* Short phones (iPhone SE, 667pt tall): tighten the cellar header so the
+   first wines show without scrolling. The year banner drops its second line
+   and the rows above the list sit closer together. */
+@media (max-height: 700px) {
+  .cellar-segment {
+    margin-bottom: 0.5rem;
+  }
+
+  .cellar-summary {
+    margin-bottom: 0.4rem;
+  }
+
+  .cellar-segment ~ .year-entry {
+    margin-bottom: 0.45rem;
+    padding-top: 0.2rem;
+    padding-bottom: 0.2rem;
+  }
+
+  .cellar-segment ~ .year-entry .year-entry-sub {
+    display: none;
+  }
+
+  .cellar-toolbar {
+    gap: 0.35rem;
+    margin-bottom: 0.55rem;
+  }
+}
+
+/* "Pick 3 wines you've loved" (PickLovedWines.tsx): the taste quiz frame with
+   a searchable list of bottles. */
+.loved-wines-search {
+  margin-top: 0.5rem;
+}
+
+.loved-wines-types {
+  margin: 0.6rem 0 0.75rem;
+}
+
+.loved-wines-list,
+.loved-wines-rate {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.loved-wine {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 56px;
+  text-align: left;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 0.6rem 0.9rem;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-base) var(--ease-spring);
+}
+
+.loved-wine:active:not(:disabled) {
+  transform: scale(var(--press-scale-card));
+}
+
+.loved-wine.active {
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+}
+
+.loved-wine:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.loved-wine-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+
+.loved-wine-name {
+  margin: 0;
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+
+.loved-wine-meta {
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+.loved-wine-check {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  color: var(--text);
+}
+
+.loved-wine.active .loved-wine-check {
+  border-color: var(--text);
+}
+
+.loved-wines-empty {
+  color: var(--text-dim);
+  margin: 0.5rem 0;
+}
+
+.loved-wines-other {
+  display: block;
+  margin: 1rem auto 0;
+  min-height: 44px;
+}
+
+.loved-wines-rate li {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loved-wine:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Stats: value insights (valueInsights.ts). */
+.insight-value-verdict {
+  margin: 0 0 1rem;
+  font-size: var(--fs-17);
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.insight-value .insight-card-lead {
+  margin-top: 0;
+}
+
+.insight-value-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.insight-value-list li {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.insight-value-label {
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.insight-value-meta {
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Under the tried list: share the top 10 (topListShare.ts). */
+.cellar-share-top {
+  display: flex;
+  justify-content: center;
+  margin: 1rem 0 0.5rem;
+}
+
+.cellar-share-top .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* A wine card grows into its detail sheet (startGrowTransition in
+   lib/navMotion.ts, iOS 18+). The sheet skips its own slide-up while the
+   browser moves it from the card's place; closing still slides it down. */
+html.vt-grow .modal.wine-detail-sheet {
+  view-transition-name: wine-open;
+}
+
+html.vt-grow .modal-backdrop.modal-backdrop.wine-detail-backdrop > .modal.wine-detail-sheet {
+  animation: none;
+}
+
+html.vt-grow::view-transition-group(wine-open) {
+  animation-duration: var(--dur-slow);
+  animation-timing-function: var(--ease-out);
+}
+
+html.vt-grow::view-transition-old(wine-open),
+html.vt-grow::view-transition-new(wine-open) {
+  animation-duration: var(--dur-base);
+  animation-timing-function: var(--ease-out);
+  /* Keep both pictures at their own width so text doesn't stretch. */
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+html.vt-grow::view-transition-old(root),
+html.vt-grow::view-transition-new(root) {
+  animation-duration: var(--dur-base);
 }

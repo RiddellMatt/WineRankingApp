@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import { startGrowTransition } from '../lib/navMotion'
 import type { RankingPreference, Wine } from '../types'
 import { compositeScore, isWineFavorite } from '../lib/ranking'
 import { getPairings } from '../pairings'
@@ -108,6 +109,15 @@ export function WineCard({
   // Details open in a sheet over the list (DESIGN.md, Navigation), so the
   // list keeps its place and every card stays the same height.
   const [detailOpen, setDetailOpen] = useState(false)
+  const cardRef = useRef<HTMLLIElement>(null)
+
+  // The card grows into its detail sheet where View Transitions exist (iOS 18+);
+  // elsewhere the sheet slides up as before.
+  function openDetail() {
+    if (!startGrowTransition(cardRef.current, 'wine-open', () => flushSync(() => setDetailOpen(true)))) {
+      setDetailOpen(true)
+    }
+  }
   // Pops the heart once when a wine becomes a favourite.
   const [heartPop, setHeartPop] = useState(false)
   const medal = rank === 1 ? 'gold' : rank === 2 ? 'silver' : rank === 3 ? 'bronze' : ''
@@ -208,7 +218,7 @@ export function WineCard({
   )
 
   return (
-    <li id={`wine-card-${wine.id}`} className="wine-card is-compact">
+    <li id={`wine-card-${wine.id}`} ref={cardRef} className="wine-card is-compact">
       <div
         className={`rank-badge ${medal} ${rank > 0 ? '' : 'unranked'}`}
         aria-label={rank > 0 ? `Rank ${rank}` : 'Not rated yet'}
@@ -259,12 +269,12 @@ export function WineCard({
         tabIndex={0}
         aria-haspopup="dialog"
         aria-label={`${wine.name}, show details`}
-        onClick={() => setDetailOpen(true)}
+        onClick={openDetail}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return
           if (e.key !== 'Enter' && e.key !== ' ') return
           e.preventDefault()
-          setDetailOpen(true)
+          openDetail()
         }}
       >
         <div className="wine-title-row">
