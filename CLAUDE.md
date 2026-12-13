@@ -43,6 +43,10 @@ When asked to scout or scrape Reddit for feature ideas, app ideas or threads to 
 - Its cellar is seeded (16 tried wines across 11 countries, 3 wishlist), so badges, journeys, the rhythm line, the December challenge and the year recap have something to show. The seeded wines' tasting dates are spread through 2026, but all were added on 2026-12-11: after a reset the database refuses older `added_at` values.
 - To start it over: `select * from private.reset_profile('testdecanti@gmail.com');`, then reseed. Ask the user before resetting or reseeding.
 
+## App builds: only when the user asks
+
+Merging to `main` doesn't start a Codemagic build, and the user wants it that way. When they ask for a build, start the `ios-testflight` workflow (and `android-play-internal` if they want Android) on `main` through the Codemagic API, then tell them when it's on TestFlight.
+
 ## iOS simulator screenshots: ask first, checkpoints only
 
 Codemagic's `ios-sim-screens` workflow screenshots the app in the iOS simulator (`mobile/CODEMAGIC_SETUP.md`, section 7). It costs about 8–12 build minutes, so:
