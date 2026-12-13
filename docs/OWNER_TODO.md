@@ -13,9 +13,10 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 - [ ] **Set up Lowcountry Labs LLC and publish Decanti under it** (2026-12-12, legal checklist review, PR #305; name chosen 2026-12-13; steps expanded in PR #306)
   Goal: neither your name nor your home address on the store pages or the state record. About 3–5 weeks end to end; about $300 to start and $130–$250 a year. Do it in this order, because each step needs the one before. Prices and links were checked on 2026-12-13; confirm prices at checkout.
 
-  **1. Check the name** (10 min, free)
-  - Search "Lowcountry Labs" at the SC Secretary of State: https://businessfilings.sc.gov/BusinessFiling/Entity/Search (it may show a captcha).
-  - You want no active entity with the same or nearly the same name. "Lowcountry Labs LLC" vs "Lowcountry Lab, LLC" counts as the same.
+  **1. Confirm the name with the state** (10 min, free)
+  - Searched 2026-12-13 at https://businessfilings.sc.gov/BusinessFiling/Entity/Search: the only near-match is **Lowcountry Labs, LLP, which has expired** (formed 2020). "LowCountry Labs and Medical Courier LLC" and "Low country lab services llc" are active but have different names. ("Low Country Apps, LLC" is active since 2016, so Lowcountry Apps was ruled out.)
+  - Call the SC Secretary of State filing line, 803-734-2158, and ask: "Is Lowcountry Labs LLC available, given Lowcountry Labs, LLP is expired?" Or tell Northwest about the expired LLP when you order; they check before filing.
+  - If it's refused, the backups are Lowcountry App Studio LLC or Lowcountry Software LLC. Search them the same way.
   - Optional: search the USPTO for software trademarks at https://tmsearch.uspto.gov.
 
   **2. Buy the domain** (about $10–$15 a year)
