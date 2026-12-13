@@ -10,18 +10,17 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
 ### Company and store accounts
 
-- [ ] **Set up Lowcountry Labs LLC and publish Decanti under it** (2026-12-12, legal checklist review, PR #305; name chosen 2026-12-13; steps expanded in PR #306)
+- [ ] **Set up Lowcountry Labs Software LLC and publish Decanti under it** (2026-12-12, legal checklist review, PR #305; name chosen 2026-12-13; steps expanded in PR #306)
   Goal: neither your name nor your home address on the store pages or the state record. About 3–5 weeks end to end; about $300 to start and $130–$250 a year. Do it in this order, because each step needs the one before. Prices and links were checked on 2026-12-13; confirm prices at checkout.
 
   **1. Confirm the name with the state** (10 min, free)
   - Searched 2026-12-13 at https://businessfilings.sc.gov/BusinessFiling/Entity/Search: the only near-match is **Lowcountry Labs, LLP, which has expired** (formed 2020). "LowCountry Labs and Medical Courier LLC" and "Low country lab services llc" are active but have different names. ("Low Country Apps, LLC" is active since 2016, so Lowcountry Apps was ruled out.)
-  - Call the SC Secretary of State filing line, 803-734-2158, and ask: "Is Lowcountry Labs LLC available, given Lowcountry Labs, LLP is expired?" Or tell Northwest about the expired LLP when you order; they check before filing.
-  - If it's refused, the backups are Lowcountry App Studio LLC or Lowcountry Software LLC. Search them the same way.
+  - **Decided 2026-12-13: Lowcountry Labs Software LLC.** Northwest's name check flagged "Lowcountry Labs LLC" because South Carolina keeps a dissolved entity's name protected for 120 days to 2 years, and "LLC" vs "LLP" isn't enough of a difference. "Software" makes it distinct and still matches lowcountrylabs.app. Use the full name, spelled exactly, on every formal form (EIN, bank, D-U-N-S, Form 1583, Apple, Google); "Lowcountry Labs" is fine for the website and emails.
   - Optional: search the USPTO for software trademarks at https://tmsearch.uspto.gov.
 
-  **2. Buy the domain**: done 2026-12-13, active with auto-renew on: **lowcountrylabs.app** at Cloudflare Registrar ($8.20 the first year, then $14.20 a year; privacy included). Confirm the verification email within 15 days. Once the LLC exists, set the registrant Organization to Lowcountry Labs LLC (Cloudflare, Domain Registration, Manage). Apple's organisation membership wants a public website and an email on the company's own domain (https://developer.apple.com/programs/enroll/).
+  **2. Buy the domain**: done 2026-12-13, active with auto-renew on: **lowcountrylabs.app** at Cloudflare Registrar ($8.20 the first year, then $14.20 a year; privacy included). Confirm the verification email within 15 days. Once the LLC exists, set the registrant Organization to Lowcountry Labs Software LLC (Cloudflare, Domain Registration, Manage). Apple's organisation membership wants a public website and an email on the company's own domain (https://developer.apple.com/programs/enroll/).
 
-  **3a. Get a Charleston business address with a suite number** (before filing; about $10–$25 a month). Signed up 2026-12-13: **iPostal1, 78 Folly Road Ste B9 #1439, Charleston, SC 29407**. Always include "#1439", or mail can be returned. It's a Standard location, paid monthly; switch to yearly once D-U-N-S and Apple accept it. Left to do: the online notary session for USPS Form 1583 (personal use for now). Once the Articles are approved, file a new Form 1583 for **business use** (section 7: Lowcountry Labs LLC, software development, place of registration Charleston County, SC; signed by you as owner) and add the LLC as a recipient. Until then, address mail to "Lowcountry Labs LLC, c/o" your name.
+  **3a. Get a Charleston business address with a suite number** (before filing; about $10–$25 a month). Signed up 2026-12-13: **iPostal1, 78 Folly Road Ste B9 #1439, Charleston, SC 29407**. Always include "#1439", or mail can be returned. It's a Standard location, paid monthly; switch to yearly once D-U-N-S and Apple accept it. Left to do: the online notary session for USPS Form 1583 (personal use for now). Once the Articles are approved, file a new Form 1583 for **business use** (section 7: Lowcountry Labs Software LLC, software development, place of registration Charleston County, SC; signed by you as owner) and add the LLC as a recipient. Until then, address mail to "Lowcountry Labs Software LLC, c/o" your name.
   - Northwest's own suite addresses (Full Identity) aren't offered in South Carolina, and their shared agent address won't verify for D-U-N-S, Apple or Google (Northwest confirmed on 2026-12-13). So the business address comes from a separate provider in Charleston.
   - Start with a virtual mailbox (iPostal1 or Anytime Mailbox, Charleston location; or a UPS Store mailbox). Expect USPS Form 1583 with an online notary, which takes a day or two. If D&B, Apple or Google rejects it as a virtual mailbox, move up to a virtual office (Regus or Davinci Virtual, about $50–$100 a month), which comes with a service agreement as proof.
   - Use this address for: the organizer's address, the principal office if South Carolina won't take Northwest's, the EIN, the bank, D-U-N-S, Apple, Google and the website. Never use your home address.
@@ -55,7 +54,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   - The legal name and address you give D&B must match the Articles exactly, including "LLC", and use the 3a business address. Apple and Google read the name and address from D&B, so any later change happens at D&B first.
 
   **9. Apple: convert to an organisation account, then fill in business details**
-  - Request the conversion at https://developer.apple.com/contact/ under Membership and Account, then Account Updates and Renewals. Say you want to convert your individual membership to an organisation membership for Lowcountry Labs LLC, and include the legal name, D-U-N-S number, legal address, business phone and website. Say you're the owner with authority to sign for the company. Apple doesn't accept DBAs or trade names, only the legal entity.
+  - Request the conversion at https://developer.apple.com/contact/ under Membership and Account, then Account Updates and Renewals. Say you want to convert your individual membership to an organisation membership for Lowcountry Labs Software LLC, and include the legal name, D-U-N-S number, legal address, business phone and website. Say you're the owner with authority to sign for the company. Apple doesn't accept DBAs or trade names, only the legal entity.
   - Your apps, App Store Connect records and TestFlight builds stay with the account. Once it's done, make a TestFlight build to confirm Codemagic signing still works. Developer forum reports say the seller name on the App Store can take a little while to switch.
   - Then in App Store Connect (https://appstoreconnect.apple.com), Business: replace the tax form with a **W-9 for the LLC with its EIN**, change the bank account to the business one, and under **Compliance, Digital Services Act**, declare that you're a trader with the business address, phone and email. Apple's guide: https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-compliance-information. Apps without trader status aren't offered in the EU.
 
@@ -66,14 +65,14 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
   **11. Update the other services**
   - **AdMob:** set the payments profile to the business, with the EIN and business bank, under Payments. Google doesn't always let an individual profile change to a business one; if it won't, it'll offer a new profile.
-  - **RevenueCat, Supabase, Codemagic, the domain registrar:** change billing to the business card and the account's company name to Lowcountry Labs LLC where offered.
+  - **RevenueCat, Supabase, Codemagic, the domain registrar:** change billing to the business card and the account's company name to Lowcountry Labs Software LLC where offered.
 
   **12. City of Charleston business license** (renewed every year)
   - Inside Charleston city limits, a home-based business needs the **Home Occupation Application & Business License**: https://charleston-sc.gov/138. Send it by email to businesslicense@charleston-sc.gov, by mail, or in person at the Permit Center, 2 George Street (843-724-3711). Ask them whether it can be filed online. Renewals are online through the city's Customer Self Service portal.
   - Outside city limits, check with your county or town instead.
 
   **13. Tell Claude the LLC is approved**
-  - Claude adds "Lowcountry Labs LLC" and the business email to the terms and privacy pages (no address needed there). The bundle ID `com.northline.decanti` stays: it can't change, and users never see it.
+  - Claude adds "Lowcountry Labs Software LLC" and the business email to the terms and privacy pages (no address needed there). The bundle ID `com.northline.decanti` stays: it can't change, and users never see it.
 
   **Ongoing**
   - Renew the registered agent and the city license each year. South Carolina has no annual report fee for an ordinary LLC.
