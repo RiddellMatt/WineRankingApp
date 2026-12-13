@@ -8,6 +8,20 @@ Newest first. Each item says where it came from and why it matters.
 
 Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can see (Supabase, PostHog, Codemagic, GitHub) and left the rest for you.
 
+### Company and store accounts
+
+- [ ] **Publish Decanti under a company, not your name** (2026-12-12, legal checklist review, PR #305)
+  You want neither your name nor your home address public. With paid Pro and ads, Apple shows a "trader" address, phone and email on the EU App Store page (Digital Services Act), Google Play shows the developer's name and address once you sell in-app purchases, and an individual Apple account lists your legal name as the seller everywhere. Only a company avoids all of that.
+  1. **Pick the name.** It's the small-print seller, not marketing: "Decanti LLC" (or Ltd) is simplest. Check it's free with your state or country's business registry. You don't need "Northline": `com.northline.decanti` is a permanent ID users never see.
+  2. **Form the company in South Carolina** (you live there, so forming elsewhere would mean registering in SC as well). File Articles of Organization online with the SC Secretary of State: $110, usually approved in a few business days. Use a commercial registered agent with a South Carolina street address (a PO box isn't allowed; Northwest Registered Agent, about $125 a year, is a common privacy-focused pick) and have it, or a formation service, sign as organizer, so its name and address are on the public record instead of yours; check the filed form before submitting. SC has no yearly annual-report fee for an ordinary LLC. Also check whether your city or county needs a local business license for a home business.
+  3. **Get a business address and phone** for the store pages: the registered agent's address or a virtual office (Apple and Google verify it; a plain PO box may be refused), and a business number such as a Google Voice line.
+  4. **Get a free D-U-N-S number** for the company (Apple's lookup tool in the developer account links to the request form). It can take a week or two.
+  5. **Apple:** ask Apple Developer Support to convert the individual account to an organisation account under the company. Then App Store Connect, then Business: set the DSA trader status with the company's address, phone and email.
+  6. **Google Play:** create or convert to an organisation account under the company, and use the company's payments profile.
+  7. **Bank and tax:** open a business bank account and point Apple and Google payouts at it.
+  8. Tell Claude the company name and contact email, and it'll add them to the terms and privacy pages (no address needed there).
+  Why: this keeps your name and home address off the store pages. It's easiest before launch: the account change goes through Apple support, and the EU App Store won't offer the app without a trader declaration. Not legal advice; check the details for your country with an accountant or formation service.
+
 ### Apple Developer, Xcode and Codemagic
 
 - [ ] **Set up the home-screen widget** (2026-12-12, phase 2 features PR #302)
