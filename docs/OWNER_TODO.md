@@ -21,7 +21,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   2. If the simulator screenshots should sign in later, add the same variable in Codemagic.
   Why: Claude can then check signed-in screens without the password being pasted into a chat or committed.
 
-### iPhone: on the current TestFlight build (from #292)
+### iPhone: on any TestFlight build from #292 on
 
 - [ ] **Gamification** (2026-12-11, PRs #272, #273, #276), signed in:
   1. Profile, then Badges, then "How badge tiers work": five tiers and the goals.
