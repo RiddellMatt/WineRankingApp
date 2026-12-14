@@ -34,6 +34,13 @@ MAX_OUTPUT_CHARS = 60_000
 def private_key() -> str:
     """Return the .p8 key as PEM, whatever shape the integration delivered."""
     key = os.environ["APP_STORE_CONNECT_PRIVATE_KEY"].strip().strip('"')
+    # Codemagic CLI tools convention: "@env:NAME" or "@file:/path".
+    for _ in range(3):
+        if key.startswith("@env:"):
+            key = os.environ.get(key[5:], "").strip()
+        elif key.startswith("@file:"):
+            with open(os.path.expanduser(key[6:])) as f:
+                key = f.read().strip()
     if not key.startswith("-----") and os.path.isfile(key):
         with open(key) as f:
             key = f.read().strip()
@@ -112,7 +119,8 @@ def main() -> int:
         raw = os.environ.get("APP_STORE_CONNECT_PRIVATE_KEY", "")
         # Shape only, never content.
         print("Could not read the App Store Connect key. Shape:",
-              {"length": len(raw), "has_BEGIN": "BEGIN" in raw,
+              {"length": len(raw), "prefix": raw.split(":", 1)[0][:6] if raw.startswith("@") else "",
+               "has_BEGIN": "BEGIN" in raw,
                "real_newlines": raw.count("\n"), "escaped_newlines": raw.count("\\n"),
                "is_file": os.path.isfile(raw.strip())}, file=sys.stderr)
         return 1
