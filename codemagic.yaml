@@ -94,12 +94,12 @@ workflows:
     # the exact change in chat.
     name: App Store Connect requests
     max_build_duration: 10
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     integrations:
       app_store_connect: decanti_asc
     scripts:
       - name: Install request dependencies
-        script: pip3 install --quiet "pyjwt[crypto]"
+        script: python3 -c "import jwt, cryptography" 2>/dev/null || pip3 install --quiet "pyjwt[crypto]"
       - name: Run App Store Connect requests
         script: python3 scripts/asc/asc_request.py
 
