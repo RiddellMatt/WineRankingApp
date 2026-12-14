@@ -12,13 +12,14 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
 Plan: `docs/SOCIAL_AUTOMATION_PLAN.md`. Do these in order; Claude can start building the pipeline after step 4.
 
-- [ ] **Set up the accounts and connect Postiz** (2026-12-14, social automation plan; no filming: Claude uses app recordings and stock clips)
+- [ ] **Set up the accounts and connect Postiz and HeyGen** (2026-12-14, social automation plan; no filming: Claude uses app recordings, stock clips and a labelled AI presenter)
   1. **Instagram:** Settings → Account type and tools → Switch to professional account → Business. In Meta Business Suite, link it to a Decanti Facebook Page (create one if needed).
   2. **Instagram minimum age:** Settings → Creator tools and controls (under For professionals) → Minimum age → 21. Bio: "21+. Please enjoy responsibly."
   3. **Meta token for stats:** at business.facebook.com create a Business portfolio and add the Page and the Instagram account. At developers.facebook.com create an app of type Business in that portfolio (leave it in development mode). Business settings → Users → System users → Add (role Admin), assign it the app, Page and Instagram account, then Generate token with `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `pages_show_list`, `pages_read_engagement`, `business_management`. Keep it safe; don't paste it in chat.
   4. **TikTok:** create @decanti (or the closest available name) and switch to a Business account. Same bio line.
   5. **Postiz:** start the Cloud trial at postiz.com, pick Standard, connect the TikTok and Instagram accounts, then Settings → Public API → create a key.
-  6. **Give Claude the keys:** tell Claude when you have them; it opens a secure form for each (Meta token and Postiz key). They're saved on the WineRankingApp environment, never in the repo.
+  6. **HeyGen (for the AI presenter test):** sign up at heygen.com, open the API settings, add $10 to the API wallet (pay as you go; no plan needed) and create an API key.
+  7. **Give Claude the keys:** tell Claude when you have them; it opens a secure form for each (Meta token, Postiz key, HeyGen key). They're saved on the WineRankingApp environment, never in the repo.
   Why: nothing can be posted or measured until both accounts are connected. After this, your part is approving posts.
 
 ### App Store Connect access for Claude
