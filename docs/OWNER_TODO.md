@@ -8,6 +8,13 @@ Newest first. Each item says where it came from and why it matters.
 
 Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can see (Supabase, PostHog, Codemagic, GitHub) and left the rest for you.
 
+### App Store Connect access for Claude
+
+- [ ] **Merge the `asc-ops` PR, then check the key's role** (2026-12-14, App Store Connect access task)
+  1. Merge the PR that adds the `asc-ops` workflow, so Claude can run it from `main` (until then it runs from the PR's branch).
+  2. App Store Connect → Users and Access → Integrations → App Store Connect API: find the key Codemagic uses (`decanti_asc` in Codemagic → Team settings → Developer Portal) and check its role. App Manager can change prices, offers, TestFlight and releases; Developer can't. Admin also works, but gives more access than needed.
+  Why: Claude can already read your App Store Connect data; whether it can make the changes you approve depends on that role.
+
 ### Company and store accounts
 
 - [ ] **Set up Lowcountry Labs Software LLC and publish Decanti under it** (2026-12-12, legal checklist review, PR #305; name chosen 2026-12-13; steps expanded in PR #306)
