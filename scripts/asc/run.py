@@ -72,7 +72,8 @@ def main() -> int:
     print(f"Build {build['status']}")
     for action in build.get("buildActions", []):
         if action.get("name") == STEP or action.get("status") == "failed":
-            log = cm("GET", action["logUrl"])
+            # Script steps have no logUrl; their log is under the action id.
+            log = cm("GET", action.get("logUrl") or f"/builds/{build_id}/step/{action['_id']}")
             print(f"--- {action['name']} ({action.get('status')})")
             print(log if isinstance(log, str) else json.dumps(log))
     return 0 if build["status"] == "finished" else 1

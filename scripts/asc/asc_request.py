@@ -31,8 +31,28 @@ WRITE_METHODS = {"POST", "PATCH", "DELETE"}
 MAX_OUTPUT_CHARS = 60_000
 
 
+def private_key() -> str:
+    """Return the .p8 key as PEM, whatever shape the integration delivered."""
+    key = os.environ["APP_STORE_CONNECT_PRIVATE_KEY"].strip().strip('"')
+    if not key.startswith("-----") and os.path.isfile(key):
+        with open(key) as f:
+            key = f.read().strip()
+    key = key.replace("\\n", "\n")
+    if "BEGIN" not in key:
+        body = "".join(key.split())
+        lines = [body[i:i + 64] for i in range(0, len(body), 64)]
+        key = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(lines) + "\n-----END PRIVATE KEY-----"
+    elif "\n" not in key:
+        head, rest = key.split("-----BEGIN PRIVATE KEY-----", 1)
+        body, tail = rest.split("-----END PRIVATE KEY-----", 1)
+        body = "".join(body.split())
+        lines = [body[i:i + 64] for i in range(0, len(body), 64)]
+        key = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(lines) + "\n-----END PRIVATE KEY-----"
+    return key + "\n"
+
+
 def token() -> str:
-    key = os.environ["APP_STORE_CONNECT_PRIVATE_KEY"]
+    key = private_key()
     now = int(time.time())
     return jwt.encode(
         {"iss": os.environ["APP_STORE_CONNECT_ISSUER_ID"], "iat": now,
@@ -86,7 +106,16 @@ def main() -> int:
             print(f"Request {i}: unsupported method {method}", file=sys.stderr)
             return 2
 
-    auth = token()
+    try:
+        auth = token()
+    except ValueError:
+        raw = os.environ.get("APP_STORE_CONNECT_PRIVATE_KEY", "")
+        # Shape only, never content.
+        print("Could not read the App Store Connect key. Shape:",
+              {"length": len(raw), "has_BEGIN": "BEGIN" in raw,
+               "real_newlines": raw.count("\n"), "escaped_newlines": raw.count("\\n"),
+               "is_file": os.path.isfile(raw.strip())}, file=sys.stderr)
+        return 1
     for i, r in enumerate(requests):
         method = str(r.get("method", "GET")).upper()
         url = BASE + r["path"]
