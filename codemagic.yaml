@@ -87,6 +87,22 @@ workflows:
         # here fails with "Cannot add internal group to a build" (Apple API).
         # Add external group names only when you use External Testing.
 
+  asc-ops:
+    # App Store Connect API requests for Claude (scripts/asc/). Started only
+    # through the Codemagic API with ASC_REQUESTS set; any write also needs
+    # ASC_ALLOW_WRITES=yes, which Claude sets only after the owner approves
+    # the exact change in chat.
+    name: App Store Connect requests
+    max_build_duration: 10
+    instance_type: linux_x2
+    integrations:
+      app_store_connect: decanti_asc
+    scripts:
+      - name: Install request dependencies
+        script: pip3 install --quiet "pyjwt[crypto]"
+      - name: Run App Store Connect requests
+        script: python3 scripts/asc/asc_request.py
+
   android-play-internal:
     name: Android Play internal track
     max_build_duration: 60
