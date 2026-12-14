@@ -12,15 +12,14 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
 Plan: `docs/SOCIAL_AUTOMATION_PLAN.md`. Do these in order; Claude can start building the pipeline after step 4.
 
-- [ ] **Set up the accounts, connect Postiz and film the clip library** (2026-12-14, social automation plan)
+- [ ] **Set up the accounts and connect Postiz** (2026-12-14, social automation plan; no filming: Claude uses app recordings and stock clips)
   1. **Instagram:** Settings → Account type and tools → Switch to professional account → Business. In Meta Business Suite, link it to a Decanti Facebook Page (create one if needed).
   2. **Instagram minimum age:** Settings → Creator tools and controls (under For professionals) → Minimum age → 21. Bio: "21+. Please enjoy responsibly."
   3. **Meta token for stats:** at business.facebook.com create a Business portfolio and add the Page and the Instagram account. At developers.facebook.com create an app of type Business in that portfolio (leave it in development mode). Business settings → Users → System users → Add (role Admin), assign it the app, Page and Instagram account, then Generate token with `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `pages_show_list`, `pages_read_engagement`, `business_management`. Keep it safe; don't paste it in chat.
   4. **TikTok:** create @decanti (or the closest available name) and switch to a Business account. Same bio line.
   5. **Postiz:** start the Cloud trial at postiz.com, pick Standard, connect the TikTok and Instagram accounts, then Settings → Public API → create a key.
   6. **Give Claude the keys:** tell Claude when you have them; it opens a secure form for each (Meta token and Postiz key). They're saved on the WineRankingApp environment, never in the repo.
-  7. **Film the clip library** (about 2 hours, vertical, 4K or 1080p, daylight or warm restaurant light, **hands only, no faces, nobody drinking**): about 30 clips of 3–6 seconds. Phone held over a wine list (10, different restaurants or menus); pouring into a glass on a table (3); bottle labels close up, turning (6); a hand putting a bottle on a shelf or table (4); scrolling the app on the phone (4); a toast or clink out of focus in the background (3). Also photograph 10–15 real wine lists (flat, readable) for the scanner to read on screen. Put them in a shared folder and tell Claude where.
-  Why: nothing can be posted or measured until both accounts are connected, and real clips are what make the videos believable. Screens alone look like an ad.
+  Why: nothing can be posted or measured until both accounts are connected. After this, your part is approving posts.
 
 ### App Store Connect access for Claude
 

@@ -8,7 +8,8 @@ A hybrid: build the parts where we have an edge, and pay for the one part we can
 
 | Job | Tool | Cost | Why |
 |---|---|---|---|
-| Make the videos | Our own pipeline in `marketing/`: Playwright records the real app, Remotion assembles vertical videos from templates, your filmed clips, and captions | Free (Remotion is free for individuals and companies of up to 3 people) | Real app footage is honest and is the demo. Templates keep every video on brand and inside the alcohol rules |
+| Make the videos | Our own pipeline in `marketing/`: Playwright records the real app, Remotion assembles vertical videos from templates, free stock clips and captions. **You film nothing** | Free (Remotion is free for individuals and companies of up to 3 people) | Real app footage is honest and is the demo. Templates keep every video on brand and inside the alcohol rules |
+| Stock footage | Pexels and Pixabay videos, chosen by Claude: hands-only, nobody drinking, no identifiable faces | Free (both licences allow commercial use without credit) | Replaces filming. Each clip's source link is logged so it can be traced |
 | Post to TikTok | **Postiz Cloud**, Standard plan | About $29 a month (confirm at postiz.com/pricing) | TikTok keeps API posts private until an app passes its audit. Postiz has passed it, and has a public API |
 | Post to Instagram | Postiz, the same API | Included | One posting path, one daily cap, one kill switch |
 | Instagram stats | Meta's Graph API with a system user token | Free | The most detailed numbers (reach, watch time, shares, saves) for every Reel |
@@ -20,7 +21,9 @@ A hybrid: build the parts where we have an edge, and pay for the one part we can
 
 **Not chosen:** Ayrshare (from $149 a month, built for agencies with many clients); passing TikTok's audit ourselves (weeks of review for a $29 saving; revisit if Postiz falls short); AI avatars and voice clones (TikTok labels realistic AI content, and they read as fake for a taste app).
 
-**Total:** about $29 a month, plus your time: about 2 hours once to film clips, then about 10 minutes a week.
+**Total:** about $29 a month, plus your time: half a day of account setup once, then about 10 minutes a week. No filming.
+
+**Trade-off of no filming:** stock clips and app screens look more like an ad than your own footage would, so expect fewer views per post. The weekly numbers will show how much. Filming stays an option you can choose later, never a requirement.
 
 ## Content rules (alcohol)
 
@@ -42,7 +45,7 @@ Sources: TikTok community guidelines (in effect 2026-09-24), TikTok branded cont
 
 ## Content formats to start with
 
-1. **Wine list scan:** your clip of a phone over a real wine list → the scan result → "which one would I like?" The core demo.
+1. **Wine list scan:** a sample wine list that Claude designs (a made-up restaurant, never a real one's list or name) → the app scanning it → "which one would I like?" The core demo, made entirely from screen recordings.
 2. **Ranking slideshow:** "I ranked every wine I drank this year": the rank reveal and top-10 screens from the seeded test account.
 3. **Taste answer:** a hook text ("Why do I like this $14 wine more than the $60 one?") → the app's taste and value screens.
 
@@ -50,19 +53,19 @@ Each week the loop keeps the best format, tries new hooks on it, and gives about
 
 ## Phases
 
-### Phase 0: accounts and footage (you, about half a day)
+### Phase 0: accounts (you, about half a day)
 
 Steps are in `docs/OWNER_TODO.md` under "Social video automation". In short:
 1. Instagram professional account, linked to a Facebook Page and a Meta Business portfolio; system user token; minimum age 21.
 2. TikTok business account.
 3. Postiz Cloud trial; connect both accounts; create an API key.
 4. Give Claude the two keys through the secure credential form (never in chat).
-5. Film the clip library and photograph wine lists.
 
 ### Phase 1: build the pipeline (Claude, about 3 sessions, one PR)
 
 - `marketing/rules.md` and an automatic check against the content rules
-- `marketing/record/`: Playwright scripts that record app screens on the test account (Red theme, phone size)
+- `marketing/record/`: Playwright scripts that record app screens on the test account (Red theme, phone size), including scans of the sample wine lists
+- `marketing/stock/`: finds and downloads stock clips that pass the content rules, with a log of each clip's source and licence
 - `marketing/render/`: three Remotion templates, captions, safe areas for each platform
 - `marketing/hooks.json`: hook bank, tagged by format and result
 - `marketing/post/`: Postiz client with a daily cap (2 per platform), a kill switch (`MARKETING_PAUSED`) and drafts-only mode
