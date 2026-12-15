@@ -190,3 +190,19 @@ test('the newer of two priors wins', () => {
   assert.equal(quiz.newerTastePrior(newer, older), newer)
   assert.equal(quiz.newerTastePrior(null, older), older)
 })
+
+test('the quiz opens on why they use Decanti, and that answer leaves the taste alone', () => {
+  const first = quiz.TASTE_QUIZ_STEPS[0]
+  assert.equal(first.id, 'intent')
+  assert.equal(first.kind, 'single')
+  assert.deepEqual(first.options.map((o: { id: string }) => o.id), [...quiz.USER_INTENTS])
+  const answers = { types: ['Red'], sweetness: 'dry', zest: 'fresh' }
+  const without = quiz.buildTastePrior(answers, 1)
+  const withIntent = quiz.buildTastePrior({ ...answers, intent: 'collection' }, 1)
+  assert.deepEqual(withIntent.target, without.target)
+  assert.deepEqual(withIntent.types, without.types)
+  assert.equal(withIntent.answers.intent, 'collection')
+  assert.equal(quiz.parseTastePrior(JSON.parse(JSON.stringify(withIntent)))?.answers.intent, 'collection')
+  assert.equal(quiz.isUserIntent('learn'), true)
+  assert.equal(quiz.isUserIntent('new'), false)
+})

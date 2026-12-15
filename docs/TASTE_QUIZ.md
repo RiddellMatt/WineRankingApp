@@ -24,6 +24,7 @@ Swirl, the closest competitor, starts with a short taste questionnaire so its re
 
 Runs once after sign-up, before the empty cellar. It comes before the existing ranking preference prompt (`RankingPreferenceModal`), which still appears after a few wines are rated.
 
+0. **What brings you to Decanti?** (added 2026-12-15, asked first): Remember wines I've liked / Keep track of my collection / Learn more about wine / Share wines with friends. One tap. It doesn't change the taste profile; it's sent to analytics as the `user_intent` person property, so engagement and retention can be compared by kind of user (`docs/ANALYTICS.md`).
 1. **Intro**: "Tell us how you like to drink. 60 seconds, and menu scans start working for you." Buttons: *Start* and *Skip for now*.
 2. **What do you usually reach for?** Multi-select chips: Red, White, Rosé, Sparkling, Sweet or dessert, Orange, "I'm just starting out".
 3. **Sweetness** (asked directly since 2026-12-11): "How sweet do you like your wine?" Dry / Dry but fruity / A touch sweet / Sweet. The lead line says fruity isn't the same as sweet.

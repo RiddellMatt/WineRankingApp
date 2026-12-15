@@ -20,6 +20,12 @@ export type TasteAxis = keyof TasteProfile
 export type GrapeAnswer = 'love' | 'fine' | 'no'
 
 export interface TasteQuizAnswers {
+  /**
+   * Why they use Decanti (`UserIntent`). Not part of the taste profile: it
+   * goes to analytics as the `user_intent` person property, to compare
+   * engagement and retention by kind of user.
+   */
+  intent?: string
   types?: string[]
   sweetness?: string
   coffee?: string
@@ -81,7 +87,27 @@ export type QuizStep = QuizChoiceStep | QuizGrapeStep
 
 const NOT_SURE: QuizOption = { id: 'unsure', label: 'Not sure' }
 
+/** Answers to the first question, sent to analytics as `user_intent`. */
+export const USER_INTENTS = ['remember', 'collection', 'learn', 'social'] as const
+export type UserIntent = (typeof USER_INTENTS)[number]
+
+export function isUserIntent(value: unknown): value is UserIntent {
+  return typeof value === 'string' && (USER_INTENTS as readonly string[]).includes(value)
+}
+
 export const TASTE_QUIZ_STEPS: QuizStep[] = [
+  {
+    kind: 'single',
+    id: 'intent',
+    title: 'What brings you to Decanti?',
+    lead: 'Pick the one that fits best.',
+    options: [
+      { id: 'remember', label: "Remember wines I've liked", hint: 'So I can order them again' },
+      { id: 'collection', label: 'Keep track of my collection', hint: 'The bottles I have at home' },
+      { id: 'learn', label: 'Learn more about wine', hint: 'Find out what I like and why' },
+      { id: 'social', label: 'Share wines with friends', hint: "And see what they're drinking" },
+    ] satisfies (QuizOption & { id: UserIntent })[],
+  },
   {
     kind: 'multi',
     id: 'types',

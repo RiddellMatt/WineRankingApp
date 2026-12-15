@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SITE_URL } from '../brand'
-import { track } from '../lib/analytics'
+import { setUserProperties, track } from '../lib/analytics'
 import { isNativeApp } from '../lib/platform'
 import { RANKING_PREFERENCE_OPTIONS } from '../lib/ranking'
 import {
   buildTastePrior,
+  isUserIntent,
   quizGrapesFor,
   suggestGrapes,
   TASTE_QUIZ_STEPS,
@@ -165,6 +166,11 @@ export function TasteQuiz({
     }
     const updated = { ...answers, [s.id]: optionId }
     setAnswers(updated)
+    // Sent on the tap, so people who leave after the first question still count.
+    if (s.id === 'intent' && isUserIntent(optionId) && optionId !== answers.intent) {
+      setUserProperties({ user_intent: optionId })
+      track({ name: 'user_intent_set', props: { intent: optionId, retake } })
+    }
     if (advanceTimer.current != null) window.clearTimeout(advanceTimer.current)
     advanceTimer.current = window.setTimeout(() => next(updated), 180)
   }

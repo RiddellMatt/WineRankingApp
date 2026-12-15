@@ -54,6 +54,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `taste_quiz_skipped` | The quiz is closed before the end | `step` (where they left) |
 | `taste_quiz_completed` | The quiz is finished and saved | `retake`, `grapes_rated` |
 | `taste_quiz_shared` | The taste result is shared | |
+| `user_intent_set` | The quiz's first question is answered or changed: why they use Decanti. Also sets the `user_intent` person property, which is set again from the saved answer on each launch | `intent` (`remember`, `collection`, `learn`, `social`), `retake` |
 | `ranking_preference_set` | Someone picks taste, value or both for ranking | `preference` (`taste_first`, `balanced`, `value_first`), `source` (`quiz`, `prompt` for quiz skippers after 3 rated wines, `settings`) |
 | `year_recap_opened` | "Your year in wine" opens | `source` (`profile`, `cellar_banner`), `year` |
 | `year_recap_shared` | The year card is shared | `format` (`story`, `post`) |
@@ -91,8 +92,9 @@ The **Decanti launch** dashboard has *Filter out internal and test users* on for
 12. **Invites:** `invite_shared` per week next to `signed_up` where `referred = true`, then `friend_added`.
 13. **Pushes that bring people back:** `push_opened` by `kind`, per week.
 14. **How wines get added:** `wine_added` by `method`.
+15. **Retention by kind of user:** PostHog's retention insight on `app_opened`, broken down by the person property `user_intent`. Do the same with the activation funnel and with `free_limit_reached` → `purchase_completed` to see which kind of user hits the wall and which pays. People who skipped the quiz have no `user_intent`: compare them too.
 
-The first ten are on the **Decanti launch** dashboard in PostHog. Add 11–14 once the events arrive.
+The first ten are on the **Decanti launch** dashboard in PostHog. Add 11–15 once the events arrive.
 
 ## Store privacy labels
 

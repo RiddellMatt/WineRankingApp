@@ -94,6 +94,7 @@ export type AnalyticsEvent =
   | { name: 'taste_quiz_skipped'; props: { step: string } }
   | { name: 'taste_quiz_completed'; props: { retake: boolean; grapes_rated: number } }
   | { name: 'taste_quiz_shared'; props?: Record<string, never> }
+  | { name: 'user_intent_set'; props: { intent: string; retake: boolean } }
   | {
       name: 'ranking_preference_set'
       props: { preference: string; source: 'quiz' | 'prompt' | 'settings' }
