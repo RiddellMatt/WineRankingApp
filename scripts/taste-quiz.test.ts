@@ -206,3 +206,22 @@ test('the quiz opens on why they use Decanti, and that answer leaves the taste a
   assert.equal(quiz.isUserIntent('learn'), true)
   assert.equal(quiz.isUserIntent('new'), false)
 })
+
+test('the intent answers are shuffled, and every order keeps all four', () => {
+  const first = quiz.TASTE_QUIZ_STEPS[0]
+  assert.equal(first.shuffle, true)
+  assert.ok(quiz.TASTE_QUIZ_STEPS.slice(1).every((s: { shuffle?: boolean }) => !s.shuffle))
+  const ids = first.options.map((o: { id: string }) => o.id)
+  // random() = 0 always swaps with the front: a full rotation of the list.
+  assert.deepEqual(quiz.shuffledOptions(ids, () => 0), ['collection', 'learn', 'social', 'remember'])
+  // Just under 1 never swaps.
+  assert.deepEqual(quiz.shuffledOptions(ids, () => 0.999), ids)
+  const firsts = new Set<string>()
+  for (let i = 0; i < 200; i++) {
+    const order = quiz.shuffledOptions(ids)
+    assert.deepEqual([...order].sort(), [...ids].sort())
+    firsts.add(order[0])
+  }
+  assert.equal(firsts.size, 4)
+  assert.deepEqual(ids, [...quiz.USER_INTENTS])
+})

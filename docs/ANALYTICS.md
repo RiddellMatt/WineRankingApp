@@ -54,7 +54,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `taste_quiz_skipped` | The quiz is closed before the end | `step` (where they left) |
 | `taste_quiz_completed` | The quiz is finished and saved | `retake`, `grapes_rated` |
 | `taste_quiz_shared` | The taste result is shared | |
-| `user_intent_set` | The quiz's first question is answered or changed: why they use Decanti. Also sets the `user_intent` person property, which is set again from the saved answer on each launch | `intent` (`remember`, `collection`, `learn`, `social`), `retake` |
+| `user_intent_set` | The quiz's first question is answered or changed: why they use Decanti. Also sets the `user_intent` person property, which is set again from the saved answer on each launch | `intent` (`remember`, `collection`, `learn`, `social`), `retake`, `position` (1–4, where the answer sat: the order is shuffled each time the quiz opens, so a skew by `position` would mean order still biases answers) |
 | `ranking_preference_set` | Someone picks taste, value or both for ranking | `preference` (`taste_first`, `balanced`, `value_first`), `source` (`quiz`, `prompt` for quiz skippers after 3 rated wines, `settings`) |
 | `year_recap_opened` | "Your year in wine" opens | `source` (`profile`, `cellar_banner`), `year` |
 | `year_recap_shared` | The year card is shared | `format` (`story`, `post`) |

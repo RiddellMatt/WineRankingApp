@@ -73,6 +73,8 @@ export interface QuizChoiceStep {
   lead?: string
   options: QuizOption[]
   optional?: boolean
+  /** Show the options in a random order, fixed for the quiz session, so position doesn't bias the answer. */
+  shuffle?: boolean
 }
 
 export interface QuizGrapeStep {
@@ -91,6 +93,16 @@ const NOT_SURE: QuizOption = { id: 'unsure', label: 'Not sure' }
 export const USER_INTENTS = ['remember', 'collection', 'learn', 'social'] as const
 export type UserIntent = (typeof USER_INTENTS)[number]
 
+/** A shuffled copy (Fisher–Yates). `random` is injectable for tests. */
+export function shuffledOptions<T>(options: readonly T[], random: () => number = Math.random): T[] {
+  const out = [...options]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
 export function isUserIntent(value: unknown): value is UserIntent {
   return typeof value === 'string' && (USER_INTENTS as readonly string[]).includes(value)
 }
@@ -101,6 +113,7 @@ export const TASTE_QUIZ_STEPS: QuizStep[] = [
     id: 'intent',
     title: 'What brings you to Decanti?',
     lead: 'Pick the one that fits best.',
+    shuffle: true,
     options: [
       { id: 'remember', label: "Remember wines I've liked", hint: 'So I can order them again' },
       { id: 'collection', label: 'Keep track of my collection', hint: 'The bottles I have at home' },
