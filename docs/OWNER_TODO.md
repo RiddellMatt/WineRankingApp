@@ -8,6 +8,14 @@ Newest first. Each item says where it came from and why it matters.
 
 Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can see (Supabase, PostHog, Codemagic, GitHub) and left the rest for you.
 
+### Free cellar raised to 20 wines
+
+- [ ] **Apply the 20-wine migration and check the store text** (2026-12-15, free cellar 20 PR)
+  1. After merging, apply `supabase/migrations/20261219_free_cellar_cap_20.sql` to production (Supabase → SQL editor, or `supabase db push`), or ask Claude to apply it. Safe before the new build ships: older builds still stop at 8 on the phone, and the server allows 20.
+  2. Ship the next TestFlight build so the app shows "x/20 free".
+  3. App Store Connect → Decanti → the version's description, promotional text and screenshots: change any "8 wines" to 20 (Claude can read them first and send the change once you approve).
+  Why: until the migration is applied, the new app lets a free user try a 9th wine and the server refuses it.
+
 ### App Store Connect access for Claude
 
 - [ ] **Merge the `asc-ops` PR, then check the key's role** (2026-12-14, App Store Connect access task)

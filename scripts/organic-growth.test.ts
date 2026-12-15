@@ -93,15 +93,15 @@ test('free scans of every kind are lifetime, and Pro scans stay monthly', () => 
   assert.equal(usageCountedSince({ isPro: true, usage: 'label', now }), monthStart)
 })
 
-test('the last free menu scan hides the reasons, and eight wines fill the free cellar', async () => {
+test('the last free menu scan hides the reasons, and twenty wines fill the free cellar', async () => {
   const paywall = await server.ssrLoadModule('/src/lib/menuPaywall.ts')
   const cellar = await server.ssrLoadModule('/src/lib/cellarLimits.ts')
   assert.equal(paywall.menuScanDetailsLocked(false, 0), true)
   assert.equal(paywall.menuScanDetailsLocked(false, 1), false)
   assert.equal(paywall.menuScanDetailsLocked(true, 0), false)
-  assert.equal(cellar.canAddTriedWine(7, false), true)
-  assert.equal(cellar.canAddTriedWine(8, false), false)
-  assert.equal(cellar.canAddTriedWine(8, true), true)
+  assert.equal(cellar.canAddTriedWine(19, false), true)
+  assert.equal(cellar.canAddTriedWine(20, false), false)
+  assert.equal(cellar.canAddTriedWine(20, true), true)
   assert.equal(cellar.isFreeCellarFullError(new Error('Free cellar is full.')), true)
   assert.equal(cellar.isFreeCellarFullError({ message: 'Free cellar is full.' }), true)
   assert.equal(cellar.isFreeCellarFullError(new Error('network')), false)
