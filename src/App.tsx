@@ -28,7 +28,7 @@ import { AdBannerProbe } from './components/AdBannerProbe'
 import { setBannerAdDebug } from './lib/bannerAdDebug'
 import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/bannerAds'
 import { isNativeApp } from './lib/platform'
-import { notePaywallSource, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
+import { notePaywallSource, setUserProperties, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
 import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenueCat'
 import { useAuth } from './context/AuthContext'
 import type { AddWineDestination } from './lib/addWine'
@@ -179,6 +179,7 @@ import { predictScore } from './lib/predictScore'
 import type { FriendWine } from './lib/friendRatings'
 import {
   hasSkippedTasteQuiz,
+  isUserIntent,
   loadLocalTastePrior,
   markTasteQuizSkipped,
   newerTastePrior,
@@ -1401,6 +1402,13 @@ export default function App() {
       cancelled = true
     }
   }, [tasteUserId, configured])
+
+  // The quiz's first answer, sent again on each launch so it follows the
+  // account to a new phone or a fresh analytics session.
+  const userIntent = tastePrior?.answers.intent
+  useEffect(() => {
+    if (isUserIntent(userIntent)) setUserProperties({ user_intent: userIntent })
+  }, [userIntent])
 
   // Offer the quiz as a card on the cellar, never as a sheet over a first
   // launch: people see their cellar first and take the quiz when they choose.

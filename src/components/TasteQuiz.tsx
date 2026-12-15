@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SITE_URL } from '../brand'
-import { track } from '../lib/analytics'
+import { setUserProperties, track } from '../lib/analytics'
 import { isNativeApp } from '../lib/platform'
 import { RANKING_PREFERENCE_OPTIONS } from '../lib/ranking'
 import {
   buildTastePrior,
+  isUserIntent,
   quizGrapesFor,
+  shuffledOptions,
   suggestGrapes,
   TASTE_QUIZ_STEPS,
   tasteSummary,
   type GrapeAnswer,
   type QuizChoiceStep,
+  type QuizOption,
   type QuizStep,
   type TastePrior,
   type TasteQuizAnswers,
@@ -109,6 +112,12 @@ export function TasteQuiz({
   const [steps] = useState<(QuizStep | RankingStep)[]>(() =>
     onRankingPreference ? [...TASTE_QUIZ_STEPS, RANKING_STEP] : TASTE_QUIZ_STEPS,
   )
+  // Shuffled once per opening, so Back shows the same order.
+  const [optionOrder] = useState<Record<string, QuizOption[]>>(() =>
+    Object.fromEntries(
+      steps.flatMap((s) => (s.kind !== 'grapes' && s.kind !== 'ranking' && s.shuffle ? [[s.id, shuffledOptions(s.options)]] : [])),
+    ),
+  )
   const total = steps.length
   const step = index >= 0 && index < total ? steps[index] : null
   const grapes = useMemo(() => quizGrapesFor(answers.types), [answers.types])
@@ -165,6 +174,13 @@ export function TasteQuiz({
     }
     const updated = { ...answers, [s.id]: optionId }
     setAnswers(updated)
+    // Sent on the tap, so people who leave after the first question still count.
+    if (s.id === 'intent' && isUserIntent(optionId) && optionId !== answers.intent) {
+      setUserProperties({ user_intent: optionId })
+      const shown = optionOrder[s.id] ?? s.options
+      const position = shown.findIndex((o) => o.id === optionId) + 1
+      track({ name: 'user_intent_set', props: { intent: optionId, retake, position } })
+    }
     if (advanceTimer.current != null) window.clearTimeout(advanceTimer.current)
     advanceTimer.current = window.setTimeout(() => next(updated), 180)
   }
@@ -314,7 +330,7 @@ export function TasteQuiz({
           </ul>
         ) : (
           <div className={`taste-quiz-options ${step.kind === 'multi' ? 'is-multi' : ''}`}>
-            {step.options.map((o) => {
+            {(optionOrder[step.id] ?? step.options).map((o) => {
               const value = answers[step.id]
               const active = Array.isArray(value) ? value.includes(o.id) : value === o.id
               return (
