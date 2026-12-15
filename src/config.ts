@@ -4,7 +4,7 @@
  */
 
 /** Free plan cap. Users must upgrade to Pro to log more wines than this. */
-export const FREE_WINE_LIMIT = 8
+export const FREE_WINE_LIMIT = 20
 
 /** Free wishlist cap. Pro unlocks unlimited wishlist + save-from-menu. */
 export const FREE_WISHLIST_LIMIT = 5

@@ -15,9 +15,9 @@ test.after(async () => {
 })
 
 test('the free counter says how many wines are left, not that the cellar is full', () => {
-  assert.equal(paywallCopy('cellar_counter', { winesUsed: 5 }).title, '3 free wines left')
-  assert.equal(paywallCopy('cellar_counter', { winesUsed: 7 }).title, '1 free wine left')
-  assert.equal(paywallCopy('cellar_counter', { winesUsed: 8 }).title, 'Your cellar is full')
+  assert.equal(paywallCopy('cellar_counter', { winesUsed: 17 }).title, '3 free wines left')
+  assert.equal(paywallCopy('cellar_counter', { winesUsed: 19 }).title, '1 free wine left')
+  assert.equal(paywallCopy('cellar_counter', { winesUsed: 20 }).title, 'Your cellar is full')
   assert.equal(paywallCopy('cellar_counter').title, 'Your cellar is full')
 })
 
