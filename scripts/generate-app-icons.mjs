@@ -1,6 +1,9 @@
 /**
  * Generates iOS App Icon sets, Android launcher PNGs, and web icons from
- * resources/app-icons/white-source.jpg and navy-source.jpg
+ * resources/app-icons/white-source.png and red-source.png. iOS sets also get
+ * dark (the Red art) and tinted (tinted-source.png, greyscale) appearances.
+ * Writes resources/app-icons/size-check.png: every icon at 180/120/60/40px,
+ * masked like iOS, so small-size legibility can be checked at a glance.
  */
 import sharp from 'sharp'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -8,9 +11,11 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const whiteSrc = join(root, 'resources/app-icons/white-source.jpg')
+const whiteSrc = join(root, 'resources/app-icons/white-source.png')
 const navySrc = join(root, 'resources/app-icons/navy-source.jpg')
-const redSrc = join(root, 'resources/app-icons/red-source.jpg')
+const redSrc = join(root, 'resources/app-icons/red-source.png')
+const tintedSrc = join(root, 'resources/app-icons/tinted-source.png')
+const sizeCheck = join(root, 'resources/app-icons/size-check.png')
 
 const iosWhite = join(root, 'ios/App/App/Assets.xcassets/AppIcon.appiconset')
 const iosNavy = join(root, 'ios/App/App/Assets.xcassets/AppIconNavy.appiconset')
@@ -34,22 +39,55 @@ const androidAdaptive = {
   xxxhdpi: 432,
 }
 
-function iosContents(filename) {
+/** One 1024px image per appearance: any, dark, tinted (iOS 18+). */
+function iosContents(any, dark, tinted) {
+  const image = (filename, appearance) => ({
+    ...(appearance ? { appearances: [{ appearance: 'luminosity', value: appearance }] } : {}),
+    filename,
+    idiom: 'universal',
+    platform: 'ios',
+    size: '1024x1024',
+  })
   return JSON.stringify(
     {
-      images: [
-        {
-          filename,
-          idiom: 'universal',
-          platform: 'ios',
-          size: '1024x1024',
-        },
-      ],
+      images: [image(any), image(dark, 'dark'), image(tinted, 'tinted')],
       info: { author: 'xcode', version: 1 },
     },
     null,
     2,
   )
+}
+
+/** Contact sheet: each source at iOS sizes with the rounded-square mask. */
+async function writeSizeCheck(sources, outPath) {
+  const sizes = [180, 120, 60, 40]
+  const gap = 20
+  const rowH = 180 + gap * 2
+  const width = sizes.reduce((sum, s) => sum + s + gap, gap)
+  const tiles = []
+  for (const [row, src] of sources.entries()) {
+    let left = gap
+    for (const size of sizes) {
+      const r = Math.round(size * 0.225)
+      const mask = Buffer.from(
+        `<svg width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${r}"/></svg>`,
+      )
+      const input = await sharp(src)
+        .rotate()
+        .resize(size, size, { fit: 'cover' })
+        .composite([{ input: mask, blend: 'dest-in' }])
+        .png()
+        .toBuffer()
+      tiles.push({ input, left, top: row * rowH + gap + (180 - size) / 2 })
+      left += size + gap
+    }
+  }
+  await sharp({
+    create: { width, height: rowH * sources.length, channels: 4, background: '#7a7a7a' },
+  })
+    .composite(tiles)
+    .png()
+    .toFile(outPath)
 }
 
 async function square1024(src, outPath) {
@@ -93,13 +131,24 @@ mkdirSync(iosNavy, { recursive: true })
 mkdirSync(webIcons, { recursive: true })
 mkdirSync(brand, { recursive: true })
 
-await square1024(whiteSrc, join(iosWhite, 'AppIcon-512@2x.png'))
-writeFileSync(join(iosWhite, 'Contents.json'), iosContents('AppIcon-512@2x.png'))
-
 const alternateIconSrc = existsSync(redSrc) ? redSrc : navySrc
 
+// Default (White) icon: dark appearance uses the Red art.
+await square1024(whiteSrc, join(iosWhite, 'AppIcon-512@2x.png'))
+await square1024(alternateIconSrc, join(iosWhite, 'AppIcon-Dark-1024.png'))
+await square1024(tintedSrc, join(iosWhite, 'AppIcon-Tinted-1024.png'))
+writeFileSync(
+  join(iosWhite, 'Contents.json'),
+  iosContents('AppIcon-512@2x.png', 'AppIcon-Dark-1024.png', 'AppIcon-Tinted-1024.png'),
+)
+
+// Alternate (Red) icon: already dark, so it is its own dark appearance.
 await square1024(alternateIconSrc, join(iosNavy, 'AppIconNavy-1024.png'))
-writeFileSync(join(iosNavy, 'Contents.json'), iosContents('AppIconNavy-1024.png'))
+await square1024(tintedSrc, join(iosNavy, 'AppIconNavy-Tinted-1024.png'))
+writeFileSync(
+  join(iosNavy, 'Contents.json'),
+  iosContents('AppIconNavy-1024.png', 'AppIconNavy-1024.png', 'AppIconNavy-Tinted-1024.png'),
+)
 
 await androidSet(whiteSrc, 'ic_launcher')
 await androidSet(alternateIconSrc, 'ic_launcher_navy')
@@ -124,4 +173,6 @@ await sharp(alternateIconSrc)
   .jpeg({ quality: 88 })
   .toFile(join(brand, 'app-icon-red-preview.jpg'))
 
-console.log('App icons generated.')
+await writeSizeCheck([whiteSrc, alternateIconSrc, tintedSrc], sizeCheck)
+
+console.log('App icons generated. Check resources/app-icons/size-check.png at 40px.')

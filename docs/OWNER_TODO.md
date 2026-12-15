@@ -8,6 +8,16 @@ Newest first. Each item says where it came from and why it matters.
 
 Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can see (Supabase, PostHog, Codemagic, GitHub) and left the rest for you.
 
+### Cleaned-up app icon
+
+- [ ] **Check the new app icon on your iPhone** (2026-12-15, app icon cleanup PR)
+  1. Install the next TestFlight build made after this PR merges.
+  2. Home screen: the White icon should show, without the drips and speckles.
+  3. Long-press the home screen → Edit → Customize, then try Dark and Tinted. Dark should show the Red art, and Tinted a greyscale glass in your tint colour.
+  4. In Decanti, open your account settings and under App icon (below Theme) pick Red. The home-screen icon should switch to the Red art, and Dark and Tinted should still work.
+  5. Swipe down for Spotlight and search "Decanti": the small icon should still read as a glass.
+  Why: dark, tinted and alternate icons only show on a real device, and the cleanup exists to make the small sizes legible.
+
 ### Free cellar raised to 20 wines
 
 - [ ] **Ship the 20-wine build and check the store text** (2026-12-15, free cellar 20 PR #310)
