@@ -56,8 +56,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
   **7. Business email, phone and website**
   - **Email: done 2026-12-14.** Zoho Mail on lowcountrylabs.app. The account is **admin@lowcountrylabs.app** with **hello@** as an alias, display name "Lowcountry Labs", your personal Gmail as the recovery address. Cloudflare has the MX, SPF and DKIM records (added by Zoho's automatic setup) and a DMARC record (`_dmarc`, `p=none`). Tested both ways. Left to do:
-    - Turn on two-factor sign-in in Zoho (My Account, Security) with your real mobile.
-    - Check the plan under Admin Console, Subscription. The card was declined by the bank on 2026-12-14; if the account ended up on the free plan, upgrade to Mail Lite ($12 a year) once a card goes through, for example the business debit card from step 6.
+    - Two-factor sign-in on; plan confirmed as **Mail Lite 5 GB, yearly, renews 2026-12-14** (move billing to the business card from step 6 before then).
     - Use admin@ for Apple, Google Play, D&B, the bank, the IRS, Northwest, iPostal1, Cloudflare and Codemagic; use hello@ on the website and as the public contact.
   - **Phone:** get a number that isn't your personal one. It's shown on the EU App Store page, D&B and Google Play, and Apple and Google may call it to verify.
     - Tried 2026-12-13: Google Voice's free Basic plan, on a separate new Google account made for the business. It said "Google Voice is not currently available for this account", which is common for brand-new accounts. Use the account normally for a day or two (sign in on the phone, two-step verification on with your real mobile, no VPN), then try again after 2026-12-15 at https://voice.google.com (For personal use), or in the Google Voice app. Pick a Charleston 843 number and verify it with your real mobile.
