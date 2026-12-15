@@ -36,7 +36,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 - [ ] **Set up Lowcountry Labs Software LLC and publish Decanti under it** (2026-12-12, legal checklist review, PR #305; name chosen 2026-12-13; steps expanded in PR #306)
   Goal: neither your name nor your home address on the store pages or the state record. About 3–5 weeks end to end; about $300 to start and $130–$250 a year. Do it in this order, because each step needs the one before. Prices and links were checked on 2026-12-13; confirm prices at checkout.
 
-  **Status, 2026-12-13:** done: 1 (name), 2 (domain), 3b (filing submitted). iPostal1 mailbox approved 2026-12-15. Business email working 2026-12-14. Website live 2026-12-15. Waiting on: South Carolina approving the LLC (Northwest submits by 2026-12-17, then a few business days). Next, once the state approves: 4 (operating agreement), 5 (EIN), the business-use Form 1583 in 3a, then 6 (bank). Meanwhile: the phone (retry Google Voice after 2026-12-15) (step 7).
+  **Status, 2026-12-15:** done: 1 (name), 2 (domain), 3a (mailbox approved), 3b (**LLC approved by South Carolina 2026-12-15**), 7 (email, website). Next, in order: download the Articles of Organization from Northwest (Documents), 4 (Northwest's operating agreement: fill in, sign, upload back), 5 (EIN), the business-use Form 1583 in 3a, set the Cloudflare registrant Organization, then 6 (bank). Still open: the phone (step 7).
 
   **1. Confirm the name with the state**: done 2026-12-13.
   - Searched 2026-12-13 at https://businessfilings.sc.gov/BusinessFiling/Entity/Search: the only near-match is **Lowcountry Labs, LLP, which has expired** (formed 2020). "LowCountry Labs and Medical Courier LLC" and "Low country lab services llc" are active but have different names. ("Low Country Apps, LLC" is active since 2016, so Lowcountry Apps was ruled out.)
@@ -102,8 +102,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   - Inside Charleston city limits, a home-based business needs the **Home Occupation Application & Business License**: https://charleston-sc.gov/138. Send it by email to businesslicense@charleston-sc.gov, by mail, or in person at the Permit Center, 2 George Street (843-724-3711). Ask them whether it can be filed online. Renewals are online through the city's Customer Self Service portal.
   - Outside city limits, check with your county or town instead.
 
-  **13. Tell Claude the LLC is approved**
-  - Claude adds "Lowcountry Labs Software LLC" and the business email to the terms and privacy pages (no address needed there). The bundle ID `com.northline.decanti` stays: it can't change, and users never see it.
+  **13. Legal pages name the company: done 2026-12-15.** The terms and privacy policy now say Decanti is made by Lowcountry Labs Software LLC, a South Carolina LLC. The contact stays info@decantiwine.com (no address). The bundle ID `com.northline.decanti` stays: it can't change, and users never see it. Live once this branch merges and the site deploys.
 
   **Ongoing**
   - Renew the registered agent and the city license each year. South Carolina has no annual report fee for an ordinary LLC.
