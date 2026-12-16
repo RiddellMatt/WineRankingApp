@@ -36,7 +36,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 - [ ] **Set up Lowcountry Labs Software LLC and publish Decanti under it** (2026-12-12, legal checklist review, PR #305; name chosen 2026-12-13; steps expanded in PR #306)
   Goal: neither your name nor your home address on the store pages or the state record. About 3–5 weeks end to end; about $300 to start and $130–$250 a year. Do it in this order, because each step needs the one before. Prices and links were checked on 2026-12-13; confirm prices at checkout.
 
-  **Status, 2026-12-15:** done: 1 (name), 2 (domain), 3a (mailbox approved), 3b (**LLC approved by South Carolina 2026-12-15**), 7 (email, website). Articles downloaded; 4 (operating agreement) signed 2026-12-15 and uploaded to Northwest, with the Decanti app and $500 cash as the capital contribution (deposit the $500 once the bank account is open). Next, in order: 5 (EIN, start date 12/14/2026), the business-use Form 1583 in 3a, set the Cloudflare registrant Organization, then 6 (bank). Still open: the phone (step 7).
+  **Status, 2026-12-15:** done: 1 (name), 2 (domain), 3a (mailbox approved), 3b (**LLC approved by South Carolina 2026-12-15**), 7 (email, website). Articles downloaded; 4 (operating agreement) signed 2026-12-15 and uploaded to Northwest, with the Decanti app and $500 cash as the capital contribution (deposit the $500 once the bank account is open). 5 (EIN) done 2026-12-16: county Berkeley (physical location is home), mailing address the iPostal1 box; keep the CP 575 letter with the Articles. Next, in order: the business-use Form 1583 in 3a, set the Cloudflare registrant Organization, then 6 (bank). Still open: the phone (step 7).
 
   **1. Confirm the name with the state**: done 2026-12-13.
   - Searched 2026-12-13 at https://businessfilings.sc.gov/BusinessFiling/Entity/Search: the only near-match is **Lowcountry Labs, LLP, which has expired** (formed 2020). "LowCountry Labs and Medical Courier LLC" and "Low country lab services llc" are active but have different names. ("Low Country Apps, LLC" is active since 2016, so Lowcountry Apps was ruled out.)
@@ -62,7 +62,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   **4. Sign a single-member operating agreement: done 2026-12-15.**
   - Use Northwest's free template, which comes with formation, or any South Carolina single-member LLC template, or ask Claude to draft one for Lowcountry Labs Software LLC. Fill in the company name, you as sole member and owner of 100%, and that profits go to you. Sign it and keep it with the Articles. It's not filed anywhere, but banks ask for it.
 
-  **5. Get an EIN** (free, about 10 minutes)
+  **5. Get an EIN: done 2026-12-16.**
   - Apply at https://www.irs.gov/businesses/small-businesses-self-employed/apply-for-an-employer-identification-number-ein-online, open Mon–Fri during the IRS's online hours. Choose Limited Liability Company, 1 member, located in South Carolina, reason "Started a new business". Use the 3a business address as the mailing address; you're the "responsible party" with your SSN, which isn't made public.
   - Download the **CP 575 confirmation letter** at the end; it isn't easy to get again. Never pay a third-party site for an EIN.
 
