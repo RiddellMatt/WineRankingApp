@@ -1,0 +1,88 @@
+<!doctype html>
+<!--
+  The 1200×630 share card for decantiwine.com links (public/og-image.png).
+  Built from the landing page's own styles and hero phone, so the card matches
+  the site. Regenerate with: node scripts/generate-og-image.mjs
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../public/fonts/fonts.css" />
+    <link rel="stylesheet" href="../public/site.css" />
+    <style>
+      html, body { width: 1200px; height: 630px; overflow: hidden; }
+      body { min-height: 0; }
+      .card {
+        display: grid;
+        grid-template-columns: 1fr 380px;
+        gap: 48px;
+        height: 630px;
+        padding: 0 72px 0 88px;
+        align-items: center;
+      }
+      .card-brand { display: flex; align-items: center; gap: 16px; font-family: var(--font-display); font-weight: 800; font-size: 34px; letter-spacing: -0.02em; }
+      .card-brand img { border-radius: 14px; }
+      .card .kicker { margin-top: 40px; font-size: 18px; }
+      .card h1 { margin: 12px 0 20px; font-size: 82px; line-height: 1.0; }
+      .card .lead { margin: 0; font-size: 26px; line-height: 1.4; max-width: 30rem; }
+      /* The phone runs off the bottom edge, like a device held up to the camera. */
+      .card .phone { width: 340px; align-self: start; margin-top: 64px; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div>
+        <div class="card-brand">
+          <img src="../public/icons/apple-touch-icon.png" alt="" width="64" height="64" />
+          <span>Decanti</span>
+        </div>
+        <p class="kicker">Wine ranking app</p>
+        <h1>Rank every wine you try.</h1>
+        <p class="lead">Rate every bottle, keep a want-to-try list, and share your cellar with friends.</p>
+      </div>
+        <div class="phone" aria-hidden="true">
+          <div class="phone-screen">
+            <p class="phone-title">Tried</p>
+            <ol class="phone-list">
+              <li>
+                <span class="rank">1</span>
+                <span class="dot dot--red"></span>
+                <span class="wine"><b>Barolo</b><small>2019 · Piedmont</small></span>
+                <span class="score">9.4</span>
+              </li>
+              <li>
+                <span class="rank">2</span>
+                <span class="dot dot--white"></span>
+                <span class="wine"><b>Chablis Premier Cru</b><small>2021 · Burgundy</small></span>
+                <span class="score">9.0</span>
+              </li>
+              <li>
+                <span class="rank">3</span>
+                <span class="dot dot--sparkling"></span>
+                <span class="wine"><b>Brut Rosé</b><small>NV · Champagne</small></span>
+                <span class="score">8.7</span>
+              </li>
+              <li>
+                <span class="rank">4</span>
+                <span class="dot dot--red"></span>
+                <span class="wine"><b>Rioja Reserva</b><small>2017 · Rioja</small></span>
+                <span class="score">8.3</span>
+              </li>
+              <li>
+                <span class="rank">5</span>
+                <span class="dot dot--rose"></span>
+                <span class="wine"><b>Côtes de Provence</b><small>2023 · Provence</small></span>
+                <span class="score">7.9</span>
+              </li>
+            </ol>
+            <div class="phone-card">
+              <p class="phone-card-kicker">Want to try</p>
+              <p class="phone-card-name">Brunello di Montalcino</p>
+              <p class="phone-card-pred">Your likely score <b>9.1</b></p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

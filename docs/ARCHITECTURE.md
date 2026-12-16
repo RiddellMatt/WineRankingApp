@@ -23,7 +23,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 | `ios/App`, `android/` | Native projects. App-local iOS code is in `ios/App/App/`. |
 | `mobile/` | Setup guides: Apple sign-in, RevenueCat, AdMob, push, Codemagic, releases. |
 | `.claude/skills/` | Project skills: `reel-review` (reels vs Decanti), `reddit-scout` (Reddit pain points into feature and app ideas; reports in `docs/reddit-scout/`). |
-| `public/` | Static pages: privacy, terms, share, login and password-reset callbacks. |
+| `public/` | Static pages: privacy, terms, share, guides, the 404 page, login and password-reset callbacks. `og-image.png` is the link-preview card, rendered from `scripts/og-card.html` by `scripts/generate-og-image.mjs`. |
 
 ## App shell
 
