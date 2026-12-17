@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '../context/AuthContext'
+import { hasNativeAppleSignIn } from '../lib/appleSignIn'
 import type { ProPlan } from '../config'
 import type { PaywallSource } from '../lib/analytics'
 import { storeName } from '../lib/iapConfig'
@@ -61,6 +63,13 @@ export function ProPaywallSheet({
     onProUnlocked,
   })
   const copy = paywallCopy(source, { winesUsed })
+  const { saveGuestWithOAuth } = useAuth()
+  // A guest on iPhone saves the account with Apple right here, then goes
+  // straight on to the purchase they chose, without leaving the sheet.
+  const appleSave = guest && hasNativeAppleSignIn()
+  const [savingWithApple, setSavingWithApple] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const continueAfterSaveRef = useRef(false)
 
   useEffect(() => lockAppScroll(), [])
 
@@ -68,7 +77,7 @@ export function ProPaywallSheet({
     if (pro) onClose()
   }, [pro, onClose])
 
-  const busy = checkout.checkoutPlan !== null
+  const busy = checkout.checkoutPlan !== null || savingWithApple
   // Closing by hand slides the sheet down; closes that hand off to another
   // screen (sign in, promo code) stay instant.
   const sheet = useSheetDismiss({ onClose, locked: busy })
@@ -83,7 +92,9 @@ export function ProPaywallSheet({
   const cancelWhere = checkout.path === 'store' ? ` in ${storeName()}` : ''
 
   let ctaLabel: string
-  if (busy) ctaLabel = checkout.storeIap ? 'Processing…' : 'Starting checkout…'
+  if (savingWithApple) ctaLabel = 'Saving your account…'
+  else if (busy) ctaLabel = checkout.storeIap ? 'Processing…' : 'Starting checkout…'
+  else if (appleSave) ctaLabel = 'Continue with Apple'
   else if (guest) ctaLabel = 'Save your account to continue'
   else if (!checkout.canCheckout) ctaLabel = 'Sign in to continue'
   else if (trial) ctaLabel = `Start ${trial}`
@@ -93,7 +104,34 @@ export function ProPaywallSheet({
     ? `${trial[0].toUpperCase()}${trial.slice(1)}, then ${priceLabel}. Auto-renews; cancel anytime${cancelWhere} before the trial ends and you won’t be charged.`
     : `${priceLabel}, auto-renews until you cancel${cancelWhere}.`
 
+  // Once the Apple save turns the guest into a saved account, carry on to checkout.
+  useEffect(() => {
+    if (guest || !continueAfterSaveRef.current || !checkout.canCheckout) return
+    continueAfterSaveRef.current = false
+    void checkout.upgrade(plan).then((done) => {
+      if (done) onClose()
+    })
+    // Runs when the account stops being a guest; plan and checkout are read then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guest, checkout.canCheckout])
+
+  async function saveWithApple() {
+    setSaveError(null)
+    setSavingWithApple(true)
+    continueAfterSaveRef.current = true
+    const err = await saveGuestWithOAuth('apple')
+    setSavingWithApple(false)
+    if (err) {
+      continueAfterSaveRef.current = false
+      setSaveError(err)
+    }
+  }
+
   async function handleContinue() {
+    if (appleSave) {
+      await saveWithApple()
+      return
+    }
     if (guest && onSaveAccount) {
       // The paywall stays open underneath, ready once the account is saved.
       onSaveAccount()
@@ -217,7 +255,7 @@ export function ProPaywallSheet({
               </div>
               <button
                 type="button"
-                className="btn primary pro-paywall-cta"
+                className={`btn primary pro-paywall-cta${appleSave && !busy ? ' oauth apple' : ''}`}
                 onClick={() => void handleContinue()}
                 disabled={busy}
               >
@@ -225,9 +263,20 @@ export function ProPaywallSheet({
               </button>
               {guest && (
                 <p className="pro-paywall-guest-note">
-                  Pro belongs to your account, so save it first. You keep your cellar.
+                  {appleSave
+                    ? 'Pro belongs to your account. Apple saves it in one step, then you choose to buy. You keep your cellar.'
+                    : 'Pro belongs to your account, so save it first. You keep your cellar.'}
+                  {appleSave && onSaveAccount && (
+                    <>
+                      {' '}
+                      <button type="button" className="link-btn" disabled={busy} onClick={onSaveAccount}>
+                        Use email or Google
+                      </button>
+                    </>
+                  )}
                 </p>
               )}
+              {saveError && <p className="form-error">{saveError}</p>}
               {(checkout.canCheckout || guest) && priceLabel && <p className="pro-paywall-terms">{terms}</p>}
               {checkout.path === 'store' && (checkout.canCheckout || guest) && (
                 <button

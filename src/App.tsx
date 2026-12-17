@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { computeTastingRhythm } from './lib/tastingRhythm'
 import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineType } from './types'
@@ -28,7 +28,7 @@ import { AdBannerProbe } from './components/AdBannerProbe'
 import { setBannerAdDebug } from './lib/bannerAdDebug'
 import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/bannerAds'
 import { isNativeApp } from './lib/platform'
-import { notePaywallSource, setUserProperties, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
+import { captureError, featureFlagEnabled, notePaywallSource, setUserProperties, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
 import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenueCat'
 import { useAuth } from './context/AuthContext'
 import type { AddWineDestination } from './lib/addWine'
@@ -47,9 +47,9 @@ import {
   IconBarChart,
   IconChatBubble,
   IconCellarList,
+  IconWineList,
   IconShare,
   IconEllipsis,
-  IconLock,
   IconPlus,
 } from './components/icons/UiIcons'
 import { Avatar } from './components/Avatar'
@@ -109,6 +109,11 @@ import {
 import { CellarExample } from './components/CellarExample'
 import { ImportHistorySheet } from './components/ImportHistorySheet'
 import { refreshFreeScansLeft } from './lib/freeScans'
+import { cellarToCsv } from './lib/cellarCsv'
+import { dismissStatsReadyPrompt, statsReadyPromptDue } from './lib/statsReadyPrompt'
+import { statsTeaserHook } from './lib/statsTeaser'
+import { StatsReadyPrompt } from './components/StatsReadyPrompt'
+import { exportTextFile } from './lib/exportFile'
 import { MAX_IMPORT_WINES, type ImportPreview } from './lib/wineImport'
 import { UserGuide } from './components/UserGuide'
 import { dismissCellarExample, hasDismissedCellarExample, cellarExampleVisible } from './lib/cellarExample'
@@ -199,6 +204,7 @@ import {
   favoriteRatingValue,
   wineEnjoyment,
   isWineFavorite,
+  loadLocalRankingPreference,
   needsRankingPreferenceSetup,
   normalizeWine,
   resolveRankingPreference,
@@ -235,6 +241,10 @@ const ProfileScreen = lazy(() => import('./components/ProfileScreen').then((m) =
 
 /** Rated wines before we ask whether taste or value matters more. */
 const RANKING_QUESTION_AFTER = 3
+/** Cellar promo cards appear after this many wines in the list. */
+const CELLAR_PROMO_AFTER = 3
+/** PostHog flag: free users it covers see no banner ads. */
+const ADS_HOLDOUT_FLAG = 'ads-holdout'
 
 /** Search, sort and filters appear once a list is long enough to need them. */
 const CELLAR_TOOLS_MIN = 5
@@ -366,6 +376,9 @@ export default function App() {
   const forceGuide =
     import.meta.env.DEV && new URLSearchParams(window.location.search).has('guide')
   const [rankingSetupOpen, setRankingSetupOpen] = useState(false)
+  // A wine-list photo taken from outside the Add tab, handed to the menu scan there.
+  const [pendingMenuFile, setPendingMenuFile] = useState<File | null>(null)
+  const menuFileInputRef = useRef<HTMLInputElement>(null)
   const [rankingSetupBusy, setRankingSetupBusy] = useState(false)
   const [savingFriendWishlistKey, setSavingFriendWishlistKey] = useState<string | null>(null)
   const [friendCount, setFriendCount] = useState(0)
@@ -536,12 +549,29 @@ export default function App() {
     !authLoading && (offlineMode || !configured || Boolean(user))
   const authGateScreen = configured && !offlineMode && !user
 
-  const adsAllowed = adsEnabledForAccount({
+  const adsForAccount = adsEnabledForAccount({
     signedIn: Boolean(cloudUser),
     profileLoaded,
     profileIsPro: profile?.isPro,
     localPro: pro,
   })
+  // A PostHog flag can hold some free users out of ads, so upgrade rates
+  // with and without banners can be compared. Off (everyone sees ads) until
+  // the flag exists and is rolled out.
+  const [adsHoldout, setAdsHoldout] = useState(false)
+  useEffect(() => {
+    if (!adsForAccount) return
+    let cancelled = false
+    void featureFlagEnabled(ADS_HOLDOUT_FLAG).then((held) => {
+      if (cancelled) return
+      setAdsHoldout(held)
+      setUserProperties({ ads_holdout: held })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [adsForAccount, cloudUser?.id])
+  const adsAllowed = adsForAccount && !adsHoldout
 
   useEffect(() => onLaunchComplete(() => setLaunchComplete(true)), [])
 
@@ -560,12 +590,12 @@ export default function App() {
       void hideNativeTabBar()
       return
     }
+    // Guests have no friends to see, so Social waits until the account is saved.
     void syncNativeTabBar({
-      signedIn: Boolean(cloudUser),
-      pro,
+      signedIn: Boolean(cloudUser) && !isGuest,
       selected: lastNativeTabRef.current,
     })
-  }, [authLoading, launchComplete, mainAppShell, authGateScreen, cloudUser, pro])
+  }, [authLoading, launchComplete, mainAppShell, authGateScreen, cloudUser, isGuest])
 
   useEffect(() => {
     if (view !== 'profile') void selectNativeTab(view)
@@ -1321,6 +1351,26 @@ export default function App() {
     )
   }, [profile?.rankingPreference, cloudUser, profileLoaded, progressResetTick, rankingQuestionDue, otherSheetOpen])
 
+  // Guests have no Social tab; send one who lands there to the cellar.
+  useEffect(() => {
+    if (isGuest && view === 'friends' && !guideOpen) setView('cellar')
+  }, [isGuest, view, guideOpen])
+
+  // A ranking choice saved only on this phone (the profile save failed)
+  // goes to the account once the profile loads without one.
+  const rankingSyncTriedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!cloudUser || !profileLoaded || !profile || profile.rankingPreference) return
+    const local = loadLocalRankingPreference()
+    if (!local || rankingSyncTriedRef.current === cloudUser.id) return
+    rankingSyncTriedRef.current = cloudUser.id
+    updateRankingPreference(local)
+      .then(setProfile)
+      .catch(() => {
+        // Still ranked locally; try again next launch.
+      })
+  }, [cloudUser, profileLoaded, profile])
+
   useEffect(() => {
     document.documentElement.classList.toggle('user-guide-open', guideOpen)
     return () => document.documentElement.classList.remove('user-guide-open')
@@ -1687,7 +1737,14 @@ export default function App() {
   // One promo above the Cellar list at a time (DESIGN.md, Screen layout): a
   // limit first, then the time-limited year recap, then the rest. The others
   // wait their turn, so wines show above the fold.
-  const cellarPromo: 'limit' | 'recap' | 'guest' | 'quiz' | null =
+  const [statsReadyTick, setStatsReadyTick] = useState(0)
+  const statsReadyDue = useMemo(
+    () => statsReadyPromptDue({ pro, ratedCount: ratedTriedCount, userId: cloudUser?.id }),
+    // The tick re-reads the dismissal after "Not now".
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pro, ratedTriedCount, cloudUser?.id, statsReadyTick],
+  )
+  const cellarPromo: 'limit' | 'recap' | 'guest' | 'stats' | 'quiz' | null =
     cellarSegment !== 'tried'
       ? null
       : atFreeLimit
@@ -1696,10 +1753,18 @@ export default function App() {
           ? 'recap'
           : isGuest && guestNudgeDue(cellarTried.length, guestNudgeTick)
             ? 'guest'
-            : cellarTried.length > 0 && tasteQuizPromptVisible
-              ? 'quiz'
-              : null
+            : statsReadyDue
+              ? 'stats'
+              : cellarTried.length > 0 && tasteQuizPromptVisible
+                ? 'quiz'
+                : null
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
+
+  /** One tap from the cellar to the camera for a wine list; the Add tab scans it. */
+  function scanWineList(from: 'cellar_header' | 'empty_cellar') {
+    track({ name: 'wine_list_scan_opened', props: { from } })
+    menuFileInputRef.current?.click()
+  }
 
   function goToAddTab() {
     setFriendView(null)
@@ -1793,9 +1858,16 @@ export default function App() {
     source: 'quiz' | 'prompt' | 'settings',
   ) {
     saveLocalRankingPreference(preference)
+    // Rank on this phone first, so a failed save never leaves the old order
+    // on screen or the question stuck open.
+    let saveError: unknown = null
     if (cloudUser) {
-      const updatedProfile = await updateRankingPreference(preference)
-      setProfile(updatedProfile)
+      try {
+        const updatedProfile = await updateRankingPreference(preference)
+        setProfile(updatedProfile)
+      } catch (e) {
+        saveError = e
+      }
     }
     setWines((prev) => {
       const next = prev.map((w) => applyCompositeRating(w, preference))
@@ -1808,6 +1880,7 @@ export default function App() {
     })
     setRankingSetupOpen(false)
     track({ name: 'ranking_preference_set', props: { preference, source } })
+    if (saveError) throw saveError
   }
 
   async function handleRankingPreferenceChoose(preference: RankingPreference) {
@@ -1815,7 +1888,10 @@ export default function App() {
     try {
       await applyRankingPreference(preference, 'prompt')
     } catch (e) {
-      showError(failureMessage("Couldn't save your ranking preference.", e), e)
+      // The choice is already in use on this phone; the profile catches up
+      // the next time it loads (see the effect that syncs the local choice).
+      captureError(e, { where: 'ranking_preference_prompt' })
+      showToast('Saved on this phone. It will sync to your account later.')
     } finally {
       setRankingSetupBusy(false)
     }
@@ -2166,13 +2242,20 @@ export default function App() {
       openPaywall('export')
       return
     }
-    const blob = new Blob([JSON.stringify(wines, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `decanti-export-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-    URL.revokeObjectURL(url)
+    const date = new Date().toISOString().slice(0, 10)
+    track({ name: 'cellar_exported', props: { format: 'backup', wines: wines.length } })
+    exportTextFile(`decanti-backup-${date}.json`, JSON.stringify(wines, null, 2), 'application/json').catch((e) =>
+      showError(failureMessage("Couldn't export your cellar.", e), e),
+    )
+  }
+
+  /** The cellar as a spreadsheet, on every plan: ratings are never locked in. */
+  function handleExportCsv() {
+    const date = new Date().toISOString().slice(0, 10)
+    track({ name: 'cellar_exported', props: { format: 'csv', wines: wines.length } })
+    exportTextFile(`decanti-cellar-${date}.csv`, cellarToCsv(wines, rankingPreference), 'text/csv').catch((e) =>
+      showError(failureMessage("Couldn't export your cellar.", e), e),
+    )
   }
 
   function openHistoryImport(source: 'settings' | 'empty_cellar') {
@@ -2319,6 +2402,57 @@ export default function App() {
   }
 
   const activeGuide = guideOpen ? USER_GUIDE_STEPS[guideStep] : undefined
+  // Promo cards sit in the list after the first few wines, so the cellar
+  // opens on wines. The free-limit banner stays on top: it blocks logging.
+  const promoCard =
+    cellarPromo && cellarPromo !== 'limit' ? (
+      <>
+              {cellarPromo === 'recap' && (
+                <YearRecapEntry
+                  year={recapYear}
+                  soFar={isYearSoFar(recapYear)}
+                  onOpen={() => openYearRecap('cellar_banner')}
+                  onDismiss={() => {
+                    dismissRecapBanner(recapYear)
+                    setRecapBannerDismissed(true)
+                  }}
+                />
+              )}
+
+              {cellarPromo === 'guest' && (
+                <GuestSaveCard
+                  variant="cellar"
+                  count={cellarTried.length}
+                  onSave={() => openSaveAccount('A guest cellar is lost if you delete the app or change phones. Add a login to keep it.')}
+                  onDismiss={() => {
+                    dismissGuestNudge(cellarTried.length)
+                    setGuestNudgeTick((n) => n + 1)
+                  }}
+                />
+              )}
+
+              {cellarPromo === 'stats' && (
+                <StatsReadyPrompt
+                  hook={statsTeaserHook(cellarTried, rankingPreference)}
+                  onOpen={() => {
+                    track({ name: 'stats_ready_prompt_opened', props: {} })
+                    dismissStatsReadyPrompt(cloudUser?.id)
+                    setStatsReadyTick((n) => n + 1)
+                    selectTab('insights')
+                  }}
+                  onDismiss={() => {
+                    dismissStatsReadyPrompt(cloudUser?.id)
+                    setStatsReadyTick((n) => n + 1)
+                  }}
+                />
+              )}
+
+              {cellarPromo === 'quiz' && (
+                <TasteQuizPrompt onStart={openTasteQuiz} onDismiss={dismissTasteQuizPrompt} />
+              )}
+      </>
+    ) : null
+
 
   return (
     <div className="app">
@@ -2345,6 +2479,17 @@ export default function App() {
           )}
           <h1 ref={headerTitleRef} className="header-page-title">{headerPageTitle}</h1>
           <div className="header-actions">
+            {view === 'cellar' && !navBack && (
+              <button
+                type="button"
+                className="notifications-trigger header-scan-list"
+                aria-label="Scan a wine list"
+                title="Scan a wine list"
+                onClick={() => scanWineList('cellar_header')}
+              >
+                <IconWineList size={20} />
+              </button>
+            )}
             {cloudUser && !isGuest && view === 'friends' && !friendView && (
               <NotificationsBell
                 enabled
@@ -2360,6 +2505,20 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      <input
+        ref={menuFileInputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (!file) return
+          setPendingMenuFile(file)
+          if (view !== 'scan') selectTab('scan')
+        }}
+      />
 
       <main ref={contentRef} className="content">
         <Suspense fallback={<ViewLoading />}>
@@ -2404,9 +2563,12 @@ export default function App() {
             onReplayGuide={cloudUser ? replayUserGuide : undefined}
             tastePrior={tastePrior}
             onTakeTasteQuiz={openTasteQuiz}
+            tasteQuizTaken={Boolean(tastePrior)}
             yearRecap={yearRecapReady ? { year: recapYear, soFar: isYearSoFar(recapYear) } : null}
             onOpenYearRecap={() => openYearRecap('profile')}
             onExport={handleExport}
+            onExportCsv={handleExportCsv}
+            onOpenProfile={openProfile}
             onImport={handleImportClick}
             onImportHistory={() => openHistoryImport('settings')}
             onUpgrade={() => openPaywall('settings')}
@@ -2480,6 +2642,10 @@ export default function App() {
             cellarFull={atFreeLimit}
             tastePrior={tastePrior}
             friendWines={friendRatedWines}
+            guest={isGuest}
+            pendingMenuFile={pendingMenuFile}
+            onPendingMenuFileTaken={() => setPendingMenuFile(null)}
+            onTakeTasteQuiz={openTasteQuiz}
           />
         ) : view === 'insights' ? (
           pro ? (
@@ -2532,9 +2698,8 @@ export default function App() {
 
             {cellarSegment === 'tried' && stats && stats.count > 0 && (
               <section className="cellar-summary" aria-label="Cellar summary">
-                <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
-                  <strong>{stats.count}</strong> {stats.count === 1 ? 'wine' : 'wines'}
-                </button>
+                {/* The count is on the Tried tab above, so the line starts with
+                    the streak or the average. */}
                 {/* A streak of two weeks or more takes the average's place: the
                     average is on Stats, and the streak is a reason to log today. */}
                 {rhythm.weeks >= 2 ? (
@@ -2588,34 +2753,6 @@ export default function App() {
               </div>
             )}
 
-            {cellarPromo === 'recap' && (
-              <YearRecapEntry
-                year={recapYear}
-                soFar={isYearSoFar(recapYear)}
-                onOpen={() => openYearRecap('cellar_banner')}
-                onDismiss={() => {
-                  dismissRecapBanner(recapYear)
-                  setRecapBannerDismissed(true)
-                }}
-              />
-            )}
-
-            {cellarPromo === 'guest' && (
-              <GuestSaveCard
-                variant="cellar"
-                count={cellarTried.length}
-                onSave={() => openSaveAccount('A guest cellar is lost if you delete the app or change phones. Add a login to keep it.')}
-                onDismiss={() => {
-                  dismissGuestNudge(cellarTried.length)
-                  setGuestNudgeTick((n) => n + 1)
-                }}
-              />
-            )}
-
-            {cellarPromo === 'quiz' && (
-              <TasteQuizPrompt onStart={openTasteQuiz} onDismiss={dismissTasteQuizPrompt} />
-            )}
-
             {cellarSegment === 'wishlist' && atWishlistLimit && (
               <div className="limit-banner">
                 <span>You&apos;ve used all {FREE_WISHLIST_LIMIT} free wishlist spots.</span>
@@ -2660,6 +2797,7 @@ export default function App() {
                       setLovedWinesOpen(true)
                     }}
                     onScan={() => startAddWine('tried', true)}
+                    onScanWineList={() => scanWineList('empty_cellar')}
                     onImport={() => openHistoryImport('empty_cellar')}
                     onRemove={() => {
                       dismissCellarExample(exampleUserId)
@@ -2766,9 +2904,10 @@ export default function App() {
               </ol>
             ) : (
               <ol className="wine-list">
-                {visible.map((wine) => (
+                {visible.map((wine, index) => (
+                  <Fragment key={wine.id}>
+                  {index === CELLAR_PROMO_AFTER && promoCard && <li className="wine-list-promo">{promoCard}</li>}
                   <WineCard
-                    key={wine.id}
                     wine={wine}
                     rank={rankById.get(wine.id) ?? 0}
                     rankingPreference={rankingPreference}
@@ -2785,7 +2924,9 @@ export default function App() {
                     onDelete={() => handleDelete(wine)}
                     onPourAgain={() => void handlePourAgain(wine)}
                   />
+                  </Fragment>
                 ))}
+                {visible.length <= CELLAR_PROMO_AFTER && promoCard && <li className="wine-list-promo">{promoCard}</li>}
               </ol>
             )}
             {cellarSegment === 'tried' &&
@@ -2820,7 +2961,7 @@ export default function App() {
           <IconCellarList className="tab-icon-svg" size={22} />
           <span className="tab-dock-label">Cellar</span>
         </button>
-        {(cloudUser || activeGuide?.tab === 'friends') && (
+        {((cloudUser && !isGuest) || activeGuide?.tab === 'friends') && (
           <button
             type="button"
             className={`tab tab-icon ${view === 'friends' ? 'active' : ''}${activeGuide?.tab === 'friends' ? ' tour-target' : ''}`}
@@ -2847,17 +2988,12 @@ export default function App() {
         <button
           type="button"
           className={`tab tab-icon ${view === 'insights' ? 'active' : ''}`}
-          aria-label={pro ? 'Stats' : 'Stats (Pro feature)'}
+          aria-label="Stats"
           aria-current={view === 'insights' ? 'page' : undefined}
           onClick={() => selectTab('insights')}
         >
           <IconBarChart className="tab-icon-svg" size={22} />
           <span className="tab-dock-label">Stats</span>
-          {!pro && (
-            <span className="tab-lock-badge" title="Decanti Pro">
-              <IconLock className="tab-lock-icon" size={10} />
-            </span>
-          )}
         </button>
         <button
           type="button"
@@ -2893,6 +3029,7 @@ export default function App() {
           rankingPreference={rankingPreference}
           pro={pro}
           signedIn={Boolean(cloudUser)}
+          guest={isGuest}
           cloudConfigured={isSupabaseConfigured}
           userId={cloudUser?.id}
           tastePrior={tastePrior}
@@ -2961,7 +3098,7 @@ export default function App() {
       )}
 
       {rankingSetupOpen && (
-        <RankingPreferenceModal onChoose={handleRankingPreferenceChoose} busy={rankingSetupBusy} />
+        <RankingPreferenceModal onChoose={handleRankingPreferenceChoose} busy={rankingSetupBusy} ratedCount={ratedTriedCount} />
       )}
 
       {activeGuide && (

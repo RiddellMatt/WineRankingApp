@@ -10,7 +10,8 @@ import {
   sharePageRoutingScript,
 } from '../src/lib/storeRouting.ts'
 import {
-  FREE_AI_SCANS,
+  FREE_LABEL_SCANS,
+  FREE_MENU_SCANS,
   resolveScanAllowance,
   usageCountedSince,
 } from '../supabase/functions/_shared/scanQuota.ts'
@@ -60,8 +61,9 @@ function bottle(id: string, enjoyment: number) {
   }
 }
 
-test('free AI scans stop at five, and Pro keeps the monthly cap', () => {
-  assert.equal(FREE_AI_SCANS, 5)
+test('free AI scans are split by kind, and Pro keeps the monthly cap', () => {
+  assert.equal(FREE_MENU_SCANS, 3)
+  assert.equal(FREE_LABEL_SCANS, 2)
   assert.deepEqual(
     resolveScanAllowance({ isPro: false, used: 4, monthlyLimit: 30, freeAllowance: 5 }),
     { allowed: true, limit: 5 },

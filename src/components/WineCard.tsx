@@ -89,6 +89,10 @@ interface Props {
   onPourAgain?: () => void
 }
 
+
+/** Wines rated this high get a "Find this wine" link, as favourites do. */
+const FIND_AGAIN_MIN_SCORE = 8
+
 export function WineCard({
   wine,
   rank,
@@ -209,7 +213,8 @@ export function WineCard({
             </span>
           ))}
         </div>
-        {favorited && !readOnly && (
+        {/* A labelled way to buy again, for the wines worth buying again. */}
+        {(favorited || score >= FIND_AGAIN_MIN_SCORE) && !readOnly && (
           <div className="wine-find-again">
             <ShopForWine target={wine} wineName={wine.name} variant="text" />
           </div>
@@ -440,7 +445,6 @@ function WineDetailSheet({
               </button>
               <div className="wine-detail-tools">
                 <ShareWineButton wine={wine} score={score} />
-                <ShopForWine target={wine} wineName={wine.name} variant="icon" />
                 {/* Kept apart from the other tools; deleting asks first. */}
                 <button
                   type="button"

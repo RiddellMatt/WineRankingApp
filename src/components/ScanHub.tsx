@@ -23,6 +23,11 @@ interface Props {
   cellarFull?: boolean
   tastePrior?: TastePrior | null
   friendWines?: readonly FriendWine[]
+  guest?: boolean
+  /** A wine-list photo taken from the cellar, to scan as soon as this tab opens. */
+  pendingMenuFile?: File | null
+  onPendingMenuFileTaken?: () => void
+  onTakeTasteQuiz?: () => void
 }
 
 export function ScanHub({
@@ -41,6 +46,10 @@ export function ScanHub({
   cellarFull = false,
   tastePrior = null,
   friendWines,
+  guest = false,
+  pendingMenuFile = null,
+  onPendingMenuFileTaken,
+  onTakeTasteQuiz,
 }: Props) {
   return (
     <div className="scan-hub">
@@ -78,6 +87,10 @@ export function ScanHub({
         isInCellar={isInCellar}
         tastePrior={tastePrior}
         friendWines={friendWines}
+        guest={guest}
+        pendingFile={pendingMenuFile}
+        onPendingFileTaken={onPendingMenuFileTaken}
+        onTakeTasteQuiz={onTakeTasteQuiz}
       />
     </div>
   )

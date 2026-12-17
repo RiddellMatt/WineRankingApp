@@ -109,6 +109,9 @@ export type AnalyticsEvent =
     }
   | { name: 'top_list_shared'; props: { count: number; linked: boolean } }
   | { name: 'loved_wines_opened'; props: Record<string, never> }
+  | { name: 'stats_ready_prompt_opened'; props: Record<string, never> }
+  | { name: 'cellar_exported'; props: { format: 'csv' | 'backup'; wines: number } }
+  | { name: 'wine_list_scan_opened'; props: { from: 'cellar_header' | 'empty_cellar' } }
   | { name: 'loved_wines_added'; props: { count: number; signed_in: boolean } }
   | { name: 'history_import_completed'; props: { source: string; imported: number; held_back: number; pro: boolean } }
 
@@ -294,6 +297,30 @@ function writeKey(key: string, value: string): void {
   } catch {
     // Ignore; worst case an event is counted twice or skipped.
   }
+}
+
+/**
+ * Reads a PostHog feature flag once flags have loaded. Resolves false when
+ * analytics is off or unconfigured, or after `timeoutMs`, so callers can
+ * treat "off" as the default.
+ */
+export function featureFlagEnabled(key: string, timeoutMs = 4000): Promise<boolean> {
+  if (!enabled()) return Promise.resolve(false)
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (value: boolean) => {
+      if (done) return
+      done = true
+      resolve(value)
+    }
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    withClient((ph) => {
+      ph.onFeatureFlags(() => {
+        clearTimeout(timer)
+        finish(ph.isFeatureEnabled(key) === true)
+      })
+    })
+  })
 }
 
 export function setUserProperties(props: Record<string, string | number | boolean>): void {

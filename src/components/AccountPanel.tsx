@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { FREE_WINE_LIMIT } from '../config'
-import { FREE_AI_SCANS } from '../../supabase/functions/_shared/scanQuota'
+import { freeScansFor } from '../../supabase/functions/_shared/scanQuota'
 import { useFreeScansLeft } from '../lib/freeScans'
 import { paywallCopy } from '../lib/paywallCopy'
 import { activatePro } from '../pro'
@@ -63,7 +63,13 @@ interface Props {
   backLabel?: string
   onReplayGuide?: () => void
   onTakeTasteQuiz?: () => void
+  /** Whether the taste quiz has been taken, for the row's wording. */
+  tasteQuizTaken?: boolean
   onExport?: () => void
+  /** Spreadsheet export, free on every plan. */
+  onExportCsv?: () => void
+  /** Opens the profile screen (activity, badges, passport). */
+  onOpenProfile?: () => void
   onImport?: () => void
   onImportHistory?: () => void
   /** Opens the Pro plans sheet, the one place Pro is bought. */
@@ -93,7 +99,10 @@ export function AccountPanel({
   backLabel = 'Back',
   onReplayGuide,
   onTakeTasteQuiz,
+  tasteQuizTaken = false,
   onExport,
+  onExportCsv,
+  onOpenProfile,
   onImport,
   onImportHistory,
   onUpgrade,
@@ -126,7 +135,8 @@ export function AccountPanel({
     onInfo: setProfileInfo,
   })
   const { path, storeIap, canCheckout, restoreBusy } = checkout
-  const freeScans = useFreeScansLeft()
+  const freeMenuScans = useFreeScansLeft('menu')
+  const freeLabelScans = useFreeScansLeft('label')
   const iapSetupHint = checkout.setupHint
   const visibleCodeError = codeError || checkout.error
   const [myTrial, setMyTrial] = useState<MyTrial | null>(null)
@@ -422,13 +432,25 @@ export function AccountPanel({
           theme={savedTheme}
           onSelect={(section) => onSettingsSectionChange(section)}
           onSeePlans={signedIn && path !== 'unavailable' ? onUpgrade : undefined}
+          proOffer={
+            path === 'unavailable'
+              ? null
+              : checkout.annualTrialLabel
+                ? `${checkout.annualTrialLabel[0].toUpperCase()}${checkout.annualTrialLabel.slice(1)}`
+                : checkout.annualPerMonthLabel
+                  ? `From ${checkout.annualPerMonthLabel}`
+                  : null
+          }
           onThemeChange={applyMenuTheme}
           onSignOut={signedIn ? onSignOut : undefined}
           onSignIn={guest ? onSaveAccount : !signedIn && cloudConfigured ? onSignIn : undefined}
           guest={guest}
           onReplayGuide={onReplayGuide}
           onTakeTasteQuiz={onTakeTasteQuiz}
+          tasteQuizTaken={tasteQuizTaken}
           onExport={onExport}
+          onExportCsv={onExportCsv}
+          onOpenProfile={onOpenProfile}
           onImport={onImport}
           onImportHistory={onImportHistory}
         />
@@ -637,12 +659,22 @@ export function AccountPanel({
                   <span style={{ width: `${Math.min(100, (wineCount / FREE_WINE_LIMIT) * 100)}%` }} />
                 </div>
                 {signedIn && (
-                  <div className="sub-usage-row">
-                    <span>Free AI scans</span>
-                    <span>
-                      {freeScans} of {FREE_AI_SCANS} left
-                    </span>
-                  </div>
+                  <>
+                    <div className="sub-usage-row">
+                      <span>Wine-list scans</span>
+                      <span>
+                        {freeMenuScans} of {Math.max(freeMenuScans, freeScansFor('menu', guest))} left
+                      </span>
+                    </div>
+                    <div className="sub-usage-row">
+                      <span>AI label scans</span>
+                      <span>
+                        {guest && freeScansFor('label', true) === 0
+                          ? 'Save your account'
+                          : `${freeLabelScans} of ${Math.max(freeLabelScans, freeScansFor('label', guest))} left`}
+                      </span>
+                    </div>
+                  </>
                 )}
               </div>
             )}

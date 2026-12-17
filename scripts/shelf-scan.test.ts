@@ -39,15 +39,26 @@ test('shelf results match on the grape and region the label shows', () => {
   assert.match(ranked[0].line, /Zuccardi/)
 })
 
-test('free scans are one lifetime allowance, plus any invite bonus', () => {
-  assert.equal(free.remainingFreeScans(0), 5)
-  assert.equal(free.remainingFreeScans(4), 1)
-  assert.equal(free.remainingFreeScans(9), 0)
-  assert.equal(free.remainingFreeScans(5, 3), 3)
-  free.setFreeScansLeft(2)
-  assert.equal(free.freeScansLeft(), 2)
-  free.setFreeScansLeft(-1)
-  assert.equal(free.freeScansLeft(), 0)
+test('free scans are a lifetime allowance per kind, and invite bonuses add to wine lists', () => {
+  assert.equal(free.remainingFreeScans('menu', 0, 0, false), 3)
+  assert.equal(free.remainingFreeScans('menu', 2, 0, false), 1)
+  assert.equal(free.remainingFreeScans('menu', 9, 0, false), 0)
+  assert.equal(free.remainingFreeScans('menu', 3, 3, false), 3)
+  assert.equal(free.remainingFreeScans('menu', 0, 0, true), 2)
+  assert.equal(free.remainingFreeScans('label', 0, 5, false), 2)
+  assert.equal(free.remainingFreeScans('label', 0, 0, true), 0)
+  free.setFreeScansLeft('menu', 2)
+  free.setFreeScansLeft('label', 1)
+  assert.equal(free.freeScansLeft('menu'), 2)
+  assert.equal(free.freeScansLeft('label'), 1)
+  free.setFreeScansLeft('menu', -1)
+  assert.equal(free.freeScansLeft('menu'), 0)
+})
+
+test('the free scan line names the kind and what saving the account adds', () => {
+  assert.equal(free.freeScanLine('menu', 1, false), '1 free wine-list scan left.')
+  assert.match(free.freeScanLine('menu', 0, true), /No free wine-list scans left\. Save your account for 1 more\./)
+  assert.match(free.freeScanLine('label', 0, true), /read on this phone/)
 })
 
 test('the shelf paywall talks about shops', () => {

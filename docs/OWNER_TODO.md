@@ -8,6 +8,25 @@ Newest first. Each item says where it came from and why it matters.
 
 Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can see (Supabase, PostHog, Codemagic, GitHub) and left the rest for you.
 
+### UX audit fixes (branch `claude/gracious-heisenberg-m9jfqn`)
+
+- [ ] **Apply the profile-save fix to production** (2026-12-17, UX audit PR)
+  1. Approve Claude applying `supabase/migrations/20261220_profiles_update_no_recursion.sql`, or run it in the Supabase SQL editor.
+  2. Sign in as the test account, change the display name and check it sticks after a reload.
+  Why: until then every profile save fails for every user (name, photo, ranking choice, taste quiz, push settings) with "infinite recursion detected in policy".
+- [ ] **Redeploy `scan-menu` and `scan-label`** (2026-12-17, UX audit PR, after merging)
+  1. `supabase functions deploy scan-menu` and `supabase functions deploy scan-label`.
+  Why: free scans are now split by kind (3 wine-list and 2 label scans for accounts, 2 and 0 for guests). The app shows the new numbers, but the server counts the old way until redeployed. Change the numbers in `supabase/functions/_shared/scanQuota.ts` first if you want different ones.
+- [ ] **Check on a real iPhone** (2026-12-17, UX audit PR)
+  1. As a guest, open Pro and tap "Continue with Apple": the account should save and the purchase sheet should follow.
+  2. More → "Export to a spreadsheet": the share sheet should offer the CSV.
+  3. As a guest, the native tab bar should have no Social tab.
+  Why: the browser can't show Apple sign-in, the share sheet or the native tab bar.
+- [ ] **After launch, turn on the ads holdout** (2026-12-17, UX audit PR)
+  1. PostHog → Feature flags → new flag `ads-holdout`, released to 10–20% of users.
+  2. After 4–6 weeks, ask Claude to compare upgrade rates by the `ads_holdout` person property.
+  Why: shows whether banner ads cost more in lost upgrades than they earn. Without the flag everyone sees ads, as before.
+
 ### Collectors: bottles at home
 
 - [ ] **About 4 weeks after launch, decide whether to build "bottles at home"** (2026-12-17, collector spec, `docs/COLLECTOR_SPEC.md`)

@@ -66,15 +66,13 @@ export async function assertProAndScanQuota(
   const invitePro = Number.isFinite(until) && until > Date.now()
   const isPro = Boolean(profile.is_pro) || invitePro
   const usage = usageTable === 'menu_scan_usage' ? 'menu' : 'label'
-  // Referral bonus scans add to the free allowance.
-  const bonus = isPro ? 0 : Math.max(0, profile.bonus_menu_scans ?? 0)
+  // Referral bonus scans add to the free wine-list allowance.
+  const bonus = isPro || usage !== 'menu' ? 0 : Math.max(0, profile.bonus_menu_scans ?? 0)
   const since = usageCountedSince({ isPro, usage })
 
-  // Pro counts this kind of scan this month; free counts every AI scan ever,
-  // label and menu together, against one shared allowance.
-  const tables: UsageTable[] = isPro
-    ? [usageTable]
-    : ['label_scan_usage', 'menu_scan_usage']
+  // Pro counts this kind of scan this month; free counts this kind of scan
+  // ever, against its own lifetime allowance.
+  const tables: UsageTable[] = [usageTable]
   const used = await countUsage(admin, userId, tables, { since })
   const allowance = resolveScanAllowance({
     isPro,

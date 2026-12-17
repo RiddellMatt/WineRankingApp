@@ -2,6 +2,9 @@ import { compositeScore } from './ranking'
 import { formatScore } from './scoreScale'
 import type { RankingPreference, Wine } from '../types'
 
+/** Rated wines before Stats sells Pro; below this it shows progress instead. */
+export const STATS_TEASER_MIN_RATED = 3
+
 /**
  * One true line from the person's own cellar, shown in the clear above the
  * blurred stats so the locked tab says something about them.

@@ -16,7 +16,7 @@ import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuSca
 import { isRetryableScanError, scanErrorMessage } from '../lib/functionError'
 import { LoadError } from './LoadError'
 import { menuMatchShareInput } from '../lib/menuShare'
-import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
+import { freeScanLine, setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
 import { MENU_SCAN_CONFIG } from '../config'
 import type { RankingPreference, Wine } from '../types'
@@ -45,6 +45,13 @@ interface Props {
   tastePrior?: TastePrior | null
   /** Rated bottles from friends' cellars, for "your friends rated this". */
   friendWines?: readonly FriendWine[]
+  /** A guest account: scan copy says what saving the account adds. */
+  guest?: boolean
+  /** A photo taken elsewhere (the cellar's wine-list button), scanned on arrival. */
+  pendingFile?: File | null
+  onPendingFileTaken?: () => void
+  /** Opens the taste quiz, for picks before any wine is rated. */
+  onTakeTasteQuiz?: () => void
 }
 
 type State =
@@ -73,6 +80,10 @@ export function MenuScan({
   isInCellar,
   tastePrior = null,
   friendWines = [],
+  guest = false,
+  pendingFile = null,
+  onPendingFileTaken,
+  onTakeTasteQuiz,
 }: Props) {
   const [state, setState] = useState<State>({ phase: 'idle' })
   const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set())
@@ -83,7 +94,7 @@ export function MenuScan({
   const appendShelfRef = useRef(false)
   const [source, setSource] = useState<MenuScanMode>('menu')
   const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null)
-  const freeRemaining = useFreeScansLeft()
+  const freeRemaining = useFreeScansLeft('menu')
   const [shareInput, setShareInput] = useState<ShareWineCardInput | null>(null)
   const ratedCount = wines.length
   const aiAvailable = signedIn && cloudConfigured && (pro || freeRemaining > 0)
@@ -135,7 +146,7 @@ export function MenuScan({
       setState({ phase: 'scanning', pct: 85, mode: 'ai' })
       const found = matchParsedMenuWines(parsed, wines, rankingPreference, tastePrior)
       const matches = mergeMenuMatches(append, found)
-      if (!pro) setFreeScansLeft(remaining)
+      if (!pro) setFreeScansLeft('menu', remaining)
       if (mode === 'shelf') {
         track({
           name: 'shelf_scan_completed',
@@ -172,7 +183,7 @@ export function MenuScan({
       })
       if (err instanceof MenuScanError) {
         if (err.code === 'pro_required') {
-          setFreeScansLeft(0)
+          setFreeScansLeft('menu', 0)
           onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
           setState({
             phase: 'failed',
@@ -222,6 +233,16 @@ export function MenuScan({
     }
   }
 
+  // A wine-list photo taken from the cellar: scan it as soon as this tab shows.
+  const handleFileRef = useRef(handleFile)
+  handleFileRef.current = handleFile
+  useEffect(() => {
+    if (!pendingFile) return
+    onPendingFileTaken?.()
+    setSource('menu')
+    void handleFileRef.current(pendingFile, 'menu')
+  }, [pendingFile, onPendingFileTaken])
+
   async function handleFile(file: File, mode: MenuScanMode) {
     const append =
       mode === 'shelf' && appendShelfRef.current && state.phase === 'results' && state.source === 'shelf'
@@ -236,7 +257,7 @@ export function MenuScan({
         setState({
           phase: 'failed',
           message: signedIn
-            ? "You've used your free AI scans. Pro includes shelf scans."
+            ? "You've used your free wine-list and shelf scans. Pro includes 30 a month."
             : 'Sign in to scan a shelf.',
         })
         if (signedIn) onUpgrade('shelf_scan')
@@ -378,7 +399,7 @@ export function MenuScan({
           <div className="menu-scan-status">
             {showFreeNote && (
               <p className="menu-scan-note">
-                {freeRemaining} free AI scan{freeRemaining === 1 ? '' : 's'} left.{' '}
+                {freeScanLine('menu', freeRemaining, guest)}{' '}
                 {signedIn ? (
                   <button type="button" className="link-btn" onClick={() => onUpgrade()}>
                     Pro includes {MENU_SCAN_CONFIG.monthlyLimit} a month.
@@ -400,13 +421,27 @@ export function MenuScan({
             {showQuota && state.phase === 'results' && (
               <p className="menu-scan-quota">
                 {/* Free scans are a lifetime allowance; Pro's reset each month. */}
-                {state.remaining} {pro ? 'AI' : 'free AI'} scan{state.remaining === 1 ? '' : 's'} left
-                {pro ? ' this month' : ''}
+                {pro
+                  ? `${state.remaining} AI scan${state.remaining === 1 ? '' : 's'} left this month`
+                  : freeScanLine('menu', state.remaining ?? 0, guest)}
               </p>
             )}
-            {ratedCount === 0 && (
-              <p className="menu-scan-warning">Rate a few wines first for picks tailored to you.</p>
-            )}
+            {ratedCount === 0 &&
+              (tastePrior ? (
+                <p className="menu-scan-note">Picks use your taste profile until you rate a few wines.</p>
+              ) : (
+                <p className="menu-scan-note">
+                  Picks get personal once you rate a few wines, or right away with the 60-second taste quiz.
+                  {onTakeTasteQuiz && (
+                    <>
+                      {' '}
+                      <button type="button" className="link-btn" onClick={onTakeTasteQuiz}>
+                        Take the quiz
+                      </button>
+                    </>
+                  )}
+                </p>
+              ))}
             {showOcrNote && (
               <p className="menu-scan-note">Reading the menu on this phone. AI menu scan isn’t available right now.</p>
             )}
@@ -578,6 +613,22 @@ export function MenuScan({
             )
           })}
         </ol>
+      )}
+      {state.phase === 'results' && !pro && signedIn && !menuScanDetailsLocked(pro, state.remaining) && (
+        <section className="menu-results-pro" aria-labelledby="menu-results-pro-title">
+          <h3 id="menu-results-pro-title">Every wine list, ranked for you</h3>
+          <p>
+            Pro includes {MENU_SCAN_CONFIG.monthlyLimit} scans a month, with the reasons for each pick and a list to
+            save them to.
+          </p>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => onUpgrade(state.source === 'shelf' ? 'shelf_scan' : 'menu_scan')}
+          >
+            See plans
+          </button>
+        </section>
       )}
       {state.phase === 'results' && state.source === 'shelf' && (
         <div className="shelf-more">

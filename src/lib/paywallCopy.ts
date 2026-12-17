@@ -14,7 +14,7 @@ const BENEFITS = {
   menu: `${MENU_SCAN_CONFIG.monthlyLimit} AI menu and shelf scans a month`,
   label: `${LABEL_SCAN_CONFIG.monthlyLimit} AI label scans a month`,
   insights: 'Stats on your taste and best-value bottles',
-  export: 'Export and import your cellar',
+  export: 'Full backups you can restore',
   tags: 'Your own tasting tags',
   ads: 'No ads',
 } as const
@@ -85,8 +85,8 @@ export function paywallCopy(source: PaywallSource, context: { winesUsed?: number
     case 'export':
     case 'import':
       return {
-        title: 'Take your cellar anywhere',
-        lead: 'Export a full copy of your cellar, or bring one in.',
+        title: 'Keep a full copy of your cellar',
+        lead: 'Back up every wine with its photos, notes and pours, and restore it on any phone.',
         benefits: ordered(['export', 'cellar', 'insights']),
       }
     case 'history_import':

@@ -579,27 +579,6 @@ textarea::placeholder {
   display: none;
 }
 
-.tab-lock-badge {
-  position: absolute;
-  top: 0.05rem;
-  right: 0.15rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.05rem;
-  height: 1.05rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--surface-elevated) 88%, var(--text));
-  color: var(--accent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
-  pointer-events: none;
-}
-
-.tab-lock-icon {
-  display: block;
-  opacity: 0.95;
-}
-
 .tab-fab {
   flex: 1.15 1 0;
   align-self: flex-end;
@@ -1991,6 +1970,11 @@ a.icon-btn {
   gap: 0.5rem;
 }
 
+/* A promo card placed among the wines takes the list's spacing, not its own. */
+.wine-list-promo > * {
+  margin: 0.25rem 0;
+}
+
 .wine-card {
   position: relative;
   display: flex;
@@ -3089,9 +3073,31 @@ button.tasting-tag-pill-btn.active {
 
 /* ── Menu sommelier ─────────────────────────────────── */
 
-.menu-scan-status .menu-scan-warning {
-  color: var(--star);
+.menu-results-pro {
+  margin: 1rem 0 0;
+  padding: 0.95rem 1rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.menu-results-pro h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-17);
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.menu-results-pro p {
+  margin: 0.25rem 0 0.75rem;
   font-size: var(--fs-15);
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.menu-results-pro .btn {
+  min-height: 44px;
 }
 
 .menu-scan-quota,
@@ -3590,6 +3596,12 @@ button.tasting-tag-pill-btn.active {
   border-radius: 999px;
   overflow: hidden;
   background: var(--star-empty);
+}
+
+/* Before a score: an empty, dashed track that invites a tap anywhere along it. */
+.score-track.is-unrated .score-track-bar {
+  background: transparent;
+  border: 1.5px dashed var(--text-faint);
 }
 
 .score-track-fill {
@@ -8727,6 +8739,74 @@ html.native-app .auth-screen {
   flex-direction: column;
 }
 
+/* Welcome screen: an example ranked wine list, so the value shows before sign-in. */
+.auth-preview {
+  width: 100%;
+  max-width: 22rem;
+  margin: 1.1rem auto 0;
+  padding: 0.75rem 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: left;
+}
+
+.auth-preview-caption {
+  margin: 0 0 0.55rem;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+.auth-preview-kicker {
+  margin-right: 0.35rem;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.auth-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.menu-score.auth-preview-score {
+  width: 2.4rem;
+  height: 2.4rem;
+  font-size: var(--fs-13);
+}
+
+.auth-preview-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.auth-preview-line {
+  font-size: var(--fs-15);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auth-preview-why {
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 html.native-app .modal-backdrop {
   align-items: flex-start;
   overflow-y: auto;
@@ -9663,8 +9743,8 @@ html.native-ios-tab-bar .user-guide-card {
   text-align: left;
   color: var(--text);
   border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--brand-gold) 45%, var(--border));
-  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+  background: color-mix(in srgb, var(--gold) 7%, var(--surface));
   cursor: pointer;
 }
 
@@ -9674,8 +9754,8 @@ html.native-ios-tab-bar .user-guide-card {
   width: 2.3rem;
   height: 2.3rem;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--brand-gold) 18%, transparent);
-  color: var(--brand-gold);
+  background: color-mix(in srgb, var(--gold) 18%, transparent);
+  color: var(--gold);
 }
 
 .settings-pro-card-copy {
@@ -9693,10 +9773,16 @@ html.native-ios-tab-bar .user-guide-card {
   color: var(--text-dim);
 }
 
+.settings-pro-card-offer {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--gold);
+}
+
 .settings-pro-card-cta {
   font-size: var(--fs-13);
   font-weight: 700;
-  color: var(--brand-gold);
+  color: var(--gold);
   white-space: nowrap;
 }
 
@@ -11541,10 +11627,9 @@ button.predicted-score.is-locked {
 /* ---------- Guest accounts ---------- */
 
 .auth-guest {
-  display: block;
+  width: 100%;
   min-height: 44px;
-  margin: 0.4rem auto 0;
-  padding: 0 0.75rem;
+  margin: 0;
   font-size: var(--fs-15);
 }
 

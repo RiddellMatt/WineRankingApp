@@ -11,6 +11,7 @@ import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
 import { EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
 import { BackButton } from './BackButton'
+import { AuthPreview } from './AuthPreview'
 import { CloseButton } from './CloseButton'
 import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
 import { RESET_CODE_LENGTH } from '../lib/passwordReset'
@@ -350,6 +351,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           {!showThemeLogo && <h1 className="brand-wordmark auth-wordmark">{APP_NAME}</h1>}
           {/* On the welcome screen only; the email forms need the room. */}
           {!showEmail && <p className="auth-tagline">{APP_TAGLINE}</p>}
+          {!showEmail && <AuthPreview />}
         </div>
         )}
 
@@ -641,7 +643,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           )}
 
           {!save && !resetting && (
-            <button type="button" className="link-btn auth-guest" disabled={busy} onClick={() => void handleGuest()}>
+            <button type="button" className="btn ghost auth-guest" disabled={busy} onClick={() => void handleGuest()}>
               Try it first, no account needed
             </button>
           )}
