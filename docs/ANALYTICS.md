@@ -27,6 +27,9 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `confirmation_email_resent` | "Resend confirmation email" sends a new sign-up link | |
 | `wine_added` | A new tasted or wishlist wine is saved, or a wishlist wine is marked tasted | `status`, `tried_count`, `rated`, `pro`, `method` (`manual`, `label_scan`, `from_wishlist`, `menu` for menu and shelf scans, `friend`) |
 | `pour_logged` | **Had it again** on a wine's details logs another pour, dated today | `times` (times tried, after this one), `source` (`details`) |
+| `wine_list_scan_opened` | The cellar's wine-list button or the empty cellar's **Scan a wine list** opens the camera | `from` (`cellar_header`, `empty_cellar`) |
+| `cellar_exported` | A CSV (free) or full backup (Pro) is exported from More | `format` (`csv`, `backup`), `wines` |
+| `stats_ready_prompt_opened` | **See my stats** on the cellar card a free account gets at its 3rd rated wine | |
 | `free_limit_reached` | A free account hits the cellar or wishlist cap | `kind` |
 | `paywall_viewed` | Anything opens the subscription screen | `source` |
 | `checkout_started` | Yearly or monthly is tapped | `plan`, `store`, `source`, `trial` |
@@ -68,6 +71,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 Server events carry `platform = server`. They follow the same opt-out: the app copies the Settings switch to the account (`analytics_opt_out` in the user's metadata), and the server skips anyone who turned it off.
 
 People are identified by their Supabase user id. No email, wine text, photos, autocapture, or session recordings are sent.
+
+Person property `ads_holdout` (true or false) is set for free accounts once the `ads-holdout` PostHog flag is read: compare upgrade rates between the two groups. `user_intent` (from the taste quiz) shows the share of `collection` answers.
 
 ## Keep your own testing out
 

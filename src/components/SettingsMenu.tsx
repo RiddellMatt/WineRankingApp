@@ -27,7 +27,16 @@ interface LinkRow {
 
 interface ActionRow {
   kind: 'action'
-  id: 'sign-out' | 'sign-in' | 'tour' | 'export' | 'import' | 'import-history' | 'taste-quiz'
+  id:
+    | 'sign-out'
+    | 'sign-in'
+    | 'tour'
+    | 'export'
+    | 'export-csv'
+    | 'import'
+    | 'import-history'
+    | 'taste-quiz'
+    | 'my-profile'
   label: string
   detail?: string
   icon: ReactNode
@@ -43,6 +52,8 @@ interface Props {
   onSelect: (section: SectionId) => void
   /** Free accounts: the Pro card opens the plans sheet directly. */
   onSeePlans?: () => void
+  /** The offer to show on the Pro card: the store's trial, or the yearly price per month. */
+  proOffer?: string | null
   onThemeChange: (theme: ThemePreference) => void
   onSignOut?: () => void
   onSignIn?: () => void
@@ -50,7 +61,12 @@ interface Props {
   guest?: boolean
   onReplayGuide?: () => void
   onTakeTasteQuiz?: () => void
+  /** Whether the quiz has been taken: "Take" until then, "Retake" after. */
+  tasteQuizTaken?: boolean
   onExport?: () => void
+  /** Spreadsheet export, free on every plan. */
+  onExportCsv?: () => void
+  onOpenProfile?: () => void
   onImport?: () => void
   onImportHistory?: () => void
 }
@@ -59,6 +75,7 @@ export function SettingsMenu({
   signedIn,
   pro,
   onSeePlans,
+  proOffer = null,
   cloudConfigured,
   theme,
   onSelect,
@@ -68,11 +85,25 @@ export function SettingsMenu({
   guest = false,
   onReplayGuide,
   onTakeTasteQuiz,
+  tasteQuizTaken = false,
   onExport,
+  onExportCsv,
+  onOpenProfile,
   onImport,
   onImportHistory,
 }: Props) {
   const cellarRows: MenuRow[] = [
+    ...(onOpenProfile
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'my-profile' as const,
+            label: 'Your profile',
+            detail: 'Activity, badges, passport and your year in wine',
+            icon: <IconUser />,
+          },
+        ]
+      : []),
     ...(signedIn
       ? [
           {
@@ -96,9 +127,22 @@ export function SettingsMenu({
           {
             kind: 'action' as const,
             id: 'taste-quiz' as const,
-            label: 'Taste quiz',
-            detail: 'Retake it to update your taste profile',
+            label: tasteQuizTaken ? 'Retake the taste quiz' : 'Take the taste quiz',
+            detail: tasteQuizTaken
+              ? 'Update your taste profile'
+              : '60 seconds, so wine lists are ranked for you',
             icon: <IconTaste />,
+          },
+        ]
+      : []),
+    ...(onExportCsv
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'export-csv' as const,
+            label: 'Export to a spreadsheet',
+            detail: 'Every wine and rating, as a CSV file',
+            icon: <IconExport />,
           },
         ]
       : []),
@@ -107,9 +151,11 @@ export function SettingsMenu({
           {
             kind: 'action' as const,
             id: 'export' as const,
-            label: 'Export cellar',
-            detail: pro ? 'Download a backup file' : `Download a backup file · ${APP_NAME_PRO}`,
-            icon: <IconDoc />,
+            label: 'Back up your cellar',
+            detail: pro
+              ? 'A full copy, with photos and notes, to restore later'
+              : `A full copy to restore later · ${APP_NAME_PRO}`,
+            icon: <IconBackup />,
           },
         ]
       : []),
@@ -120,7 +166,7 @@ export function SettingsMenu({
             id: 'import-history' as const,
             label: 'Import from Vivino or CellarTracker',
             detail: 'Bring the wines you have rated',
-            icon: <IconDoc />,
+            icon: <IconImport />,
           },
         ]
       : []),
@@ -131,7 +177,7 @@ export function SettingsMenu({
             id: 'import' as const,
             label: 'Restore a backup',
             detail: pro ? 'Restore from a backup file' : `Restore from a backup file · ${APP_NAME_PRO}`,
-            icon: <IconDoc />,
+            icon: <IconRestore />,
           },
         ]
       : []),
@@ -221,6 +267,8 @@ export function SettingsMenu({
     if (id === 'tour') onReplayGuide?.()
     if (id === 'taste-quiz') onTakeTasteQuiz?.()
     if (id === 'export') onExport?.()
+    if (id === 'export-csv') onExportCsv?.()
+    if (id === 'my-profile') onOpenProfile?.()
     if (id === 'import') onImport?.()
     if (id === 'import-history') onImportHistory?.()
   }
@@ -238,8 +286,9 @@ export function SettingsMenu({
         <span className="settings-pro-card-copy">
           <span className="settings-pro-card-title">{APP_NAME_PRO}</span>
           <span className="settings-pro-card-detail">
-            {pro ? 'Active. Manage your plan' : 'Unlimited wines, menu scans, and your stats'}
+            {pro ? 'Active. Manage your plan' : 'Unlimited wines, wine-list scans and your stats'}
           </span>
+          {!pro && proOffer && <span className="settings-pro-card-offer">{proOffer}</span>}
         </span>
         <span className="settings-pro-card-cta">{pro ? 'Manage' : 'See plans'}</span>
       </button>
@@ -562,6 +611,47 @@ function IconDoc() {
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M7 3.5h7l4.5 4.5V20a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5Z" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
       <path d="M14 3.5V8h4.5M8.5 12.5h7M8.5 16h5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** Arrow up out of a tray: a file leaving the app. */
+function IconExport() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5 13.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** Arrow down into a tray: wines coming in from another app. */
+function IconImport() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5 13.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** A stacked archive box: a full backup. */
+function IconBackup() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3.5" y="4.5" width="17" height="4.5" rx="1.25" stroke="currentColor" strokeWidth="1.75" />
+      <path d="M5 9v9a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V9M10 13h4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** A counter-clockwise arrow: put a backup back. */
+function IconRestore() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      <path d="M4.5 4.5v4h4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12 8.5V12l2.5 1.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

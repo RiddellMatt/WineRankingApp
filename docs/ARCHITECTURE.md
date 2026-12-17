@@ -62,12 +62,14 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 - Limits and prices: `src/config.ts`.
 - Who is Pro: `syncProFromServer` in `src/pro.ts`. Signed in, the profile's `is_pro` or an unexpired `pro_until` decides.
 - Buying: only in the native apps (`lib/purchasePath.ts`). `lib/revenueCat.ts` buys and restores; `components/useProCheckout.ts` is shared by the paywall and subscription settings; `revenuecat-webhook` grants or revokes Pro on the server.
+- Export: free CSV (`lib/cellarCsv.ts`) and Pro full backup, both written by `lib/exportFile.ts` (share sheet on native).
 - Paywall: `components/ProPaywallSheet.tsx`, copy per moment in `lib/paywallCopy.ts`. Trials: `lib/proTrial.ts`, `pro_trials`, `send-trial-reminders`.
 
 ## AI scans
 
 - Menu and shelf: `lib/menuScanApi.ts` → `scan-menu`; UI `components/MenuScan.tsx`, `ScanHub.tsx`; matching in `src/menuMatch.ts`.
 - Free and guest scans across all accounts are capped per day (`FREE_SCAN_DAILY_CAP`, `_shared/scanPreflight.ts`).
+- Free scans are lifetime allowances per kind (wine lists and labels counted apart): `freeScansFor` in `_shared/scanQuota.ts`. The app's counts and wording come from `lib/freeScans.ts`; redeploy both scan functions when the numbers change.
 - Label: `lib/labelScanApi.ts` → `scan-label`.
 - Both use Gemini through `supabase/functions/_shared/geminiVision.ts`. Monthly quotas are in `config.ts` and must match `_shared/scanQuota.ts`.
 

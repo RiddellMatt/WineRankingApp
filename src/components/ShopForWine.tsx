@@ -18,7 +18,7 @@ export function ShopForWine({ target, wineName, variant }: Props) {
   const href = shopUrl(target)
   const retailer = shopRetailerName()
   const accessibleName =
-    variant === 'icon' ? `Find ${wineName} on ${retailer}` : `Find a bottle, ${wineName}`
+    variant === 'icon' ? `Find ${wineName} on ${retailer}` : `Find ${wineName}`
 
   async function openShop() {
     // Affiliate links open in Safari itself so the referral cookie outlives this visit.
@@ -42,7 +42,7 @@ export function ShopForWine({ target, wineName, variant }: Props) {
   const control =
     nativePlatform() === 'ios' ? (
       <button type="button" className={className} aria-label={accessibleName} title={title} onClick={onIosShop}>
-        {variant === 'icon' ? <IconGlobe /> : 'Find a bottle'}
+        {variant === 'icon' ? <IconGlobe /> : 'Find this wine'}
       </button>
     ) : (
       <a
@@ -55,7 +55,7 @@ export function ShopForWine({ target, wineName, variant }: Props) {
         aria-label={accessibleName}
         title={title}
       >
-        {variant === 'icon' ? <IconGlobe /> : 'Find a bottle'}
+        {variant === 'icon' ? <IconGlobe /> : 'Find this wine'}
       </a>
     )
 

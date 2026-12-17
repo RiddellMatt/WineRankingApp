@@ -50,7 +50,7 @@ export function ScoreSlider({ value, onChange, label }: SliderProps) {
     <div className="score-slider">
       <div
         ref={trackRef}
-        className="score-track"
+        className={`score-track${rated ? '' : ' is-unrated'}`}
         role="slider"
         tabIndex={0}
         aria-label={label}
@@ -87,7 +87,8 @@ export function ScoreSlider({ value, onChange, label }: SliderProps) {
           {/* One solid fill in the score's own colour, not a rainbow of every score. */}
           <span className="score-track-fill" style={{ width: pct, background: color }} />
         </span>
-        <span className="score-thumb" style={{ left: pct, background: color }} aria-hidden="true" />
+        {/* No thumb until there's a score: a dot at the far left read as a 1. */}
+        {rated && <span className="score-thumb" style={{ left: pct, background: color }} aria-hidden="true" />}
       </div>
       {draft === null ? (
         <button

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { APP_NAME_PRO } from '../brand'
 import { compositeScore } from '../lib/ranking'
-import { statsTeaserHook } from '../lib/statsTeaser'
+import { STATS_TEASER_MIN_RATED, statsTeaserHook } from '../lib/statsTeaser'
 import type { RankingPreference, Wine, WineType } from '../types'
 import { Insights } from './Insights'
 import { IconLock } from './icons/UiIcons'
@@ -12,9 +12,6 @@ interface Props {
   onUpgrade: () => void
   onLogWine: () => void
 }
-
-/** Rated wines before the tab sells Pro; below this it shows progress instead. */
-export const STATS_TEASER_MIN_RATED = 3
 
 /** A believable cellar to blur behind the lock until the person has their own. */
 function sampleCellar(): Wine[] {

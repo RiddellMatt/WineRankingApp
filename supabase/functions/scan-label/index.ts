@@ -10,7 +10,7 @@ import {
   type ScanReservation,
 } from '../_shared/scanPreflight.ts'
 import { deleteScanUpload, resolveScanImageFromBody } from '../_shared/scanImage.ts'
-import { freeAiScansFor } from '../_shared/scanQuota.ts'
+import { freeScansFor } from '../_shared/scanQuota.ts'
 import { captureServerError } from '../_shared/posthog.ts'
 
 const MONTHLY_LIMIT = 30
@@ -241,7 +241,7 @@ Deno.serve(async (req) => {
           MONTHLY_LIMIT,
           'pro_required',
           'quota_exceeded',
-          freeAiScansFor(user.is_anonymous === true),
+          freeScansFor('label', user.is_anonymous === true),
         ),
         resolveScanImageFromBody(admin, user.id, body),
       ])

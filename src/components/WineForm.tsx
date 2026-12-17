@@ -9,7 +9,7 @@ import {
 } from '../lib/labelScanApi'
 import { isRetryableScanError, scanErrorMessage } from '../lib/functionError'
 import { LoadError } from './LoadError'
-import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
+import { freeScanLine, setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import {
   baselineFromAiLabel,
   reportLabelScanCorrection,
@@ -83,6 +83,8 @@ interface Props {
   rankingPreference: RankingPreference
   pro?: boolean
   signedIn?: boolean
+  /** A guest account: scan copy says what saving the account adds. */
+  guest?: boolean
   cloudConfigured?: boolean
   onUpgrade?: (source: 'label_scan' | 'tasting_tags' | 'predicted_score') => void
   /** Open the label scan file picker once when adding a new wine. */
@@ -107,6 +109,7 @@ export function WineForm({
   rankingPreference,
   pro = false,
   signedIn = false,
+  guest = false,
   cloudConfigured = false,
   onUpgrade,
   autoOpenScan = false,
@@ -188,8 +191,8 @@ export function WineForm({
   const scanAbortRef = useRef<AbortController | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const aiScanBaselineRef = useRef<LabelScanBaseline | null>(null)
-  const freeScans = useFreeScansLeft()
-  // Free accounts use their shared free AI scans; then the on-device reader takes over.
+  const freeScans = useFreeScansLeft('label')
+  // Free accounts use their free AI label scans; then the on-device reader takes over.
   const aiAvailable = signedIn && cloudConfigured && (pro || freeScans > 0)
   const triedCellar = useMemo(() => triedWines(cellarWines), [cellarWines])
 
@@ -539,7 +542,7 @@ export function WineForm({
     try {
       const { label, remaining } = await scanLabelWithAi(file, controller.signal)
       if (controller.signal.aborted) return
-      if (!pro) setFreeScansLeft(remaining)
+      if (!pro) setFreeScansLeft('label', remaining)
       track({ name: 'label_scan_completed', props: { pro: Boolean(pro) } })
       setScanPct(100)
       aiScanBaselineRef.current = baselineFromAiLabel(label)
@@ -558,7 +561,7 @@ export function WineForm({
           return
         }
         if (err.code === 'pro_required' || err.code === 'auth_required') {
-          if (err.code === 'pro_required') setFreeScansLeft(0)
+          if (err.code === 'pro_required') setFreeScansLeft('label', 0)
           await runBasicScan(file)
           return
         }
@@ -845,10 +848,8 @@ export function WineForm({
                   for more accurate details.
                 </p>
               )}
-            {!pro && signedIn && cloudConfigured && aiAvailable && scanState === 'idle' && (
-              <p className="scan-summary">
-                {freeScans} free AI scan{freeScans === 1 ? '' : 's'} left, for labels, menus and shelves.
-              </p>
+            {!pro && signedIn && cloudConfigured && scanState === 'idle' && (
+              <p className="scan-summary">{freeScanLine('label', freeScans, guest)}</p>
             )}
           </div>
         )}

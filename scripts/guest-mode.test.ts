@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { FREE_AI_SCANS, GUEST_AI_SCANS, freeAiScansFor } from '../supabase/functions/_shared/scanQuota'
+import { freeScansFor, scansGainedBySaving } from '../supabase/functions/_shared/scanQuota'
 
 const store = new Map<string, string>()
 ;(globalThis as { localStorage?: unknown }).localStorage = {
@@ -14,10 +14,13 @@ const { saveGuestCarryOver, takeGuestCarryOver } = await import('../src/lib/gues
 
 beforeEach(() => store.clear())
 
-test('guests get fewer free scans than saved accounts', () => {
-  assert.equal(freeAiScansFor(true), GUEST_AI_SCANS)
-  assert.equal(freeAiScansFor(false), FREE_AI_SCANS)
-  assert.ok(GUEST_AI_SCANS < FREE_AI_SCANS)
+test('guests get fewer free scans of each kind than saved accounts', () => {
+  for (const kind of ['menu', 'label'] as const) {
+    assert.ok(freeScansFor(kind, true) < freeScansFor(kind, false))
+    assert.ok(scansGainedBySaving(kind) > 0)
+  }
+  // A guest can still try a wine-list scan before saving the account.
+  assert.ok(freeScansFor('menu', true) > 0)
 })
 
 test('the cellar nudge waits for a few wines and backs off after Not now', () => {

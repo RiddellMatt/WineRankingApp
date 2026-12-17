@@ -1,18 +1,31 @@
 /**
- * Free signed-in accounts can run this many AI scans, ever, before Pro.
- * One shared allowance for label, menu and shelf scans.
+ * Free AI scans are lifetime allowances, one per kind of scan. Wine-list and
+ * shelf scans get their own, so logging bottles with label scans can't use up
+ * the scans that show what Pro does at the table. Referral bonus scans add to
+ * the wine-list allowance.
  */
-export const FREE_AI_SCANS = 5
+export const FREE_MENU_SCANS = 3
+export const FREE_LABEL_SCANS = 2
 
 /**
- * Guests (anonymous accounts) get part of that allowance. Saving the account
- * unlocks the rest, so reinstalling to farm scans gains little.
+ * Guests (anonymous accounts) get part of each allowance. Saving the account
+ * unlocks the rest, so reinstalling to farm scans gains little. A guest's
+ * label scans fall back to the on-device reader.
  */
-export const GUEST_AI_SCANS = 2
+export const GUEST_MENU_SCANS = 2
+export const GUEST_LABEL_SCANS = 0
 
-/** Lifetime free AI scans for a free account, guest or saved. */
-export function freeAiScansFor(isGuest: boolean): number {
-  return isGuest ? GUEST_AI_SCANS : FREE_AI_SCANS
+export type ScanUsageKind = 'menu' | 'label'
+
+/** Lifetime free AI scans of one kind for a free account, guest or saved. */
+export function freeScansFor(kind: ScanUsageKind, isGuest: boolean): number {
+  if (kind === 'menu') return isGuest ? GUEST_MENU_SCANS : FREE_MENU_SCANS
+  return isGuest ? GUEST_LABEL_SCANS : FREE_LABEL_SCANS
+}
+
+/** Scans a guest gains of one kind by saving the account. */
+export function scansGainedBySaving(kind: ScanUsageKind): number {
+  return freeScansFor(kind, false) - freeScansFor(kind, true)
 }
 
 /**
@@ -29,8 +42,6 @@ export const DAILY_SCAN_ATTEMPTS = 40
 export function reservationAllowed(before: number, limit: number): boolean {
   return before < limit
 }
-
-export type ScanUsageKind = 'menu' | 'label'
 
 /**
  * Free scans are lifetime. Pro scans reset on the first UTC day of the month.

@@ -31,7 +31,7 @@ export function setNativeTabBarSelectHandler(handler: ((id: NativeTabId) => void
   onSelectHandler = handler
 }
 
-function buildTabs(signedIn: boolean, pro: boolean): Tab[] {
+function buildTabs(signedIn: boolean): Tab[] {
   const tabs: Tab[] = [{ id: 'cellar', title: 'Cellar', systemImage: 'list.bullet' }]
   if (signedIn) {
     tabs.push({
@@ -45,7 +45,9 @@ function buildTabs(signedIn: boolean, pro: boolean): Tab[] {
     {
       id: 'insights',
       title: 'Stats',
-      systemImage: pro ? 'chart.bar.fill' : 'lock.fill',
+      // The same icon on every plan: a lock on a main tab says the app is half
+      // closed before it has shown anything. The Stats page explains Pro.
+      systemImage: 'chart.bar.fill',
     },
     { id: 'more', title: 'More', systemImage: 'ellipsis' },
   )
@@ -77,8 +79,8 @@ export async function hideNativeTabBar(): Promise<void> {
 
 /** Show or refresh the system UITabBar (Liquid Glass on iOS 26+). Call after splash hide. */
 export async function syncNativeTabBar(options: {
+  /** A saved account (not a guest): only they get the Social tab. */
   signedIn: boolean
-  pro: boolean
   selected: NativeTabId
 }): Promise<void> {
   if (!isNativeIosTabBar()) return
@@ -86,7 +88,7 @@ export async function syncNativeTabBar(options: {
   await ensureListener()
   document.documentElement.classList.add('native-ios-tab-bar')
 
-  const tabs = buildTabs(options.signedIn, options.pro)
+  const tabs = buildTabs(options.signedIn)
   const selectedTabId = pickSelected(tabs, options.selected)
 
   try {
