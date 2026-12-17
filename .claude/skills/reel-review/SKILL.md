@@ -55,4 +55,6 @@ A reel that conflicts with `DESIGN.md` loses unless the user wants to change the
 - A small fix that's clearly inside `DESIGN.md` can go ahead: follow `CLAUDE.md` (no-ui-slop skill, renders in both themes and sizes, `npx tsc -b`, `npm test`, `npm run lint`, `npm run build`, draft PR).
 - Anything larger, native, or a brand call: recommend it and ask first.
 
-Keep the reply short: one line on the reel, then the sorted points, then the next step as a question.
+The user sends reels to explore an idea quickly, not to get a to-do list. "Nothing here is worth adding to Decanti" is a good outcome: lead with it when it's true, give the one or two reasons, and stop. Don't stretch for a weak suggestion to have something to recommend.
+
+Keep the reply short: the verdict first in one line, then the sorted points (skip the empty groups), then a next step as a question only if there is one.
