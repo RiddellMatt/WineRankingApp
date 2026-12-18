@@ -11,14 +11,32 @@ export const SCREENSHOT_MODE = import.meta.env.VITE_SCREENSHOT_MODE === '1'
 
 export const SCREENSHOT_EVENT = 'decanti:screenshot'
 
-// `ocr` and `ocr-plain` open the on-device OCR check (src/lib/ocrCheck.ts).
+// `ocr` opens the on-device OCR check (src/lib/ocrCheck.ts) and runs the SIMD
+// core, then the plain one; `ocr-plain` runs the plain core only.
 export const SCREENSHOT_SCREENS = ['cellar', 'add', 'recap', 'toasts', 'ocr', 'ocr-plain'] as const
 export type ScreenshotScreen = (typeof SCREENSHOT_SCREENS)[number]
+
+export function asScreenshotScreen(name: string | null | undefined): ScreenshotScreen | null {
+  const trimmed = (name ?? '').trim()
+  return (SCREENSHOT_SCREENS as readonly string[]).includes(trimmed) ? (trimmed as ScreenshotScreen) : null
+}
+
+/**
+ * The screen to open at launch, with no deep link: the iOS simulator asks
+ * "Open in Decanti?" before it passes a custom-scheme link on, so the
+ * simulator workflow can't rely on links. VITE_SCREENSHOT_START bakes one in
+ * at build time (`ocr` for an OCR-only run); in the native app a
+ * Documents/screenshot-start.txt that the script writes before each launch
+ * wins over it (see readStartScreen in src/lib/screenshotEvidence.ts).
+ */
+export const SCREENSHOT_START = SCREENSHOT_MODE ? asScreenshotScreen(import.meta.env.VITE_SCREENSHOT_START) : null
+
+/** Logged when a screen has opened, so scripts can tell it really did. */
+export const SCREENSHOT_OPENED_TAG = 'DECANTI_SCREEN opened='
 
 const PREFIX = `${MOBILE_APP_SCHEME}://screenshot/`
 
 export function parseScreenshotLink(url: string): ScreenshotScreen | null {
   if (!url.startsWith(PREFIX)) return null
-  const name = url.slice(PREFIX.length).split(/[/?#]/)[0]
-  return (SCREENSHOT_SCREENS as readonly string[]).includes(name ?? '') ? (name as ScreenshotScreen) : null
+  return asScreenshotScreen(url.slice(PREFIX.length).split(/[/?#]/)[0])
 }

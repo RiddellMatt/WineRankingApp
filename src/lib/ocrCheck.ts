@@ -1,13 +1,22 @@
 /**
  * The on-device OCR self-check, for screenshot builds only (issue #336). The
- * `screenshot/ocr` and `screenshot/ocr-plain` deep links open a screen that
- * reads a sample label bundled with that build (src/screenshot/) and shows the
- * result, so the iOS simulator and Android emulator workflows can prove the
- * bundled engine loads inside the native app. It also logs one line a script
- * can grep: `DECANTI_OCR_CHECK PASS core=simd ms=1840 text=RIVERSTONE ...`.
+ * `ocr` screen (VITE_SCREENSHOT_START=ocr at launch, or the screenshot/ocr
+ * deep link) reads a sample label bundled with that build (src/screenshot/)
+ * with the SIMD core and then the plain core, and shows both results, so the
+ * iOS simulator and Android emulator workflows can prove the bundled engine
+ * loads inside the native app. `ocr-plain` runs the plain core only. Each run
+ * logs one line a script can grep:
+ * `DECANTI_OCR_CHECK PASS core=simd ms=1840 text=RIVERSTONE ...`.
  */
 
 export type OcrCore = 'simd' | 'plain'
+
+/** The cores each OCR screen runs, in order; null for the other screens. */
+export function ocrCoresFor(screen: string): OcrCore[] | null {
+  if (screen === 'ocr') return ['simd', 'plain']
+  if (screen === 'ocr-plain') return ['plain']
+  return null
+}
 
 /** Words printed on src/screenshot/ocr-sample-label.jpg; all must be read. */
 export const OCR_CHECK_WORDS = ['RIVERSTONE', 'ESTATE', 'CABERNET', 'SAUVIGNON', 'NAPA', 'VALLEY', '2019'] as const

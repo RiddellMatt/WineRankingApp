@@ -5,18 +5,21 @@
 # com.northline.decanti://screenshot/<screen> deep link sent straight to
 # MainActivity, so the manifest needs no extra host.
 #
-# EMU_SCREENS: which screens. Defaults to the on-device OCR check
-#   (src/lib/ocrCheck.ts); "cellar add recap toasts" also work.
+# Android passes the link without asking, unlike the iOS simulator.
+#
+# EMU_SCREENS: which screens. Defaults to "ocr", the on-device OCR check
+#   (src/lib/ocrCheck.ts): the SIMD core, then the plain one ("ocr-plain" runs
+#   the plain core alone); "cellar add recap toasts" also work.
 # EMU_AVD: which preinstalled emulator (Codemagic Linux: emulator, emulator-35,
 #   emulator-36). EMU_APPEARANCES: "light" by default, "light dark" for both.
 # The DECANTI_OCR_CHECK lines from logcat go to screenshots/ocr-check.log, and
-# the run fails if any line says FAIL.
+# the run fails unless each OCR screen logged a PASS for each of its cores.
 set -euo pipefail
 
 PACKAGE="com.northline.decanti"
 ACTIVITY="$PACKAGE/.MainActivity"
 SCHEME="com.northline.decanti"
-SCREENS="${EMU_SCREENS:-ocr ocr-plain}"
+SCREENS="${EMU_SCREENS:-ocr}"
 AVD="${EMU_AVD:-emulator}"
 APPEARANCES="${EMU_APPEARANCES:-light}"
 OCR_WAIT="${OCR_WAIT:-120}"
@@ -62,6 +65,7 @@ adb shell input keyevent 82 || true
 adb install -r "$APK"
 
 ocr_lines() { adb logcat -d 2>/dev/null | grep -c 'DECANTI_OCR_CHECK' || true; }
+FAILED=0
 
 for appearance in $APPEARANCES; do
   if [ "$appearance" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
@@ -73,13 +77,23 @@ for appearance in $APPEARANCES; do
     before=$(ocr_lines)
     adb shell am start -n "$ACTIVITY" -a android.intent.action.VIEW -d "$SCHEME://screenshot/$screen"
     case "$screen" in
-      ocr*)
-        # Wait for the check's console line, then let the screen settle.
+      ocr | ocr-plain)
+        cores="plain"
+        [ "$screen" = ocr ] && cores="simd plain"
+        want=$(( before + $(wc -w <<< "$cores") ))
+        # Wait for a line per core, then let the screen settle.
         for _ in $(seq "$OCR_WAIT"); do
-          [ "$(ocr_lines)" -gt "$before" ] && break
+          [ "$(ocr_lines)" -ge "$want" ] && break
           sleep 1
         done
         sleep 1
+        lines=$(adb logcat -d 2>/dev/null | grep -o 'DECANTI_OCR_CHECK.*' | tail -n +$(( before + 1 )) || true)
+        for core in $cores; do
+          if ! grep -q "^DECANTI_OCR_CHECK PASS core=$core " <<< "$lines"; then
+            echo "$appearance $screen: no DECANTI_OCR_CHECK PASS for the $core core." >&2
+            FAILED=1
+          fi
+        done
         ;;
       *) sleep 3 ;;
     esac
@@ -100,6 +114,9 @@ case " $SCREENS " in
       echo "No DECANTI_OCR_CHECK line in logcat; read the screenshots and logcat." >&2
       exit 1
     elif grep -q 'DECANTI_OCR_CHECK FAIL' "$OCR_LOG"; then
+      exit 1
+    elif [ "$FAILED" -ne 0 ]; then
+      echo "Missing DECANTI_OCR_CHECK PASS lines (above): screenshots alone don't count." >&2
       exit 1
     fi
     ;;

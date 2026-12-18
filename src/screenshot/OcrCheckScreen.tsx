@@ -1,59 +1,80 @@
 import { useEffect, useState } from 'react'
 import { evaluateOcrCheck, failedOcrCheck, formatOcrCheckLine, type OcrCheckResult, type OcrCore } from '../lib/ocrCheck'
+import { logEvidence } from '../lib/screenshotEvidence'
 import sampleLabelUrl from './ocr-sample-label.jpg'
 import './OcrCheckScreen.css'
 
+const CORE_NAME: Record<OcrCore, string> = { simd: 'SIMD', plain: 'Plain' }
+
+/** The basic label scan's steps (resize, then OCR) on the bundled sample, with one core forced. */
+async function runCheck(core: OcrCore, onProgress: (pct: number) => void): Promise<OcrCheckResult> {
+  const started = performance.now()
+  try {
+    const { hasWasmSimd, ocrImage } = await import('../scanner')
+    const { resizeImageFile } = await import('../lib/imageResize')
+    if (core === 'simd' && !hasWasmSimd()) throw new Error('this engine has no WebAssembly SIMD')
+    const response = await fetch(sampleLabelUrl)
+    if (!response.ok) throw new Error(`sample label: HTTP ${response.status}`)
+    const blob = await response.blob()
+    const prepared = await resizeImageFile(new File([blob], 'ocr-sample-label.jpg', { type: blob.type || 'image/jpeg' }))
+    const text = await ocrImage(prepared, onProgress, core === 'simd')
+    return evaluateOcrCheck(text, core, performance.now() - started)
+  } catch (err) {
+    return failedOcrCheck(err, core, performance.now() - started)
+  }
+}
+
 /**
  * Screenshot builds only (loaded behind VITE_SCREENSHOT_MODE in App.tsx, so
- * normal builds never include it or the sample label). Runs the basic label
- * scan's OCR path on the bundled sample and shows the result large enough to
+ * normal builds never include it or the sample label). Runs each requested
+ * core in turn on the bundled sample and shows every result large enough to
  * read in a simulator screenshot. See src/lib/ocrCheck.ts.
  */
-export default function OcrCheckScreen({ forcePlain }: { forcePlain: boolean }) {
-  const [result, setResult] = useState<OcrCheckResult | null>(null)
+export default function OcrCheckScreen({ cores }: { cores: OcrCore[] }) {
+  const [results, setResults] = useState<OcrCheckResult[]>([])
   const [pct, setPct] = useState(0)
+  const coresKey = cores.join(',')
 
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const { hasWasmSimd, ocrImage } = await import('../scanner')
-      const { resizeImageFile } = await import('../lib/imageResize')
-      const core: OcrCore = forcePlain ? 'plain' : hasWasmSimd() ? 'simd' : 'plain'
-      const started = performance.now()
-      let next: OcrCheckResult
-      try {
-        const response = await fetch(sampleLabelUrl)
-        if (!response.ok) throw new Error(`sample label: HTTP ${response.status}`)
-        const blob = await response.blob()
-        // The same steps as the basic label scan (scanLabel): resize, then OCR.
-        const prepared = await resizeImageFile(new File([blob], 'ocr-sample-label.jpg', { type: blob.type || 'image/jpeg' }))
-        const text = await ocrImage(prepared, (p) => !cancelled && setPct(p), core === 'simd')
-        next = evaluateOcrCheck(text, core, performance.now() - started)
-      } catch (err) {
-        next = failedOcrCheck(err, core, performance.now() - started)
+      for (const core of coresKey.split(',') as OcrCore[]) {
+        setPct(0)
+        const result = await runCheck(core, (p) => !cancelled && setPct(p))
+        if (cancelled) return
+        void logEvidence(formatOcrCheckLine(result))
+        setResults((prev) => [...prev, result])
       }
-      if (cancelled) return
-      console.log(formatOcrCheckLine(next))
-      setResult(next)
     })()
     return () => {
       cancelled = true
     }
-  }, [forcePlain])
+  }, [coresKey])
 
-  const label = forcePlain ? 'Basic scan · plain core forced' : 'Basic scan · automatic core'
+  const running = cores[results.length]
+  const allPass = results.length === cores.length && results.every((r) => r.pass)
 
   return (
     <div className="ocr-check" role="dialog" aria-label="OCR check">
-      <p className="ocr-check__eyebrow">OCR check</p>
-      <p className="ocr-check__mode">{label}</p>
-      {result ? (
-        <>
-          <p className={`ocr-check__verdict ${result.pass ? 'is-pass' : 'is-fail'}`}>{result.pass ? 'PASS' : 'FAIL'}</p>
+      <p className="ocr-check__eyebrow">OCR check · basic scan</p>
+      <p className="ocr-check__mode">{cores.length > 1 ? 'SIMD core, then plain core' : `${CORE_NAME[cores[0] ?? 'plain']} core only`}</p>
+      {running ? (
+        <p className="ocr-check__verdict is-running">
+          {CORE_NAME[running]}: reading… {pct}%
+        </p>
+      ) : (
+        <p className={`ocr-check__verdict ${allPass ? 'is-pass' : 'is-fail'}`}>{allPass ? 'PASS' : 'FAIL'}</p>
+      )}
+      {results.map((result) => (
+        <section key={result.core} className="ocr-check__result" aria-label={`${CORE_NAME[result.core]} core`}>
           <dl className="ocr-check__facts">
             <div>
               <dt>Core</dt>
-              <dd>{result.core === 'simd' ? 'SIMD' : 'Plain'}</dd>
+              <dd>{CORE_NAME[result.core]}</dd>
+            </div>
+            <div>
+              <dt>Result</dt>
+              <dd className={result.pass ? undefined : 'is-fail'}>{result.pass ? 'PASS' : 'FAIL'}</dd>
             </div>
             <div>
               <dt>Time</dt>
@@ -68,10 +89,8 @@ export default function OcrCheckScreen({ forcePlain }: { forcePlain: boolean }) 
               <p className="ocr-check__text">{result.text || '(no text read)'}</p>
             </>
           )}
-        </>
-      ) : (
-        <p className="ocr-check__verdict is-running">Reading… {pct}%</p>
-      )}
+        </section>
+      ))}
     </div>
   )
 }

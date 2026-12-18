@@ -80,7 +80,7 @@ Codemagic's `ios-sim-screens` (iOS simulator, about 8–12 build minutes on one 
 - **Ask first** before a run that would take a feature past 25 minutes, and for any other use. TestFlight and Play builds always need asking (see "App builds").
 - **Report the minutes used** (the script prints each build's) in the pull request or reply, with the running total for the feature.
 - Chromium renders stay the check for every UI change. Don't run a workflow per change; batch screens into one run.
-- The OCR check alone: `ios-sim-screens` with `SIM_SCREENS="ocr ocr-plain"` and `SIM_APPEARANCES=light`, or `android-emu-screens` with its defaults.
+- The OCR check alone: `ios-sim-screens` with `SIM_SCREENS=ocr` and `SIM_APPEARANCES=light` (it opens at launch, SIMD core then plain; no deep link, since iOS asks "Open in Decanti?"), or `android-emu-screens` with its defaults. It passes only with a `DECANTI_OCR_CHECK PASS` line for each core; screenshots alone aren't evidence.
 
 ## Checks before a pull request
 

@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 # Screenshots of the screenshot-mode build in the iOS simulator, for the
-# "iOS simulator screenshots" workflow in codemagic.yaml. Each screen is opened
-# with a com.northline.decanti://screenshot/<screen> deep link, in light
-# appearance (the White theme) and dark (the Red theme).
+# "iOS simulator screenshots" workflow in codemagic.yaml, in light appearance
+# (the White theme) and dark (the Red theme). No deep links: on current iOS,
+# `simctl openurl` with the app's scheme stops at an "Open in Decanti?" alert.
+# Instead each screen gets its own launch: the script writes the screen's name
+# to Documents/screenshot-start.txt in the app's data container, and the app
+# opens it at launch (src/lib/screenshotEvidence.ts). An OCR build also bakes
+# in VITE_SCREENSHOT_START=ocr, so the check opens even without the file.
+#
+# Evidence: the app logs "DECANTI_SCREEN opened=<screen>" and, for the OCR
+# check, one DECANTI_OCR_CHECK line per core, to its stdout (captured with
+# simctl launch --stdout) and to Documents/screenshot-log.txt. A screen that
+# never says it opened is reported in the log as a warning.
 #
 # SIM_DEVICES: which iPhones, matched by name. Defaults to the small one only;
 # set "iPhone SE|Pro Max" to add the large one (a few more minutes). When no
@@ -10,9 +19,11 @@
 # is created from a matching device type on the newest iOS runtime; failing
 # that, "iPhone SE" falls back to the smallest iPhone there is (for example
 # iPhone 16e). The log says which device was used.
-# SIM_SCREENS: which screens. "ocr ocr-plain" runs only the on-device OCR
-# check (src/lib/ocrCheck.ts); its DECANTI_OCR_CHECK lines go to
-# screenshots/ocr-check.log, and the run fails if any line says FAIL.
+# SIM_SCREENS: which screens. "ocr" runs only the on-device OCR check
+# (src/lib/ocrCheck.ts): the SIMD core, then the plain one, on one screen
+# ("ocr-plain" runs the plain core alone). Its lines go to
+# screenshots/ocr-check.log, and the run fails unless every OCR screen logged
+# a PASS for each of its cores. Screenshots alone don't count.
 # SIM_APPEARANCES: "light dark" by default; "light" halves an OCR-only run.
 set -euo pipefail
 
@@ -21,7 +32,8 @@ SCHEME="com.northline.decanti"
 SCREENS="${SIM_SCREENS:-cellar add recap toasts}"
 DEVICES="${SIM_DEVICES:-iPhone SE}"
 APPEARANCES="${SIM_APPEARANCES:-light dark}"
-OCR_WAIT="${OCR_WAIT:-90}"
+OCR_WAIT="${OCR_WAIT:-120}"
+OPEN_WAIT="${OPEN_WAIT:-45}"
 OUT="${CM_BUILD_DIR:-$PWD}/screenshots"
 OCR_LOG="$OUT/ocr-check.log"
 mkdir -p "$OUT"
@@ -32,8 +44,21 @@ mkdir -p "$OUT"
 export SIMCTL_CHILD_NSUnbufferedIO=YES
 APP_STDOUT="$OUT/app-stdout.txt"
 APP_STDERR="$OUT/app-stderr.txt"
+EVIDENCE_LOG=""  # Documents/screenshot-log.txt, set once the app is installed
 
-ocr_lines() { cat "$APP_STDOUT" "$APP_STDERR" 2>/dev/null | grep -c 'DECANTI_OCR_CHECK' || true; }
+# Every evidence line from this launch, from all channels, without repeats.
+evidence() {
+  cat "$APP_STDOUT" "$APP_STDERR" ${EVIDENCE_LOG:+"$EVIDENCE_LOG"} 2>/dev/null \
+    | grep -o 'DECANTI_[A-Z_]* .*' | tr -d '\r' | awk '!seen[$0]++' || true
+}
+# Waits up to $2 seconds for an evidence line matching the regex $1.
+wait_for() {
+  for _ in $(seq "$2"); do
+    grep -qE "$1" <<< "$(evidence)" && return 0
+    sleep 1
+  done
+  return 1
+}
 
 APP_PATH=$(find build/sim -type d -name 'App.app' -path '*iphonesimulator*' | head -1)
 if [ -z "$APP_PATH" ]; then
@@ -110,6 +135,8 @@ PY
 }
 
 RAN=0
+FAILED=0
+WARNINGS=()
 IFS='|' read -ra WANTED <<< "$DEVICES"
 for want in "${WANTED[@]}"; do
   UDID=$(pick_device "$want")
@@ -125,39 +152,68 @@ for want in "${WANTED[@]}"; do
   xcrun simctl bootstatus "$UDID" -b
   xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
   xcrun simctl install "$UDID" "$APP_PATH"
+  DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data 2>/dev/null || true)
+  if [ -n "$DATA" ]; then
+    mkdir -p "$DATA/Documents"
+    EVIDENCE_LOG="$DATA/Documents/screenshot-log.txt"
+  else
+    echo "No data container for $BUNDLE_ID; screens fall back to VITE_SCREENSHOT_START and stdout only." >&2
+    EVIDENCE_LOG=""
+  fi
 
   for appearance in $APPEARANCES; do
     xcrun simctl ui "$UDID" appearance "$appearance"
-    xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
-    : > "$APP_STDOUT"
-    : > "$APP_STDERR"
-    xcrun simctl launch --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID"
-    sleep 8
     for screen in $SCREENS; do
-      before=$(ocr_lines)
-      xcrun simctl openurl "$UDID" "$SCHEME://screenshot/$screen"
+      [ -n "$DATA" ] && printf '%s' "$screen" > "$DATA/Documents/screenshot-start.txt"
+      [ -n "$EVIDENCE_LOG" ] && rm -f "$EVIDENCE_LOG"
+      : > "$APP_STDOUT"
+      : > "$APP_STDERR"
+      xcrun simctl launch --terminate-running-process --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID"
+      shot="$OUT/$NAME-$appearance-$screen.png"
+      if ! wait_for "^DECANTI_SCREEN opened=$screen\$" "$OPEN_WAIT"; then
+        WARNINGS+=("$NAME $appearance $screen: the app never logged that the screen opened, so $(basename "$shot") may show another screen.")
+      fi
       case "$screen" in
-        ocr*)
-          # Wait for the check's console line, then let the screen settle.
-          for _ in $(seq "$OCR_WAIT"); do
-            [ "$(ocr_lines)" -gt "$before" ] && break
-            sleep 1
+        ocr | ocr-plain)
+          cores="plain"
+          [ "$screen" = ocr ] && cores="simd plain"
+          # Wait for a line per core (PASS or FAIL), then let the screen settle.
+          for core in $cores; do
+            wait_for "^DECANTI_OCR_CHECK [A-Z]+ core=$core " "$OCR_WAIT" || true
           done
           sleep 1
+          xcrun simctl io "$UDID" screenshot "$shot"
+          evidence | grep '^DECANTI_OCR_CHECK' | sed "s/^/$NAME $appearance $screen: /" >> "$OCR_LOG" || true
+          for core in $cores; do
+            if ! grep -q "^DECANTI_OCR_CHECK PASS core=$core " <<< "$(evidence)"; then
+              echo "$NAME $appearance $screen: no DECANTI_OCR_CHECK PASS for the $core core." >&2
+              FAILED=1
+            fi
+          done
           ;;
-        # Long enough for sheets and the toasts to finish arriving.
-        *) sleep 3 ;;
+        *)
+          # Long enough for sheets and the toasts to finish arriving.
+          sleep 4
+          xcrun simctl io "$UDID" screenshot "$shot"
+          ;;
       esac
-      xcrun simctl io "$UDID" screenshot "$OUT/$NAME-$appearance-$screen.png"
     done
-    cat "$APP_STDOUT" "$APP_STDERR" | grep -o 'DECANTI_OCR_CHECK.*' | sed "s/^/$NAME $appearance: /" >> "$OCR_LOG" || true
+    xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
   done
+  [ -n "$DATA" ] && rm -f "$DATA/Documents/screenshot-start.txt"
 
   xcrun simctl shutdown "$UDID" || true
 done
 
-rm -f "$APP_STDOUT" "$APP_STDERR"
 ls -1 "$OUT"
+
+if [ "${#WARNINGS[@]}" -gt 0 ]; then
+  echo "== Screens that didn't confirm they opened"
+  printf '%s\n' "${WARNINGS[@]}"
+  echo "-- end of the app's stdout from the last launch"
+  tail -40 "$APP_STDOUT" 2>/dev/null || true
+fi
+rm -f "$APP_STDOUT" "$APP_STDERR"
 
 # Fail rather than pass on a run that checked nothing.
 if [ "$RAN" -eq 0 ]; then
@@ -174,15 +230,12 @@ case " $SCREENS " in
     echo "== OCR check"
     cat "$OCR_LOG"
     if grep -q 'DECANTI_OCR_CHECK FAIL' "$OCR_LOG"; then
+      echo "The OCR check failed." >&2
       exit 1
-    elif [ ! -s "$OCR_LOG" ]; then
-      if ! ls "$OUT"/*-ocr*.png > /dev/null 2>&1; then
-        echo "No DECANTI_OCR_CHECK line and no OCR screenshots; nothing was checked." >&2
-        exit 1
-      fi
-      # The simulator doesn't always forward the app's console; the screen
-      # itself shows PASS or FAIL.
-      echo "No DECANTI_OCR_CHECK line in the app's console; read the OCR screenshots." >&2
+    fi
+    if [ "$FAILED" -ne 0 ]; then
+      echo "Missing DECANTI_OCR_CHECK PASS lines (above): screenshots alone don't count." >&2
+      exit 1
     fi
     ;;
 esac

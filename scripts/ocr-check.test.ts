@@ -7,6 +7,7 @@ import {
   formatOcrCheckLine,
   missingWords,
   OCR_CHECK_WORDS,
+  ocrCoresFor,
 } from '../src/lib/ocrCheck.ts'
 
 const READ = 'RIVERSTONE\nESTATE\n\nCabernet Sauvignon\nNapa Valley\n2019\n750 ml 13.5% alc/vol\n'
@@ -36,12 +37,26 @@ test('the console line is one greppable line with core, time and text', () => {
   for (const line of [pass, missing, failed]) assert.doesNotMatch(line, /\n/)
 })
 
-test('screenshot/ocr and screenshot/ocr-plain deep links open the check', () => {
+test('the ocr screen runs the SIMD core, then the plain one; ocr-plain runs plain only', () => {
+  assert.deepEqual(ocrCoresFor('ocr'), ['simd', 'plain'])
+  assert.deepEqual(ocrCoresFor('ocr-plain'), ['plain'])
+  assert.equal(ocrCoresFor('recap'), null)
   // screenshotMode.ts reads import.meta.env, which only Vite provides, so check its source.
   const mode = readFileSync('src/lib/screenshotMode.ts', 'utf8')
   assert.match(mode, /SCREENSHOT_SCREENS = \[[^\]]*'ocr', 'ocr-plain'\] as const/)
   const app = readFileSync('src/App.tsx', 'utf8')
-  assert.match(app, /setOcrCheck\(screen === 'ocr' \|\| screen === 'ocr-plain' \? \{ plain: screen === 'ocr-plain'/)
+  assert.match(app, /const cores = ocrCoresFor\(screen\)/)
+})
+
+test('a screen can open at launch with no deep link (the iOS simulator asks before following one)', () => {
+  const mode = readFileSync('src/lib/screenshotMode.ts', 'utf8')
+  assert.match(mode, /asScreenshotScreen\(import\.meta\.env\.VITE_SCREENSHOT_START\)/)
+  const app = readFileSync('src/App.tsx', 'utf8')
+  assert.match(app, /m\.readStartScreen\(\)/)
+  assert.match(app, /logEvidence\(`\$\{SCREENSHOT_OPENED_TAG\}\$\{screen\}`\)/)
+  // The simulator workflow bakes the start screen in for an OCR run.
+  const yaml = readFileSync('codemagic.yaml', 'utf8')
+  assert.match(yaml, /\*" ocr "\*\) export VITE_SCREENSHOT_START=ocr/)
 })
 
 test('only screenshot builds can load the check screen', () => {

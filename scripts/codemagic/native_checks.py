@@ -7,12 +7,18 @@ Usage:
   python3 scripts/codemagic/native_checks.py fetch <build-id>
 
 `ios` runs ios-sim-screens and `android` runs android-emu-screens. With no
---var, both run only the OCR check (src/lib/ocrCheck.ts): ios gets
-SIM_SCREENS="ocr ocr-plain" and SIM_APPEARANCES=light. Artifacts (screenshots,
-ocr-check.log, logcat) are saved to --out, and the build's minutes are printed
-so they can be counted against the per-feature budget in CLAUDE.md. A build
-with no screenshots and no DECANTI_OCR_CHECK lines prints NO EVIDENCE, the end
-of its screenshot step's log, and exits 1, even if Codemagic says finished.
+--var, both run only the OCR check (src/lib/ocrCheck.ts), SIMD core then plain
+core: ios gets SIM_SCREENS=ocr and SIM_APPEARANCES=light, android
+EMU_SCREENS=ocr. Artifacts (screenshots, ocr-check.log, logcat) are saved to
+--out, and the build's minutes are printed so they can be counted against the
+per-feature budget in CLAUDE.md.
+
+NO EVIDENCE (exit 1, with the end of the screenshot step's log), even if
+Codemagic says finished: a build with no screenshots and no DECANTI_OCR_CHECK
+lines, or an OCR run without a PASS line for each core it ran (`ocr`: simd and
+plain; `ocr-plain`: plain). Screenshots alone don't count for OCR. The OCR
+screens come from --var (also accepted by `fetch`) or, failing that, from the
+screenshot names.
 
 Needs the Codemagic API (the cloud session's proxy adds the token; elsewhere
 set CODEMAGIC_API_TOKEN). Starts paid build minutes: follow CLAUDE.md first.
@@ -23,6 +29,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime
 
@@ -30,9 +37,14 @@ API = "https://api.codemagic.io"
 APP_ID = "6ae5ffe8ea2713a70aff0b67"  # WineRankingApp in Codemagic
 WORKFLOWS = {"ios": "ios-sim-screens", "android": "android-emu-screens"}
 OCR_ONLY = {
-    "ios": {"SIM_SCREENS": "ocr ocr-plain", "SIM_APPEARANCES": "light"},
-    "android": {"EMU_SCREENS": "ocr ocr-plain"},
+    "ios": {"SIM_SCREENS": "ocr", "SIM_APPEARANCES": "light"},
+    "android": {"EMU_SCREENS": "ocr"},
 }
+# The cores each OCR screen runs (src/lib/ocrCheck.ts, ocrCoresFor).
+OCR_CORES = {"ocr": {"simd", "plain"}, "ocr-plain": {"plain"}}
+# Codemagic can answer 404 for a build it started a moment ago, and the API
+# has the odd 5xx; keep polling through those for this long after the start.
+START_GRACE = 120
 DONE = {"finished", "failed", "canceled", "timeout", "skipped"}
 
 
@@ -54,6 +66,24 @@ def cm(method: str, path: str, body=None, raw=False):
         return text
 
 
+def get_build(build_id: str, retry_until: float = 0) -> dict:
+    """GET /builds/<id>, retrying 404, 5xx and network errors until retry_until."""
+    while True:
+        try:
+            return cm("GET", f"/builds/{build_id}")["build"]
+        except (urllib.error.HTTPError, urllib.error.URLError) as e:
+            code = getattr(e, "code", None)
+            transient = code is None or code == 404 or code >= 500
+            if not transient or time.time() > retry_until:
+                raise
+            print(f"GET /builds/{build_id}: {code or e.reason}; retrying", flush=True)
+            time.sleep(10)
+
+
+def required_cores(screens: set) -> set:
+    return set().union(*(OCR_CORES.get(s, set()) for s in screens))
+
+
 def minutes(build: dict) -> str:
     start, end = build.get("startedAt"), build.get("finishedAt")
     if not start or not end:
@@ -69,8 +99,8 @@ def step_log(build_id: str, action: dict) -> str:
     return log if isinstance(log, str) else json.dumps(log)
 
 
-def fetch(build_id: str, out: str) -> int:
-    build = cm("GET", f"/builds/{build_id}")["build"]
+def fetch(build_id: str, out: str, screens=None, build=None) -> int:
+    build = build or get_build(build_id)
     print(f"Build {build_id}: {build['status']} ({build.get('fileWorkflowId')}, {minutes(build)} min)")
     actions = build.get("buildActions", [])
     for action in actions:
@@ -78,7 +108,7 @@ def fetch(build_id: str, out: str) -> int:
             print(f"--- {action['name']} (failed)")
             print(step_log(build_id, action)[-6000:])
     os.makedirs(out, exist_ok=True)
-    screenshots, check_lines = 0, []
+    screenshots, check_lines, shot_screens = 0, [], set()
     for art in build.get("artefacts", []):
         path = os.path.join(out, os.path.basename(art["name"]))
         with open(path, "wb") as f:
@@ -86,13 +116,24 @@ def fetch(build_id: str, out: str) -> int:
         print(f"saved {path}")
         if path.endswith(".png"):
             screenshots += 1
+            # <device>-<appearance>-<screen>.png
+            shot_screens |= {s for s in OCR_CORES if path.endswith(f"-{s}.png")}
         if path.endswith("ocr-check.log"):
             with open(path) as f:
                 check_lines = [l for l in f.read().splitlines() if "DECANTI_OCR_CHECK" in l]
             print("\n".join(check_lines) or "(no DECANTI_OCR_CHECK lines)")
 
-    if build["status"] in DONE and not screenshots and not check_lines:
-        print("NO EVIDENCE: no screenshots and no DECANTI_OCR_CHECK lines; the build checked nothing.")
+    want = required_cores(screens if screens is not None else shot_screens)
+    passed = {c for c in ("simd", "plain") if any(f"DECANTI_OCR_CHECK PASS core={c} " in l for l in check_lines)}
+    missing = sorted(want - passed)
+    no_evidence = None
+    if build["status"] in DONE and missing:
+        no_evidence = (f"no DECANTI_OCR_CHECK PASS line for the {' and '.join(missing)} core{'s' if len(missing) > 1 else ''}; "
+                       "screenshots alone don't show the OCR check ran.")
+    elif build["status"] in DONE and not screenshots and not check_lines:
+        no_evidence = "no screenshots and no DECANTI_OCR_CHECK lines; the build checked nothing."
+    if no_evidence:
+        print(f"NO EVIDENCE: {no_evidence}")
         for action in actions:
             if "screenshot" in action.get("name", "").lower() and action.get("status") != "failed":
                 print(f"--- {action['name']} ({action.get('status')}), last lines")
@@ -114,14 +155,15 @@ def main() -> int:
     p.add_argument("--timeout", type=int, default=1800)
     args = p.parse_args()
 
+    variables = dict(v.split("=", 1) for v in args.var)
     if args.target == "fetch":
         if not args.build_id:
             p.error("fetch needs a build id")
-        return fetch(args.build_id, args.out)
+        return fetch(args.build_id, args.out, screens_of(variables))
     if not args.branch:
         p.error("--branch is required")
 
-    variables = dict(v.split("=", 1) for v in args.var) if args.var else OCR_ONLY[args.target]
+    variables = variables or OCR_ONLY[args.target]
     started = cm("POST", "/builds", {
         "appId": APP_ID, "workflowId": WORKFLOWS[args.target], "branch": args.branch,
         "environment": {"variables": variables},
@@ -129,16 +171,23 @@ def main() -> int:
     build_id = started["buildId"]
     print(f"Codemagic build {build_id} started ({WORKFLOWS[args.target]}, {variables})", flush=True)
 
+    grace = time.time() + START_GRACE
     deadline = time.time() + args.timeout
     while True:
-        build = cm("GET", f"/builds/{build_id}")["build"]
+        build = get_build(build_id, grace)
         if build["status"] in DONE:
             break
         if time.time() > deadline:
             print(f"Still {build['status']} after {args.timeout}s; later: fetch {build_id}")
             return 3
         time.sleep(20)
-    return fetch(build_id, args.out)
+    return fetch(build_id, args.out, screens_of(variables), build)
+
+
+def screens_of(variables: dict):
+    """The screens a run asked for, or None when --var didn't say."""
+    value = variables.get("SIM_SCREENS") or variables.get("EMU_SCREENS")
+    return set(value.split()) if value else None
 
 
 if __name__ == "__main__":

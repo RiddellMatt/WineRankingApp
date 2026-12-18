@@ -101,6 +101,8 @@ Then run the **Android Play internal track** workflow.
 Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE=1`, `src/lib/screenshotMode.ts`) on a simulated phone and save screenshots, so a change can be checked in the real native engine without a phone. No signing, no upload, nothing reaches TestFlight or Play. Without Supabase keys the app runs on the phone alone with a sample cellar, so nothing touches real data.
 
 - **`ios-sim-screens`** (Mac, iOS simulator, `scripts/sim-screenshots.sh`): about 8–12 build minutes on one iPhone (iPhone SE by default); stops at 20 minutes. Codemagic's `xcode: latest` image has no iPhone SE simulator, so the script creates one (`xcrun simctl create`) from the newest SE device type on the newest iOS runtime; if it can't, it falls back to the smallest iPhone available (such as iPhone 16e). The step log lists the device types and runtimes and says which device was used. The run fails if no device ran or no screenshots were taken.
+  - **No deep links on iOS.** On current iOS, `xcrun simctl openurl` with the app's scheme stops at an **"Open in "Decanti"?"** alert, so the link never reaches the app (build 6b25ba8ed60a4609ca48efb5 captured that alert over the cellar instead of the check). Each screen gets its own launch instead: the script writes the screen's name to `Documents/screenshot-start.txt` in the app's data container (`simctl get_app_container`), launches with `simctl launch --terminate-running-process`, and the app opens that screen itself (`src/lib/screenshotEvidence.ts`). A build for an OCR run also bakes in `VITE_SCREENSHOT_START=ocr`, so the check opens even without the file.
+  - **Evidence, not just screenshots.** The app logs `DECANTI_SCREEN opened=<screen>` and the `DECANTI_OCR_CHECK` lines to its stdout (captured with `simctl launch --stdout/--stderr`, `NSUnbufferedIO=YES`) and to `Documents/screenshot-log.txt`; the script reads both. A screen that never logs that it opened is listed as a warning at the end of the step log, since its screenshot may show another screen.
 - **`android-emu-screens`** (Linux `linux_x2`, Android emulator, `scripts/emu-screenshots.sh`): builds a debug APK, boots the preinstalled `emulator` AVD (also `emulator-35`, `emulator-36`) and sends the same deep links straight to `MainActivity`. Gives up if the emulator hasn't booted within 5 minutes (`BOOT_TIMEOUT`, printing the end of the emulator log); the build stops at 20 minutes. Codemagic offers Linux machines only to teams with billing enabled.
 - **Never on push.** Neither has a trigger. When Claude may start them without asking (the per-feature minute budget) is in `CLAUDE.md`.
 
@@ -108,10 +110,10 @@ Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE
 
 | Variable | Workflow | Default | Notes |
 | --- | --- | --- | --- |
-| `SIM_SCREENS` | iOS | `cellar add recap toasts` | Any of those, plus `ocr` and `ocr-plain`. |
+| `SIM_SCREENS` | iOS | `cellar add recap toasts` | Any of those, plus `ocr` (SIMD core, then plain) and `ocr-plain` (plain only). |
 | `SIM_APPEARANCES` | iOS | `light dark` | `light` halves an OCR-only run. |
 | `SIM_DEVICES` | iOS | `iPhone SE` | `iPhone SE\|Pro Max` adds the large phone (a few more minutes). A missing device is created, or SE falls back to the smallest iPhone. |
-| `EMU_SCREENS` | Android | `ocr ocr-plain` | The same screen names as iOS. |
+| `EMU_SCREENS` | Android | `ocr` | The same screen names as iOS. Android passes deep links without asking, so this workflow still uses them. |
 | `EMU_AVD` | Android | `emulator` | `emulator-35` or `emulator-36` for a specific Android version. |
 | `EMU_APPEARANCES` | Android | `light` | `light dark` for both. |
 
@@ -119,22 +121,24 @@ The profile needs a signed-in account, so it isn't a screen here.
 
 ### The on-device OCR check (`ocr`, `ocr-plain`)
 
-`screenshot/ocr` opens a test-only screen (`src/screenshot/OcrCheckScreen.tsx`) that runs the basic label scan's OCR on a sample label bundled with screenshot builds only, then shows PASS or FAIL, the text read, the core used (SIMD or plain) and the time taken. `screenshot/ocr-plain` forces the plain (non-SIMD) core, which older iPhones use. Each run also logs one line, for example:
+The `ocr` screen (opened at launch on iOS, by the `screenshot/ocr` deep link on Android and in Chromium) is a test-only screen (`src/screenshot/OcrCheckScreen.tsx`) that runs the basic label scan's OCR on a sample label bundled with screenshot builds only: first with the SIMD core, then with the plain (non-SIMD) core that older iPhones use. It shows PASS or FAIL, the text read and the time taken for each. `ocr-plain` runs the plain core alone. Each core also logs one line, for example:
 
 ```
 DECANTI_OCR_CHECK PASS core=simd ms=1840 text=RIVERSTONE ESTATE Cabernet Sauvignon Napa Valley 2019 750 ml 13.5% alc/vol
 ```
 
-Both workflows collect those lines in `screenshots/ocr-check.log` (iOS from the app's console, Android from logcat) and fail the build if a line says FAIL. Normal builds leave out the screen and the sample image.
+Both workflows collect those lines in `screenshots/ocr-check.log` (iOS from the app's stdout and its evidence file, Android from logcat). The build fails if a line says FAIL, or if an OCR screen didn't log a PASS for each of its cores (`ocr`: `simd` and `plain`). Screenshots alone don't count. Normal builds leave out the screen and the sample image.
 
 To run only the OCR checks:
 
-- iOS: workflow `ios-sim-screens`, variables `SIM_SCREENS="ocr ocr-plain"` and `SIM_APPEARANCES=light`.
-- Android: workflow `android-emu-screens` with no variables (its default is `EMU_SCREENS="ocr ocr-plain"`).
+- iOS: workflow `ios-sim-screens`, variables `SIM_SCREENS=ocr` and `SIM_APPEARANCES=light`. The build step then also sets `VITE_SCREENSHOT_START=ocr`.
+- Android: workflow `android-emu-screens` with no variables (its default is `EMU_SCREENS=ocr`).
+
+To try the launch path locally: `VITE_SCREENSHOT_MODE=1 VITE_SCREENSHOT_START=ocr npx vite build --mode mobile`, serve `dist/` and open it in Chromium. The check opens by itself and logs both lines.
 
 ### Starting a run and reading the results through the API
 
-Claude reaches `api.codemagic.io` from a cloud session (the proxy adds the token; elsewhere set `CODEMAGIC_API_TOKEN`). `scripts/codemagic/native_checks.py` starts a run, waits, prints the minutes used, the log of any failed step and the OCR lines, and downloads the artifacts. A build with no screenshots and no OCR lines prints `NO EVIDENCE` and the end of the screenshot step's log, and exits 1 even if Codemagic marked it finished:
+Claude reaches `api.codemagic.io` from a cloud session (the proxy adds the token; elsewhere set `CODEMAGIC_API_TOKEN`). `scripts/codemagic/native_checks.py` starts a run, waits, prints the minutes used, the log of any failed step and the OCR lines, and downloads the artifacts. It prints `NO EVIDENCE` and the end of the screenshot step's log, and exits 1 even if Codemagic marked it finished, for a build with no screenshots and no OCR lines, or an OCR run without a PASS line for each core. It keeps polling through 404s and 5xx replies for 2 minutes after starting a build, because Codemagic can answer 404 for a build it has only just accepted:
 
 ```
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --out <scratchpad>/native-checks
@@ -146,15 +150,15 @@ With no `--var`, both run only the OCR check. `--var KEY=VALUE` (repeatable) rep
 
 The same by hand:
 
-1. Start: `POST https://api.codemagic.io/builds` with `{"appId": "6ae5ffe8ea2713a70aff0b67", "workflowId": "android-emu-screens", "branch": "<branch>", "environment": {"variables": {"EMU_SCREENS": "ocr ocr-plain"}}}`. The reply holds `buildId`.
-2. Poll: `GET /builds/<buildId>` until `build.status` is `finished`, `failed`, `canceled` or `timeout`. `startedAt` and `finishedAt` give the minutes used. A step's plain-text log is at `GET /builds/<buildId>/step/<action _id>` (from `build.buildActions`; script steps have no `logUrl`).
+1. Start: `POST https://api.codemagic.io/builds` with `{"appId": "6ae5ffe8ea2713a70aff0b67", "workflowId": "android-emu-screens", "branch": "<branch>", "environment": {"variables": {"EMU_SCREENS": "ocr"}}}`. The reply holds `buildId`.
+2. Poll: `GET /builds/<buildId>` (a 404 in the first minute or two just means it isn't listed yet) until `build.status` is `finished`, `failed`, `canceled` or `timeout`. `startedAt` and `finishedAt` give the minutes used. A step's plain-text log is at `GET /builds/<buildId>/step/<action _id>` (from `build.buildActions`; script steps have no `logUrl`).
 3. Artifacts: each entry in `build.artefacts` has a `name` and a `url` on `api.codemagic.io/artifacts/...`; `GET` it with the same `x-auth-token` header to download it.
 
 In the Codemagic UI: app → Start new build → the workflow and branch → add the variables under Environment variables. Results are in the build's artifacts (`screenshots/`).
 
 ### Older iOS versions (not set up)
 
-The simulator uses the newest iOS that comes with Xcode. iPhones on iOS 15 to 16.3 have no WebAssembly SIMD; `ocr-plain` covers the plain core on current iOS, which is the code those phones run. To test an older runtime itself, a variable such as `SIM_RUNTIME=16.2` could run `xcodes runtimes install "iOS 16.2"` (or `xcrun simctl runtime add` with a downloaded image) and create a device on it before the screenshots. Downloading and installing a runtime adds roughly 5–15 minutes a run, so a run with one would use most of a feature's 25-minute budget.
+The simulator uses the newest iOS that comes with Xcode. iPhones on iOS 15 to 16.3 have no WebAssembly SIMD; the plain core in the `ocr` check covers that on current iOS, which is the code those phones run. To test an older runtime itself, a variable such as `SIM_RUNTIME=16.2` could run `xcodes runtimes install "iOS 16.2"` (or `xcrun simctl runtime add` with a downloaded image) and create a device on it before the screenshots. Downloading and installing a runtime adds roughly 5–15 minutes a run, so a run with one would use most of a feature's 25-minute budget.
 
 ## 8. Recommended release order
 

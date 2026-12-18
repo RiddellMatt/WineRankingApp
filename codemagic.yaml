@@ -150,8 +150,9 @@ workflows:
   # Screenshots of the app in the iOS simulator, so Claude can check the real
   # iOS engine (safe areas, tab bar, fonts, Safari quirks) without a phone.
   # Started by hand or through the API only, never on push. About 8–12 minutes
-  # on one iPhone. No signing, no upload. SIM_SCREENS="ocr ocr-plain" with
-  # SIM_APPEARANCES=light runs only the on-device OCR check.
+  # on one iPhone. No signing, no upload. SIM_SCREENS=ocr with
+  # SIM_APPEARANCES=light runs only the on-device OCR check (SIMD core, then
+  # plain), opened at launch: no deep link, so no "Open in Decanti?" alert.
   # When Claude may start it, and cost: CLAUDE.md and mobile/CODEMAGIC_SETUP.md §7.
   ios-sim-screens:
     name: iOS simulator screenshots
@@ -165,8 +166,8 @@ workflows:
         VITE_SCREENSHOT_MODE: "1"
         # "iPhone SE|Pro Max" adds the large phone (a few more minutes).
         SIM_DEVICES: iPhone SE
-        # Override per build: SIM_SCREENS (default "cellar add recap toasts"),
-        # SIM_APPEARANCES (default "light dark").
+        # Override per build: SIM_SCREENS (default "cellar add recap toasts";
+        # "ocr" for the OCR check), SIM_APPEARANCES (default "light dark").
       node: v22
       xcode: latest
     cache:
@@ -177,6 +178,11 @@ workflows:
         script: npm ci
       - name: Build the web bundle in screenshot mode and sync iOS
         script: |
+          # An OCR run opens the check at launch even if the script can't
+          # reach the app's data container (scripts/sim-screenshots.sh).
+          case " ${SIM_SCREENS:-} " in
+            *" ocr "*) export VITE_SCREENSHOT_START=ocr ;;
+          esac
           npx tsc -b
           npx vite build --mode mobile
           node scripts/patch-admob-ios-banner-z.mjs
@@ -203,7 +209,7 @@ workflows:
   # The same screenshot-mode checks in the Android emulator: a debug APK (no
   # signing, no upload) on a Linux machine, which can run the emulator.
   # Started by hand or through the API only, never on push. Defaults to the
-  # OCR check (EMU_SCREENS="ocr ocr-plain"); saves screenshots, the
+  # OCR check (EMU_SCREENS=ocr: SIMD core, then plain); saves screenshots, the
   # DECANTI_OCR_CHECK lines and logcat. Same minute budget as ios-sim-screens.
   # Setup and cost: mobile/CODEMAGIC_SETUP.md §7.
   android-emu-screens:
@@ -215,7 +221,7 @@ workflows:
       # No env group: without Supabase keys the app runs on the phone alone.
       vars:
         VITE_SCREENSHOT_MODE: "1"
-        # Override per build: EMU_SCREENS (default "ocr ocr-plain"),
+        # Override per build: EMU_SCREENS (default "ocr"),
         # EMU_AVD (emulator, emulator-35, emulator-36), EMU_APPEARANCES.
         EMU_AVD: emulator
       node: v22
