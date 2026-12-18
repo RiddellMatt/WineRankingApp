@@ -21,6 +21,7 @@ src/lib/menuPaywall.ts           money
 src/lib/purchasePath.ts          money
 src/lib/cellarLimits.ts          money
 src/lib/freeScans.ts             money
+src/lib/scanFailure.ts           money
 src/lib/referrals.ts             money
 src/lib/adConfig.ts              money
 src/lib/bannerAd*                money

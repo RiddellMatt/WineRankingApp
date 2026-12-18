@@ -1,0 +1,174 @@
+import { isRetryableScanError, scanErrorMessage } from './functionError'
+
+/** A menu or shelf scan that didn't come back with wines, and what to offer next. */
+export interface ScanFailure {
+  /** What went wrong, in a few plain words. */
+  title: string
+  /** What to do about it. */
+  detail: string
+  /** Offer "Try another photo": a new photo could work. */
+  anotherPhoto: boolean
+  /** Offer "Try again" with the same photo: the photo was fine, the trip wasn't. */
+  retrySame: boolean
+  /** Say the attempt didn't use up a free scan. Only when that's certain. */
+  scanKept: boolean
+  /** The analytics reason. */
+  reason: string
+}
+
+export type ScanFailureMode = 'menu' | 'shelf'
+
+/** Codes that are limits, not failed scans: another photo won't help. */
+const LIMIT_CODES = new Set(['pro_required', 'quota_exceeded', 'auth_required', 'rate_limited'])
+
+/**
+ * Codes the scan server sends after it has released the held scan, so the
+ * attempt is certain not to count (see `scan-menu`'s `reservation.release()`).
+ */
+const RELEASED_CODES = new Set(['upstream_error', 'scan_failed', 'bad_image', 'bad_request'])
+
+const CLOSER_SHOT = {
+  menu: 'Try a closer, straighter shot of the wine list in good light.',
+  shelf: 'Get a little closer so the labels fill more of the frame, in good light.',
+} as const
+
+/** The photo came back with no wines in it. The server doesn't count these. */
+export function noWinesFailure(mode: ScanFailureMode, viaServer: boolean): ScanFailure {
+  return {
+    title: mode === 'shelf' ? "Couldn't read any labels" : "Couldn't spot any wines",
+    detail: CLOSER_SHOT[mode],
+    anotherPhoto: true,
+    retrySame: false,
+    scanKept: viaServer,
+    reason: 'no_wines',
+  }
+}
+
+/**
+ * The phone has no connection. `requestSent` is whether the scan request had
+ * already left the phone: if it had, the server may have held and kept a scan
+ * before the connection dropped, so the card can't promise it wasn't used.
+ */
+export function offlineFailure(mode: ScanFailureMode, hasPhoto: boolean, requestSent: boolean): ScanFailure {
+  return {
+    title: "You're offline",
+    detail: `${mode === 'shelf' ? 'Shelf' : 'Menu'} scans need a connection. Try again once you're connected.`,
+    anotherPhoto: true,
+    retrySame: hasPhoto,
+    scanKept: !requestSent,
+    reason: 'offline',
+  }
+}
+
+/**
+ * A scan request that failed. `online` is the phone's view of the connection
+ * when it failed; offline wins over whatever the error says.
+ */
+export function scanRequestFailure(
+  mode: ScanFailureMode,
+  error: { message: string; code?: string } | null,
+  online: boolean,
+): ScanFailure {
+  if (!online) return offlineFailure(mode, true, true)
+  const code = error?.code
+  if (code && LIMIT_CODES.has(code)) {
+    return {
+      title: limitTitle(code),
+      detail: limitDetail(mode, code, error.message),
+      anotherPhoto: false,
+      retrySame: false,
+      scanKept: false,
+      reason: code,
+    }
+  }
+  if (code === 'network_error') {
+    return {
+      title: "Couldn't connect",
+      detail: 'Check your connection, then try again.',
+      anotherPhoto: true,
+      retrySame: true,
+      scanKept: false,
+      reason: code,
+    }
+  }
+  if (code === 'bad_image') {
+    return {
+      title: "That photo can't be scanned",
+      detail: error?.message || 'Pick a clear photo of the wine list and try again.',
+      anotherPhoto: true,
+      retrySame: false,
+      scanKept: true,
+      reason: code,
+    }
+  }
+  return {
+    title: "The scan didn't go through",
+    detail: error ? scanErrorMessage(error.message, code) : "Couldn't read that photo. Try again in a moment.",
+    anotherPhoto: true,
+    retrySame: isRetryableScanError(code),
+    scanKept: code != null && RELEASED_CODES.has(code),
+    reason: code ?? 'error',
+  }
+}
+
+function limitDetail(mode: ScanFailureMode, code: string, serverMessage: string): string {
+  // The server's sign-in messages ("Invalid session.") aren't written for people.
+  if (code === 'auth_required') {
+    return mode === 'shelf' ? 'Sign in to scan a shelf.' : 'Sign in to use AI menu scan.'
+  }
+  if (serverMessage.trim()) return serverMessage
+  if (code === 'pro_required') return 'Decanti Pro includes more AI menu and shelf scans.'
+  if (code === 'quota_exceeded') return 'Your AI scans reset at the start of next month.'
+  return 'Try again later.'
+}
+
+function limitTitle(code: string): string {
+  switch (code) {
+    case 'pro_required':
+      return 'No free AI scans left'
+    case 'quota_exceeded':
+      return 'No AI scans left this month'
+    case 'auth_required':
+      return 'Sign in to scan'
+    default:
+      return 'Scans are paused for now'
+  }
+}
+
+/** A limit or unavailable feature: the card says so, with no photo buttons. */
+export function limitFailure(title: string, detail: string, reason: string): ScanFailure {
+  return { title, detail, anotherPhoto: false, retrySame: false, scanKept: false, reason }
+}
+
+/** The on-device reader itself failed (not a connection problem). */
+export function deviceFailure(): ScanFailure {
+  return {
+    title: "Couldn't read that photo",
+    detail: 'Something went wrong reading it on this phone. Try another photo.',
+    anotherPhoto: true,
+    retrySame: false,
+    scanKept: true,
+    reason: 'device_error',
+  }
+}
+
+/**
+ * What happened to an AI scan request, as far as the free-scan count goes:
+ * the server answered with wines (or none), or the request failed.
+ */
+export type AiScanOutcome =
+  | { kind: 'answered'; remaining: number }
+  | { kind: 'failed'; code?: string }
+
+/**
+ * The free-scan count to show after an AI scan, or null to leave it as it is.
+ * Only the server's own answer changes it: its `remaining` (which already
+ * leaves out a scan that found no wines) or a pro_required refusal. A failed
+ * request never lowers it. Pro accounts don't use the free count.
+ */
+export function freeScansAfter(outcome: AiScanOutcome, pro: boolean): number | null {
+  if (pro) return null
+  if (outcome.kind === 'answered') return outcome.remaining
+  if (outcome.code === 'pro_required') return 0
+  return null
+}
