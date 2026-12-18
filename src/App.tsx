@@ -232,6 +232,10 @@ const StatsTeaser = lazy(() => import('./components/StatsTeaser').then((m) => ({
 const FriendsPanel = lazy(() => import('./components/FriendsPanel').then((m) => ({ default: m.FriendsPanel })))
 const PickLovedWines = lazy(() => import('./components/PickLovedWines').then((m) => ({ default: m.PickLovedWines })))
 const ProfileScreen = lazy(() => import('./components/ProfileScreen').then((m) => ({ default: m.ProfileScreen })))
+// Screenshot builds only. The env check is inline so a normal build folds it to
+// null and leaves out the check screen and its sample label image.
+const OcrCheckScreen =
+  import.meta.env.VITE_SCREENSHOT_MODE === '1' ? lazy(() => import('./screenshot/OcrCheckScreen')) : null
 
 /** Rated wines before we ask whether taste or value matters more. */
 const RANKING_QUESTION_AFTER = 3
@@ -350,6 +354,8 @@ export default function App() {
   const [tastePriorLoaded, setTastePriorLoaded] = useState(false)
   const [tasteQuiz, setTasteQuiz] = useState<{ retake: boolean } | null>(null)
   const [yearRecapOpen, setYearRecapOpen] = useState(false)
+  // Screenshot builds only: the OCR check opened by screenshot/ocr(-plain).
+  const [ocrCheck, setOcrCheck] = useState<{ plain: boolean; run: number } | null>(null)
   const [recapBannerDismissed, setRecapBannerDismissed] = useState(() =>
     isRecapBannerDismissed(recapYearFor()),
   )
@@ -717,6 +723,7 @@ export default function App() {
     if (!SCREENSHOT_MODE) return
     const onScreen = (event: Event) => {
       const screen = (event as CustomEvent<ScreenshotScreen>).detail
+      setOcrCheck(screen === 'ocr' || screen === 'ocr-plain' ? { plain: screen === 'ocr-plain', run: Date.now() } : null)
       setFormOpen(false)
       setYearRecapOpen(false)
       setBadgeToastItems([])
@@ -3084,6 +3091,12 @@ export default function App() {
           variant={demoScanOverlay}
           previewUrl={`${import.meta.env.BASE_URL}brand/theme-preview-classic.svg`}
         />
+      ) : null}
+
+      {OcrCheckScreen && ocrCheck ? (
+        <Suspense fallback={null}>
+          <OcrCheckScreen key={ocrCheck.run} forcePlain={ocrCheck.plain} />
+        </Suspense>
       ) : null}
     </div>
   )

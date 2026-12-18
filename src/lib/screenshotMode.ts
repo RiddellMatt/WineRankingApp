@@ -11,7 +11,8 @@ export const SCREENSHOT_MODE = import.meta.env.VITE_SCREENSHOT_MODE === '1'
 
 export const SCREENSHOT_EVENT = 'decanti:screenshot'
 
-export const SCREENSHOT_SCREENS = ['cellar', 'add', 'recap', 'toasts'] as const
+// `ocr` and `ocr-plain` open the on-device OCR check (src/lib/ocrCheck.ts).
+export const SCREENSHOT_SCREENS = ['cellar', 'add', 'recap', 'toasts', 'ocr', 'ocr-plain'] as const
 export type ScreenshotScreen = (typeof SCREENSHOT_SCREENS)[number]
 
 const PREFIX = `${MOBILE_APP_SCHEME}://screenshot/`

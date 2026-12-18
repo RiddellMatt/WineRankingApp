@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Screenshots of the screenshot-mode debug APK in the Android emulator, for the
+# "Android emulator screenshots" workflow (android-emu-screens) in
+# codemagic.yaml. Each screen is opened with a
+# com.northline.decanti://screenshot/<screen> deep link sent straight to
+# MainActivity, so the manifest needs no extra host.
+#
+# EMU_SCREENS: which screens. Defaults to the on-device OCR check
+#   (src/lib/ocrCheck.ts); "cellar add recap toasts" also work.
+# EMU_AVD: which preinstalled emulator (Codemagic Linux: emulator, emulator-35,
+#   emulator-36). EMU_APPEARANCES: "light" by default, "light dark" for both.
+# The DECANTI_OCR_CHECK lines from logcat go to screenshots/ocr-check.log, and
+# the run fails if any line says FAIL.
+set -euo pipefail
+
+PACKAGE="com.northline.decanti"
+ACTIVITY="$PACKAGE/.MainActivity"
+SCHEME="com.northline.decanti"
+SCREENS="${EMU_SCREENS:-ocr ocr-plain}"
+AVD="${EMU_AVD:-emulator}"
+APPEARANCES="${EMU_APPEARANCES:-light}"
+OCR_WAIT="${OCR_WAIT:-120}"
+APK="${APK_PATH:-android/app/build/outputs/apk/debug/app-debug.apk}"
+OUT="${CM_BUILD_DIR:-$PWD}/screenshots"
+OCR_LOG="$OUT/ocr-check.log"
+mkdir -p "$OUT"
+: > "$OCR_LOG"
+
+if [ ! -f "$APK" ]; then
+  echo "No debug APK at $APK" >&2
+  exit 1
+fi
+
+EMULATOR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/emulator/emulator"
+[ -x "$EMULATOR" ] || EMULATOR="emulator"
+
+echo "== Booting $AVD"
+"$EMULATOR" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect \
+  > "$OUT/emulator.log" 2>&1 &
+adb wait-for-device
+for _ in $(seq 180); do
+  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+  sleep 2
+done
+if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ]; then
+  echo "The emulator didn't finish booting" >&2
+  exit 1
+fi
+adb shell settings put global window_animation_scale 0 || true
+adb shell settings put global transition_animation_scale 0 || true
+adb shell settings put global animator_duration_scale 0 || true
+adb shell input keyevent 82 || true
+
+adb install -r "$APK"
+
+ocr_lines() { adb logcat -d 2>/dev/null | grep -c 'DECANTI_OCR_CHECK' || true; }
+
+for appearance in $APPEARANCES; do
+  if [ "$appearance" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
+  adb shell am force-stop "$PACKAGE"
+  adb logcat -c
+  adb shell am start -W -n "$ACTIVITY"
+  sleep 10
+  for screen in $SCREENS; do
+    before=$(ocr_lines)
+    adb shell am start -n "$ACTIVITY" -a android.intent.action.VIEW -d "$SCHEME://screenshot/$screen"
+    case "$screen" in
+      ocr*)
+        # Wait for the check's console line, then let the screen settle.
+        for _ in $(seq "$OCR_WAIT"); do
+          [ "$(ocr_lines)" -gt "$before" ] && break
+          sleep 1
+        done
+        sleep 1
+        ;;
+      *) sleep 3 ;;
+    esac
+    adb exec-out screencap -p > "$OUT/Android-$AVD-$appearance-$screen.png"
+  done
+  adb logcat -d | grep -o 'DECANTI_OCR_CHECK.*' | sed "s/^/Android $AVD $appearance: /" >> "$OCR_LOG" || true
+  adb logcat -d > "$OUT/logcat-$appearance.txt" || true
+done
+
+adb emu kill || true
+ls -1 "$OUT"
+
+echo "== OCR check"
+cat "$OCR_LOG"
+case " $SCREENS " in
+  *" ocr"*)
+    if [ ! -s "$OCR_LOG" ]; then
+      echo "No DECANTI_OCR_CHECK line in logcat; read the screenshots and logcat." >&2
+      exit 1
+    elif grep -q 'DECANTI_OCR_CHECK FAIL' "$OCR_LOG"; then
+      exit 1
+    fi
+    ;;
+esac

@@ -53,6 +53,11 @@ When asked to scout or scrape Reddit for feature ideas, app ideas or threads to 
 - Its cellar is seeded (16 tried wines across 11 countries, 3 wishlist), so badges, journeys, the rhythm line, the December challenge and the year recap have something to show. The seeded wines' tasting dates are spread through 2026, but all were added on 2026-12-11: after a reset the database refuses older `added_at` values.
 - To start it over: `select * from private.reset_profile('testdecanti@gmail.com');`, then reseed. Ask the user before resetting or reseeding.
 
+`testdecanti+free@gmail.com` ("Freetester") is the second test account: free plan, AI scans used up. Use it to check the basic (on-device) scan and the free-plan limits and paywalls.
+
+- Its password is stored nowhere. A session that needs it sets a fresh random one through Supabase SQL: `update auth.users set encrypted_password = extensions.crypt('<new>', extensions.gen_salt('bf')), updated_at = now() where email = 'testdecanti+free@gmail.com';`. Keep it in the scratchpad only; never write it to the repo, a pull request, an issue or a commit.
+- Resetting its password this way needs no approval. Ask before changing anything else on it, such as its plan or scan count.
+
 ## App Store Connect: reads freely, writes only with approval
 
 Claude reaches App Store Connect through the Codemagic `asc-ops` workflow (`scripts/asc/`), which signs requests with the `decanti_asc` key on the build machine. Each run costs about a minute of Mac build time, so batch requests into one run.
@@ -67,13 +72,15 @@ Claude reaches App Store Connect through the Codemagic `asc-ops` workflow (`scri
 
 Merging to `main` doesn't start a Codemagic build, and the user wants it that way. When they ask for a build, start the `ios-testflight` workflow (and `android-play-internal` if they want Android) on `main` through the Codemagic API, then tell them when it's on TestFlight.
 
-## iOS simulator screenshots: ask first, checkpoints only
+## Simulator and emulator runs: a standing budget for native-loading changes
 
-Codemagic's `ios-sim-screens` workflow screenshots the app in the iOS simulator (`mobile/CODEMAGIC_SETUP.md`, section 7). It costs about 8–12 build minutes, so:
+Codemagic's `ios-sim-screens` (iOS simulator, about 8–12 build minutes on one iPhone) and `android-emu-screens` (Android emulator) run the app in screenshot mode and save screenshots (`mobile/CODEMAGIC_SETUP.md`, section 7). `scripts/codemagic/native_checks.py` starts either one and fetches its results.
 
-- Never run it per change. Chromium renders stay the check for every UI change; they're also close to Android.
-- Recommend a run only when the real iOS engine would answer something Chromium can't (safe areas, the tab bar, fonts, Safari quirks), and at a checkpoint: before a TestFlight build, or after a batch of screen changes.
-- Always ask the user before starting a run, naming the branch and devices. One iPhone (SE) by default; add Pro Max only when large-screen layout is in question. No Android emulator by default.
+- **Standing approval (Matt, 2026-12-18):** up to 25 Codemagic build minutes per feature, across iOS simulator and Android emulator runs together, without asking. Only for changes that affect how the native app loads code or files (bundled assets, web workers, wasm, `capacitor://` or `https://localhost` paths), or where the real engine answers something Chromium can't (safe areas, the tab bar, fonts, Safari quirks). iPhone SE by default; add Pro Max only when large-screen layout is in question.
+- **Ask first** before a run that would take a feature past 25 minutes, and for any other use. TestFlight and Play builds always need asking (see "App builds").
+- **Report the minutes used** (the script prints each build's) in the pull request or reply, with the running total for the feature.
+- Chromium renders stay the check for every UI change. Don't run a workflow per change; batch screens into one run.
+- The OCR check alone: `ios-sim-screens` with `SIM_SCREENS="ocr ocr-plain"` and `SIM_APPEARANCES=light`, or `android-emu-screens` with its defaults.
 
 ## Checks before a pull request
 

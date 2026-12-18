@@ -149,10 +149,10 @@ workflows:
 
   # Screenshots of the app in the iOS simulator, so Claude can check the real
   # iOS engine (safe areas, tab bar, fonts, Safari quirks) without a phone.
-  # Started by hand only, never on push: Claude recommends a run at a
-  # checkpoint (before a TestFlight build, or after a batch of screen changes)
-  # and asks first. About 8–12 minutes on one iPhone. No signing, no upload.
-  # Setup and cost: mobile/CODEMAGIC_SETUP.md, "Simulator screenshots".
+  # Started by hand or through the API only, never on push. About 8–12 minutes
+  # on one iPhone. No signing, no upload. SIM_SCREENS="ocr ocr-plain" with
+  # SIM_APPEARANCES=light runs only the on-device OCR check.
+  # When Claude may start it, and cost: CLAUDE.md and mobile/CODEMAGIC_SETUP.md §7.
   ios-sim-screens:
     name: iOS simulator screenshots
     # A stuck run stops here instead of burning minutes.
@@ -165,6 +165,8 @@ workflows:
         VITE_SCREENSHOT_MODE: "1"
         # "iPhone SE|Pro Max" adds the large phone (a few more minutes).
         SIM_DEVICES: iPhone SE
+        # Override per build: SIM_SCREENS (default "cellar add recap toasts"),
+        # SIM_APPEARANCES (default "light dark").
       node: v22
       xcode: latest
     cache:
@@ -196,3 +198,49 @@ workflows:
         script: scripts/sim-screenshots.sh
     artifacts:
       - screenshots/*.png
+      - screenshots/*.log
+
+  # The same screenshot-mode checks in the Android emulator: a debug APK (no
+  # signing, no upload) on a Linux machine, which can run the emulator.
+  # Started by hand or through the API only, never on push. Defaults to the
+  # OCR check (EMU_SCREENS="ocr ocr-plain"); saves screenshots, the
+  # DECANTI_OCR_CHECK lines and logcat. Same minute budget as ios-sim-screens.
+  # Setup and cost: mobile/CODEMAGIC_SETUP.md §7.
+  android-emu-screens:
+    name: Android emulator screenshots
+    # A stuck run stops here instead of burning minutes.
+    max_build_duration: 25
+    instance_type: linux_x2
+    environment:
+      # No env group: without Supabase keys the app runs on the phone alone.
+      vars:
+        VITE_SCREENSHOT_MODE: "1"
+        # Override per build: EMU_SCREENS (default "ocr ocr-plain"),
+        # EMU_AVD (emulator, emulator-35, emulator-36), EMU_APPEARANCES.
+        EMU_AVD: emulator
+      node: v22
+      java: 21
+    cache:
+      cache_paths:
+        - $HOME/.npm
+        - $HOME/.gradle/caches
+    scripts:
+      - name: Install npm dependencies
+        script: npm ci
+      - name: Build the web bundle in screenshot mode and sync Android
+        script: |
+          npx tsc -b
+          npx vite build --mode mobile
+          npx cap sync android
+          node scripts/configure-deeplinks.mjs
+      - name: Build the debug APK
+        script: |
+          set -o pipefail
+          cd android
+          ./gradlew assembleDebug --no-daemon | tail -40
+      - name: Boot the emulator and take screenshots
+        script: scripts/emu-screenshots.sh
+    artifacts:
+      - screenshots/*.png
+      - screenshots/*.log
+      - screenshots/*.txt

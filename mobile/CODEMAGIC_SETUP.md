@@ -96,15 +96,65 @@ Only needed if you want Codemagic to upload AABs (you can also build locally in 
 
 Then run the **Android Play internal track** workflow.
 
-## 7. Simulator screenshots (`ios-sim-screens`)
+## 7. Simulator and emulator checks (`ios-sim-screens`, `android-emu-screens`)
 
-Builds the app for the iOS simulator and takes screenshots of a fixed set of screens, so changes can be checked in the real iOS engine (WebKit) without a phone. No signing, no upload, nothing reaches TestFlight.
+Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE=1`, `src/lib/screenshotMode.ts`) on a simulated phone and save screenshots, so a change can be checked in the real native engine without a phone. No signing, no upload, nothing reaches TestFlight or Play. Without Supabase keys the app runs on the phone alone with a sample cellar, so nothing touches real data.
 
-- **Started by hand only.** It has no push trigger. Claude recommends a run at a checkpoint (before a TestFlight build, or after a batch of screen changes) and asks before starting one.
-- **Cost:** about 8–12 build minutes on one iPhone (iPhone SE by default). It stops at 20 minutes.
-- **What it shows:** a sample cellar (`VITE_SCREENSHOT_MODE=1`, `src/lib/screenshotMode.ts`), with no Supabase keys, so nothing touches real data. Screens: cellar, add wine, year recap, and a badge plus level-up toast batch, in light and dark appearance. The profile needs a signed-in account, so it isn't included.
-- **Run it:** Codemagic → app → Start new build → workflow **iOS simulator screenshots**, branch to check. Set `SIM_DEVICES` to `iPhone SE|Pro Max` to add the large phone, or `SIM_SCREENS` to a shorter list.
-- **Results:** PNGs in the build's artifacts (`screenshots/`).
+- **`ios-sim-screens`** (Mac, iOS simulator, `scripts/sim-screenshots.sh`): about 8–12 build minutes on one iPhone (iPhone SE by default); stops at 20 minutes.
+- **`android-emu-screens`** (Linux `linux_x2`, Android emulator, `scripts/emu-screenshots.sh`): builds a debug APK, boots the preinstalled `emulator` AVD (also `emulator-35`, `emulator-36`) and sends the same deep links straight to `MainActivity`. Stops at 25 minutes. Codemagic offers Linux machines only to teams with billing enabled.
+- **Never on push.** Neither has a trigger. When Claude may start them without asking (the per-feature minute budget) is in `CLAUDE.md`.
+
+### Screens and variables
+
+| Variable | Workflow | Default | Notes |
+| --- | --- | --- | --- |
+| `SIM_SCREENS` | iOS | `cellar add recap toasts` | Any of those, plus `ocr` and `ocr-plain`. |
+| `SIM_APPEARANCES` | iOS | `light dark` | `light` halves an OCR-only run. |
+| `SIM_DEVICES` | iOS | `iPhone SE` | `iPhone SE\|Pro Max` adds the large phone (a few more minutes). |
+| `EMU_SCREENS` | Android | `ocr ocr-plain` | The same screen names as iOS. |
+| `EMU_AVD` | Android | `emulator` | `emulator-35` or `emulator-36` for a specific Android version. |
+| `EMU_APPEARANCES` | Android | `light` | `light dark` for both. |
+
+The profile needs a signed-in account, so it isn't a screen here.
+
+### The on-device OCR check (`ocr`, `ocr-plain`)
+
+`screenshot/ocr` opens a test-only screen (`src/screenshot/OcrCheckScreen.tsx`) that runs the basic label scan's OCR on a sample label bundled with screenshot builds only, then shows PASS or FAIL, the text read, the core used (SIMD or plain) and the time taken. `screenshot/ocr-plain` forces the plain (non-SIMD) core, which older iPhones use. Each run also logs one line, for example:
+
+```
+DECANTI_OCR_CHECK PASS core=simd ms=1840 text=RIVERSTONE ESTATE Cabernet Sauvignon Napa Valley 2019 750 ml 13.5% alc/vol
+```
+
+Both workflows collect those lines in `screenshots/ocr-check.log` (iOS from the app's console, Android from logcat) and fail the build if a line says FAIL. Normal builds leave out the screen and the sample image.
+
+To run only the OCR checks:
+
+- iOS: workflow `ios-sim-screens`, variables `SIM_SCREENS="ocr ocr-plain"` and `SIM_APPEARANCES=light`.
+- Android: workflow `android-emu-screens` with no variables (its default is `EMU_SCREENS="ocr ocr-plain"`).
+
+### Starting a run and reading the results through the API
+
+Claude reaches `api.codemagic.io` from a cloud session (the proxy adds the token; elsewhere set `CODEMAGIC_API_TOKEN`). `scripts/codemagic/native_checks.py` starts a run, waits, prints the minutes used, the log of any failed step and the OCR lines, and downloads the artifacts:
+
+```
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --out <scratchpad>/native-checks
+python3 scripts/codemagic/native_checks.py android --branch <branch> --out <scratchpad>/native-checks
+python3 scripts/codemagic/native_checks.py fetch <build-id> --out <scratchpad>/native-checks
+```
+
+With no `--var`, both run only the OCR check. `--var KEY=VALUE` (repeatable) replaces those defaults, for example `--var SIM_SCREENS="cellar recap" --var SIM_APPEARANCES="light dark"`.
+
+The same by hand:
+
+1. Start: `POST https://api.codemagic.io/builds` with `{"appId": "6ae5ffe8ea2713a70aff0b67", "workflowId": "android-emu-screens", "branch": "<branch>", "environment": {"variables": {"EMU_SCREENS": "ocr ocr-plain"}}}`. The reply holds `buildId`.
+2. Poll: `GET /builds/<buildId>` until `build.status` is `finished`, `failed`, `canceled` or `timeout`. `startedAt` and `finishedAt` give the minutes used. A failed step's log is at `GET /builds/<buildId>/step/<action _id>` (from `build.buildActions`).
+3. Artifacts: each entry in `build.artefacts` has a `name` and a `url` on `api.codemagic.io/artifacts/...`; `GET` it with the same `x-auth-token` header to download it.
+
+In the Codemagic UI: app → Start new build → the workflow and branch → add the variables under Environment variables. Results are in the build's artifacts (`screenshots/`).
+
+### Older iOS versions (not set up)
+
+The simulator uses the newest iOS that comes with Xcode. iPhones on iOS 15 to 16.3 have no WebAssembly SIMD; `ocr-plain` covers the plain core on current iOS, which is the code those phones run. To test an older runtime itself, a variable such as `SIM_RUNTIME=16.2` could run `xcodes runtimes install "iOS 16.2"` (or `xcrun simctl runtime add` with a downloaded image) and create a device on it before the screenshots. Downloading and installing a runtime adds roughly 5–15 minutes a run, so a run with one would use most of a feature's 25-minute budget.
 
 ## 8. Recommended release order
 

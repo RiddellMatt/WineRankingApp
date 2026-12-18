@@ -32,5 +32,6 @@ test('worker paths point at the bundled files, never a CDN', () => {
 
 test('ocrImage passes the bundled paths to createWorker', () => {
   const src = readFileSync('src/scanner.ts', 'utf8')
-  assert.match(src, /createWorker\('eng', 1, \{\s*\.\.\.ocrWorkerPaths\(document\.baseURI, hasWasmSimd\(\)\)/)
+  assert.match(src, /simd: boolean = hasWasmSimd\(\)/)
+  assert.match(src, /createWorker\('eng', 1, \{\s*\.\.\.ocrWorkerPaths\(document\.baseURI, simd\)/)
 })
