@@ -1,0 +1,16 @@
+{
+  "id": "example-blind-tasting",
+  "format": "both",
+  "theme": "../theme.json",
+  "slides": [
+    { "layout": "hook", "eyebrow": "Blind tasting", "title": "Can you taste the difference between a *$12* and a *$90* Cabernet?", "duration": 3 },
+    { "layout": "compare", "title": "Glass A vs Glass B", "columns": [
+      { "label": "Glass A", "value": "8.5", "note": "Dark cherry, soft tannins" },
+      { "label": "Glass B", "value": "7.0", "note": "Oaky, a bit tight" } ], "duration": 3.5 },
+    { "layout": "chat", "messages": [
+      { "side": "left", "label": "Me", "text": "Surely B is the expensive one" },
+      { "side": "right", "label": "The reveal", "text": "A was the $12 bottle 🍷" } ], "duration": 3.5 },
+    { "layout": "list", "title": "What actually predicts if you'll like it", "items": ["Grape and region you already rate high", "Tannin and body, not price", "Your own past scores"], "duration": 4 },
+    { "layout": "cta", "title": "Rank every wine you try", "sub": "Find your sweet-spot price", "button": "Get Decanti", "duration": 1.8 }
+  ]
+}

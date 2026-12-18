@@ -32,3 +32,6 @@ android/app/build/
 android/build/
 *.keystore
 !debug.keystore
+
+# Social posts rendered by the social-media-manager role (rebuilt from .claude/social/specs)
+.claude/social/renders/

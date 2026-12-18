@@ -1,0 +1,16 @@
+{
+  "appName": "Decanti",
+  "bg": "#12080c",
+  "bgGradient": "radial-gradient(1400px 900px at 72% -8%, rgba(196,30,58,0.30) 0%, transparent 55%), radial-gradient(1000px 600px at 12% 0%, rgba(232,176,75,0.10) 0%, transparent 50%), linear-gradient(180deg, #1c0e14 0%, #12080c 100%)",
+  "surface": "#26141c",
+  "border": "#4a2834",
+  "text": "#f7eef1",
+  "textDim": "#c4a8b0",
+  "accent": "#c41e3a",
+  "onAccent": "#ffffff",
+  "highlight": "#e8b04b",
+  "radius": 14,
+  "fontDisplay": { "family": "Plus Jakarta Sans", "file": "../../public/fonts/plus-jakarta-sans-latin-wght-normal.woff2" },
+  "fontBody": { "family": "Inter", "file": "../../public/fonts/inter-latin-wght-normal.woff2" },
+  "logo": "../../public/brand/wordmark-red.png"
+}
