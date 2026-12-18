@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Menu scan
+
+- [ ] **Check a failed menu scan on your phone** (2026-12-18, issue #325, failed-scan card PR)
+  1. On a TestFlight build with this change, turn on Airplane Mode, open Add → Scan a menu and take a photo. You should see "You're offline" with Try another photo and Try again.
+  2. Turn Airplane Mode off, tap Try again: the same photo should scan.
+  3. On a free account, photograph something with no wine list (a blank wall). You should see "Couldn't spot any wines", "This didn't use up a free scan", and the free-scan count shouldn't drop.
+  Why: Claude rendered the offline and no-wines cards in a browser, but couldn't run the signed-in AI scan or the real camera here, and this is the moment a first-time guest decides whether to keep the app.
+
 ### Agent system
 
 - [ ] **Confirm whether merging to `main` starts a Codemagic build** (2026-12-18, agent system setup, PR #320)

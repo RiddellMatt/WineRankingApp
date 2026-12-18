@@ -13,8 +13,15 @@ import { TasteDisplay } from './TasteProfile'
 import { matchMenu, matchParsedMenuWines, mergeMenuMatches, type MenuMatch } from '../menuMatch'
 import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
-import { isRetryableScanError, scanErrorMessage } from '../lib/functionError'
-import { LoadError } from './LoadError'
+import {
+  deviceFailure,
+  limitFailure,
+  noWinesFailure,
+  offlineFailure,
+  scanRequestFailure,
+  type ScanFailure,
+} from '../lib/scanFailure'
+import { ScanFailedCard } from './ScanFailedCard'
 import { menuMatchShareInput } from '../lib/menuShare'
 import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
@@ -51,7 +58,12 @@ type State =
   | { phase: 'idle' }
   | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic' }
   | { phase: 'results'; matches: MenuMatch[]; remaining?: number; source: MenuScanMode }
-  | { phase: 'failed'; message: string; retry?: { file: File; mode: MenuScanMode } }
+  | { phase: 'failed'; failure: ScanFailure; mode: MenuScanMode; retry?: File; viaAi: boolean }
+
+/** The phone's view of the connection, read when a scan fails. */
+function isOnline(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine !== false
+}
 
 function scoreClass(score: number): string {
   if (score >= 85) return 'great'
@@ -112,11 +124,7 @@ export function MenuScan({
     const text = await ocrImage(file, (pct) => setState({ phase: 'scanning', pct, mode: 'basic' }))
     const matches = matchMenu(text, wines, rankingPreference, tastePrior)
     if (matches.length === 0) {
-      setState({
-        phase: 'failed',
-        message:
-          "Couldn't spot any wines on that photo. Try a closer, straighter shot of the wine list in good light.",
-      })
+      setState({ phase: 'failed', failure: noWinesFailure('menu', false), mode: 'menu', viaAi: false })
     } else {
       setState({ phase: 'results', matches, source: 'menu' })
     }
@@ -153,68 +161,49 @@ export function MenuScan({
         })
       }
       if (matches.length === 0) {
-        setState({
-          phase: 'failed',
-          message:
-            mode === 'shelf'
-              ? "Couldn't read any labels in that photo. Get a little closer so the labels fill more of the frame, in good light."
-              : "Couldn't spot any wines on that photo. Try a closer, straighter shot of the wine list in good light.",
-        })
+        // The server releases a scan that found no wines, so it isn't used up.
+        setState({ phase: 'failed', failure: noWinesFailure(mode, true), mode, viaAi: true })
       } else {
         setState({ phase: 'results', matches, remaining, source: mode })
       }
     } catch (err) {
       // Cancelled: the state is already back where it was.
       if (controller.signal.aborted) return
-      track({
-        name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed',
-        props: { reason: err instanceof MenuScanError ? (err.code ?? 'error') : 'error' },
-      })
-      if (err instanceof MenuScanError) {
-        if (err.code === 'pro_required') {
-          setFreeScansLeft(0)
-          onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
+      const online = isOnline()
+      const scanError = err instanceof MenuScanError ? err : null
+      if (scanError?.code === 'not_configured' && online) {
+        track({ name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed', props: { reason: 'not_configured' } })
+        if (mode === 'shelf') {
           setState({
             phase: 'failed',
-            message: err.message || 'AI scans are a Pro feature. Upgrade in Account.',
+            failure: limitFailure(
+              "Shelf scan isn't available",
+              'Try again later, or scan one bottle at a time with Scan label.',
+              'not_configured',
+            ),
+            mode,
+            viaAi: true,
           })
           return
         }
-        if (err.code === 'auth_required') {
-          setState({
-            phase: 'failed',
-            message: mode === 'shelf' ? 'Sign in to scan a shelf.' : 'Sign in to use menu scan.',
-          })
-          return
-        }
-        if (err.code === 'quota_exceeded') {
-          setState({
-            phase: 'failed',
-            message: 'No AI menu and shelf scans left this month.',
-          })
-          return
-        }
-        if (err.code === 'not_configured') {
-          if (mode === 'shelf') {
-            setState({ phase: 'failed', message: "Shelf scan isn't available right now." })
-            return
-          }
-          await runBasicScan(file)
-          return
-        }
-        setState({
-          phase: 'failed',
-          message: scanErrorMessage(err.message, err.code),
-          retry: isRetryableScanError(err.code) ? { file, mode } : undefined,
-        })
+        await runBasicScan(file)
         return
       }
-      console.warn('Menu scan failed', err)
-      setState({
-        phase: 'failed',
-        message: "Couldn't read that photo. Try again in a moment.",
-        retry: { file, mode },
+      if (!scanError) console.warn('Menu scan failed', err)
+      const failure = scanRequestFailure(
+        mode,
+        scanError ? { message: scanError.message, code: scanError.code } : null,
+        online,
+      )
+      track({
+        name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed',
+        props: { reason: failure.reason },
       })
+      if (scanError?.code === 'pro_required' && online) {
+        setFreeScansLeft(0)
+        onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
+      }
+      setState({ phase: 'failed', failure, mode, retry: failure.retrySame ? file : undefined, viaAi: true })
     } finally {
       if (scanAbortRef.current === controller) scanAbortRef.current = null
       URL.revokeObjectURL(preview)
@@ -235,18 +224,25 @@ export function MenuScan({
         // Reading a whole shelf needs the AI scan; the on-device reader can't.
         setState({
           phase: 'failed',
-          message: signedIn
-            ? "You've used your free AI scans. Pro includes shelf scans."
-            : 'Sign in to scan a shelf.',
+          failure: signedIn
+            ? limitFailure('No free AI scans left', 'Pro includes shelf scans.', 'pro_required')
+            : limitFailure('Sign in to scan a shelf', 'Shelf scans use AI, which needs an account.', 'auth_required'),
+          mode,
+          viaAi: false,
         })
         if (signedIn) onUpgrade('shelf_scan')
       } else {
         await runBasicScan(file)
       }
-    } catch {
+    } catch (err) {
+      console.warn('Menu scan failed on this device', err)
+      // The on-device reader downloads its language data, so offline shows up here too.
       setState({
         phase: 'failed',
-        message: 'Scanning failed on this device. Try again or use a different photo.',
+        failure: isOnline() ? deviceFailure() : offlineFailure(mode, true),
+        mode,
+        retry: isOnline() ? undefined : file,
+        viaAi: false,
       })
     }
   }
@@ -411,13 +407,15 @@ export function MenuScan({
               <p className="menu-scan-note">Reading the menu on this phone. AI menu scan isn’t available right now.</p>
             )}
             {state.phase === 'failed' && (
-              <LoadError
-                message={state.message}
-                onRetry={
+              <ScanFailedCard
+                failure={state.failure}
+                showScanKept={!pro && state.viaAi}
+                onAnotherPhoto={() => pickPhoto(state.mode)}
+                onRetrySame={
                   state.retry
                     ? () => {
-                        const { file, mode } = state.retry!
-                        void handleFile(file, mode)
+                        const file = state.retry!
+                        void handleFile(file, state.mode)
                       }
                     : undefined
                 }
