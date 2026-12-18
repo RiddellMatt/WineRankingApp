@@ -15,6 +15,7 @@ import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
 import {
   deviceFailure,
+  freeScansAfter,
   limitFailure,
   noWinesFailure,
   offlineFailure,
@@ -103,6 +104,7 @@ export function MenuScan({
   const scanAbortRef = useRef<AbortController | null>(null)
   const beforeScanRef = useRef<State>({ phase: 'idle' })
   const resultsRef = useRef<HTMLDivElement>(null)
+  const failedRef = useRef<HTMLDivElement>(null)
 
   // New results open at their header, not wherever the page was scrolled.
   const resultsKey = state.phase === 'results' ? state.matches.length : -1
@@ -111,6 +113,16 @@ export function MenuScan({
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     resultsRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
   }, [resultsKey])
+
+  // A failed scan's card can sit below the fold on a small phone, under the tab
+  // bar and the offline banner. Bring it to the middle of the screen so the
+  // person sees what went wrong and the next step.
+  const failure = state.phase === 'failed' ? state.failure : null
+  useEffect(() => {
+    if (!failure) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    failedRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+  }, [failure])
 
   function cancelScan() {
     scanAbortRef.current?.abort()
@@ -143,7 +155,8 @@ export function MenuScan({
       setState({ phase: 'scanning', pct: 85, mode: 'ai' })
       const found = matchParsedMenuWines(parsed, wines, rankingPreference, tastePrior)
       const matches = mergeMenuMatches(append, found)
-      if (!pro) setFreeScansLeft(remaining)
+      const freeLeft = freeScansAfter({ kind: 'answered', remaining }, pro)
+      if (freeLeft != null) setFreeScansLeft(freeLeft)
       if (mode === 'shelf') {
         track({
           name: 'shelf_scan_completed',
@@ -199,10 +212,9 @@ export function MenuScan({
         name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed',
         props: { reason: failure.reason },
       })
-      if (scanError?.code === 'pro_required' && online) {
-        setFreeScansLeft(0)
-        onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
-      }
+      const freeLeft = freeScansAfter({ kind: 'failed', code: scanError?.code }, pro)
+      if (freeLeft != null) setFreeScansLeft(freeLeft)
+      if (scanError?.code === 'pro_required') onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
       setState({ phase: 'failed', failure, mode, retry: failure.retrySame ? file : undefined, viaAi: true })
     } finally {
       if (scanAbortRef.current === controller) scanAbortRef.current = null
@@ -218,7 +230,11 @@ export function MenuScan({
         : []
     appendShelfRef.current = false
     try {
-      if (aiAvailable) {
+      if (aiAvailable && !isOnline()) {
+        // No connection: say so now. The photo never leaves the phone, so no scan is held.
+        setState({ phase: 'failed', failure: offlineFailure(mode, true, false), mode, retry: file, viaAi: true })
+        track({ name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed', props: { reason: 'offline' } })
+      } else if (aiAvailable) {
         await runAiScan(file, mode, append)
       } else if (mode === 'shelf') {
         // Reading a whole shelf needs the AI scan; the on-device reader can't.
@@ -239,7 +255,7 @@ export function MenuScan({
       // The on-device reader downloads its language data, so offline shows up here too.
       setState({
         phase: 'failed',
-        failure: isOnline() ? deviceFailure() : offlineFailure(mode, true),
+        failure: isOnline() ? deviceFailure() : offlineFailure(mode, true, false),
         mode,
         retry: isOnline() ? undefined : file,
         viaAi: false,
@@ -408,6 +424,7 @@ export function MenuScan({
             )}
             {state.phase === 'failed' && (
               <ScanFailedCard
+                ref={failedRef}
                 failure={state.failure}
                 showScanKept={!pro && state.viaAi}
                 onAnotherPhoto={() => pickPhoto(state.mode)}

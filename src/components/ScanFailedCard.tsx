@@ -1,7 +1,10 @@
 import type { ScanFailure } from '../lib/scanFailure'
 import { IconCamera } from './icons/UiIcons'
 
+import type { Ref } from 'react'
+
 interface Props {
+  ref?: Ref<HTMLDivElement>
   failure: ScanFailure
   /** Show "didn't use up a free scan" (free accounts only). */
   showScanKept: boolean
@@ -10,10 +13,10 @@ interface Props {
 }
 
 /** A failed menu or shelf scan: what went wrong, and the next step. */
-export function ScanFailedCard({ failure, showScanKept, onAnotherPhoto, onRetrySame }: Props) {
+export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onRetrySame }: Props) {
   const retry = failure.retrySame && onRetrySame
   return (
-    <div className="scan-failed-card" role="alert">
+    <div ref={ref} className="scan-failed-card" role="alert">
       <p className="scan-failed-title">{failure.title}</p>
       <p className="scan-failed-detail">{failure.detail}</p>
       {showScanKept && failure.scanKept && (

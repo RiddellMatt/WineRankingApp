@@ -44,14 +44,18 @@ export function noWinesFailure(mode: ScanFailureMode, viaServer: boolean): ScanF
   }
 }
 
-/** The phone has no connection, so the photo never left it. */
-export function offlineFailure(mode: ScanFailureMode, hasPhoto: boolean): ScanFailure {
+/**
+ * The phone has no connection. `requestSent` is whether the scan request had
+ * already left the phone: if it had, the server may have held and kept a scan
+ * before the connection dropped, so the card can't promise it wasn't used.
+ */
+export function offlineFailure(mode: ScanFailureMode, hasPhoto: boolean, requestSent: boolean): ScanFailure {
   return {
     title: "You're offline",
     detail: `${mode === 'shelf' ? 'Shelf' : 'Menu'} scans need a connection. Try again once you're connected.`,
     anotherPhoto: true,
     retrySame: hasPhoto,
-    scanKept: true,
+    scanKept: !requestSent,
     reason: 'offline',
   }
 }
@@ -65,7 +69,7 @@ export function scanRequestFailure(
   error: { message: string; code?: string } | null,
   online: boolean,
 ): ScanFailure {
-  if (!online) return offlineFailure(mode, true)
+  if (!online) return offlineFailure(mode, true, true)
   const code = error?.code
   if (code && LIMIT_CODES.has(code)) {
     return {
@@ -146,4 +150,25 @@ export function deviceFailure(): ScanFailure {
     scanKept: true,
     reason: 'device_error',
   }
+}
+
+/**
+ * What happened to an AI scan request, as far as the free-scan count goes:
+ * the server answered with wines (or none), or the request failed.
+ */
+export type AiScanOutcome =
+  | { kind: 'answered'; remaining: number }
+  | { kind: 'failed'; code?: string }
+
+/**
+ * The free-scan count to show after an AI scan, or null to leave it as it is.
+ * Only the server's own answer changes it: its `remaining` (which already
+ * leaves out a scan that found no wines) or a pro_required refusal. A failed
+ * request never lowers it. Pro accounts don't use the free count.
+ */
+export function freeScansAfter(outcome: AiScanOutcome, pro: boolean): number | null {
+  if (pro) return null
+  if (outcome.kind === 'answered') return outcome.remaining
+  if (outcome.code === 'pro_required') return 0
+  return null
 }

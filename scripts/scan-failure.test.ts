@@ -35,7 +35,7 @@ test('offline failures say so and suggest trying again when connected', () => {
     assert.match(failure.detail, /once you're connected/)
     assert.equal(failure.anotherPhoto, true)
     assert.equal(failure.retrySame, true)
-    assert.equal(failure.scanKept, true)
+    assert.equal(failure.scanKept, false)
     assert.equal(failure.reason, 'offline')
   }
   // Offline wins even when the error is a plain network error or unknown.
@@ -84,21 +84,34 @@ test('limits are explained without photo buttons that cannot help', () => {
   assert.ok(pro.detail.length > 0)
 })
 
-// Acceptance criterion 3: a failed scan doesn't use up a free scan. The server
-// holds a scan before the AI call and releases it on every failure and on an
-// empty result; the client only changes its count from a successful response.
-test('a failed or empty scan gives its held scan back on the server', () => {
-  const src = readFileSync('supabase/functions/scan-menu/index.ts', 'utf8')
-  const releases = src.match(/reservation\?\.release\(\)/g) ?? []
-  // Too large, not a photo, AI failed, unreadable reply, cancelled, no wines.
-  assert.ok(releases.length >= 6, `expected 6 releases, found ${releases.length}`)
-  assert.match(src, /if \(wines\.length === 0\) \{\s*await reservation\?\.release\(\)/)
-  assert.match(src, /quotaLimit - quotaCount - \(wines\.length > 0 \? 1 : 0\)/)
+// Acceptance criterion 3: a failed scan doesn't use up a free scan.
+test('the free count only changes from the server answer, never from a failed request', () => {
+  // A scan with wines: the server's count, which includes this scan.
+  assert.equal(f.freeScansAfter({ kind: 'answered', remaining: 2 }, false), 2)
+  // A scan with no wines: the server leaves it out of `remaining`, so the count holds.
+  assert.equal(f.freeScansAfter({ kind: 'answered', remaining: 3 }, false), 3)
+  // Every kind of failure leaves the count alone.
+  for (const code of [undefined, 'network_error', 'upstream_error', 'scan_failed', 'bad_image', 'rate_limited', 'quota_exceeded', 'auth_required']) {
+    assert.equal(f.freeScansAfter({ kind: 'failed', code }, false), null, String(code))
+  }
+  // The server saying no free scans are left is the one failure that sets it.
+  assert.equal(f.freeScansAfter({ kind: 'failed', code: 'pro_required' }, false), 0)
+  // Pro accounts don't use the free count.
+  assert.equal(f.freeScansAfter({ kind: 'answered', remaining: 40 }, true), null)
 })
 
-test('the menu scan screen only lowers the free count on a real result or pro_required', () => {
-  const src = readFileSync('src/components/MenuScan.tsx', 'utf8')
-  const calls = src.match(/setFreeScansLeft\([^)]*\)/g) ?? []
-  assert.deepEqual(calls, ['setFreeScansLeft(remaining)', 'setFreeScansLeft(0)'])
-  assert.match(src, /scanError\?\.code === 'pro_required' && online\) \{\s*setFreeScansLeft\(0\)/)
+test('offline only promises the scan was kept when the request never left the phone', () => {
+  assert.equal(f.offlineFailure('menu', true, false).scanKept, true)
+  assert.equal(f.offlineFailure('menu', true, true).scanKept, false)
+  // Offline when a sent request fails: it may have reached the server.
+  assert.equal(f.scanRequestFailure('menu', { message: 'x', code: 'network_error' }, false).scanKept, false)
+})
+
+// The server side is tested behaviourally in scan-reservation.test.ts ("releasing a
+// failed scan gives the scan back"). The scan-menu handler itself can't run under
+// Node (Deno.serve, esm.sh imports, Gemini), so this one check pins the rule that
+// an empty result is released rather than counted.
+test('scan-menu releases a scan that found no wines', () => {
+  const src = readFileSync('supabase/functions/scan-menu/index.ts', 'utf8')
+  assert.match(src, /if \(wines\.length === 0\) \{\s*await reservation\?\.release\(\)/)
 })
