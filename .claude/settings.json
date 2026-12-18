@@ -3,5 +3,16 @@
     "allow": [
       "mcp__Supabase"
     ]
+  },
+  "extraKnownMarketplaces": {
+    "claude-roles": {
+      "source": {
+        "source": "github",
+        "repo": "RiddellMatt/claude-roles"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "social-media-manager@claude-roles": true
   }
 }

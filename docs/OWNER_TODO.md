@@ -8,6 +8,16 @@ Newest first. Each item says where it came from and why it matters.
 
 Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can see (Supabase, PostHog, Codemagic, GitHub) and left the rest for you.
 
+### Social media manager (automated short-video marketing)
+
+- [ ] **Set up what the social-media-manager role can't do itself** (2026-12-18, social setup PR; role in RiddellMatt/claude-roles PR #1)
+  1. Merge RiddellMatt/claude-roles PR #1. Projects load the plugin from that repo's `main`, so it isn't available here until then.
+  2. Decide which platforms to start on (TikTok, Instagram, YouTube Shorts, Facebook) and the posting route: each platform's own API (free, needs app review) or a scheduling service with an API (paid, quick). Tell Claude; it builds `social-post` from that.
+  3. Create the Decanti accounts on the chosen platforms and add their handles to `.claude/project.md`.
+  4. Pick a content research connector to trial (Klint, Virlo or Viral Outliers), sign up, and add it as a connector in claude.ai. Claude can then run `social-research` weekly.
+  5. Read the "Never say" list in `.claude/project.md` and correct anything that's wrong for the brand.
+  Why: everything else in the loop (research, briefs, rendering, measuring installs in PostHog) runs without you once these exist.
+
 ### Collectors: bottles at home
 
 - [ ] **About 4 weeks after launch, decide whether to build "bottles at home"** (2026-12-17, collector spec, `docs/COLLECTOR_SPEC.md`)
