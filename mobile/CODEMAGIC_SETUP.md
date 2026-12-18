@@ -100,8 +100,8 @@ Then run the **Android Play internal track** workflow.
 
 Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE=1`, `src/lib/screenshotMode.ts`) on a simulated phone and save screenshots, so a change can be checked in the real native engine without a phone. No signing, no upload, nothing reaches TestFlight or Play. Without Supabase keys the app runs on the phone alone with a sample cellar, so nothing touches real data.
 
-- **`ios-sim-screens`** (Mac, iOS simulator, `scripts/sim-screenshots.sh`): about 8–12 build minutes on one iPhone (iPhone SE by default); stops at 20 minutes.
-- **`android-emu-screens`** (Linux `linux_x2`, Android emulator, `scripts/emu-screenshots.sh`): builds a debug APK, boots the preinstalled `emulator` AVD (also `emulator-35`, `emulator-36`) and sends the same deep links straight to `MainActivity`. Stops at 25 minutes. Codemagic offers Linux machines only to teams with billing enabled.
+- **`ios-sim-screens`** (Mac, iOS simulator, `scripts/sim-screenshots.sh`): about 8–12 build minutes on one iPhone (iPhone SE by default); stops at 20 minutes. Codemagic's `xcode: latest` image has no iPhone SE simulator, so the script creates one (`xcrun simctl create`) from the newest SE device type on the newest iOS runtime; if it can't, it falls back to the smallest iPhone available (such as iPhone 16e). The step log lists the device types and runtimes and says which device was used. The run fails if no device ran or no screenshots were taken.
+- **`android-emu-screens`** (Linux `linux_x2`, Android emulator, `scripts/emu-screenshots.sh`): builds a debug APK, boots the preinstalled `emulator` AVD (also `emulator-35`, `emulator-36`) and sends the same deep links straight to `MainActivity`. Gives up if the emulator hasn't booted within 5 minutes (`BOOT_TIMEOUT`, printing the end of the emulator log); the build stops at 20 minutes. Codemagic offers Linux machines only to teams with billing enabled.
 - **Never on push.** Neither has a trigger. When Claude may start them without asking (the per-feature minute budget) is in `CLAUDE.md`.
 
 ### Screens and variables
@@ -110,7 +110,7 @@ Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE
 | --- | --- | --- | --- |
 | `SIM_SCREENS` | iOS | `cellar add recap toasts` | Any of those, plus `ocr` and `ocr-plain`. |
 | `SIM_APPEARANCES` | iOS | `light dark` | `light` halves an OCR-only run. |
-| `SIM_DEVICES` | iOS | `iPhone SE` | `iPhone SE\|Pro Max` adds the large phone (a few more minutes). |
+| `SIM_DEVICES` | iOS | `iPhone SE` | `iPhone SE\|Pro Max` adds the large phone (a few more minutes). A missing device is created, or SE falls back to the smallest iPhone. |
 | `EMU_SCREENS` | Android | `ocr ocr-plain` | The same screen names as iOS. |
 | `EMU_AVD` | Android | `emulator` | `emulator-35` or `emulator-36` for a specific Android version. |
 | `EMU_APPEARANCES` | Android | `light` | `light dark` for both. |
@@ -134,7 +134,7 @@ To run only the OCR checks:
 
 ### Starting a run and reading the results through the API
 
-Claude reaches `api.codemagic.io` from a cloud session (the proxy adds the token; elsewhere set `CODEMAGIC_API_TOKEN`). `scripts/codemagic/native_checks.py` starts a run, waits, prints the minutes used, the log of any failed step and the OCR lines, and downloads the artifacts:
+Claude reaches `api.codemagic.io` from a cloud session (the proxy adds the token; elsewhere set `CODEMAGIC_API_TOKEN`). `scripts/codemagic/native_checks.py` starts a run, waits, prints the minutes used, the log of any failed step and the OCR lines, and downloads the artifacts. A build with no screenshots and no OCR lines prints `NO EVIDENCE` and the end of the screenshot step's log, and exits 1 even if Codemagic marked it finished:
 
 ```
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --out <scratchpad>/native-checks
@@ -147,7 +147,7 @@ With no `--var`, both run only the OCR check. `--var KEY=VALUE` (repeatable) rep
 The same by hand:
 
 1. Start: `POST https://api.codemagic.io/builds` with `{"appId": "6ae5ffe8ea2713a70aff0b67", "workflowId": "android-emu-screens", "branch": "<branch>", "environment": {"variables": {"EMU_SCREENS": "ocr ocr-plain"}}}`. The reply holds `buildId`.
-2. Poll: `GET /builds/<buildId>` until `build.status` is `finished`, `failed`, `canceled` or `timeout`. `startedAt` and `finishedAt` give the minutes used. A failed step's log is at `GET /builds/<buildId>/step/<action _id>` (from `build.buildActions`).
+2. Poll: `GET /builds/<buildId>` until `build.status` is `finished`, `failed`, `canceled` or `timeout`. `startedAt` and `finishedAt` give the minutes used. A step's plain-text log is at `GET /builds/<buildId>/step/<action _id>` (from `build.buildActions`; script steps have no `logUrl`).
 3. Artifacts: each entry in `build.artefacts` has a `name` and a `url` on `api.codemagic.io/artifacts/...`; `GET` it with the same `x-auth-token` header to download it.
 
 In the Codemagic UI: app → Start new build → the workflow and branch → add the variables under Environment variables. Results are in the build's artifacts (`screenshots/`).

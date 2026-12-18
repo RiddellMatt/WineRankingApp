@@ -5,7 +5,11 @@
 # appearance (the White theme) and dark (the Red theme).
 #
 # SIM_DEVICES: which iPhones, matched by name. Defaults to the small one only;
-# set "iPhone SE|Pro Max" to add the large one (a few more minutes).
+# set "iPhone SE|Pro Max" to add the large one (a few more minutes). When no
+# simulator matches (Codemagic's latest Xcode image ships without an SE), one
+# is created from a matching device type on the newest iOS runtime; failing
+# that, "iPhone SE" falls back to the smallest iPhone there is (for example
+# iPhone 16e). The log says which device was used.
 # SIM_SCREENS: which screens. "ocr ocr-plain" runs only the on-device OCR
 # check (src/lib/ocrCheck.ts); its DECANTI_OCR_CHECK lines go to
 # screenshots/ocr-check.log, and the run fails if any line says FAIL.
@@ -37,22 +41,85 @@ if [ -z "$APP_PATH" ]; then
   exit 1
 fi
 
+echo "== Available iPhone device types and iOS runtimes"
+xcrun simctl list devicetypes | grep -i 'iphone' || true
+xcrun simctl list runtimes | grep -i 'ios' || true
+
+# Prints the UDID of a simulator for the wanted name, creating one if needed;
+# notes go to stderr. Empty output: nothing usable.
+pick_device() {
+  python3 - "$1" <<'PY'
+import json, re, subprocess, sys
+
+want = sys.argv[1]
+def simctl(*args):
+    return json.loads(subprocess.run(["xcrun", "simctl", "list", *args, "-j"],
+                                     check=True, capture_output=True, text=True).stdout)
+def note(msg):
+    print(msg, file=sys.stderr)
+
+devices = simctl("devices", "available")["devices"]
+def version(runtime_id):
+    return [int(n) for n in re.findall(r"\d+", runtime_id.split("iOS")[-1])]
+ios = sorted((r for r in devices if "iOS" in r), key=version)
+found = [d for r in ios for d in devices[r] if want in d["name"]]
+if found:
+    print(found[-1]["udid"])
+    sys.exit()
+
+runtimes = [r for r in simctl("runtimes")["runtimes"]
+            if r.get("platform", "iOS") == "iOS" and "iOS" in r.get("name", "")
+            and r.get("isAvailable", True)]
+runtimes.sort(key=lambda r: [int(n) for n in re.findall(r"\d+", r.get("version", "0"))])
+types = [t for t in simctl("devicetypes")["devicetypes"] if t["name"].startswith("iPhone")]
+if not runtimes:
+    note("No available iOS runtime")
+    sys.exit()
+runtime = runtimes[-1]
+supported = {t["identifier"] for t in runtime.get("supportedDeviceTypes", [])}
+usable = [t for t in types if not supported or t["identifier"] in supported]
+
+def create(t):
+    note(f"No simulator matching '{want}'; creating {t['name']} on {runtime['name']}")
+    out = subprocess.run(["xcrun", "simctl", "create", t["name"], t["identifier"], runtime["identifier"]],
+                         capture_output=True, text=True)
+    if out.returncode == 0 and out.stdout.strip():
+        print(out.stdout.strip())
+        sys.exit()
+    note(f"simctl create failed: {out.stderr.strip()}")
+
+matching = [t for t in usable if want in t["name"]]
+if matching:
+    create(matching[-1])  # the newest generation, listed last
+
+if "SE" in want:
+    # The smallest iPhone instead: the "e" models and minis share the SE's
+    # narrow width more closely than anything else.
+    small = [r"iPhone \d+e$", r"mini", r"^iPhone \d+$"]
+    for pattern in small:
+        cands = [d for r in ios for d in devices[r] if re.search(pattern, d["name"])]
+        if cands:
+            note(f"No usable '{want}'; falling back to {cands[-1]['name']}")
+            print(cands[-1]["udid"])
+            sys.exit()
+        cands = [t for t in usable if re.search(pattern, t["name"])]
+        if cands:
+            create(cands[-1])
+note(f"No simulator or device type for '{want}'")
+PY
+}
+
+RAN=0
 IFS='|' read -ra WANTED <<< "$DEVICES"
 for want in "${WANTED[@]}"; do
-  # The newest available device whose name contains the wanted text.
-  UDID=$(xcrun simctl list devices available -j | python3 -c "
-import json, sys
-want = sys.argv[1]
-devices = json.load(sys.stdin)['devices']
-found = [d for runtime in sorted(devices) if 'iOS' in runtime for d in devices[runtime] if want in d['name']]
-print(found[-1]['udid'] if found else '')
-" "$want")
+  UDID=$(pick_device "$want")
   if [ -z "$UDID" ]; then
-    echo "No simulator matching '$want'; skipping" >&2
+    echo "No simulator for '$want'; skipping" >&2
     continue
   fi
   NAME=$(xcrun simctl list devices | grep "$UDID" | sed -E 's/^ *(.*) \(.*\) \(.*$/\1/' | tr ' ' '-' | tr -cd '[:alnum:]-')
-  echo "== $NAME ($UDID)"
+  echo "== $NAME ($UDID), for '$want'"
+  RAN=$((RAN + 1))
 
   xcrun simctl boot "$UDID" || true
   xcrun simctl bootstatus "$UDID" -b
@@ -92,14 +159,30 @@ done
 rm -f "$APP_STDOUT" "$APP_STDERR"
 ls -1 "$OUT"
 
+# Fail rather than pass on a run that checked nothing.
+if [ "$RAN" -eq 0 ]; then
+  echo "No simulator ran for SIM_DEVICES='$DEVICES'; nothing was checked." >&2
+  exit 1
+fi
+if ! ls "$OUT"/*.png > /dev/null 2>&1; then
+  echo "The screens '$SCREENS' produced no screenshots." >&2
+  exit 1
+fi
+
 case " $SCREENS " in
   *" ocr"*)
     echo "== OCR check"
     cat "$OCR_LOG"
-    if [ ! -s "$OCR_LOG" ]; then
-      echo "No DECANTI_OCR_CHECK line in the app's console; read the screenshots." >&2
-    elif grep -q 'DECANTI_OCR_CHECK FAIL' "$OCR_LOG"; then
+    if grep -q 'DECANTI_OCR_CHECK FAIL' "$OCR_LOG"; then
       exit 1
+    elif [ ! -s "$OCR_LOG" ]; then
+      if ! ls "$OUT"/*-ocr*.png > /dev/null 2>&1; then
+        echo "No DECANTI_OCR_CHECK line and no OCR screenshots; nothing was checked." >&2
+        exit 1
+      fi
+      # The simulator doesn't always forward the app's console; the screen
+      # itself shows PASS or FAIL.
+      echo "No DECANTI_OCR_CHECK line in the app's console; read the OCR screenshots." >&2
     fi
     ;;
 esac

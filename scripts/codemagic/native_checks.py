@@ -10,7 +10,9 @@ Usage:
 --var, both run only the OCR check (src/lib/ocrCheck.ts): ios gets
 SIM_SCREENS="ocr ocr-plain" and SIM_APPEARANCES=light. Artifacts (screenshots,
 ocr-check.log, logcat) are saved to --out, and the build's minutes are printed
-so they can be counted against the per-feature budget in CLAUDE.md.
+so they can be counted against the per-feature budget in CLAUDE.md. A build
+with no screenshots and no DECANTI_OCR_CHECK lines prints NO EVIDENCE, the end
+of its screenshot step's log, and exits 1, even if Codemagic says finished.
 
 Needs the Codemagic API (the cloud session's proxy adds the token; elsewhere
 set CODEMAGIC_API_TOKEN). Starts paid build minutes: follow CLAUDE.md first.
@@ -60,24 +62,45 @@ def minutes(build: dict) -> str:
     return f"{(parse(end) - parse(start)).total_seconds() / 60:.1f}"
 
 
+def step_log(build_id: str, action: dict) -> str:
+    # Script steps have no logUrl; /builds/<id>/step/<action _id> serves the
+    # step's plain-text log.
+    log = cm("GET", action.get("logUrl") or f"/builds/{build_id}/step/{action['_id']}")
+    return log if isinstance(log, str) else json.dumps(log)
+
+
 def fetch(build_id: str, out: str) -> int:
     build = cm("GET", f"/builds/{build_id}")["build"]
     print(f"Build {build_id}: {build['status']} ({build.get('fileWorkflowId')}, {minutes(build)} min)")
-    for action in build.get("buildActions", []):
+    actions = build.get("buildActions", [])
+    for action in actions:
         if action.get("status") == "failed":
-            log = cm("GET", action.get("logUrl") or f"/builds/{build_id}/step/{action['_id']}")
             print(f"--- {action['name']} (failed)")
-            text = log if isinstance(log, str) else json.dumps(log)
-            print(text[-6000:])
+            print(step_log(build_id, action)[-6000:])
     os.makedirs(out, exist_ok=True)
+    screenshots, check_lines = 0, []
     for art in build.get("artefacts", []):
         path = os.path.join(out, os.path.basename(art["name"]))
         with open(path, "wb") as f:
             f.write(cm("GET", art["url"], raw=True))
         print(f"saved {path}")
+        if path.endswith(".png"):
+            screenshots += 1
         if path.endswith("ocr-check.log"):
             with open(path) as f:
-                print(f.read().strip() or "(no DECANTI_OCR_CHECK lines)")
+                check_lines = [l for l in f.read().splitlines() if "DECANTI_OCR_CHECK" in l]
+            print("\n".join(check_lines) or "(no DECANTI_OCR_CHECK lines)")
+
+    if build["status"] in DONE and not screenshots and not check_lines:
+        print("NO EVIDENCE: no screenshots and no DECANTI_OCR_CHECK lines; the build checked nothing.")
+        for action in actions:
+            if "screenshot" in action.get("name", "").lower() and action.get("status") != "failed":
+                print(f"--- {action['name']} ({action.get('status')}), last lines")
+                try:
+                    print("\n".join(step_log(build_id, action).splitlines()[-60:]))
+                except Exception as e:  # the log may be missing for a skipped step
+                    print(f"(couldn't read the step log: {e})")
+        return 1
     return 0 if build["status"] == "finished" else 1
 
 

@@ -37,15 +37,23 @@ EMULATOR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/emulator/emulator"
 echo "== Booting $AVD"
 "$EMULATOR" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect \
   > "$OUT/emulator.log" 2>&1 &
-adb wait-for-device
-for _ in $(seq 180); do
-  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+# A failed start shouldn't sit until the build's time cap: give up after
+# BOOT_TIMEOUT seconds (about 5 minutes) and show the end of the emulator log.
+BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}"
+boot_failed() {
+  echo "$1" >&2
+  echo "--- end of the emulator log" >&2
+  tail -60 "$OUT/emulator.log" >&2 || true
+  adb emu kill > /dev/null 2>&1 || true
+  exit 1
+}
+BOOT_DEADLINE=$((SECONDS + BOOT_TIMEOUT))
+timeout "$BOOT_TIMEOUT" adb wait-for-device \
+  || boot_failed "No emulator device after ${BOOT_TIMEOUT}s"
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+  [ "$SECONDS" -lt "$BOOT_DEADLINE" ] || boot_failed "The emulator didn't finish booting within ${BOOT_TIMEOUT}s"
   sleep 2
 done
-if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ]; then
-  echo "The emulator didn't finish booting" >&2
-  exit 1
-fi
 adb shell settings put global window_animation_scale 0 || true
 adb shell settings put global transition_animation_scale 0 || true
 adb shell settings put global animator_duration_scale 0 || true

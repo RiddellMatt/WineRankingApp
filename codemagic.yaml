@@ -209,7 +209,7 @@ workflows:
   android-emu-screens:
     name: Android emulator screenshots
     # A stuck run stops here instead of burning minutes.
-    max_build_duration: 25
+    max_build_duration: 20
     instance_type: linux_x2
     environment:
       # No env group: without Supabase keys the app runs on the phone alone.
