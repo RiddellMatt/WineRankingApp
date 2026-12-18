@@ -115,3 +115,17 @@ test('scan-menu releases a scan that found no wines', () => {
   const src = readFileSync('supabase/functions/scan-menu/index.ts', 'utf8')
   assert.match(src, /if \(wines\.length === 0\) \{\s*await reservation\?\.release\(\)/)
 })
+
+// The on-device reader ships with the app, so when it fails the copy is about
+// the photo, never "you're offline", whatever the connection.
+test('a failed on-device menu scan shows the device failure, online or not', () => {
+  const src = readFileSync('src/components/MenuScan.tsx', 'utf8')
+  const start = src.indexOf("console.warn('Menu scan failed on this device'")
+  assert.ok(start > 0)
+  const block = src.slice(start, src.indexOf('}\n  }', start))
+  assert.match(block, /failure: deviceFailure\(\)/)
+  assert.doesNotMatch(block, /offlineFailure|isOnline/)
+  const device = f.deviceFailure()
+  assert.doesNotMatch(`${device.title} ${device.detail}`, /offline|connection/i)
+  assert.equal(device.retrySame, false)
+})
