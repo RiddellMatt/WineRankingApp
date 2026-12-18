@@ -1,0 +1,46 @@
+# Decanti: team context
+
+The app layer for the Lowcountry Labs agent roles (the `lowcountry` plugin from `RiddellMatt/claude-roles`). Roles read this before working on Decanti. The company vision and targets come from `company-context`. This file points to Decanti's existing docs rather than copying them.
+
+## The app
+
+- **What it is:** a wine journal and ranking app. People log and rank the wines they try, scan wine lists and shop shelves with AI to find what they'll like, and share with friends.
+- **Platforms and stack:** iPhone first, Android second. React, Vite and TypeScript in a Capacitor native shell; Supabase for data, sign-in and edge functions; RevenueCat for Pro; AdMob for ads on free accounts. Map of the code: `docs/ARCHITECTURE.md`.
+- **Targets:** released on the App Store and Google Play by 2027-01-31; 500 new users by 2027-03-18 (`company/VISION.md` in `claude-roles`). Tracked without a target: paying subscribers and trial-to-paid rate.
+- **Business model:** free with limits (cellar and wishlist caps, a few AI scans) and ads; Pro at $60/year (14-day trial) or $6.99/month.
+
+## Personas
+
+The UX tester walks each change as each person who would plausibly meet it. The first four match the taste quiz's "What brings you to Decanti?" answers (`docs/TASTE_QUIZ.md`), so analytics can be compared by the same groups.
+
+| Persona | Who they are | What they want | What trips them up |
+| --- | --- | --- | --- |
+| The rememberer | Drinks wine socially, forgets what they liked | Save a bottle in seconds and find it again | Long forms, anything that asks for wine knowledge |
+| The collector | Owns bottles, knows regions and vintages | Accurate details, ranking, a cellar they trust | Vague data, caps hit without warning, toy-like tone |
+| The learner | New to wine, curious, a bit intimidated | Understand what they like and why | Jargon, scores with no explanation, empty screens |
+| The sharer | Drinks with friends, likes recommending | Show friends their favourites, see theirs | Friction inviting people, share cards that look bad |
+| First-time guest at dinner | Just installed it at a restaurant, no account, weak signal | Scan the wine list now and pick something | Sign-up walls, slow or failed scans, offline errors |
+| Large-text reader | Uses a large Dynamic Type size, often older | Read everything without zooming | Cut-off text, overlapping layouts, small tap targets |
+
+## Running and checking
+
+- **Run locally:** `npm ci`, then `npm run dev` (Vite). Without Supabase environment values the app runs in device-only (guest) mode.
+- **Checks before a pull request:** `npx tsc -b`, `npm test`, `npm run lint` (warnings must not go up), `npm run build`.
+- **Screen sizes and themes:** 375×667 and 430×932, in the Red and White themes.
+- **Design rules:** `DESIGN.md`, and the `no-ui-slop` skill for any UI work (`CLAUDE.md`).
+- **Test account:** `testdecanti@gmail.com` (Pro, seeded cellar). Password from the `DECANTI_TEST_PASSWORD` environment variable; never write it anywhere. Ask Matt before resetting or reseeding it.
+- **What a browser can't show:** the native tab bar, StoreKit purchases, the camera, push, AdMob and safe areas. Say so in reports. iOS simulator screenshots cost build minutes and need Matt's go-ahead (`CLAUDE.md`).
+
+## Evidence sources
+
+- **Analytics:** PostHog. Filter `app_env = release` to leave out test builds. Events and dashboards: `docs/ANALYTICS.md`.
+- **Errors:** PostHog error tracking (client and edge functions), same doc.
+- **Store reviews:** App Store Connect through the `asc-ops` workflow (reads need no approval, but each run costs about a minute of build time; batch them).
+- **Reddit:** the `reddit-scout` skill (read only; replies are drafts Matt posts).
+- **Past reviews of the app:** `docs/RELEASE_EVALUATION.md`, `docs/LAUNCH_READINESS.md`, `docs/DESIGN_REVIEW.md`, `docs/SECURITY_AUDIT.md`.
+
+## Things only Matt can do
+
+- **Owner to-do list:** `docs/OWNER_TODO.md`. Rules for keeping it are in `CLAUDE.md`.
+- **Always needs his approval, beyond the gate:** App Store Connect writes, submissions and price changes; TestFlight and Play builds; iOS simulator runs; resetting the test account; applying migrations or deploying edge functions to production.
+- **Unconfirmed:** `codemagic.yaml` lists a push-to-`main` trigger for the iOS and Android builds, but `CLAUDE.md` says merges don't start builds (likely the Codemagic webhook is off). Until Matt confirms, treat a merge as possibly starting an internal test build, which reaches testers but no store users.
