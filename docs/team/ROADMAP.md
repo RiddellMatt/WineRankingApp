@@ -4,6 +4,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Now (this cycle): release by 2027-01-31
 
+- #325 A failed menu scan offers a next step: PR #331, reviewed (QA and UX pass after one round), waiting on Matt (`gate:board`: touches free-scan counting and the paywall trigger).
 - Code items blocking release are GitHub issues labelled `p0`. Steps only Matt can do (company accounts, store listing, Sandbox purchase, device pass) stay in `docs/OWNER_TODO.md` and `docs/LAUNCH_READINESS.md` section (b).
 
 ## Next: the first 90 days after release (toward 500 new users)
