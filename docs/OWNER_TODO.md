@@ -6,6 +6,13 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Agent system
+
+- [ ] **Confirm whether merging to `main` starts a Codemagic build** (2026-12-18, agent system setup, PR #320)
+  1. Codemagic → Decanti → Settings → Webhooks (or Build triggers): check whether the push trigger on `main` is active for `ios-testflight` and `android-play-internal`.
+  2. Tell Claude what you find. If it's on and you don't want it, remove the `triggering` blocks from `codemagic.yaml` (Claude can do that on a branch).
+  Why: `codemagic.yaml` has a push-to-`main` trigger, but `CLAUDE.md` says merges don't start builds. The approval gate assumes a merge doesn't reach anyone, so this needs to be true.
+
 Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can see (Supabase, PostHog, Codemagic, GitHub) and left the rest for you.
 
 ### Collectors: bottles at home
