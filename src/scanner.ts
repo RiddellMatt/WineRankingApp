@@ -1,6 +1,7 @@
 import { WINE_TYPES, type WineType } from './types'
 import { containsPhrase, findRegion } from './textMatch'
 import { resizeImageFile } from './lib/imageResize'
+import { ocrWorkerPaths } from './ocrAssets'
 
 export interface ScanResult {
   name?: string
@@ -216,12 +217,24 @@ export function parseLabelText(rawText: string): ScanResult {
   return result
 }
 
+/** WebAssembly SIMD support (same probe module as wasm-feature-detect). */
+function hasWasmSimd(): boolean {
+  try {
+    return WebAssembly.validate(
+      new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]),
+    )
+  } catch {
+    return false
+  }
+}
+
 export async function ocrImage(
   image: File,
   onProgress?: (pct: number) => void,
 ): Promise<string> {
   const { createWorker } = await import('tesseract.js')
   const worker = await createWorker('eng', 1, {
+    ...ocrWorkerPaths(document.baseURI, hasWasmSimd()),
     logger: (m) => {
       if (m.status === 'recognizing text' && onProgress) {
         onProgress(Math.round(m.progress * 100))

@@ -70,6 +70,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 - Free and guest scans across all accounts are capped per day (`FREE_SCAN_DAILY_CAP`, `_shared/scanPreflight.ts`).
 - Label: `lib/labelScanApi.ts` → `scan-label`.
 - Both use Gemini through `supabase/functions/_shared/geminiVision.ts`. Monthly quotas are in `config.ts` and must match `_shared/scanQuota.ts`.
+- Basic scan (free fallback, no AI): on-device Tesseract in `src/scanner.ts`. The worker, cores and English data ship with the app under `ocr/` (`src/ocrAssets.ts`, copied by the `decanti-ocr-assets` plugin in `vite.config.ts`), so it works offline and calls no CDN.
 
 ## Edge functions
 

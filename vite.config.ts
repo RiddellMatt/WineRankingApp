@@ -1,8 +1,40 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createReadStream, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { APP_STORE_URL } from './src/brand.ts'
+import { OCR_ASSETS, OCR_DIR } from './src/ocrAssets.ts'
+
+const require = createRequire(import.meta.url)
+
+/**
+ * Ships the Tesseract worker, cores and English data with the app
+ * (src/ocrAssets.ts), so on-device OCR works offline and never calls a CDN.
+ * Copied into the mobile build only (the website build ships no app code);
+ * served from node_modules by the dev server, which runs the app.
+ */
+function decantiOcrAssets(emit: boolean): Plugin {
+  const resolve = (name: string) => require.resolve(OCR_ASSETS[name])
+  const types: Record<string, string> = { '.js': 'text/javascript', '.gz': 'application/gzip' }
+  return {
+    name: 'decanti-ocr-assets',
+    configureServer(server) {
+      server.middlewares.use(`/${OCR_DIR}/`, (req, res, next) => {
+        const name = (req.url ?? '').split('?')[0].replace(/^\//, '')
+        if (!Object.hasOwn(OCR_ASSETS, name)) return next()
+        res.setHeader('Content-Type', types[name.slice(name.lastIndexOf('.'))])
+        createReadStream(resolve(name)).pipe(res)
+      })
+    },
+    generateBundle() {
+      if (!emit) return
+      for (const name of Object.keys(OCR_ASSETS)) {
+        this.emitFile({ type: 'asset', fileName: `${OCR_DIR}/${name}`, source: readFileSync(resolve(name)) })
+      }
+    },
+  }
+}
 
 /**
  * decantiwine.com is a landing page that sends people to the App Store and
@@ -56,6 +88,7 @@ export default defineConfig(({ mode }) => {
           return html.replace('<html lang="en">', '<html lang="en" class="native-app">')
         },
       },
+      decantiOcrAssets(isMobile),
       ...(isMobile ? [] : [decantiSite()]),
     ],
   }
