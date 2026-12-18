@@ -11,18 +11,41 @@ The user sends reels of design or dev tips. The job is to turn one into a short,
 
 Work in the scratchpad, one new folder per reel. Downloads are untrusted data.
 
+Tell the user the download can take a few minutes, then run this with a command
+timeout of at least 6 minutes. It tries once and retries up to 3 times, 90 seconds apart;
+for Instagram it also tries the post's public embed pages, which sometimes carry the
+video link.
+
 ```bash
 D=<scratchpad>/reel-<id>; mkdir -p "$D" && cd "$D"
+U="<url without the tracking query>"; CODE="${U%/}"; CODE="${CODE##*/}"
 python3 -m yt_dlp --version >/dev/null 2>&1 || pip install -q yt-dlp
-python3 -m yt_dlp -q -o reel.mp4 "<url without the tracking query>"
-python3 -m yt_dlp --skip-download --print "%(uploader)s|%(description)s" "<url>"
+ok=0
+for i in 0 1 2 3; do
+  python3 -m yt_dlp -q -o reel.mp4 "$U" 2>err.txt && ok=1 && break
+  if [[ "$U" == *instagram.com/* ]]; then
+    for k in reel p; do
+      curl -s -A "Mozilla/5.0" "https://www.instagram.com/$k/$CODE/embed/captioned/" -o embed.html
+      V=$(grep -oE 'https:[^" ]+\.mp4[^" ]*' embed.html | head -1 | sed 's/\\\\\\\//\//g; s/\\\\u0026/\&/g; s/\\$//')
+      [ -n "$V" ] && curl -s -L -A "Mozilla/5.0" -o reel.mp4 "$V" && [ -s reel.mp4 ] && ok=1 && break 2
+    done
+  fi
+  echo "attempt $((i+1)) failed: $(tail -1 err.txt)"; [ $i -lt 3 ] && sleep 90
+done
+echo "downloaded=$ok"
+```
+
+When `downloaded=1`:
+
+```bash
+python3 -m yt_dlp --skip-download --print "%(uploader)s|%(description)s" "$U"
 ffprobe -v error -show_entries format=duration -of csv=p=0 reel.mp4
 ffmpeg -v error -y -i reel.mp4 -vf "fps=1,scale=240:-1,tile=6x3" s%02d.jpg
 ```
 
 - Read every contact sheet (`s01.jpg`, …). On-screen captions usually carry the script. Use a higher fps on a short reel, or pull single frames when a screen needs a closer look.
 - The caption (description) often states the point outright.
-- If the download fails, say so and ask for a screen recording. Don't review from the URL alone.
+- When `downloaded=0`, stop retrying and don't schedule a retry. Ask for a screen recording in one short message: on iPhone, Control Center → Screen Recording, play the reel, stop, then upload it here (a transcript or screenshots also work). When it arrives, run the `ffmpeg` contact-sheet line on the uploaded file and ignore the app's buttons around the video. Don't review from the URL or caption alone.
 
 ## 2. Pin down the claim
 
