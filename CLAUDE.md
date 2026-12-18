@@ -1,5 +1,15 @@
 # Decanti: working notes for Claude
 
+## The agent team
+
+Decanti runs on the Lowcountry Labs agent system. Claude in the main session is the CEO; Matt is the board.
+
+- The roles are the `lowcountry` plugin from `RiddellMatt/claude-roles`, enabled in `.claude/settings.json`: `lowcountry:product`, `lowcountry:engineer`, `lowcountry:qa`, `lowcountry:ux-tester` and `lowcountry:approval-gate`. Workflows: `ship-feature` and `weekly-brief`.
+- Decanti's own context for the roles is in `docs/team/`: personas, checks and evidence (`APP.md`), the paths that always escalate to Matt (`gate-paths`), `ROADMAP.md` and `LESSONS.md`.
+- Company vision and targets: run `company-context`. When work competes, the item that moves a target wins.
+- The backlog is GitHub Issues in this repo, with the shared labels. Steps only Matt can do still go in `docs/OWNER_TODO.md`.
+- If the plugin doesn't load (for example, `claude-roles` isn't available in the session), read the agent files in `claude-roles/plugins/lowcountry/agents/` and run each with the Agent tool.
+
 ## Finding your way
 
 `docs/ARCHITECTURE.md` maps the folders, the app shell, Supabase tables, auth, Pro and purchases, AI scans, edge functions and native vs web. Read it before exploring, and update the line you make stale when you move something.

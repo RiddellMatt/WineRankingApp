@@ -1,0 +1,60 @@
+# Decanti: paths that always escalate to Matt. One "<glob> <category>" per line.
+# In a glob, * also matches across folders. Used by gate-check (lowcountry plugin).
+
+# Database and server
+supabase/*                       database-or-server
+src/lib/supabaseConfig.ts        server
+.env.example                     secrets
+
+# Money: prices, limits, paywall, purchases, trials, ads
+src/config.ts                    money
+src/pro.ts                       money
+src/components/ProPaywallSheet.tsx  money
+src/components/useProCheckout.ts money
+src/lib/revenueCat*              money
+src/lib/iap*                     money
+src/lib/proApi.ts                money
+src/lib/proTrial.ts              money
+src/lib/trialDb.ts               money
+src/lib/paywallCopy.ts           money
+src/lib/menuPaywall.ts           money
+src/lib/purchasePath.ts          money
+src/lib/cellarLimits.ts          money
+src/lib/freeScans.ts             money
+src/lib/referrals.ts             money
+src/lib/adConfig.ts              money
+src/lib/bannerAd*                money
+
+# Sign-in and accounts
+src/components/AuthScreen.tsx    sign-in
+src/components/NewPasswordScreen.tsx  sign-in
+src/lib/auth*                    sign-in
+src/lib/appleSignIn.ts           sign-in
+src/lib/mobileOAuth.ts           sign-in
+src/lib/password*                sign-in
+src/lib/supabaseAuthRetry.ts     sign-in
+src/lib/capacitorAuthStorage.ts  sign-in
+src/lib/deleteAccount.ts         account-deletion
+src/lib/clearLocalAccount.ts     account-deletion
+
+# Privacy and data sent to third parties
+src/lib/analytics*               privacy
+src/lib/legalDocs.ts             privacy
+src/components/LegalDocLink.tsx  privacy
+
+# First launch and onboarding
+src/components/AppLaunchOverlay.tsx  onboarding
+src/components/TasteQuiz*        onboarding
+src/components/PickLovedWines.tsx    onboarding
+src/lib/tasteQuiz.ts             onboarding
+src/lib/nativeSplash.ts          onboarding
+
+# Deploys on merge, builds and native config
+site/*                           public-deploy
+public/*                         public-deploy
+.github/*                        public-deploy
+codemagic.yaml                   release
+capacitor.config.ts              release
+ios/*                            release
+android/*                        release
+scripts/asc/*                    store
