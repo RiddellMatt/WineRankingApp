@@ -34,6 +34,23 @@ if [ ! -f "$APK" ]; then
   exit 1
 fi
 
+# The on-device OCR files must be in the APK under the names the app asks for
+# (src/ocrAssets.ts). The Android build gunzips and renames any *.gz asset,
+# which once made the language data 404. Check before paying for a boot.
+echo "== OCR files in the APK"
+if command -v unzip > /dev/null; then
+  OCR_IN_APK=$(unzip -l "$APK" 'assets/public/ocr/*' 2>/dev/null | awk 'NR>3 && $4 ~ /^assets/ {print $1, $4}')
+  echo "${OCR_IN_APK:-(none)}"
+  for f in worker.min.js tesseract-core-simd-lstm.wasm.js tesseract-core-lstm.wasm.js eng.traineddata; do
+    if ! grep -q " assets/public/ocr/$f\$" <<< "$OCR_IN_APK"; then
+      echo "The APK has no assets/public/ocr/$f, so the OCR check can't pass." >&2
+      exit 1
+    fi
+  done
+else
+  echo "(unzip isn't installed; skipping the check)"
+fi
+
 EMULATOR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/emulator/emulator"
 [ -x "$EMULATOR" ] || EMULATOR="emulator"
 
