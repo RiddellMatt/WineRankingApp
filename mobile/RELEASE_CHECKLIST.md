@@ -18,7 +18,7 @@ Production banner units default in `src/lib/adConfig.ts`. Info.plist app id is s
 
 ## Build
 
-1. Merge `main`, trigger **iOS TestFlight** workflow (or production workflow when you add one).
+1. Merge `main`, then start the **iOS TestFlight** workflow by hand (`python3 scripts/codemagic/native_checks.py testflight --branch main`; merging doesn't start it). Or the production workflow when you add one.
 2. Confirm Codemagic log includes `[configure-admob-ios] GADApplicationIdentifier → …` with the expected app id (sample for test mode, Decanti for prod).
 3. Install on a **free** account device: banner loads, scroll clears the ad, tab bar not covered.
 4. Install on **Pro** account: no banner, no empty gutter (`--banner-ad-height` cleared).

@@ -6,24 +6,6 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
-### Claude Code environment: start Codemagic work in the WineRankingApp environment
-
-- [ ] **Start sessions that touch Codemagic or App Store Connect in the "WineRankingApp" environment** (2026-12-19, follow-up session)
-  1. When you start a cloud session for this repo, pick the **WineRankingApp** environment, not Default. Only that one has the Codemagic token and `DECANTI_TEST_PASSWORD`.
-  2. Start that session with this prompt (it also covers removing the push triggers from `codemagic.yaml`):
-
-     ```
-     Pick up from the 2026-12-19 follow-up session (PR #357, merged). That session ran on the Default environment with no Codemagic token, so two items are left. This session should be on the WineRankingApp environment: first check that a Codemagic request works and that DECANTI_TEST_PASSWORD is set.
-
-     1. Run the iOS simulator check queued in docs/team/NATIVE_CHECKS.md for #323 (privacy manifest): `python3 scripts/codemagic/native_checks.py ios --branch main` with the OCR defaults and the spend guard as usual. The same run also covers the iOS OCR check after #354's project change and the #348 line in screenshots/app-console.log. Report the minutes and the month to date.
-     2. Use asc-ops to work out the API key's role (OWNER_TODO, "Merge the asc-ops PR, then check the key's role"). Apple's API doesn't list keys or their roles, so batch a few GET requests that only some roles allow into one run and say what the results suggest. Reads only, no writes.
-     3. Sign in as the Pro test account (testdecanti@gmail.com) and confirm the password works (OWNER_TODO, "Save the test account's password"). Don't redeem the real promo code: that uses one of its 50.
-     4. Remove the push-to-main `triggering` blocks from `ios-testflight` and `android-play-internal` in codemagic.yaml, so a webhook added later can't start builds on merge. Builds stay manual, started only through native_checks.py. Check that nothing else (scripts, docs, the spend guard's yaml parsing and its tests) depends on those blocks, and update any doc that mentions the trigger. Put this on the session's branch in the same draft PR. It must not start a build.
-
-     Run the checks before the PR (tsc, test, lint, build). Update OWNER_TODO and NATIVE_CHECKS with what you confirm, and tick the "Start sessions … in the WineRankingApp environment" item.
-     ```
-  Why: the 2026-12-19 follow-up session started on Default, so every Codemagic call returned 401. A running session can't be moved onto an environment with unrestricted network, so those items had to wait for a new session.
-
 ### Promo codes
 
 - [ ] **Move promo codes into the capped table, then deploy redeem-pro** (2026-12-19, promo code cap PR). Steps 1 to 3 are done; step 4 is yours.
@@ -109,11 +91,11 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
 ### App Store Connect access for Claude
 
-- [ ] **Merge the `asc-ops` PR, then check the key's role** (2026-12-14, App Store Connect access task)
-  1. Merge the PR that adds the `asc-ops` workflow, so Claude can run it from `main` (until then it runs from the PR's branch).
-  2. App Store Connect → Users and Access → Integrations → App Store Connect API: find the key Codemagic uses (`decanti_asc` in Codemagic → Team settings → Developer Portal) and check its role. App Manager can change prices, offers, TestFlight and releases; Developer can't. Admin also works, but gives more access than needed.
-  Note 2026-12-19: Claude couldn't run `asc-ops` (the session had no Codemagic token; see the WineRankingApp environment item at the top). Apple's API doesn't list API keys or their roles. In a session that can run it, Claude will try reads that only some roles allow, but checking step 2 by eye is quicker and certain.
-  Why: Claude can already read your App Store Connect data; whether it can make the changes you approve depends on that role.
+- [ ] **Optional: lower the asc-ops key from Admin to App Manager** (2026-12-14, App Store Connect access task; updated 2026-12-19)
+  1. ~~Merge the `asc-ops` PR~~ Done: Claude ran `asc-ops` from `main` on 2026-12-19.
+  2. ~~Find the key's role~~ Probed 2026-12-19 (Codemagic build 6b26c682, reads only): the key could list apps, bundle IDs, subscription groups, the app's price schedule and **Users and Access**. Apple lets only Admin keys read users, so the key is almost certainly **Admin**. It can therefore make any change you approve.
+  3. If you want least access: App Store Connect → Users and Access → Integrations → App Store Connect API, find the key Codemagic uses (`decanti_asc` in Codemagic → Team settings → Developer Portal). Keys can't change role, so you'd generate a new **App Manager** key, swap it into `decanti_asc` in Codemagic, then revoke the old one. App Manager still covers prices, offers, TestFlight and releases.
+  Why: an Admin key on a build machine can also manage users and their access; App Manager is enough for everything Claude asks to do.
 
 ### Company and store accounts
 
@@ -198,13 +180,6 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   Follow `mobile/WIDGET_SETUP.md`: create the App Group and the widget's App ID in Apple Developer, add the Widget Extension target in Xcode with the ready-made `ios/DecantiWidget/DecantiWidget.swift`, and add its provisioning profile in Codemagic. Then tell Claude, who adds the small native piece that feeds it.
   Why: a widget needs a new signed app extension and an App Group, which only the account owner can create; adding them from code alone would break TestFlight signing.
 
-### Claude Code environment
-
-- [ ] **Save the test account's password as an environment variable** (2026-12-11, test account; not set as of 2026-12-12)
-  1. ~~Add `DECANTI_TEST_PASSWORD` to the WineRankingApp environment.~~ Saved 2026-12-12 (Claude saw the variable on the environment). Left: in the next new session, ask Claude to sign in as the test account to confirm the password works.
-  2. If the simulator screenshots should sign in later, add the same variable in Codemagic.
-  Why: Claude can then check signed-in screens without the password being pasted into a chat or committed.
-
 ### iPhone: on any TestFlight build from #292 on
 
 - [ ] **Gamification** (2026-12-11, PRs #272, #273, #276), signed in:
@@ -268,7 +243,9 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
-- [x] **Confirm whether merging to `main` starts a Codemagic build** (2026-12-18, agent system setup, PR #320) Confirmed it doesn't, on 2026-12-19, from GitHub. Codemagic posts a check to the commit for every build it runs: the manual simulator and emulator runs on #351 and #333 show up. None of the 15 merges from #320 to #355 has an `ios-testflight` or `android-play-internal` check. The `triggering` blocks are still in `codemagic.yaml`, so a push webhook added in Codemagic later would start builds. Claude can remove them on a branch if you want that ruled out too.
+- [x] **Start sessions that touch Codemagic or App Store Connect in the "WineRankingApp" environment** (2026-12-19, follow-up session) Confirmed 2026-12-19: this session ran there. Codemagic answered, `DECANTI_TEST_PASSWORD` was set, and the iOS simulator check, the asc-ops role probe and the test-account sign-in all ran (push-trigger removal PR).
+- [x] **Save the test account's password as an environment variable** (2026-12-11, test account) Confirmed 2026-12-19: Claude signed in as testdecanti@gmail.com with `DECANTI_TEST_PASSWORD` (Testuser, Pro) and signed out. The promo code wasn't touched. Adding the same variable in Codemagic is only needed if simulator screenshots should sign in one day.
+- [x] **Confirm whether merging to `main` starts a Codemagic build** (2026-12-18, agent system setup, PR #320) Confirmed it doesn't, on 2026-12-19, from GitHub. Codemagic posts a check to the commit for every build it runs: the manual simulator and emulator runs on #351 and #333 show up. None of the 15 merges from #320 to #355 has an `ios-testflight` or `android-play-internal` check. The `triggering` blocks are still in `codemagic.yaml`, so a push webhook added in Codemagic later would start builds. Removed on 2026-12-19 (push-trigger removal PR), so a webhook can't start them either; builds start only through `native_checks.py`.
 - [x] **Check that merging to `main` doesn't start a Codemagic build** (2026-12-19, spend guard PR) You saw no new builds on the dashboard after merging #333, and Claude's check of the build list a minute after the merge saw none either.
 - [x] **Turn on Codemagic billing for Android emulator checks** (2026-12-19, issue #336) You turned it on (pay-as-you-go; Linux $0.045 a minute, 250 free Mac minutes a month stay). Claude hasn't yet re-run the Android check.
 - [x] **Make password-reset emails reach users** (2026-12-12, to-do review) Custom SMTP through Resend is on: the auth logs show the email limit going from 2 to 30 an hour at 21:30 UTC. Reset template and OTP length done by you. The first real send is in the iPhone checks.
