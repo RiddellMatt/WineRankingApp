@@ -16,14 +16,14 @@ const require = createRequire(import.meta.url)
  */
 function decantiOcrAssets(emit: boolean): Plugin {
   const resolve = (name: string) => require.resolve(OCR_ASSETS[name])
-  const types: Record<string, string> = { '.js': 'text/javascript', '.gz': 'application/gzip' }
+  const type = (name: string) => (name.endsWith('.js') ? 'text/javascript' : 'application/octet-stream')
   return {
     name: 'decanti-ocr-assets',
     configureServer(server) {
       server.middlewares.use(`/${OCR_DIR}/`, (req, res, next) => {
         const name = (req.url ?? '').split('?')[0].replace(/^\//, '')
         if (!Object.hasOwn(OCR_ASSETS, name)) return next()
-        res.setHeader('Content-Type', types[name.slice(name.lastIndexOf('.'))])
+        res.setHeader('Content-Type', type(name))
         createReadStream(resolve(name)).pipe(res)
       })
     },
