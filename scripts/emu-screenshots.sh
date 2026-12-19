@@ -66,6 +66,18 @@ adb install -r "$APK"
 
 ocr_lines() { adb logcat -d 2>/dev/null | grep -c 'DECANTI_OCR_CHECK' || true; }
 FAILED=0
+# Diagnostics for a run that doesn't report: is the app's activity still up,
+# and what did the app and the system say about it?
+activity_state() {
+  { echo "== $1"; adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity|ResumedActivity|\* Task\{|ActivityRecord\{' | head -20; } \
+    >> "$OUT/activity-$appearance.txt" || true
+}
+show_failure_context() {
+  echo "--- last 60 app and activity lines from logcat ($appearance)" >&2
+  adb logcat -d 2>/dev/null \
+    | grep -E 'DECANTI_|Capacitor/Console|AndroidRuntime|FATAL|Force finishing|Force stopping|PACKAGE_CHANGED|AppIconBase|am_finish|am_crash|am_kill|wm_finish' \
+    | tail -60 >&2 || true
+}
 
 for appearance in $APPEARANCES; do
   if [ "$appearance" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
@@ -73,12 +85,15 @@ for appearance in $APPEARANCES; do
   adb logcat -c
   adb shell am start -W -n "$ACTIVITY"
   sleep 10
+  activity_state "10 s after launch"
+  adb exec-out screencap -p > "$OUT/Android-$AVD-$appearance-launch.png" || true
   for screen in $SCREENS; do
     before=$(ocr_lines)
     case "$screen" in
       # The OCR check opens at launch (VITE_SCREENSHOT_START in the workflow) and logcat was
-      # cleared before that launch, so count from zero. A second launch with the deep link
-      # failed on the emulator ("Activity class does not exist") and isn't needed.
+      # cleared before that launch, so count from zero. (A second launch with the deep link
+      # once failed with "Activity class does not exist": the app-icon plugin had disabled
+      # .MainActivity, which screenshot builds no longer let it do. It isn't needed anyway.)
       ocr | ocr-plain) before=0 ;;
       *) adb shell am start -n "$ACTIVITY" -a android.intent.action.VIEW -d "$SCHEME://screenshot/$screen" ;;
     esac
@@ -93,13 +108,17 @@ for appearance in $APPEARANCES; do
           sleep 1
         done
         sleep 1
+        activity_state "after the OCR wait ($screen)"
         lines=$(adb logcat -d 2>/dev/null | grep -o 'DECANTI_OCR_CHECK.*' | tail -n +$(( before + 1 )) || true)
+        missing=0
         for core in $cores; do
           if ! grep -q "^DECANTI_OCR_CHECK PASS core=$core " <<< "$lines"; then
             echo "$appearance $screen: no DECANTI_OCR_CHECK PASS for the $core core." >&2
+            missing=1
             FAILED=1
           fi
         done
+        [ "$missing" -eq 0 ] || show_failure_context
         ;;
       *) sleep 3 ;;
     esac
@@ -107,6 +126,8 @@ for appearance in $APPEARANCES; do
   done
   adb logcat -d | grep -o 'DECANTI_OCR_CHECK.*' | sed "s/^/Android $AVD $appearance: /" >> "$OCR_LOG" || true
   adb logcat -d > "$OUT/logcat-$appearance.txt" || true
+  # Activity manager and window manager events (am_finish_activity, am_crash, ...).
+  adb logcat -d -b events > "$OUT/logcat-events-$appearance.txt" || true
 done
 
 adb emu kill || true

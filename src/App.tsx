@@ -726,6 +726,8 @@ export default function App() {
   useEffect(() => {
     if (!SCREENSHOT_MODE || !loadScreenshotEvidence) return
     const evidence = loadScreenshotEvidence()
+    // As early as possible, so a script can tell the start logic ran at all.
+    console.log('DECANTI_SCREEN boot')
     const timers: number[] = []
     const onScreen = (event: Event) => {
       const screen = (event as CustomEvent<ScreenshotScreen>).detail
@@ -762,6 +764,7 @@ export default function App() {
     void evidence
       .then((m) => m.readStartScreen())
       .then((screen) => {
+        console.log(`DECANTI_SCREEN start=${screen ?? 'none'}`)
         if (!screen) return
         timers.push(window.setTimeout(() => window.dispatchEvent(new CustomEvent(SCREENSHOT_EVENT, { detail: screen })), 1500))
       })

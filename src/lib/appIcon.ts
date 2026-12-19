@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { STORAGE_PREFIX } from '../brand'
 import { isNativeApp } from './platform'
+import { SCREENSHOT_MODE } from './screenshotMode'
 
 export type AppIconVariant = 'white' | 'red'
 
@@ -98,7 +99,11 @@ export async function applyAppIcon(variant: AppIconVariant): Promise<void> {
 export async function initAppIcon(): Promise<AppIconVariant> {
   const variant = loadStoredAppIcon()
   updateWebIcons(variant)
-  if (isNativeApp()) {
+  // Screenshot builds leave the launcher icon alone. On Android the icon plugin
+  // always disables .MainActivity, and on a fresh install that first change makes
+  // Android force-finish the running activity a few seconds after launch, before
+  // the emulator check's screen opens.
+  if (isNativeApp() && !SCREENSHOT_MODE) {
     try {
       await applyNativeAppIcon(variant)
     } catch {
