@@ -2,7 +2,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1
 
 /**
  * Wrong Pro codes allowed per account in any 24 hours. Codes are a fixed list
- * (PRO_UNLOCK_CODES), so without a cap a signed-in account could guess them.
+ * (table promo_codes), so without a cap a signed-in account could guess them.
  */
 export const REDEEM_FAILED_ATTEMPTS_PER_DAY = 5
 

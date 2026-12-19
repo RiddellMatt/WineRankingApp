@@ -1,17 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import { captureServerError } from '../_shared/posthog.ts'
+import { countsAsSuccessfulAttempt, promoResponse } from '../_shared/promoCode.ts'
 import { reserveRedeemAttempt } from '../_shared/redeemLimit.ts'
-
-function validCodes(): Set<string> {
-  const raw = Deno.env.get('PRO_UNLOCK_CODES') ?? ''
-  return new Set(
-    raw
-      .split(',')
-      .map((c) => c.trim().toUpperCase())
-      .filter(Boolean),
-  )
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -57,9 +48,20 @@ Deno.serve(async (req) => {
         429,
       )
     }
-    if (!validCodes().has(code)) {
-      return jsonResponse({ error: 'That code is not valid.' }, 400)
+    // Codes live in promo_codes; the function checks the cap and expiry and
+    // records the redemption under a row lock (20261220_promo_code_caps.sql).
+    const { data: outcome, error: redeemError } = await admin.rpc('redeem_promo_code', {
+      p_code: code,
+      p_user: user.id,
+    })
+    if (redeemError) {
+      console.error(redeemError)
+      await captureServerError('redeem-pro', redeemError, { step: 'redeem_promo_code' })
+      return jsonResponse({ error: 'Could not unlock Pro. Try again.' }, 500)
     }
+    if (countsAsSuccessfulAttempt(outcome)) await attempt.markSucceeded()
+    const result = promoResponse(outcome)
+    if (!result.unlock) return jsonResponse(result.body, result.status)
 
     const { error: updateError } = await admin
       .from('profiles')
@@ -72,7 +74,6 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Could not unlock Pro. Try again.' }, 500)
     }
 
-    await attempt.markSucceeded()
     return jsonResponse({ ok: true, isPro: true })
   } catch (e) {
     console.error(e)
