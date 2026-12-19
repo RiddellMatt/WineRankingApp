@@ -33,9 +33,13 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
+import spend_guard  # the month's Codemagic spend limit; runs before any build starts
+
 API = "https://api.codemagic.io"
 APP_ID = "6ae5ffe8ea2713a70aff0b67"  # WineRankingApp in Codemagic
 WORKFLOWS = {"ios": "ios-sim-screens", "android": "android-emu-screens"}
+# Store builds. Only when Matt asks (CLAUDE.md, "App builds"); same spend guard.
+RELEASE = {"testflight": "ios-testflight", "play": "android-play-internal"}
 OCR_ONLY = {
     "ios": {"SIM_SCREENS": "ocr", "SIM_APPEARANCES": "light"},
     "android": {"EMU_SCREENS": "ocr"},
@@ -145,15 +149,24 @@ def fetch(build_id: str, out: str, screens=None, build=None) -> int:
     return 0 if build["status"] == "finished" else 1
 
 
+def print_usage() -> None:
+    try:
+        print(spend_guard.line(spend_guard.month_estimate(spend_guard.fetch_builds())), flush=True)
+    except Exception as e:
+        print(f"(couldn't read month-to-date usage: {e})", flush=True)
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("target", choices=[*WORKFLOWS, "fetch"])
+    p.add_argument("target", choices=[*WORKFLOWS, *RELEASE, "fetch"])
     p.add_argument("build_id", nargs="?")
     p.add_argument("--branch")
     p.add_argument("--var", action="append", default=[], help="KEY=VALUE, replaces the OCR-only defaults")
     p.add_argument("--out", default="native-checks")
-    p.add_argument("--timeout", type=int, default=1800)
+    p.add_argument("--timeout", type=int, default=None, help="seconds to wait (default 30 min; 2 hours for store builds)")
     args = p.parse_args()
+    if args.timeout is None:
+        args.timeout = 7200 if args.target in RELEASE else 1800
 
     variables = dict(v.split("=", 1) for v in args.var)
     if args.target == "fetch":
@@ -163,13 +176,19 @@ def main() -> int:
     if not args.branch:
         p.error("--branch is required")
 
-    variables = variables or OCR_ONLY[args.target]
+    workflow = WORKFLOWS.get(args.target) or RELEASE[args.target]
+    variables = {} if args.target in RELEASE else (variables or OCR_ONLY[args.target])
+    try:
+        spend_guard.check_start(workflow)
+    except spend_guard.GuardError as e:
+        print(e, file=sys.stderr)
+        return 4
     started = cm("POST", "/builds", {
-        "appId": APP_ID, "workflowId": WORKFLOWS[args.target], "branch": args.branch,
-        "environment": {"variables": variables},
+        "appId": APP_ID, "workflowId": workflow, "branch": args.branch,
+        **({"environment": {"variables": variables}} if variables else {}),
     })
     build_id = started["buildId"]
-    print(f"Codemagic build {build_id} started ({WORKFLOWS[args.target]}, {variables})", flush=True)
+    print(f"Codemagic build {build_id} started ({workflow}, {variables})", flush=True)
 
     grace = time.time() + START_GRACE
     deadline = time.time() + args.timeout
@@ -179,9 +198,16 @@ def main() -> int:
             break
         if time.time() > deadline:
             print(f"Still {build['status']} after {args.timeout}s; later: fetch {build_id}")
+            print_usage()
             return 3
         time.sleep(20)
-    return fetch(build_id, args.out, screens_of(variables), build)
+    if args.target in RELEASE:
+        code = 0 if build["status"] == "finished" else 1
+        print(f"Build {build_id}: {build['status']} ({workflow}, {minutes(build)})", flush=True)
+    else:
+        code = fetch(build_id, args.out, screens_of(variables), build)
+    print_usage()
+    return code
 
 
 def screens_of(variables: dict):
