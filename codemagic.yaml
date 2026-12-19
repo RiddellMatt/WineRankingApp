@@ -243,7 +243,9 @@ workflows:
         script: |
           set -o pipefail
           cd android
-          ./gradlew assembleDebug --no-daemon | tail -40
+          # android/app/build.gradle reads the Play keystore whenever CI is set; this
+          # debug build has none (no keystore group), so Gradle fails. CI= switches it off.
+          CI= ./gradlew assembleDebug --no-daemon | tail -40
       - name: Boot the emulator and take screenshots
         script: scripts/emu-screenshots.sh
     artifacts:
