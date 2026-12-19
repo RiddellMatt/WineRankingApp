@@ -8,7 +8,7 @@ Decanti runs on the Lowcountry Labs agent system. Claude in the main session is 
 - Decanti's own context for the roles is in `docs/team/`: personas, checks and evidence (`APP.md`), the paths that always escalate to Matt (`gate-paths`), `ROADMAP.md` and `LESSONS.md`.
 - Company vision and targets: run `company-context`. When work competes, the item that moves a target wins.
 - The backlog is GitHub Issues in this repo, with the shared labels. Steps only Matt can do still go in `docs/OWNER_TODO.md`.
-- If the plugin doesn't load (for example, `claude-roles` isn't available in the session), read the agent files in `claude-roles/plugins/lowcountry/agents/` and run each with the Agent tool.
+- If the plugin doesn't load (for example, `claude-roles` isn't available in the session), read the agent files in `claude-roles/plugins/lowcountry/agents/` and run each with the Agent tool, passing the file's `model` (per-call choices: Usage guardrails in `claude-roles/company/OPERATING_MODEL.md`).
 
 ## Finding your way
 
