@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   androidChangeOptions,
@@ -108,4 +109,14 @@ test('the web makes no native calls', async () => {
   assert.equal(await syncNativeIconAtLaunch('web', 'red', plugin), false)
   await applyNativeIcon('web', 'red', plugin)
   assert.deepEqual(plugin.calls, [])
+})
+
+test('the wiring never resolves a promise with the Capacitor plugin object', () => {
+  // Capacitor's plugin object throws on `.then` ("AppIcon.then() is not implemented on android"),
+  // so `async function f() { return AppIcon }` rejects. Found in the Android emulator logs of
+  // #343's first run: the launch query never ran and icon changes in Settings failed silently.
+  const src = readFileSync('src/lib/appIcon.ts', 'utf8')
+  assert.ok(!/return\s+AppIcon\b/.test(src), 'return the plugin inside an object, not bare')
+  assert.ok(!/await\s+loadPlugin\(\)\s*\)/.test(src), 'destructure { plugin } from loadPlugin()')
+  assert.match(src, /return \{ plugin: AppIcon \}/)
 })

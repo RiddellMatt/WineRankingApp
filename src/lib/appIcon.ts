@@ -55,14 +55,19 @@ function updateWebIcons(variant: AppIconVariant): void {
   }
 }
 
+// Never return the plugin itself from an async function. Capacitor's plugin object
+// throws on `.then`, so resolving a promise with it rejects ("AppIcon.then() is not
+// implemented on android"), which the callers' catch blocks would swallow silently.
+// Wrap it so the promise resolves with a plain object.
 async function loadPlugin() {
   const { AppIcon } = await import('@capacitor-community/app-icon')
-  return AppIcon
+  return { plugin: AppIcon }
 }
 
 async function applyNativeAppIcon(variant: AppIconVariant): Promise<void> {
   if (!isNativeApp()) return
-  await applyNativeIcon(Capacitor.getPlatform(), variant, await loadPlugin())
+  const { plugin } = await loadPlugin()
+  await applyNativeIcon(Capacitor.getPlatform(), variant, plugin)
 }
 
 export async function applyAppIcon(variant: AppIconVariant): Promise<void> {
@@ -85,7 +90,8 @@ export async function initAppIcon(): Promise<AppIconVariant> {
   updateWebIcons(variant)
   if (isNativeApp()) {
     try {
-      await syncNativeIconAtLaunch(Capacitor.getPlatform(), variant, await loadPlugin())
+      const { plugin } = await loadPlugin()
+      await syncNativeIconAtLaunch(Capacitor.getPlatform(), variant, plugin)
     } catch {
       // ignore
     }
