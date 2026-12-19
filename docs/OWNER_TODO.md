@@ -6,6 +6,21 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Codemagic
+
+- [ ] **Put a limit on the card Codemagic bills, and check merges don't start builds** (2026-12-19, spend guard PR)
+  1. Use a card with a monthly cap (a virtual card works). Codemagic has no spending cap of its own, and the guard only covers builds Claude starts.
+  2. Check once that merging to `main` doesn't start a Codemagic build: your Done list says the push trigger was switched off, but a webhook on the repo could still fire one.
+  Why: the guard stops runaway builds that Claude starts (one at a time, 10 a day, $50 a month estimated). The card is the hard backstop for anything else.
+
+### Basic scan offline
+
+- [ ] **Check the basic (non-AI) scan works offline on your phone** (2026-12-18, issue #324, bundled OCR engine PR)
+  1. On a TestFlight build with this change, use an account with no AI scans left, so scans use the basic scan: a free account that has used its 5 free AI scans, or a guest ("Try it first, no account needed") that has used its 2. Not the test account: it's Pro, so it always uses the AI scan. The scan button says "Scan the label" without "(AI)" once you're there.
+  2. Turn on Airplane Mode. Add a wine → scan a label: the progress bar should run and fill in fields. Then Add → Scan a menu: it should read the menu text.
+  3. If you can, do the same on an Android phone (internal track build).
+  Why: the engine used to download from cdn.jsdelivr.net and now ships inside the app. Claude ran it offline in Chrome, but couldn't check the iOS WebView loading its worker from `capacitor://localhost` or an older iPhone without WebAssembly SIMD.
+
 ### Menu scan
 
 - [ ] **Check a failed menu scan on your phone** (2026-12-18, issue #325, failed-scan card PR)
@@ -208,6 +223,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Turn on Codemagic billing for Android emulator checks** (2026-12-19, issue #336) You turned it on (pay-as-you-go; Linux $0.045 a minute, 250 free Mac minutes a month stay). Claude hasn't yet re-run the Android check.
 - [x] **Make password-reset emails reach users** (2026-12-12, to-do review) Custom SMTP through Resend is on: the auth logs show the email limit going from 2 to 30 an hour at 21:30 UTC. Reset template and OTP length done by you. The first real send is in the iPhone checks.
 - [x] **Fix Codemagic's push trigger** (2026-12-11) Not wanted: you'd rather ask Claude to start builds, which it does through the Codemagic API.
 - [x] **Limit guest sign-ups per IP** (2026-12-12, launch checks PR) You set "Rate limit for anonymous users" to 10 on 2026-12-12.

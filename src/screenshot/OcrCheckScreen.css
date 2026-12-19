@@ -1,0 +1,104 @@
+/* Screenshot builds only: the OCR check (src/screenshot/OcrCheckScreen.tsx). */
+.ocr-check {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow-y: auto;
+  padding: calc(var(--safe-top) + 1.5rem) calc(var(--safe-right) + 1.25rem) calc(var(--safe-bottom) + 1.5rem)
+    calc(var(--safe-left) + 1.25rem);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+}
+
+.ocr-check__eyebrow {
+  margin: 0;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.ocr-check__mode {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-17);
+  color: var(--text);
+}
+
+.ocr-check__verdict {
+  margin: 0.75rem 0 1rem;
+  font-family: var(--font-display);
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.ocr-check__verdict.is-pass {
+  color: var(--text);
+}
+
+.ocr-check__verdict.is-fail {
+  color: var(--danger);
+}
+
+.ocr-check__verdict.is-running {
+  font-size: var(--fs-28);
+  color: var(--text-dim);
+}
+
+.ocr-check__result + .ocr-check__result {
+  margin-top: 1.25rem;
+}
+
+.ocr-check__facts {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+}
+
+.ocr-check__facts > div {
+  flex: 1;
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.ocr-check__facts dt {
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+.ocr-check__facts dd {
+  margin: 0.125rem 0 0;
+  font-size: var(--fs-20);
+  font-weight: 700;
+}
+
+.ocr-check__facts dd.is-fail {
+  color: var(--danger);
+}
+
+.ocr-check__missing {
+  margin: 0 0 0.5rem;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.ocr-check__text {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--fs-15);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ocr-check__text.is-error {
+  color: var(--danger);
+}

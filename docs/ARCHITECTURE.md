@@ -70,6 +70,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 - Free and guest scans across all accounts are capped per day (`FREE_SCAN_DAILY_CAP`, `_shared/scanPreflight.ts`).
 - Label: `lib/labelScanApi.ts` → `scan-label`.
 - Both use Gemini through `supabase/functions/_shared/geminiVision.ts`. Monthly quotas are in `config.ts` and must match `_shared/scanQuota.ts`.
+- Basic scan (free fallback, no AI): on-device Tesseract in `src/scanner.ts`. The worker, cores and English data ship with the app under `ocr/` (`src/ocrAssets.ts`, copied by the `decanti-ocr-assets` plugin in `vite.config.ts`), so it works offline and calls no CDN.
 
 ## Edge functions
 
@@ -82,7 +83,7 @@ Failures go to PostHog error tracking through `captureServerError` (`_shared/pos
 - `lib/platform.ts`: `isNativeApp()`, `nativePlatform()`.
 - Native only: purchases, push, local "How was it?" reminders (`lib/howWasIt.ts`), AdMob banners (off for Pro), haptics, native tab bar, native Apple sign-in, app icon, in-app review, the Siri shortcut (`ios/App/App/DecantiShortcuts.swift`, opens `com.northline.decanti://scan`). The home-screen widget's code is in `ios/DecantiWidget/`, not yet in the project (`mobile/WIDGET_SETUP.md`).
 - Theme on native: `updateNativeChrome` in `lib/themes.ts` sets the status bar, pins iOS light or dark mode for an explicit White or Red choice (`DecantiAppearancePlugin` in `DecantiBridgeViewController.swift`) and retints the tab bar (`setNativeTabBarTheme`).
-- Builds: Codemagic (`codemagic.yaml`). `ios-testflight` and `android-play-internal` are set to run on pushes to `main`, or start one by hand. `ios-sim-screens` is manual only: a simulator build in screenshot mode (`src/lib/screenshotMode.ts`, `scripts/sim-screenshots.sh`) that saves screenshots as artifacts. `asc-ops` is manual only: it runs App Store Connect API requests for Claude (`scripts/asc/`, rules in `CLAUDE.md`). Locally: `npm run cap:sync`.
+- Builds: Codemagic (`codemagic.yaml`). `ios-testflight` and `android-play-internal` are set to run on pushes to `main`, or start one by hand. `ios-sim-screens` and `android-emu-screens` are manual only: a simulator or emulator build in screenshot mode (`src/lib/screenshotMode.ts`, `scripts/sim-screenshots.sh`, `scripts/emu-screenshots.sh`) that saves screenshots as artifacts, including the on-device OCR check (`src/screenshot/`, `src/lib/ocrCheck.ts`); `scripts/codemagic/native_checks.py` starts them and fetches results. `asc-ops` is manual only: it runs App Store Connect API requests for Claude (`scripts/asc/`, rules in `CLAUDE.md`). Locally: `npm run cap:sync`.
 
 ## Analytics and tests
 

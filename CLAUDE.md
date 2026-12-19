@@ -8,7 +8,7 @@ Decanti runs on the Lowcountry Labs agent system. Claude in the main session is 
 - Decanti's own context for the roles is in `docs/team/`: personas, checks and evidence (`APP.md`), the paths that always escalate to Matt (`gate-paths`), `ROADMAP.md` and `LESSONS.md`.
 - Company vision and targets: run `company-context`. When work competes, the item that moves a target wins.
 - The backlog is GitHub Issues in this repo, with the shared labels. Steps only Matt can do still go in `docs/OWNER_TODO.md`.
-- If the plugin doesn't load (for example, `claude-roles` isn't available in the session), read the agent files in `claude-roles/plugins/lowcountry/agents/` and run each with the Agent tool.
+- If the plugin doesn't load (for example, `claude-roles` isn't available in the session), read the agent files in `claude-roles/plugins/lowcountry/agents/` and run each with the Agent tool, passing the file's `model` (per-call choices: Usage guardrails in `claude-roles/company/OPERATING_MODEL.md`).
 
 ## Finding your way
 
@@ -53,6 +53,11 @@ When asked to scout or scrape Reddit for feature ideas, app ideas or threads to 
 - Its cellar is seeded (16 tried wines across 11 countries, 3 wishlist), so badges, journeys, the rhythm line, the December challenge and the year recap have something to show. The seeded wines' tasting dates are spread through 2026, but all were added on 2026-12-11: after a reset the database refuses older `added_at` values.
 - To start it over: `select * from private.reset_profile('testdecanti@gmail.com');`, then reseed. Ask the user before resetting or reseeding.
 
+`testdecanti+free@gmail.com` ("Freetester") is the second test account: free plan, AI scans used up. Use it to check the basic (on-device) scan and the free-plan limits and paywalls.
+
+- Its password is stored nowhere. A session that needs it sets a fresh random one through Supabase SQL: `update auth.users set encrypted_password = extensions.crypt('<new>', extensions.gen_salt('bf')), updated_at = now() where email = 'testdecanti+free@gmail.com';`. Keep it in the scratchpad only; never write it to the repo, a pull request, an issue or a commit.
+- Resetting its password this way needs no approval. Ask before changing anything else on it, such as its plan or scan count.
+
 ## App Store Connect: reads freely, writes only with approval
 
 Claude reaches App Store Connect through the Codemagic `asc-ops` workflow (`scripts/asc/`), which signs requests with the `decanti_asc` key on the build machine. Each run costs about a minute of Mac build time, so batch requests into one run.
@@ -65,15 +70,34 @@ Claude reaches App Store Connect through the Codemagic `asc-ops` workflow (`scri
 
 ## App builds: only when the user asks
 
-Merging to `main` doesn't start a Codemagic build, and the user wants it that way. When they ask for a build, start the `ios-testflight` workflow (and `android-play-internal` if they want Android) on `main` through the Codemagic API, then tell them when it's on TestFlight.
+Merging to `main` doesn't start a Codemagic build, and the user wants it that way. When they ask for a build, start the `ios-testflight` workflow (and `android-play-internal` if they want Android) on `main` with `python3 scripts/codemagic/native_checks.py testflight --branch main` (and `play`), which waits and reports the minutes, then tell them when it's on TestFlight. Always start builds through that script or `scripts/asc/run.py`: both pass the spend limit below first.
 
-## iOS simulator screenshots: ask first, checkpoints only
+## Codemagic runaway-build guard
 
-Codemagic's `ios-sim-screens` workflow screenshots the app in the iOS simulator (`mobile/CODEMAGIC_SETUP.md`, section 7). It costs about 8–12 build minutes, so:
+Codemagic has no spending cap, so a loop of builds could cost hundreds before anyone noticed. Every build start passes `scripts/codemagic/spend_guard.py` first (`native_checks.py` and `scripts/asc/run.py` both call it). It refuses to start a build when:
 
-- Never run it per change. Chromium renders stay the check for every UI change; they're also close to Android.
-- Recommend a run only when the real iOS engine would answer something Chromium can't (safe areas, the tab bar, fonts, Safari quirks), and at a checkpoint: before a TestFlight build, or after a batch of screen changes.
-- Always ask the user before starting a run, naming the branch and devices. One iPhone (SE) by default; add Pro Max only when large-screen layout is in question. No Android emulator by default.
+- another build is still queued or running;
+- 10 builds have started in the last 24 hours;
+- the month's estimated spend, plus the worst case for builds still running and the one starting (their `max_build_duration`), would reach $50. Spend is estimated from build minutes: 250 free Mac minutes a month, then $0.095 a minute on Mac and $0.045 on Linux.
+
+If it can't read the usage, nothing starts. A stop is not an error to work around: tell Matt what stopped and why, and wait.
+
+- **Report the month to date** with every build you start (the scripts print it before and after). Put that line in the pull request or reply.
+- **Start builds only through those two scripts** (`native_checks.py ios|android|testflight|play`, `asc/run.py`), never by calling the Codemagic API directly, and don't edit the guard to get past a stop.
+- **Only Matt overrides a stop, with his passcode typed in chat** (`docs/SPEND_OVERRIDE.md`). Read that file only if he asks you to remind him of it; pass the passcode as `DECANTI_SPEND_OVERRIDE` for that one command, never on your own and never for a later build.
+- It guards builds we start. It can't see ones that start without us (a push webhook, or a build Matt starts), so keep a limit on the card too.
+
+## Simulator and emulator runs: a standing budget for native-loading changes
+
+Codemagic's `ios-sim-screens` (iOS simulator, about 8–12 build minutes on one iPhone) and `android-emu-screens` (Android emulator) run the app in screenshot mode and save screenshots (`mobile/CODEMAGIC_SETUP.md`, section 7). `scripts/codemagic/native_checks.py` starts either one and fetches its results.
+
+- **Batch, don't run per feature.** Most testing needs no paid build (tests, types, lint, Chromium at both sizes and themes, offline with the network blocked, bundle contents). Anything only a native run can show is queued in `docs/team/NATIVE_CHECKS.md`, which QA and the UX tester add to. The CEO runs one batch, with one build covering every queued check, when: before any TestFlight or Play build (always); 3 or 4 items are waiting, or the oldest is about a week old; or a change touches how the native app loads code or files (bundled assets, web workers, wasm, `capacitor://` or `https://localhost` paths) or its native plugins, and a failure would hit a core path for all users. Not for UI inside `DESIGN.md`, copy, or logic the tests cover. No TestFlight or Play build goes out until the queue is empty or Matt accepts what's left.
+- **Standing approval (Matt, 2026-12-18; per batch since 2026-12-19, pending Matt's merge):** up to 25 Codemagic build minutes per batch, across iOS simulator and Android emulator runs together, without asking. iPhone SE by default (the script creates the simulator when the image lacks one, or falls back to the smallest iPhone, such as iPhone 16e, and says which it used); add Pro Max only when large-screen layout is in question.
+- **Ask first** before a batch that would go past 25 minutes, and for any other use. TestFlight and Play builds always need asking (see "App builds").
+- **iPhone first, Android once iPhone passes (Matt, 2026-12-18):** run iOS, fix what it finds, and re-run until it passes. Only then run Android, on the code that's ready to ship. Many bugs (in scripts, shared code, the check itself) show up on both platforms, so running both in parallel pays for each one twice. Android batches run less often, usually once before a release, for what only it can show. (Android emulator runs need a Linux instance, which needs Codemagic billing.)
+- **Report the minutes used** (the script prints each build's) in the pull request or reply, with the batch's total and the month's Mac minutes so far (sum the build list from the Codemagic API; the free pool is 250 a month).
+- Chromium renders stay the check for every UI change. Don't run a workflow per change.
+- The OCR check alone: `ios-sim-screens` with `SIM_SCREENS=ocr` and `SIM_APPEARANCES=light` (it opens at launch, SIMD core then plain; no deep link, since iOS asks "Open in Decanti?"), or `android-emu-screens` with its defaults. It passes only with a `DECANTI_OCR_CHECK PASS` line for each core; screenshots alone aren't evidence.
 
 ## Checks before a pull request
 

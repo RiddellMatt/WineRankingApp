@@ -252,14 +252,9 @@ export function MenuScan({
       }
     } catch (err) {
       console.warn('Menu scan failed on this device', err)
-      // The on-device reader downloads its language data, so offline shows up here too.
-      setState({
-        phase: 'failed',
-        failure: isOnline() ? deviceFailure() : offlineFailure(mode, true, false),
-        mode,
-        retry: isOnline() ? undefined : file,
-        viaAi: false,
-      })
+      // The on-device reader ships with the app and never needs a connection,
+      // so a failure here is about the photo, online or not.
+      setState({ phase: 'failed', failure: deviceFailure(), mode, viaAi: false })
     }
   }
 
