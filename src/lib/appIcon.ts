@@ -1,12 +1,9 @@
 import { Capacitor } from '@capacitor/core'
 import { STORAGE_PREFIX } from '../brand'
 import { isNativeApp } from './platform'
-import { SCREENSHOT_MODE } from './screenshotMode'
+import { applyNativeIcon, syncNativeIconAtLaunch } from './nativeAppIcon'
 
 export type AppIconVariant = 'white' | 'red'
-
-/** Must match iOS alternate app icon set name in Assets.xcassets (burgundy “red” theme). */
-const IOS_ALTERNATE_RED = 'AppIconNavy'
 
 export const APP_ICON_STORAGE_KEY = `${STORAGE_PREFIX}.app-icon`
 export const APP_ICON_CHANGE_EVENT = 'decanti:app-icon-change'
@@ -58,27 +55,14 @@ function updateWebIcons(variant: AppIconVariant): void {
   }
 }
 
+async function loadPlugin() {
+  const { AppIcon } = await import('@capacitor-community/app-icon')
+  return AppIcon
+}
+
 async function applyNativeAppIcon(variant: AppIconVariant): Promise<void> {
   if (!isNativeApp()) return
-  const { AppIcon } = await import('@capacitor-community/app-icon')
-  const platform = Capacitor.getPlatform()
-
-  if (platform === 'ios') {
-    if (variant === 'red') {
-      await AppIcon.change({ name: IOS_ALTERNATE_RED })
-    } else {
-      await AppIcon.reset({})
-    }
-    return
-  }
-
-  if (platform === 'android') {
-    if (variant === 'red') {
-      await AppIcon.change({ name: 'navy', disable: ['white', 'navy'] })
-    } else {
-      await AppIcon.change({ name: 'white', disable: ['navy'] })
-    }
-  }
+  await applyNativeIcon(Capacitor.getPlatform(), variant, await loadPlugin())
 }
 
 export async function applyAppIcon(variant: AppIconVariant): Promise<void> {
@@ -99,13 +83,9 @@ export async function applyAppIcon(variant: AppIconVariant): Promise<void> {
 export async function initAppIcon(): Promise<AppIconVariant> {
   const variant = loadStoredAppIcon()
   updateWebIcons(variant)
-  // Screenshot builds leave the launcher icon alone. On Android the icon plugin
-  // always disables .MainActivity, and on a fresh install that first change makes
-  // Android force-finish the running activity a few seconds after launch, before
-  // the emulator check's screen opens.
-  if (isNativeApp() && !SCREENSHOT_MODE) {
+  if (isNativeApp()) {
     try {
-      await applyNativeAppIcon(variant)
+      await syncNativeIconAtLaunch(Capacitor.getPlatform(), variant, await loadPlugin())
     } catch {
       // ignore
     }
