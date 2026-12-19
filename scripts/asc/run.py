@@ -17,6 +17,9 @@ import sys
 import time
 import urllib.request
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "codemagic"))
+import spend_guard  # the month's Codemagic spend limit; runs before any build starts  # noqa: E402
+
 API = "https://api.codemagic.io"
 APP_ID = "6ae5ffe8ea2713a70aff0b67"  # WineRankingApp in Codemagic
 WORKFLOW = "asc-ops"
@@ -38,6 +41,13 @@ def cm(method: str, path: str, body=None):
             return raw
 
 
+def print_usage() -> None:
+    try:
+        print(spend_guard.line(spend_guard.month_estimate(spend_guard.fetch_builds())), flush=True)
+    except Exception as e:
+        print(f"(couldn't read month-to-date usage: {e})", flush=True)
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("requests")
@@ -52,6 +62,11 @@ def main() -> int:
     if args.write:
         variables["ASC_ALLOW_WRITES"] = "yes"
 
+    try:
+        spend_guard.check_start(WORKFLOW)
+    except spend_guard.GuardError as e:
+        print(e, file=sys.stderr)
+        return 4
     started = cm("POST", "/builds", {
         "appId": APP_ID, "workflowId": WORKFLOW, "branch": args.branch,
         "environment": {"variables": variables},
@@ -66,6 +81,7 @@ def main() -> int:
             break
         if time.time() > deadline:
             print(f"Still {build['status']} after {args.timeout}s; check build {build_id}")
+            print_usage()
             return 3
         time.sleep(10)
 
@@ -76,6 +92,7 @@ def main() -> int:
             log = cm("GET", action.get("logUrl") or f"/builds/{build_id}/step/{action['_id']}")
             print(f"--- {action['name']} ({action.get('status')})")
             print(log if isinstance(log, str) else json.dumps(log))
+    print_usage()
     return 0 if build["status"] == "finished" else 1
 
 

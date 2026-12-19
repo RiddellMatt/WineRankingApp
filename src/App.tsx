@@ -95,7 +95,8 @@ import { askConfirm, failureMessage, isNetworkError, showError, showToast } from
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
 import { buildYearProgress } from './lib/yearProgress'
-import { SCREENSHOT_EVENT, SCREENSHOT_MODE, type ScreenshotScreen } from './lib/screenshotMode'
+import { SCREENSHOT_EVENT, SCREENSHOT_MODE, SCREENSHOT_OPENED_TAG, type ScreenshotScreen } from './lib/screenshotMode'
+import { ocrCoresFor, type OcrCore } from './lib/ocrCheck'
 import { computePlayerLevel } from './lib/playerLevel'
 import {
   buildYearInWine,
@@ -232,6 +233,12 @@ const StatsTeaser = lazy(() => import('./components/StatsTeaser').then((m) => ({
 const FriendsPanel = lazy(() => import('./components/FriendsPanel').then((m) => ({ default: m.FriendsPanel })))
 const PickLovedWines = lazy(() => import('./components/PickLovedWines').then((m) => ({ default: m.PickLovedWines })))
 const ProfileScreen = lazy(() => import('./components/ProfileScreen').then((m) => ({ default: m.ProfileScreen })))
+// Screenshot builds only. The env check is inline so a normal build folds it to
+// null and leaves out the check screen and its sample label image.
+const OcrCheckScreen =
+  import.meta.env.VITE_SCREENSHOT_MODE === '1' ? lazy(() => import('./screenshot/OcrCheckScreen')) : null
+const loadScreenshotEvidence =
+  import.meta.env.VITE_SCREENSHOT_MODE === '1' ? () => import('./lib/screenshotEvidence') : null
 
 /** Rated wines before we ask whether taste or value matters more. */
 const RANKING_QUESTION_AFTER = 3
@@ -350,6 +357,8 @@ export default function App() {
   const [tastePriorLoaded, setTastePriorLoaded] = useState(false)
   const [tasteQuiz, setTasteQuiz] = useState<{ retake: boolean } | null>(null)
   const [yearRecapOpen, setYearRecapOpen] = useState(false)
+  // Screenshot builds only: the OCR check opened by the ocr or ocr-plain screen.
+  const [ocrCheck, setOcrCheck] = useState<{ cores: OcrCore[]; run: number } | null>(null)
   const [recapBannerDismissed, setRecapBannerDismissed] = useState(() =>
     isRecapBannerDismissed(recapYearFor()),
   )
@@ -711,12 +720,19 @@ export default function App() {
     setXpToastItems((prev) => prev.filter((item) => item.toastId !== toastId))
   }, [])
 
-  // Screenshot builds only: a deep link opens one screen for the simulator to
-  // capture (see src/lib/screenshotMode.ts). Release builds skip this.
+  // Screenshot builds only: a deep link, or the launch screen, opens one screen
+  // for the simulator to capture (see src/lib/screenshotMode.ts). Release
+  // builds skip this.
   useEffect(() => {
-    if (!SCREENSHOT_MODE) return
+    if (!SCREENSHOT_MODE || !loadScreenshotEvidence) return
+    const evidence = loadScreenshotEvidence()
+    const timers: number[] = []
     const onScreen = (event: Event) => {
       const screen = (event as CustomEvent<ScreenshotScreen>).detail
+      const cores = ocrCoresFor(screen)
+      setOcrCheck(cores ? { cores, run: Date.now() } : null)
+      // Once React has drawn it, say so for the simulator script.
+      timers.push(window.setTimeout(() => void evidence.then((m) => m.logEvidence(`${SCREENSHOT_OPENED_TAG}${screen}`)), 300))
       setFormOpen(false)
       setYearRecapOpen(false)
       setBadgeToastItems([])
@@ -742,7 +758,17 @@ export default function App() {
       }
     }
     window.addEventListener(SCREENSHOT_EVENT, onScreen)
-    return () => window.removeEventListener(SCREENSHOT_EVENT, onScreen)
+    // No deep link needed: open the launch screen once the cellar has drawn.
+    void evidence
+      .then((m) => m.readStartScreen())
+      .then((screen) => {
+        if (!screen) return
+        timers.push(window.setTimeout(() => window.dispatchEvent(new CustomEvent(SCREENSHOT_EVENT, { detail: screen })), 1500))
+      })
+    return () => {
+      window.removeEventListener(SCREENSHOT_EVENT, onScreen)
+      timers.forEach((t) => window.clearTimeout(t))
+    }
   }, [])
 
   const pushXpFeedback = useCallback(
@@ -3084,6 +3110,12 @@ export default function App() {
           variant={demoScanOverlay}
           previewUrl={`${import.meta.env.BASE_URL}brand/theme-preview-classic.svg`}
         />
+      ) : null}
+
+      {OcrCheckScreen && ocrCheck ? (
+        <Suspense fallback={null}>
+          <OcrCheckScreen key={ocrCheck.run} cores={ocrCheck.cores} />
+        </Suspense>
       ) : null}
     </div>
   )

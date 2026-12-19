@@ -218,7 +218,7 @@ export function parseLabelText(rawText: string): ScanResult {
 }
 
 /** WebAssembly SIMD support (same probe module as wasm-feature-detect). */
-function hasWasmSimd(): boolean {
+export function hasWasmSimd(): boolean {
   try {
     return WebAssembly.validate(
       new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]),
@@ -228,13 +228,18 @@ function hasWasmSimd(): boolean {
   }
 }
 
+/**
+ * `simd` forces a core; by default the SIMD core runs where WebAssembly SIMD
+ * is supported. Only the screenshot-mode OCR check forces it (src/lib/ocrCheck.ts).
+ */
 export async function ocrImage(
   image: File,
   onProgress?: (pct: number) => void,
+  simd: boolean = hasWasmSimd(),
 ): Promise<string> {
   const { createWorker } = await import('tesseract.js')
   const worker = await createWorker('eng', 1, {
-    ...ocrWorkerPaths(document.baseURI, hasWasmSimd()),
+    ...ocrWorkerPaths(document.baseURI, simd),
     logger: (m) => {
       if (m.status === 'recognizing text' && onProgress) {
         onProgress(Math.round(m.progress * 100))

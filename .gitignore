@@ -32,3 +32,5 @@ android/app/build/
 android/build/
 *.keystore
 !debug.keystore
+native-checks/
+__pycache__/
