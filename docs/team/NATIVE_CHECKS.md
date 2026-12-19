@@ -8,7 +8,7 @@ Run a batch when any of these is true: before every TestFlight or Play build (al
 
 ## Waiting
 
-- [ ] Android · #333, #337 · the bundled OCR engine loads in the Android WebView (`https://localhost`) and both cores pass: run `android-emu-screens` · if wrong: the free basic scan fails for every free Android user, online or off · added 2026-12-19. Blocked until Codemagic billing is on (Linux instances).
+- [ ] Android · #333, #337 · the bundled OCR engine loads in the Android WebView (`https://localhost`) and both cores pass: run `android-emu-screens` · if wrong: the free basic scan fails for every free Android user, online or off · added 2026-12-19. Codemagic billing is on, so it can run (it counts toward the $50 monthly limit).
 - [ ] iOS 15–16.3 (a phone or an old-runtime simulator) · #333 · an iPhone without WebAssembly SIMD picks the plain core and the basic scan works · if wrong: the basic scan fails on older iPhones · added 2026-12-19. The forced-plain check passed on current iOS only.
 
 ## Done

@@ -14,5 +14,18 @@
   },
   "enabledPlugins": {
     "lowcountry@lowcountry-labs": true
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/codemagic/spend_hook.py\""
+          }
+        ]
+      }
+    ]
   }
 }

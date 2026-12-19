@@ -17,6 +17,9 @@ import sys
 import time
 import urllib.request
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "codemagic"))
+import spend_guard  # the month's Codemagic spend limit; runs before any build starts  # noqa: E402
+
 API = "https://api.codemagic.io"
 APP_ID = "6ae5ffe8ea2713a70aff0b67"  # WineRankingApp in Codemagic
 WORKFLOW = "asc-ops"
@@ -52,6 +55,11 @@ def main() -> int:
     if args.write:
         variables["ASC_ALLOW_WRITES"] = "yes"
 
+    try:
+        spend_guard.check_start(WORKFLOW)
+    except spend_guard.GuardError as e:
+        print(e, file=sys.stderr)
+        return 4
     started = cm("POST", "/builds", {
         "appId": APP_ID, "workflowId": WORKFLOW, "branch": args.branch,
         "environment": {"variables": variables},
