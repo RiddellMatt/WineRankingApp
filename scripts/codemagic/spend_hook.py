@@ -24,6 +24,8 @@ import sys
 
 ROOT = os.environ.get("CLAUDE_PROJECT_DIR") or os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 STARTERS = {"scripts/codemagic/native_checks.py", "scripts/asc/run.py", "scripts/codemagic/spend_guard.py"}
+# Files that mention the API and its patterns without starting builds: this hook and the guard's test.
+EXEMPT = STARTERS | {"scripts/codemagic/spend_hook.py", "scripts/spend-guard.test.ts"}
 PROTECTED = {"scripts/codemagic/spend_guard.py", "scripts/codemagic/spend_hook.py",
              ".claude/settings.json", ".claude/settings.local.json"}
 HOST = "api.codemagic.io"
@@ -42,7 +44,7 @@ def decide(tool, inp):
                             "they check the month's spend first (scripts/codemagic/spend_guard.py). Reading with GET is fine.")
         for token in re.findall(r"[\w./-]+\.(?:py|sh|js|mjs|cjs|ts)\b", cmd):
             path = os.path.join(ROOT, token) if not os.path.isabs(token) else token
-            if rel(path) in STARTERS or not os.path.isfile(path):
+            if rel(path) in EXEMPT or not os.path.isfile(path):
                 continue
             try:
                 text = open(path, errors="ignore").read()
@@ -57,7 +59,7 @@ def decide(tool, inp):
         text = " ".join(str(inp.get(k, "")) for k in ("content", "new_string", "new_source"))
         if path in PROTECTED:
             return "ask", f"{path} is part of the Codemagic spend guard. Matt approves changes to it."
-        if path not in STARTERS and HOST in text and STARTS_A_BUILD.search(text):
+        if path not in EXEMPT and HOST in text and STARTS_A_BUILD.search(text):
             return "deny", "Don't write code that starts Codemagic builds outside the spend-guarded scripts (native_checks.py, asc/run.py)."
     return None, ""
 
