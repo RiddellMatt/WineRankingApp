@@ -75,7 +75,13 @@ for appearance in $APPEARANCES; do
   sleep 10
   for screen in $SCREENS; do
     before=$(ocr_lines)
-    adb shell am start -n "$ACTIVITY" -a android.intent.action.VIEW -d "$SCHEME://screenshot/$screen"
+    case "$screen" in
+      # The OCR check opens at launch (VITE_SCREENSHOT_START in the workflow) and logcat was
+      # cleared before that launch, so count from zero. A second launch with the deep link
+      # failed on the emulator ("Activity class does not exist") and isn't needed.
+      ocr | ocr-plain) before=0 ;;
+      *) adb shell am start -n "$ACTIVITY" -a android.intent.action.VIEW -d "$SCHEME://screenshot/$screen" ;;
+    esac
     case "$screen" in
       ocr | ocr-plain)
         cores="plain"
