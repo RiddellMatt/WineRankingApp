@@ -32,12 +32,8 @@ workflows:
         APP_STORE_APPLE_ID: 6829230183
       node: v22
       xcode: latest
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
+    # No triggering block: started only by hand, through
+    # scripts/codemagic/native_checks.py (CLAUDE.md, "App builds").
     scripts:
       - name: Install npm dependencies
         script: npm ci
@@ -121,12 +117,8 @@ workflows:
         PACKAGE_NAME: com.northline.decanti
       node: v22
       java: 21
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
+    # No triggering block: started only by hand, through
+    # scripts/codemagic/native_checks.py (CLAUDE.md, "App builds").
     scripts:
       - name: Install npm dependencies
         script: npm ci
