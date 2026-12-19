@@ -60,18 +60,36 @@ function writePending(ids: string[]): void {
   }
 }
 
-async function plugin() {
+type NotificationsPlugin = typeof import('@capacitor/local-notifications').LocalNotifications
+
+/**
+ * Loads the plugin on a native build, null on the web. The plugin comes back
+ * inside an object: Capacitor's plugin object throws on `.then`, so returning
+ * it bare from an async function rejects the promise
+ * ("LocalNotifications.then() is not implemented on android", #348).
+ */
+async function loadNativeNotifications(): Promise<{ notifications: NotificationsPlugin } | null> {
   const { isNativeApp } = await import('./platform')
   if (!isNativeApp()) return null
   const { LocalNotifications } = await import('@capacitor/local-notifications')
-  return LocalNotifications
+  return { notifications: LocalNotifications }
+}
+
+let loadNotifications = loadNativeNotifications
+
+/** Tests only: swap in a fake plugin (pass null to restore the real one). */
+export function setNotificationsLoaderForTest(
+  loader: (() => Promise<{ notifications: NotificationsPlugin } | null>) | null,
+): void {
+  loadNotifications = loader ?? loadNativeNotifications
 }
 
 /** Schedule the reminder for a wine just saved from a menu. Asks for permission once, here, in context. */
 export async function scheduleHowWasIt(wine: { id: string; name: string }, now = new Date()): Promise<void> {
   try {
-    const notifications = await plugin()
-    if (!notifications) return
+    const loaded = await loadNotifications()
+    if (!loaded) return
+    const { notifications } = loaded
     let permission = await notifications.checkPermissions()
     if (permission.display === 'prompt' || permission.display === 'prompt-with-rationale') {
       permission = await notifications.requestPermissions()
@@ -104,8 +122,8 @@ export async function cancelHowWasItExcept(wishlistIds: ReadonlySet<string>): Pr
   if (!stale.length) return
   writePending(pending.filter((id) => wishlistIds.has(id)))
   try {
-    const notifications = await plugin()
-    await notifications?.cancel({ notifications: stale.map((id) => ({ id: reminderIdForWine(id) })) })
+    const loaded = await loadNotifications()
+    await loaded?.notifications.cancel({ notifications: stale.map((id) => ({ id: reminderIdForWine(id) })) })
   } catch (err) {
     console.warn('how-was-it cancel failed', err)
   }
@@ -123,9 +141,9 @@ export async function cancelAllHowWasIt(): Promise<void> {
  */
 export async function listenForHowWasIt(): Promise<void> {
   try {
-    const notifications = await plugin()
-    if (!notifications) return
-    await notifications.addListener('localNotificationActionPerformed', (action) => {
+    const loaded = await loadNotifications()
+    if (!loaded) return
+    await loaded.notifications.addListener('localNotificationActionPerformed', (action) => {
       const extra = action.notification.extra as { kind?: string; wineId?: string } | undefined
       if (extra?.kind !== 'how_was_it' || !extra.wineId) return
       const wineId = extra.wineId
