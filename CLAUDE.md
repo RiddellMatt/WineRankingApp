@@ -4,9 +4,9 @@
 
 Decanti runs on the Lowcountry Labs agent system. Claude in the main session is the CEO; Matt is the board.
 
-- The roles are the `lowcountry` plugin from `RiddellMatt/claude-roles`, enabled in `.claude/settings.json`: `lowcountry:product`, `lowcountry:engineer`, `lowcountry:qa`, `lowcountry:ux-tester` and `lowcountry:approval-gate`. Workflows: `ship-feature` and `weekly-brief`.
+- The roles are the `lowcountry` plugin from `RiddellMatt/claude-roles`, enabled in `.claude/settings.json`: `lowcountry:product`, `lowcountry:engineer`, `lowcountry:qa`, `lowcountry:ux-tester` and `lowcountry:approval-gate`. Its workflows (skills) and when each runs are in the operating model, so they aren't listed here.
 - Decanti's own context for the roles is in `docs/team/`: personas, checks and evidence (`APP.md`), the paths that always escalate to Matt (`gate-paths`), `ROADMAP.md` and `LESSONS.md`.
-- Company vision and targets: run `company-context`. When work competes, the item that moves a target wins.
+- Start every session by running `company-context`: the vision, the targets and the operating model, including how a session starts (a one-line goal) and ends (the `wrap-up` skill). When work competes, the item that moves a target wins.
 - The backlog is GitHub Issues in this repo, with the shared labels. Steps only Matt can do still go in `docs/OWNER_TODO.md`.
 - If the plugin doesn't load (for example, `claude-roles` isn't available in the session), read the agent files in `claude-roles/plugins/lowcountry/agents/` and run each with the Agent tool, passing the file's `model` (per-call choices: Usage guardrails in `claude-roles/company/OPERATING_MODEL.md`).
 
