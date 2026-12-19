@@ -8,8 +8,8 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Promo codes
 
-- [ ] **Move promo codes into the capped table, then deploy redeem-pro** (2026-12-19, promo code cap PR). Ask Claude to do steps 1 and 3 once you approve; step 2 needs your codes.
-  1. Apply migration `20261220_promo_code_caps.sql` (Claude can, with your OK).
+- [ ] **Move promo codes into the capped table, then deploy redeem-pro** (2026-12-19, promo code cap PR). Step 2 needs your codes; ask Claude for step 3 once it's done.
+  1. ~~Apply migration `20261220_promo_code_caps.sql`~~ Done 2026-12-19: Claude applied it with your OK. The tables are empty, and signed-in users can't read them.
   2. For each code in the `PRO_UNLOCK_CODES` secret, decide a cap and add it in the Supabase SQL editor: `insert into promo_codes (code, max_redemptions, expires_at, note) values ('FRIENDS2027', 50, '2027-03-31', 'friends and family');` (`max_redemptions` null = no cap, `expires_at` null = never). Codes are stored upper case. To switch one off: `update promo_codes set active = false where code = '...';`
   3. Deploy `redeem-pro` (Claude can, with your OK). Until steps 1 and 2 are done, keep the old function: the new one only accepts codes in the table.
   4. Once it's live, delete the `PRO_UNLOCK_CODES` secret.
