@@ -44,6 +44,10 @@ mkdir -p "$OUT"
 export SIMCTL_CHILD_NSUnbufferedIO=YES
 APP_STDOUT="$OUT/app-stdout.txt"
 APP_STDERR="$OUT/app-stderr.txt"
+# Every launch's stdout and stderr, kept as an artifact so a native run can show
+# console errors (for example a Capacitor plugin "is not implemented" error, #348).
+APP_CONSOLE="$OUT/app-console.log"
+: > "$APP_CONSOLE"
 EVIDENCE_LOG=""  # Documents/screenshot-log.txt, set once the app is installed
 
 # Every evidence line from this launch, from all channels, without repeats.
@@ -197,6 +201,7 @@ for want in "${WANTED[@]}"; do
           xcrun simctl io "$UDID" screenshot "$shot"
           ;;
       esac
+      { echo "== $NAME $appearance $screen: stdout"; cat "$APP_STDOUT"; echo "== $NAME $appearance $screen: stderr"; cat "$APP_STDERR"; } >> "$APP_CONSOLE" 2>/dev/null || true
     done
     xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
   done
