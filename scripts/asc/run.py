@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "codemagic"))
@@ -76,7 +77,15 @@ def main() -> int:
 
     deadline = time.time() + args.timeout
     while True:
-        build = cm("GET", f"/builds/{build_id}")["build"]
+        try:
+            build = cm("GET", f"/builds/{build_id}")["build"]
+        except urllib.error.HTTPError as e:
+            # Codemagic can answer 404 for a few seconds after a build starts
+            # (seen 2026-12-19); keep polling instead of losing the run's output.
+            if e.code != 404 or time.time() > deadline:
+                raise
+            time.sleep(10)
+            continue
         if build["status"] in {"finished", "failed", "canceled", "timeout", "skipped"}:
             break
         if time.time() > deadline:

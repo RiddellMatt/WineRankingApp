@@ -44,4 +44,4 @@ The UX tester walks each change as each person who would plausibly meet it. The 
 
 - **Owner to-do list:** `docs/OWNER_TODO.md`. Rules for keeping it are in `CLAUDE.md`.
 - **Always needs his approval, beyond the gate:** App Store Connect writes, submissions and price changes; TestFlight and Play builds; simulator or emulator batches beyond 25 build minutes (or not for a native-loading or engine question); resetting the Pro test account; applying migrations or deploying edge functions to production.
-- **Unconfirmed:** `codemagic.yaml` lists a push-to-`main` trigger for the iOS and Android builds, but `CLAUDE.md` says merges don't start builds (likely the Codemagic webhook is off). Until Matt confirms, treat a merge as possibly starting an internal test build, which reaches testers but no store users.
+- **Merges don't start builds.** Confirmed 2026-12-19 (no `ios-testflight` or `android-play-internal` check on any merge from #320 to #355), and `codemagic.yaml` has no `triggering` block on any workflow since the 2026-12-19 environment session, so a webhook added later can't start one either.

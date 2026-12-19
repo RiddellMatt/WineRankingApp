@@ -78,8 +78,8 @@ https://decantiwine.com/login-callback.html
 
 ## 5. First iOS build
 
-1. Merge `codemagic.yaml` to `main` (or start the workflow manually from Codemagic).
-2. Open the **iOS TestFlight** workflow → **Start new build**.
+1. Merge `codemagic.yaml` to `main`. Builds never start on push: neither store workflow has a `triggering` block.
+2. Ask Claude for a build (it runs `python3 scripts/codemagic/native_checks.py testflight --branch main`, which passes the spend guard first), or open the **iOS TestFlight** workflow → **Start new build**.
 3. On success, the IPA uploads to App Store Connect → **TestFlight**.
 4. Add yourself as an internal tester in App Store Connect → install via the TestFlight app on iPhone.
 
@@ -104,7 +104,7 @@ Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE
   - **No deep links on iOS.** On current iOS, `xcrun simctl openurl` with the app's scheme stops at an **"Open in "Decanti"?"** alert, so the link never reaches the app (build 6b25ba8ed60a4609ca48efb5 captured that alert over the cellar instead of the check). Each screen gets its own launch instead: the script writes the screen's name to `Documents/screenshot-start.txt` in the app's data container (`simctl get_app_container`), launches with `simctl launch --terminate-running-process`, and the app opens that screen itself (`src/lib/screenshotEvidence.ts`). A build for an OCR run also bakes in `VITE_SCREENSHOT_START=ocr`, so the check opens even without the file.
   - **Evidence, not just screenshots.** The app logs `DECANTI_SCREEN opened=<screen>` and the `DECANTI_OCR_CHECK` lines to its stdout (captured with `simctl launch --stdout/--stderr`, `NSUnbufferedIO=YES`) and to `Documents/screenshot-log.txt`; the script reads both. A screen that never logs that it opened is listed as a warning at the end of the step log, since its screenshot may show another screen.
 - **`android-emu-screens`** (Linux `linux_x2`, Android emulator, `scripts/emu-screenshots.sh`): builds a debug APK, boots the preinstalled `emulator` AVD (also `emulator-35`, `emulator-36`) and sends the same deep links straight to `MainActivity`. Gives up if the emulator hasn't booted within 5 minutes (`BOOT_TIMEOUT`, printing the end of the emulator log); the build stops at 20 minutes. Codemagic offers Linux machines only to teams with billing enabled.
-- **Never on push.** Neither has a trigger. When Claude may start them without asking (the per-feature minute budget) is in `CLAUDE.md`.
+- **Never on push.** No workflow in `codemagic.yaml` has a trigger, the store builds included. When Claude may start them without asking (the per-feature minute budget) is in `CLAUDE.md`.
 
 ### Screens and variables
 

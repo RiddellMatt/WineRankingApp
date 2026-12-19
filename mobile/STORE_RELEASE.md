@@ -124,7 +124,7 @@ npm run cap:sync
    - Age rating questionnaire
    - Export compliance (typically "No" for HTTPS-only encryption)
 5. **Build & upload**
-   - **Cloud (recommended, no Mac):** `mobile/CODEMAGIC_SETUP.md` — push to `main`, Codemagic uploads to TestFlight
+   - **Cloud (recommended, no Mac):** `mobile/CODEMAGIC_SETUP.md` — merge to `main`, then start the TestFlight workflow (`native_checks.py testflight`); Codemagic uploads to TestFlight
    - **Local Mac:** Xcode → Product → Archive → Distribute → App Store Connect
 6. **TestFlight** → internal testing → submit for review
 
