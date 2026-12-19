@@ -8,10 +8,11 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Codemagic
 
-- [ ] **Put a limit on the card Codemagic bills, and check merges don't start builds** (2026-12-19, spend guard PR)
-  1. Use a card with a monthly cap (a virtual card works). Codemagic has no spending cap of its own, and the guard only covers builds Claude starts.
-  2. Check once that merging to `main` doesn't start a Codemagic build: your Done list says the push trigger was switched off, but a webhook on the repo could still fire one.
-  Why: the guard stops runaway builds that Claude starts (one at a time, 10 a day, $50 a month estimated). The card is the hard backstop for anything else.
+- [ ] **Optional: cap what Codemagic can charge** (2026-12-19, spend guard PR)
+  Codemagic has no spending cap, and the guard only covers builds Claude starts (one at a time, 10 a day, $50 a month estimated). Your card is shared with other things, so a card limit isn't practical. If you want a hard cap anyway, either of these works:
+  1. A separate virtual card with a monthly limit, if your bank or a service like Privacy.com offers one, used only for Codemagic.
+  2. Keep Codemagic billing off, and turn it on only when you want an Android emulator check run. The free 250 Mac minutes a month work without it; with it off, Mac builds past 250 would stop instead of charging.
+  Why: this is the only protection against a charge the guard can't see, such as a build you start yourself or a webhook.
 
 ### Basic scan offline
 
@@ -223,6 +224,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Check that merging to `main` doesn't start a Codemagic build** (2026-12-19, spend guard PR) You saw no new builds on the dashboard after merging #333, and Claude's check of the build list a minute after the merge saw none either.
 - [x] **Turn on Codemagic billing for Android emulator checks** (2026-12-19, issue #336) You turned it on (pay-as-you-go; Linux $0.045 a minute, 250 free Mac minutes a month stay). Claude hasn't yet re-run the Android check.
 - [x] **Make password-reset emails reach users** (2026-12-12, to-do review) Custom SMTP through Resend is on: the auth logs show the email limit going from 2 to 30 an hour at 21:30 UTC. Reset template and OTP length done by you. The first real send is in the iPhone checks.
 - [x] **Fix Codemagic's push trigger** (2026-12-11) Not wanted: you'd rather ask Claude to start builds, which it does through the Codemagic API.

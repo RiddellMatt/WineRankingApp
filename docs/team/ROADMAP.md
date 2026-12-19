@@ -4,12 +4,13 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Now (this cycle): release by 2027-01-31
 
-- #324 Basic scan works offline (OCR engine ships with the app, no jsDelivr): PR #333, reviewed (QA and UX pass after one round), waiting on Matt (`gate:board`: native-shell offline check unverified; +5.9 MB compressed download). Follow-ups filed: #334, #335.
-- #325 A failed menu scan offers a next step: PR #331, reviewed (QA and UX pass after one round), waiting on Matt (`gate:board`: touches free-scan counting and the paywall trigger).
+- Run the Android emulator check of the bundled OCR engine (queued in `docs/team/NATIVE_CHECKS.md`; billing is on, one run through the spend guard), then the offline basic-scan check on a phone (`docs/OWNER_TODO.md`).
 - Code items blocking release are GitHub issues labelled `p0`. Steps only Matt can do (company accounts, store listing, Sandbox purchase, device pass) stay in `docs/OWNER_TODO.md` and `docs/LAUNCH_READINESS.md` section (b).
 
 ## Next: the first 90 days after release (toward 500 new users)
 
+- #334 Signed-in users who are offline should fall back to the on-device scan (p2; touches scan counting, so it will go to the board).
+- #335 The offline banner covers the bottom of scan results (p2).
 - Growth plan in `docs/LAUNCH_READINESS.md` ("Growth: five changes for the first 90 days").
 
 ## Later
@@ -18,4 +19,6 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-19: #324 the basic scan works offline: the OCR engine ships with the app, no jsDelivr (PR #333; checked in the iOS simulator, both cores). #336 native checks on Codemagic: OCR check screen, `ios-sim-screens` and `android-emu-screens` (PR #337), a queue so native checks run in batches (PR #338, `docs/team/NATIVE_CHECKS.md`) and a runaway-build guard (PR #339, `docs/SPEND_OVERRIDE.md`).
+- 2026-12-18: #325 a failed menu scan offers a next step (PR #331).
 - 2026-12-18: Decanti put on the Lowcountry Labs agent system (this pull request).
