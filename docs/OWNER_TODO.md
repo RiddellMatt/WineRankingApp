@@ -6,12 +6,19 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Claude Code environment: start Codemagic work in the WineRankingApp environment
+
+- [ ] **Start sessions that touch Codemagic or App Store Connect in the "WineRankingApp" environment** (2026-12-19, follow-up session)
+  1. When you start a cloud session for this repo, pick the **WineRankingApp** environment, not Default. Only that one has the Codemagic token and `DECANTI_TEST_PASSWORD`.
+  2. In that session, ask Claude to finish what this session couldn't: the iOS simulator check for #323 (`docs/team/NATIVE_CHECKS.md`) and the `asc-ops` read of the key's role (App Store Connect access item below).
+  Why: the 2026-12-19 follow-up session started on Default, so every Codemagic call returned 401. A running session can't be moved onto an environment with unrestricted network, so those items had to wait for a new session.
+
 ### Promo codes
 
 - [ ] **Move promo codes into the capped table, then deploy redeem-pro** (2026-12-19, promo code cap PR). Steps 1 to 3 are done; step 4 is yours.
   1. ~~Apply migration `20261220_promo_code_caps.sql`~~ Done 2026-12-19: Claude applied it with your OK. The tables are empty, and signed-in users can't read them.
   2. ~~Add the current codes~~ Done 2026-12-19: a one-off function copied the 1 code in `PRO_UNLOCK_CODES` server-side with a cap of 50 and no expiry, so it was never shown in chat. To add more later: `insert into promo_codes (code, max_redemptions, expires_at, note) values ('FRIENDS2027', 50, '2027-03-31', 'friends and family');` (null = no cap or no expiry; stored upper case). To switch one off: `update promo_codes set active = false where code = '...';`
-  3. ~~Deploy `redeem-pro`~~ Done 2026-12-19 (version 31, with your OK). A request without a session gets the function's own "Invalid session" error. Not yet tried signed in: next Claude Code session, with the test account.
+  3. ~~Deploy `redeem-pro`~~ Done 2026-12-19 (version 31, with your OK). A request without a session gets the function's own "Invalid session" error. Tried signed in the same day, from the free test account: five wrong codes each returned "That code is not valid.", the sixth "Too many tries. Try again tomorrow." The real code wasn't tried; `redeemed_count` is still 0 of 50.
   4. Once it's live, in Supabase → Edge Functions: delete the `PRO_UNLOCK_CODES` secret, and delete the retired `import-promo-codes` function (it only returns 410 now).
   Why: any current code unlocks Pro for unlimited accounts, so one public post gives Pro away for good.
 
@@ -62,13 +69,6 @@ Newest first. Each item says where it came from and why it matters.
   3. On a free account, photograph something with no wine list (a blank wall). You should see "Couldn't spot any wines", "This didn't use up a free scan", and the free-scan count shouldn't drop.
   Why: Claude rendered the offline and no-wines cards in a browser, but couldn't run the signed-in AI scan or the real camera here, and this is the moment a first-time guest decides whether to keep the app.
 
-### Agent system
-
-- [ ] **Confirm whether merging to `main` starts a Codemagic build** (2026-12-18, agent system setup, PR #320)
-  1. Codemagic → Decanti → Settings → Webhooks (or Build triggers): check whether the push trigger on `main` is active for `ios-testflight` and `android-play-internal`.
-  2. Tell Claude what you find. If it's on and you don't want it, remove the `triggering` blocks from `codemagic.yaml` (Claude can do that on a branch).
-  Why: `codemagic.yaml` has a push-to-`main` trigger, but `CLAUDE.md` says merges don't start builds. The approval gate assumes a merge doesn't reach anyone, so this needs to be true.
-
 Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can see (Supabase, PostHog, Codemagic, GitHub) and left the rest for you.
 
 ### Collectors: bottles at home
@@ -101,6 +101,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 - [ ] **Merge the `asc-ops` PR, then check the key's role** (2026-12-14, App Store Connect access task)
   1. Merge the PR that adds the `asc-ops` workflow, so Claude can run it from `main` (until then it runs from the PR's branch).
   2. App Store Connect → Users and Access → Integrations → App Store Connect API: find the key Codemagic uses (`decanti_asc` in Codemagic → Team settings → Developer Portal) and check its role. App Manager can change prices, offers, TestFlight and releases; Developer can't. Admin also works, but gives more access than needed.
+  Note 2026-12-19: Claude couldn't run `asc-ops` (the session had no Codemagic token; see the WineRankingApp environment item at the top). Apple's API doesn't list API keys or their roles. In a session that can run it, Claude will try reads that only some roles allow, but checking step 2 by eye is quicker and certain.
   Why: Claude can already read your App Store Connect data; whether it can make the changes you approve depends on that role.
 
 ### Company and store accounts
@@ -206,12 +207,12 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   3. Drag the filter chips up and down: the row only scrolls sideways.
   4. Signed in, tap a wine's heart: no points toast.
   5. Phone in dark mode, app on White, force-quit and reopen: light glass tab bar, terracotta selected tab, no black band. Check with Reduce Transparency on and off.
-- [ ] **Server-side checks (any build)** (2026-12-12, launch checks and security audit PRs; nothing recorded yet):
-  1. Enter a wrong Pro code six times: the sixth says "Too many tries. Try again tomorrow."
+- [ ] **Server-side checks (any build)** (2026-12-12, launch checks and security audit PRs; Claude checked 1, 3 and part of 5 on 2026-12-19):
+  1. ~~Enter a wrong Pro code six times~~ Passed 2026-12-19 on `redeem-pro` v31, signed in as the free test account (the Pro one's password wasn't in that session): tries 1–5 said "That code is not valid.", try 6 "Too many tries. Try again tomorrow." (429). On a phone, check only that the app shows those messages.
   2. With a friend account, unlock a badge: the friend gets "… earned 🍷 First Pour" in the feed and as a push. Then check your profile, friends list and avatar upload still load.
-  3. Sign out and tap "Try it first, no account needed": you land in the app as a guest (no guest has signed in yet).
-  4. Share a wine and open the link in a private browser window.
-  5. Password reset email: tap Forgot password? with your email. An email from Decanti should arrive (check spam the first time) with a 6-digit code.
+  3. ~~Guest sign-in~~ Passed: two guests signed in on 2026-12-16 and 2026-12-17 (anonymous users in `auth.users`).
+  4. Share a wine and open the link in a private browser window. (No wine has been shared yet. `wine-share` is live and answers without sign-in: an unknown id gets its 404 page.)
+  5. Password reset email: tap Forgot password? with your email. An email from Decanti should arrive (check spam the first time) with a 6-digit code. Server side passed 2026-12-19: a reset for the free test account went out through SMTP with no error (`recovery_sent_at` set). Left: that it arrives and the code works in the app.
 
 ### iPhone and Android: on the TestFlight build from #301 (started 2026-12-12)
 
@@ -256,6 +257,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Confirm whether merging to `main` starts a Codemagic build** (2026-12-18, agent system setup, PR #320) Confirmed it doesn't, on 2026-12-19, from GitHub. Codemagic posts a check to the commit for every build it runs: the manual simulator and emulator runs on #351 and #333 show up. None of the 15 merges from #320 to #355 has an `ios-testflight` or `android-play-internal` check. The `triggering` blocks are still in `codemagic.yaml`, so a push webhook added in Codemagic later would start builds. Claude can remove them on a branch if you want that ruled out too.
 - [x] **Check that merging to `main` doesn't start a Codemagic build** (2026-12-19, spend guard PR) You saw no new builds on the dashboard after merging #333, and Claude's check of the build list a minute after the merge saw none either.
 - [x] **Turn on Codemagic billing for Android emulator checks** (2026-12-19, issue #336) You turned it on (pay-as-you-go; Linux $0.045 a minute, 250 free Mac minutes a month stay). Claude hasn't yet re-run the Android check.
 - [x] **Make password-reset emails reach users** (2026-12-12, to-do review) Custom SMTP through Resend is on: the auth logs show the email limit going from 2 to 30 an hour at 21:30 UTC. Reset template and OTP length done by you. The first real send is in the iPhone checks.
