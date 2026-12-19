@@ -81,7 +81,10 @@ adb shell input keyevent 82 || true
 
 adb install -r "$APK"
 
-ocr_lines() { adb logcat -d 2>/dev/null | grep -c 'DECANTI_OCR_CHECK' || true; }
+# The app logs each result twice in logcat: once as the console message and once as the
+# argument of its Filesystem log call. Only the console message ("Msg: DECANTI_...") counts.
+ocr_results() { adb logcat -d 2>/dev/null | grep -o 'Msg: DECANTI_OCR_CHECK.*' | sed 's/^Msg: //' || true; }
+ocr_lines() { ocr_results | grep -c . || true; }
 FAILED=0
 # Diagnostics for a run that doesn't report: is the app's activity still up,
 # and what did the app and the system say about it?
@@ -126,7 +129,7 @@ for appearance in $APPEARANCES; do
         done
         sleep 1
         activity_state "after the OCR wait ($screen)"
-        lines=$(adb logcat -d 2>/dev/null | grep -o 'DECANTI_OCR_CHECK.*' | tail -n +$(( before + 1 )) || true)
+        lines=$(ocr_results | tail -n +$(( before + 1 )))
         missing=0
         for core in $cores; do
           if ! grep -q "^DECANTI_OCR_CHECK PASS core=$core " <<< "$lines"; then
@@ -141,7 +144,7 @@ for appearance in $APPEARANCES; do
     esac
     adb exec-out screencap -p > "$OUT/Android-$AVD-$appearance-$screen.png"
   done
-  adb logcat -d | grep -o 'DECANTI_OCR_CHECK.*' | sed "s/^/Android $AVD $appearance: /" >> "$OCR_LOG" || true
+  ocr_results | sed "s/^/Android $AVD $appearance: /" >> "$OCR_LOG" || true
   adb logcat -d > "$OUT/logcat-$appearance.txt" || true
   # Activity manager and window manager events (am_finish_activity, am_crash, ...).
   adb logcat -d -b events > "$OUT/logcat-events-$appearance.txt" || true

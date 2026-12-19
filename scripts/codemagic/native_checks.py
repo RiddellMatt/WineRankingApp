@@ -25,12 +25,14 @@ set CODEMAGIC_API_TOKEN). Starts paid build minutes: follow CLAUDE.md first.
 """
 
 import argparse
+import io
 import json
 import os
 import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from datetime import datetime
 
 import spend_guard  # the month's Codemagic spend limit; runs before any build starts
@@ -115,17 +117,26 @@ def fetch(build_id: str, out: str, screens=None, build=None) -> int:
     screenshots, check_lines, shot_screens = 0, [], set()
     for art in build.get("artefacts", []):
         path = os.path.join(out, os.path.basename(art["name"]))
+        data = cm("GET", art["url"], raw=True)
         with open(path, "wb") as f:
-            f.write(cm("GET", art["url"], raw=True))
+            f.write(data)
         print(f"saved {path}")
-        if path.endswith(".png"):
-            screenshots += 1
-            # <device>-<appearance>-<screen>.png
-            shot_screens |= {s for s in OCR_CORES if path.endswith(f"-{s}.png")}
-        if path.endswith("ocr-check.log"):
-            with open(path) as f:
-                check_lines = [l for l in f.read().splitlines() if "DECANTI_OCR_CHECK" in l]
-            print("\n".join(check_lines) or "(no DECANTI_OCR_CHECK lines)")
+        # Codemagic may hand over one zip of the artifacts, or each file on its own.
+        files = {}
+        if path.endswith(".zip"):
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                files = {n: z.read(n) for n in z.namelist() if not n.endswith("/")}
+        else:
+            files = {art["name"]: data}
+        for name, content in files.items():
+            if name.endswith(".png"):
+                screenshots += 1
+                # <device>-<appearance>-<screen>.png
+                shot_screens |= {s for s in OCR_CORES if name.endswith(f"-{s}.png")}
+            if name.endswith("ocr-check.log"):
+                lines = [l for l in content.decode(errors="replace").splitlines() if "DECANTI_OCR_CHECK" in l]
+                check_lines += lines
+                print("\n".join(lines) or "(no DECANTI_OCR_CHECK lines)")
 
     want = required_cores(screens if screens is not None else shot_screens)
     passed = {c for c in ("simd", "plain") if any(f"DECANTI_OCR_CHECK PASS core={c} " in l for l in check_lines)}
