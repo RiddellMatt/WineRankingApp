@@ -221,6 +221,8 @@ workflows:
       # No env group: without Supabase keys the app runs on the phone alone.
       vars:
         VITE_SCREENSHOT_MODE: "1"
+        # Open the OCR check at launch: no deep link needed (src/lib/screenshotMode.ts).
+        VITE_SCREENSHOT_START: ocr
         # Override per build: EMU_SCREENS (default "ocr"),
         # EMU_AVD (emulator, emulator-35, emulator-36), EMU_APPEARANCES.
         EMU_AVD: emulator
