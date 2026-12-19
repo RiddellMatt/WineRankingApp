@@ -3,6 +3,9 @@
 
 workflows:
   ios-testflight:
+    # No `triggering` block, on purpose: builds start only when Claude runs
+    # scripts/codemagic/native_checks.py (spend guard first), so a push webhook
+    # added later can't start one on merge. Same for android-play-internal.
     name: iOS TestFlight
     max_build_duration: 120
     instance_type: mac_mini_m2
@@ -32,12 +35,6 @@ workflows:
         APP_STORE_APPLE_ID: 6829230183
       node: v22
       xcode: latest
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
     scripts:
       - name: Install npm dependencies
         script: npm ci
@@ -121,12 +118,6 @@ workflows:
         PACKAGE_NAME: com.northline.decanti
       node: v22
       java: 21
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
     scripts:
       - name: Install npm dependencies
         script: npm ci

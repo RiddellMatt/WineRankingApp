@@ -72,7 +72,7 @@ Run **section 5** in `supabase/run-in-sql-editor.sql` so OAuth display names (an
 
 After entitlements + Apple portal + Supabase:
 
-1. Push to `main` → Codemagic **iOS TestFlight** workflow (or local `npm run cap:sync`).
+1. Merge to `main`, then start the Codemagic **iOS TestFlight** workflow (ask Claude; it runs `scripts/codemagic/native_checks.py testflight`), or run `npm run cap:sync` locally. Pushes don't start builds.
 2. Install new TestFlight build.
 3. **Continue with Apple** should open Apple's sheet over the app (Face ID), not a web page.
 
