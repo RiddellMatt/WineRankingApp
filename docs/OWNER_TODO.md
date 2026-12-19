@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Codemagic
+
+- [ ] **Decide whether to turn on Codemagic billing for Android emulator checks** (2026-12-19, issue #336, native checks PR)
+  1. Codemagic → your account → Billing. Billing is pay-as-you-go: no monthly minimum, and your 250 free Mac minutes a month stay.
+  2. Linux (needed for the Android emulator) has no free minutes: $0.045 a minute, so a 20-minute run costs at most about $0.90. I found no spending cap in Codemagic's docs.
+  3. Or skip it: the Android emulator check stays queued in `docs/team/NATIVE_CHECKS.md`, and the phone check below covers Android. Codemagic says it will add 250 free Linux minutes a month in early 2027, with no date given.
+  Why: Android is part of the Jan 31 release target, and nothing has run the bundled OCR engine in Android's WebView yet.
+
 ### Basic scan offline
 
 - [ ] **Check the basic (non-AI) scan works offline on your phone** (2026-12-18, issue #324, bundled OCR engine PR)
