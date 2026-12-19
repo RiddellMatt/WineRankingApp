@@ -77,7 +77,7 @@ Merging to `main` doesn't start a Codemagic build, and the user wants it that wa
 Codemagic has no spending cap, so a loop of builds could cost hundreds before anyone noticed. Every build start passes `scripts/codemagic/spend_guard.py` first (`native_checks.py` and `scripts/asc/run.py` both call it). It refuses to start a build when:
 
 - another build is still queued or running;
-- 10 builds have started in the last 24 hours;
+- 10 builds have started in the last 24 hours, unless the build is free: a Mac build whose worst case (`max_build_duration`) still fits in the month's 250 free Mac minutes, counting builds still running at their worst case (Matt, 2026-12-19). Linux builds are never free, so the limit always applies to them;
 - the month's estimated spend, plus the worst case for builds still running and the one starting (their `max_build_duration`), would reach $50. Spend is estimated from build minutes: 250 free Mac minutes a month, then $0.095 a minute on Mac and $0.045 on Linux.
 
 If it can't read the usage, nothing starts. A stop is not an error to work around: tell Matt what stopped and why, and wait.
