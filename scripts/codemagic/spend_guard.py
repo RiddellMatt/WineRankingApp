@@ -7,7 +7,11 @@ any build starts, check_start() refuses when:
 
   1. another build is still queued or running (no fan-out, no overlapping runs);
   2. 10 or more builds have started in the last 24 hours (a loop shows up here
-     long before it costs much);
+     long before it costs much), unless the build is free: a Mac build whose
+     worst case (its max_build_duration) still fits in the month's free Mac
+     minutes, after counting builds still running at their worst case
+     (Matt, 2026-12-19). Once a build could spill into paid minutes, the
+     10-a-day limit applies again and only the override passes it;
   3. this month's estimated spend, plus the worst case for builds still running
      and for the one about to start (their max_build_duration), would reach $50.
 
@@ -151,6 +155,12 @@ def projected(est, cap, kind):
     return _price(mac, linux, unknown)
 
 
+def fits_free(est, cap, kind):
+    """True when this build can't cost anything: a Mac build whose worst case fits in the
+    month's free Mac minutes. Unknown-type minutes are counted as used, to be safe."""
+    return kind == "mac" and est["mac"] + est["unknown"] + cap <= FREE_MAC_MINUTES
+
+
 def line(est):
     return (f"Codemagic {est['month']} (estimated): {est['mac']} Mac min ({FREE_MAC_MINUTES} free), "
             f"{est['linux']} Linux min, {est['unknown']} unknown-type min = about ${est['spend']:.2f} "
@@ -185,8 +195,15 @@ def check_start(workflow_id, get=_get, env=os.environ, codemagic_yaml=None, now=
     if running:
         ids = ", ".join(f"{b['_id']} ({b.get('fileWorkflowId')}, {b.get('status')})" for b in running[:3])
         reasons.append(f"another build is still queued or running: {ids}")
-    if len(recent) >= MAX_STARTS_PER_DAY:
-        reasons.append(f"{len(recent)} builds started in the last 24 hours (limit {MAX_STARTS_PER_DAY})")
+    free = fits_free(est, cap, kind)
+    if len(recent) >= MAX_STARTS_PER_DAY and free:
+        left = FREE_MAC_MINUTES - est["mac"] - est["unknown"]
+        print(f"{len(recent)} builds in the last 24h, past the daily limit of {MAX_STARTS_PER_DAY}, but "
+              f"{workflow_id}'s worst case ({cap} min) fits in the {left} free Mac min left this month, so it's allowed.",
+              flush=True)
+    elif len(recent) >= MAX_STARTS_PER_DAY:
+        reasons.append(f"{len(recent)} builds started in the last 24 hours (limit {MAX_STARTS_PER_DAY}; "
+                       f"free Mac minutes don't cover {workflow_id}'s worst case of {cap} min)")
     if worst >= THRESHOLD:
         reasons.append(f"the month's estimated spend could reach about ${worst:.2f}, past the ${THRESHOLD:.0f} limit")
     if not reasons:
@@ -264,6 +281,17 @@ def selftest():
     check_start("small-linux", pages([day]), {}, yml, now)                  # 9 in a day: allowed
     day.append(b("2026-12-19T10:00:00+00:00", 1, "mac_mini_m2"))
     assert "last 24 hours" in refused(pages([day]))
+    # ...unless the build is free: a Mac build whose worst case fits in the free Mac minutes
+    check_start("big-mac", pages([day]), {}, yml, now)                      # 20 min used + 120 <= 250: allowed
+    used = day + [b("2026-12-02T10:00:00+00:00", 110, "mac_mini_m2")]       # 20 + 111 = 131 used, + 120 > 250
+    assert "last 24 hours" in refused(pages([used]), wf="big-mac")
+    edge = day + [b("2026-12-02T10:00:00+00:00", 109, "mac_mini_m2")]       # 20 + 110 = 130 used, + 120 = 250: allowed
+    check_start("big-mac", pages([edge]), {}, yml, now)
+    unknown = day + [b("2026-12-02T10:00:00+00:00", 110, None)]             # unknown minutes count as used
+    assert "last 24 hours" in refused(pages([unknown]), wf="big-mac")
+    assert refused(pages([day]), wf="missing")                              # unknown workflow: never free
+    assert "still queued or running" in refused(pages([day + [queued]]), wf="big-mac")  # one at a time, free or not
+    assert fits_free({"mac": 0, "unknown": 0}, 20, "mac") and not fits_free({"mac": 0, "unknown": 0}, 20, "linux")
     # 3. the month's spend
     heavy = pages([[b("2026-12-01T10:00:00+00:00", 700, "mac_mini_m2")]])   # 701 Mac min = $42.84
     assert month_estimate(fetch_builds(heavy), now, yml)["spend"] < THRESHOLD
