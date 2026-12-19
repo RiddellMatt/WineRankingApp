@@ -30,7 +30,7 @@ The UX tester walks each change as each person who would plausibly meet it. The 
 - **Design rules:** `DESIGN.md`, and the `no-ui-slop` skill for any UI work (`CLAUDE.md`).
 - **Test account:** `testdecanti@gmail.com` (Pro, seeded cellar). Password from the `DECANTI_TEST_PASSWORD` environment variable; never write it anywhere. Ask Matt before resetting or reseeding it.
 - **Free test account:** `testdecanti+free@gmail.com` ("Freetester"; free plan, AI scans used up) for the basic on-device scan and the free-plan limits. Its password is stored nowhere: a session that needs it sets a fresh random one through Supabase SQL and keeps it in the scratchpad only (`CLAUDE.md`, "Test account"). Never write it anywhere.
-- **What a browser can't show:** the native tab bar, StoreKit purchases, the camera, push, AdMob and safe areas. Say so in reports. For changes to how the native app loads code or files, the iOS simulator and Android emulator workflows can check it (`ios-sim-screens`, `android-emu-screens`; the OCR check is the `ocr` screen). Matt's standing approval covers up to 25 build minutes per feature; over that, ask. Rules: `CLAUDE.md`.
+- **What a browser can't show:** the native tab bar, StoreKit purchases, the camera, push, AdMob and safe areas. Say so in reports. For changes to how the native app loads code or files, the iOS simulator and Android emulator workflows can check it (`ios-sim-screens`, `android-emu-screens`; the OCR check is the `ocr` screen). Native-only checks are queued in `docs/team/NATIVE_CHECKS.md` and run in batches, not per feature (up to 25 build minutes per batch; over that, ask). Rules: `CLAUDE.md`.
 
 ## Evidence sources
 
@@ -43,5 +43,5 @@ The UX tester walks each change as each person who would plausibly meet it. The 
 ## Things only Matt can do
 
 - **Owner to-do list:** `docs/OWNER_TODO.md`. Rules for keeping it are in `CLAUDE.md`.
-- **Always needs his approval, beyond the gate:** App Store Connect writes, submissions and price changes; TestFlight and Play builds; simulator or emulator runs beyond 25 build minutes per feature (or not for a native-loading or engine question); resetting the Pro test account; applying migrations or deploying edge functions to production.
+- **Always needs his approval, beyond the gate:** App Store Connect writes, submissions and price changes; TestFlight and Play builds; simulator or emulator batches beyond 25 build minutes (or not for a native-loading or engine question); resetting the Pro test account; applying migrations or deploying edge functions to production.
 - **Unconfirmed:** `codemagic.yaml` lists a push-to-`main` trigger for the iOS and Android builds, but `CLAUDE.md` says merges don't start builds (likely the Codemagic webhook is off). Until Matt confirms, treat a merge as possibly starting an internal test build, which reaches testers but no store users.
