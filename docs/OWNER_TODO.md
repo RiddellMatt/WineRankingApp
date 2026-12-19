@@ -10,7 +10,18 @@ Newest first. Each item says where it came from and why it matters.
 
 - [ ] **Start sessions that touch Codemagic or App Store Connect in the "WineRankingApp" environment** (2026-12-19, follow-up session)
   1. When you start a cloud session for this repo, pick the **WineRankingApp** environment, not Default. Only that one has the Codemagic token and `DECANTI_TEST_PASSWORD`.
-  2. In that session, ask Claude to finish what this session couldn't: the iOS simulator check for #323 (`docs/team/NATIVE_CHECKS.md`) and the `asc-ops` read of the key's role (App Store Connect access item below).
+  2. Start that session with this prompt (it also covers removing the push triggers from `codemagic.yaml`):
+
+     ```
+     Pick up from the 2026-12-19 follow-up session (PR #357, merged). That session ran on the Default environment with no Codemagic token, so two items are left. This session should be on the WineRankingApp environment: first check that a Codemagic request works and that DECANTI_TEST_PASSWORD is set.
+
+     1. Run the iOS simulator check queued in docs/team/NATIVE_CHECKS.md for #323 (privacy manifest): `python3 scripts/codemagic/native_checks.py ios --branch main` with the OCR defaults and the spend guard as usual. The same run also covers the iOS OCR check after #354's project change and the #348 line in screenshots/app-console.log. Report the minutes and the month to date.
+     2. Use asc-ops to work out the API key's role (OWNER_TODO, "Merge the asc-ops PR, then check the key's role"). Apple's API doesn't list keys or their roles, so batch a few GET requests that only some roles allow into one run and say what the results suggest. Reads only, no writes.
+     3. Sign in as the Pro test account (testdecanti@gmail.com) and confirm the password works (OWNER_TODO, "Save the test account's password"). Don't redeem the real promo code: that uses one of its 50.
+     4. Remove the push-to-main `triggering` blocks from `ios-testflight` and `android-play-internal` in codemagic.yaml, so a webhook added later can't start builds on merge. Builds stay manual, started only through native_checks.py. Check that nothing else (scripts, docs, the spend guard's yaml parsing and its tests) depends on those blocks, and update any doc that mentions the trigger. Put this on the session's branch in the same draft PR. It must not start a build.
+
+     Run the checks before the PR (tsc, test, lint, build). Update OWNER_TODO and NATIVE_CHECKS with what you confirm, and tick the "Start sessions … in the WineRankingApp environment" item.
+     ```
   Why: the 2026-12-19 follow-up session started on Default, so every Codemagic call returned 401. A running session can't be moved onto an environment with unrestricted network, so those items had to wait for a new session.
 
 ### Promo codes
