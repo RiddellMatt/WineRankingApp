@@ -80,6 +80,8 @@ def fetch_builds(get=_get):
                 break
         else:
             raise GuardError(f"More than {MAX_PAGES} pages of builds; can't be sure of the total")
+    if not builds:  # this account has built before; an empty list means we couldn't read it
+        raise GuardError("Codemagic returned no builds; treating the list as unreadable")
     return builds
 
 
@@ -278,7 +280,8 @@ def selftest():
     # fail closed when the list can't be read
     def broken(url):
         raise OSError("network down")
-    for g in (broken, lambda u: {"applications": []}, lambda u: {"applications": [{"_id": "a"}], "builds": "nope"}):
+    emptied = lambda u: {"applications": [{"_id": "a"}]} if u == "/apps" else {"builds": [], "nextPageUrl": None}
+    for g in (broken, lambda u: {"applications": []}, lambda u: {"applications": [{"_id": "a"}], "builds": "nope"}, emptied):
         assert refused(g), "started when the build list couldn't be read"
     endless = lambda u: {"applications": [{"_id": "a"}]} if u == "/apps" else {"builds": [], "nextPageUrl": "/builds?appId=a&page=1"}
     try:
