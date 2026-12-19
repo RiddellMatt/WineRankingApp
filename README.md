@@ -52,7 +52,7 @@ An iOS and Android app built with React and Capacitor. **decantiwine.com** is th
 - **Analytics:** PostHog product events and funnels, off until `VITE_POSTHOG_KEY` is set (`docs/ANALYTICS.md`)
 - **Affiliate:** the shop button searches Wine-Searcher; set `VITE_WINE_SEARCHER_AFFILIATE_ID` once you have an agreement
 - **Referrals:** an invited friend gets extra free AI scans; the referrer gets 30 days of Pro when that friend pays
-- **Promo codes:** `redeem-pro` checks `PRO_UNLOCK_CODES`
+- **Promo codes:** `redeem-pro` checks table `promo_codes` (per-code cap and expiry; see `docs/ARCHITECTURE.md`)
 
 Limits and prices live in `src/config.ts` and `supabase/functions/_shared/scanQuota.ts`; keep the client and Edge Functions in step. Pro status is stored server-side and set only by the payment webhooks and sync functions.
 

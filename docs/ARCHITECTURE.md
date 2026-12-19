@@ -76,7 +76,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 
 `scan-menu`, `scan-label`, `log-scan-correction` (AI scans) · `redeem-pro`, `revenuecat-webhook`, `sync-revenuecat-entitlement` (Pro) · `register-push-token` (an install secret guards token takeovers, `_shared/pushTokenClaim.ts`; it also stores the phone's time zone), `dispatch-notification-push`, `send-trial-reminders`, `send-dinner-nudges` (push; the last two run from cron) · `top-list` (shared top-10 pages, table `top_list_shares`) · `wine-share` (share pages) · `delete-account`.
 
-Failures go to PostHog error tracking through `captureServerError` (`_shared/posthog.ts`, payload in `_shared/serverError.ts`). `redeem-pro` caps wrong codes per account per day (`_shared/redeemLimit.ts`, table `pro_code_attempts`).
+Failures go to PostHog error tracking through `captureServerError` (`_shared/posthog.ts`, payload in `_shared/serverError.ts`). `redeem-pro` caps wrong codes per account per day (`_shared/redeemLimit.ts`, table `pro_code_attempts`). Promo codes live in table `promo_codes` (cap, expiry, on/off), with one redemption per account in `promo_code_redemptions`; `redeem-pro` calls `redeem_promo_code`, which holds a row lock so parallel redemptions can't pass the cap (`_shared/promoCode.ts` maps the outcomes).
 
 ## Native vs web
 

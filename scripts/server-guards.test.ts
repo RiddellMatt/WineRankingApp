@@ -6,6 +6,7 @@ import {
   reserveRedeemAttempt,
 } from '../supabase/functions/_shared/redeemLimit'
 import { SERVER_ERROR_DISTINCT_ID, serverErrorEvent } from '../supabase/functions/_shared/serverError'
+import { countsAsSuccessfulAttempt, promoResponse } from '../supabase/functions/_shared/promoCode'
 
 type Row = { id: number; user_id: string; succeeded: boolean; created_at: string }
 
@@ -102,4 +103,24 @@ test('Supabase error objects keep their message, and long messages are cut', () 
   assert.equal(list[0].value, 'redeem-pro: permission denied')
   const long = serverErrorEvent('x', 'y'.repeat(2000))
   assert.equal((long.properties.$exception_list as { value: string }[])[0].value.length, 500)
+})
+
+test('promo codes: ok and already unlock, other outcomes explain themselves', () => {
+  assert.deepEqual(promoResponse('ok'), { unlock: true })
+  assert.deepEqual(promoResponse('already'), { unlock: true })
+  const expired = promoResponse('expired')
+  assert.equal(expired.unlock, false)
+  if (!expired.unlock) assert.equal(expired.body.code, 'expired')
+  const usedUp = promoResponse('used_up')
+  if (!usedUp.unlock) assert.equal(usedUp.body.code, 'used_up')
+  for (const bad of ['invalid', null, undefined, 'something new']) {
+    const r = promoResponse(bad)
+    assert.equal(r.unlock, false)
+    if (!r.unlock) assert.equal(r.body.error, 'That code is not valid.')
+  }
+})
+
+test('promo codes: only an unknown code counts as a wrong guess', () => {
+  for (const o of ['ok', 'already', 'expired', 'used_up']) assert.equal(countsAsSuccessfulAttempt(o), true)
+  for (const o of ['invalid', null]) assert.equal(countsAsSuccessfulAttempt(o), false)
 })
