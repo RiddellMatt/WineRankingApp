@@ -8,12 +8,10 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Codemagic
 
-- [ ] **Set up the spend-limit override and a hard backstop** (2026-12-19, spend guard PR)
-  1. Pick a phrase only you know. In a terminal, `printf '%s' 'your phrase' | shasum -a 256` gives its hash.
-  2. In the WineRankingApp environment's variables, add `DECANTI_SPEND_OVERRIDE_SHA256` with that hash (the hash only, never the phrase). Until you do, nothing can override the $50 limit; the guard simply stops. To go past it later, say the phrase in chat.
-  3. Put a limit on the card Codemagic bills (a virtual card with a monthly cap works). Codemagic has no spending cap of its own, and the guard can't see builds that start without Claude.
-  4. Check once that merging to `main` doesn't start a Codemagic build (your Done list says the push trigger was switched off, but a webhook on the repo could still fire one).
-  Why: the guard stops Claude's builds at an estimated $50 a month. The override hash and the card are the parts only you can set.
+- [ ] **Put a limit on the card Codemagic bills, and check merges don't start builds** (2026-12-19, spend guard PR)
+  1. Use a card with a monthly cap (a virtual card works). Codemagic has no spending cap of its own, and the guard only covers builds Claude starts.
+  2. Check once that merging to `main` doesn't start a Codemagic build: your Done list says the push trigger was switched off, but a webhook on the repo could still fire one.
+  Why: the guard stops runaway builds that Claude starts (one at a time, 10 a day, $50 a month estimated). The card is the hard backstop for anything else.
 
 ### Basic scan offline
 

@@ -41,6 +41,13 @@ def cm(method: str, path: str, body=None):
             return raw
 
 
+def print_usage() -> None:
+    try:
+        print(spend_guard.line(spend_guard.month_estimate(spend_guard.fetch_builds())), flush=True)
+    except Exception as e:
+        print(f"(couldn't read month-to-date usage: {e})", flush=True)
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("requests")
@@ -74,6 +81,7 @@ def main() -> int:
             break
         if time.time() > deadline:
             print(f"Still {build['status']} after {args.timeout}s; check build {build_id}")
+            print_usage()
             return 3
         time.sleep(10)
 
@@ -84,6 +92,7 @@ def main() -> int:
             log = cm("GET", action.get("logUrl") or f"/builds/{build_id}/step/{action['_id']}")
             print(f"--- {action['name']} ({action.get('status')})")
             print(log if isinstance(log, str) else json.dumps(log))
+    print_usage()
     return 0 if build["status"] == "finished" else 1
 
 

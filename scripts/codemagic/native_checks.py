@@ -149,6 +149,13 @@ def fetch(build_id: str, out: str, screens=None, build=None) -> int:
     return 0 if build["status"] == "finished" else 1
 
 
+def print_usage() -> None:
+    try:
+        print(spend_guard.line(spend_guard.month_estimate(spend_guard.fetch_builds())), flush=True)
+    except Exception as e:
+        print(f"(couldn't read month-to-date usage: {e})", flush=True)
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("target", choices=[*WORKFLOWS, *RELEASE, "fetch"])
@@ -156,8 +163,10 @@ def main() -> int:
     p.add_argument("--branch")
     p.add_argument("--var", action="append", default=[], help="KEY=VALUE, replaces the OCR-only defaults")
     p.add_argument("--out", default="native-checks")
-    p.add_argument("--timeout", type=int, default=1800)
+    p.add_argument("--timeout", type=int, default=None, help="seconds to wait (default 30 min; 2 hours for store builds)")
     args = p.parse_args()
+    if args.timeout is None:
+        args.timeout = 7200 if args.target in RELEASE else 1800
 
     variables = dict(v.split("=", 1) for v in args.var)
     if args.target == "fetch":
@@ -189,6 +198,7 @@ def main() -> int:
             break
         if time.time() > deadline:
             print(f"Still {build['status']} after {args.timeout}s; later: fetch {build_id}")
+            print_usage()
             return 3
         time.sleep(20)
     if args.target in RELEASE:
@@ -196,10 +206,7 @@ def main() -> int:
         print(f"Build {build_id}: {build['status']} ({workflow}, {minutes(build)})", flush=True)
     else:
         code = fetch(build_id, args.out, screens_of(variables), build)
-    try:
-        print(spend_guard.line(spend_guard.month_estimate(spend_guard.fetch_builds())), flush=True)
-    except Exception as e:
-        print(f"(couldn't read month-to-date usage: {e})", flush=True)
+    print_usage()
     return code
 
 

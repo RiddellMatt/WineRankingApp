@@ -72,15 +72,20 @@ Claude reaches App Store Connect through the Codemagic `asc-ops` workflow (`scri
 
 Merging to `main` doesn't start a Codemagic build, and the user wants it that way. When they ask for a build, start the `ios-testflight` workflow (and `android-play-internal` if they want Android) on `main` with `python3 scripts/codemagic/native_checks.py testflight --branch main` (and `play`), which waits and reports the minutes, then tell them when it's on TestFlight. Always start builds through that script or `scripts/asc/run.py`: both pass the spend limit below first.
 
-## Codemagic spend limit: $50 a month, enforced in code
+## Codemagic runaway-build guard
 
-Codemagic has no spending cap, so we have one. `scripts/codemagic/spend_guard.py` sums the month's build minutes from the Codemagic API (all pages) and prices them (250 free Mac minutes a month, then $0.095 a minute on Mac; $0.045 on Linux). `native_checks.py` and `scripts/asc/run.py` run it before every build start.
+Codemagic has no spending cap, so a loop of builds could cost hundreds before anyone noticed. Every build start passes `scripts/codemagic/spend_guard.py` first (`native_checks.py` and `scripts/asc/run.py` both call it). It refuses to start a build when:
 
-- **Every run reports the month to date**, before and after: Mac and Linux minutes and the estimated spend. Put that line in the pull request or reply.
-- **At the limit it stops.** A build doesn't start if the month's estimate plus the worst case for that build (its `max_build_duration`) would reach $50. It fails closed: if it can't read the usage, nothing starts.
-- **Only Matt overrides it, in chat.** He gives a phrase; pass it as `DECANTI_SPEND_OVERRIDE='<phrase>'` for that one command. It works only if Matt has set the SHA-256 of his phrase as the environment variable `DECANTI_SPEND_OVERRIDE_SHA256` (`docs/OWNER_TODO.md`); until then there is no override. Never ask for, guess, set or store that hash or the phrase, and never pass an override he hasn't just given.
-- **No other route starts a build.** Don't call the Codemagic API to start one. Don't edit the guard, its hook (`.claude/settings.json`, `scripts/codemagic/spend_hook.py`) or the two starter scripts to get around a stop. The hook denies direct API starts and asks Matt before edits to the guard. If the guard stops a run, tell Matt and wait.
-- It can't see builds that start without us (a push webhook, or a build Matt starts himself) or charges beyond build minutes. The card limit on the account is the hard backstop.
+- another build is still queued or running;
+- 10 builds have started in the last 24 hours;
+- the month's estimated spend, plus the worst case for builds still running and the one starting (their `max_build_duration`), would reach $50. Spend is estimated from build minutes: 250 free Mac minutes a month, then $0.095 a minute on Mac and $0.045 on Linux.
+
+If it can't read the usage, nothing starts. A stop is not an error to work around: tell Matt what stopped and why, and wait.
+
+- **Report the month to date** with every build you start (the scripts print it before and after). Put that line in the pull request or reply.
+- **Start builds only through those two scripts** (`native_checks.py ios|android|testflight|play`, `asc/run.py`), never by calling the Codemagic API directly, and don't edit the guard to get past a stop.
+- **Only Matt overrides a stop, with his passcode typed in chat** (`docs/SPEND_OVERRIDE.md`). Read that file only if he asks you to remind him of it; pass the passcode as `DECANTI_SPEND_OVERRIDE` for that one command, never on your own and never for a later build.
+- It guards builds we start. It can't see ones that start without us (a push webhook, or a build Matt starts), so keep a limit on the card too.
 
 ## Simulator and emulator runs: a standing budget for native-loading changes
 

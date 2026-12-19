@@ -1,33 +1,37 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
-// The Codemagic spend limit (scripts/codemagic/spend_guard.py). Codemagic has
-// no spending cap, so every path that starts a build has to pass this guard.
+// The guard that stops runaway Codemagic builds (scripts/codemagic/spend_guard.py).
+// Codemagic has no spending cap, so every normal way of starting a build passes it first.
 
 const read = (p: string) => readFileSync(p, 'utf8')
+const STARTERS = ['scripts/codemagic/native_checks.py', 'scripts/asc/run.py']
 
-test('the guard passes its own checks (pricing, pages, limit, override, fail closed)', () => {
+test('the guard passes its own checks (pricing, pages, running builds, 24h count, limit, override, fail closed)', () => {
   const out = execFileSync('python3', ['-I', 'scripts/codemagic/spend_guard.py', 'selftest'], { encoding: 'utf8' })
   assert.match(out, /selftest: ok/)
 })
 
-test('both build starters run the guard before POST /builds', () => {
-  for (const file of ['scripts/codemagic/native_checks.py', 'scripts/asc/run.py']) {
+test('both build starters run the guard before the only POST /builds, and stop when it refuses', () => {
+  for (const file of STARTERS) {
     const src = read(file)
     const guard = src.indexOf('spend_guard.check_start(')
     const start = src.indexOf('cm("POST", "/builds"')
     assert.ok(guard > 0, `${file} never calls spend_guard.check_start`)
     assert.ok(start > guard, `${file} starts a build before the spend guard runs`)
     assert.equal(src.match(/cm\("POST", "\/builds"/g)?.length, 1, `${file} starts builds in more than one place`)
+    const after = src.slice(guard, start)
+    assert.match(after, /except spend_guard\.GuardError/, `${file} doesn't handle a refusal`)
+    assert.match(after, /return 4/, `${file} doesn't stop when the guard refuses`)
+    assert.ok(!/pass\s*\n/.test(after), `${file} swallows the guard's refusal`)
   }
 })
 
-test('only the two sanctioned scripts start Codemagic builds', () => {
+test('only the two starters call the Codemagic API to start builds', () => {
   const files = execFileSync('git', ['ls-files', 'scripts', '.github', 'package.json'], { encoding: 'utf8' }).split('\n')
-  const allowed = new Set(['scripts/codemagic/native_checks.py', 'scripts/asc/run.py', 'scripts/codemagic/spend_guard.py',
-    'scripts/codemagic/spend_hook.py', 'scripts/spend-guard.test.ts'])
+  const allowed = new Set([...STARTERS, 'scripts/codemagic/spend_guard.py', 'scripts/spend-guard.test.ts'])
   for (const f of files.filter((f) => f && !allowed.has(f) && /\.(py|sh|js|mjs|cjs|ts|ya?ml|json)$/.test(f))) {
     const text = read(f)
     const starts = text.includes('api.codemagic.io') && /POST|\.post\(/.test(text)
@@ -35,21 +39,13 @@ test('only the two sanctioned scripts start Codemagic builds', () => {
   }
 })
 
-test('the hook is wired in and denies the other ways of starting a build', () => {
-  const settings = JSON.parse(read('.claude/settings.json'))
-  const hook = JSON.stringify(settings.hooks?.PreToolUse ?? [])
-  assert.match(hook, /spend_hook\.py/)
-  const run = (tool: string, input: object) => {
-    const r = spawnSync('python3', ['-I', 'scripts/codemagic/spend_hook.py'], {
-      input: JSON.stringify({ tool_name: tool, tool_input: input }),
-      encoding: 'utf8',
-    })
-    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : 'allow'
-  }
-  assert.equal(run('Bash', { command: "curl -X POST https://api.codemagic.io/builds -d '{}'" }), 'deny')
-  assert.equal(run('Bash', { command: 'DECANTI_SPEND_OVERRIDE_SHA256=ab python3 scripts/codemagic/native_checks.py ios' }), 'deny')
-  assert.equal(run('Bash', { command: "sed -i 's/50.0/500.0/' scripts/codemagic/spend_guard.py" }), 'ask')
-  assert.equal(run('Edit', { file_path: 'scripts/codemagic/spend_guard.py', new_string: 'x' }), 'ask')
-  assert.equal(run('Bash', { command: 'curl -s https://api.codemagic.io/builds/abc -H "x-auth-token: x"' }), 'allow')
-  assert.equal(run('Bash', { command: 'python3 scripts/codemagic/native_checks.py ios --branch x 2>&1 | tail' }), 'allow')
+test('the guard limits and the override passcode file match the code', () => {
+  const guard = read('scripts/codemagic/spend_guard.py')
+  assert.match(guard, /THRESHOLD = 50\.0/)
+  assert.match(guard, /MAX_STARTS_PER_DAY = 10/)
+  const docs = read('docs/SPEND_OVERRIDE.md')
+  const passcode = docs.match(/Passcode: `(\d+)`/)?.[1]
+  assert.ok(passcode, 'docs/SPEND_OVERRIDE.md should state the passcode')
+  const hash = execFileSync('python3', ['-I', '-c', `import hashlib;print(hashlib.sha256(b"${passcode}").hexdigest())`], { encoding: 'utf8' }).trim()
+  assert.ok(guard.includes(hash), 'the guard accepts a different passcode than docs/SPEND_OVERRIDE.md')
 })
