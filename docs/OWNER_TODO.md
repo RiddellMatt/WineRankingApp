@@ -8,23 +8,15 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Profile saves (42P17)
 
-- [ ] **Apply migration `20261220_profiles_update_no_recursion.sql`, then check profile saves** (2026-12-20, issue #363)
-  1. After the pull request is merged: Supabase → SQL Editor → paste all of `supabase/migrations/20261220_profiles_update_no_recursion.sql` → Run. (Or ask Claude to apply it with your OK.)
-  2. Check the policy: `select qual, with_check from pg_policies where tablename = 'profiles' and policyname = 'profiles_update';` Both should read `(( SELECT auth.uid() AS uid) = id)` and nothing else.
-  3. Check the reset no longer touches it: `select position('profiles_update' in prosrc) from pg_proc where proname = 'reset_profile' and pronamespace = 'private'::regnamespace;` should be `0`.
-  4. Ask Claude to re-run the rolled-back checks from the pull request on the test account (no-op update returns 1 row; display name, push setting and taste saves persist; `is_pro`, progress, `referral_code`, `bonus_pro_days`, `created_at` and `email` are silently reverted; another user's row and `anon` get 0 rows or are denied).
-  5. In the app, signed in as the test account: change the display name, a push setting and the ranking choice, close and reopen the app, and confirm they stuck.
-  6. A day later, in Sentry, search for `42P17` or "infinite recursion detected in policy for relation profiles": there should be no new errors from `profiles` after the time you applied it.
-  The migration also locks `created_at` and `email` against edits from the app (they could be used to reopen the referral window or to pose as another user in friend search). `avatar_url` stays editable.
-  Why: until this is applied, every profile save fails for every user with "infinite recursion detected in policy for relation profiles".
+- [ ] **Check profile saves in the app** (2026-12-20, issue #363). Claude applied `20261220_profiles_update_no_recursion.sql` on 2026-12-20 with your OK and checked it on production: the policy reads `(( SELECT auth.uid() AS uid) = id)`, `reset_profile` no longer touches it, and rolled-back saves as the test account worked (name saved; `created_at`, `email`, `is_pro`, `referral_code` and progress unchanged after an attempt to change them; another user's row untouched).
+  1. In the app, signed in as the test account: change the display name, a push setting and the ranking choice, close and reopen the app, and confirm they stuck.
+  2. A day later, in Sentry, search for `42P17` or "infinite recursion detected in policy for relation profiles": there should be no new errors from `profiles` after 2026-12-20 13:00 UTC.
+  Why: until now every profile save failed for every user; this confirms the fix from the app's side.
 
 ### Stripe cleanup
 
-- [ ] **Redeploy revenuecat-webhook, then apply the Stripe cleanup migration** (2026-12-20, issue #367, Stripe cleanup PR). After the PR is merged:
-  1. Deploy the webhook first: `supabase functions deploy revenuecat-webhook`. The old version could still save a trial as `'stripe'`, which step 2's check rejects.
-  2. Apply `supabase/migrations/20261221_drop_stripe_leftovers.sql` (Supabase → SQL Editor, or `supabase db push`). It drops `profiles.stripe_customer_id`, `profiles.stripe_subscription_id` and their two indexes, and limits `pro_trials.store` to `app_store`, `play_store` and `other`. Safe to re-run. Note: 2 profiles still hold an old Stripe customer id, which is deleted with the column; if you want a record of them, run `select id, stripe_customer_id from profiles where stripe_customer_id is not null;` first.
-  3. Check: `select column_name from information_schema.columns where table_name = 'profiles' and column_name like 'stripe%';` returns no rows.
-  Why: Stripe is gone, and unused columns holding old payment ids are data we keep for no reason.
+- [ ] **Redeploy revenuecat-webhook** (2026-12-20, issue #367, PR #368): `supabase functions deploy revenuecat-webhook`. Claude applied `20261221_drop_stripe_leftovers.sql` on 2026-12-20 with your OK: no `stripe` columns or indexes remain and `pro_trials` now accepts only `app_store`, `play_store` and `other`. A copy of the 2 deleted customer ids is in that session's scratchpad only.
+  Why: the deployed webhook still maps RevenueCat's `STRIPE` store to `'stripe'`, which the new check rejects. The error is swallowed (Pro is still granted; only the trial row would be missing) and RevenueCat has no Stripe store, so it's tidy-up, not urgent.
 
 ### Launch day
 
