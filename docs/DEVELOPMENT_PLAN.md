@@ -15,7 +15,7 @@ From `docs/RELEASE_EVALUATION.md` (the `#` numbers below are its item numbers). 
 | 5 | CAPTCHA on anonymous sign-ins | ⏳ owner setting, then app wiring |
 | 6 | Remove `allowNavigation` from the Capacitor config | ✅ ⏳ device test |
 | 7 | Android `allowBackup="false"` | ✅ |
-| 8 | Push tokens: another account can take over a saved token only with that install's secret (`_shared/pushTokenClaim.ts`) | ✅ ⏳ migration and redeploy after merge |
+| 8 | Push tokens: another account can take over a saved token only with that install's secret (`_shared/pushTokenClaim.ts`) | ✅ live |
 | 9 | RLS policies call `auth.uid()` once per query; index the 5 foreign keys | ✅ |
 | 10 | Remove the Stripe-era deep-link hosts | ✅ |
 | 11 | Each tab keeps its scroll position | ✅ |
@@ -40,11 +40,11 @@ From `docs/RELEASE_EVALUATION.md` (the `#` numbers below are its item numbers). 
 | 22 | A lazy tab shows placeholder rows on a slow first open, then fades in (`ViewLoading`) | ✅ |
 | 13 | Shorter cellar header on short phones: the list starts at 301pt instead of 340pt at 375×667 | ✅ |
 | 24 | "How was it?" the morning after saving a menu wine; tapping it opens the form to log and rate it (`lib/howWasIt.ts`, a switch in Notifications) | ✅ ⏳ device check |
-| 29 | Friday 6pm "Out to dinner tonight?" push in the phone's time zone, opt-in (`send-dinner-nudges`, hourly cron) | ✅ ⏳ migration, deploy and cron after merge |
+| 29 | Friday 6pm "Out to dinner tonight?" push in the phone's time zone, opt-in (`send-dinner-nudges`, hourly cron) | ✅ live |
 | 30 | "Pick 3 wines you've loved" from 24 well-known bottles, then a score each, from the empty cellar (`PickLovedWines`) | ✅ |
 | 23 | A wine card grows into its detail sheet (View Transitions, iOS 18+; older iOS keeps the slide-up) | ✅ ⏳ device check |
 | 32 | Siri and Shortcuts: "Scan a wine list in Decanti" opens the Add tab (`ios/App/App/DecantiShortcuts.swift`) | ✅ ⏳ device check |
 | 31 | Home-screen widget with your #1 wine and streak | Code ready in `ios/DecantiWidget/`; needs an App Group and a widget target first (`mobile/WIDGET_SETUP.md`) |
 | 33 | Value on Stats: does spending more pay off, and places with great wine for less (`lib/valueInsights.ts`) | ✅ |
-| 34 | Share my top 10: a public page with a snapshot of the list, under the tried list (`top-list` function) | ✅ ⏳ migration and deploy after merge |
+| 34 | Share my top 10: a public page with a snapshot of the list, under the tried list (`top-list` function) | ✅ live |
 | Other | Back from Subscription (reached from "See plans") bounced straight back to it | ✅ fixed |

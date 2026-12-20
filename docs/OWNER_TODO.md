@@ -251,7 +251,7 @@ The iOS build from #301 finished and uploaded to TestFlight on 2026-12-12. Andro
 
 ### iPhone: on a build from after PR #302
 
-The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next build: ask Claude to start one. Claude also applies the phase 2 migrations, deploys `register-push-token`, `send-dinner-nudges` and `top-list`, and sets up the Friday cron job.
+The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next build: ask Claude to start one. The server side is already live (2026-12-12): the phase 2 migrations are applied, `register-push-token`, `send-dinner-nudges` and `top-list` are deployed, and the `dinner-nudges` cron job runs hourly on Fridays and Saturdays UTC.
 
 - [ ] **Phase 2 features** (2026-12-12, PR #302; plan in `docs/DEVELOPMENT_PLAN.md`):
   1. **How was it?** Scan a wine list and save a wine to Want to try. Allow notifications if asked. The next morning at 10 a "How was it?" notification should arrive; tapping it opens the form to log and rate that wine. To test sooner, set the phone's clock forward a day.
