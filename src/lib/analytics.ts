@@ -99,6 +99,8 @@ export type AnalyticsEvent =
       name: 'ranking_preference_set'
       props: { preference: string; source: 'quiz' | 'prompt' | 'settings' }
     }
+  | { name: 'ranking_preference_prompt_shown'; props: { rated_count: number; reasked: boolean } }
+  | { name: 'ranking_preference_prompt_dismissed'; props: { rated_count: number } }
   | { name: 'year_recap_opened'; props: { source: 'profile' | 'cellar_banner'; year: number } }
   | { name: 'year_recap_shared'; props: { format: 'story' | 'post' } }
   | { name: 'history_import_opened'; props: { source: 'settings' | 'empty_cellar' } }

@@ -31,7 +31,7 @@ From `docs/RELEASE_EVALUATION.md` (the `#` numbers below are its item numbers). 
 |---|---|---|
 | 18 | The previous page stays visible under a push and shifts a little to the left (View Transitions, iOS 18+; older iOS keeps the slide-in) | ✅ ⏳ device check |
 | 20 | Nav-bar title, avatar and Back cross-fade on push and pop | ✅ |
-| 21 | Drag-to-close and slide-down exit on the share card, import and upload sheets. The ranking-preference choice is required, so it has no close, and Notifications is a dropdown, not a sheet | ✅ |
+| 21 | Drag-to-close and slide-down exit on the share card, import and upload sheets. The ranking-preference question is a centred dialog with "Not now" (a fade, not a drag; #376), and Notifications is a dropdown, not a sheet | ✅ |
 | 26 | A streak of 2+ weeks shows in the cellar summary, in place of the average (which is on Stats). The summary stays on one line; the top wine's name gives way first | ✅ |
 | 27 | Rank reveal says "New #2 of 9 in your cellar" when a wine moves onto the podium, as well as for a new #1 | ✅ |
 | 28 | An empty Want to try leads to the wine-list scan | ✅ |

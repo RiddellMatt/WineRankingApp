@@ -4544,6 +4544,12 @@ button.tasting-tag-pill-btn.active {
   z-index: 1200;
 }
 
+/* "Not now" sits under the choices: quieter than them, still a 44px target (.link-btn::after). */
+.ranking-onboarding-skip {
+  display: block;
+  margin: 0.9rem auto 0;
+}
+
 .account-ranking-list {
   margin-top: 0.75rem;
 }
