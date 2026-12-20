@@ -123,6 +123,19 @@ export function storeRoutingBrowserScript(config) {
     '  }\n' +
     '  show("open-app-store", links.appStoreUrl);\n' +
     '  show("open-play-store", links.playStoreUrl);\n' +
+    '  var soon = document.getElementById("store-soon");\n' +
+    '  if (soon) {\n' +
+    '    var missing = [];\n' +
+    '    if (!listings.appStoreUrl) missing.push("iPhone");\n' +
+    '    if (!listings.playStoreUrl) missing.push("Android");\n' +
+    '    var ownLive = platform === "ios" ? !!listings.appStoreUrl : platform === "android" ? !!listings.playStoreUrl : false;\n' +
+    '    if (missing.length && !ownLive) {\n' +
+    '      soon.textContent = "Coming soon to " + missing.join(" and ") + ".";\n' +
+    '      soon.hidden = false;\n' +
+    '    } else {\n' +
+    '      soon.hidden = true;\n' +
+    '    }\n' +
+    '  }\n' +
     '})();\n'
   )
 }

@@ -47,10 +47,10 @@ function bodyAttrs(html: string): Record<string, string> {
 /** Runs the page's own scripts (store-routing.js, then landing.js) against a tiny DOM. */
 function runPage(html: string, body: Record<string, string>, userAgent: string) {
   const ids = ['open-web', 'open-app', 'open-app-store', 'open-play-store', 'store-soon']
-  const elements = new Map<string, { hidden: boolean; href: string }>()
+  const elements = new Map<string, { hidden: boolean; href: string; text: string }>()
   for (const id of ids) {
     const tag = html.match(new RegExp(`<[a-z]+[^>]*\\bid="${id}"[^>]*>`))
-    if (tag) elements.set(id, { hidden: /\shidden[\s>]/.test(tag[0]), href: '' })
+    if (tag) elements.set(id, { hidden: /\shidden[\s>]/.test(tag[0]), href: '', text: '' })
   }
   const document = {
     body: {
@@ -66,7 +66,9 @@ function runPage(html: string, body: Record<string, string>, userAgent: string) 
         set hidden(value: boolean) {
           el.hidden = value
         },
-        set textContent(_value: string) {},
+        set textContent(value: string) {
+          el.text = value
+        },
         setAttribute(name: string, value: string) {
           if (name === 'href') el.href = value
         },
@@ -131,6 +133,7 @@ test('before launch, no page shows a store button and each says "coming soon"', 
       assert.equal(shown['open-app-store'].hidden, true, `${page} App Store`)
       assert.equal(shown['open-play-store'].hidden, true, `${page} Google Play`)
       assert.equal(shown['store-soon'].hidden, false, `${page} coming soon`)
+      assert.equal(shown['store-soon'].text, 'Coming soon to iPhone and Android.', page)
     }
   }
 })
@@ -153,6 +156,20 @@ test('once a listing is switched on, the matching phone sees its button and no "
     assert.equal(android['open-play-store'].hidden, true, page)
     assert.equal(android['open-app-store'].hidden, true, page)
     assert.equal(android['store-soon'].hidden, false, page)
+    assert.equal(android['store-soon'].text, 'Coming soon to Android.', page)
+    // Desktop sees the App Store button and is told what is still missing.
+    const desktop = runPage(html, appStoreOnly, DESKTOP_UA)
+    assert.equal(desktop['open-app-store'].hidden, false, page)
+    assert.equal(desktop['store-soon'].hidden, false, page)
+    assert.equal(desktop['store-soon'].text, 'Coming soon to Android.', page)
+
+    // Play live, App Store not yet: the reverse.
+    const playOnly = { ...attrs, 'data-app-store': '', 'data-play-store': attrs['data-play-store-listing'] }
+    const iphonePlayOnly = runPage(html, playOnly, IPHONE_UA)
+    assert.equal(iphonePlayOnly['store-soon'].hidden, false, page)
+    assert.equal(iphonePlayOnly['store-soon'].text, 'Coming soon to iPhone.', page)
+    assert.equal(runPage(html, playOnly, ANDROID_UA)['store-soon'].hidden, true, page)
+    assert.equal(runPage(html, playOnly, DESKTOP_UA)['store-soon'].text, 'Coming soon to iPhone.', page)
 
     const both = {
       ...attrs,
@@ -163,6 +180,21 @@ test('once a listing is switched on, the matching phone sees its button and no "
     assert.equal(androidLive['open-play-store'].hidden, false, page)
     assert.equal(androidLive['open-play-store'].href, PLAY_STORE_LISTING_URL, page)
     assert.equal(androidLive['store-soon'].hidden, true, page)
+    assert.equal(runPage(html, both, DESKTOP_UA)['store-soon'].hidden, true, page)
+  }
+})
+
+test('the server-rendered share pages carry the same "coming soon" note', () => {
+  const pages = [
+    renderWineShareHtml({ wineName: 'Barolo', scoreLabel: '9/10' }),
+    renderTopListHtml({ title: 'Top 10', items: [] }),
+  ]
+  for (const html of pages) {
+    assert.match(html, /<p class="soon" id="store-soon">Coming soon to iPhone and Android\.<\/p>/)
+    const attrs = bodyAttrs(html)
+    const appStoreOnly = { ...attrs, 'data-app-store': APP_STORE_LISTING_URL, 'data-play-store': '' }
+    assert.equal(runPage(html, appStoreOnly, ANDROID_UA)['store-soon'].text, 'Coming soon to Android.')
+    assert.equal(runPage(html, appStoreOnly, IPHONE_UA)['store-soon'].hidden, true)
   }
 })
 

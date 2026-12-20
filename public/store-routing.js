@@ -66,4 +66,17 @@
   }
   show("open-app-store", links.appStoreUrl);
   show("open-play-store", links.playStoreUrl);
+  var soon = document.getElementById("store-soon");
+  if (soon) {
+    var missing = [];
+    if (!listings.appStoreUrl) missing.push("iPhone");
+    if (!listings.playStoreUrl) missing.push("Android");
+    var ownLive = platform === "ios" ? !!listings.appStoreUrl : platform === "android" ? !!listings.playStoreUrl : false;
+    if (missing.length && !ownLive) {
+      soon.textContent = "Coming soon to " + missing.join(" and ") + ".";
+      soon.hidden = false;
+    } else {
+      soon.hidden = true;
+    }
+  }
 })();

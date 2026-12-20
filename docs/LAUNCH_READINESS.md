@@ -102,7 +102,7 @@ Walk the manual smoke list in `mobile/RELEASE_CHECKLIST.md`, plus what this PR c
 
 ### 8. Launch day
 - [ ] On launch day, switch on the store links and redeploy (item 8 above; `docs/OWNER_TODO.md`, Launch day)
-- [ ] Redeploy the website and the `wine-share` Edge Function
+- [ ] Redeploy the website and the `wine-share` and `top-list` Edge Functions
 
 ---
 
