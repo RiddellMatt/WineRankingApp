@@ -8,12 +8,9 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Referral device check (register_my_device)
 
-- [ ] **OK applying `20261223_register_my_device_conflict.sql` to production** (2026-12-20, issue #375, register_my_device PR). Every call to `register_my_device` fails with `column reference "device_id" is ambiguous`, so the app gets a 400 on each signed-in load and no device is ever recorded. The migration redefines the function with `on conflict on constraint profile_devices_pkey`; its name, argument (`device_id text`), errors and grants don't change, so older builds keep working.
-  1. Merge the pull request once QA, UX and the gate have passed.
-  2. Tell Claude "OK to apply the #375 migration". Claude runs a rolled-back test first (as the test account: call it, see the `profile_devices` row, roll back), then applies the migration through the Supabase connector.
-  3. Claude checks: `select pg_get_functiondef('public.register_my_device(text)'::regprocedure)` shows `on conflict on constraint profile_devices_pkey`; signing in as the test account gives a 200 on `/rest/v1/rpc/register_my_device` and one `profile_devices` row for it; a second load is a no-op (still one row, no error); the Postgres logs show no new "ambiguous" errors.
-  4. Decide before launch: once devices are recorded, a friend who signs up on a phone an existing user has used is rejected for the referral month (intended anti-abuse, but it also hits households sharing a phone).
-  Why: until this is applied, the referral anti-abuse check only sees sign-up devices, so a referrer can make a second account on their own phone and earn free Pro months undetected.
+- [ ] **Merge PR #378** (2026-12-20, issue #375, PR #378) The migration is already live on production (applied 2026-12-20 with your OK, see Done), so merging only brings `main` in line with the database; it starts no build and deploys nothing.
+  1. On GitHub, mark PR #378 ready for review and merge it.
+  Why: until it's merged, `main` lacks the migration file and regression test that match production, so a later migration could be written against the old function.
 
 ### Profile saves (42P17)
 
@@ -271,6 +268,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Apply `20261223_register_my_device_conflict.sql` to production** (2026-12-20, issue #375, PR #378) Done by Claude on 2026-12-20 with your OK, after a rolled-back test as the test account. Applied as `20261220141804 register_my_device_conflict`: the live function uses `on conflict on constraint profile_devices_pkey`, still takes `device_id text`, is security definer and callable by `authenticated` only. Signed in as the test account at 375×667 and 430×932, Red and White, `register_my_device` returned 204 each time (was 400); the account now has device rows and a `signup_device_id`; no "ambiguous" errors in the Postgres logs since the apply. You accepted the shared-phone rule for launch: a friend who signs up on a phone an existing user has used fails the referral device check.
 - [x] **Stripe cleanup: apply the migration and redeploy revenuecat-webhook** (2026-12-20, issue #367, PR #368) Done by Claude on 2026-12-20 with your OK: `20261221_drop_stripe_leftovers.sql` applied (no `stripe` columns or indexes left; `pro_trials` accepts `app_store`, `play_store`, `other`), and `revenuecat-webhook` deployed as v33 from `main` (JWT check still off; it answers 405 to GET and 401 to a POST without the secret).
 - [x] **Start sessions that touch Codemagic or App Store Connect in the "WineRankingApp" environment** (2026-12-19, follow-up session) Confirmed 2026-12-19: this session ran there. Codemagic answered, `DECANTI_TEST_PASSWORD` was set, and the iOS simulator check, the asc-ops role probe and the test-account sign-in all ran (push-trigger removal PR).
 - [x] **Save the test account's password as an environment variable** (2026-12-11, test account) Confirmed 2026-12-19: Claude signed in as testdecanti@gmail.com with `DECANTI_TEST_PASSWORD` (Testuser, Pro) and signed out. The promo code wasn't touched. Adding the same variable in Codemagic is only needed if simulator screenshots should sign in one day.
