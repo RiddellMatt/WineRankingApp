@@ -6,6 +6,15 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Referral device check (register_my_device)
+
+- [ ] **OK applying `20261223_register_my_device_conflict.sql` to production** (2026-12-20, issue #375, register_my_device PR). Every call to `register_my_device` fails with `column reference "device_id" is ambiguous`, so the app gets a 400 on each signed-in load and no device is ever recorded. The migration redefines the function with `on conflict on constraint profile_devices_pkey`; its name, argument (`device_id text`), errors and grants don't change, so older builds keep working.
+  1. Merge the pull request once QA, UX and the gate have passed.
+  2. Tell Claude "OK to apply the #375 migration". Claude runs a rolled-back test first (as the test account: call it, see the `profile_devices` row, roll back), then applies the migration through the Supabase connector.
+  3. Claude checks: `select pg_get_functiondef('public.register_my_device(text)'::regprocedure)` shows `on conflict on constraint profile_devices_pkey`; signing in as the test account gives a 200 on `/rest/v1/rpc/register_my_device` and one `profile_devices` row for it; a second load is a no-op (still one row, no error); the Postgres logs show no new "ambiguous" errors.
+  4. Decide before launch: once devices are recorded, a friend who signs up on a phone an existing user has used is rejected for the referral month (intended anti-abuse, but it also hits households sharing a phone).
+  Why: until this is applied, the referral anti-abuse check only sees sign-up devices, so a referrer can make a second account on their own phone and earn free Pro months undetected.
+
 ### Profile saves (42P17)
 
 - [ ] **Check profile saves in the app** (2026-12-20, issue #363). Claude applied `20261220_profiles_update_no_recursion.sql` on 2026-12-20 with your OK and checked it on production: the policy reads `(( SELECT auth.uid() AS uid) = id)`, `reset_profile` no longer touches it, and rolled-back saves as the test account worked (name saved; `created_at`, `email`, `is_pro`, `referral_code` and progress unchanged after an attempt to change them; another user's row untouched).
