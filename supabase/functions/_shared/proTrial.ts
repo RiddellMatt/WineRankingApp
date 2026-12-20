@@ -30,7 +30,17 @@ export function trialIsActive(trial: TrialRow | null | undefined, nowMs: number)
   return Number.isFinite(ends) && ends > nowMs
 }
 
-export type TrialStore = 'app_store' | 'play_store' | 'stripe' | 'other'
+export type TrialStore = 'app_store' | 'play_store' | 'other'
+
+/**
+ * Maps RevenueCat's event `store` to the value saved in pro_trials.store.
+ * Purchases are in-app only, so anything but Apple and Google is 'other'.
+ */
+export function trialStore(store: string | null | undefined): TrialStore {
+  if (store === 'APP_STORE' || store === 'MAC_APP_STORE') return 'app_store'
+  if (store === 'PLAY_STORE') return 'play_store'
+  return 'other'
+}
 
 /**
  * True when a RevenueCat event starts a free trial. A first purchase arrives

@@ -11,7 +11,7 @@
 -- reports it filed. Points are not a stored number: they are calculated from
 -- tried bottles, badge tiers, and finished journeys, so those rows are removed
 -- and the result includes cellar, wishlist, and points.
--- Keeps the login, display name, email, avatar, Pro, Stripe ids, push tokens,
+-- Keeps the login, display name, email, avatar, Pro, push tokens,
 -- and scan usage, so a reset does not refill free AI scans.
 -- Not granted to anon or authenticated.
 -- After a reset, the database rejects the phone's old cellar and old points

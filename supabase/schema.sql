@@ -9,8 +9,6 @@ create table public.profiles (
   email text not null default '',
   avatar_url text,
   is_pro boolean not null default false,
-  stripe_customer_id text,
-  stripe_subscription_id text,
   ranking_preference text check (
     ranking_preference is null
     or ranking_preference in ('taste_first', 'balanced', 'value_first')
