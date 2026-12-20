@@ -47,15 +47,15 @@ function insideAny(index: number, spans: Span[]): boolean {
   return spans.some((span) => index > span.start && index < span.end)
 }
 
-/** Policy statements on public.profiles (create or drop) outside function bodies. */
+/** Policy statements on public.profiles (create, alter or drop) outside function bodies. */
 function topLevelPolicyStatements(sql: string, bodies: Span[]) {
-  const statements: { kind: 'create' | 'drop'; name: string; sql: string }[] = []
-  const re = /(create|drop)\s+policy\s+(?:if\s+exists\s+)?([\w"]+)\s+on\s+(?:public\.)?profiles\b[^;]*;/gi
+  const statements: { kind: 'create' | 'drop' | 'alter'; name: string; sql: string }[] = []
+  const re = /(create|drop|alter)\s+policy\s+(?:if\s+exists\s+)?([\w"]+)\s+on\s+(?:public\.)?profiles\b[^;]*;/gi
   let match: RegExpExecArray | null
   while ((match = re.exec(sql))) {
     if (insideAny(match.index, bodies)) continue
     statements.push({
-      kind: match[1].toLowerCase() as 'create' | 'drop',
+      kind: match[1].toLowerCase() as 'create' | 'drop' | 'alter',
       name: match[2].replace(/"/g, '').toLowerCase(),
       sql: match[0],
     })
@@ -80,11 +80,24 @@ function replayMigrations(files: { file: string; sql: string }[]) {
       bodies.map((b) => b.span),
     )) {
       if (statement.kind === 'drop') policies.delete(statement.name)
-      else policies.set(statement.name, { name: statement.name, file, sql: statement.sql })
+      else if (statement.kind === 'alter') {
+        // alter policy ... using (...) / with check (...) changes only the clauses it names
+        const current = policies.get(statement.name)
+        policies.set(statement.name, {
+          name: statement.name,
+          file,
+          sql: `${current ? `${current.sql}\n` : ''}${statement.sql}`,
+        })
+      } else policies.set(statement.name, { name: statement.name, file, sql: statement.sql })
     }
     for (const body of bodies) functions.set(body.name, { name: body.name, file, body: body.body })
   }
   return { policies, functions }
+}
+
+/** Last definition of the profiles protect trigger function, with its comments removed. */
+function protectTriggerBody(files: { file: string; sql: string }[]): string | undefined {
+  return replayMigrations(files).functions.get('private.protect_profile_entitlements')?.body
 }
 
 function migrationFiles(): { file: string; sql: string }[] {
@@ -151,4 +164,44 @@ test('the replay catches a recursive policy and a function that recreates it', (
   ])
   assert.ok(!readsProfiles(after.policies.get('profiles_update')!.sql))
   assert.doesNotMatch(after.functions.get('private.reset_profile')!.body, /profiles_update/i)
+})
+
+test('an alter policy that adds a recursive clause is caught', () => {
+  const base = `create policy profiles_update on public.profiles
+    for update to authenticated using ((select auth.uid()) = id) with check ((select auth.uid()) = id);`
+  const altered = `alter policy profiles_update on public.profiles
+    with check ((select auth.uid()) = id and is_pro is not distinct from (select p.is_pro from public.profiles p where p.id = auth.uid()));`
+  const fine = `alter policy profiles_update on public.profiles using ((select auth.uid()) = id);`
+
+  const bad = replayMigrations([
+    { file: 'a.sql', sql: base },
+    { file: 'b.sql', sql: altered },
+  ])
+  assert.ok(readsProfiles(bad.policies.get('profiles_update')!.sql))
+
+  const ok = replayMigrations([
+    { file: 'a.sql', sql: base },
+    { file: 'b.sql', sql: fine },
+  ])
+  assert.ok(!readsProfiles(ok.policies.get('profiles_update')!.sql))
+})
+
+test('the live protect trigger keeps created_at, email, is_pro and progress_generation', () => {
+  const body = protectTriggerBody(migrationFiles())
+  assert.ok(body, 'no migration defines private.protect_profile_entitlements')
+  for (const column of ['created_at', 'email', 'is_pro', 'progress_generation']) {
+    assert.match(
+      body,
+      new RegExp(`new\\.${column}\\s*:=\\s*old\\.${column}\\b`),
+      `private.protect_profile_entitlements no longer copies ${column} back from the old row`,
+    )
+  }
+})
+
+test('the protect trigger check fails when a column is dropped from it', () => {
+  const body = `begin new.is_pro := old.is_pro; new.progress_generation := old.progress_generation; return new; end;`
+  const sql = `create or replace function private.protect_profile_entitlements() returns trigger language plpgsql as $$ ${body} $$;`
+  const missing = protectTriggerBody([{ file: 'x.sql', sql }])!
+  assert.doesNotMatch(missing, /new\.created_at\s*:=\s*old\.created_at/)
+  assert.doesNotMatch(missing, /new\.email\s*:=\s*old\.email/)
 })

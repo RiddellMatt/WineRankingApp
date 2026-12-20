@@ -13,6 +13,41 @@
 -- progress_reset_at back from the old row on every update by a signed-in
 -- user. So the policy only needs to check that the row is the caller's own.
 
+-- Same body as production (20261128_paywall_referral.sql plus the search_path
+-- from 20261211_security_hardening.sql) with the four new lines.
+create or replace function private.protect_profile_entitlements()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if current_setting('decanti.profile_guard', true) = 'off' then
+    return new;
+  end if;
+  if auth.uid() is null then
+    return new;
+  end if;
+
+  new.is_pro := old.is_pro;
+  new.pro_until := old.pro_until;
+  new.bonus_pro_days := old.bonus_pro_days;
+  new.bonus_menu_scans := old.bonus_menu_scans;
+  new.referral_rewarded_at := old.referral_rewarded_at;
+  new.referral_code := old.referral_code;
+  new.referred_by := old.referred_by;
+  new.referral_status := old.referral_status;
+  new.signup_device_id := old.signup_device_id;
+  new.qualified_referral_count := old.qualified_referral_count;
+  new.progress_generation := old.progress_generation;
+  new.progress_reset_at := old.progress_reset_at;
+  new.created_at := old.created_at;
+  new.email := old.email;
+  new.stripe_customer_id := old.stripe_customer_id;
+  new.stripe_subscription_id := old.stripe_subscription_id;
+  return new;
+end;
+$$;
+
 drop policy if exists profiles_update on public.profiles;
 create policy profiles_update on public.profiles
   for update to authenticated
