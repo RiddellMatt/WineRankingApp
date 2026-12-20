@@ -13,11 +13,6 @@ Newest first. Each item says where it came from and why it matters.
   2. A day later, in Sentry, search for `42P17` or "infinite recursion detected in policy for relation profiles": there should be no new errors from `profiles` after 2026-12-20 13:00 UTC.
   Why: until now every profile save failed for every user; this confirms the fix from the app's side.
 
-### Stripe cleanup
-
-- [ ] **Redeploy revenuecat-webhook** (2026-12-20, issue #367, PR #368): `supabase functions deploy revenuecat-webhook`. Claude applied `20261221_drop_stripe_leftovers.sql` on 2026-12-20 with your OK: no `stripe` columns or indexes remain and `pro_trials` now accepts only `app_store`, `play_store` and `other`. A copy of the 2 deleted customer ids is in that session's scratchpad only.
-  Why: the deployed webhook still maps RevenueCat's `STRIPE` store to `'stripe'`, which the new check rejects. The error is swallowed (Pro is still granted; only the trial row would be missing) and RevenueCat has no Stripe store, so it's tidy-up, not urgent.
-
 ### Launch day
 
 - [ ] **Switch on the store links the day the app goes live** (2026-12-20, issue #322, store links PR)
@@ -266,6 +261,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Stripe cleanup: apply the migration and redeploy revenuecat-webhook** (2026-12-20, issue #367, PR #368) Done by Claude on 2026-12-20 with your OK: `20261221_drop_stripe_leftovers.sql` applied (no `stripe` columns or indexes left; `pro_trials` accepts `app_store`, `play_store`, `other`), and `revenuecat-webhook` deployed as v33 from `main` (JWT check still off; it answers 405 to GET and 401 to a POST without the secret).
 - [x] **Start sessions that touch Codemagic or App Store Connect in the "WineRankingApp" environment** (2026-12-19, follow-up session) Confirmed 2026-12-19: this session ran there. Codemagic answered, `DECANTI_TEST_PASSWORD` was set, and the iOS simulator check, the asc-ops role probe and the test-account sign-in all ran (push-trigger removal PR).
 - [x] **Save the test account's password as an environment variable** (2026-12-11, test account) Confirmed 2026-12-19: Claude signed in as testdecanti@gmail.com with `DECANTI_TEST_PASSWORD` (Testuser, Pro) and signed out. The promo code wasn't touched. Adding the same variable in Codemagic is only needed if simulator screenshots should sign in one day.
 - [x] **Confirm whether merging to `main` starts a Codemagic build** (2026-12-18, agent system setup, PR #320) Confirmed it doesn't, on 2026-12-19, from GitHub. Codemagic posts a check to the commit for every build it runs: the manual simulator and emulator runs on #351 and #333 show up. None of the 15 merges from #320 to #355 has an `ios-testflight` or `android-play-internal` check. The `triggering` blocks are still in `codemagic.yaml`, so a push webhook added in Codemagic later would start builds. Removed on 2026-12-19 (push-trigger removal PR), so a webhook can't start them either; builds start only through `native_checks.py`.
