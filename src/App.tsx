@@ -202,7 +202,9 @@ import {
   isWineFavorite,
   needsRankingPreferenceSetup,
   normalizeWine,
+  rankingPromptAccount,
   rankingPromptShouldOpen,
+  rankingPromptSkippedFor,
   rankingPromptSnoozedAt,
   resolveRankingPreference,
   saveLocalRankingPreference,
@@ -379,10 +381,11 @@ export default function App() {
     import.meta.env.DEV && new URLSearchParams(window.location.search).has('guide')
   const [rankingSetupOpen, setRankingSetupOpen] = useState(false)
   const [rankingSetupBusy, setRankingSetupBusy] = useState(false)
-  // "Not now" hides the ranking question for the rest of this session; the
-  // week-long snooze across launches lives in localStorage (ranking.ts).
-  const [rankingSkippedThisSession, setRankingSkippedThisSession] = useState(false)
-  const rankingPromptShownRef = useRef(false)
+  // "Not now" hides the ranking question for the rest of this session, for the
+  // account that chose it (sign-out doesn't reload, so it is keyed by account);
+  // the week-long snooze across launches lives in localStorage (ranking.ts).
+  const [rankingSkippedBy, setRankingSkippedBy] = useState<string | null>(null)
+  const rankingPromptShownForRef = useRef<string | null>(null)
   const [savingFriendWishlistKey, setSavingFriendWishlistKey] = useState<string | null>(null)
   const [friendCount, setFriendCount] = useState(0)
   const [referralNotice, setReferralNotice] = useState('')
@@ -1354,7 +1357,7 @@ export default function App() {
         otherSheetOpen,
         profilePref: profile?.rankingPreference,
         profilePending: Boolean(cloudUser) && !profileLoaded,
-        skippedThisSession: rankingSkippedThisSession,
+        skippedThisSession: rankingPromptSkippedFor(rankingSkippedBy, cloudUser?.id),
         userId: cloudUser?.id,
       }),
     )
@@ -1365,13 +1368,14 @@ export default function App() {
     progressResetTick,
     rankingQuestionDue,
     otherSheetOpen,
-    rankingSkippedThisSession,
+    rankingSkippedBy,
   ])
 
-  // Count the question once per session, even if a sheet hides and reshows it.
+  // Count the question once per session and account, even if a sheet hides and reshows it.
   useEffect(() => {
-    if (!rankingSetupOpen || rankingPromptShownRef.current) return
-    rankingPromptShownRef.current = true
+    const account = rankingPromptAccount(cloudUser?.id)
+    if (!rankingSetupOpen || rankingPromptShownForRef.current === account) return
+    rankingPromptShownForRef.current = account
     track({
       name: 'ranking_preference_prompt_shown',
       props: { rated_count: ratedTriedCount, reasked: rankingPromptSnoozedAt(cloudUser?.id) != null },
@@ -1411,7 +1415,7 @@ export default function App() {
         otherSheetOpen: false,
         profilePref: profile?.rankingPreference,
         profilePending: Boolean(cloudUser) && !profileLoaded,
-        skippedThisSession: rankingSkippedThisSession,
+        skippedThisSession: rankingPromptSkippedFor(rankingSkippedBy, cloudUser?.id),
         userId: cloudUser?.id,
       })
     if (rankingPending) return
@@ -1429,7 +1433,7 @@ export default function App() {
     forceGuide,
     profile?.rankingPreference,
     rankingQuestionDue,
-    rankingSkippedThisSession,
+    rankingSkippedBy,
   ])
 
   // Taste quiz: the copy on this device straight away, then the account's,
@@ -1886,7 +1890,7 @@ export default function App() {
   /** "Not now": nothing is saved to the profile or the setup flag; rankings stay balanced. */
   function handleRankingPreferenceSkip() {
     snoozeRankingPrompt(cloudUser?.id)
-    setRankingSkippedThisSession(true)
+    setRankingSkippedBy(rankingPromptAccount(cloudUser?.id))
     setRankingSetupOpen(false)
     track({ name: 'ranking_preference_prompt_dismissed', props: { rated_count: ratedTriedCount } })
   }

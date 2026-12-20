@@ -4535,6 +4535,41 @@ button.tasting-tag-pill-btn.active {
   max-width: 28rem;
 }
 
+/* Fit the screen. At large text sizes the choices scroll and the footer with
+   "Not now" stays in view (#376). Outranks the shared phone .modal rule. */
+.modal-backdrop > .modal.modal.ranking-onboarding {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - max(1rem, var(--safe-top)) - max(1rem, var(--safe-bottom)));
+  overflow: hidden;
+}
+
+.ranking-onboarding-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the cards' focus ring, which the scroll box would clip. */
+  margin: -4px;
+  padding: 4px;
+}
+
+.ranking-onboarding-footer {
+  flex: none;
+  padding-top: 0.9rem;
+  border-top: 1px solid transparent;
+}
+
+.ranking-onboarding-footer.is-divided {
+  border-top-color: var(--border);
+}
+
+.ranking-onboarding-note {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+  text-align: center;
+}
+
 .ranking-onboarding-lead {
   margin: 0 0 1rem;
   color: var(--text-dim);
@@ -4544,10 +4579,19 @@ button.tasting-tag-pill-btn.active {
   z-index: 1200;
 }
 
+/* Centred like an alert, so at large text sizes the dialog can use the whole
+   height instead of starting below the sheet gap. Doubled class and html
+   prefix: beats the phone and native-app .modal-backdrop rules. */
+html .modal-backdrop.modal-backdrop.ranking-onboarding-backdrop {
+  align-items: center;
+  padding-top: max(1rem, var(--safe-top));
+  padding-bottom: max(1rem, var(--safe-bottom));
+}
+
 /* "Not now" sits under the choices: quieter than them, still a 44px target (.link-btn::after). */
 .ranking-onboarding-skip {
   display: block;
-  margin: 0.9rem auto 0;
+  margin: 0.6rem auto 0;
 }
 
 .account-ranking-list {

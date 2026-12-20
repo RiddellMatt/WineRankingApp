@@ -122,8 +122,23 @@ export function needsRankingPreferenceSetup(
  */
 export const RANKING_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
 
+export const RANKING_PROMPT_SNOOZE_PREFIX = `${STORAGE_PREFIX}.ranking-prompt-snoozed.`
+
+/** Who a snooze or a session skip belongs to: the signed-in account, or the guest. */
+export function rankingPromptAccount(userId: string | null | undefined): string {
+  return userId ?? 'guest'
+}
+
 export function rankingPromptSnoozeKey(userId: string | null | undefined): string {
-  return `${STORAGE_PREFIX}.ranking-prompt-snoozed.${userId ?? 'guest'}`
+  return `${RANKING_PROMPT_SNOOZE_PREFIX}${rankingPromptAccount(userId)}`
+}
+
+/**
+ * A "Not now" hides the question for the rest of the session only for the
+ * account that chose it: signing out and in as someone else (no reload) asks again.
+ */
+export function rankingPromptSkippedFor(skippedBy: string | null, userId: string | null | undefined): boolean {
+  return skippedBy != null && skippedBy === rankingPromptAccount(userId)
 }
 
 /** When this account last chose "Not now" on this device, or null. */

@@ -19,6 +19,10 @@ Object.defineProperty(globalThis, 'localStorage', {
     clear: () => {
       memory.clear()
     },
+    key: (index: number) => [...memory.keys()][index] ?? null,
+    get length() {
+      return memory.size
+    },
   },
 })
 
@@ -72,6 +76,7 @@ const server: ViteDevServer = await createServer({
 })
 const ranking = await server.ssrLoadModule('/src/lib/ranking.ts')
 const profileDb = await server.ssrLoadModule('/src/lib/profileDb.ts')
+const clearLocal = await server.ssrLoadModule('/src/lib/clearLocalAccount.ts')
 
 test.after(async () => {
   await server.close()
@@ -170,4 +175,40 @@ test('answering after a snooze still wins', () => {
   ranking.saveLocalRankingPreference('value_first')
   assert.equal(ranking.rankingPromptShouldOpen(openInput({ now: T0 + 30 * DAY })), false)
   assert.equal(ranking.resolveRankingPreference(null), 'value_first')
+})
+
+test('a session skip belongs to the account that chose it: sign-out and in as someone else asks again', () => {
+  memory.clear()
+  const skippedBy = ranking.rankingPromptAccount('user-a')
+  assert.equal(ranking.rankingPromptSkippedFor(null, 'user-a'), false)
+  assert.equal(ranking.rankingPromptSkippedFor(skippedBy, 'user-a'), true)
+  assert.equal(ranking.rankingPromptSkippedFor(skippedBy, 'user-b'), false)
+  assert.equal(ranking.rankingPromptSkippedFor(skippedBy, null), false)
+  assert.equal(ranking.rankingPromptSkippedFor(ranking.rankingPromptAccount(null), undefined), true)
+  // user-a skipped (session flag + snooze); user-b signs in without a reload.
+  ranking.snoozeRankingPrompt('user-a', T0)
+  const forB = openInput({ userId: 'user-b', skippedThisSession: ranking.rankingPromptSkippedFor(skippedBy, 'user-b') })
+  assert.equal(ranking.rankingPromptShouldOpen(forB), true)
+})
+
+test('a progress reset clears that account\'s snooze, and leaves other accounts\' alone', () => {
+  memory.clear()
+  ranking.snoozeRankingPrompt('user-a', T0)
+  ranking.snoozeRankingPrompt('user-b', T0)
+  clearLocal.clearLocalProgressData('user-a')
+  assert.equal(memory.has('decanti.ranking-prompt-snoozed.user-a'), false)
+  assert.equal(memory.has('decanti.ranking-prompt-snoozed.user-b'), true)
+  ranking.snoozeRankingPrompt(null, T0)
+  clearLocal.clearLocalProgressData()
+  assert.equal(memory.has('decanti.ranking-prompt-snoozed.guest'), false)
+})
+
+test('clearing the account on this phone drops every ranking snooze', () => {
+  memory.clear()
+  ranking.snoozeRankingPrompt('user-a', T0)
+  ranking.snoozeRankingPrompt(null, T0)
+  memory.set('decanti.theme', 'classic')
+  clearLocal.clearLocalAccountData()
+  assert.deepEqual([...memory.keys()].filter((k) => k.includes('ranking-prompt')), [])
+  assert.equal(memory.get('decanti.theme'), 'classic')
 })
