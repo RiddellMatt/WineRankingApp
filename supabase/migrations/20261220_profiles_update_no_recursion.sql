@@ -14,7 +14,8 @@
 -- user. So the policy only needs to check that the row is the caller's own.
 
 -- Same body as production (20261128_paywall_referral.sql plus the search_path
--- from 20261211_security_hardening.sql) with the four new lines.
+-- from 20261211_security_hardening.sql) with the two new lines (created_at,
+-- email). The Stripe columns are not locked here: they are dropped in #367.
 create or replace function private.protect_profile_entitlements()
 returns trigger
 language plpgsql
@@ -42,8 +43,6 @@ begin
   new.progress_reset_at := old.progress_reset_at;
   new.created_at := old.created_at;
   new.email := old.email;
-  new.stripe_customer_id := old.stripe_customer_id;
-  new.stripe_subscription_id := old.stripe_subscription_id;
   return new;
 end;
 $$;
