@@ -92,6 +92,8 @@ export function renderTopListHtml(page: TopListPage): string {
     .btn { display: inline-block; background: #c41e3a; color: #fff; text-decoration: none; padding: 0.7rem 1rem; border-radius: 999px; }
     .btn.ghost { background: transparent; color: #f7eef1; border: 1px solid #4a2834; }
     .btn[hidden] { display: none; }
+    .soon { margin: 0; padding: 0.6rem 1rem; border: 1px dashed #4a2834; border-radius: 999px; font-family: Inter, system-ui, sans-serif; font-size: 0.95rem; color: #c9b3bb; }
+    .soon[hidden] { display: none; }
   </style>
 </head>
 <body data-ref="${ref}" data-site="${escapeHtml(site)}" data-app-store="${escapeHtml(SHARE_APP_STORE_URL)}" data-play-store="${escapeHtml(SHARE_PLAY_STORE_URL)}">
@@ -104,6 +106,7 @@ export function renderTopListHtml(page: TopListPage): string {
     <div class="actions">
       <a class="btn" id="open-app-store" hidden href="">Download on the App Store</a>
       <a class="btn" id="open-play-store" hidden href="">Get it on Google Play</a>
+      <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
       <a class="btn ghost" id="open-app" href="com.northline.decanti://invite">Open in the app</a>
       <a class="btn ghost" id="open-web" href="${escapeHtml(site)}">About Decanti</a>
     </div>

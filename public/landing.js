@@ -28,13 +28,7 @@
     show('invite')
   }
 
-  // Until a store listing is live, say so instead of showing empty buttons.
-  var appStore = document.getElementById('open-app-store')
-  var playStore = document.getElementById('open-play-store')
-  var soon = document.getElementById('store-soon')
-  if (soon && ((appStore && !appStore.hidden) || (playStore && !playStore.hidden))) {
-    soon.hidden = true
-  }
+  // The "coming soon" note is handled by store-routing.js (names only the platforms not yet live).
 
   function show(id) {
     var node = document.getElementById(id)

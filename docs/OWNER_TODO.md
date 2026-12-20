@@ -18,6 +18,17 @@ Newest first. Each item says where it came from and why it matters.
   The migration also locks `created_at` and `email` against edits from the app (they could be used to reopen the referral window or to pose as another user in friend search). `avatar_url` stays editable.
   Why: until this is applied, every profile save fails for every user with "infinite recursion detected in policy for relation profiles".
 
+### Launch day
+
+- [ ] **Switch on the store links the day the app goes live** (2026-12-20, issue #322, store links PR)
+  Both links are already in the code (`src/brand.ts`): App Store `https://apps.apple.com/app/id6829230183` and Google Play `https://play.google.com/store/apps/details?id=com.northline.decanti`. Until a store is switched on, the website and share pages say "Coming soon" and show no button for it.
+  1. When the App Store version is released (not just approved), open `https://apps.apple.com/app/id6829230183` on your phone and check it shows Decanti. Do the same for the Google Play link when Android is live. Each store goes live on its own; switch on only the ones that load.
+  2. Tell Claude "the App Store (and/or Play) listing is live". Claude sets `APP_STORE_LIVE` / `PLAY_STORE_LIVE` to `true` in `src/brand.ts`, copies the URL into `data-app-store` / `data-play-store` on the five site pages (the tests fail until they match) and opens a pull request. Merge it.
+  3. Redeploy the website: merging to `main` runs "Deploy to GitHub Pages" (GitHub → Actions). Check that run finished green, or start it by hand there with Run workflow. This also turns on the iPhone Smart App Banner.
+  4. Redeploy the share functions so shared wines and top-10 lists get the buttons: `supabase functions deploy wine-share` and `supabase functions deploy top-list`.
+  5. Check: open `https://decantiwine.com/` and a shared wine link on an iPhone. You should see "Download on the App Store" (and no "Coming soon"), and tapping it should open the listing.
+  Why: share pages and invites are how friends find Decanti; until this is done they have nowhere to send people, and switching on early would send them to a dead listing.
+
 ### Promo codes
 
 - [ ] **Move promo codes into the capped table, then deploy redeem-pro** (2026-12-19, promo code cap PR). Steps 1 to 3 are done; step 4 is yours.
