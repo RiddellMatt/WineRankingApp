@@ -2,6 +2,7 @@
 
 Rules learned the hard way in Decanti, so roles don't repeat mistakes. One line each, newest first, with the date and the issue or pull request it came from. If a lesson applies to every app, propose it for the role definitions in `claude-roles` instead.
 
+- 2026-12-20: Give a fresh-account reproduction a cap: one guest per scenario, ids written down as they are made. Product's #376 repro made 18 anonymous guests (25 test wines) on production, 11 of them from probe runs and mis-clicks, and they then needed Matt's OK to clean up.
 - 2026-12-20: To render the Red theme in Playwright, set `localStorage['decanti.theme'] = 'classic'` (`light` for White) before load, then check `data-theme` on the page. Clicking the theme setting failed silently in #366's UX test, so four "Red" runs were really White and had to be redone.
 - 2026-12-20: Subagents can't answer a tool's confirmation prompt. The Supabase tool asked to confirm a rolled-back DDL test on production, and the engineer waited 230s for a timeout (#365). Run rolled-back DDL checks on production from the main session while Matt can confirm. Subagents get SELECT-only access.
 - 2026-12-19: An `asc-ops` run stops at the first request that fails, so when probing what the key may do, order the GETs from least to most access: where it stops is the answer. The key-role probe (#361) ran apps → bundle IDs → subscription groups → price schedule → users, and all five passed (users is Admin-only).
