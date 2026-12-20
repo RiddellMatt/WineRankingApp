@@ -171,21 +171,16 @@ create policy profiles_select on public.profiles
   for select to authenticated
   using (public.can_view_profile(auth.uid(), id));
 
+-- Owners may update their own row. The paid and earned columns (is_pro,
+-- pro_until, bonus days and scans, referral and progress columns) are kept
+-- out of reach by the profiles_protect_entitlements trigger in
+-- supabase/migrations (20261123_referrals.sql, 20261128_paywall_referral.sql),
+-- not by this policy, so apply those too. This file alone is not a complete
+-- install. A WITH CHECK that reads profiles recurses (42P17). Issue #363.
 create policy profiles_update on public.profiles
   for update to authenticated
-  using (auth.uid() = id)
-  with check (
-    auth.uid() = id
-    and is_pro is not distinct from (
-      select p.is_pro from public.profiles p where p.id = auth.uid()
-    )
-      and progress_generation is not distinct from (
-        select p.progress_generation from public.profiles p where p.id = auth.uid()
-      )
-      and progress_reset_at is not distinct from (
-        select p.progress_reset_at from public.profiles p where p.id = auth.uid()
-      )
-    );
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
 
 -- Wines: full access to own; read-only for friends
 create policy wines_select on public.wines

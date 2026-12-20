@@ -6,6 +6,18 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Profile saves (42P17)
+
+- [ ] **Apply migration `20261220_profiles_update_no_recursion.sql`, then check profile saves** (2026-12-20, issue #363)
+  1. After the pull request is merged: Supabase → SQL Editor → paste all of `supabase/migrations/20261220_profiles_update_no_recursion.sql` → Run. (Or ask Claude to apply it with your OK.)
+  2. Check the policy: `select qual, with_check from pg_policies where tablename = 'profiles' and policyname = 'profiles_update';` Both should read `(( SELECT auth.uid() AS uid) = id)` and nothing else.
+  3. Check the reset no longer touches it: `select position('profiles_update' in prosrc) from pg_proc where proname = 'reset_profile' and pronamespace = 'private'::regnamespace;` should be `0`.
+  4. Ask Claude to re-run the rolled-back checks from the pull request on the test account (no-op update returns 1 row; display name, push setting and taste saves persist; `is_pro`, progress, `referral_code`, `bonus_pro_days`, `created_at` and `email` are silently reverted; another user's row and `anon` get 0 rows or are denied).
+  5. In the app, signed in as the test account: change the display name, a push setting and the ranking choice, close and reopen the app, and confirm they stuck.
+  6. A day later, in Sentry, search for `42P17` or "infinite recursion detected in policy for relation profiles": there should be no new errors from `profiles` after the time you applied it.
+  The migration also locks `created_at` and `email` against edits from the app (they could be used to reopen the referral window or to pose as another user in friend search). `avatar_url` stays editable.
+  Why: until this is applied, every profile save fails for every user with "infinite recursion detected in policy for relation profiles".
+
 ### Stripe cleanup
 
 - [ ] **Redeploy revenuecat-webhook, then apply the Stripe cleanup migration** (2026-12-20, issue #367, Stripe cleanup PR). After the PR is merged:

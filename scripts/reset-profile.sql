@@ -35,23 +35,6 @@ alter table public.user_badge_tiers
 alter table public.user_journey_completions
   add column if not exists earned_generation bigint not null default 0;
 
-drop policy if exists profiles_update on public.profiles;
-create policy profiles_update on public.profiles
-  for update to authenticated
-  using (auth.uid() = id)
-  with check (
-    auth.uid() = id
-    and is_pro is not distinct from (
-      select p.is_pro from public.profiles p where p.id = auth.uid()
-    )
-    and progress_generation is not distinct from (
-      select p.progress_generation from public.profiles p where p.id = auth.uid()
-    )
-    and progress_reset_at is not distinct from (
-      select p.progress_reset_at from public.profiles p where p.id = auth.uid()
-    )
-  );
-
 create or replace function private.reject_restored_cellar()
 returns trigger
 language plpgsql
@@ -320,23 +303,6 @@ begin
 
   alter table public.profiles
     add column if not exists progress_reset_at timestamptz;
-
-  drop policy if exists profiles_update on public.profiles;
-  create policy profiles_update on public.profiles
-    for update to authenticated
-    using (auth.uid() = id)
-    with check (
-      auth.uid() = id
-      and is_pro is not distinct from (
-        select p.is_pro from public.profiles p where p.id = auth.uid()
-      )
-      and progress_generation is not distinct from (
-        select p.progress_generation from public.profiles p where p.id = auth.uid()
-      )
-      and progress_reset_at is not distinct from (
-        select p.progress_reset_at from public.profiles p where p.id = auth.uid()
-      )
-    );
 
   select count(*) into match_count
   from auth.users u
