@@ -7,6 +7,7 @@ import {
 } from '../brand'
 import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
 import { heldBackWinesKey } from './heldBackWines'
+import { RANKING_PROMPT_SNOOZE_PREFIX, rankingPromptSnoozeKey } from './ranking'
 import { badgeTiersStorageKey, journeyCompletionsStorageKey } from './progressStorage'
 
 /** On-device copies of the account. Theme, app icon, and the iOS 21+ shop confirmation stay; they are device preferences. */
@@ -46,6 +47,8 @@ function removeKeys(keys: readonly string[]): void {
 /** Drop cached cellar, badges, journeys, and ranking setup. Keeps Pro and device preferences. */
 export function clearLocalProgressData(userId?: string | null): void {
   removeKeys(LOCAL_PROGRESS_KEYS)
+  // The ranking question's "Not now" snooze goes with the setup flag (#376).
+  removeKeys([rankingPromptSnoozeKey(userId)])
   if (!userId) return
   removeKeys([
     badgeTiersStorageKey(userId),
@@ -56,10 +59,17 @@ export function clearLocalProgressData(userId?: string | null): void {
   ])
 }
 
-/** Signed-in cellar copies and unsent changes (`cellarSync.ts`), for every account on this phone. */
+/**
+ * Signed-in cellar copies and unsent changes (`cellarSync.ts`), and the ranking
+ * question's snoozes (`ranking.ts`), for every account on this phone.
+ */
 function removeCellarCopies(): void {
   try {
-    const prefixes = [`${STORAGE_PREFIX}.cellar-cache.v1.`, `${STORAGE_PREFIX}.cellar-outbox.v1.`]
+    const prefixes = [
+      `${STORAGE_PREFIX}.cellar-cache.v1.`,
+      `${STORAGE_PREFIX}.cellar-outbox.v1.`,
+      RANKING_PROMPT_SNOOZE_PREFIX,
+    ]
     const keys: string[] = []
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)

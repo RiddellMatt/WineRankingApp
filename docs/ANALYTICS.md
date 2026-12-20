@@ -56,6 +56,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `taste_quiz_shared` | The taste result is shared | |
 | `user_intent_set` | The quiz's first question is answered or changed: why they use Decanti. Also sets the `user_intent` person property, which is set again from the saved answer on each launch | `intent` (`remember`, `collection`, `learn`, `social`), `retake`, `position` (1–4, where the answer sat: the order is shuffled each time the quiz opens, so a skew by `position` would mean order still biases answers) |
 | `ranking_preference_set` | Someone picks taste, value or both for ranking | `preference` (`taste_first`, `balanced`, `value_first`), `source` (`quiz`, `prompt` for quiz skippers after 3 rated wines, `settings`) |
+| `ranking_preference_prompt_shown` | The "Personalize your rankings" question opens (after 3 rated wines, for anyone who hasn't answered). Once per session | `rated_count`, `reasked` (`true` when it is back after a "Not now" a week or more ago) |
+| `ranking_preference_prompt_dismissed` | "Not now" on that question. Saves nothing; it comes back at most once every 7 days on that device until answered (#376) | `rated_count` |
 | `year_recap_opened` | "Your year in wine" opens | `source` (`profile`, `cellar_banner`), `year` |
 | `year_recap_shared` | The year card is shared | `format` (`story`, `post`) |
 | `history_import_opened` | The Vivino / CellarTracker import opens | `source` (`settings`, `empty_cellar`) |
@@ -84,7 +86,7 @@ The **Decanti launch** dashboard has *Filter out internal and test users* on for
 4. **Retention:** PostHog's retention insight on `app_opened`, weekly.
 5. **Virality:** count of `wine_shared` and `invite_shared` per week, next to `signed_up`.
 6. **Onboarding:** `taste_quiz_started` → `taste_quiz_completed` → first tasted `wine_added`, within 7 days, plus `taste_quiz_skipped` by `step` to see which question people quit on.
-7. **Ranking choice:** `ranking_preference_set` by `source`, to check the quiz now catches most people.
+7. **Ranking choice:** `ranking_preference_set` by `source`, to check the quiz now catches most people. Dismiss rate: `ranking_preference_prompt_dismissed` against `ranking_preference_prompt_shown`, next to `ranking_preference_set` with `source = prompt`.
 8. **Scan failures:** `menu_scan_failed` and `shelf_scan_failed` by `reason`.
 9. **Free limit to purchase:** `free_limit_reached` → `paywall_viewed` → `purchase_completed`, by `kind`.
 10. **Releases:** weekly users of `app_opened` by `app_version`.

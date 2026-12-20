@@ -115,6 +115,74 @@ export function needsRankingPreferenceSetup(
   return true
 }
 
+/**
+ * "Not now" on the ranking question saves no preference. It only snoozes the
+ * question on this device, per account, for a week (board decision on #376):
+ * it comes back at most once every 7 days until answered.
+ */
+export const RANKING_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
+
+export const RANKING_PROMPT_SNOOZE_PREFIX = `${STORAGE_PREFIX}.ranking-prompt-snoozed.`
+
+/** Who a snooze or a session skip belongs to: the signed-in account, or the guest. */
+export function rankingPromptAccount(userId: string | null | undefined): string {
+  return userId ?? 'guest'
+}
+
+export function rankingPromptSnoozeKey(userId: string | null | undefined): string {
+  return `${RANKING_PROMPT_SNOOZE_PREFIX}${rankingPromptAccount(userId)}`
+}
+
+/**
+ * A "Not now" hides the question for the rest of the session only for the
+ * account that chose it: signing out and in as someone else (no reload) asks again.
+ */
+export function rankingPromptSkippedFor(skippedBy: string | null, userId: string | null | undefined): boolean {
+  return skippedBy != null && skippedBy === rankingPromptAccount(userId)
+}
+
+/** When this account last chose "Not now" on this device, or null. */
+export function rankingPromptSnoozedAt(userId: string | null | undefined): number | null {
+  try {
+    const raw = localStorage.getItem(rankingPromptSnoozeKey(userId))
+    if (raw == null) return null
+    const at = Number(raw)
+    return Number.isFinite(at) ? at : null
+  } catch {
+    return null
+  }
+}
+
+export function snoozeRankingPrompt(userId: string | null | undefined, now = Date.now()): void {
+  try {
+    localStorage.setItem(rankingPromptSnoozeKey(userId), String(now))
+  } catch {
+    // Private mode or blocked storage: the session flag still hides it.
+  }
+}
+
+/** Snoozed for a week after "Not now". A clock moved far back or ahead ends the snooze. */
+export function isRankingPromptSnoozed(userId: string | null | undefined, now = Date.now()): boolean {
+  const at = rankingPromptSnoozedAt(userId)
+  if (at == null) return false
+  return Math.abs(now - at) < RANKING_PROMPT_SNOOZE_MS
+}
+
+/** Whether the "Personalize your rankings" dialog should be on screen now. */
+export function rankingPromptShouldOpen(input: {
+  due: boolean
+  otherSheetOpen: boolean
+  profilePref: RankingPreference | null | undefined
+  profilePending: boolean
+  skippedThisSession: boolean
+  userId: string | null | undefined
+  now?: number
+}): boolean {
+  if (!input.due || input.otherSheetOpen || input.skippedThisSession) return false
+  if (!needsRankingPreferenceSetup(input.profilePref, { profilePending: input.profilePending })) return false
+  return !isRankingPromptSnoozed(input.userId, input.now)
+}
+
 /** Backfill legacy exports and old saves that only had `rating`. */
 export function normalizeWine(raw: Partial<Wine>): Wine {
   const scale = raw.ratingScale === 10 ? 10 : 5
