@@ -5,6 +5,8 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 ## Now (this cycle): release by 2027-01-31
 
 - Run the Android emulator check of the bundled OCR engine (queued in `docs/team/NATIVE_CHECKS.md`; billing is on, one run through the spend guard), then the offline basic-scan check on a phone (`docs/OWNER_TODO.md`).
+- Waiting on Matt (`gate:board`, 2026-12-20): PR #365 fixes #363, every signed-in profile save failing in production (42P17); Matt applies the migration after merge. PR #364 does #322, store links ready and hidden until each listing is live.
+- #366 Limit `avatar_url` to our own storage (p1, found in #365's QA).
 - Code items blocking release are GitHub issues labelled `p0`. Steps only Matt can do (company accounts, store listing, Sandbox purchase, device pass) stay in `docs/OWNER_TODO.md` and `docs/LAUNCH_READINESS.md` section (b).
 
 ## Next: the first 90 days after release (toward 500 new users)
