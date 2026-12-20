@@ -6,6 +6,16 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Profile saves (42P17)
+
+- [ ] **Apply migration `20261220_profiles_update_no_recursion.sql`, then check profile saves** (2026-12-20, issue #363)
+  1. After the pull request is merged: Supabase → SQL Editor → paste all of `supabase/migrations/20261220_profiles_update_no_recursion.sql` → Run. (Or ask Claude to apply it with your OK.)
+  2. Check the policy: `select qual, with_check from pg_policies where tablename = 'profiles' and policyname = 'profiles_update';` Both should read `(( SELECT auth.uid() AS uid) = id)` and nothing else.
+  3. Check the reset no longer touches it: `select position('profiles_update' in prosrc) from pg_proc where proname = 'reset_profile';` should be `0`.
+  4. Ask Claude to re-run the rolled-back checks from the pull request on the test account (no-op update returns 1 row; display name, push setting and taste saves persist; `is_pro`, progress, `referral_code` and `bonus_pro_days` changes are silently reverted; another user's row and `anon` get 0 rows or are denied).
+  5. In the app, signed in as the test account: change the display name, a push setting and the ranking choice, close and reopen the app, and confirm they stuck.
+  Why: until this is applied, every profile save fails for every user with "infinite recursion detected in policy for relation profiles".
+
 ### Promo codes
 
 - [ ] **Move promo codes into the capped table, then deploy redeem-pro** (2026-12-19, promo code cap PR). Steps 1 to 3 are done; step 4 is yours.

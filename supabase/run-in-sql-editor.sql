@@ -126,16 +126,17 @@ grant execute on function public.find_profile_by_email(text) to authenticated;
 alter table public.profiles
   add column if not exists is_pro boolean not null default false;
 
+-- Owners may update their own row. The paid and earned columns (is_pro,
+-- pro_until, bonus days and scans, referral and progress columns) are kept
+-- out of reach by the profiles_protect_entitlements trigger in
+-- supabase/migrations (20261123_referrals.sql, 20261128_paywall_referral.sql),
+-- not by this policy, so apply those too. This file alone is not a complete
+-- install. A WITH CHECK that reads profiles recurses (42P17). Issue #363.
 drop policy if exists profiles_update on public.profiles;
 create policy profiles_update on public.profiles
   for update to authenticated
-  using (auth.uid() = id)
-  with check (
-    auth.uid() = id
-    and is_pro is not distinct from (
-      select p.is_pro from public.profiles p where p.id = auth.uid()
-    )
-  );
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
 
 create table if not exists public.menu_scan_usage (
   id uuid primary key default gen_random_uuid(),
