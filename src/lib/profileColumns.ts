@@ -9,6 +9,22 @@ export const PROFILE_COLUMNS_NO_PRO = 'id, display_name, email, avatar_url'
 export const PROFILE_COLUMNS_NO_AVATAR = 'id, display_name, email, is_pro'
 export const PROFILE_COLUMNS_BASE = 'id, display_name, email'
 
+/** Shown when the database refuses an avatar URL (profiles_avatar_url_own_storage, #366). */
+export const AVATAR_REJECTED_MESSAGE = "Couldn't save that photo. Please try again."
+
+/**
+ * True when a profiles write failed the avatar_url check (23514). Its message
+ * names the constraint, which contains "avatar_url", so check this before
+ * treating the error as a missing column or a missing setup step.
+ */
+export function isAvatarUrlRejected(error: { code?: string; message: string } | null): boolean {
+  if (!error) return false
+  return (
+    error.message.includes('profiles_avatar_url_own_storage') ||
+    (error.code === '23514' && error.message.includes('avatar_url'))
+  )
+}
+
 export function isMissingAvatarColumn(error: PostgrestError | null): boolean {
   if (!error) return false
   return error.code === '42703' || error.message.includes('avatar_url')

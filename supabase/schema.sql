@@ -82,18 +82,15 @@ declare
     nullif(trim(new.raw_user_meta_data->>'full_name'), ''),
     nullif(trim(new.raw_user_meta_data->>'name'), '')
   );
-  meta_avatar text := coalesce(
-    nullif(trim(new.raw_user_meta_data->>'avatar_url'), ''),
-    nullif(trim(new.raw_user_meta_data->>'picture'), '')
-  );
   email_name text := nullif(split_part(coalesce(new.email, ''), '@', 1), '');
 begin
-  insert into public.profiles (id, display_name, email, avatar_url)
+  -- No avatar from metadata: it is user-writable, and production only allows
+  -- photos in our own avatars bucket (#366). New profiles start with initials.
+  insert into public.profiles (id, display_name, email)
   values (
     new.id,
     coalesce(meta_name, email_name, 'Wine lover'),
-    coalesce(new.email, ''),
-    meta_avatar
+    coalesce(new.email, '')
   );
   return new;
 end;
