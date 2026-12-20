@@ -2,6 +2,8 @@ import type { RankingPreference } from '../types'
 import { withSupabaseAuthRetry } from './supabaseAuthRetry'
 import { getSupabase, type ProfileRow } from './supabase'
 import {
+  AVATAR_REJECTED_MESSAGE,
+  isAvatarUrlRejected,
   isMissingAvatarColumn,
   isMissingProColumn,
   isMissingRankingPreferenceColumn,
@@ -178,7 +180,8 @@ function avatarExtension(file: File): string {
   return 'jpg'
 }
 
-function wrapAvatarSetupError(error: { message: string }): Error {
+function wrapAvatarSetupError(error: { code?: string; message: string }): Error {
+  if (isAvatarUrlRejected(error)) return new Error(AVATAR_REJECTED_MESSAGE)
   const msg = error.message.toLowerCase()
   if (msg.includes('bucket not found') || msg.includes('avatar_url')) {
     return new Error(AVATAR_SETUP_MESSAGE)

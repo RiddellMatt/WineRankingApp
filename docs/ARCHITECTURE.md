@@ -37,6 +37,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 - Supabase tables and their client files:
   - `wines`: `wineDb.ts`
   - `profiles`: `profileDb.ts`. The app can read only the columns granted in `20261213_security_audit_fixes.sql`: grant a new column there before the app selects it.
+    - `avatar_url` must be null or the owner's own file in the public `avatars` bucket (`https://<prod ref>.supabase.co/storage/v1/object/public/avatars/<id>/avatar.<ext>?v=<digits>`), enforced by the `profiles_avatar_url_own_storage` CHECK (`20261222_profiles_avatar_url_own_storage.sql`, #366). `uploadAvatar` in `profileDb.ts` writes that shape; `scripts/profiles-avatar-url.test.ts` keeps the two in step. The project ref is pinned, so uploads fail on a database with another ref.
   - `friendships`: `friendsDb.ts`
   - `activity_events` and reactions: `activityEventsDb.ts`, `activityReactions.ts`. `guard_activity_event` rebuilds each event from server badge and journey catalogs (`20261213_security_audit_fixes.sql`), kept in step by `scripts/activity-event-guard.test.ts`.
   - `notifications`: `notificationsDb.ts`
@@ -45,7 +46,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
   - `pro_trials`: `trialDb.ts`
   - `wine_shares`: `wineShare.ts`
   - Scan usage and corrections are written by edge functions.
-- New users get a `profiles` row from an `auth.users` trigger (latest in `20261123_referrals.sql`); `sync_profile_from_auth_user` (in `20261210_guest_accounts.sql`) keeps email and placeholder names in step.
+- New users get a `profiles` row from an `auth.users` trigger (`handle_new_user`); `sync_profile_from_auth_user` keeps email and placeholder names in step. Latest for both: `20261222_profiles_avatar_url_own_storage.sql`, which stopped them copying a Google `picture` or metadata `avatar_url` into the profile (new profiles start with initials).
 - Local storage: `src/storage.ts` (`decanti.wines.v1`), keys in `src/brand.ts`. Without Supabase config the app runs on local storage only. Native sessions are kept in Capacitor Preferences (`lib/capacitorAuthStorage.ts`).
 - Signed in, `lib/cellarSync.ts` keeps a copy of the account's cellar on the phone and a queue of saves and removals that didn't reach the server. `App.tsx` shows the queue on top of the fetched cellar and sends it on launch, reconnect and resume.
 
