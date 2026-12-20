@@ -21,6 +21,7 @@ Decanti runs on the Lowcountry Labs agent system. Claude in the main session is 
 - Whenever a session leaves something for the user to do, add it under To do before the session ends, on the session's branch: newest first, with the date, where it came from (the PR or task), the exact steps, and one line on why it matters.
 - If you can confirm an item is done (a setting, a deployed function, an applied migration), tick it and move it to Done.
 - Don't add things you can do yourself, and don't duplicate an item that's already listed: update it.
+- Supabase migrations and edge-function deploys still need Matt's OK in chat. Once he gives it, apply or deploy them yourself through the Supabase connector and check the result; list them for him only if he'd rather do them himself.
 - End your reply by naming any items you added.
 
 ## UI work: always use the no-ui-slop skill

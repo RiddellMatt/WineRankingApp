@@ -8,23 +8,10 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Profile saves (42P17)
 
-- [ ] **Apply migration `20261220_profiles_update_no_recursion.sql`, then check profile saves** (2026-12-20, issue #363)
-  1. After the pull request is merged: Supabase → SQL Editor → paste all of `supabase/migrations/20261220_profiles_update_no_recursion.sql` → Run. (Or ask Claude to apply it with your OK.)
-  2. Check the policy: `select qual, with_check from pg_policies where tablename = 'profiles' and policyname = 'profiles_update';` Both should read `(( SELECT auth.uid() AS uid) = id)` and nothing else.
-  3. Check the reset no longer touches it: `select position('profiles_update' in prosrc) from pg_proc where proname = 'reset_profile' and pronamespace = 'private'::regnamespace;` should be `0`.
-  4. Ask Claude to re-run the rolled-back checks from the pull request on the test account (no-op update returns 1 row; display name, push setting and taste saves persist; `is_pro`, progress, `referral_code`, `bonus_pro_days`, `created_at` and `email` are silently reverted; another user's row and `anon` get 0 rows or are denied).
-  5. In the app, signed in as the test account: change the display name, a push setting and the ranking choice, close and reopen the app, and confirm they stuck.
-  6. A day later, in Sentry, search for `42P17` or "infinite recursion detected in policy for relation profiles": there should be no new errors from `profiles` after the time you applied it.
-  The migration also locks `created_at` and `email` against edits from the app (they could be used to reopen the referral window or to pose as another user in friend search). `avatar_url` stays editable.
-  Why: until this is applied, every profile save fails for every user with "infinite recursion detected in policy for relation profiles".
-
-### Stripe cleanup
-
-- [ ] **Redeploy revenuecat-webhook, then apply the Stripe cleanup migration** (2026-12-20, issue #367, Stripe cleanup PR). After the PR is merged:
-  1. Deploy the webhook first: `supabase functions deploy revenuecat-webhook`. The old version could still save a trial as `'stripe'`, which step 2's check rejects.
-  2. Apply `supabase/migrations/20261221_drop_stripe_leftovers.sql` (Supabase → SQL Editor, or `supabase db push`). It drops `profiles.stripe_customer_id`, `profiles.stripe_subscription_id` and their two indexes, and limits `pro_trials.store` to `app_store`, `play_store` and `other`. Safe to re-run. Note: 2 profiles still hold an old Stripe customer id, which is deleted with the column; if you want a record of them, run `select id, stripe_customer_id from profiles where stripe_customer_id is not null;` first.
-  3. Check: `select column_name from information_schema.columns where table_name = 'profiles' and column_name like 'stripe%';` returns no rows.
-  Why: Stripe is gone, and unused columns holding old payment ids are data we keep for no reason.
+- [ ] **Check profile saves in the app** (2026-12-20, issue #363). Claude applied `20261220_profiles_update_no_recursion.sql` on 2026-12-20 with your OK and checked it on production: the policy reads `(( SELECT auth.uid() AS uid) = id)`, `reset_profile` no longer touches it, and rolled-back saves as the test account worked (name saved; `created_at`, `email`, `is_pro`, `referral_code` and progress unchanged after an attempt to change them; another user's row untouched).
+  1. In the app, signed in as the test account: change the display name, a push setting and the ranking choice, close and reopen the app, and confirm they stuck.
+  2. A day later, in Sentry, search for `42P17` or "infinite recursion detected in policy for relation profiles": there should be no new errors from `profiles` after 2026-12-20 13:00 UTC.
+  Why: until now every profile save failed for every user; this confirms the fix from the app's side.
 
 ### Launch day
 
@@ -274,6 +261,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Stripe cleanup: apply the migration and redeploy revenuecat-webhook** (2026-12-20, issue #367, PR #368) Done by Claude on 2026-12-20 with your OK: `20261221_drop_stripe_leftovers.sql` applied (no `stripe` columns or indexes left; `pro_trials` accepts `app_store`, `play_store`, `other`), and `revenuecat-webhook` deployed as v33 from `main` (JWT check still off; it answers 405 to GET and 401 to a POST without the secret).
 - [x] **Start sessions that touch Codemagic or App Store Connect in the "WineRankingApp" environment** (2026-12-19, follow-up session) Confirmed 2026-12-19: this session ran there. Codemagic answered, `DECANTI_TEST_PASSWORD` was set, and the iOS simulator check, the asc-ops role probe and the test-account sign-in all ran (push-trigger removal PR).
 - [x] **Save the test account's password as an environment variable** (2026-12-11, test account) Confirmed 2026-12-19: Claude signed in as testdecanti@gmail.com with `DECANTI_TEST_PASSWORD` (Testuser, Pro) and signed out. The promo code wasn't touched. Adding the same variable in Codemagic is only needed if simulator screenshots should sign in one day.
 - [x] **Confirm whether merging to `main` starts a Codemagic build** (2026-12-18, agent system setup, PR #320) Confirmed it doesn't, on 2026-12-19, from GitHub. Codemagic posts a check to the commit for every build it runs: the manual simulator and emulator runs on #351 and #333 show up. None of the 15 merges from #320 to #355 has an `ios-testflight` or `android-play-internal` check. The `triggering` blocks are still in `codemagic.yaml`, so a push webhook added in Codemagic later would start builds. Removed on 2026-12-19 (push-trigger removal PR), so a webhook can't start them either; builds start only through `native_checks.py`.
