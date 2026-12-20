@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { jsonResponse } from '../_shared/cors.ts'
 import { grantPro, revokePro } from '../_shared/profiles.ts'
-import { eventStartsTrial, type TrialStore } from '../_shared/proTrial.ts'
+import { eventStartsTrial, trialStore } from '../_shared/proTrial.ts'
 import { markTrialCancelled, markTrialConverted, recordTrialStart } from '../_shared/trials.ts'
 import { captureServerEvent, captureServerError } from '../_shared/posthog.ts'
 
@@ -33,13 +33,6 @@ interface RcWebhookBody {
     store?: string | null
     is_trial_conversion?: boolean | null
   }
-}
-
-function trialStore(store: string | null | undefined): TrialStore {
-  if (store === 'APP_STORE' || store === 'MAC_APP_STORE') return 'app_store'
-  if (store === 'PLAY_STORE') return 'play_store'
-  if (store === 'STRIPE') return 'stripe'
-  return 'other'
 }
 
 const GRANT_EVENTS = new Set([

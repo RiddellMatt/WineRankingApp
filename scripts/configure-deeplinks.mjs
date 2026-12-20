@@ -73,7 +73,7 @@ function patchAndroidManifest() {
     manifest = manifest.replace('</activity>', `${ANDROID_VIEW_FILTER}\n        </activity>`)
   }
 
-  // Stripe checkout hosts are gone: purchases are in-app only.
+  // Old web checkout hosts are gone: purchases are in-app only.
   manifest = manifest.replace(/\n\s*<data android:scheme="[^"]+" android:host="checkout-(success|cancel)" \/>/g, '')
 
   // Hosts added after the first release: add them to filters that predate them.

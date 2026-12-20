@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Stripe cleanup
+
+- [ ] **Redeploy revenuecat-webhook, then apply the Stripe cleanup migration** (2026-12-20, issue #367, Stripe cleanup PR). After the PR is merged:
+  1. Deploy the webhook first: `supabase functions deploy revenuecat-webhook`. The old version could still save a trial as `'stripe'`, which step 2's check rejects.
+  2. Apply `supabase/migrations/20261221_drop_stripe_leftovers.sql` (Supabase → SQL Editor, or `supabase db push`). It drops `profiles.stripe_customer_id`, `profiles.stripe_subscription_id` and their two indexes, and limits `pro_trials.store` to `app_store`, `play_store` and `other`. Safe to re-run. Note: 2 profiles still hold an old Stripe customer id, which is deleted with the column; if you want a record of them, run `select id, stripe_customer_id from profiles where stripe_customer_id is not null;` first.
+  3. Check: `select column_name from information_schema.columns where table_name = 'profiles' and column_name like 'stripe%';` returns no rows.
+  Why: Stripe is gone, and unused columns holding old payment ids are data we keep for no reason.
+
 ### Launch day
 
 - [ ] **Switch on the store links the day the app goes live** (2026-12-20, issue #322, store links PR)
