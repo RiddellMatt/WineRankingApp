@@ -6,6 +6,15 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Agent roles in cloud sessions
+
+- [ ] **Add the Lowcountry roles plugin to your claude.ai account** (2026-12-20, claude-roles #16 and its pull request). Cloud sessions ignore the marketplace that `.claude/settings.json` declares: adding it needs the workspace trust dialog, which cloud sessions never show. So the `lowcountry` roles have never loaded in a cloud session, and every session falls back to running the role files by hand.
+  1. Open claude.ai/customize/plugins (the same place your `claude-mods` mods come from).
+  2. Add a marketplace from GitHub: `RiddellMatt/claude-roles`. Then enable the `lowcountry` plugin.
+  3. Start a new WineRankingApp session and ask it to run `company-context`. It passes if there's no "lowcountry plugin is not loaded" warning and `/agents` lists `lowcountry:engineer`.
+  If claude.ai won't add it because the repo is private, tell Claude. The fallback keeps working, and the next step is to choose between an organization marketplace and a public `claude-roles`.
+  Why: with the plugin loaded, each role runs on its own model and tools without the session cloning `claude-roles` and rebuilding the roles by hand.
+
 ### Profile saves (42P17)
 
 - [ ] **Check profile saves in the app** (2026-12-20, issue #363). Claude applied `20261220_profiles_update_no_recursion.sql` on 2026-12-20 with your OK and checked it on production: the policy reads `(( SELECT auth.uid() AS uid) = id)`, `reset_profile` no longer touches it, and rolled-back saves as the test account worked (name saved; `created_at`, `email`, `is_pro`, `referral_code` and progress unchanged after an attempt to change them; another user's row untouched).
