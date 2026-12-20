@@ -35,6 +35,10 @@ The UX tester walks each change as each person who would plausibly meet it. The 
 ## Evidence sources
 
 - **Analytics:** PostHog. Filter `app_env = release` to leave out test builds. Events and dashboards: `docs/ANALYTICS.md`.
+- **Brief funnels** (the weekly brief reports these; definitions in `docs/ANALYTICS.md`, Dashboards):
+  - Revenue: `paywall_viewed` → `checkout_started` → `purchase_completed`, by `source` (dashboard 2).
+  - Trial to paid: `trial_started` → `trial_converted`, with `trial_cancelled` alongside (dashboard 11; server events, need the `POSTHOG_KEY` function secret).
+  - By kind of user: the activation funnel and `free_limit_reached` → `purchase_completed`, broken down by `user_intent`, with quiz-skippers as their own group (dashboard 15).
 - **Errors:** PostHog error tracking (client and edge functions), same doc.
 - **Store reviews:** App Store Connect through the `asc-ops` workflow (reads need no approval, but each run costs about a minute of build time; batch them).
 - **Reddit:** the `reddit-scout` skill (read only; replies are drafts Matt posts).
