@@ -11,12 +11,27 @@ export const APP_SCHEME = 'com.northline.decanti'
 export const SITE_URL = 'https://decantiwine.com/'
 
 /**
- * Public store listings. Leave empty until the listing returns a real page.
- * A 404 download link hurts both visitors and search results.
- * public/share.html copies these into data-app-store and data-play-store.
+ * Public store listings. The listing URLs are filled in now; the pages only
+ * publish one once its switch below is on, because a link to a listing that
+ * isn't live yet is a dead end for visitors and hurts search results.
+ * App Store: the Apple ID is APP_STORE_APPLE_ID in codemagic.yaml.
+ * Google Play: the listing URL is fixed by the package name (APP_ID).
  */
-export const APP_STORE_URL = ''
-export const PLAY_STORE_URL = ''
+export const APP_STORE_LISTING_URL = 'https://apps.apple.com/app/id6829230183'
+export const PLAY_STORE_LISTING_URL = `https://play.google.com/store/apps/details?id=${APP_ID}`
+
+/**
+ * Launch-day switches. Turn one on the day that store's listing is live, then
+ * copy the URL into data-app-store / data-play-store on the site pages
+ * (scripts/site-pages.test.ts fails until they match) and redeploy the site and
+ * the wine-share and top-list functions. Steps: docs/OWNER_TODO.md.
+ */
+export const APP_STORE_LIVE: boolean = false
+export const PLAY_STORE_LIVE: boolean = false
+
+/** What the pages publish: the listing once it is live, otherwise empty (buttons stay hidden). */
+export const APP_STORE_URL = APP_STORE_LIVE ? APP_STORE_LISTING_URL : ''
+export const PLAY_STORE_URL = PLAY_STORE_LIVE ? PLAY_STORE_LISTING_URL : ''
 
 export const STORAGE_PREFIX = 'decanti'
 export const LEGACY_STORAGE_PREFIX = 'cellar-rank'
