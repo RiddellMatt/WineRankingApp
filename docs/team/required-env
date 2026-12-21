@@ -1,0 +1,4 @@
+# Env vars a session on Decanti's cloud environment (WineRankingApp) must have. Names only, never values.
+# company-context warns at the start of a session when any is unset. Codemagic, RevenueCat, PostHog and
+# Cloudflare keys are injected by the proxy rather than set as env vars, so they can't be listed here.
+DECANTI_TEST_PASSWORD   test account sign-in (CLAUDE.md, "Test account")
