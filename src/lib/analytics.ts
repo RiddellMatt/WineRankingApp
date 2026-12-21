@@ -268,19 +268,45 @@ export function identifyUser(
     ph.identify(userId, info.pro === undefined ? undefined : { pro: info.pro })
   })
   const method = info.method || 'email'
-  const created = info.createdAt ? Date.parse(info.createdAt) : NaN
-  const signedUpHere = readKey(SIGNED_UP_KEY) === userId
-  const lastUser = readKey(LAST_USER_KEY)
+  const kind = accountEventKind({
+    userId,
+    createdAt: info.createdAt,
+    now: Date.now(),
+    signedUpUser: readKey(SIGNED_UP_KEY),
+    lastUser: readKey(LAST_USER_KEY),
+  })
   writeKey(LAST_USER_KEY, userId)
-  const isNew = Number.isFinite(created) && Date.now() - created < 10 * 60 * 1000
-  if (isNew) {
-    if (signedUpHere) return
+  if (kind === 'signed_up') {
     track({ name: 'signed_up', props: { method, referred: Boolean(info.referred) } })
     writeKey(SIGNED_UP_KEY, userId)
-    return
+  } else if (kind === 'signed_in') {
+    track({ name: 'signed_in', props: { method } })
   }
-  // Session restores on app start are not sign-ins: only a new account here is.
-  if (lastUser !== userId) track({ name: 'signed_in', props: { method } })
+}
+
+/** An account counts as new for this long after it is created. */
+export const SIGNED_UP_WINDOW_MS = 10 * 60 * 1000
+
+/**
+ * Which account event a session start records: `signed_up` once for an
+ * account created in the last 10 minutes, `signed_in` when a returning account
+ * is new to this device, and nothing for a session restore on app start.
+ * `signed_up` with `app_env = release` is the 500-user target, so keep this
+ * in step with scripts/analytics-events.test.ts.
+ */
+export function accountEventKind(input: {
+  userId: string
+  createdAt?: string
+  now: number
+  /** The account this device last recorded `signed_up` for. */
+  signedUpUser: string | null
+  /** The account this device last identified. */
+  lastUser: string | null
+}): 'signed_up' | 'signed_in' | null {
+  const created = input.createdAt ? Date.parse(input.createdAt) : NaN
+  const isNew = Number.isFinite(created) && input.now - created < SIGNED_UP_WINDOW_MS
+  if (isNew) return input.signedUpUser === input.userId ? null : 'signed_up'
+  return input.lastUser === input.userId ? null : 'signed_in'
 }
 
 function readKey(key: string): string | null {
