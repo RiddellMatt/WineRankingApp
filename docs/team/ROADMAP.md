@@ -5,8 +5,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 ## Now (this cycle): release by 2027-01-31
 
 - Run the Android emulator check of the bundled OCR engine (queued in `docs/team/NATIVE_CHECKS.md`; billing is on, one run through the spend guard), then the offline basic-scan check on a phone (`docs/OWNER_TODO.md`).
-- #393 launch funnel events: on a dev build `signed_up`, `user_intent_set`, `free_limit_reached` and `paywall_viewed` arrive and the edge-function PostHog key works (PR #394, gate:board). Release `signed_up`, `checkout_started`, `purchase_completed` and `trial_started` wait on the next TestFlight build and Matt's Sandbox purchase. Follow-ups: #395 badge save race (p2), #397 test sign-ups on release builds count toward the target (PostHog test-user cohort is empty; p1).
-- #396 `signed_up` once per account: a server-side claim (`claim_signup_event()`, 7-day guard) replaces the 10-minute phone-clock rule (PR #398, gate:board, QA and UX pass; Matt approved, migration applied and checked on production 2026-12-21).
+- #393 launch funnel events: on a dev build `signed_up`, `user_intent_set`, `free_limit_reached` and `paywall_viewed` arrive and the edge-function PostHog key works (PR #394, gate:board). Release `signed_up`, `checkout_started`, `purchase_completed` and `trial_started` wait on the next TestFlight build and Matt's Sandbox purchase. Follow-ups: #395 badge save race (p2).
 - Code items blocking release are GitHub issues labelled `p0`. Steps only Matt can do (company accounts, store listing, Sandbox purchase, device pass) stay in `docs/OWNER_TODO.md` and `docs/LAUNCH_READINESS.md` section (b).
 
 ## Next: the first 90 days after release (toward 500 new users)
@@ -22,6 +21,8 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-21: #397 test accounts don't count toward the 500: the app tags `testdecanti` addresses with `$internal_or_test_user` (on-device match, email not sent; Matt approved), the known test person is tagged, and the [New users toward 500](https://us.posthog.com/project/802478/insights/ll4rukXB) insight is on the launch dashboard with the test filter (PR #401). The after count waits on a TestFlight build with #401.
+- 2026-12-21: #396 `signed_up` once per account: a server-side claim replaces the 10-minute phone-clock rule (PR #398, migration applied and checked on production). Pre-TestFlight iOS batch passed and a TestFlight build went out (PR #399).
 - 2026-12-20: #376 the ranking question can be skipped: "Not now" saves nothing (both count equally) and it comes back at most once a week per device; the footer stays visible at large text (PR #380). It never re-showed on fresh accounts; the test account had simply never answered. Matt approved the two new analytics events and the snooze clearing.
 - 2026-12-20: #375 `register_my_device` works again: the conflict target is named by its constraint, so devices of signed-in users are recorded for the referral check (PR #378, applied and checked on production; Matt accepted that shared phones fail the referral device check).
 - 2026-12-20: #366 `profiles.avatar_url` limited to the owner's file in our `avatars` bucket (CHECK constraint), and the sign-in triggers no longer copy pictures from sign-in details, so new Google users start with initials (PR #373, applied and checked on production).
