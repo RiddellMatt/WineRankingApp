@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { setFeedbackListener, type ConfirmRequest, type ToastRequest } from '../lib/feedback'
+import { isOfflineSpaceMeasurable, offlineBannerSpacePx } from '../lib/offlineBannerSpace'
 import { useOnline } from '../lib/useOnline'
 
 const TOAST_MS = 4500
@@ -15,6 +16,71 @@ export function FeedbackHost() {
   const exitTimer = useRef<number | undefined>(undefined)
   const confirmButton = useRef<HTMLButtonElement>(null)
   const online = useOnline()
+  const offlineBanner = useRef<HTMLDivElement>(null)
+
+  // While the banner shows, the scroll area ends with room for it (index.css,
+  // html.is-offline .content::after), so nothing is stuck underneath, and
+  // toasts stack above it by its real height (#335).
+  useLayoutEffect(() => {
+    const banner = offlineBanner.current
+    if (online || !banner) return
+    const root = document.documentElement
+    let content: HTMLElement | null = null
+    const measure = () => {
+      // A sheet scroll-locks `.content` (overflow hidden), which would be
+      // measured as a page scroll and stick; keep the last value and
+      // re-measure when the lock goes (the class observer below).
+      if (!isOfflineSpaceMeasurable(root.classList)) return
+      const rect = banner.getBoundingClientRect()
+      let innerBottom: number | null = null
+      if (content) {
+        const style = getComputedStyle(content)
+        if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+          innerBottom = content.getBoundingClientRect().bottom - (parseFloat(style.paddingBottom) || 0)
+        }
+      }
+      const space = offlineBannerSpacePx({ bannerTop: rect.top, bannerHeight: rect.height, scrollAreaInnerBottom: innerBottom })
+      root.style.setProperty('--offline-banner-height', `${Math.ceil(rect.height)}px`)
+      root.style.setProperty('--offline-banner-space', `${space}px`)
+    }
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    resizeObserver?.observe(banner)
+    // On a cold start offline there is no `.content` yet (the Loading screen),
+    // and the shell adds its classes (native-ios-tab-bar) later, so follow
+    // `.content` as it appears or is replaced.
+    const syncContent = () => {
+      const next = document.querySelector<HTMLElement>('.content')
+      if (next === content) return false
+      if (content) resizeObserver?.unobserve(content)
+      content = next
+      if (content) resizeObserver?.observe(content)
+      return true
+    }
+    root.classList.add('is-offline')
+    syncContent()
+    measure()
+    // Root classes change the padding the shell keeps (native-ios-tab-bar,
+    // app-scroll-locked) without resizing anything we observe.
+    const classObserver = new MutationObserver(() => {
+      syncContent()
+      measure()
+    })
+    classObserver.observe(root, { attributes: true, attributeFilter: ['class'] })
+    const treeObserver = new MutationObserver(() => {
+      if (syncContent()) measure()
+    })
+    treeObserver.observe(document.body, { childList: true, subtree: true })
+    window.addEventListener('resize', measure)
+    return () => {
+      resizeObserver?.disconnect()
+      classObserver.disconnect()
+      treeObserver.disconnect()
+      window.removeEventListener('resize', measure)
+      root.classList.remove('is-offline')
+      root.style.removeProperty('--offline-banner-height')
+      root.style.removeProperty('--offline-banner-space')
+    }
+  }, [online])
 
   useEffect(() => {
     setFeedbackListener({
@@ -87,7 +153,7 @@ export function FeedbackHost() {
   return (
     <>
       {!online && (
-        <div className="offline-banner" role="status">
+        <div ref={offlineBanner} className="offline-banner" role="status">
           You're offline. Some things won't load or save until you reconnect.
         </div>
       )}

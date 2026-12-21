@@ -579,19 +579,30 @@ textarea::placeholder {
   display: none;
 }
 
+/* The Stats lock sits on the icon's top-right corner, not the tab's: on the
+   wide dock tabs (Android, phone-width web) the tab's corner is far from
+   the icon, so the lock used to float above it (#326). */
+.tab-icon-anchor {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+}
+
 .tab-lock-badge {
   position: absolute;
-  top: 0.05rem;
-  right: 0.15rem;
+  top: -0.4rem;
+  right: -0.85rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.05rem;
-  height: 1.05rem;
+  width: 0.95rem;
+  height: 0.95rem;
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface-elevated) 88%, var(--text));
-  color: var(--accent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--text);
+  /* No cut-out ring: the badge sits clear of the chart's right bar, so it
+     needs none (a solid ring showed as a dark halo on the translucent bar). */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent);
   pointer-events: none;
 }
 
@@ -3198,7 +3209,7 @@ button.tasting-tag-pill-btn.active {
 /* ── Menu sommelier ─────────────────────────────────── */
 
 .menu-scan-status .menu-scan-warning {
-  color: var(--star);
+  color: var(--text-dim);
   font-size: var(--fs-15);
 }
 
@@ -11576,8 +11587,19 @@ button.predicted-score.is-locked {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
 }
 
+/* While the banner shows, the scroll area ends with room for it, so the
+   last card or link scrolls clear instead of sitting underneath (#335).
+   FeedbackHost measures how much the banner covers and sets the height. */
+html.is-offline .content::after {
+  content: '';
+  display: block;
+  height: var(--offline-banner-space, 4rem);
+}
+
+/* Toasts sit above the banner by its measured height, so a two-line banner
+   on a small phone isn't covered (#335). The fallback is the old offset. */
 .offline-banner + .toast-region {
-  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 3.6rem);
+  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 0.5rem + var(--offline-banner-height, 2.6rem) + 0.5rem);
 }
 
 .toast-region {
