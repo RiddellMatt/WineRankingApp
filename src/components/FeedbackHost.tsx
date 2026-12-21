@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { setFeedbackListener, type ConfirmRequest, type ToastRequest } from '../lib/feedback'
+import { offlineBannerSpacePx } from '../lib/offlineBannerSpace'
 import { useOnline } from '../lib/useOnline'
 
 const TOAST_MS = 4500
@@ -15,6 +16,44 @@ export function FeedbackHost() {
   const exitTimer = useRef<number | undefined>(undefined)
   const confirmButton = useRef<HTMLButtonElement>(null)
   const online = useOnline()
+  const offlineBanner = useRef<HTMLDivElement>(null)
+
+  // While the banner shows, the scroll area ends with room for it (index.css,
+  // html.is-offline .content::after), so nothing is stuck underneath, and
+  // toasts stack above it by its real height (#335).
+  useLayoutEffect(() => {
+    const banner = offlineBanner.current
+    if (online || !banner) return
+    const root = document.documentElement
+    const measure = () => {
+      const rect = banner.getBoundingClientRect()
+      const content = document.querySelector<HTMLElement>('.content')
+      let innerBottom: number | null = null
+      if (content) {
+        const style = getComputedStyle(content)
+        if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+          innerBottom = content.getBoundingClientRect().bottom - (parseFloat(style.paddingBottom) || 0)
+        }
+      }
+      const space = offlineBannerSpacePx({ bannerTop: rect.top, bannerHeight: rect.height, scrollAreaInnerBottom: innerBottom })
+      root.style.setProperty('--offline-banner-height', `${Math.ceil(rect.height)}px`)
+      root.style.setProperty('--offline-banner-space', `${space}px`)
+    }
+    root.classList.add('is-offline')
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(banner)
+    const content = document.querySelector('.content')
+    if (content) observer?.observe(content)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+      root.classList.remove('is-offline')
+      root.style.removeProperty('--offline-banner-height')
+      root.style.removeProperty('--offline-banner-space')
+    }
+  }, [online])
 
   useEffect(() => {
     setFeedbackListener({
@@ -87,7 +126,7 @@ export function FeedbackHost() {
   return (
     <>
       {!online && (
-        <div className="offline-banner" role="status">
+        <div ref={offlineBanner} className="offline-banner" role="status">
           You're offline. Some things won't load or save until you reconnect.
         </div>
       )}
