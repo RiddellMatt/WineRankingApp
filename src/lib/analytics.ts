@@ -127,6 +127,8 @@ type QueuedCall = (client: PostHog) => void
 let client: PostHog | null = null
 let loading: Promise<PostHog | null> | null = null
 const queue: QueuedCall[] = []
+/** The account identified now; cleared on sign-out. A claim that resolves for anyone else is dropped. */
+let activeUserId: string | null = null
 
 function apiKey(): string | undefined {
   const key = (import.meta.env.VITE_POSTHOG_KEY as string | undefined)?.trim()
@@ -277,6 +279,7 @@ export function identifyUser(
     claimSignup?: () => Promise<boolean | null>
   } = {},
 ): void {
+  activeUserId = userId
   withClient((ph) => {
     ph.identify(userId, info.pro === undefined ? undefined : { pro: info.pro })
   })
@@ -292,6 +295,7 @@ export function identifyUser(
     referred: Boolean(info.referred),
     claimSignup: info.claimSignup,
     send: track,
+    isCurrent: () => activeUserId === userId,
   })
 }
 
@@ -306,9 +310,16 @@ export async function recordAccountEvent(input: {
   referred: boolean
   claimSignup: () => Promise<boolean | null>
   send: (event: AnalyticsEvent) => void
+  /**
+   * False when the person signed out or switched while the claim was in
+   * flight. The claim is already spent server-side, but the event and the
+   * device keys must not land on whoever is identified now.
+   */
+  isCurrent?: () => boolean
 }): Promise<'signed_up' | 'signed_in' | null> {
   const { userId, method, referred } = input
   const claim = await settleClaim(userId, input.claimSignup)
+  if (input.isCurrent && !input.isCurrent()) return null
   const { event, remember } = accountEvent({
     userId,
     claim,
@@ -387,6 +398,7 @@ export function setUserProperties(props: Record<string, string | number | boolea
 }
 
 export function resetAnalyticsUser(): void {
+  activeUserId = null
   try {
     localStorage.removeItem(LAST_USER_KEY)
     localStorage.removeItem(CLAIMED_KEY)

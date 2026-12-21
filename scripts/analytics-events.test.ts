@@ -231,3 +231,44 @@ test('a device upgraded from an older build that already sent signed_up does not
   assert.equal(await session(server, 'up1', sent), null)
   assert.deepEqual(sent, [])
 })
+
+test('a claim that resolves after sign-out sends nothing and leaves the device keys alone', async () => {
+  const phone = makeStorage()
+  useDevice(phone)
+  let current = true
+  let release: (v: boolean) => void = () => {}
+  const claim = () => new Promise<boolean>((resolve) => { release = resolve })
+  const sent: Sent[] = []
+  const pending = analytics.recordAccountEvent({
+    userId: 'late1',
+    method: 'email',
+    referred: false,
+    claimSignup: claim,
+    send: (e: Sent) => sent.push(e),
+    isCurrent: () => current,
+  })
+  current = false // signed out (or switched to someone else) while the request was in flight
+  release(true)
+  assert.equal(await pending, null)
+  assert.deepEqual(sent, [])
+  assert.equal(phone.getItem('decanti.analyticsLastUser'), null)
+  assert.equal(phone.getItem('decanti.analyticsClaimedUser'), null)
+})
+
+test('a guest (anonymous) account claims once and sends signed_up with method anonymous', async () => {
+  const server = makeServer()
+  const sent: Sent[] = []
+  useDevice(makeStorage())
+  const before = server.calls
+  const run = () =>
+    analytics.recordAccountEvent({
+      userId: 'guest1',
+      method: 'anonymous',
+      referred: false,
+      claimSignup: server.claimFor('guest1'),
+      send: (e: Sent) => sent.push(e),
+    })
+  assert.equal(await run(), 'signed_up')
+  assert.equal(server.calls - before, 1)
+  assert.deepEqual(sent, [{ name: 'signed_up', props: { method: 'anonymous', referred: false } }])
+})
