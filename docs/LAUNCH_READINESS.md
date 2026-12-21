@@ -128,7 +128,7 @@ Ranked by how much it affects first impressions.
 | 9 | The expanded cellar card is very tall (taste, tags, sliders before notes) | Collapsed rows: rank, name, vintage, type dot, score (from the design review) |
 | 10 | A failed menu scan is plain grey text with no next step | Show it as a card with **Try another photo** |
 | 11 | Uppercase small labels at several levels (TASTE QUIZ · 60 SECONDS, YOUR TASTE, EXAMPLE, settings headings) | Keep caps for settings section headings only |
-| 12 | Android only: the Stats lock floats above the tab icon. iOS uses the native tab bar, so it isn't affected | A small lock on the icon's corner |
+| 12 | Android only: the Stats lock floats above the tab icon. iOS uses the native tab bar, so it isn't affected | A small lock on the icon's corner. **Fixed in code (issue #326):** the lock is a badge on the chart icon's corner; a look in the next Android emulator batch is queued in `docs/team/NATIVE_CHECKS.md` |
 
 ### General design: colours, buttons, spacing
 - **Colour.** The burgundy and gold palette is strong and consistent, and the White theme holds up. Score colours (red → green) read well on both. The weak spots were hard-coded reds, now fixed. The stylesheet still has 177 raw hex values; most are inside the two theme blocks, which is correct.
