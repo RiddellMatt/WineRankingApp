@@ -28,6 +28,7 @@ import { ScanFailedCard } from './ScanFailedCard'
 import { menuMatchShareInput } from '../lib/menuShare'
 import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
+import { useTightCards } from '../lib/tightCards'
 import { MENU_SCAN_CONFIG } from '../config'
 import type { RankingPreference, Wine } from '../types'
 import type { TastePrior } from '../lib/tasteQuiz'
@@ -109,6 +110,8 @@ export function MenuScan({
   const beforeScanRef = useRef<State>({ phase: 'idle' })
   const resultsRef = useRef<HTMLDivElement>(null)
   const failedRef = useRef<HTMLDivElement>(null)
+  // Large text on a phone: the cards give the text and buttons the full width (#388).
+  const [resultListRef, tightCards] = useTightCards()
 
   // New results open at their header, not wherever the page was scrolled.
   const resultsKey = state.phase === 'results' ? state.matches.length : -1
@@ -503,7 +506,7 @@ export function MenuScan({
       )}
 
       {state.phase === 'results' && (
-        <ol className="menu-results">
+        <ol className={`menu-results${tightCards ? ' is-tight' : ''}`} ref={resultListRef}>
           {state.matches.map((m, i) => {
             const detailsLocked = menuScanDetailsLocked(pro, state.remaining)
             const key = matchKey(m, i)
