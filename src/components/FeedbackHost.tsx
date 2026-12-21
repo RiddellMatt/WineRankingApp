@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { setFeedbackListener, type ConfirmRequest, type ToastRequest } from '../lib/feedback'
 import { isOfflineSpaceMeasurable, offlineBannerSpacePx } from '../lib/offlineBannerSpace'
+import {
+  clearOfflineSheetSpace,
+  findOfflineSheets,
+  fitOfflineSheets,
+  type OfflineSheet,
+} from '../lib/offlineSheetSpace'
 import { useOnline } from '../lib/useOnline'
 
 const TOAST_MS = 4500
@@ -20,13 +26,23 @@ export function FeedbackHost() {
 
   // While the banner shows, the scroll area ends with room for it (index.css,
   // html.is-offline .content::after), so nothing is stuck underneath, and
-  // toasts stack above it by its real height (#335).
+  // toasts stack above it by its real height (#335). Open sheets get the same
+  // room, and the banner rises above a sheet's pinned footer (#390).
   useLayoutEffect(() => {
     const banner = offlineBanner.current
     if (online || !banner) return
     const root = document.documentElement
     let content: HTMLElement | null = null
+    let sheets: OfflineSheet[] = []
     const measure = () => {
+      // The page's room is for the banner's resting place, not a raised one.
+      root.style.setProperty('--offline-banner-lift', '0px')
+      root.style.setProperty('--offline-banner-height', `${Math.ceil(banner.offsetHeight)}px`)
+      measurePage()
+      const lift = fitOfflineSheets(sheets, banner.getBoundingClientRect())
+      root.style.setProperty('--offline-banner-lift', `${lift}px`)
+    }
+    const measurePage = () => {
       // A sheet scroll-locks `.content` (overflow hidden), which would be
       // measured as a page scroll and stick; keep the last value and
       // re-measure when the lock goes (the class observer below).
@@ -40,10 +56,14 @@ export function FeedbackHost() {
         }
       }
       const space = offlineBannerSpacePx({ bannerTop: rect.top, bannerHeight: rect.height, scrollAreaInnerBottom: innerBottom })
-      root.style.setProperty('--offline-banner-height', `${Math.ceil(rect.height)}px`)
       root.style.setProperty('--offline-banner-space', `${space}px`)
     }
-    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    let frame = 0
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      // Next frame: measuring resizes sheets, which the observer would report as a loop.
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(measure)
+    })
     resizeObserver?.observe(banner)
     // On a cold start offline there is no `.content` yet (the Loading screen),
     // and the shell adds its classes (native-ios-tab-bar) later, so follow
@@ -56,8 +76,24 @@ export function FeedbackHost() {
       if (content) resizeObserver?.observe(content)
       return true
     }
+    const syncSheets = () => {
+      const next = findOfflineSheets()
+      const same = (a: OfflineSheet, b: OfflineSheet | undefined) => a.panel === b?.panel && a.scroller === b.scroller
+      if (next.length === sheets.length && next.every((sheet, i) => same(sheet, sheets[i]))) return false
+      for (const { panel, scroller } of sheets) {
+        resizeObserver?.unobserve(panel)
+        resizeObserver?.unobserve(scroller)
+      }
+      sheets = next
+      for (const { panel, scroller } of sheets) {
+        resizeObserver?.observe(panel)
+        resizeObserver?.observe(scroller)
+      }
+      return true
+    }
     root.classList.add('is-offline')
     syncContent()
+    syncSheets()
     measure()
     // Root classes change the padding the shell keeps (native-ios-tab-bar,
     // app-scroll-locked) without resizing anything we observe.
@@ -67,11 +103,13 @@ export function FeedbackHost() {
     })
     classObserver.observe(root, { attributes: true, attributeFilter: ['class'] })
     const treeObserver = new MutationObserver(() => {
-      if (syncContent()) measure()
+      const contentChanged = syncContent()
+      if (syncSheets() || contentChanged) measure()
     })
     treeObserver.observe(document.body, { childList: true, subtree: true })
     window.addEventListener('resize', measure)
     return () => {
+      cancelAnimationFrame(frame)
       resizeObserver?.disconnect()
       classObserver.disconnect()
       treeObserver.disconnect()
@@ -79,6 +117,8 @@ export function FeedbackHost() {
       root.classList.remove('is-offline')
       root.style.removeProperty('--offline-banner-height')
       root.style.removeProperty('--offline-banner-space')
+      root.style.removeProperty('--offline-banner-lift')
+      sheets.forEach(clearOfflineSheetSpace)
     }
   }, [online])
 
