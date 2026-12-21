@@ -14,6 +14,12 @@ export interface ScanFailure {
   scanKept: boolean
   /** The analytics reason. */
   reason: string
+  /**
+   * Offer "Use basic scan": the AI request failed for lack of a connection,
+   * and the on-device reader can read the same photo with no network.
+   * Never run automatically (#334): the person chooses the lower-quality read.
+   */
+  basicFallback?: boolean
 }
 
 export type ScanFailureMode = 'menu' | 'shelf'
@@ -50,13 +56,18 @@ export function noWinesFailure(mode: ScanFailureMode, viaServer: boolean): ScanF
  * before the connection dropped, so the card can't promise it wasn't used.
  */
 export function offlineFailure(mode: ScanFailureMode, hasPhoto: boolean, requestSent: boolean): ScanFailure {
+  // A menu can be read on this phone instead; a whole shelf can't.
+  const basicFallback = mode === 'menu' && hasPhoto
   return {
     title: "You're offline",
-    detail: `${mode === 'shelf' ? 'Shelf' : 'Menu'} scans need a connection. Try again once you're connected.`,
+    detail: basicFallback
+      ? "AI menu scans need a connection. Try again once you're connected, or use a basic scan on this phone."
+      : `${mode === 'shelf' ? 'Shelf' : 'Menu'} scans need a connection. Try again once you're connected.`,
     anotherPhoto: true,
     retrySame: hasPhoto,
     scanKept: !requestSent,
     reason: 'offline',
+    basicFallback,
   }
 }
 
@@ -84,11 +95,15 @@ export function scanRequestFailure(
   if (code === 'network_error') {
     return {
       title: "Couldn't connect",
-      detail: 'Check your connection, then try again.',
+      detail:
+        mode === 'menu'
+          ? 'Check your connection, then try again, or use a basic scan on this phone.'
+          : 'Check your connection, then try again.',
       anotherPhoto: true,
       retrySame: true,
       scanKept: false,
       reason: code,
+      basicFallback: mode === 'menu',
     }
   }
   if (code === 'bad_image') {
@@ -153,6 +168,58 @@ export function deviceFailure(): ScanFailure {
 }
 
 /**
+ * A label scan whose AI request couldn't reach the server: the phone is
+ * offline (`online` false) or the request failed on the network. Offers the
+ * same photo again and a basic scan on this phone. Other label failures keep
+ * their own messages in WineForm.
+ */
+export function labelNetworkFailure(online: boolean): ScanFailure {
+  return {
+    title: online ? "Couldn't connect" : "You're offline",
+    detail: 'AI label scans need a connection. A basic scan reads the label on this phone instead.',
+    anotherPhoto: false,
+    retrySame: true,
+    scanKept: false,
+    reason: online ? 'network_error' : 'offline',
+    basicFallback: true,
+  }
+}
+
+/**
+ * True when a failed label scan is about the connection, not the photo, a
+ * limit or the server: the phone is offline, or the request never reached the
+ * server. Offline wins over whatever the error says, as for menu scans.
+ */
+export function isLabelNetworkError(code: string | undefined, online: boolean): boolean {
+  return !online || code === 'network_error'
+}
+
+/**
+ * MATT TO CONFIRM (#334): does a basic scan started from "Use basic scan" use
+ * up one of a signed-in person's free AI scans?
+ *
+ * false (built this way): no. A basic scan runs on the phone, is free for
+ * everyone (guests included), and never reaches the server, so the free count
+ * stays as it is. A failed AI request that fell back isn't counted by the app
+ * either (see `freeScansAfter`).
+ *
+ * true: the free count shown on this phone drops by one after a fallback scan.
+ * The server keeps the real count and knows nothing about on-device scans, so
+ * flipping this also needs the server to record them, or the next refresh puts
+ * the scan back.
+ */
+export const BASIC_FALLBACK_USES_FREE_SCAN: boolean = false
+
+/**
+ * The free-scan count to show after a basic fallback scan finished, or null to
+ * leave it as it is. Follows `BASIC_FALLBACK_USES_FREE_SCAN`.
+ */
+export function freeScansAfterBasicFallback(left: number, pro: boolean): number | null {
+  if (!BASIC_FALLBACK_USES_FREE_SCAN || pro) return null
+  return Math.max(0, left - 1)
+}
+
+/**
  * What happened to an AI scan request, as far as the free-scan count goes:
  * the server answered with wines (or none), or the request failed.
  */
@@ -171,4 +238,16 @@ export function freeScansAfter(outcome: AiScanOutcome, pro: boolean): number | n
   if (outcome.kind === 'answered') return outcome.remaining
   if (outcome.code === 'pro_required') return 0
   return null
+}
+
+/** The basic read on this phone (after a network failure) found nothing or threw: a new photo is the next step. */
+export function basicReadFailure(detail: string): ScanFailure {
+  return {
+    title: "Couldn't read that label",
+    detail,
+    anotherPhoto: true,
+    retrySame: false,
+    scanKept: false,
+    reason: 'basic_read_failed',
+  }
 }

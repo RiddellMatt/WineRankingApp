@@ -17,6 +17,7 @@ import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuSca
 import {
   deviceFailure,
   freeScansAfter,
+  freeScansAfterBasicFallback,
   limitFailure,
   noWinesFailure,
   offlineFailure,
@@ -59,7 +60,7 @@ interface Props {
 type State =
   | { phase: 'idle' }
   | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic' }
-  | { phase: 'results'; matches: MenuMatch[]; remaining?: number; source: MenuScanMode }
+  | { phase: 'results'; matches: MenuMatch[]; remaining?: number; source: MenuScanMode; basicFallback?: boolean }
   | { phase: 'failed'; failure: ScanFailure; mode: MenuScanMode; retry?: File; viaAi: boolean }
 
 /** The phone's view of the connection, read when a scan fails. */
@@ -133,7 +134,7 @@ export function MenuScan({
     setState(beforeScanRef.current)
   }
 
-  async function runBasicScan(file: File) {
+  async function runBasicScan(file: File, basicFallback = false) {
     setState({ phase: 'scanning', pct: 0, mode: 'basic' })
     const { ocrImage } = await import('../scanner')
     const text = await ocrImage(file, (pct) => setState({ phase: 'scanning', pct, mode: 'basic' }))
@@ -142,7 +143,20 @@ export function MenuScan({
       setState({ phase: 'failed', failure: noWinesFailure('menu', false), mode: 'menu', viaAi: false })
     } else {
       setOpenTaste(new Set())
-      setState({ phase: 'results', matches, source: 'menu' })
+      setState({ phase: 'results', matches, source: 'menu', basicFallback })
+    }
+  }
+
+  /** "Use basic scan" on an offline or network failure: the person chose it (#334). */
+  async function runBasicFallback(file: File) {
+    track({ name: 'scan_fallback_basic', props: { kind: 'menu' } })
+    try {
+      await runBasicScan(file, true)
+      const freeLeft = freeScansAfterBasicFallback(freeRemaining, pro)
+      if (freeLeft != null) setFreeScansLeft(freeLeft)
+    } catch (err) {
+      console.warn('Menu scan failed on this device', err)
+      setState({ phase: 'failed', failure: deviceFailure(), mode: 'menu', viaAi: false })
     }
   }
 
@@ -292,7 +306,8 @@ export function MenuScan({
     showQuota ||
     ratedCount === 0 ||
     showOcrNote ||
-    state.phase === 'failed'
+    state.phase === 'failed' ||
+    (state.phase === 'results' && state.basicFallback === true)
 
   function matchKey(match: MenuMatch, index: number): string {
     return `${match.line}|${match.price ?? ''}|${index}`
@@ -423,6 +438,9 @@ export function MenuScan({
             {ratedCount === 0 && (
               <p className="menu-scan-warning">Rate a few wines first for picks tailored to you.</p>
             )}
+            {state.phase === 'results' && state.basicFallback && (
+              <p className="menu-scan-note">Basic scan, read on this phone. Scan again with AI once you’re connected.</p>
+            )}
             {showOcrNote && (
               <p className="menu-scan-note">Reading the menu on this phone. AI menu scan isn’t available right now.</p>
             )}
@@ -437,6 +455,14 @@ export function MenuScan({
                     ? () => {
                         const file = state.retry!
                         void handleFile(file, state.mode)
+                      }
+                    : undefined
+                }
+                onBasicScan={
+                  state.retry
+                    ? () => {
+                        const file = state.retry!
+                        void runBasicFallback(file)
                       }
                     : undefined
                 }

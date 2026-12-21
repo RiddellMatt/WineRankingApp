@@ -11465,7 +11465,7 @@ button.predicted-score.is-locked {
   margin-top: 0.25rem;
 }
 
-/* A failed menu or shelf scan: a flat card with what went wrong and the next
+/* A failed menu, shelf or label scan: a flat card with what went wrong and the next
    step. The main action is neutral, since Scan label already holds the one red
    button on this screen. */
 .scan-failed-card {
@@ -11480,25 +11480,25 @@ button.predicted-score.is-locked {
   border-radius: var(--radius);
 }
 
-.menu-scan-status .scan-failed-card p {
+.scan-failed-card p {
   margin: 0;
   text-align: left;
 }
 
-.menu-scan-status .scan-failed-title {
+.scan-failed-card .scan-failed-title {
   color: var(--text);
   font-size: var(--fs-16);
   font-weight: 600;
   line-height: 1.3;
 }
 
-.menu-scan-status .scan-failed-detail {
+.scan-failed-card .scan-failed-detail {
   color: var(--text-dim);
   font-size: var(--fs-15);
   line-height: 1.4;
 }
 
-.menu-scan-status .scan-failed-kept {
+.scan-failed-card .scan-failed-kept {
   color: var(--text-faint);
   font-size: var(--fs-13);
 }
@@ -11508,6 +11508,22 @@ button.predicted-score.is-locked {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.6rem;
+}
+
+.scan-failed-actions .btn {
+  /* The standard 44px button, not the 32px small one. */
+  min-height: 2.75rem;
+  padding: 0.6rem 1.25rem;
+  font-size: var(--fs-15);
+}
+
+/* Offline, the pill sits over the bottom of the page: leave room to scroll the card clear of it. */
+.scan-failed-card.offline {
+  margin-bottom: 4.5rem;
+}
+
+.scan-box .scan-failed-card.offline {
+  margin-bottom: 0;
 }
 
 .btn.scan-failed-main {
@@ -11523,6 +11539,11 @@ button.predicted-score.is-locked {
 
 .scan-summary-error {
   margin-top: 0.5rem;
+}
+
+/* The same card under Scan the label, when the AI request couldn't connect (#334). */
+.scan-box .scan-failed-card {
+  margin: 0.5rem 0 0;
 }
 
 .feed-invite {
