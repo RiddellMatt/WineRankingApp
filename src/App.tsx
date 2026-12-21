@@ -2925,13 +2925,15 @@ export default function App() {
           aria-current={view === 'insights' ? 'page' : undefined}
           onClick={() => selectTab('insights')}
         >
-          <IconBarChart className="tab-icon-svg" size={22} />
+          <span className="tab-icon-anchor">
+            <IconBarChart className="tab-icon-svg" size={22} />
+            {!pro && (
+              <span className="tab-lock-badge" role="img" aria-label="Decanti Pro" title="Decanti Pro">
+                <IconLock className="tab-lock-icon" size={9} />
+              </span>
+            )}
+          </span>
           <span className="tab-dock-label">Stats</span>
-          {!pro && (
-            <span className="tab-lock-badge" title="Decanti Pro">
-              <IconLock className="tab-lock-icon" size={10} />
-            </span>
-          )}
         </button>
         <button
           type="button"
