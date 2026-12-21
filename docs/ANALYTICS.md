@@ -39,6 +39,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `shelf_scan_completed` | AI shop-shelf scan returns | `pro`, `wines_found` (this photo), `more_photos` (added to an earlier shelf photo), `free_remaining` |
 | `shelf_scan_failed` | AI shop-shelf scan errors | `reason` |
 | `label_scan_completed` | AI label scan returns | `pro` |
+| `scan_fallback_basic` | Someone taps "Use basic scan" after an AI scan failed offline or on the network (#334) | `kind` (`menu`, `label`) |
 | `wine_shared` | A share card is published | `context` (card format) |
 | `invite_shared` | An invite link is shared | |
 | `friend_request_sent` | A friend request is sent | |

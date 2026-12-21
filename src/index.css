@@ -11313,7 +11313,7 @@ button.predicted-score.is-locked {
   margin-top: 0.25rem;
 }
 
-/* A failed menu or shelf scan: a flat card with what went wrong and the next
+/* A failed menu, shelf or label scan: a flat card with what went wrong and the next
    step. The main action is neutral, since Scan label already holds the one red
    button on this screen. */
 .scan-failed-card {
@@ -11328,25 +11328,25 @@ button.predicted-score.is-locked {
   border-radius: var(--radius);
 }
 
-.menu-scan-status .scan-failed-card p {
+.scan-failed-card p {
   margin: 0;
   text-align: left;
 }
 
-.menu-scan-status .scan-failed-title {
+.scan-failed-card .scan-failed-title {
   color: var(--text);
   font-size: var(--fs-16);
   font-weight: 600;
   line-height: 1.3;
 }
 
-.menu-scan-status .scan-failed-detail {
+.scan-failed-card .scan-failed-detail {
   color: var(--text-dim);
   font-size: var(--fs-15);
   line-height: 1.4;
 }
 
-.menu-scan-status .scan-failed-kept {
+.scan-failed-card .scan-failed-kept {
   color: var(--text-faint);
   font-size: var(--fs-13);
 }
@@ -11371,6 +11371,11 @@ button.predicted-score.is-locked {
 
 .scan-summary-error {
   margin-top: 0.5rem;
+}
+
+/* The same card under Scan the label, when the AI request couldn't connect (#334). */
+.scan-box .scan-failed-card {
+  margin: 0.5rem 0 0;
 }
 
 .feed-invite {

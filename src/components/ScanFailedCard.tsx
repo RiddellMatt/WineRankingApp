@@ -10,11 +10,15 @@ interface Props {
   showScanKept: boolean
   onAnotherPhoto: () => void
   onRetrySame?: () => void
+  /** Read the same photo on this phone instead (offline or network failures only). */
+  onBasicScan?: () => void
 }
 
-/** A failed menu or shelf scan: what went wrong, and the next step. */
-export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onRetrySame }: Props) {
+/** A failed menu, shelf or label scan: what went wrong, and the next step. */
+export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onRetrySame, onBasicScan }: Props) {
   const retry = failure.retrySame && onRetrySame
+  // With no connection, the basic scan is the step that works now, so it leads.
+  const basic = failure.basicFallback && onBasicScan
   return (
     <div ref={ref} className="scan-failed-card" role="alert">
       <p className="scan-failed-title">{failure.title}</p>
@@ -22,9 +26,15 @@ export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onR
       {showScanKept && failure.scanKept && (
         <p className="scan-failed-kept">This didn't use up a free scan.</p>
       )}
-      {(failure.anotherPhoto || retry) && (
+      {(failure.anotherPhoto || retry || basic) && (
         <div className="scan-failed-actions">
-          {failure.anotherPhoto && (
+          {basic && (
+            <button type="button" className="btn ghost small scan-failed-main" onClick={onBasicScan}>
+              Use basic scan
+            </button>
+          )}
+          {/* Without a connection another photo fails the same way, so it steps aside. */}
+          {failure.anotherPhoto && !basic && (
             <button type="button" className="btn ghost small scan-failed-main" onClick={onAnotherPhoto}>
               <IconCamera size={16} /> Try another photo
             </button>

@@ -83,6 +83,7 @@ export type AnalyticsEvent =
     }
   | { name: 'shelf_scan_failed'; props: { reason: string } }
   | { name: 'label_scan_completed'; props: { pro: boolean } }
+  | { name: 'scan_fallback_basic'; props: { kind: 'menu' | 'label' } }
   | { name: 'wine_shared'; props: { context: string } }
   | { name: 'invite_shared'; props?: Record<string, never> }
   | { name: 'friend_request_sent'; props?: Record<string, never> }

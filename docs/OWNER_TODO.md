@@ -6,6 +6,11 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Offline basic scan (#334)
+
+- [ ] **Decide: does an offline "Use basic scan" use up a free AI scan?** (2026-12-21, issue #334, its draft pull request). Built as no: the basic scan runs on the phone and is free for everyone, guests included. Say yes or no on the pull request. If yes, Claude flips `BASIC_FALLBACK_USES_FREE_SCAN` in `src/lib/scanFailure.ts`; the server would also need to record on-device scans for the count to stick, which is a separate change.
+  Why: it's the one money question in this change, and the pull request can't merge without your answer.
+
 ### Profile saves (42P17)
 
 - [ ] **Check profile saves in the app** (2026-12-20, issue #363). Claude applied `20261220_profiles_update_no_recursion.sql` on 2026-12-20 with your OK and checked it on production: the policy reads `(( SELECT auth.uid() AS uid) = id)`, `reset_profile` no longer touches it, and rolled-back saves as the test account worked (name saved; `created_at`, `email`, `is_pro`, `referral_code` and progress unchanged after an attempt to change them; another user's row untouched).

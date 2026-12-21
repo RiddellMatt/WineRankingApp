@@ -9,6 +9,13 @@ import {
 } from '../lib/labelScanApi'
 import { isRetryableScanError, scanErrorMessage } from '../lib/functionError'
 import { LoadError } from './LoadError'
+import {
+  freeScansAfterBasicFallback,
+  isLabelNetworkError,
+  labelNetworkFailure,
+  type ScanFailure,
+} from '../lib/scanFailure'
+import { ScanFailedCard } from './ScanFailedCard'
 import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import {
   baselineFromAiLabel,
@@ -97,6 +104,11 @@ interface Props {
   createNew?: boolean
 }
 
+/** The phone's view of the connection, read when a label scan starts or fails. */
+function isOnline(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine !== false
+}
+
 export function WineForm({
   initial,
   formMode = 'tried',
@@ -176,6 +188,10 @@ export function WineForm({
   const [scanSummary, setScanSummary] = useState('')
   /** The photo to send again when a scan failed for a reason a retry could fix. */
   const [scanRetryFile, setScanRetryFile] = useState<File | null>(null)
+  /** The AI request couldn't reach the server: offers a basic scan of the same photo (#334). */
+  const [scanNetworkFailure, setScanNetworkFailure] = useState<ScanFailure | null>(null)
+  /** The last scan was a basic one the person chose after a network failure. */
+  const [scanFallback, setScanFallback] = useState(false)
   // Fields an AI scan filled in but could not read clearly. Editing one clears it.
   const [unsureFields, setUnsureFields] = useState<LabelScanField[]>([])
   const isUnsure = (field: LabelScanField) => unsureFields.includes(field)
@@ -437,7 +453,7 @@ export function WineForm({
     setTasteBasedOn(basedOn)
   }, [varietal, name, shownType, tasteTouched])
 
-  function applyScan(scan: ScanResult, mode: 'ai' | 'basic', uncertain: LabelScanField[] = []) {
+  function applyScan(scan: ScanResult, mode: 'ai' | 'basic' | 'fallback', uncertain: LabelScanField[] = []) {
     const found: string[] = []
     // Prefill only; never overwrite something the user already typed.
     if (scan.name && !name.trim()) {
@@ -503,7 +519,9 @@ export function WineForm({
       setScanSummary(
         mode === 'ai'
           ? labelScanSummary(found, unsure)
-          : `Updated ${found.join(', ')} from label scan.`,
+          : mode === 'fallback'
+            ? `Basic scan on this phone: updated ${found.join(', ')}.`
+            : `Updated ${found.join(', ')} from label scan.`,
       )
     }
   }
@@ -515,14 +533,37 @@ export function WineForm({
     }, 80)
   }
 
-  async function runBasicScan(file: File) {
+  async function runBasicScan(file: File, fallback = false) {
     setScanMode('basic')
     setScanState('scanning')
     setScanPct(0)
     setScanSummary('')
+    setScanNetworkFailure(null)
+    setScanFallback(fallback)
     setUnsureFields([])
     const { scanLabel } = await import('../scanner')
-    applyScan(await scanLabel(file, setScanPct), 'basic')
+    applyScan(await scanLabel(file, setScanPct), fallback ? 'fallback' : 'basic')
+  }
+
+  /** "Use basic scan" after a network failure: the person chose it (#334). */
+  async function runBasicFallback(file: File) {
+    track({ name: 'scan_fallback_basic', props: { kind: 'label' } })
+    try {
+      await runBasicScan(file, true)
+      const freeLeft = freeScansAfterBasicFallback(freeScans, Boolean(pro))
+      if (freeLeft != null) setFreeScansLeft(freeLeft)
+    } catch {
+      setScanState('failed')
+      setScanSummary('Scanning failed on this device. You can still enter the wine manually.')
+    }
+  }
+
+  /** The AI request couldn't reach the server. Nothing is counted on this phone. */
+  function showNetworkFailure(file: File, online: boolean) {
+    setScanState('failed')
+    setScanSummary('')
+    setScanRetryFile(file)
+    setScanNetworkFailure(labelNetworkFailure(online))
   }
 
   async function runAiScan(file: File) {
@@ -533,6 +574,8 @@ export function WineForm({
     setScanPct(15)
     setScanSummary('')
     setScanRetryFile(null)
+    setScanNetworkFailure(null)
+    setScanFallback(false)
     setUnsureFields([])
     const controller = new AbortController()
     scanAbortRef.current = controller
@@ -547,6 +590,7 @@ export function WineForm({
     } catch (err) {
       // Cancelled: the form is already back as it was.
       if (controller.signal.aborted) return
+      const online = isOnline()
       if (err instanceof LabelScanError) {
         if (err.code === 'not_configured') {
           await runBasicScan(file)
@@ -562,12 +606,20 @@ export function WineForm({
           await runBasicScan(file)
           return
         }
+        if (isLabelNetworkError(err.code, online)) {
+          showNetworkFailure(file, online)
+          return
+        }
         setScanState('failed')
         setScanSummary(scanErrorMessage(err.message, err.code))
         if (isRetryableScanError(err.code)) setScanRetryFile(file)
         return
       }
       console.warn('Label scan failed', err)
+      if (isLabelNetworkError(undefined, online)) {
+        showNetworkFailure(file, online)
+        return
+      }
       setScanState('failed')
       setScanSummary("Couldn't read that photo. Try again in a moment.")
       setScanRetryFile(file)
@@ -580,7 +632,10 @@ export function WineForm({
 
   async function handleScanFile(file: File) {
     try {
-      if (aiAvailable) {
+      if (aiAvailable && !isOnline()) {
+        // No connection: say so now. The photo never leaves the phone.
+        showNetworkFailure(file, false)
+      } else if (aiAvailable) {
         await runAiScan(file)
       } else {
         await runBasicScan(file)
@@ -821,7 +876,15 @@ export function WineForm({
                 e.target.value = ''
               }}
             />
-            {scanSummary && scanState === 'failed' && scanRetryFile ? (
+            {scanNetworkFailure && scanState === 'failed' && scanRetryFile ? (
+              <ScanFailedCard
+                failure={scanNetworkFailure}
+                showScanKept={false}
+                onAnotherPhoto={() => scanInputRef.current?.click()}
+                onRetrySame={() => void handleScanFile(scanRetryFile)}
+                onBasicScan={() => void runBasicFallback(scanRetryFile)}
+              />
+            ) : scanSummary && scanState === 'failed' && scanRetryFile ? (
               <LoadError
                 className="scan-summary-error"
                 message={scanSummary}
@@ -836,7 +899,7 @@ export function WineForm({
                 {scanSummary}
               </p>
             )}
-            {!pro && signedIn && cloudConfigured && onUpgrade && scanMode === 'basic' &&
+            {!pro && signedIn && cloudConfigured && onUpgrade && scanMode === 'basic' && !scanFallback && !scanNetworkFailure &&
               (scanState === 'done' || scanState === 'failed') && (
                 <p className="scan-summary">
                   <button type="button" className="link-btn" onClick={() => onUpgrade('label_scan')}>
