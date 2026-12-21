@@ -590,8 +590,8 @@ textarea::placeholder {
 
 .tab-lock-badge {
   position: absolute;
-  top: -0.3rem;
-  right: -0.6rem;
+  top: -0.4rem;
+  right: -0.85rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -599,17 +599,11 @@ textarea::placeholder {
   height: 0.95rem;
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface-elevated) 88%, var(--text));
-  color: var(--accent);
-  /* Inner accent ring, then a bar-coloured ring that cuts the badge out of
-     the icon where they overlap. */
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent),
-    0 0 0 2px var(--tab-lock-cutout, var(--surface));
+  color: var(--text);
+  /* No cut-out ring: the badge sits clear of the chart's right bar, so it
+     needs none (a solid ring showed as a dark halo on the translucent bar). */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent);
   pointer-events: none;
-}
-
-.tab.active .tab-lock-badge {
-  --tab-lock-cutout: var(--selected-bg);
 }
 
 .tab-lock-icon {

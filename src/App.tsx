@@ -2928,7 +2928,7 @@ export default function App() {
           <span className="tab-icon-anchor">
             <IconBarChart className="tab-icon-svg" size={22} />
             {!pro && (
-              <span className="tab-lock-badge" title="Decanti Pro">
+              <span className="tab-lock-badge" role="img" aria-label="Decanti Pro" title="Decanti Pro">
                 <IconLock className="tab-lock-icon" size={9} />
               </span>
             )}
