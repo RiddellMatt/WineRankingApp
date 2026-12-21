@@ -11479,8 +11479,19 @@ button.predicted-score.is-locked {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
 }
 
+/* While the banner shows, the scroll area ends with room for it, so the
+   last card or link scrolls clear instead of sitting underneath (#335).
+   FeedbackHost measures how much the banner covers and sets the height. */
+html.is-offline .content::after {
+  content: '';
+  display: block;
+  height: var(--offline-banner-space, 4rem);
+}
+
+/* Toasts sit above the banner by its measured height, so a two-line banner
+   on a small phone isn't covered (#335). The fallback is the old offset. */
 .offline-banner + .toast-region {
-  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 3.6rem);
+  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 0.5rem + var(--offline-banner-height, 2.6rem) + 0.5rem);
 }
 
 .toast-region {
