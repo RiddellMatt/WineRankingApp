@@ -116,8 +116,11 @@ export type AnalyticsEvent =
   | { name: 'history_import_completed'; props: { source: string; imported: number; held_back: number; pro: boolean } }
 
 const OPT_OUT_KEY = 'decanti.analyticsOptOut'
-const SIGNED_UP_KEY = 'decanti.analyticsSignedUp'
+/** Written by builds before #396; read only, so an upgrade does not count the account twice. */
+const LEGACY_SIGNED_UP_KEY = 'decanti.analyticsSignedUp'
 const LAST_USER_KEY = 'decanti.analyticsLastUser'
+/** The account whose sign-up claim this device has settled (won or lost). */
+const CLAIMED_KEY = 'decanti.analyticsClaimedUser'
 
 type QueuedCall = (client: PostHog) => void
 
@@ -255,58 +258,112 @@ export function track(event: AnalyticsEvent): void {
   withClient((ph) => ph.capture(event.name, event.props ?? {}))
 }
 
+/** Server answer to "may this device send `signed_up` for the account?" */
+export type SignupClaim = 'won' | 'lost' | 'error'
+
 /**
- * Tie events to the signed-in account. `createdAt` lets us record a sign-up
- * once, including Google and Apple sign-ups that never pass through a form.
- * A returning account that is new to this device records `signed_in` instead.
+ * Tie events to the signed-in account and record `signed_up` or `signed_in`.
+ * `claimSignup` asks the server (`claim_signup_event`) whether this session
+ * sends the account's one `signed_up`; it resolves true for exactly one
+ * caller per account, false once claimed, and null or a rejection when it
+ * could not be decided (offline, no profile row yet).
  */
 export function identifyUser(
   userId: string,
-  info: { createdAt?: string; method?: string; pro?: boolean; referred?: boolean } = {},
+  info: {
+    method?: string
+    pro?: boolean
+    referred?: boolean
+    claimSignup?: () => Promise<boolean | null>
+  } = {},
 ): void {
   withClient((ph) => {
     ph.identify(userId, info.pro === undefined ? undefined : { pro: info.pro })
   })
-  const method = info.method || 'email'
-  const kind = accountEventKind({
-    userId,
-    createdAt: info.createdAt,
-    now: Date.now(),
-    signedUpUser: readKey(SIGNED_UP_KEY),
-    lastUser: readKey(LAST_USER_KEY),
-  })
-  writeKey(LAST_USER_KEY, userId)
-  if (kind === 'signed_up') {
-    track({ name: 'signed_up', props: { method, referred: Boolean(info.referred) } })
-    writeKey(SIGNED_UP_KEY, userId)
-  } else if (kind === 'signed_in') {
-    track({ name: 'signed_in', props: { method } })
+  // Nothing could be sent without PostHog, so leave the claim for a build that can.
+  if (!isAnalyticsConfigured() || !info.claimSignup) return
+  if (readKey(CLAIMED_KEY) === userId) {
+    // This device already settled the claim for this account: a session restore.
+    return
   }
+  void recordAccountEvent({
+    userId,
+    method: info.method || 'email',
+    referred: Boolean(info.referred),
+    claimSignup: info.claimSignup,
+    send: track,
+  })
 }
 
-/** An account counts as new for this long after it is created. */
-export const SIGNED_UP_WINDOW_MS = 10 * 60 * 1000
+/**
+ * Asks the server for the account's sign-up claim, then records the event and
+ * remembers the account on this device. Exported for tests; the app goes
+ * through identifyUser.
+ */
+export async function recordAccountEvent(input: {
+  userId: string
+  method: string
+  referred: boolean
+  claimSignup: () => Promise<boolean | null>
+  send: (event: AnalyticsEvent) => void
+}): Promise<'signed_up' | 'signed_in' | null> {
+  const { userId, method, referred } = input
+  const claim = await settleClaim(userId, input.claimSignup)
+  const { event, remember } = accountEvent({
+    userId,
+    claim,
+    lastUser: readKey(LAST_USER_KEY),
+    legacySignedUpUser: readKey(LEGACY_SIGNED_UP_KEY),
+  })
+  if (remember) {
+    // A second request that shared this claim finds the device already settled.
+    if (readKey(CLAIMED_KEY) === userId) return null
+    writeKey(LAST_USER_KEY, userId)
+    writeKey(CLAIMED_KEY, userId)
+  }
+  if (event === 'signed_up') input.send({ name: 'signed_up', props: { method, referred } })
+  else if (event === 'signed_in') input.send({ name: 'signed_in', props: { method } })
+  return event
+}
+
+/** One claim request per account at a time; the session can change twice in a row. */
+const pendingClaims = new Map<string, Promise<SignupClaim>>()
+
+function settleClaim(userId: string, claimSignup: () => Promise<boolean | null>): Promise<SignupClaim> {
+  const pending = pendingClaims.get(userId)
+  if (pending) return pending
+  const request = claimSignup()
+    .then((result): SignupClaim => (result === true ? 'won' : result === false ? 'lost' : 'error'))
+    .catch((): SignupClaim => 'error')
+    .finally(() => pendingClaims.delete(userId))
+  pendingClaims.set(userId, request)
+  return request
+}
 
 /**
- * Which account event a session start records: `signed_up` once for an
- * account created in the last 10 minutes, `signed_in` when a returning account
- * is new to this device, and nothing for a session restore on app start.
- * `signed_up` with `app_env = release` is the 500-user target, so keep this
- * in step with scripts/analytics-events.test.ts.
+ * Which account event a session start records, from the server's claim.
+ * The phone's clock and the account's age are deliberately not inputs (#396):
+ * the server decides newness. `signed_up` with `app_env = release` is the
+ * 500-user target, so keep this in step with scripts/analytics-events.test.ts.
+ *
+ * - won: `signed_up`, unless this device already sent it for the account
+ *   under the old 10-minute rule (the legacy flag), then nothing.
+ * - lost: `signed_in` when the account is new to this device, else nothing.
+ * - error: nothing, and the device is not marked, so the next session asks again.
  */
-export function accountEventKind(input: {
+export function accountEvent(input: {
   userId: string
-  createdAt?: string
-  now: number
-  /** The account this device last recorded `signed_up` for. */
-  signedUpUser: string | null
+  claim: SignupClaim
   /** The account this device last identified. */
   lastUser: string | null
-}): 'signed_up' | 'signed_in' | null {
-  const created = input.createdAt ? Date.parse(input.createdAt) : NaN
-  const isNew = Number.isFinite(created) && input.now - created < SIGNED_UP_WINDOW_MS
-  if (isNew) return input.signedUpUser === input.userId ? null : 'signed_up'
-  return input.lastUser === input.userId ? null : 'signed_in'
+  /** The account an older build last recorded `signed_up` for on this device. */
+  legacySignedUpUser: string | null
+}): { event: 'signed_up' | 'signed_in' | null; remember: boolean } {
+  if (input.claim === 'error') return { event: null, remember: false }
+  if (input.claim === 'won') {
+    return { event: input.legacySignedUpUser === input.userId ? null : 'signed_up', remember: true }
+  }
+  return { event: input.lastUser === input.userId ? null : 'signed_in', remember: true }
 }
 
 function readKey(key: string): string | null {
@@ -332,6 +389,7 @@ export function setUserProperties(props: Record<string, string | number | boolea
 export function resetAnalyticsUser(): void {
   try {
     localStorage.removeItem(LAST_USER_KEY)
+    localStorage.removeItem(CLAIMED_KEY)
   } catch {
     // Ignore.
   }

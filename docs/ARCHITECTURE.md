@@ -38,6 +38,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
   - `wines`: `wineDb.ts`
   - `profiles`: `profileDb.ts`. The app can read only the columns granted in `20261213_security_audit_fixes.sql`: grant a new column there before the app selects it.
     - `avatar_url` must be null or the owner's own file in the public `avatars` bucket (`https://<prod ref>.supabase.co/storage/v1/object/public/avatars/<id>/avatar.<ext>?v=<digits>`), enforced by the `profiles_avatar_url_own_storage` CHECK (`20261222_profiles_avatar_url_own_storage.sql`, #366). `uploadAvatar` in `profileDb.ts` writes that shape; `scripts/profiles-avatar-url.test.ts` keeps the two in step. The project ref is pinned, so uploads fail on a database with another ref.
+    - `signup_event_sent_at` marks the account's one `signed_up` as sent. Only `claim_signup_event()` sets it (`20261224_signup_event_claim.sql`, #396); `private.protect_profile_entitlements` stops a profile update changing it, and the app never reads it. `identifyUser` in `lib/analytics.ts` calls the claim; `scripts/signup-event-claim.test.ts` keeps the migration in step.
   - `friendships`: `friendsDb.ts`
   - `activity_events` and reactions: `activityEventsDb.ts`, `activityReactions.ts`. `guard_activity_event` rebuilds each event from server badge and journey catalogs (`20261213_security_audit_fixes.sql`), kept in step by `scripts/activity-event-guard.test.ts`.
   - `notifications`: `notificationsDb.ts`
@@ -88,5 +89,5 @@ Failures go to PostHog error tracking through `captureServerError` (`_shared/pos
 
 ## Analytics and tests
 
-- `lib/analytics.ts`: PostHog events and `captureError`. Event list in `docs/ANALYTICS.md`.
+- `lib/analytics.ts`: PostHog events and `captureError`. Event list in `docs/ANALYTICS.md`. `signed_up` is decided by the server claim above, not the phone's clock.
 - `npm test` runs `scripts/*.test.*` with `node:test`; tests load app modules through Vite's `ssrLoadModule` (see `scripts/apple-sign-in.test.ts`).

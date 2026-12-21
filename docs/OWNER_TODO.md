@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Count each sign-up once (#396)
+
+- [ ] **OK and apply the `signed_up` claim migration before the next TestFlight or Play build** (2026-12-21, issue #396, signed-up-once PR). Say "OK to apply 20261224_signup_event_claim.sql" in chat and Claude applies it through the Supabase connector and checks it; or apply it yourself:
+  1. Supabase → SQL editor (production project): run `supabase/migrations/20261224_signup_event_claim.sql`.
+  2. Check: `select count(*) from public.profiles where signup_event_sent_at is null;` returns 0, and `select proname, prosecdef from pg_proc where proname = 'claim_signup_event';` returns one row with `t`.
+  3. Order: apply it before any TestFlight or Play build that includes this PR. A build with this code against a database without the function sends no `signed_up` at all until the migration lands (it retries every session, so nothing is lost for good, but the count waits).
+  Why: `signed_up` with `app_env = release` is the 500-user target; this stops it double-counting a second device and stops losing sign-ups whose phone clock is fast or whose first session is more than 10 minutes after sign-up.
+
 ### Launch funnel events (#393)
 
 - [ ] **Check the funnel events from a TestFlight build and a Sandbox purchase** (2026-12-21, issue #393, launch funnel PR). On a dev build Claude saw `signed_up`, `user_intent_set` (and the `user_intent` person property), `free_limit_reached` and `paywall_viewed` (`source = wishlist_full`) arrive in PostHog, and confirmed the `POSTHOG_KEY` edge-function secret works. What's left needs a phone and the store:

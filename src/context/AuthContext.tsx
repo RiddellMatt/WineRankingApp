@@ -200,10 +200,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const user = session?.user
     if (!user) return
     identifyUser(user.id, {
-      createdAt: user.created_at,
       method: (user.app_metadata?.provider as string | undefined) ?? 'email',
       // Email sign-ups carry the code in metadata; Google and Apple keep it on the device.
       referred: Boolean(user.user_metadata?.referral_code || loadRememberedReferralCode()),
+      claimSignup: claimSignupEvent,
     })
     syncAnalyticsOptOut(user)
   }, [session?.user])
@@ -365,4 +365,15 @@ export function useAuth(): AuthState {
   const ctx = useContext(AuthContext)
   if (!ctx) throw new Error('useAuth must be used within AuthProvider')
   return ctx
+}
+
+/**
+ * Marks this account's one `signed_up` as sent (#396). Resolves true for the
+ * first caller only, false once claimed, null when it can't be decided (no
+ * profile row yet, or the RPC isn't deployed); analytics retries next session.
+ */
+async function claimSignupEvent(): Promise<boolean | null> {
+  const { data, error } = await getSupabase().rpc('claim_signup_event')
+  if (error) throw error
+  return typeof data === 'boolean' ? data : null
 }
