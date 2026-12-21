@@ -12,6 +12,7 @@
 import { execSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 function loadPlaywright() {
@@ -24,7 +25,7 @@ function loadPlaywright() {
 }
 
 const { chromium } = loadPlaywright()
-const [base = 'http://localhost:5181', out = 'menu-card-renders'] = process.argv.slice(2)
+const [base = 'http://localhost:5181', out = join(tmpdir(), 'menu-card-renders')] = process.argv.slice(2)
 mkdirSync(out, { recursive: true })
 
 const USER = '11111111-1111-4111-8111-111111111111'

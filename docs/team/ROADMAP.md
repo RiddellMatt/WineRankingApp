@@ -10,6 +10,8 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Next: the first 90 days after release (toward 500 new users)
 
+- #404 Menu scan says "In your cellar, you rated it" for wines that only share two words, such as any Cabernet Sauvignon (p1).
+- #405 A two-price wine makes the result card's buttons collide at normal text size (p2). #406 Share sheet and 21+ dialog at large text (p2).
 - #381 Ranking question at large text: weak scroll cue, choice titles that don't scale (p2).
 - #334 Signed-in users who are offline should fall back to the on-device scan (p2; touches scan counting, so it will go to the board).
 - #335 The offline banner covers the bottom of scan results (p2).
@@ -21,6 +23,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-21: #388 "Add to cellar" and "Save" on scan result cards no longer overlap at large text: the card gives its text and buttons the full width, and the buttons stack when they don't fit (PR #403, QA and UX pass). Phones 360px wide or narrower get this layout at normal text too.
 - 2026-12-21: #397 test accounts don't count toward the 500: the app tags `testdecanti` addresses with `$internal_or_test_user` (on-device match, email not sent; Matt approved), the known test person is tagged, and the [New users toward 500](https://us.posthog.com/project/802478/insights/ll4rukXB) insight is on the launch dashboard with the test filter (PR #401). The after count waits on a TestFlight build with #401.
 - 2026-12-21: #396 `signed_up` once per account: a server-side claim replaces the 10-minute phone-clock rule (PR #398, migration applied and checked on production). Pre-TestFlight iOS batch passed and a TestFlight build went out (PR #399).
 - 2026-12-20: #376 the ranking question can be skipped: "Not now" saves nothing (both count equally) and it comes back at most once a week per device; the footer stays visible at large text (PR #380). It never re-showed on fresh accounts; the test account had simply never answered. Matt approved the two new analytics events and the snooze clearing.
