@@ -1954,14 +1954,13 @@ a.icon-btn {
 /* One taste line per result card; the sliders open under it on tap (#327). */
 .menu-taste {
   margin-top: 0.55rem;
+  container-type: inline-size;
 }
 
 /* The whole line is the toggle: it reads as a summary and opens the sliders. */
 .menu-taste-toggle {
   position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.35rem;
+  display: block;
   width: 100%;
   padding: 0;
   background: transparent;
@@ -1987,7 +1986,7 @@ a.icon-btn {
 }
 
 .menu-taste-summary {
-  flex: 1;
+  display: block;
   min-width: 0;
 }
 
@@ -1995,22 +1994,21 @@ a.icon-btn {
   color: var(--text-faint);
 }
 
-.menu-taste-toggle:hover,
+@media (hover: hover) {
+  .menu-taste-toggle:hover {
+    color: var(--text);
+  }
+}
+
 .menu-taste.open .menu-taste-toggle {
   color: var(--text);
 }
 
-.menu-taste-caption {
-  margin: 0;
-  padding-top: 0.45rem;
-  font-size: var(--fs-12);
-  color: var(--text-faint);
-}
-
+/* Sits right after the last word, so it stays with the text when the line wraps. */
 .menu-taste-chevron {
-  flex: none;
-  margin-top: 0.05rem;
-  color: var(--text-faint);
+  display: inline-block;
+  vertical-align: -0.2em;
+  color: var(--text-dim);
   transform: rotate(90deg);
   transition: transform var(--dur-base) var(--ease-out);
 }
@@ -2041,7 +2039,7 @@ a.icon-btn {
 
 .menu-taste .taste-display {
   margin-top: 0;
-  padding-top: 0.35rem;
+  padding-top: 0.55rem;
   max-width: none;
   gap: 0.28rem;
 }
@@ -2057,6 +2055,29 @@ a.icon-btn {
 .menu-taste .taste-track-row {
   grid-template-columns: 3.4rem minmax(0, 1fr) 3.4rem;
   gap: 0.4rem;
+}
+
+/* A narrow card (small phone, large text): labels above a full-width track. */
+@container (max-width: 17rem) {
+  .menu-taste .taste-track-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'left right'
+      'track track';
+    row-gap: 0.2rem;
+  }
+
+  .menu-taste .taste-track-row > :nth-child(1) {
+    grid-area: left;
+  }
+
+  .menu-taste .taste-track-row > :nth-child(2) {
+    grid-area: track;
+  }
+
+  .menu-taste .taste-track-row > :nth-child(3) {
+    grid-area: right;
+  }
 }
 
 .menu-save-btn {

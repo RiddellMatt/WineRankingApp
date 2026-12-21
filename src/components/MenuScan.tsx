@@ -10,7 +10,7 @@ import {
   menuMatchToWishlist,
 } from '../lib/wishlist'
 import { TasteDisplay } from './TasteProfile'
-import { tasteSummaryLine } from '../lib/tasteSummary'
+import { tasteSummaryLine, toggleKey } from '../lib/tasteSummary'
 import { matchMenu, matchParsedMenuWines, mergeMenuMatches, type MenuMatch } from '../menuMatch'
 import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
@@ -299,12 +299,7 @@ export function MenuScan({
   }
 
   function toggleTaste(key: string) {
-    setOpenTaste((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
+    setOpenTaste((prev) => toggleKey(prev, key))
   }
 
   function isSaved(match: MenuMatch): boolean {
@@ -554,13 +549,13 @@ export function MenuScan({
                       onClick={() => toggleTaste(key)}
                     >
                       <span className="menu-taste-summary">
-                        <span className="menu-taste-label">Typical taste:</span> {tasteLine}
+                        <span className="menu-taste-label">Typical {taste.basedOn}:</span> {tasteLine}
+                        {'\u00a0'}
+                        <IconChevron className="ui-icon menu-taste-chevron" size={16} />
                       </span>
-                      <IconChevron className="ui-icon menu-taste-chevron" size={16} />
                     </button>
                     <div className="menu-taste-panel" id={tastePanelId} inert={!tasteOpen}>
                       <div className="menu-taste-panel-inner">
-                        <p className="menu-taste-caption">Typical {taste.basedOn}</p>
                         <TasteDisplay taste={taste.taste} />
                       </div>
                     </div>
