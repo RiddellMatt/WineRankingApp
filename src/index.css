@@ -1962,25 +1962,133 @@ a.icon-btn {
   display: none;
 }
 
+/* One taste line per result card; the sliders open under it on tap (#327). */
 .menu-taste {
-  margin-top: 0.7rem;
+  margin-top: 0.55rem;
+  container-type: inline-size;
 }
 
-.menu-taste-caption {
-  margin: 0 0 0.35rem;
-  font-size: var(--fs-12);
+/* The whole line is the toggle: it reads as a summary and opens the sliders. */
+.menu-taste-toggle {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  font: inherit;
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  text-align: left;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color var(--dur-fast);
+}
+
+/* Invisible 44px tap area when the line is a single row. */
+.menu-taste-toggle::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: max(100%, 44px);
+  transform: translateY(-50%);
+}
+
+.menu-taste-summary {
+  display: block;
+  min-width: 0;
+}
+
+.menu-taste-label {
   color: var(--text-faint);
+}
+
+@media (hover: hover) {
+  .menu-taste-toggle:hover {
+    color: var(--text);
+  }
+}
+
+.menu-taste.open .menu-taste-toggle {
+  color: var(--text);
+}
+
+/* Sits right after the last word, so it stays with the text when the line wraps. */
+.menu-taste-chevron {
+  display: inline-block;
+  vertical-align: -0.2em;
+  color: var(--text-dim);
+  transform: rotate(90deg);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.menu-taste.open .menu-taste-chevron {
+  transform: rotate(-90deg);
+}
+
+/* Unfolds down from the line; cards below move only by the panel's height. */
+.menu-taste-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-base) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.menu-taste.open .menu-taste-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.menu-taste-panel-inner {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .menu-taste .taste-display {
   margin-top: 0;
+  padding-top: 0.55rem;
   max-width: none;
   gap: 0.28rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-taste-toggle,
+  .menu-taste-chevron,
+  .menu-taste-panel {
+    transition: none;
+  }
 }
 
 .menu-taste .taste-track-row {
   grid-template-columns: 3.4rem minmax(0, 1fr) 3.4rem;
   gap: 0.4rem;
+}
+
+/* A narrow card (small phone, large text): labels above a full-width track. */
+@container (max-width: 17rem) {
+  .menu-taste .taste-track-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'left right'
+      'track track';
+    row-gap: 0.2rem;
+  }
+
+  .menu-taste .taste-track-row > :nth-child(1) {
+    grid-area: left;
+  }
+
+  .menu-taste .taste-track-row > :nth-child(2) {
+    grid-area: track;
+  }
+
+  .menu-taste .taste-track-row > :nth-child(3) {
+    grid-area: right;
+  }
 }
 
 .menu-save-btn {

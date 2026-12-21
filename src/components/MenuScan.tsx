@@ -10,6 +10,7 @@ import {
   menuMatchToWishlist,
 } from '../lib/wishlist'
 import { TasteDisplay } from './TasteProfile'
+import { tasteSummaryLine, toggleKey } from '../lib/tasteSummary'
 import { matchMenu, matchParsedMenuWines, mergeMenuMatches, type MenuMatch } from '../menuMatch'
 import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
@@ -89,6 +90,8 @@ export function MenuScan({
 }: Props) {
   const [state, setState] = useState<State>({ phase: 'idle' })
   const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set())
+  // Result cards whose taste sliders are open. Per card; a new scan closes them all.
+  const [openTaste, setOpenTaste] = useState<Set<string>>(new Set())
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const shelfInputRef = useRef<HTMLInputElement>(null)
@@ -138,6 +141,7 @@ export function MenuScan({
     if (matches.length === 0) {
       setState({ phase: 'failed', failure: noWinesFailure('menu', false), mode: 'menu', viaAi: false })
     } else {
+      setOpenTaste(new Set())
       setState({ phase: 'results', matches, source: 'menu' })
     }
   }
@@ -177,6 +181,7 @@ export function MenuScan({
         // The server releases a scan that found no wines, so it isn't used up.
         setState({ phase: 'failed', failure: noWinesFailure(mode, true), mode, viaAi: true })
       } else {
+        setOpenTaste(new Set())
         setState({ phase: 'results', matches, remaining, source: mode })
       }
     } catch (err) {
@@ -291,6 +296,10 @@ export function MenuScan({
 
   function matchKey(match: MenuMatch, index: number): string {
     return `${match.line}|${match.price ?? ''}|${index}`
+  }
+
+  function toggleTaste(key: string) {
+    setOpenTaste((prev) => toggleKey(prev, key))
   }
 
   function isSaved(match: MenuMatch): boolean {
@@ -475,6 +484,9 @@ export function MenuScan({
             const saved = isSaved(m) || savedKeys.has(key)
             const saving = savingKey === key
             const taste = menuMatchTaste(m)
+            const tasteLine = tasteSummaryLine(taste.taste)
+            const tasteOpen = openTaste.has(key)
+            const tastePanelId = `menu-taste-${i}`
             const cellarDraft = menuMatchToTriedDraft(m)
             const inCellar =
               isInCellar?.(cellarDraft) ??
@@ -527,10 +539,26 @@ export function MenuScan({
                     ))}
                   </div>
                 )}
-                {!detailsLocked && (
-                  <div className="menu-taste">
-                    <p className="menu-taste-caption">Typical {taste.basedOn}</p>
-                    <TasteDisplay taste={taste.taste} />
+                {!detailsLocked && tasteLine && (
+                  <div className={`menu-taste${tasteOpen ? ' open' : ''}`}>
+                    <button
+                      type="button"
+                      className="menu-taste-toggle"
+                      aria-expanded={tasteOpen}
+                      aria-controls={tastePanelId}
+                      onClick={() => toggleTaste(key)}
+                    >
+                      <span className="menu-taste-summary">
+                        <span className="menu-taste-label">Typical {taste.basedOn}:</span> {tasteLine}
+                        {'\u00a0'}
+                        <IconChevron className="ui-icon menu-taste-chevron" size={16} />
+                      </span>
+                    </button>
+                    <div className="menu-taste-panel" id={tastePanelId} inert={!tasteOpen}>
+                      <div className="menu-taste-panel-inner">
+                        <TasteDisplay taste={taste.taste} />
+                      </div>
+                    </div>
                   </div>
                 )}
                 <div className="menu-result-actions">
