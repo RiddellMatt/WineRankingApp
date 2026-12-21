@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   OFFLINE_BANNER_GAP_PX,
   OFFLINE_FOOTER_GAP_PX,
+  OFFLINE_MIN_CONTENT_PX,
   offlineBannerLiftPx,
   solveOfflineSheet,
   type OfflineSheetLayout,
@@ -33,13 +34,14 @@ function sheet({ anchor, content, footer = 0, topGap = 100, bottomGap = 0 }: She
     const height = Math.min(available, content + space + footer)
     const top = anchor === 'top' ? topGap : anchor === 'bottom' ? SCREEN - bottomGap - height : topGap + (available - height) / 2
     const bottom = top + height
-    return { contentEnd: bottom - footer, footerTop: footer ? bottom - footer : null, sheetBottom: bottom }
+    return { contentTop: top, scrolls: content + space + footer > available, contentEnd: bottom - footer, footerTop: footer ? bottom - footer : null, sheetBottom: bottom }
   }
 }
 
 /** Solves, then checks the last line of content and the footer against the banner. */
 function solved(measure: (space: number) => OfflineSheetLayout) {
-  const { space, lift } = solveOfflineSheet(measure, REST)
+  const { space, lift, unpin } = solveOfflineSheet(measure, REST)
+  if (unpin) return { space, lift, unpin }
   const layout = measure(space)
   const banner = { top: REST.top - lift, bottom: REST.bottom - lift }
   if (layout.sheetBottom > banner.top) {
@@ -48,7 +50,7 @@ function solved(measure: (space: number) => OfflineSheetLayout) {
       assert.ok(layout.footerTop >= banner.bottom + OFFLINE_FOOTER_GAP_PX, 'the footer is clear of the banner')
     }
   }
-  return { space, lift }
+  return { space, lift, unpin }
 }
 
 test('a full-height sheet with a short footer keeps the banner in place and gets the room it covers', () => {
@@ -56,6 +58,7 @@ test('a full-height sheet with a short footer keeps the banner in place and gets
   assert.deepEqual(solved(sheet({ anchor: 'bottom', content: 900, footer: 120 })), {
     space: 547 - 453 + OFFLINE_BANNER_GAP_PX,
     lift: 0,
+    unpin: false,
   })
 })
 
@@ -67,14 +70,14 @@ test('the banner rises above a tall pinned footer, and the room follows it', () 
 })
 
 test('a sheet that scrolls whole gets room up to the banner', () => {
-  assert.deepEqual(solved(sheet({ anchor: 'bottom', content: 900 })), { space: 667 - 453 + OFFLINE_BANNER_GAP_PX, lift: 0 })
-  assert.deepEqual(solved(sheet({ anchor: 'bottom', content: 200 })), { space: 667 - 453 + OFFLINE_BANNER_GAP_PX, lift: 0 })
+  assert.deepEqual(solved(sheet({ anchor: 'bottom', content: 900 })), { space: 667 - 453 + OFFLINE_BANNER_GAP_PX, lift: 0, unpin: false })
+  assert.deepEqual(solved(sheet({ anchor: 'bottom', content: 200 })), { space: 667 - 453 + OFFLINE_BANNER_GAP_PX, lift: 0, unpin: false })
 })
 
 test('a dialog that ends above the banner is left alone', () => {
   for (const anchor of ['top', 'middle'] as const) {
-    assert.deepEqual(solved(sheet({ anchor, content: 200, bottomGap: 99 })), { space: 0, lift: 0 })
-    assert.deepEqual(solved(sheet({ anchor, content: 150, footer: 60, bottomGap: 99 })), { space: 0, lift: 0 })
+    assert.deepEqual(solved(sheet({ anchor, content: 200, bottomGap: 99 })), { space: 0, lift: 0, unpin: false })
+    assert.deepEqual(solved(sheet({ anchor, content: 150, footer: 60, bottomGap: 99 })), { space: 0, lift: 0, unpin: false })
   }
 })
 
@@ -86,11 +89,50 @@ test('dialogs that grow with the room still end up clear of the banner, footer i
   }
 })
 
+test('a footer too tall to fit the banner above is unpinned, not covered from above', () => {
+  // The Pro sheet at 375×667 and large text: raising the banner above the
+  // footer would put it over the close button, or off the top of the screen.
+  for (const footer of [450, 500, 560]) {
+    assert.equal(solveOfflineSheet(sheet({ anchor: 'bottom', content: 900, footer, topGap: 38 }), REST).unpin, true)
+  }
+})
+
+test('a short sheet keeps its footer pinned: the banner sits between its little content and the buttons', () => {
+  // The rank reveal at 430×932: about 100px of text above the buttons.
+  const { lift, unpin } = solveOfflineSheet(sheet({ anchor: 'bottom', content: 90, footer: 250 }), REST)
+  assert.ok(lift > 0)
+  assert.equal(unpin, false)
+})
+
+test('a raised banner always leaves the top of the sheet on screen and uncovered', () => {
+  for (let footer = 0; footer <= 640; footer += 7) {
+    const measure = sheet({ anchor: 'bottom', content: 900, footer, topGap: 38 })
+    const { space, lift, unpin } = solveOfflineSheet(measure, REST)
+    if (!unpin && lift > 0) assert.ok(REST.top - lift - measure(space).contentTop >= OFFLINE_MIN_CONTENT_PX, `footer ${footer}`)
+  }
+})
+
+test('the rank reveal and upload sheets pin their buttons, so the banner and toasts sit above them', () => {
+  assert.match(sheetSpace.match(/const BODIES = \[([^\]]*)\]/)![1], /'\.rank-reveal-body'/)
+  for (const file of ['RankReveal', 'UploadLocalWinesSheet']) {
+    const source = readFileSync(new URL(`../src/components/${file}.tsx`, import.meta.url), 'utf8')
+    assert.match(source, /className="rank-reveal-body"[\s\S]*className="rank-reveal-footer"[\s\S]*className="rank-reveal-actions"[\s\S]*rank-reveal-done/, file)
+  }
+})
+
+test('an unpinned sheet scrolls whole, and nothing is left on it back online', () => {
+  assert.match(css, /html\.is-offline \.offline-unpinned\s*\{\s*overflow-x:\s*hidden !important;\s*overflow-y:\s*auto !important/)
+  // As a flex item the room would shrink to nothing and nothing would scroll clear.
+  assert.match(css, /\.offline-unpinned::after\s*\{\s*flex:\s*none/)
+  assert.match(sheetSpace, /clearOfflineSheetSpace[\s\S]*classList\.remove\(UNPINNED\)/)
+})
+
 test('the banner only rises for a footer it would cover', () => {
-  assert.equal(offlineBannerLiftPx({ contentEnd: 400, footerTop: null, sheetBottom: 667 }, REST), 0)
-  assert.equal(offlineBannerLiftPx({ contentEnd: 380, footerTop: 380, sheetBottom: 440 }, REST), 0)
-  assert.equal(offlineBannerLiftPx({ contentEnd: 514, footerTop: 514, sheetBottom: 667 }, REST), 0)
-  assert.equal(offlineBannerLiftPx({ contentEnd: 508, footerTop: 508, sheetBottom: 667 }, REST), 6)
+  const at = { contentTop: 0, scrolls: false }
+  assert.equal(offlineBannerLiftPx({ ...at, contentEnd: 400, footerTop: null, sheetBottom: 667 }, REST), 0)
+  assert.equal(offlineBannerLiftPx({ ...at, contentEnd: 380, footerTop: 380, sheetBottom: 440 }, REST), 0)
+  assert.equal(offlineBannerLiftPx({ ...at, contentEnd: 514, footerTop: 514, sheetBottom: 667 }, REST), 0)
+  assert.equal(offlineBannerLiftPx({ ...at, contentEnd: 508, footerTop: 508, sheetBottom: 667 }, REST), 6)
 })
 
 test('every scroll area the measuring looks for gets the room in CSS, only while offline', () => {

@@ -44,8 +44,18 @@ export function isOfflineSpaceMeasurable(rootClasses: { contains(name: string): 
 /** Gap between a raised banner and the pinned footer under it, in px. */
 export const OFFLINE_FOOTER_GAP_PX = 8
 
+/**
+ * The least of a sheet's scroll area that stays visible above a raised banner,
+ * in px: room for the header, its close button and a little of what follows.
+ */
+export const OFFLINE_MIN_CONTENT_PX = 120
+
 /** A sheet's layout, in px from the top of the viewport, for a given amount of room. */
 export interface OfflineSheetLayout {
+  /** Where the scroll area starts. */
+  contentTop: number
+  /** True when the content doesn't all fit, so the scroll area scrolls. */
+  scrolls: boolean
   /** Where the scroll area's content box ends, the added room included. */
   contentEnd: number
   /** The top of what stays pinned under the scroll area; null when nothing does. */
@@ -84,19 +94,28 @@ const MAX_PASSES = 10
  * (dialogs hang from the top or sit in the middle), so this repeats until the
  * room is enough. A dialog hanging from the top only settles once it is as
  * tall as it can be, so that is the fallback.
+ *
+ * `unpin` says the footer is too tall for the banner to sit above it: raised,
+ * it would cover the header or leave the screen. The footer should then scroll
+ * with the rest of the sheet and the banner stay where it is.
  */
 export function solveOfflineSheet(
   measure: (space: number) => OfflineSheetLayout,
   rest: OfflineBannerRest,
-): { space: number; lift: number } {
+): { space: number; lift: number; unpin: boolean } {
   const need = (layout: OfflineSheetLayout) => {
     const lift = offlineBannerLiftPx(layout, rest)
-    return { lift, space: Math.max(0, Math.ceil(layout.contentEnd - (rest.top - lift - OFFLINE_BANNER_GAP_PX))) }
+    return {
+      lift,
+      // A short sheet that shows all it has isn't squeezed, however little that is.
+      unpin: lift > 0 && layout.scrolls && rest.top - lift - layout.contentTop < OFFLINE_MIN_CONTENT_PX,
+      space: Math.max(0, Math.ceil(layout.contentEnd - (rest.top - lift - OFFLINE_BANNER_GAP_PX))),
+    }
   }
   let space = 0
   for (let pass = 0; pass < MAX_PASSES; pass += 1) {
     const next = need(measure(space))
-    if (next.space <= space) return { space, lift: next.lift }
+    if (next.space <= space) return { ...next, space }
     space = next.space
   }
   return need(measure(FULL_HEIGHT_PX))

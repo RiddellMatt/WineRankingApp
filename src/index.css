@@ -11685,11 +11685,66 @@ html.is-offline :is(
   .wine-detail-body,
   .pro-paywall-body,
   .insights-leaders-body,
-  .taste-quiz-body
+  .taste-quiz-body,
+  .rank-reveal-body,
+  .offline-unpinned
 )::after {
   content: '';
   display: block;
   height: var(--offline-sheet-space, 0px);
+}
+
+/* A footer too tall to fit the banner above it scrolls with the rest, so the
+   banner stays in place, off the header (#390). Important: the Pro sheet's own
+   rule outranks a plain one. */
+html.is-offline .offline-unpinned {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+
+html.is-offline .offline-unpinned > * {
+  flex: none;
+  overflow: visible;
+}
+
+/* The room is a flex item too, and would otherwise shrink to nothing. */
+html.is-offline .offline-unpinned::after {
+  flex: none;
+}
+
+/* The rank reveal and the upload sheet keep their buttons pinned while
+   offline, so the banner and its toasts sit above them (#390). Online the two
+   wrappers have no box. */
+.rank-reveal-body,
+.rank-reveal-footer {
+  display: contents;
+}
+
+html.is-offline .rank-reveal-panel:has(> .rank-reveal-footer) {
+  display: flex;
+  flex-direction: column;
+}
+
+html.is-offline .rank-reveal-panel > :is(.share-sheet-grab, .rank-reveal-footer) {
+  flex-shrink: 0;
+}
+
+/* Centres the grab handle as it is in block layout. */
+html.is-offline .rank-reveal-panel > .share-sheet-grab {
+  align-self: center;
+}
+
+html.is-offline .rank-reveal-body {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html.is-offline .rank-reveal-footer {
+  display: block;
 }
 
 /* This one's ::after is its scroll fade. */
