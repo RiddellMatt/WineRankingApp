@@ -6,14 +6,6 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
-### Count each sign-up once (#396)
-
-- [ ] **OK and apply the `signed_up` claim migration before the next TestFlight or Play build** (2026-12-21, issue #396, signed-up-once PR). Say "OK to apply 20261224_signup_event_claim.sql" in chat and Claude applies it through the Supabase connector and checks it; or apply it yourself:
-  1. Supabase → SQL editor (production project): run `supabase/migrations/20261224_signup_event_claim.sql`.
-  2. Check: `select count(*) from public.profiles where signup_event_sent_at is null;` returns 0, and `select proname, prosecdef from pg_proc where proname = 'claim_signup_event';` returns one row with `t`.
-  3. Order: apply it before any TestFlight or Play build that includes this PR. A build with this code against a database without the function sends no `signed_up`, and the migration's backfill then flags every account that already exists, so accounts created on this code before the migration are lost for good (they are never counted later).
-  Why: `signed_up` with `app_env = release` is the 500-user target; this stops it double-counting a second device and stops losing sign-ups whose phone clock is fast or whose first session is more than 10 minutes after sign-up.
-
 ### Launch funnel events (#393)
 
 - [ ] **Check the funnel events from a TestFlight build and a Sandbox purchase** (2026-12-21, issue #393, launch funnel PR). On a dev build Claude saw `signed_up`, `user_intent_set` (and the `user_intent` person property), `free_limit_reached` and `paywall_viewed` (`source = wishlist_full`) arrive in PostHog, and confirmed the `POSTHOG_KEY` edge-function secret works. What's left needs a phone and the store:
@@ -279,6 +271,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **OK and apply the `signed_up` claim migration** (2026-12-21, issue #396, PR #398). Matt approved it in chat. Claude applied `20261224_signup_event_claim.sql` to production through the Supabase connector and checked it: 0 of 19 profiles without the flag, `claim_signup_event` is security definer, anon can't run it, authenticated can, and the profile guard locks the column. It was applied before any build that includes the PR, as the order required.
 - [x] **Decide: does an offline "Use basic scan" use up a free AI scan?** (2026-12-21, issue #334, PR #391) Decided 2026-12-21: no. Matt approved it as built in chat, along with the `scan_fallback_basic` analytics event (its only property is `kind`).
 
 - [x] **Add the Lowcountry roles plugin to your claude.ai account** (2026-12-20, claude-roles #16 and its pull request). Cloud sessions ignore the marketplace that `.claude/settings.json` declares: adding it needs the workspace trust dialog, which cloud sessions never show. So the `lowcountry` roles have never loaded in a cloud session, and every session falls back to running the role files by hand. Done 2026-12-21: a new WineRankingApp session listed the `lowcountry:*` agents and skills as plugin agents (synced from claude.ai), and `company-context` printed no setup warnings.
