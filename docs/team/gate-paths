@@ -1,5 +1,5 @@
 # Decanti: paths that always escalate to Matt. One "<glob> <category>" per line.
-# In a glob, * also matches across folders. Used by gate-check (lowcountry plugin).
+# In a glob, * also matches across folders. Used by scripts/gate-check (lowcountry plugin).
 
 # Database and server
 supabase/*                       database-or-server
