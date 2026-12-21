@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RANKING_PREFERENCE_OPTIONS } from '../lib/ranking'
+import { scrollEdgeOf, type ScrollEdge } from '../lib/scrollEdge'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import type { RankingPreference } from '../types'
 
@@ -15,18 +16,25 @@ export function RankingPreferenceModal({ onChoose, onSkip, busy = false }: Props
   const closeDialog = exit.close
   const bodyRef = useRef<HTMLDivElement>(null)
   // At large text sizes the choices scroll above the pinned footer; a divider
-  // then shows there is more above "Not now".
-  const [bodyScrolls, setBodyScrolls] = useState(false)
+  // then shows there is more above "Not now", and a fade at the bottom edge
+  // shows until the last choice is in view (#381).
+  const [edge, setEdge] = useState<ScrollEdge>({ scrolls: false, moreBelow: false })
 
   useLayoutEffect(() => {
     const body = bodyRef.current
     if (!body) return
-    const measure = () => setBodyScrolls(body.scrollHeight > body.clientHeight + 1)
+    const measure = () => {
+      const next = scrollEdgeOf(body)
+      setEdge((prev) => (prev.scrolls === next.scrolls && prev.moreBelow === next.moreBelow ? prev : next))
+    }
     measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(body)
-    return () => observer.disconnect()
+    body.addEventListener('scroll', measure, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(body)
+    return () => {
+      body.removeEventListener('scroll', measure)
+      observer?.disconnect()
+    }
   }, [])
 
   useEffect(() => {
@@ -41,7 +49,7 @@ export function RankingPreferenceModal({ onChoose, onSkip, busy = false }: Props
   return (
     <div className={`modal-backdrop ranking-onboarding-backdrop${exit.closingClass}`}>
       <div className="modal ranking-onboarding" role="dialog" aria-modal="true" aria-labelledby="ranking-onboarding-title">
-        <div className="ranking-onboarding-body" ref={bodyRef}>
+        <div className={`ranking-onboarding-body${edge.moreBelow ? ' has-more-below' : ''}`} ref={bodyRef}>
           <div className="modal-header">
             <h2 id="ranking-onboarding-title">Personalize your rankings</h2>
           </div>
@@ -62,7 +70,7 @@ export function RankingPreferenceModal({ onChoose, onSkip, busy = false }: Props
           </div>
         </div>
         {/* Pinned under the choices, so the way out shows even at large text sizes. */}
-        <div className={`ranking-onboarding-footer${bodyScrolls ? ' is-divided' : ''}`}>
+        <div className={`ranking-onboarding-footer${edge.scrolls ? ' is-divided' : ''}`}>
           <p className="ranking-onboarding-note">
             Skip it and both count equally. Change it any time in More → Ranking preference.
           </p>
