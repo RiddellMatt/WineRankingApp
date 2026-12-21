@@ -3090,7 +3090,7 @@ button.tasting-tag-pill-btn.active {
 /* ── Menu sommelier ─────────────────────────────────── */
 
 .menu-scan-status .menu-scan-warning {
-  color: var(--star);
+  color: var(--text-dim);
   font-size: var(--fs-15);
 }
 
