@@ -36,7 +36,7 @@ Status messages are neutral grey, never gold or red, so they don't read as error
 ## Shape and spacing
 
 - Card radius: `--radius` (14px). Pills and chips: 999px.
-- Cards are flat: a surface colour and a 1px border. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the Instagram icon and the story-style year recap.
+- Cards are flat: a surface colour and a 1px border. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the Instagram icon, the story-style year recap and scroll-edge fades (a short fade to the surface colour at the edge of a scroll box, only while more content is below).
 
 ## Icons
 

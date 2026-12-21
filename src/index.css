@@ -4525,6 +4525,7 @@ button.tasting-tag-pill-btn.active {
      size; at large text the title fell below its description (#381). */
   font-size: var(--fs-15);
   font-weight: 600;
+  color: var(--text);
   margin-bottom: 0.2rem;
 }
 
@@ -4545,6 +4546,19 @@ button.tasting-tag-pill-btn.active {
   flex-direction: column;
   max-height: calc(100dvh - max(1rem, var(--safe-top)) - max(1rem, var(--safe-bottom)));
   overflow: hidden;
+  /* Height-relative caps: the heading, lead and note grow with the text size
+     only until they would push the first choice out of view (#381). They
+     never get smaller than at the default size. */
+  --ro-fade: min(2rem, max(32px, 8dvh));
+  padding: min(1.5rem, max(24px, 3.5dvh)) min(1.6rem, max(25.6px, 5vw));
+}
+
+.ranking-onboarding .modal-header {
+  margin-bottom: min(1.1rem, max(17.6px, 1.8dvh));
+}
+
+.ranking-onboarding .modal-header h2 {
+  font-size: min(var(--fs-22), max(22px, 3.4dvh));
 }
 
 .ranking-onboarding-body {
@@ -4558,21 +4572,22 @@ button.tasting-tag-pill-btn.active {
 
 /* A fade at the bottom edge while more choices are below (#381). Sticky, so
    it stays on the scroll box's edge; the negative margin keeps it out of the
-   layout. Matches the .modal surface it fades into. */
+   layout. Matches the .modal surface it fades into. Its height is capped by
+   the screen height (--ro-fade), so it stays a cue, not a cover. */
 .ranking-onboarding-body.has-more-below::after {
   content: '';
   position: sticky;
   bottom: -4px;
   display: block;
-  height: 2rem;
-  margin: -2rem -4px 0;
+  height: var(--ro-fade, 2rem);
+  margin: calc(-1 * var(--ro-fade, 2rem)) -4px 0;
   background: linear-gradient(to bottom, transparent, var(--surface));
   pointer-events: none;
 }
 
 .ranking-onboarding-footer {
   flex: none;
-  padding-top: 0.9rem;
+  padding-top: min(0.9rem, max(14.4px, 1.4dvh));
   border-top: 1px solid transparent;
 }
 
@@ -4582,13 +4597,14 @@ button.tasting-tag-pill-btn.active {
 
 .ranking-onboarding-note {
   margin: 0;
-  font-size: var(--fs-13);
+  font-size: min(var(--fs-13), max(13px, 2.4dvh));
   color: var(--text-dim);
   text-align: center;
 }
 
 .ranking-onboarding-lead {
-  margin: 0 0 1rem;
+  margin: 0 0 min(1rem, max(16px, 1.6dvh));
+  font-size: min(1rem, max(16px, 2.6dvh));
   color: var(--text-dim);
 }
 
@@ -4608,7 +4624,7 @@ html .modal-backdrop.modal-backdrop.ranking-onboarding-backdrop {
 /* "Not now" sits under the choices: quieter than them, still a 44px target (.link-btn::after). */
 .ranking-onboarding-skip {
   display: block;
-  margin: 0.6rem auto 0;
+  margin: min(0.6rem, max(9.6px, 0.8dvh)) auto 0;
 }
 
 .account-ranking-list {
