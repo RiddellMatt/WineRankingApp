@@ -4521,6 +4521,9 @@ button.tasting-tag-pill-btn.active {
 
 .ranking-preference-title {
   display: block;
+  /* The cards are buttons, whose ~13.3px default does not follow the root
+     size; at large text the title fell below its description (#381). */
+  font-size: var(--fs-15);
   font-weight: 600;
   margin-bottom: 0.2rem;
 }
@@ -4551,6 +4554,20 @@ button.tasting-tag-pill-btn.active {
   /* Room for the cards' focus ring, which the scroll box would clip. */
   margin: -4px;
   padding: 4px;
+}
+
+/* A fade at the bottom edge while more choices are below (#381). Sticky, so
+   it stays on the scroll box's edge; the negative margin keeps it out of the
+   layout. Matches the .modal surface it fades into. */
+.ranking-onboarding-body.has-more-below::after {
+  content: '';
+  position: sticky;
+  bottom: -4px;
+  display: block;
+  height: 2rem;
+  margin: -2rem -4px 0;
+  background: linear-gradient(to bottom, transparent, var(--surface));
+  pointer-events: none;
 }
 
 .ranking-onboarding-footer {
