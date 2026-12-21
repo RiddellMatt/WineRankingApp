@@ -9,10 +9,12 @@ Newest first. Each item says where it came from and why it matters.
 ### Agent roles in cloud sessions
 
 - [ ] **Add the Lowcountry roles plugin to your claude.ai account** (2026-12-20, claude-roles #16 and its pull request). Cloud sessions ignore the marketplace that `.claude/settings.json` declares: adding it needs the workspace trust dialog, which cloud sessions never show. So the `lowcountry` roles have never loaded in a cloud session, and every session falls back to running the role files by hand.
-  1. Open claude.ai/customize/plugins (the same place your `claude-mods` mods come from).
-  2. Add a marketplace from GitHub: `RiddellMatt/claude-roles`. Then enable the `lowcountry` plugin.
-  3. Start a new WineRankingApp session and ask it to run `company-context`. It passes if there's no "lowcountry plugin is not loaded" warning and `/agents` lists `lowcountry:engineer`.
-  If claude.ai won't add it because the repo is private, tell Claude. The fallback keeps working, and the next step is to choose between an organization marketplace and a public `claude-roles`.
+  1. Open claude.ai/customize/plugins (in the desktop app: **Plugins** in the sidebar, or **Customize** → **Plugins**).
+  2. Select **Add** → **Add marketplace**, and enter `RiddellMatt/claude-roles`.
+  3. The repo is private: if the dialog shows **Connect GitHub** or **Install the Claude GitHub App**, do it and give the app access to `claude-roles`.
+  4. Find `lowcountry` among the plugins on that page, select it, then **Add**.
+  5. Start a new WineRankingApp session and ask it to run `company-context`. It passes if there's no "lowcountry plugin is not loaded" warning and the `lowcountry` roles show up as agents (a synced plugin may be named `lowcountry@synced`).
+  If you don't see **Add marketplace**, or it won't take the private repo, tell Claude. The fallback keeps working, and the next step is to choose between an organization marketplace and a public `claude-roles`.
   Why: with the plugin loaded, each role runs on its own model and tools without the session cloning `claude-roles` and rebuilding the roles by hand.
 
 ### Profile saves (42P17)
