@@ -6,6 +6,15 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Launch funnel events (#393)
+
+- [ ] **Check the funnel events from a TestFlight build and a Sandbox purchase** (2026-12-21, issue #393, launch funnel PR). On a dev build Claude saw `signed_up`, `user_intent_set` (and the `user_intent` person property), `free_limit_reached` and `paywall_viewed` (`source = wishlist_full`) arrive in PostHog, and confirmed the `POSTHOG_KEY` edge-function secret works. What's left needs a phone and the store:
+  1. On the next TestFlight build, create a brand-new account (use a `testdecanti+<suffix>@gmail.com` address, for example `testdecanti+tf1@gmail.com`, so it doesn't count toward the 500-user target) and take the quiz's first question. Tell Claude the address afterwards; it marks that person as a test user in PostHog (`$internal_or_test_user`) and excludes it. Then Claude will look for `signed_up` with `app_env = release` and `platform = ios`, and `user_intent_set`, from that account.
+  2. With that free account, open Pro and tap the yearly plan: `checkout_started` should arrive (`plan`, `store = app_store`, `source`, `trial`).
+  3. Finish the purchase with a Sandbox account (your step in #235). `purchase_completed` comes from the app (`plan`, `store`, `source`, `trial`); `trial_started` comes from the RevenueCat webhook (`platform = server`, `store = app_store`). Check that RevenueCat → Integrations → Webhooks points at `revenuecat-webhook` and its last delivery got 200.
+  4. Tell Claude when done; it ticks the matching lines in `docs/team/NATIVE_CHECKS.md` and reports PASS or FAIL on #393.
+  Why: `signed_up` with `app_env = release` counts toward the 500-user target, and the revenue and trial funnels in the weekly brief come from the rest. None of them has arrived from a real build yet.
+
 ### Profile saves (42P17)
 
 - [ ] **Check profile saves in the app** (2026-12-20, issue #363). Claude applied `20261220_profiles_update_no_recursion.sql` on 2026-12-20 with your OK and checked it on production: the policy reads `(( SELECT auth.uid() AS uid) = id)`, `reset_profile` no longer touches it, and rolled-back saves as the test account worked (name saved; `created_at`, `email`, `is_pro`, `referral_code` and progress unchanged after an attempt to change them; another user's row untouched).
