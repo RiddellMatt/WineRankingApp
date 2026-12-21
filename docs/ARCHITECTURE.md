@@ -89,5 +89,5 @@ Failures go to PostHog error tracking through `captureServerError` (`_shared/pos
 
 ## Analytics and tests
 
-- `lib/analytics.ts`: PostHog events and `captureError`. Event list in `docs/ANALYTICS.md`. `signed_up` is decided by the server claim above, not the phone's clock.
+- `lib/analytics.ts`: PostHog events and `captureError`. Event list in `docs/ANALYTICS.md`. `signed_up` is decided by the server claim above, not the phone's clock. Test accounts (`testdecanti…@gmail.com`) get `$internal_or_test_user` in the identify call (#397).
 - `npm test` runs `scripts/*.test.*` with `node:test`; tests load app modules through Vite's `ssrLoadModule` (see `scripts/apple-sign-in.test.ts`).

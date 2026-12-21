@@ -203,6 +203,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: (user.app_metadata?.provider as string | undefined) ?? 'email',
       // Email sign-ups carry the code in metadata; Google and Apple keep it on the device.
       referred: Boolean(user.user_metadata?.referral_code || loadRememberedReferralCode()),
+      // Only used on the device to tag test accounts (#397); not sent.
+      email: user.email,
       claimSignup: claimSignupEvent,
     })
     syncAnalyticsOptOut(user)

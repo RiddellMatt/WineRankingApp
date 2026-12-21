@@ -6,6 +6,8 @@
  * Crashes are reported with their error message and stack trace.
  * People are identified by their Supabase user id only. A person can opt out
  * in Settings; that stops every event on this device.
+ * Test accounts (testdecanti addresses) are tagged `$internal_or_test_user`
+ * on the device; the email itself is never sent (#397).
  */
 import type { PostHog } from 'posthog-js'
 import { isNativeApp, nativePlatform } from './platform'
@@ -276,12 +278,18 @@ export function identifyUser(
     method?: string
     pro?: boolean
     referred?: boolean
+    /** Read on the device to spot test accounts; never sent. */
+    email?: string | null
     claimSignup?: () => Promise<boolean | null>
   } = {},
 ): void {
   activeUserId = userId
+  // Worked out here so the closure below never holds the email.
+  const props = identifyProperties({ pro: info.pro, email: info.email })
   withClient((ph) => {
-    ph.identify(userId, info.pro === undefined ? undefined : { pro: info.pro })
+    // Queued before the claim below, so a test person carries the tag when
+    // `signed_up` is captured (the project uses person-on-events).
+    ph.identify(userId, props)
   })
   // Nothing could be sent without PostHog, so leave the claim for a build that can.
   if (!isAnalyticsConfigured() || !info.claimSignup) return
@@ -297,6 +305,32 @@ export function identifyUser(
     send: track,
     isCurrent: () => activeUserId === userId,
   })
+}
+
+/**
+ * Decanti's own test accounts: testdecanti@gmail.com and every
+ * testdecanti+<suffix>@gmail.com, any letter case (#397, approved by Matt
+ * 2026-12-21). PostHog's "Internal / Test users" cohort, and so the launch
+ * dashboard's test-account filter, keys on the property this sets.
+ */
+const TEST_ACCOUNT_EMAIL = /^testdecanti(\+[^@]*)?@gmail\.com$/i
+
+export function isTestAccountEmail(email: string | null | undefined): boolean {
+  return typeof email === 'string' && TEST_ACCOUNT_EMAIL.test(email.trim())
+}
+
+/**
+ * Person properties for the identify call. Only `pro` (when known) and, for
+ * test accounts only, `$internal_or_test_user: true`. Never the email.
+ */
+export function identifyProperties(input: {
+  pro?: boolean
+  email?: string | null
+}): Record<string, boolean> | undefined {
+  const props: Record<string, boolean> = {}
+  if (input.pro !== undefined) props.pro = input.pro
+  if (isTestAccountEmail(input.email)) props.$internal_or_test_user = true
+  return Object.keys(props).length ? props : undefined
 }
 
 /**
