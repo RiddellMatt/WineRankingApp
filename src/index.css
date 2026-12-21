@@ -11358,6 +11358,22 @@ button.predicted-score.is-locked {
   margin-top: 0.6rem;
 }
 
+.scan-failed-actions .btn {
+  /* The standard 44px button, not the 32px small one. */
+  min-height: 2.75rem;
+  padding: 0.6rem 1.25rem;
+  font-size: var(--fs-15);
+}
+
+/* Offline, the pill sits over the bottom of the page: leave room to scroll the card clear of it. */
+.scan-failed-card.offline {
+  margin-bottom: 4.5rem;
+}
+
+.scan-box .scan-failed-card.offline {
+  margin-bottom: 0;
+}
+
 .btn.scan-failed-main {
   color: var(--text);
   background: var(--selected-bg);

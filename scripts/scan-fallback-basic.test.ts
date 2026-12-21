@@ -203,3 +203,14 @@ test('results from a fallback say they came from the basic scan', () => {
   assert.match(menuSrc, /state\.basicFallback && \([\s\S]*?Basic scan, read on this phone/)
   assert.match(formSrc, /Basic scan on this phone: updated/)
 })
+
+// #391 fix round.
+test('a failed basic read after a fallback offers another photo, and the label card does too', async () => {
+  const failure = f.basicReadFailure('Scanning failed on this device.')
+  assert.equal(failure.anotherPhoto, true)
+  assert.equal(failure.retrySame, false)
+  const form = (await import('node:fs')).readFileSync('src/components/WineForm.tsx', 'utf8')
+  assert.match(form, /scanFallback && scanSummary && scanState === 'failed'/)
+  assert.match(form, /anotherPhotoWithBasic/)
+  assert.match(form, /mode !== 'fallback'\) revealRating/)
+})

@@ -13,6 +13,7 @@ import {
   freeScansAfterBasicFallback,
   isLabelNetworkError,
   labelNetworkFailure,
+  basicReadFailure,
   type ScanFailure,
 } from '../lib/scanFailure'
 import { ScanFailedCard } from './ScanFailedCard'
@@ -515,7 +516,8 @@ export function WineForm({
     } else {
       setScanState('done')
       // Nothing to double-check: take the person to the one thing left to do.
-      if (unsure.length === 0) revealRating()
+      // After a basic fallback, stay at the top so the note and name stay in view.
+      if (unsure.length === 0 && mode !== 'fallback') revealRating()
       setScanSummary(
         mode === 'ai'
           ? labelScanSummary(found, unsure)
@@ -880,9 +882,17 @@ export function WineForm({
               <ScanFailedCard
                 failure={scanNetworkFailure}
                 showScanKept={false}
+                anotherPhotoWithBasic
                 onAnotherPhoto={() => scanInputRef.current?.click()}
                 onRetrySame={() => void handleScanFile(scanRetryFile)}
                 onBasicScan={() => void runBasicFallback(scanRetryFile)}
+              />
+            ) : scanFallback && scanSummary && scanState === 'failed' ? (
+              // The basic read on this phone failed: retrying would only show the offline card again.
+              <ScanFailedCard
+                failure={basicReadFailure(scanSummary)}
+                showScanKept={false}
+                onAnotherPhoto={() => scanInputRef.current?.click()}
               />
             ) : scanSummary && scanState === 'failed' && scanRetryFile ? (
               <LoadError

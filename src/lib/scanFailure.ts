@@ -239,3 +239,15 @@ export function freeScansAfter(outcome: AiScanOutcome, pro: boolean): number | n
   if (outcome.code === 'pro_required') return 0
   return null
 }
+
+/** The basic read on this phone (after a network failure) found nothing or threw: a new photo is the next step. */
+export function basicReadFailure(detail: string): ScanFailure {
+  return {
+    title: "Couldn't read that label",
+    detail,
+    anotherPhoto: true,
+    retrySame: false,
+    scanKept: false,
+    reason: 'basic_read_failed',
+  }
+}
