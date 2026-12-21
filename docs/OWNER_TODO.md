@@ -271,6 +271,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **OK and apply the `signed_up` claim migration** (2026-12-21, issue #396, PR #398). Matt approved it in chat. Claude applied `20261224_signup_event_claim.sql` to production through the Supabase connector and checked it: 0 of 19 profiles without the flag, `claim_signup_event` is security definer, anon can't run it, authenticated can, and the profile guard locks the column. It was applied before any build that includes the PR, as the order required.
 - [x] **Decide: does an offline "Use basic scan" use up a free AI scan?** (2026-12-21, issue #334, PR #391) Decided 2026-12-21: no. Matt approved it as built in chat, along with the `scan_fallback_basic` analytics event (its only property is `kind`).
 
 - [x] **Add the Lowcountry roles plugin to your claude.ai account** (2026-12-20, claude-roles #16 and its pull request). Cloud sessions ignore the marketplace that `.claude/settings.json` declares: adding it needs the workspace trust dialog, which cloud sessions never show. So the `lowcountry` roles have never loaded in a cloud session, and every session falls back to running the role files by hand. Done 2026-12-21: a new WineRankingApp session listed the `lowcountry:*` agents and skills as plugin agents (synced from claude.ai), and `company-context` printed no setup warnings.

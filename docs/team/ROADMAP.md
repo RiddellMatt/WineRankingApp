@@ -5,7 +5,8 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 ## Now (this cycle): release by 2027-01-31
 
 - Run the Android emulator check of the bundled OCR engine (queued in `docs/team/NATIVE_CHECKS.md`; billing is on, one run through the spend guard), then the offline basic-scan check on a phone (`docs/OWNER_TODO.md`).
-- #393 launch funnel events: on a dev build `signed_up`, `user_intent_set`, `free_limit_reached` and `paywall_viewed` arrive and the edge-function PostHog key works (PR #394, gate:board). Release `signed_up`, `checkout_started`, `purchase_completed` and `trial_started` wait on the next TestFlight build and Matt's Sandbox purchase. Follow-ups: #396 `signed_up` can double-count or be missed (p1), #395 badge save race (p2).
+- #393 launch funnel events: on a dev build `signed_up`, `user_intent_set`, `free_limit_reached` and `paywall_viewed` arrive and the edge-function PostHog key works (PR #394, gate:board). Release `signed_up`, `checkout_started`, `purchase_completed` and `trial_started` wait on the next TestFlight build and Matt's Sandbox purchase. Follow-ups: #395 badge save race (p2), #397 test sign-ups on release builds count toward the target (PostHog test-user cohort is empty; p1).
+- #396 `signed_up` once per account: a server-side claim (`claim_signup_event()`, 7-day guard) replaces the 10-minute phone-clock rule (PR #398, gate:board, QA and UX pass; Matt approved, migration applied and checked on production 2026-12-21).
 - Code items blocking release are GitHub issues labelled `p0`. Steps only Matt can do (company accounts, store listing, Sandbox purchase, device pass) stay in `docs/OWNER_TODO.md` and `docs/LAUNCH_READINESS.md` section (b).
 
 ## Next: the first 90 days after release (toward 500 new users)
