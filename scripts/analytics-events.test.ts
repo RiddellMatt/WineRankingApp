@@ -272,3 +272,55 @@ test('a guest (anonymous) account claims once and sends signed_up with method an
   assert.equal(server.calls - before, 1)
   assert.deepEqual(sent, [{ name: 'signed_up', props: { method: 'anonymous', referred: false } }])
 })
+
+// Test accounts are tagged on the device so the launch dashboard's test filter
+// drops them from the 500-user target (#397). Only a boolean leaves the phone.
+
+test('testdecanti addresses are test accounts, in any letter case', () => {
+  for (const email of ['testdecanti@gmail.com', 'testdecanti+tf1@gmail.com', 'TestDecanti+X@Gmail.com', 'testdecanti+free@gmail.com']) {
+    assert.equal(analytics.isTestAccountEmail(email), true, email)
+  }
+})
+
+test('other addresses, no email and guests are not test accounts', () => {
+  for (const email of [
+    'testdecanti@gmail.com.evil.com',
+    'mytestdecanti@gmail.com',
+    'testdecanti+a@other.com',
+    'testdecanti+a@gmail.com@gmail.com',
+    'testdecantix@gmail.com',
+    'someone@gmail.com',
+    '',
+    null,
+    undefined,
+  ]) {
+    assert.equal(analytics.isTestAccountEmail(email), false, String(email))
+  }
+})
+
+test('identify sends $internal_or_test_user only for test accounts, and never the email', () => {
+  assert.deepEqual(analytics.identifyProperties({ email: 'testdecanti+tf1@gmail.com' }), {
+    $internal_or_test_user: true,
+  })
+  assert.deepEqual(analytics.identifyProperties({ pro: true, email: 'testdecanti@gmail.com' }), {
+    pro: true,
+    $internal_or_test_user: true,
+  })
+  // Everyone else: exactly what was sent before #397.
+  assert.equal(analytics.identifyProperties({ email: 'someone@gmail.com' }), undefined)
+  assert.equal(analytics.identifyProperties({}), undefined)
+  assert.equal(analytics.identifyProperties({ email: null }), undefined)
+  assert.deepEqual(analytics.identifyProperties({ pro: false, email: 'someone@gmail.com' }), { pro: false })
+  for (const email of ['testdecanti+tf1@gmail.com', 'someone@gmail.com']) {
+    const sent = JSON.stringify(analytics.identifyProperties({ pro: true, email }) ?? {})
+    assert.equal(sent.includes('@'), false)
+    assert.equal(sent.toLowerCase().includes('testdecanti'), false)
+  }
+})
+
+test('identifying a test account with analytics unconfigured sends nothing and does not throw', () => {
+  useDevice(makeStorage())
+  assert.equal(analytics.isAnalyticsConfigured(), false)
+  assert.doesNotThrow(() => analytics.identifyUser('u-test', { email: 'testdecanti+tf1@gmail.com' }))
+  analytics.resetAnalyticsUser()
+})

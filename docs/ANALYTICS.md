@@ -70,14 +70,18 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 
 Server events carry `platform = server`. They follow the same opt-out: the app copies the Settings switch to the account (`analytics_opt_out` in the user's metadata), and the server skips anyone who turned it off.
 
-People are identified by their Supabase user id. No email, wine text, photos, autocapture, or session recordings are sent.
+People are identified by their Supabase user id. No email, wine text, photos, autocapture, or session recordings are sent. The one thing derived from an email is a boolean: Decanti's test accounts get `$internal_or_test_user = true` (see below); the email stays on the device.
 
 ## Keep your own testing out
 
 The **Decanti launch** dashboard has *Filter out internal and test users* on for every tile. It drops:
 
 - events from dev builds and the preview server (`app_env = dev`), and
-- anyone in the **Internal / Test users** cohort. Add yourself once your account exists: open your person in PostHog (**People**, search your Supabase user id), and set the property `$internal_or_test_user` to `true`. Do the same for TestFlight testers.
+- anyone in the **Internal / Test users** cohort (person property `$internal_or_test_user = true`).
+
+**Test accounts are tagged automatically (#397).** When the signed-in email matches `testdecanti@gmail.com` or `testdecanti+<anything>@gmail.com` (any letter case; pattern `^testdecanti(\+[^@]*)?@gmail\.com$`), the app adds `$internal_or_test_user: true` to the identify call, before `signed_up` is sent, on sign-up, sign-in and session restore. So a new test account needs no PostHog step: use a `testdecanti+<suffix>@gmail.com` address. The check is done on the device; only the boolean is sent, and nothing changes for any other address. Guest accounts are not tagged and count once each.
+
+**Any other tester still needs the tag by hand.** For yourself on a personal address, or a TestFlight tester who isn't on a `testdecanti` address: once the account exists, open the person in PostHog (**People**, search the Supabase user id) and set `$internal_or_test_user` to `true`. Tag them before they sign up where you can: the project stores person properties on each event, so an event sent before the tag may still show the person as untagged.
 
 ## Dashboards to build first
 
