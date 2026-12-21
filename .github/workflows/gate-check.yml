@@ -1,0 +1,53 @@
+name: Gate check
+
+# Trial of claude-roles#35 (2026-12-21 to 2027-01-04): report only, not required for merging.
+# Fails when a pull request changes code or config and has no gate: label, and lists any
+# docs/team/gate-paths match (the same rules as the lowcountry plugin's scripts/gate-check).
+# Docs-only changes (docs/**, *.md) pass without a label.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Match gate paths and check the label
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+        run: |
+          set -euo pipefail
+          mapfile -t changed < <(git diff --name-only "origin/$BASE_REF"...HEAD)
+          echo "Changed files: ${#changed[@]}"
+          code=0
+          for f in "${changed[@]}"; do
+            [[ "$f" == docs/* || "$f" == *.md ]] || code=$((code + 1))
+          done
+          hits=0
+          while read -r glob category _; do
+            [[ -z "${glob:-}" || "$glob" == \#* ]] && continue
+            for f in "${changed[@]}"; do
+              # shellcheck disable=SC2053
+              if [[ "$f" == $glob ]]; then echo "ESCALATE  $category  $f  (matches $glob)"; hits=$((hits + 1)); fi
+            done
+          done < docs/team/gate-paths
+          label=""
+          for l in $LABELS; do [[ "$l" == gate:* ]] && label="$l"; done
+          if (( code == 0 )); then echo "Docs only: no gate label needed."; exit 0; fi
+          if [[ -z "$label" ]]; then
+            echo "::error::$code code or config file(s) changed and no gate: label. Run the approval gate, or Matt labels it."
+            exit 1
+          fi
+          if (( hits )) && [[ "$label" != "gate:board" ]]; then
+            echo "::error::$hits always-escalate match(es) but labelled $label. These need gate:board."
+            exit 1
+          fi
+          echo "OK: $label ($hits always-escalate match(es))."
