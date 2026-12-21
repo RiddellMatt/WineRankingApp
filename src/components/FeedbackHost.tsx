@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { setFeedbackListener, type ConfirmRequest, type ToastRequest } from '../lib/feedback'
-import { offlineBannerSpacePx } from '../lib/offlineBannerSpace'
+import { isOfflineSpaceMeasurable, offlineBannerSpacePx } from '../lib/offlineBannerSpace'
 import { useOnline } from '../lib/useOnline'
 
 const TOAST_MS = 4500
@@ -25,9 +25,13 @@ export function FeedbackHost() {
     const banner = offlineBanner.current
     if (online || !banner) return
     const root = document.documentElement
+    let content: HTMLElement | null = null
     const measure = () => {
+      // A sheet scroll-locks `.content` (overflow hidden), which would be
+      // measured as a page scroll and stick; keep the last value and
+      // re-measure when the lock goes (the class observer below).
+      if (!isOfflineSpaceMeasurable(root.classList)) return
       const rect = banner.getBoundingClientRect()
-      const content = document.querySelector<HTMLElement>('.content')
       let innerBottom: number | null = null
       if (content) {
         const style = getComputedStyle(content)
@@ -39,15 +43,38 @@ export function FeedbackHost() {
       root.style.setProperty('--offline-banner-height', `${Math.ceil(rect.height)}px`)
       root.style.setProperty('--offline-banner-space', `${space}px`)
     }
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    resizeObserver?.observe(banner)
+    // On a cold start offline there is no `.content` yet (the Loading screen),
+    // and the shell adds its classes (native-ios-tab-bar) later, so follow
+    // `.content` as it appears or is replaced.
+    const syncContent = () => {
+      const next = document.querySelector<HTMLElement>('.content')
+      if (next === content) return false
+      if (content) resizeObserver?.unobserve(content)
+      content = next
+      if (content) resizeObserver?.observe(content)
+      return true
+    }
     root.classList.add('is-offline')
+    syncContent()
     measure()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    observer?.observe(banner)
-    const content = document.querySelector('.content')
-    if (content) observer?.observe(content)
+    // Root classes change the padding the shell keeps (native-ios-tab-bar,
+    // app-scroll-locked) without resizing anything we observe.
+    const classObserver = new MutationObserver(() => {
+      syncContent()
+      measure()
+    })
+    classObserver.observe(root, { attributes: true, attributeFilter: ['class'] })
+    const treeObserver = new MutationObserver(() => {
+      if (syncContent()) measure()
+    })
+    treeObserver.observe(document.body, { childList: true, subtree: true })
     window.addEventListener('resize', measure)
     return () => {
-      observer?.disconnect()
+      resizeObserver?.disconnect()
+      classObserver.disconnect()
+      treeObserver.disconnect()
       window.removeEventListener('resize', measure)
       root.classList.remove('is-offline')
       root.style.removeProperty('--offline-banner-height')

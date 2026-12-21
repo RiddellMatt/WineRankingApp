@@ -28,3 +28,15 @@ export function offlineBannerSpacePx({ bannerTop, bannerHeight, scrollAreaInnerB
   }
   return Math.max(0, Math.ceil(scrollAreaInnerBottom - bannerTop) + OFFLINE_BANNER_GAP_PX)
 }
+
+/** The class a sheet puts on <html> to scroll-lock `.content` (lockAppScroll.ts). */
+const SCROLL_LOCK_CLASS = 'app-scroll-locked'
+
+/**
+ * False while a sheet scroll-locks `.content`: it then reads as overflow
+ * hidden, so a measurement would take the page-scroll fallback and keep it
+ * after the sheet closes (#335).
+ */
+export function isOfflineSpaceMeasurable(rootClasses: { contains(name: string): boolean }): boolean {
+  return !rootClasses.contains(SCROLL_LOCK_CLASS)
+}

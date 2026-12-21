@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { OFFLINE_BANNER_GAP_PX, offlineBannerSpacePx } from '../src/lib/offlineBannerSpace'
+import { OFFLINE_BANNER_GAP_PX, isOfflineSpaceMeasurable, offlineBannerSpacePx } from '../src/lib/offlineBannerSpace'
 
 const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
 const host = readFileSync(new URL('../src/components/FeedbackHost.tsx', import.meta.url), 'utf8')
@@ -13,7 +13,7 @@ test('room covers what the banner hides below the end of the scroll area, plus a
   assert.equal(offlineBannerSpacePx({ bannerTop: 524.4, bannerHeight: 53, scrollAreaInnerBottom: 659 }), 135 + OFFLINE_BANNER_GAP_PX)
 })
 
-test('a shell whose padding already clears the banner only gets the gap', () => {
+test('a shell whose padding already clears the banner needs no room, or just the gap when it nearly does', () => {
   assert.equal(offlineBannerSpacePx({ bannerTop: 524, bannerHeight: 53, scrollAreaInnerBottom: 500 }), 0)
   assert.equal(offlineBannerSpacePx({ bannerTop: 524, bannerHeight: 53, scrollAreaInnerBottom: 520 }), 8)
 })
@@ -48,4 +48,22 @@ test('the offline class and height are cleared when the connection returns', () 
   assert.match(host, /root\.classList\.remove\('is-offline'\)/)
   assert.match(host, /root\.style\.removeProperty\('--offline-banner-space'\)/)
   assert.match(host, /root\.style\.removeProperty\('--offline-banner-height'\)/)
+})
+
+const classes = (names: string[]) => ({ contains: (name: string) => names.includes(name) })
+
+test('nothing is measured while a sheet scroll-locks the scroll area', () => {
+  assert.equal(isOfflineSpaceMeasurable(classes(['native-app', 'native-ios-tab-bar'])), true)
+  assert.equal(isOfflineSpaceMeasurable(classes(['native-app', 'app-scroll-locked'])), false)
+  // The class is the one lockAppScroll sets.
+  assert.match(readFileSync(new URL('../src/lib/lockAppScroll.ts', import.meta.url), 'utf8'), /'app-scroll-locked'/)
+})
+
+test('the measurement re-runs when .content appears and when root classes change, and stops when back online', () => {
+  assert.match(host, /new MutationObserver\(/)
+  assert.match(host, /observe\(root, \{ attributes: true, attributeFilter: \['class'\] \}\)/)
+  assert.match(host, /observe\(document\.body, \{ childList: true, subtree: true \}\)/)
+  assert.match(host, /classObserver\.disconnect\(\)/)
+  assert.match(host, /treeObserver\.disconnect\(\)/)
+  assert.match(host, /isOfflineSpaceMeasurable\(root\.classList\)/)
 })
