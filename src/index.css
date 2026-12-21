@@ -1951,20 +1951,107 @@ a.icon-btn {
   display: none;
 }
 
+/* One taste line per result card; the sliders open under it on tap (#327). */
 .menu-taste {
-  margin-top: 0.7rem;
+  margin-top: 0.55rem;
+}
+
+/* The whole line is the toggle: it reads as a summary and opens the sliders. */
+.menu-taste-toggle {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  font: inherit;
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  text-align: left;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color var(--dur-fast);
+}
+
+/* Invisible 44px tap area when the line is a single row. */
+.menu-taste-toggle::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: max(100%, 44px);
+  transform: translateY(-50%);
+}
+
+.menu-taste-summary {
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-taste-label {
+  color: var(--text-faint);
+}
+
+.menu-taste-toggle:hover,
+.menu-taste.open .menu-taste-toggle {
+  color: var(--text);
 }
 
 .menu-taste-caption {
-  margin: 0 0 0.35rem;
+  margin: 0;
+  padding-top: 0.45rem;
   font-size: var(--fs-12);
   color: var(--text-faint);
 }
 
+.menu-taste-chevron {
+  flex: none;
+  margin-top: 0.05rem;
+  color: var(--text-faint);
+  transform: rotate(90deg);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.menu-taste.open .menu-taste-chevron {
+  transform: rotate(-90deg);
+}
+
+/* Unfolds down from the line; cards below move only by the panel's height. */
+.menu-taste-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-base) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.menu-taste.open .menu-taste-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.menu-taste-panel-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .menu-taste .taste-display {
   margin-top: 0;
+  padding-top: 0.35rem;
   max-width: none;
   gap: 0.28rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-taste-toggle,
+  .menu-taste-chevron,
+  .menu-taste-panel {
+    transition: none;
+  }
 }
 
 .menu-taste .taste-track-row {
