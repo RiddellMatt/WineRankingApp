@@ -579,19 +579,30 @@ textarea::placeholder {
   display: none;
 }
 
+/* The Stats lock sits on the icon's top-right corner, not the tab's: on the
+   wide dock tabs (Android, phone-width web) the tab's corner is far from
+   the icon, so the lock used to float above it (#326). */
+.tab-icon-anchor {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+}
+
 .tab-lock-badge {
   position: absolute;
-  top: 0.05rem;
-  right: 0.15rem;
+  top: -0.4rem;
+  right: -0.85rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.05rem;
-  height: 1.05rem;
+  width: 0.95rem;
+  height: 0.95rem;
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface-elevated) 88%, var(--text));
-  color: var(--accent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--text);
+  /* No cut-out ring: the badge sits clear of the chart's right bar, so it
+     needs none (a solid ring showed as a dark halo on the translucent bar). */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent);
   pointer-events: none;
 }
 
@@ -1951,25 +1962,133 @@ a.icon-btn {
   display: none;
 }
 
+/* One taste line per result card; the sliders open under it on tap (#327). */
 .menu-taste {
-  margin-top: 0.7rem;
+  margin-top: 0.55rem;
+  container-type: inline-size;
 }
 
-.menu-taste-caption {
-  margin: 0 0 0.35rem;
-  font-size: var(--fs-12);
+/* The whole line is the toggle: it reads as a summary and opens the sliders. */
+.menu-taste-toggle {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  font: inherit;
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  text-align: left;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color var(--dur-fast);
+}
+
+/* Invisible 44px tap area when the line is a single row. */
+.menu-taste-toggle::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: max(100%, 44px);
+  transform: translateY(-50%);
+}
+
+.menu-taste-summary {
+  display: block;
+  min-width: 0;
+}
+
+.menu-taste-label {
   color: var(--text-faint);
+}
+
+@media (hover: hover) {
+  .menu-taste-toggle:hover {
+    color: var(--text);
+  }
+}
+
+.menu-taste.open .menu-taste-toggle {
+  color: var(--text);
+}
+
+/* Sits right after the last word, so it stays with the text when the line wraps. */
+.menu-taste-chevron {
+  display: inline-block;
+  vertical-align: -0.2em;
+  color: var(--text-dim);
+  transform: rotate(90deg);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.menu-taste.open .menu-taste-chevron {
+  transform: rotate(-90deg);
+}
+
+/* Unfolds down from the line; cards below move only by the panel's height. */
+.menu-taste-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-base) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.menu-taste.open .menu-taste-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.menu-taste-panel-inner {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .menu-taste .taste-display {
   margin-top: 0;
+  padding-top: 0.55rem;
   max-width: none;
   gap: 0.28rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-taste-toggle,
+  .menu-taste-chevron,
+  .menu-taste-panel {
+    transition: none;
+  }
 }
 
 .menu-taste .taste-track-row {
   grid-template-columns: 3.4rem minmax(0, 1fr) 3.4rem;
   gap: 0.4rem;
+}
+
+/* A narrow card (small phone, large text): labels above a full-width track. */
+@container (max-width: 17rem) {
+  .menu-taste .taste-track-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'left right'
+      'track track';
+    row-gap: 0.2rem;
+  }
+
+  .menu-taste .taste-track-row > :nth-child(1) {
+    grid-area: left;
+  }
+
+  .menu-taste .taste-track-row > :nth-child(2) {
+    grid-area: track;
+  }
+
+  .menu-taste .taste-track-row > :nth-child(3) {
+    grid-area: right;
+  }
 }
 
 .menu-save-btn {
@@ -3090,7 +3209,7 @@ button.tasting-tag-pill-btn.active {
 /* ── Menu sommelier ─────────────────────────────────── */
 
 .menu-scan-status .menu-scan-warning {
-  color: var(--star);
+  color: var(--text-dim);
   font-size: var(--fs-15);
 }
 
@@ -4521,7 +4640,11 @@ button.tasting-tag-pill-btn.active {
 
 .ranking-preference-title {
   display: block;
+  /* The cards are buttons, whose ~13.3px default does not follow the root
+     size; at large text the title fell below its description (#381). */
+  font-size: var(--fs-15);
   font-weight: 600;
+  color: var(--text);
   margin-bottom: 0.2rem;
 }
 
@@ -4542,6 +4665,19 @@ button.tasting-tag-pill-btn.active {
   flex-direction: column;
   max-height: calc(100dvh - max(1rem, var(--safe-top)) - max(1rem, var(--safe-bottom)));
   overflow: hidden;
+  /* Height-relative caps: the heading, lead and note grow with the text size
+     only until they would push the first choice out of view (#381). They
+     never get smaller than at the default size. */
+  --ro-fade: min(2rem, max(32px, 8dvh));
+  padding: min(1.5rem, max(24px, 3.5dvh)) min(1.6rem, max(25.6px, 5vw));
+}
+
+.ranking-onboarding .modal-header {
+  margin-bottom: min(1.1rem, max(17.6px, 1.8dvh));
+}
+
+.ranking-onboarding .modal-header h2 {
+  font-size: min(var(--fs-22), max(22px, 3.4dvh));
 }
 
 .ranking-onboarding-body {
@@ -4553,9 +4689,24 @@ button.tasting-tag-pill-btn.active {
   padding: 4px;
 }
 
+/* A fade at the bottom edge while more choices are below (#381). Sticky, so
+   it stays on the scroll box's edge; the negative margin keeps it out of the
+   layout. Matches the .modal surface it fades into. Its height is capped by
+   the screen height (--ro-fade), so it stays a cue, not a cover. */
+.ranking-onboarding-body.has-more-below::after {
+  content: '';
+  position: sticky;
+  bottom: -4px;
+  display: block;
+  height: var(--ro-fade, 2rem);
+  margin: calc(-1 * var(--ro-fade, 2rem)) -4px 0;
+  background: linear-gradient(to bottom, transparent, var(--surface));
+  pointer-events: none;
+}
+
 .ranking-onboarding-footer {
   flex: none;
-  padding-top: 0.9rem;
+  padding-top: min(0.9rem, max(14.4px, 1.4dvh));
   border-top: 1px solid transparent;
 }
 
@@ -4565,13 +4716,14 @@ button.tasting-tag-pill-btn.active {
 
 .ranking-onboarding-note {
   margin: 0;
-  font-size: var(--fs-13);
+  font-size: min(var(--fs-13), max(13px, 2.4dvh));
   color: var(--text-dim);
   text-align: center;
 }
 
 .ranking-onboarding-lead {
-  margin: 0 0 1rem;
+  margin: 0 0 min(1rem, max(16px, 1.6dvh));
+  font-size: min(1rem, max(16px, 2.6dvh));
   color: var(--text-dim);
 }
 
@@ -4591,7 +4743,7 @@ html .modal-backdrop.modal-backdrop.ranking-onboarding-backdrop {
 /* "Not now" sits under the choices: quieter than them, still a 44px target (.link-btn::after). */
 .ranking-onboarding-skip {
   display: block;
-  margin: 0.6rem auto 0;
+  margin: min(0.6rem, max(9.6px, 0.8dvh)) auto 0;
 }
 
 .account-ranking-list {
@@ -11489,8 +11641,19 @@ button.predicted-score.is-locked {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
 }
 
+/* While the banner shows, the scroll area ends with room for it, so the
+   last card or link scrolls clear instead of sitting underneath (#335).
+   FeedbackHost measures how much the banner covers and sets the height. */
+html.is-offline .content::after {
+  content: '';
+  display: block;
+  height: var(--offline-banner-space, 4rem);
+}
+
+/* Toasts sit above the banner by its measured height, so a two-line banner
+   on a small phone isn't covered (#335). The fallback is the old offset. */
 .offline-banner + .toast-region {
-  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 3.6rem);
+  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 0.5rem + var(--offline-banner-height, 2.6rem) + 0.5rem);
 }
 
 .toast-region {
