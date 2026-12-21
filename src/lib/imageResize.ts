@@ -37,11 +37,15 @@ async function blobToBase64(blob: Blob): Promise<string> {
   })
 }
 
-/** Downscale and re-encode as JPEG so menu photos stay under Edge Function limits. */
+/**
+ * Downscale and re-encode as JPEG so menu photos stay under Edge Function limits.
+ * JPEG has no transparency: without `background`, clear pixels come out black.
+ */
 export async function resizeImageForUpload(
   file: File,
   maxDimension = DEFAULT_MAX_DIMENSION,
   quality = DEFAULT_QUALITY,
+  background?: string,
 ): Promise<{ base64: string; mimeType: string }> {
   const bitmap = await loadImageBitmap(file)
   let { width, height } = bitmap
@@ -56,6 +60,10 @@ export async function resizeImageForUpload(
   if (!ctx) {
     bitmap.close()
     throw new Error('Could not prepare image for upload.')
+  }
+  if (background) {
+    ctx.fillStyle = background
+    ctx.fillRect(0, 0, width, height)
   }
   ctx.drawImage(bitmap, 0, 0, width, height)
   bitmap.close()
@@ -72,13 +80,14 @@ export async function resizeImageForUpload(
   return { base64: await blobToBase64(blob), mimeType }
 }
 
-/** Downscale a photo before on-device OCR (same limits as AI upload). */
+/** The same re-encode, as a File (on-device OCR, wine photos and avatars). */
 export async function resizeImageFile(
   file: File,
   maxDimension = DEFAULT_MAX_DIMENSION,
   quality = DEFAULT_QUALITY,
+  background?: string,
 ): Promise<File> {
-  const { base64, mimeType } = await resizeImageForUpload(file, maxDimension, quality)
+  const { base64, mimeType } = await resizeImageForUpload(file, maxDimension, quality, background)
   const binary = atob(base64)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)

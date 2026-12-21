@@ -195,20 +195,14 @@ test("uploadAvatar's URL shape still satisfies the constraint", () => {
   assert.ok(constraint, `no live ${CONSTRAINT}`)
   const src = readFileSync('src/lib/profileDb.ts', 'utf8')
   assert.match(src, /export const AVATAR_BUCKET = 'avatars'/)
-  assert.match(src, /const path = `\$\{user\.id\}\/avatar\.\$\{avatarExtension\(file\)\}`/)
+  assert.match(src, /const path = `\$\{user\.id\}\/\$\{AVATAR_FILE\}`/)
   assert.match(src, /const avatarUrl = `\$\{urlData\.publicUrl\}\?v=\$\{Date\.now\(\)\}`/)
+  const file = /const AVATAR_FILE = '([^']+)'/.exec(src)?.[1]
+  assert.ok(file, 'AVATAR_FILE not found in src/lib/profileDb.ts')
 
-  const extFn = /function avatarExtension\([^)]*\)[^{]*\{([\s\S]*?)\n\}/.exec(src)
-  assert.ok(extFn, 'avatarExtension not found in src/lib/profileDb.ts')
-  const exts = [...extFn[1].matchAll(/return '([a-z0-9]+)'/g)].map((m) => m[1])
-  assert.ok(exts.length > 0, 'avatarExtension returns no literal extensions')
-
-  const re = avatarRegexFor(constraint.check, UID)
-  for (const ext of exts) {
-    // What getPublicUrl returns for the production project, plus the cache buster.
-    const url = `${BASE}/${UID}/avatar.${ext}?v=${Date.now()}`
-    assert.match(url, re, `uploadAvatar writes .${ext}, which the constraint rejects`)
-  }
+  // What getPublicUrl returns for the production project, plus the cache buster.
+  const url = `${BASE}/${UID}/${file}?v=${Date.now()}`
+  assert.match(url, avatarRegexFor(constraint.check, UID), `uploadAvatar writes ${file}, which the constraint rejects`)
 })
 
 test('the replay sees NOT VALID without VALIDATE, and a later drop', () => {

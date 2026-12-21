@@ -17,11 +17,15 @@ import {
 } from './profileColumns'
 import type { ReferralStatus } from './referrals'
 import { assertCleanText } from './contentFilter'
+import { resizeImageFile } from './imageResize'
 import { saveLocalRankingPreference } from './ranking'
 import { parseTastePrior, type TastePrior } from './tasteQuiz'
 
 export const AVATAR_BUCKET = 'avatars'
-const MAX_AVATAR_BYTES = 2 * 1024 * 1024
+/** Avatars show at 56pt at most, so 512px stays sharp on a 3x screen, larger text and off-square photos. */
+const AVATAR_MAX_DIMENSION = 512
+const AVATAR_QUALITY = 0.85
+const AVATAR_FILE = 'avatar.jpg'
 
 export const AVATAR_SETUP_MESSAGE =
   'Profile photos need a one-time database update. In Supabase → SQL Editor, copy/paste and run: supabase/run-in-sql-editor.sql'
@@ -173,13 +177,6 @@ export async function updateRankingPreference(
   return mapProfileRow(result.data as ProfileRow)
 }
 
-function avatarExtension(file: File): string {
-  if (file.type === 'image/png') return 'png'
-  if (file.type === 'image/webp') return 'webp'
-  if (file.type === 'image/gif') return 'gif'
-  return 'jpg'
-}
-
 function wrapAvatarSetupError(error: { code?: string; message: string }): Error {
   if (isAvatarUrlRejected(error)) return new Error(AVATAR_REJECTED_MESSAGE)
   const msg = error.message.toLowerCase()
@@ -189,23 +186,49 @@ function wrapAvatarSetupError(error: { code?: string; message: string }): Error 
   return error instanceof Error ? error : new Error(error.message)
 }
 
+/**
+ * Re-encodes the picked photo. The avatars bucket is public, and the original
+ * can carry EXIF data such as where it was taken; the re-encode drops it.
+ */
+async function prepareAvatar(file: File): Promise<File> {
+  try {
+    return await resizeImageFile(file, AVATAR_MAX_DIMENSION, AVATAR_QUALITY, '#fff')
+  } catch {
+    throw new Error("Couldn't read that photo. Try a different one.")
+  }
+}
+
+/** Drops the user's other avatar files, such as an original `avatar.png`. Never throws. */
+async function removeOlderAvatars(userId: string): Promise<void> {
+  try {
+    const bucket = getSupabase().storage.from(AVATAR_BUCKET)
+    const { data, error } = await bucket.list(userId)
+    if (error) throw error
+    const older = (data ?? []).filter((f) => f.name !== AVATAR_FILE).map((f) => `${userId}/${f.name}`)
+    if (older.length === 0) return
+    const { error: removeError } = await bucket.remove(older)
+    if (removeError) throw removeError
+  } catch (err) {
+    // The new photo is already saved; the next change tries again.
+    console.warn('[avatar] Could not remove older files:', err)
+  }
+}
+
 export async function uploadAvatar(file: File): Promise<UserProfile> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Please choose an image file (JPEG, PNG, WebP, or GIF).')
   }
-  if (file.size > MAX_AVATAR_BYTES) {
-    throw new Error('Image must be under 2 MB.')
-  }
+  const photo = await prepareAvatar(file)
 
   const { data: { user } } = await getSupabase().auth.getUser()
   if (!user) throw new Error('Not signed in')
 
   const supabase = getSupabase()
-  const path = `${user.id}/avatar.${avatarExtension(file)}`
+  const path = `${user.id}/${AVATAR_FILE}`
 
   const { error: uploadError } = await supabase.storage
     .from(AVATAR_BUCKET)
-    .upload(path, file, { upsert: true, contentType: file.type })
+    .upload(path, photo, { upsert: true, contentType: photo.type })
   if (uploadError) throw wrapAvatarSetupError(uploadError)
 
   const { data: urlData } = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path)
@@ -228,6 +251,8 @@ export async function uploadAvatar(file: File): Promise<UserProfile> {
   }
 
   if (result.error) throw wrapAvatarSetupError(result.error)
+  // Only once the profile points at the new file, so a failed save keeps the old photo.
+  await removeOlderAvatars(user.id)
   return mapProfileRow(result.data as ProfileRow)
 }
 
