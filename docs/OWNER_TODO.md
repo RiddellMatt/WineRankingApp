@@ -6,17 +6,6 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
-### Agent roles in cloud sessions
-
-- [ ] **Add the Lowcountry roles plugin to your claude.ai account** (2026-12-20, claude-roles #16 and its pull request). Cloud sessions ignore the marketplace that `.claude/settings.json` declares: adding it needs the workspace trust dialog, which cloud sessions never show. So the `lowcountry` roles have never loaded in a cloud session, and every session falls back to running the role files by hand.
-  1. Open claude.ai/customize/plugins (in the desktop app: **Plugins** in the sidebar, or **Customize** → **Plugins**).
-  2. Merge claude-roles #28 first: claude.ai refuses the plugin until it does ("1 plugin failed validation", caused by its `bin/` folder). Then select **Add** → **Add marketplace**, and enter `RiddellMatt/claude-roles`. If you already added it, select it and sync again.
-  3. The repo is private: if the dialog shows **Connect GitHub** or **Install the Claude GitHub App**, do it and give the app access to `claude-roles`.
-  4. Find `lowcountry` among the plugins on that page, select it, then **Add**.
-  5. Start a new WineRankingApp session and ask it to run `company-context`. It passes if there's no "lowcountry plugin is not loaded" warning and the `lowcountry` roles show up as agents (a synced plugin may be named `lowcountry@synced`).
-  If you don't see **Add marketplace**, or it won't take the private repo, tell Claude. The fallback keeps working, and the next step is to choose between an organization marketplace and a public `claude-roles`.
-  Why: with the plugin loaded, each role runs on its own model and tools without the session cloning `claude-roles` and rebuilding the roles by hand.
-
 ### Profile saves (42P17)
 
 - [ ] **Check profile saves in the app** (2026-12-20, issue #363). Claude applied `20261220_profiles_update_no_recursion.sql` on 2026-12-20 with your OK and checked it on production: the policy reads `(( SELECT auth.uid() AS uid) = id)`, `reset_profile` no longer touches it, and rolled-back saves as the test account worked (name saved; `created_at`, `email`, `is_pro`, `referral_code` and progress unchanged after an attempt to change them; another user's row untouched).
@@ -272,6 +261,8 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
   Why: on the Free tier scans start failing once Google's daily limit is hit, and users' photos may be used by Google, which the privacy policy should match.
 
 ## Done
+
+- [x] **Add the Lowcountry roles plugin to your claude.ai account** (2026-12-20, claude-roles #16 and its pull request). Cloud sessions ignore the marketplace that `.claude/settings.json` declares: adding it needs the workspace trust dialog, which cloud sessions never show. So the `lowcountry` roles have never loaded in a cloud session, and every session falls back to running the role files by hand. Done 2026-12-21: a new WineRankingApp session listed the `lowcountry:*` agents and skills as plugin agents (synced from claude.ai), and `company-context` printed no setup warnings.
 
 - [x] **Merge PR #378** (2026-12-20, issue #375) Merged by Claude on 2026-12-20 at your request in chat; `main` now has the migration and regression test that match production.
 - [x] **Apply `20261223_register_my_device_conflict.sql` to production** (2026-12-20, issue #375, PR #378) Done by Claude on 2026-12-20 with your OK, after a rolled-back test as the test account. Applied as `20261220141804 register_my_device_conflict`: the live function uses `on conflict on constraint profile_devices_pkey`, still takes `device_id text`, is security definer and callable by `authenticated` only. Signed in as the test account at 375×667 and 430×932, Red and White, `register_my_device` returned 204 each time (was 400); the account now has device rows and a `signup_device_id`; no "ambiguous" errors in the Postgres logs since the apply. You accepted the shared-phone rule for launch: a friend who signs up on a phone an existing user has used fails the referral device check.
