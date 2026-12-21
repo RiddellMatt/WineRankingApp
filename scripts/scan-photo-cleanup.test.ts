@@ -133,9 +133,9 @@ const server = await createServer({
     },
   ],
 })
-async function loadFunction(name: string): Promise<Handler> {
+async function loadFunction(name: string, query = ''): Promise<Handler> {
   handler = undefined
-  await server.ssrLoadModule(`/supabase/functions/${name}/index.ts`)
+  await server.ssrLoadModule(`/supabase/functions/${name}/index.ts${query}`)
   assert.ok(handler, `${name} did not call Deno.serve`)
   return handler
 }
@@ -297,6 +297,25 @@ test('the daily job handles more than one page of folders and of files', async (
   assert.deepEqual(store.files.map((f) => f.path), [`${UID}/9999-new.jpg`])
 })
 
+test('the daily job deletes old files at the root and in sub-folders, and keeps new ones', async () => {
+  const store = fakeStorage([
+    file('root-old.jpg', 48),
+    file('root-new.jpg', 1),
+    file(`${UID}/a/old.jpg`, 48),
+    file(`${UID}/a/b/c/old.jpg`, 48),
+    file(`${UID}/a/b/new.jpg`, 1),
+    file(`${UID}/a/b/old.jpg`, 48, 'wine-photos'),
+    ...Array.from({ length: 130 }, (_, i) => file(`${UID}/deep/d${String(i).padStart(3, '0')}/old.jpg`, 48)),
+  ])
+  const result = await cleanScanUploads(store as never, NOW)
+  assert.deepEqual(result, { checked: 135, deleted: 133, errors: [] })
+  assert.deepEqual(
+    store.files.map((f) => `${f.bucket}/${f.path}`),
+    ['ai-scan-uploads/root-new.jpg', `ai-scan-uploads/${UID}/a/b/new.jpg`, `wine-photos/${UID}/a/b/old.jpg`],
+  )
+  assert.deepEqual([...store.touched], ['ai-scan-uploads'])
+})
+
 test('one folder failing is reported and does not stop the others', async () => {
   const store = fakeStorage([file('aaa/old.jpg', 48), file('bbb/old.jpg', 48)], { failFolder: 'aaa' })
   const result = await cleanScanUploads(store as never, NOW)
@@ -317,6 +336,31 @@ test('the daily job turns away calls without the secret', async () => {
   const ok = await call({ 'x-push-dispatch-secret': SECRET })
   assert.equal(ok.status, 200)
   assert.deepEqual(await ok.json(), { ok: true, checked: 1, deleted: 1 })
+})
+
+test('the daily job turns everyone away when the secret is unset or blank', async () => {
+  const store = fakeStorage([{ bucket: 'ai-scan-uploads', path: PHOTO, created_at: '2020-01-01T00:00:00Z' }])
+  client = store
+  try {
+    for (const [i, secret] of [undefined, '', '   '].entries()) {
+      env.PUSH_DISPATCH_SECRET = secret
+      // The secret is read when the function starts, so each case needs a fresh copy.
+      const unset = await loadFunction('clean-scan-uploads', `?secret=${i}`)
+      for (const sent of [undefined, '', '   ', SECRET]) {
+        const headers: Record<string, string> = sent === undefined ? {} : { 'x-push-dispatch-secret': sent }
+        const res = await unset(
+          new Request('https://project.supabase.co/functions/v1/clean-scan-uploads', {
+            method: 'POST',
+            headers,
+          }),
+        )
+        assert.equal(res.status, 401, `secret ${JSON.stringify(secret)}, header ${JSON.stringify(sent)}`)
+      }
+    }
+  } finally {
+    resetEnv()
+  }
+  assert.deepEqual(store.calls, [])
 })
 
 test('the gateway lets the cron job in without a JWT, so the secret is the only check', () => {

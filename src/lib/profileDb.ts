@@ -251,8 +251,10 @@ export async function uploadAvatar(file: File): Promise<UserProfile> {
   }
 
   if (result.error) throw wrapAvatarSetupError(result.error)
-  // Only once the profile points at the new file, so a failed save keeps the old photo.
-  await removeOlderAvatars(user.id)
+  // Only once the profile points at the new file, so a failed save leaves an old `avatar.png` or
+  // `.webp` in place. An old `avatar.jpg` is already overwritten: the DB CHECK pins the file name.
+  // Not awaited, so a slow request can't hold up the saved photo (it never throws).
+  void removeOlderAvatars(user.id)
   return mapProfileRow(result.data as ProfileRow)
 }
 

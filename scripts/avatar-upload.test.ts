@@ -62,6 +62,7 @@ let calls: string[] = []
 let uploaded: { path: string; body: File; contentType: string } | undefined
 let failCleanup = false
 let failSave = false
+let hangList = false
 g.__supabase = {
   auth: { getUser: async () => ({ data: { user: { id: UID } } }) },
   storage: {
@@ -76,6 +77,7 @@ g.__supabase = {
       getPublicUrl: (path: string) => ({ data: { publicUrl: `${URL_BASE}/${path}` } }),
       list: async (folder: string) => {
         calls.push('list')
+        if (hangList) return new Promise(() => {})
         return { data: files.map((p) => ({ name: p.slice(folder.length + 1) })), error: null }
       },
       remove: async (paths: string[]) => {
@@ -132,8 +134,12 @@ test.beforeEach(() => {
   uploaded = undefined
   failCleanup = false
   failSave = false
+  hangList = false
   bitmapSize = [4032, 3024]
 })
+
+/** The clean-up runs after uploadAvatar returns; let it finish. */
+const settle = () => new Promise((done) => setImmediate(done))
 
 const photo = (name: string, type: string, bytes = 10) => new File([new Uint8Array(bytes)], name, { type })
 
@@ -161,6 +167,7 @@ test('white goes under the photo, so transparent parts are not black', async () 
 test('older avatar files go once the new one is saved', async () => {
   files = [`${UID}/avatar.png`, `${UID}/avatar.jpg`, `${UID}/avatar.webp`]
   await uploadAvatar(photo('me.jpg', 'image/jpeg'))
+  await settle()
   assert.deepEqual(files, [`${UID}/avatar.jpg`])
   assert.deepEqual(calls, ['upload', 'save', 'list', 'remove'])
 })
@@ -169,7 +176,16 @@ test('a failed clean-up does not fail the upload', async () => {
   files = [`${UID}/avatar.png`]
   failCleanup = true
   const profile = await uploadAvatar(photo('me.jpg', 'image/jpeg'))
+  await settle()
   assert.match(profile.avatarUrl, /avatar\.jpg/)
+  assert.deepEqual(calls, ['upload', 'save', 'list', 'remove'])
+})
+
+test('a clean-up that never answers does not hold up the upload', { timeout: 5000 }, async () => {
+  hangList = true
+  const profile = await uploadAvatar(photo('me.jpg', 'image/jpeg'))
+  assert.match(profile.avatarUrl, /avatar\.jpg/)
+  assert.deepEqual(calls, ['upload', 'save', 'list'])
 })
 
 test('a failed save keeps the older file the profile still shows', async () => {
