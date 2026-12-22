@@ -9,7 +9,7 @@ Newest first. Each item says where it came from and why it matters.
 ### Offline cellar (#429)
 
 - [ ] **No TestFlight or Play build until #462 is merged** (2026-12-22, from PR #461; the fix is the pull request that closes #462). Without it, a Pro member with no signal and 20 or more wines sees "You've used all 20 free wines. Upgrade".
-  1. When you review it, answer its one question: how long is paid Pro trusted with no connection, 30 days (recommended, as built) or no limit? It is one number, `PRO_TRUST_DAYS` in `src/pro.ts`.
+  1. When you review PR #471, answer its two questions (the [gate report](https://github.com/RiddellMatt/WineRankingApp/pull/471#issuecomment-7960140595) has both). First: how long is paid Pro trusted with no successful profile load, 30 days (as built; the spec's pick) or no limit (the gate's pick, because under 30 days a member away longer sees the free plan at launch, even online, until the profile loads)? It is one number, `PRO_TRUST_DAYS` in `src/pro.ts`. Second: after a store purchase or restore, should a "free" answer from the server renew the saved date (as built) or only keep Pro on screen for that run? It can merge before you answer; answer the first before the next app build.
   2. Merge it. Then builds can go out again; tick this item.
   Why: a paying member with no signal would be told to pay again.
 
