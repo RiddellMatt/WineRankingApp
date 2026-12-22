@@ -1,3 +1,4 @@
+import type { User } from '@supabase/supabase-js'
 import type { RankingPreference } from '../types'
 import { withSupabaseAuthRetry } from './supabaseAuthRetry'
 import { getSupabase, type ProfileRow } from './supabase'
@@ -17,6 +18,7 @@ import {
 } from './profileColumns'
 import type { ReferralStatus } from './referrals'
 import { assertCleanText } from './contentFilter'
+import { failureMessage } from './feedback'
 import { resizeImageFile } from './imageResize'
 import { saveLocalRankingPreference } from './ranking'
 import { parseTastePrior, type TastePrior } from './tasteQuiz'
@@ -177,13 +179,34 @@ export async function updateRankingPreference(
   return mapProfileRow(result.data as ProfileRow)
 }
 
+/** A photo failure whose message is written for people, so it can be shown as is. */
+class AvatarError extends Error {}
+
+/** What to show when a photo change fails. Anything but an AvatarError is raw and gets a plain sentence. */
+export function avatarFailureMessage(action: string, error: unknown): string {
+  return error instanceof AvatarError ? error.message : failureMessage(action, error)
+}
+
+/** The signed-in user. getUser() also returns no user when it can't reach the server, which isn't signed out. */
+async function signedInUser(): Promise<User> {
+  // Without this, an expired session offline retries for up to 30 seconds first.
+  if (navigator.onLine === false) throw new Error('No internet connection')
+  const { data: { user }, error } = await getSupabase().auth.getUser()
+  if (user) return user
+  const status = error?.status ?? 0
+  const signedOut = !error || (status >= 400 && status < 500 && status !== 429)
+  throw signedOut
+    ? new AvatarError("You're signed out. Sign in again to change your photo.", { cause: error })
+    : error
+}
+
 function wrapAvatarSetupError(error: { code?: string; message: string }): Error {
-  if (isAvatarUrlRejected(error)) return new Error(AVATAR_REJECTED_MESSAGE)
+  if (isAvatarUrlRejected(error)) return new AvatarError(AVATAR_REJECTED_MESSAGE, { cause: error })
   const msg = error.message.toLowerCase()
   if (msg.includes('bucket not found') || msg.includes('avatar_url')) {
-    return new Error(AVATAR_SETUP_MESSAGE)
+    return new Error(AVATAR_SETUP_MESSAGE, { cause: error })
   }
-  return error instanceof Error ? error : new Error(error.message)
+  return error instanceof Error ? error : new Error(error.message, { cause: error })
 }
 
 /**
@@ -193,8 +216,8 @@ function wrapAvatarSetupError(error: { code?: string; message: string }): Error 
 async function prepareAvatar(file: File): Promise<File> {
   try {
     return await resizeImageFile(file, AVATAR_MAX_DIMENSION, AVATAR_QUALITY, '#fff')
-  } catch {
-    throw new Error("Couldn't read that photo. Try a different one.")
+  } catch (err) {
+    throw new AvatarError("Couldn't read that photo. Try a different one.", { cause: err })
   }
 }
 
@@ -216,12 +239,11 @@ async function removeOlderAvatars(userId: string): Promise<void> {
 
 export async function uploadAvatar(file: File): Promise<UserProfile> {
   if (!file.type.startsWith('image/')) {
-    throw new Error('Please choose an image file (JPEG, PNG, WebP, or GIF).')
+    throw new AvatarError('Please choose an image file (JPEG, PNG, WebP, or GIF).')
   }
   const photo = await prepareAvatar(file)
 
-  const { data: { user } } = await getSupabase().auth.getUser()
-  if (!user) throw new Error('Not signed in')
+  const user = await signedInUser()
 
   const supabase = getSupabase()
   const path = `${user.id}/${AVATAR_FILE}`
@@ -259,8 +281,7 @@ export async function uploadAvatar(file: File): Promise<UserProfile> {
 }
 
 export async function removeAvatar(): Promise<UserProfile> {
-  const { data: { user } } = await getSupabase().auth.getUser()
-  if (!user) throw new Error('Not signed in')
+  const user = await signedInUser()
 
   const supabase = getSupabase()
   const folder = user.id
