@@ -21,6 +21,8 @@ const TAB_BAR_PX = 83
 /** The smallest and largest text size the app lets a phone ask for, in percent. */
 const TEXT_MIN = (MIN_ROOT_PX / 16) * 100
 const TEXT_MAX = (MAX_ROOT_PX / 16) * 100
+/** Where the app keeps the session in a browser. */
+const SESSION_KEY = `sb-${new URL(BACKEND).hostname.split('.')[0]}-auth-token`
 /** What each page was opened as. */
 const opened = new WeakMap()
 const TYPES = {
@@ -164,10 +166,10 @@ function choose(name, value, allowed) {
 }
 
 /**
- * Opens the app on the cellar and returns its Playwright page, once the
- * account's data is on screen. Close it with `page.close()`.
+ * Opens the app on the cellar (signed out: the welcome screen) and returns its
+ * Playwright page, once the data is on screen. Close it with `page.close()`.
  *
- * - `account`: 'guest', 'free' (at every free limit) or 'pro'
+ * - `account`: 'guest', 'free' (at every free limit), 'pro' or 'signed-out'
  * - `theme`: 'red' or 'white'
  * - `size`: '375x667' or '430x932'
  * - `textScale`: percent, within the app's range (87.5 to 150)
@@ -217,6 +219,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
     .replace('class="native-app"', `class="native-app${tabBar ? ' native-ios-tab-bar' : ''}" style="${textScale === 100 ? '' : `font-size:${(16 * textScale) / 100}px;`}${tabBar ? `--safe-bottom:${TAB_BAR_PX}px;` : ''}"`)
     .replace('<body>', '<body class="native-app">')
 
+  const signedOut = account === 'signed-out'
   let pending = 0
   let lastRequest = Date.now()
   async function respond(route) {
@@ -279,7 +282,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
     now: NOW,
     startedAt: Date.now(),
     storage: {
-      [`sb-${new URL(BACKEND).hostname.split('.')[0]}-auth-token`]: JSON.stringify(backend.session()),
+      ...(signedOut ? {} : { [SESSION_KEY]: JSON.stringify(backend.session()) }),
       'decanti.theme': THEMES[theme],
       // The taste quiz card would sit above every cellar.
       [`decanti.taste-quiz-skipped.v1.${USER_ID}`]: '1',
@@ -289,9 +292,9 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   const page = await context.newPage()
   opened.set(page, { account, offline })
   page.once('close', () => void context.close().catch(() => {}))
-  /** Waits until the cellar has loaded (offline: given up) and requests have stopped. */
+  /** Waits until the cellar or welcome screen has loaded (offline: given up) and requests have stopped. */
   const settle = async () => {
-    await page.locator('.tabs-dock').waitFor({ state: 'attached' })
+    await page.locator(signedOut ? '.auth-welcome' : '.tabs-dock').waitFor({ state: 'attached' })
     const loading = page.getByRole('status').filter({ hasText: 'Loading your cellar' })
     const deadline = Date.now() + 30_000
     do {
@@ -338,12 +341,24 @@ export async function showToast(page) {
   await page.locator('.toast').filter({ hasText: 'Copied your top list.' }).waitFor()
 }
 
+/**
+ * Makes the saved session's access token an hour old, as after a night away.
+ * It takes effect on the next load: `page.reload()`.
+ */
+export async function expireSession(page) {
+  await page.evaluate((key) => {
+    const session = JSON.parse(localStorage.getItem(key))
+    localStorage.setItem(key, JSON.stringify({ ...session, expires_at: Math.floor(Date.now() / 1000) - 3600 }))
+  }, SESSION_KEY)
+}
+
 /** Opens the Pro sheet from the cellar, the way a guest or free account does. */
 export async function openPaywall(page) {
   const entry = page.locator('.cellar-summary-limit, .limit-banner button')
   if ((await entry.count()) === 0) {
     const { account, offline } = opened.get(page) ?? {}
     if (account === 'pro') throw new Error('Harness: the Pro sheet needs a guest or free account; Pro accounts never see it')
+    if (account === 'signed-out') throw new Error('Harness: the Pro sheet needs a guest or free account; nobody is signed in')
     if (offline) {
       throw new Error('Harness: no upgrade button to press, because after an offline cold start the cellar opens empty (app bug #429). Open the app online, call openPaywall, then page.context().setOffline(true).')
     }

@@ -10,7 +10,7 @@ No request leaves the machine: real keys in `.env.local` are ignored, and a requ
 
 | Flag | Values | Default |
 |---|---|---|
-| `--account` | `guest` (3 wines), `free` (every free limit reached), `pro` (24 wines) | `free` |
+| `--account` | `guest` (3 wines), `free` (every free limit reached), `pro` (24 wines), `signed-out` (the welcome screen; "Try it first" makes an empty guest) | `free` |
 | `--theme` | `red`, `white`; stops if the page isn't in that theme | `red` |
 | `--size` | `375x667`, `430x932` | `375x667` |
 | `--text` | text size in percent, 87.5 to 150 (the app's range) | `100` |
@@ -40,6 +40,8 @@ await page.close() // the script ends once every page is closed
 
 - **Text past the app's range:** `openApp` refuses it. A stress test can pass `textBeyondPhone: true`, but what it shows can't happen on a phone.
 - **Going offline partway:** `await page.context().setOffline(true)`, and `false` to reconnect. The fake backend follows.
+- **Signed out:** `openApp({ account: 'signed-out' })` waits for the welcome screen. Anonymous sign-up is answered; a form sign-up isn't. Apple and Google end in "work in the Decanti app", because this is a browser.
+- **A session that ran out:** `await expireSession(page)`, then `page.reload()`. Offline, that reload lands on the welcome screen (#452).
 - **A toast over another screen:** call `showToast(page)` on the cellar, then go to the screen. It works under an open sheet too.
 - **Your own data:** `routes` answers single requests. A scan has no default answer, so give it one:
 
@@ -53,7 +55,7 @@ await page.close() // the script ends once every page is closed
   For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
-`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet).
+`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen). It takes about a minute and a half.
 
 ## Known differences from a phone
 

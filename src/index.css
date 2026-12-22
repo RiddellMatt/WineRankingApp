@@ -5647,6 +5647,17 @@ html.keyboard-open .auth-screen {
   margin: 0;
 }
 
+/* No connection, or a saved account on its way back (#428): a status where errors
+   sit. Empty, it leaves the layout, so it adds no gap. The margin keeps it off
+   the screen edge when it scrolls into view. */
+.auth-notice {
+  scroll-margin-bottom: max(1rem, var(--safe-bottom));
+}
+
+.auth-notice:empty {
+  position: absolute;
+}
+
 /* "Forgot password?" sits under the password field, at its right edge. */
 .auth-forgot {
   align-self: flex-end;
@@ -12153,7 +12164,7 @@ html.is-offline .auth-choices {
   --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 17rem);
 }
 
-html.is-offline .auth-choices:has(.auth-commit > .form-error:not(.auth-config-error)) {
+html.is-offline .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty))) {
   --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 22rem);
 }
 

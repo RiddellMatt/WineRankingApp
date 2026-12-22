@@ -18,6 +18,8 @@ const DAY = 86_400_000
 export const ACCOUNTS = {
   guest: { tried: 3, wishlist: 1, pro: false, scansUsed: 0 },
   free: { tried: FREE_WINE_LIMIT, wishlist: FREE_WISHLIST_LIMIT, pro: false, scansUsed: FREE_AI_SCANS },
+  // Nobody yet. "Try it first" makes this an empty guest account.
+  'signed-out': { tried: 0, wishlist: 0, pro: false, scansUsed: 0 },
   pro: { tried: FREE_WINE_LIMIT + 4, wishlist: FREE_WISHLIST_LIMIT + 3, pro: true, scansUsed: 0 },
 }
 
@@ -104,7 +106,7 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  */
 export function createBackend({ account, routes = {} }) {
   const state = ACCOUNTS[account]
-  const guest = account === 'guest'
+  const guest = account === 'guest' || account === 'signed-out'
   const wines = new Map()
   for (let n = 0; n < state.tried; n++) wines.set(uuid(2, n + 1), wineRow(n, 'tried'))
   for (let n = 0; n < state.wishlist; n++) wines.set(uuid(3, n + 1), wineRow(n, 'wishlist'))
@@ -178,6 +180,8 @@ export function createBackend({ account, routes = {} }) {
       if (method === 'GET' && path === 'user') return reply(user)
       if (method === 'PUT' && path === 'user') return reply(Object.assign(user, { user_metadata: { ...user.user_metadata, ...body?.data } }))
       if (method === 'POST' && path === 'token') return reply(session())
+      // Anonymous sign-up only: a form sign-up sends an email address.
+      if (method === 'POST' && path === 'signup' && !body?.email) return reply(session())
       if (method === 'POST' && path === 'logout') return reply('', 204)
     }
     if (area === 'rest' && rest[0] === 'rpc') return Object.hasOwn(RPC, rest[1]) ? reply(RPC[rest[1]]) : undefined

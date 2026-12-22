@@ -1,3 +1,5 @@
+import { isUnreachable } from './authWayIn'
+
 const PLACEHOLDER_KEY = 'your-anon-key-here'
 const PLACEHOLDER_URL = 'YOUR_PROJECT_REF'
 
@@ -38,17 +40,25 @@ export function looksLikePlaceholderConfig(url?: string, anonKey?: string): bool
   return false
 }
 
-/** Ping Supabase Auth to catch wrong/expired anon keys before OAuth. */
+/**
+ * Ping Supabase Auth to catch wrong/expired anon keys, and a missing
+ * connection, before signing in. No answer within `timeoutMs` counts as none.
+ */
 export async function verifySupabaseConnection(
   url: string,
   anonKey: string,
+  timeoutMs?: number,
 ): Promise<string | null> {
+  const abort = new AbortController()
+  const timer = timeoutMs ? setTimeout(() => abort.abort(), timeoutMs) : undefined
   try {
     const res = await fetch(`${url.replace(/\/$/, '')}/auth/v1/settings`, {
       headers: {
         apikey: anonKey,
         Authorization: `Bearer ${anonKey}`,
       },
+      cache: 'no-store',
+      signal: abort.signal,
     })
     if (res.ok) return null
     if (res.status === 401 || res.status === 403) {
@@ -57,11 +67,14 @@ export async function verifySupabaseConnection(
     return `http_${res.status}`
   } catch {
     return 'network_error'
+  } finally {
+    clearTimeout(timer)
   }
 }
 
+/** What to say when this build can't use the server. Null when it only can't be reached right now. */
 export function friendlySupabaseConfigError(code: string | null): string | null {
-  if (!code) return null
+  if (!code || isUnreachable(code)) return null
   switch (code) {
     case 'missing':
       return (
@@ -78,11 +91,17 @@ export function friendlySupabaseConfigError(code: string | null): string | null 
         'Invalid Supabase API key in this build. In Supabase → Project Settings → API, copy the ' +
         'anon public key into .env.local (and the Codemagic decanti_env group), then rebuild.'
       )
-    case 'network_error':
-      return 'Could not reach Supabase. Check your network connection and try again.'
     default:
       return 'Cloud sign-in is unavailable on this build. Rebuild after updating Supabase env vars.'
   }
+}
+
+/** A request that got no answer, for the forms. "Try it first", Apple and Google show a notice instead (authWayIn.ts). */
+export const COULD_NOT_REACH = "Couldn't reach Decanti. Check your connection and try again."
+
+/** The browser's own words for a request that got no answer: Chrome's, then Safari's. */
+export function isNetworkFailure(message: string): boolean {
+  return /failed to fetch|network ?error|load failed|network connection was lost|connection appears to be offline/i.test(message)
 }
 
 /** Sign-in before the confirmation link was opened. The sign-in screen offers to resend it. */
@@ -107,9 +126,7 @@ export function friendlyEmailAuthError(message: string): string {
   if (/rate limit|too many requests|for security purposes/i.test(message)) {
     return 'Too many tries in a row. Wait a minute, then try again.'
   }
-  if (/failed to fetch|network ?error|load failed/i.test(message)) {
-    return "Couldn't reach Decanti. Check your connection and try again."
-  }
+  if (isNetworkFailure(message)) return COULD_NOT_REACH
   if (/not authorized|error sending|smtp/i.test(message)) {
     return "We couldn't send the email right now. Try again in a little while."
   }
@@ -152,7 +169,17 @@ export function friendlyPasswordResetError(message: string): string {
 export const IDENTITY_ALREADY_USED =
   'That login already has a Decanti account. Sign in to it instead, and we will offer to bring your wines over.'
 
+export const GUEST_FAILED = "That didn't work. Try again in a moment."
+
+/** Why "Try it first" failed, once a missing connection is ruled out. */
+export function friendlyGuestError(message: string): string {
+  return /anonymous sign-ins are disabled|anonymous_provider_disabled|invalid api key/i.test(message)
+    ? friendlyAuthError(message)
+    : GUEST_FAILED
+}
+
 export function friendlyAuthError(message: string): string {
+  if (isNetworkFailure(message)) return COULD_NOT_REACH
   if (/identity.*already.*(linked|exists)|identity_already_exists|already been registered|email_exists/i.test(message)) {
     return IDENTITY_ALREADY_USED
   }

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createSessionKeepingFetch } from './authWayIn'
 import { createNativeAuthStorage } from './capacitorAuthStorage'
 import { createJwtFutureRetryFetch } from './jwtFutureRetry'
 import { getSupabaseEnv, looksLikePlaceholderConfig } from './supabaseConfig'
@@ -10,6 +11,9 @@ export const isSupabaseConfigured =
 
 let client: SupabaseClient | null = null
 
+/** The name supabase-js picks by default, spelled out so hasSavedSession looks in the same place. */
+const sessionKey = isSupabaseConfigured ? `sb-${new URL(url!).hostname.split('.')[0]}-auth-token` : ''
+
 export function getSupabase(): SupabaseClient {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.')
@@ -19,15 +23,31 @@ export function getSupabase(): SupabaseClient {
     client = createClient(url!, anonKey!, {
       auth: {
         flowType: 'pkce',
+        storageKey: sessionKey,
         detectSessionInUrl: true,
         ...(nativeStorage ? { storage: nativeStorage } : {}),
       },
       global: {
-        fetch: createJwtFutureRetryFetch(),
+        fetch: createSessionKeepingFetch(createJwtFutureRetryFetch()),
       },
     })
   }
   return client
+}
+
+/**
+ * Whether a session is stored on this phone, even an expired one that can't be
+ * refreshed yet. Asking auth-js would wait for that refresh.
+ */
+export async function hasSavedSession(): Promise<boolean> {
+  const raw = await (createNativeAuthStorage() ?? localStorage).getItem(sessionKey)
+  if (!raw) return false
+  try {
+    return Boolean((JSON.parse(raw) as { refresh_token?: string } | null)?.refresh_token)
+  } catch {
+    // Not a session: auth-js throws it away too.
+    return false
+  }
 }
 
 export interface ProfileRow {

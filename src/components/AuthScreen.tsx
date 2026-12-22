@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from 'react'
+import { useState, useEffect, useRef, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { APP_NAME, APP_TAGLINE } from '../brand'
 import { authFieldErrors, emailFormVisible, usePhoneAuthLayout, type AuthField } from '../lib/authEntry'
@@ -9,7 +9,8 @@ import { OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
 import { APPLE_SIGN_IN_CANCELLED, hasNativeAppleSignIn } from '../lib/appleSignIn'
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
-import { EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
+import { COULD_NOT_REACH, EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
+import { watchConnection, wayInNoticeText, type WayInNotice } from '../lib/authWayIn'
 import { BackButton } from './BackButton'
 import { CloseButton } from './CloseButton'
 import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
@@ -25,6 +26,9 @@ import {
 
 /** Survives the trip to the system browser and back. */
 let lastProvider: 'google' | 'apple' = 'apple'
+
+/** The buttons that sign in without a form; the tapped one reads "Connecting…". */
+type WayInButton = 'apple' | 'google' | 'guest' | 'instead'
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'code'
 
@@ -57,6 +61,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     continueAsGuest,
     saveGuestWithOAuth,
     saveGuestWithEmail,
+    recheckConnection,
   } = useAuth()
   const phone = usePhoneAuthLayout()
   const [referralCode, setReferralCode] = useState(loadRememberedReferralCode)
@@ -79,6 +84,11 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthField, string>>>({})
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
+  // Which button `busy` belongs to; null when it is the email form.
+  const [tapped, setTapped] = useState<WayInButton | null>(null)
+  // No connection, or a saved account that isn't back yet. A status, not an error.
+  const [notice, setNotice] = useState<WayInNotice | null>(null)
+  const noticeRef = useRef<HTMLDivElement>(null)
   // The address waiting on a confirmation link, so it can be sent again.
   const [unconfirmedEmail, setUnconfirmedEmail] = useState('')
   const [resendWait, setResendWait] = useState(0)
@@ -99,12 +109,20 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     if (user && !save) setBusy(false)
   }, [user, save])
 
+  // While a notice shows, keep looking; it goes by itself once it no longer holds.
+  useEffect(() => {
+    if (!notice) return
+    noticeRef.current?.scrollIntoView({ block: 'nearest' })
+    return watchConnection(() => recheckConnection(notice), () => setNotice(null))
+  }, [notice, recheckConnection])
+
   // A reset link that failed lands here, ready to send a new one.
   useEffect(() => {
     if (!resetLinkError) return
     setEmailOpen(true)
     setMode('forgot')
     setInfo('')
+    setNotice(null)
     setError(resetLinkError)
     clearResetLinkError()
   }, [resetLinkError, clearResetLinkError])
@@ -114,6 +132,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     setFieldErrors({})
     setError('')
     setInfo('')
+    setNotice(null)
     setUnconfirmedEmail('')
     setCode('')
     setCodeStatus('idle')
@@ -170,6 +189,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       const code = loadRememberedReferralCode()
       if (!code) return
       setReferralCode(code)
+      setNotice(null)
       setMode('signup')
       setEmailOpen(true)
     }
@@ -184,6 +204,12 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     function onOAuthError(event: Event) {
       setBusy(false)
       const message = String((event as CustomEvent<string>).detail ?? 'Sign in failed.')
+      if (message === COULD_NOT_REACH) {
+        setError('')
+        setNotice('offline')
+        return
+      }
+      setNotice(null)
       setError(message)
       if (message === IDENTITY_ALREADY_USED) setTakenProvider(lastProvider)
     }
@@ -195,21 +221,30 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
   }, [])
 
-  async function handleOAuth(provider: 'google' | 'apple', signInInstead = false) {
+  /** Clears what the last tap left and marks this button as working. */
+  function beginWayIn(button: WayInButton) {
     setError('')
     setInfo('')
+    setNotice(null)
+    setTapped(button)
     setBusy(true)
+  }
+
+  async function handleOAuth(provider: 'google' | 'apple', signInInstead = false) {
+    beginWayIn(signInInstead ? 'instead' : provider)
     lastProvider = provider
     if (signInInstead) save?.onBeforeSignIn()
-    const err = save && !signInInstead ? await saveGuestWithOAuth(provider) : await signInWithOAuth(provider)
-    if (err === APPLE_SIGN_IN_CANCELLED) {
+    const result = save && !signInInstead ? await saveGuestWithOAuth(provider) : await signInWithOAuth(provider)
+    if (result.status === 'error') {
       setBusy(false)
+      if (result.message === APPLE_SIGN_IN_CANCELLED) return
+      setError(result.message)
+      if (result.message === IDENTITY_ALREADY_USED) setTakenProvider(provider)
       return
     }
-    if (err) {
+    if (result.status !== 'ok') {
       setBusy(false)
-      setError(err)
-      if (err === IDENTITY_ALREADY_USED) setTakenProvider(provider)
+      setNotice(result.status)
       return
     }
     // The browser flow finishes later, from the deep link; Apple's native sheet is done now.
@@ -234,7 +269,9 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
     setError('')
     setInfo('')
+    setNotice(null)
     setUnconfirmedEmail('')
+    setTapped(null)
     setBusy(true)
     if (mode === 'forgot') {
       const err = await sendPasswordReset(email.trim())
@@ -294,13 +331,23 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   }
 
   async function handleGuest() {
-    setError('')
-    setInfo('')
-    setBusy(true)
-    const err = await continueAsGuest()
+    beginWayIn('guest')
+    const result = await continueAsGuest()
     setBusy(false)
-    if (err) setError(err)
+    if (result.status === 'error') setError(result.message)
+    else if (result.status !== 'ok') setNotice(result.status)
   }
+
+  function wayInLabel(button: WayInButton, label: string) {
+    return busy && tapped === button ? 'Connecting…' : label
+  }
+
+  // Always on the page, so a screen reader announces what appears in it. Empty, it takes no room.
+  const noticeSlot = (
+    <div ref={noticeRef} className="auth-notice" role="status">
+      {notice && <p className="auth-info">{wayInNoticeText(notice, Boolean(save))}</p>}
+    </div>
+  )
 
   // On a phone, email is a step after the welcome choices; give it a way back.
   const canGoBack = phone && emailOpen && !save && !normalizeReferralCode(referralCode)
@@ -364,7 +411,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                 disabled={busy}
                 onClick={() => handleOAuth('apple')}
               >
-                Continue with Apple
+                {wayInLabel('apple', 'Continue with Apple')}
               </button>
               <button
                 type="button"
@@ -372,7 +419,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                 disabled={busy}
                 onClick={() => handleOAuth('google')}
               >
-                Continue with Google
+                {wayInLabel('google', 'Continue with Google')}
               </button>
             </div>
           )}
@@ -384,7 +431,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
               disabled={busy}
               onClick={() => handleOAuth(takenProvider, true)}
             >
-              Sign in with {takenProvider === 'apple' ? 'Apple' : 'Google'} instead
+              {wayInLabel('instead', `Sign in with ${takenProvider === 'apple' ? 'Apple' : 'Google'} instead`)}
             </button>
           )}
 
@@ -587,6 +634,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                   </button>
                 )}
                 {error && <p className="form-error">{error}</p>}
+                {noticeSlot}
                 {info && <p className="auth-info">{info}</p>}
                 {unconfirmedEmail && mode === 'signin' && (
                   <button
@@ -603,7 +651,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                   </button>
                 )}
                 <button type="submit" className="btn primary auth-submit" disabled={busy}>
-                  {busy
+                  {busy && !tapped
                     ? 'Please wait…'
                     : mode === 'signup'
                       ? save
@@ -634,7 +682,10 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
               type="button"
               className="btn oauth"
               disabled={busy}
-              onClick={() => setEmailOpen(true)}
+              onClick={() => {
+                setNotice(null)
+                setEmailOpen(true)
+              }}
             >
               Continue with email
             </button>
@@ -642,10 +693,11 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
           {!save && !resetting && (
             <button type="button" className="link-btn auth-guest" disabled={busy} onClick={() => void handleGuest()}>
-              Try it first, no account needed
+              {wayInLabel('guest', 'Try it first, no account needed')}
             </button>
           )}
           {!save && !showEmail && error && <p className="form-error">{error}</p>}
+          {!showEmail && noticeSlot}
           {save && (
             <button
               type="button"
