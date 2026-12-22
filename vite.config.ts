@@ -1,5 +1,6 @@
 import { createReadStream, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -121,6 +122,10 @@ export default defineConfig(({ command, mode }) => {
     define: { __HARNESS__: JSON.stringify(isHarness) },
     // `envDir: false` also skips .env files, so .env.local is never read.
     ...(isHarness ? { envDir: false as const, build: { outDir: 'dist-harness' } } : {}),
+    // Nothing can be bought in a browser: a check can ask for a stand-in store.
+    ...(isHarness && process.env.HARNESS_STORE === '1'
+      ? { resolve: { alias: [{ find: /^\.\.?\/(lib\/)?revenueCat$/, replacement: fileURLToPath(new URL('./scripts/harness/store.ts', import.meta.url)) }] } }
+      : {}),
     plugins: [
       react(),
       {

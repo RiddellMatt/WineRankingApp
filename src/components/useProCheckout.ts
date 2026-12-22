@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { PRO_CONFIG, type ProPlan } from '../config'
-import { activatePro } from '../pro'
 import {
   isStoreBillingConfigured,
   loadDecantiProSubscriptionPreview,
@@ -22,7 +21,7 @@ export interface ProCheckoutOptions {
   profileId?: string | null
   /** Asked for when someone taps buy while signed out. */
   onSignIn: () => void
-  /** After a store purchase or restore; keeps Pro in the UI while the server catches up. */
+  /** After a store purchase or restore: saves Pro for the account and keeps it on while the server catches up. */
   onProUnlocked: (opts?: { fromNativeIap?: boolean }) => void
   /** Success copy, such as a sync note after purchase. */
   onInfo?: (message: string) => void
@@ -117,7 +116,6 @@ export function useProCheckout({
       const result = await purchaseDecantiPro(plan)
       if (result.status === 'cancelled') return false
       track({ name: 'purchase_completed', props: { plan, store, source, trial } })
-      activatePro()
       onProUnlocked({ fromNativeIap: true })
       onInfo?.(result.syncNote ?? 'Decanti Pro is active on your account.')
       return true
@@ -138,7 +136,6 @@ export function useProCheckout({
       const result = await restoreDecantiPro(profileId)
       if (result.restored) {
         track({ name: 'purchase_restored', props: { store: storePlatform() ?? 'store' } })
-        activatePro()
         onProUnlocked({ fromNativeIap: true })
         onInfo?.(result.syncNote ?? 'Purchases restored — Decanti Pro is active.')
         return true

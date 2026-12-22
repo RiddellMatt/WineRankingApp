@@ -42,24 +42,24 @@ function noteUnanswered(what) {
   console.error(`HARNESS unmocked request: ${what} (answer it with the routes option, or in scripts/harness/backend.mjs)`)
 }
 
-let bundle = null
+const bundles = new Map()
 /** Builds the app fresh once per process, so a run never shows old code, and keeps it in memory. */
-function loadBundle() {
-  if (bundle) return bundle
+function loadBundle(store) {
+  if (bundles.has(store)) return bundles.get(store)
   // A folder per process: QA and the UX tester can run at the same time.
   const out = join(ROOT, 'dist-harness', String(process.pid))
   mkdirSync(out, { recursive: true })
   try {
-    execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'harness', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] })
+    execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'harness', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, HARNESS_STORE: store ? '1' : '' }, stdio: ['ignore', 'ignore', 'inherit'] })
     const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
-    bundle = new Map(files.map((entry) => {
+    bundles.set(store, new Map(files.map((entry) => {
       const path = join(entry.parentPath, entry.name)
       return [`/${relative(out, path)}`, readFileSync(path)]
-    }))
+    })))
   } finally {
     rmSync(out, { recursive: true, force: true })
   }
-  return bundle
+  return bundles.get(store)
 }
 
 function loadPlaywright() {
@@ -179,15 +179,16 @@ function choose(name, value, allowed) {
  * - `tabBar`: 'ios' draws the native tab bar and sets its inset
  * - `routes`: answers for single requests (see createBackend)
  * - `emailAccount`: a second person with that account's wines, opened by signing in with email
+ * - `store`: a stand-in app store whose link to the account fails (store.ts)
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, SIZES)
   choose('tabBar', tabBar, [null, 'ios'])
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
-  const files = loadBundle()
+  const files = loadBundle(store)
   const backend = createBackend({ account, routes, emailAccount })
   const [width, height] = size.split('x').map(Number)
 
