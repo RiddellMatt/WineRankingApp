@@ -315,7 +315,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   return (
     <div
-      className={`auth-screen${save ? ` auth-save${saveSheet.closingClass}` : ''}${phone && showEmail && !save ? ' auth-email-step' : ''}`}
+      className={`auth-screen${save ? ` auth-save${saveSheet.closingClass}` : ' auth-welcome'}${phone && showEmail && !save ? ' auth-email-step' : ''}${phone && !showEmail && !save ? ' auth-choices' : ''}`}
       role={save ? 'dialog' : undefined}
       aria-modal={save ? true : undefined}
       aria-labelledby={save ? 'auth-save-title' : undefined}

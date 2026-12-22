@@ -11829,6 +11829,144 @@ html.is-offline .rank-reveal-panel:not(.import-sheet) {
   cursor: pointer;
 }
 
+/* Offline on the welcome screen (#412). There is no tab bar, so the banner sits
+   at the bottom edge and the screen ends above it. The choices never need a
+   scroll: the logo gives up its height first, then the gaps. */
+html.is-offline:has(.auth-welcome) .offline-banner {
+  bottom: max(0.75rem, var(--safe-bottom));
+}
+
+html.is-offline .auth-welcome {
+  --offline-room: calc(max(0.75rem, var(--safe-bottom)) + var(--offline-banner-height, 2.6rem) + 0.5rem);
+  padding-bottom: calc(var(--offline-room) + var(--keyboard-inset, 0px));
+  scroll-padding-bottom: calc(var(--offline-room) + 0.5rem + var(--keyboard-inset, 0px));
+}
+
+/* The banner already says there is no connection. */
+html.is-offline .auth-welcome .auth-config-error {
+  display: none;
+}
+
+html.is-offline:has(.auth-welcome) .offline-banner + .toast-region {
+  bottom: calc(max(0.75rem, var(--safe-bottom)) + var(--offline-banner-height, 2.6rem) + 0.5rem);
+}
+
+/* On the choices, a toast covers the logo instead of the buttons. */
+html.is-offline:has(.auth-choices) .offline-banner + .toast-region {
+  top: calc(var(--safe-top) + 0.5rem);
+  bottom: auto;
+  /* Wider at large text on a small phone, so it wraps to fewer lines. */
+  left: max(clamp(0.35rem, calc((100dvh - 36rem) * 999), 0.75rem), var(--safe-left));
+  right: max(clamp(0.35rem, calc((100dvh - 36rem) * 999), 0.75rem), var(--safe-right));
+}
+
+html.is-offline:has(.auth-choices) .toast {
+  gap: clamp(0.25rem, calc((100dvh - 36rem) * 999), 0.75rem);
+  padding-left: clamp(0.6rem, calc((100dvh - 36rem) * 999), 1rem);
+}
+
+html.is-offline:has(.auth-choices) .toast-dismiss {
+  padding: 0 clamp(0.35rem, calc((100dvh - 36rem) * 999), 0.75rem);
+}
+
+html.is-offline .auth-choices {
+  /* What the screen has left for the logo once the buttons have their room. */
+  --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 17rem);
+}
+
+html.is-offline .auth-choices:has(.auth-commit > .form-error:not(.auth-config-error)) {
+  --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 22rem);
+}
+
+html.is-offline .auth-choices .auth-brand {
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+/* Times 999: all or nothing, so neither shows as a sliver. */
+html.is-offline .auth-choices .decanti-logo-auth {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: clamp(0px, calc((var(--offline-logo-room) - 2.5rem) * 999), 100%);
+}
+
+html.is-offline .auth-choices .auth-tagline {
+  flex: none;
+  max-height: clamp(0px, calc((var(--offline-logo-room) - 7rem) * 999), 8rem);
+  margin-top: clamp(0px, calc((var(--offline-logo-room) - 7rem) * 999), 0.5rem);
+  overflow: hidden;
+}
+
+html.is-offline .auth-choices .auth-commit {
+  gap: clamp(0.35rem, calc((var(--offline-logo-room) - 4rem) / 4), 0.65rem);
+  padding-top: clamp(0.35rem, calc((var(--offline-logo-room) - 4rem) / 4), 1.25rem);
+}
+
+html.is-offline .auth-choices :is(.auth-guest, .auth-legal) {
+  margin-top: 0;
+}
+
+html.is-offline .auth-choices .auth-legal {
+  column-gap: clamp(0.25rem, calc((var(--offline-logo-room) - 5rem) * 999), 1rem);
+}
+
+/* Offline with the guide open, the banner moves to the top of the screen, off
+   the card and its buttons, and a toast sits under it (#412). */
+html.is-offline.user-guide-open .offline-banner {
+  top: calc(var(--safe-top) + 0.5rem);
+  bottom: auto;
+}
+
+html.is-offline.user-guide-open .offline-banner + .toast-region {
+  top: calc(var(--safe-top) + 0.5rem + var(--offline-banner-height, 2.6rem) + 0.5rem);
+  bottom: auto;
+}
+
+/* At large text on a small phone the card alone nearly fills the screen, so it
+   tightens to leave the banner its place. Times 999: each value is either the
+   online one (the last) or the tight one (the first). */
+html.is-offline .user-guide-card {
+  --guide-room: calc((100dvh - 36rem) * 999);
+  left: max(clamp(0.35rem, var(--guide-room), 0.75rem), var(--safe-left));
+  right: max(clamp(0.35rem, var(--guide-room), 0.75rem), var(--safe-right));
+  padding: clamp(0.6rem, var(--guide-room), 1.05rem) clamp(0.7rem, var(--guide-room), 1.1rem) clamp(0.6rem, var(--guide-room), 1rem);
+}
+
+html.is-offline .user-guide-kicker {
+  margin-bottom: clamp(0.1rem, var(--guide-room), 0.25rem);
+}
+
+html.is-offline .user-guide-card h2 {
+  margin-bottom: clamp(0.1rem, var(--guide-room), 0.35rem);
+}
+
+html.is-offline .user-guide-body {
+  margin-bottom: clamp(0.5rem, var(--guide-room), 0.95rem);
+}
+
+html.is-offline .user-guide-actions {
+  gap: clamp(0.35rem, var(--guide-room), 0.5rem);
+}
+
+html.is-offline .user-guide-actions .btn {
+  min-height: 44px;
+  padding-inline: clamp(0.5rem, var(--guide-room), 1.25rem);
+}
+
+/* The last step's three buttons: one per row, or the two lists side by side. */
+html.is-offline .user-guide-actions-stack {
+  flex-flow: row wrap;
+}
+
+html.is-offline .user-guide-actions-stack .btn {
+  flex: 1 1 clamp(40%, var(--guide-room), 100%);
+  width: auto;
+}
+
+html.is-offline .user-guide-actions-stack .btn:last-child {
+  flex-basis: 100%;
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
