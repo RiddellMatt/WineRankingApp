@@ -24,7 +24,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
-- 2026-12-22: #390 part A: offline, every sheet scrolls clear of the offline pill, and the pill stays off pinned buttons (PR #410, QA and UX pass). Part B, the gap above the iOS tab bar, waits on an iPhone look (`docs/team/NATIVE_CHECKS.md`), so #390 stays open.
+- 2026-12-22: #390 part A: offline, every sheet scrolls clear of the offline pill, and the pill stays off pinned buttons (PR #410, gate:board; QA passes the final version, UX passed the round before it). Part B, the gap above the iOS tab bar, waits on an iPhone look (`docs/team/NATIVE_CHECKS.md`), so #390 stays open.
 - 2026-12-21: #388 "Add to cellar" and "Save" on scan result cards no longer overlap at large text: the card gives its text and buttons the full width, and the buttons stack when they don't fit (PR #403, QA and UX pass). Phones 360px wide or narrower get this layout at normal text too.
 - 2026-12-21: #397 test accounts don't count toward the 500: the app tags `testdecanti` addresses with `$internal_or_test_user` (on-device match, email not sent; Matt approved), the known test person is tagged, and the [New users toward 500](https://us.posthog.com/project/802478/insights/ll4rukXB) insight is on the launch dashboard with the test filter (PR #401). The after count waits on a TestFlight build with #401.
 - 2026-12-21: #396 `signed_up` once per account: a server-side claim replaces the 10-minute phone-clock rule (PR #398, migration applied and checked on production). Pre-TestFlight iOS batch passed and a TestFlight build went out (PR #399).
