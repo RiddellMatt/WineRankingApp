@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { APP_STORE_URL, PLAY_STORE_URL } from '../src/brand.ts'
+import { APP_STORE_LIVE, APP_STORE_URL, PLAY_STORE_LIVE, PLAY_STORE_URL } from '../src/brand.ts'
 import { LABEL_SCAN_CONFIG, MENU_SCAN_CONFIG } from '../src/config.ts'
 import { FREE_AI_SCANS, GUEST_AI_SCANS } from '../supabase/functions/_shared/scanQuota.ts'
 
@@ -32,6 +32,18 @@ test('site pages link to the store listings from brand', () => {
     assert.match(html, /src="\.?\/landing\.js"/, page)
     assert.match(html, /id="store-soon"/, page)
     assert.match(html, /<!-- decanti:app-banner -->/, page)
+  }
+})
+
+test('the home page says the app is in the stores only once it is', () => {
+  const html = read('site/index.html')
+  const live = APP_STORE_LIVE && PLAY_STORE_LIVE
+  const saysLive = /is on the App Store|Download it from the App Store/.test(html)
+  const saysSoon = /coming soon to the App Store/i.test(html)
+  if (live) {
+    assert.ok(saysLive && !saysSoon, 'both stores are live: change the "Where can I get it?" answers (page and FAQ data) from "coming soon"')
+  } else {
+    assert.ok(saysSoon && !saysLive, 'a store is not live yet: "Where can I get it?" must say coming soon')
   }
 })
 

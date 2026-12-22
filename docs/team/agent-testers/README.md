@@ -18,7 +18,7 @@ Our Codemagic simulator run only takes scripted screenshots. Several lines in `d
 ## Cost
 
 - **GitHub runners:** free, because both repos are public. Keep the testers repo public: on a private repo Mac minutes count ten times.
-- **Claude:** the tool's README measures a median of $0.27 a phone (90th percentile $0.48) on Sonnet, counted against the Claude plan. The set-up caps each phone at $1. Our checks allow up to 60 actions, twice the tool's usual 30, so expect more than that median.
+- **Claude:** the tool's README measures a median of $0.27 a phone (90th percentile $0.48) on Sonnet, counted against the Claude plan. The set-up caps each phone at $2 (Matt, 2026-12-22): a phone that hits its cap stops before it writes its report. Our checks allow up to 60 actions, twice the tool's usual 30, so expect more than that median.
 - **Codemagic:** none.
 
 ## What is public
@@ -36,7 +36,7 @@ Actions logs on a public repo are public. The tool encrypts the app build, build
    When it asks, choose the Claude subscription token and paste the output of `claude setup-token`. It makes a key pair (private key in `~/.mobile-agent-testers/`), sets the `ARTIFACT_PASSPHRASE` and `CLAUDE_CODE_OAUTH_TOKEN` secrets, and pushes `results_public.pem`.
 2. Cap the spend per phone:
    ```bash
-   gh variable set MAX_BUDGET_USD --body 1
+   gh variable set MAX_BUDGET_USD --body 2
    ```
 3. Add Decanti's two phones and checks to the testers repo. Either tell Claude the repo exists (it can attach `RiddellMatt/decanti-testers` and do this step), or by hand:
    - add the two entries from this folder's `personas.json` to the testers repo's `personas.json`;
