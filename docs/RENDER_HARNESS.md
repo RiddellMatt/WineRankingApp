@@ -56,7 +56,7 @@ await page.close() // the script ends once every page is closed
   For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
-`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen). It takes about nine minutes.
+`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- 21 23` runs just those. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen). It takes about 15 minutes.
 
 ## Known differences from a phone
 

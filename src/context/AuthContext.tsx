@@ -13,7 +13,17 @@ import { syncAnalyticsOptOut } from '../lib/analyticsOptOutSync'
 import { startNativeOAuth } from '../lib/mobileOAuth'
 import { hasNativeAppleSignIn, signInWithAppleNative } from '../lib/appleSignIn'
 import { isNativeApp } from '../lib/platform'
-import { endSession, getSavedAccount, getSupabase, hasSavedSession, isSupabaseConfigured, wasSignedOut } from '../lib/supabase'
+import {
+  endSession,
+  getSavedAccount,
+  getSupabase,
+  hasSavedSession,
+  heardFromServer,
+  isSupabaseConfigured,
+  reopenSavedAccount,
+  savedAccountWontRenew,
+  wasSignedOut,
+} from '../lib/supabase'
 import {
   createWayIn,
   leaveAccountQuestion,
@@ -22,7 +32,8 @@ import {
   type WayInNotice,
   type WayInResult,
 } from '../lib/authWayIn'
-import { askConfirm, showError, showToast } from '../lib/feedback'
+import { askConfirm, LONG_TOAST_MS, showError, showToast } from '../lib/feedback'
+import { clearGuestCarryOver } from '../lib/guestCarryOver'
 import { STORAGE_PREFIX } from '../brand'
 import { getDeviceId, loadRememberedReferralCode } from '../lib/referrals'
 import { passwordResetRedirectUrl } from '../lib/passwordReset'
@@ -74,8 +85,8 @@ interface AuthState {
   saveGuestWithOAuth: (provider: Provider) => Promise<WayInResult>
   /** While a connection notice shows: true once it no longer holds. Never signs in or creates an account. */
   recheckConnection: (notice: WayInNotice) => Promise<boolean>
-  /** Whether the server answered the last connection check. */
-  serverAnswers: boolean
+  /** Whether the server answers but the saved account keeps failing to renew, so the person may give it up. */
+  canLeave: boolean
   /** Asks, then ends the saved account that can't be put back. Resolves true once nothing is saved. */
   leaveSavedAccount: () => Promise<boolean>
   /** Save a guest account with an email and password. */
@@ -107,6 +118,9 @@ export type SignUpResult = { error: string | null; needsConfirmation: boolean }
 
 const AuthContext = createContext<AuthState | null>(null)
 
+/** A connection check slower than this takes "Use another account" away until the server answers again. */
+const SLOW_CHECK_MS = 3000
+
 const OFFLINE_KEY = `${STORAGE_PREFIX}.offline-mode`
 
 function forgetOfflineChoice(): void {
@@ -136,27 +150,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null
   })
 
-  // The last check's answer: a ref for the tap that ran it, state for the screen.
-  const [serverAnswers, setServerAnswers] = useState(false)
-  const answered = useRef(false)
+  // A ref for the tap that ran the check, state for the screen.
+  const [canLeave, setCanLeave] = useState(false)
+  const mayLeave = useRef(false)
+  const checks = useRef({ begun: 0, heard: 0 })
   /** Whose saved account an email form is waiting for, to say why it opened instead. */
   const heldFor = useRef<string | null>(null)
   const openSession = useRef<Session | null>(null)
+
+  function allowLeaving(allowed: boolean) {
+    mayLeave.current = allowed
+    setCanLeave(allowed)
+  }
 
   const [wayIn] = useState(() =>
     createWayIn({
       check: async () => {
         const { url, anonKey } = getSupabaseEnv()
+        const turn = ++checks.current.begun
+        const slow = setTimeout(allowLeaving, SLOW_CHECK_MS, false)
         const code = await verifySupabaseConnection(url ?? '', anonKey ?? '', WAY_IN_TIMEOUT_MS)
+        clearTimeout(slow)
         // The key was refused at launch, but isn't now.
         if (code !== 'invalid_api_key') setConfigError(null)
-        answered.current = code === null
-        setServerAnswers(code === null)
+        // Checks can overlap: an old one ending late says nothing new.
+        if (turn > checks.current.heard) {
+          checks.current.heard = turn
+          heardFromServer(code === null)
+          allowLeaving(code === null && savedAccountWontRenew())
+        }
         return code
       },
       onRefused: (code) => friendlySupabaseConfigError(code) ?? GUEST_FAILED,
       hasSavedSession,
-      getSession: () => getSupabase().auth.getSession(),
+      getSession: reopenSavedAccount,
       onRestored: setSession,
     }),
   )
@@ -244,6 +271,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [configured])
 
+  // No signal: the server is out of reach, without waiting for a check to say so.
+  useEffect(() => {
+    const onOffline = () => {
+      heardFromServer(false)
+      allowLeaving(false)
+    }
+    window.addEventListener('offline', onOffline)
+    return () => window.removeEventListener('offline', onOffline)
+  }, [])
+
   useEffect(() => {
     openSession.current = session
     sayWhoOpened(passwordRecovery)
@@ -276,12 +313,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user || !heldFor.current) return
     const expected = heldFor.current === user.id && !recovering
     heldFor.current = null
-    if (expected) showToast(stillSignedInText(Boolean(user.is_anonymous)))
+    if (expected) showToast(stillSignedInText(Boolean(user.is_anonymous)), 'info', LONG_TOAST_MS)
   }
 
-  /** Adds whether the person may give up the saved account: only once the server has answered. */
-  function offerToLeave(result: WayInResult): WayInResult {
-    return result.status === 'reconnecting' ? { ...result, canLeave: answered.current } : result
+  /** Adds whose saved account is waiting, and whether the person may give it up. */
+  async function describeWait(result: WayInResult): Promise<WayInResult> {
+    if (result.status !== 'reconnecting') return result
+    return { ...result, guest: Boolean((await getSavedAccount().catch(() => null))?.guest), canLeave: mayLeave.current }
   }
 
   /**
@@ -302,7 +340,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (held) {
       // It may have opened by itself just before this began.
       sayWhoOpened(false)
-      return offerToLeave(held)
+      return describeWait(held)
     }
     heldFor.current = null
     return send()
@@ -390,7 +428,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!configured && configError) return { status: 'error', message: configError }
     heldFor.current = null
     try {
-      return offerToLeave(await wayIn.enter(start, { signedIn: Boolean(session) }))
+      return await describeWait(await wayIn.enter(start, { signedIn: Boolean(session) }))
     } catch (err) {
       console.error('Sign-in failed:', err)
       return { status: 'error', message: GUEST_FAILED }
@@ -464,11 +502,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!(await askConfirm(leaveAccountQuestion(account.guest)))) return false
         // It came back while the question was up: keep it.
         if (openSession.current) {
-          showToast(stillSignedInText(account.guest))
+          showToast(stillSignedInText(account.guest), 'info', LONG_TOAST_MS)
           return false
         }
         heldFor.current = null
+        allowLeaving(false)
         await signOut()
+        // The next person here may be someone else: don't offer them these wines.
+        clearGuestCarryOver()
       }
       return true
     } catch (err) {
@@ -498,7 +539,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         continueAsGuest,
         saveGuestWithOAuth,
         recheckConnection: wayIn.recheck,
-        serverAnswers,
+        canLeave,
         leaveSavedAccount,
         saveGuestWithEmail,
         signOut,

@@ -33,7 +33,10 @@ const SIGN_UP = 'POST /auth/v1/signup'
 const TOKEN = 'POST /auth/v1/token'
 const OFFLINE = 'You need a connection to sign in or try Decanti. Try again when you have signal.'
 const SAVING = 'Saving your account needs a connection. Try again when you have signal.'
-const RECONNECTING = 'Reconnecting to your account. This can take a minute.'
+/** For a guest whose account isn't back yet, and for anyone else. */
+const RECONNECTING = "Your guest wines are still here. They'll open once we reconnect, which can take a minute."
+const ACCOUNT_RECONNECTING = "You're still signed in. Your cellar will open once we reconnect, which can take a minute."
+const LEFT = "You've left that account. Sign in or try Decanti."
 const APP_ONLY = 'Google and Apple sign-in work in the Decanti app.'
 const WAYS_IN = ['Continue with Apple', 'Continue with Google', 'Try it first, no account needed']
 const notice = (page) => page.locator('.auth-notice').innerText()
@@ -91,6 +94,30 @@ async function signOut(page) {
 const GUEST_STAYS = 'Your guest wines are still here. To use another account, go to More, then Save your account.'
 const ACCOUNT_STAYS = "You're still signed in. To use another account, sign out first."
 const LEAVE = 'Use another account'
+/** "Use another account" waits for a minute of failed renewals: moves the clock on in steps until it shows. */
+async function waitToLeave(page) {
+  const leave = page.getByRole('button', { name: LEAVE })
+  for (let i = 0; i < 20 && !(await leave.isVisible()); i++) {
+    await skipAhead(page, 30_000)
+    await later(3000)
+  }
+  await leave.waitFor({ timeout: 1000 })
+  return leave
+}
+/** Where these buttons are, and which other control, if any, a tap there would now reach. */
+const spots = (page, selector) => page.evaluate((query) => [...document.querySelectorAll(query)].map((button) => {
+  const { x, y, width, height } = button.getBoundingClientRect()
+  return { label: button.innerText, x, y, width, height }
+}), selector)
+const strangersAt = (page, before) => page.evaluate((places) => places.flatMap(({ label, x, y, width, height }) => {
+  const found = new Set()
+  for (const across of [0.1, 0.3, 0.5, 0.7, 0.9]) for (let down = 0.05; down < 1; down += 0.1) {
+    const control = document.elementFromPoint(x + width * across, y + height * down)?.closest('button, a, input')
+    // The code form counts down on its button.
+    if (control && control.innerText.replace(/\d+/, '') !== label.replace(/\d+/, '')) found.add(`${label} -> ${control.innerText || control.name}`)
+  }
+  return [...found]
+}), before)
 /** The email forms, by the button that sends each. */
 const EMAIL_FORMS = ['Sign in', 'Create account', 'Send code']
 const PASSWORD_SIGN_IN = '/auth/v1/token?grant_type=password'
@@ -611,6 +638,49 @@ const checks = {
         })
       }))
     }
+    // The same on the phone's own clock, while the app still remembers failing without a connection: 4s into the
+    // launch it is between two tries, 32s in it has given up for a minute.
+    await Promise.all([['guest', GUEST_STAYS], ['free', ACCOUNT_STAYS]].flatMap(([account, words]) => [4000, 32_000].map(async (offlineFor) => {
+      let running = 0
+      let most = 0
+      const { session } = createBackend({ account })
+      // Slow enough for two renewals at once to show.
+      const slow = renewing(async () => {
+        most = Math.max(most, ++running)
+        await later(400)
+        running--
+        return { status: 200, body: session() }
+      })
+      await withApp({ account, emailAccount: 'pro', routes: slow }, async (page) => {
+        const name = `${account}, ${offlineFor / 1000}s offline`
+        const sent = countEmail(page)
+        await relaunchExpired(page)
+        await fillEmail(page)
+        await later(offlineFor)
+        let renewals = 0
+        const old = await savedRefreshToken(page)
+        page.on('request', (request) => { if (request.url().includes('grant_type=refresh_token') && request.postDataJSON()?.refresh_token === old) renewals++ })
+        most = 0
+        await page.context().setOffline(false)
+        await submit(page)
+        const toast = page.locator('.toast').filter({ hasText: words })
+        await toast.waitFor({ timeout: 4000 })
+        await page.locator('.tabs-dock').waitFor()
+        assert.deepEqual([sent, await savedUser(page), renewals, most], [[], USER_ID, 1, 1], name)
+        assert.equal(await page.getByRole('button', { name: LEAVE }).count(), 0, name)
+        // Long enough to read, or until OK. Any other toast is as short as before.
+        await later(10_000)
+        assert.ok(await toast.isVisible(), `${name}: still there after 10 seconds`)
+        await toast.getByRole('button', { name: 'Dismiss' }).click()
+        await toast.waitFor({ state: 'detached', timeout: 1000 })
+        await page.locator('.cellar-share-top button').click()
+        const other = page.locator('.toast').filter({ hasText: 'Copied your top list.' })
+        await other.waitFor()
+        await later(3500)
+        assert.ok(await other.isVisible())
+        await other.waitFor({ state: 'detached', timeout: 2000 })
+      })
+    })))
     let dead = false
     await withApp({ account: 'guest', emailAccount: 'pro', routes: renewing(() => (dead ? DEAD : undefined)) }, async (page) => {
       const sent = countEmail(page)
@@ -624,7 +694,7 @@ const checks = {
     })
   },
   '22 a server that answers but not about the session: kept, the form comes back, and "Use another account" asks before it ends it (#452)': async () => {
-    const answers = { 503: () => ({ status: 503, body: {} }), 'a code nobody knows': () => ({ status: 400, body: { code: 'something_new', message: 'No' } }), 'a proxy page': () => ({ status: 403, body: '<html>Sign in to the Wi-Fi</html>' }), 'no answer': () => later(120_000).then(() => null) }
+    const answers = { 503: () => ({ status: 503, body: {} }), 'a code nobody knows': () => ({ status: 400, body: { code: 'something_new', message: 'No' } }), 'a proxy page': () => ({ status: 403, body: '<html>Sign in to the Wi-Fi</html>' }), 'no answer': () => later(75_000).then(() => null) }
     await Promise.all(Object.entries(answers).flatMap(([name, answer]) => ['guest', 'free'].map(async (account) => {
       let refuse = false
       await withApp({ account, emailAccount: 'pro', routes: renewing(() => (refuse ? answer() : undefined)) }, async (page) => {
@@ -637,28 +707,43 @@ const checks = {
         refuse = true
         await page.context().setOffline(false)
         await submit(page)
+        await page.locator('.auth-notice p').waitFor({ timeout: 20_000 })
+        const words = account === 'guest' ? RECONNECTING : ACCOUNT_RECONNECTING
+        assert.equal(await notice(page), words)
+        assert.equal(await page.getByRole('button', { name: LEAVE }).count(), 0, `${name}: not after the first try`)
+        // Unanswered ones are dropped after a real minute, so that case waits it out.
+        const silent = name === 'no answer'
         const leave = page.getByRole('button', { name: LEAVE })
-        await leave.waitFor({ timeout: 20_000 })
-        assert.equal(await notice(page), RECONNECTING)
+        if (silent) await leave.waitFor({ timeout: 170_000 })
+        else await waitToLeave(page)
+        assert.equal(await notice(page), words)
         assert.equal(await page.locator('.auth-commit button:disabled').count(), 0, `${name}: the form can be used again`)
         // Gone while there is no connection, with its room kept.
-        const tops = () => page.evaluate(() => [...document.querySelectorAll('.auth-commit .btn')].map((button, i, all) => button.getBoundingClientRect().top - all[0].getBoundingClientRect().top))
-        const before = await tops()
-        await page.context().setOffline(true)
-        await leave.waitFor({ state: 'hidden', timeout: 2000 })
-        assert.deepEqual(await tops(), before)
-        await page.context().setOffline(false)
-        await leave.waitFor({ timeout: 8000 })
+        if (!silent) {
+          const tops = () => page.evaluate(() => [...document.querySelectorAll('.auth-commit .btn')].map((button, i, all) => button.getBoundingClientRect().top - all[0].getBoundingClientRect().top))
+          const before = await tops()
+          await page.context().setOffline(true)
+          await leave.waitFor({ state: 'hidden', timeout: 2000 })
+          assert.deepEqual(await tops(), before)
+          // Back, the minute starts again.
+          await page.context().setOffline(false)
+          await later(6000)
+          assert.equal(await leave.isVisible(), false, `${name}: not straight after the connection returns`)
+          await waitToLeave(page)
+          assert.deepEqual(await tops(), before)
+        }
 
         const dialog = page.getByRole('alertdialog')
         await leave.click()
         assert.match(await dialog.innerText(), account === 'guest' ? /won't be able to get back to it, or to anything saved only in it/ : /signed out on this phone\. You can sign in to this account again later/)
+        assert.equal(await page.evaluate(() => document.activeElement.innerText), 'Cancel')
         await dialog.getByRole('button', { name: 'Cancel' }).click()
         await dialog.waitFor({ state: 'detached' })
-        assert.deepEqual([sent, await savedRefreshToken(page), await typed(page), await notice(page)], [[], saved, fields, RECONNECTING])
+        assert.deepEqual([sent, await savedRefreshToken(page), await typed(page), await notice(page)], [[], saved, fields, words])
         await leave.click()
         await dialog.getByRole('button', { name: account === 'guest' ? 'Leave guest account' : 'Sign out' }).click()
-        await page.locator('.auth-notice p').waitFor({ state: 'detached' })
+        await page.locator('.auth-notice p').filter({ hasText: LEFT }).waitFor()
+        assert.equal(await leave.count(), 0)
         await later(500)
         assert.deepEqual([sent, await savedRefreshToken(page), await typed(page)], [[], null, fields], 'ended, and nothing sent by itself')
         await submit(page)
@@ -670,22 +755,34 @@ const checks = {
       })
     })))
   },
-  '23 nothing moves while "Use another account" shows, or when the message clears (#452)': async () => {
-    const cases = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => [100, 150].flatMap((textScale) => ['choices', 'email'].map((kind) => ({ size, theme, textScale, kind })))))
+  '23 the message, "Use another account" and the line after leaving never move the button that was tapped, or put another in its place (#452)': async () => {
+    const cases = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => [100, 150].flatMap((textScale) => ['choices', ...EMAIL_FORMS].map((kind) => ({ size, theme, textScale, kind })))))
     const check = async ({ kind, ...look }) => {
       const name = `${kind} ${Object.values(look).join(' ')}`
       let answer
       await withApp({ account: 'guest', ...look, routes: renewing(() => answer) }, async (page) => {
         await relaunchExpired(page)
-        if (kind === 'email') await fillEmail(page)
+        if (kind !== 'choices') await fillEmail(page, kind)
         answer = { status: 503, body: {} }
+        const tapped = kind === 'choices' ? page.getByRole('button', { name: WAYS_IN[2] }) : page.locator('.auth-submit')
+        await tapped.scrollIntoViewIfNeeded()
+        await later(300)
+        const ways = kind === 'choices' ? '.auth-commit .btn, .auth-guest' : '.auth-submit'
+        const untouched = await spots(page, ways)
+        const still = async (when) => {
+          const now = await spots(page, ways)
+          now.forEach(({ label, y }, i) => assert.ok(Math.abs(y - untouched[i].y) < 1.5, `${name}: ${label} moved ${y - untouched[i].y}px ${when}`))
+          assert.deepEqual(await strangersAt(page, untouched), [], `${name}: ${when}`)
+        }
+        // First without a connection, with the banner up.
+        await tapped.click()
+        await page.locator('.auth-notice p').waitFor({ timeout: 12_000 })
+        await later(300)
+        await still('with the message')
         await page.context().setOffline(false)
+        const leave = await waitToLeave(page)
         await later(300)
-        if (kind === 'email') await submit(page)
-        else await tap(page, WAYS_IN[2])
-        const leave = page.getByRole('button', { name: LEAVE })
-        await leave.waitFor({ timeout: 20_000 })
-        await later(300)
+        await still('with "Use another account"')
         // All of the message and the button are on screen without scrolling by hand.
         for (const part of [page.locator('.auth-notice p'), leave]) {
           const box = await part.boundingBox()
@@ -693,10 +790,26 @@ const checks = {
         }
         const box = await leave.boundingBox()
         assert.ok(box.height >= 44, `${name}: 44px`)
+        // A second, impatient tap: nothing moves while it runs, or after.
+        await page.touchscreen.tap(untouched.at(-1).x + untouched.at(-1).width / 2, untouched.at(-1).y + untouched.at(-1).height / 2)
+        await later(100)
+        assert.equal(await page.getByRole('alertdialog').count(), 0, name)
+        await still('during another try')
+        await page.locator('.auth-notice p').waitFor({ timeout: 20_000 })
         const places = () => page.evaluate(() => [...document.querySelectorAll('.auth-commit .btn, .auth-guest')].map((button) => button.getBoundingClientRect().top))
         const before = await places()
         await later(6000)
         assert.deepEqual(await places(), before, `${name}: nothing moved while it showed`)
+        await still('after another try')
+        if (look.theme === 'white') {
+          await waitToLeave(page)
+          await leave.click()
+          await page.getByRole('alertdialog').getByRole('button', { name: 'Leave guest account' }).click()
+          await page.locator('.auth-notice p').filter({ hasText: LEFT }).waitFor()
+          await later(300)
+          await still('after leaving')
+          return
+        }
         // Dead now: the message goes, and its room and the button's stay.
         answer = DEAD
         await skipAhead(page, 90_000)
@@ -748,10 +861,53 @@ const checks = {
       await seen()
     }))))
   },
+  '25 giving an account up, on the phone\'s own clock: offered after a minute, gone with the server, and the next sign-in opens at once (#452)': async () => {
+    const visible = (page) => page.getByRole('button', { name: LEAVE }).isVisible()
+    let refuse = false
+    let quiet = false
+    const offered = withApp({ account: 'guest', emailAccount: 'pro', routes: { ...renewing(() => (refuse ? { status: 503, body: {} } : undefined)), [SETTINGS]: () => (quiet ? later(60_000).then(() => null) : undefined) } }, async (page) => {
+      await relaunchExpired(page)
+      refuse = true
+      await fillEmail(page)
+      await page.context().setOffline(false)
+      const start = Date.now()
+      await submit(page)
+      while (Date.now() - start < 58_000) {
+        assert.equal(await visible(page), false, `offered after ${Date.now() - start}ms`)
+        await later(500)
+      }
+      await page.getByRole('button', { name: LEAVE }).waitFor({ timeout: 60_000 })
+      quiet = true
+      const quietAt = Date.now()
+      await page.getByRole('button', { name: LEAVE }).waitFor({ state: 'hidden', timeout: 20_000 })
+      assert.ok(Date.now() - quietAt < 9500, `gone ${Date.now() - quietAt}ms after the server stopped answering`)
+    })
+    // Signed out 14 seconds into a launch that is still trying: nothing waits for it.
+    const early = ['email', 'guest'].map((how) => {
+      let down = false
+      return withApp({ account: 'free', emailAccount: 'pro', routes: renewing(() => (down ? { status: 503, body: {} } : undefined)) }, async (page) => {
+        down = true
+        await page.reload()
+        await page.locator('.tabs-dock').waitFor()
+        await later(14_000)
+        await signOut(page)
+        await page.locator('.auth-choices').waitFor({ timeout: 2000 })
+        if (how === 'email') await fillEmail(page)
+        const start = Date.now()
+        await (how === 'email' ? submit(page) : tap(page, WAYS_IN[2]))
+        await page.locator('.tabs-dock').waitFor({ timeout: 20_000 })
+        assert.ok(Date.now() - start < 3000, `${how}: ${Date.now() - start}ms`)
+      })
+    })
+    await Promise.all([offered, ...early])
+  },
 }
 
 let failed = 0
-for (const [name, check] of Object.entries(checks)) {
+// `npm run harness:check -- 21 23` runs just those.
+const wanted = process.argv.slice(2)
+const running = Object.entries(checks).filter(([name]) => wanted.length === 0 || wanted.includes(name.split(' ')[0]))
+for (const [name, check] of running) {
   try {
     await check()
     console.log(`HARNESS_CHECK PASS ${name}`)
@@ -760,5 +916,5 @@ for (const [name, check] of Object.entries(checks)) {
     console.log(`HARNESS_CHECK FAIL ${name}\n  ${error.message.replaceAll('\n', '\n  ')}`)
   }
 }
-console.log(failed ? `HARNESS_CHECK ${failed} failed` : `HARNESS_CHECK all ${Object.keys(checks).length} passed`)
+console.log(failed ? `HARNESS_CHECK ${failed} failed` : `HARNESS_CHECK ${wanted.length ? '' : 'all '}${running.length} passed`)
 process.exitCode = failed ? 1 : 0

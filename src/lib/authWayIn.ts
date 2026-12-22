@@ -15,13 +15,18 @@ export const RECHECK_MS = 5000
 export type WayInNotice = 'offline' | 'reconnecting'
 export type WayInResult =
   | { status: 'ok' }
-  /** `canLeave`: the server answers but the saved account isn't back, so the person may give it up (#452). */
-  | { status: WayInNotice; canLeave?: boolean }
+  /** `guest`: whose saved account is waiting. `canLeave`: it keeps failing to renew, so the person may give it up (#452). */
+  | { status: WayInNotice; guest?: boolean; canLeave?: boolean }
   | { status: 'error'; message: string }
 
-/** The words for each notice; `saving` is the "Save your account" sheet. */
-export function wayInNoticeText(notice: WayInNotice, saving: boolean): string {
-  if (notice === 'reconnecting') return 'Reconnecting to your account. This can take a minute.'
+/** The words for each notice; `saving` is the "Save your account" sheet, `guest` whose saved account is waiting. */
+export function wayInNoticeText(notice: WayInNotice | 'left', saving: boolean, guest = false): string {
+  if (notice === 'left') return "You've left that account. Sign in or try Decanti."
+  if (notice === 'reconnecting') {
+    return guest
+      ? "Your guest wines are still here. They'll open once we reconnect, which can take a minute."
+      : "You're still signed in. Your cellar will open once we reconnect, which can take a minute."
+  }
   return saving
     ? 'Saving your account needs a connection. Try again when you have signal.'
     : 'You need a connection to sign in or try Decanti. Try again when you have signal.'
@@ -42,11 +47,13 @@ export function leaveAccountQuestion(guest: boolean) {
         message: "You won't be able to get back to it, or to anything saved only in it, including your wines.",
         confirmLabel: 'Leave guest account',
         destructive: true,
+        focusCancel: true,
       }
     : {
         title: 'Use another account?',
         message: "You'll be signed out on this phone. You can sign in to this account again later.",
         confirmLabel: 'Sign out',
+        focusCancel: true,
       }
 }
 

@@ -79,7 +79,10 @@ test("the browser's own words never reach the screen (#428)", () => {
 test('the notices say what the spec says (#428)', () => {
   assert.equal(wayInNoticeText('offline', false), 'You need a connection to sign in or try Decanti. Try again when you have signal.')
   assert.equal(wayInNoticeText('offline', true), 'Saving your account needs a connection. Try again when you have signal.')
-  assert.equal(wayInNoticeText('reconnecting', false), 'Reconnecting to your account. This can take a minute.')
+  // #452's wording took the place of "Reconnecting to your account. This can take a minute."
+  assert.equal(wayInNoticeText('reconnecting', false, true), "Your guest wines are still here. They'll open once we reconnect, which can take a minute.")
+  assert.equal(wayInNoticeText('reconnecting', false, false), "You're still signed in. Your cellar will open once we reconnect, which can take a minute.")
+  assert.equal(wayInNoticeText('left', false), "You've left that account. Sign in or try Decanti.")
 })
 
 test('nothing starts while offline, and each tap checks afresh (#428)', async () => {
@@ -130,6 +133,8 @@ const DEAD = () => Response.json({ code: 'refresh_token_not_found', message: 'In
 /** The real auth client over a fake server, with an expired session saved. */
 function savedAccount(answer: () => Response) {
   let ended = false
+  let finish = () => {}
+  const finished = new Promise<Response>((resolve) => { finish = () => resolve(DEAD()) })
   const key = 'sb-fakeproj-auth-token'
   const user = { id: 'guest-1', aud: 'authenticated', is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: '' }
   const session = (expiresIn: number, refresh_token: string) => ({
@@ -140,13 +145,16 @@ function savedAccount(answer: () => Response) {
   const savedSession = createSavedSession(() => storage, key)
   const { auth } = createClient(URL_, 'eyJ', {
     auth: { storage, storageKey: key, autoRefreshToken: false },
-    global: { fetch: savedSession.keepingFetch(async () => (ended ? DEAD() : answer())) },
+    global: { fetch: savedSession.keepingFetch(async () => (ended ? DEAD() : Promise.race([answer(), finished]))) },
   })
   const restored: string[] = []
   const saved = () => (store.has(key) ? (JSON.parse(store.get(key)!) as { refresh_token: string }).refresh_token : null)
   const way = wayIn({ hasSavedSession: savedSession.exists, getSession: () => auth.getSession(), onRestored: (s) => restored.push(s.user.id), timeoutMs: 200 })
   /** Stops auth-js retrying, which would hold the test open for half a minute. */
-  const end = () => { ended = true }
+  const end = () => {
+    ended = true
+    finish()
+  }
   return { ...way, saved, restored, end, fresh: () => Response.json(session(3600, 'new')) }
 }
 

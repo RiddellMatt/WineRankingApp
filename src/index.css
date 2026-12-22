@@ -5674,6 +5674,29 @@ html.keyboard-open .auth-screen {
   margin: -0.6rem 0 -0.4rem;
 }
 
+/* The message sits under the form's button, or above it when there is no room
+   below; either way that button stays put (src/lib/noticeRoom.ts). */
+.auth-form.notice-above > :is(.auth-submit, .auth-code-resend) {
+  order: 1;
+}
+
+.auth-commit.leave-below > .auth-use-another {
+  order: 1;
+  margin-top: 0;
+}
+
+.auth-commit.leave-below > .auth-legal {
+  order: 2;
+}
+
+/* Page to scroll, when the message needs more than there is. */
+.auth-welcome .auth-card::after {
+  content: '';
+  flex: none;
+  display: block;
+  height: var(--notice-room, 0px);
+}
+
 /* Gone by itself: hidden, but its room stays until the next tap (AuthScreen.tsx). */
 .auth-notice-room {
   visibility: hidden;
