@@ -140,6 +140,8 @@ export function applyProfilePlan(
 export function createProfileOrder() {
   let issued = 0
   const newest = new Map<string, number>()
+  /** Accounts whose store purchase or restore the server hasn't confirmed yet. */
+  const fromStore = new Set<string>()
   return {
     start: (): number => ++issued,
     /** Whether the answer to this read is still current. If so, older ones no longer are. */
@@ -148,9 +150,26 @@ export function createProfileOrder() {
       newest.set(accountId, ticket)
       return true
     },
-    /** A purchase, restore or code: every read already on its way is out of date. */
-    unlocked(accountId: string): void {
+    /**
+     * A purchase, restore or code: every read already on its way is out of date.
+     * `store`: the store said so, which `answer` then stands by.
+     */
+    unlocked(accountId: string, store = false): void {
       newest.set(accountId, ++issued)
+      if (store) fromStore.add(accountId)
+    },
+    /**
+     * A current answer as the app should show it. After a store purchase or
+     * restore, "free" means the server hasn't caught up, whichever read says it,
+     * until one says paid or the app starts again.
+     */
+    answer<T extends ProfilePlan>(accountId: string, profile: T): T {
+      if (profile.isPro) fromStore.delete(accountId)
+      return fromStore.has(accountId) ? { ...profile, isPro: true } : profile
+    },
+    /** Signed out. */
+    forgetStore(): void {
+      fromStore.clear()
     },
   }
 }

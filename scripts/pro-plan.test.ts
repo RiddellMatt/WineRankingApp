@@ -187,3 +187,19 @@ test('an answer is out of date once a later read or an unlock for that account w
   assert.equal(order.take('b', before), true)
   assert.equal(order.take('a', order.start()), true)
 })
+
+test('after a store unlock, "free" stands aside for that account until a read says paid', () => {
+  const order = createProfileOrder()
+  // A promo code: the server is the one that granted it, so it is taken at its word.
+  order.unlocked('a')
+  assert.equal(order.answer('a', FREE).isPro, false)
+  order.unlocked('a', true)
+  assert.deepEqual([order.answer('a', FREE).isPro, order.answer('a', FREE).isPro], [true, true])
+  assert.equal(order.answer('b', FREE).isPro, false)
+  // The server caught up: its next "free" counts again.
+  assert.equal(order.answer('a', PAID).isPro, true)
+  assert.equal(order.answer('a', FREE).isPro, false)
+  order.unlocked('a', true)
+  order.forgetStore()
+  assert.equal(order.answer('a', FREE).isPro, false)
+})

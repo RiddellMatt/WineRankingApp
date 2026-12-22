@@ -953,7 +953,7 @@ export default function App() {
 
   async function handleProUnlocked(opts?: { fromNativeIap?: boolean }) {
     // Reads already on their way may still say free.
-    if (accountId) profileOrder.unlocked(accountId)
+    if (accountId) profileOrder.unlocked(accountId, opts?.fromNativeIap)
     // Saved first: the reload below can fail, and Pro is already theirs.
     saveProPlan(accountId)
     setPlan({ accountId, pro: true })
@@ -962,8 +962,7 @@ export default function App() {
       try {
         const ticket = profileOrder.start()
         const p = await fetchMyProfile()
-        // The store's answer stands while the server catches up.
-        if (p) applyProfile(accountId, opts?.fromNativeIap ? { ...p, isPro: true } : p, ticket)
+        if (p) applyProfile(accountId, p, ticket)
       } catch (e) {
         console.warn("Couldn't reload the profile after Pro was unlocked", e)
       }
@@ -982,8 +981,10 @@ export default function App() {
       if (!profileOrder.take(userId, ticket)) return false
       if (profileLoadRef.current?.userId === userId) profileLoadRef.current = { userId, state: 'loaded' }
     }
-    setProfile(p)
-    setPlan({ accountId: userId, pro: applyProfilePlan(userId, p) })
+    // The store's answer stands while the server catches up.
+    const shown = profileOrder.answer(userId, p)
+    setProfile(shown)
+    setPlan({ accountId: userId, pro: applyProfilePlan(userId, shown) })
     return true
   }
 
@@ -1132,6 +1133,7 @@ export default function App() {
   useEffect(() => {
     if (!cloudUser) {
       profileLoadRef.current = null
+      profileOrder.forgetStore()
       setProfile(null)
       setProfileLoaded(true)
       return
