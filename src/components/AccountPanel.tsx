@@ -3,7 +3,6 @@ import { FREE_WINE_LIMIT } from '../config'
 import { FREE_AI_SCANS } from '../../supabase/functions/_shared/scanQuota'
 import { useFreeScansLeft } from '../lib/freeScans'
 import { paywallCopy } from '../lib/paywallCopy'
-import { activatePro } from '../pro'
 import { openStoreSubscriptionManagement } from '../lib/revenueCat'
 import { storeName } from '../lib/iapConfig'
 import {
@@ -327,7 +326,6 @@ export function AccountPanel({
     try {
       await redeemProOnServer(code)
       track({ name: 'promo_redeemed' })
-      activatePro()
       onProUnlocked()
       setCode('')
       setShowCode(false)

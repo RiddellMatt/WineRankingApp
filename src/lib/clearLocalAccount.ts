@@ -1,6 +1,7 @@
 import {
   LEGACY_PRO_STORAGE_KEY,
   LEGACY_WINE_STORAGE_KEY,
+  PRO_PLAN_STORAGE_KEY,
   PRO_STORAGE_KEY,
   STORAGE_PREFIX,
   WINE_STORAGE_KEY,
@@ -15,6 +16,7 @@ export const LOCAL_ACCOUNT_KEYS = [
   WINE_STORAGE_KEY,
   LEGACY_WINE_STORAGE_KEY,
   PRO_STORAGE_KEY,
+  PRO_PLAN_STORAGE_KEY,
   LEGACY_PRO_STORAGE_KEY,
   `${STORAGE_PREFIX}.badge-tiers.v1`,
   `${STORAGE_PREFIX}.badge-catchup-testing.v1`,
@@ -29,9 +31,9 @@ export const LOCAL_ACCOUNT_KEYS = [
 
 const PROFILE_PROMPT_KEY = `${STORAGE_PREFIX}.profile-name-prompt`
 
-/** Progress cache only. Pro stays; the server flag is restored on the next profile load. */
+/** Progress cache only. Pro stays, with the record of whose it is. */
 const LOCAL_PROGRESS_KEYS = LOCAL_ACCOUNT_KEYS.filter(
-  (key) => key !== PRO_STORAGE_KEY && key !== LEGACY_PRO_STORAGE_KEY,
+  (key) => key !== PRO_STORAGE_KEY && key !== PRO_PLAN_STORAGE_KEY && key !== LEGACY_PRO_STORAGE_KEY,
 )
 
 function removeKeys(keys: readonly string[]): void {

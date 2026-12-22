@@ -63,7 +63,8 @@ export function mapProfileRow(row: ProfileRow): UserProfile {
     email: row.email,
     avatarUrl: row.avatar_url ?? undefined,
     isPro: row.is_pro ?? undefined,
-    proUntil: row.pro_until ?? null,
+    // Undefined when the query didn't ask for it, which isn't the same as no end date (`planFromProfile`).
+    proUntil: row.pro_until,
     bonusProDays: row.bonus_pro_days ?? 0,
     referralCode: row.referral_code ?? undefined,
     referralStatus: parseReferralStatus(row.referral_status),

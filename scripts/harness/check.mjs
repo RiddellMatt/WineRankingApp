@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT, PRO_CONFIG } from '../../src/config.ts'
-import { USER_ID, createBackend } from './backend.mjs'
+import { BACKEND, NOW, USER_ID, createBackend } from './backend.mjs'
 import { assertClearOfTabBar, assertTheme, expireSession, isUnderTabBar, openApp, openPaywall, showToast } from './index.mjs'
 
 const text = (page) => page.evaluate(() => document.body.innerText)
@@ -15,10 +15,7 @@ const segments = (page) => page.locator('.cellar-segment-btn').allInnerTexts()
 /** The account's cellar as the app keeps it on the phone. */
 const savedCopy = (page) => page.evaluate((id) => localStorage.getItem(`decanti.cellar-cache.v1.${id}`), USER_ID)
 
-/**
- * Both counts, and every wine in Tried and Want to try, in order. Names only: the
- * rest of a card can differ offline, because the app then drops Pro (its own bug).
- */
+/** Both counts, and every wine in Tried and Want to try, in order. */
 async function shownCellar(page) {
   const counts = await segments(page)
   const tried = await page.locator('.wine-list .wine-name').allInnerTexts()
@@ -85,6 +82,120 @@ async function signOut(page) {
   const settings = page.getByRole('button', { name: /^(Account )?[Ss]ettings/ })
   if (await settings.count()) await settings.first().click()
   await page.getByRole('button', { name: 'Sign out' }).click()
+}
+
+/** Everything that shows a free plan (#462). */
+const FREE_SIGNS = '.limit-banner, .cellar-summary-limit, .predicted-score.is-locked, .stats-teaser, .pro-paywall, [aria-label="Stats (Pro feature)"]'
+const PROFILES = '/rest/v1/profiles'
+const DOWN = { status: 500, body: { message: 'down' } }
+
+/** An account whose profile the check can change, or stop answering (`down` is the answer; null drops it). */
+function planServer(account) {
+  const backend = createBackend({ account })
+  const server = {
+    down: undefined,
+    reads: 0,
+    set: (body) => backend.handle({ method: 'PATCH', url: `${BACKEND}${PROFILES}?id=eq.${USER_ID}`, body }),
+    routes: {
+      [PROFILES]: (request) => {
+        if (request.method !== 'GET') return backend.handle(request)
+        if (server.down !== undefined) return server.down
+        server.reads++
+        return backend.handle(request)
+      },
+    },
+  }
+  return server
+}
+
+/**
+ * Holds back one read of the whole profile from a `planServer`: `at(n)` picks the nth from now,
+ * `asked` settles when it is made and `release()` answers it with what it would
+ * have said then, or with `answer`.
+ */
+function holdReads(server) {
+  const route = server.routes[PROFILES]
+  const held = {
+    left: 0,
+    at(n, answer) {
+      held.left = n
+      held.answer = answer
+      held.asked = new Promise((resolve) => (held.made = resolve))
+    },
+  }
+  server.routes[PROFILES] = async (request) => {
+    // The table is also read for single columns (scan bonus, taste quiz, progress).
+    const whole = request.method === 'GET' && new URL(request.url).searchParams.get('select')?.includes('referral_code')
+    if (!whole || held.left === 0 || --held.left > 0) return route(request)
+    const answer = held.answer ?? structuredClone(await route(request))
+    return new Promise((resolve) => {
+      held.release = () => resolve(answer)
+      held.made()
+    })
+  }
+  return held
+}
+
+const savedPlan = (page) => page.evaluate(() => ({ flag: localStorage.getItem('decanti.pro.v1'), plan: JSON.parse(localStorage.getItem('decanti.pro-plan.v1')) }))
+const setPlan = (page, change) => page.evaluate((next) => localStorage.setItem('decanti.pro-plan.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('decanti.pro-plan.v1')), ...next })), change)
+
+/** Waits until this open has been counted as one that couldn't read the profile, and gives the start of the 7 days. */
+async function clockStarted(page, opens = 1) {
+  await page.waitForFunction((n) => JSON.parse(localStorage.getItem('decanti.pro-plan.v1'))?.unconfirmedOpens === n, opens, { timeout: 15_000 })
+  return (await savedPlan(page)).plan.unconfirmedSince
+}
+
+/** From the next load on, notes every free-plan sign that is ever drawn, however briefly. */
+const watchForFree = (page) => page.addInitScript((signs) => {
+  window.freeSeen = []
+  new MutationObserver(() => {
+    for (const sign of document.querySelectorAll(signs)) window.freeSeen.push(sign.className || sign.ariaLabel)
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-label'] })
+}, FREE_SIGNS)
+const assertNeverFree = async (page) => assert.deepEqual(await page.evaluate(() => window.freeSeen), [], 'a free-plan sign was drawn')
+
+const OFFLINE_CELLAR = "You're offline. Showing the wines saved on this phone."
+async function relaunch(page, message = OFFLINE_CELLAR) {
+  await page.reload()
+  await page.locator('.cellar-load-error').filter({ hasText: message }).waitFor()
+}
+const isPro = (page) => page.getByRole('button', { name: 'Stats', exact: true }).waitFor({ timeout: 8000 })
+/** Free at its limits: the banner and the Stats lock. */
+async function isFree(page) {
+  await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor({ timeout: 8000 })
+  await page.locator('.limit-banner').first().waitFor()
+}
+
+/** Walks every place a free plan shows, for a Pro account with 24 tried wines that can't reach its profile. */
+async function assertProEverywhere(page, savedNote) {
+  await isPro(page)
+  await page.locator('.cellar-segment-btn').nth(1).click()
+  await page.locator('.wishlist-list .predicted-score').first().waitFor()
+  await page.getByRole('button', { name: 'Mark as tried' }).first().click()
+  await page.locator('.wine-form-modal').waitFor()
+  assert.doesNotMatch(await page.locator('.wine-form-modal').innerText(), /free AI scan/)
+  await page.locator('.wine-form-modal').getByRole('button', { name: 'Close' }).click()
+  await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
+  // A tapped "How was it?" reminder for the first bottle to try.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('decanti:how-was-it', { detail: '33333333-0000-4000-8000-000000000001' })))
+  await page.locator('.wine-form-modal').waitFor()
+  await page.locator('.wine-form-modal').getByRole('button', { name: 'Close' }).click()
+  await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Stats', exact: true }).click()
+  await page.locator('.insights').waitFor()
+  await page.locator('.tab-fab').click()
+  await page.locator('.menu-scan').waitFor()
+  assert.doesNotMatch(await text(page), /free AI scan/)
+  await page.getByRole('button', { name: 'Type it in' }).click()
+  const form = page.locator('.wine-form-modal')
+  await form.waitFor()
+  assert.doesNotMatch(await form.innerText(), /free AI scan/)
+  await form.getByLabel('Wine name').fill('Offline Pro Wine')
+  await form.getByRole('radio', { name: 'Red', exact: true }).click()
+  await form.getByRole('button', { name: 'Add to cellar' }).click()
+  await page.locator('.toast').filter({ hasText: savedNote }).waitFor()
+  assert.equal(await page.locator('.pro-paywall').count(), 0)
+  await assertNeverFree(page)
 }
 
 /** Opens the app, runs the check on it and closes it. */
@@ -507,10 +618,354 @@ const checks = {
       }
     }
   },
+  '20 plan, offline: Pro stays Pro on every screen and relaunch, and nothing free is ever drawn (#462)': async () => {
+    const looks = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].map((theme) => ({ size, theme })))
+    await Promise.all(looks.map((look) => withApp({ account: 'pro', ...look }, async (page) => {
+      await watchForFree(page)
+      const before = await savedPlan(page)
+      await page.context().setOffline(true)
+      await relaunch(page)
+      await assertNeverFree(page)
+      const started = await clockStarted(page)
+      await relaunch(page)
+      await clockStarted(page, 2)
+      const { flag, plan } = await savedPlan(page)
+      assert.equal(flag, 'active')
+      assert.deepEqual([plan.accountId, plan.paid, plan.unconfirmedOpens], [USER_ID, true, 2])
+      assert.equal(plan.unconfirmedSince, started, "the second launch doesn't restart the 7 days")
+      await assertProEverywhere(page, 'Saved on this phone')
+      assert.deepEqual([before.flag, before.plan.accountId, before.plan.paid, before.plan.unconfirmedSince], ['active', USER_ID, true, null])
+    })))
+  },
+  '21 plan, online: the same when the profile request fails or is dropped (#462)': async () => {
+    await Promise.all([DOWN, null].map(async (down) => {
+      const server = planServer('pro')
+      await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+        await watchForFree(page)
+        server.down = down
+        await relaunch(page, down ? "Couldn't reach your account." : '')
+        await assertNeverFree(page)
+        await isPro(page)
+        assert.equal((await savedPlan(page)).flag, 'active')
+        await page.locator('.cellar-segment-btn').nth(1).click()
+        await page.getByRole('button', { name: 'Mark as tried' }).first().click()
+        await page.locator('.wine-form-modal').waitFor()
+        await assertNeverFree(page)
+      })
+    }))
+    // Free stays free, with nothing saved.
+    const server = planServer('free')
+    await withApp({ account: 'free', routes: server.routes }, async (page) => {
+      server.down = DOWN
+      await relaunch(page, "Couldn't reach your account.")
+      await isFree(page)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
+    })
+  },
+  '22 plan: an answer of free counts at once and on the next offline launch (#462)': async () => {
+    const server = planServer('pro')
+    await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+      server.set({ is_pro: false })
+      await page.reload()
+      await isFree(page)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
+      await page.context().setOffline(true)
+      await relaunch(page)
+      await isFree(page)
+    })
+  },
+  '23 plan: back online, "Try again" or back in the app, the profile loads without a relaunch (#462)': async () => {
+    const online = (page) => page.context().setOffline(false)
+    const tryAgain = (page) => page.locator('.cellar-load-error').getByRole('button', { name: 'Try again' }).click()
+    const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    const cases = [online, tryAgain, comeBack].flatMap((how) => [true, false].map((pro) => ({ how, pro })))
+    await Promise.all(cases.map(async ({ how, pro }) => {
+      const server = planServer('pro')
+      await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+        if (how === online) await page.context().setOffline(true)
+        else server.down = DOWN
+        await relaunch(page, how === online ? OFFLINE_CELLAR : "Couldn't reach your account.")
+        await isPro(page)
+        await clockStarted(page)
+        // Wrongly free on this phone, or Pro that ended meanwhile.
+        if (pro) {
+          await page.evaluate(() => localStorage.removeItem('decanti.pro.v1'))
+          await relaunch(page, how === online ? OFFLINE_CELLAR : "Couldn't reach your account.")
+          await isFree(page)
+        } else server.set({ is_pro: false })
+        server.down = undefined
+        await how(page)
+        if (!pro) return isFree(page)
+        await isPro(page)
+        const { flag, plan } = await savedPlan(page)
+        assert.equal(flag, 'active')
+        assert.deepEqual([plan.unconfirmedSince, plan.unconfirmedOpens], [null, 0], 'the 7 days are cleared')
+        // Loaded: coming back again asks nothing more.
+        await later(1000)
+        const reads = server.reads
+        await comeBack(page)
+        await later(500)
+        assert.equal(server.reads, reads)
+      })
+    }))
+  },
+  "24 plan: one account's Pro is never shown to the next, from its first frame (#462)": async () => {
+    const OTHER = '99999999-9999-4999-8999-999999999999'
+    const backend = createBackend({ account: 'pro' })
+    let other = false
+    // B is a new account on the same phone, whose profile never loads.
+    const sessionOfB = () => {
+      const session = backend.session()
+      const [head, claims, sig] = session.access_token.split('.')
+      const mine = { ...JSON.parse(Buffer.from(claims, 'base64url')), sub: OTHER }
+      return { ...session, access_token: [head, Buffer.from(JSON.stringify(mine)).toString('base64url'), sig].join('.'), user: { ...session.user, id: OTHER } }
+    }
+    const routes = {
+      [TOKEN]: () => ({ status: 200, body: other ? sessionOfB() : backend.session() }),
+      'GET /auth/v1/user': () => ({ status: 200, body: other ? sessionOfB().user : backend.session().user }),
+      [PROFILES]: (request) => (other ? DOWN : backend.handle(request)),
+    }
+    const signIn = async (page) => {
+      await tap(page, 'Continue with email')
+      const swap = page.getByRole('button', { name: /sign in/i })
+      if (!(await page.locator('input[autocomplete="current-password"]').count())) await swap.first().click()
+      await page.locator('input[type="email"]').fill('someone@example.com')
+      await page.locator('input[type="password"]').fill('correct horse 9')
+      await page.locator('form button[type="submit"]').click()
+      await page.locator('.tabs-dock').waitFor()
+    }
+    await withApp({ account: 'pro', routes }, async (page) => {
+      await signOut(page)
+      await page.locator('.auth-choices').waitFor()
+      other = true
+      // Every plan the Stats tab is ever drawn with.
+      await page.evaluate(() => {
+        window.statsSeen = []
+        new MutationObserver(() => {
+          const tab = document.querySelector('.tabs-dock [aria-label^="Stats"]')?.ariaLabel
+          if (tab && window.statsSeen.at(-1) !== tab) window.statsSeen.push(tab)
+        }).observe(document, { childList: true, subtree: true, attributes: true })
+      })
+      await signIn(page)
+      await later(1500)
+      assert.deepEqual(await page.evaluate(() => window.statsSeen), ['Stats (Pro feature)'])
+      assert.equal((await savedPlan(page)).plan.accountId, USER_ID, "still the first account's")
+      await page.context().setOffline(true)
+      await page.reload()
+      await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+      await page.context().setOffline(false)
+      await signOut(page)
+      await page.locator('.auth-choices').waitFor()
+      other = false
+      await signIn(page)
+      await isPro(page)
+    })
+  },
+  '25 plan: 7 days from the first open that can\'t read the profile, and a flag from an older build (#462)': async () => {
+    const DAY = 86_400_000
+    const paid = { accountId: USER_ID, paid: true, proUntil: null, seenAt: NOW - 9 * DAY, unconfirmedSince: null, unconfirmedOpens: 0 }
+    const since = (days) => ({ seenAt: NOW - DAY, unconfirmedSince: NOW - days * DAY, unconfirmedOpens: 3 })
+    const invite = (days) => ({ seenAt: NOW - DAY, paid: false, proUntil: new Date(NOW + days * DAY).toISOString() })
+    const cases = [
+      // Last confirmed 9 or 90 days ago, and never unread since.
+      [{}, true], [{ seenAt: NOW - 90 * DAY }, true],
+      [since(6), true], [since(8), false],
+      // The phone's clock was set back, a start in the future, and too many opens.
+      [{ seenAt: NOW + 2 * DAY }, false], [{ unconfirmedSince: NOW + 2 * DAY, unconfirmedOpens: 1 }, false], [{ ...since(1), unconfirmedOpens: 140 }, false],
+      [invite(1), true], [invite(-1), false], [{ accountId: 'someone-else' }, false],
+    ]
+    const server = planServer('pro')
+    await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+      await page.context().setOffline(true)
+      for (const [change, pro] of cases) {
+        await setPlan(page, { ...paid, ...change })
+        await relaunch(page)
+        await (pro ? isPro(page) : isFree(page))
+      }
+      // An older build's flag: Pro, with the 7 days starting at this first unread open.
+      await page.evaluate(() => localStorage.removeItem('decanti.pro-plan.v1'))
+      await relaunch(page)
+      await isPro(page)
+      assert.ok(Math.abs(await clockStarted(page) - NOW) < DAY / 2)
+      assert.equal((await savedPlan(page)).plan.accountId, USER_ID)
+      // Run out, then a load that says paid: Pro again, and nothing counting.
+      await setPlan(page, { ...paid, ...since(8) })
+      await relaunch(page)
+      await isFree(page)
+      await page.context().setOffline(false)
+      await isPro(page)
+      assert.equal((await savedPlan(page)).plan.unconfirmedSince, null)
+      // Online, 9 days after the last load: Pro while the profile is still on its way.
+      const held = holdReads(server)
+      await setPlan(page, paid)
+      await watchForFree(page)
+      held.at(1)
+      await page.reload()
+      await held.asked
+      await isPro(page)
+      await later(1000)
+      assert.equal((await savedPlan(page)).plan.unconfirmedSince, null, 'not unread yet')
+      // No answer for 10 seconds counts as unread; the answer clears it.
+      await clockStarted(page)
+      held.release()
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem('decanti.pro-plan.v1')).unconfirmedSince === null, null, { timeout: 8000 })
+      await assertNeverFree(page)
+    })
+  },
+  '26 plan: a promo code holds when the reload after it fails; saving a name keeps invite Pro (#462)': async () => {
+    const settings = async (page, section) => {
+      await page.locator('.tabs-dock button').last().click()
+      await page.getByRole('button', { name: section }).first().click()
+    }
+    const free = planServer('free')
+    free.routes['POST /functions/v1/redeem-pro'] = () => {
+      free.down = DOWN
+      return { status: 200, body: { ok: true } }
+    }
+    await withApp({ account: 'free', routes: free.routes }, async (page) => {
+      await settings(page, /Decanti Pro|Subscription/)
+      await tap(page, 'Promo code')
+      await page.getByLabel('Promo code').fill('HARNESS')
+      await tap(page, 'Redeem')
+      await page.getByText('Pro unlocked on your account.').waitFor()
+      await isPro(page)
+      assert.equal((await savedPlan(page)).plan.accountId, USER_ID)
+      await relaunch(page, "Couldn't reach your account.")
+      await isPro(page)
+    })
+    const invited = planServer('pro')
+    invited.set({ is_pro: false, pro_until: new Date(NOW + 10 * 86_400_000).toISOString() })
+    await withApp({ account: 'pro', routes: invited.routes }, async (page) => {
+      const saveName = async (name) => {
+        await page.getByLabel('Display name').fill(name)
+        await page.locator('.account-profile-form button[type="submit"]').click()
+        await page.getByText('Display name saved.').waitFor()
+      }
+      await isPro(page)
+      await settings(page, /Edit profile|Account/)
+      await saveName('Harper N')
+      await later(1000)
+      await isPro(page)
+      assert.equal((await savedPlan(page)).plan.paid, false)
+      // The month ended: the read after the next save says so.
+      invited.set({ pro_until: new Date(NOW - 86_400_000).toISOString() })
+      await saveName('Harper')
+      await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+    })
+  },
+  '27 plan: a read that started before Pro was unlocked can\'t take it away again (#462)': async () => {
+    // The reload after the unlock answers, or fails too.
+    for (const reloadFails of [false, true]) {
+      const free = planServer('free')
+      const held = holdReads(free)
+      free.routes['POST /functions/v1/redeem-pro'] = () => {
+        free.set({ is_pro: true })
+        if (reloadFails) free.down = DOWN
+        return { status: 200, body: { ok: true } }
+      }
+      await withApp({ account: 'free', routes: free.routes }, async (page) => {
+        // A launch asks twice; the second answer, still free, is slow.
+        held.at(2)
+        await page.reload()
+        await held.asked
+        await page.locator('.tabs-dock button').last().click()
+        await page.getByRole('button', { name: /Decanti Pro|Subscription/ }).first().click()
+        await tap(page, 'Promo code')
+        await page.getByLabel('Promo code').fill('HARNESS')
+        await tap(page, 'Redeem')
+        await page.getByText('Pro unlocked on your account.').waitFor()
+        await isPro(page)
+        held.release()
+        await later(1000)
+        await isPro(page)
+        const { flag, plan } = await savedPlan(page)
+        assert.equal(flag, 'active')
+        assert.equal(plan.accountId, USER_ID)
+        free.down = DOWN
+        await relaunch(page, "Couldn't reach your account.")
+        await isPro(page)
+        // A current read that says free still downgrades at once.
+        free.down = undefined
+        free.set({ is_pro: false })
+        await page.reload()
+        await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+        assert.equal((await savedPlan(page)).flag, null)
+      })
+    }
+  },
+  '28 plan: a failed retry keeps a profile that arrived another way (#462)': async () => {
+    const server = planServer('pro')
+    const held = holdReads(server)
+    const changed = (page) => page.evaluate(() => window.dispatchEvent(new CustomEvent('decanti:profile-changed')))
+    const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+      const name = async () => {
+        await page.locator('.tabs-dock button').last().click()
+        await page.getByRole('button', { name: /Edit profile|Account/ }).first().click()
+        return page.getByLabel('Display name').inputValue()
+      }
+      const real = await name()
+      for (const retryInFlight of [false, true]) {
+        server.down = DOWN
+        await page.reload()
+        await page.locator('.cellar-load-error').waitFor()
+        server.down = undefined
+        if (retryInFlight) {
+          held.at(1, DOWN)
+          await comeBack(page)
+          await held.asked
+        }
+        await changed(page)
+        await later(1000)
+        if (retryInFlight) held.release()
+        else {
+          server.down = DOWN
+          await comeBack(page)
+        }
+        await later(1000)
+        assert.equal(await name(), real, retryInFlight ? 'the retry that was waiting' : 'a later return')
+        server.down = undefined
+      }
+    })
+  },
+  '29 plan: a restore the server never heard of survives a slow launch read (#462)': async () => {
+    // Which launch read is still out, and how the restore's own reload ends.
+    for (const [slow, reload] of [[2, 'slower'], [2, 'fails'], [1, 'slower']]) {
+      const free = planServer('free')
+      const launch = holdReads(free)
+      const own = holdReads(free)
+      await withApp({ account: 'free', store: true, routes: free.routes }, async (page) => {
+        launch.at(slow)
+        await page.reload()
+        await launch.asked
+        await openPaywall(page)
+        own.at(1, reload === 'fails' ? DOWN : undefined)
+        await tap(page, 'Restore purchases')
+        await own.asked
+        await isPro(page)
+        if (reload === 'fails') own.release()
+        await later(500)
+        launch.release()
+        await later(1000)
+        if (reload === 'slower') own.release()
+        await later(1000)
+        const where = `launch read ${slow}, reload ${reload}`
+        assert.equal((await savedPlan(page)).flag, 'active', where)
+        assert.equal(await page.getByRole('button', { name: 'Stats (Pro feature)' }).count(), 0, where)
+        // The next start asks again, and free is free.
+        await page.reload()
+        await isFree(page)
+        assert.equal((await savedPlan(page)).flag, null, where)
+      })
+    }
+  },
 }
 
 let failed = 0
-for (const [name, check] of Object.entries(checks)) {
+// `npm run harness:check -- plan` runs only the checks with "plan" in their name.
+const only = process.argv[2] ?? ''
+const wanted = Object.entries(checks).filter(([name]) => name.includes(only))
+for (const [name, check] of wanted) {
   try {
     await check()
     console.log(`HARNESS_CHECK PASS ${name}`)
@@ -519,5 +974,5 @@ for (const [name, check] of Object.entries(checks)) {
     console.log(`HARNESS_CHECK FAIL ${name}\n  ${error.message.replaceAll('\n', '\n  ')}`)
   }
 }
-console.log(failed ? `HARNESS_CHECK ${failed} failed` : `HARNESS_CHECK all ${Object.keys(checks).length} passed`)
+console.log(failed ? `HARNESS_CHECK ${failed} failed` : `HARNESS_CHECK all ${wanted.length} passed`)
 process.exitCode = failed ? 1 : 0
