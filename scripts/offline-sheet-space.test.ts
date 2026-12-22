@@ -258,56 +258,41 @@ test('staying unpinned keeps the scroll position; a footer that fits again is pi
   fitOfflineSheets([open], REST)
   assert.equal(unpinned(), true)
   assert.equal(panel.scrollTop, 300)
-  // The same rule as online (#416). A sheet that doesn't say what must show has
-  // no choice in it, so nothing is remembered for it.
+  // Nothing is remembered: what fits now decides (#416).
   resize(400)
   fitOfflineSheets([open], REST)
   assert.equal(unpinned(), false)
   assert.equal(panel.scrollTop, 0)
 })
 
-/** A Pro sheet whose rows above the plans change with the plan, as the trial steps do. */
-function choiceSheet(footerHeight: number) {
+/** A Pro sheet: a 29px title, and rows above the plans that change with the plan. */
+function choiceSheet(footerHeight: number, rows: number[]) {
   const open = fakeSheet(footerHeight)
   open.body.title = 29
-  open.body.rows = [45]
+  open.body.rows = rows
   return open
 }
 
 // 66px between the body's top and the banner raised above a 500px footer.
-test('choosing a plan never pins or unpins the footer, though what must show changes', () => {
-  for (const [first, second, unpin] of [[[88], [45], true], [[45], [88], false]] as const) {
-    const { body, sheet: open, unpinned } = choiceSheet(500)
-    const room = REST.top - (REST.bottom + OFFLINE_FOOTER_GAP_PX - (SCREEN - 500)) - body.offsetTop
-    assert.ok(room >= 45 && room < 88, `${room}px of room`)
-    body.rows = [...first]
+test('offline, the title alone decides: a row too tall to read whole keeps the plans and button pinned', () => {
+  const { body, sheet: open, unpinned } = choiceSheet(500, [88])
+  const room = REST.top - (REST.bottom + OFFLINE_FOOTER_GAP_PX - (SCREEN - 500)) - body.offsetTop
+  assert.ok(room >= 29 && room < 88, `${room}px of room`)
+  // As the trial steps come and go with the plan, nothing flips.
+  for (const rows of [[88], [45], [88]]) {
+    body.rows = rows
     fitOfflineSheets([open], REST)
-    assert.equal(unpinned(), unpin)
-    for (const rows of [second, first, second]) {
-      body.rows = [...rows]
-      fitOfflineSheets([open], REST)
-      assert.equal(unpinned(), unpin, `rows ${rows}`)
-    }
+    assert.equal(unpinned(), false, `rows ${rows}`)
   }
 })
 
-test('a new footer height, a new screen or a reconnection decides again', () => {
-  const { body, sheet: open, resize, unpinned } = choiceSheet(500)
-  const lower = { ...REST, top: REST.top - 1 }
-  body.rows = [88]
+test('offline, a footer that hides the title scrolls, and is pinned again once it fits', () => {
+  const { sheet: open, resize, unpinned } = choiceSheet(560, [45])
   fitOfflineSheets([open], REST)
   assert.equal(unpinned(), true)
-  body.rows = [45]
-  resize(499)
+  resize(500)
   fitOfflineSheets([open], REST)
-  assert.equal(unpinned(), false, 'the footer changed')
-  body.rows = [88]
-  fitOfflineSheets([open], lower)
-  assert.equal(unpinned(), true, 'the banner changed')
-  body.rows = [45]
-  clearOfflineSheetSpace(open)
-  fitOfflineSheets([open], lower)
-  assert.equal(unpinned(), false, 'back online and off again')
+  assert.equal(unpinned(), false)
 })
 
 test('a sheet that says what must show is held to that, not to the default', () => {

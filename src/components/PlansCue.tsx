@@ -4,9 +4,23 @@ import { IconChevron } from './icons/UiIcons'
 /**
  * A way to the plans when the whole Pro sheet scrolls and they are below the
  * screen, where nothing else would say there is more (#416). It takes no room,
- * and only shows while the first price is below where it sits: above the tab
- * bar, and above the offline pill (index.css).
+ * paints nothing outside its own strip, and only shows while the first price is
+ * below where it sits (above the tab bar, and above the offline pill, in
+ * index.css) and can't be read under the pill either.
  */
+/**
+ * True when the price is below the strip's edge and not in plain view there.
+ * Offline the strip sits above the pill, and a price can show whole between the
+ * pill and the tab bar.
+ */
+function priceHidden(panel: HTMLElement, cue: HTMLElement, price: DOMRect, edge: number): boolean {
+  if (price.bottom <= edge + 0.5) return false
+  const barTop = panel.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(cue).scrollMarginBottom) || 0)
+  if (price.bottom > barTop + 0.5) return true
+  const pill = document.querySelector('.offline-banner')?.getBoundingClientRect()
+  return !!pill && price.top < pill.bottom && price.bottom > pill.top
+}
+
 export function PlansCue({
   panelRef,
   plansRef,
@@ -25,7 +39,7 @@ export function PlansCue({
     const check = () => {
       const price = plansRef.current?.querySelector('.pro-paywall-plan-price')
       const edge = panel.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(cue).bottom) || 0)
-      cue.classList.toggle('is-below', !!price && price.getBoundingClientRect().bottom > edge + 0.5)
+      cue.classList.toggle('is-below', !!price && priceHidden(panel, cue, price.getBoundingClientRect(), edge))
     }
     check()
     panel.addEventListener('scroll', check, { passive: true })

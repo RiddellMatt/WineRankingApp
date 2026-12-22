@@ -50,7 +50,7 @@ Status messages are neutral grey, never gold or red, so they don't read as error
 
 - Every tap target is at least 44×44px. Small text links get an invisible 44px layer.
 - Sheets have a grabber, a `CloseButton`, and one sticky primary action within thumb reach. The grabber works: dragging it closes the sheet (see Navigation).
-- A pinned footer never hides the top of its sheet. The Pro sheet's stays pinned only while the header, the whole title and any one line of the offer fit above it; at large text on a small phone the whole sheet scrolls, footer included, and the header with Close stays at the top. While the plans are below the screen then, a strip with a down chevron at the bottom edge goes to them. Its plan cards stack, Yearly first, when a price wouldn't fit on one line.
+- A pinned footer never hides the top of its sheet. The Pro sheet's stays pinned only while the header, the whole title and any one line of the offer fit above it (offline, where the banner takes the room, the header and title are enough); at large text on a small phone the whole sheet scrolls, footer included, and the header with Close stays at the top. While the plans are below the screen then, a strip with a down chevron at the bottom edge goes to them. The strip paints only its own box, never the content below it. Its plan cards stack, Yearly first, when a price wouldn't fit on one line.
 - Destructive actions sit away from other actions and ask first (`askConfirm`).
 
 ## Motion

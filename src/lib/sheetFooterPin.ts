@@ -1,8 +1,8 @@
 /**
  * When a sheet's pinned footer has to give way (#416). A footer stays pinned
  * only while the top of the sheet still fits above it; otherwise the whole
- * sheet scrolls, footer included. The same rule runs online (`pinSheetFooter`)
- * and offline, where the banner takes more of the room (offlineSheetSpace.ts).
+ * sheet scrolls, footer included. Online `pinSheetFooter` decides; offline
+ * offlineSheetSpace.ts does, with the banner in the sum.
  */
 
 /** On a sheet whose footer scrolls with the rest, for want of room (index.css). */
@@ -16,14 +16,18 @@ export function footerStaysPinned(room: number, keep: number): boolean {
 
 /**
  * How much of the scroll area must show, in px: down to the end of the part
- * marked `data-keep-in-view` (the Pro sheet's title), and enough for the
- * tallest line or list row to be scrolled into view whole. Null when the sheet
- * marks nothing.
+ * marked `data-keep-in-view` (the Pro sheet's title), and, with `rows`, enough
+ * for the tallest line or list row to be scrolled into view whole. Null when
+ * the sheet marks nothing.
+ *
+ * Offline asks without rows: the banner leaves so little room that a row would
+ * unpin a footer that still shows the prices and the button.
  */
-export function keepInViewPx(scroller: HTMLElement): number | null {
+export function keepInViewPx(scroller: HTMLElement, rows = true): number | null {
   const part = scroller.querySelector<HTMLElement>('[data-keep-in-view]')
   if (!part) return null
   const end = part.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scroller.scrollTop
+  if (!rows) return end
   return Math.max(end, ...Array.from(scroller.querySelectorAll('p, li'), (row) => row.getBoundingClientRect().height))
 }
 

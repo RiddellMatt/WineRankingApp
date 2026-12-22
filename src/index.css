@@ -9494,6 +9494,8 @@ html.native-ios-tab-bar .user-guide-card {
   display: block;
   position: sticky;
   bottom: max(var(--safe-bottom), var(--offline-sheet-space, 0px));
+  /* Read by PlansCue: how much of the bottom the tab bar covers. */
+  scroll-margin-bottom: var(--safe-bottom);
   z-index: 1;
   height: 0;
   visibility: hidden;
@@ -9515,10 +9517,9 @@ html.native-ios-tab-bar .user-guide-card {
   padding: 0;
   border: 0;
   border-top: 1px solid var(--border);
+  /* Paints its own box and nothing more: a fill below it hid plan cards that
+     could still be tapped. */
   background: var(--surface);
-  /* Fills what is below it (behind the tab bar or the offline pill), so no
-     half a line shows under the strip. A shadow adds nothing to scroll. */
-  box-shadow: 0 100vmax 0 100vmax var(--surface);
   color: var(--text);
   cursor: pointer;
 }

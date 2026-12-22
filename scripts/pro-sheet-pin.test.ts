@@ -105,6 +105,10 @@ test('the cue to the plans takes no room, and shows only on a sheet that scrolls
   assert.match(cue, /behavior: reduced \? 'auto' : 'smooth'/)
 })
 
+test('the cue paints only its own box, so it never hides a card that can still be tapped', () => {
+  for (const [, rule] of css.matchAll(/\n\.pro-paywall-cue[^{]*\{([^}]*)\}/g)) assert.doesNotMatch(rule, /box-shadow/)
+})
+
 test('an error already seen is not scrolled to again when the connection changes', () => {
   assert.match(sheet, /if \(checkout\.error === errorSeen\.current\) return\s+errorSeen\.current = checkout\.error/)
 })

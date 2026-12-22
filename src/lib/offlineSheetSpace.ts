@@ -25,21 +25,6 @@ const BODIES = [
 
 const SPACE = '--offline-sheet-space'
 
-/**
- * The last answer for each sheet that says what must show (keepInViewPx), and
- * what it was given for; `pinSheetFooter` keeps the same online. The rows that
- * must show change with the chosen plan (the Pro sheet's trial steps), and
- * choosing must not pin or unpin the footer. So only the screen, the text size,
- * the banner and the heights around the scroll area decide again.
- */
-const decided = new WeakMap<HTMLElement, { fits: string; unpin: boolean }>()
-
-/** Read while pinned. None of it changes with the chosen plan. */
-function fitsKey({ panel, scroller }: OfflineSheet, rest: OfflineBannerRest): string {
-  const around = Array.from(panel.children as HTMLCollectionOf<HTMLElement>, (part) => (part === scroller ? '' : part.offsetHeight))
-  return [window.innerWidth, window.innerHeight, rest.top, rest.bottom, getComputedStyle(document.documentElement).fontSize, ...around].join(' ')
-}
-
 export interface OfflineSheet {
   panel: HTMLElement
   /** Gets the room at its end (index.css, `--offline-sheet-space`). */
@@ -108,7 +93,7 @@ function layoutWith(sheet: OfflineSheet, space: number): OfflineSheetLayout {
     contentEnd: contentEnd(sheet),
     footerTop: footer ? layoutTop(footer, sheet.panel) : null,
     sheetBottom: layoutTop(sheet.panel, sheet.panel) + sheet.panel.offsetHeight,
-    keep: keepInViewPx(sheet.scroller) ?? undefined,
+    keep: keepInViewPx(sheet.scroller, false) ?? undefined,
   }
 }
 
@@ -133,17 +118,9 @@ function fitSheet(sheet: OfflineSheet, rest: OfflineBannerRest, hasFooter: boole
     target.scroller.style.setProperty(SPACE, `${solved.space}px`)
     return solved
   }
-  const fits = hasFooter && keepInViewPx(scroller) != null ? fitsKey(sheet, rest) : null
-  const last = decided.get(panel)
-  const known = fits != null && last?.fits === fits ? last.unpin : null
-  let lift = 0
-  let unpin = known === true
-  if (!unpin) {
-    const solved = solve(sheet, hasFooter)
-    lift = solved.lift
-    unpin = known ?? solved.unpin
-  }
-  if (fits != null) decided.set(panel, { fits, unpin })
+  // Nothing that decides this changes with the chosen plan (the title, and a
+  // footer that holds room for both plans' terms), so choosing never flips it.
+  let { lift, unpin } = solve(sheet, hasFooter)
   if (unpin) {
     panel.classList.add(UNPINNED)
     // Set, not removed: the body would inherit the panel's room.
@@ -177,7 +154,6 @@ export function fitOfflineSheets(sheets: OfflineSheet[], rest: OfflineBannerRest
 }
 
 export function clearOfflineSheetSpace({ panel, scroller }: OfflineSheet): void {
-  decided.delete(panel)
   if (panel.classList.contains(UNPINNED)) {
     panel.classList.remove(UNPINNED)
     panel.scrollTop = 0
