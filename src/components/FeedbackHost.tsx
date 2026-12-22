@@ -7,6 +7,7 @@ import {
   fitOfflineSheets,
   type OfflineSheet,
 } from '../lib/offlineSheetSpace'
+import { toastLiftOverSheet } from '../lib/toastLift'
 import { useOnline } from '../lib/useOnline'
 
 const TOAST_MS = 4500
@@ -23,6 +24,7 @@ export function FeedbackHost() {
   const confirmButton = useRef<HTMLButtonElement>(null)
   const online = useOnline()
   const offlineBanner = useRef<HTMLDivElement>(null)
+  const toastRegion = useRef<HTMLDivElement>(null)
 
   // While the banner shows, the scroll area ends with room for it (index.css,
   // html.is-offline .content::after), so nothing is stuck underneath, and
@@ -122,6 +124,37 @@ export function FeedbackHost() {
     }
   }, [online])
 
+  // A toast rises above the open sheet's pinned buttons (#406). Offline this
+  // starts from where the banner, placed above, leaves it.
+  const toastShown = toast != null
+  useLayoutEffect(() => {
+    const region = toastRegion.current
+    if (!toastShown || !region) return
+    const place = () => {
+      region.style.removeProperty('margin-bottom')
+      const lift = toastLiftOverSheet(region.getBoundingClientRect())
+      if (lift > 0) region.style.setProperty('margin-bottom', `${lift}px`)
+    }
+    let frame = 0
+    const later = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(place)
+    }
+    place()
+    // A sheet can open, close or change size under the toast.
+    const tree = new MutationObserver(later)
+    tree.observe(document.body, { childList: true, subtree: true })
+    // The banner's lift and the tab bar's class change where the toast rests.
+    tree.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] })
+    window.addEventListener('resize', later)
+    return () => {
+      cancelAnimationFrame(frame)
+      tree.disconnect()
+      window.removeEventListener('resize', later)
+      region.style.removeProperty('margin-bottom')
+    }
+  }, [online, toastShown])
+
   useEffect(() => {
     setFeedbackListener({
       toast: (next) => {
@@ -198,7 +231,7 @@ export function FeedbackHost() {
         </div>
       )}
 
-      <div className="toast-region" aria-live="polite">
+      <div className="toast-region" ref={toastRegion} aria-live="polite">
         {toast && (
           <div key={toast.id} className={`toast toast-${toast.tone}${toastLeaving ? ' is-leaving' : ''}`} role={toast.tone === 'error' ? 'alert' : 'status'}>
             <span>{toast.message}</span>

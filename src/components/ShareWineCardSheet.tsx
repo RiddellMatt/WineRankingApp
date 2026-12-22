@@ -138,28 +138,32 @@ function ShareWineCardPanel({ input, onClose }: { input: ShareWineCardInput; onC
         <h2 id="share-sheet-title" className="share-sheet-title" {...sheet.dragHandleProps}>
           Share your {input.wine.name}
         </h2>
-        {previewUrl ? (
-          <img className="share-sheet-preview" src={previewUrl} alt={`Share card for ${input.wine.name}`} />
-        ) : (
-          <div className="share-sheet-preview is-loading" aria-hidden="true" />
-        )}
-        <p className="share-sheet-lead">Pick where to post it. We size the card to fit.</p>
+        <div className="share-sheet-body">
+          <div className="share-sheet-preview-frame">
+            {previewUrl ? (
+              <img className="share-sheet-preview" src={previewUrl} alt={`Share card for ${input.wine.name}`} />
+            ) : (
+              <div className="share-sheet-preview is-loading" aria-hidden="true" />
+            )}
+          </div>
+          <p className="share-sheet-lead">Pick where to post it. We size the card to fit.</p>
 
-        <div className="share-destination-row" role="list">
-          {SHARE_DESTINATIONS.map((dest) => (
-            <button
-              key={dest.id}
-              type="button"
-              role="listitem"
-              className="share-destination-btn"
-              disabled={busy}
-              title={`${dest.label} (${shareCardFormatById(dest.formatId).aspectLabel})`}
-              onClick={() => void shareVia(dest.formatId)}
-            >
-              <DestinationIcon destId={dest.id} variant={dest.variant} />
-              <span className="share-destination-label">{dest.label}</span>
-            </button>
-          ))}
+          <div className="share-destination-row" role="list">
+            {SHARE_DESTINATIONS.map((dest) => (
+              <button
+                key={dest.id}
+                type="button"
+                role="listitem"
+                className="share-destination-btn"
+                disabled={busy}
+                title={`${dest.label} (${shareCardFormatById(dest.formatId).aspectLabel})`}
+                onClick={() => void shareVia(dest.formatId)}
+              >
+                <DestinationIcon destId={dest.id} variant={dest.variant} />
+                <span className="share-destination-label">{dest.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="share-sheet-secondary">

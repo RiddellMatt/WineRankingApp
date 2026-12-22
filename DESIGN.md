@@ -31,6 +31,7 @@ Status messages are neutral grey, never gold or red, so they don't read as error
 - Body font: Inter (`--font-body`). Display font: Plus Jakarta Sans (`--font-display`).
 - Use the eleven-step scale `--fs-11` … `--fs-34`, modelled on the iOS text styles. Don't add new sizes.
 - In the iOS app the root size follows the phone's text size (Dynamic Type), so size text in rem.
+- Large text (up to 150%) never pushes a sheet's title or its buttons off the screen: the middle scrolls and the buttons stay pinned, with toasts above them. Let padding and gaps give way with `--text-growth`, which is 0 at the default size, and let rows wrap, rather than switching layout at a set size.
 - Use uppercase only for small eyebrow labels, not for headings or buttons.
 
 ## Shape and spacing

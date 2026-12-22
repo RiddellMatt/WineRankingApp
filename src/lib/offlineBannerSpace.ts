@@ -77,7 +77,7 @@ export interface OfflineBannerRest {
  * Zero when they don't meet: the footer starts below the banner, or the whole
  * sheet ends above it.
  */
-export function offlineBannerLiftPx({ footerTop, sheetBottom }: OfflineSheetLayout, rest: OfflineBannerRest): number {
+export function offlineBannerLiftPx({ footerTop, sheetBottom }: Pick<OfflineSheetLayout, 'footerTop' | 'sheetBottom'>, rest: OfflineBannerRest): number {
   if (footerTop == null || sheetBottom <= rest.top) return 0
   return Math.max(0, Math.ceil(rest.bottom + OFFLINE_FOOTER_GAP_PX - footerTop))
 }

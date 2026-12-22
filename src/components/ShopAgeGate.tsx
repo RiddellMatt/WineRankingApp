@@ -16,7 +16,7 @@ export function ShopAgeGate({ wineName, retailerName, onConfirm, onClose }: Prop
 
   return (
     <div
-      className={`modal-backdrop${exit.closingClass}`}
+      className={`modal-backdrop shop-age-backdrop${exit.closingClass}`}
       role="presentation"
       onClick={(event) => event.target === event.currentTarget && exit.close()}
     >
@@ -25,12 +25,14 @@ export function ShopAgeGate({ wineName, retailerName, onConfirm, onClose }: Prop
           <h2 id="shop-age-title">Are you 21 or older?</h2>
           <CloseButton onClick={exit.close} />
         </div>
-        <p>
-          {retailerName === 'Wine-Searcher'
-            ? `Wine-Searcher is a retailer search for ${wineName}.`
-            : `This opens ${retailerName} to find ${wineName}.`}{' '}
-          Confirm once on this device to open it.
-        </p>
+        <div className="shop-age-body">
+          <p>
+            {retailerName === 'Wine-Searcher'
+              ? `Wine-Searcher is a retailer search for ${wineName}.`
+              : `This opens ${retailerName} to find ${wineName}.`}{' '}
+            Confirm once on this device to open it.
+          </p>
+        </div>
         <div className="modal-actions">
           <button type="button" className="btn ghost" onClick={exit.close}>
             Not now
