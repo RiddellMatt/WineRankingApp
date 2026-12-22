@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -51,6 +51,20 @@ test('a harness build refuses to write to dist/, which cap sync ships (#424)', (
   assert.throws(() => build('harness', 'dist'), /must not write to dist/)
 })
 
+test('nor to a folder inside dist/, or a symlink that leads there (#424)', () => {
+  const inside = join(root, 'dist', `harness-guard-${process.pid}`)
+  const out = mkdtempSync(join(tmpdir(), 'decanti-link-'))
+  try {
+    assert.throws(() => build('harness', inside), /must not write to dist/)
+    symlinkSync(inside, join(out, 'link'))
+    assert.throws(() => build('harness', join(out, 'link')), /must not write to dist/)
+    assert.ok(!existsSync(inside), 'nothing was written into dist/')
+  } finally {
+    rmSync(inside, { recursive: true, force: true })
+    rmSync(out, { recursive: true, force: true })
+  }
+})
+
 const get = (backend: ReturnType<typeof createBackend>, path: string, method = 'GET') => backend.handle({ method, url: BACKEND + path })
 
 test('the free account sits at every free limit (#424)', () => {
@@ -59,6 +73,13 @@ test('the free account sits at every free limit (#424)', () => {
   assert.equal(wines.filter((wine) => wine.status === 'tried').length, FREE_WINE_LIMIT)
   assert.equal(wines.filter((wine) => wine.status === 'wishlist').length, FREE_WISHLIST_LIMIT)
   assert.equal(get(backend, '/rest/v1/menu_scan_usage?counted=eq.true', 'HEAD').headers['content-range'], `*/${FREE_AI_SCANS}`)
+})
+
+test('no seeded bottle shows twice, in the cellar or on the wishlist (#424)', () => {
+  for (const account of ['guest', 'free', 'pro']) {
+    const wines = get(createBackend({ account }), `/rest/v1/wines?user_id=eq.${USER_ID}`).body as { name: string }[]
+    assert.equal(new Set(wines.map((wine) => wine.name)).size, wines.length, account)
+  }
 })
 
 test('the fake backend knows what it answers, and routes come first (#424)', () => {

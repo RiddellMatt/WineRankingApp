@@ -1,6 +1,6 @@
-import { createReadStream, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createReadStream, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join, resolve as resolvePath } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { HARNESS_ENV } from './scripts/harness/env.ts'
@@ -73,13 +73,30 @@ function decantiSite(): Plugin {
   }
 }
 
+/** Where a path really points once symlinks are followed, whether or not it exists yet. */
+function realPath(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    const parent = dirname(path)
+    if (parent === path) return path
+    try {
+      // A symlink whose target isn't there yet.
+      return realPath(resolvePath(parent, readlinkSync(path)))
+    } catch {
+      return join(realPath(parent), basename(path))
+    }
+  }
+}
+
 /** Keeps a harness build out of dist/, which `cap sync` ships (docs/RENDER_HARNESS.md). */
 function decantiHarness(): Plugin {
   return {
     name: 'decanti-harness',
     configResolved(config) {
-      const out = resolvePath(config.root, config.build.outDir)
-      if (out === resolvePath(config.root, 'dist')) throw new Error('A harness build must not write to dist/.')
+      const inDist = relative(realPath(resolvePath(config.root, 'dist')), realPath(resolvePath(config.root, config.build.outDir)))
+      const outside = inDist === '..' || inDist.startsWith(`..${sep}`) || isAbsolute(inDist)
+      if (!outside) throw new Error('A harness build must not write to dist/ or any folder in it.')
     },
   }
 }

@@ -41,6 +41,8 @@ async function openResults({ size, theme, scale, account, mode }) {
   const noScansUsed = () => ({ headers: { 'content-range': '*/0' }, body: '' })
   const page = await openApp({
     account: account === 'pro' ? 'pro' : 'free', theme, size, textScale: scale, tabBar: 'ios',
+    // 160% and 200% are past the app's limit, kept as a stress test.
+    textBeyondPhone: true,
     routes: {
       'GET /rest/v1/wines': cellar,
       'HEAD /rest/v1/menu_scan_usage': noScansUsed,

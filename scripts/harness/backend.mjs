@@ -35,17 +35,42 @@ const WINES = [
   ['Sancerre', 'Domaine Vacheron', 2021, 'White', 'Sauvignon Blanc', 'Loire Valley, France', 45, 8],
   ['Penfolds Bin 389', 'Penfolds', 2019, 'Red', 'Shiraz', 'South Australia', 75, 7.25],
   ['10 Year Old Tawny Port', "Graham's", null, 'Fortified', 'Port Blend', 'Douro, Portugal', 38, 0],
+  ['Chablis Premier Cru Montmains', 'La Chablisienne', 2020, 'White', 'Chardonnay', 'Burgundy, France', 42, 8.5],
+  ['Tignanello', 'Antinori', 2019, 'Red', 'Sangiovese', 'Tuscany, Italy', 140, 9.25],
+  ['Zind Pinot Gris', 'Zind-Humbrecht', 2020, 'White', 'Pinot Gris', 'Alsace, France', 34, 7.5],
+  ['Meiomi Pinot Noir', 'Meiomi', 2022, 'Red', 'Pinot Noir', 'California', 22, 6.75],
+  ['Grüner Veltliner Federspiel', 'Domäne Wachau', 2022, 'White', 'Grüner Veltliner', 'Wachau, Austria', 20, 8],
+  ['Kanonkop Pinotage', 'Kanonkop', 2019, 'Red', 'Pinotage', 'Stellenbosch, South Africa', 48, 8.25],
+  ['Albariño de Fefiñanes', 'Palacio de Fefiñanes', 2022, 'White', 'Albariño', 'Rías Baixas, Spain', 28, 8.5],
+  ['Prosecco Superiore', 'Nino Franco', null, 'Sparkling', 'Glera', 'Veneto, Italy', 19, 7],
+  ['Evenstad Reserve Pinot Noir', 'Domaine Serene', 2018, 'Red', 'Pinot Noir', 'Willamette Valley, Oregon', 90, 9],
+  ['Tokaji Aszú 5 Puttonyos', 'Royal Tokaji', 2017, 'Dessert', 'Furmint', 'Tokaj, Hungary', 65, 8.75],
+  ['Assyrtiko Santorini', 'Domaine Sigalas', 2021, 'White', 'Assyrtiko', 'Santorini, Greece', 36, 8],
+  ['Château Musar Rouge', 'Château Musar', 2016, 'Red', 'Cabernet Blend', 'Bekaa Valley, Lebanon', 55, 7.75],
+  // The wishlist starts here, so nothing to try is already in a cellar.
+  ['Brunello di Montalcino', 'Il Poggione', 2018, 'Red', 'Sangiovese', 'Tuscany, Italy', 72, 0],
+  ['Vouvray Sec', 'Domaine Huet', 2021, 'White', 'Chenin Blanc', 'Loire Valley, France', 35, 0],
+  ['Hermitage La Chapelle', 'Paul Jaboulet Aîné', 2015, 'Red', 'Syrah', 'Rhône Valley, France', 210, 0],
+  ['Felton Road Bannockburn Pinot Noir', 'Felton Road', 2021, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 68, 0],
+  ['Quinta do Crasto Douro Red', 'Quinta do Crasto', 2020, 'Red', 'Touriga Nacional', 'Douro, Portugal', 24, 0],
+  ['Franciacorta Cuvée Prestige', "Ca' del Bosco", null, 'Sparkling', 'Chardonnay', 'Lombardy, Italy', 44, 0],
+  ['Eden Valley Riesling', 'Pewsey Vale', 2022, 'White', 'Riesling', 'South Australia', 21, 0],
+  ['Bandol Rosé', 'Domaine Tempier', 2022, 'Rosé', 'Mourvèdre', 'Provence, France', 46, 0],
 ]
+/** The first bottle on the wishlist: every bottle before it can be in a cellar. */
+const WISHLIST_FROM = 24
 
 const uuid = (kind, n) => `${String(kind).repeat(8)}-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 function wineRow(n, status) {
-  const [name, winery, vintage, type, varietal, region, price, score] = WINES[n % WINES.length]
-  const round = Math.floor(n / WINES.length)
   const tried = status === 'tried'
-  const rating = tried && score ? Math.max(1, score - round * 0.5) : 0
+  const bottle = tried ? (n < WISHLIST_FROM ? WINES[n] : null) : WINES[WISHLIST_FROM + n]
+  // The free limits come from src/config.ts, so they can outgrow the list.
+  if (!bottle) throw new Error('Harness: too few seeded wines; add more to scripts/harness/backend.mjs')
+  const [name, winery, vintage, type, varietal, region, price, score] = bottle
+  const rating = tried ? score : 0
   return {
-    id: uuid(tried ? 2 : 3, n + 1), user_id: USER_ID, name, winery, vintage: vintage && vintage - round, type, varietal, region,
+    id: uuid(tried ? 2 : 3, n + 1), user_id: USER_ID, name, winery, vintage, type, varietal, region,
     price, glass_price: null, bottle_price: price, rating, rating_enjoyment: rating, rating_value: null, rating_buy_again: null, rating_scale: 10,
     notes: tried && n === 0 ? 'Rose, tar and dried cherry. Needs an hour open.' : '', tasting_tags: [], with_friend_ids: [], compared_with_ids: [],
     purchased_at: '', tried_on: tried ? new Date(NOW - (n * 6 + 2) * DAY).toISOString().slice(0, 10) : null, pours: [], photo_urls: [],
@@ -82,8 +107,7 @@ export function createBackend({ account, routes = {} }) {
   const guest = account === 'guest'
   const wines = new Map()
   for (let n = 0; n < state.tried; n++) wines.set(uuid(2, n + 1), wineRow(n, 'tried'))
-  // Different bottles from the newest tried ones.
-  for (let n = 0; n < state.wishlist; n++) wines.set(uuid(3, n + 6), wineRow(n + 5, 'wishlist'))
+  for (let n = 0; n < state.wishlist; n++) wines.set(uuid(3, n + 1), wineRow(n, 'wishlist'))
 
   const email = guest ? '' : 'harness@example.com'
   const user = {

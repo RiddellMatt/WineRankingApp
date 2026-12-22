@@ -8,6 +8,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { MAX_ROOT_PX, MIN_ROOT_PX } from '../../src/lib/dynamicType.ts'
 import { BACKEND, createBackend, ACCOUNTS, NOW, USER_ID } from './backend.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -17,6 +18,11 @@ const THEMES = { red: 'classic', white: 'light' }
 const SIZES = ['375x667', '430x932']
 /** The tab bar and home indicator on a Face ID iPhone. */
 const TAB_BAR_PX = 83
+/** The smallest and largest text size the app lets a phone ask for, in percent. */
+const TEXT_MIN = (MIN_ROOT_PX / 16) * 100
+const TEXT_MAX = (MAX_ROOT_PX / 16) * 100
+/** What each page was opened as. */
+const opened = new WeakMap()
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.json': 'application/json',
@@ -118,7 +124,7 @@ function drawTabBar(height) {
   const bar = document.createElement('nav')
   bar.id = 'harness-tab-bar'
   bar.setAttribute('aria-label', 'Tab bar')
-  bar.style.cssText = `position:fixed;left:0;right:0;bottom:0;height:${height}px;z-index:2147483647;display:none;box-sizing:border-box;padding:7px 4px 34px;font:500 10px/12px system-ui;color:var(--text);background:color-mix(in srgb, var(--bg) 82%, transparent);border-top:1px solid color-mix(in srgb, var(--text) 25%, transparent)`
+  bar.style.cssText = `position:fixed;left:0;right:0;bottom:0;height:${height}px;z-index:2147483647;display:none;box-sizing:border-box;padding:7px 4px 34px;font:500 10px/12px system-ui;color:var(--text);background:var(--surface);border-top:1px solid color-mix(in srgb, var(--text) 25%, transparent)`
   document.body.append(bar)
   let drawn = ''
   const sync = () => {
@@ -147,8 +153,13 @@ export async function assertTheme(page, theme) {
   if (shown !== THEMES[theme]) throw new Error(`Harness: data-theme is "${shown}", wanted "${THEMES[theme]}" (${theme})`)
 }
 
+/** A bad option, marked with its name so shot.mjs can name the flag. */
+function badOption(option, rule, value) {
+  return Object.assign(new Error(`Harness: ${option} must be ${rule}, not "${value}"`), { option })
+}
+
 function choose(name, value, allowed) {
-  if (!allowed.includes(value)) throw new Error(`Harness: ${name} must be one of ${allowed.join(', ')}, not "${value}"`)
+  if (!allowed.includes(value)) throw badOption(name, `one of ${allowed.filter(Boolean).join(', ')}`, value)
   return value
 }
 
@@ -159,18 +170,20 @@ function choose(name, value, allowed) {
  * - `account`: 'guest', 'free' (at every free limit) or 'pro'
  * - `theme`: 'red' or 'white'
  * - `size`: '375x667' or '430x932'
- * - `textScale`: percent; the phone stops at 150
+ * - `textScale`: percent, within the app's range (87.5 to 150)
+ * - `textBeyondPhone`: allows other sizes (50 to 300), for stress tests only
  * - `offline`: a cold start without signal, after one launch with it.
  *   `page.context().setOffline(false)` brings the connection back.
  * - `tabBar`: 'ios' draws the native tab bar and sets its inset
  * - `routes`: answers for single requests (see createBackend)
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, offline = false, tabBar = null, routes = {} } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {} } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, SIZES)
   choose('tabBar', tabBar, [null, 'ios'])
-  if (!(textScale >= 50 && textScale <= 300)) throw new Error(`Harness: textScale is a percentage such as 150, not "${textScale}"`)
+  const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
+  if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
   const files = loadBundle()
   const backend = createBackend({ account, routes })
   const [width, height] = size.split('x').map(Number)
@@ -274,6 +287,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   })
 
   const page = await context.newPage()
+  opened.set(page, { account, offline })
   page.once('close', () => void context.close().catch(() => {}))
   /** Waits until the cellar has loaded (offline: given up) and requests have stopped. */
   const settle = async () => {
@@ -327,7 +341,39 @@ export async function showToast(page) {
 /** Opens the Pro sheet from the cellar, the way a guest or free account does. */
 export async function openPaywall(page) {
   const entry = page.locator('.cellar-summary-limit, .limit-banner button')
-  if ((await entry.count()) === 0) throw new Error('Harness: the Pro sheet needs the cellar on a guest or free account; Pro accounts never see it')
+  if ((await entry.count()) === 0) {
+    const { account, offline } = opened.get(page) ?? {}
+    if (account === 'pro') throw new Error('Harness: the Pro sheet needs a guest or free account; Pro accounts never see it')
+    if (offline) {
+      throw new Error('Harness: no upgrade button to press, because after an offline cold start the cellar opens empty (app bug #429). Open the app online, call openPaywall, then page.context().setOffline(true).')
+    }
+    throw new Error('Harness: no upgrade button on this screen; call openPaywall on the cellar')
+  }
   await entry.first().click()
   await page.locator('.pro-paywall').waitFor()
+}
+
+/**
+ * True when any part of the element reaches under the stand-in tab bar, as the
+ * page is scrolled now. Scroll it into view first if the page can scroll.
+ */
+export async function isUnderTabBar(locator) {
+  return (await pixelsUnderTabBar(locator)) > 0.5
+}
+
+/** Throws, saying how far, when the element reaches under the tab bar. */
+export async function assertClearOfTabBar(locator) {
+  const under = await pixelsUnderTabBar(locator)
+  if (under > 0.5) throw new Error(`Harness: ${locator} reaches ${Math.round(under)}px under the tab bar`)
+}
+
+async function pixelsUnderTabBar(locator) {
+  if (!(await locator.page().locator('#harness-tab-bar').count())) throw new Error("Harness: there is no tab bar to check; open the app with tabBar: 'ios'")
+  return locator.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    if (!box.width || !box.height) throw new Error('Harness: the element is not shown, so it cannot be checked against the tab bar')
+    const bar = document.getElementById('harness-tab-bar')
+    // Screens without tabs have no bar.
+    return bar.getClientRects().length ? Math.max(0, box.bottom - bar.getBoundingClientRect().top) : 0
+  })
 }

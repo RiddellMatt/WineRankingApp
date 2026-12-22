@@ -6,19 +6,19 @@ No request leaves the machine: real keys in `.env.local` are ignored, and a requ
 
 ## Screenshots
 
-`node scripts/harness/shot.mjs` captures the cellar and prints the file's path. It saves the page's text beside the PNG, so two runs can be compared with `diff`.
+`node scripts/harness/shot.mjs` captures the cellar and prints where it saved the PNG and the page's text, so two runs can be compared with `diff`. `--help` lists the flags.
 
 | Flag | Values | Default |
 |---|---|---|
 | `--account` | `guest` (3 wines), `free` (every free limit reached), `pro` (24 wines) | `free` |
 | `--theme` | `red`, `white`; stops if the page isn't in that theme | `red` |
 | `--size` | `375x667`, `430x932` | `375x667` |
-| `--text` | text size in percent; the phone stops at 150 | `100` |
+| `--text` | text size in percent, 87.5 to 150 (the app's range) | `100` |
 | `--offline` | a cold start without signal | off |
 | `--tabbar ios` | the iOS tab bar and its 83px inset | off |
 | `--toast` | an app toast, held up until dismissed | off |
 | `--paywall` | the Pro sheet with its price footer (guest or free) | off |
-| `--out` | the PNG to write | a temp folder |
+| `--out` | the PNG to write | a new temp folder each run |
 
 ## Your own checks
 
@@ -31,6 +31,14 @@ await page.getByRole('navigation', { name: 'Tab bar' }).getByRole('button', { na
 await page.close() // the script ends once every page is closed
 ```
 
+- **Covered by the tab bar:** a control can be on screen and still sit under the bar. `isUnderTabBar(locator)` says whether it does, and `assertClearOfTabBar(locator)` throws with how far. Both look at the page as it is scrolled now, and need `tabBar: 'ios'`:
+
+  ```js
+  const restore = page.getByRole('button', { name: 'Restore purchases' })
+  await assertClearOfTabBar(restore) // or: if (await isUnderTabBar(restore)) ...
+  ```
+
+- **Text past the app's range:** `openApp` refuses it. A stress test can pass `textBeyondPhone: true`, but what it shows can't happen on a phone.
 - **Going offline partway:** `await page.context().setOffline(true)`, and `false` to reconnect. The fake backend follows.
 - **A toast over another screen:** call `showToast(page)` on the cellar, then go to the screen. It works under an open sheet too.
 - **Your own data:** `routes` answers single requests. A scan has no default answer, so give it one:
@@ -51,9 +59,9 @@ await page.close() // the script ends once every page is closed
 
 A pass here isn't a pass on a phone. Say so in reports.
 
-- **Pro sheet:** prices are the fallbacks in `src/config.ts`. There is no 14-day trial text, trial timeline or store name, so the real sheet is taller for someone who can start a trial. Buying and restoring always end in an error.
-- **Engine:** Chromium, not the iPhone's WebKit. No status bar or notch inset, keyboard, haptics, ads, push, camera or native share sheet.
-- **Tab bar:** a plain stand-in at the right height, on top of everything and with working tabs, not Apple's glass. At 375×667 it is stricter than the real phone: an iPhone SE has no home indicator, so its bar is 49px, not 83px. Without `--tabbar ios` you see the Android and web dock.
+- **Pro sheet:** prices are the fallbacks in `src/config.ts`. There is no 14-day trial text, trial timeline or store name, so the real sheet is taller for someone who can start a trial. Nothing can be bought: for a free account, buying and restoring end in an error; for a guest, both open the "Save your account" sheet, as on a phone.
+- **Engine:** Chromium, not the iPhone's WebKit. No status bar or notch inset, keyboard, haptics, ads, push, camera or native share sheet. On a phone, free accounts also lose room to the ad banner.
+- **Tab bar:** a plain, opaque stand-in, on top of everything and with working tabs, not Apple's glass. It has no icons, so Stats shows no lock. It is 83px, the height on a Face ID iPhone. An iPhone SE (375×667) has no home indicator, so its real bar is 49px and the stand-in is stricter there. Without `--tabbar ios` you see the Android and web dock.
 - **Motion:** runs with reduced motion on.
 - **Clock and ids:** every run starts at noon in New York on 17 June 2026, then ticks. The December recap doesn't show.
 - **Offline cold start:** today the cellar opens empty, because the app overwrites the phone's copy of it at launch. That is the app, not the harness. To see wines offline, open online and then call `setOffline(true)`.
@@ -62,4 +70,4 @@ A pass here isn't a pass on a phone. Say so in reports.
 
 ## The switch in the Pro sheet
 
-The store footer can't show in a browser, so `ProPaywallSheet.tsx` has a compile-time switch, `__HARNESS__`, that is true only for `vite build --mode harness`. It changes what the sheet draws and nothing about buying. `scripts/render-harness.test.ts` builds both bundles and fails if any of it reaches the mobile one.
+The store footer can't show in a browser, so `ProPaywallSheet.tsx` has a compile-time switch, `__HARNESS__`, that is true only for `vite build --mode harness`. It changes what the sheet draws and nothing about buying. `scripts/render-harness.test.ts` builds both bundles and fails if any of it reaches the mobile one. It proves the marker is absent from the mobile bundle as built by the repo's scripts, not that no other command or setting could build it in.
