@@ -80,6 +80,9 @@
   --content-scroll-pad: 1.25rem;
   --modal-sheet-top-gap: 15dvh;
   --keyboard-inset: 0px;
+  /* How far the text size is above the default: 0 there, 8px at 150%. Lets
+     padding and gaps give way as text grows, with no jump at any one size. */
+  --text-growth: max(0px, 1rem - 16px);
   --text-faint: #a08490;
   --score-text-tint: #ffffff;
   --score-text-amount: 42%;
@@ -3548,9 +3551,14 @@ button.tasting-tag-pill-btn.active {
   justify-content: center;
 }
 
+/* Fits the screen: the preview gives up height first, then the middle scrolls.
+   The title and the buttons stay in view (#406). */
 .share-sheet-panel {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: 480px;
+  max-height: calc(100dvh - var(--safe-top) - 0.75rem);
   background: var(--surface);
   border: 1px solid var(--border);
   border-bottom: none;
@@ -3565,13 +3573,35 @@ button.tasting-tag-pill-btn.active {
   border-radius: 999px;
   background: var(--border);
   margin: 0 auto 0.85rem;
+  flex-shrink: 0;
 }
 
 .share-sheet-title {
   margin: 0 0 0.35rem;
   font-family: var(--font-display);
-  font-size: var(--fs-20);
+  /* Capped by the screen height, so a long wine name leaves room for the
+     destinations. Never smaller than at the default text size. */
+  font-size: min(var(--fs-20), max(20px, 3.4dvh));
   text-align: center;
+}
+
+.share-sheet-title,
+.share-sheet-secondary {
+  flex-shrink: 0;
+}
+
+.share-sheet-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.share-sheet-body > *,
+.share-sheet-body::after {
+  flex-shrink: 0;
 }
 
 .share-sheet-lead {
@@ -6540,7 +6570,9 @@ html.show-banner-ad .account-panel {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 0.75rem;
+  /* At large text the numbers go under the name. */
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
   padding: 0.55rem 0;
   border-bottom: 1px solid var(--border);
 }
@@ -6553,7 +6585,8 @@ html.show-banner-ad .account-panel {
 .badge-tiers-goal-steps {
   font-size: var(--fs-13);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  margin-left: auto;
+  text-align: right;
 }
 
 .badge-tiers-examples {
@@ -9687,12 +9720,25 @@ html.native-ios-tab-bar .user-guide-card {
 
 /* ── Share card preview ─────────────────────────────── */
 
-.share-sheet-preview {
-  display: block;
+/* Holds the card's place while it loads, and can be squeezed: the card inside
+   keeps its shape at whatever height is left. */
+.share-sheet-body > .share-sheet-preview-frame {
+  position: relative;
+  display: flex;
+  flex-shrink: 1;
+  justify-content: center;
   width: min(62%, 15rem);
   aspect-ratio: 4 / 5;
+  min-height: 5rem;
+  margin: 0 auto 0.8rem;
+}
+
+.share-sheet-preview {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  aspect-ratio: 4 / 5;
   object-fit: cover;
-  margin: 0.2rem auto 0.8rem;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--bg-soft);
@@ -9706,6 +9752,33 @@ html.native-ios-tab-bar .user-guide-card {
   50% {
     opacity: 0.55;
   }
+}
+
+/* ── 21+ check before a shop opens ──────────────────── */
+
+/* The text scrolls and both buttons stay in view. The gap above the dialog
+   shrinks as text grows, to leave the text the room (#406). */
+.shop-age-backdrop {
+  --modal-sheet-top-gap: calc(15dvh - var(--text-growth) * 9);
+}
+
+.shop-age-gate {
+  display: flex;
+  flex-direction: column;
+}
+
+.shop-age-gate > .modal-header {
+  flex-shrink: 0;
+}
+
+.shop-age-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shop-age-body > p {
+  margin: 0;
 }
 
 /* ── Rank reveal after saving ───────────────────────── */
@@ -9733,6 +9806,42 @@ html.native-ios-tab-bar .user-guide-card {
   animation: rank-reveal-rise 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
 
+/* The text scrolls and the buttons stay pinned when it doesn't all fit (#406). */
+.rank-reveal-panel:has(> .rank-reveal-footer) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--safe-top) - 0.75rem);
+}
+
+.rank-reveal-panel > .rank-reveal-body {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rank-reveal-panel > .rank-reveal-footer {
+  display: block;
+  flex-shrink: 0;
+  padding-top: 1rem;
+}
+
+/* The gap above the buttons belongs to the footer, so it stays when the text
+   scrolls behind. */
+.rank-reveal-body > :last-child {
+  margin-bottom: 0;
+}
+
+.rank-reveal-body:has(> .rank-reveal-lead:last-child) + .rank-reveal-footer {
+  padding-top: 0.85rem;
+}
+
+/* First in the upload sheet: the grabber's margin is gap enough. */
+.rank-reveal-body > .rank-reveal-title:first-child {
+  margin-top: 0;
+}
+
 .rank-reveal-wine {
   display: flex;
   align-items: center;
@@ -9751,7 +9860,8 @@ html.native-ios-tab-bar .user-guide-card {
 .rank-reveal-title {
   margin: 0.55rem 0 0.2rem;
   font-family: var(--font-display);
-  font-size: var(--fs-28);
+  /* Capped by the screen height, so the new wine's row shows on opening. */
+  font-size: min(var(--fs-28), max(28px, 5dvh));
   letter-spacing: -0.02em;
   line-height: 1.15;
 }
@@ -9763,7 +9873,7 @@ html.native-ios-tab-bar .user-guide-card {
 .rank-reveal-lead {
   margin: 0 0 0.85rem;
   color: var(--text-dim);
-  font-size: var(--fs-15);
+  font-size: min(var(--fs-15), max(15px, 2.8dvh));
 }
 
 .rank-reveal-ladder {
@@ -9832,6 +9942,18 @@ html.native-ios-tab-bar .user-guide-card {
   justify-content: center;
   gap: 0.4rem;
   min-height: 3rem;
+}
+
+/* Side by side with one-line labels; one above the other when they don't fit. */
+.rank-reveal-footer > .rank-reveal-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.rank-reveal-footer > .rank-reveal-actions > .btn {
+  flex: 1 1 4rem;
+  padding-inline: calc(1.25rem - var(--text-growth) * 2);
+  white-space: nowrap;
 }
 
 .rank-reveal-done {
@@ -10546,14 +10668,17 @@ button.predicted-score.is-locked {
   gap: 0.5rem;
 }
 
+/* The name needs 6rem for its longest word. Without that beside the choices,
+   every row puts them underneath, so the rows still match (#414). */
 .taste-quiz-grapes li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.3rem 0.4rem;
 }
 
 .taste-quiz-grape-name {
+  flex: 1 1 6rem;
   font-size: var(--fs-15);
   line-height: 1.2;
 }
@@ -11835,6 +11960,8 @@ html.is-offline :is(
   .modal-backdrop > .modal:not(.wine-form-modal, .wine-detail-sheet, .pro-paywall, .insights-leaders-modal, .ranking-onboarding),
   .share-sheet-panel,
   .rank-reveal-panel,
+  .share-sheet-body,
+  .shop-age-body,
   .wine-form-body,
   .wine-detail-body,
   .pro-paywall-body,
@@ -11868,8 +11995,8 @@ html:root .footer-unpinned::after {
 }
 
 /* The rank reveal and the upload sheet keep their buttons pinned while
-   offline, so the banner and its toasts sit above them (#390). Online the two
-   wrappers have no box. */
+   offline, so the banner and its toasts sit above them (#390). Online they are
+   pinned too, by the rules under "Rank reveal after saving" (#406). */
 .rank-reveal-body,
 .rank-reveal-footer {
   display: contents;
@@ -12528,6 +12655,8 @@ html .auth-screen.auth-save .auth-card {
    Opens over the list from the tapped card; the body scrolls and Edit stays
    pinned within thumb reach. */
 .modal-backdrop.modal-backdrop.wine-detail-backdrop {
+  /* The sheet gets taller as text grows, to make up for its taller footer. */
+  --modal-sheet-top-gap: calc(15dvh - var(--text-growth) * 8);
   align-items: flex-end;
   padding: max(var(--modal-sheet-top-gap), calc(var(--safe-top) + 0.75rem)) 0 0;
 }
@@ -12637,8 +12766,10 @@ html .auth-screen.auth-save .auth-card {
 .wine-detail-footer {
   flex-shrink: 0;
   display: flex;
+  /* At large text, Edit takes a row of its own above the tools (#414). */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.25rem 0.75rem;
   padding: 0.75rem 1.25rem max(0.75rem, var(--safe-bottom));
   border-top: 1px solid var(--border);
 }
@@ -12659,6 +12790,8 @@ html.native-ios-tab-bar .pro-paywall-footer {
   display: flex;
   align-items: center;
   gap: 0.25rem;
+  /* On its own row at large text, it stays at the right edge. */
+  margin-left: auto;
 }
 
 /* Delete sits apart from Share and Shop. */

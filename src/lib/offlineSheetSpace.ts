@@ -14,6 +14,8 @@ const PANELS = [
 
 /** The part that scrolls above a pinned footer; other sheets scroll whole. */
 const BODIES = [
+  '.share-sheet-body',
+  '.shop-age-body',
   '.wine-form-body',
   '.wine-detail-body',
   '.pro-paywall-body',
@@ -46,7 +48,7 @@ export function findOfflineSheets(): OfflineSheet[] {
  * transform or filter it doesn't start at the top). The taste quiz is itself
  * the fixed box and slides, but always covers the screen.
  */
-function layoutTop(el: HTMLElement, panel: HTMLElement): number {
+export function layoutTop(el: HTMLElement, panel: HTMLElement): number {
   let top = 0
   for (let node: HTMLElement | null = el; node; node = node.offsetParent as HTMLElement | null) {
     if (node !== el) top += node.clientTop
@@ -76,7 +78,7 @@ function pinnedFooter({ panel, scroller }: OfflineSheet): HTMLElement | null {
   return null
 }
 
-function stackOrder({ panel }: OfflineSheet): number {
+export function stackOrder({ panel }: OfflineSheet): number {
   for (let node: HTMLElement | null = panel; node; node = node.parentElement) {
     const z = Number.parseInt(getComputedStyle(node).zIndex, 10)
     if (Number.isFinite(z)) return z
