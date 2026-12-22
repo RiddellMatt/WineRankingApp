@@ -270,6 +270,35 @@ test('an answer is out of date once a later read or an unlock for that account w
   assert.equal(order.take('a', order.start()), true)
 })
 
+test('a free answer that came but is not used yet blocks older Pro answers, and nothing else (#475)', () => {
+  const order = createProfileOrder()
+  const [older, free, newer] = [order.start(), order.start(), order.start()]
+  order.heardFree('a', free)
+  assert.equal(order.take('a', older, true), false)
+  // Another account's, an older "free", its own turn at the end of the load, and a newer Pro all count.
+  assert.equal(order.take('b', older, true), true)
+  assert.equal(order.take('a', older), true)
+  assert.equal(order.take('a', free), true)
+  assert.equal(order.take('a', newer, true), true)
+  // Heard out of order: the newest one still stands.
+  const [first, second, third] = [order.start(), order.start(), order.start()]
+  order.heardFree('a', third)
+  order.heardFree('a', first)
+  assert.equal(order.take('a', second, true), false)
+  // Pro unlocked since: the reads after it count.
+  order.unlocked('a')
+  assert.equal(order.take('a', order.start(), true), true)
+})
+
+test('the same answer can be used early and again at the end of its load (#475)', () => {
+  const order = createProfileOrder()
+  const [early, later] = [order.start(), order.start()]
+  assert.equal(order.take('a', early, true), true)
+  assert.equal(order.take('a', early, true), true)
+  assert.equal(order.take('a', later), true)
+  assert.equal(order.take('a', early, true), false)
+})
+
 test('after a store unlock, "free" stands aside for that account until a read says paid', () => {
   const order = createProfileOrder()
   // A promo code: the server is the one that granted it, so it is taken at its word.

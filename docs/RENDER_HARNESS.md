@@ -43,7 +43,7 @@ await page.close() // the script ends once every page is closed
 - **Signed out:** `openApp({ account: 'signed-out' })` waits for the welcome screen. Anonymous sign-up is answered; a form sign-up isn't. Apple and Google end in "work in the Decanti app", because this is a browser.
 - **A session that ran out:** `await expireSession(page)`, then `page.reload()`. Offline, that reload lands on the welcome screen (#452).
 - **A toast over another screen:** call `showToast(page)` on the cellar, then go to the screen. It works under an open sheet too.
-- **A store that says yes:** `openApp({ store: true })` swaps in `scripts/harness/store.ts`: restoring from the Pro sheet succeeds and linking it to the account doesn't. It isn't RevenueCat, so it proves only what the app does with the answer.
+- **A store that says yes:** `openApp({ store: true })` swaps in `scripts/harness/store.ts`: restoring from the Pro sheet succeeds and linking it to the account doesn't. The launch's store check says no, unless the page has a `harnessReconcile` function that answers true (`page.exposeFunction`). It isn't RevenueCat, so it proves only what the app does with the answer.
 - **Your own data:** `routes` answers single requests. A scan has no default answer, so give it one:
 
   ```js

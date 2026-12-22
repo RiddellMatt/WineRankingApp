@@ -195,13 +195,20 @@ export function applyProfilePlan(
 export function createProfileOrder() {
   let issued = 0
   const newest = new Map<string, number>()
+  /** The newest read that said free, which may still be waiting to be used. */
+  const newestFree = new Map<string, number>()
   /** Accounts whose store purchase or restore the server hasn't confirmed yet. */
   const fromStore = new Set<string>()
   return {
     start: (): number => ++issued,
+    /** A read said free. A launch uses that only at its end, but from now on no older `pro` answer counts. */
+    heardFree(accountId: string, ticket: number): void {
+      newestFree.set(accountId, Math.max(ticket, newestFree.get(accountId) ?? 0))
+    },
     /** Whether the answer to this read is still current. If so, older ones no longer are. */
-    take(accountId: string, ticket: number): boolean {
+    take(accountId: string, ticket: number, pro = false): boolean {
       if (ticket < (newest.get(accountId) ?? 0)) return false
+      if (pro && ticket < (newestFree.get(accountId) ?? 0)) return false
       newest.set(accountId, ticket)
       return true
     },

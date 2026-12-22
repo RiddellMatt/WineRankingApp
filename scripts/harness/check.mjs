@@ -111,7 +111,7 @@ function planServer(account) {
 /**
  * Holds back one read of the whole profile from a `planServer`: `at(n)` picks the nth from now,
  * `asked` settles when it is made and `release()` answers it with what it would
- * have said then, or with `answer`.
+ * have said then, or with `answer`; `release(true)` with what the server says now.
  */
 function holdReads(server) {
   const route = server.routes[PROFILES]
@@ -129,7 +129,7 @@ function holdReads(server) {
     if (!whole || held.left === 0 || --held.left > 0) return route(request)
     const answer = held.answer ?? structuredClone(await route(request))
     return new Promise((resolve) => {
-      held.release = () => resolve(answer)
+      held.release = async (now) => resolve(now ? await route(request) : answer)
       held.made()
     })
   }
@@ -196,6 +196,55 @@ async function assertProEverywhere(page, savedNote) {
   await page.locator('.toast').filter({ hasText: savedNote }).waitFor()
   assert.equal(await page.locator('.pro-paywall').count(), 0)
   await assertNeverFree(page)
+}
+
+/** A Pro account and, once `other` is set, a second one (B) on the same phone whose profile never loads. */
+function twoAccounts() {
+  const OTHER = '99999999-9999-4999-8999-999999999999'
+  const server = planServer('pro')
+  const backend = createBackend({ account: 'pro' })
+  const sessionOfB = () => {
+    const session = backend.session()
+    const [head, claims, sig] = session.access_token.split('.')
+    const mine = { ...JSON.parse(Buffer.from(claims, 'base64url')), sub: OTHER }
+    return { ...session, access_token: [head, Buffer.from(JSON.stringify(mine)).toString('base64url'), sig].join('.'), user: { ...session.user, id: OTHER } }
+  }
+  const phone = {
+    other: false,
+    routes: {
+      [TOKEN]: () => ({ status: 200, body: phone.other ? sessionOfB() : backend.session() }),
+      'GET /auth/v1/user': () => ({ status: 200, body: phone.other ? sessionOfB().user : backend.session().user }),
+      [PROFILES]: (request) => (phone.other ? DOWN : server.routes[PROFILES](request)),
+    },
+  }
+  return phone
+}
+
+/** Signs in with an email, from the welcome screen. */
+async function signIn(page) {
+  await tap(page, 'Continue with email')
+  const swap = page.getByRole('button', { name: /sign in/i })
+  if (!(await page.locator('input[autocomplete="current-password"]').count())) await swap.first().click()
+  await page.locator('input[type="email"]').fill('someone@example.com')
+  await page.locator('input[type="password"]').fill('correct horse 9')
+  await page.locator('form button[type="submit"]').click()
+  await page.locator('.tabs-dock').waitFor()
+}
+
+const DAY = 86_400_000
+/** A clock that ran out: 8 days since the first open that couldn't read the profile. */
+const RUN_OUT = { seenAt: NOW - DAY, unconfirmedSince: NOW - 8 * DAY, unconfirmedOpens: 3 }
+const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+const goOnline = (page) => page.evaluate(() => window.dispatchEvent(new Event('online')))
+/** The saved plan is Pro with no 7 days running. */
+async function assertConfirmed(page, where) {
+  const { flag, plan } = await savedPlan(page)
+  assert.deepEqual([flag, plan?.accountId, plan?.unconfirmedSince, plan?.unconfirmedOpens], ['active', USER_ID, null, 0], where)
+}
+const openEditProfile = async (page) => {
+  await page.locator('.tabs-dock button').last().click()
+  await page.getByRole('button', { name: /Edit profile|Account/ }).first().click()
+  return page.getByLabel('Display name')
 }
 
 /** Opens the app, runs the check on it and closes it. */
@@ -710,34 +759,11 @@ const checks = {
     }))
   },
   "24 plan: one account's Pro is never shown to the next, from its first frame (#462)": async () => {
-    const OTHER = '99999999-9999-4999-8999-999999999999'
-    const backend = createBackend({ account: 'pro' })
-    let other = false
-    // B is a new account on the same phone, whose profile never loads.
-    const sessionOfB = () => {
-      const session = backend.session()
-      const [head, claims, sig] = session.access_token.split('.')
-      const mine = { ...JSON.parse(Buffer.from(claims, 'base64url')), sub: OTHER }
-      return { ...session, access_token: [head, Buffer.from(JSON.stringify(mine)).toString('base64url'), sig].join('.'), user: { ...session.user, id: OTHER } }
-    }
-    const routes = {
-      [TOKEN]: () => ({ status: 200, body: other ? sessionOfB() : backend.session() }),
-      'GET /auth/v1/user': () => ({ status: 200, body: other ? sessionOfB().user : backend.session().user }),
-      [PROFILES]: (request) => (other ? DOWN : backend.handle(request)),
-    }
-    const signIn = async (page) => {
-      await tap(page, 'Continue with email')
-      const swap = page.getByRole('button', { name: /sign in/i })
-      if (!(await page.locator('input[autocomplete="current-password"]').count())) await swap.first().click()
-      await page.locator('input[type="email"]').fill('someone@example.com')
-      await page.locator('input[type="password"]').fill('correct horse 9')
-      await page.locator('form button[type="submit"]').click()
-      await page.locator('.tabs-dock').waitFor()
-    }
-    await withApp({ account: 'pro', routes }, async (page) => {
+    const phone = twoAccounts()
+    await withApp({ account: 'pro', routes: phone.routes }, async (page) => {
       await signOut(page)
       await page.locator('.auth-choices').waitFor()
-      other = true
+      phone.other = true
       // Every plan the Stats tab is ever drawn with.
       await page.evaluate(() => {
         window.statsSeen = []
@@ -756,7 +782,7 @@ const checks = {
       await page.context().setOffline(false)
       await signOut(page)
       await page.locator('.auth-choices').waitFor()
-      other = false
+      phone.other = false
       await signIn(page)
       await isPro(page)
     })
@@ -958,6 +984,291 @@ const checks = {
         assert.equal((await savedPlan(page)).flag, null, where)
       })
     }
+  },
+  '30 plan: a launch read that says paid counts at once, while the next is still out (#475)': async () => {
+    // The clock has run out, or none is running.
+    await Promise.all([true, false].map(async (ranOut) => {
+      const server = planServer('pro')
+      const held = holdReads(server)
+      await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+        if (ranOut) await setPlan(page, RUN_OUT)
+        held.at(2)
+        await page.reload()
+        await held.asked
+        await isPro(page)
+        await assertConfirmed(page, 'at once')
+        if (ranOut) return
+        await later(11_000)
+        await assertConfirmed(page, 'after 10 seconds')
+        // Closed before the second read ever answered.
+        server.down = DOWN
+        await relaunch(page, "Couldn't reach your account.")
+        await isPro(page)
+        assert.ok(Math.abs(await clockStarted(page) - NOW) < DAY / 2)
+      })
+    }))
+  },
+  '31 plan: a later step that fails takes nothing back, nor does it undo a name saved meanwhile (#475)': async () => {
+    await Promise.all([DOWN, null].flatMap((down) => [true, false].map(async (rename) => {
+      const server = planServer('pro')
+      const held = holdReads(server)
+      await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+        await setPlan(page, RUN_OUT)
+        held.at(2)
+        await page.reload()
+        await held.asked
+        await isPro(page)
+        const input = await openEditProfile(page)
+        await input.waitFor()
+        assert.equal(await input.inputValue(), 'Harper Ness')
+        if (rename) {
+          await input.fill('Harper New')
+          await page.locator('.account-profile-form button[type="submit"]').click()
+          await page.getByText('Display name saved.').waitFor()
+        }
+        server.down = down
+        await held.release(true)
+        // The client asks again a few times before it calls a dropped request failed.
+        await later(down ? 1000 : 10_000)
+        await isPro(page)
+        await assertConfirmed(page)
+        await page.locator('.tabs-dock button').first().click()
+        assert.equal(await (await openEditProfile(page)).inputValue(), rename ? 'Harper New' : 'Harper Ness')
+      })
+    })))
+  },
+  '32 plan: a paid answer survives "online" starting the load over (#475)': async () => {
+    await Promise.all([
+      // It had already come.
+      async (page, server, held) => {
+        held.at(2)
+        await page.reload()
+        await held.asked
+        server.down = DOWN
+        await goOnline(page)
+        await later(1000)
+        await held.release(true)
+      },
+      // It comes after the new load has failed.
+      async (page, server, held) => {
+        held.at(1)
+        await page.reload()
+        await held.asked
+        server.down = DOWN
+        await goOnline(page)
+        await clockStarted(page, 4)
+        await isFree(page)
+        await held.release()
+      },
+    ].map(async (run, i) => {
+      const server = planServer('pro')
+      const held = holdReads(server)
+      await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+        await setPlan(page, RUN_OUT)
+        await run(page, server, held)
+        await isPro(page)
+        await later(1000)
+        await isPro(page)
+        await assertConfirmed(page, `case ${i}`)
+        assert.equal(await (await openEditProfile(page)).inputValue(), 'Harper Ness')
+      })
+    }))
+  },
+  '33 plan: a late answer keeps a name saved while it was out (#475)': async () => {
+    const server = planServer('pro')
+    const held = holdReads(server)
+    await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+      held.at(1)
+      await page.reload()
+      await held.asked
+      // The load that replaces it gets nowhere; the profile comes another way and is edited.
+      server.down = DOWN
+      await goOnline(page)
+      await clockStarted(page)
+      server.down = undefined
+      const input = await openEditProfile(page)
+      await input.fill('Harper New')
+      await page.locator('.account-profile-form button[type="submit"]').click()
+      await page.getByText('Display name saved.').waitFor()
+      await held.release()
+      await later(1000)
+      await assertConfirmed(page)
+      await page.locator('.tabs-dock button').first().click()
+      assert.equal(await (await openEditProfile(page)).inputValue(), 'Harper New')
+    })
+  },
+  '34 plan: free counts when its load ends, and an older paid answer never undoes it (#475)': async () => {
+    // The first read says paid and the second free, or both say free.
+    for (const paidFirst of [true, false]) {
+      const server = planServer('pro')
+      const held = holdReads(server)
+      await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+        if (!paidFirst) server.set({ is_pro: false })
+        held.at(2)
+        await page.reload()
+        await held.asked
+        await later(1000)
+        await isPro(page)
+        await assertConfirmed(page, 'free is not used before the load ends')
+        server.set({ is_pro: false })
+        await held.release(true)
+        await isFree(page)
+        assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
+      })
+    }
+    // A paid read from before, answering while the newer load that heard "free" is still going, then after it.
+    for (const finished of [false, true]) {
+      const server = planServer('pro')
+      const older = holdReads(server)
+      const newer = holdReads(server)
+      await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+        await setPlan(page, RUN_OUT)
+        older.at(1)
+        await page.reload()
+        await older.asked
+        server.set({ is_pro: false })
+        newer.at(2)
+        await goOnline(page)
+        await newer.asked
+        if (finished) {
+          await newer.release()
+          await later(500)
+        }
+        const before = await savedPlan(page)
+        await older.release()
+        await later(1000)
+        await isFree(page)
+        assert.deepEqual(await savedPlan(page), before)
+        if (!finished) await newer.release()
+        await later(500)
+        await isFree(page)
+        assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
+      })
+    }
+  },
+  '35 plan: a paid answer that comes after signing out, or for the account before, changes nothing (#475)': async () => {
+    for (const next of [false, true]) {
+      const phone = twoAccounts()
+      const held = holdReads(phone)
+      await withApp({ account: 'pro', routes: phone.routes }, async (page) => {
+        await setPlan(page, RUN_OUT)
+        held.at(1)
+        await page.reload()
+        await held.asked
+        await signOut(page)
+        await page.locator('.auth-choices').waitFor()
+        if (next) {
+          phone.other = true
+          await signIn(page)
+          await later(1000)
+        }
+        const before = await savedPlan(page)
+        await held.release()
+        await later(1500)
+        assert.deepEqual(await savedPlan(page), before)
+        if (next) {
+          await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+          assert.equal(await page.getByRole('button', { name: 'Stats', exact: true }).count(), 0)
+        } else assert.ok(await page.locator('.auth-choices').isVisible())
+      })
+    }
+  },
+  '36 plan: Pro the store check confirms counts at once (#475)': async () => {
+    // What the read after it says, and which step never ends. The last case is started over during the store check.
+    const cases = [['paid', 'device'], ['fails', 'device'], ['paid', 'last'], ['fails', 'last'], ['held', 'confirming'], ['fails', 'store']]
+    await Promise.all(cases.map(async ([confirming, stuck]) => {
+      const where = `confirming read ${confirming}, ${stuck} step held`
+      const server = planServer('free')
+      const held = holdReads(server)
+      let deviceHeld = false
+      server.routes['POST /rest/v1/rpc/register_my_device'] = () => (deviceHeld ? new Promise(() => {}) : { status: 200, body: null })
+      await withApp({ account: 'free', store: true, routes: server.routes }, async (page) => {
+        let storeAsked
+        const asked = new Promise((resolve) => (storeAsked = resolve))
+        let storeSays
+        const answered = new Promise((resolve) => (storeSays = resolve))
+        await page.exposeFunction('harnessReconcile', async () => {
+          storeAsked()
+          await answered
+          server.set({ is_pro: true })
+          return true
+        })
+        deviceHeld = stuck === 'device'
+        if (stuck === 'last') held.at(3)
+        if (stuck === 'confirming') held.at(2)
+        // Only the read that confirms fails: the first one asked from here on.
+        const route = server.routes[PROFILES]
+        let failNext = false
+        server.routes[PROFILES] = async (request) => {
+          const whole = request.method === 'GET' && new URL(request.url).searchParams.get('select')?.includes('referral_code')
+          const answer = await route(request)
+          if (!whole || !failNext) return answer
+          if (stuck !== 'store') failNext = false
+          return DOWN
+        }
+        await page.reload()
+        await asked
+        await isFree(page)
+        failNext = confirming === 'fails'
+        if (stuck === 'store') {
+          await goOnline(page)
+          await later(1000)
+        }
+        storeSays()
+        await isPro(page).catch(() => assert.fail(`still free: ${where}`))
+        if (stuck === 'last' || stuck === 'confirming') await held.asked
+        await later(500)
+        await isPro(page)
+        await assertConfirmed(page, where)
+      })
+    }))
+  },
+  '37 plan: trying again in one open still counts it once (#462)': async () => {
+    const server = planServer('pro')
+    await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+      server.down = DOWN
+      await relaunch(page, "Couldn't reach your account.")
+      const started = await clockStarted(page)
+      const tryAgain = () => page.locator('.cellar-load-error').getByRole('button', { name: 'Try again' }).click()
+      for (const again of [comeBack, goOnline, tryAgain, comeBack]) {
+        const asked = page.waitForRequest((request) => request.method() === 'GET' && request.url().includes(PROFILES))
+        await again(page)
+        await asked
+        await later(1000)
+        const { plan } = await savedPlan(page)
+        assert.deepEqual([plan.unconfirmedSince, plan.unconfirmedOpens], [started, 1])
+      }
+      await relaunch(page, "Couldn't reach your account.")
+      assert.equal(await clockStarted(page, 2), started)
+    })
+  },
+  '38 plan: guests and free accounts stay free with nothing saved, whatever the reads do (#475)': async () => {
+    await Promise.all(['guest', 'free'].map(async (account) => {
+      const server = planServer(account)
+      const held = holdReads(server)
+      await withApp({ account, routes: server.routes }, async (page) => {
+        const same = async () => {
+          await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+          assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
+        }
+        await same()
+        held.at(2)
+        await page.reload()
+        await held.asked
+        await same()
+        await goOnline(page)
+        await later(1000)
+        await held.release()
+        await later(500)
+        await same()
+        server.down = DOWN
+        await relaunch(page, "Couldn't reach your account.")
+        await same()
+        await page.context().setOffline(true)
+        await relaunch(page)
+        await same()
+      })
+    }))
   },
 }
 

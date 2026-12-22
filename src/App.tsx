@@ -977,17 +977,20 @@ export default function App() {
   /**
    * Shows a profile that was read or saved, and applies what it says about Pro.
    * `ticket` is a read's place in line (`createProfileOrder`); a save has none.
+   * `planOnly` keeps the rest of a profile already on screen, which may be newer.
    * False when the answer is for another account or out of date.
    */
-  function applyProfile(userId: string, p: UserProfile, ticket?: number): boolean {
+  function applyProfile(userId: string, p: UserProfile, ticket?: number, planOnly = false): boolean {
     if (accountRef.current !== userId || p.id !== userId) return false
     if (ticket !== undefined) {
-      if (!profileOrder.take(userId, ticket)) return false
+      if (!profileOrder.take(userId, ticket, planFromProfile(p) === 'pro')) return false
       if (profileLoadRef.current?.userId === userId) profileLoadRef.current = { userId, state: 'loaded' }
     }
     // The store's answer stands while the server catches up.
     const shown = profileOrder.answer(userId, p)
-    setProfile(shown)
+    setProfile((current) =>
+      planOnly && current?.id === userId ? { ...current, isPro: shown.isPro, proUntil: shown.proUntil } : shown,
+    )
     if (shown === p) setPlan({ accountId: userId, pro: applyProfilePlan(userId, p) })
     else {
       saveUnlockedPro(userId, shown)
@@ -1165,21 +1168,49 @@ export default function App() {
     const quiet = window.setTimeout(() => {
       if (profileLoadRef.current?.state === 'loading') noteUnconfirmed(userId)
     }, PROFILE_QUIET_MS)
+    /** The answer already on screen, which the end of the load must not apply again: a name may have been saved since. */
+    let shown: UserProfile | null = null
+    /**
+     * An answer that just came. Pro is used at once, even if the load has been
+     * started over since (#475). Free waits for the end: the store may know better.
+     */
+    const hear = (answer: UserProfile, ticket: number, planOnly = cancelled) => {
+      if (answer.id !== userId) return
+      const plan = planFromProfile(answer)
+      if (plan === 'free') profileOrder.heardFree(userId, ticket)
+      if (plan === 'pro' && applyProfile(userId, answer, ticket, planOnly)) {
+        shown = answer
+        setProfileLoaded(true)
+      }
+    }
     void (async () => {
       try {
         let ticket = profileOrder.start()
         let p = await fetchMyProfile()
+        if (p) hear(p, ticket)
         if (
           !cancelled &&
           p &&
           !p.isPro &&
           isStoreBillingConfigured()
         ) {
+          const asked = profileOrder.start()
           const synced = await reconcileProWithSupabase(userId)
-          if (synced && !cancelled) {
+          if (synced) {
             // The server just confirmed Pro, so a failed second read doesn't undo it.
-            ticket = profileOrder.start()
-            p = (await fetchMyProfile().catch(() => null)) ?? { ...p, isPro: true }
+            // Started over since: a read made meanwhile may know more.
+            ticket = cancelled ? asked : profileOrder.start()
+            p = { ...p, isPro: true }
+            hear(p, ticket, true)
+          }
+          if (synced && !cancelled) {
+            const next = profileOrder.start()
+            const confirmed = await fetchMyProfile().catch(() => null)
+            if (confirmed) {
+              p = confirmed
+              ticket = next
+              hear(p, ticket)
+            }
           }
         }
         if (!cancelled && p) {
@@ -1190,13 +1221,14 @@ export default function App() {
             if (refreshed) {
               p = refreshed
               ticket = next
+              hear(p, ticket)
             }
           } catch {
             // Invite attach retries the next time a wine is saved.
           }
         }
         if (!cancelled) {
-          const outOfDate = p !== null && !applyProfile(userId, p, ticket)
+          const outOfDate = p !== null && p !== shown && !applyProfile(userId, p, ticket)
           // No answer isn't "free": the saved plan stands.
           settleProfileLoad(userId, p === null)
           // Pro was unlocked while this was on its way and nothing has been read since.
