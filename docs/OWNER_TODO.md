@@ -6,6 +6,16 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Local website leads (not Decanti)
+
+- [ ] **Save the Google Places key where Claude can use it** (2026-12-22, the lead-sweep chat). On claude.ai in a browser, not the phone app: the cloud environment menu in the session's title bar, then Edit on `WineRankingApp`, then Network secrets. Add host `places.googleapis.com`, header `X-Goog-Api-Key`, no prefix, and paste the key. Then tell Claude it's saved.
+  Why: the sweep of Charleston-area trades can't call Google without it, and the in-chat form can't save a key under that header.
+- [ ] **Restrict the key and cap its use** (2026-12-22, the lead-sweep chat). At a computer, in Google Cloud project `lead-sweep`:
+  1. APIs & Services → Credentials → the key → API restrictions → Restrict key → tick only Places API (New).
+  2. APIs & Services → Places API (New) → Quotas → set requests per day to about 500.
+  3. Billing → Budgets & alerts → a $50 budget on the project.
+  Why: an unrestricted key with no quota can run up a bill if it ever leaks; the alert only emails you, the quota is what stops requests.
+
 ### Offline cellar (#429)
 
 - [ ] **No TestFlight or Play build until #462 is merged** (2026-12-22, PR #461, which you merged the same day). #461 brings the saved wines back offline, but offline a Pro member is still treated as free (#462, p1), so one with 20 or more wines would see "You've used all 20 free wines. Upgrade". When you next ask for a build, check #462 is merged first, or tell Claude you accept it.
