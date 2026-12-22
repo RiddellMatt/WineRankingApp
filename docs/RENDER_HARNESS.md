@@ -59,6 +59,12 @@ await page.close() // the script ends once every page is closed
 
 `npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- 31 33` runs just those, and `-- plan` the checks with "plan" in their name. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen). It takes about 16 minutes.
 
+When you add a check:
+
+- **Move the page's clock; don't wait in real time or set a tight time limit.** Check 32 first waited for real: it took 3.5 minutes and failed on a busy machine while the app was right (#470). Moving the clock cut it to 42 seconds.
+- **Break the code on purpose once** and see the check fail.
+- **Number it after the last one on `main`.** If another pull request merges first with the same numbers, renumber yours.
+
 ## Known differences from a phone
 
 A pass here isn't a pass on a phone. Say so in reports.
