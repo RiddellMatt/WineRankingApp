@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### App Store listing (#421)
+
+- [ ] **Read and approve the App Store listing draft** (2026-12-22, issue #421, Growth trial run 1). The listing in App Store Connect has no subtitle, keywords, category or support link, and its description is still tester notes. The Growth role drafted all of it, with the search numbers behind each choice.
+  1. Open issue #421 and read the draft: name "Decanti: Wine Journal & Cellar", subtitle "Menu scanner & bottle ratings", keywords, promotional text, description, categories and links.
+  2. Edit the issue or tell Claude what to change. Check two things only you can: that the 14-day trial and both prices ($60 a year, $6.99 a month) are set up in App Store Connect, and that you're happy with the name.
+  3. Tell Claude "approve the listing". Claude shows the exact before → after and sends it in one `asc-ops` run. Nothing is written before that.
+  Why: most installs will come from App Store search, and the listing can't be submitted as it stands.
+
 ### Launch funnel events (#393)
 
 - [ ] **Check the funnel events from a TestFlight build and a Sandbox purchase** (2026-12-21, issue #393, launch funnel PR). On a dev build Claude saw `signed_up`, `user_intent_set` (and the `user_intent` person property), `free_limit_reached` and `paywall_viewed` (`source = wishlist_full`) arrive in PostHog, and confirmed the `POSTHOG_KEY` edge-function secret works. What's left needs a phone and the store:
