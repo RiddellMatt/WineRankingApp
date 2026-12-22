@@ -145,7 +145,7 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_SCREE
 python3 scripts/launch_frames.py <the video> --points <width in points> --out <scratchpad>/frames
 ```
 
-`--points` is 375 for an iPhone SE and 390 for an iPhone 16e. It checks every frame from the first full-screen one until the overlay fades: background colour, wordmark size and position, status bar text. Unzip the artifacts first if Codemagic handed over a zip, and look at the saved frames as well.
+`--points` is 375 for an iPhone SE and 390 for an iPhone 16e. It checks every frame from the first full-screen one until the overlay fades (background colour, bands, wordmark size, position and strength, status bar text), then for all-dark, all-white or all-black frames. It ends with `LAUNCH_FRAMES PASS` or `LAUNCH_FRAMES FAIL` (exit 1) and saves each faulty frame; the script's header lists what it can't judge. Unzip the artifacts first if Codemagic handed over a zip, and look at the saved frames as well.
 
 ### Starting a run and reading the results through the API
 

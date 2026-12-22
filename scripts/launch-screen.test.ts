@@ -159,39 +159,119 @@ test('SIM_SCREENS=launch fails when no recording was saved', () => {
 
 // scripts/launch_frames.py reads the recordings, so its verdicts need proof too.
 const canReadFrames = spawnSync('python3', ['-c', 'import numpy, PIL']).status === 0
+const needsFrames = canReadFrames ? false : 'needs numpy and Pillow'
+const canReadVideo = canReadFrames && spawnSync('ffmpeg', ['-version']).status === 0
 
-test('launch_frames.py passes a steady launch and names every fault', { skip: canReadFrames ? false : 'needs numpy and Pillow' }, () => {
-  const out = execFileSync('python3', ['-c', `
+// Made-up 375×667 pt frames at 2x. `strength` is the wordmark's opacity; a band
+// is [first row, row after the last, colour].
+const FRAMES_PY = `
 import sys, json
 sys.path.insert(0, ${JSON.stringify(join(ROOT, 'scripts'))})
 import numpy as np
 from launch_frames import look, judge
-WHITE, WINE = (255, 255, 255), (18, 8, 12)
-def frame(bg=WHITE, mark=630, text=None, full=True):
+WHITE, WINE, BLACK = (255, 255, 255), (18, 8, 12), (0, 0, 0)
+RED = (163, 40, 60)
+def pixels(bg=WHITE, mark=630, text=None, full=True, strength=1.0, band=None):
     px = np.zeros((1334, 750, 3), np.uint8); px[:] = bg
-    ink = (18, 8, 12) if bg == WHITE else (255, 255, 255)
-    px[12:30, 340:410] = text or ink
-    if mark: px[667 - mark // 5:667 + mark // 5, 375 - mark // 2:375 + mark // 2] = (163, 40, 60)
+    if band: px[band[0]:band[1]] = band[2]
+    px[12:30, 340:410] = text or ((18, 8, 12) if bg == WHITE else (255, 255, 255))
+    if mark:
+        color = tuple(round(b + (r - b) * strength) for r, b in zip(RED, bg))
+        px[667 - mark // 5:667 + mark // 5, 375 - mark // 2:375 + mark // 2] = color
     if not full: px[:, :40] = np.random.default_rng(1).integers(0, 255, (1334, 40, 3))
-    return look(px)
-home, good, cellar = frame(full=False), frame(), frame(mark=700)
-def verdict(frames, appearance="light"):
-    return [p for _, p in judge(frames, appearance, 2)[2]]
-dark = frame(WINE)
-print(json.dumps({
-  "steady": verdict([home, home] + [good] * 9 + [cellar] * 3),
-  "steady dark": verdict([home] + [dark] * 9 + [cellar], "dark"),
-  "zoom tail": verdict([home, frame(mark=600), frame(mark=606)] + [good] * 9),
-  "dark flash": verdict([home, dark, dark] + [good] * 9),
-  "jump": verdict([home] + [frame(mark=506)] * 4 + [good] * 9),
-  "blink": verdict([home] + [good] * 4 + [frame(mark=0)] + [good] * 9),
-  "status bar": verdict([home] + [frame(text=(255, 255, 255))] + [good] * 9),
-}))
-`], { encoding: 'utf8' })
-  const verdicts = JSON.parse(out) as Record<string, string[]>
-  for (const fine of ['steady', 'steady dark', 'zoom tail']) assert.deepEqual(verdicts[fine], [], fine)
-  assert.match(verdicts['dark flash'].join(), /background is rgb\(18, 8, 12\)/)
-  assert.equal(verdicts.jump.length, 4)
-  assert.deepEqual(verdicts.blink, ['no wordmark'])
-  assert.deepEqual(verdicts['status bar'], ['status bar text is none'])
+    return px
+def frame(**kw):
+    return look(pixels(**kw))
+def scene(bg, frames):
+    """The home screen, then five good frames, the given ones, five good ones and the cellar."""
+    good = [frame(bg=bg)] * 5
+    return [frame(bg=bg, full=False)] * 2 + good + frames + good + [frame(bg=bg, mark=700)] * 3
+def after(bg, frames):
+    """A good launch with the given frames after the last wordmark frame."""
+    return scene(bg, []) [:-3] + [frame(bg=bg, mark=0)] + frames + [frame(bg=bg, mark=700)] * 3
+def verdict(frames, appearance):
+    return [[i, p] for i, p in judge(frames, appearance, 2)[2]]
+`
+
+function runFramesPython(script: string) {
+  return JSON.parse(execFileSync('python3', ['-c', FRAMES_PY + script], { encoding: 'utf8' }))
+}
+
+test('launch_frames.py passes a clean launch in each appearance and names every fault', { skip: needsFrames }, () => {
+  const verdicts = runFramesPython(`
+out = {}
+for appearance, bg, other, band in (("light", WHITE, WINE, WINE), ("dark", WINE, WHITE, WHITE)):
+    good = frame(bg=bg)
+    # The overlay's own fade: the wordmark weakens and never comes back.
+    fade = [frame(bg=bg, strength=s) for s in (0.95, 0.8, 0.6, 0.45)]
+    out[appearance] = {
+        "clean": verdict(scene(bg, [good] * 3), appearance),
+        "clean fade-out": verdict(scene(bg, [])[:-3] + fade + [frame(bg=bg, mark=700)] * 3, appearance),
+        "zoom tail": verdict([frame(bg=bg, full=False), frame(bg=bg, mark=600), frame(bg=bg, mark=606)] + [good] * 9, appearance),
+        "top band": verdict(scene(bg, [frame(bg=bg, band=(0, 100, band))] * 5), appearance),
+        "bottom band": verdict(scene(bg, [frame(bg=bg, band=(1268, 1334, band))] * 5), appearance),
+        "faded": verdict(scene(bg, [frame(bg=bg, strength=0.4)] * 5), appearance),
+        "flash in the launch": verdict(scene(bg, [frame(bg=other)] * 5), appearance),
+        "flat after": verdict(after(bg, [frame(bg=other, mark=0)] * 5), appearance),
+        "jump": verdict(scene(bg, [frame(bg=bg, mark=506)] * 4), appearance),
+        "blink": verdict(scene(bg, [frame(bg=bg, mark=0)]), appearance),
+        "status bar": verdict(scene(bg, [frame(bg=bg, text=(255, 255, 255) if bg == WHITE else (0, 0, 0))]), appearance),
+    }
+out["dark"]["black after"] = verdict(after(WINE, [frame(bg=BLACK, mark=0, text=BLACK)] * 5), "dark")
+print(json.dumps(out))
+`) as Record<'light' | 'dark', Record<string, [number, string][]>>
+
+  // The frames put in are numbers 7 to 11 (the flat ones after the launch, 13 to 17).
+  const five = (verdict: [number, string][], fault: RegExp, first: number, name: string) => {
+    assert.deepEqual([...new Set(verdict.map(([i]) => i))], [0, 1, 2, 3, 4].map((n) => first + n), name)
+    for (const [, text] of verdict) assert.match(text, fault, name)
+  }
+  for (const appearance of ['light', 'dark'] as const) {
+    const found = verdicts[appearance]
+    for (const fine of ['clean', 'clean fade-out', 'zoom tail']) assert.deepEqual(found[fine], [], `${appearance} ${fine}`)
+    five(found['top band'], /band of another colour at the top/, 7, `${appearance} top band`)
+    five(found['bottom band'], /band of another colour at the bottom/, 7, `${appearance} bottom band`)
+    five(found.faded, appearance === 'light' ? /faded, to 40%/ : /faded, to 40%|no wordmark/, 7, `${appearance} faded`)
+    five(found['flash in the launch'], /background is|status bar|wordmark/, 7, `${appearance} flash`)
+    five(found['flat after'], appearance === 'light' ? /whole frame is dark/ : /whole frame is white/, 13, `${appearance} flat after`)
+    assert.equal(found.jump.length, 4)
+    assert.deepEqual(found.blink.map(([, text]) => text), ['no wordmark'])
+    assert.deepEqual(found['status bar'].map(([, text]) => text), ['status bar text is none'])
+  }
+  five(verdicts.dark['black after'], /whole frame is black/, 13, 'dark black after')
+})
+
+test('launch_frames.py ends with its verdict, fails on a fault and saves the frame', { skip: canReadVideo ? false : 'needs ffmpeg, numpy and Pillow' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'launch-frames-'))
+  runFramesPython(`
+import subprocess, os
+from PIL import Image
+for appearance, bg, other in (("light", WHITE, WINE), ("dark", WINE, WHITE)):
+    for name, flash in (("clean", []), ("flash", [pixels(bg=other, mark=0)] * 3)):
+        frames = [pixels(bg=bg)] * 20 + [pixels(bg=bg, mark=700)] * 2 + flash + [pixels(bg=bg, mark=700)] * 2
+        folder = ${JSON.stringify(dir)} + f"/{name}-{appearance}"
+        os.makedirs(folder)
+        for i, px in enumerate(frames): Image.fromarray(px).save(f"{folder}/{i:03d}.png")
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-i", folder + "/%03d.png", "-c:v", "libx264", "-crf", "10", "-pix_fmt", "yuv420p", folder + "-launch.mp4"], check=True)
+print("null")
+`)
+  for (const appearance of ['light', 'dark']) {
+    for (const name of ['clean', 'flash']) {
+      const video = join(dir, `${name}-${appearance}-launch.mp4`)
+      const run = spawnSync('python3', [join(ROOT, 'scripts/launch_frames.py'), video], { encoding: 'utf8' })
+      const lines = run.stdout.trim().split('\n')
+      const faults = lines.filter((line) => line.startsWith('PROBLEM'))
+      const passes = name === 'clean'
+      assert.equal(run.status, passes ? 0 : 1, run.stdout + run.stderr)
+      assert.equal(lines.at(-1), passes ? 'LAUNCH_FRAMES PASS' : 'LAUNCH_FRAMES FAIL')
+      assert.equal(faults.length, passes ? 0 : 3, run.stdout)
+      for (const fault of faults) {
+        assert.match(fault, /^PROBLEM frame \d+ \([\d.]+s\): the whole frame is (dark|white), after the launch/)
+        assert.ok(existsSync(fault.match(/\[(.+)\]$/)?.[1] ?? ''), fault)
+      }
+    }
+  }
+  const unreadable = spawnSync('python3', [join(ROOT, 'scripts/launch_frames.py'), join(dir, 'none-light-launch.mp4')], { encoding: 'utf8' })
+  assert.equal(unreadable.status, 1)
+  assert.equal(unreadable.stdout.trim().split('\n').at(-1), 'LAUNCH_FRAMES FAIL')
 })
