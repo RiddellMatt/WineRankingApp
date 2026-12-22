@@ -15,7 +15,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 - #428 Offline, "Try it first" can't let a new person in, and stays broken after reconnecting until the app is reopened (p1; needs a spec).
 - Large-text and offline leftovers: #438 guide card, #444 Pro sheet, #446 share sheet and import sheet (p2). #448 Edit profile: saving your name offline says "Not signed in" (p2).
 - #432 Same-wine matching: remaining false matches (producers with overlapping names) and missed wines (p2). #433 Scan results are lost after adding a wine; unclear add form and reasons (p2). #423 The friends line can name a different bottle (p2).
-- #405 A two-price wine makes the result card's buttons collide at normal text size (p2): built in draft PR #449, one fix round left (UX: `$48` and `$64` get different layouts on an iPhone SE). #413 Android keyboard and the offline pill (p2). #419 Rank reveal: headline spacing, ties and long names (p2; points 1 and 2 shipped in PR #445).
+- #460 Menu result cards: lists priced "48 €" mix two layouts on an iPhone SE (p2). #413 Android keyboard and the offline pill (p2). #419 Rank reveal: headline spacing, ties and long names (p2; points 1 and 2 shipped in PR #445).
 - #381 Ranking question at large text: weak scroll cue, choice titles that don't scale (p2).
 - #334 Signed-in users who are offline should fall back to the on-device scan (p2; touches scan counting, so it will go to the board).
 - #335 The offline banner covers the bottom of scan results (p2).
@@ -27,6 +27,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-22: #405 scan result cards with a wide price ("$18 / $72", "$14.50") give their buttons full width instead of letting the labels collide; ordinary prices look the same (PR #449, gate:board; QA and UX pass, Matt accepted the "48 €" case in #460). The iPhone check is queued in `docs/team/NATIVE_CHECKS.md`.
 - 2026-12-22: #406, #414 and #419 points 1 and 2: at large text, the share sheet, rank reveal, 21+ dialog, wine details, badge tiers and taste quiz keep their text and buttons on screen (PR #445, gate:board; QA and UX pass). Leftovers: #446 (p2).
 - 2026-12-22: #416 at large text, the Pro sheet can always be closed and shows whole prices, with a down arrow when the plans are further down (PR #443, gate:board; UX pass, QA with follow-ups only). Leftovers: #444 (p2).
 - 2026-12-22: #412 offline, the pill no longer covers "Try it first" on the welcome screen or Skip and Next in the guide (PR #434, gate:board; QA and UX pass). Leftovers: #428 (p1), #438 (p2). Phone checks for all three are queued in `docs/team/NATIVE_CHECKS.md` for before the next app build.
