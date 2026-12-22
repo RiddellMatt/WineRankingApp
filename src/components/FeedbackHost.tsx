@@ -22,6 +22,7 @@ export function FeedbackHost() {
   const timer = useRef<number | undefined>(undefined)
   const exitTimer = useRef<number | undefined>(undefined)
   const confirmButton = useRef<HTMLButtonElement>(null)
+  const cancelButton = useRef<HTMLButtonElement>(null)
   const online = useOnline()
   const offlineBanner = useRef<HTMLDivElement>(null)
   const toastRegion = useRef<HTMLDivElement>(null)
@@ -162,7 +163,7 @@ export function FeedbackHost() {
         window.clearTimeout(exitTimer.current)
         setToastLeaving(false)
         setToast(next)
-        timer.current = window.setTimeout(hideToast, TOAST_MS)
+        timer.current = window.setTimeout(hideToast, next.ms ?? TOAST_MS)
       },
       confirm: (next) => {
         setConfirm((current) => {
@@ -194,7 +195,7 @@ export function FeedbackHost() {
 
   useEffect(() => {
     if (!confirm) return
-    confirmButton.current?.focus()
+    ;(confirm.focusCancel ? cancelButton : confirmButton).current?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') answer(false)
     }
@@ -267,7 +268,7 @@ export function FeedbackHost() {
             >
               {shownConfirm.confirmLabel}
             </button>
-            <button type="button" className="confirm-sheet-btn confirm-sheet-cancel" onClick={() => answer(false)}>
+            <button ref={cancelButton} type="button" className="confirm-sheet-btn confirm-sheet-cancel" onClick={() => answer(false)}>
               {shownConfirm.cancelLabel}
             </button>
           </div>

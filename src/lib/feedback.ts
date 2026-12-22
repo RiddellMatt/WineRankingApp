@@ -9,6 +9,8 @@ export interface ToastRequest {
   id: number
   message: string
   tone: ToastTone
+  /** How long it stays, when not the usual time. */
+  ms?: number
 }
 
 export interface ConfirmRequest {
@@ -18,6 +20,8 @@ export interface ConfirmRequest {
   confirmLabel: string
   cancelLabel: string
   destructive: boolean
+  /** Opens with Cancel focused, not the button that confirms. */
+  focusCancel: boolean
   resolve: (ok: boolean) => void
 }
 
@@ -34,12 +38,15 @@ export function setFeedbackListener(next: Listener | null): void {
   listener = next
 }
 
-export function showToast(message: string, tone: ToastTone = 'info'): void {
+/** For a toast that must be read, such as why a different account opened. It can be dismissed sooner. */
+export const LONG_TOAST_MS = 15_000
+
+export function showToast(message: string, tone: ToastTone = 'info', ms?: number): void {
   if (!listener) {
     console.warn(message)
     return
   }
-  listener.toast({ id: nextId++, message, tone })
+  listener.toast({ id: nextId++, message, tone, ms })
 }
 
 export function showError(message: string, error?: unknown): void {
@@ -53,6 +60,7 @@ export function askConfirm(options: {
   confirmLabel: string
   cancelLabel?: string
   destructive?: boolean
+  focusCancel?: boolean
 }): Promise<boolean> {
   return new Promise((resolve) => {
     if (!listener) {
@@ -66,6 +74,7 @@ export function askConfirm(options: {
       confirmLabel: options.confirmLabel,
       cancelLabel: options.cancelLabel ?? 'Cancel',
       destructive: options.destructive ?? false,
+      focusCancel: options.focusCancel ?? false,
       resolve,
     })
   })

@@ -42,8 +42,30 @@ export function getSupabase(): SupabaseClient {
  */
 export const hasSavedSession = savedSession.exists
 
+/** Whose session that is, or null when there is none. */
+export const getSavedAccount = savedSession.account
+
 /** Whether the person signed out of this session on this phone. */
 export const wasSignedOut = savedSession.wasEnded
+
+/** A connection check ended: whether the server answered it. */
+export const heardFromServer = savedSession.heardFromServer
+
+/** Whether the saved account keeps failing to renew with the server answering, so the person may give it up (#452). */
+export const savedAccountWontRenew = savedSession.wontRenew
+
+/**
+ * The saved account, renewed first if its token ran out. For a minute after a
+ * failed renewal auth-js answers with that failure instead of asking again. One
+ * from before the connection came back says nothing now, so it is dropped (a
+ * private field: if auth-js renames it, the account opens up to a minute later).
+ * auth-js still shares the renewal in flight, so two never run at once.
+ */
+export function reopenSavedAccount(): ReturnType<SupabaseClient['auth']['getSession']> {
+  const { auth } = getSupabase()
+  if (savedSession.untried()) (auth as unknown as { lastRefreshFailure: unknown }).lastRefreshFailure = null
+  return auth.getSession()
+}
 
 let signOuts = 0
 /** The person's own sign-out: the session leaves this phone at once, even without a connection. */
