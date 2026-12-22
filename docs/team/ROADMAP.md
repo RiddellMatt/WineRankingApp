@@ -28,6 +28,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-22: #454 an installed build that is too old to keep working shows "Time to update" with a button to its store; anything unclear opens the app as usual, and the web never checks (PR #PRNUM, in review, gate:board: first launch and a public file). The minimum is 0 on both platforms, so nobody is blocked. The phone check must pass before release (`docs/team/NATIVE_CHECKS.md`).
 - 2026-12-22: #458 closing the Google or Apple browser without signing in makes "Save your account" and the welcome screen ready again within a second, silently, and a sign-in that finishes later still counts (PR #490, gate:board). The render harness has a stand-in phone browser. Phone checks are queued in `docs/team/NATIVE_CHECKS.md`.
 - 2026-12-22: #475 at launch, a paid answer from the server counts as soon as it arrives: Pro shows and the 7-day clock clears while the later launch reads are still out, a later failed or slow step doesn't undo it, and "free" still waits for the end of the load, after the store check (PR #476, in review, gate:board for money; to be merged before the next app build). Touches the same launch load as #452 part B.
 - 2026-12-22: #452 part A, email on the welcome screen can't replace an account saved on the phone: it opens that account first, or says it will once it reconnects, and "Use another account" asks before ending one that won't come back (PR #470, gate:board; QA and UX pass). iPhone checks are queued in `docs/team/NATIVE_CHECKS.md`.

@@ -29,6 +29,7 @@ Production banner units default in `src/lib/adConfig.ts`. Info.plist app id is s
 Record the build number. Walk this on that install.
 
 - [ ] Sign in with Apple, and with Google on a second account
+- [ ] "Time to update" was checked on a phone (#454, `docs/team/NATIVE_CHECKS.md`), and `public/app-version.json` has no `testBuild`
 - [ ] Add or edit a wine
 - [ ] Free account: Stats is locked. Pro account: Stats opens
 - [ ] The Pro sheet (Stats, a free limit, or More → Decanti Pro → See plans) shows Yearly selected and Monthly beside it, each with its StoreKit price, the 14-day trial on Yearly, the renewal terms under the button, and Restore purchases, Privacy and Terms. Both links open. Manage subscription shows your plan and opens the same sheet
