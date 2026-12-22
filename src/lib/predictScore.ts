@@ -4,6 +4,7 @@ import { compositeScore } from './ranking'
 import { snapScore } from './scoreScale'
 import type { RankingPreference, Wine, WineType } from '../types'
 import { quizFit, type TastePrior } from './tasteQuiz'
+import { producerMissing } from './wineWords'
 
 /** Rated wines needed before a prediction means anything. */
 export const PREDICTION_MIN_RATED = 3
@@ -58,7 +59,8 @@ function regionOf(wine: WineLike): string | undefined {
 function sameWine(a: WineLike, b: Wine): boolean {
   const norm = (s: string | undefined) => (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
   if (!norm(a.name) || norm(a.name) !== norm(b.name)) return false
-  return !norm(a.winery) || !norm(b.winery) || norm(a.winery) === norm(b.winery)
+  if (norm(a.winery) && norm(b.winery)) return norm(a.winery) === norm(b.winery)
+  return !producerMissing(a, b)
 }
 
 function average(scores: number[]): number {

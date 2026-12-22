@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { predictScore } from '../lib/predictScore'
 import { PredictedScore } from './PredictedScore'
 import { track } from '../lib/analytics'
-import { findCellarDuplicate } from '../lib/winePours'
+import { isInCellar as cellarHas } from '../lib/winePours'
 import {
   isWishlistDuplicate,
   menuMatchTaste,
@@ -517,9 +517,7 @@ export function MenuScan({
             const tasteOpen = openTaste.has(key)
             const tastePanelId = `menu-taste-${i}`
             const cellarDraft = menuMatchToTriedDraft(m)
-            const inCellar =
-              isInCellar?.(cellarDraft) ??
-              Boolean(findCellarDuplicate(wines, { ...cellarDraft, id: 'draft' }))
+            const inCellar = isInCellar?.(cellarDraft) ?? cellarHas(wines, cellarDraft)
             return (
             <li className="menu-result" key={key}>
               <div

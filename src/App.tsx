@@ -131,7 +131,7 @@ import {
   saveCellarCache,
   saveOutbox,
 } from './lib/cellarSync'
-import { findCellarDuplicate, normalizePours, timesTried } from './lib/winePours'
+import { isInCellar, normalizePours, timesTried } from './lib/winePours'
 import { fetchFriendships, type FriendProfile } from './lib/friendsDb'
 import { formatWithFriendsNames, friendNameMapFromProfiles } from './lib/wineWithFriends'
 import { fetchCompletedJourneysForUsers } from './lib/journeyDb'
@@ -1851,7 +1851,7 @@ export default function App() {
   }
 
   function wineIsInCellar(wine: Pick<Wine, 'name' | 'winery' | 'vintage'>): boolean {
-    return Boolean(findCellarDuplicate(wines, { ...wine, id: 'draft', status: 'tried' }))
+    return isInCellar(wines, wine)
   }
 
   async function applyRankingPreference(

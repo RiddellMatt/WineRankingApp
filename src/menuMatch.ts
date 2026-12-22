@@ -4,6 +4,7 @@ import { containsPhrase, findPhrase, findRegion } from './textMatch'
 import { compositeScore, wineEnjoyment } from './lib/ranking'
 import { formatScoreAverage, formatScoreOutOf } from './lib/scoreScale'
 import { formatMenuWineLine, normalizeMenuWineFields } from './lib/menuWineParse'
+import { sameBottleFinder } from './lib/sameBottle'
 import { quizFit, type TastePrior } from './lib/tasteQuiz'
 
 export interface ParsedMenuWine {
@@ -33,11 +34,6 @@ interface ParsedWine {
   description: string[]
 }
 
-const STOPWORDS = new Set([
-  'the', 'and', 'with', 'wine', 'glass', 'bottle', 'from', 'les', 'las', 'los',
-  'del', 'della', 'di', 'de', 'la', 'le', 'du', 'des',
-])
-
 const FOOD_RE =
   /\b(octopus|calamari|shrimp|prawn|scallop|lobster|crab|oyster|salmon|tuna|halibut|cod|snapper|branzino|chicken|beef|pork|lamb|duck|venison|steak|burger|meatball|pasta|risotto|pizza|salad|soup|appetizer|entree|bruschetta|charcuterie board)\b/i
 
@@ -65,15 +61,6 @@ function isMostlyGarbage(line: string): boolean {
   if (!line) return true
   const clean = (line.match(/[\p{L}\p{N}\s,.'’\-–—&()/$%]/gu) ?? []).length
   return clean / line.length < 0.65
-}
-
-/** Distinct words worth matching on. A word repeated in name and winery counts once. */
-function significantTokens(text: string): string[] {
-  const words = text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((t) => t.length >= 4 && !STOPWORDS.has(t))
-  return [...new Set(words)]
 }
 
 /**
@@ -258,6 +245,7 @@ export function matchParsedMenuWines(
     }
   }
 
+  const findSameBottle = sameBottleFinder(cellar)
   const matches: MenuMatch[] = []
 
   for (const wine of parsed) {
@@ -265,16 +253,9 @@ export function matchParsedMenuWines(
     const displayLine = formatMenuWineLine(wine.vintage, winery, wineName)
     const searchText = `${winery} ${wineName} ${displayLine} ${wine.description ?? ''}`.toLowerCase()
 
-    let cellarWine: Wine | undefined
-    for (const w of cellar) {
-      const tokens = significantTokens(`${w.name} ${w.winery}`)
-      if (tokens.length === 0) continue
-      const hits = tokens.filter((t) => containsPhrase(searchText, t)).length
-      if (hits >= Math.min(2, tokens.length)) {
-        cellarWine = w
-        break
-      }
-    }
+    // The fields as they were read: the split above can guess the producer wrong.
+    const menuVintage = /^\d{4}$/.test(wine.vintage.trim()) ? Number(wine.vintage) : null
+    const cellarWine = findSameBottle({ winery: wine.winery, name: wine.name, vintage: menuVintage })
 
     const varietalHit = findPhrase(searchText, VARIETALS)
     const regionHit = findRegion(searchText, REGIONS)
@@ -285,7 +266,10 @@ export function matchParsedMenuWines(
     if (cellarWine) {
       const cellarScore = compositeScore(cellarWine, rankingPreference)
       score = cellarScore * 10
-      reasons.push(`In your cellar — you rated it ${formatScoreOutOf(cellarScore)}`)
+      const otherVintage =
+        menuVintage != null && cellarWine.vintage != null && cellarWine.vintage !== menuVintage
+      const rated = otherVintage ? `the ${cellarWine.vintage}` : 'it'
+      reasons.push(`In your cellar — you rated ${rated} ${formatScoreOutOf(cellarScore)}`)
     } else {
       const pref = varietalHit ? varietalPrefs.get(varietalHit[0]) : undefined
       const typePref = varietalHit ? typePrefs.get(varietalHit[1].toLowerCase()) : undefined
