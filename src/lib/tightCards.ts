@@ -15,7 +15,16 @@ export function isTightCard(widthPx: number, rootPx: number): boolean {
   return widthPx > 0 && rootPx > 0 && widthPx / rootPx < TIGHT_CARD_REM
 }
 
-/** Up to a quarter pixel past each button edge can't be seen, and doesn't move a "$72" card (390 wide, 105% text). */
+/**
+ * How far "Saved to try" may pass the inside of each button edge before a card
+ * changes layout: the 1px border and a quarter pixel more. A label that far
+ * over looks like one that just fits, and $, £ and € prices up to two digits
+ * then all keep the one-row card on a 375 wide phone, instead of differing by
+ * their digits. Only the longest label, after a tap, gets this close.
+ */
+const LABEL_SPILL_PX = 1.25
+
+/** Words get no such room: only what measuring can be off by. */
 const ROUNDING_PX = 1
 
 /** Widths in px. None of them depends on how the card is arranged, so the answer can't flip back and forth. */
@@ -39,7 +48,9 @@ export interface CardRow {
 export function isCrowdedCard(row: CardRow): boolean {
   const text = row.inner - row.score - row.gap - (row.price > 0 ? row.price + row.gap : 0)
   const buttons = row.buttons * row.button + Math.max(0, row.buttons - 1) * row.buttonGap
-  return row.inner > 0 && text + ROUNDING_PX < Math.max(buttons, row.word)
+  // A button that is short by some width spills half of it at each edge.
+  const short = buttons - text > row.buttons * 2 * LABEL_SPILL_PX
+  return row.inner > 0 && (short || row.word - text > ROUNDING_PX)
 }
 
 const px = (value: string) => parseFloat(value) || 0
@@ -51,6 +62,14 @@ function textWidth(style: CSSStyleDeclaration, text: string): number {
   if (!canvas) return 0
   canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
   return canvas.measureText(text).width
+}
+
+/** A name or description without the "Top pick" badge, which would join the first word and widen it. */
+export function wineText(line: { childNodes: Iterable<Node> | ArrayLike<Node> }): string {
+  return Array.from(line.childNodes)
+    .filter((node) => !(node as Partial<Element>).classList?.contains('best-pick'))
+    .map((node) => node.textContent ?? '')
+    .join('')
 }
 
 function readCard(card: Element): CardRow {
@@ -68,7 +87,7 @@ function readCard(card: Element): CardRow {
   for (const text of card.querySelectorAll('.menu-line, .menu-desc')) {
     const font = getComputedStyle(text)
     // A line may break after a hyphen, so "Châteauneuf-du-Pape" counts as three.
-    for (const part of text.textContent?.match(/[^\s-]+-?/g) ?? []) word = Math.max(word, textWidth(font, part))
+    for (const part of wineText(text).match(/[^\s-]+-?/g) ?? []) word = Math.max(word, textWidth(font, part))
   }
   const actions = card.querySelector('.menu-result-actions')
   return {

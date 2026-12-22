@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { isCrowdedCard, isTightCard } from '../src/lib/tightCards.ts'
+import { isCrowdedCard, isTightCard, wineText } from '../src/lib/tightCards.ts'
 
 const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
 const menuScan = readFileSync(new URL('../src/components/MenuScan.tsx', import.meta.url), 'utf8')
@@ -43,6 +43,32 @@ test('a price that leaves too little room for both buttons gives them the full c
   for (const [name, price, ...crowded] of prices) {
     assert.deepEqual([310.6, 325.6, 337.6, 365.6].map((inner) => card(inner, price)), crowded, name)
   }
+})
+
+// Price widths as Chromium measured them in the price font at 100% text.
+test('two-digit prices in any of $, £ and € share one layout on a 375 wide phone (#405)', () => {
+  const ordinary: [string, number][] = [['$99', 27.8], ['$38', 28.4], ['$64', 28.6], ['$48', 29], ['€48', 30.8], ['€40', 32]]
+  for (const [name, price] of ordinary) assert.equal(card(310.6, price), false, name)
+  // A third digit still needs the full width, unless the digits are narrow.
+  assert.equal(card(310.6, 27.8), false, '$111')
+  for (const [name, price] of [['$185', 34.5], ['$120', 35.3], ['$100', 37]] as const) assert.equal(card(310.6, price), true, name)
+})
+
+test('the room a label may spill into is per button, and a word gets none of it (#405)', () => {
+  // text is inner - 76 - price; two buttons need 206.8 and one needs 99.8.
+  assert.equal(card(310.6, 32.7), false)
+  assert.equal(card(310.6, 33), true)
+  const one = { buttons: 1, word: 0 }
+  assert.equal(card(210, 36, one), false)
+  assert.equal(card(210, 37, one), true)
+  assert.equal(card(310.6, 30, { buttons: 0, button: 0, word: 206 }), true)
+})
+
+test('the "Top pick" badge is not measured as part of the first word of the name (#405)', () => {
+  const badge = { textContent: 'Top pick', classList: { contains: (name: string) => name === 'best-pick' } }
+  const line = { childNodes: [badge, { textContent: 'Gewürztraminer Reserve' }] as unknown as Node[] }
+  assert.equal(wineText(line), 'Gewürztraminer Reserve')
+  assert.match(menuScan, /className="best-pick">Top pick</)
 })
 
 test('a locked card has no buttons, so only a word that does not fit crowds it (#405)', () => {

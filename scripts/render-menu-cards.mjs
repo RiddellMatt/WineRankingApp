@@ -32,6 +32,7 @@ const scanned = [
   { vintage: '2019', name: 'Both Ridge Cabernet Sauvignon', price: '$64' },
   { vintage: '2019', name: 'Cellar Hill Merlot', price: null },
   { vintage: '2019', name: 'Wish Valley Malbec', price: '$48' },
+  { vintage: '2019', name: 'Juniper Flat Tempranillo', price: '€48' },
   { vintage: '2021', name: 'Plain Creek Pinot Noir', price: null },
   { vintage: '2020', name: 'Orchard Bend Syrah', price: '$18 / $72' },
   { vintage: '2020', name: 'Stone Harbor Riesling', price: '$118 / $1,250' },
@@ -89,7 +90,9 @@ function inspect() {
       const border = { left: r.left + 1, right: r.right - 1, top: r.top + 1, bottom: r.bottom - 1 }
       if (!inside(r, box) || r.left < 0 || r.right > innerWidth) bad(`"${label}" leaves the card`)
       const icon = button.querySelector('svg')
-      if (icon && !inside(icon.getBoundingClientRect(), border)) bad(`"${label}" icon outside its border`)
+      // tightCards.ts lets the longest label reach 1.25px past the inside of the border.
+      const slack = label === 'Saved to try' ? 1.3 : 0.5
+      if (icon && !inside(icon.getBoundingClientRect(), border, slack)) bad(`"${label}" icon outside its border`)
       const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         for (const word of node.data.matchAll(/\S+/g)) {
@@ -99,7 +102,7 @@ function inspect() {
           if (range.getClientRects().length > 1) bad(`"${word[0]}" broken`)
           const w = range.getBoundingClientRect()
           const over = Math.max(border.left - w.left, w.right - border.right)
-          if (over > 0.5) bad(`"${label}" spills ${over.toFixed(0)}px`)
+          if (over > slack) bad(`"${label}" spills ${over.toFixed(1)}px`)
         }
       }
       const t = tap(button)
@@ -140,6 +143,15 @@ for (const size of ['375x667', '430x932']) {
         const page = await openResults({ size, theme, scale, account, mode })
         const id = `${size.split('x')[0]}-${theme}-${scale}-${account}-${mode}`
         const results = [await page.evaluate(inspect)]
+        // On the small phone at default text, two-digit prices share one layout (#405).
+        if (size === '375x667' && scale === 100) {
+          const odd = await page.evaluate(() =>
+            [...document.querySelectorAll('.menu-result.is-tight')]
+              .map((card) => card.querySelector('.menu-price-value')?.textContent ?? '')
+              .filter((price) => /^[$£€]\d\d$/.test(price)),
+          )
+          if (odd.length) results[0].problems.push(`stacked for ${odd.join(', ')}`)
+        }
         if (account === 'locked' && results[0].labels.some((l) => l)) results[0].problems.push('buttons show on a locked card')
         // Every button can scroll clear of the bottom 83px, where the iOS tab bar sits.
         const stuck = await page.evaluate(() => {
