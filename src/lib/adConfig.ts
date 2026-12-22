@@ -83,20 +83,21 @@ export function adsEnabledForUser(isPro: boolean): boolean {
 }
 
 /**
- * Ads eligibility using server profile (not stale localStorage Pro).
- * While profile is loading, treat signed-in users as free so banners can start.
+ * Ads eligibility using the server profile. Until it answers (loading, or no
+ * signal), the plan saved for this account decides, so a member sees no ads
+ * and a free account's banners can start.
  */
 export function adsEnabledForAccount(options: {
   signedIn: boolean
   profileLoaded: boolean
+  /** Undefined: no profile to ask. */
   profileIsPro: boolean | undefined
   localPro: boolean
 }): boolean {
   // TestFlight / QA: always attempt ads when using Google test units (ignores stale Pro).
   if (shouldUseTestAdUnits()) return true
   if (adsShowForPro()) return true
-  if (options.signedIn) {
-    if (!options.profileLoaded) return true
+  if (options.signedIn && options.profileLoaded && options.profileIsPro !== undefined) {
     return !options.profileIsPro
   }
   return adsEnabledForUser(options.localPro)

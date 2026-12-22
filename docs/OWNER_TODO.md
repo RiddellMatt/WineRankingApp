@@ -8,7 +8,9 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Offline cellar (#429)
 
-- [ ] **No TestFlight or Play build until #462 is merged** (2026-12-22, PR #461, which you merged the same day). #461 brings the saved wines back offline, but offline a Pro member is still treated as free (#462, p1), so one with 20 or more wines would see "You've used all 20 free wines. Upgrade". When you next ask for a build, check #462 is merged first, or tell Claude you accept it.
+- [ ] **No TestFlight or Play build until #462 is merged** (2026-12-22, from PR #461; the fix is the pull request that closes #462). Without it, a Pro member with no signal and 20 or more wines sees "You've used all 20 free wines. Upgrade".
+  1. When you review it, answer its one question: how long is paid Pro trusted with no connection, 30 days (recommended, as built) or no limit? It is one number, `PRO_TRUST_DAYS` in `src/pro.ts`.
+  2. Merge it. Then builds can go out again; tick this item.
   Why: a paying member with no signal would be told to pay again.
 
 ### Agent testers trial

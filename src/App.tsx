@@ -7,7 +7,7 @@ import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
 import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
-import { activatePro, loadProStatus, syncProFromServer } from './pro'
+import { applyProfilePlan, loadSavedPro, planFromProfile, saveProPlan } from './pro'
 import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT, SCAN_EVENT, takePendingScan } from './lib/mobileDeepLinks'
 import {
   PUSH_NAV_EVENT,
@@ -349,7 +349,16 @@ export default function App() {
   // handleProUnlocked never send them twice.
   const heldBackUploadingRef = useRef(false)
   const [progressResetTick, setProgressResetTick] = useState(0)
-  const [pro, setPro] = useState<boolean>(loadProStatus)
+  // Held with the account it is for, and read from the phone on the very render
+  // where the account changes, so nobody is painted with the wrong plan (#462).
+  const accountId = cloudUser?.id ?? null
+  const [heldPlan, setPlan] = useState(() => ({ accountId, pro: loadSavedPro(accountId, offlineMode) }))
+  let plan = heldPlan
+  if (plan.accountId !== accountId) {
+    plan = { accountId, pro: loadSavedPro(accountId, offlineMode) }
+    setPlan(plan)
+  }
+  const pro = plan.pro
   const [view, setView] = useState<View>('cellar')
   const [accountHighlight, setAccountHighlight] = useState(false)
   const [paywallSource, setPaywallSource] = useState<PaywallSource | null>(null)
@@ -378,6 +387,9 @@ export default function App() {
   const [formCreate, setFormCreate] = useState(false)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileLoaded, setProfileLoaded] = useState(false)
+  const [profileRetry, setProfileRetry] = useState(0)
+  /** The latest launch load: whose profile, and how it went. */
+  const profileLoadRef = useRef<{ userId: string; state: 'loading' | 'loaded' | 'failed' } | null>(null)
   const [tastePrior, setTastePrior] = useState<TastePrior | null>(null)
   const [tastePriorLoaded, setTastePriorLoaded] = useState(false)
   const [tasteQuiz, setTasteQuiz] = useState<{ retake: boolean } | null>(null)
@@ -581,7 +593,7 @@ export default function App() {
   const adsAllowed = adsEnabledForAccount({
     signedIn: Boolean(cloudUser),
     profileLoaded,
-    profileIsPro: profile?.isPro,
+    profileIsPro: profile ? Boolean(profile.isPro) : undefined,
     localPro: pro,
   })
 
@@ -938,16 +950,49 @@ export default function App() {
   }
 
   async function handleProUnlocked(opts?: { fromNativeIap?: boolean }) {
-    const p = await fetchMyProfile()
-    if (opts?.fromNativeIap) {
-      activatePro()
-      setProfile(p ? { ...p, isPro: true } : p)
-      setPro(true)
-    } else {
-      setProfile(p)
-      setPro(syncProFromServer(p?.isPro, true, p?.proUntil))
+    // Saved first: the reload below can fail, and Pro is already theirs.
+    saveProPlan(accountId)
+    setPlan({ accountId, pro: true })
+    setProfile((current) => current && { ...current, isPro: true })
+    if (accountId) {
+      try {
+        const p = await fetchMyProfile()
+        // The store's answer stands while the server catches up.
+        if (p) applyProfile(accountId, opts?.fromNativeIap ? { ...p, isPro: true } : p)
+      } catch (e) {
+        console.warn("Couldn't reload the profile after Pro was unlocked", e)
+      }
     }
     void uploadHeldBackWines()
+  }
+
+  /** Shows a profile that was read or saved, and applies what it says about Pro. */
+  function applyProfile(userId: string, p: UserProfile) {
+    if (accountRef.current !== userId || p.id !== userId) return
+    setProfile(p)
+    setPlan({ accountId: userId, pro: applyProfilePlan(userId, p) })
+  }
+
+  /** Reads the profile again. Keeps the one on screen when that fails. */
+  async function refreshProfile() {
+    if (!accountId) return
+    try {
+      const p = await fetchMyProfile()
+      if (p) applyProfile(accountId, p)
+    } catch (e) {
+      console.warn("Couldn't reload the profile", e)
+    }
+  }
+
+  /** The profile as an edit returned it. That can leave out the invite end date, so ask again. */
+  function handleProfileSaved(p: UserProfile) {
+    applyProfile(p.id, p)
+    if (planFromProfile(p) === 'unknown') void refreshProfile()
+  }
+
+  /** Loads the profile again unless it already came. Starts over when a load is still waiting. */
+  function retryProfile() {
+    if (profileLoadRef.current && profileLoadRef.current.state !== 'loaded') setProfileRetry((n) => n + 1)
   }
 
   /** Upload the wines saved on this device. A free account takes what fits. */
@@ -1028,8 +1073,9 @@ export default function App() {
     track({ name: 'guest_saved', props: { method: providers[providers.length - 1] ?? 'email' } })
     void retryReferralQualification().catch(() => {})
     void refreshFreeScansLeft(cloudUser.id, false)
-    void fetchMyProfile().then((p) => p && setProfile(p))
+    void refreshProfile()
     showToast('Account saved. Your cellar is safe.')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser, isGuest])
 
   function openSaveAccount(reason: string) {
@@ -1061,28 +1107,32 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [])
 
-  // Load profile for signed-in users.
+  // Load profile for signed-in users, and again (`profileRetry`) after a load that failed.
   useEffect(() => {
     if (!cloudUser) {
+      profileLoadRef.current = null
       setProfile(null)
       setProfileLoaded(true)
       return
     }
-    setProfileLoaded(false)
+    const userId = cloudUser.id
+    // A retry keeps the screen as it is.
+    if (profileLoadRef.current?.userId !== userId) setProfileLoaded(false)
+    profileLoadRef.current = { userId, state: 'loading' }
     let cancelled = false
     void (async () => {
       try {
         let p = await fetchMyProfile()
         if (
           !cancelled &&
-          cloudUser?.id &&
           p &&
           !p.isPro &&
           isStoreBillingConfigured()
         ) {
-          const synced = await reconcileProWithSupabase(cloudUser.id)
+          const synced = await reconcileProWithSupabase(userId)
           if (synced && !cancelled) {
-            p = await fetchMyProfile()
+            // The server just confirmed Pro, so a failed second read doesn't undo it.
+            p = (await fetchMyProfile().catch(() => null)) ?? { ...p, isPro: true }
           }
         }
         if (!cancelled && p) {
@@ -1095,11 +1145,16 @@ export default function App() {
           }
         }
         if (!cancelled) {
-          setProfile(p)
-          setPro(syncProFromServer(p?.isPro, true, p?.proUntil))
+          profileLoadRef.current = { userId, state: p ? 'loaded' : 'failed' }
+          if (p) applyProfile(userId, p)
+          // No answer isn't "free": the saved plan stands.
+          else setProfile(null)
         }
       } catch {
-        if (!cancelled) setProfile(null)
+        if (!cancelled) {
+          profileLoadRef.current = { userId, state: 'failed' }
+          setProfile(null)
+        }
       }
       finally {
         if (!cancelled) setProfileLoaded(true)
@@ -1110,15 +1165,14 @@ export default function App() {
     }
     // Keyed on the account id: `cloudUser` is a new object on every token refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cloudUser?.id])
+  }, [cloudUser?.id, profileRetry])
 
   useEffect(() => {
     if (!cloudUser?.id) return
-    function reloadProfile() {
-      void fetchMyProfile().then((p) => p && setProfile(p))
-    }
+    const reloadProfile = () => void refreshProfile()
     window.addEventListener(PROFILE_CHANGED_EVENT, reloadProfile)
     return () => window.removeEventListener(PROFILE_CHANGED_EVENT, reloadProfile)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser?.id])
 
   useEffect(() => {
@@ -1554,17 +1608,24 @@ export default function App() {
     },
   })
 
-  // Send changes made without signal when the connection or the app comes back.
+  // When the connection or the app comes back: send changes made without signal,
+  // and load the profile if that failed.
   useEffect(() => {
     if (!cloudUser?.id) return
     const flush = () => void flushCellarOutboxRef.current()
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') flush()
+    const onOnline = () => {
+      flush()
+      retryProfile()
     }
-    window.addEventListener('online', flush)
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      flush()
+      if (profileLoadRef.current?.state === 'failed') retryProfile()
+    }
+    window.addEventListener('online', onOnline)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
-      window.removeEventListener('online', flush)
+      window.removeEventListener('online', onOnline)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [cloudUser?.id])
@@ -1803,7 +1864,7 @@ export default function App() {
     saveLocalRankingPreference(preference)
     if (cloudUser) {
       const updatedProfile = await updateRankingPreference(preference)
-      setProfile(updatedProfile)
+      handleProfileSaved(updatedProfile)
     }
     setWines((prev) => {
       const next = prev.map((w) => applyCompositeRating(w, preference))
@@ -1877,8 +1938,7 @@ export default function App() {
         if (wine.status !== 'wishlist' && wine.rating > 0) {
           const nextProfile = await fetchMyProfile()
           if (nextProfile) {
-            setProfile(nextProfile)
-            setPro(syncProFromServer(nextProfile.isPro, true, nextProfile.proUntil))
+            applyProfile(cloudUser.id, nextProfile)
             if (!wasQualified && nextProfile.referralStatus === 'qualified') {
               setReferralNotice(
                 nextProfile.isPro
@@ -2412,7 +2472,7 @@ export default function App() {
             completedJourneys={completedJourneys}
             rankingPreference={rankingPreference}
             highlightSubscription={accountHighlight}
-            onProfileSaved={setProfile}
+            onProfileSaved={handleProfileSaved}
             onRankingPreferenceSaved={(preference) => applyRankingPreference(preference, 'settings')}
             onProUnlocked={handleProUnlocked}
             onSignOut={() => signOut()}
@@ -2519,7 +2579,10 @@ export default function App() {
                     ? "You're offline. Showing the wines saved on this phone."
                     : "Couldn't reach your account. Showing the wines saved on this phone."
                 }
-                onRetry={retryCellar}
+                onRetry={() => {
+                  retryCellar()
+                  retryProfile()
+                }}
               />
             )}
             <section className="cellar-segment" aria-label="Cellar view">

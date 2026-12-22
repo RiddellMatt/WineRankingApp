@@ -64,7 +64,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 ## Pro and purchases
 
 - Limits and prices: `src/config.ts`.
-- Who is Pro: `syncProFromServer` in `src/pro.ts`. Signed in, the profile's `is_pro` or an unexpired `pro_until` decides.
+- Who is Pro: `src/pro.ts`. Signed in, the profile's `is_pro` or an unexpired `pro_until` decides, and `applyProfilePlan` saves the answer on the phone with its account and date (`decanti.pro.v1`, `decanti.pro-plan.v1`). A profile that can't be read is "unknown", never "free": the saved plan then stands for `PRO_TRUST_DAYS` (paid) or until `pro_until` (invites), for that account only. `App.tsx` loads the profile again when the connection or the app comes back, or on "Try again" (#462).
 - Buying: only in the native apps (`lib/purchasePath.ts`). `lib/revenueCat.ts` buys and restores; `components/useProCheckout.ts` is shared by the paywall and subscription settings; `revenuecat-webhook` grants or revokes Pro on the server.
 - Paywall: `components/ProPaywallSheet.tsx`, copy per moment in `lib/paywallCopy.ts`. Trials: `lib/proTrial.ts`, `pro_trials`, `send-trial-reminders`.
 
