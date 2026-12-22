@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { APPLE_LOGO, APPLE_LOGO_DIR, FETCH_APPLE_LOGO, missingAppleLogo } from './apple-sign-in-logo.ts'
+import { appleTrace, pathFingerprints, unspacedHash, type AppleTraces } from './apple-logo-traces.ts'
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url))
 const css = read('src/index.css').toString()
@@ -43,18 +44,72 @@ function build(args: string[]) {
 /** Every built file, joined. */
 const contents = (dir: string) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => readFileSync(join(entry.parentPath, entry.name), 'latin1'))
 
+const traces: AppleTraces = JSON.parse(read('scripts/apple-sign-in-logo.traces.json').toString())
+/** A file saved other ways: what a paste, an editor or a tool might leave behind. */
+const disguises = (file: Buffer): Record<string, Buffer> => {
+  const base64 = file.toString('base64')
+  const wrapped = base64.replace(/.{76}/g, '$&\n')
+  return Object.fromEntries(Object.entries({
+    'as it is': file.toString('latin1'),
+    'as base64': `const logo = "${base64}"`,
+    'as wrapped base64': `logo:\n  ${wrapped.replace(/\n/g, '\r\n  ')}\n`,
+    'as wrapped base64 in JSON': JSON.stringify({ logo: wrapped }),
+    'URL-encoded': `url("data:image/svg+xml,${encodeURIComponent(file.toString('latin1'))}")`,
+    'as URL-encoded base64': encodeURIComponent(base64),
+  }).map(([name, text]) => [name, Buffer.from(text, 'latin1')]))
+}
+
+/*
+ * What this catches, in any tracked file: a file from Apple's download (any
+ * format) as it is, or as one base64 or URL-encoded block; a text one with its
+ * spacing changed; and the logo's drawn path, however it is spaced or wrapped.
+ * What it cannot catch, and a person has to: a re-drawn or tidied path (rounded
+ * or converted numbers), a PNG export, screenshot or other rasterised copy, a
+ * compressed or otherwise encoded one (gzip, hex, a PDF of your own, a binary
+ * file pasted inside a larger one), and a file committed and later deleted,
+ * which stays in the history.
+ */
 test("nothing of Apple's is tracked in this public repo (#482)", () => {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).split(/[\0\n]/).filter(Boolean)
   const names = Object.keys(APPLE_LOGO.files).map((name) => `${APPLE_LOGO.dir}/${name}`)
   assert.deepEqual(git('ls-files', '-z', APPLE_LOGO.dir), [])
   assert.deepEqual(git('check-ignore', ...names), names)
-  const hashes = [APPLE_LOGO, ...Object.values(APPLE_LOGO.files)].map((file) => file.sha256)
-  // With the files here, look inside every tracked file too: for the drawn path, and for a file pasted in as base64.
-  const traces = hasLogo ? names.map(read).flatMap((logo) => [logo.toString().match(/ d="([^"]{60})/)![1], logo.toString('base64').slice(0, 400)]) : []
+  // The recorded hashes are of this download.
+  assert.equal(traces.files['Logo-Sign-in-with-Apple.dmg'], APPLE_LOGO.sha256)
+  for (const file of Object.values(APPLE_LOGO.files)) assert.equal(traces.files[file.from], file.sha256, file.from)
   for (const path of git('ls-files', '-z').filter((file) => existsSync(join(root, file)))) {
-    const file = read(path)
-    assert.ok(!hashes.includes(createHash('sha256').update(file).digest('hex')), path)
-    for (const trace of traces) assert.ok(!file.includes(trace), path)
+    assert.equal(appleTrace(read(path), traces), null, path)
+  }
+})
+
+test('a copy is recognised however it is spaced, wrapped or encoded (#482)', () => {
+  // A made-up drawing, so this needs none of Apple's.
+  const d = `M${Array.from({ length: 40 }, (_, i) => `${i}.5,${i * 7}.25`).join(' C')}z`
+  const svg = Buffer.from(`<?xml version="1.0"?>\n<svg>\n  <path d="${d}"/>\n</svg>\n`)
+  const made: AppleTraces = {
+    files: { 'logo.svg': createHash('sha256').update(svg).digest('hex') },
+    unspaced: [unspacedHash(svg)],
+    window: 16,
+    path: pathFingerprints(d, 16),
+  }
+  const pathOnly = { ...made, files: {}, unspaced: [] }
+  for (const [name, file] of Object.entries(disguises(svg))) {
+    assert.ok(appleTrace(file, made), name)
+    assert.ok(appleTrace(file, pathOnly), `path alone, ${name}`)
+  }
+  assert.ok(appleTrace(Buffer.from(svg.toString().replace(/>/g, '>\n\n')), { ...made, path: [] }), 'respaced')
+  assert.ok(appleTrace(Buffer.from(`export const shape =\n  '${d.replace(/ /g, '\n').replace(/,/g, ' ')}'`), made), 'the path, rewrapped')
+  assert.equal(appleTrace(Buffer.from(svg.toString().replace(/\.5/g, '.4')), made), null)
+  assert.equal(appleTrace(Buffer.from('<svg><path d="M0 0h24v24z"/></svg>'), made), null)
+})
+
+test("the recorded fingerprints recognise Apple's own files (#482)", { skip }, () => {
+  for (const name of Object.keys(APPLE_LOGO.files)) {
+    const logo = readFileSync(join(APPLE_LOGO_DIR, name))
+    for (const [how, file] of Object.entries(disguises(logo))) {
+      assert.ok(appleTrace(file, traces), `${name} ${how}`)
+      assert.ok(appleTrace(file, { ...traces, files: {}, unspaced: [] }), `${name} path, ${how}`)
+    }
   }
 })
 
@@ -89,6 +144,26 @@ test("the fetch saves nothing from a download that isn't the expected file (#482
     const image = Buffer.alloc(2048)
     image.write('koly', 1536)
     assert.match(from(image), /download has changed/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a download that breaks off, or is stopped, leaves nothing behind (#482)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'decanti-curl-'))
+  try {
+    mkdirSync(join(dir, 'scripts'))
+    mkdirSync(join(dir, 'tmp'))
+    for (const name of ['fetch-apple-sign-in-logo.mjs', 'apple-sign-in-logo.json']) copyFileSync(join(root, 'scripts', name), join(dir, 'scripts', name))
+    // A curl that saves part of the file and then fails as a dropped connection does, or is interrupted like Ctrl-C.
+    for (const end of ['exit 18', 'kill -INT $PPID; kill -INT $$']) {
+      writeFileSync(join(dir, 'curl'), `#!/bin/sh\nwhile [ "$1" != --output ]; do shift; done\necho part > "$2"\n${end}\n`, { mode: 0o755 })
+      const run = spawnSync(process.execPath, [join(dir, 'scripts/fetch-apple-sign-in-logo.mjs')], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TMPDIR: join(dir, 'tmp') } })
+      assert.equal(run.status, 1, end)
+      assert.match(run.stderr, /Could not download/, end)
+      assert.deepEqual(readdirSync(join(dir, 'tmp')), [], end)
+      assert.ok(!existsSync(join(dir, APPLE_LOGO.dir)), end)
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

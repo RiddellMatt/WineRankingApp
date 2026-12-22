@@ -38,16 +38,25 @@ function alreadyHere() {
 
 function download() {
   const folder = mkdtempSync(join(tmpdir(), 'apple-logo-'))
+  // Listened for, so Ctrl-C stops curl and this goes on to clean up rather than dying on the spot.
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']
+  const ignore = () => {}
+  for (const signal of signals) process.on(signal, ignore)
+  let failure
   try {
     const path = join(folder, 'logo.dmg')
     execFileSync('curl', ['--fail', '--silent', '--show-error', '--location', '--proto', '=https', '--retry', '3', '--max-time', '60', '--output', path, url], { stdio: ['ignore', 'ignore', 'inherit'] })
     return readFileSync(path)
   } catch (error) {
-    if (error.code === 'ENOENT' && error.path === 'curl') fail('curl is needed for the download, and it is not installed.')
-    fail(`Could not download ${url} (${error.message.split('\n')[0]}). If it says 404, Apple has moved it: look on https://developer.apple.com/design/resources/.`)
+    failure = error.code === 'ENOENT' && error.path === 'curl'
+      ? 'curl is needed for the download, and it is not installed.'
+      : `Could not download ${url} (${error.message.split('\n')[0]}). If it says 404, Apple has moved it: look on https://developer.apple.com/design/resources/.`
   } finally {
     rmSync(folder, { recursive: true, force: true })
+    for (const signal of signals) process.off(signal, ignore)
   }
+  // Not from inside the try: exiting there would skip the clean-up.
+  fail(failure)
 }
 
 /** The disk inside a zlib-compressed .dmg, which is a list of compressed blocks and a map of where each goes. */
