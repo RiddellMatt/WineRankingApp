@@ -9,8 +9,8 @@ const config: CapacitorConfig = {
     // CSS env(safe-area-inset-*) handles insets; automatic double-applies and jumps on launch.
     contentInset: 'never',
     scheme: 'Decanti',
-    // WKWebView underlay (overscroll / safe areas); classic theme --bg
-    backgroundColor: '#12080c',
+    // No backgroundColor: it can hold only one colour, and the web view's
+    // follows light and dark mode (DecantiBridgeViewController.swift).
   },
   android: {
     // No http:// content inside the app (SECURITY_AUDIT.md #9).
@@ -27,12 +27,13 @@ const config: CapacitorConfig = {
       launchShowDuration: 1200,
       launchAutoHide: false,
       launchFadeOutDuration: 480,
-      backgroundColor: '#12080c',
+      // No backgroundColor: it would paint one colour over the light and dark
+      // launch screens (LaunchScreen.storyboard, Android's splash_background).
       showSpinner: false,
     },
     StatusBar: {
-      style: 'DARK',
-      backgroundColor: '#12080c',
+      // Follow the phone until the app sets the theme's style (src/lib/themes.ts).
+      style: 'DEFAULT',
     },
     Keyboard: {
       resize: 'body',

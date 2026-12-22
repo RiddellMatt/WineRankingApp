@@ -110,7 +110,7 @@ Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE
 
 | Variable | Workflow | Default | Notes |
 | --- | --- | --- | --- |
-| `SIM_SCREENS` | iOS | `cellar add recap toasts` | Any of those, plus `ocr` (SIMD core, then plain) and `ocr-plain` (plain only). |
+| `SIM_SCREENS` | iOS | `cellar add recap toasts` | Any of those, plus `ocr` (SIMD core, then plain), `ocr-plain` (plain only) and `launch` (a video of a cold launch, below). |
 | `SIM_APPEARANCES` | iOS | `light dark` | `light` halves an OCR-only run. |
 | `SIM_DEVICES` | iOS | `iPhone SE` | `iPhone SE\|Pro Max` adds the large phone (a few more minutes). A missing device is created, or SE falls back to the smallest iPhone. |
 | `EMU_SCREENS` | Android | `ocr` | The same screen names as iOS. Android passes deep links without asking, so this workflow still uses them. |
@@ -135,6 +135,17 @@ To run only the OCR checks:
 - Android: workflow `android-emu-screens` with no variables (its default is `EMU_SCREENS=ocr`).
 
 To try the launch path locally: `VITE_SCREENSHOT_MODE=1 VITE_SCREENSHOT_START=ocr npx vite build --mode mobile`, serve `dist/` and open it in Chromium. The check opens by itself and logs both lines.
+
+### A recorded cold launch (`launch`, iOS)
+
+`SIM_SCREENS=launch` reinstalls the app (so the theme is Automatic), records from the home screen until the cellar shows, once per appearance, and saves `<device>-<appearance>-launch.mp4` and a last screenshot. The build fails if no video was saved. The build doesn't judge the video; do that afterwards (needs `ffmpeg`, `numpy` and Pillow):
+
+```
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_SCREENS=launch --var SIM_APPEARANCES="light dark" --out <scratchpad>/native-checks
+python3 scripts/launch_frames.py <the video> --points <width in points> --out <scratchpad>/frames
+```
+
+`--points` is 375 for an iPhone SE and 390 for an iPhone 16e. It checks every frame from the first full-screen one until the overlay fades: background colour, wordmark size and position, status bar text. Unzip the artifacts first if Codemagic handed over a zip, and look at the saved frames as well.
 
 ### Starting a run and reading the results through the API
 

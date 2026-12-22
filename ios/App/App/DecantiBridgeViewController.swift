@@ -4,6 +4,10 @@ import AuthenticationServices
 
 /// Keeps WKWebView underlay on-brand during rubber-banding (TestFlight overscroll feedback).
 final class DecantiBridgeViewController: CAPBridgeViewController {
+    /// The launch screen's colour (white or burgundy). It follows the phone's light or
+    /// dark mode, or the theme once the web layer has pinned one.
+    static let launchBackground = UIColor(named: "LaunchBackground") ?? .systemBackground
+
     private var didApplyScrollChrome = false
 
     override func capacitorDidLoad() {
@@ -32,7 +36,7 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
         didApplyScrollChrome = true
 
         let scroll = webView.scrollView
-        // Rubber-band with matched underlay (classic --bg #12080c). Disabling bounce makes
+        // Rubber-band with matched underlay (the theme's --bg). Disabling bounce makes
         // WKWebView fight scroll offset at y=0 and shake when pulling down/up past the top.
         scroll.bounces = true
         scroll.alwaysBounceVertical = true
@@ -61,10 +65,9 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
         }
         #endif
 
-        // Red's background until the web layer sends the theme (DecantiAppearancePlugin).
-        let underlay = UIColor(red: 18 / 255, green: 8 / 255, blue: 12 / 255, alpha: 1)
+        // The launch screen's colour until the web layer sends the theme (DecantiAppearancePlugin).
         webView.isOpaque = true
-        applyUnderlay(underlay)
+        applyUnderlay(DecantiBridgeViewController.launchBackground)
     }
 
     /// The colour behind the page: seen while rubber-banding, and by anything iOS

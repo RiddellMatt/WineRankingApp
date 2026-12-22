@@ -1,5 +1,5 @@
-import { useLayoutEffect, useState } from 'react'
-import { isNativeApp } from '../lib/platform'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { isNativeApp, nativePlatform } from '../lib/platform'
 import { registerLaunchOverlay, type LaunchOverlayPhase } from '../lib/nativeSplash'
 import { THEME_META, THEME_OPTIONS } from '../lib/themes'
 import { useAppTheme } from '../lib/useAppTheme'
@@ -11,9 +11,14 @@ export function AppLaunchOverlay() {
     isNativeApp() ? 'visible' : 'done',
   )
 
+  const logoRef = useRef<HTMLImageElement>(null)
+
   useLayoutEffect(() => {
     if (!isNativeApp()) return
     registerLaunchOverlay({
+      ready: async () => {
+        await logoRef.current?.decode()
+      },
       exit: () => setPhase('exiting'),
       done: () => setPhase('done'),
     })
@@ -31,9 +36,15 @@ export function AppLaunchOverlay() {
       aria-hidden="true"
     >
       {wordmark ? (
-        <img src={wordmark} alt="" className="app-launch-logo" decoding="async" />
+        <img
+          ref={logoRef}
+          src={wordmark}
+          alt=""
+          className={`app-launch-logo ${nativePlatform() === 'android' ? 'app-launch-logo--android' : ''}`}
+          decoding="sync"
+        />
       ) : (
-        <BrandMark className="app-launch-mark" size={88} />
+        <BrandMark size={88} />
       )}
     </div>
   )
