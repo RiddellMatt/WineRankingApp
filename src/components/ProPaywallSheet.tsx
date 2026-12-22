@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ProPlan } from '../config'
 import type { PaywallSource } from '../lib/analytics'
 import { storeName } from '../lib/iapConfig'
@@ -11,6 +11,8 @@ import { LegalDocLink } from './LegalDocLink'
 import { useProCheckout } from './useProCheckout'
 import { CloseButton } from './CloseButton'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
+import { UNPINNED } from '../lib/sheetFooterPin'
+import { useSheetFooterPin } from '../lib/useSheetFooterPin'
 
 /**
  * True only in `vite build --mode harness` (vite.config.ts): draws the store
@@ -86,7 +88,8 @@ export function ProPaywallSheet({
   const showReminderStep =
     trialDays !== null && trialDays > TRIAL_REMINDER_DAYS_BEFORE && isNativeApp()
   const benefits = trialEnds ? copy.benefits.slice(0, 3) : copy.benefits
-  const priceLabel = plan === 'annual' ? checkout.annualPriceLabel : checkout.monthlyPriceLabel
+  const priceFor = (choice: ProPlan) => (choice === 'annual' ? checkout.annualPriceLabel : checkout.monthlyPriceLabel)
+  const priceLabel = priceFor(plan)
   const cancelWhere = checkout.path === 'store' ? ` in ${storeName()}` : ''
 
   let ctaLabel: string
@@ -96,9 +99,43 @@ export function ProPaywallSheet({
   else if (trial) ctaLabel = `Start ${trial}`
   else ctaLabel = plan === 'annual' ? 'Continue with yearly' : 'Continue with monthly'
 
-  const terms = trial
-    ? `${trial[0].toUpperCase()}${trial.slice(1)}, then ${priceLabel}. Auto-renews; cancel anytime${cancelWhere} before the trial ends and you won’t be charged.`
-    : `${priceLabel}, auto-renews until you cancel${cancelWhere}.`
+  function termsFor(choice: ProPlan): string {
+    const free = choice === 'annual' ? checkout.annualTrialLabel : null
+    return free
+      ? `${free[0].toUpperCase()}${free.slice(1)}, then ${priceFor(choice)}. Auto-renews; cancel anytime${cancelWhere} before the trial ends and you won’t be charged.`
+      : `${priceFor(choice)}, auto-renews until you cancel${cancelWhere}.`
+  }
+
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const plansRef = useRef<HTMLDivElement>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  const fitFooter = useSheetFooterPin(sheet.sheetRef, bodyRef)
+
+  // The trial steps above the plans come and go with the plan. When the whole
+  // sheet scrolls, that would move the cards under the finger, so it scrolls by
+  // as much, and the body keeps whatever room the scroll can't make up.
+  const plansTop = useRef<number | null>(null)
+  function choosePlan(next: ProPlan) {
+    if (sheet.sheetRef.current?.classList.contains(UNPINNED)) plansTop.current = plansRef.current?.getBoundingClientRect().top ?? null
+    setPlan(next)
+  }
+  useLayoutEffect(() => {
+    const [panel, body, plans, before] = [sheet.sheetRef.current, bodyRef.current, plansRef.current, plansTop.current]
+    plansTop.current = null
+    if (!body) return
+    body.style.removeProperty('--pro-paywall-hold')
+    if (!panel || !plans || before == null) return
+    panel.scrollTop += plans.getBoundingClientRect().top - before
+    const short = before - plans.getBoundingClientRect().top
+    if (short > 0) body.style.setProperty('--pro-paywall-hold', `${body.offsetHeight + short}px`)
+  }, [plan, sheet.sheetRef])
+
+  // The error sits under the button, which can be off screen when the whole sheet scrolls.
+  useEffect(() => {
+    if (!checkout.error) return
+    fitFooter()
+    errorRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [checkout.error, fitFooter])
 
   async function handleContinue() {
     if (guest && onSaveAccount) {
@@ -138,13 +175,13 @@ export function ProPaywallSheet({
         aria-labelledby="pro-paywall-title"
       >
         <span className="sheet-grabber" aria-hidden="true" {...sheet.dragHandleProps} />
-        <div className="pro-paywall-body">
-          <div className="modal-header" {...sheet.dragHandleProps}>
-            <span className="pro-badge">PRO</span>
-            <CloseButton onClick={() => void sheet.close()} disabled={busy} />
-          </div>
-
-          <h2 id="pro-paywall-title" className="pro-paywall-title">
+        {/* Outside the scroll area, so close is there at every scroll position (#416). */}
+        <div className="modal-header" {...sheet.dragHandleProps}>
+          <span className="pro-badge">PRO</span>
+          <CloseButton onClick={() => void sheet.close()} disabled={busy} />
+        </div>
+        <div ref={bodyRef} className="pro-paywall-body">
+          <h2 id="pro-paywall-title" className="pro-paywall-title" data-keep-in-view>
             {copy.title}
           </h2>
           <p className="pro-paywall-lead">{copy.lead}</p>
@@ -179,18 +216,19 @@ export function ProPaywallSheet({
           )}
         </div>
 
-        {/* Pinned to the bottom so the plans, button and terms are always on screen. */}
+        {/* Pinned to the bottom so the plans, button and terms are always on screen,
+            unless large text leaves no room for the title above (useSheetFooterPin). */}
         <div className="pro-paywall-footer" data-harness={__HARNESS__ ? 'decanti-harness-footer' : undefined}>
           {(checkout.path !== 'unavailable' || __HARNESS__) && (
             <>
               {/* The billed amount stays the largest price on each card (App Store 3.1.2). */}
-              <div className="pro-paywall-plans" role="radiogroup" aria-label="Choose a plan">
+              <div ref={plansRef} className="pro-paywall-plans" role="radiogroup" aria-label="Choose a plan">
                 <button
                   type="button"
                   role="radio"
                   aria-checked={plan === 'annual'}
                   className={`pro-paywall-plan ${plan === 'annual' ? 'selected' : ''}`}
-                  onClick={() => setPlan('annual')}
+                  onClick={() => choosePlan('annual')}
                   disabled={busy}
                 >
                   <span className="pro-paywall-plan-check" aria-hidden="true" />
@@ -213,7 +251,7 @@ export function ProPaywallSheet({
                   role="radio"
                   aria-checked={plan === 'monthly'}
                   className={`pro-paywall-plan ${plan === 'monthly' ? 'selected' : ''}`}
-                  onClick={() => setPlan('monthly')}
+                  onClick={() => choosePlan('monthly')}
                   disabled={busy}
                 >
                   <span className="pro-paywall-plan-check" aria-hidden="true" />
@@ -235,7 +273,12 @@ export function ProPaywallSheet({
                   Pro belongs to your account, so save it first. You keep your cellar.
                 </p>
               )}
-              {(checkout.canCheckout || guest) && priceLabel && <p className="pro-paywall-terms">{terms}</p>}
+              {(checkout.canCheckout || guest) && priceLabel && (
+                // The other plan's terms hold their room, so choosing never resizes the footer.
+                <p className="pro-paywall-terms" data-other={termsFor(plan === 'annual' ? 'monthly' : 'annual')}>
+                  <span>{termsFor(plan)}</span>
+                </p>
+              )}
               {(checkout.path === 'store' || __HARNESS__) && (checkout.canCheckout || guest) && (
                 <button
                   type="button"
@@ -249,7 +292,7 @@ export function ProPaywallSheet({
             </>
           )}
 
-          {checkout.error && <p className="form-error">{checkout.error}</p>}
+          {checkout.error && <p ref={errorRef} className="form-error">{checkout.error}</p>}
 
           <div className="pro-paywall-links">
             <button

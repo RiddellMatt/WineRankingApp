@@ -9211,8 +9211,22 @@ html.native-ios-tab-bar .user-guide-card {
   }
 }
 
-.pro-paywall .modal-header {
-  margin-bottom: 0.6rem;
+.pro-paywall > .modal-header {
+  flex-shrink: 0;
+  margin-bottom: 0;
+  padding: 0.5rem 1.25rem 0.6rem;
+  /* Its own layer, like the scroll area below, so both snap to whole pixels. */
+  will-change: transform;
+}
+
+/* The whole sheet scrolls under it, so close stays in reach (#416). The grabber
+   scrolls away, and any padding the close button doesn't need: large text needs
+   the height. */
+.pro-paywall.footer-unpinned > .modal-header {
+  position: sticky;
+  top: calc(7px - 0.5rem);
+  z-index: 1;
+  background: var(--surface);
 }
 
 .pro-paywall .pro-badge {
@@ -9256,16 +9270,20 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .pro-paywall-plans {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   margin-bottom: 0.5rem;
 }
 
+/* Side by side in equal halves; at large text, where a price wouldn't fit on
+   one line, one above the other (#416). */
 .pro-paywall-plan {
+  flex: 1 1 0;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: flex-start;
   border-radius: 12px;
   border: 1.5px solid var(--border);
   background: transparent;
@@ -9275,10 +9293,15 @@ html.native-ios-tab-bar .user-guide-card {
   cursor: pointer;
   position: relative;
   padding: 0.7rem 0.8rem 0.75rem;
-  gap: 0.15rem;
+  gap: 0.15rem 0.6rem;
   transition:
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
+}
+
+.pro-paywall-plan-name,
+.pro-paywall-plan-note {
+  flex: 0 0 100%;
 }
 
 /* Selection is neutral so the red button below stays the one red thing. */
@@ -9305,9 +9328,11 @@ html.native-ios-tab-bar .user-guide-card {
   color: #3a2a05;
   border-radius: 999px;
   padding: 0.08rem 0.45rem;
+  white-space: nowrap;
 }
 
 .pro-paywall-plan-price {
+  white-space: nowrap;
   font-size: var(--fs-17);
   font-weight: 700;
 }
@@ -9345,6 +9370,24 @@ html.native-ios-tab-bar .user-guide-card {
     center / 0.85rem no-repeat;
 }
 
+/* Too narrow for two halves: one above the other, and tighter, so the chosen
+   price, the button and the terms still fit on one screen. */
+@container pro-paywall-footer (max-width: 16.5rem) {
+  .pro-paywall-plans {
+    gap: 0.4rem;
+  }
+
+  .pro-paywall-plan {
+    flex-basis: 100%;
+    padding-block: 0.45rem;
+    line-height: 1.3;
+  }
+
+  .pro-paywall-plan-check {
+    top: 0.5rem;
+  }
+}
+
 .pro-paywall-plan-sub {
   font-size: var(--fs-13);
   font-weight: 600;
@@ -9363,6 +9406,18 @@ html.native-ios-tab-bar .user-guide-card {
   text-align: center;
   margin: 0.5rem 0 0;
   line-height: 1.4;
+  display: grid;
+}
+
+.pro-paywall-terms > span,
+.pro-paywall-terms::after {
+  grid-area: 1 / 1;
+}
+
+/* The other plan's terms, for their height only. */
+.pro-paywall-terms::after {
+  content: attr(data-other);
+  visibility: hidden;
 }
 
 .pro-paywall-links {
@@ -9414,10 +9469,26 @@ html.native-ios-tab-bar .user-guide-card {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0.5rem 1.25rem 0.25rem;
+  padding: 0 1.25rem 0.25rem;
+}
+
+/* Choosing a plan holds the cards still (ProPaywallSheet), so the browser must
+   not correct the scroll as well. */
+.pro-paywall.footer-unpinned {
+  overflow-anchor: none;
+}
+
+.footer-unpinned > .pro-paywall-body {
+  min-height: var(--pro-paywall-hold, 0);
+}
+
+/* Room for the tab bar under an error scrolled into view. */
+.pro-paywall-footer > .form-error {
+  scroll-margin-bottom: calc(var(--safe-bottom) + 1rem);
 }
 
 .pro-paywall-footer {
+  container: pro-paywall-footer / inline-size;
   flex-shrink: 0;
   padding: 0.75rem 1.25rem max(0.75rem, var(--safe-bottom));
   border-top: 1px solid var(--border);
@@ -11684,29 +11755,29 @@ html.is-offline :is(
   .insights-leaders-body,
   .taste-quiz-body,
   .rank-reveal-body,
-  .offline-unpinned
+  .footer-unpinned
 )::after {
   content: '';
   display: block;
   height: var(--offline-sheet-space, 0px);
 }
 
-/* A footer too tall to fit the banner above it scrolls with the rest, so the
-   banner stays in place, off the header (#390). Important: the Pro sheet's own
-   rule outranks a plain one. */
-html.is-offline .offline-unpinned {
+/* A footer too tall to leave the top of the sheet in view scrolls with the rest:
+   the Pro sheet's at large text (#416), or offline any that the banner can't sit
+   above (#390). Important: the Pro sheet's own rule outranks a plain one. */
+html:root .footer-unpinned {
   overflow-x: hidden !important;
   overflow-y: auto !important;
   overscroll-behavior: contain;
 }
 
-html.is-offline .offline-unpinned > * {
+html:root .footer-unpinned > * {
   flex: none;
   overflow: visible;
 }
 
 /* The room is a flex item too, and would otherwise shrink to nothing. */
-html.is-offline .offline-unpinned::after {
+html:root .footer-unpinned::after {
   flex: none;
 }
 
