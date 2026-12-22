@@ -6,11 +6,27 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT, PRO_CONFIG } from '../../src/config.ts'
-import { createBackend } from './backend.mjs'
+import { USER_ID, createBackend } from './backend.mjs'
 import { assertClearOfTabBar, assertTheme, expireSession, isUnderTabBar, openApp, openPaywall, showToast } from './index.mjs'
 
 const text = (page) => page.evaluate(() => document.body.innerText)
 const segments = (page) => page.locator('.cellar-segment-btn').allInnerTexts()
+
+/** The account's cellar as the app keeps it on the phone. */
+const savedCopy = (page) => page.evaluate((id) => localStorage.getItem(`decanti.cellar-cache.v1.${id}`), USER_ID)
+
+/**
+ * Both counts, and every wine in Tried and Want to try, in order. Names only: the
+ * rest of a card can differ offline, because the app then drops Pro (its own bug).
+ */
+async function shownCellar(page) {
+  const counts = await segments(page)
+  const tried = await page.locator('.wine-list .wine-name').allInnerTexts()
+  await page.locator('.cellar-segment-btn').nth(1).click()
+  const wishlist = await page.locator('.wishlist-list .wine-name').allInnerTexts()
+  await page.locator('.cellar-segment-btn').nth(0).click()
+  return { counts, tried, wishlist }
+}
 
 const SETTINGS = 'GET /auth/v1/settings'
 const SIGN_UP = 'POST /auth/v1/signup'
@@ -184,7 +200,8 @@ const checks = {
       })
     }
     await withApp({ account: 'pro' }, async (page) => assert.rejects(openPaywall(page), /Pro accounts never see it/))
-    await withApp({ account: 'free', offline: true }, async (page) => assert.rejects(openPaywall(page), /offline cold start/))
+    // Offline the cellar still shows its wines, so the way to the sheet is there too (#429).
+    await withApp({ account: 'free', offline: true }, openPaywall)
     await withApp({ account: 'free', tabBar: 'ios' }, async (page) => {
       await openPaywall(page)
       const sheet = page.locator('.pro-paywall')
@@ -455,6 +472,40 @@ const checks = {
     assert.match(run.stderr, /HARNESS FAIL: 2 unmocked/)
     assert.match(run.stderr, /GET https:\/\/decanti-harness\.supabase\.co\/rest\/v1\/table_nobody_mocked/)
     assert.match(run.stderr, /GET https:\/\/example\.com\/away/)
+  },
+  '19 saved cellar: an offline cold start, and one where the profile request fails, keep every wine and the saved copy': async () => {
+    for (const account of ['pro', 'free']) {
+      for (const size of ['375x667', '430x932']) {
+        for (const theme of ['red', 'white']) {
+          const online = await withApp({ account, size, theme }, async (page) => ({ cellar: await shownCellar(page), copy: await savedCopy(page) }))
+          const wines = JSON.parse(online.copy).length
+          assert.ok(wines > 0)
+          assert.equal(online.cellar.tried.length + online.cellar.wishlist.length, wines)
+
+          const keepsWines = async (page, message) => {
+            await page.locator('.cellar-load-error').filter({ hasText: message }).waitFor()
+            assert.equal(await page.locator('.modal-backdrop').count(), 0, 'a sheet covers the wines')
+            assert.deepEqual(await shownCellar(page), online.cellar)
+            assert.equal(await savedCopy(page), online.copy, 'the saved copy changed')
+          }
+          const offline = "You're offline. Showing the wines saved on this phone."
+          await withApp({ account, size, theme, offline: true }, async (page) => {
+            await keepsWines(page, offline)
+            for (let launch = 2; launch <= 3; launch++) {
+              await page.reload()
+              await keepsWines(page, offline)
+            }
+          })
+          await withApp({ account, size, theme }, async (page) => {
+            await page.route('**/rest/v1/profiles?*', (route) => route.request().method() === 'GET'
+              ? route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, json: { message: 'down' } })
+              : route.fallback())
+            await page.reload()
+            await keepsWines(page, "Couldn't reach your account. Showing the wines saved on this phone.")
+          })
+        }
+      }
+    }
   },
 }
 

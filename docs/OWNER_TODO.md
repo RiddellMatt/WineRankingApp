@@ -14,6 +14,11 @@ Newest first. Each item says where it came from and why it matters.
   3. Google Play: when the listing exists, put the same address in Play Console → Store settings → Store listing contact details → Website.
   Why: Apple requires a support link that gets people help. The listing points at the homepage today, and the new page sends everyone to that inbox.
 
+### Offline cellar (#429)
+
+- [ ] **No TestFlight or Play build until #462 is merged** (2026-12-22, PR #461, which you merged the same day). #461 brings the saved wines back offline, but offline a Pro member is still treated as free (#462, p1), so one with 20 or more wines would see "You've used all 20 free wines. Upgrade". When you next ask for a build, check #462 is merged first, or tell Claude you accept it.
+  Why: a paying member with no signal would be told to pay again.
+
 ### Agent testers trial
 
 - [ ] **Set up the testers repo and start the first run** (2026-12-22, the agent-testers pull request). About 10 minutes on your Mac; the exact commands are in `docs/team/agent-testers/README.md`, "Set-up".

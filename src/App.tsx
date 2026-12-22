@@ -60,13 +60,9 @@ import { LoadError } from './components/LoadError'
 import { ViewLoading } from './components/ViewLoading'
 import { TOP_LIST_MIN, TOP_LIST_SIZE, topListEntries, topListTitle } from './lib/topList'
 import { shareTopList } from './lib/topListShare'
-import {
-  HOW_WAS_IT_EVENT,
-  cancelHowWasItExcept,
-  listenForHowWasIt,
-  scheduleHowWasIt,
-  takePendingHowWasIt,
-} from './lib/howWasIt'
+import { scheduleHowWasIt } from './lib/howWasIt'
+import { useAccountCellar } from './lib/useAccountCellar'
+import { useHowWasIt } from './lib/useHowWasIt'
 import { fetchPushNotificationPrefs } from './lib/pushPrefs'
 import { CellarSkeleton } from './components/CellarSkeleton'
 import { ProPaywallSheet } from './components/ProPaywallSheet'
@@ -121,14 +117,11 @@ import {
 import { STORAGE_PREFIX } from './brand'
 import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, upsertWine } from './lib/wineDb'
 import {
-  applyOutbox,
   flushOutbox,
-  loadCellarCache,
   loadOutbox,
   outboxEntryId,
   queueDelete,
   queueUpsert,
-  saveCellarCache,
   saveOutbox,
 } from './lib/cellarSync'
 import { isInCellar, normalizePours, timesTried } from './lib/winePours'
@@ -306,7 +299,38 @@ export default function App() {
   const cloudUser = user && !offlineMode ? user : null
   setActiveProgressUser(cloudUser?.id ?? null)
 
-  const [wines, setWines] = useState<Wine[]>(() => (offlineMode ? loadWines() : []))
+  const {
+    wines,
+    setWines,
+    cellarReady,
+    cellarPending,
+    cellarLoading,
+    cellarLoadFailed,
+    retryCellar,
+  } = useAccountCellar({
+    userId: cloudUser?.id ?? null,
+    deviceOnly: offlineMode,
+    discardIfReset: discardLocalProgressIfReset,
+    fetchWines,
+    onSignedOut: () => setUploadOffer(null),
+    onDiscarded: (userId) => {
+      saveHeldBackWines(userId, null)
+      setProgressResetTick((tick) => tick + 1)
+    },
+    onLoaded: (userId, cloud, discarded) => {
+      const local = discarded ? [] : loadWines()
+      // A guest who signed in to an existing account: offer their wines here.
+      const carried = isGuest ? null : takeGuestCarryOver(userId)
+      if (carried) {
+        setUploadOffer(carried)
+      } else if (cloud.length === 0 && local.length > 0) {
+        // Ask in the app, not with a browser dialog. The account shows its own
+        // (empty) cellar until the person decides; the device copy is kept.
+        setUploadOffer(local)
+      }
+      void flushCellarOutboxRef.current()
+    },
+  })
   const [friendWines, setFriendWines] = useState<Wine[]>([])
   const [friendCompletedJourneys, setFriendCompletedJourneys] = useState<Set<string>>(() => new Set())
   const [friendView, setFriendView] = useState<{
@@ -315,11 +339,8 @@ export default function App() {
     avatarUrl?: string
     focusWineId?: string
   } | null>(null)
-  const [cellarLoading, setCellarLoading] = useState(false)
+  const [friendCellarLoading, setFriendCellarLoading] = useState(false)
   const [lovedWinesOpen, setLovedWinesOpen] = useState(false)
-  /** The account's cellar couldn't load; the wines on this phone are shown instead. */
-  const [cellarLoadFailed, setCellarLoadFailed] = useState<'offline' | 'error' | null>(null)
-  const [cellarRetry, setCellarRetry] = useState(0)
   // Wines saved on this device when someone signs in to an empty account.
   const [uploadOffer, setUploadOffer] = useState<Wine[] | null>(null)
   const [historyImportOpen, setHistoryImportOpen] = useState(false)
@@ -327,7 +348,6 @@ export default function App() {
   // Set while the held-back device wines are uploading, so the Pro effect and
   // handleProUnlocked never send them twice.
   const heldBackUploadingRef = useRef(false)
-  const [cellarReady, setCellarReady] = useState(false)
   const [progressResetTick, setProgressResetTick] = useState(0)
   const [pro, setPro] = useState<boolean>(loadProStatus)
   const [view, setView] = useState<View>('cellar')
@@ -422,6 +442,9 @@ export default function App() {
   const xpFeedbackReadyRef = useRef(false)
   const pendingXpRef = useRef<{ previous: BadgeInput; next: BadgeInput } | null>(null)
   const winesRef = useRef(wines)
+  /** Who is signed in now, for saves that finish after an account switch. */
+  const accountRef = useRef(cloudUser?.id)
+  accountRef.current = cloudUser?.id
   const importInputRef = useRef<HTMLInputElement>(null)
   const contentRef = useRef<HTMLElement>(null)
 
@@ -1038,65 +1061,6 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [])
 
-  // Load cloud cellar when signed in.
-  useEffect(() => {
-    if (!cloudUser) {
-      if (offlineMode) setWines(loadWines())
-      setUploadOffer(null)
-      setCellarLoadFailed(null)
-      setCellarReady(true)
-      return
-    }
-    setCellarReady(false)
-    setCellarLoadFailed(null)
-    let cancelled = false
-    setCellarLoading(true)
-    ;(async () => {
-      let discarded = false
-      try {
-        discarded = await discardLocalProgressIfReset(cloudUser.id)
-        if (discarded) saveHeldBackWines(cloudUser.id, null)
-        if (discarded && !cancelled) setProgressResetTick((tick) => tick + 1)
-        const cloud = await fetchWines(cloudUser.id)
-        const local = discarded ? [] : loadWines()
-        // A guest who signed in to an existing account: offer their wines here.
-        const carried = isGuest ? null : takeGuestCarryOver(cloudUser.id)
-        if (!cancelled && carried) {
-          setUploadOffer(carried)
-        } else if (!cancelled && cloud.length === 0 && local.length > 0) {
-          // Ask in the app, not with a browser dialog. The account shows its own
-          // (empty) cellar until the person decides; the device copy is kept.
-          setUploadOffer(local)
-        }
-        if (!cancelled) {
-          // Changes made without signal sit on top until the account has them.
-          setWines(applyOutbox(cloud, loadOutbox(cloudUser.id)))
-          void flushCellarOutboxRef.current()
-        }
-      } catch (e) {
-        if (!cancelled) {
-          console.warn("Couldn't load the cellar from the account", e)
-          setCellarLoadFailed(isNetworkError(e) ? 'offline' : 'error')
-          // The last copy of this account's cellar on the phone, not the
-          // device-only cellar, which is usually empty once signed in.
-          setWines(
-            discarded ? [] : applyOutbox(loadCellarCache(cloudUser.id) ?? [], loadOutbox(cloudUser.id)),
-          )
-        }
-      } finally {
-        if (!cancelled) {
-          setCellarLoading(false)
-          setCellarReady(true)
-        }
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cloudUser?.id, offlineMode, cellarRetry])
-
   // Load profile for signed-in users.
   useEffect(() => {
     if (!cloudUser) {
@@ -1220,10 +1184,6 @@ export default function App() {
     xpFeedbackReadyRef.current = false
     pendingXpRef.current = null
     setXpToastItems([])
-    // A signed-in cellar load sets this false, then true when the fetch finishes.
-    // Clearing it here for an offline cellar leaves it false, because that load
-    // is synchronous and already ran in an earlier effect.
-    if (cloudUser?.id) setCellarReady(false)
   }, [cloudUser?.id, offlineMode])
 
   useEffect(() => {
@@ -1339,6 +1299,10 @@ export default function App() {
     setView('profile')
   }, [cloudUser?.email, profile?.displayName, guideOpen])
 
+  // A profile that didn't load may hold an answer. Asking anyway would cover the
+  // saved wines on an offline launch.
+  const profileUnknown = Boolean(cloudUser) && (!profileLoaded || !profile)
+
   // Taste vs value means little before there is anything to rank. New
   // cellars rank "both equally" until the third rated wine, then we ask once.
   const ratedTriedCount = cellarTried.filter((wine) => compositeScore(wine, rankingPreference) > 0).length
@@ -1356,7 +1320,7 @@ export default function App() {
         due: rankingQuestionDue,
         otherSheetOpen,
         profilePref: profile?.rankingPreference,
-        profilePending: Boolean(cloudUser) && !profileLoaded,
+        profilePending: profileUnknown,
         skippedThisSession: rankingPromptSkippedFor(rankingSkippedBy, cloudUser?.id),
         userId: cloudUser?.id,
       }),
@@ -1364,7 +1328,7 @@ export default function App() {
   }, [
     profile?.rankingPreference,
     cloudUser,
-    profileLoaded,
+    profileUnknown,
     progressResetTick,
     rankingQuestionDue,
     otherSheetOpen,
@@ -1405,7 +1369,7 @@ export default function App() {
     if (guideBootedRef.current) return
     if (!mainAppShell || authGateScreen) return
     if (cloudUser && !profileLoaded) return
-    if (!forceGuide && !cellarReady) return
+    if (!forceGuide && !cellarReady && !cellarLoadFailed) return
     // rankingSetupOpen is set by an effect, so it can still read false in the
     // same commit the question becomes due. Check the condition directly.
     const rankingPending =
@@ -1414,7 +1378,7 @@ export default function App() {
         due: rankingQuestionDue,
         otherSheetOpen: false,
         profilePref: profile?.rankingPreference,
-        profilePending: Boolean(cloudUser) && !profileLoaded,
+        profilePending: profileUnknown,
         skippedThisSession: rankingPromptSkippedFor(rankingSkippedBy, cloudUser?.id),
         userId: cloudUser?.id,
       })
@@ -1428,7 +1392,9 @@ export default function App() {
     authGateScreen,
     rankingSetupOpen,
     cellarReady,
+    cellarLoadFailed,
     profileLoaded,
+    profileUnknown,
     cloudUser,
     forceGuide,
     profile?.rankingPreference,
@@ -1557,16 +1523,6 @@ export default function App() {
     if (offlineMode) saveWines(wines)
   }, [wines, offlineMode])
 
-  // "How was it?" reminders: drop ones for wines already logged or deleted.
-  useEffect(() => {
-    if (!cloudUser?.id || !cellarReady || cellarLoading) return
-    void cancelHowWasItExcept(new Set(wines.filter((w) => w.status === 'wishlist').map((w) => w.id)))
-  }, [wines, cloudUser?.id, cellarReady, cellarLoading])
-
-  useEffect(() => {
-    void listenForHowWasIt()
-  }, [])
-
   // The Friday dinner push opens the Add tab, ready to scan a wine list.
   useEffect(() => {
     const onScan = () => {
@@ -1579,38 +1535,24 @@ export default function App() {
     return () => window.removeEventListener(SCAN_EVENT, onScan)
   }, [])
 
-  // A tap on the reminder opens the form to log and rate that wine.
-  const [howWasItWineId, setHowWasItWineId] = useState<string | null>(null)
-  useEffect(() => {
-    const onOpen = (event: Event) => setHowWasItWineId(String((event as CustomEvent).detail))
-    window.addEventListener(HOW_WAS_IT_EVENT, onOpen)
-    const pending = takePendingHowWasIt()
-    if (pending) setHowWasItWineId(pending)
-    return () => window.removeEventListener(HOW_WAS_IT_EVENT, onOpen)
-  }, [])
-  useEffect(() => {
-    if (!howWasItWineId || !cellarReady || cellarLoading) return
-    const wine = wines.find((w) => w.id === howWasItWineId)
-    setHowWasItWineId(null)
-    if (!wine || wine.status !== 'wishlist') return
-    track({ name: 'how_was_it_opened', props: {} })
-    setView('cellar')
-    if (!canAddTriedWine(triedCount(wines), pro)) {
-      openPaywall('cellar_full')
-      return
-    }
-    setFormMode('tried')
-    setEditing(wine)
-    setFormCreate(false)
-    setFormOpen(true)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the cellar can show the wine
-  }, [howWasItWineId, cellarReady, cellarLoading, wines])
-
-  // Keep a copy of the signed-in cellar on the phone, so it opens without signal.
-  useEffect(() => {
-    if (!cloudUser?.id || !cellarReady || cellarLoading) return
-    saveCellarCache(cloudUser.id, wines)
-  }, [wines, cloudUser?.id, cellarReady, cellarLoading])
+  useHowWasIt({
+    userId: cloudUser?.id ?? null,
+    ready: cellarReady,
+    wines,
+    // Opens the form to log and rate that wine.
+    onOpen: (wine) => {
+      track({ name: 'how_was_it_opened', props: {} })
+      setView('cellar')
+      if (!canAddTriedWine(triedCount(wines), pro)) {
+        openPaywall('cellar_full')
+        return
+      }
+      setFormMode('tried')
+      setEditing(wine)
+      setFormCreate(false)
+      setFormOpen(true)
+    },
+  })
 
   // Send changes made without signal when the connection or the app comes back.
   useEffect(() => {
@@ -1948,6 +1890,7 @@ export default function App() {
         }
       } catch (e) {
         if (isFreeCellarFullError(e)) {
+          if (accountRef.current !== cloudUser.id) return false
           setWines(previousWines)
           winesRef.current = previousWines
           badgeCellarBaselineRef.current = previousWines
@@ -2022,7 +1965,7 @@ export default function App() {
           first,
         )
         // Show the account's copy again, with anything still queued on top.
-        setCellarRetry((n) => n + 1)
+        retryCellar()
       }
     } finally {
       flushingOutboxRef.current = false
@@ -2343,6 +2286,7 @@ export default function App() {
       winesRef.current = next
       if (cloudUser) {
         const synced = await bulkUpsertWines(cloudUser.id, next, rankingPreference)
+        if (accountRef.current !== cloudUser.id) return
         setWines(synced)
         winesRef.current = synced
       }
@@ -2357,7 +2301,7 @@ export default function App() {
     avatarUrl?: string,
     focusWineId?: string,
   ) {
-    setCellarLoading(true)
+    setFriendCellarLoading(true)
     try {
       const [list, journeyMap] = await Promise.all([
         fetchWines(friendId),
@@ -2372,7 +2316,7 @@ export default function App() {
     } catch (e) {
       showError(failureMessage("Couldn't load their cellar.", e), e)
     } finally {
-      setCellarLoading(false)
+      setFriendCellarLoading(false)
     }
   }
 
@@ -2445,7 +2389,7 @@ export default function App() {
             </button>
           </div>
         )}
-        {cellarLoading && (
+        {(cellarLoading || friendCellarLoading) && (
           <p className="visually-hidden" role="status">
             Loading your cellar…
           </p>
@@ -2575,7 +2519,7 @@ export default function App() {
                     ? "You're offline. Showing the wines saved on this phone."
                     : "Couldn't reach your account. Showing the wines saved on this phone."
                 }
-                onRetry={() => setCellarRetry((n) => n + 1)}
+                onRetry={retryCellar}
               />
             )}
             <section className="cellar-segment" aria-label="Cellar view">
@@ -2722,7 +2666,7 @@ export default function App() {
             )}
 
             {cellarSegment === 'tried' && cellarTried.length === 0 ? (
-              cloudUser && !cellarReady ? (
+              cellarPending ? (
                 <CellarSkeleton />
               ) : cellarLoadFailed ? null : cellarExampleVisible(cellarTried.length, exampleDismissed) ? (
                 // With an empty cellar the example and its Scan button come first.
@@ -2767,6 +2711,8 @@ export default function App() {
                   )}
                 </>
               )
+            ) : cellarSegment === 'wishlist' && cellarWishlist.length === 0 && cellarPending ? (
+              <CellarSkeleton />
             ) : cellarSegment === 'wishlist' && cellarWishlist.length === 0 ? (
               <section className="empty cellar-empty">
                 <p className="cellar-empty-text">
