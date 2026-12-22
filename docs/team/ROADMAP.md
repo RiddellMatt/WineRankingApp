@@ -11,6 +11,8 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Next: the first 90 days after release (toward 500 new users)
 
+- #429 Offline: opening the app with no connection empties the cellar saved on the phone (p1; found with the harness in Chromium, not yet seen on a phone; needs a spec).
+- #421 App Store listing draft from the Growth trial (claude-roles #44): name, subtitle, keywords and description, waiting on Matt's approval of the exact change.
 - #416 Pro sheet at large text: the footer covers the close button, online too (p1, goes to the board). #412 Offline, the pill covers "Try it first" on the welcome screen (p1, goes to the board).
 - #404 Menu scan says "In your cellar, you rated it" for wines that only share two words, such as any Cabernet Sauvignon (p1).
 - #405 A two-price wine makes the result card's buttons collide at normal text size (p2). #406 Share sheet and 21+ dialog at large text (p2). #413 Android keyboard and the offline pill (p2). #414 Taste quiz and two sheets at large text (p2). #419 Rank reveal sheet at large text (p2).
@@ -25,6 +27,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-22: #424 shared render harness: one committed way to open the app as a guest, free or Pro account in either theme, at both sizes, with large text, offline, the iOS tab-bar inset, a toast or the real Pro price footer, with the backend answered locally (`docs/RENDER_HARNESS.md`; PR #422, QA pass with notes, UX no blockers, gate:board for the test-only Pro footer switch Matt approved). Follow-ups: #435 (p2). Trial: claude-roles #43.
 - 2026-12-22: #411 the 2 profile photos stored before #408 re-saved without camera metadata (production only, no code change; neither had a location).
 - 2026-12-22: #415 the "Your new #1" and "Your first ranked wine" headlines show in the White theme; they were invisible. Both themes now use the solid reward colour, so Red goes from a gradient to solid gold (PR #417, QA and UX pass).
 - 2026-12-22: #407 upload safety (PR #408, QA and UX pass; migration, functions and daily job live and checked on production): scan photos are deleted after every scan, `share-cards` takes only PNGs up to 5 MB, and profile photos lose their metadata from the next app build.
