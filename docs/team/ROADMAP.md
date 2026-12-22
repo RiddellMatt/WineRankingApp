@@ -25,7 +25,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
-- 2026-12-22: #404 scans say "In your cellar, you rated it" only for a wine the person has: the producer and the rest of the name must agree, and one match drives the score, reason and button on each card. Another vintage is named, with "Add the 2021" (PR #425, QA and UX pass). Real AI scan output was not measured.
+- 2026-12-22: #404 scans say "In your cellar, you rated it" only for a wine the person has: the producer and the rest of the name must agree, and one match drives the score, reason and button on each card. Another vintage is named, with "Add the 2021" (PR #425, gate:board; QA and UX pass). A check on real menus before the next store build is in `docs/OWNER_TODO.md`.
 - 2026-12-22: #411 the 2 profile photos stored before #408 re-saved without camera metadata (production only, no code change; neither had a location).
 - 2026-12-22: #415 the "Your new #1" and "Your first ranked wine" headlines show in the White theme; they were invisible. Both themes now use the solid reward colour, so Red goes from a gradient to solid gold (PR #417, QA and UX pass).
 - 2026-12-22: #407 upload safety (PR #408, QA and UX pass; migration, functions and daily job live and checked on production): scan photos are deleted after every scan, `share-cards` takes only PNGs up to 5 MB, and profile photos lose their metadata from the next app build.
