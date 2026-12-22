@@ -1,7 +1,8 @@
 /**
  * The app's real AuthProvider and Supabase client over a fake server (#428):
- * signing out, then each way in. Rendered to a string, so effects don't run and
- * state doesn't change; the functions it hands out are the real ones.
+ * signing out, then each way in. Most tests render to a string, so effects don't
+ * run and state doesn't change; the functions it hands out are the real ones.
+ * `mountAuth` runs the effects too, to see which account the app would open.
  */
 import assert from 'node:assert/strict'
 import test, { after, beforeEach } from 'node:test'
@@ -26,7 +27,7 @@ const localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k
 const page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
 Object.assign(globalThis, {
   localStorage, document: page, BroadcastChannel: undefined,
-  window: Object.assign(new EventTarget(), { localStorage, location: new URL('http://localhost/'), document: page }),
+  window: Object.assign(new EventTarget(), { localStorage, location: new URL('http://localhost/'), document: page, HTMLIFrameElement: class {} }),
 })
 
 type Answer = () => Response | Promise<Response>
@@ -55,6 +56,28 @@ function openAuth() {
   return auth!
 }
 const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const { createRoot } = await import('react-dom/client')
+/** The provider mounted for real. It draws nothing, so a bare event target stands in for the page. */
+function mountAuth() {
+  let auth: ReturnType<typeof useAuth> | null = null
+  /** The user on each render: who the app had open. */
+  const open: (string | null)[] = []
+  const Probe = () => {
+    auth = context.useAuth()
+    open.push(auth.user?.id ?? null)
+    return null
+  }
+  const root = createRoot(Object.assign(new EventTarget(), { nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: page }) as never)
+  root.render(createElement(context.AuthProvider, null, createElement(Probe)))
+  return { auth: () => auth!, open, unmount: () => root.unmount() }
+}
+/** An answer held back until `send`. */
+function held() {
+  let send = (_: Response) => {}
+  const reply = new Promise<Response>((resolve) => { send = resolve })
+  return { answer: () => reply, send: (response: Response) => send(response) }
+}
 
 beforeEach(async () => {
   answers = {}
@@ -142,6 +165,66 @@ test('a refresh already on its way cannot bring the account back (#428)', async 
   data.subscription.unsubscribe()
 })
 
+test('a signed-out refresh token is never sent, and a reply already on its way is refused (#428)', async () => {
+  const saved = createSavedSession(() => localStorage, KEY)
+  const reply = held()
+  let calls = 0
+  // Only the first request is held back, so one that shouldn't be sent fails the test instead of hanging it.
+  const keeping = saved.keepingFetch(async () => (calls++ === 0 ? reply.answer() : Response.json(session(3600, 'renewed'))))
+  const refresh = () => keeping('https://fakeproj.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: 'leaving-token' }) })
+  const refused = async (response: Response) => assert.deepEqual([response.status, (await response.json()).code], [400, 'refresh_token_not_found'])
+
+  const onItsWay = refresh()
+  store.set(KEY, JSON.stringify(session(-3600, 'leaving')))
+  const quiet = { initialize: async () => {}, signOut: async () => ({ error: null }) }
+  const server = { refreshSession: async () => ({ data: { session: null } }), admin: { signOut: async () => {} } }
+  await saved.end(quiet as never, () => server as never)
+
+  // Asked for after the sign-out: refused here, so the server can't renew it.
+  await refused(await refresh())
+  assert.equal(calls, 1)
+  // Sent before it: the renewed session in the reply never reaches auth-js.
+  reply.send(Response.json(session(3600, 'renewed')))
+  await refused(await onItsWay)
+})
+
+test('signing out while the app is still loading does not open the account afterwards (#428)', async () => {
+  const reply = held()
+  answers = { settings, token: reply.answer, logout: () => new Response(null, { status: 204 }) }
+  store.set(KEY, JSON.stringify(session(3600, 'loading')))
+  const app = mountAuth()
+  await later(50)
+  assert.deepEqual(sent.filter((name) => name === 'token'), ['token'], 'the launch refresh is on its way')
+  await app.auth().signOut()
+  const from = app.open.length
+  reply.send(Response.json(session(3600, 'loading')))
+  await later(50)
+  assert.deepEqual([...new Set(app.open.slice(from))].filter(Boolean), [])
+  assert.equal(app.auth().session, null)
+  app.unmount()
+})
+
+test('an account update that answers after sign-out does not open the account again (#428)', async () => {
+  const reply = held()
+  answers = { settings, token: () => Response.json(session(3600, 'updating')), user: reply.answer, logout: () => new Response(null, { status: 204 }) }
+  store.set(KEY, JSON.stringify(session(3600, 'updating')))
+  const app = mountAuth()
+  await later(50)
+  assert.equal(app.auth().user?.id, 'updating')
+  const updating = app.auth().updatePassword('new-password')
+  await later(20)
+  assert.ok(sent.includes('user'), 'the update is on its way')
+  await app.auth().signOut()
+  await later(20)
+  const from = app.open.length
+  reply.send(Response.json(session(3600, 'updating').user))
+  assert.equal(await updating, null)
+  await later(50)
+  assert.deepEqual([...new Set(app.open.slice(from))].filter(Boolean), [])
+  assert.equal(app.auth().session, null)
+  app.unmount()
+})
+
 test('online, signing out still ends the account on the server, renewing an expired token first (#428)', async () => {
   answers = { token: () => Response.json(session(3600, 'renewed')), logout: () => new Response(null, { status: 204 }) }
   store.set(KEY, JSON.stringify(session(3600, 'valid')))
@@ -184,8 +267,10 @@ test('a sign-out still finishing leaves the next account alone, on the phone and
 })
 
 test('on a phone, where storage takes a moment, a refresh being saved during the sign-out is undone (#428)', async () => {
+  // A logout that is never answered must not leave the session on the phone until it gives up.
+  const logouts = { answered: () => new Response(null, { status: 204 }), unanswered: () => new Promise<Response>(() => {}) }
   // Preferences answers calls one at a time, in order.
-  for (let delay = 0; delay < 14; delay++) {
+  for (const [logout, answer] of Object.entries(logouts)) for (let delay = 0; delay < 14; delay++) {
     const disk = new Map([[KEY, JSON.stringify(session(-3600, 'leaving'))]])
     let queue = Promise.resolve()
     const call = <T>(run: () => T) => {
@@ -195,7 +280,7 @@ test('on a phone, where storage takes a moment, a refresh being saved during the
     }
     const storage = { getItem: (k: string) => call(() => disk.get(k) ?? null), setItem: (k: string, v: string) => call(() => void disk.set(k, v)), removeItem: (k: string) => call(() => void disk.delete(k)) }
     const saved = createSavedSession(() => storage, KEY)
-    const server = async (input: RequestInfo | URL) => (String(input).includes('/token') ? Response.json(session(3600, 'renewed')) : new Response(null, { status: 204 }))
+    const server = async (input: RequestInfo | URL) => (String(input).includes('/token') ? Response.json(session(3600, 'renewed')) : answer())
     const make = (keep: boolean) => createClient('https://fakeproj.supabase.co', 'eyJ', { auth: { storageKey: keep ? KEY : `${KEY}-spare`, autoRefreshToken: false, detectSessionInUrl: false, persistSession: keep, ...(keep ? { storage } : {}) }, global: { fetch: keep ? saved.keepingFetch(server) : server } }).auth
     const auth = make(true)
     let open: string | null = null
@@ -205,6 +290,6 @@ test('on a phone, where storage takes a moment, a refresh being saved during the
     await later(delay)
     await saved.end(auth, () => make(false))
     await later(60)
-    assert.deepEqual([disk.has(KEY), open], [false, null], `signed out ${delay}ms into the refresh`)
+    assert.deepEqual([disk.has(KEY), open], [false, null], `signed out ${delay}ms into the refresh, logout ${logout}`)
   }
 })
