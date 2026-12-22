@@ -4,16 +4,18 @@ name: Gate check
 # Fails when a pull request changes code or config and has no gate: label, and lists any
 # docs/team/gate-paths match (the same rules as the lowcountry plugin's scripts/gate-check).
 # Docs-only changes (docs/**, *.md) pass without a label.
+# A draft with no gate: label is skipped: the gate hasn't run yet. Marking it ready runs the check.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
 
 permissions:
   contents: read
 
 jobs:
   gate:
+    if: ${{ !github.event.pull_request.draft || contains(join(github.event.pull_request.labels.*.name, ' '), 'gate:') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
