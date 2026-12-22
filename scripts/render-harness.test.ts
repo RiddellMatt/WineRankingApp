@@ -11,6 +11,8 @@ import { BACKEND, createBackend, USER_ID } from './harness/backend.mjs'
 
 /** In the Pro sheet's harness-only footer (src/components/ProPaywallSheet.tsx). */
 const MARKER = 'decanti-harness-footer'
+/** The stand-in store's switch (scripts/harness/store.ts), which can say an account paid. */
+const STORE_SWITCH = 'harnessReconcile'
 const root = new URL('..', import.meta.url).pathname
 const FAKE_ENV = { VITE_SUPABASE_URL: 'https://fakeproj.supabase.co', VITE_SUPABASE_ANON_KEY: 'eyJfake.eyJmYWtl.sig' }
 
@@ -29,11 +31,12 @@ test('the harness Pro footer is in the harness bundle and never in the mobile on
   const out = mkdtempSync(join(tmpdir(), 'decanti-bundles-'))
   try {
     // Names someone might expect to switch it on: only the build mode does.
-    build('mobile', join(out, 'mobile'), { ...FAKE_ENV, __HARNESS__: 'true', VITE_HARNESS: '1', HARNESS: '1' })
+    build('mobile', join(out, 'mobile'), { ...FAKE_ENV, __HARNESS__: 'true', VITE_HARNESS: '1', HARNESS: '1', HARNESS_STORE: '1' })
     const mobile = scripts(join(out, 'mobile'))
     assert.ok(mobile.includes('pro-paywall-footer'), 'the mobile bundle has the Pro sheet')
     assert.ok(mobile.includes('Purchases are unavailable in this build.'))
     assert.ok(!mobile.includes(MARKER), 'the marker reached the mobile bundle')
+    assert.ok(!mobile.includes(STORE_SWITCH), 'the stand-in store reached the mobile bundle')
     assert.ok(!mobile.includes('__HARNESS__'), 'the switch is not compiled away')
 
     // Real keys in the environment stay out of the harness bundle.
@@ -42,6 +45,10 @@ test('the harness Pro footer is in the harness bundle and never in the mobile on
     assert.ok(harness.includes(MARKER), 'the harness bundle has no marker')
     assert.ok(harness.includes(BACKEND))
     assert.doesNotMatch(harness, /realproj|eyJreal|phc_real/)
+    // The stand-in store is only in a harness build that asks for it.
+    assert.ok(!harness.includes(STORE_SWITCH))
+    build('harness', join(out, 'store'), { ...FAKE_ENV, HARNESS_STORE: '1' })
+    assert.ok(scripts(join(out, 'store')).includes(STORE_SWITCH), 'the switch has another name')
   } finally {
     rmSync(out, { recursive: true, force: true })
   }
