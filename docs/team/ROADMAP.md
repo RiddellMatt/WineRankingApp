@@ -10,7 +10,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Next: the first 90 days after release (toward 500 new users)
 
-- #429 Offline: opening the app with no connection empties the cellar saved on the phone (p1; found with the harness in Chromium, not yet seen on a phone; needs a spec).
+- #429 Offline, the cellar saved on the phone survives opening the app with no connection, a cold start no longer cancels "How was it?" reminders, and one account's wines stay out of another's saved copy: built in draft PR #461 (gate:board; QA and UX pass), waiting for Matt's merge. Don't ship it in an app build without #462: offline, a Pro member is treated as free, and with the wines back they'd see the upgrade prompt (needs a spec and a rank). Leftovers: #465.
 - #439 The app and site say "$60/year"; the App Store charges $59.99 (p1, goes to the board). #440 Website: add a support page and fix the free-scan count (p1, goes to the board).
 - #428 Offline, "Try it first" can't let a new person in, and stays broken after reconnecting until the app is reopened (p1; needs a spec).
 - Large-text and offline leftovers: #438 guide card, #444 Pro sheet, #446 share sheet and import sheet (p2). #448 Edit profile: saving your name offline says "Not signed in" (p2).

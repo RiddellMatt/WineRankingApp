@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Offline cellar (#429)
+
+- [ ] **Decide: merge PR #461, and rank #462** (2026-12-22, day shift, PR #461). The gate sent #461 to you because it makes an existing problem visible: offline, a Pro member is treated as free (#462), and once their saved wines show again they'd see "You've used all 20 free wines. Upgrade".
+  1. Merge #461, or hold it to merge together with the #462 fix. The gate, QA and UX recommend merging now: `main` is worse today (an empty cellar offline), and a merge starts no build.
+  2. Give #462 a priority (suggested: p1). The shifts can't start it until it is p0 or p1.
+  3. Don't ask for a TestFlight or Play build that includes #461 until #462 is merged.
+  Why: a paying member with no signal would be told to pay again.
+
 ### Same-wine matching (#404)
 
 - [ ] **Scan a few real menus or shelves before the next store build** (2026-12-22, PR #425). On a build that includes #425, signed in to an account with rated wines, scan 3 or 4 real menus or shop shelves, including at least one wine you have rated and some from the same grape or producer that you haven't.
