@@ -10,6 +10,7 @@ import { paywallCopy } from '../lib/paywallCopy'
 import { LegalDocLink } from './LegalDocLink'
 import { useProCheckout } from './useProCheckout'
 import { CloseButton } from './CloseButton'
+import { PlansCue } from './PlansCue'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { UNPINNED } from '../lib/sheetFooterPin'
 import { useSheetFooterPin } from '../lib/useSheetFooterPin'
@@ -131,7 +132,12 @@ export function ProPaywallSheet({
   }, [plan, sheet.sheetRef])
 
   // The error sits under the button, which can be off screen when the whole sheet scrolls.
+  // Only a new one: `fitFooter` is remade when the connection changes, which
+  // must not scroll back to an error already read.
+  const errorSeen = useRef<string | null>(null)
   useEffect(() => {
+    if (checkout.error === errorSeen.current) return
+    errorSeen.current = checkout.error
     if (!checkout.error) return
     fitFooter()
     errorRef.current?.scrollIntoView({ block: 'nearest' })
@@ -215,6 +221,8 @@ export function ProPaywallSheet({
             <p className="account-hint">Purchases are unavailable in this build.</p>
           )}
         </div>
+
+        <PlansCue panelRef={sheet.sheetRef} plansRef={plansRef} />
 
         {/* Pinned to the bottom so the plans, button and terms are always on screen,
             unless large text leaves no room for the title above (useSheetFooterPin). */}

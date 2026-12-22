@@ -9482,6 +9482,86 @@ html.native-ios-tab-bar .user-guide-card {
   min-height: var(--pro-paywall-hold, 0);
 }
 
+/* The way to the plans while they are below the screen (PlansCue): a strip
+   across the sheet, above the tab bar and the offline pill. Its box has no
+   height, so it moves nothing and the pin rule doesn't count it. Only on a
+   sheet that scrolls whole. */
+.pro-paywall-cue {
+  display: none;
+}
+
+.pro-paywall.footer-unpinned > .pro-paywall-cue {
+  display: block;
+  position: sticky;
+  bottom: max(var(--safe-bottom), var(--offline-sheet-space, 0px));
+  z-index: 1;
+  height: 0;
+  visibility: hidden;
+}
+
+.pro-paywall.footer-unpinned > .pro-paywall-cue.is-below {
+  visibility: visible;
+}
+
+.pro-paywall-cue > button {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  /* Fills what is below it (behind the tab bar or the offline pill), so no
+     half a line shows under the strip. A shadow adds nothing to scroll. */
+  box-shadow: 0 100vmax 0 100vmax var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* The same disc as the close button, pointing down. */
+.pro-paywall-cue > button > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+
+.pro-paywall-cue > button:active > span {
+  transform: scale(var(--press-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pro-paywall-cue > button > span {
+    transition: none;
+  }
+
+  .pro-paywall-cue > button:active > span {
+    transform: none;
+  }
+}
+
+.pro-paywall-cue svg {
+  transform: rotate(90deg);
+}
+
+.pro-paywall-cue > button:focus-visible {
+  outline: none;
+}
+
+.pro-paywall-cue > button:focus-visible > span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Room for the tab bar under an error scrolled into view. */
 .pro-paywall-footer > .form-error {
   scroll-margin-bottom: calc(var(--safe-bottom) + 1rem);

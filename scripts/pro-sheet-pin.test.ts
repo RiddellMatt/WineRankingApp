@@ -92,3 +92,19 @@ test('prices and the savings badge stay on one line, and the cards stack to make
   }
   assert.match(css.match(/\n\.pro-paywall-plans \{([^}]*)\}/)?.[1] ?? '', /flex-wrap: wrap/)
 })
+
+test('the cue to the plans takes no room, and shows only on a sheet that scrolls whole', () => {
+  assert.match(css, /\n\.pro-paywall-cue \{\s*display: none;/)
+  const shown = css.match(/\.pro-paywall\.footer-unpinned > \.pro-paywall-cue \{([^}]*)\}/)?.[1] ?? ''
+  // No height, so pinSheetFooter doesn't count it; above the tab bar and the offline pill.
+  assert.match(shown, /height: 0/)
+  assert.match(shown, /bottom: max\(var\(--safe-bottom\), var\(--offline-sheet-space, 0px\)\)/)
+  assert.match(shown, /visibility: hidden/)
+  const cue = readFileSync(new URL('../src/components/PlansCue.tsx', import.meta.url), 'utf8')
+  assert.match(cue, /aria-label="Go to plans"/)
+  assert.match(cue, /behavior: reduced \? 'auto' : 'smooth'/)
+})
+
+test('an error already seen is not scrolled to again when the connection changes', () => {
+  assert.match(sheet, /if \(checkout\.error === errorSeen\.current\) return\s+errorSeen\.current = checkout\.error/)
+})
