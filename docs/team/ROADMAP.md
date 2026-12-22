@@ -5,7 +5,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 ## Now (this cycle): release by 2027-01-31
 
 - Run the Android emulator check of the bundled OCR engine (queued in `docs/team/NATIVE_CHECKS.md`; billing is on, one run through the spend guard), then the offline basic-scan check on a phone (`docs/OWNER_TODO.md`).
-- Upload safety follow-ups: #411 the 2 avatars already stored may carry a location (p1), #409 plain photo error messages (p2).
+- Upload safety follow-up: #409 plain photo error messages (p2).
 - #393 launch funnel events: on a dev build `signed_up`, `user_intent_set`, `free_limit_reached` and `paywall_viewed` arrive and the edge-function PostHog key works (PR #394, gate:board). Release `signed_up`, `checkout_started`, `purchase_completed` and `trial_started` wait on the next TestFlight build and Matt's Sandbox purchase. Follow-ups: #395 badge save race (p2).
 - Code items blocking release are GitHub issues labelled `p0`. Steps only Matt can do (company accounts, store listing, Sandbox purchase, device pass) stay in `docs/OWNER_TODO.md` and `docs/LAUNCH_READINESS.md` section (b).
 
@@ -25,6 +25,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-22: #411 the 2 profile photos stored before #408 re-saved without camera metadata (production only, no code change; neither had a location).
 - 2026-12-22: #415 the "Your new #1" and "Your first ranked wine" headlines show in the White theme; they were invisible. Both themes now use the solid reward colour, so Red goes from a gradient to solid gold (PR #417, QA and UX pass).
 - 2026-12-22: #407 upload safety (PR #408, QA and UX pass; migration, functions and daily job live and checked on production): scan photos are deleted after every scan, `share-cards` takes only PNGs up to 5 MB, and profile photos lose their metadata from the next app build.
 - 2026-12-22: #390 part A: offline, every sheet scrolls clear of the offline pill, and the pill stays off pinned buttons (PR #410, gate:board; QA passes the final version, UX passed the round before it). Part B, the gap above the iOS tab bar, waits on an iPhone look (`docs/team/NATIVE_CHECKS.md`), so #390 stays open.
