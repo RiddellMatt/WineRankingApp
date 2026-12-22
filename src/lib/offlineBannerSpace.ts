@@ -46,9 +46,11 @@ export const OFFLINE_FOOTER_GAP_PX = 8
 
 /**
  * The least of a sheet's scroll area that stays visible above a raised banner,
- * in px: room for the header, its close button and a little of what follows.
+ * in px: room for the header and its close button, which end about 53px down
+ * at 160% text, and a gap. Asking for more unpinned the Pro sheet's footer on a
+ * small phone at normal text.
  */
-export const OFFLINE_MIN_CONTENT_PX = 120
+export const OFFLINE_MIN_CONTENT_PX = 64
 
 /** A sheet's layout, in px from the top of the viewport, for a given amount of room. */
 export interface OfflineSheetLayout {

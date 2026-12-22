@@ -26,6 +26,15 @@ const SPACE = '--offline-sheet-space'
 /** On a sheet whose footer scrolls with the rest, for want of room (index.css). */
 const UNPINNED = 'offline-unpinned'
 
+/**
+ * Footers holding a choice (the Pro sheet's plans) that have been unpinned, by
+ * sheet, with the screen it was decided for. The plans' footers differ in
+ * height, so one could fit where the other didn't, and choosing a plan would
+ * move the cards under the finger. Once unpinned it stays so until the screen
+ * changes or the connection returns.
+ */
+const unpinnedChoices = new WeakMap<HTMLElement, string>()
+
 export interface OfflineSheet {
   panel: HTMLElement
   /** Gets the room at its end (index.css, `--offline-sheet-space`). */
@@ -65,14 +74,14 @@ function contentEnd({ panel, scroller: el }: OfflineSheet): number {
   return Math.min(end, window.innerHeight)
 }
 
-/** The top of what stays pinned under the scroll area, or null. */
-function pinnedFooterTop({ panel, scroller }: OfflineSheet): number | null {
+/** What stays pinned under the scroll area, or null. */
+function pinnedFooter({ panel, scroller }: OfflineSheet): HTMLElement | null {
   if (scroller === panel) return null
   for (let next = scroller.nextElementSibling; next; next = next.nextElementSibling) {
     if (!(next instanceof HTMLElement) || next.offsetHeight === 0) continue
     // A dialog rendered inside the sheet, not part of its layout.
     if (getComputedStyle(next).position === 'fixed') continue
-    return layoutTop(next, panel)
+    return next
   }
   return null
 }
@@ -87,18 +96,24 @@ function stackOrder({ panel }: OfflineSheet): number {
 
 function layoutWith(sheet: OfflineSheet, space: number): OfflineSheetLayout {
   sheet.scroller.style.setProperty(SPACE, `${space}px`)
+  const footer = pinnedFooter(sheet)
   return {
     contentTop: Math.max(0, layoutTop(sheet.scroller, sheet.panel)),
     scrolls: sheet.scroller.scrollHeight > sheet.scroller.clientHeight + 1,
     contentEnd: contentEnd(sheet),
-    footerTop: pinnedFooterTop(sheet),
+    footerTop: footer ? layoutTop(footer, sheet.panel) : null,
     sheetBottom: layoutTop(sheet.panel, sheet.panel) + sheet.panel.offsetHeight,
   }
 }
 
-/** Sets the room at the end of a sheet, keeping its scroll position. Returns the banner's lift. */
+/**
+ * Sets the room at the end of a sheet, keeping its scroll position, except that
+ * a sheet whose footer is pinned again goes back to its top. Returns the
+ * banner's lift.
+ */
 function fitSheet(sheet: OfflineSheet, rest: OfflineBannerRest, hasFooter: boolean): number {
   const { panel, scroller } = sheet
+  const wasUnpinned = panel.classList.contains(UNPINNED)
   // Unpinned, the panel scrolls; pinned, the body does. Keep whichever it was.
   const panelTop = panel.scrollTop
   const scrollTop = scroller.scrollTop
@@ -112,15 +127,26 @@ function fitSheet(sheet: OfflineSheet, rest: OfflineBannerRest, hasFooter: boole
     target.scroller.style.setProperty(SPACE, `${solved.space}px`)
     return solved
   }
-  let { lift, unpin } = solve(sheet, hasFooter)
+  const screen = `${window.innerWidth}x${window.innerHeight} ${Math.round(rest.top)}-${Math.round(rest.bottom)}`
+  let unpin = hasFooter && unpinnedChoices.get(panel) === screen
+  let lift = 0
+  if (!unpin) ({ lift, unpin } = solve(sheet, hasFooter))
   if (unpin) {
+    if (pinnedFooter(sheet)?.querySelector('[role="radiogroup"]')) unpinnedChoices.set(panel, screen)
     panel.classList.add(UNPINNED)
     // Set, not removed: the body would inherit the panel's room.
     scroller.style.setProperty(SPACE, '0px')
     ;({ lift } = solve({ panel, scroller: panel }, false))
   }
-  if (panel.scrollTop !== panelTop) panel.scrollTop = panelTop
-  if (scroller.scrollTop !== scrollTop) scroller.scrollTop = scrollTop
+  // Pinned again, the panel can't be scrolled by hand, so a position left over
+  // from scrolling it whole would keep the close button off screen.
+  const repinned = wasUnpinned && !unpin
+  const top = repinned ? 0 : panelTop
+  if (panel.scrollTop !== top) panel.scrollTop = top
+  if (scroller !== panel) {
+    const bodyTop = repinned ? 0 : scrollTop
+    if (scroller.scrollTop !== bodyTop) scroller.scrollTop = bodyTop
+  }
   return lift
 }
 
@@ -139,7 +165,12 @@ export function fitOfflineSheets(sheets: OfflineSheet[], rest: OfflineBannerRest
 }
 
 export function clearOfflineSheetSpace({ panel, scroller }: OfflineSheet): void {
-  panel.classList.remove(UNPINNED)
+  unpinnedChoices.delete(panel)
+  if (panel.classList.contains(UNPINNED)) {
+    panel.classList.remove(UNPINNED)
+    panel.scrollTop = 0
+    scroller.scrollTop = 0
+  }
   panel.style.removeProperty(SPACE)
   scroller.style.removeProperty(SPACE)
 }
