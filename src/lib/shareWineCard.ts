@@ -59,17 +59,21 @@ function endWith(ctx: CanvasRenderingContext2D, line: string, ending: string, ma
   return cut(chars.join(''))
 }
 
-/** Wraps in the current font. Past `maxLines` the text is cut and ends in `cutEnding`. */
+/**
+ * Wraps in the current font. Past `maxLines` the text is cut and ends in `cutEnding`.
+ * `keep` follows the text and is never cut: a wine's vintage stays after the "…".
+ */
 export function wrapText(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
   maxLines = Infinity,
   cutEnding = '…',
+  keep = '',
 ): string[] {
   const lines: string[] = []
   let line = ''
-  for (const word of text.split(/\s+/).filter(Boolean)) {
+  for (const word of `${text} ${keep}`.split(/\s+/).filter(Boolean)) {
     const next = line ? `${line} ${word}` : word
     if (ctx.measureText(next).width <= maxWidth) {
       line = next
@@ -82,7 +86,9 @@ export function wrapText(
   }
   if (line) lines.push(line)
   if (lines.length <= maxLines) return lines
-  return lines.slice(0, maxLines).map((l, i) => (i === maxLines - 1 ? endWith(ctx, l, cutEnding, maxWidth) : l))
+  const body = keep ? wrapText(ctx, text, maxWidth) : lines
+  const ending = keep ? `${cutEnding} ${keep}` : cutEnding
+  return body.slice(0, maxLines).map((l, i) => (i === maxLines - 1 ? endWith(ctx, l, ending, maxWidth) : l))
 }
 
 function drawScoreBar(
@@ -268,15 +274,15 @@ function panelBlocks(
     },
   })
 
-  const addText = (text: string, face: 'display' | 'text', weight: number, px: number, color: string, gap: number, maxLines: number) => {
+  const addText = (text: string, face: 'display' | 'text', weight: number, px: number, color: string, gap: number, maxLines: number, keep = '') => {
     const size = s(px)
     const font = cardFont(face, weight, size)
     ctx.font = font
-    const lines = wrapText(ctx, text, width, maxLines)
+    const lines = wrapText(ctx, text, width, maxLines, '…', keep)
     if (lines.length === 0) return
     head.push(textBlock(ctx, lines, x, { font, color, size, lineHeight: Math.round(size * 1.18), gap: s(gap) }))
   }
-  addText(wine.vintage ? `${wine.name} ${wine.vintage}` : wine.name, 'display', 700, 76, COLORS.text, 36, 3)
+  addText(wine.name, 'display', 700, 76, COLORS.text, 36, 3, wine.vintage ? String(wine.vintage) : '')
   addText(wine.winery, 'text', 500, 40, COLORS.textMuted, 14, 2)
   addText([wine.type, wine.varietal, wine.region].filter(Boolean).join(' · '), 'text', 500, 32, COLORS.textMuted, 14, 2)
 

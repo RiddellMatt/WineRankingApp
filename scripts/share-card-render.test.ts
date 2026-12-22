@@ -45,7 +45,14 @@ function fakeContext() {
     },
     createLinearGradient: () => ({ addColorStop() {} }),
     moveTo: (_: number, y: number) => void boxes.push({ top: y, bottom: y }),
-    lineTo() {}, arc() {}, ellipse() {}, beginPath() {}, fill() {}, stroke() {}, clip() {}, save() {}, restore() {}, fillRect() {},
+    lineTo() {}, arc() {}, ellipse() {}, beginPath() {}, fill() {}, stroke() {}, clip() {}, fillRect() {},
+    saved: [] as string[],
+    save() {
+      this.saved.push(this.font)
+    },
+    restore() {
+      this.font = this.saved.pop()!
+    },
     quadraticCurveTo: (_: number, y: number) => void (boxes.at(-1)!.bottom = Math.max(boxes.at(-1)!.bottom, y)),
     closePath() {},
   }
@@ -137,11 +144,75 @@ test('long text is cut in order: notes, then taste rows; the name keeps 3 lines 
   for (const { id } of SHARE_CARD_FORMATS) {
     const { inside } = await render('C', id)
     const names = inside.filter((d) => d.font.includes('Display'))
-    assert.ok(names.length <= 3 && names.at(-1)!.text.endsWith('…'), id)
+    assert.ok(names.length <= 3 && names.at(-1)!.text.endsWith('… 2018'), id)
     assert.ok(inside.some((d) => d.text === '9.25') && inside.some((d) => d.text === "From Alex's cellar"))
     const hasNote = inside.some((d) => d.text.startsWith('"'))
     const allRows = ['Light', 'Smooth', 'Dry'].every((label) => inside.some((d) => d.text === label))
     assert.ok(!hasNote || allRows, `${id}: a taste row was cut before the note`)
+  }
+})
+
+const pichon = 'Château Pichon Longueville Comtesse de Lalande Grand Cru Classé'
+const longNames = [
+  [pichon, 1996],
+  ['Dr. Loosen Wehlener Sonnenuhr Riesling Spätlese Alte Reben', 2019],
+  ['Marchesi Antinori Tignanello Toscana Indicazione Geografica Tipica', 2019],
+] as const
+
+test('a long name is cut before its vintage, in every format', async () => {
+  for (const [name, vintage] of longNames) {
+    for (const { id } of SHARE_CARD_FORMATS) {
+      drawn = []
+      boxes = []
+      await card.renderShareWineCard({ wine: { ...wine, name, vintage }, score: 9 } as never, id)
+      const lines = drawn.filter((d) => d.font.includes('Display')).map((d) => d.text)
+      const where = `${vintage} ${id}: ${lines.join(' / ')}`
+      assert.ok(lines.length <= 3 && lines.at(-1)!.endsWith(` ${vintage}`), where)
+      assert.ok(lines.join(' ') === `${name} ${vintage}` || lines.at(-1)!.endsWith(`… ${vintage}`), where)
+    }
+  }
+})
+
+/** The year card's favourite bottle: the lines of its name, and where the title landed. */
+async function yearCard(name: string, winery: string, vintage: number | null, format: 'post' | 'story', full = true) {
+  const year = (await server.ssrLoadModule('/src/lib/yearInWineCard.ts')) as typeof import('../src/lib/yearInWineCard')
+  drawn = []
+  await year.renderYearInWineCard(
+    {
+      year: 2026, tastings: 24, newWines: 15, grapes: full ? 9 : 0,
+      countries: full ? [{ label: 'France', count: 8 }] : [], places: [],
+      topGrape: full ? { label: 'Nebbiolo', count: 6 } : null,
+      tasteLine: full ? 'Bold, dry reds with structure' : null,
+      topWines: [{ wine: { ...wine, name, winery, vintage }, score: 9.5 }],
+    } as never,
+    format,
+  )
+  const titles = drawn.filter((d) => d.text === 'My 2026')
+  const last = drawn.slice(drawn.lastIndexOf(titles.at(-1)!))
+  const lines = last.filter((d) => d.font.includes('Display') && d.size < 60 && d.text !== 'in wine').map((d) => d.text)
+  return { lines, titles: titles.map((d) => d.y), domain: last.at(-1)! }
+}
+
+test("the year card's favourite keeps its vintage in two lines, and names the wine, not only the producer", async () => {
+  for (const format of ['post', 'story'] as const) {
+    for (const [name, vintage] of longNames) {
+      const { lines } = await yearCard(name, '', vintage, format)
+      assert.ok(lines.length <= 2 && lines.at(-1)!.endsWith(`… ${vintage}`), lines.join(' / '))
+    }
+    const { lines } = await yearCard('Domaine de la Romanée-Conti La Tâche Grand Cru Monopole', 'Domaine de la Romanée-Conti', 1990, format)
+    assert.ok(lines.join(' ').startsWith('La Tâche') && lines.at(-1)!.endsWith('1990'), lines.join(' / '))
+  }
+  // A name that fits keeps its producer.
+  assert.deepEqual((await yearCard('Ridge Geyserville', 'Ridge', 2019, 'post')).lines.join(' '), 'Ridge Geyserville 2019')
+})
+
+test('only a year card with little to say is moved down', async () => {
+  for (const format of ['post', 'story'] as const) {
+    assert.equal((await yearCard('Barolo', '', 2018, format)).titles.length, 1)
+    const short = await yearCard('House red', '', null, format, false)
+    assert.equal(short.titles.length, 2)
+    assert.ok(short.titles[1]! - short.titles[0]! > 100, `${format}: ${short.titles}`)
+    assert.equal(short.domain.y, format === 'post' ? 1280 : 1810)
   }
 })
 
