@@ -1,5 +1,6 @@
 import type { Wine } from '../types'
 import { normalizeTriedOn } from './wineMoments'
+import { isGrapeOrRegionOnly, producerMissing } from './wineWords'
 
 /** One more time this bottle was opened, after the original tasting. */
 export interface Pour {
@@ -46,7 +47,8 @@ function identityText(value: string): string {
  * Same bottle already in the tried cellar.
  * The name has to match. Winery and vintage only rule a wine out when both
  * sides filled them in and they disagree, so a scan that missed the producer
- * still finds the bottle.
+ * still finds the bottle, unless the name is only a grape or a place
+ * ("Cabernet Sauvignon"), which any producer could have made.
  */
 export function findCellarDuplicate(
   wines: readonly Wine[],
@@ -61,6 +63,7 @@ export function findCellarDuplicate(
     if (identityText(wine.name) !== name) return false
     const otherWinery = identityText(wine.winery ?? '')
     if (winery && otherWinery && winery !== otherWinery) return false
+    if (producerMissing(candidate, wine)) return false
     if (
       candidate.vintage != null &&
       wine.vintage != null &&
@@ -70,4 +73,16 @@ export function findCellarDuplicate(
     }
     return true
   })
+}
+
+/**
+ * Whether to say "In your cellar" about a wine. A grape or place with no
+ * producer never is, even when the cellar has one saved under the same name.
+ */
+export function isInCellar(
+  wines: readonly Wine[],
+  candidate: Pick<Wine, 'name' | 'winery' | 'vintage'>,
+): boolean {
+  if (!candidate.winery?.trim() && isGrapeOrRegionOnly(candidate.name)) return false
+  return Boolean(findCellarDuplicate(wines, { ...candidate, id: 'draft', status: 'tried' }))
 }

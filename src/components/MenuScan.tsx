@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { predictScore } from '../lib/predictScore'
+import { compositeScore } from '../lib/ranking'
 import { PredictedScore } from './PredictedScore'
 import { track } from '../lib/analytics'
-import { findCellarDuplicate } from '../lib/winePours'
 import {
   isWishlistDuplicate,
   menuMatchTaste,
@@ -11,7 +11,7 @@ import {
 } from '../lib/wishlist'
 import { TasteDisplay } from './TasteProfile'
 import { tasteSummaryLine, toggleKey } from '../lib/tasteSummary'
-import { matchMenu, matchParsedMenuWines, mergeMenuMatches, type MenuMatch } from '../menuMatch'
+import { cellarButton, matchMenu, matchParsedMenuWines, mergeMenuMatches, type MenuMatch } from '../menuMatch'
 import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
 import {
@@ -52,7 +52,6 @@ interface Props {
   onScanBottle?: () => void
   onSaveWishlist: (wine: Wine) => void | Promise<void>
   onAddToCellar?: (wine: Wine) => void
-  isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
   tastePrior?: TastePrior | null
   /** Rated bottles from friends' cellars, for "your friends rated this". */
   friendWines?: readonly FriendWine[]
@@ -86,7 +85,6 @@ export function MenuScan({
   onScanBottle,
   onSaveWishlist,
   onAddToCellar,
-  isInCellar,
   tastePrior = null,
   friendWines = [],
 }: Props) {
@@ -517,9 +515,8 @@ export function MenuScan({
             const tasteOpen = openTaste.has(key)
             const tastePanelId = `menu-taste-${i}`
             const cellarDraft = menuMatchToTriedDraft(m)
-            const inCellar =
-              isInCellar?.(cellarDraft) ??
-              Boolean(findCellarDuplicate(wines, { ...cellarDraft, id: 'draft' }))
+            const cellarBtn = cellarButton(m)
+            const ratedBottle = m.cellarWine && compositeScore(m.cellarWine, rankingPreference) > 0 ? m.cellarWine : null
             return (
             <li className="menu-result" key={key}>
               <div
@@ -542,7 +539,9 @@ export function MenuScan({
                       wines,
                       rankingPreference,
                       tastePrior,
+                      ratedBottle,
                     )}
+                    ratedVintage={m.cellarVintage}
                     locked={!pro}
                     onUpgrade={() => onUpgrade()}
                   />
@@ -594,11 +593,11 @@ export function MenuScan({
                   {!detailsLocked && onAddToCellar && (
                     <button
                       type="button"
-                      className={`btn ghost small menu-save-btn ${inCellar ? 'saved' : ''}`}
-                      disabled={inCellar}
+                      className={`btn ghost small menu-save-btn ${cellarBtn.inCellar ? 'saved' : ''}`}
+                      disabled={cellarBtn.inCellar}
                       onClick={() => onAddToCellar(cellarDraft)}
                     >
-                      {inCellar ? 'In your cellar' : 'Add to cellar'}
+                      {cellarBtn.label}
                     </button>
                   )}
                   {!detailsLocked && (

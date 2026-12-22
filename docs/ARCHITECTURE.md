@@ -68,7 +68,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 
 ## AI scans
 
-- Menu and shelf: `lib/menuScanApi.ts` → `scan-menu`; UI `components/MenuScan.tsx`, `ScanHub.tsx`; matching in `src/menuMatch.ts`. A failed scan shows `ScanFailedCard`; what it says and offers is decided in `lib/scanFailure.ts`. Offline or network failures (menu and label) offer "Use basic scan" on the same photo (#334); whether that uses a free scan is `BASIC_FALLBACK_USES_FREE_SCAN` there.
+- Menu and shelf: `lib/menuScanApi.ts` → `scan-menu`; UI `components/MenuScan.tsx`, `ScanHub.tsx`; matching in `src/menuMatch.ts`. "In your cellar" on a result is decided by `lib/sameBottle.ts` (producer and name must agree, never a grape or place alone) and carried on the match: the card's reason, score, predicted score and button all read that one bottle (`cellarWine`), with the word lists in `lib/wineWords.ts` that `findCellarDuplicate` and `predictScore` share. A failed scan shows `ScanFailedCard`; what it says and offers is decided in `lib/scanFailure.ts`. Offline or network failures (menu and label) offer "Use basic scan" on the same photo (#334); whether that uses a free scan is `BASIC_FALLBACK_USES_FREE_SCAN` there.
 - Free and guest scans across all accounts are capped per day (`FREE_SCAN_DAILY_CAP`, `_shared/scanPreflight.ts`).
 - Label: `lib/labelScanApi.ts` → `scan-label`.
 - Scan photos go through the private `ai-scan-uploads` bucket. Both functions delete the caller's photo in a `finally`, on every exit once they know who's calling (`_shared/scanImage.ts`); `clean-scan-uploads` deletes anything older than 24 hours, once a day.
