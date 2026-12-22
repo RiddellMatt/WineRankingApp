@@ -54,6 +54,7 @@ A reel that conflicts with `DESIGN.md` loses unless the user wants to change the
 
 - A small fix that's clearly inside `DESIGN.md` can go ahead: follow `CLAUDE.md` (no-ui-slop skill, renders in both themes and sizes, `npx tsc -b`, `npm test`, `npm run lint`, `npm run build`, draft PR).
 - Anything larger, native, or a brand call: recommend it and ask first.
+- A reel that recommends a tool: before saying how it would be set up or what Claude can do alone, read the tool's own docs for where it runs (in this repo or one of its own), which versions it installs (Node, Xcode) and which secrets it needs, and compare the versions with `codemagic.yaml`.
 
 The user sends reels to explore an idea quickly, not to get a to-do list. "Nothing here is worth adding to Decanti" is a good outcome: lead with it when it's true, give the one or two reasons, and stop. Don't stretch for a weak suggestion to have something to recommend.
 
