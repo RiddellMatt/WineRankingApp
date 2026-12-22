@@ -8,11 +8,17 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Offline cellar (#429)
 
-- [ ] **Decide: merge PR #461, and rank #462** (2026-12-22, day shift, PR #461). The gate sent #461 to you because it makes an existing problem visible: offline, a Pro member is treated as free (#462), and once their saved wines show again they'd see "You've used all 20 free wines. Upgrade".
-  1. Merge #461, or hold it to merge together with the #462 fix. The gate, QA and UX recommend merging now: `main` is worse today (an empty cellar offline), and a merge starts no build.
-  2. Give #462 a priority (suggested: p1). The shifts can't start it until it is p0 or p1.
-  3. Don't ask for a TestFlight or Play build that includes #461 until #462 is merged.
+- [ ] **No TestFlight or Play build until #462 is merged** (2026-12-22, PR #461, which you merged the same day). #461 brings the saved wines back offline, but offline a Pro member is still treated as free (#462, p1), so one with 20 or more wines would see "You've used all 20 free wines. Upgrade". When you next ask for a build, check #462 is merged first, or tell Claude you accept it.
   Why: a paying member with no signal would be told to pay again.
+
+### Agent testers trial
+
+- [ ] **Set up the testers repo and start the first run** (2026-12-22, the agent-testers pull request). About 10 minutes on your Mac; the exact commands are in `docs/team/agent-testers/README.md`, "Set-up".
+  1. Make `decanti-testers` from the tool's template and run its `setup.sh` (read it first), giving it a token from `claude setup-token`.
+  2. Set `MAX_BUDGET_USD` to 1.
+  3. Tell Claude the repo exists, so it can add Decanti's two phones and checks to it.
+  4. Start the run with the `gh workflow run` command, then run `scripts/collect.sh <run id>` and send Claude the `runs/<run id>/` folder.
+  Why: Claude can't create the repo, add its secrets or read the encrypted reports, and the run is what shows whether simulated iPhones can clear the large-text lines in the native checks queue.
 
 ### Same-wine matching (#404)
 
