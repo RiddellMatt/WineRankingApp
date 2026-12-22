@@ -121,7 +121,11 @@ test('scan counts on the site match the real allowances', () => {
 })
 
 test('guide pages describe Pro scans and ranking truthfully', () => {
-  assert.doesNotMatch(mainText(read('public/cellar-tracker.html')), /adds label scans/)
+  // Free accounts have label scans, so Pro may only add "more" of them.
+  assert.doesNotMatch(
+    mainText(read('public/cellar-tracker.html')),
+    /\b(adds?|unlocks?)\s+(?!more\b)(\w+\s+){0,2}label[- ]scan/i,
+  )
   const journal = read('public/wine-journal.html')
   assert.match(mainText(journal), /ranks the list by your scores/)
   assert.doesNotMatch(journal, /buy again sit at the top|ranked journal of what you would buy again/)
