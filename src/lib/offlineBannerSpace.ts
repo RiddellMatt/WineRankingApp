@@ -1,3 +1,5 @@
+import { footerStaysPinned } from './sheetFooterPin'
+
 /** Gap kept between the end of a scroll area and the offline banner, in px. */
 export const OFFLINE_BANNER_GAP_PX = 12
 
@@ -31,14 +33,17 @@ export function offlineBannerSpacePx({ bannerTop, bannerHeight, scrollAreaInnerB
 
 /** The class a sheet puts on <html> to scroll-lock `.content` (lockAppScroll.ts). */
 const SCROLL_LOCK_CLASS = 'app-scroll-locked'
+/** The class App.tsx puts on <html> while the guide card shows. */
+const GUIDE_CLASS = 'user-guide-open'
 
 /**
  * False while a sheet scroll-locks `.content`: it then reads as overflow
  * hidden, so a measurement would take the page-scroll fallback and keep it
- * after the sheet closes (#335).
+ * after the sheet closes (#335). Also false while the guide shows: the banner
+ * is then at the top of the screen, not where the page has to clear it (#412).
  */
 export function isOfflineSpaceMeasurable(rootClasses: { contains(name: string): boolean }): boolean {
-  return !rootClasses.contains(SCROLL_LOCK_CLASS)
+  return !rootClasses.contains(SCROLL_LOCK_CLASS) && !rootClasses.contains(GUIDE_CLASS)
 }
 
 /** Gap between a raised banner and the pinned footer under it, in px. */
@@ -46,9 +51,8 @@ export const OFFLINE_FOOTER_GAP_PX = 8
 
 /**
  * The least of a sheet's scroll area that stays visible above a raised banner,
- * in px: room for the header and its close button, which end about 53px down
- * at 160% text, and a gap. Asking for more unpinned the Pro sheet's footer on a
- * small phone at normal text.
+ * in px, for a sheet that doesn't say what must show (`keep`): room for a
+ * header and its close button, which end about 53px down at 160% text, and a gap.
  */
 export const OFFLINE_MIN_CONTENT_PX = 64
 
@@ -64,6 +68,8 @@ export interface OfflineSheetLayout {
   footerTop: number | null
   /** The sheet's bottom edge. */
   sheetBottom: number
+  /** How much of the scroll area must show without scrolling (sheetFooterPin.ts). */
+  keep?: number
 }
 
 /** The banner's resting place, in px from the top of the viewport. */
@@ -77,7 +83,7 @@ export interface OfflineBannerRest {
  * Zero when they don't meet: the footer starts below the banner, or the whole
  * sheet ends above it.
  */
-export function offlineBannerLiftPx({ footerTop, sheetBottom }: OfflineSheetLayout, rest: OfflineBannerRest): number {
+export function offlineBannerLiftPx({ footerTop, sheetBottom }: Pick<OfflineSheetLayout, 'footerTop' | 'sheetBottom'>, rest: OfflineBannerRest): number {
   if (footerTop == null || sheetBottom <= rest.top) return 0
   return Math.max(0, Math.ceil(rest.bottom + OFFLINE_FOOTER_GAP_PX - footerTop))
 }
@@ -110,7 +116,7 @@ export function solveOfflineSheet(
     return {
       lift,
       // A short sheet that shows all it has isn't squeezed, however little that is.
-      unpin: lift > 0 && layout.scrolls && rest.top - lift - layout.contentTop < OFFLINE_MIN_CONTENT_PX,
+      unpin: lift > 0 && layout.scrolls && !footerStaysPinned(rest.top - lift - layout.contentTop, layout.keep ?? OFFLINE_MIN_CONTENT_PX),
       space: Math.max(0, Math.ceil(layout.contentEnd - (rest.top - lift - OFFLINE_BANNER_GAP_PX))),
     }
   }

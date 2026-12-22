@@ -122,9 +122,9 @@ test('the rank reveal and upload sheets pin their buttons, so the banner and toa
 })
 
 test('an unpinned sheet scrolls whole, and nothing is left on it back online', () => {
-  assert.match(css, /html\.is-offline \.offline-unpinned\s*\{\s*overflow-x:\s*hidden !important;\s*overflow-y:\s*auto !important/)
+  assert.match(css, /html:root \.footer-unpinned\s*\{\s*overflow-x:\s*hidden !important;\s*overflow-y:\s*auto !important/)
   // As a flex item the room would shrink to nothing and nothing would scroll clear.
-  assert.match(css, /\.offline-unpinned::after\s*\{\s*flex:\s*none/)
+  assert.match(css, /\.footer-unpinned::after\s*\{\s*flex:\s*none/)
   assert.match(sheetSpace, /clearOfflineSheetSpace[\s\S]*classList\.remove\(UNPINNED\)/)
 })
 
@@ -170,8 +170,8 @@ test('on a small phone the banner may leave only the header above it, and the fo
 
 /**
  * Enough of a sheet for the measuring to run: a fixed panel over the whole
- * screen, a scrolling body and a footer holding a choice. `footer.height` can
- * be changed between measurements, as choosing a plan does.
+ * screen, a scrolling body and a footer, whose height can be changed between
+ * measurements.
  */
 function fakeSheet(footerHeight: number) {
   class El {
@@ -191,8 +191,14 @@ function fakeSheet(footerHeight: number) {
     offsetParent: El | null = null
     parentElement: El | null = null
     nextElementSibling: El | null = null
-    querySelector(selector: string): El | null {
-      return selector === '[role="radiogroup"]' ? this : null
+    children: El[] = []
+    title = 0
+    rows: number[] = []
+    querySelector(): unknown {
+      return this.title ? { getBoundingClientRect: () => ({ bottom: this.title }) } : null
+    }
+    querySelectorAll() {
+      return this.rows.map((height) => ({ getBoundingClientRect: () => ({ height }) }))
     }
     getBoundingClientRect() {
       return { top: 0 }
@@ -205,6 +211,7 @@ function fakeSheet(footerHeight: number) {
   body.offsetParent = footer.offsetParent = panel
   body.offsetTop = 40
   body.nextElementSibling = footer
+  panel.children = [body, footer]
   const resize = (height: number) => {
     footer.offsetHeight = height
     footer.offsetTop = SCREEN - height
@@ -214,11 +221,12 @@ function fakeSheet(footerHeight: number) {
   Object.assign(globalThis, {
     HTMLElement: El,
     window: { innerWidth: 375, innerHeight: SCREEN },
+    document: { documentElement: new El() },
     getComputedStyle: (el: El) => ({ position: el === panel ? 'fixed' : 'static', paddingBottom: '0', borderBottomWidth: '0', zIndex: '1' }),
   })
   const sheetOf = { panel, scroller: body } as unknown as OfflineSheet
-  const unpinned = () => panel.classes.has('offline-unpinned')
-  return { panel, sheet: sheetOf, resize, unpinned }
+  const unpinned = () => panel.classes.has('footer-unpinned')
+  return { panel, body, sheet: sheetOf, resize, unpinned }
 }
 
 test('reconnecting puts a sheet that was scrolled whole back at its top', () => {
@@ -242,15 +250,56 @@ test('a re-measure that pins the footer again puts the sheet back at its top', (
   assert.equal(panel.scrollTop, 0)
 })
 
-test('choosing a plan with a shorter footer leaves the sheet unpinned and where it was', () => {
+test('staying unpinned keeps the scroll position; a footer that fits again is pinned at once', () => {
   const { panel, sheet: open, resize, unpinned } = fakeSheet(600)
   fitOfflineSheets([open], REST)
   panel.scrollTop = 300
-  resize(400)
+  resize(580)
   fitOfflineSheets([open], REST)
   assert.equal(unpinned(), true)
   assert.equal(panel.scrollTop, 300)
-  clearOfflineSheetSpace(open)
+  // Nothing is remembered: what fits now decides (#416).
+  resize(400)
   fitOfflineSheets([open], REST)
-  assert.equal(unpinned(), false, 'decided afresh after reconnecting')
+  assert.equal(unpinned(), false)
+  assert.equal(panel.scrollTop, 0)
+})
+
+/** A Pro sheet: a 29px title, and rows above the plans that change with the plan. */
+function choiceSheet(footerHeight: number, rows: number[]) {
+  const open = fakeSheet(footerHeight)
+  open.body.title = 29
+  open.body.rows = rows
+  return open
+}
+
+// 66px between the body's top and the banner raised above a 500px footer.
+test('offline, the title alone decides: a row too tall to read whole keeps the plans and button pinned', () => {
+  const { body, sheet: open, unpinned } = choiceSheet(500, [88])
+  const room = REST.top - (REST.bottom + OFFLINE_FOOTER_GAP_PX - (SCREEN - 500)) - body.offsetTop
+  assert.ok(room >= 29 && room < 88, `${room}px of room`)
+  // As the trial steps come and go with the plan, nothing flips.
+  for (const rows of [[88], [45], [88]]) {
+    body.rows = rows
+    fitOfflineSheets([open], REST)
+    assert.equal(unpinned(), false, `rows ${rows}`)
+  }
+})
+
+test('offline, a footer that hides the title scrolls, and is pinned again once it fits', () => {
+  const { sheet: open, resize, unpinned } = choiceSheet(560, [45])
+  fitOfflineSheets([open], REST)
+  assert.equal(unpinned(), true)
+  resize(500)
+  fitOfflineSheets([open], REST)
+  assert.equal(unpinned(), false)
+})
+
+test('a sheet that says what must show is held to that, not to the default', () => {
+  // 93px between the body's top and the raised banner.
+  const layout: OfflineSheetLayout = { contentTop: 47, scrolls: true, contentEnd: 201, footerTop: 201, sheetBottom: 667 }
+  const { lift } = solveOfflineSheet(() => layout, REST)
+  const room = REST.top - lift - layout.contentTop
+  assert.equal(solveOfflineSheet(() => ({ ...layout, keep: room }), REST).unpin, false)
+  assert.equal(solveOfflineSheet(() => ({ ...layout, keep: room + 1 }), REST).unpin, true)
 })

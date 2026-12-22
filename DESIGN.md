@@ -31,6 +31,7 @@ Status messages are neutral grey, never gold or red, so they don't read as error
 - Body font: Inter (`--font-body`). Display font: Plus Jakarta Sans (`--font-display`).
 - Use the eleven-step scale `--fs-11` … `--fs-34`, modelled on the iOS text styles. Don't add new sizes.
 - In the iOS app the root size follows the phone's text size (Dynamic Type), so size text in rem.
+- Large text (up to 150%) never pushes a sheet's title or its buttons off the screen: the middle scrolls and the buttons stay pinned, with toasts above them. Let padding and gaps give way with `--text-growth`, which is 0 at the default size, and let rows wrap, rather than switching layout at a set size.
 - Use uppercase only for small eyebrow labels, not for headings or buttons.
 
 ## Shape and spacing
@@ -50,6 +51,7 @@ Status messages are neutral grey, never gold or red, so they don't read as error
 
 - Every tap target is at least 44×44px. Small text links get an invisible 44px layer.
 - Sheets have a grabber, a `CloseButton`, and one sticky primary action within thumb reach. The grabber works: dragging it closes the sheet (see Navigation).
+- A pinned footer never hides the top of its sheet. The Pro sheet's stays pinned only while the header, the whole title and any one line of the offer fit above it (offline, where the banner takes the room, the header and title are enough); at large text on a small phone the whole sheet scrolls, footer included, and the header with Close stays at the top. While the plans are below the screen then, a strip with a down chevron at the bottom edge goes to them. The strip paints only its own box, never the content below it. Its plan cards stack, Yearly first, when a price wouldn't fit on one line.
 - Destructive actions sit away from other actions and ask first (`askConfirm`).
 
 ## Motion
@@ -86,7 +88,7 @@ Design every state, not just the full one:
 - **Empty:** one sentence and one action that fills the screen (for example "Log your first wine").
 - **Loading:** placeholder rows, never a blank page.
 - **Error:** say what failed in plain words, with a way to retry. Use `showToast` or `showError` from `src/lib/feedback.ts`, never `window.alert`. Raw errors go to the console.
-- **Offline:** the offline pill shows above the tab bar, and above the pinned footer of an open sheet; a footer too tall for that scrolls with the sheet while offline. Scroll areas, sheets included, end with room for it.
+- **Offline:** the offline pill shows above the tab bar, and above the pinned footer of an open sheet; a footer too tall for that scrolls with the sheet while offline. Scroll areas, sheets included, end with room for it. On the welcome screen it sits at the bottom edge, under the buttons, and the logo shrinks to make room; with the guide open it moves to the top of the screen. A toast then shows at the top.
 - **Long text and small screens:** check at 375×667 (iPhone SE) and 430×932 (Pro Max).
 
 ## Copy

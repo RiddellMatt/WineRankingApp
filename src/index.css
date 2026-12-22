@@ -80,6 +80,9 @@
   --content-scroll-pad: 1.25rem;
   --modal-sheet-top-gap: 15dvh;
   --keyboard-inset: 0px;
+  /* How far the text size is above the default: 0 there, 8px at 150%. Lets
+     padding and gaps give way as text grows, with no jump at any one size. */
+  --text-growth: max(0px, 1rem - 16px);
   --text-faint: #a08490;
   --score-text-tint: #ffffff;
   --score-text-amount: 42%;
@@ -3551,9 +3554,14 @@ button.tasting-tag-pill-btn.active {
   justify-content: center;
 }
 
+/* Fits the screen: the preview gives up height first, then the middle scrolls.
+   The title and the buttons stay in view (#406). */
 .share-sheet-panel {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: 480px;
+  max-height: calc(100dvh - var(--safe-top) - 0.75rem);
   background: var(--surface);
   border: 1px solid var(--border);
   border-bottom: none;
@@ -3568,13 +3576,35 @@ button.tasting-tag-pill-btn.active {
   border-radius: 999px;
   background: var(--border);
   margin: 0 auto 0.85rem;
+  flex-shrink: 0;
 }
 
 .share-sheet-title {
   margin: 0 0 0.35rem;
   font-family: var(--font-display);
-  font-size: var(--fs-20);
+  /* Capped by the screen height, so a long wine name leaves room for the
+     destinations. Never smaller than at the default text size. */
+  font-size: min(var(--fs-20), max(20px, 3.4dvh));
   text-align: center;
+}
+
+.share-sheet-title,
+.share-sheet-secondary {
+  flex-shrink: 0;
+}
+
+.share-sheet-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.share-sheet-body > *,
+.share-sheet-body::after {
+  flex-shrink: 0;
 }
 
 .share-sheet-lead {
@@ -6543,7 +6573,9 @@ html.show-banner-ad .account-panel {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 0.75rem;
+  /* At large text the numbers go under the name. */
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
   padding: 0.55rem 0;
   border-bottom: 1px solid var(--border);
 }
@@ -6556,7 +6588,8 @@ html.show-banner-ad .account-panel {
 .badge-tiers-goal-steps {
   font-size: var(--fs-13);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  margin-left: auto;
+  text-align: right;
 }
 
 .badge-tiers-examples {
@@ -9219,8 +9252,22 @@ html.native-ios-tab-bar .user-guide-card {
   }
 }
 
-.pro-paywall .modal-header {
-  margin-bottom: 0.6rem;
+.pro-paywall > .modal-header {
+  flex-shrink: 0;
+  margin-bottom: 0;
+  padding: 0.5rem 1.25rem 0.6rem;
+  /* Its own layer, like the scroll area below, so both snap to whole pixels. */
+  will-change: transform;
+}
+
+/* The whole sheet scrolls under it, so close stays in reach (#416). The grabber
+   scrolls away, and any padding the close button doesn't need: large text needs
+   the height. */
+.pro-paywall.footer-unpinned > .modal-header {
+  position: sticky;
+  top: calc(7px - 0.5rem);
+  z-index: 1;
+  background: var(--surface);
 }
 
 .pro-paywall .pro-badge {
@@ -9264,16 +9311,20 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .pro-paywall-plans {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   margin-bottom: 0.5rem;
 }
 
+/* Side by side in equal halves; at large text, where a price wouldn't fit on
+   one line, one above the other (#416). */
 .pro-paywall-plan {
+  flex: 1 1 0;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: flex-start;
   border-radius: 12px;
   border: 1.5px solid var(--border);
   background: transparent;
@@ -9283,10 +9334,15 @@ html.native-ios-tab-bar .user-guide-card {
   cursor: pointer;
   position: relative;
   padding: 0.7rem 0.8rem 0.75rem;
-  gap: 0.15rem;
+  gap: 0.15rem 0.6rem;
   transition:
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
+}
+
+.pro-paywall-plan-name,
+.pro-paywall-plan-note {
+  flex: 0 0 100%;
 }
 
 /* Selection is neutral so the red button below stays the one red thing. */
@@ -9313,9 +9369,11 @@ html.native-ios-tab-bar .user-guide-card {
   color: #3a2a05;
   border-radius: 999px;
   padding: 0.08rem 0.45rem;
+  white-space: nowrap;
 }
 
 .pro-paywall-plan-price {
+  white-space: nowrap;
   font-size: var(--fs-17);
   font-weight: 700;
 }
@@ -9353,6 +9411,24 @@ html.native-ios-tab-bar .user-guide-card {
     center / 0.85rem no-repeat;
 }
 
+/* Too narrow for two halves: one above the other, and tighter, so the chosen
+   price, the button and the terms still fit on one screen. */
+@container pro-paywall-footer (max-width: 16.5rem) {
+  .pro-paywall-plans {
+    gap: 0.4rem;
+  }
+
+  .pro-paywall-plan {
+    flex-basis: 100%;
+    padding-block: 0.45rem;
+    line-height: 1.3;
+  }
+
+  .pro-paywall-plan-check {
+    top: 0.5rem;
+  }
+}
+
 .pro-paywall-plan-sub {
   font-size: var(--fs-13);
   font-weight: 600;
@@ -9371,6 +9447,18 @@ html.native-ios-tab-bar .user-guide-card {
   text-align: center;
   margin: 0.5rem 0 0;
   line-height: 1.4;
+  display: grid;
+}
+
+.pro-paywall-terms > span,
+.pro-paywall-terms::after {
+  grid-area: 1 / 1;
+}
+
+/* The other plan's terms, for their height only. */
+.pro-paywall-terms::after {
+  content: attr(data-other);
+  visibility: hidden;
 }
 
 .pro-paywall-links {
@@ -9422,10 +9510,107 @@ html.native-ios-tab-bar .user-guide-card {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0.5rem 1.25rem 0.25rem;
+  padding: 0 1.25rem 0.25rem;
+}
+
+/* Choosing a plan holds the cards still (ProPaywallSheet), so the browser must
+   not correct the scroll as well. */
+.pro-paywall.footer-unpinned {
+  overflow-anchor: none;
+}
+
+.footer-unpinned > .pro-paywall-body {
+  min-height: var(--pro-paywall-hold, 0);
+}
+
+/* The way to the plans while they are below the screen (PlansCue): a strip
+   across the sheet, above the tab bar and the offline pill. Its box has no
+   height, so it moves nothing and the pin rule doesn't count it. Only on a
+   sheet that scrolls whole. */
+.pro-paywall-cue {
+  display: none;
+}
+
+.pro-paywall.footer-unpinned > .pro-paywall-cue {
+  display: block;
+  position: sticky;
+  bottom: max(var(--safe-bottom), var(--offline-sheet-space, 0px));
+  /* Read by PlansCue: how much of the bottom the tab bar covers. */
+  scroll-margin-bottom: var(--safe-bottom);
+  z-index: 1;
+  height: 0;
+  visibility: hidden;
+}
+
+.pro-paywall.footer-unpinned > .pro-paywall-cue.is-below {
+  visibility: visible;
+}
+
+.pro-paywall-cue > button {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  /* Paints its own box and nothing more: a fill below it hid plan cards that
+     could still be tapped. */
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* The same disc as the close button, pointing down. */
+.pro-paywall-cue > button > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+
+.pro-paywall-cue > button:active > span {
+  transform: scale(var(--press-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pro-paywall-cue > button > span {
+    transition: none;
+  }
+
+  .pro-paywall-cue > button:active > span {
+    transform: none;
+  }
+}
+
+.pro-paywall-cue svg {
+  transform: rotate(90deg);
+}
+
+.pro-paywall-cue > button:focus-visible {
+  outline: none;
+}
+
+.pro-paywall-cue > button:focus-visible > span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Room for the tab bar under an error scrolled into view. */
+.pro-paywall-footer > .form-error {
+  scroll-margin-bottom: calc(var(--safe-bottom) + 1rem);
 }
 
 .pro-paywall-footer {
+  container: pro-paywall-footer / inline-size;
   flex-shrink: 0;
   padding: 0.75rem 1.25rem max(0.75rem, var(--safe-bottom));
   border-top: 1px solid var(--border);
@@ -9538,12 +9723,25 @@ html.native-ios-tab-bar .user-guide-card {
 
 /* ── Share card preview ─────────────────────────────── */
 
-.share-sheet-preview {
-  display: block;
+/* Holds the card's place while it loads, and can be squeezed: the card inside
+   keeps its shape at whatever height is left. */
+.share-sheet-body > .share-sheet-preview-frame {
+  position: relative;
+  display: flex;
+  flex-shrink: 1;
+  justify-content: center;
   width: min(62%, 15rem);
   aspect-ratio: 4 / 5;
+  min-height: 5rem;
+  margin: 0 auto 0.8rem;
+}
+
+.share-sheet-preview {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  aspect-ratio: 4 / 5;
   object-fit: cover;
-  margin: 0.2rem auto 0.8rem;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--bg-soft);
@@ -9557,6 +9755,33 @@ html.native-ios-tab-bar .user-guide-card {
   50% {
     opacity: 0.55;
   }
+}
+
+/* ── 21+ check before a shop opens ──────────────────── */
+
+/* The text scrolls and both buttons stay in view. The gap above the dialog
+   shrinks as text grows, to leave the text the room (#406). */
+.shop-age-backdrop {
+  --modal-sheet-top-gap: calc(15dvh - var(--text-growth) * 9);
+}
+
+.shop-age-gate {
+  display: flex;
+  flex-direction: column;
+}
+
+.shop-age-gate > .modal-header {
+  flex-shrink: 0;
+}
+
+.shop-age-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shop-age-body > p {
+  margin: 0;
 }
 
 /* ── Rank reveal after saving ───────────────────────── */
@@ -9584,6 +9809,42 @@ html.native-ios-tab-bar .user-guide-card {
   animation: rank-reveal-rise 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
 
+/* The text scrolls and the buttons stay pinned when it doesn't all fit (#406). */
+.rank-reveal-panel:has(> .rank-reveal-footer) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--safe-top) - 0.75rem);
+}
+
+.rank-reveal-panel > .rank-reveal-body {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rank-reveal-panel > .rank-reveal-footer {
+  display: block;
+  flex-shrink: 0;
+  padding-top: 1rem;
+}
+
+/* The gap above the buttons belongs to the footer, so it stays when the text
+   scrolls behind. */
+.rank-reveal-body > :last-child {
+  margin-bottom: 0;
+}
+
+.rank-reveal-body:has(> .rank-reveal-lead:last-child) + .rank-reveal-footer {
+  padding-top: 0.85rem;
+}
+
+/* First in the upload sheet: the grabber's margin is gap enough. */
+.rank-reveal-body > .rank-reveal-title:first-child {
+  margin-top: 0;
+}
+
 .rank-reveal-wine {
   display: flex;
   align-items: center;
@@ -9602,7 +9863,8 @@ html.native-ios-tab-bar .user-guide-card {
 .rank-reveal-title {
   margin: 0.55rem 0 0.2rem;
   font-family: var(--font-display);
-  font-size: var(--fs-28);
+  /* Capped by the screen height, so the new wine's row shows on opening. */
+  font-size: min(var(--fs-28), max(28px, 5dvh));
   letter-spacing: -0.02em;
   line-height: 1.15;
 }
@@ -9614,7 +9876,7 @@ html.native-ios-tab-bar .user-guide-card {
 .rank-reveal-lead {
   margin: 0 0 0.85rem;
   color: var(--text-dim);
-  font-size: var(--fs-15);
+  font-size: min(var(--fs-15), max(15px, 2.8dvh));
 }
 
 .rank-reveal-ladder {
@@ -9683,6 +9945,18 @@ html.native-ios-tab-bar .user-guide-card {
   justify-content: center;
   gap: 0.4rem;
   min-height: 3rem;
+}
+
+/* Side by side with one-line labels; one above the other when they don't fit. */
+.rank-reveal-footer > .rank-reveal-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.rank-reveal-footer > .rank-reveal-actions > .btn {
+  flex: 1 1 4rem;
+  padding-inline: calc(1.25rem - var(--text-growth) * 2);
+  white-space: nowrap;
 }
 
 .rank-reveal-done {
@@ -10397,14 +10671,17 @@ button.predicted-score.is-locked {
   gap: 0.5rem;
 }
 
+/* The name needs 6rem for its longest word. Without that beside the choices,
+   every row puts them underneath, so the rows still match (#414). */
 .taste-quiz-grapes li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.3rem 0.4rem;
 }
 
 .taste-quiz-grape-name {
+  flex: 1 1 6rem;
   font-size: var(--fs-15);
   line-height: 1.2;
 }
@@ -11686,41 +11963,43 @@ html.is-offline :is(
   .modal-backdrop > .modal:not(.wine-form-modal, .wine-detail-sheet, .pro-paywall, .insights-leaders-modal, .ranking-onboarding),
   .share-sheet-panel,
   .rank-reveal-panel,
+  .share-sheet-body,
+  .shop-age-body,
   .wine-form-body,
   .wine-detail-body,
   .pro-paywall-body,
   .insights-leaders-body,
   .taste-quiz-body,
   .rank-reveal-body,
-  .offline-unpinned
+  .footer-unpinned
 )::after {
   content: '';
   display: block;
   height: var(--offline-sheet-space, 0px);
 }
 
-/* A footer too tall to fit the banner above it scrolls with the rest, so the
-   banner stays in place, off the header (#390). Important: the Pro sheet's own
-   rule outranks a plain one. */
-html.is-offline .offline-unpinned {
+/* A footer too tall to leave the top of the sheet in view scrolls with the rest:
+   the Pro sheet's at large text (#416), or offline any that the banner can't sit
+   above (#390). Important: the Pro sheet's own rule outranks a plain one. */
+html:root .footer-unpinned {
   overflow-x: hidden !important;
   overflow-y: auto !important;
   overscroll-behavior: contain;
 }
 
-html.is-offline .offline-unpinned > * {
+html:root .footer-unpinned > * {
   flex: none;
   overflow: visible;
 }
 
 /* The room is a flex item too, and would otherwise shrink to nothing. */
-html.is-offline .offline-unpinned::after {
+html:root .footer-unpinned::after {
   flex: none;
 }
 
 /* The rank reveal and the upload sheet keep their buttons pinned while
-   offline, so the banner and its toasts sit above them (#390). Online the two
-   wrappers have no box. */
+   offline, so the banner and its toasts sit above them (#390). Online they are
+   pinned too, by the rules under "Rank reveal after saving" (#406). */
 .rank-reveal-body,
 .rank-reveal-footer {
   display: contents;
@@ -11830,6 +12109,144 @@ html.is-offline .rank-reveal-panel:not(.import-sheet) {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* Offline on the welcome screen (#412). There is no tab bar, so the banner sits
+   at the bottom edge and the screen ends above it. The choices never need a
+   scroll: the logo gives up its height first, then the gaps. */
+html.is-offline:has(.auth-welcome) .offline-banner {
+  bottom: max(0.75rem, var(--safe-bottom));
+}
+
+html.is-offline .auth-welcome {
+  --offline-room: calc(max(0.75rem, var(--safe-bottom)) + var(--offline-banner-height, 2.6rem) + 0.5rem);
+  padding-bottom: calc(var(--offline-room) + var(--keyboard-inset, 0px));
+  scroll-padding-bottom: calc(var(--offline-room) + 0.5rem + var(--keyboard-inset, 0px));
+}
+
+/* The banner already says there is no connection. */
+html.is-offline .auth-welcome .auth-config-error {
+  display: none;
+}
+
+html.is-offline:has(.auth-welcome) .offline-banner + .toast-region {
+  bottom: calc(max(0.75rem, var(--safe-bottom)) + var(--offline-banner-height, 2.6rem) + 0.5rem);
+}
+
+/* On the choices, a toast covers the logo instead of the buttons. */
+html.is-offline:has(.auth-choices) .offline-banner + .toast-region {
+  top: calc(var(--safe-top) + 0.5rem);
+  bottom: auto;
+  /* Wider at large text on a small phone, so it wraps to fewer lines. */
+  left: max(clamp(0.35rem, calc((100dvh - 36rem) * 999), 0.75rem), var(--safe-left));
+  right: max(clamp(0.35rem, calc((100dvh - 36rem) * 999), 0.75rem), var(--safe-right));
+}
+
+html.is-offline:has(.auth-choices) .toast {
+  gap: clamp(0.25rem, calc((100dvh - 36rem) * 999), 0.75rem);
+  padding-left: clamp(0.6rem, calc((100dvh - 36rem) * 999), 1rem);
+}
+
+html.is-offline:has(.auth-choices) .toast-dismiss {
+  padding: 0 clamp(0.35rem, calc((100dvh - 36rem) * 999), 0.75rem);
+}
+
+html.is-offline .auth-choices {
+  /* What the screen has left for the logo once the buttons have their room. */
+  --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 17rem);
+}
+
+html.is-offline .auth-choices:has(.auth-commit > .form-error:not(.auth-config-error)) {
+  --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 22rem);
+}
+
+html.is-offline .auth-choices .auth-brand {
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+/* Times 999: all or nothing, so neither shows as a sliver. */
+html.is-offline .auth-choices .decanti-logo-auth {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: clamp(0px, calc((var(--offline-logo-room) - 2.5rem) * 999), 100%);
+}
+
+html.is-offline .auth-choices .auth-tagline {
+  flex: none;
+  max-height: clamp(0px, calc((var(--offline-logo-room) - 7rem) * 999), 8rem);
+  margin-top: clamp(0px, calc((var(--offline-logo-room) - 7rem) * 999), 0.5rem);
+  overflow: hidden;
+}
+
+html.is-offline .auth-choices .auth-commit {
+  gap: clamp(0.35rem, calc((var(--offline-logo-room) - 4rem) / 4), 0.65rem);
+  padding-top: clamp(0.35rem, calc((var(--offline-logo-room) - 4rem) / 4), 1.25rem);
+}
+
+html.is-offline .auth-choices :is(.auth-guest, .auth-legal) {
+  margin-top: 0;
+}
+
+html.is-offline .auth-choices .auth-legal {
+  column-gap: clamp(0.25rem, calc((var(--offline-logo-room) - 5rem) * 999), 1rem);
+}
+
+/* Offline with the guide open, the banner moves to the top of the screen, off
+   the card and its buttons, and a toast sits under it (#412). */
+html.is-offline.user-guide-open .offline-banner {
+  top: calc(var(--safe-top) + 0.5rem);
+  bottom: auto;
+}
+
+html.is-offline.user-guide-open .offline-banner + .toast-region {
+  top: calc(var(--safe-top) + 0.5rem + var(--offline-banner-height, 2.6rem) + 0.5rem);
+  bottom: auto;
+}
+
+/* At large text on a small phone the card alone nearly fills the screen, so it
+   tightens to leave the banner its place. Times 999: each value is either the
+   online one (the last) or the tight one (the first). */
+html.is-offline .user-guide-card {
+  --guide-room: calc((100dvh - 36rem) * 999);
+  left: max(clamp(0.35rem, var(--guide-room), 0.75rem), var(--safe-left));
+  right: max(clamp(0.35rem, var(--guide-room), 0.75rem), var(--safe-right));
+  padding: clamp(0.6rem, var(--guide-room), 1.05rem) clamp(0.7rem, var(--guide-room), 1.1rem) clamp(0.6rem, var(--guide-room), 1rem);
+}
+
+html.is-offline .user-guide-kicker {
+  margin-bottom: clamp(0.1rem, var(--guide-room), 0.25rem);
+}
+
+html.is-offline .user-guide-card h2 {
+  margin-bottom: clamp(0.1rem, var(--guide-room), 0.35rem);
+}
+
+html.is-offline .user-guide-body {
+  margin-bottom: clamp(0.5rem, var(--guide-room), 0.95rem);
+}
+
+html.is-offline .user-guide-actions {
+  gap: clamp(0.35rem, var(--guide-room), 0.5rem);
+}
+
+html.is-offline .user-guide-actions .btn {
+  min-height: 44px;
+  padding-inline: clamp(0.5rem, var(--guide-room), 1.25rem);
+}
+
+/* The last step's three buttons: one per row, or the two lists side by side. */
+html.is-offline .user-guide-actions-stack {
+  flex-flow: row wrap;
+}
+
+html.is-offline .user-guide-actions-stack .btn {
+  flex: 1 1 clamp(40%, var(--guide-room), 100%);
+  width: auto;
+}
+
+html.is-offline .user-guide-actions-stack .btn:last-child {
+  flex-basis: 100%;
 }
 
 @keyframes toast-in {
@@ -12241,6 +12658,8 @@ html .auth-screen.auth-save .auth-card {
    Opens over the list from the tapped card; the body scrolls and Edit stays
    pinned within thumb reach. */
 .modal-backdrop.modal-backdrop.wine-detail-backdrop {
+  /* The sheet gets taller as text grows, to make up for its taller footer. */
+  --modal-sheet-top-gap: calc(15dvh - var(--text-growth) * 8);
   align-items: flex-end;
   padding: max(var(--modal-sheet-top-gap), calc(var(--safe-top) + 0.75rem)) 0 0;
 }
@@ -12350,8 +12769,10 @@ html .auth-screen.auth-save .auth-card {
 .wine-detail-footer {
   flex-shrink: 0;
   display: flex;
+  /* At large text, Edit takes a row of its own above the tools (#414). */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.25rem 0.75rem;
   padding: 0.75rem 1.25rem max(0.75rem, var(--safe-bottom));
   border-top: 1px solid var(--border);
 }
@@ -12372,6 +12793,8 @@ html.native-ios-tab-bar .pro-paywall-footer {
   display: flex;
   align-items: center;
   gap: 0.25rem;
+  /* On its own row at large text, it stays at the right edge. */
+  margin-left: auto;
 }
 
 /* Delete sits apart from Share and Shop. */

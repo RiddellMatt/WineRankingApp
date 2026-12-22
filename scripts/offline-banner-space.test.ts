@@ -67,3 +67,41 @@ test('the measurement re-runs when .content appears and when root classes change
   assert.match(host, /treeObserver\.disconnect\(\)/)
   assert.match(host, /isOfflineSpaceMeasurable\(root\.classList\)/)
 })
+
+test('nothing is measured while the guide shows, with the banner at the top of the screen (#412)', () => {
+  assert.equal(isOfflineSpaceMeasurable(classes(['native-app', 'user-guide-open'])), false)
+  // The class is the one App.tsx toggles.
+  assert.match(readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8'), /toggle\('user-guide-open', guideOpen\)/)
+})
+
+/** Every rule after the #412 heading, as [selector, body]. */
+function offlineWelcomeAndGuideRules(): [string, string][] {
+  const start = css.indexOf('/* Offline on the welcome screen (#412).')
+  const end = css.indexOf('@keyframes toast-in', start)
+  assert.ok(start > 0 && end > start, 'the #412 block is missing')
+  const block = css.slice(start, end).replace(/\/\*[\s\S]*?\*\//g, '')
+  return [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim(), m[2]])
+}
+
+test('the welcome and guide rules apply only while offline, so online stays as it was (#412)', () => {
+  const rules = offlineWelcomeAndGuideRules()
+  assert.ok(rules.length > 10)
+  for (const [selector] of rules) assert.match(selector, /^html\.is-offline/, selector)
+})
+
+test('the welcome screen ends above the banner, and the save-account sheet is left alone (#412)', () => {
+  const rules = new Map(offlineWelcomeAndGuideRules())
+  assert.match(rules.get('html.is-offline .auth-welcome') ?? '', /--offline-room:[^;]*var\(--offline-banner-height/)
+  assert.match(rules.get('html.is-offline .auth-welcome') ?? '', /padding-bottom: calc\(var\(--offline-room\)/)
+  const auth = readFileSync(new URL('../src/components/AuthScreen.tsx', import.meta.url), 'utf8')
+  assert.match(auth, /save \? ` auth-save\$\{saveSheet\.closingClass\}` : ' auth-welcome'/)
+  assert.match(auth, /phone && !showEmail && !save \? ' auth-choices' : ''/)
+})
+
+test('with the guide open the banner is at the top, and toasts sit under it (#412)', () => {
+  const rules = new Map(offlineWelcomeAndGuideRules())
+  const banner = rules.get('html.is-offline.user-guide-open .offline-banner') ?? ''
+  assert.match(banner, /top:[^;]*var\(--safe-top\)/)
+  assert.match(banner, /bottom: auto/)
+  assert.match(rules.get('html.is-offline.user-guide-open .offline-banner + .toast-region') ?? '', /top:[^;]*var\(--offline-banner-height/)
+})
