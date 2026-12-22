@@ -6582,6 +6582,11 @@ html.show-banner-ad .account-panel {
   margin-top: 0.65rem;
 }
 
+.account-hero-actions .link-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .account-flash {
   display: flex;
   flex-direction: column;

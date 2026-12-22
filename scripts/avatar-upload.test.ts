@@ -63,8 +63,12 @@ let uploaded: { path: string; body: File; contentType: string } | undefined
 let failCleanup = false
 let failSave = false
 let hangList = false
+/** What auth and the profile save answer when a test makes them fail. */
+let authError: object | null = null
+let saveError: object = { message: 'save failed' }
 g.__supabase = {
-  auth: { getUser: async () => ({ data: { user: { id: UID } } }) },
+  auth: { getUser: async () =>
+      authError ? { data: { user: null }, error: authError } : { data: { user: { id: UID } }, error: null } },
   storage: {
     from: (bucket: string) => ({
       upload: async (path: string, body: File, opts: { contentType: string }) => {
@@ -95,7 +99,7 @@ g.__supabase = {
           single: async () => {
             calls.push('save')
             return failSave
-              ? { data: null, error: { message: 'save failed' } }
+              ? { data: null, error: saveError }
               : { data: { id: UID, display_name: 'Ada', email: 'a@example.com', ...row }, error: null }
           },
         }),
@@ -119,7 +123,7 @@ const server = await createServer({
     },
   ],
 })
-const { uploadAvatar } = await server.ssrLoadModule('/src/lib/profileDb.ts')
+const { uploadAvatar, removeAvatar, avatarFailureMessage } = await server.ssrLoadModule('/src/lib/profileDb.ts')
 const realWarn = console.warn
 console.warn = () => {}
 test.after(async () => {
@@ -135,8 +139,13 @@ test.beforeEach(() => {
   failCleanup = false
   failSave = false
   hangList = false
+  authError = null
+  saveError = { message: 'save failed' }
+  setOnline(true)
   bitmapSize = [4032, 3024]
 })
+
+const setOnline = (onLine: boolean) => Object.defineProperty(navigator, 'onLine', { value: onLine, configurable: true })
 
 /** The clean-up runs after uploadAvatar returns; let it finish. */
 const settle = () => new Promise((done) => setImmediate(done))
@@ -201,4 +210,66 @@ test('a file that is not a readable image gets a clear message and uploads nothi
   })
   await assert.rejects(uploadAvatar(photo('notes.pdf', 'application/pdf')), /choose an image file/)
   assert.equal(uploaded, undefined)
+})
+
+// Issue #409: what the person reads when a change or removal fails.
+const OFFLINE = "Couldn't save it. You're offline or the connection dropped. Try again when you're back online."
+const PLAIN = "Couldn't save it. Please try again."
+const both = { change: () => uploadAvatar(photo('me.jpg', 'image/jpeg')), remove: () => removeAvatar() }
+const shown = async (run: () => Promise<unknown>) => {
+  const error = await run().then(() => assert.fail('should have failed'), (err: unknown) => err)
+  return avatarFailureMessage("Couldn't save it.", error)
+}
+
+for (const [name, run] of Object.entries(both)) {
+  test(`${name}: offline says so, never signed out, and touches nothing`, async () => {
+    setOnline(false)
+    assert.equal(await shown(run), OFFLINE)
+    assert.deepEqual(calls, [])
+  })
+
+  test(`${name}: an auth check that can't reach the server reads as the connection`, async () => {
+    for (const message of ['Failed to fetch', 'Load failed']) {
+      authError = Object.assign(new Error(), { name: 'AuthRetryableFetchError', message, status: 0 })
+      assert.equal(await shown(run), OFFLINE)
+    }
+    authError = Object.assign(new Error(), { name: 'AuthApiError', message: 'Database error', status: 500 })
+    assert.equal(await shown(run), PLAIN)
+  })
+
+  test(`${name}: someone signed out is told to sign in`, async () => {
+    authError = Object.assign(new Error(), { name: 'AuthSessionMissingError', message: 'Auth session missing!', status: 400 })
+    assert.equal(await shown(run), "You're signed out. Sign in again to change your photo.")
+  })
+
+  test(`${name}: losing the connection at the save, then trying again`, async () => {
+    failSave = true
+    saveError = { message: 'TypeError: Failed to fetch' }
+    assert.equal(await shown(run), OFFLINE)
+    failSave = false
+    await run()
+  })
+
+  test(`${name}: raw server and set-up text is never shown, and the original is kept`, async () => {
+    failSave = true
+    for (const message of [
+      'Database error, code: 57P01',
+      'new row violates row-level security policy',
+      'Bucket not found',
+      'column profiles.avatar_url does not exist',
+    ]) {
+      saveError = { message }
+      assert.equal(await shown(run), PLAIN)
+      await assert.rejects(run(), (err: Error) => err.cause === saveError)
+    }
+  })
+}
+
+test('messages written for people are shown as they are, even offline', async () => {
+  setOnline(false)
+  assert.equal(
+    await shown(() => uploadAvatar(photo('broken.jpg', 'image/jpeg'))),
+    "Couldn't read that photo. Try a different one.",
+  )
+  assert.match(await shown(() => uploadAvatar(photo('notes.pdf', 'application/pdf'))), /^Please choose an image file/)
 })
