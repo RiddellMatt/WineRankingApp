@@ -19,7 +19,7 @@ import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
 import { trialEndLabel } from '../lib/proTrial'
 import { trialIsActive } from '../../supabase/functions/_shared/proTrial'
 import { redeemProOnServer } from '../lib/proApi'
-import { updateDisplayName, uploadAvatar, removeAvatar, type UserProfile } from '../lib/profileDb'
+import { avatarFailureMessage, updateDisplayName, uploadAvatar, removeAvatar, type UserProfile } from '../lib/profileDb'
 import type { RankingPreference } from '../types'
 import { applyAppIcon, loadStoredAppIcon, type AppIconVariant } from '../lib/appIcon'
 import { applyTheme, loadThemePreference, previewTheme, type ThemePreference } from '../lib/themes'
@@ -102,8 +102,9 @@ export function AccountPanel({
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '')
   const [profileError, setProfileError] = useState('')
+  const profileErrorRef = useRef<HTMLParagraphElement>(null)
   const [profileBusy, setProfileBusy] = useState(false)
-  const [avatarBusy, setAvatarBusy] = useState(false)
+  const [avatarBusy, setAvatarBusy] = useState<'upload' | 'remove' | null>(null)
   const [profileInfo, setProfileInfo] = useState('')
 
   const [code, setCode] = useState('')
@@ -171,6 +172,13 @@ export function AccountPanel({
   useEffect(() => {
     setDisplayName(profile?.displayName ?? email?.split('@')[0] ?? '')
   }, [profile?.displayName, email])
+
+  // It shows at the top, which can be scrolled away from the buttons at large text.
+  useEffect(() => {
+    if (!profileError) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    profileErrorRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+  }, [profileError])
 
   useEffect(() => {
     if (!signedIn || !pro || !profile?.id) {
@@ -369,15 +377,16 @@ export function AccountPanel({
   async function handleAvatarFile(file: File) {
     setProfileError('')
     setProfileInfo('')
-    setAvatarBusy(true)
+    setAvatarBusy('upload')
     try {
       const next = await uploadAvatar(file)
       onProfileSaved(next)
       setProfileInfo('Profile photo updated.')
     } catch (err) {
-      setProfileError(String((err as Error).message ?? err))
+      console.warn('Profile photo upload failed', err)
+      setProfileError(avatarFailureMessage("Couldn't update your profile photo.", err))
     } finally {
-      setAvatarBusy(false)
+      setAvatarBusy(null)
     }
   }
 
@@ -387,15 +396,16 @@ export function AccountPanel({
     if (!ok) return
     setProfileError('')
     setProfileInfo('')
-    setAvatarBusy(true)
+    setAvatarBusy('remove')
     try {
       const next = await removeAvatar()
       onProfileSaved(next)
       setProfileInfo('Profile photo removed.')
     } catch (err) {
-      setProfileError(String((err as Error).message ?? err))
+      console.warn('Profile photo remove failed', err)
+      setProfileError(avatarFailureMessage("Couldn't remove your profile photo.", err))
     } finally {
-      setAvatarBusy(false)
+      setAvatarBusy(null)
     }
   }
 
@@ -410,7 +420,7 @@ export function AccountPanel({
       {signedIn && (profileInfo || profileError) && (
         <div className="account-flash">
           {profileInfo && <p className="auth-info">{profileInfo}</p>}
-          {profileError && <p className="form-error">{profileError}</p>}
+          {profileError && <p ref={profileErrorRef} className="form-error">{profileError}</p>}
         </div>
       )}
 
@@ -451,19 +461,19 @@ export function AccountPanel({
                 <button
                   type="button"
                   className="btn ghost small"
-                  disabled={avatarBusy}
+                  disabled={avatarBusy !== null}
                   onClick={() => avatarInputRef.current?.click()}
                 >
-                  {avatarBusy ? 'Uploading…' : profile?.avatarUrl ? 'Change photo' : 'Add photo'}
+                  {avatarBusy === 'upload' ? 'Uploading…' : profile?.avatarUrl ? 'Change photo' : 'Add photo'}
                 </button>
                 {profile?.avatarUrl && (
                   <button
                     type="button"
                     className="link-btn"
-                    disabled={avatarBusy}
+                    disabled={avatarBusy !== null}
                     onClick={handleRemoveAvatar}
                   >
-                    Remove
+                    {avatarBusy === 'remove' ? 'Removing…' : 'Remove'}
                   </button>
                 )}
               </div>
