@@ -978,16 +978,17 @@ export default function App() {
    * Shows a profile that was read or saved, and applies what it says about Pro.
    * `ticket` is a read's place in line (`createProfileOrder`); a save has none.
    * `planOnly` keeps the rest of a profile already on screen, which may be newer.
+   * `built`: the app made the answer itself, from the store check, so no read said it.
    * False when the answer is for another account or out of date.
    */
-  function applyProfile(userId: string, p: UserProfile, ticket?: number, planOnly = false): boolean {
+  function applyProfile(userId: string, p: UserProfile, ticket?: number, planOnly = false, built = false): boolean {
     if (accountRef.current !== userId || p.id !== userId) return false
     if (ticket !== undefined) {
       if (!profileOrder.take(userId, ticket, planFromProfile(p) === 'pro')) return false
       if (profileLoadRef.current?.userId === userId) profileLoadRef.current = { userId, state: 'loaded' }
     }
     // The store's answer stands while the server catches up.
-    const shown = profileOrder.answer(userId, p)
+    const shown = profileOrder.answer(userId, p, !built)
     setProfile((current) =>
       planOnly && current?.id === userId ? { ...current, isPro: shown.isPro, proUntil: shown.proUntil } : shown,
     )
@@ -1174,11 +1175,11 @@ export default function App() {
      * An answer that just came. Pro is used at once, even if the load has been
      * started over since (#475). Free waits for the end: the store may know better.
      */
-    const hear = (answer: UserProfile, ticket: number, planOnly = cancelled) => {
+    const hear = (answer: UserProfile, ticket: number, built = false) => {
       if (answer.id !== userId) return
       const plan = planFromProfile(answer)
       if (plan === 'free') profileOrder.heardFree(userId, ticket)
-      if (plan === 'pro' && applyProfile(userId, answer, ticket, planOnly)) {
+      if (plan === 'pro' && applyProfile(userId, answer, ticket, built || cancelled, built)) {
         shown = answer
         setProfileLoaded(true)
       }

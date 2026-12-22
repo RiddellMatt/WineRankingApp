@@ -299,6 +299,21 @@ test('the same answer can be used early and again at the end of its load (#475)'
   assert.equal(order.take('a', early, true), false)
 })
 
+test('a "paid" the app made itself doesn\'t end a store unlock (#475)', () => {
+  const order = createProfileOrder()
+  const paid = { isPro: true, proUntil: null }
+  const free = { isPro: false, proUntil: null }
+  order.unlocked('a', true)
+  assert.equal(order.answer('a', paid, false), paid)
+  assert.equal(order.answer('a', free).isPro, true)
+  // Without an unlock it changes nothing either way.
+  assert.equal(order.answer('b', paid, false), paid)
+  assert.equal(order.answer('b', free), free)
+  // A read that says paid does end it.
+  order.answer('a', paid)
+  assert.equal(order.answer('a', free), free)
+})
+
 test('after a store unlock, "free" stands aside for that account until a read says paid', () => {
   const order = createProfileOrder()
   // A promo code: the server is the one that granted it, so it is taken at its word.

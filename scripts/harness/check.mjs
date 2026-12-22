@@ -396,6 +396,23 @@ const openEditProfile = async (page) => {
   return page.getByLabel('Display name')
 }
 
+/**
+ * Holds the launch's store checks of a `store: true` page: `asked(n)` settles when
+ * the nth is made, and `answer(n, paid)` answers it.
+ */
+async function holdStoreChecks(page) {
+  const asked = []
+  const calls = []
+  const call = (n) => (calls[n] ??= Promise.withResolvers())
+  await page.exposeFunction('harnessReconcile', () => {
+    const answer = Promise.withResolvers()
+    asked.push(answer)
+    call(asked.length).resolve()
+    return answer.promise
+  })
+  return { asked: (n) => call(n).promise, answer: (n, paid) => asked[n - 1].resolve(paid) }
+}
+
 /** Opens the app, runs the check on it and closes it. */
 async function withApp(options, run) {
   const page = await openApp(options)
@@ -1786,6 +1803,112 @@ const checks = {
         await same()
       })
     }))
+  },
+  '46 plan: the store check says yes and the next read free, and a restored Pro stays (#475)': async () => {
+    const free = planServer('free')
+    await withApp({ account: 'free', store: true, routes: free.routes }, async (page) => {
+      const store = await holdStoreChecks(page)
+      await page.reload()
+      await store.asked(1)
+      await openPaywall(page)
+      await tap(page, 'Restore purchases')
+      await isPro(page)
+      await later(500)
+      store.answer(1, true)
+      await later(1500)
+      await isPro(page)
+      assert.equal((await savedPlan(page)).flag, 'active', 'the read after it says free')
+    })
+  },
+  '47 plan: a load started over during the store check doesn\'t lose a restored Pro to its late "yes" (#475)': async () => {
+    // "online" starts the load over, and the new one reads before the server has Pro.
+    const server = planServer('free')
+    const launch = holdReads(server)
+    const own = holdReads(server)
+    const again = holdReads(server)
+    await withApp({ account: 'free', store: true, routes: server.routes }, async (page) => {
+      const store = await holdStoreChecks(page)
+      launch.at(1)
+      await page.reload()
+      await launch.asked
+      await openPaywall(page)
+      own.at(1, DOWN)
+      await tap(page, 'Restore purchases')
+      await own.asked
+      await isPro(page)
+      own.release()
+      await later(500)
+      launch.release()
+      await store.asked(1)
+      again.at(1)
+      await goOnline(page)
+      await again.asked
+      store.answer(1, true)
+      await later(500)
+      server.down = DOWN
+      again.release()
+      await store.asked(2)
+      store.answer(2, false)
+      await later(1500)
+      await isPro(page)
+      assert.equal((await savedPlan(page)).flag, 'active', 'the load was started over')
+    })
+  },
+  '48 plan: wines held back go up once, under their account, when the cellar is in and before the load ends (#475)': async () => {
+    const server = planServer('pro')
+    const held = holdReads(server)
+    const cellar = createBackend({ account: 'pro' })
+    let gate = Promise.resolve()
+    const sent = []
+    server.routes['GET /rest/v1/wines'] = (request) => gate.then(() => cellar.handle(request))
+    server.routes['POST /rest/v1/wines'] = (request) => {
+      sent.push(...[request.body].flat())
+      return cellar.handle(request)
+    }
+    await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+      const name = 'Held Back Blanc'
+      const id = '44444444-0000-4000-8000-000000000001'
+      const [first] = JSON.parse(await savedCopy(page))
+      await page.evaluate(([key, wines]) => localStorage.setItem(key, wines), [
+        `decanti.held-back-wines.v1.${USER_ID}`,
+        JSON.stringify([{ ...first, id, name, addedAt: NOW }]),
+      ])
+      let arrive
+      gate = new Promise((resolve) => (arrive = resolve))
+      held.at(2)
+      await page.reload()
+      await held.asked
+      await later(1500)
+      assert.equal(sent.length, 0, 'sent before the cellar came')
+      arrive()
+      await page.locator('.wine-name').filter({ hasText: name }).first().waitFor({ state: 'attached', timeout: 8000 })
+      await later(1000)
+      const one = () => assert.deepEqual(sent.map((row) => [row.id, row.user_id]), [[id, USER_ID]])
+      one()
+      await held.release()
+      await later(1500)
+      one()
+      const shown = await shownCellar(page)
+      assert.equal([...shown.tried, ...shown.wishlist].filter((wine) => wine.startsWith(name)).length, 1)
+    })
+  },
+  '49 plan: a load that was started over never brings Pro back past a newer "free" (#475)': async () => {
+    const server = planServer('free')
+    await withApp({ account: 'free', store: true, routes: server.routes }, async (page) => {
+      const store = await holdStoreChecks(page)
+      await page.reload()
+      await store.asked(1)
+      await isFree(page)
+      await goOnline(page)
+      // The new load has read "free" after the first one asked the store.
+      await store.asked(2)
+      store.answer(2, false)
+      await later(1000)
+      store.answer(1, true)
+      await later(1500)
+      await isFree(page)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
+    })
   },
 }
 

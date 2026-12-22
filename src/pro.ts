@@ -223,11 +223,13 @@ export function createProfileOrder() {
     /**
      * A current answer as the app should show it. After a store purchase or
      * restore, "free" means the server hasn't caught up, whichever read says it,
-     * until one says paid or the app starts again.
+     * until one says paid or the app starts again. `read`: false for an answer
+     * the app made itself, which ends nothing.
      */
-    answer<T extends ProfilePlan>(accountId: string, profile: T): T {
-      if (profile.isPro) fromStore.delete(accountId)
-      return fromStore.has(accountId) ? { ...profile, isPro: true } : profile
+    answer<T extends ProfilePlan>(accountId: string, profile: T, read = true): T {
+      if (!profile.isPro) return fromStore.has(accountId) ? { ...profile, isPro: true } : profile
+      if (read) fromStore.delete(accountId)
+      return profile
     },
     /** Signed out. */
     forgetStore(): void {
