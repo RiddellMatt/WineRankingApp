@@ -6,18 +6,19 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
-### Offline cellar (#429)
+### Support page (#440)
 
-- [ ] **No TestFlight or Play build until #462 is merged** (2026-12-22, from PR #461; the fix is the pull request that closes #462). Without it, a Pro member with no signal and 20 or more wines sees "You've used all 20 free wines. Upgrade".
-  1. When you review PR #471, answer one question: should a store purchase or restore clear the 7-day clock, as built? You chose the 7 days on 2026-12-22: with no signal, paid Pro lasts 7 days from the first app open that couldn't confirm the plan. As built, buying, restoring or a promo code clears that clock, because the store or the server has just confirmed the plan. Saying no is a small change in one place, `saveUnlockedPro` in `src/pro.ts`.
-  2. Merge it. Then builds can go out again; tick this item.
-  Why: a paying member with no signal would be told to pay again.
+- [ ] **Point the store listings' support link at the new support page** (2026-12-22, issue #440). Do this after the pull request merges and `https://decantiwine.com/support.html` opens.
+  1. First, send one test message to info@decantiwine.com from another address and confirm it reaches an inbox someone reads.
+  2. App Store: tell Claude in chat to change the support link to `https://decantiwine.com/support.html`. Claude shows the before → after, and once you approve, sends it with `scripts/asc/run.py --write`.
+  3. Google Play: when the listing exists, put the same address in Play Console → Store settings → Store listing contact details → Website.
+  Why: Apple requires a support link that gets people help. The listing points at the homepage today, and the new page sends everyone to that inbox.
 
 ### Agent testers trial
 
 - [ ] **Set up the testers repo and start the first run** (2026-12-22, the agent-testers pull request). About 10 minutes on your Mac; the exact commands are in `docs/team/agent-testers/README.md`, "Set-up".
   1. Make `decanti-testers` from the tool's template and run its `setup.sh` (read it first), giving it a token from `claude setup-token`.
-  2. Set `MAX_BUDGET_USD` to 1.
+  2. Set the spend cap per phone to $2, your call on 2026-12-22: `gh variable set MAX_BUDGET_USD --body 2`. That is up to $4 for a two-phone run. A phone that hits its cap stops before it writes its report, which is why $1 was too tight for 60 actions.
   3. Tell Claude the repo exists, so it can add Decanti's two phones and checks to it.
   4. Start the run with the `gh workflow run` command, then run `scripts/collect.sh <run id>` and send Claude the `runs/<run id>/` folder.
   Why: Claude can't create the repo, add its secrets or read the encrypted reports, and the run is what shows whether simulated iPhones can clear the large-text lines in the native checks queue.
@@ -65,7 +66,7 @@ Newest first. Each item says where it came from and why it matters.
 - [ ] **Switch on the store links the day the app goes live** (2026-12-20, issue #322, store links PR)
   Both links are already in the code (`src/brand.ts`): App Store `https://apps.apple.com/app/id6829230183` and Google Play `https://play.google.com/store/apps/details?id=com.northline.decanti`. Until a store is switched on, the website and share pages say "Coming soon" and show no button for it.
   1. When the App Store version is released (not just approved), open `https://apps.apple.com/app/id6829230183` on your phone and check it shows Decanti. Do the same for the Google Play link when Android is live. Each store goes live on its own; switch on only the ones that load.
-  2. Tell Claude "the App Store (and/or Play) listing is live". Claude sets `APP_STORE_LIVE` / `PLAY_STORE_LIVE` to `true` in `src/brand.ts`, copies the URL into `data-app-store` / `data-play-store` on the five site pages (the tests fail until they match) and opens a pull request. Merge it.
+  2. Tell Claude "the App Store (and/or Play) listing is live". Claude sets `APP_STORE_LIVE` / `PLAY_STORE_LIVE` to `true` in `src/brand.ts`, copies the URL into `data-app-store` / `data-play-store` on the five site pages, changes the home page's "Where can I get it?" answer from "coming soon" to "is on the App Store and Google Play" once both are live (the tests fail until all of this matches) and opens a pull request. Merge it.
   3. Redeploy the website: merging to `main` runs "Deploy to GitHub Pages" (GitHub → Actions). Check that run finished green, or start it by hand there with Run workflow. This also turns on the iPhone Smart App Banner.
   4. Redeploy the share functions so shared wines and top-10 lists get the buttons: `supabase functions deploy wine-share` and `supabase functions deploy top-list`.
   5. Check: open `https://decantiwine.com/` and a shared wine link on an iPhone. You should see "Download on the App Store" (and no "Coming soon"), and tapping it should open the listing.
@@ -309,6 +310,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **No TestFlight or Play build until #462 is merged** (2026-12-22, from PR #461). Done: PR #471 merged on 2026-12-22 (`98413b5`), so this no longer holds builds back (the native checks queue still does). As merged: paid Pro lasts 7 days from the first app open that couldn't confirm the plan (your choice); buying, restoring or a promo code clears that clock; a profile load with no answer after 10 seconds counts as unconfirmed; a clock reset before every open is stopped at 140 unconfirmed opens. Tell Claude if you want any of the last three changed: `saveUnlockedPro` and the constants at the top of `src/pro.ts`.
 - [x] **Read and approve the App Store listing draft** (2026-12-22, issue #421, Growth trial run 1). Matt approved the exact before → after in chat. Claude sent it in one `asc-ops` run and read it back: name "Decanti: Wine Journal & Cellar", subtitle "Menu scanner & bottle ratings", keywords, promotional text, description (with the yearly price as $59.99, which is what the store charges), Food & Drink and Lifestyle, support and marketing links to decantiwine.com, and the privacy link moved to decantiwine.com. Nothing was submitted for review. Follow-ups: #439 (the app's "$60" label), #440 (support page and site copy).
 - [x] **Say OK to put the upload fixes live** (2026-12-21, issue #407, PR #408). Done by Claude on 2026-12-22 with your OK in chat. `share-cards` takes only PNGs up to 5 MB (an HTML upload got 415, a real card and its share page work). `scan-label` v47 and `scan-menu` v46 match `main`; live scans worked, and the photo was deleted after a scan and after a refused one. `clean-scan-uploads` answers 401 without the secret and is scheduled daily at 08:30 UTC. A first run by hand deleted the 7 scan photos over 24 hours old; the other 29 go in the scheduled run once they pass that age. The 2 profile photos stored before the fix were re-saved without camera metadata the same day (#411); neither had a location in it.
 - [x] **OK and apply the `signed_up` claim migration** (2026-12-21, issue #396, PR #398). Matt approved it in chat. Claude applied `20261224_signup_event_claim.sql` to production through the Supabase connector and checked it: 0 of 19 profiles without the flag, `claim_signup_event` is security definer, anon can't run it, authenticated can, and the profile guard locks the column. It was applied before any build that includes the PR, as the order required.
