@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Codemagic queue (#479)
+
+- [ ] **Check why Codemagic builds aren't starting** (2026-12-22, art audit #479). Two `asc-ops` builds on `main` (19:13 and 20:16 UTC) sat in the queue for 15 minutes each without a machine picking them up; Claude cancelled both, and neither used build time. Earlier the same day they started in seconds.
+  1. Open codemagic.io → Builds and look for a banner or a stuck build, then Billing for a payment or plan notice.
+  2. Check status.codemagic.io for a Mac queue incident.
+  3. Tell Claude what you find, or just that it's clear, and Claude retries the App Store read.
+  Why: until builds start, Claude can't read the live App Store screenshots (#479 finding 6) or run the simulator check that the launch-screen fix (#481) needs.
+
 ### Support page (#440)
 
 - [ ] **Point the store listings' support link at the new support page** (2026-12-22, issue #440). Do this after the pull request merges and `https://decantiwine.com/support.html` opens.
