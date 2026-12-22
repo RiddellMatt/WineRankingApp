@@ -36,6 +36,7 @@ const ACCOUNT_RECONNECTING = "You're still signed in. Your cellar will open once
 const LEFT = "You've left that account. Sign in or try Decanti."
 const APP_ONLY = 'Google and Apple sign-in work in the Decanti app.'
 const WAYS_IN = ['Continue with Apple', 'Continue with Google', 'Try it first, no account needed']
+const TAKEN = 'That login already has a Decanti account. Sign in to it instead, and we will offer to bring your wines over.'
 const notice = (page) => page.locator('.auth-notice').innerText()
 const tap = (page, name) => page.getByRole('button', { name }).click()
 const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -1475,6 +1476,50 @@ const checks = {
         await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
       })
     })))
+  },
+  '37 save sheet: a login that already has an account turns its own button into "Sign in with …" (#482)': async () => {
+    // A browser can't finish Apple or Google, so the app's own "sign-in failed" event stands in for the answer.
+    const refuse = (page) => page.evaluate((detail) => window.dispatchEvent(new CustomEvent('decanti:oauth-error', { detail })), TAKEN)
+    const titles = (page) => page.locator('.auth-oauth button').allInnerTexts()
+    const box = (page) => page.locator('.auth-oauth button').evaluateAll((buttons) => buttons.map((b) => [b.getBoundingClientRect().top, b.offsetHeight]))
+    const openSheet = async (page) => {
+      await page.getByRole('button', { name: /^Save your account/ }).first().click()
+      await page.locator('.auth-save').waitFor()
+    }
+    for (const [tapped, after] of [['Apple', ['Sign in with Apple', 'Continue with Google']], ['Google', ['Continue with Apple', 'Sign in with Google']]]) {
+      let hold = false
+      await withApp({ account: 'guest', routes: { [SETTINGS]: () => (hold ? later(1500).then(() => ({ status: 200, body: {} })) : { status: 200, body: {} }) } }, async (page) => {
+        await page.locator('.tabs-dock button').last().click()
+        await openSheet(page)
+        assert.deepEqual(await titles(page), WAYS_IN.slice(0, 2))
+        await tap(page, `Continue with ${tapped}`)
+        await page.locator('.auth-oauth button:not(:disabled)').first().waitFor()
+        await refuse(page)
+        await page.getByRole('button', { name: `Sign in with ${tapped}`, exact: true }).waitFor()
+        assert.deepEqual(await titles(page), after)
+        assert.equal(await page.locator('.auth-save .form-error').innerText(), TAKEN)
+        assert.equal(await page.locator('.auth-commit button', { hasText: 'instead' }).count(), 0)
+
+        // It signs in rather than linking, after keeping the guest's wines to bring along; the message stays, and nothing moves.
+        const carried = () => page.evaluate(() => Object.keys(localStorage).filter((key) => /carry/i.test(key)).length)
+        assert.equal(await carried(), 0)
+        const before = await box(page)
+        hold = true
+        await tap(page, `Sign in with ${tapped}`)
+        await page.getByRole('button', { name: 'Connecting…' }).waitFor()
+        assert.deepEqual(await box(page), before)
+        assert.equal(await page.locator('.auth-commit button:not(:disabled)').count(), 0)
+        assert.equal(await page.locator('.auth-save .form-error').innerText(), TAKEN)
+        assert.equal(await carried(), 1)
+        hold = false
+        await page.locator('.auth-oauth button:not(:disabled)').first().waitFor()
+
+        await tap(page, 'Not now')
+        await page.locator('.auth-save').waitFor({ state: 'detached' })
+        await openSheet(page)
+        assert.deepEqual(await titles(page), WAYS_IN.slice(0, 2))
+      })
+    }
   },
 }
 

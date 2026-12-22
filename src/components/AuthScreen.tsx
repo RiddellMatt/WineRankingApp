@@ -15,6 +15,7 @@ import { holdOfflineRoom } from '../lib/offlineRoom'
 import { watchConnection, wayInNoticeText, type WayInNotice, type WayInResult } from '../lib/authWayIn'
 import { BackButton } from './BackButton'
 import { CloseButton } from './CloseButton'
+import { ProviderButton, type SignInProvider } from './ProviderButton'
 import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
 import { RESET_CODE_LENGTH } from '../lib/passwordReset'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
@@ -27,10 +28,10 @@ import {
 } from '../lib/referrals'
 
 /** Survives the trip to the system browser and back. */
-let lastProvider: 'google' | 'apple' = 'apple'
+let lastProvider: SignInProvider = 'apple'
 
 /** The buttons that sign in without a form; the tapped one reads "Connecting…". */
-type WayInButton = 'apple' | 'google' | 'guest' | 'instead'
+type WayInButton = SignInProvider | 'guest'
 
 interface Notice {
   /** 'left': the person gave up the account that was saved. */
@@ -84,8 +85,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [mode, setMode] = useState<AuthMode>(
     save || loadRememberedReferralCode() ? 'signup' : 'signin',
   )
-  // The provider whose login already has an account, to offer signing in to it.
-  const [takenProvider, setTakenProvider] = useState<'google' | 'apple' | null>(null)
+  // Providers whose login already has an account: their button signs in to it (save sheet only).
+  const [takenProviders, setTakenProviders] = useState<readonly SignInProvider[]>([])
   const showEmail = emailFormVisible({
     phone,
     emailOpened: emailOpen,
@@ -105,6 +106,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
   const leaveRef = useRef<HTMLButtonElement>(null)
+  /** The save sheet's error, when the email form isn't open to show it. */
+  const saveErrorRef = useRef<HTMLParagraphElement>(null)
   const screenRef = useRef<HTMLDivElement>(null)
   /** The button a message must not move: the form's own, or the last of the choices. */
   const stillRef = useRef<HTMLButtonElement>(null)
@@ -174,6 +177,11 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       wasAt,
     })
   }, [notice, save])
+
+  // At large text the sheet scrolls, and the error can start below the screen.
+  useLayoutEffect(() => {
+    if (error) saveErrorRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [error])
 
   // A reset link that failed lands here, ready to send a new one.
   useEffect(() => {
@@ -284,7 +292,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       }
       setNotice(null)
       setError(message)
-      if (message === IDENTITY_ALREADY_USED) setTakenProvider(lastProvider)
+      if (message === IDENTITY_ALREADY_USED) markTaken(lastProvider)
     }
     window.addEventListener(OAUTH_SUCCESS_EVENT, onOAuthSuccess)
     window.addEventListener(OAUTH_ERROR_EVENT, onOAuthError)
@@ -294,20 +302,26 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
   }, [])
 
+  function markTaken(provider: SignInProvider) {
+    setTakenProviders((taken) => (taken.includes(provider) ? taken : [...taken, provider]))
+  }
+
   /** Clears what the last tap left and marks this button as working. */
   function beginWayIn(button: WayInButton) {
-    setError('')
+    // This one explains the "Sign in with …" button, so it stays, and nothing moves under the finger.
+    if (error !== IDENTITY_ALREADY_USED) setError('')
     setInfo('')
     hushNotice()
     setTapped(button)
     setBusy(true)
   }
 
-  async function handleOAuth(provider: 'google' | 'apple', signInInstead = false) {
-    beginWayIn(signInInstead ? 'instead' : provider)
+  async function handleOAuth(provider: SignInProvider) {
+    beginWayIn(provider)
     lastProvider = provider
-    if (signInInstead) save?.onBeforeSignIn()
-    const result = save && !signInInstead ? await saveGuestWithOAuth(provider) : await signInWithOAuth(provider)
+    const taken = takenProviders.includes(provider)
+    if (taken) save?.onBeforeSignIn()
+    const result = save && !taken ? await saveGuestWithOAuth(provider) : await signInWithOAuth(provider)
     if (result.status === 'error') {
       setBusy(false)
       if (result.message === APPLE_SIGN_IN_CANCELLED) {
@@ -315,11 +329,12 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
         return
       }
       wentThrough(result)
-      if (result.message === IDENTITY_ALREADY_USED) setTakenProvider(provider)
+      if (result.message === IDENTITY_ALREADY_USED) markTaken(provider)
       return
     }
     if (result.status !== 'ok') {
       setBusy(false)
+      setError('')
       wentThrough(result)
       return
     }
@@ -497,34 +512,17 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
           {!resetting && (
             <div className="auth-oauth">
-              <button
-                type="button"
-                className="btn oauth apple"
-                disabled={busy}
-                onClick={() => handleOAuth('apple')}
-              >
-                {wayInLabel('apple', 'Continue with Apple')}
-              </button>
-              <button
-                type="button"
-                className="btn oauth google"
-                disabled={busy}
-                onClick={() => handleOAuth('google')}
-              >
-                {wayInLabel('google', 'Continue with Google')}
-              </button>
+              {(['apple', 'google'] as const).map((provider) => (
+                <ProviderButton
+                  key={provider}
+                  provider={provider}
+                  signIn={Boolean(save) && takenProviders.includes(provider)}
+                  connecting={busy && tapped === provider}
+                  disabled={busy}
+                  onClick={() => void handleOAuth(provider)}
+                />
+              ))}
             </div>
-          )}
-
-          {save && takenProvider && (
-            <button
-              type="button"
-              className="btn auth-signin-instead"
-              disabled={busy}
-              onClick={() => handleOAuth(takenProvider, true)}
-            >
-              {wayInLabel('instead', `Sign in with ${takenProvider === 'apple' ? 'Apple' : 'Google'} instead`)}
-            </button>
           )}
 
           {showEmail && mode === 'code' ? (
@@ -791,6 +789,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             </button>
           )}
           {!save && !showEmail && error && <p className="form-error">{error}</p>}
+          {save && !showEmail && error && <p ref={saveErrorRef} className="form-error" role="alert">{error}</p>}
           {save && !showEmail && noticeSlot}
           {save && (
             <button

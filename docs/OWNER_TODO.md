@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Apple logo for the sign-in button (#482)
+
+- [ ] **Decide on Apple's artwork licence** (2026-12-22, issue #482). Apple's logo download opens with an agreement ("Developer Artwork License Agreement for Sign in with Apple") that binds the company, so Claude can't accept it. The Apple button has the right colours but no logo until this is settled.
+  1. Open https://developer.apple.com/design/resources/, find the Sign in with Apple logo download, and read the agreement it shows. It limits the artwork to Apple Developer Program members and to the app's own interface, and bars passing the files on.
+  2. Tell Claude in chat whether you accept it for the company.
+  3. This repo is public, so committing the files would put them online for anyone. Say which you'd like: make the repo private, or keep the files out of it and have the build fetch them. Apple's own ready-made button (`ASAuthorizationAppleIDButton`) is a third way that needs no download, but it is more work and iPhone only.
+  Why: Apple requires its logo on this button, and App Review can reject the release without it.
+
 ### Support page (#440)
 
 - [ ] **Point the store listings' support link at the new support page** (2026-12-22, issue #440). Do this after the pull request merges and `https://decantiwine.com/support.html` opens.

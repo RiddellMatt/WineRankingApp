@@ -5548,8 +5548,9 @@ html.keyboard-open .auth-screen {
 }
 
 .auth-oauth {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  /* The same height for both, whichever is the taller. */
+  grid-auto-rows: 1fr;
   gap: 0.65rem;
 }
 
@@ -5566,15 +5567,72 @@ html.keyboard-open .auth-screen {
   border-color: var(--text-faint);
 }
 
-.btn.oauth.apple {
+/* The provider buttons keep the providers' own colours, logo and font on both
+   themes, in every state, so no theme tokens here (DESIGN.md, Controls). */
+.btn.oauth.provider {
+  /* Apple wants 8% of the width after the title, Google 16px at each side. */
+  padding-inline: max(16px, 8%);
+}
+
+.btn.oauth.apple,
+.btn.oauth.apple:hover {
+  background: #fff;
+  border-color: #fff;
+  color: #000;
+}
+
+[data-theme='light'] .btn.oauth.apple,
+[data-theme='light'] .btn.oauth.apple:hover {
   background: #000;
   border-color: #000;
   color: #fff;
 }
 
-.btn.oauth.apple:hover {
-  background: #1a1a1a;
-  border-color: #1a1a1a;
+.btn.oauth.google,
+.btn.oauth.google:hover {
+  gap: 0;
+  padding-left: 16px;
+  background: #fff;
+  border-color: #747775;
+  color: #1f1f1f;
+  font-family: 'Google Sans', var(--font-body);
+}
+
+/* Evens out the two sides, and gives way first, so a large title keeps to one line. */
+.btn.oauth.google::before {
+  content: '';
+  flex: 0 9999 calc(9.2% - 16px);
+}
+
+.oauth-logo {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  /* No taller than the line of text, so it never makes the button taller. */
+  margin-block: -0.2rem;
+  /* Google's gap: 10px on Android and the web, 12px on iOS. */
+  margin-right: 10px;
+}
+
+html.native-ios .oauth-logo {
+  margin-right: 12px;
+}
+
+/* "Connecting…" sits over the title, which keeps its room, so nothing moves. */
+.oauth-title {
+  display: grid;
+}
+
+.oauth-title > * {
+  grid-area: 1 / 1;
+}
+
+.oauth-title > .is-waiting {
+  visibility: hidden;
+}
+
+.oauth-logo + .oauth-title {
+  text-align: left;
 }
 
 .auth-divider {
@@ -12473,11 +12531,6 @@ html.is-offline .user-guide-actions-stack .btn:last-child {
   font-size: var(--fs-15);
   line-height: 1.45;
   color: var(--text-dim);
-}
-
-.auth-signin-instead {
-  width: 100%;
-  margin-top: 0.6rem;
 }
 
 .pro-paywall-guest-note {
