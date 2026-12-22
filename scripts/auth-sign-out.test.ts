@@ -671,6 +671,24 @@ test('an account may be given up only after two renewals that failed a minute ap
   assert.equal(await mayLeave([[0, 'check'], [1, NO_ANSWER], [61, NO_ANSWER]], 62), false, 'no connection, and no check lately')
 })
 
+test('a renewal that fails after the connection came back is sent again at once, without the pause (#452)', async (t) => {
+  const realTimeout = globalThis.setTimeout
+  // The first pause between tries (200ms), made too long for this test to sit out.
+  t.mock.method(globalThis, 'setTimeout', (run: (...args: unknown[]) => void, ms = 0, ...args: unknown[]) => realTimeout(run, ms === 200 ? 2000 : ms, ...args))
+  const saved = createSavedSession(() => localStorage, KEY)
+  let calls = 0
+  let answerFirst = (_: Response) => {}
+  const renewing = saved.keepingFetch(() => (++calls === 1 ? new Promise((resolve) => { answerFirst = resolve }) : Promise.resolve(Response.json(session(3600, 'back')))))(
+    'https://fakeproj.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: 'waiting' }) })
+  await later(10)
+  // The connection is heard from while the first is still out.
+  saved.heardFromServer(true)
+  answerFirst(new Response('{}', { status: 503 }))
+  await later(50)
+  assert.equal(calls, 2)
+  assert.equal((await renewing).status, 200)
+})
+
 test('a renewal nobody answers is dropped after a minute, and only then is another sent (#452)', async (t) => {
   fasterWaits(t)
   const saved = createSavedSession(() => localStorage, KEY)

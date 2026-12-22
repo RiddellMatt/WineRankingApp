@@ -12,7 +12,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 - #462 Offline, a Pro member is treated as free until the next profile load (p1; needs a spec; will go to the board). No app build goes out with #461 until it is merged.
 - #439 The app and site say "$60/year"; the App Store charges $59.99 (p1, goes to the board). #440 Website: add a support page and fix the free-scan count (p1, goes to the board).
-- #452 Offline: a signed-in person whose token has expired sees the welcome screen, as if signed out (p1).
+- #452 part B, what is left: opening your own cellar offline when the sign-in has expired, instead of the welcome screen (p1; after #462).
 - #458 Save your account: closing Google's browser leaves every button disabled (p1). #459 Apple and Google errors on that sheet don't show on a phone (p2).
 - Large-text and offline leftovers: #438 guide card, #444 Pro sheet, #446 share sheet and import sheet (p2). #448 Edit profile: saving your name offline says "Not signed in" (p2).
 - #432 Same-wine matching: remaining false matches (producers with overlapping names) and missed wines (p2). #433 Scan results are lost after adding a wine; unclear add form and reasons (p2). #423 The friends line can name a different bottle (p2).
@@ -28,6 +28,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-22: #452 part A, email on the welcome screen can't replace an account saved on the phone: it opens that account first, or says it will once it reconnects, and "Use another account" asks before ending one that won't come back (PR #470, gate:board; QA and UX pass). iPhone checks are queued in `docs/team/NATIVE_CHECKS.md`.
 - 2026-12-22: #429 offline, the cellar saved on the phone survives opening the app with no connection; a cold start no longer cancels "How was it?" reminders, and one account's wines stay out of another's saved copy (PR #461, gate:board, merged on Matt's OK; QA and UX pass). Phone check queued in `docs/team/NATIVE_CHECKS.md`. Leftovers: #462 (p1, before the next build), #465.
 - 2026-12-22: #428 offline, "Try it first", Apple and Google say a connection is needed and work once it returns, without a relaunch, and signing out sticks even with no connection (PR #453, gate:board; QA and UX pass). iPhone checks are queued in `docs/team/NATIVE_CHECKS.md`. Follow-ups: #452 (p1), #458 (p1), #459 (p2).
 - 2026-12-22: #405 scan result cards with a wide price ("$18 / $72", "$14.50") give their buttons full width instead of letting the labels collide; ordinary prices look the same (PR #449, gate:board; QA and UX pass, Matt accepted the "48 €" case in #460). The iPhone check is queued in `docs/team/NATIVE_CHECKS.md`.

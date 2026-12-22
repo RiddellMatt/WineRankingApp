@@ -104,6 +104,85 @@ async function waitToLeave(page) {
   await leave.waitFor({ timeout: 1000 })
   return leave
 }
+/**
+ * As `waitToLeave`, when renewals get no answer: the minute before one is dropped
+ * passes on the page's clock too (`watchRenewals`), and each drop comes just
+ * after a connection check, which is what makes it count.
+ */
+async function waitToLeaveUnanswered(page) {
+  const leave = page.getByRole('button', { name: LEAVE })
+  for (let i = 0; i < 20 && !(await leave.isVisible()); i++) {
+    const checked = page.waitForResponse((response) => response.url().endsWith('/auth/v1/settings'))
+    await skipAhead(page, 30_000)
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await checked
+    await later(500)
+    await page.evaluate(() => window.dropOverdue())
+    await later(500)
+  }
+  await leave.waitFor({ timeout: 1000 })
+  return leave
+}
+/**
+ * Call before the app loads. Notes each renewal sent since the server became
+ * reachable and, each time "Use another account" comes into view, what had been
+ * sent by then. `dropOverdue` runs the app's one-minute timers that are due.
+ */
+const watchRenewals = (page) => page.addInitScript((label) => {
+  let reachable = false
+  let renewals = []
+  window.offers = []
+  const send = window.fetch.bind(window)
+  window.fetch = (input, init) => {
+    const url = String(input?.url ?? input)
+    if (url.includes('grant_type=refresh_token')) renewals.push(Date.now())
+    const reply = send(input, init)
+    if (url.endsWith('/auth/v1/settings')) {
+      reply.then(({ ok }) => {
+        if (ok && !reachable) renewals = []
+        reachable = ok
+      }, () => { reachable = false })
+    }
+    return reply
+  }
+  window.addEventListener('offline', () => { reachable = false })
+
+  const drops = new Map()
+  const set = window.setTimeout.bind(window)
+  const clear = window.clearTimeout.bind(window)
+  window.setTimeout = (run, ms, ...args) => {
+    if (ms !== 60_000) return set(run, ms, ...args)
+    const fire = () => {
+      if (!drops.delete(id)) return
+      clear(id)
+      run(...args)
+    }
+    const id = set(fire, ms)
+    drops.set(id, { due: Date.now() + ms, fire })
+    return id
+  }
+  window.clearTimeout = (id) => {
+    drops.delete(id)
+    clear(id)
+  }
+  window.dropOverdue = () => [...drops.values()].forEach(({ due, fire }) => due <= Date.now() && fire())
+
+  let shown = false
+  new MutationObserver(() => {
+    const now = [...document.querySelectorAll('button')].some((button) => button.textContent.trim() === label && button.checkVisibility({ visibilityProperty: true }))
+    if (now && !shown) window.offers.push({ at: Date.now(), renewals: [...renewals] })
+    shown = now
+  }).observe(document, { subtree: true, childList: true, attributes: true })
+}, LEAVE)
+/** Every time it was offered: at least two renewals had been sent, the first a minute or more before. */
+async function assertOfferedInTime(page, name) {
+  const offers = await page.evaluate(() => window.offers)
+  assert.ok(offers.length, `${name}: never offered`)
+  for (const { at, renewals } of offers) {
+    assert.ok(renewals.length >= 2, `${name}: offered after ${renewals.length} renewal(s)`)
+    assert.ok(at - renewals[0] >= 60_000, `${name}: offered ${at - renewals[0]}ms after the first renewal`)
+  }
+}
 /** Where these buttons are, and which other control, if any, a tap there would now reach. */
 const spots = (page, selector) => page.evaluate((query) => [...document.querySelectorAll(query)].map((button) => {
   const { x, y, width, height } = button.getBoundingClientRect()
@@ -694,11 +773,12 @@ const checks = {
     })
   },
   '22 a server that answers but not about the session: kept, the form comes back, and "Use another account" asks before it ends it (#452)': async () => {
-    const answers = { 503: () => ({ status: 503, body: {} }), 'a code nobody knows': () => ({ status: 400, body: { code: 'something_new', message: 'No' } }), 'a proxy page': () => ({ status: 403, body: '<html>Sign in to the Wi-Fi</html>' }), 'no answer': () => later(75_000).then(() => null) }
+    const answers = { 503: () => ({ status: 503, body: {} }), 'a code nobody knows': () => ({ status: 400, body: { code: 'something_new', message: 'No' } }), 'a proxy page': () => ({ status: 403, body: '<html>Sign in to the Wi-Fi</html>' }), 'no answer': () => new Promise(() => {}) }
     await Promise.all(Object.entries(answers).flatMap(([name, answer]) => ['guest', 'free'].map(async (account) => {
       let refuse = false
       await withApp({ account, emailAccount: 'pro', routes: renewing(() => (refuse ? answer() : undefined)) }, async (page) => {
         const sent = countEmail(page)
+        await watchRenewals(page)
         await relaunchExpired(page)
         const saved = await savedRefreshToken(page)
         const copy = await savedCopy(page, USER_ID)
@@ -711,11 +791,9 @@ const checks = {
         const words = account === 'guest' ? RECONNECTING : ACCOUNT_RECONNECTING
         assert.equal(await notice(page), words)
         assert.equal(await page.getByRole('button', { name: LEAVE }).count(), 0, `${name}: not after the first try`)
-        // Unanswered ones are dropped after a real minute, so that case waits it out.
         const silent = name === 'no answer'
-        const leave = page.getByRole('button', { name: LEAVE })
-        if (silent) await leave.waitFor({ timeout: 170_000 })
-        else await waitToLeave(page)
+        const leave = await (silent ? waitToLeaveUnanswered : waitToLeave)(page)
+        await assertOfferedInTime(page, `${name}, ${account}`)
         assert.equal(await notice(page), words)
         assert.equal(await page.locator('.auth-commit button:disabled').count(), 0, `${name}: the form can be used again`)
         // Gone while there is no connection, with its room kept.
@@ -730,6 +808,7 @@ const checks = {
           await later(6000)
           assert.equal(await leave.isVisible(), false, `${name}: not straight after the connection returns`)
           await waitToLeave(page)
+          await assertOfferedInTime(page, `${name}, ${account}, back online`)
           assert.deepEqual(await tops(), before)
         }
 
