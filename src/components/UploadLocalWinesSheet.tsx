@@ -37,33 +37,37 @@ export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUp
         aria-labelledby="upload-local-title"
       >
         <div className="share-sheet-grab" aria-hidden="true" {...sheet.dragHandleProps} />
-        <h2 id="upload-local-title" className="rank-reveal-title" {...sheet.dragHandleProps}>
-          Bring your wines with you?
-        </h2>
-        <p className="rank-reveal-lead">
-          {overCap
-            ? `You have ${plural(total)} on this device. A free account holds ${fitsFree}, so we'll bring those now. Go Pro to bring all ${total}.`
-            : `You have ${plural(total)} on this device. Add ${total === 1 ? 'it' : 'them'} to your account so ${total === 1 ? "it's" : "they're"} backed up and on every device you sign in to.`}
-        </p>
-        <div className="rank-reveal-actions">
-          {overCap ? (
-            <>
-              <button type="button" className="btn primary" disabled={busy} onClick={onUpgrade}>
-                Go Pro, bring all
-              </button>
-              <button type="button" className="btn ghost" disabled={busy} onClick={onUpload}>
-                Bring {fitsFree}
-              </button>
-            </>
-          ) : (
-            <button type="button" className="btn primary upload-local-single" disabled={busy} onClick={onUpload}>
-              {busy ? 'Uploading…' : `Add ${plural(total)}`}
-            </button>
-          )}
+        <div className="rank-reveal-body">
+          <h2 id="upload-local-title" className="rank-reveal-title" {...sheet.dragHandleProps}>
+            Bring your wines with you?
+          </h2>
+          <p className="rank-reveal-lead">
+            {overCap
+              ? `You have ${plural(total)} on this device. A free account holds ${fitsFree}, so we'll bring those now. Go Pro to bring all ${total}.`
+              : `You have ${plural(total)} on this device. Add ${total === 1 ? 'it' : 'them'} to your account so ${total === 1 ? "it's" : "they're"} backed up and on every device you sign in to.`}
+          </p>
         </div>
-        <button type="button" className="link-btn rank-reveal-done" disabled={busy} onClick={() => void sheet.close()}>
-          Not now
-        </button>
+        <div className="rank-reveal-footer">
+          <div className="rank-reveal-actions">
+            {overCap ? (
+              <>
+                <button type="button" className="btn primary" disabled={busy} onClick={onUpgrade}>
+                  Go Pro, bring all
+                </button>
+                <button type="button" className="btn ghost" disabled={busy} onClick={onUpload}>
+                  Bring {fitsFree}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn primary upload-local-single" disabled={busy} onClick={onUpload}>
+                {busy ? 'Uploading…' : `Add ${plural(total)}`}
+              </button>
+            )}
+          </div>
+          <button type="button" className="link-btn rank-reveal-done" disabled={busy} onClick={() => void sheet.close()}>
+            Not now
+          </button>
+        </div>
       </div>
     </div>
   )

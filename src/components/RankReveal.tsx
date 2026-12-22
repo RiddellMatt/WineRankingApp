@@ -77,55 +77,59 @@ export function RankReveal({
     >
       <div className="rank-reveal-panel" role="dialog" aria-modal="true" aria-labelledby="rank-reveal-title">
         <div className="share-sheet-grab" aria-hidden="true" />
-        <div className="rank-reveal-wine">
-          <WineTypePill type={wine.type} />
-          <span className="rank-reveal-wine-name">{wine.name}</span>
-        </div>
-        <h2 id="rank-reveal-title" className={`rank-reveal-title${newTop ? ' is-top' : ''}`}>
-          {rankHeadline(placement)}
-        </h2>
+        <div className="rank-reveal-body">
+          <div className="rank-reveal-wine">
+            <WineTypePill type={wine.type} />
+            <span className="rank-reveal-wine-name">{wine.name}</span>
+          </div>
+          <h2 id="rank-reveal-title" className={`rank-reveal-title${newTop ? ' is-top' : ''}`}>
+            {rankHeadline(placement)}
+          </h2>
 
-        {rated ? (
-          <>
-            {above && rank != null && (
-              <p className="rank-reveal-lead">
-                Just behind your {above.name}.
-              </p>
-            )}
-            {!above && below && (
-              <p className="rank-reveal-lead">Ahead of your {below.name}.</p>
-            )}
-            <ol className="rank-reveal-ladder" aria-label="Where it ranks">
-              {above && <LadderRow wine={above} rank={rank - 1} pref={rankingPreference} />}
-              <LadderRow wine={wine} rank={rank} pref={rankingPreference} current />
-              {below && <LadderRow wine={below} rank={rank + 1} pref={rankingPreference} />}
-            </ol>
-          </>
-        ) : (
-          <p className="rank-reveal-lead">Rate it to see where it ranks against your other wines.</p>
-        )}
-
-        <div className="rank-reveal-actions">
           {rated ? (
-            <button
-              type="button"
-              className={`btn ${shareFirst ? 'primary' : 'ghost'}`}
-              onClick={onShare}
-            >
-              <IconShare size={18} /> Share it
-            </button>
+            <>
+              {above && rank != null && (
+                <p className="rank-reveal-lead">
+                  Just behind your {above.name}.
+                </p>
+              )}
+              {!above && below && (
+                <p className="rank-reveal-lead">Ahead of your {below.name}.</p>
+              )}
+              <ol className="rank-reveal-ladder" aria-label="Where it ranks">
+                {above && <LadderRow wine={above} rank={rank - 1} pref={rankingPreference} />}
+                <LadderRow wine={wine} rank={rank} pref={rankingPreference} current />
+                {below && <LadderRow wine={below} rank={rank + 1} pref={rankingPreference} />}
+              </ol>
+            </>
           ) : (
-            <button type="button" className="btn primary" onClick={onRate}>
-              Rate it now
-            </button>
+            <p className="rank-reveal-lead">Rate it to see where it ranks against your other wines.</p>
           )}
-          <button type="button" className={`btn ${shareFirst || !rated ? 'ghost' : 'primary'}`} onClick={onAddAnother}>
-            Log another
+        </div>
+
+        <div className="rank-reveal-footer">
+          <div className="rank-reveal-actions">
+            {rated ? (
+              <button
+                type="button"
+                className={`btn ${shareFirst ? 'primary' : 'ghost'}`}
+                onClick={onShare}
+              >
+                <IconShare size={18} /> Share it
+              </button>
+            ) : (
+              <button type="button" className="btn primary" onClick={onRate}>
+                Rate it now
+              </button>
+            )}
+            <button type="button" className={`btn ${shareFirst || !rated ? 'ghost' : 'primary'}`} onClick={onAddAnother}>
+              Log another
+            </button>
+          </div>
+          <button type="button" className="link-btn rank-reveal-done" onClick={onClose}>
+            Done
           </button>
         </div>
-        <button type="button" className="link-btn rank-reveal-done" onClick={onClose}>
-          Done
-        </button>
       </div>
     </div>
   )

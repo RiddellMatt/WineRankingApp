@@ -86,7 +86,7 @@ Design every state, not just the full one:
 - **Empty:** one sentence and one action that fills the screen (for example "Log your first wine").
 - **Loading:** placeholder rows, never a blank page.
 - **Error:** say what failed in plain words, with a way to retry. Use `showToast` or `showError` from `src/lib/feedback.ts`, never `window.alert`. Raw errors go to the console.
-- **Offline:** the offline pill shows above the tab bar.
+- **Offline:** the offline pill shows above the tab bar, and above the pinned footer of an open sheet; a footer too tall for that scrolls with the sheet while offline. Scroll areas, sheets included, end with room for it.
 - **Long text and small screens:** check at 375×667 (iPhone SE) and 430×932 (Pro Max).
 
 ## Copy

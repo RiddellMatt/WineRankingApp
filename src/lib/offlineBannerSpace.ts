@@ -40,3 +40,85 @@ const SCROLL_LOCK_CLASS = 'app-scroll-locked'
 export function isOfflineSpaceMeasurable(rootClasses: { contains(name: string): boolean }): boolean {
   return !rootClasses.contains(SCROLL_LOCK_CLASS)
 }
+
+/** Gap between a raised banner and the pinned footer under it, in px. */
+export const OFFLINE_FOOTER_GAP_PX = 8
+
+/**
+ * The least of a sheet's scroll area that stays visible above a raised banner,
+ * in px: room for the header and its close button, which end about 53px down
+ * at 160% text, and a gap. Asking for more unpinned the Pro sheet's footer on a
+ * small phone at normal text.
+ */
+export const OFFLINE_MIN_CONTENT_PX = 64
+
+/** A sheet's layout, in px from the top of the viewport, for a given amount of room. */
+export interface OfflineSheetLayout {
+  /** Where the scroll area starts. */
+  contentTop: number
+  /** True when the content doesn't all fit, so the scroll area scrolls. */
+  scrolls: boolean
+  /** Where the scroll area's content box ends, the added room included. */
+  contentEnd: number
+  /** The top of what stays pinned under the scroll area; null when nothing does. */
+  footerTop: number | null
+  /** The sheet's bottom edge. */
+  sheetBottom: number
+}
+
+/** The banner's resting place, in px from the top of the viewport. */
+export interface OfflineBannerRest {
+  top: number
+  bottom: number
+}
+
+/**
+ * How far to raise the banner so it sits above a sheet's pinned footer (#390).
+ * Zero when they don't meet: the footer starts below the banner, or the whole
+ * sheet ends above it.
+ */
+export function offlineBannerLiftPx({ footerTop, sheetBottom }: OfflineSheetLayout, rest: OfflineBannerRest): number {
+  if (footerTop == null || sheetBottom <= rest.top) return 0
+  return Math.max(0, Math.ceil(rest.bottom + OFFLINE_FOOTER_GAP_PX - footerTop))
+}
+
+/** Room for a sheet to grow taller than any screen, to read its full height. */
+const FULL_HEIGHT_PX = 10_000
+const MAX_PASSES = 10
+
+/**
+ * The room to add at the end of a sheet's scroll area, and the banner's lift,
+ * so the last field scrolls clear of the banner and the banner stays off the
+ * pinned footer (#390).
+ *
+ * `measure` lays the sheet out with the given room. A sheet that isn't full
+ * height grows with the room, which can move its content and footer down
+ * (dialogs hang from the top or sit in the middle), so this repeats until the
+ * room is enough. A dialog hanging from the top only settles once it is as
+ * tall as it can be, so that is the fallback.
+ *
+ * `unpin` says the footer is too tall for the banner to sit above it: raised,
+ * it would cover the header or leave the screen. The footer should then scroll
+ * with the rest of the sheet and the banner stay where it is.
+ */
+export function solveOfflineSheet(
+  measure: (space: number) => OfflineSheetLayout,
+  rest: OfflineBannerRest,
+): { space: number; lift: number; unpin: boolean } {
+  const need = (layout: OfflineSheetLayout) => {
+    const lift = offlineBannerLiftPx(layout, rest)
+    return {
+      lift,
+      // A short sheet that shows all it has isn't squeezed, however little that is.
+      unpin: lift > 0 && layout.scrolls && rest.top - lift - layout.contentTop < OFFLINE_MIN_CONTENT_PX,
+      space: Math.max(0, Math.ceil(layout.contentEnd - (rest.top - lift - OFFLINE_BANNER_GAP_PX))),
+    }
+  }
+  let space = 0
+  for (let pass = 0; pass < MAX_PASSES; pass += 1) {
+    const next = need(measure(space))
+    if (next.space <= space) return { ...next, space }
+    space = next.space
+  }
+  return need(measure(FULL_HEIGHT_PX))
+}
