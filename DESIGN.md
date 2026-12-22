@@ -14,6 +14,8 @@ Decanti is an iPhone app first (React + Capacitor in a WKWebView). Android is se
 
 Use theme tokens, never hard-coded colours, so both themes work. Check every change in both.
 
+Exported share cards (wine and year) are always the Red look, whatever the app's theme: the Red wordmark, Plus Jakarta Sans for names and titles, Inter for the rest (`src/lib/shareWineCard.ts`, `src/lib/yearInWineCard.ts`).
+
 ## Colour roles
 
 | Token | Use |
@@ -37,7 +39,7 @@ Status messages are neutral grey, never gold or red, so they don't read as error
 ## Shape and spacing
 
 - Card radius: `--radius` (14px). Pills and chips: 999px.
-- Cards are flat: a surface colour and a 1px border. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the Instagram icon, the story-style year recap and scroll-edge fades (a short fade to the surface colour at the edge of a scroll box, only while more content is below).
+- Cards are flat: a surface colour and a 1px border. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the story-style year recap and scroll-edge fades (a short fade to the surface colour at the edge of a scroll box, only while more content is below).
 
 ## Icons
 

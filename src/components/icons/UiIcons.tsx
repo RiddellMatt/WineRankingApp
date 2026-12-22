@@ -220,6 +220,70 @@ export function IconChatBubble({ className = 'ui-icon', size = defaultSize }: Ic
   )
 }
 
+/** Share sheet: a 4:5 post. */
+export function IconPortraitFrame({ className = 'ui-icon', size = defaultSize }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="4.8" y="3" width="14.4" height="18" rx="2.5" />
+      <path d="M4.8 16.75 9.5 12l4 4 2-2 3.7 3.75" />
+    </svg>
+  )
+}
+
+/** Share sheet: a 9:16 story. */
+export function IconStoryFrame({ className = 'ui-icon', size = defaultSize }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+      <path d="M12 9.25v5.5" />
+      <path d="M9.25 12h5.5" />
+    </svg>
+  )
+}
+
+/** Share sheet: a 9:16 video app. */
+export function IconVideoFrame({ className = 'ui-icon', size = defaultSize }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+      <path d="M10.5 9.5v5l4-2.5z" />
+    </svg>
+  )
+}
+
 /** Pro-gated feature indicator (tab badge). */
 export function IconLock({ className = 'ui-icon', size = defaultSize }: IconProps) {
   return (

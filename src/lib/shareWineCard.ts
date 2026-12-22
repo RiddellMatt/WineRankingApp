@@ -1,11 +1,13 @@
-import { APP_NAME, APP_TAGLINE } from '../brand'
+import { APP_TAGLINE } from '../brand'
+import { cardFont, drawWordmark, loadShareCardAssets, wordmarkHeight } from './shareCardAssets'
 import {
   layoutForShareFormat,
+  type ShareCardLayout,
   type ShareCardFormatId,
   shareCardFormatById,
 } from './shareCardFormats'
 import { hasTaste, lookupTaste } from '../tasteData'
-import { TASTE_AXES, type TasteProfile, type Wine } from '../types'
+import { TASTE_AXES, type Wine } from '../types'
 import { SCORE_MAX, SCORE_STOPS, formatScoreOutOf, scoreRgb } from './scoreScale'
 
 /** Printed on the card. Instagram drops caption links, so the domain has to be in the image. */
@@ -35,54 +37,58 @@ export const COLORS = {
   accent: '#c41e3a',
 }
 
-export function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean)
-  if (words.length === 0) return []
-
-  const lines: string[] = []
-  let line = words[0]!
-  for (let i = 1; i < words.length; i++) {
-    const next = `${line} ${words[i]}`
-    if (ctx.measureText(next).width <= maxWidth) {
-      line = next
-    } else {
-      lines.push(line)
-      line = words[i]!
-    }
+/** Splits a word that is wider than the line on its own. */
+function breakWord(ctx: CanvasRenderingContext2D, word: string, maxWidth: number): string[] {
+  const parts = ['']
+  for (const char of word) {
+    const next = parts[parts.length - 1]! + char
+    if (next.length > char.length && ctx.measureText(next).width > maxWidth) parts.push(char)
+    else parts[parts.length - 1] = next
   }
-  lines.push(line)
-  return lines
+  return parts
 }
 
-export function drawDecanterMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, scale: number) {
-  ctx.save()
-  ctx.translate(cx, cy)
-  ctx.scale(scale, scale)
+/** Cuts at a word, or inside it when it is the only one, to fit the ending. */
+function endWith(ctx: CanvasRenderingContext2D, line: string, ending: string, maxWidth: number): string {
+  const cut = (text: string) => text.replace(/[\s,.;:·-]+$/, '') + ending
+  const fits = (text: string) => ctx.measureText(cut(text)).width <= maxWidth
+  let words = line
+  while (words.includes(' ') && !fits(words)) words = words.slice(0, words.lastIndexOf(' '))
+  const chars = [...words]
+  while (chars.length > 1 && !fits(chars.join(''))) chars.pop()
+  return cut(chars.join(''))
+}
 
-  const grad = ctx.createLinearGradient(-20, -30, 20, 30)
-  grad.addColorStop(0, COLORS.goldSoft)
-  grad.addColorStop(0.45, COLORS.gold)
-  grad.addColorStop(1, COLORS.accent)
-
-  ctx.fillStyle = grad
-  ctx.beginPath()
-  ctx.moveTo(-2, -26)
-  ctx.lineTo(2, -26)
-  ctx.bezierCurveTo(2, -12, 0, -2, -2, 4)
-  ctx.lineTo(-2, 26)
-  ctx.lineTo(-8, 26)
-  ctx.bezierCurveTo(-12, 26, -12, 32, -8, 32)
-  ctx.lineTo(8, 32)
-  ctx.bezierCurveTo(12, 32, 12, 26, 8, 26)
-  ctx.lineTo(2, 26)
-  ctx.lineTo(2, 4)
-  ctx.bezierCurveTo(0, -2, -2, -12, -2, -26)
-  ctx.fill()
-
-  ctx.fillStyle = 'rgba(247, 238, 241, 0.2)'
-  ctx.fillRect(-1, -18, 2, 22)
-
-  ctx.restore()
+/**
+ * Wraps in the current font. Past `maxLines` the text is cut and ends in `cutEnding`.
+ * `keep` follows the text and is never cut: a wine's vintage stays after the "…".
+ */
+export function wrapText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines = Infinity,
+  cutEnding = '…',
+  keep = '',
+): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const word of `${text} ${keep}`.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word
+    if (ctx.measureText(next).width <= maxWidth) {
+      line = next
+      continue
+    }
+    if (line) lines.push(line)
+    const parts = breakWord(ctx, word, maxWidth)
+    line = parts.pop()!
+    lines.push(...parts)
+  }
+  if (line) lines.push(line)
+  if (lines.length <= maxLines) return lines
+  const body = keep ? wrapText(ctx, text, maxWidth) : lines
+  const ending = keep ? `${cutEnding} ${keep}` : cutEnding
+  return body.slice(0, maxLines).map((l, i) => (i === maxLines - 1 ? endWith(ctx, l, ending, maxWidth) : l))
 }
 
 function drawScoreBar(
@@ -144,13 +150,13 @@ function slugify(name: string): string {
     .slice(0, 40)
 }
 
-interface ShareTasteSection {
-  taste: TasteProfile
-  caption: string
-  rows: { left: string; right: string; value: number }[]
+interface TasteRow {
+  left: string
+  right: string
+  value: number
 }
 
-function resolveShareTaste(wine: Wine, maxTasteRows: number): ShareTasteSection | null {
+function resolveShareTaste(wine: Wine, maxTasteRows: number): { caption: string; rows: TasteRow[] } | null {
   const reference = lookupTaste(wine.varietal, wine.name, wine.type)
   const ownTaste = hasTaste(wine.taste)
   const taste = ownTaste ? wine.taste : reference.taste
@@ -162,86 +168,44 @@ function resolveShareTaste(wine: Wine, maxTasteRows: number): ShareTasteSection 
 
   if (axes.length === 0) return null
 
-  const caption = isTypical
-    ? `Typical ${reference.basedOn} profile`
-    : 'How it tasted to me'
-
   return {
-    taste,
-    caption,
-    rows: axes.map((axis) => ({
-      left: axis.left,
-      right: axis.right,
-      value: taste[axis.key]!,
-    })),
+    caption: isTypical ? `Typical ${reference.basedOn} profile` : 'How it tasted to me',
+    rows: axes.map((axis) => ({ left: axis.left, right: axis.right, value: taste[axis.key]! })),
   }
 }
 
-function drawTasteSliderRow(
+function drawTasteRow(
   ctx: CanvasRenderingContext2D,
+  row: TasteRow,
   x: number,
-  y: number,
+  baseline: number,
   width: number,
-  left: string,
-  right: string,
-  value: number,
-  scale: number,
-): number {
-  const labelW = Math.round(108 * scale)
+  labelW: number,
+  fontPx: number,
+) {
+  ctx.fillStyle = row.value < 50 ? COLORS.text : COLORS.textMuted
+  ctx.fillText(row.left, x, baseline)
+  ctx.fillStyle = row.value >= 50 ? COLORS.text : COLORS.textMuted
+  ctx.textAlign = 'right'
+  ctx.fillText(row.right, x + width, baseline)
+  ctx.textAlign = 'left'
+
   const trackX = x + labelW
   const trackW = width - labelW * 2
-  const trackY = y + Math.round(14 * scale)
-  const trackH = Math.round(10 * scale)
-
-  ctx.font = `600 ${Math.round(22 * scale)}px Inter, system-ui, sans-serif`
-  ctx.fillStyle = value < 50 ? COLORS.text : COLORS.textMuted
-  ctx.textAlign = 'left'
-  ctx.fillText(left, x, y + Math.round(22 * scale))
-
-  ctx.fillStyle = value >= 50 ? COLORS.text : COLORS.textMuted
-  ctx.textAlign = 'right'
-  ctx.fillText(right, x + width, y + Math.round(22 * scale))
-  ctx.textAlign = 'left'
-
+  const trackH = Math.round(fontPx * 0.4)
+  const midY = baseline - Math.round(fontPx * 0.34)
   ctx.fillStyle = '#4a2c36'
-  roundRect(ctx, trackX, trackY, trackW, trackH, trackH / 2)
+  roundRect(ctx, trackX, midY - trackH / 2, trackW, trackH, trackH / 2)
   ctx.fill()
 
-  const pillX = trackX + (value / 100) * trackW
-  const pillR = Math.round(12 * scale)
+  const knobR = Math.round(fontPx * 0.5)
   ctx.beginPath()
   ctx.fillStyle = COLORS.gold
-  ctx.arc(pillX, trackY + trackH / 2, pillR, 0, Math.PI * 2)
+  ctx.arc(trackX + knobR + (row.value / 100) * (trackW - knobR * 2), midY, knobR, 0, Math.PI * 2)
   ctx.fill()
   ctx.strokeStyle = COLORS.goldSoft
   ctx.lineWidth = 2
   ctx.stroke()
-
-  return y + Math.round(48 * scale)
-}
-
-function drawTasteSection(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  section: ShareTasteSection,
-  scale: number,
-): number {
-  ctx.font = `600 ${Math.round(24 * scale)}px Inter, system-ui, sans-serif`
-  ctx.fillStyle = COLORS.textMuted
-  ctx.fillText(section.caption, x, y)
-  y += Math.round(36 * scale)
-
-  for (const row of section.rows) {
-    y = drawTasteSliderRow(ctx, x, y, width, row.left, row.right, row.value, scale)
-  }
-
-  return y + Math.round(8 * scale)
-}
-
-function s(layout: ReturnType<typeof layoutForShareFormat>, px: number): number {
-  return Math.round(px * layout.scale)
 }
 
 export function shareWineCardFilename(
@@ -253,22 +217,184 @@ export function shareWineCardFilename(
   return `decanti-${slug}-${suffix}.png`
 }
 
-/** Render a branded PNG card for the chosen platform aspect ratio. */
+/** Height of a capital letter, and the room under the baseline, as a share of the type size. */
+const CAP = 0.73
+const DESCENT = 0.22
+
+/** One part of the panel. `gap` is the space above it. */
+interface Block {
+  gap: number
+  height: number
+  draw: (top: number) => void
+}
+
+function textBlock(
+  ctx: CanvasRenderingContext2D,
+  lines: string[],
+  x: number,
+  style: { font: string; color: string; size: number; lineHeight: number; gap: number },
+): Block {
+  return {
+    gap: style.gap,
+    height: Math.round((lines.length - 1) * style.lineHeight + style.size * (CAP + DESCENT)),
+    draw(top) {
+      ctx.font = style.font
+      ctx.fillStyle = style.color
+      lines.forEach((line, i) => ctx.fillText(line, x, Math.round(top + style.size * CAP + i * style.lineHeight)))
+    },
+  }
+}
+
+/**
+ * Everything inside the panel, top to bottom. When it is taller than `maxHeight`,
+ * note lines go first, then taste rows. The name, score and wordmark never do.
+ */
+function panelBlocks(
+  ctx: CanvasRenderingContext2D,
+  input: ShareWineCardInput,
+  layout: ShareCardLayout,
+  x: number,
+  width: number,
+  maxHeight: number,
+): Block[] {
+  const { wine, score, attribution } = input
+  const s = (px: number) => Math.round(px * layout.scale)
+  const head: Block[] = []
+
+  head.push({
+    gap: 0,
+    height: wordmarkHeight(layout.wordmarkW),
+    draw(top) {
+      const baseline = drawWordmark(ctx, x, top, layout.wordmarkW, COLORS.text)
+      ctx.font = cardFont('text', 500, s(28))
+      ctx.fillStyle = COLORS.textMuted
+      ctx.textAlign = 'right'
+      ctx.fillText(APP_TAGLINE, x + width, baseline)
+      ctx.textAlign = 'left'
+    },
+  })
+
+  const addText = (text: string, face: 'display' | 'text', weight: number, px: number, color: string, gap: number, maxLines: number, keep = '') => {
+    const size = s(px)
+    const font = cardFont(face, weight, size)
+    ctx.font = font
+    const lines = wrapText(ctx, text, width, maxLines, '…', keep)
+    if (lines.length === 0) return
+    head.push(textBlock(ctx, lines, x, { font, color, size, lineHeight: Math.round(size * 1.18), gap: s(gap) }))
+  }
+  addText(wine.name, 'display', 700, 76, COLORS.text, 36, 3, wine.vintage ? String(wine.vintage) : '')
+  addText(wine.winery, 'text', 500, 40, COLORS.textMuted, 14, 2)
+  addText([wine.type, wine.varietal, wine.region].filter(Boolean).join(' · '), 'text', 500, 32, COLORS.textMuted, 14, 2)
+
+  // The score is the hero: "8.75" large, then a quiet "/10" (or "85" and "match").
+  const scoreMax = input.scoreMax && input.scoreMax > 0 ? input.scoreMax : SCORE_MAX
+  const scoreLabel = input.scoreLabel ?? formatScoreOutOf(score)
+  const [, number = scoreLabel, unit = ''] = /^(\d+(?:\.\d+)?)\s*(.*)$/.exec(scoreLabel) ?? []
+  const scoreSize = s(148)
+  const scoreH = Math.round(scoreSize * CAP)
+  const barH = s(24)
+  head.push({
+    gap: s(46),
+    height: scoreH + s(28) + barH,
+    draw(top) {
+      ctx.font = cardFont('text', 700, scoreSize)
+      ctx.fillStyle = COLORS.text
+      ctx.fillText(number, x, top + scoreH)
+      const numberW = ctx.measureText(number).width
+      ctx.font = cardFont('text', 600, s(60))
+      ctx.fillStyle = COLORS.textMuted
+      ctx.fillText(unit, x + numberW + s(unit.startsWith('/') ? 8 : 20), top + scoreH)
+      drawScoreBar(ctx, x, top + scoreH + s(28), width, barH, score, scoreMax)
+    },
+  })
+
+  const taste = resolveShareTaste(wine, layout.maxTasteRows)
+  const tasteSize = s(28)
+  const tasteFont = cardFont('text', 600, tasteSize)
+  const tasteBlock = (rowCount: number): Block[] => {
+    if (!taste || rowCount === 0) return []
+    ctx.font = tasteFont
+    const captionSize = s(28)
+    const rowStep = s(50)
+    const firstRow = Math.round(captionSize * CAP) + rowStep
+    // Sized from every row, so the sliders line up and don't move when one is cut.
+    const labelW = Math.ceil(Math.max(...taste.rows.flatMap((r) => [r.left, r.right]).map((l) => ctx.measureText(l).width))) + s(24)
+    return [
+      {
+        gap: s(48),
+        height: firstRow + (rowCount - 1) * rowStep + Math.round(tasteSize * DESCENT),
+        draw(top) {
+          ctx.font = cardFont('text', 500, captionSize)
+          ctx.fillStyle = COLORS.textMuted
+          ctx.fillText(taste.caption, x, top + Math.round(captionSize * CAP))
+          ctx.font = tasteFont
+          taste.rows.slice(0, rowCount).forEach((row, i) => drawTasteRow(ctx, row, x, top + firstRow + i * rowStep, width, labelW, tasteSize))
+        },
+      },
+    ]
+  }
+
+  const note = wine.notes.trim() ? `"${wine.notes.trim()}"` : ''
+  const noteSize = s(34)
+  const noteFont = cardFont('text', 400, noteSize)
+  const noteBlock = (lineCount: number): Block[] => {
+    if (!note || lineCount === 0) return []
+    ctx.font = noteFont
+    const lines = wrapText(ctx, note, width, lineCount, '…"')
+    return [textBlock(ctx, lines, x, { font: noteFont, color: COLORS.textMuted, size: noteSize, lineHeight: Math.round(noteSize * 1.4), gap: s(32) })]
+  }
+
+  const foot: Block[] = []
+  if (attribution) {
+    const size = s(30)
+    const font = cardFont('text', 600, size)
+    ctx.font = font
+    const lines = wrapText(ctx, attribution, width, 1)
+    foot.push(textBlock(ctx, lines, x, { font, color: COLORS.gold, size, lineHeight: size, gap: s(32) }))
+  }
+
+  ctx.font = noteFont
+  let noteLines = Math.min(MAX_NOTE_LINES, wrapText(ctx, note, width).length)
+  let tasteRows = taste?.rows.length ?? 0
+  for (;;) {
+    const blocks = [...head, ...tasteBlock(tasteRows), ...noteBlock(noteLines), ...foot]
+    if (blocksHeight(blocks) <= maxHeight) return blocks
+    if (noteLines > 0) noteLines -= 1
+    else if (tasteRows > 0) tasteRows -= 1
+    else return blocks
+  }
+}
+
+/** A note past this is a wall of text, even where a story has the room. */
+const MAX_NOTE_LINES = 8
+
+function blocksHeight(blocks: Block[]): number {
+  return blocks.reduce((sum, block) => sum + block.gap + block.height, 0)
+}
+
+/** Everything a card can say, so the font files for its characters are loaded first. */
+function cardText(input: ShareWineCardInput): string {
+  const { wine } = input
+  return [wine.name, wine.winery, wine.type, wine.varietal, wine.region, wine.notes, input.attribution, input.scoreLabel].join(' ')
+}
+
+/** Render a branded PNG card for the chosen platform aspect ratio. Always the Red look, whatever the theme. */
 export async function renderShareWineCard(
   input: ShareWineCardInput,
   formatId: ShareCardFormatId = 'instagram-post',
 ): Promise<Blob> {
-  const { wine, score, attribution } = input
   const layout = layoutForShareFormat(formatId)
-  const { format, panelX, panelY, panelW, panelH } = layout
+  const { format, panelX, panelW } = layout
   const cardW = format.width
   const cardH = format.height
+  const s = (px: number) => Math.round(px * layout.scale)
 
   const canvas = document.createElement('canvas')
   canvas.width = cardW
   canvas.height = cardH
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Could not create share image.')
+  await loadShareCardAssets(cardText(input))
 
   const bgGrad = ctx.createLinearGradient(0, 0, 0, cardH)
   bgGrad.addColorStop(0, COLORS.bgTop)
@@ -281,108 +407,34 @@ export async function renderShareWineCard(
   ctx.ellipse(cardW * 0.78, cardH * 0.12, 280, 200, 0, 0, Math.PI * 2)
   ctx.fill()
 
-  const radius = s(layout, 28)
+  // The panel is as tall as its content, and it and the domain sit centred together.
+  const padX = 48
+  const padY = s(48)
+  const domainSize = s(30)
+  const domainH = s(40) + Math.round(domainSize * CAP)
+  const maxContentH = cardH - layout.minMargin * 2 - domainH - padY * 2
+  const blocks = panelBlocks(ctx, input, layout, panelX + padX, panelW - padX * 2, maxContentH)
+  const panelH = blocksHeight(blocks) + padY * 2
+  const panelY = Math.round((cardH - panelH - domainH) / 2)
 
   ctx.fillStyle = COLORS.surface
   ctx.strokeStyle = COLORS.border
   ctx.lineWidth = 3
-  roundRect(ctx, panelX, panelY, panelW, panelH, radius)
+  roundRect(ctx, panelX, panelY, panelW, panelH, s(28))
   ctx.fill()
   ctx.stroke()
 
-  drawDecanterMark(ctx, panelX + s(layout, 56), panelY + s(layout, 56), 1.15 * layout.scale)
-
-  ctx.font = `700 ${s(layout, 52)}px Georgia, "Times New Roman", serif`
-  const brandGrad = ctx.createLinearGradient(
-    panelX + s(layout, 90),
-    panelY + s(layout, 20),
-    panelX + s(layout, 320),
-    panelY + s(layout, 70),
-  )
-  brandGrad.addColorStop(0, COLORS.goldSoft)
-  brandGrad.addColorStop(1, COLORS.gold)
-  ctx.fillStyle = brandGrad
-  ctx.fillText(APP_NAME, panelX + s(layout, 96), panelY + s(layout, 64))
-
-  ctx.font = `500 ${s(layout, 28)}px Inter, system-ui, sans-serif`
-  ctx.fillStyle = COLORS.textMuted
-  ctx.fillText(APP_TAGLINE, panelX + s(layout, 96), panelY + s(layout, 102))
-
-  let y = panelY + s(layout, 180)
-  const textX = panelX + s(layout, 48)
-  const maxText = panelW - s(layout, 96)
-
-  ctx.font = `700 ${s(layout, 64)}px Georgia, "Times New Roman", serif`
-  ctx.fillStyle = COLORS.text
-  const title = wine.vintage ? `${wine.name} ${wine.vintage}` : wine.name
-  for (const line of wrapText(ctx, title, maxText)) {
-    ctx.fillText(line, textX, y)
-    y += s(layout, 72)
+  let y = panelY + padY
+  for (const block of blocks) {
+    y += block.gap
+    block.draw(y)
+    y += block.height
   }
 
-  y += s(layout, 12)
-  if (wine.winery.trim()) {
-    ctx.font = `500 ${s(layout, 36)}px Inter, system-ui, sans-serif`
-    ctx.fillStyle = COLORS.textMuted
-    for (const line of wrapText(ctx, wine.winery, maxText)) {
-      ctx.fillText(line, textX, y)
-      y += s(layout, 44)
-    }
-  }
-
-  const meta = [wine.type, wine.varietal, wine.region].filter(Boolean).join(' · ')
-  if (meta) {
-    y += s(layout, 16)
-    ctx.font = `500 ${s(layout, 30)}px Inter, system-ui, sans-serif`
-    ctx.fillStyle = COLORS.textMuted
-    for (const line of wrapText(ctx, meta, maxText)) {
-      ctx.fillText(line, textX, y)
-      y += s(layout, 38)
-    }
-  }
-
-  y += s(layout, 36)
-  const barH = s(layout, 18)
-  const barW = Math.min(s(layout, 280), maxText * 0.62)
-  const scoreMax = input.scoreMax && input.scoreMax > 0 ? input.scoreMax : SCORE_MAX
-  const scoreLabel = input.scoreLabel ?? formatScoreOutOf(score)
-  drawScoreBar(ctx, textX, y, barW, barH, score, scoreMax)
-  ctx.font = `700 ${s(layout, 48)}px Inter, system-ui, sans-serif`
-  const rgb = scoreRgb(scoreMax === SCORE_MAX ? score : (score / scoreMax) * SCORE_MAX)
-  ctx.fillStyle = `rgb(${rgb.r} ${rgb.g} ${rgb.b})`
-  ctx.fillText(scoreLabel, textX + barW + s(layout, 18), y + barH)
-
-  const tasteSection = resolveShareTaste(wine, layout.maxTasteRows)
-  if (tasteSection) {
-    y += s(layout, 88)
-    y = drawTasteSection(ctx, textX, y, maxText, tasteSection, layout.scale)
-  }
-
-  if (wine.notes.trim()) {
-    y += tasteSection ? s(layout, 24) : s(layout, 100)
-    ctx.font = `italic ${s(layout, 32)}px Georgia, "Times New Roman", serif`
-    ctx.fillStyle = COLORS.textMuted
-    const note = `"${wine.notes.trim()}"`
-    const noteLines = wrapText(ctx, note, maxText)
-    const linesToShow = tasteSection
-      ? noteLines.slice(0, layout.maxNoteLinesWithTaste)
-      : noteLines.slice(0, layout.maxNoteLinesNoTaste)
-    for (const line of linesToShow) {
-      ctx.fillText(line, textX, y)
-      y += s(layout, 42)
-    }
-  }
-
-  if (attribution) {
-    ctx.font = `600 ${s(layout, 28)}px Inter, system-ui, sans-serif`
-    ctx.fillStyle = COLORS.gold
-    ctx.fillText(attribution, textX, panelY + panelH - s(layout, 48))
-  }
-
-  ctx.font = `500 ${s(layout, 24)}px Inter, system-ui, sans-serif`
+  ctx.font = cardFont('text', 500, domainSize)
   ctx.fillStyle = COLORS.textMuted
   ctx.textAlign = 'center'
-  ctx.fillText(SHARE_CARD_FOOTER, cardW / 2, cardH - s(layout, 72))
+  ctx.fillText(SHARE_CARD_FOOTER, cardW / 2, panelY + panelH + domainH)
   ctx.textAlign = 'left'
 
   return new Promise((resolve, reject) => {
