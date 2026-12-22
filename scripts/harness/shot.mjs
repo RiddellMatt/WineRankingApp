@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util'
 import { openApp, openPaywall, showToast } from './index.mjs'
 
 const USAGE = `Usage: node scripts/harness/shot.mjs [flags]
-  --account guest|free|pro   default free
+  --account guest|free|pro|signed-out   default free
   --theme red|white          default red
   --size 375x667|430x932     default 375x667
   --text <percent>           text size, 87.5 to 150, default 100

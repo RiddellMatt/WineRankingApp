@@ -82,6 +82,14 @@ test('no seeded bottle shows twice, in the cellar or on the wishlist (#424)', ()
   }
 })
 
+test('signed out, an anonymous sign-up makes an empty guest and a form sign-up is unknown (#428)', () => {
+  const backend = createBackend({ account: 'signed-out' })
+  const signUp = (body: object) => backend.handle({ method: 'POST', url: `${BACKEND}/auth/v1/signup`, body })
+  assert.equal(signUp({ data: {} }).body.user.is_anonymous, true)
+  assert.equal(signUp({ email: 'a@example.com' }), undefined)
+  assert.deepEqual(get(backend, `/rest/v1/wines?user_id=eq.${USER_ID}`).body, [])
+})
+
 test('the fake backend knows what it answers, and routes come first (#424)', () => {
   const backend = createBackend({ account: 'pro', routes: { 'POST /functions/v1/scan-menu': { wines: [] }, 'https://example.com/a': () => null } })
   assert.equal(get(backend, '/rest/v1/table_nobody_mocked'), undefined)

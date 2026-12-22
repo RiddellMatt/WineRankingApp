@@ -12,7 +12,8 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 - #429 Offline: opening the app with no connection empties the cellar saved on the phone (p1; found with the harness in Chromium, not yet seen on a phone; needs a spec).
 - #439 The app and site say "$60/year"; the App Store charges $59.99 (p1, goes to the board). #440 Website: add a support page and fix the free-scan count (p1, goes to the board).
-- #428 Offline, "Try it first" can't let a new person in, and stays broken after reconnecting until the app is reopened (p1; needs a spec).
+- #452 Offline: a signed-in person whose token has expired sees the welcome screen, as if signed out (p1).
+- #458 Save your account: closing Google's browser leaves every button disabled (p1). #459 Apple and Google errors on that sheet don't show on a phone (p2).
 - Large-text and offline leftovers: #438 guide card, #444 Pro sheet, #446 share sheet and import sheet (p2). #448 Edit profile: saving your name offline says "Not signed in" (p2).
 - #432 Same-wine matching: remaining false matches (producers with overlapping names) and missed wines (p2). #433 Scan results are lost after adding a wine; unclear add form and reasons (p2). #423 The friends line can name a different bottle (p2).
 - #460 Menu result cards: lists priced "48 €" mix two layouts on an iPhone SE (p2). #413 Android keyboard and the offline pill (p2). #419 Rank reveal: headline spacing, ties and long names (p2; points 1 and 2 shipped in PR #445).
@@ -27,10 +28,11 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-22: #428 offline, "Try it first", Apple and Google say a connection is needed and work once it returns, without a relaunch, and signing out sticks even with no connection (PR #453, gate:board; QA and UX pass). iPhone checks are queued in `docs/team/NATIVE_CHECKS.md`. Follow-ups: #452 (p1), #458 (p1), #459 (p2).
 - 2026-12-22: #405 scan result cards with a wide price ("$18 / $72", "$14.50") give their buttons full width instead of letting the labels collide; ordinary prices look the same (PR #449, gate:board; QA and UX pass, Matt accepted the "48 €" case in #460). The iPhone check is queued in `docs/team/NATIVE_CHECKS.md`.
 - 2026-12-22: #406, #414 and #419 points 1 and 2: at large text, the share sheet, rank reveal, 21+ dialog, wine details, badge tiers and taste quiz keep their text and buttons on screen (PR #445, gate:board; QA and UX pass). Leftovers: #446 (p2).
 - 2026-12-22: #416 at large text, the Pro sheet can always be closed and shows whole prices, with a down arrow when the plans are further down (PR #443, gate:board; UX pass, QA with follow-ups only). Leftovers: #444 (p2).
-- 2026-12-22: #412 offline, the pill no longer covers "Try it first" on the welcome screen or Skip and Next in the guide (PR #434, gate:board; QA and UX pass). Leftovers: #428 (p1), #438 (p2). Phone checks for all three are queued in `docs/team/NATIVE_CHECKS.md` for before the next app build.
+- 2026-12-22: #412 offline, the pill no longer covers "Try it first" on the welcome screen or Skip and Next in the guide (PR #434, gate:board; QA and UX pass). Leftovers: #438 (p2). Phone checks for all three are queued in `docs/team/NATIVE_CHECKS.md` for before the next app build.
 - 2026-12-22: #409 changing or removing a profile photo shows plain messages when it fails: offline says so instead of "Not signed in", and no raw server text appears (PR #447, gate:auto; QA and UX pass). Reaches phones with the next app build. Leftovers: #448 (p2).
 - 2026-12-22: #421 App Store listing written (version 1.0, not submitted): name "Decanti: Wine Journal & Cellar", subtitle "Menu scanner & bottle ratings", keywords, description, categories and links, drafted by the Growth trial (claude-roles #44) and approved by Matt. No code change.
 - 2026-12-22: #424 shared render harness: one committed way to open the app as a guest, free or Pro account in either theme, at both sizes, with large text, offline, the iOS tab-bar inset, a toast or the real Pro price footer, with the backend answered locally (`docs/RENDER_HARNESS.md`; PR #422, QA pass with notes, UX no blockers, gate:board for the test-only Pro footer switch Matt approved). Follow-ups: #435 (p2). Trial: claude-roles #43.

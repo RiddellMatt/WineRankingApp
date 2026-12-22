@@ -12,7 +12,8 @@ import { syncAnalyticsOptOut } from '../lib/analyticsOptOutSync'
 import { startNativeOAuth } from '../lib/mobileOAuth'
 import { hasNativeAppleSignIn, signInWithAppleNative } from '../lib/appleSignIn'
 import { isNativeApp } from '../lib/platform'
-import { getSupabase, isSupabaseConfigured } from '../lib/supabase'
+import { endSession, getSupabase, hasSavedSession, isSupabaseConfigured, wasSignedOut } from '../lib/supabase'
+import { createWayIn, WAY_IN_TIMEOUT_MS, type WayInNotice, type WayInResult } from '../lib/authWayIn'
 import { STORAGE_PREFIX } from '../brand'
 import { getDeviceId, loadRememberedReferralCode } from '../lib/referrals'
 import { passwordResetRedirectUrl } from '../lib/passwordReset'
@@ -25,12 +26,15 @@ import {
   takePendingResetLinkError,
 } from '../lib/passwordRecovery'
 import {
+  COULD_NOT_REACH,
   friendlyAuthError,
   friendlyEmailAuthError,
+  friendlyGuestError,
   friendlyPasswordResetError,
   friendlyResetCodeError,
   friendlySupabaseConfigError,
   getSupabaseEnv,
+  GUEST_FAILED,
   looksLikePlaceholderConfig,
   verifySupabaseConnection,
 } from '../lib/supabaseConfig'
@@ -48,13 +52,15 @@ interface AuthState {
     referralCode?: string,
   ) => Promise<SignUpResult>
   signIn: (email: string, password: string) => Promise<string | null>
-  signInWithOAuth: (provider: Provider) => Promise<string | null>
+  signInWithOAuth: (provider: Provider) => Promise<WayInResult>
   /** True for a guest (Supabase anonymous user) who has not saved the account yet. */
   isGuest: boolean
   /** Start a guest account so the app opens without a sign-up form. */
-  continueAsGuest: () => Promise<string | null>
+  continueAsGuest: () => Promise<WayInResult>
   /** Save a guest account with Apple or Google. Keeps the same user id and data. */
-  saveGuestWithOAuth: (provider: Provider) => Promise<string | null>
+  saveGuestWithOAuth: (provider: Provider) => Promise<WayInResult>
+  /** While a connection notice shows: true once it no longer holds. Never signs in or creates an account. */
+  recheckConnection: (notice: WayInNotice) => Promise<boolean>
   /** Save a guest account with an email and password. */
   saveGuestWithEmail: (email: string, password: string, displayName?: string) => Promise<SignUpResult>
   signOut: () => Promise<void>
@@ -113,6 +119,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null
   })
 
+  const [wayIn] = useState(() =>
+    createWayIn({
+      check: async () => {
+        const { url, anonKey } = getSupabaseEnv()
+        const code = await verifySupabaseConnection(url ?? '', anonKey ?? '', WAY_IN_TIMEOUT_MS)
+        // The key was refused at launch, but isn't now.
+        if (code !== 'invalid_api_key') setConfigError(null)
+        return code
+      },
+      onRefused: (code) => friendlySupabaseConfigError(code) ?? GUEST_FAILED,
+      hasSavedSession,
+      getSession: () => getSupabase().auth.getSession(),
+      onRestored: setSession,
+    }),
+  )
+
   useEffect(() => {
     if (!configured) {
       setLoading(false)
@@ -126,6 +148,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void verifySupabaseConnection(url, anonKey).then((code: string | null) => {
       if (cancelled) return
       setConfigError(friendlySupabaseConfigError(code))
+      // No connection: stop waiting for the saved session. It can still arrive later.
+      if (code) setLoading(false)
     })
 
     const supabase = getSupabase()
@@ -141,13 +165,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           nextSession = refreshed.session
         }
       }
-      if (cancelled) return
+      // Signed out while this was loading.
+      if (cancelled || wasSignedOut(nextSession)) return
       setSession(nextSession)
       setLoading(false)
     })()
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
-      if (cancelled) return
+      // A refresh that finished during a sign-out must not open the app again.
+      if (cancelled || wasSignedOut(next)) return
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
       if (event === 'SIGNED_OUT') setPasswordRecovery(false)
       setSession(next)
@@ -272,32 +298,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPasswordRecovery(false)
   }
 
-  async function signInWithOAuth(provider: Provider): Promise<string | null> {
-    if (configError) return configError
+  /**
+   * Every way in without a form: checks the connection afresh, puts back an
+   * account still saved on this phone, and only then calls `start`.
+   */
+  async function enter(start: () => Promise<WayInResult>): Promise<WayInResult> {
+    // Only a missing or placeholder key: nothing to check until the app is rebuilt.
+    if (!configured && configError) return { status: 'error', message: configError }
+    try {
+      return await wayIn.enter(start, { signedIn: Boolean(session) })
+    } catch (err) {
+      console.error('Sign-in failed:', err)
+      return { status: 'error', message: GUEST_FAILED }
+    }
+  }
 
+  async function startOAuth(provider: Provider, link: boolean): Promise<WayInResult> {
     // Google and Apple sign-in run in the system browser and return to the app.
-    if (!isNativeApp()) return 'Google and Apple sign-in work in the Decanti app.'
+    if (!isNativeApp()) return { status: 'error', message: 'Google and Apple sign-in work in the Decanti app.' }
     // On iOS, Apple uses its own sheet instead of a web page.
-    if (provider === 'apple' && hasNativeAppleSignIn()) return signInWithAppleNative()
-    const err = await startNativeOAuth(provider)
-    return err ? friendlyAuthError(err) : null
+    const err =
+      provider === 'apple' && hasNativeAppleSignIn()
+        ? await signInWithAppleNative({ link })
+        : await startNativeOAuth(provider, { link })
+    if (!err) return { status: 'ok' }
+    const message = friendlyAuthError(err)
+    return message === COULD_NOT_REACH ? { status: 'offline' } : { status: 'error', message }
   }
 
-  async function continueAsGuest(): Promise<string | null> {
-    if (configError) return configError
-    const code = loadRememberedReferralCode().trim()
-    const data: Record<string, string> = { device_id: getDeviceId() }
-    if (code) data.referral_code = code
-    const { error } = await getSupabase().auth.signInAnonymously({ options: { data } })
-    return error ? friendlyAuthError(error.message) : null
+  function signInWithOAuth(provider: Provider): Promise<WayInResult> {
+    return enter(() => startOAuth(provider, false))
   }
 
-  async function saveGuestWithOAuth(provider: Provider): Promise<string | null> {
-    if (configError) return configError
-    if (!isNativeApp()) return 'Google and Apple sign-in work in the Decanti app.'
-    if (provider === 'apple' && hasNativeAppleSignIn()) return signInWithAppleNative({ link: true })
-    const err = await startNativeOAuth(provider, { link: true })
-    return err ? friendlyAuthError(err) : null
+  function continueAsGuest(): Promise<WayInResult> {
+    return enter(async () => {
+      const code = loadRememberedReferralCode().trim()
+      const data: Record<string, string> = { device_id: getDeviceId() }
+      if (code) data.referral_code = code
+      // No timeout: giving up on a sign-up the server got, then retrying, would make two accounts.
+      const { error } = await getSupabase().auth.signInAnonymously({ options: { data } })
+      if (!error) return { status: 'ok' }
+      console.error('Guest sign-up failed:', error.message)
+      return { status: 'error', message: friendlyGuestError(error.message) }
+    })
+  }
+
+  function saveGuestWithOAuth(provider: Provider): Promise<WayInResult> {
+    return enter(() => startOAuth(provider, true))
   }
 
   async function saveGuestWithEmail(
@@ -318,11 +365,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOut(): Promise<void> {
-    await getSupabase().auth.signOut()
-    void import('../lib/howWasIt').then((m) => m.cancelAllHowWasIt())
-    await syncRevenueCatUser(null).catch(() => {})
-    resetAnalyticsUser()
+    await endSession()
     setSession(null)
+    setPasswordRecovery(false)
+    void import('../lib/howWasIt').then((m) => m.cancelAllHowWasIt())
+    resetAnalyticsUser()
+    await syncRevenueCatUser(null).catch(() => {})
   }
 
   function exitOffline(): void {
@@ -345,6 +393,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isGuest: Boolean(session?.user?.is_anonymous),
         continueAsGuest,
         saveGuestWithOAuth,
+        recheckConnection: wayIn.recheck,
         saveGuestWithEmail,
         signOut,
         exitOffline,
