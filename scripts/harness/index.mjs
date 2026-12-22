@@ -178,9 +178,10 @@ function choose(name, value, allowed) {
  *   `page.context().setOffline(false)` brings the connection back.
  * - `tabBar`: 'ios' draws the native tab bar and sets its inset
  * - `routes`: answers for single requests (see createBackend)
+ * - `emailAccount`: a second person with that account's wines, opened by signing in with email
  * - `store`: a stand-in app store whose link to the account fails (store.ts)
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, store = false } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, SIZES)
@@ -188,7 +189,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
   const files = loadBundle(store)
-  const backend = createBackend({ account, routes })
+  const backend = createBackend({ account, routes, emailAccount })
   const [width, height] = size.split('x').map(Number)
 
   openPages++

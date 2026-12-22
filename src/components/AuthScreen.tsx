@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, type FormEvent } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, type FormEvent, type MouseEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { APP_NAME, APP_TAGLINE } from '../brand'
 import { authFieldErrors, emailFormVisible, usePhoneAuthLayout, type AuthField } from '../lib/authEntry'
@@ -10,8 +10,9 @@ import { APPLE_SIGN_IN_CANCELLED, hasNativeAppleSignIn } from '../lib/appleSignI
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
 import { COULD_NOT_REACH, EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
+import { fitNotice } from '../lib/noticeRoom'
 import { holdOfflineRoom } from '../lib/offlineRoom'
-import { watchConnection, wayInNoticeText, type WayInNotice } from '../lib/authWayIn'
+import { watchConnection, wayInNoticeText, type WayInNotice, type WayInResult } from '../lib/authWayIn'
 import { BackButton } from './BackButton'
 import { CloseButton } from './CloseButton'
 import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
@@ -30,6 +31,16 @@ let lastProvider: 'google' | 'apple' = 'apple'
 
 /** The buttons that sign in without a form; the tapped one reads "Connecting…". */
 type WayInButton = 'apple' | 'google' | 'guest' | 'instead'
+
+interface Notice {
+  /** 'left': the person gave up the account that was saved. */
+  kind: WayInNotice | 'left'
+  guest?: boolean
+  /** With "Use another account" under it (#452). */
+  canLeave?: boolean
+  /** Hidden, but its room stays, so no button moves under a finger that is about to tap. */
+  cleared?: true
+}
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'code'
 
@@ -63,6 +74,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     saveGuestWithOAuth,
     saveGuestWithEmail,
     recheckConnection,
+    canLeave,
+    leaveSavedAccount,
   } = useAuth()
   const phone = usePhoneAuthLayout()
   const [referralCode, setReferralCode] = useState(loadRememberedReferralCode)
@@ -88,10 +101,15 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   // Which button `busy` belongs to; null when it is the email form.
   const [tapped, setTapped] = useState<WayInButton | null>(null)
   // No connection, or a saved account that isn't back yet. A status, not an error.
-  // `cleared`: it went by itself. Its room stays until the next tap or mode change,
-  // so no button moves under a finger that is about to tap.
-  const [notice, setNotice] = useState<{ kind: WayInNotice; cleared?: true } | null>(null)
+  // Set through `showNotice`, except where the whole form changes.
+  const [notice, setNotice] = useState<Notice | null>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
+  const leaveRef = useRef<HTMLButtonElement>(null)
+  const screenRef = useRef<HTMLDivElement>(null)
+  /** The button a message must not move: the form's own, or the last of the choices. */
+  const stillRef = useRef<HTMLButtonElement>(null)
+  /** Where that button was before the message changed. */
+  const stillAt = useRef<number | null>(null)
   // The address waiting on a confirmation link, so it can be sent again.
   const [unconfirmedEmail, setUnconfirmedEmail] = useState('')
   const [resendWait, setResendWait] = useState(0)
@@ -112,16 +130,50 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     if (user && !save) setBusy(false)
   }, [user, save])
 
+  /** Changes the message without moving the button under it. */
+  function showNotice(next: Notice | null) {
+    stillAt.current = stillRef.current?.getBoundingClientRect().top ?? null
+    setNotice(next)
+  }
+
+  /** A new tap: the message goes, and its room stays until the answer. */
+  function hushNotice() {
+    setNotice((shown) => shown && { ...shown, cleared: true })
+  }
+
   // While a notice shows, keep looking; it goes by itself once it no longer holds.
   useEffect(() => {
-    if (!notice || notice.cleared) return
-    noticeRef.current?.scrollIntoView({ block: 'nearest' })
-    return watchConnection(() => recheckConnection(notice.kind), () => setNotice({ kind: notice.kind, cleared: true }))
+    if (!notice || notice.cleared || notice.kind === 'left') return
+    const { kind } = notice
+    return watchConnection(() => recheckConnection(kind), () => setNotice({ ...notice, cleared: true }))
   }, [notice, recheckConnection])
+
+  // The saved account keeps failing to come back: offer the way out under the message.
+  useEffect(() => {
+    if (canLeave && notice?.kind === 'reconnecting' && !notice.cleared && !notice.canLeave) showNotice({ ...notice, canLeave: true })
+  }, [canLeave, notice])
 
   // The offline pill's room stays too, though the pill goes with the connection's return.
   const holding = notice !== null
   useLayoutEffect(() => (holding ? holdOfflineRoom() : undefined), [holding])
+
+  useLayoutEffect(() => {
+    if (save) {
+      if (notice && !notice.cleared) noticeRef.current?.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    const wasAt = stillAt.current
+    stillAt.current = null
+    if (wasAt === null || !screenRef.current || !stillRef.current) return
+    fitNotice({
+      screen: screenRef.current,
+      button: stillRef.current,
+      notice: notice && noticeRef.current,
+      leave: leaveRef.current,
+      mayGrow: notice?.kind === 'reconnecting' && !notice.canLeave,
+      wasAt,
+    })
+  }, [notice, save])
 
   // A reset link that failed lands here, ready to send a new one.
   useEffect(() => {
@@ -145,18 +197,34 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     setCodeStatus('idle')
   }
 
+  /** Shows why a request didn't go through. True when it did. */
+  function wentThrough(result: WayInResult): boolean {
+    if (result.status === 'ok') {
+      setNotice(null)
+      return true
+    }
+    if (result.status === 'error') {
+      if (notice) showNotice(null)
+      setError(result.message)
+      return false
+    }
+    showNotice({ kind: result.status, guest: result.guest, canLeave: result.canLeave })
+    return false
+  }
+
   async function handleVerifyCode(value: string) {
     if (codeStatus === 'checking' || value.length !== RESET_CODE_LENGTH) return
     setError('')
     setInfo('')
+    hushNotice()
     setCodeStatus('checking')
     // The code signs in to that account, so a guest's wines come along as with signing in.
     save?.onBeforeSignIn()
-    const err = await verifyResetCode(email.trim(), value)
-    if (err) {
-      setCodeStatus('wrong')
-      setCodeAttempt((n) => n + 1)
-      setError(err)
+    const result = await verifyResetCode(email.trim(), value)
+    if (!wentThrough(result)) {
+      const wrong = result.status === 'error'
+      setCodeStatus(wrong ? 'wrong' : 'idle')
+      if (wrong) setCodeAttempt((n) => n + 1)
     }
     // On success the new-password screen takes over.
   }
@@ -164,15 +232,13 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   async function handleResendCode() {
     setError('')
     setInfo('')
+    hushNotice()
     setCode('')
     setCodeStatus('idle')
     setResending(true)
-    const err = await sendPasswordReset(email.trim())
+    const result = await sendPasswordReset(email.trim())
     setResending(false)
-    if (err) {
-      setError(err)
-      return
-    }
+    if (!wentThrough(result)) return
     setInfo('A new code is on its way.')
     setResendWait(60)
   }
@@ -213,7 +279,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       const message = String((event as CustomEvent<string>).detail ?? 'Sign in failed.')
       if (message === COULD_NOT_REACH) {
         setError('')
-        setNotice({ kind: 'offline' })
+        showNotice({ kind: 'offline' })
         return
       }
       setNotice(null)
@@ -232,7 +298,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   function beginWayIn(button: WayInButton) {
     setError('')
     setInfo('')
-    setNotice(null)
+    hushNotice()
     setTapped(button)
     setBusy(true)
   }
@@ -244,14 +310,17 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     const result = save && !signInInstead ? await saveGuestWithOAuth(provider) : await signInWithOAuth(provider)
     if (result.status === 'error') {
       setBusy(false)
-      if (result.message === APPLE_SIGN_IN_CANCELLED) return
-      setError(result.message)
+      if (result.message === APPLE_SIGN_IN_CANCELLED) {
+        showNotice(null)
+        return
+      }
+      wentThrough(result)
       if (result.message === IDENTITY_ALREADY_USED) setTakenProvider(provider)
       return
     }
     if (result.status !== 'ok') {
       setBusy(false)
-      setNotice({ kind: result.status })
+      wentThrough(result)
       return
     }
     // The browser flow finishes later, from the deep link; Apple's native sheet is done now.
@@ -266,7 +335,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (mode === 'code') return
+    if (mode === 'code' || busy) return
     const invalid = authFieldErrors({ mode, displayName, email, password })
     setFieldErrors(invalid)
     const first = (['displayName', 'email', 'password'] as const).find((field) => invalid[field])
@@ -276,17 +345,14 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
     setError('')
     setInfo('')
-    setNotice(null)
+    hushNotice()
     setUnconfirmedEmail('')
     setTapped(null)
     setBusy(true)
     if (mode === 'forgot') {
-      const err = await sendPasswordReset(email.trim())
+      const result = await sendPasswordReset(email.trim())
       setBusy(false)
-      if (err) {
-        setError(err)
-        return
-      }
+      if (!wentThrough(result)) return
       switchMode('code')
       setResendWait(60)
       return
@@ -309,19 +375,16 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
     if (mode === 'signin' && save) save.onBeforeSignIn()
     if (mode === 'signup') {
-      const { error: err, needsConfirmation } = await signUp(
+      const result = await signUp(
         email.trim(),
         password,
         displayName.trim(),
         referralCode.trim(),
       )
       setBusy(false)
-      if (err) {
-        setError(err)
-        return
-      }
+      if (!wentThrough(result)) return
       // Without a confirmation step, sign-up has already signed them in.
-      if (needsConfirmation) {
+      if (result.needsConfirmation) {
         setInfo(
           `We sent a confirmation link to ${email.trim()}. Open it, then come back here and sign in.`,
         )
@@ -331,30 +394,49 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       }
       return
     }
-    const err = await signIn(email.trim(), password)
+    const result = await signIn(email.trim(), password)
     setBusy(false)
-    if (err) setError(err)
-    if (err === EMAIL_NOT_CONFIRMED) setUnconfirmedEmail(email.trim())
+    wentThrough(result)
+    if (result.status === 'error' && result.message === EMAIL_NOT_CONFIRMED) setUnconfirmedEmail(email.trim())
   }
 
-  async function handleGuest() {
+  async function handleGuest(event: MouseEvent<HTMLButtonElement>) {
+    // Two lines at large text, and "Connecting…" is one: keep the height, or every button moves.
+    event.currentTarget.style.minHeight = `${event.currentTarget.offsetHeight}px`
     beginWayIn('guest')
     const result = await continueAsGuest()
     setBusy(false)
-    if (result.status === 'error') setError(result.message)
-    else if (result.status !== 'ok') setNotice({ kind: result.status })
+    wentThrough(result)
+  }
+
+  async function handleUseAnother() {
+    if (await leaveSavedAccount()) showNotice({ kind: 'left' })
   }
 
   function wayInLabel(button: WayInButton, label: string) {
     return busy && tapped === button ? 'Connecting…' : label
   }
 
+  const noticeText = notice && wayInNoticeText(notice.kind, Boolean(save), notice.guest)
   // Always on the page, so a screen reader announces what appears in it. Empty, it takes no room.
   const noticeSlot = (
-    <div ref={noticeRef} className="auth-notice" role="status">
-      {notice && !notice.cleared && <p className="auth-info">{wayInNoticeText(notice.kind, Boolean(save))}</p>}
-      {notice?.cleared && <div className="auth-info auth-notice-room">{wayInNoticeText(notice.kind, Boolean(save))}</div>}
-    </div>
+    <>
+      <div ref={noticeRef} className="auth-notice" role="status">
+        {notice && !notice.cleared && <p className="auth-info">{noticeText}</p>}
+        {notice?.cleared && <div className="auth-info auth-notice-room">{noticeText}</div>}
+      </div>
+      {notice?.canLeave && (
+        // Gone while the server doesn't answer. Hidden, it keeps its room like the message.
+        <button
+          ref={leaveRef}
+          type="button"
+          className={`link-btn auth-use-another${notice.cleared || !canLeave ? ' auth-notice-room' : ''}`}
+          onClick={() => void handleUseAnother()}
+        >
+          Use another account
+        </button>
+      )}
+    </>
   )
 
   // On a phone, email is a step after the welcome choices; give it a way back.
@@ -370,6 +452,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   return (
     <div
+      ref={screenRef}
       className={`auth-screen${save ? ` auth-save${saveSheet.closingClass}` : ' auth-welcome'}${phone && showEmail && !save ? ' auth-email-step' : ''}${phone && !showEmail && !save ? ' auth-choices' : ''}`}
       role={save ? 'dialog' : undefined}
       aria-modal={save ? true : undefined}
@@ -409,6 +492,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
         )}
 
         <div className="auth-commit">
+          {!save && !showEmail && noticeSlot}
           {configError && <p className="form-error auth-config-error">{configError}</p>}
 
           {!resetting && (
@@ -484,6 +568,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                   ) : null}
                 </div>
                 <button
+                  ref={stillRef}
                   type="button"
                   className="link-btn auth-resend auth-code-resend"
                   disabled={resending || resendWait > 0 || codeStatus === 'checking'}
@@ -491,6 +576,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                 >
                   {resending ? 'Sending…' : resendWait > 0 ? `Send a new code (${resendWait}s)` : 'Send a new code'}
                 </button>
+                {noticeSlot}
               </form>
               <button
                 type="button"
@@ -515,7 +601,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
               )}
 
               <form
-                className="auth-form"
+                className={`auth-form${save ? ' notice-above' : ''}`}
                 noValidate
                 onSubmit={handleSubmit}
                 onKeyDown={(e) => {
@@ -642,7 +728,6 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                   </button>
                 )}
                 {error && <p className="form-error">{error}</p>}
-                {noticeSlot}
                 {info && <p className="auth-info">{info}</p>}
                 {unconfirmedEmail && mode === 'signin' && (
                   <button
@@ -658,7 +743,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                         : 'Resend confirmation email'}
                   </button>
                 )}
-                <button type="submit" className="btn primary auth-submit" disabled={busy}>
+                <button ref={stillRef} type="submit" className="btn primary auth-submit" disabled={busy}>
                   {busy && !tapped
                     ? 'Please wait…'
                     : mode === 'signup'
@@ -669,6 +754,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                         ? 'Send code'
                         : 'Sign in'}
                 </button>
+                {noticeSlot}
               </form>
 
               <button
@@ -700,12 +786,12 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           )}
 
           {!save && !resetting && (
-            <button type="button" className="link-btn auth-guest" disabled={busy} onClick={() => void handleGuest()}>
+            <button ref={showEmail ? undefined : stillRef} type="button" className="link-btn auth-guest" disabled={busy} onClick={(event) => void handleGuest(event)}>
               {wayInLabel('guest', 'Try it first, no account needed')}
             </button>
           )}
           {!save && !showEmail && error && <p className="form-error">{error}</p>}
-          {!showEmail && noticeSlot}
+          {save && !showEmail && noticeSlot}
           {save && (
             <button
               type="button"
