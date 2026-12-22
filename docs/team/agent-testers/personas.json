@@ -1,0 +1,20 @@
+[
+  {
+    "id": "decanti-large-text",
+    "platform": "ios",
+    "profile": "Retired teacher, 68, keeps her iPhone at a very large text size and gives up on any screen where words are cut off or a button is out of reach.",
+    "goal": "Look through the wines already saved, open one, share it, and add a new one by typing it in. Read every word on the way.",
+    "locale": "en-US",
+    "geo": [32.7765, -79.9311],
+    "device": {"simulator": "iPhone SE (3rd generation)", "ios": 18, "text_size": "accessibility-extra-large", "theme": "light"}
+  },
+  {
+    "id": "decanti-default",
+    "platform": "ios",
+    "profile": "Office worker, 31, drinks wine with friends and forgets what she liked. Default phone settings, little patience for long forms.",
+    "goal": "Look through the wines already saved, open one, share it, and add a new one by typing it in.",
+    "locale": "en-US",
+    "geo": [32.7765, -79.9311],
+    "device": {"simulator": "iPhone 16", "ios": 18, "text_size": "large", "theme": "light"}
+  }
+]
