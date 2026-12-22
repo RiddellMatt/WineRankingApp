@@ -290,7 +290,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   })
 
   const page = await context.newPage()
-  opened.set(page, { account, offline })
+  opened.set(page, { account })
   page.once('close', () => void context.close().catch(() => {}))
   /** Waits until the cellar or welcome screen has loaded (offline: given up) and requests have stopped. */
   const settle = async () => {
@@ -336,7 +336,7 @@ export async function showToast(page) {
     return true
   })
   if (!pressed) {
-    throw new Error('Harness: showToast needs the cellar with at least 3 tried wines and no filter. After an offline cold start the cellar is empty: open the app online, call showToast, then page.context().setOffline(true).')
+    throw new Error('Harness: showToast needs the cellar with at least 3 tried wines and no filter')
   }
   await page.locator('.toast').filter({ hasText: 'Copied your top list.' }).waitFor()
 }
@@ -356,12 +356,9 @@ export async function expireSession(page) {
 export async function openPaywall(page) {
   const entry = page.locator('.cellar-summary-limit, .limit-banner button')
   if ((await entry.count()) === 0) {
-    const { account, offline } = opened.get(page) ?? {}
+    const { account } = opened.get(page) ?? {}
     if (account === 'pro') throw new Error('Harness: the Pro sheet needs a guest or free account; Pro accounts never see it')
     if (account === 'signed-out') throw new Error('Harness: the Pro sheet needs a guest or free account; nobody is signed in')
-    if (offline) {
-      throw new Error('Harness: no upgrade button to press, because after an offline cold start the cellar opens empty (app bug #429). Open the app online, call openPaywall, then page.context().setOffline(true).')
-    }
     throw new Error('Harness: no upgrade button on this screen; call openPaywall on the cellar')
   }
   await entry.first().click()

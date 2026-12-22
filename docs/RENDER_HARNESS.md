@@ -66,7 +66,7 @@ A pass here isn't a pass on a phone. Say so in reports.
 - **Tab bar:** a plain, opaque stand-in, on top of everything and with working tabs, not Apple's glass. It has no icons, so Stats shows no lock. It is 83px, the height on a Face ID iPhone. An iPhone SE (375×667) has no home indicator, so its real bar is 49px and the stand-in is stricter there. Without `--tabbar ios` you see the Android and web dock.
 - **Motion:** runs with reduced motion on.
 - **Clock and ids:** every run starts at noon in New York on 17 June 2026, then ticks. The December recap doesn't show.
-- **Offline cold start:** today the cellar opens empty, because the app overwrites the phone's copy of it at launch. That is the app, not the harness. To see wines offline, open online and then call `setOffline(true)`.
+- **Offline cold start:** the app is opened once online, then again without signal, so the cellar shows the copy saved on the phone. The sign-in token is always fresh here; on a phone it can have expired (#452).
 - **Account:** the ranking question is answered and the taste quiz card skipped, so neither covers the cellar. There are no friends or activity.
 - **Server rules:** the fake backend accepts any save. It doesn't enforce the free cap, row-level security or scan quotas.
 

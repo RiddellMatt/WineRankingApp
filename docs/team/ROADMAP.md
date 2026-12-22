@@ -10,7 +10,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Next: the first 90 days after release (toward 500 new users)
 
-- #429 Offline: opening the app with no connection empties the cellar saved on the phone (p1; found with the harness in Chromium, not yet seen on a phone; needs a spec).
+- #462 Offline, a Pro member is treated as free until the next profile load (p1; needs a spec; will go to the board). No app build goes out with #461 until it is merged.
 - #439 The app and site say "$60/year"; the App Store charges $59.99 (p1, goes to the board). #440 Website: add a support page and fix the free-scan count (p1, goes to the board).
 - #452 Offline: a signed-in person whose token has expired sees the welcome screen, as if signed out (p1).
 - #458 Save your account: closing Google's browser leaves every button disabled (p1). #459 Apple and Google errors on that sheet don't show on a phone (p2).
@@ -28,6 +28,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-22: #429 offline, the cellar saved on the phone survives opening the app with no connection; a cold start no longer cancels "How was it?" reminders, and one account's wines stay out of another's saved copy (PR #461, gate:board, merged on Matt's OK; QA and UX pass). Phone check queued in `docs/team/NATIVE_CHECKS.md`. Leftovers: #462 (p1, before the next build), #465.
 - 2026-12-22: #428 offline, "Try it first", Apple and Google say a connection is needed and work once it returns, without a relaunch, and signing out sticks even with no connection (PR #453, gate:board; QA and UX pass). iPhone checks are queued in `docs/team/NATIVE_CHECKS.md`. Follow-ups: #452 (p1), #458 (p1), #459 (p2).
 - 2026-12-22: #405 scan result cards with a wide price ("$18 / $72", "$14.50") give their buttons full width instead of letting the labels collide; ordinary prices look the same (PR #449, gate:board; QA and UX pass, Matt accepted the "48 €" case in #460). The iPhone check is queued in `docs/team/NATIVE_CHECKS.md`.
 - 2026-12-22: #406, #414 and #419 points 1 and 2: at large text, the share sheet, rank reveal, 21+ dialog, wine details, badge tiers and taste quiz keep their text and buttons on screen (PR #445, gate:board; QA and UX pass). Leftovers: #446 (p2).
