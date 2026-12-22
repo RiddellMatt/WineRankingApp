@@ -1948,10 +1948,56 @@ const checks = {
         hold = false
         await page.locator('.auth-oauth button:not(:disabled)').first().waitFor()
 
+        // A tap without signal says so, and still leaves the message that explains the button, then and once it's back.
+        await page.context().setOffline(true)
+        await tap(page, `Sign in with ${tapped}`)
+        await page.locator('.auth-notice .auth-info').waitFor()
+        assert.equal(await page.locator('.auth-save .form-error').innerText(), TAKEN)
+        await page.context().setOffline(false)
+        await page.locator('.auth-notice .auth-info:not(.auth-notice-room)').waitFor({ state: 'detached', timeout: 20000 })
+        assert.deepEqual(await titles(page), after)
+        assert.equal(await page.locator('.auth-save .form-error').innerText(), TAKEN)
+
         await tap(page, 'Not now')
         await page.locator('.auth-save').waitFor({ state: 'detached' })
         await openSheet(page)
         assert.deepEqual(await titles(page), WAYS_IN.slice(0, 2))
+        assert.equal(await page.locator('.auth-save .form-error').count(), 0)
+      })
+    }
+  },
+  "51 provider buttons: the email button's height, centred, and Apple's logo as tall as its button (#482)": async () => {
+    for (const account of ['signed-out', 'guest']) {
+      await withApp({ account }, async (page) => {
+        if (account === 'guest') {
+          await page.locator('.tabs-dock button').last().click()
+          await page.getByRole('button', { name: /^Save your account/ }).first().click()
+          await page.locator('.auth-save').waitFor()
+        }
+        for (const size of [{ width: 375, height: 667 }, { width: 430, height: 932 }]) for (const textScale of [87.5, 100, 130, 150]) {
+          await page.setViewportSize(size)
+          const [apple, google, email] = await page.evaluate((px) => {
+            document.documentElement.style.fontSize = `${px}px`
+            return [...document.querySelectorAll('.btn.oauth')].map((button) => {
+              const box = button.getBoundingClientRect()
+              const logo = button.querySelector('.oauth-logo')?.getBoundingClientRect()
+              const words = document.createRange()
+              words.selectNodeContents(button.querySelector('.oauth-title') ?? button)
+              const right = box.right - Math.max(...[...words.getClientRects()].map((line) => line.right))
+              return { height: box.height, width: box.width, right, logo: logo && { left: logo.left - box.left, height: logo.height } }
+            })
+          }, 16 * textScale / 100)
+          const at = `${account} ${size.width}px ${textScale}%`
+          for (const button of apple.logo ? [apple, google] : [google]) {
+            assert.ok(Math.abs(button.height - email.height) < 0.2, `${at}: ${button.height}px against ${email.height}px`)
+            assert.ok(button.right >= button.width * 0.08, `${at}: ${button.right}px after the title`)
+          }
+          assert.ok(Math.abs(google.logo.left - google.right) < 1, `${at}: Google is off centre`)
+          if (!apple.logo) continue // Not fetched here: the build has already said so.
+          assert.ok(Math.abs(apple.logo.height - apple.height) < 0.2, `${at}: the logo is ${apple.logo.height}px in ${apple.height}px`)
+          // Apple's file has 7.75 of its 44 units empty before the logo.
+          assert.ok(Math.abs(apple.logo.left + (apple.height * 7.75) / 44 - apple.right) < 1, `${at}: Apple is off centre`)
+        }
       })
     }
   },

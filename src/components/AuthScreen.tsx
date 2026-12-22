@@ -106,6 +106,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
   const leaveRef = useRef<HTMLButtonElement>(null)
+  /** The save sheet's explanation of a "Sign in with …" button. */
+  const takenRef = useRef<HTMLParagraphElement>(null)
   /** The save sheet's error, when the email form isn't open to show it. */
   const saveErrorRef = useRef<HTMLParagraphElement>(null)
   const screenRef = useRef<HTMLDivElement>(null)
@@ -178,7 +180,10 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     })
   }, [notice, save])
 
-  // At large text the sheet scrolls, and the error can start below the screen.
+  // At large text the sheet scrolls, and a message can start below the screen.
+  useLayoutEffect(() => {
+    if (takenProviders.length) takenRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [takenProviders])
   useLayoutEffect(() => {
     if (error) saveErrorRef.current?.scrollIntoView({ block: 'nearest' })
   }, [error])
@@ -302,14 +307,15 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
   }, [])
 
+  /** Its button now says "Sign in with …", and the message that explains it stays as long as that does. */
   function markTaken(provider: SignInProvider) {
+    setError('')
     setTakenProviders((taken) => (taken.includes(provider) ? taken : [...taken, provider]))
   }
 
   /** Clears what the last tap left and marks this button as working. */
   function beginWayIn(button: WayInButton) {
-    // This one explains the "Sign in with …" button, so it stays, and nothing moves under the finger.
-    if (error !== IDENTITY_ALREADY_USED) setError('')
+    setError('')
     setInfo('')
     hushNotice()
     setTapped(button)
@@ -427,6 +433,10 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   async function handleUseAnother() {
     if (await leaveSavedAccount()) showNotice({ kind: 'left' })
   }
+
+  const takenNote = takenProviders.length > 0 && !resetting && (
+    <p ref={takenRef} className="form-error" role="alert">{IDENTITY_ALREADY_USED}</p>
+  )
 
   function wayInLabel(button: WayInButton, label: string) {
     return busy && tapped === button ? 'Connecting…' : label
@@ -725,6 +735,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                     Forgot password?
                   </button>
                 )}
+                {takenNote}
                 {error && <p className="form-error">{error}</p>}
                 {info && <p className="auth-info">{info}</p>}
                 {unconfirmedEmail && mode === 'signin' && (
@@ -789,6 +800,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             </button>
           )}
           {!save && !showEmail && error && <p className="form-error">{error}</p>}
+          {!showEmail && takenNote}
           {save && !showEmail && error && <p ref={saveErrorRef} className="form-error" role="alert">{error}</p>}
           {save && !showEmail && noticeSlot}
           {save && (

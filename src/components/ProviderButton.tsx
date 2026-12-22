@@ -1,4 +1,12 @@
 import googleG from '../assets/sign-in/google-g.png'
+import { useAppTheme } from '../lib/useAppTheme'
+
+/**
+ * Apple's own files, fetched before a build and never committed
+ * (src/assets/sign-in/README.md). Empty until then, and the app can't be built
+ * for release like that (vite.config.ts). Never inlined, which would rewrite them.
+ */
+const appleLogos = import.meta.glob<string>('../assets/sign-in/apple/*.svg', { eager: true, query: '?url&no-inline', import: 'default' })
 
 export type SignInProvider = 'apple' | 'google'
 
@@ -16,12 +24,17 @@ export function ProviderButton({ provider, signIn, connecting, disabled, onClick
   disabled: boolean
   onClick: () => void
 }) {
+  // The logo comes in black and in white, each on the colour the button has.
+  const appleLogo = appleLogos[`../assets/sign-in/apple/apple-logo-${useAppTheme() === 'light' ? 'white' : 'black'}.svg`]
+  const logo = provider === 'google' ? googleG : appleLogo
   return (
     <button type="button" className={`btn oauth provider ${provider}`} disabled={disabled} onClick={onClick}>
-      {/* Google's own artwork (src/assets/sign-in/README.md). Apple's waits on its licence (#482). */}
-      {provider === 'google' && <img className="oauth-logo" src={googleG} alt="" decoding="sync" />}
+      {logo ? <img className="oauth-logo" src={logo} alt="" decoding="sync" /> : <span className="oauth-logo-missing" aria-hidden="true" />}
       <span className="oauth-title">
-        <span className={connecting ? 'is-waiting' : undefined}>{`${signIn ? 'Sign in' : 'Continue'} with ${NAMES[provider]}`}</span>
+        <span className={connecting ? 'is-waiting' : undefined}>
+          {`${signIn ? 'Sign in' : 'Continue'} with `}
+          <span className="oauth-name">{NAMES[provider]}</span>
+        </span>
         {connecting && <span>Connecting…</span>}
       </span>
     </button>

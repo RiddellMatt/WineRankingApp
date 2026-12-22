@@ -5515,9 +5515,8 @@ html.keyboard-open .auth-screen {
 }
 
 .auth-oauth {
-  display: grid;
-  /* The same height for both, whichever is the taller. */
-  grid-auto-rows: 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 0.65rem;
 }
 
@@ -5537,52 +5536,101 @@ html.keyboard-open .auth-screen {
 /* The provider buttons keep the providers' own colours, logo and font on both
    themes, in every state, so no theme tokens here (DESIGN.md, Controls). */
 .btn.oauth.provider {
+  --lines: 1;
+  /* As tall as "Continue with email". Set, not left to the text, because Apple's logo is as tall as its button. */
+  --height: max(44px, var(--lines) * 1.2 * var(--fs-15) + 1.2rem + 2px);
+  height: var(--height);
+  gap: 0;
   /* Apple wants 8% of the width after the title, Google 16px at each side. */
-  padding-inline: max(16px, 8%);
+  padding: 0 max(15px, 8%);
+  /* Before container queries (iOS 15): one line at every text size. */
+  font-size: min(var(--fs-15), 4.6vw);
+  white-space: nowrap;
+}
+
+@supports (container-type: inline-size) {
+  .auth-oauth {
+    container-type: inline-size;
+  }
+
+  .btn.oauth.provider {
+    /* A few percent smaller where that keeps the longer title, Google's, on one line. */
+    font-size: min(var(--fs-15), 7.2cqi - 1px);
+  }
+
+  /* Too narrow for that: both titles take two lines, so the buttons still match. */
+  @container (max-width: 12.7rem) {
+    .btn.oauth.provider {
+      --lines: 2;
+      font-size: min(var(--fs-15), 9.2cqi);
+    }
+
+    .oauth-name {
+      display: block;
+    }
+  }
+}
+
+.btn.oauth.apple {
+  /* None, so Apple's file fills the button from edge to edge. */
+  border: 0;
+  /* Trims only the file's empty background, where a tall button's rounded corner cuts into it. */
+  overflow: hidden;
 }
 
 .btn.oauth.apple,
 .btn.oauth.apple:hover {
   background: #fff;
-  border-color: #fff;
   color: #000;
 }
 
 [data-theme='light'] .btn.oauth.apple,
 [data-theme='light'] .btn.oauth.apple:hover {
   background: #000;
-  border-color: #000;
   color: #fff;
 }
 
 .btn.oauth.google,
 .btn.oauth.google:hover {
-  gap: 0;
-  padding-left: 16px;
   background: #fff;
   border-color: #747775;
   color: #1f1f1f;
   font-family: 'Google Sans', var(--font-body);
 }
 
-/* Evens out the two sides, and gives way first, so a large title keeps to one line. */
-.btn.oauth.google::before {
-  content: '';
-  flex: 0 9999 calc(9.2% - 16px);
-}
-
+/* Apple's file is the whole height of the button, border included, with its own room around the logo. */
 .oauth-logo {
   flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  /* No taller than the line of text, so it never makes the button taller. */
-  margin-block: -0.2rem;
-  /* Google's gap: 10px on Android and the web, 12px on iOS. */
-  margin-right: 10px;
+  /* The file is 31 by 44. Both given, so nothing shifts as it loads. */
+  width: calc(var(--height) * 31 / 44);
+  height: var(--height);
+  /* So the logo and title are centred by what shows, not by the file's empty left edge. */
+  margin-left: calc(var(--height) * -7.75 / 44);
 }
 
-html.native-ios .oauth-logo {
+.google .oauth-logo {
+  width: 1.25rem;
+  height: 1.25rem;
+  /* Google's gap: 10px on Android and the web, 12px on iOS. */
+  margin: 0 10px 0 0;
+}
+
+html.native-ios .google .oauth-logo {
   margin-right: 12px;
+}
+
+/* Only where Apple's logo hasn't been fetched, never in a release (vite.config.ts). Meant to look broken. */
+.oauth-logo-missing {
+  margin-right: 8px;
+  padding: 2px 4px;
+  outline: 2px dashed #f0f;
+  background: #ff0;
+  color: #000;
+  font: 700 10px/1.1 monospace;
+}
+
+.oauth-logo-missing::before {
+  content: 'LOGO MISSING';
 }
 
 /* "Connecting…" sits over the title, which keeps its room, so nothing moves. */
@@ -5598,7 +5646,8 @@ html.native-ios .oauth-logo {
   visibility: hidden;
 }
 
-.oauth-logo + .oauth-title {
+.provider .oauth-title {
+  align-items: center;
   text-align: left;
 }
 

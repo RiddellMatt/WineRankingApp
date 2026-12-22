@@ -53,6 +53,7 @@ if [ "$(node_major)" -lt 22 ]; then
 fi
 echo "Node $(node -v)"
 
+node scripts/fetch-apple-sign-in-logo.mjs
 npm ci
 npx tsc -b
 npx vite build --mode mobile

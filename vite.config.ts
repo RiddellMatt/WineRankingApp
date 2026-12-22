@@ -2,8 +2,9 @@ import { createReadStream, readdirSync, readFileSync, readlinkSync, realpathSync
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type Plugin, type ResolvedConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { FETCH_APPLE_LOGO, missingAppleLogo } from './scripts/apple-sign-in-logo.ts'
 import { HARNESS_ENV } from './scripts/harness/env.ts'
 import { APP_STORE_URL } from './src/brand.ts'
 import { OCR_ASSETS, OCR_DIR } from './src/ocrAssets.ts'
@@ -90,14 +91,37 @@ function realPath(path: string): string {
   }
 }
 
-/** Keeps a harness build out of dist/, which `cap sync` ships (docs/RENDER_HARNESS.md). */
+/** Whether a build writes to dist/, which `cap sync` ships, or any folder in it. */
+function writesToDist({ root, build }: ResolvedConfig): boolean {
+  const inDist = relative(realPath(resolvePath(root, 'dist')), realPath(resolvePath(root, build.outDir)))
+  return !(inDist === '..' || inDist.startsWith(`..${sep}`) || isAbsolute(inDist))
+}
+
+/** Keeps a harness build out of dist/ (docs/RENDER_HARNESS.md). */
 function decantiHarness(): Plugin {
   return {
     name: 'decanti-harness',
     configResolved(config) {
-      const inDist = relative(realPath(resolvePath(config.root, 'dist')), realPath(resolvePath(config.root, config.build.outDir)))
-      const outside = inDist === '..' || inDist.startsWith(`..${sep}`) || isAbsolute(inDist)
-      if (!outside) throw new Error('A harness build must not write to dist/ or any folder in it.')
+      if (writesToDist(config)) throw new Error('A harness build must not write to dist/ or any folder in it.')
+    },
+  }
+}
+
+/**
+ * Apple's logo is fetched, never committed (scripts/fetch-apple-sign-in-logo.mjs).
+ * The app can't be built into dist/ without it, so no build ships an Apple button
+ * with no logo. Anywhere else (the dev server, the harness, a test) it only warns.
+ */
+function decantiAppleLogo(): Plugin {
+  return {
+    name: 'decanti-apple-logo',
+    configResolved(config) {
+      if (config.server.middlewareMode) return // A test loading one module.
+      const missing = missingAppleLogo()
+      if (missing.length === 0) return
+      const message = `Apple's sign-in logo is missing or altered (${missing.join(', ')}). Run: ${FETCH_APPLE_LOGO}`
+      if (config.command === 'build' && writesToDist(config)) throw new Error(`${message}\nThe app must not ship without it: App Review checks this button.`)
+      console.warn(`\n*** ${message} ***\n`)
     },
   }
 }
@@ -138,6 +162,8 @@ export default defineConfig(({ command, mode }) => {
       decantiOcrAssets(isMobile),
       ...(isMobile ? [] : [decantiSite()]),
       ...(isHarness ? [decantiHarness()] : []),
+      // The website ships no app code, so its build never needs the logo.
+      ...(isMobile || command === 'serve' ? [decantiAppleLogo()] : []),
     ],
   }
 })
