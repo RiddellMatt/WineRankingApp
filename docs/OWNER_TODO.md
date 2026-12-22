@@ -6,6 +6,10 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Remove a retired function (#411)
+
+- [ ] **Delete `tmp-resave-avatars` in Supabase** (2026-12-22, issue #411). Dashboard > Edge Functions > `tmp-resave-avatars` > Delete. Why it matters: only tidiness. It was a one-off that re-saved two profile photos, and it now does nothing (needs a sign-in, then answers 410). Claude can't delete functions through the connector.
+
 ### Launch funnel events (#393)
 
 - [ ] **Check the funnel events from a TestFlight build and a Sandbox purchase** (2026-12-21, issue #393, launch funnel PR). On a dev build Claude saw `signed_up`, `user_intent_set` (and the `user_intent` person property), `free_limit_reached` and `paywall_viewed` (`source = wishlist_full`) arrive in PostHog, and confirmed the `POSTHOG_KEY` edge-function secret works. What's left needs a phone and the store:
@@ -271,7 +275,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
-- [x] **Say OK to put the upload fixes live** (2026-12-21, issue #407, PR #408). Done by Claude on 2026-12-22 with your OK in chat. `share-cards` takes only PNGs up to 5 MB (an HTML upload got 415, a real card and its share page work). `scan-label` v47 and `scan-menu` v46 match `main`; live scans worked, and the photo was deleted after a scan and after a refused one. `clean-scan-uploads` answers 401 without the secret and is scheduled daily at 08:30 UTC. A first run by hand deleted the 7 scan photos over 24 hours old; the other 29 go in the scheduled run once they pass that age. The 2 profile photos stored before the fix are #411.
+- [x] **Say OK to put the upload fixes live** (2026-12-21, issue #407, PR #408). Done by Claude on 2026-12-22 with your OK in chat. `share-cards` takes only PNGs up to 5 MB (an HTML upload got 415, a real card and its share page work). `scan-label` v47 and `scan-menu` v46 match `main`; live scans worked, and the photo was deleted after a scan and after a refused one. `clean-scan-uploads` answers 401 without the secret and is scheduled daily at 08:30 UTC. A first run by hand deleted the 7 scan photos over 24 hours old; the other 29 go in the scheduled run once they pass that age. The 2 profile photos stored before the fix were re-saved without camera metadata the same day (#411); neither had a location in it.
 - [x] **OK and apply the `signed_up` claim migration** (2026-12-21, issue #396, PR #398). Matt approved it in chat. Claude applied `20261224_signup_event_claim.sql` to production through the Supabase connector and checked it: 0 of 19 profiles without the flag, `claim_signup_event` is security definer, anon can't run it, authenticated can, and the profile guard locks the column. It was applied before any build that includes the PR, as the order required.
 - [x] **Decide: does an offline "Use basic scan" use up a free AI scan?** (2026-12-21, issue #334, PR #391) Decided 2026-12-21: no. Matt approved it as built in chat, along with the `scan_fallback_basic` analytics event (its only property is `kind`).
 
