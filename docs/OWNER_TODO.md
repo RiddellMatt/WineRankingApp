@@ -13,6 +13,14 @@ Newest first. Each item says where it came from and why it matters.
   2. Send Claude a screenshot of anything wrong, with the wine as it is saved in your cellar.
   Why: the new rules depend on how the AI scan splits the producer from the wine's name, and that has only been tested with made-up scan results.
 
+### App Store listing (#421)
+
+- [ ] **Read and approve the App Store listing draft** (2026-12-22, issue #421, Growth trial run 1). The listing in App Store Connect has no subtitle, keywords, category or support link, and its description is still tester notes. The Growth role drafted all of it, with the search numbers behind each choice.
+  1. Open issue #421 and read the draft: name "Decanti: Wine Journal & Cellar", subtitle "Menu scanner & bottle ratings", keywords, promotional text, description, categories and links.
+  2. Edit the issue or tell Claude what to change. Check two things only you can: that the 14-day trial and both prices ($60 a year, $6.99 a month) are set up in App Store Connect, and that you're happy with the name.
+  3. Tell Claude "approve the listing". Claude shows the exact before → after and sends it in one `asc-ops` run. Nothing is written before that.
+  Why: most installs will come from App Store search, and the listing can't be submitted as it stands.
+
 ### Remove a retired function (#411)
 
 - [ ] **Delete `tmp-resave-avatars` in Supabase** (2026-12-22, issue #411). Dashboard > Edge Functions > `tmp-resave-avatars` > Delete. Why it matters: only tidiness. It was a one-off that re-saved two profile photos, and it now does nothing (needs a sign-in, then answers 410). Claude can't delete functions through the connector.
