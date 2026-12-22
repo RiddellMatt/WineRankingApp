@@ -1,8 +1,9 @@
-import { createReadStream, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createReadStream, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { HARNESS_ENV } from './scripts/harness/env.ts'
 import { APP_STORE_URL } from './src/brand.ts'
 import { OCR_ASSETS, OCR_DIR } from './src/ocrAssets.ts'
 
@@ -72,13 +73,54 @@ function decantiSite(): Plugin {
   }
 }
 
+/** Where a path really points once symlinks are followed, whether or not it exists yet. */
+function realPath(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    const parent = dirname(path)
+    if (parent === path) return path
+    try {
+      // A symlink whose target isn't there yet.
+      return realPath(resolvePath(parent, readlinkSync(path)))
+    } catch {
+      return join(realPath(parent), basename(path))
+    }
+  }
+}
+
+/** Keeps a harness build out of dist/, which `cap sync` ships (docs/RENDER_HARNESS.md). */
+function decantiHarness(): Plugin {
+  return {
+    name: 'decanti-harness',
+    configResolved(config) {
+      const inDist = relative(realPath(resolvePath(config.root, 'dist')), realPath(resolvePath(config.root, config.build.outDir)))
+      const outside = inDist === '..' || inDist.startsWith(`..${sep}`) || isAbsolute(inDist)
+      if (!outside) throw new Error('A harness build must not write to dist/ or any folder in it.')
+    },
+  }
+}
+
+/** Drops every real VITE_ value, so the harness build only knows the fake backend. */
+function useHarnessEnv(): void {
+  for (const name of Object.keys(process.env)) if (name.startsWith('VITE_')) delete process.env[name]
+  Object.assign(process.env, HARNESS_ENV)
+}
+
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
-  const isMobile = mode === 'mobile'
+export default defineConfig(({ command, mode }) => {
+  // `--mode harness` builds the app bundle for scripts/harness, never for release.
+  const isHarness = command === 'build' && mode === 'harness'
+  const isMobile = mode === 'mobile' || isHarness
+  if (isHarness) useHarnessEnv()
 
   return {
     // Capacitor loads bundled assets from the app filesystem (relative paths).
     base: isMobile ? './' : '/',
+    // Compile-time only: no env var, URL or stored setting can turn it on.
+    define: { __HARNESS__: JSON.stringify(isHarness) },
+    // `envDir: false` also skips .env files, so .env.local is never read.
+    ...(isHarness ? { envDir: false as const, build: { outDir: 'dist-harness' } } : {}),
     plugins: [
       react(),
       {
@@ -90,6 +132,7 @@ export default defineConfig(({ mode }) => {
       },
       decantiOcrAssets(isMobile),
       ...(isMobile ? [] : [decantiSite()]),
+      ...(isHarness ? [decantiHarness()] : []),
     ],
   }
 })

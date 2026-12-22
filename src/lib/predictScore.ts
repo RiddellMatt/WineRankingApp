@@ -4,6 +4,7 @@ import { compositeScore } from './ranking'
 import { snapScore } from './scoreScale'
 import type { RankingPreference, Wine, WineType } from '../types'
 import { quizFit, type TastePrior } from './tasteQuiz'
+import { producerMissing } from './wineWords'
 
 /** Rated wines needed before a prediction means anything. */
 export const PREDICTION_MIN_RATED = 3
@@ -58,7 +59,8 @@ function regionOf(wine: WineLike): string | undefined {
 function sameWine(a: WineLike, b: Wine): boolean {
   const norm = (s: string | undefined) => (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
   if (!norm(a.name) || norm(a.name) !== norm(b.name)) return false
-  return !norm(a.winery) || !norm(b.winery) || norm(a.winery) === norm(b.winery)
+  if (norm(a.winery) && norm(b.winery)) return norm(a.winery) === norm(b.winery)
+  return !producerMissing(a, b)
 }
 
 function average(scores: number[]): number {
@@ -72,19 +74,23 @@ function average(scores: number[]): number {
  * pulls the guess toward their average for it, more strongly the more wines
  * back it up. With little evidence the guess stays near their overall
  * average. Returns null until enough wines are rated.
+ *
+ * `known` is this wine's own rated bottle when the caller has already matched
+ * it (a scan card), or null when it has none. Left out, it is looked up by name.
  */
 export function predictScore(
   target: WineLike,
   cellar: readonly Wine[],
   pref: RankingPreference,
   tastePrior?: TastePrior | null,
+  known?: Wine | null,
 ): ScorePrediction | null {
   const rated = cellar.filter((wine) => wine.status !== 'wishlist' && compositeScore(wine, pref) > 0)
   const quiz = tastePrior ? quizFit(tastePrior, target) : null
   const fromQuiz = rated.length < PREDICTION_MIN_RATED
   if (fromQuiz && !quiz) return null
 
-  const exact = rated.find((wine) => sameWine(target, wine))
+  const exact = known === undefined ? rated.find((wine) => sameWine(target, wine)) : known
   if (exact) {
     return {
       score: compositeScore(exact, pref),

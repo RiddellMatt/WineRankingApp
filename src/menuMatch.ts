@@ -4,6 +4,7 @@ import { containsPhrase, findPhrase, findRegion } from './textMatch'
 import { compositeScore, wineEnjoyment } from './lib/ranking'
 import { formatScoreAverage, formatScoreOutOf } from './lib/scoreScale'
 import { formatMenuWineLine, normalizeMenuWineFields } from './lib/menuWineParse'
+import { sameBottleFinder } from './lib/sameBottle'
 import { quizFit, type TastePrior } from './lib/tasteQuiz'
 
 export interface ParsedMenuWine {
@@ -23,7 +24,12 @@ export interface MenuMatch {
   price: string | null
   score: number
   reasons: string[]
+  /** The bottle in the cellar this wine is. The whole card speaks about this one. */
   cellarWine?: Wine
+  /** That bottle's vintage, when the menu has a different one. */
+  cellarVintage?: number
+  /** The menu's vintage, when the cellar only has others of this wine. */
+  newVintage?: number
 }
 
 interface ParsedWine {
@@ -32,11 +38,6 @@ interface ParsedWine {
   price: string
   description: string[]
 }
-
-const STOPWORDS = new Set([
-  'the', 'and', 'with', 'wine', 'glass', 'bottle', 'from', 'les', 'las', 'los',
-  'del', 'della', 'di', 'de', 'la', 'le', 'du', 'des',
-])
 
 const FOOD_RE =
   /\b(octopus|calamari|shrimp|prawn|scallop|lobster|crab|oyster|salmon|tuna|halibut|cod|snapper|branzino|chicken|beef|pork|lamb|duck|venison|steak|burger|meatball|pasta|risotto|pizza|salad|soup|appetizer|entree|bruschetta|charcuterie board)\b/i
@@ -65,15 +66,6 @@ function isMostlyGarbage(line: string): boolean {
   if (!line) return true
   const clean = (line.match(/[\p{L}\p{N}\s,.'’\-–—&()/$%]/gu) ?? []).length
   return clean / line.length < 0.65
-}
-
-/** Distinct words worth matching on. A word repeated in name and winery counts once. */
-function significantTokens(text: string): string[] {
-  const words = text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((t) => t.length >= 4 && !STOPWORDS.has(t))
-  return [...new Set(words)]
 }
 
 /**
@@ -229,10 +221,12 @@ function preferencesBy(
 
 export function matchParsedMenuWines(
   parsed: ParsedMenuWine[],
-  cellar: Wine[],
+  tried: Wine[],
   rankingPreference: RankingPreference = 'balanced',
   tastePrior: TastePrior | null = null,
 ): MenuMatch[] {
+  // A bottle still waiting for its score says nothing about what they like.
+  const cellar = tried.filter((w) => compositeScore(w, rankingPreference) > 0)
   const varietalPrefs = new Map<string, Preference>()
   for (const w of cellar) {
     const v = w.varietal.toLowerCase().trim()
@@ -258,6 +252,7 @@ export function matchParsedMenuWines(
     }
   }
 
+  const findSameBottle = sameBottleFinder(tried)
   const matches: MenuMatch[] = []
 
   for (const wine of parsed) {
@@ -265,16 +260,15 @@ export function matchParsedMenuWines(
     const displayLine = formatMenuWineLine(wine.vintage, winery, wineName)
     const searchText = `${winery} ${wineName} ${displayLine} ${wine.description ?? ''}`.toLowerCase()
 
-    let cellarWine: Wine | undefined
-    for (const w of cellar) {
-      const tokens = significantTokens(`${w.name} ${w.winery}`)
-      if (tokens.length === 0) continue
-      const hits = tokens.filter((t) => containsPhrase(searchText, t)).length
-      if (hits >= Math.min(2, tokens.length)) {
-        cellarWine = w
-        break
-      }
-    }
+    // The fields as they were read: the split above can guess the producer wrong.
+    const menuVintage = /^\d{4}$/.test(wine.vintage.trim()) ? Number(wine.vintage) : null
+    const found = findSameBottle({ winery: wine.winery, name: wine.name, vintage: menuVintage })
+    const cellarWine = found?.wine
+    const cellarScore = cellarWine ? compositeScore(cellarWine, rankingPreference) : 0
+    const cellarVintage =
+      menuVintage != null && cellarWine?.vintage != null && cellarWine.vintage !== menuVintage
+        ? cellarWine.vintage
+        : undefined
 
     const varietalHit = findPhrase(searchText, VARIETALS)
     const regionHit = findRegion(searchText, REGIONS)
@@ -282,11 +276,12 @@ export function matchParsedMenuWines(
     let score: number
     const reasons: string[] = []
 
-    if (cellarWine) {
-      const cellarScore = compositeScore(cellarWine, rankingPreference)
+    if (cellarScore > 0) {
       score = cellarScore * 10
-      reasons.push(`In your cellar — you rated it ${formatScoreOutOf(cellarScore)}`)
+      reasons.push(`In your cellar — you rated ${cellarVintage ? `the ${cellarVintage}` : 'it'} ${formatScoreOutOf(cellarScore)}`)
     } else {
+      // An unrated bottle is scored like a new wine.
+      if (cellarWine) reasons.push(`In your cellar — ${cellarVintage ? `the ${cellarVintage}, ` : ''}not rated yet`)
       const pref = varietalHit ? varietalPrefs.get(varietalHit[0]) : undefined
       const typePref = varietalHit ? typePrefs.get(varietalHit[1].toLowerCase()) : undefined
       // The taste quiz fills in where the cellar has nothing on this grape.
@@ -319,11 +314,12 @@ export function matchParsedMenuWines(
         if (nudge >= 2) reasons.push('Something new to explore')
       } else {
         score = 50
-        reasons.push(
-          varietalHit
-            ? `No ${varietalHit[0].replace(/(^|\s)\S/g, (c) => c.toUpperCase())} in your cellar yet — an adventure`
-            : 'New territory for your cellar',
-        )
+        const grape = varietalHit?.[0].replace(/(^|\s)\S/g, (c) => c.toUpperCase())
+        if (grape && tried.some((w) => containsPhrase(w.varietal, varietalHit![0]))) {
+          reasons.push(`You haven't rated a ${grape} yet`)
+        } else if (!cellarWine) {
+          reasons.push(grape ? `No ${grape} in your cellar yet — an adventure` : 'New territory for your cellar')
+        }
       }
       if (regionHit && lovedRegions.has(regionHit)) {
         score += 5
@@ -344,10 +340,18 @@ export function matchParsedMenuWines(
       score: Math.round(Math.min(score, 100)),
       reasons,
       cellarWine,
+      cellarVintage,
+      newVintage: found && !found.hasVintage ? (menuVintage ?? undefined) : undefined,
     })
   }
 
   return matches.sort((a, b) => b.score - a.score)
+}
+
+/** The card's cellar button. Another vintage of a wine they have can still be added. */
+export function cellarButton(match: MenuMatch): { label: string; inCellar: boolean } {
+  if (match.newVintage) return { label: `Add the ${match.newVintage}`, inCellar: false }
+  return match.cellarWine ? { label: 'In your cellar', inCellar: true } : { label: 'Add to cellar', inCellar: false }
 }
 
 export function matchMenu(

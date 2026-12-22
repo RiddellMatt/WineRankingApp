@@ -12,6 +12,13 @@ import { useProCheckout } from './useProCheckout'
 import { CloseButton } from './CloseButton'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 
+/**
+ * True only in `vite build --mode harness` (vite.config.ts): draws the store
+ * footer in a browser so it can be checked (docs/RENDER_HARNESS.md). Display
+ * only; buying and restoring stay blocked. Release builds strip it, marker included.
+ */
+declare const __HARNESS__: boolean
+
 interface Props {
   source: PaywallSource
   /** Wines in the cellar, for copy that counts what's left. */
@@ -167,14 +174,14 @@ export function ProPaywallSheet({
             </ol>
           )}
 
-          {checkout.path === 'unavailable' && (
+          {checkout.path === 'unavailable' && !__HARNESS__ && (
             <p className="account-hint">Purchases are unavailable in this build.</p>
           )}
         </div>
 
         {/* Pinned to the bottom so the plans, button and terms are always on screen. */}
-        <div className="pro-paywall-footer">
-          {checkout.path !== 'unavailable' && (
+        <div className="pro-paywall-footer" data-harness={__HARNESS__ ? 'decanti-harness-footer' : undefined}>
+          {(checkout.path !== 'unavailable' || __HARNESS__) && (
             <>
               {/* The billed amount stays the largest price on each card (App Store 3.1.2). */}
               <div className="pro-paywall-plans" role="radiogroup" aria-label="Choose a plan">
@@ -229,7 +236,7 @@ export function ProPaywallSheet({
                 </p>
               )}
               {(checkout.canCheckout || guest) && priceLabel && <p className="pro-paywall-terms">{terms}</p>}
-              {checkout.path === 'store' && (checkout.canCheckout || guest) && (
+              {(checkout.path === 'store' || __HARNESS__) && (checkout.canCheckout || guest) && (
                 <button
                   type="button"
                   className="pro-paywall-restore"

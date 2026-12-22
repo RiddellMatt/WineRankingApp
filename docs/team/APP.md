@@ -27,6 +27,7 @@ The UX tester walks each change as each person who would plausibly meet it. The 
 - **Run locally:** `npm ci`, then `npm run dev` (Vite). Without Supabase environment values the app runs in device-only (guest) mode.
 - **Checks before a pull request:** `npx tsc -b`, `npm test`, `npm run lint` (warnings must not go up), `npm run build`.
 - **Screen sizes and themes:** 375×667 and 430×932, in the Red and White themes.
+- **Render harness:** `scripts/harness/` opens the real app in Chromium with a fake backend, in any account state, theme, size, text size, offline, with the iOS tab bar, a toast or the Pro sheet's price footer. Use it instead of writing your own set-up: `docs/RENDER_HARNESS.md`.
 - **Design rules:** `DESIGN.md`, and the `no-ui-slop` skill for any UI work (`CLAUDE.md`).
 - **Test account:** `testdecanti@gmail.com` (Pro, seeded cellar). Password from the `DECANTI_TEST_PASSWORD` environment variable; never write it anywhere. Ask Matt before resetting or reseeding it.
 - **Free test account:** `testdecanti+free@gmail.com` ("Freetester"; free plan, AI scans used up) for the basic on-device scan and the free-plan limits. Its password is stored nowhere: a session that needs it sets a fresh random one through Supabase SQL and keeps it in the scratchpad only (`CLAUDE.md`, "Test account"). Never write it anywhere.

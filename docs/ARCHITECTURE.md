@@ -19,7 +19,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 | `supabase/migrations/` | Schema history; the newest file wins for a function or trigger. |
 | `supabase/functions/` | Edge functions (below), shared code in `_shared/`. |
 | `docs/OWNER_TODO.md` | The user's running to-do list of things only they can do (see `CLAUDE.md`). |
-| `scripts/` | Tests (`*.test.ts`) and build tools (icons, AdMob patches, deep links). |
+| `scripts/` | Tests (`*.test.ts`) and build tools (icons, AdMob patches, deep links). `scripts/harness/` renders the app with a fake backend for UI checks (`docs/RENDER_HARNESS.md`). |
 | `ios/App`, `android/` | Native projects. App-local iOS code is in `ios/App/App/`, with the app's privacy manifest (`PrivacyInfo.xcprivacy`; keep it matching the App Privacy answers in `docs/LAUNCH_READINESS.md`). |
 | `mobile/` | Setup guides: Apple sign-in, RevenueCat, AdMob, push, Codemagic, releases. |
 | `.claude/skills/` | Project skills: `reel-review` (reels vs Decanti), `reddit-scout` (Reddit pain points into feature and app ideas; reports in `docs/reddit-scout/`). |
@@ -68,7 +68,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 
 ## AI scans
 
-- Menu and shelf: `lib/menuScanApi.ts` → `scan-menu`; UI `components/MenuScan.tsx`, `ScanHub.tsx`; matching in `src/menuMatch.ts`. A failed scan shows `ScanFailedCard`; what it says and offers is decided in `lib/scanFailure.ts`. Offline or network failures (menu and label) offer "Use basic scan" on the same photo (#334); whether that uses a free scan is `BASIC_FALLBACK_USES_FREE_SCAN` there.
+- Menu and shelf: `lib/menuScanApi.ts` → `scan-menu`; UI `components/MenuScan.tsx`, `ScanHub.tsx`; matching in `src/menuMatch.ts`. "In your cellar" on a result is decided by `lib/sameBottle.ts` (producer and name must agree, never a grape or place alone) and carried on the match: the card's reason, score, predicted score and button all read that one bottle (`cellarWine`), with the word lists in `lib/wineWords.ts` that `findCellarDuplicate` and `predictScore` share. A failed scan shows `ScanFailedCard`; what it says and offers is decided in `lib/scanFailure.ts`. Offline or network failures (menu and label) offer "Use basic scan" on the same photo (#334); whether that uses a free scan is `BASIC_FALLBACK_USES_FREE_SCAN` there.
 - Free and guest scans across all accounts are capped per day (`FREE_SCAN_DAILY_CAP`, `_shared/scanPreflight.ts`).
 - Label: `lib/labelScanApi.ts` → `scan-label`.
 - Scan photos go through the private `ai-scan-uploads` bucket. Both functions delete the caller's photo in a `finally`, on every exit once they know who's calling (`_shared/scanImage.ts`); `clean-scan-uploads` deletes anything older than 24 hours, once a day.
