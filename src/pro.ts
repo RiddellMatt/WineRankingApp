@@ -131,3 +131,26 @@ export function applyProfilePlan(
   saveProPlan(accountId, profile!, now)
   return true
 }
+
+/**
+ * Orders the profile answers, which can arrive out of order. Take a ticket before
+ * a read; the answer is used only if nothing newer for that account was used
+ * meanwhile, whether a later read or Pro being unlocked.
+ */
+export function createProfileOrder() {
+  let issued = 0
+  const newest = new Map<string, number>()
+  return {
+    start: (): number => ++issued,
+    /** Whether the answer to this read is still current. If so, older ones no longer are. */
+    take(accountId: string, ticket: number): boolean {
+      if (ticket < (newest.get(accountId) ?? 0)) return false
+      newest.set(accountId, ticket)
+      return true
+    },
+    /** A purchase, restore or code: every read already on its way is out of date. */
+    unlocked(accountId: string): void {
+      newest.set(accountId, ++issued)
+    },
+  }
+}

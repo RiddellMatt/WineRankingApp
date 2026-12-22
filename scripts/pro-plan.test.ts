@@ -26,7 +26,7 @@ const vite = await createServer({
   server: { middlewareMode: true, ws: false, watch: null }, define: { 'import.meta.env.VITE_ADMOB_TEST_MODE': '"false"' },
 })
 after(() => vite.close())
-const { applyProfilePlan, loadSavedPro, planFromProfile, PRO_TRUST_DAYS, saveProPlan } = (await vite.ssrLoadModule('/src/pro.ts')) as typeof import('../src/pro.ts')
+const { applyProfilePlan, createProfileOrder, loadSavedPro, planFromProfile, PRO_TRUST_DAYS, saveProPlan } = (await vite.ssrLoadModule('/src/pro.ts')) as typeof import('../src/pro.ts')
 const { mapProfileRow } = (await vite.ssrLoadModule('/src/lib/profileDb.ts')) as typeof import('../src/lib/profileDb.ts')
 const { clearLocalAccountData, clearLocalProgressData } = (await vite.ssrLoadModule('/src/lib/clearLocalAccount.ts')) as typeof import('../src/lib/clearLocalAccount.ts')
 const { adsEnabledForAccount } = (await vite.ssrLoadModule('/src/lib/adConfig.ts')) as typeof import('../src/lib/adConfig.ts')
@@ -152,9 +152,12 @@ test('a build with no backend follows the flag alone', () => {
 })
 
 test('a progress reset keeps the plan and its record; deleting the account removes both', () => {
-  applyProfilePlan('a', PAID, NOW)
+  applyProfilePlan('a', { isPro: false, proUntil: iso(5) }, at(-3))
+  const before = [...store]
   clearLocalProgressData('a')
-  assert.equal(saved(), true)
+  // Compared before anything reads the plan: a lost record would be adopted again from the flag.
+  assert.deepEqual([...store], before)
+  assert.deepEqual(before.map(([key]) => key).sort(), [PLAN, FLAG])
   clearLocalAccountData()
   assert.equal(store.size, 0)
 })
@@ -170,4 +173,17 @@ test('ads: the profile decides once it is there, the saved plan until then', () 
   assert.equal(ads(false, undefined, false), true)
   assert.equal(ads(true, true, false), false)
   assert.equal(ads(true, false, false), true)
+})
+
+test('an answer is out of date once a later read or an unlock for that account was used', () => {
+  const order = createProfileOrder()
+  const [first, second] = [order.start(), order.start()]
+  assert.equal(order.take('a', first), true)
+  assert.equal(order.take('a', second), true)
+  assert.equal(order.take('a', first), false)
+  const before = order.start()
+  order.unlocked('a')
+  assert.equal(order.take('a', before), false)
+  assert.equal(order.take('b', before), true)
+  assert.equal(order.take('a', order.start()), true)
 })

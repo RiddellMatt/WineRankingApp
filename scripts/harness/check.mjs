@@ -108,6 +108,34 @@ function planServer(account) {
   return server
 }
 
+/**
+ * Holds back one read of the whole profile from a `planServer`: `at(n)` picks the nth from now,
+ * `asked` settles when it is made and `release()` answers it with what it would
+ * have said then, or with `answer`.
+ */
+function holdReads(server) {
+  const route = server.routes[PROFILES]
+  const held = {
+    left: 0,
+    at(n, answer) {
+      held.left = n
+      held.answer = answer
+      held.asked = new Promise((resolve) => (held.made = resolve))
+    },
+  }
+  server.routes[PROFILES] = async (request) => {
+    // The table is also read for single columns (scan bonus, taste quiz, progress).
+    const whole = request.method === 'GET' && new URL(request.url).searchParams.get('select')?.includes('referral_code')
+    if (!whole || held.left === 0 || --held.left > 0) return route(request)
+    const answer = held.answer ?? structuredClone(await route(request))
+    return new Promise((resolve) => {
+      held.release = () => resolve(answer)
+      held.made()
+    })
+  }
+  return held
+}
+
 const savedPlan = (page) => page.evaluate(() => ({ flag: localStorage.getItem('decanti.pro.v1'), plan: JSON.parse(localStorage.getItem('decanti.pro-plan.v1')) }))
 const setPlan = (page, change) => page.evaluate((next) => localStorage.setItem('decanti.pro-plan.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('decanti.pro-plan.v1')), ...next })), change)
 
@@ -783,6 +811,81 @@ const checks = {
       invited.set({ pro_until: new Date(NOW - 86_400_000).toISOString() })
       await saveName('Harper')
       await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+    })
+  },
+  '27 plan: a read that started before Pro was unlocked can\'t take it away again (#462)': async () => {
+    // The reload after the unlock answers, or fails too.
+    for (const reloadFails of [false, true]) {
+      const free = planServer('free')
+      const held = holdReads(free)
+      free.routes['POST /functions/v1/redeem-pro'] = () => {
+        free.set({ is_pro: true })
+        if (reloadFails) free.down = DOWN
+        return { status: 200, body: { ok: true } }
+      }
+      await withApp({ account: 'free', routes: free.routes }, async (page) => {
+        // A launch asks twice; the second answer, still free, is slow.
+        held.at(2)
+        await page.reload()
+        await held.asked
+        await page.locator('.tabs-dock button').last().click()
+        await page.getByRole('button', { name: /Decanti Pro|Subscription/ }).first().click()
+        await tap(page, 'Promo code')
+        await page.getByLabel('Promo code').fill('HARNESS')
+        await tap(page, 'Redeem')
+        await page.getByText('Pro unlocked on your account.').waitFor()
+        await isPro(page)
+        held.release()
+        await later(1000)
+        await isPro(page)
+        const { flag, plan } = await savedPlan(page)
+        assert.equal(flag, 'active')
+        assert.equal(plan.accountId, USER_ID)
+        free.down = DOWN
+        await relaunch(page, "Couldn't reach your account.")
+        await isPro(page)
+        // A current read that says free still downgrades at once.
+        free.down = undefined
+        free.set({ is_pro: false })
+        await page.reload()
+        await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+        assert.equal((await savedPlan(page)).flag, null)
+      })
+    }
+  },
+  '28 plan: a failed retry keeps a profile that arrived another way (#462)': async () => {
+    const server = planServer('pro')
+    const held = holdReads(server)
+    const changed = (page) => page.evaluate(() => window.dispatchEvent(new CustomEvent('decanti:profile-changed')))
+    const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+      const name = async () => {
+        await page.locator('.tabs-dock button').last().click()
+        await page.getByRole('button', { name: /Edit profile|Account/ }).first().click()
+        return page.getByLabel('Display name').inputValue()
+      }
+      const real = await name()
+      for (const retryInFlight of [false, true]) {
+        server.down = DOWN
+        await page.reload()
+        await page.locator('.cellar-load-error').waitFor()
+        server.down = undefined
+        if (retryInFlight) {
+          held.at(1, DOWN)
+          await comeBack(page)
+          await held.asked
+        }
+        await changed(page)
+        await later(1000)
+        if (retryInFlight) held.release()
+        else {
+          server.down = DOWN
+          await comeBack(page)
+        }
+        await later(1000)
+        assert.equal(await name(), real, retryInFlight ? 'the retry that was waiting' : 'a later return')
+        server.down = undefined
+      }
     })
   },
 }

@@ -7,7 +7,7 @@ import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
 import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
-import { applyProfilePlan, loadSavedPro, planFromProfile, saveProPlan } from './pro'
+import { applyProfilePlan, createProfileOrder, loadSavedPro, planFromProfile, saveProPlan } from './pro'
 import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT, SCAN_EVENT, takePendingScan } from './lib/mobileDeepLinks'
 import {
   PUSH_NAV_EVENT,
@@ -388,7 +388,9 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileLoaded, setProfileLoaded] = useState(false)
   const [profileRetry, setProfileRetry] = useState(0)
-  /** The latest launch load: whose profile, and how it went. */
+  /** Keeps a slow profile read from undoing what came after it. */
+  const [profileOrder] = useState(createProfileOrder)
+  /** The latest launch load: whose profile, and how it went. Any read that answers counts. */
   const profileLoadRef = useRef<{ userId: string; state: 'loading' | 'loaded' | 'failed' } | null>(null)
   const [tastePrior, setTastePrior] = useState<TastePrior | null>(null)
   const [tastePriorLoaded, setTastePriorLoaded] = useState(false)
@@ -950,15 +952,18 @@ export default function App() {
   }
 
   async function handleProUnlocked(opts?: { fromNativeIap?: boolean }) {
+    // Reads already on their way may still say free.
+    if (accountId) profileOrder.unlocked(accountId)
     // Saved first: the reload below can fail, and Pro is already theirs.
     saveProPlan(accountId)
     setPlan({ accountId, pro: true })
     setProfile((current) => current && { ...current, isPro: true })
     if (accountId) {
       try {
+        const ticket = profileOrder.start()
         const p = await fetchMyProfile()
         // The store's answer stands while the server catches up.
-        if (p) applyProfile(accountId, opts?.fromNativeIap ? { ...p, isPro: true } : p)
+        if (p) applyProfile(accountId, opts?.fromNativeIap ? { ...p, isPro: true } : p, ticket)
       } catch (e) {
         console.warn("Couldn't reload the profile after Pro was unlocked", e)
       }
@@ -966,19 +971,35 @@ export default function App() {
     void uploadHeldBackWines()
   }
 
-  /** Shows a profile that was read or saved, and applies what it says about Pro. */
-  function applyProfile(userId: string, p: UserProfile) {
-    if (accountRef.current !== userId || p.id !== userId) return
+  /**
+   * Shows a profile that was read or saved, and applies what it says about Pro.
+   * `ticket` is a read's place in line (`createProfileOrder`); a save has none.
+   * False when the answer is for another account or out of date.
+   */
+  function applyProfile(userId: string, p: UserProfile, ticket?: number): boolean {
+    if (accountRef.current !== userId || p.id !== userId) return false
+    if (ticket !== undefined) {
+      if (!profileOrder.take(userId, ticket)) return false
+      if (profileLoadRef.current?.userId === userId) profileLoadRef.current = { userId, state: 'loaded' }
+    }
     setProfile(p)
     setPlan({ accountId: userId, pro: applyProfilePlan(userId, p) })
+    return true
+  }
+
+  /** A launch load ended. Without an answer, any profile already held for the account stays. */
+  function settleProfileLoad(userId: string) {
+    if (profileLoadRef.current?.state !== 'loaded') profileLoadRef.current = { userId, state: 'failed' }
+    setProfile((current) => (current?.id === userId ? current : null))
   }
 
   /** Reads the profile again. Keeps the one on screen when that fails. */
   async function refreshProfile() {
     if (!accountId) return
     try {
+      const ticket = profileOrder.start()
       const p = await fetchMyProfile()
-      if (p) applyProfile(accountId, p)
+      if (p) applyProfile(accountId, p, ticket)
     } catch (e) {
       console.warn("Couldn't reload the profile", e)
     }
@@ -1122,6 +1143,7 @@ export default function App() {
     let cancelled = false
     void (async () => {
       try {
+        let ticket = profileOrder.start()
         let p = await fetchMyProfile()
         if (
           !cancelled &&
@@ -1132,29 +1154,32 @@ export default function App() {
           const synced = await reconcileProWithSupabase(userId)
           if (synced && !cancelled) {
             // The server just confirmed Pro, so a failed second read doesn't undo it.
+            ticket = profileOrder.start()
             p = (await fetchMyProfile().catch(() => null)) ?? { ...p, isPro: true }
           }
         }
         if (!cancelled && p) {
           try {
             await prepareReferralForSession()
+            const next = profileOrder.start()
             const refreshed = await fetchMyProfile()
-            if (refreshed) p = refreshed
+            if (refreshed) {
+              p = refreshed
+              ticket = next
+            }
           } catch {
             // Invite attach retries the next time a wine is saved.
           }
         }
         if (!cancelled) {
-          profileLoadRef.current = { userId, state: p ? 'loaded' : 'failed' }
-          if (p) applyProfile(userId, p)
+          const outOfDate = p !== null && !applyProfile(userId, p, ticket)
           // No answer isn't "free": the saved plan stands.
-          else setProfile(null)
+          settleProfileLoad(userId)
+          // Pro was unlocked while this was on its way and nothing has been read since.
+          if (outOfDate && profileLoadRef.current?.state === 'failed') void refreshProfile()
         }
       } catch {
-        if (!cancelled) {
-          profileLoadRef.current = { userId, state: 'failed' }
-          setProfile(null)
-        }
+        if (!cancelled) settleProfileLoad(userId)
       }
       finally {
         if (!cancelled) setProfileLoaded(true)
@@ -1936,9 +1961,10 @@ export default function App() {
           return next
         })
         if (wine.status !== 'wishlist' && wine.rating > 0) {
+          const ticket = profileOrder.start()
           const nextProfile = await fetchMyProfile()
           if (nextProfile) {
-            applyProfile(cloudUser.id, nextProfile)
+            applyProfile(cloudUser.id, nextProfile, ticket)
             if (!wasQualified && nextProfile.referralStatus === 'qualified') {
               setReferralNotice(
                 nextProfile.isPro
