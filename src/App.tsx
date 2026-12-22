@@ -299,7 +299,15 @@ export default function App() {
   const cloudUser = user && !offlineMode ? user : null
   setActiveProgressUser(cloudUser?.id ?? null)
 
-  const { wines, setWines, cellarReady, cellarLoading, cellarLoadFailed, retryCellar } = useAccountCellar({
+  const {
+    wines,
+    setWines,
+    cellarReady,
+    cellarPending,
+    cellarLoading,
+    cellarLoadFailed,
+    retryCellar,
+  } = useAccountCellar({
     userId: cloudUser?.id ?? null,
     deviceOnly: offlineMode,
     discardIfReset: discardLocalProgressIfReset,
@@ -434,6 +442,9 @@ export default function App() {
   const xpFeedbackReadyRef = useRef(false)
   const pendingXpRef = useRef<{ previous: BadgeInput; next: BadgeInput } | null>(null)
   const winesRef = useRef(wines)
+  /** Who is signed in now, for saves that finish after an account switch. */
+  const accountRef = useRef(cloudUser?.id)
+  accountRef.current = cloudUser?.id
   const importInputRef = useRef<HTMLInputElement>(null)
   const contentRef = useRef<HTMLElement>(null)
 
@@ -1288,6 +1299,10 @@ export default function App() {
     setView('profile')
   }, [cloudUser?.email, profile?.displayName, guideOpen])
 
+  // A profile that didn't load may hold an answer. Asking anyway would cover the
+  // saved wines on an offline launch.
+  const profileUnknown = Boolean(cloudUser) && (!profileLoaded || !profile)
+
   // Taste vs value means little before there is anything to rank. New
   // cellars rank "both equally" until the third rated wine, then we ask once.
   const ratedTriedCount = cellarTried.filter((wine) => compositeScore(wine, rankingPreference) > 0).length
@@ -1305,7 +1320,7 @@ export default function App() {
         due: rankingQuestionDue,
         otherSheetOpen,
         profilePref: profile?.rankingPreference,
-        profilePending: Boolean(cloudUser) && !profileLoaded,
+        profilePending: profileUnknown,
         skippedThisSession: rankingPromptSkippedFor(rankingSkippedBy, cloudUser?.id),
         userId: cloudUser?.id,
       }),
@@ -1313,7 +1328,7 @@ export default function App() {
   }, [
     profile?.rankingPreference,
     cloudUser,
-    profileLoaded,
+    profileUnknown,
     progressResetTick,
     rankingQuestionDue,
     otherSheetOpen,
@@ -1354,7 +1369,7 @@ export default function App() {
     if (guideBootedRef.current) return
     if (!mainAppShell || authGateScreen) return
     if (cloudUser && !profileLoaded) return
-    if (!forceGuide && !cellarReady) return
+    if (!forceGuide && !cellarReady && !cellarLoadFailed) return
     // rankingSetupOpen is set by an effect, so it can still read false in the
     // same commit the question becomes due. Check the condition directly.
     const rankingPending =
@@ -1363,7 +1378,7 @@ export default function App() {
         due: rankingQuestionDue,
         otherSheetOpen: false,
         profilePref: profile?.rankingPreference,
-        profilePending: Boolean(cloudUser) && !profileLoaded,
+        profilePending: profileUnknown,
         skippedThisSession: rankingPromptSkippedFor(rankingSkippedBy, cloudUser?.id),
         userId: cloudUser?.id,
       })
@@ -1377,7 +1392,9 @@ export default function App() {
     authGateScreen,
     rankingSetupOpen,
     cellarReady,
+    cellarLoadFailed,
     profileLoaded,
+    profileUnknown,
     cloudUser,
     forceGuide,
     profile?.rankingPreference,
@@ -1873,6 +1890,7 @@ export default function App() {
         }
       } catch (e) {
         if (isFreeCellarFullError(e)) {
+          if (accountRef.current !== cloudUser.id) return false
           setWines(previousWines)
           winesRef.current = previousWines
           badgeCellarBaselineRef.current = previousWines
@@ -2268,6 +2286,7 @@ export default function App() {
       winesRef.current = next
       if (cloudUser) {
         const synced = await bulkUpsertWines(cloudUser.id, next, rankingPreference)
+        if (accountRef.current !== cloudUser.id) return
         setWines(synced)
         winesRef.current = synced
       }
@@ -2647,7 +2666,7 @@ export default function App() {
             )}
 
             {cellarSegment === 'tried' && cellarTried.length === 0 ? (
-              cloudUser && !cellarReady ? (
+              cellarPending ? (
                 <CellarSkeleton />
               ) : cellarLoadFailed ? null : cellarExampleVisible(cellarTried.length, exampleDismissed) ? (
                 // With an empty cellar the example and its Scan button come first.
@@ -2692,6 +2711,8 @@ export default function App() {
                   )}
                 </>
               )
+            ) : cellarSegment === 'wishlist' && cellarWishlist.length === 0 && cellarPending ? (
+              <CellarSkeleton />
             ) : cellarSegment === 'wishlist' && cellarWishlist.length === 0 ? (
               <section className="empty cellar-empty">
                 <p className="cellar-empty-text">

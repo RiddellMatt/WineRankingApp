@@ -58,10 +58,10 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
   writes.length = 0
   t.mock.method(console, 'warn', () => {})
   const requests: { userId: string; answer: (wines: Wine[]) => Promise<void>; fail: (message: string) => Promise<void> }[] = []
-  const frames: { userId: string | null; wines: string[]; pending: boolean; ready: boolean }[] = []
+  const frames: { userId: string | null; wines: string[]; pending: boolean }[] = []
   const loaded: Loaded[] = []
   const opened: string[] = []
-  const server = { profileError: null as string | null, reset: false }
+  const server = { profileError: null as string | null, reset: false, cleared: false }
   let cellar!: Cellar
 
   function App({ userId, deviceOnly = false }: { userId: string | null; deviceOnly?: boolean }) {
@@ -70,7 +70,9 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
       deviceOnly,
       discardIfReset: async (id) => {
         if (server.profileError) throw new Error(server.profileError)
-        if (server.reset) store.delete(cellarCacheKey(id))
+        // The real one clears once, then keeps answering true until a restart.
+        if (server.reset && !server.cleared) store.delete(cellarCacheKey(id))
+        server.cleared = server.reset
         return server.reset
       },
       fetchWines: (id) =>
@@ -86,7 +88,7 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
       onLoaded: (id, cloud, discarded) => loaded.push({ userId: id, cloud: ids(cloud), discarded }),
     })
     useHowWasIt({ userId, ready: cellar.cellarReady, wines: cellar.wines, onOpen: (w) => opened.push(w.id) })
-    frames.push({ userId, wines: ids(cellar.wines), ready: cellar.cellarReady, pending: !cellar.cellarReady && !cellar.cellarLoadFailed })
+    frames.push({ userId, wines: ids(cellar.wines), pending: cellar.cellarPending })
     return null
   }
 
@@ -261,10 +263,12 @@ test('a reset on the server still clears the phone, even when the wines then fai
   assert.deepEqual(app.cellar.wines, [])
   assert.equal(copyOf('a'), null)
 
-  // The reset keeps being reported until the app restarts. Wines added since stay.
+  // Wines added since the reset stay when a later load fails.
   await app.do((c) => c.retryCellar())
-  app.server.reset = false
   await app.requests[1]!.answer([wine('2')])
+  await app.do((c) => c.retryCellar())
+  await app.requests[2]!.fail('Failed to fetch')
+  assert.deepEqual(ids(app.cellar.wines), ['2'])
   assert.deepEqual(copyOf('a'), ['2'])
 })
 

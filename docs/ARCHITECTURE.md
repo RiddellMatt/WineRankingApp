@@ -49,7 +49,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
   - Scan usage and corrections are written by edge functions.
 - New users get a `profiles` row from an `auth.users` trigger (`handle_new_user`); `sync_profile_from_auth_user` keeps email and placeholder names in step. Latest for both: `20261222_profiles_avatar_url_own_storage.sql`, which stopped them copying a Google `picture` or metadata `avatar_url` into the profile (new profiles start with initials).
 - Local storage: `src/storage.ts` (`decanti.wines.v1`), keys in `src/brand.ts`. Without Supabase config the app runs on local storage only. Native sessions are kept in Capacitor Preferences (`lib/capacitorAuthStorage.ts`).
-- Signed in, `lib/cellarSync.ts` keeps a copy of the account's cellar on the phone and a queue of saves and removals that didn't reach the server. `App.tsx` shows the queue on top of the fetched cellar and sends it on launch, reconnect and resume.
+- Signed in, `lib/cellarSync.ts` keeps a copy of the account's cellar on the phone and a queue of saves and removals that didn't reach the server. `lib/useAccountCellar.ts` loads the cellar for whoever is signed in, shows the queue on top, falls back to the copy when the load fails, and saves the copy only once that account's cellar has arrived (#429). `App.tsx` sends the queue on launch, reconnect and resume.
 
 ## Auth
 
