@@ -2549,7 +2549,6 @@ export default function App() {
             onScanBottle={() => startAddWine('wishlist', true)}
             onSaveWishlist={handleSaveWishlistFromMenu}
             onAddToCellar={(wine) => openTriedDraft(wine, 'menu')}
-            isInCellar={wineIsInCellar}
             onAddWine={startAddWine}
             cellarFull={atFreeLimit}
             tastePrior={tastePrior}

@@ -17,7 +17,6 @@ interface Props {
   onScanBottle?: () => void
   onSaveWishlist: (wine: Wine) => void | Promise<void>
   onAddToCellar?: (wine: Wine) => void
-  isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
   /** Start a new wine: straight to the camera, or straight to the form. */
   onAddWine: (destination: AddWineDestination, openScan: boolean) => void
   cellarFull?: boolean
@@ -36,7 +35,6 @@ export function ScanHub({
   onScanBottle,
   onSaveWishlist,
   onAddToCellar,
-  isInCellar,
   onAddWine,
   cellarFull = false,
   tastePrior = null,
@@ -75,7 +73,6 @@ export function ScanHub({
         onScanBottle={onScanBottle}
         onSaveWishlist={onSaveWishlist}
         onAddToCellar={onAddToCellar}
-        isInCellar={isInCellar}
         tastePrior={tastePrior}
         friendWines={friendWines}
       />

@@ -74,19 +74,23 @@ function average(scores: number[]): number {
  * pulls the guess toward their average for it, more strongly the more wines
  * back it up. With little evidence the guess stays near their overall
  * average. Returns null until enough wines are rated.
+ *
+ * `known` is this wine's own rated bottle when the caller has already matched
+ * it (a scan card), or null when it has none. Left out, it is looked up by name.
  */
 export function predictScore(
   target: WineLike,
   cellar: readonly Wine[],
   pref: RankingPreference,
   tastePrior?: TastePrior | null,
+  known?: Wine | null,
 ): ScorePrediction | null {
   const rated = cellar.filter((wine) => wine.status !== 'wishlist' && compositeScore(wine, pref) > 0)
   const quiz = tastePrior ? quizFit(tastePrior, target) : null
   const fromQuiz = rated.length < PREDICTION_MIN_RATED
   if (fromQuiz && !quiz) return null
 
-  const exact = rated.find((wine) => sameWine(target, wine))
+  const exact = known === undefined ? rated.find((wine) => sameWine(target, wine)) : known
   if (exact) {
     return {
       score: compositeScore(exact, pref),

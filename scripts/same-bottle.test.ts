@@ -256,3 +256,179 @@ test('empty, wishlist-only and barely named cellars make no claim and do not cra
   }
   assert.equal(claimsCellar(scan([wine('', 'Caymus')], 'Caymus', 'Cabernet Sauvignon')), true)
 })
+
+/* Amendments after the first review of #425. */
+
+type Pair = [mine: string, theirs: string, saved?: Partial<Wine>]
+
+const SPARKLING = { type: 'Sparkling', region: 'Veneto, Italy' } as const
+const WHITE = { type: 'White' } as const
+
+/** A: one name gives a grape, the other a place, a style or nothing. */
+const SAME_MAKER_ONLY: Pair[] = [
+  ['Ruffino | Prosecco', 'Ruffino | Pinot Grigio', { ...SPARKLING, varietal: 'Glera' }],
+  ['Ruffino | Prosecco', '— | Ruffino Pinot Grigio', SPARKLING],
+  ['La Marca | Prosecco', 'La Marca | Pinot Grigio', SPARKLING],
+  ['Mionetto | Prosecco', 'Mionetto | Moscato', SPARKLING],
+  ['Cavit | Pinot Grigio', 'Cavit | Prosecco', WHITE],
+  ['Ruffino | Chianti', 'Ruffino | Pinot Noir'],
+  ['Banfi | Brunello di Montalcino', 'Banfi | Cabernet Sauvignon'],
+  ['Bolla | Valpolicella', 'Bolla | Merlot'],
+  ['Masi | Valpolicella', 'Masi | Merlot'],
+  ['E. Guigal | Côtes du Rhône', 'E. Guigal | Syrah', { varietal: 'Syrah' }],
+  ['Louis Jadot | Beaujolais', 'Louis Jadot | Pinot Noir'],
+  ['Louis Jadot | Chablis', 'Louis Jadot | Chardonnay', { ...WHITE, varietal: 'Chardonnay' }],
+  ['Louis Jadot | Pinot Noir', 'Louis Jadot | Pommard', { region: 'Burgundy, France' }],
+  ['Pio Cesare | Barolo', 'Pio Cesare | Barbera'],
+  ['Marchesi di Barolo | Barolo', 'Marchesi di Barolo | Barbera'],
+  ['Marchesi di Barolo | Barolo', 'Marchesi di Barolo | Barbaresco'],
+  ['Duckhorn | Merlot', 'Duckhorn | Napa Valley', { region: 'Napa Valley, USA' }],
+  ['Duckhorn | Merlot', '— | Duckhorn', { region: 'Napa Valley, USA' }],
+  ['Duckhorn | Napa Valley', 'Duckhorn | Napa Valley Cabernet Sauvignon', { varietal: 'Merlot' }],
+  ['— | Louis Jadot', 'Louis Jadot | Pommard', { region: 'Burgundy, France' }],
+  ['Cavit | Pinot Grigio', 'Cavit | Brut', WHITE],
+  // B: the maker is missing on one side and the rest is only grape, place or style.
+  ['— | Rioja Reserva', 'Marqués de Riscal | Rioja Reserva'],
+  ['Jordan | Private Selection Cabernet', '— | Private Selection Cabernet'],
+  ['— | Xinomavro', 'Kir-Yianni | Xinomavro'],
+  // B: two makers still have to agree.
+  ['Marchesi Antinori | Tignanello', 'Marchesi Frescobaldi | Tignanello'],
+  // E: Demi-Sec is another wine, and so is another cuvée.
+  ['Veuve Clicquot | Brut', 'Veuve Clicquot | Demi-Sec', SPARKLING],
+  ['Moët & Chandon | Impérial', 'Moët & Chandon | Grand Vintage Brut', SPARKLING],
+]
+
+const SAME_AFTER_ALL: Pair[] = [
+  // A: what the name leaves out agrees with what was saved.
+  ['— | Cloudy Bay', 'Cloudy Bay | Sauvignon Blanc', { ...WHITE, varietal: 'Sauvignon Blanc' }],
+  ['Château Talbot | Château Talbot', '— | Ch. Talbot, St. Julien', { region: 'Bordeaux, France' }],
+  ['Marqués de Riscal | Rioja Reserva', 'Marqués de Riscal | Reserva Rioja Tempranillo', { varietal: 'Tempranillo' }],
+  // B, both ways round.
+  ["Château d'Esclans | Whispering Angel", '— | Whispering Angel', { type: 'Rosé', region: 'Provence, France' }],
+  ['— | Whispering Angel', "Château d'Esclans | Whispering Angel", { type: 'Rosé' }],
+  ['Antinori | Tignanello', '— | Tignanello', { region: 'Tuscany, Italy' }],
+  ['— | Tignanello', 'Antinori | Tignanello'],
+  ['Tenuta San Guido | Sassicaia', '— | Sassicaia'],
+  ['— | Sassicaia', 'Tenuta San Guido | Sassicaia'],
+  // E
+  ...['Sauvignon Blanc NZ', 'Sauvignon Blanc, Wairau Valley'].map((name): Pair => ['Kim Crawford | Sauvignon Blanc', `Kim Crawford | ${name}`, WHITE]),
+  ...[
+    'Pinot Noir, Napa, CA', 'Pinot Noir US', 'Pinot Noir Estate Grown', 'Pinot Noir Glass', 'Glass of Pinot Noir', 'Pinot Noir by the glass',
+    'Pinot Noir Bottle', 'Pinot Noir 6oz', 'Pinot Noir 750 ml', 'Pinot Noir Magnum', 'Pinot Noir Sonoma Mountain', 'Pinot Noir Rogue Valley',
+  ].map((name): Pair => ['Meiomi | Pinot Noir', `Meiomi | ${name}`, { region: 'California, USA' }]),
+  ['Gérard Bertrand | Chardonnay', "Gérard Bertrand | Chardonnay, IGP Pays d'Oc", WHITE],
+  ["Donnafugata | Nero d'Avola", "Donnafugata | Nero D'Avola Terre Siciliane IGT"],
+  ['Laurenz V. | Grüner Veltliner', 'Laurenz V. | Grüner', WHITE],
+  ['Ken Forrester | Chenin Blanc', 'Ken Forrester | Chenin', WHITE],
+  ['Seghesio | Zinfandel', 'Seghesio | Zin'],
+  ['Moët & Chandon | Impérial Brut', 'Moët & Chandon | Impérial', SPARKLING],
+  ['La Marca | Prosecco', 'La Marca | Prosecco Extra Dry', SPARKLING],
+  ['Louis Roederer | Cristal', 'Louis Roederer | Cristal Brut', SPARKLING],
+  ['Penfolds | Bin 389', 'Penfolds | Bin389'],
+]
+
+for (const [mine, theirs, saved] of SAME_MAKER_ONLY) {
+  test(`amended, different wine: ${mine} → ${theirs}`, () => {
+    assert.equal(scan([wine(...pair(mine), saved)], ...pair(theirs)).cellarWine, undefined)
+  })
+}
+
+for (const [mine, theirs, saved] of SAME_AFTER_ALL) {
+  test(`amended, same wine: ${mine} → ${theirs}`, () => {
+    assert.deepEqual(scan([wine(...pair(mine), saved)], ...pair(theirs)).reasons, ['In your cellar — you rated it 9/10'])
+  })
+}
+
+/** Everything a card says about the cellar, worked out as MenuScan does. */
+function card(cellar: Wine[], winery: string, name: string, vintage = '') {
+  const match = scan(cellar, winery, name, vintage)
+  const known = match.cellarWine && match.cellarWine.rating > 0 ? match.cellarWine : null
+  const prediction = predictScore({ winery, name }, cellar, 'taste_first', null, known)
+  return {
+    match: match.score,
+    reason: match.reasons[0],
+    score: prediction?.alreadyRated ? prediction.score : null,
+    scoreFor: match.cellarVintage,
+    ...menu.cellarButton(match),
+  }
+}
+
+const caymus = (vintage: number, rating: number) =>
+  wine('Caymus', 'Cabernet Sauvignon', { vintage, rating, ratingEnjoyment: rating, varietal: 'Cabernet Sauvignon' })
+const others = () => [wine('Meiomi', 'Pinot Noir'), wine('Vietti', 'Barbera'), wine('Cloudy Bay', 'Sauvignon Blanc', WHITE)]
+
+test('two vintages: the whole card speaks about one bottle', () => {
+  const cellar = [caymus(2019, 9), caymus(2018, 6), ...others()]
+  const says = (vintage: string) => card(cellar, 'Caymus', 'Cabernet Sauvignon', vintage)
+  assert.deepEqual(says('2019'), {
+    match: 90, reason: 'In your cellar — you rated it 9/10', score: 9, scoreFor: undefined, label: 'In your cellar', inCellar: true,
+  })
+  assert.deepEqual(says('2018'), {
+    match: 60, reason: 'In your cellar — you rated it 6/10', score: 6, scoreFor: undefined, label: 'In your cellar', inCellar: true,
+  })
+  // A third vintage names the bottle the score is for, and can be added.
+  assert.deepEqual(says('2021'), {
+    match: 60, reason: 'In your cellar — you rated the 2018 6/10', score: 6, scoreFor: 2018, label: 'Add the 2021', inCellar: false,
+  })
+})
+
+test('another spelling is the same bottle in all four places', () => {
+  for (const [mine, winery, name] of [
+    [wine('Caymus', 'Cabernet Sauvignon'), 'Caymus', 'Cab Sauv'],
+    [wine('Château Margaux', 'Margaux'), '', 'Chateau Margaux'],
+    [wine('Penfolds', 'Bin 389'), 'Penfold', 'Bin 389'],
+  ] as const) {
+    assert.deepEqual(card([mine, ...others()], winery, name), {
+      match: 90, reason: 'In your cellar — you rated it 9/10', score: 9, scoreFor: undefined, label: 'In your cellar', inCellar: true,
+    })
+  }
+})
+
+test('a bare grape or style never says it is yours, anywhere on the card', () => {
+  for (const [mine, winery, name] of [
+    ['Malbec', '', 'Malbec'], ['Rioja Reserva', 'Marqués de Riscal', 'Rioja Reserva'], ['Rioja Reserva', '', 'Rioja Reserva'],
+    ['Brut', 'Veuve Clicquot', 'Brut'], ['House Red', '', 'House Red'],
+  ] as const) {
+    const says = card([wine('', mine), ...others()], winery, name)
+    assert.doesNotMatch(says.reason, /^In your cellar/, name)
+    assert.equal(says.score, null, name)
+    assert.equal(says.label, 'Add to cellar', name)
+  }
+})
+
+test('a rated bottle beats an unrated one', () => {
+  const unrated = caymus(2021, 0)
+  const cellar = [caymus(2019, 9), unrated, ...others()]
+  const says = (from: Wine[], vintage = '') => card(from, 'Caymus', 'Cabernet Sauvignon', vintage)
+  assert.equal(says(cellar).reason, 'In your cellar — you rated it 9/10')
+  // The 2021 is in the cellar, so the button doesn't offer it, but the score is the 2019's.
+  assert.deepEqual(says(cellar, '2021'), {
+    match: 90, reason: 'In your cellar — you rated the 2019 9/10', score: 9, scoreFor: 2019, label: 'In your cellar', inCellar: true,
+  })
+  // Only an unrated one: scored as a new wine, with no rating claimed.
+  const alone = says([unrated, ...others()])
+  assert.equal(alone.reason, 'In your cellar — not rated yet')
+  assert.deepEqual(scan([unrated], 'Caymus', 'Cabernet Sauvignon').reasons, [
+    'In your cellar — not rated yet', "You haven't rated a Cabernet Sauvignon yet",
+  ])
+  assert.deepEqual(scan([wine('Opus One', 'Opus One', { rating: 0, ratingEnjoyment: 0 })], '', 'Opus One').reasons, ['In your cellar — not rated yet'])
+  assert.ok(alone.match >= 50)
+  assert.equal(alone.score, null)
+  assert.equal(says([caymus(2019, 0)], '2021').reason, 'In your cellar — the 2019, not rated yet')
+  for (const match of [scan([unrated], 'Caymus', 'Cabernet Sauvignon'), scan([unrated], 'Jordan', 'Cabernet Sauvignon')]) {
+    assert.doesNotMatch(match.reasons.join(), /—\/|rated it —|rated a [^/]*—|average —/)
+  }
+})
+
+test('500 cellar wines and 100 menu lines are matched quickly', () => {
+  const names = ['Cabernet Sauvignon', 'Napa Valley Merlot', 'Reserve Pinot Noir', 'Barolo Cannubi', 'Bin 389']
+  const cellar = Array.from({ length: 500 }, (_, i) => wine('Caymus', names[i % 5]!, { region: 'Napa Valley, USA' }))
+  const list = Array.from({ length: 100 }, (_, i) => ({ vintage: '2020', winery: 'Caymus', name: names[i % 5]!, price: null }))
+  const times = [1, 2, 3].map(() => {
+    const start = performance.now()
+    menu.matchParsedMenuWines(list, cellar)
+    return performance.now() - start
+  })
+  // About 0.1 s on the build machine; reading names once per pair took 8 s. The room is for a busy one.
+  assert.ok(Math.min(...times) < 1000, `${Math.min(...times)} ms`)
+})

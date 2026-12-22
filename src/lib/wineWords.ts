@@ -12,12 +12,18 @@ const FILLER = new Set([
   'the', 'and', 'by', 'wine', 'wines', 'winery', 'company', 'co', 'estate', 'estates', 'vineyard', 'vineyards',
   'cellars', 'domaine', 'chateau', 'bodega', 'bodegas', 'tenuta', 'cantina', 'weingut', 'nv', 'bottled',
   'de', 'di', 'da', 'do', 'la', 'le', 'les', 'du', 'des', 'del', 'della', 'dei', 'von', 'van', 'las', 'los', 'el',
-  'ava', 'aoc', 'aop', 'doc', 'docg', 'doca', 'dop', 'igt',
+  'ava', 'aoc', 'aop', 'doc', 'docg', 'doca', 'dop', 'igt', 'igp', 'of', 'grown',
+  // Country and state codes
+  'us', 'ca', 'calif', 'or', 'wa', 'ny', 'nz', 'au', 'fr', 'za',
 ])
+
+/** How it is served: "Merlot, glass", "Glass of Merlot", "Pinot Noir 6oz". */
+const SERVINGS = new Set(['glass', 'bottle', 'btl', 'magnum'])
+const SERVING_SIZE = /(?<![\p{L}\p{N}])(?:\d+(?:[.,]\d+)?\s*(?:oz|ml|cl|%)|\d[.,]\d+\s*l)(?![\p{L}'’])/giu
 
 /** Spellings of the same word. */
 const WORD_ALIASES: Record<string, string> = {
-  et: 'and', ch: 'chateau', cab: 'cabernet', sauv: 'sauvignon', chard: 'chardonnay',
+  et: 'and', ch: 'chateau', cab: 'cabernet', sauv: 'sauvignon', chard: 'chardonnay', zin: 'zinfandel',
   st: 'saint', ste: 'saint', sainte: 'saint', '1er': 'premier',
   reserva: 'reserve', riserva: 'reserve', icewine: 'ice', eiswein: 'ice',
 }
@@ -31,13 +37,17 @@ const COLOUR_WORDS: Record<string, WineType> = {
 /** Style and quality words. Both names need them, but many producers use them, so they identify nothing. */
 const STYLE_WORDS = new Set([
   'reserve', 'special', 'selection', 'select', 'limited', 'edition', 'private', 'house', 'table', 'blend', 'cuvee',
-  'brut', 'extra', 'sec', 'demi', 'doux', 'dry', 'sweet', 'nature', 'natural', 'zero', 'organic', 'blancs', 'noirs',
+  'sweet', 'nature', 'natural', 'zero', 'organic', 'blancs', 'noirs',
   'grand', 'grande', 'gran', 'premier', 'cru', 'crus', 'classe', 'superiore', 'superieur', 'classico', 'village', 'villages',
   'old', 'vine', 'vines', 'vieilles', 'vignes', 'single', 'barrel', 'vintage', 'crianza', 'joven', 'vin', 'vino',
   'kabinett', 'spatlese', 'auslese', 'beerenauslese', 'trockenbeerenauslese', 'trocken', 'late', 'harvest', 'ice',
   'dessert', 'sparkling', 'tawny', 'ruby', 'lbv', 'year', 'years', 'bin', 'noir', 'gris', 'pinot',
+  'oaked', 'unoaked', 'chilled', 'orange', 'nouveau', 'sangria', 'vermouth', 'pet', 'nat',
   'valley', 'county', 'coast', 'hills', 'river', 'mountain', 'district', 'north', 'south',
 ])
+
+/** How dry it is. */
+const SWEETNESS_WORDS = new Set(['brut', 'extra', 'dry', 'sec', 'demi', 'doux'])
 
 /** Entries of the app's grape list that name a place, a colour or a style instead. */
 const NOT_GRAPES = new Set([
@@ -48,27 +58,34 @@ const NOT_GRAPES = new Set([
 const GRAPE_ALIASES: Record<string, string> = {
   shiraz: 'syrah', primitivo: 'zinfandel', garnacha: 'grenache', monastrell: 'mourvedre', carignane: 'carignan',
   'pinot gris': 'pinot grigio', 'pinot bianco': 'pinot blanc', 'pinot nero': 'pinot noir', 'ugni blanc': 'trebbiano',
-  cabernet: 'cabernet sauvignon', sauvignon: 'sauvignon blanc', meritage: 'bordeaux blend',
+  cabernet: 'cabernet sauvignon', sauvignon: 'sauvignon blanc', gruner: 'gruner veltliner', chenin: 'chenin blanc',
+  cannonau: 'grenache', meritage: 'bordeaux blend',
 }
+
+/** Entries of the grape list that say a colour, not which grape. */
+const BLENDS = new Set(['red blend', 'white blend', 'bordeaux blend', 'rhone blend', 'gsm', 'super tuscan'])
 
 /** Grape names the app's list doesn't have. White Zinfandel is a rosé, and not a Zinfandel. */
 const MORE_GRAPES: [string, WineType][] = [
   ['cabernet', 'Red'], ['sauvignon', 'White'], ['pinot nero', 'Red'], ['pinot bianco', 'White'],
-  ['white zinfandel', 'Rosé'], ['nero davola', 'Red'],
+  ['white zinfandel', 'Rosé'], ['nero davola', 'Red'], ['gruner', 'White'], ['chenin', 'White'],
+  // Without these, "Xinomavro" alone would read as one maker's wine.
+  ['xinomavro', 'Red'], ['agiorgitiko', 'Red'], ['dornfelder', 'Red'], ['nero di troia', 'Red'], ['counoise', 'Red'],
+  ['cannonau', 'Red'],
 ]
 
 /** Common appellations the app's region list doesn't have. Names after = are the same place. */
 const MORE_REGIONS = `
 napa valley = napa
 sonoma = sonoma county | sonoma valley
-sonoma coast
+sonoma coast | sonoma mountain | green valley | arroyo seco | santa clara valley
 alexander valley | dry creek valley = dry creek | knights valley | russian river = russian river valley
 rutherford | oakville | saint helena | stags leap district | howell mountain | mount veeder | spring mountain
 diamond mountain | atlas peak | coombsville | calistoga | yountville | carneros = los carneros
 anderson valley | mendocino = mendocino county | lodi | monterey = monterey county | santa lucia highlands
 santa rita hills = sta rita hills | santa maria valley | santa ynez valley | santa barbara = santa barbara county
 edna valley | livermore valley | sierra foothills | amador county = amador | central coast | north coast
-willamette valley = willamette | dundee hills | eola amity hills | yamhill carlton | columbia valley
+willamette valley = willamette | rogue valley | umpqua valley | dundee hills | eola amity hills | yamhill carlton | columbia valley
 walla walla valley = walla walla | red mountain | yakima valley | horse heaven hills
 burgundy = bourgogne | beaujolais | beaujolais villages | cote de nuits | cote de beaune | cote d'or | maconnais
 macon = macon villages | chassagne montrachet | puligny montrachet | batard montrachet | montrachet | meursault
@@ -82,21 +99,22 @@ loire = loire valley | pouilly fume | vouvray | chinon | bourgueil | saumur | sa
 touraine | menetou salon | quincy | muscadet = muscadet sevre et maine
 rhone = rhone valley | cotes du rhone | cotes du rhone villages | chateauneuf du pape = chateauneuf | gigondas | vacqueyras
 hermitage | crozes hermitage | cote rotie | condrieu | cornas | saint joseph | tavel | lirac | rasteau | cairanne | ventoux
-bandol | cotes de provence | coteaux d'aix en provence | minervois | corbieres | picpoul de pinet | cahors | madiran | jura
+bandol | provence = cotes de provence | saint chinian | fitou | cotes du roussillon | languedoc = coteaux du languedoc = pays d'oc
+cotes de gascogne | beaumes de venise | coteaux d'aix en provence | minervois | corbieres | picpoul de pinet | cahors | madiran | jura
 roussillon | limoux | cremant | champagne | cava | prosecco = prosecco superiore | valdobbiadene | franciacorta
 tuscany = toscana | bolgheri | maremma | chianti | chianti classico | chianti rufina | carmignano
 brunello di montalcino = brunello | montalcino | rosso di montalcino | vino nobile di montepulciano = vino nobile
 rosso di montepulciano | vernaccia di san gimignano | morellino di scansano
 piedmont = piemonte | barolo | barbaresco | langhe | alba | asti | roero | gavi | monferrato | gattinara
-valpolicella | valpolicella ripasso | ripasso | amarone della valpolicella = amarone | soave | bardolino | lugana
-alto adige | trentino | collio | friuli = friuli venezia giulia | etna | sicily = sicilia | puglia = apulia | salento
-sardinia = sardegna | umbria | montefalco | marche | taurasi | vulture | abruzzo | campania
+valpolicella | valpolicella ripasso | ripasso | amarone della valpolicella = amarone = amarone classico = amarone della valpolicella classico | soave | bardolino | lugana
+alto adige | trentino | collio | friuli = friuli venezia giulia | etna | sicily = sicilia = terre siciliane | puglia = apulia | salento
+sardinia = sardegna | umbria | orvieto | montefalco | marche | rosso piceno | manduria | taurasi | vulture | abruzzo | campania
 rioja = rioja alta | rioja alavesa | ribera del duero = ribera | rueda | toro | bierzo | navarra | montsant | penedes
-priorat = priorato | rias baixas | jumilla | jerez | sherry | port = porto | douro = douro valley | dao | bairrada | madeira
+priorat = priorato | rias baixas | txakoli | jumilla | jerez | sherry | port = porto | douro = douro valley | dao | bairrada | madeira
 mosel | rheingau | rheinhessen | pfalz | nahe | baden | franken | wachau | kamptal | kremstal | burgenland | tokaj = tokaji
 barossa = barossa valley | eden valley | clare valley | mclaren vale | coonawarra | adelaide hills | yarra valley
 mornington peninsula | margaret river | hunter valley | heathcote | tasmania
-marlborough | central otago | hawkes bay | martinborough | wairarapa | waipara | gisborne
+marlborough | wairau valley | awatere valley | central otago | hawkes bay | martinborough | wairarapa | waipara | gisborne
 mendoza | valle de uco = uco valley | lujan de cuyo | maipu | agrelo | gualtallary | salta | cafayate | patagonia
 maipo = maipo valley | colchagua = colchagua valley | casablanca = casablanca valley | aconcagua | leyda | rapel | maule
 stellenbosch | swartland | paarl | franschhoek | constantia | walker bay | hemel en aarde | elgin
@@ -113,6 +131,7 @@ const WIDE_PLACES = [
 /** Lowercase words with accents, apostrophes and punctuation gone and spellings evened out. Filler stays. */
 export function wineWords(text: string): string[] {
   const words = text
+    .replace(SERVING_SIZE, ' ')
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
@@ -121,10 +140,13 @@ export function wineWords(text: string): string[] {
     .replace(/ß/g, 'ss')
     .replace(/(^|[^\p{L}])[dl]['’‘`´](?=\p{L})/gu, '$1')
     .replace(/['’‘`´]/g, '')
+    .replace(/(^|[^\p{L}])bin(?=\d)/gu, '$1bin ')
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
     .map((word) => (Object.hasOwn(WORD_ALIASES, word) ? WORD_ALIASES[word]! : word))
     .filter((word) => word !== 'and' && !/^(19[5-9]\d|20\d{2})$/.test(word))
+  while (words.length > 1 && SERVINGS.has(words[words.length - 1]!)) words.pop()
+  if (SERVINGS.has(words[0]!) && words[1] === 'of') words.splice(0, 2)
   // Initials are one word however they are spaced: "G.D. Vajra", "G D Vajra", "GD Vajra".
   const joined: string[] = []
   let initials = false
@@ -139,7 +161,11 @@ export function wineWords(text: string): string[] {
 
 /** The words that say something about the wine. */
 export function tellingWords(text: string): string[] {
-  return wineWords(text).filter((word) => !FILLER.has(word))
+  return withoutFiller(wineWords(text))
+}
+
+export function withoutFiller(words: readonly string[]): string[] {
+  return words.filter((word) => !FILLER.has(word))
 }
 
 /** For words whose lengths differ by one at most. */
@@ -170,7 +196,7 @@ interface Phrase {
   colour?: WineType
 }
 
-function buildPhrases(): Phrase[] {
+function buildPhrases(): Map<string, Phrase> {
   const phrases = new Map<string, Phrase>()
   const add = (text: string, phrase: Omit<Phrase, 'words'>) => {
     const words = tellingWords(text)
@@ -187,13 +213,21 @@ function buildPhrases(): Phrase[] {
     for (const name of names) add(name, { kind: 'region', id: names[0]! })
   }
   for (const region of REGIONS) add(region, { kind: 'region', id: tellingWords(region).join(' ') })
-  return longestFirst([...phrases.values()])
+  return phrases
 }
 
-const longestFirst = (phrases: Phrase[]) => phrases.sort((a, b) => b.words.length - a.words.length)
-
+/** Every known grape and place, by its words. */
 const PHRASES = buildPhrases()
-const KNOWN_PHRASES = new Set(PHRASES.map((phrase) => phrase.words.join(' ')))
+const LONGEST_PHRASE = Math.max(...[...PHRASES.values()].map((phrase) => phrase.words.length))
+const PHRASE_WORDS = [...new Set([...PHRASES.values()].flatMap((phrase) => phrase.words))]
+
+/** Part of a name: a grape, a place, a colour, how dry it is, or a word of its own. */
+export interface Piece {
+  words: string[]
+  kind: Phrase['kind'] | 'colour' | 'sweetness' | 'rest'
+  id: string
+  colour?: WineType
+}
 
 export interface NameParts {
   grapes: Set<string>
@@ -202,57 +236,87 @@ export interface NameParts {
   colour: WineType | null
   /** The colour of the grapes named, when they agree. */
   grapeColour: WineType | null
+  sweetness: string[]
   /** Everything else: cuvée, bin number, Reserve. */
   rest: string[]
 }
 
-/** Sort a name's words into grapes, places, colours and the rest. `ownRegion` is a place the lists may not know. */
-export function nameParts(words: readonly string[], ownRegion = '', exact = false): NameParts {
-  const own: Phrase[] = ownRegion
+/** The places in a saved region that the lists don't know, one per comma. */
+export function unknownPlaces(region: string): string[] {
+  return region
     .split(/[,;/()]/)
-    .map((part) => tellingWords(part))
-    .filter((part) => part.length > 0 && !KNOWN_PHRASES.has(part.join(' ')))
-    .map((part) => ({ words: part, kind: 'region', id: part.join(' ') }))
-  const phrases = own.length > 0 ? longestFirst([...own, ...PHRASES]) : PHRASES
+    .map((part) => tellingWords(part).join(' '))
+    .filter((part) => part && !PHRASES.has(part))
+}
+
+/** Sort a name's words into pieces. `places` are ones the lists may not know. */
+export function readPieces(words: readonly string[], places: readonly string[] = [], exact = false): Piece[] {
+  const phraseFor = (key: string): Omit<Phrase, 'words'> | undefined =>
+    PHRASES.get(key) ?? (places.includes(key) ? { kind: 'region', id: key } : undefined)
+  const longest = Math.max(LONGEST_PHRASE, ...places.map((place) => place.split(' ').length))
 
   const left: (string | null)[] = [...words]
-  const found: Phrase[] = []
-  const take = (same: (a: string, b: string) => boolean) => {
-    for (const phrase of phrases) {
-      for (let at = 0; at + phrase.words.length <= left.length; at++) {
-        if (phrase.words.every((word, i) => left[at + i] != null && same(left[at + i]!, word))) {
-          found.push(phrase)
-          left.fill(null, at, at + phrase.words.length)
-        }
+  const pieces: Piece[] = []
+  const take = (spelled: readonly string[]) => {
+    for (let size = Math.min(longest, left.length); size > 0; size--) {
+      for (let at = 0; at + size <= left.length; at++) {
+        if (left.slice(at, at + size).includes(null)) continue
+        const phrase = phraseFor(spelled.slice(at, at + size).join(' '))
+        if (!phrase) continue
+        pieces.push({ ...phrase, words: words.slice(at, at + size) })
+        left.fill(null, at, at + size)
       }
     }
   }
   // Exact spellings first, so "Santa Barbara" is a place before "Barbara" is a misread Barbera.
-  take((a, b) => a === b)
-  if (!exact) take(sameWord)
-
-  const of = (kind: Phrase['kind']) => found.filter((phrase) => phrase.kind === kind)
-  const blancDe = (i: number) => left[i] === 'blanc' && (left[i + 1] === 'blancs' || left[i + 1] === 'noirs')
-  const isColour = (word: string | null, i: number) => word != null && Object.hasOwn(COLOUR_WORDS, word) && !blancDe(i)
-  const colours = left.filter(isColour).map((word) => COLOUR_WORDS[word!]!)
-  const grapeColours = new Set(of('grape').map((phrase) => phrase.colour!))
-  return {
-    grapes: new Set(of('grape').map((phrase) => phrase.id)),
-    regions: new Set(of('region').map((phrase) => phrase.id)),
-    colour: colours.includes('Rosé') ? 'Rosé' : (colours[0] ?? null),
-    grapeColour: grapeColours.size === 1 ? [...grapeColours][0]! : null,
-    rest: left.filter((word, i): word is string => word != null && !isColour(word, i)),
+  take(words)
+  if (!exact && left.some((word) => word != null)) {
+    const known = [...places.flatMap((place) => place.split(' ')), ...PHRASE_WORDS]
+    take(left.map((word) => (word == null ? '' : (known.find((w) => w === word) ?? known.find((w) => sameWord(w, word)) ?? word))))
   }
+
+  left.forEach((word, i) => {
+    if (word == null) return
+    const blancDe = word === 'blanc' && (left[i + 1] === 'blancs' || left[i + 1] === 'noirs')
+    if (!blancDe && Object.hasOwn(COLOUR_WORDS, word)) {
+      pieces.push({ words: [word], kind: 'colour', id: word, colour: COLOUR_WORDS[word] })
+    } else {
+      pieces.push({ words: [word], kind: SWEETNESS_WORDS.has(word) ? 'sweetness' : 'rest', id: word })
+    }
+  })
+  return pieces
+}
+
+export function sumUp(pieces: readonly Piece[]): NameParts {
+  const ids = (kind: Piece['kind']) => pieces.filter((piece) => piece.kind === kind).map((piece) => piece.id)
+  const colours = (kind: Piece['kind']) => pieces.filter((piece) => piece.kind === kind).map((piece) => piece.colour!)
+  const stated = colours('colour')
+  const grapeColours = new Set(colours('grape'))
+  return {
+    grapes: new Set(ids('grape')),
+    regions: new Set(ids('region')),
+    colour: stated.includes('Rosé') ? 'Rosé' : (stated[0] ?? null),
+    grapeColour: grapeColours.size === 1 ? [...grapeColours][0]! : null,
+    sweetness: ids('sweetness'),
+    rest: ids('rest'),
+  }
+}
+
+/** The grapes named, leaving out "Red Blend" and the like. */
+export function realGrapes(parts: NameParts): string[] {
+  return [...parts.grapes].filter((grape) => !BLENDS.has(grape))
 }
 
 /** True for a word only this wine or its maker would use: not a style word or a short number. */
 export function isIdentifyingWord(word: string): boolean {
-  return !STYLE_WORDS.has(word) && !/^\d{1,2}$/.test(word)
+  return !STYLE_WORDS.has(word) && !SWEETNESS_WORDS.has(word) && !/^\d{1,2}$/.test(word)
 }
 
 /** Nothing but grapes, places and colours: "Cabernet Sauvignon", "Chianti Classico", "Rosé". */
 export function isGrapeOrRegionOnly(name: string, ownRegion?: string): boolean {
-  return nameParts(tellingWords(name), ownRegion).rest.length === 0
+  return !readPieces(tellingWords(name), unknownPlaces(ownRegion ?? '')).some(
+    (piece) => piece.kind === 'rest' || piece.kind === 'sweetness',
+  )
 }
 
 /** Two wines can't be told to be the same by a shared grape or place when one of them has no producer. */
