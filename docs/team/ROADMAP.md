@@ -5,7 +5,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 ## Now (this cycle): release by 2027-01-31
 
 - Run the Android emulator check of the bundled OCR engine (queued in `docs/team/NATIVE_CHECKS.md`; billing is on, one run through the spend guard), then the offline basic-scan check on a phone (`docs/OWNER_TODO.md`).
-- Upload safety follow-up: #409 plain photo error messages (p2).
+- Waiting for Matt's merge (gate:board, 2026-12-22), all through QA and UX: PR #434 (#412, p1: offline, the pill covers "Try it first" on the welcome screen), PR #443 (#416, p1: Pro sheet at large text) and PR #445 (#406, #414, part of #419, p2: share sheet, rank reveal, 21+ dialog, wine details, badge tiers and taste quiz at large text). Their phone checks are queued in `docs/team/NATIVE_CHECKS.md`.
 - #393 launch funnel events: on a dev build `signed_up`, `user_intent_set`, `free_limit_reached` and `paywall_viewed` arrive and the edge-function PostHog key works (PR #394, gate:board). Release `signed_up`, `checkout_started`, `purchase_completed` and `trial_started` wait on the next TestFlight build and Matt's Sandbox purchase. Follow-ups: #395 badge save race (p2).
 - Code items blocking release are GitHub issues labelled `p0`. Steps only Matt can do (company accounts, store listing, Sandbox purchase, device pass) stay in `docs/OWNER_TODO.md` and `docs/LAUNCH_READINESS.md` section (b).
 
@@ -13,9 +13,10 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 - #429 Offline: opening the app with no connection empties the cellar saved on the phone (p1; found with the harness in Chromium, not yet seen on a phone; needs a spec).
 - #439 The app and site say "$60/year"; the App Store charges $59.99 (p1, goes to the board). #440 Website: add a support page and fix the free-scan count (p1, goes to the board).
-- #416 Pro sheet at large text: the footer covers the close button, online too (p1, goes to the board). #412 Offline, the pill covers "Try it first" on the welcome screen (p1, goes to the board).
+- #428 Offline, "Try it first" can't let a new person in, and stays broken after reconnecting until the app is reopened (p1; needs a spec).
+- Large-text and offline leftovers: #438 guide card, #444 Pro sheet, #446 share sheet and import sheet (p2). #448 Edit profile: saving your name offline says "Not signed in" (p2).
 - #432 Same-wine matching: remaining false matches (producers with overlapping names) and missed wines (p2). #433 Scan results are lost after adding a wine; unclear add form and reasons (p2). #423 The friends line can name a different bottle (p2).
-- #405 A two-price wine makes the result card's buttons collide at normal text size (p2). #406 Share sheet and 21+ dialog at large text (p2). #413 Android keyboard and the offline pill (p2). #414 Taste quiz and two sheets at large text (p2). #419 Rank reveal sheet at large text (p2).
+- #405 A two-price wine makes the result card's buttons collide at normal text size (p2). #413 Android keyboard and the offline pill (p2). #419 Rank reveal: headline spacing, ties and long names (p2; points 1 and 2 are in PR #445).
 - #381 Ranking question at large text: weak scroll cue, choice titles that don't scale (p2).
 - #334 Signed-in users who are offline should fall back to the on-device scan (p2; touches scan counting, so it will go to the board).
 - #335 The offline banner covers the bottom of scan results (p2).
@@ -27,6 +28,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-22: #409 changing or removing a profile photo shows plain messages when it fails: offline says so instead of "Not signed in", and no raw server text appears (PR #447, gate:auto; QA and UX pass). Reaches phones with the next app build. Leftovers: #448 (p2).
 - 2026-12-22: #421 App Store listing written (version 1.0, not submitted): name "Decanti: Wine Journal & Cellar", subtitle "Menu scanner & bottle ratings", keywords, description, categories and links, drafted by the Growth trial (claude-roles #44) and approved by Matt. No code change.
 - 2026-12-22: #424 shared render harness: one committed way to open the app as a guest, free or Pro account in either theme, at both sizes, with large text, offline, the iOS tab-bar inset, a toast or the real Pro price footer, with the backend answered locally (`docs/RENDER_HARNESS.md`; PR #422, QA pass with notes, UX no blockers, gate:board for the test-only Pro footer switch Matt approved). Follow-ups: #435 (p2). Trial: claude-roles #43.
 - 2026-12-22: #404 scans say "In your cellar, you rated it" only for a wine the person has: the producer and the rest of the name must agree, and one match drives the score, reason and button on each card. Another vintage is named, with "Add the 2021" (PR #425, gate:board; QA and UX pass). A check on real menus before the next store build is in `docs/OWNER_TODO.md`.
