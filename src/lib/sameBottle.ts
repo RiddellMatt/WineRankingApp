@@ -1,7 +1,8 @@
 import type { Wine, WineType } from '../types'
 import { wineEnjoyment } from './ranking'
 import {
-  isIdentifyingWord, readPieces, realGrapes, sameWord, sumUp, tellingWords, unknownPlaces, wineWords, withoutFiller,
+  STYLE_NAMES, isIdentifyingWord, readPieces, realGrapes, sameWord, sumUp, tellingWords, unknownPlaces, wineWords,
+  withoutFiller,
   type NameParts, type Piece,
 } from './wineWords'
 
@@ -131,13 +132,30 @@ interface CellarBottle extends Bottle {
   savedRegions: Set<string>
 }
 
+/** Places that say a wine sparkles, so Lumina Prosecco isn't Lumina Pinot Grigio. */
+const SPARKLING_STYLES = ['prosecco', 'champagne', 'cava', 'cremant', 'franciacorta']
+
+/** One name gives a grape, the other only a sparkling style. */
+function grapeAgainstFizz(a: NameParts, b: NameParts): boolean {
+  const fizz = (parts: NameParts) => SPARKLING_STYLES.some((style) => parts.regions.has(style))
+  return realGrapes(a).length > 0 && !fizz(a) && realGrapes(b).length === 0 && fizz(b)
+}
+
+/** A word only one maker's wine would use, so not from a style name ("Black Label"). */
+function hasOwnWord(rest: readonly string[], name: readonly string[]): boolean {
+  const own = rest.filter(isIdentifyingWord)
+  if (own.length === 0) return false
+  const styled = STYLE_NAMES.filter((style) => hasPhrase(name, style)).flat()
+  return own.some((word) => !has(styled, word))
+}
+
 /** Same maker and nothing disagrees: do both names say enough to be the same wine? */
 function saysTheSame(mine: CellarBottle, a: NameParts, b: NameParts): boolean {
   const menuGrapes = realGrapes(b)
   if (realGrapes(a).length > 0) return menuGrapes.length > 0
   if (menuGrapes.length > 0) {
     if (mine.namesPlace && b.regions.size === 0) return false
-    if (mine.savedGrapes.length > 0) return mine.savedGrapes.some((grape) => b.grapes.has(grape))
+    if (mine.savedGrapes.length > 0) return true // the caller has checked that it is this one
     return a.regions.size > 0 || a.colour != null || b.colour != null || mine.wine.type === b.grapeColour
   }
   // No grape on either side.
@@ -163,9 +181,16 @@ function isSameBottle(mine: CellarBottle, theirs: Bottle): boolean {
   }
   if (a.regions.size > 0 && b.regions.size > 0 && !overlap(a.regions, b.regions)) return false
   if (!sweetnessAgrees(a.sweetness, b.sweetness) || !coloursAgree(a, b, mine.wine.type)) return false
+  if (grapeAgainstFizz(a, b) || grapeAgainstFizz(b, a)) return false
 
-  if (a.rest.some(isIdentifyingWord)) return true
-  return maker === true && saysTheSame(mine, a, b)
+  // A grape only the menu gives has to be one of those saved, even beside a cuvée name.
+  const menuGrapes = realGrapes(b)
+  if (realGrapes(a).length === 0 && menuGrapes.length > 0 && mine.savedGrapes.length > 0) {
+    if (!mine.savedGrapes.some((grape) => b.grapes.has(grape))) return false
+  }
+
+  if (maker === true) return a.rest.some(isIdentifyingWord) || saysTheSame(mine, a, b)
+  return hasOwnWord(a.rest, mine.name.telling)
 }
 
 export interface CellarMatch {

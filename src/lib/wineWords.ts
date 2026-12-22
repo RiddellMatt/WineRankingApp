@@ -46,6 +46,16 @@ const STYLE_WORDS = new Set([
   'valley', 'county', 'coast', 'hills', 'river', 'mountain', 'district', 'north', 'south',
 ])
 
+/**
+ * Style names many producers sell. Without a shared producer they identify nothing. Matched whole:
+ * "black" or "signature" alone can be part of a cuvée's own name.
+ */
+export const STYLE_NAMES: readonly (readonly string[])[] = [
+  ['fino'], ['amontillado'], ['secco'], ['frizzante'], ['dolce'], ['amabile'], ['selezione'], ['recioto'],
+  ['appassimento'], ['vin', 'santo'], ['black', 'label'], ['signature', 'red'], ['classic', 'red'],
+  ['founders', 'reserve'], ['winemakers', 'blend'],
+]
+
 /** How dry it is. */
 const SWEETNESS_WORDS = new Set(['brut', 'extra', 'dry', 'sec', 'demi', 'doux'])
 

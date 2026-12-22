@@ -432,3 +432,81 @@ test('500 cellar wines and 100 menu lines are matched quickly', () => {
   // About 0.1 s on the build machine; reading names once per pair took 8 s. The room is for a busy one.
   assert.ok(Math.min(...times) < 1000, `${Math.min(...times)} ms`)
 })
+
+/** The saved grape says what a name leaves out, even next to a cuvée name. */
+const OTHER_GRAPE: [string, string, Partial<Wine>][] = [
+  ['Casillero del Diablo | Casillero del Diablo', '— | Casillero del Diablo Merlot', { varietal: 'Cabernet Sauvignon' }],
+  ['Concha y Toro | Casillero del Diablo', 'Concha y Toro | Casillero del Diablo Merlot', { varietal: 'Cabernet Sauvignon' }],
+  ['Duckhorn | Decoy', 'Duckhorn | Decoy Merlot', { varietal: 'Cabernet Sauvignon' }],
+  ['Penfolds | Koonunga Hill', 'Penfolds | Koonunga Hill Cabernet', { varietal: 'Shiraz' }],
+  ['Errazuriz | Max Reserva', 'Errazuriz | Max Reserva Cabernet Sauvignon', { varietal: 'Carmenère' }],
+  ['Ruffino | Lumina', '— | Ruffino Lumina Prosecco Chardonnay', { type: 'White', varietal: 'Pinot Grigio' }],
+  ['Ruffino | Lumina Pinot Grigio', '— | Lumina Prosecco', { type: 'White', varietal: 'Pinot Grigio' }],
+]
+
+const GRAPE_AGREES: [string, string, Partial<Wine>][] = [
+  ['Penfolds | Koonunga Hill', 'Penfolds | Koonunga Hill Syrah', { varietal: 'Shiraz' }],
+  ['Penfolds | Koonunga Hill', 'Penfolds | Koonunga Hill', { varietal: 'Shiraz' }],
+  ['Duckhorn | Decoy', 'Duckhorn | Decoy Merlot', { varietal: 'Cabernet Sauvignon, Merlot' }],
+  ['Duckhorn | Decoy', 'Duckhorn | Decoy Merlot', { varietal: 'Red Blend' }],
+  ['Ridge | Geyserville', '— | Ridge Geyserville Zinfandel', { varietal: 'Zinfandel, Carignane, Petite Sirah' }],
+  ['Ridge | Geyserville', '— | Ridge Geyserville Zinfandel', { varietal: 'Zinfandel Blend' }],
+  ['Ridge | Geyserville', '— | Ridge Geyserville Zinfandel', { varietal: 'Red Blend' }],
+  ['Nino Franco | Rustico', 'Nino Franco | Rustico Prosecco', { type: 'Sparkling', varietal: 'Glera' }],
+  ['Ruinart | Dom Ruinart', 'Ruinart | Dom Ruinart Champagne', { type: 'Sparkling', varietal: 'Chardonnay' }],
+]
+
+test('a menu grape that is not the saved one is another wine', () => {
+  for (const [mine, theirs, saved] of OTHER_GRAPE) {
+    assert.equal(scan([wine(...pair(mine), saved)], ...pair(theirs)).cellarWine, undefined, `${mine} → ${theirs}`)
+  }
+})
+
+test('the saved grape agrees with blends, synonyms and a line with no grape', () => {
+  for (const [mine, theirs, saved] of GRAPE_AGREES) {
+    assert.ok(scan([wine(...pair(mine), saved)], ...pair(theirs)).cellarWine, `${mine} (${saved.varietal}) → ${theirs}`)
+  }
+})
+
+const STYLE_ONLY = [
+  'Fino', 'Amontillado', 'Secco', 'Frizzante', 'Moscato Dolce', 'Lambrusco Amabile', 'Gran Selezione', 'Recioto',
+  'Vin Santo', 'Appassimento', 'Black Label', 'Signature Red', 'Classic Red', "Founder's Reserve", "Winemaker's Blend",
+]
+
+test('a style word or phrase is no wine of one maker when the cellar has no producer', () => {
+  for (const name of STYLE_ONLY) {
+    assert.equal(scan([wine('', name)], 'Zonin', name).cellarWine, undefined, name)
+    assert.equal(scan([wine('Zonin', name)], '', name).cellarWine, undefined, `${name}, the other way round`)
+  }
+})
+
+test('with a producer on both sides a style name still finds its own wine only', () => {
+  for (const name of STYLE_ONLY) {
+    assert.ok(scan([wine('Zonin', name)], 'Zonin', name).cellarWine, name)
+    assert.equal(scan([wine('Zonin', name)], 'Banfi', name).cellarWine, undefined, `${name} from another maker`)
+    assert.equal(scan([wine('Zonin', name)], 'Zonin', 'Primo').cellarWine, undefined, `${name} against another name`)
+  }
+})
+
+test('one word of a style phrase can still be part of a cuvée name', () => {
+  for (const name of ['Black Stallion', 'Signature Série Oro', "Founder's Eye"]) {
+    assert.ok(scan([wine('', name)], 'Zonin', name).cellarWine, name)
+  }
+})
+
+test('a grape name and a sparkling style are two wines, even with a cuvée in common', () => {
+  const saved: Partial<Wine> = { type: 'Sparkling', varietal: 'Glera' }
+  assert.equal(scan([wine('Ruffino', 'Lumina Prosecco', saved)], '', 'Lumina Pinot Grigio').cellarWine, undefined)
+  assert.ok(scan([wine('Ruffino', 'Lumina Prosecco', saved)], '', 'Lumina Prosecco').cellarWine)
+  assert.ok(scan([wine('Ruffino', 'Lumina Prosecco', saved)], '', 'Lumina').cellarWine)
+})
+
+test("a maker's own style wine is still found when the menu adds its appellation", () => {
+  for (const [name, region, listed] of [
+    ['Amontillado', 'Jerez, Spain', 'Amontillado Sherry'],
+    ['Vin Santo', 'Tuscany, Italy', 'Vin Santo del Chianti Classico'],
+    ['Recioto', 'Veneto, Italy', 'Recioto della Valpolicella'],
+  ] as const) {
+    assert.ok(scan([wine('Zonin', name, { type: 'White', region })], 'Zonin', listed).cellarWine, listed)
+  }
+})
