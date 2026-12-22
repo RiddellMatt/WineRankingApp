@@ -2142,7 +2142,7 @@ const checks = {
       assert.equal(await page.locator('.auth-screen button:disabled').count(), 0)
     })
   },
-  '55 connection lost with the browser open: ready once it closes, and the next tap says a connection is needed and opens nothing (#458)': async () => {
+  '55 connection lost with the browser open: ready once it closes, and the next tap says a connection is needed and opens nothing; cancelling a later try takes that notice away (#458)': async () => {
     await Promise.all([['guest', SAVING], ['signed-out', OFFLINE]].flatMap(([account, words]) => [false, true].map((expired) => withApp({ account, phone: 'ios' }, async (page) => {
       if (account === 'guest') await openSaveSheet(page)
       const before = await authState(page)
@@ -2157,6 +2157,11 @@ const checks = {
       const opened = (await openedInBrowser(page)).length
       await expectNotice(page, GOOGLE, words)
       assert.equal((await openedInBrowser(page)).length, opened)
+      // Back online, one more try and a cancel: the old notice goes, with the room it held.
+      await page.context().setOffline(false)
+      await startSignIn(page, GOOGLE)
+      await cancelSignIn(page, before)
+      assert.equal(await page.locator('.auth-notice > *').count(), 0, 'the old notice is gone')
     }))))
   },
   '56 closing an ordinary page in the browser changes nothing, even while an email sign-in is running (#458)': async () => {
