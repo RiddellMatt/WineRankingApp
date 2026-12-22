@@ -28,7 +28,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 
 /**
  * Renders the card for the platform size, then opens the **system share sheet**
- * (Instagram, Messages, Mail, etc.) — same handoff as Beli after you pick IG Post / Story.
+ * (Instagram, Messages, Mail, etc.) — same handoff as Beli after you pick Instagram post or story.
  */
 export async function presentWineCardShareSheet(
   input: ShareWineCardInput,

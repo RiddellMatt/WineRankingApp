@@ -195,13 +195,20 @@ export function applyProfilePlan(
 export function createProfileOrder() {
   let issued = 0
   const newest = new Map<string, number>()
+  /** The newest read that said free, which may still be waiting to be used. */
+  const newestFree = new Map<string, number>()
   /** Accounts whose store purchase or restore the server hasn't confirmed yet. */
   const fromStore = new Set<string>()
   return {
     start: (): number => ++issued,
+    /** A read said free. A launch uses that only at its end, but from now on no older `pro` answer counts. */
+    heardFree(accountId: string, ticket: number): void {
+      newestFree.set(accountId, Math.max(ticket, newestFree.get(accountId) ?? 0))
+    },
     /** Whether the answer to this read is still current. If so, older ones no longer are. */
-    take(accountId: string, ticket: number): boolean {
+    take(accountId: string, ticket: number, pro = false): boolean {
       if (ticket < (newest.get(accountId) ?? 0)) return false
+      if (pro && ticket < (newestFree.get(accountId) ?? 0)) return false
       newest.set(accountId, ticket)
       return true
     },
@@ -216,11 +223,13 @@ export function createProfileOrder() {
     /**
      * A current answer as the app should show it. After a store purchase or
      * restore, "free" means the server hasn't caught up, whichever read says it,
-     * until one says paid or the app starts again.
+     * until one says paid or the app starts again. `read`: false for an answer
+     * the app made itself, which ends nothing.
      */
-    answer<T extends ProfilePlan>(accountId: string, profile: T): T {
-      if (profile.isPro) fromStore.delete(accountId)
-      return fromStore.has(accountId) ? { ...profile, isPro: true } : profile
+    answer<T extends ProfilePlan>(accountId: string, profile: T, read = true): T {
+      if (!profile.isPro) return fromStore.has(accountId) ? { ...profile, isPro: true } : profile
+      if (read) fromStore.delete(accountId)
+      return profile
     },
     /** Signed out. */
     forgetStore(): void {
