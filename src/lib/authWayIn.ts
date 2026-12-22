@@ -22,15 +22,18 @@ export function wayInNoticeText(notice: WayInNotice, saving: boolean): string {
     : 'You need a connection to sign in or try Decanti. Try again when you have signal.'
 }
 
-/** True when a connection check failed because the server can't be reached, not because it refused the app. */
+/**
+ * True when a connection check failed for any reason but this build's own
+ * settings: no answer, a 5xx, a 429, or a page from something in between.
+ */
 export function isUnreachable(code: string | null): boolean {
-  return code === 'network_error' || code === 'http_429' || /^http_5\d\d$/.test(code ?? '')
+  return code !== null && !['missing', 'placeholder', 'invalid_api_key'].includes(code)
 }
 
 export interface WayInDeps {
   /** Null when the server answered well, otherwise a code from verifySupabaseConnection. */
   check: () => Promise<string | null>
-  /** The server refused the app itself, such as a rejected API key: the message to show. */
+  /** The server refused this build's API key: the message to show. The next tap checks again. */
   onRefused: (code: string) => string
   /** Whether a session is stored on the phone, even an expired one. */
   hasSavedSession: () => Promise<boolean>
@@ -128,21 +131,4 @@ export function watchConnection(recheck: () => Promise<boolean>, onClear: () => 
     document.removeEventListener('visibilitychange', look)
   }
   return stop
-}
-
-/**
- * auth-js deletes the saved session when a refresh is refused for any reason
- * but a 5xx, so "too many requests" or a proxy's error page would sign someone
- * out for good. Those say nothing about the session: report them as the server
- * being unavailable, which auth-js retries and keeps the session for.
- */
-export function createSessionKeepingFetch(baseFetch: typeof fetch): typeof fetch {
-  return async (input, init) => {
-    const response = await baseFetch(input, init)
-    if (response.ok || response.status >= 500) return response
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-    if (!url.includes('/auth/v1/token?grant_type=refresh_token')) return response
-    const refusal = response.status !== 429 && (await response.clone().json().then(() => true, () => false))
-    return refusal ? response : new Response('{"message":"Service unavailable"}', { status: 503, headers: { 'content-type': 'application/json' } })
-  }
 }

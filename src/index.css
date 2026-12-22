@@ -5658,6 +5658,11 @@ html.keyboard-open .auth-screen {
   position: absolute;
 }
 
+/* Gone by itself: hidden, but its room stays until the next tap (AuthScreen.tsx). */
+.auth-notice-room {
+  visibility: hidden;
+}
+
 /* "Forgot password?" sits under the password field, at its right edge. */
 .auth-forgot {
   align-self: flex-end;
@@ -12119,6 +12124,14 @@ html.is-offline .rank-reveal-panel:not(.import-sheet) {
   cursor: pointer;
 }
 
+/* Once a connection message has shown, the rules below hold after the banner goes,
+   so the buttons stay put until the next tap (#428, src/lib/offlineRoom.ts). */
+html.holds-offline-room .auth-welcome {
+  --offline-room: calc(max(0.75rem, var(--safe-bottom)) + var(--held-banner-height) + 0.5rem);
+  padding-bottom: calc(var(--offline-room) + var(--keyboard-inset, 0px));
+  scroll-padding-bottom: calc(var(--offline-room) + 0.5rem + var(--keyboard-inset, 0px));
+}
+
 /* Offline on the welcome screen (#412). There is no tab bar, so the banner sits
    at the bottom edge and the screen ends above it. The choices never need a
    scroll: the logo gives up its height first, then the gaps. */
@@ -12159,44 +12172,52 @@ html.is-offline:has(.auth-choices) .toast-dismiss {
   padding: 0 clamp(0.35rem, calc((100dvh - 36rem) * 999), 0.75rem);
 }
 
-html.is-offline .auth-choices {
+html.is-offline .auth-choices,
+html.holds-offline-room .auth-choices {
   /* What the screen has left for the logo once the buttons have their room. */
   --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 17rem);
 }
 
-html.is-offline .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty))) {
+html.is-offline .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty))),
+html.holds-offline-room .auth-choices:has(.auth-commit > :is(.form-error:not(.auth-config-error), .auth-notice:not(:empty))) {
   --offline-logo-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 22rem);
 }
 
-html.is-offline .auth-choices .auth-brand {
+html.is-offline .auth-choices .auth-brand,
+html.holds-offline-room .auth-choices .auth-brand {
   flex: 1 1 0;
   overflow: hidden;
 }
 
 /* Times 999: all or nothing, so neither shows as a sliver. */
-html.is-offline .auth-choices .decanti-logo-auth {
+html.is-offline .auth-choices .decanti-logo-auth,
+html.holds-offline-room .auth-choices .decanti-logo-auth {
   flex: 0 1 auto;
   min-height: 0;
   max-height: clamp(0px, calc((var(--offline-logo-room) - 2.5rem) * 999), 100%);
 }
 
-html.is-offline .auth-choices .auth-tagline {
+html.is-offline .auth-choices .auth-tagline,
+html.holds-offline-room .auth-choices .auth-tagline {
   flex: none;
   max-height: clamp(0px, calc((var(--offline-logo-room) - 7rem) * 999), 8rem);
   margin-top: clamp(0px, calc((var(--offline-logo-room) - 7rem) * 999), 0.5rem);
   overflow: hidden;
 }
 
-html.is-offline .auth-choices .auth-commit {
+html.is-offline .auth-choices .auth-commit,
+html.holds-offline-room .auth-choices .auth-commit {
   gap: clamp(0.35rem, calc((var(--offline-logo-room) - 4rem) / 4), 0.65rem);
   padding-top: clamp(0.35rem, calc((var(--offline-logo-room) - 4rem) / 4), 1.25rem);
 }
 
-html.is-offline .auth-choices :is(.auth-guest, .auth-legal) {
+html.is-offline .auth-choices :is(.auth-guest, .auth-legal),
+html.holds-offline-room .auth-choices :is(.auth-guest, .auth-legal) {
   margin-top: 0;
 }
 
-html.is-offline .auth-choices .auth-legal {
+html.is-offline .auth-choices .auth-legal,
+html.holds-offline-room .auth-choices .auth-legal {
   column-gap: clamp(0.25rem, calc((var(--offline-logo-room) - 5rem) * 999), 1rem);
 }
 

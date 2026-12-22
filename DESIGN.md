@@ -88,7 +88,7 @@ Design every state, not just the full one:
 - **Empty:** one sentence and one action that fills the screen (for example "Log your first wine").
 - **Loading:** placeholder rows, never a blank page.
 - **Error:** say what failed in plain words, with a way to retry. Use `showToast` or `showError` from `src/lib/feedback.ts`, never `window.alert`. Raw errors go to the console.
-- **Offline:** the offline pill shows above the tab bar, and above the pinned footer of an open sheet; a footer too tall for that scrolls with the sheet while offline. Scroll areas, sheets included, end with room for it. On the welcome screen it sits at the bottom edge, under the buttons, and the logo shrinks to make room; a way in that needs a connection says so in grey where errors sit, only after a tap, and the message goes by itself once the connection is back; with the guide open it moves to the top of the screen. A toast then shows at the top.
+- **Offline:** the offline pill shows above the tab bar, and above the pinned footer of an open sheet; a footer too tall for that scrolls with the sheet while offline. Scroll areas, sheets included, end with room for it. On the welcome screen it sits at the bottom edge, under the buttons, and the logo shrinks to make room; a way in that needs a connection says so in grey where errors sit, only after a tap, and the message goes by itself once the connection is back, leaving its room and the pill's until the next tap so no button moves under the finger; with the guide open it moves to the top of the screen. A toast then shows at the top.
 - **Long text and small screens:** check at 375×667 (iPhone SE) and 430×932 (Pro Max).
 
 ## Copy

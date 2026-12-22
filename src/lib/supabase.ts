@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { createSessionKeepingFetch } from './authWayIn'
 import { createNativeAuthStorage } from './capacitorAuthStorage'
 import { createJwtFutureRetryFetch } from './jwtFutureRetry'
+import { createSavedSession } from './savedSession'
 import { getSupabaseEnv, looksLikePlaceholderConfig } from './supabaseConfig'
 
 const { url, anonKey } = getSupabaseEnv()
@@ -11,8 +11,9 @@ export const isSupabaseConfigured =
 
 let client: SupabaseClient | null = null
 
-/** The name supabase-js picks by default, spelled out so hasSavedSession looks in the same place. */
+/** The name supabase-js picks by default, spelled out so savedSession looks in the same place. */
 const sessionKey = isSupabaseConfigured ? `sb-${new URL(url!).hostname.split('.')[0]}-auth-token` : ''
+const savedSession = createSavedSession(() => createNativeAuthStorage() ?? localStorage, sessionKey)
 
 export function getSupabase(): SupabaseClient {
   if (!isSupabaseConfigured) {
@@ -28,7 +29,7 @@ export function getSupabase(): SupabaseClient {
         ...(nativeStorage ? { storage: nativeStorage } : {}),
       },
       global: {
-        fetch: createSessionKeepingFetch(createJwtFutureRetryFetch()),
+        fetch: savedSession.keepingFetch(createJwtFutureRetryFetch()),
       },
     })
   }
@@ -39,15 +40,20 @@ export function getSupabase(): SupabaseClient {
  * Whether a session is stored on this phone, even an expired one that can't be
  * refreshed yet. Asking auth-js would wait for that refresh.
  */
-export async function hasSavedSession(): Promise<boolean> {
-  const raw = await (createNativeAuthStorage() ?? localStorage).getItem(sessionKey)
-  if (!raw) return false
-  try {
-    return Boolean((JSON.parse(raw) as { refresh_token?: string } | null)?.refresh_token)
-  } catch {
-    // Not a session: auth-js throws it away too.
-    return false
-  }
+export const hasSavedSession = savedSession.exists
+
+/** Whether the person signed out of this session on this phone. */
+export const wasSignedOut = savedSession.wasEnded
+
+let signOuts = 0
+/** The person's own sign-out: the session leaves this phone at once, even without a connection. */
+export function endSession(): Promise<void> {
+  return savedSession.end(getSupabase().auth, () =>
+    createClient(url!, anonKey!, {
+      auth: { storageKey: `${sessionKey}-ending-${++signOuts}`, persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { fetch: createJwtFutureRetryFetch() },
+    }).auth,
+  )
 }
 
 export interface ProfileRow {

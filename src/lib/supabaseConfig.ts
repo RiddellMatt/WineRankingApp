@@ -1,5 +1,3 @@
-import { isUnreachable } from './authWayIn'
-
 const PLACEHOLDER_KEY = 'your-anon-key-here'
 const PLACEHOLDER_URL = 'YOUR_PROJECT_REF'
 
@@ -61,9 +59,8 @@ export async function verifySupabaseConnection(
       signal: abort.signal,
     })
     if (res.ok) return null
-    if (res.status === 401 || res.status === 403) {
-      return 'invalid_api_key'
-    }
+    // A proxy or firewall can answer 401 or 403 too; only Supabase's own refusal names the key.
+    if ((res.status === 401 || res.status === 403) && (await refusesApiKey(res))) return 'invalid_api_key'
     return `http_${res.status}`
   } catch {
     return 'network_error'
@@ -72,9 +69,13 @@ export async function verifySupabaseConnection(
   }
 }
 
+async function refusesApiKey(res: Response): Promise<boolean> {
+  const body = (await res.json().catch(() => null)) as { message?: unknown } | null
+  return /\bapi key|invalid authentication credentials/i.test(String(body?.message ?? ''))
+}
+
 /** What to say when this build can't use the server. Null when it only can't be reached right now. */
 export function friendlySupabaseConfigError(code: string | null): string | null {
-  if (!code || isUnreachable(code)) return null
   switch (code) {
     case 'missing':
       return (
@@ -92,7 +93,7 @@ export function friendlySupabaseConfigError(code: string | null): string | null 
         'anon public key into .env.local (and the Codemagic decanti_env group), then rebuild.'
       )
     default:
-      return 'Cloud sign-in is unavailable on this build. Rebuild after updating Supabase env vars.'
+      return null
   }
 }
 

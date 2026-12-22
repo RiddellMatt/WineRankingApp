@@ -63,6 +63,14 @@ async function relaunchExpired(page) {
   await page.locator('.auth-choices').waitFor()
 }
 
+/** Signs out from Settings. */
+async function signOut(page) {
+  await page.locator('.tabs-dock button').last().click()
+  const settings = page.getByRole('button', { name: /^(Account )?[Ss]ettings/ })
+  if (await settings.count()) await settings.first().click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+}
+
 /** Opens the app, runs the check on it and closes it. */
 async function withApp(options, run) {
   const page = await openApp(options)
@@ -280,15 +288,24 @@ const checks = {
         assert.equal(await page.locator('.auth-commit button:disabled').count(), 0)
       })
     }
-    await withApp({ account: 'signed-out', routes: { [SIGN_UP]: () => null } }, (page) => expectNotice(page, WAYS_IN[2], OFFLINE))
+    // The check passed but the sign-up got no answer: said plainly, and rechecks don't take it away.
+    await withApp({ account: 'signed-out', routes: { [SIGN_UP]: () => null } }, async (page) => {
+      await tap(page, WAYS_IN[2])
+      await page.locator('.form-error').waitFor()
+      await later(6500)
+      assert.equal(await page.locator('.form-error').innerText(), "That didn't work. Try again in a moment.")
+      assert.equal(await notice(page), '')
+    })
   },
   '13 way in, a saved account: put back or kept, never replaced; only a dead one gives way (#428)': async () => {
     // Out of reach, then back: the app opens by itself with the same cellar.
     const outOfReach = withApp({ account: 'guest' }, async (page) => {
       const sent = countSignIns(page)
       await relaunchExpired(page)
+      const saved = await savedRefreshToken(page)
+      assert.ok(saved)
       for (const button of WAYS_IN) await expectNotice(page, button, RECONNECTING)
-      assert.equal(await savedRefreshToken(page), 'harness')
+      assert.equal(await savedRefreshToken(page), saved)
       await page.context().setOffline(false)
       await skipAhead(page, 90_000)
       await page.locator('.tabs-dock').waitFor({ timeout: 20_000 })
@@ -296,15 +313,17 @@ const checks = {
       assert.deepEqual(sent, [])
     })
     // The server answers, but not about the session: kept, whatever the refusal.
-    const refused = [{ status: 503, body: {} }, { status: 429, body: { message: 'Too many requests' } }, { status: 403, body: '<html>Sign in to the Wi-Fi</html>' }].map(async (answer) => {
+    const refused = [{ status: 503, body: {} }, { status: 429, body: { message: 'Too many requests' } }, { status: 403, body: '<html>Sign in to the Wi-Fi</html>' }, { status: 403, body: { message: 'blocked by network policy' } }].map(async (answer) => {
       let refuse = null
       await withApp({ account: 'guest', routes: { [TOKEN]: () => refuse ?? { status: 200, body: createBackend({ account: 'guest' }).session() } } }, async (page) => {
         const sent = countSignIns(page)
         await relaunchExpired(page)
+        const saved = await savedRefreshToken(page)
+        assert.ok(saved)
         refuse = answer
         await page.context().setOffline(false)
         await expectNotice(page, WAYS_IN[2], RECONNECTING)
-        assert.equal(await savedRefreshToken(page), 'harness', `kept after a ${answer.status}`)
+        assert.equal(await savedRefreshToken(page), saved, `kept after a ${answer.status}`)
         // One tap once the server is well again.
         refuse = null
         await skipAhead(page, 90_000)
@@ -335,7 +354,95 @@ const checks = {
       assert.ok(await page.getByRole('heading', { name: 'Save your account' }).isVisible())
     })
   },
-  '15 closed: an unmocked request fails the run and is named': async () => {
+  '15 signing out sticks offline, on a 429 and on a proxy page; a way in then starts afresh (#428)': async () => {
+    const failures = [null, { status: 429, body: { message: 'Too many requests' } }, { status: 403, body: '<html>Sign in to the Wi-Fi</html>' }]
+    await Promise.all(failures.flatMap((failure) => [false, true].map(async (tapAfter) => {
+      let refuse = false
+      const { session } = createBackend({ account: 'free' })
+      await withApp({ account: 'free', routes: { [TOKEN]: () => (refuse ? failure : { status: 200, body: session() }) } }, async (page) => {
+        const sent = countSignIns(page)
+        await expireSession(page)
+        const old = await savedRefreshToken(page)
+        assert.ok(old)
+        refuse = true
+        if (!failure) await page.context().setOffline(true)
+        await signOut(page)
+        await page.locator('.auth-choices').waitFor({ timeout: 2000 })
+        assert.equal(await savedRefreshToken(page), null, 'off the phone at once')
+        refuse = false
+        await page.context().setOffline(false)
+        if (tapAfter) {
+          await tap(page, WAYS_IN[0])
+          await page.locator('.form-error').filter({ hasText: APP_ONLY }).waitFor()
+          await tap(page, WAYS_IN[2])
+          await page.locator('.tabs-dock').waitFor()
+          await later(1500)
+          assert.deepEqual(sent, ['/auth/v1/signup'])
+          assert.notEqual(await savedRefreshToken(page), old, 'a new account')
+        } else {
+          await skipAhead(page, 90_000)
+          await later(35_000)
+          assert.ok(await page.locator('.auth-choices').isVisible(), 'the account does not open by itself')
+          assert.equal(await savedRefreshToken(page), null)
+        }
+      })
+    })))
+  },
+  '16 the ways in stay where they are when the message clears, until the next tap or mode change (#428)': async () => {
+    const places = (page) => page.evaluate(() => [...document.querySelectorAll('.auth-commit button')].map((button) => button.getBoundingClientRect().top))
+    const cases = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => [100, 150].flatMap((textScale) => ['offline', 'dead', 'email', 'sheet'].map((kind) => ({ size, theme, textScale, kind })))))
+    const check = async ({ kind, ...look }) => {
+      let up = true
+      await withApp({ account: kind === 'sheet' ? 'guest' : 'signed-out', ...look, routes: { [SETTINGS]: () => ({ status: up ? 200 : 503, body: {} }) } }, async (page) => {
+        const name = `${kind} ${Object.values(look).join(' ')}`
+        if (kind === 'sheet') await tap(page, 'Save account')
+        if (kind === 'email') await tap(page, 'Continue with email')
+        // Where the buttons are in the page, however far it is scrolled.
+        const layout = async () => (await places(page)).map((top, i, all) => Math.round(top - all[0]))
+        const untouched = await layout()
+        if (kind === 'dead') up = false
+        else await page.context().setOffline(true)
+        await expectNotice(page, WAYS_IN[0], kind === 'sheet' ? SAVING : OFFLINE)
+        await later(300)
+        const before = await places(page)
+        up = true
+        await page.context().setOffline(false)
+        await page.locator('.auth-notice p').waitFor({ state: 'detached', timeout: 6000 })
+        await later(300)
+        assert.deepEqual(await places(page), before, `${name}: nothing moved`)
+        assert.equal(await notice(page), '', `${name}: nothing left to read out`)
+        if (kind === 'sheet') return
+        // A mode change lets the room go.
+        await tap(page, kind === 'email' ? 'Back' : 'Continue with email')
+        await tap(page, kind === 'email' ? 'Continue with email' : 'Back')
+        assert.deepEqual(await layout(), untouched, `${name}: back to normal`)
+      })
+    }
+    for (let i = 0; i < cases.length; i += 8) await Promise.all(cases.slice(i, i + 8).map(check))
+  },
+  '17 one odd answer to the check never locks the ways in; a refused key is named (#428)': async () => {
+    const odd = [{ status: 403, body: '<html>Blocked</html>' }, { status: 404, body: '<html>Not found</html>' }, { status: 403, body: { message: 'blocked by network policy' } }]
+    await Promise.all(odd.map(async (answer) => {
+      let strange = false
+      await withApp({ account: 'signed-out', routes: { [SETTINGS]: () => (strange ? answer : { status: 200, body: {} }) } }, async (page) => {
+        strange = true
+        await expectNotice(page, WAYS_IN[2], OFFLINE)
+        strange = false
+        await tap(page, WAYS_IN[2])
+        await page.locator('.tabs-dock').waitFor()
+      })
+    }))
+    let refused = true
+    await withApp({ account: 'signed-out', routes: { [SETTINGS]: () => (refused ? { status: 401, body: { message: 'Invalid API key' } } : { status: 200, body: {} }) } }, async (page) => {
+      await page.locator('.auth-config-error').filter({ hasText: 'Invalid Supabase API key' }).waitFor()
+      await tap(page, WAYS_IN[2])
+      await page.locator('.form-error:not(.auth-config-error)').filter({ hasText: 'Invalid Supabase API key' }).waitFor()
+      refused = false
+      await tap(page, WAYS_IN[2])
+      await page.locator('.tabs-dock').waitFor()
+    })
+  },
+  '18 closed: an unmocked request fails the run and is named': async () => {
     const script = `
       import { openApp } from ${JSON.stringify(new URL('./index.mjs', import.meta.url).href)}
       const page = await openApp()

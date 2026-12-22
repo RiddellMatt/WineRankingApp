@@ -14,6 +14,9 @@ export const USER_ID = '11111111-1111-4111-8111-111111111111'
 export const NOW = Date.UTC(2026, 5, 17, 16)
 const DAY = 86_400_000
 
+/** Supabase never gives out a refresh token twice, and the app relies on that after a sign-out. */
+let sessionsGiven = 0
+
 /** What each account state holds. */
 export const ACCOUNTS = {
   guest: { tried: 3, wishlist: 1, pro: false, scansUsed: 0 },
@@ -125,7 +128,7 @@ export function createBackend({ account, routes = {} }) {
   const exp = NOW / 1000 + 86_400
   const session = () => ({
     access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER_ID, exp, role: 'authenticated', is_anonymous: guest })}.sig`,
-    refresh_token: 'harness', token_type: 'bearer', expires_in: 86_400, expires_at: exp, user,
+    refresh_token: `harness-${++sessionsGiven}`, token_type: 'bearer', expires_in: 86_400, expires_at: exp, user,
   })
 
   const reply = (body, status = 200, headers = {}) => ({ status, headers, body })

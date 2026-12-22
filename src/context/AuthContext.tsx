@@ -12,7 +12,7 @@ import { syncAnalyticsOptOut } from '../lib/analyticsOptOutSync'
 import { startNativeOAuth } from '../lib/mobileOAuth'
 import { hasNativeAppleSignIn, signInWithAppleNative } from '../lib/appleSignIn'
 import { isNativeApp } from '../lib/platform'
-import { getSupabase, hasSavedSession, isSupabaseConfigured } from '../lib/supabase'
+import { endSession, getSupabase, hasSavedSession, isSupabaseConfigured, wasSignedOut } from '../lib/supabase'
 import { createWayIn, WAY_IN_TIMEOUT_MS, type WayInNotice, type WayInResult } from '../lib/authWayIn'
 import { STORAGE_PREFIX } from '../brand'
 import { getDeviceId, loadRememberedReferralCode } from '../lib/referrals'
@@ -35,7 +35,6 @@ import {
   friendlySupabaseConfigError,
   getSupabaseEnv,
   GUEST_FAILED,
-  isNetworkFailure,
   looksLikePlaceholderConfig,
   verifySupabaseConnection,
 } from '../lib/supabaseConfig'
@@ -122,15 +121,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const [wayIn] = useState(() =>
     createWayIn({
-      check: () => {
+      check: async () => {
         const { url, anonKey } = getSupabaseEnv()
-        return verifySupabaseConnection(url ?? '', anonKey ?? '', WAY_IN_TIMEOUT_MS)
+        const code = await verifySupabaseConnection(url ?? '', anonKey ?? '', WAY_IN_TIMEOUT_MS)
+        // The key was refused at launch, but isn't now.
+        if (code !== 'invalid_api_key') setConfigError(null)
+        return code
       },
-      onRefused: (code) => {
-        const message = friendlySupabaseConfigError(code) ?? GUEST_FAILED
-        setConfigError(message)
-        return message
-      },
+      onRefused: (code) => friendlySupabaseConfigError(code) ?? GUEST_FAILED,
       hasSavedSession,
       getSession: () => getSupabase().auth.getSession(),
       onRestored: setSession,
@@ -167,13 +165,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           nextSession = refreshed.session
         }
       }
-      if (cancelled) return
+      // Signed out while this was loading.
+      if (cancelled || wasSignedOut(nextSession)) return
       setSession(nextSession)
       setLoading(false)
     })()
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
-      if (cancelled) return
+      // A refresh that finished during a sign-out must not open the app again.
+      if (cancelled || wasSignedOut(next)) return
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
       if (event === 'SIGNED_OUT') setPasswordRecovery(false)
       setSession(next)
@@ -303,7 +303,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * account still saved on this phone, and only then calls `start`.
    */
   async function enter(start: () => Promise<WayInResult>): Promise<WayInResult> {
-    if (configError) return { status: 'error', message: configError }
+    // Only a missing or placeholder key: nothing to check until the app is rebuilt.
+    if (!configured && configError) return { status: 'error', message: configError }
     try {
       return await wayIn.enter(start, { signedIn: Boolean(session) })
     } catch (err) {
@@ -337,7 +338,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // No timeout: giving up on a sign-up the server got, then retrying, would make two accounts.
       const { error } = await getSupabase().auth.signInAnonymously({ options: { data } })
       if (!error) return { status: 'ok' }
-      if (isNetworkFailure(error.message)) return { status: 'offline' }
       console.error('Guest sign-up failed:', error.message)
       return { status: 'error', message: friendlyGuestError(error.message) }
     })
@@ -365,11 +365,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOut(): Promise<void> {
-    await getSupabase().auth.signOut()
-    void import('../lib/howWasIt').then((m) => m.cancelAllHowWasIt())
-    await syncRevenueCatUser(null).catch(() => {})
-    resetAnalyticsUser()
+    await endSession()
     setSession(null)
+    setPasswordRecovery(false)
+    void import('../lib/howWasIt').then((m) => m.cancelAllHowWasIt())
+    resetAnalyticsUser()
+    await syncRevenueCatUser(null).catch(() => {})
   }
 
   function exitOffline(): void {

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { APP_NAME, APP_TAGLINE } from '../brand'
 import { authFieldErrors, emailFormVisible, usePhoneAuthLayout, type AuthField } from '../lib/authEntry'
@@ -10,6 +10,7 @@ import { APPLE_SIGN_IN_CANCELLED, hasNativeAppleSignIn } from '../lib/appleSignI
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
 import { COULD_NOT_REACH, EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
+import { holdOfflineRoom } from '../lib/offlineRoom'
 import { watchConnection, wayInNoticeText, type WayInNotice } from '../lib/authWayIn'
 import { BackButton } from './BackButton'
 import { CloseButton } from './CloseButton'
@@ -87,7 +88,9 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   // Which button `busy` belongs to; null when it is the email form.
   const [tapped, setTapped] = useState<WayInButton | null>(null)
   // No connection, or a saved account that isn't back yet. A status, not an error.
-  const [notice, setNotice] = useState<WayInNotice | null>(null)
+  // `cleared`: it went by itself. Its room stays until the next tap or mode change,
+  // so no button moves under a finger that is about to tap.
+  const [notice, setNotice] = useState<{ kind: WayInNotice; cleared?: true } | null>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
   // The address waiting on a confirmation link, so it can be sent again.
   const [unconfirmedEmail, setUnconfirmedEmail] = useState('')
@@ -111,10 +114,14 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   // While a notice shows, keep looking; it goes by itself once it no longer holds.
   useEffect(() => {
-    if (!notice) return
+    if (!notice || notice.cleared) return
     noticeRef.current?.scrollIntoView({ block: 'nearest' })
-    return watchConnection(() => recheckConnection(notice), () => setNotice(null))
+    return watchConnection(() => recheckConnection(notice.kind), () => setNotice({ kind: notice.kind, cleared: true }))
   }, [notice, recheckConnection])
+
+  // The offline pill's room stays too, though the pill goes with the connection's return.
+  const holding = notice !== null
+  useLayoutEffect(() => (holding ? holdOfflineRoom() : undefined), [holding])
 
   // A reset link that failed lands here, ready to send a new one.
   useEffect(() => {
@@ -206,7 +213,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       const message = String((event as CustomEvent<string>).detail ?? 'Sign in failed.')
       if (message === COULD_NOT_REACH) {
         setError('')
-        setNotice('offline')
+        setNotice({ kind: 'offline' })
         return
       }
       setNotice(null)
@@ -244,7 +251,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
     if (result.status !== 'ok') {
       setBusy(false)
-      setNotice(result.status)
+      setNotice({ kind: result.status })
       return
     }
     // The browser flow finishes later, from the deep link; Apple's native sheet is done now.
@@ -335,7 +342,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     const result = await continueAsGuest()
     setBusy(false)
     if (result.status === 'error') setError(result.message)
-    else if (result.status !== 'ok') setNotice(result.status)
+    else if (result.status !== 'ok') setNotice({ kind: result.status })
   }
 
   function wayInLabel(button: WayInButton, label: string) {
@@ -345,7 +352,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   // Always on the page, so a screen reader announces what appears in it. Empty, it takes no room.
   const noticeSlot = (
     <div ref={noticeRef} className="auth-notice" role="status">
-      {notice && <p className="auth-info">{wayInNoticeText(notice, Boolean(save))}</p>}
+      {notice && !notice.cleared && <p className="auth-info">{wayInNoticeText(notice.kind, Boolean(save))}</p>}
+      {notice?.cleared && <div className="auth-info auth-notice-room">{wayInNoticeText(notice.kind, Boolean(save))}</div>}
     </div>
   )
 
