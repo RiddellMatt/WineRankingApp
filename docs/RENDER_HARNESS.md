@@ -43,6 +43,7 @@ await page.close() // the script ends once every page is closed
 - **Signed out:** `openApp({ account: 'signed-out' })` waits for the welcome screen. Anonymous sign-up is answered; a form sign-up isn't. Apple and Google end in "work in the Decanti app", because this is a browser.
 - **A session that ran out:** `await expireSession(page)`, then `page.reload()`. Offline, that reload lands on the welcome screen (#452).
 - **A toast over another screen:** call `showToast(page)` on the cellar, then go to the screen. It works under an open sheet too.
+- **A store that says yes:** `openApp({ store: true })` swaps in `scripts/harness/store.ts`: restoring from the Pro sheet succeeds and linking it to the account doesn't. It isn't RevenueCat, so it proves only what the app does with the answer.
 - **Your own data:** `routes` answers single requests. A scan has no default answer, so give it one:
 
   ```js
@@ -55,13 +56,13 @@ await page.close() // the script ends once every page is closed
   For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
-`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen). It takes about two and a half minutes.
+`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen). It takes about eight minutes; `npm run harness:check -- plan` runs only the checks with "plan" in their name.
 
 ## Known differences from a phone
 
 A pass here isn't a pass on a phone. Say so in reports.
 
-- **Pro sheet:** prices are the fallbacks in `src/config.ts`. There is no 14-day trial text, trial timeline or store name, so the real sheet is taller for someone who can start a trial. Nothing can be bought: for a free account, buying and restoring end in an error; for a guest, both open the "Save your account" sheet, as on a phone.
+- **Pro sheet:** prices are the fallbacks in `src/config.ts`. There is no 14-day trial text, trial timeline or store name, so the real sheet is taller for someone who can start a trial. Nothing can be bought (but see `store: true` above): for a free account, buying and restoring end in an error; for a guest, both open the "Save your account" sheet, as on a phone.
 - **Engine:** Chromium, not the iPhone's WebKit. No status bar or notch inset, keyboard, haptics, ads, push, camera or native share sheet. On a phone, free accounts also lose room to the ad banner.
 - **Tab bar:** a plain, opaque stand-in, on top of everything and with working tabs, not Apple's glass. It has no icons, so Stats shows no lock. It is 83px, the height on a Face ID iPhone. An iPhone SE (375×667) has no home indicator, so its real bar is 49px and the stand-in is stricter there. Without `--tabbar ios` you see the Android and web dock.
 - **Motion:** runs with reduced motion on.

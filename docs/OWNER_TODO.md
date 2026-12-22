@@ -16,7 +16,9 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Offline cellar (#429)
 
-- [ ] **No TestFlight or Play build until #462 is merged** (2026-12-22, PR #461, which you merged the same day). #461 brings the saved wines back offline, but offline a Pro member is still treated as free (#462, p1), so one with 20 or more wines would see "You've used all 20 free wines. Upgrade". When you next ask for a build, check #462 is merged first, or tell Claude you accept it.
+- [ ] **No TestFlight or Play build until #462 is merged** (2026-12-22, from PR #461; the fix is the pull request that closes #462). Without it, a Pro member with no signal and 20 or more wines sees "You've used all 20 free wines. Upgrade".
+  1. When you review PR #471, answer one question: should a store purchase or restore clear the 7-day clock, as built? You chose the 7 days on 2026-12-22: with no signal, paid Pro lasts 7 days from the first app open that couldn't confirm the plan. As built, buying, restoring or a promo code clears that clock, because the store or the server has just confirmed the plan. Saying no is a small change in one place, `saveUnlockedPro` in `src/pro.ts`.
+  2. Merge it. Then builds can go out again; tick this item.
   Why: a paying member with no signal would be told to pay again.
 
 ### Agent testers trial
