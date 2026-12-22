@@ -38,6 +38,6 @@ export const LEGACY_STORAGE_PREFIX = 'cellar-rank'
 export const LEGACY_WINE_STORAGE_KEY = 'wine-rank.wines.v1'
 export const WINE_STORAGE_KEY = `${STORAGE_PREFIX}.wines.v1`
 export const PRO_STORAGE_KEY = `${STORAGE_PREFIX}.pro.v1`
-/** Whose Pro that is, and when it was last confirmed (`src/pro.ts`). */
+/** Whose Pro that is, and since when the account couldn't confirm it (`src/pro.ts`). */
 export const PRO_PLAN_STORAGE_KEY = `${STORAGE_PREFIX}.pro-plan.v1`
 export const LEGACY_PRO_STORAGE_KEY = 'wine-rank.pro.v1'

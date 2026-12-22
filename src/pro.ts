@@ -2,14 +2,20 @@ import { PRO_PLAN_STORAGE_KEY, PRO_STORAGE_KEY } from './brand'
 import { hasProAccess } from './lib/referrals'
 
 /**
- * How long paid Pro is trusted after the last profile load that confirmed it,
- * while the account can't be asked. `Infinity` means until the next load that
- * answers. Pro from invites ends at its own `pro_until` instead.
+ * How long paid Pro is trusted once the account can't be asked, counted from the
+ * first app open where the profile couldn't be read (Matt, #462). Later ones don't
+ * restart the count; a profile load clears it. Pro from invites ends at its own
+ * `pro_until` instead.
  */
-export const PRO_TRUST_DAYS = 30
+export const PRO_TRUST_DAYS = 7
+/**
+ * Someone who keeps setting the phone's clock back can stop the days from passing,
+ * so the opens are counted too. 20 full starts a day is more than anyone makes.
+ */
+export const PRO_TRUST_OPENS = PRO_TRUST_DAYS * 20
 
 const DAY_MS = 86_400_000
-/** A confirmation from further ahead than this means the phone's clock was moved. */
+/** If the app has seen a time further ahead than this, the phone's clock was set back. */
 const CLOCK_SLACK_MS = DAY_MS
 
 /** What a profile says about Pro. */
@@ -21,8 +27,12 @@ export interface ProfilePlan {
 /** The plan saved on this phone, and whose it is. */
 interface SavedPlan {
   accountId: string
-  /** When a profile load last said Pro (ms). */
-  confirmedAt: number
+  /** The latest time the app has seen (ms). Only a new answer can lower it. */
+  seenAt: number
+  /** When the 7 days began (ms): the first open that couldn't read the profile. Null: none since the last answer. */
+  unconfirmedSince: number | null
+  /** How many opens since then couldn't read it, that one included. */
+  unconfirmedOpens: number
   /** Paid or trial. False: Pro from invites only. */
   paid: boolean
   proUntil: string | null
@@ -44,10 +54,12 @@ export function planFromProfile(
 function parsePlan(raw: string): SavedPlan | null {
   try {
     const plan = JSON.parse(raw) as Partial<SavedPlan> | null
-    if (typeof plan?.accountId !== 'string' || typeof plan.confirmedAt !== 'number') return null
+    if (typeof plan?.accountId !== 'string' || typeof plan.seenAt !== 'number') return null
     return {
       accountId: plan.accountId,
-      confirmedAt: plan.confirmedAt,
+      seenAt: plan.seenAt,
+      unconfirmedSince: typeof plan.unconfirmedSince === 'number' ? plan.unconfirmedSince : null,
+      unconfirmedOpens: typeof plan.unconfirmedOpens === 'number' ? plan.unconfirmedOpens : 0,
       paid: plan.paid === true,
       proUntil: typeof plan.proUntil === 'string' ? plan.proUntil : null,
     }
@@ -56,13 +68,21 @@ function parsePlan(raw: string): SavedPlan | null {
   }
 }
 
+/**
+ * Whether the saved plan still gives Pro. The phone's clock can't stretch it for ever:
+ * - more than a day behind a time already seen (so also a start in the future): not trusted;
+ * - behind by less: time stands still until it catches up, and never runs backwards;
+ * - held still by setting it back again and again: `PRO_TRUST_OPENS` ends it.
+ */
 function isTrusted(plan: SavedPlan, now: number): boolean {
-  const age = now - plan.confirmedAt
-  if (age < -CLOCK_SLACK_MS) return false
-  return hasProAccess(plan.paid && age <= PRO_TRUST_DAYS * DAY_MS, plan.proUntil, now)
+  const { seenAt, unconfirmedSince: since, unconfirmedOpens: opens } = plan
+  if (Math.max(seenAt, since ?? 0) > now + CLOCK_SLACK_MS) return false
+  const latest = Math.max(now, seenAt)
+  const paid = plan.paid && (since === null || (latest - since <= PRO_TRUST_DAYS * DAY_MS && opens <= PRO_TRUST_OPENS))
+  return hasProAccess(paid, plan.proUntil, latest)
 }
 
-/** Saves Pro on this phone for one account. Without an account (no backend), only the flag. */
+/** Saves an answer of Pro for one account and clears its 7 days. Without an account (no backend), only the flag. */
 export function saveProPlan(
   accountId: string | null,
   profile: ProfilePlan = { isPro: true },
@@ -72,7 +92,9 @@ export function saveProPlan(
     if (accountId) {
       const plan: SavedPlan = {
         accountId,
-        confirmedAt: now,
+        seenAt: now,
+        unconfirmedSince: null,
+        unconfirmedOpens: 0,
         paid: profile.isPro === true,
         proUntil: profile.proUntil ?? null,
       }
@@ -83,6 +105,16 @@ export function saveProPlan(
   } catch {
     // Private mode or full storage: Pro lasts for this session.
   }
+}
+
+/**
+ * Pro from a store purchase or restore, or a promo code, whatever the profile says
+ * so far. It clears the 7 days: the store or the server has just confirmed the plan.
+ * This is the only place that decides so. To keep them running instead, carry over
+ * the saved `unconfirmedSince`, `unconfirmedOpens` and `seenAt` here.
+ */
+export function saveUnlockedPro(accountId: string | null, profile?: ProfilePlan, now = Date.now()): void {
+  saveProPlan(accountId, profile, now)
 }
 
 function clearProPlan(): void {
@@ -114,8 +146,31 @@ export function loadSavedPro(accountId: string | null, deviceOnly: boolean, now 
 }
 
 /**
+ * This open couldn't read the profile. The first time since the last answer, the
+ * 7 days begin; after that the start stays put. `newOpen` is false for another try
+ * in the same open. Returns true when the plan saved for this account has run out.
+ */
+export function noteUnconfirmedOpen(accountId: string, newOpen = true, now = Date.now()): boolean {
+  try {
+    const raw = localStorage.getItem(PRO_PLAN_STORAGE_KEY)
+    const plan = raw === null || localStorage.getItem(PRO_STORAGE_KEY) !== 'active' ? null : parsePlan(raw)
+    if (plan?.accountId !== accountId) return false
+    const next: SavedPlan = {
+      ...plan,
+      seenAt: Math.max(plan.seenAt, now),
+      unconfirmedSince: plan.unconfirmedSince ?? now,
+      unconfirmedOpens: plan.unconfirmedSince === null ? 1 : plan.unconfirmedOpens + (newOpen ? 1 : 0),
+    }
+    localStorage.setItem(PRO_PLAN_STORAGE_KEY, JSON.stringify(next))
+    return !isTrusted(next, now)
+  } catch {
+    return false
+  }
+}
+
+/**
  * Saves what a profile load said and returns whether the account is Pro now.
- * Pro renews the saved plan, free removes it at once, unknown changes nothing.
+ * Pro saves the plan afresh, free removes it at once, unknown changes nothing.
  */
 export function applyProfilePlan(
   accountId: string,

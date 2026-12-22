@@ -139,6 +139,12 @@ function holdReads(server) {
 const savedPlan = (page) => page.evaluate(() => ({ flag: localStorage.getItem('decanti.pro.v1'), plan: JSON.parse(localStorage.getItem('decanti.pro-plan.v1')) }))
 const setPlan = (page, change) => page.evaluate((next) => localStorage.setItem('decanti.pro-plan.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('decanti.pro-plan.v1')), ...next })), change)
 
+/** Waits until this open has been counted as one that couldn't read the profile, and gives the start of the 7 days. */
+async function clockStarted(page, opens = 1) {
+  await page.waitForFunction((n) => JSON.parse(localStorage.getItem('decanti.pro-plan.v1'))?.unconfirmedOpens === n, opens, { timeout: 15_000 })
+  return (await savedPlan(page)).plan.unconfirmedSince
+}
+
 /** From the next load on, notes every free-plan sign that is ever drawn, however briefly. */
 const watchForFree = (page) => page.addInitScript((signs) => {
   window.freeSeen = []
@@ -620,10 +626,15 @@ const checks = {
       await page.context().setOffline(true)
       await relaunch(page)
       await assertNeverFree(page)
+      const started = await clockStarted(page)
       await relaunch(page)
-      assert.deepEqual(await savedPlan(page), before, 'still saved, with the date of the last answer')
+      await clockStarted(page, 2)
+      const { flag, plan } = await savedPlan(page)
+      assert.equal(flag, 'active')
+      assert.deepEqual([plan.accountId, plan.paid, plan.unconfirmedOpens], [USER_ID, true, 2])
+      assert.equal(plan.unconfirmedSince, started, "the second launch doesn't restart the 7 days")
       await assertProEverywhere(page, 'Saved on this phone')
-      assert.deepEqual([before.flag, before.plan.accountId, before.plan.paid], ['active', USER_ID, true])
+      assert.deepEqual([before.flag, before.plan.accountId, before.plan.paid, before.plan.unconfirmedSince], ['active', USER_ID, true, null])
     })))
   },
   '21 plan, online: the same when the profile request fails or is dropped (#462)': async () => {
@@ -671,11 +682,11 @@ const checks = {
     await Promise.all(cases.map(async ({ how, pro }) => {
       const server = planServer('pro')
       await withApp({ account: 'pro', routes: server.routes }, async (page) => {
-        const first = (await savedPlan(page)).plan
         if (how === online) await page.context().setOffline(true)
         else server.down = DOWN
         await relaunch(page, how === online ? OFFLINE_CELLAR : "Couldn't reach your account.")
         await isPro(page)
+        await clockStarted(page)
         // Wrongly free on this phone, or Pro that ended meanwhile.
         if (pro) {
           await page.evaluate(() => localStorage.removeItem('decanti.pro.v1'))
@@ -688,7 +699,7 @@ const checks = {
         await isPro(page)
         const { flag, plan } = await savedPlan(page)
         assert.equal(flag, 'active')
-        assert.ok(plan.confirmedAt > first.confirmedAt, 'the date is renewed')
+        assert.deepEqual([plan.unconfirmedSince, plan.unconfirmedOpens], [null, 0], 'the 7 days are cleared')
         // Loaded: coming back again asks nothing more.
         await later(1000)
         const reads = server.reads
@@ -750,26 +761,55 @@ const checks = {
       await isPro(page)
     })
   },
-  '25 plan: how long it is trusted offline, and a flag from an older build (#462)': async () => {
+  '25 plan: 7 days from the first open that can\'t read the profile, and a flag from an older build (#462)': async () => {
     const DAY = 86_400_000
-    const invite = (days) => ({ confirmedAt: NOW - DAY, paid: false, proUntil: new Date(NOW + days * DAY).toISOString() })
+    const paid = { accountId: USER_ID, paid: true, proUntil: null, seenAt: NOW - 9 * DAY, unconfirmedSince: null, unconfirmedOpens: 0 }
+    const since = (days) => ({ seenAt: NOW - DAY, unconfirmedSince: NOW - days * DAY, unconfirmedOpens: 3 })
+    const invite = (days) => ({ seenAt: NOW - DAY, paid: false, proUntil: new Date(NOW + days * DAY).toISOString() })
     const cases = [
-      [{ confirmedAt: NOW - 29 * DAY }, true], [{ confirmedAt: NOW - 31 * DAY }, false], [{ confirmedAt: NOW + 2 * DAY }, false],
+      // Last confirmed 9 or 90 days ago, and never unread since.
+      [{}, true], [{ seenAt: NOW - 90 * DAY }, true],
+      [since(6), true], [since(8), false],
+      // The phone's clock was set back, a start in the future, and too many opens.
+      [{ seenAt: NOW + 2 * DAY }, false], [{ unconfirmedSince: NOW + 2 * DAY, unconfirmedOpens: 1 }, false], [{ ...since(1), unconfirmedOpens: 140 }, false],
       [invite(1), true], [invite(-1), false], [{ accountId: 'someone-else' }, false],
     ]
-    await withApp({ account: 'pro', offline: true }, async (page) => {
+    const server = planServer('pro')
+    await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+      await page.context().setOffline(true)
       for (const [change, pro] of cases) {
-        await setPlan(page, change)
+        await setPlan(page, { ...paid, ...change })
         await relaunch(page)
         await (pro ? isPro(page) : isFree(page))
-        await setPlan(page, { accountId: USER_ID, confirmedAt: NOW, paid: true, proUntil: null })
       }
+      // An older build's flag: Pro, with the 7 days starting at this first unread open.
       await page.evaluate(() => localStorage.removeItem('decanti.pro-plan.v1'))
       await relaunch(page)
       await isPro(page)
-      const { accountId, confirmedAt } = (await savedPlan(page)).plan
-      assert.equal(accountId, USER_ID)
-      assert.ok(Math.abs(confirmedAt - NOW) < DAY / 2)
+      assert.ok(Math.abs(await clockStarted(page) - NOW) < DAY / 2)
+      assert.equal((await savedPlan(page)).plan.accountId, USER_ID)
+      // Run out, then a load that says paid: Pro again, and nothing counting.
+      await setPlan(page, { ...paid, ...since(8) })
+      await relaunch(page)
+      await isFree(page)
+      await page.context().setOffline(false)
+      await isPro(page)
+      assert.equal((await savedPlan(page)).plan.unconfirmedSince, null)
+      // Online, 9 days after the last load: Pro while the profile is still on its way.
+      const held = holdReads(server)
+      await setPlan(page, paid)
+      await watchForFree(page)
+      held.at(1)
+      await page.reload()
+      await held.asked
+      await isPro(page)
+      await later(1000)
+      assert.equal((await savedPlan(page)).plan.unconfirmedSince, null, 'not unread yet')
+      // No answer for 10 seconds counts as unread; the answer clears it.
+      await clockStarted(page)
+      held.release()
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem('decanti.pro-plan.v1')).unconfirmedSince === null, null, { timeout: 8000 })
+      await assertNeverFree(page)
     })
   },
   '26 plan: a promo code holds when the reload after it fails; saving a name keeps invite Pro (#462)': async () => {

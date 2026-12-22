@@ -7,7 +7,7 @@ import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
 import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
-import { applyProfilePlan, createProfileOrder, loadSavedPro, planFromProfile, saveProPlan } from './pro'
+import { applyProfilePlan, createProfileOrder, loadSavedPro, noteUnconfirmedOpen, planFromProfile, saveUnlockedPro } from './pro'
 import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT, SCAN_EVENT, takePendingScan } from './lib/mobileDeepLinks'
 import {
   PUSH_NAV_EVENT,
@@ -240,6 +240,8 @@ const loadScreenshotEvidence =
 
 /** Rated wines before we ask whether taste or value matters more. */
 const RANKING_QUESTION_AFTER = 3
+/** How long a profile load may go without an answer before this open counts as one that couldn't read it. */
+const PROFILE_QUIET_MS = 10_000
 
 /** Search, sort and filters appear once a list is long enough to need them. */
 const CELLAR_TOOLS_MIN = 5
@@ -392,6 +394,8 @@ export default function App() {
   const [profileOrder] = useState(createProfileOrder)
   /** The latest launch load: whose profile, and how it went. Any read that answers counts. */
   const profileLoadRef = useRef<{ userId: string; state: 'loading' | 'loaded' | 'failed' } | null>(null)
+  /** The account this open has already been counted for, as one that couldn't read the profile. */
+  const unconfirmedOpenRef = useRef<string | null>(null)
   const [tastePrior, setTastePrior] = useState<TastePrior | null>(null)
   const [tastePriorLoaded, setTastePriorLoaded] = useState(false)
   const [tasteQuiz, setTasteQuiz] = useState<{ retake: boolean } | null>(null)
@@ -955,7 +959,7 @@ export default function App() {
     // Reads already on their way may still say free.
     if (accountId) profileOrder.unlocked(accountId, opts?.fromNativeIap)
     // Saved first: the reload below can fail, and Pro is already theirs.
-    saveProPlan(accountId)
+    saveUnlockedPro(accountId)
     setPlan({ accountId, pro: true })
     setProfile((current) => current && { ...current, isPro: true })
     if (accountId) {
@@ -984,13 +988,27 @@ export default function App() {
     // The store's answer stands while the server catches up.
     const shown = profileOrder.answer(userId, p)
     setProfile(shown)
-    setPlan({ accountId: userId, pro: applyProfilePlan(userId, shown) })
+    if (shown === p) setPlan({ accountId: userId, pro: applyProfilePlan(userId, p) })
+    else {
+      saveUnlockedPro(userId, shown)
+      setPlan({ accountId: userId, pro: true })
+    }
     return true
   }
 
-  /** A launch load ended. Without an answer, any profile already held for the account stays. */
-  function settleProfileLoad(userId: string) {
-    if (profileLoadRef.current?.state !== 'loaded') profileLoadRef.current = { userId, state: 'failed' }
+  /** The profile couldn't be read: starts the saved plan's 7 days, or ends the plan once they are over. */
+  function noteUnconfirmed(userId: string) {
+    const newOpen = unconfirmedOpenRef.current !== userId
+    unconfirmedOpenRef.current = userId
+    if (noteUnconfirmedOpen(userId, newOpen)) setPlan({ accountId: userId, pro: false })
+  }
+
+  /** A launch load ended. Without an answer (`unread`), any profile already held for the account stays. */
+  function settleProfileLoad(userId: string, unread: boolean) {
+    if (profileLoadRef.current?.state !== 'loaded') {
+      profileLoadRef.current = { userId, state: 'failed' }
+      if (unread) noteUnconfirmed(userId)
+    }
     setProfile((current) => (current?.id === userId ? current : null))
   }
 
@@ -1143,6 +1161,10 @@ export default function App() {
     if (profileLoadRef.current?.userId !== userId) setProfileLoaded(false)
     profileLoadRef.current = { userId, state: 'loading' }
     let cancelled = false
+    // A request that never answers (dead Wi-Fi) counts as unread too.
+    const quiet = window.setTimeout(() => {
+      if (profileLoadRef.current?.state === 'loading') noteUnconfirmed(userId)
+    }, PROFILE_QUIET_MS)
     void (async () => {
       try {
         let ticket = profileOrder.start()
@@ -1176,12 +1198,12 @@ export default function App() {
         if (!cancelled) {
           const outOfDate = p !== null && !applyProfile(userId, p, ticket)
           // No answer isn't "free": the saved plan stands.
-          settleProfileLoad(userId)
+          settleProfileLoad(userId, p === null)
           // Pro was unlocked while this was on its way and nothing has been read since.
           if (outOfDate && profileLoadRef.current?.state === 'failed') void refreshProfile()
         }
       } catch {
-        if (!cancelled) settleProfileLoad(userId)
+        if (!cancelled) settleProfileLoad(userId, true)
       }
       finally {
         if (!cancelled) setProfileLoaded(true)
@@ -1189,6 +1211,7 @@ export default function App() {
     })()
     return () => {
       cancelled = true
+      window.clearTimeout(quiet)
     }
     // Keyed on the account id: `cloudUser` is a new object on every token refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
