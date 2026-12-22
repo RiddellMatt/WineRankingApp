@@ -11,10 +11,12 @@ interface Props {
   locked?: boolean
   onUpgrade?: () => void
   compact?: boolean
+  /** The vintage the score is for, when it isn't the one on the card. */
+  ratedVintage?: number
 }
 
 /** A likely score out of 10, with what the guess rests on. */
-export function PredictedScore({ prediction, locked = false, onUpgrade, compact = false }: Props) {
+export function PredictedScore({ prediction, locked = false, onUpgrade, compact = false, ratedVintage }: Props) {
   if (!prediction) return null
 
   if (locked && !prediction.fromQuiz) {
@@ -40,7 +42,11 @@ export function PredictedScore({ prediction, locked = false, onUpgrade, compact 
       </span>
       <span className="predicted-score-copy">
         <span className="predicted-score-line">
-          {prediction.alreadyRated ? 'Your score for this one' : 'Your likely score'}
+          {!prediction.alreadyRated
+            ? 'Your likely score'
+            : ratedVintage
+              ? `Your score for the ${ratedVintage}`
+              : 'Your score for this one'}
         </span>
         {!prediction.alreadyRated && (
           <span className="predicted-score-basis">Based on {prediction.basis}</span>
