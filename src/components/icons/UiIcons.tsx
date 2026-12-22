@@ -236,6 +236,7 @@ export function IconPortraitFrame({ className = 'ui-icon', size = defaultSize }:
       aria-hidden
     >
       <rect x="4.8" y="3" width="14.4" height="18" rx="2.5" />
+      <path d="M4.8 16.75 9.5 12l4 4 2-2 3.7 3.75" />
     </svg>
   )
 }

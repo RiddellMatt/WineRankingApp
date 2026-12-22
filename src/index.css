@@ -3616,6 +3616,7 @@ button.tasting-tag-pill-btn.active {
 }
 
 .share-destination-row {
+  container-type: inline-size;
   display: flex;
   gap: 0.85rem;
   overflow-x: auto;
@@ -3645,6 +3646,21 @@ button.tasting-tag-pill-btn.active {
 .share-destination-btn:disabled {
   opacity: 0.55;
   cursor: wait;
+}
+
+/* Where the five don't fit, show half of the next one, so the row reads as
+   scrolling. The width only grows from 4.25rem. The first tier is three and a
+   half targets; the second, where those no longer fit, two and a half. */
+@container (max-width: 22rem) {
+  .share-destination-btn {
+    width: calc((100cqw - 3 * 0.85rem) / 3.5);
+  }
+}
+
+@container (max-width: 17.4rem) {
+  .share-destination-btn {
+    width: max(4.25rem, (100cqw - 2 * 0.85rem) / 2.5);
+  }
 }
 
 .share-destination-icon {
