@@ -9600,10 +9600,7 @@ html.native-ios-tab-bar .user-guide-card {
 }
 
 .rank-reveal-title.is-top {
-  background: var(--wordmark-gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--gold);
 }
 
 .rank-reveal-lead {
