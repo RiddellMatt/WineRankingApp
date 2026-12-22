@@ -158,37 +158,70 @@ test('SIM_SCREENS=launch fails when no recording was saved', () => {
 })
 
 // scripts/launch_frames.py reads the recordings, so its verdicts need proof too.
-const canReadFrames = spawnSync('python3', ['-c', 'import numpy, PIL']).status === 0
-const needsFrames = canReadFrames ? false : 'needs numpy and Pillow'
-const canReadVideo = canReadFrames && spawnSync('ffmpeg', ['-version']).status === 0
+// Without its tools these tests are skipped, loudly; LAUNCH_FRAMES_REQUIRED=1
+// fails them instead.
+const missing = (
+  [
+    ['numpy', ['python3', ['-c', 'import numpy']]],
+    ['Pillow', ['python3', ['-c', 'import PIL']]],
+    ['ffmpeg', ['ffmpeg', ['-version']]],
+  ] as const
+).filter(([, [command, args]]) => spawnSync(command, args).status !== 0).map(([name]) => name)
+const framesRequired = process.env.LAUNCH_FRAMES_REQUIRED === '1'
+const skipFrames = missing.length && !framesRequired ? `needs ${missing.join(', ')}` : false
+if (missing.length) {
+  process.stderr.write(`LAUNCH-FRAME TESTS DID NOT RUN: missing ${missing.join(', ')}${framesRequired ? ' (LAUNCH_FRAMES_REQUIRED=1, so they fail)' : ''}\n`)
+}
+const framesTest = (name: string, body: () => void) =>
+  test(name, { skip: skipFrames }, () => {
+    assert.deepEqual(missing, [], 'the launch-frame tests need these')
+    body()
+  })
 
-// Made-up 375×667 pt frames at 2x. `strength` is the wordmark's opacity; a band
-// is [first row, row after the last, colour].
+// Made-up 375×667 pt frames at 2x, with the wordmark that ships. `mark` is its
+// picture's width (630 is the launch screen's 84%), `dx` and `dy` move it off
+// centre, `strength` is its opacity; a band is [first row, row after the last,
+// colour].
 const FRAMES_PY = `
 import sys, json
 sys.path.insert(0, ${JSON.stringify(join(ROOT, 'scripts'))})
 import numpy as np
+from PIL import Image
 from launch_frames import look, judge
 WHITE, WINE, BLACK = (255, 255, 255), (18, 8, 12), (0, 0, 0)
-RED = (163, 40, 60)
-def pixels(bg=WHITE, mark=630, text=None, full=True, strength=1.0, band=None):
-    px = np.zeros((1334, 750, 3), np.uint8); px[:] = bg
+ASSETS = ${JSON.stringify(join(ROOT, 'ios/App/App/Assets.xcassets/LaunchWordmark.imageset'))}
+def wordmark(bg):
+    return Image.open(f"{ASSETS}/launch-wordmark-{'light' if bg == WHITE else 'dark'}@3x.png").convert('RGBA')
+def pixels(bg=WHITE, mark=630, text=None, full=True, strength=1.0, band=None, dx=0, dy=0):
+    im = Image.new('RGBA', (750, 1334), bg + (255,))
+    if mark:
+        logo = wordmark(bg).resize((mark, round(mark * 762 / 1823)), Image.LANCZOS)
+        logo.putalpha(logo.getchannel('A').point(lambda a: round(a * strength)))
+        im.alpha_composite(logo, (375 - logo.width // 2 + dx, 667 - logo.height // 2 + dy))
+    px = np.array(im.convert('RGB'))
     if band: px[band[0]:band[1]] = band[2]
     px[12:30, 340:410] = text or ((18, 8, 12) if bg == WHITE else (255, 255, 255))
-    if mark:
-        color = tuple(round(b + (r - b) * strength) for r, b in zip(RED, bg))
-        px[667 - mark // 5:667 + mark // 5, 375 - mark // 2:375 + mark // 2] = color
     if not full: px[:, :40] = np.random.default_rng(1).integers(0, 255, (1334, 40, 3))
     return px
+def cellar_pixels(bg):
+    """The first screen: rows of text down the page, on flat side edges."""
+    px = pixels(bg=bg, mark=0)
+    ink = (30, 30, 30) if bg == WHITE else (235, 225, 228)
+    for top in range(150, 1260, 70):
+        for left in range(30, 690, 90):
+            px[top:top + 28, left:left + 60] = ink
+    return px
 def frame(**kw):
-    return look(pixels(**kw))
+    return look(pixels(**kw), 2)
+def cellar(bg):
+    return look(cellar_pixels(bg), 2)
 def scene(bg, frames):
     """The home screen, then five good frames, the given ones, five good ones and the cellar."""
     good = [frame(bg=bg)] * 5
-    return [frame(bg=bg, full=False)] * 2 + good + frames + good + [frame(bg=bg, mark=700)] * 3
+    return [frame(bg=bg, full=False)] * 2 + good + frames + good + [cellar(bg)] * 3
 def after(bg, frames):
     """A good launch with the given frames after the last wordmark frame."""
-    return scene(bg, []) [:-3] + [frame(bg=bg, mark=0)] + frames + [frame(bg=bg, mark=700)] * 3
+    return scene(bg, []) [:-3] + [frame(bg=bg, mark=0)] + frames + [cellar(bg)] * 3
 def verdict(frames, appearance):
     return [[i, p] for i, p in judge(frames, appearance, 2)[2]]
 `
@@ -197,7 +230,7 @@ function runFramesPython(script: string) {
   return JSON.parse(execFileSync('python3', ['-c', FRAMES_PY + script], { encoding: 'utf8' }))
 }
 
-test('launch_frames.py passes a clean launch in each appearance and names every fault', { skip: needsFrames }, () => {
+framesTest('launch_frames.py passes a clean launch in each appearance and names every fault', () => {
   const verdicts = runFramesPython(`
 out = {}
 for appearance, bg, other, band in (("light", WHITE, WINE, WINE), ("dark", WINE, WHITE, WHITE)):
@@ -206,7 +239,7 @@ for appearance, bg, other, band in (("light", WHITE, WINE, WINE), ("dark", WINE,
     fade = [frame(bg=bg, strength=s) for s in (0.95, 0.8, 0.6, 0.45)]
     out[appearance] = {
         "clean": verdict(scene(bg, [good] * 3), appearance),
-        "clean fade-out": verdict(scene(bg, [])[:-3] + fade + [frame(bg=bg, mark=700)] * 3, appearance),
+        "clean fade-out": verdict(scene(bg, [])[:-3] + fade + [cellar(bg)] * 3, appearance),
         "zoom tail": verdict([frame(bg=bg, full=False), frame(bg=bg, mark=600), frame(bg=bg, mark=606)] + [good] * 9, appearance),
         "top band": verdict(scene(bg, [frame(bg=bg, band=(0, 100, band))] * 5), appearance),
         "bottom band": verdict(scene(bg, [frame(bg=bg, band=(1268, 1334, band))] * 5), appearance),
@@ -241,14 +274,13 @@ print(json.dumps(out))
   five(verdicts.dark['black after'], /whole frame is black/, 13, 'dark black after')
 })
 
-test('launch_frames.py ends with its verdict, fails on a fault and saves the frame', { skip: canReadVideo ? false : 'needs ffmpeg, numpy and Pillow' }, () => {
+framesTest('launch_frames.py ends with its verdict, fails on a fault and saves the frame', () => {
   const dir = mkdtempSync(join(tmpdir(), 'launch-frames-'))
   runFramesPython(`
 import subprocess, os
-from PIL import Image
 for appearance, bg, other in (("light", WHITE, WINE), ("dark", WINE, WHITE)):
     for name, flash in (("clean", []), ("flash", [pixels(bg=other, mark=0)] * 3)):
-        frames = [pixels(bg=bg)] * 20 + [pixels(bg=bg, mark=700)] * 2 + flash + [pixels(bg=bg, mark=700)] * 2
+        frames = [pixels(bg=bg)] * 20 + [cellar_pixels(bg)] * 2 + flash + [cellar_pixels(bg)] * 2
         folder = ${JSON.stringify(dir)} + f"/{name}-{appearance}"
         os.makedirs(folder)
         for i, px in enumerate(frames): Image.fromarray(px).save(f"{folder}/{i:03d}.png")
@@ -274,4 +306,57 @@ print("null")
   const unreadable = spawnSync('python3', [join(ROOT, 'scripts/launch_frames.py'), join(dir, 'none-light-launch.mp4')], { encoding: 'utf8' })
   assert.equal(unreadable.status, 1)
   assert.equal(unreadable.stdout.trim().split('\n').at(-1), 'LAUNCH_FRAMES FAIL')
+})
+
+// A recorder that writes a frame only when the screen changes can save the still
+// launch screen as one frame and the cellar as many (#481).
+framesTest('launch_frames.py judges the launch the same however few frames it has', () => {
+  const found = runFramesPython(`
+out = {}
+for appearance, bg, other in (("light", WHITE, WINE), ("dark", WINE, WHITE)):
+    good, page = frame(bg=bg), cellar(bg)
+    # The overlay, as given, fading into the cellar.
+    def fade(**overlay):
+        return [look(np.rint(pixels(bg=bg, **overlay) * (1 - a) + cellar_pixels(bg) * a).astype(np.uint8), 2) for a in (0.05, 0.2, 0.5, 0.8)]
+    for n in (1, 3, 10):
+        def run(fault=(), tail=(), launch=None, **overlay):
+            launch = launch or [good] * n + list(fault) + ([good] if fault else [])
+            return verdict([frame(bg=bg, full=False)] * 2 + launch + fade(**overlay) + list(tail) + [page] * 40, appearance)
+        def wrong(**how):
+            """The launch screen and the overlay both draw it wrong."""
+            return run(launch=[frame(bg=bg, **how)] * n, **how)
+        out[f"{appearance} {n}"] = {
+            "clean": run(),
+            "top band": run([frame(bg=bg, band=(0, 100, other))]),
+            "bottom band": run([frame(bg=bg, band=(1268, 1334, other))]),
+            "middle band": run([frame(bg=bg, band=(200, 260, other))]),
+            "faded": run([frame(bg=bg, strength=0.4)]),
+            "flash": run([frame(bg=other)]),
+            "flat after": run(tail=[page, frame(bg=other, mark=0)]),
+            "jump": run([frame(bg=bg, mark=506)]),
+            "moved": run([frame(bg=bg, dy=40)]),
+            "blink": run([frame(bg=bg, mark=0)]),
+            "status bar": run([frame(bg=bg, text=WHITE if bg == WHITE else BLACK)]),
+            "wrong size": wrong(mark=700),
+            "too small": wrong(mark=600),
+            "too low": wrong(dy=10),
+            "off to a side": wrong(dx=10),
+            # Right on the launch screen, wrong from then on.
+            "overlay wrong size": run(launch=[good] + [frame(bg=bg, mark=506)] * n),
+            "overlay moved": run(launch=[good] + [frame(bg=bg, dy=40)] * n),
+            "overlay band": run(launch=[good] + [frame(bg=bg, band=(200, 260, other))] * n),
+            "overlay background": run(launch=[good] + [frame(bg=other)] * n),
+            "no wordmark at all": run(launch=[frame(bg=bg, mark=0)] * n),
+        }
+    if appearance == "dark":
+        out["dark 1"]["black after"] = verdict([frame(bg=bg), frame(bg=BLACK, mark=0, text=BLACK), page], "dark")
+print(json.dumps(out))
+`) as Record<string, Record<string, [number, string][]>>
+
+  assert.equal(Object.keys(found).length, 6)
+  for (const [recording, { clean, ...faults }] of Object.entries(found)) {
+    assert.deepEqual(clean, [], `${recording} clean`)
+    for (const [name, problems] of Object.entries(faults)) assert.ok(problems.length > 0, `${recording} ${name}: passed`)
+    for (const [, text] of faults['wrong size']) assert.match(text, /^wordmark at .*, not /, `${recording} wrong size`)
+  }
 })
