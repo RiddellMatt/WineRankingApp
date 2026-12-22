@@ -193,16 +193,22 @@ async function yearCard(name: string, winery: string, vintage: number | null, fo
   return { lines, titles: titles.map((d) => d.y), domain: last.at(-1)! }
 }
 
-test("the year card's favourite keeps its vintage in two lines, and names the wine, not only the producer", async () => {
+test("the year card's favourite is never rewritten: a long name is cut before its vintage", async () => {
+  // Names that begin with their producer, which is also on the line below.
+  const prefixed = [
+    [pichon, 'Château Pichon Longueville Comtesse de Lalande', 1996],
+    ['Domaine Jean-Louis Chave Hermitage Rouge Cuvée Cathelin Grande Réserve', 'Domaine Jean', 1990],
+    ['Ridge & Sons Family Estate Reserve Old Vine Zinfandel Collection', 'Ridge', 2019],
+  ] as const
   for (const format of ['post', 'story'] as const) {
-    for (const [name, vintage] of longNames) {
-      const { lines } = await yearCard(name, '', vintage, format)
-      assert.ok(lines.length <= 2 && lines.at(-1)!.endsWith(`… ${vintage}`), lines.join(' / '))
+    for (const [name, winery, vintage] of [...prefixed, ...longNames.map(([n, v]) => [n, '', v] as const)]) {
+      const { lines } = await yearCard(name, winery, vintage, format)
+      const shown = lines.join(' ')
+      const where = `${format}: ${lines.join(' / ')}`
+      assert.ok(lines.length <= 2 && shown.endsWith(`… ${vintage}`), where)
+      assert.ok(name.startsWith(shown.slice(0, -`… ${vintage}`.length)) && shown.startsWith(name.split(' ')[0]!), where)
     }
-    const { lines } = await yearCard('Domaine de la Romanée-Conti La Tâche Grand Cru Monopole', 'Domaine de la Romanée-Conti', 1990, format)
-    assert.ok(lines.join(' ').startsWith('La Tâche') && lines.at(-1)!.endsWith('1990'), lines.join(' / '))
   }
-  // A name that fits keeps its producer.
   assert.deepEqual((await yearCard('Ridge Geyserville', 'Ridge', 2019, 'post')).lines.join(' '), 'Ridge Geyserville 2019')
 })
 

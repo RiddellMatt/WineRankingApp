@@ -142,15 +142,7 @@ export async function renderYearInWineCard(recap: YearInWine, format: YearCardFo
       const nameW = maxW - ctx.measureText(scoreText).width - 32
       ctx.font = nameFont
       const vintage = top.wine.vintage ? String(top.wine.vintage) : ''
-      let { name } = top.wine
-      // A name that needs cutting and starts with the producer would lose the wine
-      // and keep the producer, which has its own line below: leave it off instead.
-      const winery = top.wine.winery.trim()
-      if (winery && wrapText(ctx, `${name} ${vintage}`, nameW).length > 2 && name.toLowerCase().startsWith(winery.toLowerCase())) {
-        const rest = name.slice(winery.length)
-        if (/^[\s,:·–—-]+[^\s,:·–—-]/.test(rest)) name = rest.replace(/^[\s,:·–—-]+/, '')
-      }
-      const lines = wrapText(ctx, name, nameW, 2, '…', vintage)
+      const lines = wrapText(ctx, top.wine.name, nameW, 2, '…', vintage)
       lines.forEach((line, i) => {
         ctx.fillText(line, x, y)
         if (i === 0) {
