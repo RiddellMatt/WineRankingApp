@@ -12534,16 +12534,8 @@ html.is-offline .user-guide-actions-stack .btn:last-child {
   text-align: center;
 }
 
-.auth-save-intro h1 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-28);
-  line-height: 1.2;
-  color: var(--text);
-}
-
 .auth-save-intro p {
-  margin: 0.5rem 0 0;
+  margin: 0;
   font-size: var(--fs-15);
   line-height: 1.45;
   color: var(--text-dim);
@@ -12629,6 +12621,8 @@ html .auth-screen.auth-save .auth-card {
   border-bottom: none;
   border-radius: 18px 18px 0 0;
   padding: 0.5rem 1.25rem calc(max(1rem, var(--safe-bottom)) + 0.5rem);
+  /* A field brought into view stops below the pinned title. */
+  scroll-padding-top: 6rem;
   animation: pro-paywall-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -12654,8 +12648,32 @@ html .auth-screen.auth-save .auth-card {
   margin-bottom: 1rem;
 }
 
-.auth-screen.auth-save .auth-save-intro h1 {
+.auth-screen.auth-save .auth-save-pinned {
+  position: sticky;
+  /* The sheet's top padding counts against sticking, so this is its very top. */
+  top: -0.5rem;
+  z-index: 1;
+  /* Covers the sheet's own padding, so nothing shows scrolling past above or beside it. */
+  margin: -0.5rem -1.25rem 0;
+  padding: 0.5rem 1.25rem;
+  background: var(--surface);
+}
+
+.auth-save-pinned h1 {
+  margin: 0;
   font-size: var(--fs-22);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+/* The message by a "Sign in with …" button. Empty, it adds no gap. */
+.auth-taken {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-taken:empty {
+  position: absolute;
 }
 
 .auth-not-now {
