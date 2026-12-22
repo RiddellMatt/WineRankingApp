@@ -15,11 +15,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ### App Store listing (#421)
 
-- [ ] **Read and approve the App Store listing draft** (2026-12-22, issue #421, Growth trial run 1). The listing in App Store Connect has no subtitle, keywords, category or support link, and its description is still tester notes. The Growth role drafted all of it, with the search numbers behind each choice.
-  1. Open issue #421 and read the draft: name "Decanti: Wine Journal & Cellar", subtitle "Menu scanner & bottle ratings", keywords, promotional text, description, categories and links.
-  2. Edit the issue or tell Claude what to change. Check two things only you can: that the 14-day trial and both prices ($60 a year, $6.99 a month) are set up in App Store Connect, and that you're happy with the name.
-  3. Tell Claude "approve the listing". Claude shows the exact before → after and sends it in one `asc-ops` run. Nothing is written before that.
-  Why: most installs will come from App Store search, and the listing can't be submitted as it stands.
+- [ ] **Check the app name against trademarks** (2026-12-22, issue #421). The listing now uses "Decanti: Wine Journal & Cellar". Nobody has checked it against existing marks.
+  1. Search "Decanti" and "Wine Journal" in the USPTO trademark search (tmsearch.uspto.gov), in the classes for software and mobile apps.
+  2. If anything close turns up, tell Claude; the name is one `asc-ops` change to put back or alter.
+  Why: a name conflict found after release means a rename, and the name is the strongest search field.
+- [ ] **Check the Small Business Program rate is applied** (2026-12-22, found while reading prices for #421). App Store Connect shows first-year proceeds of $42.00 on the $59.99 yearly plan, a 30% cut. The company targets assume 15%.
+  1. App Store Connect → Business (Agreements, Tax and Banking): see whether the App Store Small Business Program shows as enrolled.
+  2. If not, enrol at developer.apple.com/app-store/small-business-program (the Account Holder has to do it).
+  Why: at 30% a yearly subscriber nets about $3.50 a month instead of $4.25, which changes how many subscribers the $10,000 target needs.
 
 ### Remove a retired function (#411)
 
@@ -290,6 +293,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Read and approve the App Store listing draft** (2026-12-22, issue #421, Growth trial run 1). Matt approved the exact before → after in chat. Claude sent it in one `asc-ops` run and read it back: name "Decanti: Wine Journal & Cellar", subtitle "Menu scanner & bottle ratings", keywords, promotional text, description (with the yearly price as $59.99, which is what the store charges), Food & Drink and Lifestyle, support and marketing links to decantiwine.com, and the privacy link moved to decantiwine.com. Nothing was submitted for review. Follow-ups: #439 (the app's "$60" label), #440 (support page and site copy).
 - [x] **Say OK to put the upload fixes live** (2026-12-21, issue #407, PR #408). Done by Claude on 2026-12-22 with your OK in chat. `share-cards` takes only PNGs up to 5 MB (an HTML upload got 415, a real card and its share page work). `scan-label` v47 and `scan-menu` v46 match `main`; live scans worked, and the photo was deleted after a scan and after a refused one. `clean-scan-uploads` answers 401 without the secret and is scheduled daily at 08:30 UTC. A first run by hand deleted the 7 scan photos over 24 hours old; the other 29 go in the scheduled run once they pass that age. The 2 profile photos stored before the fix were re-saved without camera metadata the same day (#411); neither had a location in it.
 - [x] **OK and apply the `signed_up` claim migration** (2026-12-21, issue #396, PR #398). Matt approved it in chat. Claude applied `20261224_signup_event_claim.sql` to production through the Supabase connector and checked it: 0 of 19 profiles without the flag, `claim_signup_event` is security definer, anon can't run it, authenticated can, and the profile guard locks the column. It was applied before any build that includes the PR, as the order required.
 - [x] **Decide: does an offline "Use basic scan" use up a free AI scan?** (2026-12-21, issue #334, PR #391) Decided 2026-12-21: no. Matt approved it as built in chat, along with the `scan_fallback_basic` analytics event (its only property is `kind`).
