@@ -111,7 +111,7 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  * the usual answer.
  *
  * `emailAccount` adds a second person, with that account's wines and plan: a
- * password sign-in opens theirs, and each request is answered for whoever sent it.
+ * password or browser sign-in opens theirs, and each request is answered for whoever sent it.
  */
 export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID }) {
   const state = ACCOUNTS[account]
@@ -134,9 +134,21 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
   const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
   const exp = NOW / 1000 + 86_400
   const session = () => ({
-    access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: userId, exp, role: 'authenticated', is_anonymous: guest })}.sig`,
+    access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: userId, exp, role: 'authenticated', is_anonymous: user.is_anonymous })}.sig`,
     refresh_token: `harness-${userId[0]}-${++sessionsGiven}`, token_type: 'bearer', expires_in: 86_400, expires_at: exp, user,
   })
+
+  /** Codes already traded for a session: Supabase takes each one once. */
+  const spentCodes = new Set()
+  /** The end of a browser sign-in. Codes come from `finishSignIn` in index.mjs. */
+  function exchange({ auth_code: code, code_verifier: verifier }) {
+    if (!verifier || spentCodes.has(code)) return reply({ code: 'flow_state_not_found', message: 'invalid flow state, no valid flow state found' }, 404)
+    spentCodes.add(code)
+    const [kind, provider] = code.split('-')
+    // Linking saves the guest: the same person, with a login.
+    if (kind === 'link') Object.assign(user, { is_anonymous: false, email: 'saved@example.com', app_metadata: { provider, providers: [provider] } })
+    return reply(session())
+  }
 
   const reply = (body, status = 200, headers = {}) => ({ status, headers, body })
 
@@ -189,7 +201,10 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
       if (method === 'GET' && path === 'settings') return reply({ external: {} })
       if (method === 'GET' && path === 'user') return reply(user)
       if (method === 'PUT' && path === 'user') return reply(Object.assign(user, { user_metadata: { ...user.user_metadata, ...body?.data } }))
+      if (method === 'POST' && path === 'token' && url.searchParams.get('grant_type') === 'pkce') return exchange(body)
       if (method === 'POST' && path === 'token') return reply(session())
+      // Where linking a login to a guest sends the browser. A plain sign-in builds that address itself.
+      if (method === 'GET' && path === 'user/identities/authorize') return reply({ url: `${BACKEND}/auth/v1/authorize?provider=${url.searchParams.get('provider')}&link=1` })
       // Anonymous sign-up only: a form sign-up sends an email address.
       if (method === 'POST' && path === 'signup' && !body?.email) return reply(session())
       if (method === 'POST' && path === 'logout') return reply('', 204)
@@ -206,9 +221,9 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
     return undefined
   }
 
-  /** Whether the second person sent this: signing in with a password, or with a token of theirs. */
+  /** Whether the second person sent this: signing in with a password or in the browser, or with a token of theirs. */
   function fromSecond({ url, headers, body }) {
-    if (url.pathname === '/auth/v1/token') return url.searchParams.get('grant_type') === 'password' || String(body?.refresh_token).startsWith(`harness-${SECOND_USER_ID[0]}-`)
+    if (url.pathname === '/auth/v1/token') return url.searchParams.get('grant_type') === 'password' || String(body?.auth_code).startsWith('signin-') || String(body?.refresh_token).startsWith(`harness-${SECOND_USER_ID[0]}-`)
     const claims = headers.authorization?.split('.')[1]
     return Boolean(claims) && Buffer.from(claims, 'base64url').toString().includes(SECOND_USER_ID)
   }
