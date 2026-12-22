@@ -78,7 +78,7 @@ supabase/
   functions/           Edge Functions (scans, payments, push, sharing)
   schema.sql           reference schema
 site/index.html        the decantiwine.com landing page (replaces index.html in the website build)
-public/                static pages: guides (SEO), privacy, terms, share, delete-account
+public/                static pages: guides (SEO), privacy, terms, share, delete-account, support
 scripts/               tests, icon and splash generators, build helpers
 mobile/                setup and release runbooks (AdMob, RevenueCat, push, Apple sign-in, stores)
 ```
