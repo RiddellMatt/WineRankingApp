@@ -3360,6 +3360,7 @@ button.tasting-tag-pill-btn.active {
 
 .menu-result.is-tight .menu-price {
   margin-left: auto;
+  max-width: 100%;
 }
 
 .menu-result.is-tight .menu-result-main {
