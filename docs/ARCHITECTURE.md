@@ -37,7 +37,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 - Supabase tables and their client files:
   - `wines`: `wineDb.ts`
   - `profiles`: `profileDb.ts`. The app can read only the columns granted in `20261213_security_audit_fixes.sql`: grant a new column there before the app selects it.
-    - `avatar_url` must be null or the owner's own file in the public `avatars` bucket (`https://<prod ref>.supabase.co/storage/v1/object/public/avatars/<id>/avatar.<ext>?v=<digits>`), enforced by the `profiles_avatar_url_own_storage` CHECK (`20261222_profiles_avatar_url_own_storage.sql`, #366). `uploadAvatar` in `profileDb.ts` writes that shape; `scripts/profiles-avatar-url.test.ts` keeps the two in step. The project ref is pinned, so uploads fail on a database with another ref.
+    - `avatar_url` must be null or the owner's own file in the public `avatars` bucket (`https://<prod ref>.supabase.co/storage/v1/object/public/avatars/<id>/avatar.<ext>?v=<digits>`), enforced by the `profiles_avatar_url_own_storage` CHECK (`20261222_profiles_avatar_url_own_storage.sql`, #366). `uploadAvatar` in `profileDb.ts` writes that shape, always as `avatar.jpg`: it re-encodes the photo (512px JPEG, no EXIF) and then removes the user's older avatar files (#407); `scripts/profiles-avatar-url.test.ts` keeps the two in step. The project ref is pinned, so uploads fail on a database with another ref.
     - `signup_event_sent_at` marks the account's one `signed_up` as sent. Only `claim_signup_event()` sets it (`20261224_signup_event_claim.sql`, #396); `private.protect_profile_entitlements` stops a profile update changing it, and the app never reads it. `identifyUser` in `lib/analytics.ts` calls the claim; `scripts/signup-event-claim.test.ts` keeps the migration in step.
   - `friendships`: `friendsDb.ts`
   - `activity_events` and reactions: `activityEventsDb.ts`, `activityReactions.ts`. `guard_activity_event` rebuilds each event from server badge and journey catalogs (`20261213_security_audit_fixes.sql`), kept in step by `scripts/activity-event-guard.test.ts`.
@@ -45,7 +45,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
   - `user_badge_tiers`, `user_journey_completions`: `badgeDb.ts`, `journeyDb.ts`
   - `user_blocks`, `user_reports`: `blocksDb.ts`, `reportsDb.ts`
   - `pro_trials`: `trialDb.ts`
-  - `wine_shares`: `wineShare.ts`
+  - `wine_shares`: `wineShare.ts`. The card goes to the public `share-cards` bucket: PNG only, 5 MB at most (`20261225_share_cards_bucket_limits.sql`).
   - Scan usage and corrections are written by edge functions.
 - New users get a `profiles` row from an `auth.users` trigger (`handle_new_user`); `sync_profile_from_auth_user` keeps email and placeholder names in step. Latest for both: `20261222_profiles_avatar_url_own_storage.sql`, which stopped them copying a Google `picture` or metadata `avatar_url` into the profile (new profiles start with initials).
 - Local storage: `src/storage.ts` (`decanti.wines.v1`), keys in `src/brand.ts`. Without Supabase config the app runs on local storage only. Native sessions are kept in Capacitor Preferences (`lib/capacitorAuthStorage.ts`).
@@ -71,12 +71,13 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 - Menu and shelf: `lib/menuScanApi.ts` → `scan-menu`; UI `components/MenuScan.tsx`, `ScanHub.tsx`; matching in `src/menuMatch.ts`. A failed scan shows `ScanFailedCard`; what it says and offers is decided in `lib/scanFailure.ts`. Offline or network failures (menu and label) offer "Use basic scan" on the same photo (#334); whether that uses a free scan is `BASIC_FALLBACK_USES_FREE_SCAN` there.
 - Free and guest scans across all accounts are capped per day (`FREE_SCAN_DAILY_CAP`, `_shared/scanPreflight.ts`).
 - Label: `lib/labelScanApi.ts` → `scan-label`.
+- Scan photos go through the private `ai-scan-uploads` bucket. Both functions delete the caller's photo in a `finally`, on every exit once they know who's calling (`_shared/scanImage.ts`); `clean-scan-uploads` deletes anything older than 24 hours, once a day.
 - Both use Gemini through `supabase/functions/_shared/geminiVision.ts`. Monthly quotas are in `config.ts` and must match `_shared/scanQuota.ts`.
 - Basic scan (free fallback, no AI): on-device Tesseract in `src/scanner.ts`. The worker, cores and English data ship with the app under `ocr/` (`src/ocrAssets.ts`, copied by the `decanti-ocr-assets` plugin in `vite.config.ts`), so it works offline and calls no CDN. No bundled file may end in `.gz`: the Android build unzips and renames those, so the English data ships gzipped as `eng.traineddata`.
 
 ## Edge functions
 
-`scan-menu`, `scan-label`, `log-scan-correction` (AI scans) · `redeem-pro`, `revenuecat-webhook`, `sync-revenuecat-entitlement` (Pro) · `register-push-token` (an install secret guards token takeovers, `_shared/pushTokenClaim.ts`; it also stores the phone's time zone), `dispatch-notification-push`, `send-trial-reminders`, `send-dinner-nudges` (push; the last two run from cron) · `top-list` (shared top-10 pages, table `top_list_shares`) · `wine-share` (share pages) · `delete-account`.
+`scan-menu`, `scan-label`, `log-scan-correction` (AI scans) · `redeem-pro`, `revenuecat-webhook`, `sync-revenuecat-entitlement` (Pro) · `register-push-token` (an install secret guards token takeovers, `_shared/pushTokenClaim.ts`; it also stores the phone's time zone), `dispatch-notification-push`, `send-trial-reminders`, `send-dinner-nudges` (push; the last two run from cron) · `clean-scan-uploads` (daily cron, same `PUSH_DISPATCH_SECRET` header; leftover scan photos) · `top-list` (shared top-10 pages, table `top_list_shares`) · `wine-share` (share pages) · `delete-account`.
 
 Failures go to PostHog error tracking through `captureServerError` (`_shared/posthog.ts`, payload in `_shared/serverError.ts`). `redeem-pro` caps wrong codes per account per day (`_shared/redeemLimit.ts`, table `pro_code_attempts`). Promo codes live in table `promo_codes` (cap, expiry, on/off), with one redemption per account in `promo_code_redemptions`; `redeem-pro` calls `redeem_promo_code`, which holds a row lock so parallel redemptions can't pass the cap (`_shared/promoCode.ts` maps the outcomes).
 

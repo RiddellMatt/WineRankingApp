@@ -10,7 +10,7 @@ import {
   ScanPreflightError,
   type ScanReservation,
 } from '../_shared/scanPreflight.ts'
-import { deleteScanUpload, resolveScanImageFromBody } from '../_shared/scanImage.ts'
+import { deleteScanUpload, ownScanUploadPath, resolveScanImageFromBody } from '../_shared/scanImage.ts'
 import { captureServerError } from '../_shared/posthog.ts'
 
 const MONTHLY_LIMIT = 30
@@ -112,6 +112,7 @@ Deno.serve(async (req) => {
   let userId: string | null = null
   let admin: ReturnType<typeof createClient> | null = null
   let reservation: ScanReservation | null = null
+  let cleanupPath: string | undefined
   const metrics: {
     durationMsPreflight?: number
     durationMsImage?: number
@@ -147,11 +148,6 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Sign in required.', code: 'auth_required' }, 401)
     }
 
-    const geminiKey = Deno.env.get('GEMINI_API_KEY')
-    if (!geminiKey) {
-      return jsonResponse({ error: 'Menu scan is not configured yet.', code: 'not_configured' }, 503)
-    }
-
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -170,6 +166,15 @@ Deno.serve(async (req) => {
     admin = createClient(supabaseUrl, serviceKey)
 
     const body = await req.json()
+    // Set before anything can refuse the scan: the finally below deletes the
+    // photo on every exit from here on.
+    cleanupPath = ownScanUploadPath(user.id, body?.storagePath)
+
+    const geminiKey = Deno.env.get('GEMINI_API_KEY')
+    if (!geminiKey) {
+      return jsonResponse({ error: 'Menu scan is not configured yet.', code: 'not_configured' }, 503)
+    }
+
     const shelf = body?.mode === 'shelf'
     const preflightStart = Date.now()
 
@@ -177,7 +182,6 @@ Deno.serve(async (req) => {
     let quotaLimit = MONTHLY_LIMIT
     let imageBase64: string
     let mimeType: string
-    let cleanupPath: string | undefined
 
     try {
       const [quota, resolved] = await Promise.all([
@@ -196,7 +200,6 @@ Deno.serve(async (req) => {
       quotaLimit = quota.limit
       imageBase64 = resolved.imageBase64
       mimeType = resolved.mimeType
-      cleanupPath = resolved.cleanupPath
       // Hold the scan before the paid Gemini call; released if the scan fails.
       reservation = await reserveScan(
         admin,
@@ -210,7 +213,6 @@ Deno.serve(async (req) => {
       metrics.durationMsImage = Date.now() - preflightStart
       metrics.imageBytes = approxImageBytes(imageBase64.length)
     } catch (e) {
-      await deleteScanUpload(admin, cleanupPath)
       if (e instanceof ScanPreflightError) {
         metrics.errorCode = e.code
         metrics.durationMsPreflight = Date.now() - preflightStart
@@ -261,14 +263,12 @@ Deno.serve(async (req) => {
     }
 
     if (!imageBase64 || imageBase64.length > MAX_IMAGE_CHARS) {
-      await deleteScanUpload(admin, cleanupPath)
       await reservation?.release()
       metrics.errorCode = 'image_too_large'
       await flushMetrics('error')
       return jsonResponse({ error: 'That photo is too large. Try a smaller one.', code: 'bad_image' }, 400)
     }
     if (!mimeType.startsWith('image/')) {
-      await deleteScanUpload(admin, cleanupPath)
       await reservation?.release()
       metrics.errorCode = 'bad_mime'
       await flushMetrics('error')
@@ -308,7 +308,6 @@ Deno.serve(async (req) => {
       )
     } finally {
       await saveVisionSamples(admin, attemptSamples)
-      await deleteScanUpload(admin, cleanupPath)
     }
 
     let parsed: { wines?: AiWine[] }
@@ -369,5 +368,7 @@ Deno.serve(async (req) => {
     console.error('scan-menu: unexpected error', e)
     await captureServerError('scan-menu', e)
     return jsonResponse({ error: 'Something went wrong. Try again in a moment.', code: 'server_error' }, 500)
+  } finally {
+    if (admin) await deleteScanUpload(admin, cleanupPath)
   }
 })

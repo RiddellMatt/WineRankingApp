@@ -6,6 +6,19 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Upload security (#407)
+
+- [ ] **Say OK to put the upload fixes live** (2026-12-21, issue #407). Claude can do every step once you give the OK in chat, after the pull request is merged. In this order:
+  1. Apply `supabase/migrations/20261225_share_cards_bucket_limits.sql`. Check: `select file_size_limit, allowed_mime_types from storage.buckets where id = 'share-cards';` gives `5242880` and `{image/png}`. Share a wine and see that its link still shows the card.
+  2. Deploy `scan-label` and `scan-menu`. Check: one label scan and one menu scan from the test account work, and leave no new file in `ai-scan-uploads`. This goes before the daily job, so new leftovers stop first.
+  3. Deploy the new `clean-scan-uploads` (`verify_jwt = false`, as in `supabase/config.toml`). It uses the existing `PUSH_DISPATCH_SECRET`, so there's no new secret. Check: a POST without the header gets 401. It deletes nothing until the next step.
+  4. Schedule it daily at 08:30 UTC. This copies the header from the `trial-reminders` job, so the secret is never shown:
+     `select cron.schedule('clean-scan-uploads', '30 8 * * *', replace(replace(command, '/send-trial-reminders', '/clean-scan-uploads'), 'timeout_milliseconds:=10000', 'timeout_milliseconds:=60000')) from cron.job where jobname = 'trial-reminders';`
+     **This step is also your OK to delete the leftover scan photos** (36 on 2026-12-21): the first run removes every scan photo older than 24 hours, for good. Nothing in the app uses them.
+  5. The day after, check: `select count(*) from storage.objects where bucket_id = 'ai-scan-uploads' and created_at < now() - interval '48 hours';` gives 0 (a photo can wait up to 48 hours: the job runs once a day).
+  Not covered: the 2 profile photos uploaded before this fix are still the original files, and may carry a location. Each is replaced when its owner changes their photo in a build with this fix.
+  Why: until step 1, any signed-in user can put any file at a public Decanti address; until steps 2 to 4, some scan photos are kept for good.
+
 ### Launch funnel events (#393)
 
 - [ ] **Check the funnel events from a TestFlight build and a Sandbox purchase** (2026-12-21, issue #393, launch funnel PR). On a dev build Claude saw `signed_up`, `user_intent_set` (and the `user_intent` person property), `free_limit_reached` and `paywall_viewed` (`source = wishlist_full`) arrive in PostHog, and confirmed the `POSTHOG_KEY` edge-function secret works. What's left needs a phone and the store:
