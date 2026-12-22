@@ -10,7 +10,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Next: the first 90 days after release (toward 500 new users)
 
-- #462 Offline, a Pro member is treated as free until the next profile load (p1; needs a spec; will go to the board). No app build goes out with #461 until it is merged.
+- Before the next app build: #475 merged (p1, PR #476), #452 part B in (it tries once more before a guest account is given up), and the queued iPhone checks run.
 - #439 The app and site say "$60/year"; the App Store charges $59.99 (p1, goes to the board). #440 Website: add a support page and fix the free-scan count (p1, goes to the board).
 - #452 part B, what is left: opening your own cellar offline when the sign-in has expired, instead of the welcome screen (p1).
 - #458 Save your account: closing Google's browser leaves every button disabled (p1). #459 Apple and Google errors on that sheet don't show on a phone (p2).
