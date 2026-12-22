@@ -54,6 +54,8 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 ## Auth
 
 - `AuthContext.tsx`: email and password, Google and Apple, and guests (`signInAnonymously`; `isGuest` is `user.is_anonymous`).
+- Before "Try it first", Apple or Google sends anything, `lib/authWayIn.ts` checks the connection afresh on each tap, puts back an account still saved on the phone (never replacing one the server hasn't called dead), and lets one tap through at a time (#428). Without a connection it returns a notice, which `AuthScreen` shows and clears by itself (`watchConnection`). Only a missing or placeholder API key blocks the ways in for good; a refused key is named, and the next tap checks again.
+- `lib/savedSession.ts` (wired up in `lib/supabase.ts`) reads the session saved on the phone without waiting for auth-js. Its fetch lets auth-js delete that session only when the server's error code says it is dead. Its `end` is the sign-out: the session leaves the phone at once, connection or not, a refresh already on its way can't bring it back, and the server is told in the background.
 - Google, and Apple on Android: a browser flow in `lib/mobileOAuth.ts` that returns through `com.northline.decanti://login-callback`.
 - Apple on iOS: native sheet, `lib/appleSignIn.ts` plus `DecantiAppleSignInPlugin` in `ios/App/App/DecantiBridgeViewController.swift`. Setup in `mobile/APPLE_SIGN_IN.md`.
 - Password reset: the email carries a 6-digit code, typed in `AuthScreen` (`ResetCodeField`, `verifyResetCode`), and a link handled by `lib/passwordRecovery.ts`. Both end on `NewPasswordScreen`.

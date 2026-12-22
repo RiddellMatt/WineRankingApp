@@ -87,6 +87,12 @@ test('the welcome and guide rules apply only while offline, so online stays as i
   const rules = offlineWelcomeAndGuideRules()
   assert.ok(rules.length > 10)
   for (const [selector] of rules) assert.match(selector, /^html\.is-offline/, selector)
+  // Or after a connection message showed while offline (#428); nothing else sets that class.
+  for (const [selector] of rules) {
+    for (const also of selector.split(/,\n/).slice(1)) assert.match(also, /^html\.holds-offline-room \.auth-choices/, also)
+  }
+  const room = readFileSync(new URL('../src/lib/offlineRoom.ts', import.meta.url), 'utf8')
+  assert.match(room, /if \(!root\.classList\.contains\('is-offline'\)/)
 })
 
 test('the welcome screen ends above the banner, and the save-account sheet is left alone (#412)', () => {
