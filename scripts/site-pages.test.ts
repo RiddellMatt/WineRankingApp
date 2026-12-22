@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { APP_STORE_URL, PLAY_STORE_URL } from '../src/brand.ts'
+import { LABEL_SCAN_CONFIG, MENU_SCAN_CONFIG } from '../src/config.ts'
+import { FREE_AI_SCANS, GUEST_AI_SCANS } from '../supabase/functions/_shared/scanQuota.ts'
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -52,4 +54,75 @@ test('Google Play has a public account deletion page', () => {
   assert.match(html, /Delete account/)
   assert.match(html, /mailto:info@decantiwine\.com/)
   assert.match(read('public/sitemap.xml'), /delete-account\.html/)
+})
+
+/** The page's visible text inside <main>, on one line. */
+function mainText(html: string): string {
+  const main = html.match(/<main>([\s\S]*)<\/main>/)
+  assert.ok(main, 'page has a main element')
+  return main[1].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+}
+
+test('the support page ships, answers its questions and shows the contact address', () => {
+  // Everything in public/ is copied into the website build as is.
+  const html = read('public/support.html')
+  assert.match(read('public/sitemap.xml'), /<loc>https:\/\/decantiwine\.com\/support\.html<\/loc>/)
+  assert.match(html, /<link rel="canonical" href="https:\/\/decantiwine\.com\/support\.html"/)
+  assert.match(html, /<a href="mailto:info@decantiwine\.com">info@decantiwine\.com<\/a>/)
+  assert.deepEqual(
+    [...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]),
+    [
+      'How do I get help?',
+      'How many free AI scans do I get?',
+      'How do I restore a purchase?',
+      'How do I cancel my subscription?',
+      'How do I delete my account?',
+    ],
+  )
+  // No price or trial length, and no script or third-party request.
+  assert.doesNotMatch(mainText(html), /\$|\d+[- ]day/)
+  assert.doesNotMatch(html, /<script|<img|<iframe|src=/)
+})
+
+test('site footers link to the support page', () => {
+  for (const page of [
+    'site/index.html',
+    'public/delete-account.html',
+    'public/wine-journal.html',
+    'public/restaurant-wine-list.html',
+    'public/cellar-tracker.html',
+  ]) {
+    const footer = read(page).match(/<footer[\s\S]*<\/footer>/)?.[0] ?? ''
+    assert.match(footer, /href="\.?\/support\.html">Support</, page)
+  }
+})
+
+test('scan counts on the site match the real allowances', () => {
+  const support = mainText(read('public/support.html'))
+  const restaurant = mainText(read('public/restaurant-wine-list.html'))
+  const answer = support.match(/How many free AI scans do I get\?(.*?)How do I restore/)?.[1] ?? ''
+
+  assert.match(answer, new RegExp(`includes ${FREE_AI_SCANS} AI scans in total`))
+  assert.match(answer, new RegExp(`use ${GUEST_AI_SCANS} of them before you save your account`))
+  assert.match(answer, new RegExp(`${LABEL_SCAN_CONFIG.monthlyLimit} label scans`))
+  assert.match(answer, new RegExp(`${MENU_SCAN_CONFIG.monthlyLimit} menu or shelf scans a month`))
+  assert.match(
+    restaurant,
+    new RegExp(`${FREE_AI_SCANS} AI scans in total \\(${GUEST_AI_SCANS} before you save your account\\)`),
+  )
+
+  // Those are the only counts, so a second, stale one can't sit beside them.
+  assert.equal(answer.match(/\d+/g)?.length, 4)
+  assert.equal(restaurant.match(/\d+/g)?.length, 2)
+  assert.deepEqual(support.replace(answer, '').match(/\d+/g), ['24'], 'only the 24-hour cancellation notice')
+  for (const text of [answer, restaurant]) {
+    assert.doesNotMatch(text, /\b(one|two|three|four|five|six|ten)\b[^.]*\bscans?\b/i)
+  }
+})
+
+test('guide pages describe Pro scans and ranking truthfully', () => {
+  assert.doesNotMatch(mainText(read('public/cellar-tracker.html')), /adds label scans/)
+  const journal = read('public/wine-journal.html')
+  assert.match(mainText(journal), /ranks the list by your scores/)
+  assert.doesNotMatch(journal, /buy again sit at the top|ranked journal of what you would buy again/)
 })

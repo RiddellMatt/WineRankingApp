@@ -6,11 +6,19 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Support page (#440)
+
+- [ ] **Point the store listings' support link at the new support page** (2026-12-22, issue #440). Do this after the pull request merges and `https://decantiwine.com/support.html` opens.
+  1. First, send one test message to info@decantiwine.com from another address and confirm it reaches an inbox someone reads.
+  2. App Store: tell Claude in chat to change the support link to `https://decantiwine.com/support.html`. Claude shows the before → after, and once you approve, sends it with `scripts/asc/run.py --write`.
+  3. Google Play: when the listing exists, put the same address in Play Console → Store settings → Store listing contact details → Website.
+  Why: Apple requires a support link that gets people help. The listing points at the homepage today, and the new page sends everyone to that inbox.
+
 ### Agent testers trial
 
 - [ ] **Set up the testers repo and start the first run** (2026-12-22, the agent-testers pull request). About 10 minutes on your Mac; the exact commands are in `docs/team/agent-testers/README.md`, "Set-up".
   1. Make `decanti-testers` from the tool's template and run its `setup.sh` (read it first), giving it a token from `claude setup-token`.
-  2. Set `MAX_BUDGET_USD` to 1.
+  2. Decide the spend cap per phone before the first run, then set it with `gh variable set MAX_BUDGET_USD --body 2` (or `1`). The merged README says $1; QA and the approval gate suggest $2 ([gate report on PR #456](https://github.com/RiddellMatt/WineRankingApp/pull/456#issuecomment-7954895235)), up to $4 for a two-phone run. The checks now allow 60 actions, and a phone that hits the cap stops before it writes its report, so you could pay for a second run.
   3. Tell Claude the repo exists, so it can add Decanti's two phones and checks to it.
   4. Start the run with the `gh workflow run` command, then run `scripts/collect.sh <run id>` and send Claude the `runs/<run id>/` folder.
   Why: Claude can't create the repo, add its secrets or read the encrypted reports, and the run is what shows whether simulated iPhones can clear the large-text lines in the native checks queue.
