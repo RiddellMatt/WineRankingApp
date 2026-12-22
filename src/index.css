@@ -3349,27 +3349,29 @@ button.tasting-tag-pill-btn.active {
   color: var(--text-dim);
 }
 
-/* Large text on a phone (useTightCards): score and price share the top row,
-   and the text and buttons get the card's full width below (#388). */
-.menu-results.is-tight .menu-result {
+/* Large text on a phone (#388) or a wide price (#405), set by useTightCards:
+   score and price share the top row, and the text and buttons get the card's
+   full width below. */
+.menu-result.is-tight {
   flex-wrap: wrap;
   align-items: center;
   row-gap: 0.6rem;
 }
 
-.menu-results.is-tight .menu-price {
+.menu-result.is-tight .menu-price {
   margin-left: auto;
 }
 
-.menu-results.is-tight .menu-result-main {
+.menu-result.is-tight .menu-result-main {
   order: 1;
   flex-basis: 100%;
 }
 
-/* Side by side only while the longest label fits; otherwise stacked. Each tap
-   area reaches 6px past its button, so rows stay at least 12px apart. */
-.menu-results.is-tight .menu-result-actions {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+/* Side by side only while the longest label fits; otherwise stacked. 40% stops
+   a third column on a wide card. Each tap area reaches 6px past its button, so
+   rows stay at least 12px apart. */
+.menu-result.is-tight .menu-result-actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7rem, 40%)), 1fr));
   row-gap: max(0.75rem, 12px);
 }
 

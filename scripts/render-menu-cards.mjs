@@ -1,7 +1,8 @@
 /**
- * Renders the real app's menu and shelf result cards in Chromium at large text
- * sizes and checks the "Add to cellar" and "Save" buttons (#388): no overlap,
- * no clipped label, inside the card, 44px tap areas. Run by hand, not by
+ * Renders the real app's menu and shelf result cards in Chromium, with large
+ * text (#388) and wide prices (#405), and checks the "Add to cellar" and "Save"
+ * buttons, "Saved to try" included: no overlap, no clipped label, inside the
+ * card, 44px tap areas. Run by hand, not by
  * `npm test`: it uses the render harness (docs/RENDER_HARNESS.md), which needs
  * Playwright.
  *
@@ -32,6 +33,9 @@ const scanned = [
   { vintage: '2019', name: 'Cellar Hill Merlot', price: null },
   { vintage: '2019', name: 'Wish Valley Malbec', price: '$48' },
   { vintage: '2021', name: 'Plain Creek Pinot Noir', price: null },
+  { vintage: '2020', name: 'Orchard Bend Syrah', price: '$18 / $72' },
+  { vintage: '2020', name: 'Stone Harbor Riesling', price: '$118 / $1,250' },
+  { vintage: '2020', name: 'Quiet Marsh Gewürztraminer', price: '$18 glass / $72 bottle' },
 ]
 
 // Smallest valid photo the canvas resize can read.
@@ -109,6 +113,14 @@ function inspect() {
       if (gap < 4) bad(`button gap ${gap.toFixed(1)}px`)
       if (apart(tap(buttons[0]), tap(buttons[1])) < -0.1) bad('tap areas overlap')
     }
+    const price = card.querySelector('.menu-price')?.getBoundingClientRect()
+    if (price) {
+      if (!inside(price, box)) bad('price leaves the card')
+      for (const el of card.querySelectorAll('.menu-line, .menu-score, .menu-save-btn')) {
+        if (apart(price, el.getBoundingClientRect()) < 0) bad(`price overlaps ${el.className}`)
+      }
+    }
+    for (const el of card.querySelectorAll('.menu-line, .menu-desc')) if (el.scrollWidth > el.clientWidth) bad('a word leaves its column')
     for (const link of card.querySelectorAll('.menu-result-links > *')) if (!inside(link.getBoundingClientRect(), box)) bad('link leaves the card')
   }
   const first = document.querySelector('.menu-result')
@@ -122,7 +134,7 @@ let failed = 0
 const seen = new Set()
 for (const size of ['375x667', '430x932']) {
   for (const theme of ['red', 'white']) {
-    for (const scale of [100, 130, 150, 160, 200]) {
+    for (const scale of [100, 115, 130, 150, 160, 200]) {
       for (const [account, mode] of [['pro', 'menu'], ['free', 'menu'], ['locked', 'menu'], ['pro', 'shelf']]) {
         if (only && !only.includes(account)) continue
         const page = await openResults({ size, theme, scale, account, mode })
@@ -152,11 +164,16 @@ for (const size of ['375x667', '430x932']) {
             }
           })
           results.push(await page.evaluate(inspect))
+          // The longest label: a tap on every Save must not spill it either.
+          await page.evaluate(() => {
+            for (const button of document.querySelectorAll('.menu-save-btn:has(svg)')) button.lastChild.data = 'Saved to try'
+          })
+          results.push(await page.evaluate(inspect))
         }
         for (const r of results) r.labels.forEach((l) => seen.add(l))
         const problems = [...new Set(results.flatMap((r) => r.problems))]
-        if (problems.length && scale !== 100) failed++
-        console.log(`${problems.length ? (scale === 100 ? 'note' : 'FAIL') : 'ok  '} ${id} card ${results[0].cardWidth} button ${results[0].buttonWidth?.toFixed(0)} ${results[0].layout}${problems.length ? `\n       ${problems.join('\n       ')}` : ''}`)
+        if (problems.length) failed++
+        console.log(`${problems.length ? 'FAIL' : 'ok  '} ${id} card ${results[0].cardWidth} button ${results[0].buttonWidth?.toFixed(0)} ${results[0].layout}${problems.length ? `\n       ${problems.join('\n       ')}` : ''}`)
         await page.close()
       }
     }

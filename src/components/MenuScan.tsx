@@ -28,7 +28,7 @@ import { ScanFailedCard } from './ScanFailedCard'
 import { menuMatchShareInput } from '../lib/menuShare'
 import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
-import { useTightCards } from '../lib/tightCards'
+import { SAVED_LABEL, useTightCards } from '../lib/tightCards'
 import { MENU_SCAN_CONFIG } from '../config'
 import type { RankingPreference, Wine } from '../types'
 import type { TastePrior } from '../lib/tasteQuiz'
@@ -108,7 +108,7 @@ export function MenuScan({
   const beforeScanRef = useRef<State>({ phase: 'idle' })
   const resultsRef = useRef<HTMLDivElement>(null)
   const failedRef = useRef<HTMLDivElement>(null)
-  // Large text on a phone: the cards give the text and buttons the full width (#388).
+  // Large text (#388) or a wide price (#405): those cards give the text and buttons the full width.
   const [resultListRef, tightCards] = useTightCards()
 
   // New results open at their header, not wherever the page was scrolled.
@@ -504,7 +504,7 @@ export function MenuScan({
       )}
 
       {state.phase === 'results' && (
-        <ol className={`menu-results${tightCards ? ' is-tight' : ''}`} ref={resultListRef}>
+        <ol className="menu-results" ref={resultListRef}>
           {state.matches.map((m, i) => {
             const detailsLocked = menuScanDetailsLocked(pro, state.remaining)
             const key = matchKey(m, i)
@@ -518,7 +518,7 @@ export function MenuScan({
             const cellarBtn = cellarButton(m)
             const ratedBottle = m.cellarWine && compositeScore(m.cellarWine, rankingPreference) > 0 ? m.cellarWine : null
             return (
-            <li className="menu-result" key={key}>
+            <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}`} key={key}>
               <div
                 className={`menu-score ${scoreClass(m.score)}`}
                 aria-label={`${m.score}% match`}
@@ -608,7 +608,7 @@ export function MenuScan({
                       onClick={() => handleSaveToWishlist(m, key)}
                     >
                       <IconHeart size={16} filled={saved} />
-                      {saved ? 'Saved to try' : saving ? 'Saving…' : pro ? 'Save to try' : 'Save · Pro'}
+                      {saved ? SAVED_LABEL : saving ? 'Saving…' : pro ? 'Save to try' : 'Save · Pro'}
                     </button>
                   )}
                   {/* Secondary actions read as links under the two buttons. */}
