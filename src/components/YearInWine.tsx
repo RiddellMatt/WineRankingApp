@@ -3,7 +3,7 @@ import { formatScoreOutOf, scoreColor } from '../lib/scoreScale'
 import { isYearSoFar, type YearInWine as Recap } from '../lib/yearInWine'
 import { hasYearProgress, type YearProgress } from '../lib/yearProgress'
 import { tierLabel } from '../lib/badges'
-import { shareYearInWine, yearCardStats, type YearCardFormat } from '../lib/yearInWineCard'
+import { preloadYearInWineCard, shareYearInWine, yearCardStats, type YearCardFormat } from '../lib/yearInWineCard'
 import { IconClose } from './icons/UiIcons'
 
 interface Props {
@@ -237,6 +237,12 @@ export function YearInWine({ recap, progress, onClose }: Props) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [last, onClose])
+
+  // The share buttons are on the summary: have the card's wordmark and fonts ready by the tap.
+  const onSummary = index === last
+  useEffect(() => {
+    if (onSummary) void preloadYearInWineCard(recap)
+  }, [onSummary, recap])
 
   async function share(format: YearCardFormat) {
     setSharing(format)

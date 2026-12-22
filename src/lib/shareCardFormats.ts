@@ -11,28 +11,27 @@ export interface ShareCardFormat {
   filenameSuffix: string
 }
 
-export type ShareDestinationVariant = 'instagram' | 'tiktok' | 'messages' | 'more'
+export type ShareDestinationId = 'ig-post' | 'ig-story' | 'tiktok' | 'messages' | 'more'
 
 export interface ShareDestination {
-  id: string
+  id: ShareDestinationId
   label: string
   formatId: ShareCardFormatId
-  variant: ShareDestinationVariant
 }
 
 /** Beli-style row: each option renders the right size, then opens the OS app picker. */
 export const SHARE_DESTINATIONS: ShareDestination[] = [
-  { id: 'ig-post', label: 'IG Post', formatId: 'instagram-post', variant: 'instagram' },
-  { id: 'ig-story', label: 'IG Story', formatId: 'instagram-story', variant: 'instagram' },
-  { id: 'tiktok', label: 'TikTok', formatId: 'tiktok', variant: 'tiktok' },
-  { id: 'messages', label: 'Messages', formatId: 'instagram-post', variant: 'messages' },
-  { id: 'more', label: 'More', formatId: 'square', variant: 'more' },
+  { id: 'ig-post', label: 'Instagram post', formatId: 'instagram-post' },
+  { id: 'ig-story', label: 'Instagram story', formatId: 'instagram-story' },
+  { id: 'tiktok', label: 'TikTok', formatId: 'tiktok' },
+  { id: 'messages', label: 'Messages', formatId: 'instagram-post' },
+  { id: 'more', label: 'More', formatId: 'square' },
 ]
 
 export const SHARE_CARD_FORMATS: ShareCardFormat[] = [
   {
     id: 'instagram-post',
-    label: 'IG Post',
+    label: 'Instagram post',
     aspectLabel: '4:5',
     width: 1080,
     height: 1350,
@@ -40,7 +39,7 @@ export const SHARE_CARD_FORMATS: ShareCardFormat[] = [
   },
   {
     id: 'instagram-story',
-    label: 'IG Story',
+    label: 'Instagram story',
     aspectLabel: '9:16',
     width: 1080,
     height: 1920,
@@ -71,59 +70,29 @@ export function shareCardFormatById(id: ShareCardFormatId): ShareCardFormat {
 export interface ShareCardLayout {
   format: ShareCardFormat
   panelX: number
-  panelY: number
   panelW: number
-  panelH: number
+  /** Least space above the panel and below the domain. */
+  minMargin: number
+  wordmarkW: number
   maxTasteRows: number
-  maxNoteLinesWithTaste: number
-  maxNoteLinesNoTaste: number
-  /** Multiplier for typography and spacing inside the panel */
+  /** Multiplier for type and spacing. */
   scale: number
 }
 
+/** The panel's height isn't here: it follows its content (shareWineCard.ts). */
 export function layoutForShareFormat(id: ShareCardFormatId): ShareCardLayout {
   const format = shareCardFormatById(id)
   const panelX = 72
-  const panelW = format.width - panelX * 2
+  const base = { format, panelX, panelW: format.width - panelX * 2 }
 
   switch (id) {
     case 'instagram-story':
     case 'tiktok':
-      return {
-        format,
-        panelX,
-        panelY: 360,
-        panelW,
-        panelH: 1120,
-        maxTasteRows: 3,
-        maxNoteLinesWithTaste: 2,
-        maxNoteLinesNoTaste: 4,
-        scale: 1,
-      }
+      return { ...base, minMargin: 160, wordmarkW: 380, maxTasteRows: 4, scale: 1.1 }
     case 'square':
-      return {
-        format,
-        panelX,
-        panelY: 88,
-        panelW,
-        panelH: 820,
-        maxTasteRows: 2,
-        maxNoteLinesWithTaste: 1,
-        maxNoteLinesNoTaste: 2,
-        scale: 0.9,
-      }
+      return { ...base, minMargin: 40, wordmarkW: 310, maxTasteRows: 3, scale: 0.8 }
     case 'instagram-post':
     default:
-      return {
-        format,
-        panelX,
-        panelY: 150,
-        panelW,
-        panelH: 920,
-        maxTasteRows: 4,
-        maxNoteLinesWithTaste: 2,
-        maxNoteLinesNoTaste: 6,
-        scale: 1,
-      }
+      return { ...base, minMargin: 48, wordmarkW: 360, maxTasteRows: 4, scale: 1 }
   }
 }

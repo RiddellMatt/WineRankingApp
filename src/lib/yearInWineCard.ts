@@ -1,10 +1,10 @@
-import { APP_NAME, SITE_URL } from '../brand'
+import { SITE_URL } from '../brand'
 import { track } from './analytics'
 import { isNativeApp } from './platform'
 import { formatScoreOutOf, scoreRgb } from './scoreScale'
+import { cardFont, drawWordmark, loadShareCardAssets, wordmarkHeight } from './shareCardAssets'
 import {
   COLORS,
-  drawDecanterMark,
   roundRect,
   SHARE_CARD_FOOTER,
   wrapText,
@@ -39,6 +39,12 @@ export function yearCardStats(recap: YearInWine): Stat[] {
   return stats.slice(0, 4)
 }
 
+/** Loads the card's wordmark and fonts ahead of the share buttons. */
+export function preloadYearInWineCard(recap: YearInWine): Promise<void> {
+  const wines = recap.topWines.flatMap(({ wine }) => [wine.name, wine.winery])
+  return loadShareCardAssets([...wines, recap.topGrape?.label, recap.tasteLine, '“×·”'].join(' '))
+}
+
 /** Draw the recap as a PNG for Stories (9:16) or a feed post (4:5). */
 export async function renderYearInWineCard(recap: YearInWine, format: YearCardFormat): Promise<Blob> {
   const { width: W, height: H } = SIZES[format]
@@ -48,6 +54,7 @@ export async function renderYearInWineCard(recap: YearInWine, format: YearCardFo
   canvas.height = H
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Could not create share image.')
+  await preloadYearInWineCard(recap)
 
   const bg = ctx.createLinearGradient(0, 0, 0, H)
   bg.addColorStop(0, COLORS.bgTop)
@@ -65,31 +72,29 @@ export async function renderYearInWineCard(recap: YearInWine, format: YearCardFo
 
   const x = 88
   const maxW = W - x * 2
-  let y = tall ? 150 : 110
+  let y = tall ? 92 : 52
+  const wordmarkW = tall ? 360 : 304
+  drawWordmark(ctx, x, y, wordmarkW, COLORS.text)
+  y += wordmarkHeight(wordmarkW)
 
-  drawDecanterMark(ctx, x + 22, y - 14, 1.1)
-  ctx.font = '700 46px Georgia, "Times New Roman", serif'
-  ctx.fillStyle = COLORS.gold
-  ctx.fillText(APP_NAME, x + 62, y)
-
-  y += tall ? 190 : 140
-  ctx.font = `700 ${tall ? 150 : 124}px Georgia, "Times New Roman", serif`
+  y += tall ? 158 : 112
+  ctx.font = cardFont('display', 700, tall ? 140 : 112)
   const titleGrad = ctx.createLinearGradient(x, y - 120, x + 600, y)
   titleGrad.addColorStop(0, COLORS.goldSoft)
   titleGrad.addColorStop(1, COLORS.gold)
   ctx.fillStyle = titleGrad
   ctx.fillText(`My ${recap.year}`, x, y)
-  y += tall ? 90 : 76
-  ctx.font = `500 ${tall ? 76 : 64}px Georgia, "Times New Roman", serif`
+  y += tall ? 96 : 78
+  ctx.font = cardFont('display', 700, tall ? 72 : 60)
   ctx.fillStyle = COLORS.text
   ctx.fillText('in wine', x, y)
 
   // Two-by-two grid of numbers.
   const stats = yearCardStats(recap)
-  y += tall ? 90 : 60
-  const gap = 28
+  y += tall ? 64 : 40
+  const gap = tall ? 28 : 24
   const tileW = (maxW - gap) / 2
-  const tileH = tall ? 210 : 170
+  const tileH = tall ? 200 : 138
   stats.forEach((stat, i) => {
     const tx = x + (i % 2) * (tileW + gap)
     const ty = y + Math.floor(i / 2) * (tileH + gap)
@@ -99,35 +104,39 @@ export async function renderYearInWineCard(recap: YearInWine, format: YearCardFo
     roundRect(ctx, tx, ty, tileW, tileH, 26)
     ctx.fill()
     ctx.stroke()
-    ctx.font = `700 ${tall ? 104 : 84}px Inter, system-ui, sans-serif`
+    ctx.font = cardFont('text', 700, tall ? 104 : 80)
     ctx.fillStyle = COLORS.text
-    ctx.fillText(stat.value, tx + 36, ty + (tall ? 122 : 98))
-    ctx.font = '600 32px Inter, system-ui, sans-serif'
+    ctx.fillText(stat.value, tx + 36, ty + (tall ? 116 : 80))
+    ctx.font = cardFont('text', 600, 32)
     ctx.fillStyle = COLORS.textMuted
-    ctx.fillText(stat.label, tx + 38, ty + (tall ? 172 : 140))
+    ctx.fillText(stat.label, tx + 38, ty + (tall ? 164 : 116))
   })
-  y += Math.ceil(stats.length / 2) * (tileH + gap) + (tall ? 70 : 40)
+  y += Math.ceil(stats.length / 2) * (tileH + gap) + (tall ? 62 : 32)
 
   const footerY = H - (tall ? 110 : 70)
   const room = (needed: number) => y + needed < footerY - 40
 
   const top = recap.topWines[0]
   if (top && room(160)) {
-    ctx.font = '600 30px Inter, system-ui, sans-serif'
+    ctx.font = cardFont('text', 600, 30)
     ctx.fillStyle = COLORS.gold
     ctx.fillText('FAVORITE BOTTLE', x, y)
     y += 64
-    ctx.font = `700 ${tall ? 58 : 50}px Georgia, "Times New Roman", serif`
+    const nameFont = cardFont('display', 700, tall ? 56 : 48)
+    const scoreFont = cardFont('text', 700, 50)
     ctx.fillStyle = COLORS.text
     const name = top.wine.vintage ? `${top.wine.name} ${top.wine.vintage}` : top.wine.name
     const scoreText = formatScoreOutOf(top.score)
-    const lines = wrapText(ctx, name, maxW - 200).slice(0, 2)
+    ctx.font = scoreFont
+    const nameW = maxW - ctx.measureText(scoreText).width - 32
+    ctx.font = nameFont
+    const lines = wrapText(ctx, name, nameW, 2)
     lines.forEach((line, i) => {
       ctx.fillText(line, x, y)
       if (i === 0) {
         const rgb = scoreRgb(top.score)
         ctx.save()
-        ctx.font = '700 50px Inter, system-ui, sans-serif'
+        ctx.font = scoreFont
         ctx.fillStyle = `rgb(${rgb.r} ${rgb.g} ${rgb.b})`
         ctx.textAlign = 'right'
         ctx.fillText(scoreText, x + maxW, y)
@@ -136,9 +145,9 @@ export async function renderYearInWineCard(recap: YearInWine, format: YearCardFo
       y += tall ? 68 : 58
     })
     if (top.wine.winery.trim()) {
-      ctx.font = '500 34px Inter, system-ui, sans-serif'
+      ctx.font = cardFont('text', 500, 34)
       ctx.fillStyle = COLORS.textMuted
-      ctx.fillText(top.wine.winery.trim(), x, y)
+      ctx.fillText(wrapText(ctx, top.wine.winery, maxW, 1)[0]!, x, y)
       y += 50
     }
     // Stories have room for the runners-up.
@@ -146,13 +155,13 @@ export async function renderYearInWineCard(recap: YearInWine, format: YearCardFo
       y += 16
       recap.topWines.slice(1).forEach((r, i) => {
         if (!room(60)) return
-        ctx.font = '500 36px Inter, system-ui, sans-serif'
+        ctx.font = cardFont('text', 500, 36)
         ctx.fillStyle = COLORS.textMuted
         const label = `${i + 2}. ${r.wine.name}`
-        ctx.fillText(wrapText(ctx, label, maxW - 200)[0] ?? label, x, y)
+        ctx.fillText(wrapText(ctx, label, maxW - 200, 1)[0]!, x, y)
         const rgb = scoreRgb(r.score)
         ctx.save()
-        ctx.font = '600 36px Inter, system-ui, sans-serif'
+        ctx.font = cardFont('text', 600, 36)
         ctx.fillStyle = `rgb(${rgb.r} ${rgb.g} ${rgb.b})`
         ctx.textAlign = 'right'
         ctx.fillText(formatScoreOutOf(r.score), x + maxW, y)
@@ -160,30 +169,32 @@ export async function renderYearInWineCard(recap: YearInWine, format: YearCardFo
         y += 54
       })
     }
-    y += tall ? 50 : 30
+    y += tall ? 50 : 24
   }
 
   if (recap.topGrape && room(110)) {
-    ctx.font = '600 30px Inter, system-ui, sans-serif'
+    ctx.font = cardFont('text', 600, 30)
     ctx.fillStyle = COLORS.gold
     ctx.fillText('MOST POURED', x, y)
     y += 60
-    ctx.font = `600 ${tall ? 50 : 44}px Inter, system-ui, sans-serif`
+    ctx.font = cardFont('text', 600, tall ? 50 : 44)
     ctx.fillStyle = COLORS.text
-    ctx.fillText(`${recap.topGrape.label} · ${recap.topGrape.count}×`, x, y)
-    y += tall ? 100 : 70
+    const count = ` · ${recap.topGrape.count}×`
+    const grape = wrapText(ctx, recap.topGrape.label, maxW - ctx.measureText(count).width, 1)[0] ?? ''
+    ctx.fillText(grape + count, x, y)
+    y += tall ? 100 : 62
   }
 
   if (recap.tasteLine && room(80)) {
-    ctx.font = `italic ${tall ? 46 : 40}px Georgia, "Times New Roman", serif`
+    ctx.font = cardFont('text', 400, tall ? 42 : 36)
     ctx.fillStyle = COLORS.textMuted
-    for (const line of wrapText(ctx, `“${recap.tasteLine}”`, maxW).slice(0, 2)) {
+    for (const line of wrapText(ctx, `“${recap.tasteLine}”`, maxW, 2, '…”')) {
       ctx.fillText(line, x, y)
       y += 58
     }
   }
 
-  ctx.font = '500 28px Inter, system-ui, sans-serif'
+  ctx.font = cardFont('text', 500, 28)
   ctx.fillStyle = COLORS.textMuted
   ctx.textAlign = 'center'
   ctx.fillText(SHARE_CARD_FOOTER, W / 2, footerY)
