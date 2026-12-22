@@ -5661,6 +5661,19 @@ html.keyboard-open .auth-screen {
   position: absolute;
 }
 
+/* The way out of a saved account that won't come back (#452), under that message. */
+.auth-use-another {
+  align-self: center;
+  min-height: 44px;
+  margin-top: -0.4rem;
+  font-size: var(--fs-15);
+}
+
+.auth-form .auth-use-another {
+  align-self: flex-start;
+  margin: -0.6rem 0 -0.4rem;
+}
+
 /* Gone by itself: hidden, but its room stays until the next tap (AuthScreen.tsx). */
 .auth-notice-room {
   visibility: hidden;

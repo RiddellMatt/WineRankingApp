@@ -6,14 +6,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT, PRO_CONFIG } from '../../src/config.ts'
-import { USER_ID, createBackend } from './backend.mjs'
+import { ACCOUNTS, createBackend, SECOND_USER_ID, USER_ID } from './backend.mjs'
 import { assertClearOfTabBar, assertTheme, expireSession, isUnderTabBar, openApp, openPaywall, showToast } from './index.mjs'
 
 const text = (page) => page.evaluate(() => document.body.innerText)
 const segments = (page) => page.locator('.cellar-segment-btn').allInnerTexts()
 
 /** The account's cellar as the app keeps it on the phone. */
-const savedCopy = (page) => page.evaluate((id) => localStorage.getItem(`decanti.cellar-cache.v1.${id}`), USER_ID)
+const savedCopy = (page, userId = USER_ID) => page.evaluate((id) => localStorage.getItem(`decanti.cellar-cache.v1.${id}`), userId)
 
 /**
  * Both counts, and every wine in Tried and Want to try, in order. Names only: the
@@ -65,11 +65,12 @@ const savedRefreshToken = (page) => page.evaluate(() => {
   return key ? JSON.parse(localStorage.getItem(key)).refresh_token : null
 })
 
-/** Moves the page's clock on, so auth-js's minute between failed refreshes needn't be waited out. */
-const skipAhead = (page, ms) => page.evaluate((ahead) => {
+/** Moves the page's clock on, so auth-js's minute between failed refreshes needn't be waited out. Then presses `press`, if given. */
+const skipAhead = (page, ms, press = null) => page.evaluate(([ahead, button]) => {
   const Before = window.Date
   window.Date = new Proxy(Before, { get: (target, key) => (key === 'now' ? () => Before.now() + ahead : Reflect.get(target, key)) })
-}, ms)
+  if (button) document.querySelector(button).click()
+}, [ms, press])
 
 /** A guest whose token ran out overnight, relaunched without signal: the welcome screen (#452). */
 async function relaunchExpired(page) {
@@ -86,6 +87,48 @@ async function signOut(page) {
   if (await settings.count()) await settings.first().click()
   await page.getByRole('button', { name: 'Sign out' }).click()
 }
+
+const GUEST_STAYS = 'Your guest wines are still here. To use another account, go to More, then Save your account.'
+const ACCOUNT_STAYS = "You're still signed in. To use another account, sign out first."
+const LEAVE = 'Use another account'
+/** The email forms, by the button that sends each. */
+const EMAIL_FORMS = ['Sign in', 'Create account', 'Send code']
+const PASSWORD_SIGN_IN = '/auth/v1/token?grant_type=password'
+const DEAD = { status: 400, body: { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' } }
+
+/** Counts every email request: sign-in, sign-up, reset and reset code. */
+function countEmail(page) {
+  const sent = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (request.method() !== 'POST') return
+    if (/\/auth\/v1\/(signup|recover|verify|otp)$/.test(url.pathname) || url.search.includes('grant_type=password')) sent.push(url.pathname + url.search)
+  })
+  return sent
+}
+
+/** Opens one of the email forms from the welcome choices and fills it in. */
+async function fillEmail(page, button = 'Sign in') {
+  await tap(page, 'Continue with email')
+  if (button === 'Create account') {
+    await tap(page, 'Need an account? Sign up')
+    await page.locator('[name="displayName"]').fill('Sam Vale')
+  }
+  if (button === 'Send code') await tap(page, 'Forgot password?')
+  await page.locator('[name="email"]').fill('second@example.com')
+  if (button !== 'Send code') await page.locator('[name="password"]').fill('not-a-secret')
+}
+const submit = (page) => page.locator('.auth-submit').click()
+const typed = (page) => page.locator('.auth-form input').evaluateAll((inputs) => inputs.map((input) => input.value))
+const savedUser = (page) => page.evaluate(() => {
+  const key = Object.keys(localStorage).find((name) => name.endsWith('-auth-token'))
+  return key ? JSON.parse(localStorage.getItem(key)).user.id : null
+})
+
+/** Routes that answer the first person's renewals with `refuse()`, while it gives an answer. */
+const renewing = (refuse) => ({
+  [TOKEN]: ({ url, body }) => (url.searchParams.get('grant_type') === 'refresh_token' && body.refresh_token.startsWith('harness-1') ? refuse() : undefined),
+})
 
 /** Opens the app, runs the check on it and closes it. */
 async function withApp(options, run) {
@@ -506,6 +549,204 @@ const checks = {
         }
       }
     }
+  },
+  '20 email and a saved account, no connection: ten submits of each form send nothing, then the account opens by itself (#452)': async () => {
+    await Promise.all(EMAIL_FORMS.map((button) => withApp({ account: 'guest', emailAccount: 'pro' }, async (page) => {
+      const cellar = await shownCellar(page)
+      const copy = await savedCopy(page, USER_ID)
+      const sent = countEmail(page)
+      await relaunchExpired(page)
+      const saved = await savedRefreshToken(page)
+      await fillEmail(page, button)
+      const fields = await typed(page)
+      for (let i = 0; i < 10; i++) await expectNotice(page, new RegExp(`^${button}$`), RECONNECTING)
+      assert.deepEqual([sent, await savedRefreshToken(page), await typed(page)], [[], saved, fields])
+      assert.equal(await page.getByRole('button', { name: LEAVE }).count(), 0, 'no way to give the account up without a connection')
+      await page.context().setOffline(false)
+      await skipAhead(page, 90_000)
+      await page.locator('.toast').filter({ hasText: GUEST_STAYS }).waitFor({ timeout: 20_000 })
+      await page.locator('.tabs-dock').waitFor()
+      assert.deepEqual([sent, await savedUser(page)], [[], USER_ID])
+      assert.deepEqual(await shownCellar(page), cellar)
+      // Their wines are still the ones on the phone (#461).
+      assert.equal(await savedCopy(page, USER_ID), copy)
+      await page.context().setOffline(true)
+      await page.reload()
+      await page.locator('.cellar-load-error').waitFor()
+      assert.deepEqual(await shownCellar(page), cellar)
+    })))
+    // The code step, which a saved account can only meet by coming back while it is open.
+    await withApp({ account: 'signed-out', routes: { 'POST /auth/v1/recover': {} } }, async (page) => {
+      await fillEmail(page, 'Send code')
+      await submit(page)
+      await page.getByRole('heading', { name: 'Enter the code' }).waitFor()
+      const sent = countEmail(page)
+      const { session } = createBackend({ account: 'guest' })
+      await page.evaluate((saved) => localStorage.setItem('sb-decanti-harness-auth-token', saved), JSON.stringify({ ...session(), expires_at: 1 }))
+      await page.context().setOffline(true)
+      await page.locator('.reset-code-input').fill('123456')
+      await page.locator('.auth-notice p').waitFor()
+      assert.deepEqual([await notice(page), await page.locator('.reset-code-input').inputValue(), sent], [RECONNECTING, '123456', []])
+    })
+  },
+  '21 email at once after reconnecting: the saved account opens with a toast, or a dead one gives way (#452)': async () => {
+    for (const [account, words] of [['guest', GUEST_STAYS], ['free', ACCOUNT_STAYS]]) {
+      await Promise.all(EMAIL_FORMS.map(async (button) => {
+        // Held back until the submit, so the app doesn't open by itself first.
+        let hold = false
+        await withApp({ account, emailAccount: 'pro', routes: renewing(() => (hold ? null : undefined)) }, async (page) => {
+          const cellar = await shownCellar(page)
+          const sent = countEmail(page)
+          hold = true
+          await relaunchExpired(page)
+          await fillEmail(page, button)
+          await page.context().setOffline(false)
+          await later(300)
+          hold = false
+          await skipAhead(page, 90_000, '.auth-submit')
+          await page.locator('.toast').filter({ hasText: words }).waitFor({ timeout: 20_000 })
+          await page.locator('.tabs-dock').waitFor()
+          assert.deepEqual([sent, await savedUser(page)], [[], USER_ID], `${account}, ${button}`)
+          assert.deepEqual(await shownCellar(page), cellar)
+        })
+      }))
+    }
+    let dead = false
+    await withApp({ account: 'guest', emailAccount: 'pro', routes: renewing(() => (dead ? DEAD : undefined)) }, async (page) => {
+      const sent = countEmail(page)
+      await relaunchExpired(page)
+      await fillEmail(page)
+      dead = true
+      await page.context().setOffline(false)
+      await submit(page)
+      await page.locator('.tabs-dock').waitFor({ timeout: 20_000 })
+      assert.deepEqual([sent, await savedUser(page), await page.locator('.toast').count()], [[PASSWORD_SIGN_IN], SECOND_USER_ID, 0])
+    })
+  },
+  '22 a server that answers but not about the session: kept, the form comes back, and "Use another account" asks before it ends it (#452)': async () => {
+    const answers = { 503: () => ({ status: 503, body: {} }), 'a code nobody knows': () => ({ status: 400, body: { code: 'something_new', message: 'No' } }), 'a proxy page': () => ({ status: 403, body: '<html>Sign in to the Wi-Fi</html>' }), 'no answer': () => later(120_000).then(() => null) }
+    await Promise.all(Object.entries(answers).flatMap(([name, answer]) => ['guest', 'free'].map(async (account) => {
+      let refuse = false
+      await withApp({ account, emailAccount: 'pro', routes: renewing(() => (refuse ? answer() : undefined)) }, async (page) => {
+        const sent = countEmail(page)
+        await relaunchExpired(page)
+        const saved = await savedRefreshToken(page)
+        const copy = await savedCopy(page, USER_ID)
+        await fillEmail(page)
+        const fields = await typed(page)
+        refuse = true
+        await page.context().setOffline(false)
+        await submit(page)
+        const leave = page.getByRole('button', { name: LEAVE })
+        await leave.waitFor({ timeout: 20_000 })
+        assert.equal(await notice(page), RECONNECTING)
+        assert.equal(await page.locator('.auth-commit button:disabled').count(), 0, `${name}: the form can be used again`)
+        // Gone while there is no connection, with its room kept.
+        const tops = () => page.evaluate(() => [...document.querySelectorAll('.auth-commit .btn')].map((button, i, all) => button.getBoundingClientRect().top - all[0].getBoundingClientRect().top))
+        const before = await tops()
+        await page.context().setOffline(true)
+        await leave.waitFor({ state: 'hidden', timeout: 2000 })
+        assert.deepEqual(await tops(), before)
+        await page.context().setOffline(false)
+        await leave.waitFor({ timeout: 8000 })
+
+        const dialog = page.getByRole('alertdialog')
+        await leave.click()
+        assert.match(await dialog.innerText(), account === 'guest' ? /won't be able to get back to it, or to anything saved only in it/ : /signed out on this phone\. You can sign in to this account again later/)
+        await dialog.getByRole('button', { name: 'Cancel' }).click()
+        await dialog.waitFor({ state: 'detached' })
+        assert.deepEqual([sent, await savedRefreshToken(page), await typed(page), await notice(page)], [[], saved, fields, RECONNECTING])
+        await leave.click()
+        await dialog.getByRole('button', { name: account === 'guest' ? 'Leave guest account' : 'Sign out' }).click()
+        await page.locator('.auth-notice p').waitFor({ state: 'detached' })
+        await later(500)
+        assert.deepEqual([sent, await savedRefreshToken(page), await typed(page)], [[], null, fields], 'ended, and nothing sent by itself')
+        await submit(page)
+        await page.locator('.tabs-dock').waitFor({ timeout: 12_000 })
+        await later(1500)
+        assert.deepEqual([sent, await savedUser(page)], [[PASSWORD_SIGN_IN], SECOND_USER_ID], name)
+        assert.match(await text(page), /Tried \(24\)/)
+        assert.equal(await savedCopy(page, USER_ID), copy, "the first account's copy is left alone")
+      })
+    })))
+  },
+  '23 nothing moves while "Use another account" shows, or when the message clears (#452)': async () => {
+    const cases = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => [100, 150].flatMap((textScale) => ['choices', 'email'].map((kind) => ({ size, theme, textScale, kind })))))
+    const check = async ({ kind, ...look }) => {
+      const name = `${kind} ${Object.values(look).join(' ')}`
+      let answer
+      await withApp({ account: 'guest', ...look, routes: renewing(() => answer) }, async (page) => {
+        await relaunchExpired(page)
+        if (kind === 'email') await fillEmail(page)
+        answer = { status: 503, body: {} }
+        await page.context().setOffline(false)
+        await later(300)
+        if (kind === 'email') await submit(page)
+        else await tap(page, WAYS_IN[2])
+        const leave = page.getByRole('button', { name: LEAVE })
+        await leave.waitFor({ timeout: 20_000 })
+        await later(300)
+        // All of the message and the button are on screen without scrolling by hand.
+        for (const part of [page.locator('.auth-notice p'), leave]) {
+          const box = await part.boundingBox()
+          assert.ok(box.y >= 0 && box.y + box.height <= page.viewportSize().height, `${name}: on screen`)
+        }
+        const box = await leave.boundingBox()
+        assert.ok(box.height >= 44, `${name}: 44px`)
+        const places = () => page.evaluate(() => [...document.querySelectorAll('.auth-commit .btn, .auth-guest')].map((button) => button.getBoundingClientRect().top))
+        const before = await places()
+        await later(6000)
+        assert.deepEqual(await places(), before, `${name}: nothing moved while it showed`)
+        // Dead now: the message goes, and its room and the button's stay.
+        answer = DEAD
+        await skipAhead(page, 90_000)
+        await page.locator('.auth-notice p').waitFor({ state: 'detached', timeout: 20_000 })
+        await later(300)
+        assert.deepEqual(await places(), before, `${name}: nothing moved when it cleared`)
+        assert.equal(await leave.count(), 0, `${name}: the button went too`)
+      })
+    }
+    for (let i = 0; i < cases.length; i += 8) await Promise.all(cases.slice(i, i + 8).map(check))
+  },
+  '24 two people on one phone: signing out offline, then in by email, shows each only their own wines (#452, #461)': async () => {
+    await Promise.all(['pro', 'signed-out'].flatMap((emailAccount) => [false, true].map((expired) => withApp({ account: 'free', emailAccount }, async (page) => {
+      const first = await shownCellar(page)
+      const copy = await savedCopy(page, USER_ID)
+      if (expired) await expireSession(page)
+      await page.context().setOffline(true)
+      if (!expired) {
+        await page.reload()
+        await page.locator('.cellar-load-error').waitFor()
+        assert.deepEqual(await shownCellar(page), first)
+      }
+      await signOut(page)
+      await page.locator('.auth-choices').waitFor({ timeout: 2000 })
+      assert.equal(await savedUser(page), null)
+      const sent = countEmail(page)
+      await page.context().setOffline(false)
+      await fillEmail(page)
+      await submit(page)
+      await page.locator('.tabs-dock').waitFor({ timeout: 12_000 })
+      await later(1500)
+      assert.deepEqual([sent, await savedUser(page), await page.locator('.toast').count()], [[PASSWORD_SIGN_IN], SECOND_USER_ID, 0])
+      const own = emailAccount === 'pro' ? 24 : 0
+      const seen = async () => {
+        await page.locator('.tabs-dock button').first().click()
+        assert.equal(JSON.parse(await savedCopy(page, SECOND_USER_ID)).length, ACCOUNTS[emailAccount].tried + ACCOUNTS[emailAccount].wishlist)
+        const shown = await text(page)
+        if (own) assert.match(shown, /Tried \(24\)/)
+        else assert.doesNotMatch(shown, new RegExp(first.tried[0]))
+        assert.doesNotMatch(shown, /Bring your wines|Upload/i)
+        assert.equal(await savedCopy(page, USER_ID), copy, "the first person's copy is left alone")
+      }
+      await seen()
+      // Launched again without signal, it is still the second person's.
+      await page.context().setOffline(true)
+      await page.reload()
+      await page.locator('.cellar-load-error').waitFor()
+      assert.equal(await savedUser(page), SECOND_USER_ID)
+      await seen()
+    }))))
   },
 }
 

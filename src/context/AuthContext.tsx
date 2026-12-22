@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -12,8 +13,16 @@ import { syncAnalyticsOptOut } from '../lib/analyticsOptOutSync'
 import { startNativeOAuth } from '../lib/mobileOAuth'
 import { hasNativeAppleSignIn, signInWithAppleNative } from '../lib/appleSignIn'
 import { isNativeApp } from '../lib/platform'
-import { endSession, getSupabase, hasSavedSession, isSupabaseConfigured, wasSignedOut } from '../lib/supabase'
-import { createWayIn, WAY_IN_TIMEOUT_MS, type WayInNotice, type WayInResult } from '../lib/authWayIn'
+import { endSession, getSavedAccount, getSupabase, hasSavedSession, isSupabaseConfigured, wasSignedOut } from '../lib/supabase'
+import {
+  createWayIn,
+  leaveAccountQuestion,
+  stillSignedInText,
+  WAY_IN_TIMEOUT_MS,
+  type WayInNotice,
+  type WayInResult,
+} from '../lib/authWayIn'
+import { askConfirm, showError, showToast } from '../lib/feedback'
 import { STORAGE_PREFIX } from '../brand'
 import { getDeviceId, loadRememberedReferralCode } from '../lib/referrals'
 import { passwordResetRedirectUrl } from '../lib/passwordReset'
@@ -50,8 +59,12 @@ interface AuthState {
     password: string,
     displayName?: string,
     referralCode?: string,
-  ) => Promise<SignUpResult>
-  signIn: (email: string, password: string) => Promise<string | null>
+  ) => Promise<WayInResult & { needsConfirmation: boolean }>
+  /**
+   * This, `signUp`, `sendPasswordReset` and `verifyResetCode` send nothing while an
+   * account is saved on this phone but not open: they put that one back first (#452).
+   */
+  signIn: (email: string, password: string) => Promise<WayInResult>
   signInWithOAuth: (provider: Provider) => Promise<WayInResult>
   /** True for a guest (Supabase anonymous user) who has not saved the account yet. */
   isGuest: boolean
@@ -61,6 +74,10 @@ interface AuthState {
   saveGuestWithOAuth: (provider: Provider) => Promise<WayInResult>
   /** While a connection notice shows: true once it no longer holds. Never signs in or creates an account. */
   recheckConnection: (notice: WayInNotice) => Promise<boolean>
+  /** Whether the server answered the last connection check. */
+  serverAnswers: boolean
+  /** Asks, then ends the saved account that can't be put back. Resolves true once nothing is saved. */
+  leaveSavedAccount: () => Promise<boolean>
   /** Save a guest account with an email and password. */
   saveGuestWithEmail: (email: string, password: string, displayName?: string) => Promise<SignUpResult>
   signOut: () => Promise<void>
@@ -69,9 +86,9 @@ interface AuthState {
   /** Send the sign-up confirmation email again. */
   resendConfirmation: (email: string) => Promise<string | null>
   /** Email a link, and a code, to choose a new password. */
-  sendPasswordReset: (email: string) => Promise<string | null>
+  sendPasswordReset: (email: string) => Promise<WayInResult>
   /** Sign in with the code from the reset email; the new-password screen follows. */
-  verifyResetCode: (email: string, code: string) => Promise<string | null>
+  verifyResetCode: (email: string, code: string) => Promise<WayInResult>
   /** Signed in from a reset link: choose a new password before the app opens. */
   passwordRecovery: boolean
   /** A reset link that failed, in plain words, for the sign-in screen. */
@@ -119,6 +136,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null
   })
 
+  // The last check's answer: a ref for the tap that ran it, state for the screen.
+  const [serverAnswers, setServerAnswers] = useState(false)
+  const answered = useRef(false)
+  /** Whose saved account an email form is waiting for, to say why it opened instead. */
+  const heldFor = useRef<string | null>(null)
+  const openSession = useRef<Session | null>(null)
+
   const [wayIn] = useState(() =>
     createWayIn({
       check: async () => {
@@ -126,6 +150,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const code = await verifySupabaseConnection(url ?? '', anonKey ?? '', WAY_IN_TIMEOUT_MS)
         // The key was refused at launch, but isn't now.
         if (code !== 'invalid_api_key') setConfigError(null)
+        answered.current = code === null
+        setServerAnswers(code === null)
         return code
       },
       onRefused: (code) => friendlySupabaseConfigError(code) ?? GUEST_FAILED,
@@ -167,7 +193,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       // Signed out while this was loading.
       if (cancelled || wasSignedOut(nextSession)) return
-      setSession(nextSession)
+      // Finding nothing can take half a minute. Someone who left the saved account
+      // meanwhile may have opened another one.
+      setSession((open) => nextSession ?? open)
       setLoading(false)
     })()
 
@@ -176,7 +204,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (cancelled || wasSignedOut(next)) return
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
       if (event === 'SIGNED_OUT') setPasswordRecovery(false)
-      setSession(next)
+      // The first event is the launch's answer too, and can be as late.
+      setSession((open) => next ?? (event === 'INITIAL_SESSION' ? open : null))
       if (next) {
         setOfflineMode(false)
         localStorage.removeItem(OFFLINE_KEY)
@@ -216,6 +245,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [configured])
 
   useEffect(() => {
+    openSession.current = session
+    sayWhoOpened(passwordRecovery)
+  }, [session, passwordRecovery])
+
+  useEffect(() => {
     const userId = session?.user?.id ?? null
     void syncRevenueCatUser(userId).catch((err) => {
       console.warn('RevenueCat user sync failed:', err)
@@ -236,30 +270,75 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     syncAnalyticsOptOut(user)
   }, [session?.user])
 
+  /** Once: the saved account opened, not the one typed into the email form. */
+  function sayWhoOpened(recovering: boolean): void {
+    const user = openSession.current?.user
+    if (!user || !heldFor.current) return
+    const expected = heldFor.current === user.id && !recovering
+    heldFor.current = null
+    if (expected) showToast(stillSignedInText(Boolean(user.is_anonymous)))
+  }
+
+  /** Adds whether the person may give up the saved account: only once the server has answered. */
+  function offerToLeave(result: WayInResult): WayInResult {
+    return result.status === 'reconnecting' ? { ...result, canLeave: answered.current } : result
+  }
+
+  /**
+   * Every email request that could replace a saved account: puts that account
+   * back first, and sends nothing unless there is none or it is dead (#452).
+   */
+  async function byEmail(send: () => Promise<WayInResult>): Promise<WayInResult> {
+    // A guest saving their account is already using it.
+    if (session) return send()
+    let held: WayInResult | null
+    try {
+      heldFor.current = (await getSavedAccount())?.id ?? null
+      held = await wayIn.beforeEmail()
+    } catch (err) {
+      console.error('Reading the saved account failed:', err)
+      return { status: 'error', message: GUEST_FAILED }
+    }
+    if (held) {
+      // It may have opened by itself just before this began.
+      sayWhoOpened(false)
+      return offerToLeave(held)
+    }
+    heldFor.current = null
+    return send()
+  }
+
   async function signUp(
     email: string,
     password: string,
     displayName?: string,
     referralCode?: string,
-  ): Promise<SignUpResult> {
+  ): Promise<WayInResult & { needsConfirmation: boolean }> {
     const trimmedName = displayName?.trim()
     const code = (referralCode || loadRememberedReferralCode()).trim()
     const data: Record<string, string> = { device_id: getDeviceId() }
     if (trimmedName) data.display_name = trimmedName
     if (code) data.referral_code = code
-    const { data: result, error } = await getSupabase().auth.signUp({
-      email,
-      password,
-      options: { data },
+    let needsConfirmation = false
+    const result = await byEmail(async () => {
+      const { data: created, error } = await getSupabase().auth.signUp({
+        email,
+        password,
+        options: { data },
+      })
+      if (error) return { status: 'error', message: friendlyEmailAuthError(error.message) }
+      // A session means the account is ready and the person is signed in.
+      needsConfirmation = !created.session
+      return { status: 'ok' }
     })
-    if (error) return { error: friendlyEmailAuthError(error.message), needsConfirmation: false }
-    // A session means the account is ready and the person is signed in.
-    return { error: null, needsConfirmation: !result.session }
+    return { ...result, needsConfirmation }
   }
 
-  async function signIn(email: string, password: string): Promise<string | null> {
-    const { error } = await getSupabase().auth.signInWithPassword({ email, password })
-    return error ? friendlyEmailAuthError(error.message) : null
+  function signIn(email: string, password: string): Promise<WayInResult> {
+    return byEmail(async () => {
+      const { error } = await getSupabase().auth.signInWithPassword({ email, password })
+      return error ? { status: 'error', message: friendlyEmailAuthError(error.message) } : { status: 'ok' }
+    })
   }
 
   async function resendConfirmation(email: string): Promise<string | null> {
@@ -269,22 +348,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null
   }
 
-  async function sendPasswordReset(email: string): Promise<string | null> {
-    const { error } = await getSupabase().auth.resetPasswordForEmail(email, {
-      redirectTo: passwordResetRedirectUrl(isNativeApp(), window.location.origin),
+  function sendPasswordReset(email: string): Promise<WayInResult> {
+    return byEmail(async () => {
+      const { error } = await getSupabase().auth.resetPasswordForEmail(email, {
+        redirectTo: passwordResetRedirectUrl(isNativeApp(), window.location.origin),
+      })
+      if (error) return { status: 'error', message: friendlyEmailAuthError(error.message) }
+      track({ name: 'password_reset_requested' })
+      return { status: 'ok' }
     })
-    if (error) return friendlyEmailAuthError(error.message)
-    track({ name: 'password_reset_requested' })
-    return null
   }
 
-  async function verifyResetCode(email: string, code: string): Promise<string | null> {
-    const { error } = await getSupabase().auth.verifyOtp({ email, token: code, type: 'recovery' })
-    if (error) return friendlyResetCodeError(error.message)
-    track({ name: 'password_reset_code_verified' })
-    // Supabase sends PASSWORD_RECOVERY too; this also covers listeners added later.
-    notePasswordRecovery()
-    return null
+  function verifyResetCode(email: string, code: string): Promise<WayInResult> {
+    return byEmail(async () => {
+      const { error } = await getSupabase().auth.verifyOtp({ email, token: code, type: 'recovery' })
+      if (error) return { status: 'error', message: friendlyResetCodeError(error.message) }
+      track({ name: 'password_reset_code_verified' })
+      // Supabase sends PASSWORD_RECOVERY too; this also covers listeners added later.
+      notePasswordRecovery()
+      return { status: 'ok' }
+    })
   }
 
   async function updatePassword(password: string): Promise<string | null> {
@@ -305,8 +388,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function enter(start: () => Promise<WayInResult>): Promise<WayInResult> {
     // Only a missing or placeholder key: nothing to check until the app is rebuilt.
     if (!configured && configError) return { status: 'error', message: configError }
+    heldFor.current = null
     try {
-      return await wayIn.enter(start, { signedIn: Boolean(session) })
+      return offerToLeave(await wayIn.enter(start, { signedIn: Boolean(session) }))
     } catch (err) {
       console.error('Sign-in failed:', err)
       return { status: 'error', message: GUEST_FAILED }
@@ -373,6 +457,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await syncRevenueCatUser(null).catch(() => {})
   }
 
+  async function leaveSavedAccount(): Promise<boolean> {
+    try {
+      const account = await getSavedAccount()
+      if (account) {
+        if (!(await askConfirm(leaveAccountQuestion(account.guest)))) return false
+        // It came back while the question was up: keep it.
+        if (openSession.current) {
+          showToast(stillSignedInText(account.guest))
+          return false
+        }
+        heldFor.current = null
+        await signOut()
+      }
+      return true
+    } catch (err) {
+      showError(GUEST_FAILED, err)
+      return false
+    }
+  }
+
   function exitOffline(): void {
     setOfflineMode(false)
     localStorage.removeItem(OFFLINE_KEY)
@@ -394,6 +498,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         continueAsGuest,
         saveGuestWithOAuth,
         recheckConnection: wayIn.recheck,
+        serverAnswers,
+        leaveSavedAccount,
         saveGuestWithEmail,
         signOut,
         exitOffline,

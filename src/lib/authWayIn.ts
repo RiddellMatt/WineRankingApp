@@ -1,7 +1,8 @@
 /**
  * What happens between tapping "Try it first", Apple or Google and the request
  * that signs someone in (#428): check the connection, put back an account
- * that is still saved on the phone, and only then start something new.
+ * that is still saved on the phone, and only then start something new. The
+ * email forms do the same when an account is saved (#452).
  */
 import type { Session } from '@supabase/supabase-js'
 
@@ -12,7 +13,11 @@ export const RECHECK_MS = 5000
 
 /** Why a tap didn't get in, when the connection is the reason. */
 export type WayInNotice = 'offline' | 'reconnecting'
-export type WayInResult = { status: 'ok' } | { status: WayInNotice } | { status: 'error'; message: string }
+export type WayInResult =
+  | { status: 'ok' }
+  /** `canLeave`: the server answers but the saved account isn't back, so the person may give it up (#452). */
+  | { status: WayInNotice; canLeave?: boolean }
+  | { status: 'error'; message: string }
 
 /** The words for each notice; `saving` is the "Save your account" sheet. */
 export function wayInNoticeText(notice: WayInNotice, saving: boolean): string {
@@ -20,6 +25,29 @@ export function wayInNoticeText(notice: WayInNotice, saving: boolean): string {
   return saving
     ? 'Saving your account needs a connection. Try again when you have signal.'
     : 'You need a connection to sign in or try Decanti. Try again when you have signal.'
+}
+
+/** The toast when an email form opened the account already saved on the phone instead (#452). */
+export function stillSignedInText(guest: boolean): string {
+  return guest
+    ? 'Your guest wines are still here. To use another account, go to More, then Save your account.'
+    : "You're still signed in. To use another account, sign out first."
+}
+
+/** What "Use another account" asks before it ends the saved account, and what that loses (#452). */
+export function leaveAccountQuestion(guest: boolean) {
+  return guest
+    ? {
+        title: 'Leave your guest account?',
+        message: "You won't be able to get back to it, or to anything saved only in it, including your wines.",
+        confirmLabel: 'Leave guest account',
+        destructive: true,
+      }
+    : {
+        title: 'Use another account?',
+        message: "You'll be signed out on this phone. You can sign in to this account again later.",
+        confirmLabel: 'Sign out',
+      }
 }
 
 /**
@@ -50,6 +78,12 @@ export interface WayIn {
    * account: a guest saving their account is already using it.
    */
   enter: (start: () => Promise<WayInResult>, options: { signedIn: boolean }) => Promise<WayInResult>
+  /**
+   * For the email forms: null when no account is saved, or the server says it is
+   * dead, and the request may be sent. Otherwise what happened instead; 'ok' is
+   * the saved account opening. Without one it checks nothing.
+   */
+  beforeEmail: () => Promise<WayInResult | null>
   /** Looks again while a notice shows. True when it no longer holds. Never starts anything new. */
   recheck: (notice: WayInNotice) => Promise<boolean>
 }
@@ -73,18 +107,20 @@ export function createWayIn(deps: WayInDeps): WayIn {
     return (await deps.hasSavedSession()) ? 'waiting' : 'gone'
   }
 
+  /** What stands in the way of something new, or null when nothing does. */
+  async function heldBack(code: string | null, saved: boolean): Promise<WayInResult | null> {
+    if (isUnreachable(code)) return { status: saved ? 'reconnecting' : 'offline' }
+    if (code) return { status: 'error', message: deps.onRefused(code) }
+    const outcome = saved ? await restore() : 'gone'
+    if (outcome === 'gone') return null
+    return { status: outcome === 'restored' ? 'ok' : 'reconnecting' }
+  }
+
   async function run(start: () => Promise<WayInResult>, signedIn: boolean): Promise<WayInResult> {
     const code = await deps.check()
     // Read after the check: the account may have come back during it.
     const saved = !signedIn && (await deps.hasSavedSession())
-    if (isUnreachable(code)) return { status: saved ? 'reconnecting' : 'offline' }
-    if (code) return { status: 'error', message: deps.onRefused(code) }
-    if (saved) {
-      const outcome = await restore()
-      if (outcome === 'restored') return { status: 'ok' }
-      if (outcome === 'waiting') return { status: 'reconnecting' }
-    }
-    return start()
+    return (await heldBack(code, saved)) ?? start()
   }
 
   return {
@@ -93,6 +129,9 @@ export function createWayIn(deps: WayInDeps): WayIn {
         running = null
       })
       return running
+    },
+    async beforeEmail() {
+      return (await deps.hasSavedSession()) ? heldBack(await deps.check(), true) : null
     },
     async recheck(notice) {
       if (isUnreachable(await deps.check())) return false

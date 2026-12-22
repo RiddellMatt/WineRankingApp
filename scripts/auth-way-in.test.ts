@@ -188,6 +188,36 @@ test('a session the server calls dead lets the same tap carry on (#428)', async 
   }
 })
 
+test('an email form waits for the saved account through every answer that is not about it, and never for good (#452)', async () => {
+  const answers: Record<string, () => Response | Promise<Response>> = {
+    'no answer': () => { throw new TypeError('Load failed') },
+    'an answer that never comes': () => new Promise(() => {}),
+    503: () => new Response('{}', { status: 503 }),
+    429: () => Response.json({ message: 'Too many requests' }, { status: 429 }),
+    'a proxy page': () => new Response('<html>', { status: 403 }),
+    'a code nobody knows': () => Response.json({ code: 'something_new' }, { status: 400 }),
+  }
+  for (const [name, answer] of Object.entries(answers)) {
+    const account = savedAccount(answer as () => Response)
+    const start = Date.now()
+    assert.deepEqual(await account.it.beforeEmail(), { status: 'reconnecting' }, name)
+    assert.ok(Date.now() - start < 1000, `${name}: gives up waiting`)
+    assert.equal(account.saved(), 'old', name)
+    account.end()
+  }
+})
+
+test('an email form gives way to a restored account, a refused key or no connection, and goes ahead only without one (#452)', async () => {
+  const back = savedAccount(() => back.fresh())
+  assert.deepEqual([await back.it.beforeEmail(), back.restored, back.saved()], [OK, ['guest-1'], 'new'])
+  const dead = savedAccount(DEAD)
+  assert.deepEqual([await dead.it.beforeEmail(), dead.restored, dead.saved()], [null, [], null])
+  const saved = { hasSavedSession: async () => true, getSession: async () => assert.fail('no restore') }
+  assert.deepEqual(await wayIn({ ...saved, check: async () => 'network_error' }).it.beforeEmail(), { status: 'reconnecting' })
+  assert.deepEqual(await wayIn({ ...saved, check: async () => 'invalid_api_key' }).it.beforeEmail(), { status: 'error', message: 'refused invalid_api_key' })
+  assert.equal(await wayIn({ check: async () => assert.fail('no check without a saved account') }).it.beforeEmail(), null)
+})
+
 test('rechecking never starts anything (#428)', async () => {
   let code: string | null = 'http_503'
   const { it, starts } = wayIn({ check: async () => code })

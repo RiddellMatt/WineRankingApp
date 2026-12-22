@@ -11,7 +11,7 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { createServer } from 'vite'
 import { createSavedSession } from '../src/lib/savedSession.ts'
-import { GUEST_FAILED } from '../src/lib/supabaseConfig.ts'
+import { COULD_NOT_REACH, GUEST_FAILED } from '../src/lib/supabaseConfig.ts'
 import type { useAuth } from '../src/context/AuthContext.tsx'
 
 const KEY = 'sb-fakeproj-auth-token'
@@ -35,10 +35,15 @@ const NO_ANSWER: Answer = () => { throw new TypeError('Load failed') }
 const settings: Answer = () => Response.json({})
 let answers: Record<string, Answer> = {}
 let sent: string[] = []
+/** The same requests by what they do: 'token refresh_token' renews a session, 'token password' signs in. */
+let asked: string[] = []
 globalThis.fetch = async (input) => {
   const url = new URL(String(input instanceof Request ? input.url : input))
   const name = url.pathname.replace('/auth/v1/', '')
   sent.push(name)
+  const grant = url.searchParams.get('grant_type')
+  asked.push(grant ? `${name} ${grant}` : name)
+  if (grant && answers[`${name} ${grant}`]) return answers[`${name} ${grant}`]()
   return (answers[name] ?? NO_ANSWER)()
 }
 
@@ -47,6 +52,7 @@ const vite = await createServer({ configFile: false, envDir: false, logLevel: 'e
 } })
 after(() => vite.close())
 const context = (await vite.ssrLoadModule('/src/context/AuthContext.tsx')) as typeof import('../src/context/AuthContext.tsx')
+const { setFeedbackListener } = (await vite.ssrLoadModule('/src/lib/feedback.ts')) as typeof import('../src/lib/feedback.ts')
 const { getSupabase } = (await vite.ssrLoadModule('/src/lib/supabase.ts')) as typeof import('../src/lib/supabase.ts')
 
 function openAuth() {
@@ -84,6 +90,7 @@ beforeEach(async () => {
   await getSupabase().auth.initialize()
   store.clear()
   sent = []
+  asked = []
 })
 
 test('Try it first checks the connection and the saved account before a sign-up (#428)', async () => {
@@ -292,4 +299,268 @@ test('on a phone, where storage takes a moment, a refresh being saved during the
     await later(60)
     assert.deepEqual([disk.has(KEY), open], [false, null], `signed out ${delay}ms into the refresh, logout ${logout}`)
   }
+})
+
+// Email on the welcome screen (#452).
+
+const GUEST_STAYS = 'Your guest wines are still here. To use another account, go to More, then Save your account.'
+const ACCOUNT_STAYS = "You're still signed in. To use another account, sign out first."
+const DEAD: Answer = () => Response.json({ code: 'refresh_token_not_found' }, { status: 400 })
+const guestSession = (expiresIn: number, who: string) => {
+  const guest = session(expiresIn, who)
+  return { ...guest, user: { ...guest.user, is_anonymous: true } }
+}
+const savedId = () => (store.has(KEY) ? JSON.parse(store.get(KEY)!).user.id : null)
+/** The four email requests, and what each sends. */
+const EMAIL = {
+  'token password': (auth: ReturnType<typeof useAuth>) => auth.signIn('b@example.com', 'secret-b'),
+  signup: (auth: ReturnType<typeof useAuth>) => auth.signUp('b@example.com', 'secret-b', 'Bea'),
+  recover: (auth: ReturnType<typeof useAuth>) => auth.sendPasswordReset('b@example.com'),
+  verify: (auth: ReturnType<typeof useAuth>) => auth.verifyResetCode('b@example.com', '123456'),
+}
+const emailSent = () => asked.filter((name) => name in EMAIL)
+
+/** Collects toasts, and answers each question with `answer`. */
+function feedback(answer: () => boolean | Promise<boolean> = () => assert.fail('asked something')) {
+  const toasts: string[] = []
+  const questions: { title: string; message?: string }[] = []
+  setFeedbackListener({
+    toast: ({ message }) => void toasts.push(message),
+    confirm: ({ title, message, resolve }) => {
+      questions.push({ title, message })
+      void Promise.resolve(answer()).then(resolve)
+    },
+  })
+  return { toasts, questions }
+}
+
+test('an email form opens the saved account instead of replacing it, and says so once (#452)', async () => {
+  for (const [name, send] of Object.entries(EMAIL)) for (const guest of [true, false]) {
+    const { toasts } = feedback()
+    store.clear()
+    const app = mountAuth()
+    await later(30)
+    const who = `kept-${name}-${guest}`
+    store.set(KEY, JSON.stringify((guest ? guestSession : session)(-3600, who)))
+    answers = { settings, 'token refresh_token': () => Response.json((guest ? guestSession : session)(3600, who)) }
+    asked = []
+    const result = await send(app.auth())
+    await later(30)
+    assert.deepEqual([emailSent(), savedId()], [[], who], name)
+    assert.equal(result.status, 'ok')
+    assert.equal(app.auth().user?.id, who)
+    assert.deepEqual(toasts, [guest ? GUEST_STAYS : ACCOUNT_STAYS])
+    app.unmount()
+  }
+  setFeedbackListener(null)
+})
+
+test('the saved account coming back by itself while an email form waits says so too (#452)', async () => {
+  const { toasts } = feedback()
+  const app = mountAuth()
+  await later(30)
+  store.set(KEY, JSON.stringify(guestSession(-3600, 'back-by-itself')))
+  const check = held()
+  answers = { settings: check.answer, 'token refresh_token': () => Response.json(guestSession(3600, 'back-by-itself')) }
+  asked = []
+  const waiting = app.auth().signIn('b@example.com', 'secret-b')
+  await later(20)
+  await getSupabase().auth.getSession()
+  await later(30)
+  assert.equal(app.auth().user?.id, 'back-by-itself')
+  check.send(Response.json({}))
+  await waiting
+  await later(30)
+  assert.deepEqual([emailSent(), app.auth().user?.id, toasts], [[], 'back-by-itself', [GUEST_STAYS]])
+  app.unmount()
+  setFeedbackListener(null)
+})
+
+test('with the saved account out of reach, ten submits of each email form send nothing and keep it (#452)', async () => {
+  const failures: Record<string, Answer> = {
+    offline: NO_ANSWER,
+    429: () => Response.json({ message: 'Too many requests' }, { status: 429 }),
+    503: () => new Response('{}', { status: 503 }),
+    'a proxy page': () => new Response('<html>', { status: 403 }),
+  }
+  for (const [name, failure] of Object.entries(failures)) for (const send of Object.values(EMAIL)) {
+    store.set(KEY, JSON.stringify(guestSession(-3600, 'out-of-reach')))
+    const before = store.get(KEY)
+    answers = { settings: failure, token: failure, signup: failure, recover: failure, verify: failure }
+    const auth = openAuth()
+    const results = await Promise.all(Array.from({ length: 10 }, () => send(auth)))
+    assert.deepEqual([emailSent(), store.get(KEY)], [[], before], name)
+    for (const result of results) assert.deepEqual([result.status, 'canLeave' in result && result.canLeave], ['reconnecting', false], name)
+  }
+})
+
+test('with nothing saved, a signed-out account or a dead one, the email forms send what they did (#452)', async () => {
+  const user = session(3600, 'second').user
+  for (const [name, send] of Object.entries(EMAIL)) for (const before of ['nothing saved', 'signed out', 'dead']) {
+    store.clear()
+    answers = { settings, logout: () => new Response(null, { status: 204 }), 'token refresh_token': DEAD, 'token password': () => Response.json(session(3600, 'second')), signup: () => Response.json(user), recover: () => Response.json({}), verify: () => Response.json(session(3600, 'second')) }
+    const auth = openAuth()
+    if (before !== 'nothing saved') store.set(KEY, JSON.stringify(session(-3600, `first-${name}-${before}`)))
+    if (before === 'signed out') await auth.signOut()
+    await later(10)
+    asked = []
+    const result = await send(auth)
+    assert.deepEqual(asked, [...(before === 'dead' ? ['settings', 'token refresh_token'] : []), name], before)
+    assert.equal(result.status, 'ok')
+    assert.equal('needsConfirmation' in result && result.needsConfirmation, name === 'signup')
+    assert.equal(savedId(), name === 'signup' || name === 'recover' ? null : 'second')
+  }
+  // Offline with nothing saved: the form's own red message, with no check first.
+  store.clear()
+  answers = {}
+  asked = []
+  assert.deepEqual(await openAuth().signIn('b@example.com', 'secret-b'), { status: 'error', message: COULD_NOT_REACH })
+  assert.deepEqual(asked, ['token password'])
+})
+
+test('signing out under any failure, then in by email as someone else, never opens the first account (#452)', async () => {
+  const failures: Record<string, Answer> = {
+    offline: NO_ANSWER,
+    'no reply at all': () => new Promise(() => {}),
+    429: () => Response.json({ message: 'Too many requests' }, { status: 429 }),
+    503: () => new Response('{}', { status: 503 }),
+    'a proxy page': () => new Response('<html>', { status: 403 }),
+  }
+  const { toasts } = feedback()
+  for (const [name, failure] of Object.entries(failures)) {
+    const first = `first-${name}`
+    store.clear()
+    answers = { settings, 'token refresh_token': () => Response.json(session(3600, first)) }
+    store.set(KEY, JSON.stringify(session(3600, first)))
+    const app = mountAuth()
+    await later(50)
+    assert.equal(app.auth().user?.id, first)
+    answers = { settings: failure, token: failure, logout: failure }
+    await app.auth().signOut()
+    await later(20)
+    const from = app.open.length
+    answers = { settings, 'token refresh_token': () => Response.json(session(3600, first)), 'token password': () => Response.json(session(3600, 'second')) }
+    asked = []
+    assert.deepEqual(await app.auth().signIn('b@example.com', 'secret-b'), { status: 'ok' }, name)
+    await later(50)
+    assert.deepEqual([app.auth().user?.id, savedId()], ['second', 'second'], name)
+    assert.ok(!app.open.slice(from).includes(first), name)
+    assert.ok(!asked.includes('settings'), `${name}: nothing saved, so no check`)
+    app.unmount()
+  }
+  assert.deepEqual(toasts, [])
+  setFeedbackListener(null)
+})
+
+test('a guest saving their account sends straight away, with no check (#452)', async () => {
+  answers = { settings, 'token refresh_token': () => Response.json(guestSession(3600, 'saving')), 'token password': () => Response.json({ message: 'Invalid login credentials' }, { status: 400 }), user: () => Response.json({ ...guestSession(3600, 'saving').user, new_email: 'b@example.com' }) }
+  store.set(KEY, JSON.stringify(guestSession(3600, 'saving')))
+  const app = mountAuth()
+  await later(50)
+  assert.equal(app.auth().isGuest, true)
+  asked = []
+  assert.deepEqual(await app.auth().signIn('b@example.com', 'wrong-one'), { status: 'error', message: "That email and password don't match. Check both and try again." })
+  assert.deepEqual(asked, ['token password'])
+  assert.deepEqual(await app.auth().saveGuestWithEmail('b@example.com', 'secret-b'), { error: null, needsConfirmation: true })
+  assert.deepEqual([asked, app.auth().user?.id], [['token password', 'user'], 'saving'])
+  app.unmount()
+})
+
+/** The app on the welcome screen with a saved account the server won't renew, as a tap finds it. */
+async function stuck(who: string, guest: boolean) {
+  const app = mountAuth()
+  await later(30)
+  store.set(KEY, JSON.stringify((guest ? guestSession : session)(-3600, who)))
+  answers = { settings, 'token refresh_token': () => Response.json({ code: 'a_code_nobody_knows' }, { status: 400 }), logout: () => new Response(null, { status: 204 }) }
+  asked = []
+  return app
+}
+
+test('"Use another account" asks first; cancel changes nothing, confirming ends it like a sign-out (#452)', async (t) => {
+  // The app's long waits, 20 times faster: 8s for the account, up to 26s between auth-js's retries.
+  const realTimeout = globalThis.setTimeout
+  t.mock.method(globalThis, 'setTimeout', (run: () => void, ms = 0) => realTimeout(run, ms > 100 ? ms / 20 : ms))
+  for (const guest of [true, false]) {
+    let answer = false
+    const { questions, toasts } = feedback(() => answer)
+    const app = await stuck(`stuck-${guest}`, guest)
+    const before = store.get(KEY)
+    // Offered only when the server answered. Apple and "Try it first" lead here too.
+    for (const enter of [() => app.auth().signIn('b@example.com', 'secret-b'), app.auth().continueAsGuest]) {
+      assert.deepEqual(await enter(), { status: 'reconnecting', canLeave: true })
+    }
+    assert.equal(await app.auth().leaveSavedAccount(), false)
+    assert.deepEqual([store.get(KEY), emailSent()], [before, []], 'cancelled')
+    answer = true
+    asked = []
+    assert.equal(await app.auth().leaveSavedAccount(), true)
+    await later(20)
+    assert.deepEqual([store.has(KEY), emailSent(), app.auth().user], [false, [], null], 'ended, and nobody signed in')
+    assert.equal(questions.length, 2)
+    assert.match(questions[0].message!, guest ? /won't be able to get back to it, or to anything saved only in it/ : /signed out on this phone.*sign in to this account again later/)
+    // Every way in now works as for a signed-out person.
+    answers = { settings, 'token refresh_token': () => Response.json(session(3600, 'stuck')), 'token password': () => Response.json(session(3600, 'second')), signup: () => Response.json(guestSession(3600, 'new-guest')) }
+    assert.deepEqual(await app.auth().signInWithOAuth('apple'), APP_ONLY)
+    if (guest) assert.deepEqual(await app.auth().signIn('b@example.com', 'secret-b'), { status: 'ok' })
+    else assert.deepEqual(await app.auth().continueAsGuest(), { status: 'ok' })
+    await later(50)
+    assert.equal(app.auth().user?.id, guest ? 'second' : 'new-guest')
+    assert.deepEqual(toasts, [])
+    app.unmount()
+    // auth-js shares one refresh at a time: let the one for this account end first.
+    answers = { settings }
+    await getSupabase().auth.refreshSession({ refresh_token: 'none' })
+    store.clear()
+  }
+  setFeedbackListener(null)
+})
+
+test('an account that comes back while the question is up is kept, whatever the answer (#452)', async () => {
+  const app = await stuck('just-in-time', true)
+  const { toasts } = feedback(async () => {
+    answers = { settings, 'token refresh_token': () => Response.json(guestSession(3600, 'just-in-time')) }
+    await getSupabase().auth.refreshSession()
+    await later(30)
+    return true
+  })
+  assert.equal(await app.auth().leaveSavedAccount(), false)
+  assert.deepEqual([savedId(), app.auth().user?.id, toasts], ['just-in-time', 'just-in-time', [GUEST_STAYS]])
+  app.unmount()
+  setFeedbackListener(null)
+})
+
+test('leaving an account whose renewal is never answered lets the next one open at once (#452)', async () => {
+  const saved = createSavedSession(() => localStorage, KEY)
+  store.set(KEY, JSON.stringify(session(-3600, 'never')))
+  const server = async (input: RequestInfo | URL) => (String(input).includes('grant_type=password') ? Response.json(session(3600, 'second')) : new Promise<Response>(() => {}))
+  const auth = createClient('https://fakeproj.supabase.co', 'eyJ', { auth: { storageKey: KEY, storage: localStorage, detectSessionInUrl: false }, global: { fetch: saved.keepingFetch(server) } }).auth
+  const open: (string | undefined)[] = []
+  auth.onAuthStateChange((_, next) => void open.push(next?.user.id))
+  await later(20)
+  await saved.end(auth, () => auth)
+  await auth.signInWithPassword({ email: 'b@example.com', password: 'secret-b' })
+  await later(20)
+  assert.equal(open.at(-1), 'second')
+  await auth.stopAutoRefresh()
+})
+
+test('a launch still trying to renew the account someone left does not close the next one (#452)', async () => {
+  feedback(() => true)
+  store.set(KEY, JSON.stringify(guestSession(-3600, 'slow-launch')))
+  answers = { settings: NO_ANSWER, 'token refresh_token': () => new Response('{}', { status: 503 }) }
+  const app = mountAuth()
+  // auth-js tries at 0, 0.2, 0.6, 1.4s...: this is between two of them.
+  await later(700)
+  assert.equal(app.auth().loading, false)
+  answers = { settings, 'token refresh_token': DEAD, 'token password': () => Response.json(session(3600, 'second')), logout: () => new Response(null, { status: 204 }) }
+  assert.equal(await app.auth().leaveSavedAccount(), true)
+  await later(20)
+  assert.deepEqual(await app.auth().signIn('b@example.com', 'secret-b'), { status: 'ok' })
+  await later(30)
+  assert.equal(app.auth().user?.id, 'second')
+  // The launch gives up now, with nothing to open.
+  await later(1000)
+  assert.deepEqual([app.auth().user?.id, savedId()], ['second', 'second'])
+  app.unmount()
+  setFeedbackListener(null)
 })

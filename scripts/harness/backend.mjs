@@ -10,6 +10,8 @@ import { HARNESS_ENV } from './env.ts'
 
 export const BACKEND = HARNESS_ENV.VITE_SUPABASE_URL
 export const USER_ID = '11111111-1111-4111-8111-111111111111'
+/** The person an email sign-in opens, with `emailAccount`. */
+export const SECOND_USER_ID = '22222222-2222-4222-8222-222222222222'
 /** Every run starts at this moment: noon in New York, outside December's recap season. */
 export const NOW = Date.UTC(2026, 5, 17, 16)
 const DAY = 86_400_000
@@ -67,7 +69,7 @@ const WISHLIST_FROM = 24
 
 const uuid = (kind, n) => `${String(kind).repeat(8)}-0000-4000-8000-${String(n).padStart(12, '0')}`
 
-function wineRow(n, status) {
+function wineRow(n, status, userId) {
   const tried = status === 'tried'
   const bottle = tried ? (n < WISHLIST_FROM ? WINES[n] : null) : WINES[WISHLIST_FROM + n]
   // The free limits come from src/config.ts, so they can outgrow the list.
@@ -75,7 +77,7 @@ function wineRow(n, status) {
   const [name, winery, vintage, type, varietal, region, price, score] = bottle
   const rating = tried ? score : 0
   return {
-    id: uuid(tried ? 2 : 3, n + 1), user_id: USER_ID, name, winery, vintage, type, varietal, region,
+    id: uuid(tried ? 2 : 3, n + 1), user_id: userId, name, winery, vintage, type, varietal, region,
     price, glass_price: null, bottle_price: price, rating, rating_enjoyment: rating, rating_value: null, rating_buy_again: null, rating_scale: 10,
     notes: tried && n === 0 ? 'Rose, tar and dried cherry. Needs an hour open.' : '', tasting_tags: [], with_friend_ids: [], compared_with_ids: [],
     purchased_at: '', tried_on: tried ? new Date(NOW - (n * 6 + 2) * DAY).toISOString().slice(0, 10) : null, pours: [], photo_urls: [],
@@ -105,30 +107,35 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  * `undefined` means nothing here knows it. `routes` answers come first: the key
  * is a path with an optional method (`'POST /functions/v1/scan-menu'`), or a
  * full URL for another host; the value is the JSON to return, or a function of
- * the request that returns `{ status, headers, body }` or null.
+ * the request that returns `{ status, headers, body }`, null, or undefined for
+ * the usual answer.
+ *
+ * `emailAccount` adds a second person, with that account's wines and plan: a
+ * password sign-in opens theirs, and each request is answered for whoever sent it.
  */
-export function createBackend({ account, routes = {} }) {
+export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID }) {
   const state = ACCOUNTS[account]
-  const guest = account === 'guest' || account === 'signed-out'
+  const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID })
+  const guest = userId === USER_ID && (account === 'guest' || account === 'signed-out')
   const wines = new Map()
-  for (let n = 0; n < state.tried; n++) wines.set(uuid(2, n + 1), wineRow(n, 'tried'))
-  for (let n = 0; n < state.wishlist; n++) wines.set(uuid(3, n + 1), wineRow(n, 'wishlist'))
+  for (let n = 0; n < state.tried; n++) wines.set(uuid(2, n + 1), wineRow(n, 'tried', userId))
+  for (let n = 0; n < state.wishlist; n++) wines.set(uuid(3, n + 1), wineRow(n, 'wishlist', userId))
 
-  const email = guest ? '' : 'harness@example.com'
+  const email = guest ? '' : userId === USER_ID ? 'harness@example.com' : 'second@example.com'
   const user = {
-    id: USER_ID, aud: 'authenticated', role: 'authenticated', email, is_anonymous: guest,
+    id: userId, aud: 'authenticated', role: 'authenticated', email, is_anonymous: guest,
     app_metadata: guest ? {} : { provider: 'email', providers: ['email'] }, user_metadata: {}, identities: [], created_at: '2026-01-05T15:00:00Z',
   }
   const profile = {
-    id: USER_ID, display_name: guest ? 'Guest' : 'Harper Ness', email, avatar_url: null, is_pro: state.pro, pro_until: null, bonus_pro_days: 0,
+    id: userId, display_name: guest ? 'Guest' : userId === USER_ID ? 'Harper Ness' : 'Sam Vale', email, avatar_url: null, is_pro: state.pro, pro_until: null, bonus_pro_days: 0,
     // Answered, so the ranking question doesn't cover every screen.
     ranking_preference: 'balanced', referral_code: 'HARNESS1', referral_status: null, qualified_referral_count: 0, bonus_menu_scans: 0,
   }
   const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
   const exp = NOW / 1000 + 86_400
   const session = () => ({
-    access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER_ID, exp, role: 'authenticated', is_anonymous: guest })}.sig`,
-    refresh_token: `harness-${++sessionsGiven}`, token_type: 'bearer', expires_in: 86_400, expires_at: exp, user,
+    access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: userId, exp, role: 'authenticated', is_anonymous: guest })}.sig`,
+    refresh_token: `harness-${userId[0]}-${++sessionsGiven}`, token_type: 'bearer', expires_in: 86_400, expires_at: exp, user,
   })
 
   const reply = (body, status = 200, headers = {}) => ({ status, headers, body })
@@ -152,12 +159,12 @@ export function createBackend({ account, routes = {} }) {
       return reply('', 200, { 'content-range': `*/${name === 'menu_scan_usage' ? state.scansUsed : 0}` })
     }
     if (name === 'profiles') {
-      if (method === 'GET') return rows(request, filter('id') === `eq.${USER_ID}` ? [profile] : [])
+      if (method === 'GET') return rows(request, filter('id') === `eq.${userId}` ? [profile] : [])
       if (method === 'PATCH') return rows(request, [Object.assign(profile, body)])
     }
     if (name === 'wines') {
       if (method === 'GET') {
-        const mine = filter('user_id') === `eq.${USER_ID}`
+        const mine = filter('user_id') === `eq.${userId}`
         return rows(request, mine ? [...wines.values()].sort((a, b) => b.added_at - a.added_at) : [])
       }
       if (method === 'POST') {
@@ -199,6 +206,13 @@ export function createBackend({ account, routes = {} }) {
     return undefined
   }
 
+  /** Whether the second person sent this: signing in with a password, or with a token of theirs. */
+  function fromSecond({ url, headers, body }) {
+    if (url.pathname === '/auth/v1/token') return url.searchParams.get('grant_type') === 'password' || String(body?.refresh_token).startsWith(`harness-${SECOND_USER_ID[0]}-`)
+    const claims = headers.authorization?.split('.')[1]
+    return Boolean(claims) && Buffer.from(claims, 'base64url').toString().includes(SECOND_USER_ID)
+  }
+
   return {
     session,
     handle({ method, url: rawUrl, headers = {}, body = null }) {
@@ -208,9 +222,10 @@ export function createBackend({ account, routes = {} }) {
       for (const key of [`${method} ${place}`, place]) {
         if (!Object.hasOwn(routes, key)) continue
         const route = routes[key]
-        return typeof route === 'function' ? route(request) : reply(route)
+        const given = typeof route === 'function' ? route(request) : reply(route)
+        if (given !== undefined) return given
       }
-      return answer(request)
+      return second && fromSecond(request) ? second.handle({ method, url: rawUrl, headers, body }) : answer(request)
     },
   }
 }

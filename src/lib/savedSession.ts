@@ -12,6 +12,13 @@ interface Saved {
   refresh_token: string
   /** Seconds since 1970. */
   expires_at?: number
+  user?: { id?: string; is_anonymous?: boolean }
+}
+
+/** Whose session is saved on the phone. */
+export interface SavedAccount {
+  id: string | undefined
+  guest: boolean
 }
 
 /** The server's codes (auth-js, error-codes.ts) for a session that can't come back. */
@@ -39,6 +46,22 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
   /** Each renewed refresh token, and the one it replaced. */
   const renewedFrom = new Map<string, string>()
   const isEnded = (token: string | undefined): boolean => token !== undefined && (ended.has(token) || isEnded(renewedFrom.get(token)))
+  /** One for each refresh the server hasn't answered: stops waiting if its account was signed out. */
+  const waiting = new Set<() => void>()
+
+  /** The server's answer, or null once the person signs out. auth-js holds back the next sign-in until a refresh ends (#452). */
+  async function untilEnded(token: string, answer: Promise<Response>): Promise<Response | null> {
+    let look = () => {}
+    const signedOut = new Promise<null>((resolve) => {
+      look = () => { if (isEnded(token)) resolve(null) }
+    })
+    waiting.add(look)
+    try {
+      return await Promise.race([answer, signedOut])
+    } finally {
+      waiting.delete(look)
+    }
+  }
 
   async function read(): Promise<Saved | null> {
     const raw = await storage().getItem(key)
@@ -52,14 +75,19 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
     }
   }
 
-  const exists = async () => {
+  const account = async (): Promise<SavedAccount | null> => {
     const saved = await read()
-    return saved !== null && !isEnded(saved.refresh_token)
+    if (!saved || isEnded(saved.refresh_token)) return null
+    return { id: saved.user?.id, guest: Boolean(saved.user?.is_anonymous) }
   }
+  const exists = async () => (await account()) !== null
 
   return {
     /** Whether a session is saved, even an expired one that can't be refreshed yet. */
     exists,
+
+    /** Whose session that is, or null when there is none. */
+    account,
 
     /** Whether the person signed out of this session, so it must not open the app. */
     wasEnded: (session: { refresh_token: string } | null) => isEnded(session?.refresh_token),
@@ -76,8 +104,8 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
         if (token === null) return baseFetch(input, init)
         const signedOut = () => json(400, { code: 'refresh_token_not_found', error_code: 'refresh_token_not_found', message: 'Signed out' })
         if (isEnded(token)) return signedOut()
-        const response = await baseFetch(input, init)
-        if (isEnded(token)) return signedOut()
+        const response = await untilEnded(token, baseFetch(input, init))
+        if (!response || isEnded(token)) return signedOut()
         const body = (await response.clone().json().catch(() => null)) as Record<string, unknown> | null
         const renewed = response.ok && body?.access_token && body.refresh_token
         if (renewed && renewed !== token) renewedFrom.set(String(renewed), token)
@@ -97,6 +125,7 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
     async end(auth: SupabaseClient['auth'], spare: () => SupabaseClient['auth']): Promise<void> {
       const saved = await read()
       if (saved) ended.add(saved.refresh_token)
+      for (const look of waiting) look()
       await storage().removeItem(key)
 
       const tellAuth = async () => {

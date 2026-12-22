@@ -42,6 +42,9 @@ export function getSupabase(): SupabaseClient {
  */
 export const hasSavedSession = savedSession.exists
 
+/** Whose session that is, or null when there is none. */
+export const getSavedAccount = savedSession.account
+
 /** Whether the person signed out of this session on this phone. */
 export const wasSignedOut = savedSession.wasEnded
 
