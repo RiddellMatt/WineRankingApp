@@ -32,6 +32,8 @@ src/components/ProviderButton.tsx  sign-in
 src/assets/sign-in/*             sign-in
 scripts/apple-sign-in-logo*      sign-in
 scripts/fetch-apple-sign-in-logo.mjs  sign-in
+scripts/apple-logo-traces.ts     sign-in
+scripts/sign-in-buttons.test.ts  sign-in
 vite.config.ts                   sign-in
 src/components/NewPasswordScreen.tsx  sign-in
 src/lib/auth*                    sign-in
