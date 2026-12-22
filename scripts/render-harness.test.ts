@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from '../src/config.ts'
+import { FREE_AI_SCANS } from '../supabase/functions/_shared/scanQuota.ts'
+// @ts-expect-error plain JavaScript, no types
+import { BACKEND, createBackend, USER_ID } from './harness/backend.mjs'
+
+/** In the Pro sheet's harness-only footer (src/components/ProPaywallSheet.tsx). */
+const MARKER = 'decanti-harness-footer'
+const root = new URL('..', import.meta.url).pathname
+const FAKE_ENV = { VITE_SUPABASE_URL: 'https://fakeproj.supabase.co', VITE_SUPABASE_ANON_KEY: 'eyJfake.eyJmYWtl.sig' }
+
+function build(mode: string, outDir: string, env: Record<string, string> = FAKE_ENV): void {
+  execFileSync(process.execPath, [join(root, 'node_modules/vite/bin/vite.js'), 'build', '--mode', mode, '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], {
+    cwd: root, env: { ...process.env, ...env }, stdio: 'pipe',
+  })
+}
+
+/** Every built script in one string. */
+function scripts(outDir: string): string {
+  return readdirSync(join(outDir, 'assets')).filter((name) => name.endsWith('.js')).map((name) => readFileSync(join(outDir, 'assets', name), 'utf8')).join('\n')
+}
+
+test('the harness Pro footer is in the harness bundle and never in the mobile one (#424)', () => {
+  const out = mkdtempSync(join(tmpdir(), 'decanti-bundles-'))
+  try {
+    // Names someone might expect to switch it on: only the build mode does.
+    build('mobile', join(out, 'mobile'), { ...FAKE_ENV, __HARNESS__: 'true', VITE_HARNESS: '1', HARNESS: '1' })
+    const mobile = scripts(join(out, 'mobile'))
+    assert.ok(mobile.includes('pro-paywall-footer'), 'the mobile bundle has the Pro sheet')
+    assert.ok(mobile.includes('Purchases are unavailable in this build.'))
+    assert.ok(!mobile.includes(MARKER), 'the marker reached the mobile bundle')
+    assert.ok(!mobile.includes('__HARNESS__'), 'the switch is not compiled away')
+
+    // Real keys in the environment stay out of the harness bundle.
+    build('harness', join(out, 'harness'), { VITE_SUPABASE_URL: 'https://realproj.supabase.co', VITE_SUPABASE_ANON_KEY: 'eyJreal.x.y', VITE_POSTHOG_KEY: 'phc_real' })
+    const harness = scripts(join(out, 'harness'))
+    assert.ok(harness.includes(MARKER), 'the harness bundle has no marker')
+    assert.ok(harness.includes(BACKEND))
+    assert.doesNotMatch(harness, /realproj|eyJreal|phc_real/)
+  } finally {
+    rmSync(out, { recursive: true, force: true })
+  }
+})
+
+test('a harness build refuses to write to dist/, which cap sync ships (#424)', () => {
+  assert.throws(() => build('harness', 'dist'), /must not write to dist/)
+})
+
+const get = (backend: ReturnType<typeof createBackend>, path: string, method = 'GET') => backend.handle({ method, url: BACKEND + path })
+
+test('the free account sits at every free limit (#424)', () => {
+  const backend = createBackend({ account: 'free' })
+  const wines = get(backend, `/rest/v1/wines?user_id=eq.${USER_ID}`).body as { status: string }[]
+  assert.equal(wines.filter((wine) => wine.status === 'tried').length, FREE_WINE_LIMIT)
+  assert.equal(wines.filter((wine) => wine.status === 'wishlist').length, FREE_WISHLIST_LIMIT)
+  assert.equal(get(backend, '/rest/v1/menu_scan_usage?counted=eq.true', 'HEAD').headers['content-range'], `*/${FREE_AI_SCANS}`)
+})
+
+test('the fake backend knows what it answers, and routes come first (#424)', () => {
+  const backend = createBackend({ account: 'pro', routes: { 'POST /functions/v1/scan-menu': { wines: [] }, 'https://example.com/a': () => null } })
+  assert.equal(get(backend, '/rest/v1/table_nobody_mocked'), undefined)
+  assert.equal(get(backend, '/rest/v1/rpc/nobody'), undefined)
+  assert.equal(backend.handle({ method: 'GET', url: 'https://example.com/b' }), undefined)
+  assert.equal(backend.handle({ method: 'GET', url: 'https://example.com/a' }), null)
+  assert.deepEqual(get(backend, '/functions/v1/scan-menu', 'POST').body, { wines: [] })
+})

@@ -1,8 +1,9 @@
 import { createReadStream, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { join, resolve as resolvePath } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { HARNESS_ENV } from './scripts/harness/env.ts'
 import { APP_STORE_URL } from './src/brand.ts'
 import { OCR_ASSETS, OCR_DIR } from './src/ocrAssets.ts'
 
@@ -72,13 +73,37 @@ function decantiSite(): Plugin {
   }
 }
 
+/** Keeps a harness build out of dist/, which `cap sync` ships (docs/RENDER_HARNESS.md). */
+function decantiHarness(): Plugin {
+  return {
+    name: 'decanti-harness',
+    configResolved(config) {
+      const out = resolvePath(config.root, config.build.outDir)
+      if (out === resolvePath(config.root, 'dist')) throw new Error('A harness build must not write to dist/.')
+    },
+  }
+}
+
+/** Drops every real VITE_ value, so the harness build only knows the fake backend. */
+function useHarnessEnv(): void {
+  for (const name of Object.keys(process.env)) if (name.startsWith('VITE_')) delete process.env[name]
+  Object.assign(process.env, HARNESS_ENV)
+}
+
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
-  const isMobile = mode === 'mobile'
+export default defineConfig(({ command, mode }) => {
+  // `--mode harness` builds the app bundle for scripts/harness, never for release.
+  const isHarness = command === 'build' && mode === 'harness'
+  const isMobile = mode === 'mobile' || isHarness
+  if (isHarness) useHarnessEnv()
 
   return {
     // Capacitor loads bundled assets from the app filesystem (relative paths).
     base: isMobile ? './' : '/',
+    // Compile-time only: no env var, URL or stored setting can turn it on.
+    define: { __HARNESS__: JSON.stringify(isHarness) },
+    // `envDir: false` also skips .env files, so .env.local is never read.
+    ...(isHarness ? { envDir: false as const, build: { outDir: 'dist-harness' } } : {}),
     plugins: [
       react(),
       {
@@ -90,6 +115,7 @@ export default defineConfig(({ mode }) => {
       },
       decantiOcrAssets(isMobile),
       ...(isMobile ? [] : [decantiSite()]),
+      ...(isHarness ? [decantiHarness()] : []),
     ],
   }
 })

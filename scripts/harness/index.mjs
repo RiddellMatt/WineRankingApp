@@ -1,0 +1,333 @@
+/**
+ * The shared render harness: the real app bundle in Chromium, with Supabase
+ * answered on this machine. Usage and known differences from a phone:
+ * docs/RENDER_HARNESS.md.
+ */
+import { execFileSync, execSync } from 'node:child_process'
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { extname, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { BACKEND, createBackend, ACCOUNTS, NOW, USER_ID } from './backend.mjs'
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+/** Nothing listens here: every request to it is answered from the build in memory. */
+const APP = 'http://localhost'
+const THEMES = { red: 'classic', white: 'light' }
+const SIZES = ['375x667', '430x932']
+/** The tab bar and home indicator on a Face ID iPhone. */
+const TAB_BAR_PX = 83
+const TYPES = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.json': 'application/json',
+}
+
+/** Requests nothing answered. Any one of them fails the run, whatever the script itself decides. */
+const unanswered = []
+process.on('exit', () => {
+  if (unanswered.length === 0) return
+  console.error(`HARNESS FAIL: ${unanswered.length} unmocked request(s):\n  ${[...new Set(unanswered)].join('\n  ')}`)
+  process.exitCode = process.exitCode || 1
+})
+function noteUnanswered(what) {
+  unanswered.push(what)
+  console.error(`HARNESS unmocked request: ${what} (answer it with the routes option, or in scripts/harness/backend.mjs)`)
+}
+
+let bundle = null
+/** Builds the app fresh once per process, so a run never shows old code, and keeps it in memory. */
+function loadBundle() {
+  if (bundle) return bundle
+  // A folder per process: QA and the UX tester can run at the same time.
+  const out = join(ROOT, 'dist-harness', String(process.pid))
+  mkdirSync(out, { recursive: true })
+  try {
+    execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'harness', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] })
+    const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+    bundle = new Map(files.map((entry) => {
+      const path = join(entry.parentPath, entry.name)
+      return [`/${relative(out, path)}`, readFileSync(path)]
+    }))
+  } finally {
+    rmSync(out, { recursive: true, force: true })
+  }
+  return bundle
+}
+
+function loadPlaywright() {
+  const require = createRequire(import.meta.url)
+  try {
+    return require('playwright')
+  } catch {
+    return require(join(execSync('npm root -g').toString().trim(), 'playwright'))
+  }
+}
+
+let browser = null
+let openPages = 0
+async function launch() {
+  // Second line of defence for "nothing leaves the machine": no proxy, no DNS.
+  browser ??= loadPlaywright().chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'] })
+  return browser
+}
+/** The browser closes a moment after the last page does, so scripts just end. */
+function releaseBrowser() {
+  setTimeout(() => {
+    if (openPages > 0 || !browser) return
+    const closing = browser
+    browser = null
+    void closing.then((b) => b.close())
+  }, 500)
+}
+
+/** Runs before the app's own code on every load. */
+function prepare({ now, startedAt, storage }) {
+  for (const [key, value] of Object.entries(storage)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
+
+  // The clock starts at the same moment every run, then ticks.
+  const RealDate = Date
+  const time = () => now + (RealDate.now() - startedAt)
+  window.Date = new Proxy(RealDate, {
+    construct: (target, args, self) => Reflect.construct(target, args.length ? args : [time()], self),
+    apply: () => new RealDate(time()).toString(),
+    get: (target, key) => (key === 'now' ? time : Reflect.get(target, key)),
+  })
+
+  // The same "random" values and ids every run; a reload moves on to new ones.
+  const load = Number(sessionStorage.getItem('harness.load') ?? 0) + 1
+  sessionStorage.setItem('harness.load', String(load))
+  let seed = load * 7919
+  Math.random = () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  let ids = 0
+  Object.defineProperty(crypto, 'randomUUID', {
+    value: () => `9999${String(load).padStart(4, '0')}-0000-4000-8000-${String(++ids).padStart(12, '0')}`,
+  })
+
+  // Copying works without touching the machine's clipboard.
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } })
+  // showToast sets the flag: a toast then stays until dismissed (TOAST_MS in FeedbackHost.tsx).
+  const realTimeout = window.setTimeout.bind(window)
+  window.setTimeout = (run, ms, ...args) => realTimeout(run, window.harnessHoldToasts && ms === 4500 ? 2 ** 31 - 1 : ms, ...args)
+}
+
+/** Draws the iOS tab bar over the page, the way the native one sits above the web view. Its tabs work. */
+function drawTabBar(height) {
+  const bar = document.createElement('nav')
+  bar.id = 'harness-tab-bar'
+  bar.setAttribute('aria-label', 'Tab bar')
+  bar.style.cssText = `position:fixed;left:0;right:0;bottom:0;height:${height}px;z-index:2147483647;display:none;box-sizing:border-box;padding:7px 4px 34px;font:500 10px/12px system-ui;color:var(--text);background:color-mix(in srgb, var(--bg) 82%, transparent);border-top:1px solid color-mix(in srgb, var(--text) 25%, transparent)`
+  document.body.append(bar)
+  let drawn = ''
+  const sync = () => {
+    // The app's own dock, hidden by the native-ios-tab-bar class, knows the tabs and the selected one.
+    const tabs = [...document.querySelectorAll('.tabs-dock button')]
+    bar.style.display = tabs.length ? 'flex' : 'none'
+    const next = JSON.stringify(tabs.map((tab) => [tab.innerText || tab.textContent, tab.ariaCurrent]))
+    if (next === drawn) return
+    drawn = next
+    bar.replaceChildren(...tabs.map((tab) => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.style.cssText = `flex:1;border:0;padding:24px 0 0;background:none;font:inherit;color:${tab.ariaCurrent === 'page' ? 'var(--accent)' : 'inherit'}`
+      button.textContent = tab.querySelector('.tab-dock-label').textContent
+      button.onclick = () => tab.click()
+      return button
+    }))
+  }
+  new MutationObserver(sync).observe(document.getElementById('root'), { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current'] })
+  sync()
+}
+
+/** Throws unless the page is really painted in this theme. */
+export async function assertTheme(page, theme) {
+  const shown = await page.evaluate(() => document.documentElement.dataset.theme)
+  if (shown !== THEMES[theme]) throw new Error(`Harness: data-theme is "${shown}", wanted "${THEMES[theme]}" (${theme})`)
+}
+
+function choose(name, value, allowed) {
+  if (!allowed.includes(value)) throw new Error(`Harness: ${name} must be one of ${allowed.join(', ')}, not "${value}"`)
+  return value
+}
+
+/**
+ * Opens the app on the cellar and returns its Playwright page, once the
+ * account's data is on screen. Close it with `page.close()`.
+ *
+ * - `account`: 'guest', 'free' (at every free limit) or 'pro'
+ * - `theme`: 'red' or 'white'
+ * - `size`: '375x667' or '430x932'
+ * - `textScale`: percent; the phone stops at 150
+ * - `offline`: a cold start without signal, after one launch with it.
+ *   `page.context().setOffline(false)` brings the connection back.
+ * - `tabBar`: 'ios' draws the native tab bar and sets its inset
+ * - `routes`: answers for single requests (see createBackend)
+ */
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, offline = false, tabBar = null, routes = {} } = {}) {
+  choose('account', account, Object.keys(ACCOUNTS))
+  choose('theme', theme, Object.keys(THEMES))
+  choose('size', size, SIZES)
+  choose('tabBar', tabBar, [null, 'ios'])
+  if (!(textScale >= 50 && textScale <= 300)) throw new Error(`Harness: textScale is a percentage such as 150, not "${textScale}"`)
+  const files = loadBundle()
+  const backend = createBackend({ account, routes })
+  const [width, height] = size.split('x').map(Number)
+
+  openPages++
+  let context
+  try {
+    context = await (await launch()).newContext({
+      viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
+      locale: 'en-US', timezoneId: 'America/New_York', serviceWorkers: 'block',
+    })
+  } catch (error) {
+    openPages--
+    releaseBrowser()
+    throw error
+  }
+  context.once('close', () => {
+    openPages--
+    releaseBrowser()
+  })
+
+  // Playwright's own setOffline, with the fake backend following it.
+  let isOffline = false
+  const setOffline = context.setOffline.bind(context)
+  context.setOffline = async (value) => {
+    isOffline = value
+    await setOffline(value)
+  }
+
+  const html = files.get('/index.html').toString()
+    .replace('class="native-app"', `class="native-app${tabBar ? ' native-ios-tab-bar' : ''}" style="${textScale === 100 ? '' : `font-size:${(16 * textScale) / 100}px;`}${tabBar ? `--safe-bottom:${TAB_BAR_PX}px;` : ''}"`)
+    .replace('<body>', '<body class="native-app">')
+
+  let pending = 0
+  let lastRequest = Date.now()
+  async function respond(route) {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.origin === APP) {
+      const path = decodeURIComponent(url.pathname)
+      if (path === '/' || path === '/index.html') return route.fulfill({ contentType: 'text/html', body: html })
+      const body = files.get(path)
+      return body ? route.fulfill({ contentType: TYPES[extname(path)] ?? 'application/octet-stream', body }) : route.fulfill({ status: 404, body: '' })
+    }
+    if (isOffline) return route.abort('internetdisconnected')
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': request.headers()['access-control-request-headers'] ?? '*' } })
+    let body = request.postData()
+    try {
+      body = JSON.parse(body)
+    } catch {
+      // Not JSON, such as a photo upload.
+    }
+    const answer = await backend.handle({ method: request.method(), url: request.url(), headers: request.headers(), body })
+    if (answer === undefined) noteUnanswered(`${request.method()} ${request.url()}`)
+    if (!answer) return route.abort('failed')
+    const raw = typeof answer.body === 'string' || Buffer.isBuffer(answer.body)
+    return route.fulfill({ status: answer.status ?? 200, headers: { 'content-type': 'application/json', ...cors, ...answer.headers }, body: raw ? answer.body : JSON.stringify(answer.body ?? null) })
+  }
+  await context.route('**/*', async (route) => {
+    pending++
+    try {
+      await respond(route)
+    } catch (error) {
+      // A page that closes mid-request is fine; anything else is a harness bug.
+      if (!/closed/i.test(error.message)) {
+        noteUnanswered(`${route.request().method()} ${route.request().url()} (${error.message.split('\n')[0]})`)
+        await route.abort('failed').catch(() => {})
+      }
+    } finally {
+      pending--
+      lastRequest = Date.now()
+    }
+  })
+  await context.routeWebSocket(/.*/, (socket) => {
+    if (!socket.url().startsWith(BACKEND.replace('https', 'wss'))) {
+      noteUnanswered(`WebSocket ${socket.url()}`)
+      return socket.close()
+    }
+    if (isOffline) return socket.close()
+    // Supabase Realtime: accept every join and heartbeat, and never send an event.
+    socket.onMessage((message) => {
+      const data = JSON.parse(message)
+      const list = Array.isArray(data)
+      const [joinRef, ref, topic, event, payload] = list ? data : [data.join_ref, data.ref, data.topic, data.event, data.payload]
+      if (event !== 'phx_join' && event !== 'heartbeat' && event !== 'phx_leave') return
+      const changes = (payload?.config?.postgres_changes ?? []).map((change, i) => ({ id: i + 1, ...change }))
+      const answer = { status: 'ok', response: event === 'phx_join' ? { postgres_changes: changes } : {} }
+      socket.send(JSON.stringify(list ? [joinRef, ref, topic, 'phx_reply', answer] : { join_ref: joinRef, ref, topic, event: 'phx_reply', payload: answer }))
+    })
+  })
+  await context.addInitScript(prepare, {
+    now: NOW,
+    startedAt: Date.now(),
+    storage: {
+      [`sb-${new URL(BACKEND).hostname.split('.')[0]}-auth-token`]: JSON.stringify(backend.session()),
+      'decanti.theme': THEMES[theme],
+      // The taste quiz card would sit above every cellar.
+      [`decanti.taste-quiz-skipped.v1.${USER_ID}`]: '1',
+    },
+  })
+
+  const page = await context.newPage()
+  page.once('close', () => void context.close().catch(() => {}))
+  /** Waits until the cellar has loaded (offline: given up) and requests have stopped. */
+  const settle = async () => {
+    await page.locator('.tabs-dock').waitFor({ state: 'attached' })
+    const loading = page.getByRole('status').filter({ hasText: 'Loading your cellar' })
+    const deadline = Date.now() + 30_000
+    do {
+      if (Date.now() > deadline) throw new Error('Harness: the cellar was still loading after 30 seconds')
+      await page.waitForTimeout(100)
+    } while (pending > 0 || Date.now() - lastRequest < 500 || (await loading.count()) > 0)
+    await page.evaluate(() => document.fonts.ready)
+  }
+  try {
+    await page.goto(`${APP}/`)
+    await settle()
+    if (offline) {
+      await context.setOffline(true)
+      await page.reload()
+      await settle()
+      await page.locator('.offline-banner').waitFor()
+    }
+    if (tabBar) await page.evaluate(drawTabBar, TAB_BAR_PX)
+    await assertTheme(page, theme)
+    if (unanswered.length) throw new Error(`Harness: unmocked request ${unanswered[0]}`)
+  } catch (error) {
+    await context.close()
+    throw error
+  }
+  return page
+}
+
+/**
+ * Shows a real app toast ("Copied your top list.") by pressing the cellar's own
+ * share button, and keeps it up until something dismisses it. Works under an
+ * open sheet; call it on the cellar, then go to the screen you want to check.
+ */
+export async function showToast(page) {
+  const pressed = await page.evaluate(() => {
+    const button = document.querySelector('.cellar-share-top button')
+    if (!button) return false
+    window.harnessHoldToasts = true
+    button.click()
+    return true
+  })
+  if (!pressed) {
+    throw new Error('Harness: showToast needs the cellar with at least 3 tried wines and no filter. After an offline cold start the cellar is empty: open the app online, call showToast, then page.context().setOffline(true).')
+  }
+  await page.locator('.toast').filter({ hasText: 'Copied your top list.' }).waitFor()
+}
+
+/** Opens the Pro sheet from the cellar, the way a guest or free account does. */
+export async function openPaywall(page) {
+  const entry = page.locator('.cellar-summary-limit, .limit-banner button')
+  if ((await entry.count()) === 0) throw new Error('Harness: the Pro sheet needs the cellar on a guest or free account; Pro accounts never see it')
+  await entry.first().click()
+  await page.locator('.pro-paywall').waitFor()
+}

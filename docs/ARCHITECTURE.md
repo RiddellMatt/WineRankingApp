@@ -19,7 +19,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 | `supabase/migrations/` | Schema history; the newest file wins for a function or trigger. |
 | `supabase/functions/` | Edge functions (below), shared code in `_shared/`. |
 | `docs/OWNER_TODO.md` | The user's running to-do list of things only they can do (see `CLAUDE.md`). |
-| `scripts/` | Tests (`*.test.ts`) and build tools (icons, AdMob patches, deep links). |
+| `scripts/` | Tests (`*.test.ts`) and build tools (icons, AdMob patches, deep links). `scripts/harness/` renders the app with a fake backend for UI checks (`docs/RENDER_HARNESS.md`). |
 | `ios/App`, `android/` | Native projects. App-local iOS code is in `ios/App/App/`, with the app's privacy manifest (`PrivacyInfo.xcprivacy`; keep it matching the App Privacy answers in `docs/LAUNCH_READINESS.md`). |
 | `mobile/` | Setup guides: Apple sign-in, RevenueCat, AdMob, push, Codemagic, releases. |
 | `.claude/skills/` | Project skills: `reel-review` (reels vs Decanti), `reddit-scout` (Reddit pain points into feature and app ideas; reports in `docs/reddit-scout/`). |
