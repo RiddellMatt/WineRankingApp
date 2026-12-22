@@ -45,7 +45,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
   - `user_badge_tiers`, `user_journey_completions`: `badgeDb.ts`, `journeyDb.ts`
   - `user_blocks`, `user_reports`: `blocksDb.ts`, `reportsDb.ts`
   - `pro_trials`: `trialDb.ts`
-  - `wine_shares`: `wineShare.ts`. The card goes to the public `share-cards` bucket: PNG only, 5 MB at most (`20261225_share_cards_bucket_limits.sql`).
+  - `wine_shares`: `wineShare.ts`. The card is drawn on a canvas in `shareWineCard.ts` (the year recap's in `yearInWineCard.ts`), after `shareCardAssets.ts` has loaded its wordmark and fonts. The card goes to the public `share-cards` bucket: PNG only, 5 MB at most (`20261225_share_cards_bucket_limits.sql`).
   - Scan usage and corrections are written by edge functions.
 - New users get a `profiles` row from an `auth.users` trigger (`handle_new_user`); `sync_profile_from_auth_user` keeps email and placeholder names in step. Latest for both: `20261222_profiles_avatar_url_own_storage.sql`, which stopped them copying a Google `picture` or metadata `avatar_url` into the profile (new profiles start with initials).
 - Local storage: `src/storage.ts` (`decanti.wines.v1`), keys in `src/brand.ts`. Without Supabase config the app runs on local storage only. Native sessions are kept in Capacitor Preferences (`lib/capacitorAuthStorage.ts`).
