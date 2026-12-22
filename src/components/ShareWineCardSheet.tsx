@@ -4,11 +4,13 @@ import {
   SHARE_DESTINATIONS,
   shareCardFormatById,
   type ShareCardFormatId,
+  type ShareDestinationId,
 } from '../lib/shareCardFormats'
 import { presentWineCardShareSheet } from '../lib/shareWineCardPresent'
 import { renderShareWineCard, type ShareWineCardInput } from '../lib/shareWineCard'
 import { showError, showToast } from '../lib/feedback'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
+import { IconChatBubble, IconPortraitFrame, IconShare, IconStoryFrame, IconVideoFrame } from './icons/UiIcons'
 
 interface Props {
   open: boolean
@@ -16,41 +18,20 @@ interface Props {
   onClose: () => void
 }
 
-function DestinationIcon({ destId, variant }: { destId: string; variant: string }) {
-  if (destId === 'ig-story') {
-    return (
-      <span className="share-destination-icon share-destination-icon-story" aria-hidden="true">
-        <span className="share-destination-ig-glyph">IG</span>
-        <span className="share-destination-story-plus">+</span>
-      </span>
-    )
-  }
-  if (variant === 'instagram') {
-    return (
-      <span className="share-destination-icon share-destination-icon-instagram" aria-hidden="true">
-        IG
-      </span>
-    )
-  }
-  if (variant === 'tiktok') {
-    return (
-      <span className="share-destination-icon share-destination-icon-tiktok" aria-hidden="true">
-        TT
-      </span>
-    )
-  }
-  if (variant === 'messages') {
-    return (
-      <span className="share-destination-icon share-destination-icon-messages" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M12 3c5.52 0 10 3.58 10 8s-4.48 8-10 8c-1.04 0-2.04-.14-2.98-.4L4 21l2.4-5.02A9.7 9.7 0 0 1 2 11c0-4.42 4.48-8 10-8z" />
-        </svg>
-      </span>
-    )
-  }
+/** Our own line icons: platform logos need permission we don't have (#483). */
+const DESTINATION_ICONS: Record<ShareDestinationId, typeof IconShare> = {
+  'ig-post': IconPortraitFrame,
+  'ig-story': IconStoryFrame,
+  tiktok: IconVideoFrame,
+  messages: IconChatBubble,
+  more: IconShare,
+}
+
+function DestinationIcon({ id }: { id: ShareDestinationId }) {
+  const Icon = DESTINATION_ICONS[id]
   return (
-    <span className="share-destination-icon share-destination-icon-more" aria-hidden="true">
-      ···
+    <span className="share-destination-icon" aria-hidden="true">
+      <Icon size={24} />
     </span>
   )
 }
@@ -159,7 +140,7 @@ function ShareWineCardPanel({ input, onClose }: { input: ShareWineCardInput; onC
                 title={`${dest.label} (${shareCardFormatById(dest.formatId).aspectLabel})`}
                 onClick={() => void shareVia(dest.formatId)}
               >
-                <DestinationIcon destId={dest.id} variant={dest.variant} />
+                <DestinationIcon id={dest.id} />
                 <span className="share-destination-label">{dest.label}</span>
               </button>
             ))}
