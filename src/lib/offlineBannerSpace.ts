@@ -31,14 +31,17 @@ export function offlineBannerSpacePx({ bannerTop, bannerHeight, scrollAreaInnerB
 
 /** The class a sheet puts on <html> to scroll-lock `.content` (lockAppScroll.ts). */
 const SCROLL_LOCK_CLASS = 'app-scroll-locked'
+/** The class App.tsx puts on <html> while the guide card shows. */
+const GUIDE_CLASS = 'user-guide-open'
 
 /**
  * False while a sheet scroll-locks `.content`: it then reads as overflow
  * hidden, so a measurement would take the page-scroll fallback and keep it
- * after the sheet closes (#335).
+ * after the sheet closes (#335). Also false while the guide shows: the banner
+ * is then at the top of the screen, not where the page has to clear it (#412).
  */
 export function isOfflineSpaceMeasurable(rootClasses: { contains(name: string): boolean }): boolean {
-  return !rootClasses.contains(SCROLL_LOCK_CLASS)
+  return !rootClasses.contains(SCROLL_LOCK_CLASS) && !rootClasses.contains(GUIDE_CLASS)
 }
 
 /** Gap between a raised banner and the pinned footer under it, in px. */
