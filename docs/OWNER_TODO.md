@@ -8,11 +8,10 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Codemagic queue (#479)
 
-- [ ] **Check why Codemagic builds aren't starting** (2026-12-22, art audit #479). Two `asc-ops` builds on `main` (19:13 and 20:16 UTC) sat in the queue for 15 minutes each without a machine picking them up; Claude cancelled both, and neither used build time. Earlier the same day they started in seconds.
-  1. Open codemagic.io → Builds and look for a banner or a stuck build, then Billing for a payment or plan notice.
-  2. Check status.codemagic.io for a Mac queue incident.
-  3. Tell Claude what you find, or just that it's clear, and Claude retries the App Store read.
-  Why: until builds start, Claude can't read the live App Store screenshots (#479 finding 6) or run the simulator check that the launch-screen fix (#481) needs.
+- [ ] **Ask Codemagic support why builds aren't starting** (2026-12-22, art audit #479). Three `asc-ops` builds on `main` (19:13, 20:16 and 22:20 UTC) each sat in the queue for 15 minutes without a machine picking them up; Claude cancelled all three, and none used build time. Earlier the same day they started in seconds. Matt checked Billing at 22:19 UTC: active, $0 balance, 182 of 250 free Mac minutes used, so billing isn't the cause.
+  1. On codemagic.io, open the chat bubble (bottom right) and ask: "Builds for my app on mac_mini_m2 have been stuck in the queue since about 19:00 UTC on 22 December and never start (build ids 6b2acbd8bb6e37b8eb16b293, 6b2adaa761bf86e7412abecf, 6b2af7972ddcb6f0f510bfa8). Billing is active. What is holding them?"
+  2. Tell Claude what they say, or just that builds start again, and Claude retries the App Store read.
+  Why: until builds start, Claude can't read the live App Store screenshots (#479 finding 6) or run the simulator check that the launch-screen fix (#481, PR #484) needs before it can merge.
 
 ### Support page (#440)
 
