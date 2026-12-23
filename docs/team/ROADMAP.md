@@ -12,6 +12,14 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Next: the first 90 days after release (toward 500 new users)
 
+- **Checkpoints, agreed by Matt on 2026-12-23 (#539).** Research estimates until our own numbers replace them; the weekly brief reports against them.
+  - Matt's hours: about 6 a week until release, about 3 after.
+  - Before release: one outside group of 5 to 10 on TestFlight (`docs/OWNER_TODO.md`); read week three from PostHog.
+  - Day 45 (about 2027-03-17): at least 35% of installers scan a list or log 3 wines, and at least 15% of those return in week 4. Under about 150 installs, record "not found yet", not "bad product". The 500-sign-up target (2027-03-18) stays as well.
+  - Day 90 (about 2027-05-01): at least 1,000 installs in total, 20 paying, and 150 installs in the last 30 days; otherwise maintenance mode (about an hour a week).
+  - Paid ads: none for the first 4 to 6 weeks. Then Apple search ads only, $500 to $750 for a sample, hard cap $2,000; stop if an install costs over $7 after $300 or there are fewer than 5 trials after $750; continue only while a trial costs $20 or less. Needs install-source tracking first (#538). Every spend still needs Matt's approval of that campaign.
+  - The free plan's 20-wine cap stays, for the TestFlight group too, until data says whether to raise it (Matt, 2026-12-23).
+  - Not before real users have tried what exists: new ranking mechanics, more badges, a festival booth.
 - Before the next app build: #475 merged (p1, PR #476), #452 part B merged, and the queued iPhone checks run.
 - #439 The app and site say "$60/year"; the App Store charges $59.99 (p1, goes to the board). #440 Website: add a support page and fix the free-scan count (p1, goes to the board).
 - #459 Apple and Google errors on that sheet don't show on a phone (p2).
