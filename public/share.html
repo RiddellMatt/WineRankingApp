@@ -32,9 +32,11 @@
       <a class="site-brand" href="./">Decanti</a>
     </header>
     <main>
+      <p class="share-from">Shared from Decanti, a wine journal</p>
       <h1 class="share-title" id="wine-name">A wine on Decanti</h1>
+      <noscript><p>Turn on JavaScript to see this wine.</p></noscript>
       <p id="wine-meta"></p>
-      <p id="wine-score"></p>
+      <p id="wine-score" hidden>Their score <strong></strong></p>
       <p id="share-message" hidden></p>
       <a class="btn" id="try-again" hidden href="">Try again</a>
       <p>Rank the bottles you try, and keep the list with friends.</p>
@@ -43,7 +45,7 @@
         <a class="store-badge" id="open-play-store" hidden href="">Get it on Google Play</a>
         <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
       </div>
-      <a class="btn ghost" id="open-app" href="com.northline.decanti://invite">Open in the app</a>
+      <a class="btn ghost" id="open-app" href="com.northline.decanti://invite">Already have Decanti? Open it</a>
       <a class="btn ghost" id="open-web" href="./">About Decanti</a>
     </main>
     <footer class="site-foot">
@@ -66,11 +68,11 @@
         var state = params.get('state')
         if (state === 'gone' || state === 'error') {
           document.getElementById('wine-meta').hidden = true
-          document.getElementById('wine-score').hidden = true
           var message = document.getElementById('share-message')
           message.hidden = false
           if (state === 'gone') {
             title.textContent = 'This share is no longer available'
+            document.title = title.textContent
             message.textContent = 'Ask the person who sent it for a new link.'
             return
           }
@@ -87,17 +89,25 @@
         var winery = params.get('winery')
         var vintage = params.get('vintage')
         var score = params.get('score')
-        if (wine) title.textContent = wine
+        if (wine) {
+          title.textContent = wine
+          document.title = wine + ' on Decanti'
+        }
         var meta = [vintage, winery].filter(Boolean).join(' · ')
         if (meta) document.getElementById('wine-meta').textContent = meta
-        if (score) document.getElementById('wine-score').textContent = score
+        if (score) {
+          var scoreLine = document.getElementById('wine-score')
+          scoreLine.querySelector('strong').textContent = score
+          scoreLine.hidden = false
+        }
         // The card is a path in the public share-cards bucket: <user>/<share>.png. Nothing
         // else is loaded, and it joins the page only once it has loaded.
         var card = params.get('card') || ''
         if (/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.png$/i.test(card)) {
           var image = new Image()
           image.className = 'share-card'
-          image.alt = 'Share card for ' + (wine || 'this wine')
+          var details = [vintage, winery, score && 'their score ' + score].filter(Boolean).join(', ')
+          image.alt = 'Share card for ' + (wine || 'this wine') + (details ? ': ' + details : '')
           image.onload = function () {
             title.parentNode.insertBefore(image, title)
           }

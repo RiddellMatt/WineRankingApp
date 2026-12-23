@@ -83,8 +83,12 @@ const uuid = (digit: number) => `${digit}`.repeat(8) + `-1111-4111-8111-${`${dig
 /** Shared lists by id, and the one id each kind of trouble has. Nothing here reaches the real project. */
 const [TEN, ONE, MARKUP, GONE, FAILS, HANGS, OFFLINE, BROKEN] = [1, 2, 3, 4, 5, 6, 7, 8].map(uuid)
 const WIDE = 'W'.repeat(120)
+/** Long words that real wine names have. */
+const NAMED = uuid(0)
+const NAMES = ['Whispering Angel', 'Champagne Brut', 'Barolo Cannubi', 'Châteauneuf-du-Pape', 'Gewürztraminer', 'Brunello di Montalcino']
 const row = (rank: number, more = {}) => ({ rank, name: `Wine ${rank}`, winery: 'Giacosa', vintage: '2018', type: 'Red', score: '9.5/10', ...more })
 const LISTS: Record<string, object> = {
+  [NAMED]: { title: 'Matt’s top 6 wines', items: NAMES.map((name, i) => row(i + 1, { name, winery: 'Marchesi Antinori', score: '9.75/10' })), referralCode: null },
   [TEN]: { title: 'Matt’s top 10 wines', items: Array.from({ length: 10 }, (_, i) => row(i + 1, i === 4 ? { name: WIDE, winery: WIDE } : {})), referralCode: 'K7H2M9QX' },
   [ONE]: { title: 'My top 1 wines', items: [row(1, { winery: '', vintage: '', type: '' })], referralCode: null },
   [MARKUP]: { title: '<img src=x onerror=alert(1)>', items: [row(1, { name: '<b>Bold</b> & "co"' })], referralCode: null },
@@ -259,6 +263,63 @@ for (const textSize of [16, 32]) {
   })
 }
 
+test('a shared top 10 keeps names, years and scores whole at every text size', async (t) => {
+  if (!browser) return t.skip(SKIPPED)
+  const wrong: string[] = []
+  for (const textSize of [16, 20, 24, 28, 32]) {
+    const chromium = await launch(textSize)
+    assert.ok(chromium)
+    try {
+      for (const width of [320, 375, 430, 1280]) {
+        const page = await open(chromium, { viewport: { width, height: 760 } })
+        await page.goto(`${site}/top.html?id=${NAMED}`, { waitUntil: 'load' })
+        await page.waitForFunction(() => document.querySelector('#list li'))
+        await page.evaluate(() => document.fonts.ready.then(() => null))
+        const broken = await page.evaluate(() => {
+          const split: string[] = []
+          for (const element of document.querySelectorAll('.top-list b, .top-list small, .top-list-rank, .top-list-score')) {
+            const text = element.firstChild as Text
+            // A hyphen is a fair place to break.
+            for (const word of text.data.matchAll(/[^\s-]+/g)) {
+              const range = document.createRange()
+              range.setStart(text, word.index)
+              range.setEnd(text, word.index + word[0].length)
+              if (new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size > 1) split.push(word[0])
+            }
+          }
+          return [...new Set(split)]
+        })
+        if (broken.length > 0) wrong.push(`${textSize}px at ${width}: ${broken.join(', ')}`)
+        await page.close()
+      }
+    } finally {
+      await chromium.close()
+    }
+  }
+  assert.deepEqual(wrong, [])
+})
+
+test('the share pages say what they are, and without JavaScript say why they are empty', async (t) => {
+  if (!browser) return t.skip(SKIPPED)
+  for (const [path, noscript, title] of [
+    [`share.html?wine=Barolo&score=9/10&winery=Giacosa`, 'Turn on JavaScript to see this wine.', 'Barolo on Decanti'],
+    [`top.html?id=${TEN}`, 'Turn on JavaScript to see this list.', 'Matt’s top 10 wines on Decanti'],
+  ]) {
+    for (const javaScriptEnabled of [true, false]) {
+      const page = await open(browser, { javaScriptEnabled, viewport: { width: 375, height: 667 } })
+      await page.goto(`${site}/${path}`, { waitUntil: 'load' })
+      if (javaScriptEnabled) await page.waitForFunction(() => document.querySelector('#list li, #wine-score strong'))
+      const seen = await page.evaluate(() => ({ text: (document.querySelector('main') as HTMLElement).innerText, title: document.title }))
+      assert.match(seen.text, /Shared from Decanti, a wine journal/)
+      assert.match(seen.text, /Already have Decanti\? Open it/)
+      assert.equal(seen.text.includes(noscript), !javaScriptEnabled, path)
+      if (javaScriptEnabled) assert.equal(seen.title, title)
+      else assert.doesNotMatch(seen.text, /Loading|Their score/)
+      await page.close()
+    }
+  }
+})
+
 test('the header starts at the same place on every page', async (t) => {
   if (!browser) return t.skip(SKIPPED)
   for (const width of [320, 375, 768, 1280]) {
@@ -350,7 +411,7 @@ test('a shared wine shows its card, and never loads one from anywhere else', asy
   const found = await visit(`${wine}&card=${CARD}`)
   assert.deepEqual(found.card, { ratio: 0.8, above: true })
   assert.deepEqual(found.others, [`${SUPABASE}/storage/v1/object/public/share-cards/${CARD}`])
-  assert.deepEqual([found.title, found.score, found.message, found.again], ['Barolo', '9/10', null, null])
+  assert.deepEqual([found.title, found.score, found.message, found.again], ['Barolo', 'Their score 9/10', null, null])
   assert.equal(found.app, 'com.northline.decanti://invite?ref=K7H2M9QX')
   assert.equal(found.web, `${site}/?ref=K7H2M9QX`)
   assert.equal(found.soon, 'Coming soon to iPhone and Android.')

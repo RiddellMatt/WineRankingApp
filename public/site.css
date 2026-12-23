@@ -639,13 +639,26 @@ button.btn {
 
 /* ── Shared links: a wine's card (share.html) and a top 10 (top.html) ── */
 
-/* Its own proportions, and short enough that the wine's name shows under it. */
+/* What the page is, above its title. */
+.doc .share-from {
+  margin-bottom: 0.5rem;
+  color: var(--text-dim);
+  font-size: var(--fs-15);
+}
+
+/* Whose score it is, with the number standing out. */
+#wine-score strong {
+  font-size: var(--fs-20);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Its own proportions, and short enough that the wine's name and score show under it. */
 .doc main > .share-card {
   display: block;
   width: auto;
   height: auto;
   max-width: min(100%, 37.5rem);
-  max-height: 70vh;
+  max-height: 50vh;
   margin: 0 0 1.25rem;
   border-radius: 14px;
 }
@@ -726,6 +739,26 @@ button.btn {
   color: var(--gold);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* A narrow screen or large text (19em is 304px at the default size): the rank and score
+   share a line, and the name gets the whole width under them, so its words stay whole. */
+@media (max-width: 19em) {
+  .doc .top-list li {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-inline: min(0.75rem, 3vw);
+  }
+
+  .top-list-wine {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .top-list-score {
+    max-width: none;
+    margin-left: auto;
+  }
 }
 
 /* 760px at the default text size. In em, so larger text gets one column sooner. */

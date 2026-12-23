@@ -8,11 +8,17 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Shared links (#516)
 
+- [ ] **Turn on Enforce HTTPS for decantiwine.com** (2026-12-23, found by QA on PR #549).
+  1. Open https://github.com/RiddellMatt/WineRankingApp/settings/pages (the repo → Settings → Pages).
+  2. Under "Custom domain" (decantiwine.com), tick **Enforce HTTPS**. If it's greyed out, GitHub is still issuing the certificate: try again in an hour.
+  3. After a few minutes, open http://decantiwine.com in a private window. The address should change to https://.
+  Why: http://decantiwine.com doesn't redirect to https, and the shared top 10 can't load there.
+
 - [ ] **Merge the shared-link pages, then OK the function deploy, in that order** (2026-12-23, issue #516). Shared links are broken today: people see page code instead of the wine.
   1. Merge the pull request. That puts `share.html` and the new `top.html` on decantiwine.com.
-  2. Wait for "Deploy to GitHub Pages" (GitHub → Actions) to finish green, then open https://decantiwine.com/top.html. It should say "This list is no longer available" in Decanti's style. If it shows the 404 page, stop here: deploying the functions now would send people to a page that doesn't exist.
+  2. Wait for "Deploy to GitHub Pages" (GitHub → Actions) to finish green, then open https://decantiwine.com/top.html. It should say "This list is no longer available" in Decanti's style. If it shows the 404 page, stop here: deploying the functions now would send people to a page that doesn't exist. Then wait 10 minutes after the site deploy before OK'ing step 3: the site is cached that long, so some visitors would still get the old pages.
   3. Tell Claude in chat "deploy wine-share and top-list". Claude deploys both from `main`, with the sign-in check off (`verify_jwt = false`, as in `supabase/config.toml`; with it on, nobody could open a link), and checks the answers. To do it yourself: `supabase functions deploy wine-share --no-verify-jwt --project-ref wqkllahjpusemdpznxfb`, then the same for `top-list`.
-  4. In the app, on the test account, share one wine and your top 10 to yourself in Messages. Open both links on an iPhone and on an Android phone: each shows a Decanti page, and "Open in the app" opens Decanti. Tell Claude what you saw. Links sent before the deploy work too.
+  4. In the app, on the test account, share one wine and your top 10 to yourself in Messages. Open both links on an iPhone and on an Android phone: each shows a Decanti page, and "Already have Decanti? Open it" opens Decanti. Tell Claude what you saw. Links sent before the deploy work too.
   5. Reply whether you accept that a link's preview in Messages shows the general Decanti card, not the wine. A preview per wine needs a paid Supabase custom domain (price not checked). Claude recommends accepting.
   Why: shares are how friends find Decanti, and every one sent by a signed-in person leads to a broken page until step 3.
 

@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>A top 10 on Decanti</title>
+    <title>Top wines on Decanti</title>
     <meta
       name="description"
       content="Someone shared their top wines on Decanti. Open the app to rank the bottles you try and keep your own top 10."
     />
     <meta name="robots" content="noindex" />
-    <meta property="og:title" content="A top 10 on Decanti" />
+    <meta property="og:title" content="Top wines on Decanti" />
     <meta
       property="og:description"
       content="Rank the bottles you try, and keep your own top 10."
@@ -19,6 +19,7 @@
     <link rel="icon" type="image/png" href="./icons/favicon-96.png" sizes="96x96" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="./site.css" />
+    <noscript><style>#list-status, #list-loading { display: none; }</style></noscript>
     <!-- decanti:app-banner -->
   </head>
   <body
@@ -32,7 +33,9 @@
       <a class="site-brand" href="./">Decanti</a>
     </header>
     <main>
-      <h1 class="share-title" id="list-title" tabindex="-1">A top 10 on Decanti</h1>
+      <p class="share-from">Shared from Decanti, a wine journal</p>
+      <h1 class="share-title" id="list-title" tabindex="-1">Top wines on Decanti</h1>
+      <noscript><p>Turn on JavaScript to see this list.</p></noscript>
       <p id="list-status" role="status">Loading the list…</p>
       <button class="btn" id="try-again" type="button" hidden>Try again</button>
       <ol class="top-list" id="list-loading" aria-hidden="true">
@@ -47,7 +50,7 @@
         <a class="store-badge" id="open-play-store" hidden href="">Get it on Google Play</a>
         <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
       </div>
-      <a class="btn ghost" id="open-app" href="com.northline.decanti://invite">Open in the app</a>
+      <a class="btn ghost" id="open-app" href="com.northline.decanti://invite">Already have Decanti? Open it</a>
       <a class="btn ghost" id="open-web" href="./">About Decanti</a>
     </main>
     <footer class="site-foot">
@@ -89,6 +92,7 @@
 
         function gone() {
           title.textContent = 'This list is no longer available'
+          document.title = title.textContent
           show('Ask the person who sent it for a new link.', 'gone')
         }
 
