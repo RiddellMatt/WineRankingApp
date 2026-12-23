@@ -193,5 +193,5 @@ test('the plain line is its own line above the list', () => {
   const line = src.indexOf("{notice === 'no-match' && (")
   assert.ok(line > src.indexOf('className="menu-results-header"'))
   assert.ok(line < src.indexOf('<ol className="menu-results"'))
-  assert.match(src, /We couldn’t match these wines to your taste yet\./)
+  assert.match(src, /We couldn’t rank these wines for you yet\./)
 })

@@ -529,7 +529,7 @@ export function MenuScan({
       )}
 
       {notice === 'no-match' && (
-        <p className="menu-results-note">We couldn’t match these wines to your taste yet.</p>
+        <p className="menu-results-note">We couldn’t rank these wines for you yet.</p>
       )}
 
       {state.phase === 'results' && menuScanDetailsLocked(pro, state.remaining) && (

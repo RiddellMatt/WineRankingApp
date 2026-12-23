@@ -28,7 +28,7 @@ const second = [{ vintage: '2019', name: 'Second Photo Malbec', price: '$20' }, 
 // Smallest valid photo the canvas resize can read.
 const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const LINE = 'Answer a few questions to see your matches'
-const NO_MATCH = 'We couldn’t match these wines to your taste yet.'
+const NO_MATCH = 'We couldn’t rank these wines for you yet.'
 const named = (...names) => names.map((name) => ({ vintage: '2020', name, price: '$48' }))
 // Lists that name wines by place or by a grape the answers say nothing about.
 const REGIONAL = named('Chablis', 'Chianti Classico', 'Barolo', 'Côtes du Rhône', 'Saint-Émilion')
