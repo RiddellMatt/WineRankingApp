@@ -133,7 +133,7 @@ Newest first. Each item says where it came from and why it matters.
   2. With that free account, open Pro and tap the yearly plan: `checkout_started` should arrive (`plan`, `store = app_store`, `source`, `trial`).
   3. Finish the purchase with a Sandbox account (your step in #235). `purchase_completed` comes from the app (`plan`, `store`, `source`, `trial`); `trial_started` comes from the RevenueCat webhook (`platform = server`, `store = app_store`). Check that RevenueCat → Integrations → Webhooks points at `revenuecat-webhook` and its last delivery got 200.
   4. Tell Claude when done; it ticks the matching lines in `docs/team/NATIVE_CHECKS.md` and reports PASS or FAIL on #393.
-  Why: `signed_up` with `app_env = release` counts toward the 500-user target, and the revenue and trial funnels in the weekly brief come from the rest. Update 2026-12-23: `paywall_viewed`, `checkout_started` and `purchase_completed` arrived from a release build on 2026-12-22 (one purchase, no trial). If that wasn't you testing, tell Claude; if it was, say which account so it can be marked as a test user. Still missing: `signed_up`, `user_intent_set` and `trial_started`, so buy the **yearly** plan, the one with the trial.
+  Why: `signed_up` with `app_env = release` counts toward the 500-user target, and the revenue and trial funnels in the weekly brief come from the rest. Update 2026-12-23: `paywall_viewed`, `checkout_started` and `purchase_completed` arrived from a release build on 2026-12-22 (one purchase, no trial). That was Matt testing on his own account, now marked as a test user in PostHog. Still missing: `signed_up`, `user_intent_set` and `trial_started`, so buy the **yearly** plan, the one with the trial.
 
 ### Profile saves (42P17)
 
