@@ -160,7 +160,7 @@ If the launch screen is black:
 - **Black only in `-launch`:** iOS hadn't finished drawing it when the app first opened.
 - **Right in both, black on a phone after an update:** an old picture iOS kept. The simulator run always starts from a fresh install, so it can't show this.
 
-The simulator build skips code signing, which leaves the bundle unsealed. The first recorded run was black (build 6b2b3b8968fa6364bb27ae6d), and [another project](https://github.com/WXYC/wxyc-ios-64/issues/1137) traced the same symptom to iOS refusing to draw an unsealed app's launch storyboard; the next run here confirms it or not. So the script seals the app with an ad-hoc signature (`codesign --sign -`) before installing it. TestFlight and store builds are always sealed.
+The simulator build skips code signing, which leaves the bundle unsealed. The first recorded run was black (build 6b2b3b8968fa6364bb27ae6d), and [another project](https://github.com/WXYC/wxyc-ios-64/issues/1137) traced the same symptom to iOS refusing to draw an unsealed app's launch storyboard; the next run here, with the app sealed, drew the launch screen in light and dark (build 6b2b3fb832e83c6f1ac1253e), which supports that cause without proving it, since the black run kept no system log. So the script seals the app with an ad-hoc signature (`codesign --sign -`) before installing it. TestFlight and store builds are always sealed.
 
 ### Starting a run and reading the results through the API
 
