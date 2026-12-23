@@ -4,9 +4,10 @@
 Usage: python3 scripts/launch_frames.py <device>-<light|dark>-launch.mp4 [--points 375] [--out DIR]
 
 The video comes from ios-sim-screens with SIM_SCREENS=launch. From the first
-frame the app fills the screen to the last one before the launch overlay fades
-(the last showing the wordmark, anywhere and at any size, at full strength),
-every frame must have:
+frame after the zoom from the icon (the first with no home screen at a side
+edge; with no zoom, the first the app fills) to the last one before the launch
+overlay fades (the last showing the wordmark, anywhere and at any size, at full
+strength), every frame must have:
   - the appearance's background (white in light, #12080c in dark);
   - no band of another colour anywhere, the status bar and bottom included;
   - the wordmark, at the size (2%) and position (2 pt) the launch screen
@@ -14,18 +15,35 @@ every frame must have:
     at least 90% of its full strength (no partial fade or blink);
   - dark status bar text in light, light text in dark.
 After that, no frame may be all dark in light, or all white or all black in
-dark. Prints each stretch of like frames and a PROBLEM line for each fault, with
+dark.
+
+The zoom is the unbroken run of frames, from the first in which the middle of
+the screen has changed from the home screen's, in which the home screen shows at
+a side edge: pixels that are neither the colour in the middle of the screen nor
+brighter than the recording's first frame (the home screen, which iOS dims),
+either down most of that edge or as a sliver under 5% of the width on 8 rows or
+more (the last of the zoom). A band runs right across, so it is neither. The
+LAUNCH_ZOOM line reports the card in those frames: in the ones where it is at
+least 60% of the screen wide, it must be the appearance's background (so not
+black), and the wordmark must show in at least one. If frames come before the launch and no
+zoom can be told among them, that fails too: a black card on a black wallpaper
+looks like that.
+
+Frames are judged in the order the file stores them, all of them. The recorder
+can give two frames one time, at which ffmpeg's own guess runs backwards, so the
+times printed are each frame's own, and a TIMES line says if any does not move
+on. Prints each stretch of like frames and a PROBLEM line for each fault, with
 the offending frame saved as a picture (in --out, or <video>-frames/). The last
 line is LAUNCH_FRAMES PASS or LAUNCH_FRAMES FAIL; the exit status is 1 on FAIL.
 
 It can't judge, so look at the video too:
-  - anything before the app first fills the screen: the home screen and the zoom
-    from the icon, including a flash that doesn't reach both side edges;
+  - the home screen and the zoom from the icon, beyond the LAUNCH_ZOOM line
+    (which is about the card: not a flash of another colour outside it);
+  - a launch screen that leaves a strip at a side edge, dark enough to pass for
+    the home screen, which reads as more of the zoom;
   - once the overlay starts to fade, anything but those all-one-colour frames: a
     band, a tint, a jump, a blank of the right colour, or whether the first
     screen ever arrives;
-  - frames just before the wordmark reaches its place, each under 10% smaller
-    than the next, which read as the end of the zoom;
   - a wordmark that weakens or vanishes and never comes back before the first
     screen, which reads as the overlay's own fade;
   - bands under 4 pixel rows, or that stop short of the sides outside the status
@@ -65,6 +83,10 @@ HOME_INDICATOR = 0.95
 BAND_ROWS = 4  # fewer off-colour rows than this are taken for video noise
 FULL_STRENGTH = 0.9  # share of the wordmark's full contrast; less is a fade
 FLAT = 0.9  # share of dark or white pixels that makes a whole frame that colour
+SLIVER = 0.05  # home screen this narrow at a side is the end of the zoom
+SLIVER_ROWS = 8
+LARGE = 0.6  # a zoom card this wide, as a share of the screen, can be judged
+ZOOM_SHAPE_TOLERANCE = 0.18  # the card is scaled and tilted, so looser
 
 
 def outline(ink: np.ndarray) -> np.ndarray:
@@ -91,6 +113,32 @@ def launch_wordmark(width: int, height: int, point: float) -> tuple:
     rows, cols = np.flatnonzero(ink.sum(axis=1) > 1), np.flatnonzero(ink.sum(axis=0) > 1)
     box = (cols[0], rows[0], cols[-1] + 1, rows[-1] + 1)
     return box, outline(ink[box[1] : box[3], box[0] : box[2]])
+
+
+def look_card(pixels: np.ndarray, colour: np.ndarray, point: float) -> tuple:
+    """(width as a share of the screen, wordmark seen) of the card of this colour."""
+    height, width, _ = pixels.shape
+    away = np.abs(pixels.astype(int) - colour).max(axis=2)
+    card = away <= 8
+    rows = np.flatnonzero(card.sum(axis=1) > 0.3 * width)
+    cols = np.flatnonzero(card.sum(axis=0) > 0.3 * height)
+    if not len(rows) or not len(cols):
+        return 0.0, False
+    wide, tall = cols[-1] + 1 - cols[0], rows[-1] + 1 - rows[0]
+    # Ink between the card's sides, row by row, below its status bar.
+    ink = np.zeros_like(card)
+    inset = max(2, wide // 25)
+    for y in range(rows[0] + int(tall * 0.12), rows[-1] - int(tall * 0.05)):
+        there = np.flatnonzero(card[y])
+        if len(there):
+            ink[y, there[0] + inset : there[-1] - inset] = away[y, there[0] + inset : there[-1] - inset] > INK
+    y, x = np.flatnonzero(ink.sum(axis=1) > 1), np.flatnonzero(ink.sum(axis=0) > 1)
+    if not len(y) or not len(x):
+        return wide / width, False
+    shape = launch_wordmark(width, height, point)[1]
+    seen = (0.6 * wide <= x[-1] - x[0] <= 0.95 * wide
+            and np.abs(outline(ink[y[0] : y[-1] + 1, x[0] : x[-1] + 1]) - shape).mean() <= ZOOM_SHAPE_TOLERANCE)
+    return wide / width, bool(seen)
 
 
 def look(pixels: np.ndarray, point: float) -> dict:
@@ -127,7 +175,15 @@ def look(pixels: np.ndarray, point: float) -> dict:
     lines[:top] = np.median(pixels[:top], axis=1)
     lines[bottom:] = np.median(pixels[bottom:], axis=1)
     lightness = pixels.mean(axis=2)
+    # How far in from each side, row by row, the frame differs from the colour in
+    # its middle, and the outermost pixel there: in the zoom from the icon that is
+    # the home screen at the edge of the card.
+    middle = np.median(pixels[height // 4 : height * 3 // 4, width // 4 : width * 3 // 4].reshape(-1, 3), axis=0)
+    apart = np.abs(pixels - middle).max(axis=2) > COLOR_TOLERANCE
+    depth = np.array([np.where(side.all(axis=1), width, side.argmin(axis=1)) for side in (apart, apart[:, ::-1])])
     return {
+        "sides": pixels[:, [0, -1]].astype(np.int16), "depth": depth, "middle": middle, "width": width,
+        "card": look_card(pixels, middle, point) if depth.any() else (1.0, False),
         "full": full, "background": tuple(int(c) for c in background), "box": box, "text": text,
         "mark": mark, "place": place,
         "strength": strength, "rows": lines,
@@ -176,12 +232,58 @@ def flat_fault(frame: dict, appearance: str):
     return "the whole frame is black" if frame["black"] >= 0.99 else None
 
 
+def home_shows(frame: dict, home: dict) -> bool:
+    """Whether the home screen (the first frame, maybe dimmed) is at a side edge."""
+    dimmed = (frame["sides"] <= home["sides"] + COLOR_TOLERANCE).all(axis=2).T
+    width = frame["width"]
+    there = (frame["depth"] > 0) & dimmed
+    sliver = there & (frame["depth"] <= width * SLIVER)
+    return bool((there.mean(axis=1) > 0.5).any() or (sliver.sum(axis=1) >= SLIVER_ROWS).any())
+
+
+def find_zoom(frames: list, point: float) -> tuple:
+    """(the zoom's frames, the first frame of the launch or None)."""
+    shows = [home_shows(f, frames[0]) for f in frames]
+    # The zoom comes before the app first shows its wordmark in place: a strip at
+    # an edge after that is a fault, not the home screen.
+    there = next((i for i, f in enumerate(frames)
+                  if f["full"] and f["mark"] and not shows[i] and same_box(f["box"], f["place"], point)), len(frames))
+    # It is first seen once the card covers the middle of the screen; before that
+    # the home screen's own dock can look like a sliver.
+    first = next((i for i in range(there)
+                  if shows[i] and np.abs(frames[i]["middle"] - frames[0]["middle"]).max() > COLOR_TOLERANCE), None)
+    if first is None:
+        return range(0), next((i for i, f in enumerate(frames) if f["full"]), None)
+    start = next((i for i in range(first, len(frames)) if not shows[i]), None)
+    return range(first, len(frames) if start is None else start), start
+
+
+def judge_zoom(frames: list, zoom: range, appearance: str) -> tuple:
+    """(the LAUNCH_ZOOM line, problems) for the zoom's card."""
+    if not zoom:
+        return f"LAUNCH_ZOOM {appearance}: no zoom from the icon found", []
+    large = [i for i in zoom if frames[i]["card"][0] >= LARGE]
+    if not large:
+        return f"LAUNCH_ZOOM {appearance}: {len(zoom)} frames, none with a card large enough to tell", []
+    colour = tuple(int(c) for c in np.median([frames[i]["middle"] for i in large], axis=0))
+    seen = sum(frames[i]["card"][1] for i in large)
+    line = f"LAUNCH_ZOOM {appearance}: card rgb{colour}, wordmark seen in {seen} of {len(large)} frames"
+    problems = [(i, f"the zoom's card is rgb{tuple(int(c) for c in frames[i]['middle'])}")
+                for i in large if off_colour(frames[i]["middle"], appearance)]
+    if not seen:
+        problems.append((large[-1], "no wordmark on the zoom's card"))
+    return line, problems
+
+
 def judge(frames: list, appearance: str, point: float) -> tuple:
-    """(first, last, problems) for the frames of the launch; problems are (index, text)."""
-    start = next((i for i, f in enumerate(frames) if f["full"]), None)
-    marks = [i for i, f in enumerate(frames) if f["full"] and f["mark"]]
+    """(first, last, problems, zoom line) for a recording's frames; problems are (index, text)."""
+    zoom, start = find_zoom(frames, point)
+    line, zoom_problems = judge_zoom(frames, zoom, appearance)
+    if not zoom and start:
+        zoom_problems.append((start - 1, "no zoom card could be told from the home screen before the launch"))
+    marks = [] if start is None else [i for i in range(start, len(frames)) if frames[i]["full"] and frames[i]["mark"]]
     if not marks:
-        return None, None, [(0, "the app never filled the screen with the wordmark on a flat colour")]
+        return None, None, zoom_problems + [(0, "the app never filled the screen with the wordmark on a flat colour")], line
     # Where the wordmark belongs comes from the launch screen's layout, never from
     # what the recording shows most: the recorder writes a frame only when the
     # screen changes, so the first screen can far outnumber the launch.
@@ -197,14 +299,8 @@ def judge(frames: list, appearance: str, point: float) -> tuple:
     # The launch ends where the wordmark, in place or not, is last at full
     # strength: after that is the overlay's own fade and the first screen.
     end = max((i for i in marks if frames[i]["strength"] >= FULL_STRENGTH * strength), default=marks[-1])
-    # The last moments of the zoom from the icon: nearly full, still growing.
-    while start < end and frames[start]["box"] and frames[start + 1]["box"]:
-        now, after = (f["box"][2] - f["box"][0] for f in frames[start : start + 2])
-        if same_box(frames[start]["box"], place, point) or not after > now * 1.002 or after > now * 1.1:
-            break
-        start += 1
 
-    problems = []
+    problems = list(zoom_problems)
     for i in range(start, end + 1):
         frame = frames[i]
         if off_colour(frame["background"], appearance):
@@ -223,19 +319,32 @@ def judge(frames: list, appearance: str, point: float) -> tuple:
     for i in range(end + 1, len(frames)):
         if fault := flat_fault(frames[i], appearance):
             problems.append((i, f"{fault}, after the launch"))
-    return start, end, problems
+    return start, end, problems, line
+
+
+def read_times(path: str) -> list:
+    """Each frame's own presentation time, in stored order. (ffmpeg's showinfo
+    swaps in a guess, which runs backwards, once two frames share a time.)"""
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "frame=pts_time", "-of", "csv=p=0", path],
+        capture_output=True, text=True)
+    return [float(t) for t in re.findall(r"^([\d.]+)", result.stdout, re.M)]
 
 
 def read_video(path: str, folder: str) -> list:
-    """(seconds, png path) for every frame, without adding or dropping any."""
+    """(seconds, png path) for every frame in stored order, without adding or
+    dropping any; [] if the file can't be read or the two counts differ."""
     result = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-i", path, "-vf", "showinfo", "-fps_mode", "passthrough", os.path.join(folder, "%05d.png")],
+        ["ffmpeg", "-hide_banner", "-i", path, "-fps_mode", "passthrough", os.path.join(folder, "%05d.png")],
         capture_output=True, text=True)
     if result.returncode:
         print(result.stderr[-2000:], file=sys.stderr)
         return []
-    times = [float(t) for t in re.findall(r"pts_time:([\d.]+)", result.stderr)]
+    times = read_times(path)
     files = sorted(os.path.join(folder, name) for name in os.listdir(folder))
+    if len(times) != len(files):
+        print(f"{len(files)} frames but {len(times)} times in {path}", file=sys.stderr)
+        return []
     return list(zip(times, files))
 
 
@@ -258,7 +367,10 @@ def main() -> int:
             pixels = np.asarray(Image.open(path).convert("RGB"))
             point = pixels.shape[1] / args.points
             frames.append(look(pixels, point))
-        start, end, problems = judge(frames, appearance, point)
+        if frames:
+            start, end, problems, zoom = judge(frames, appearance, point)
+        else:
+            start, end, problems, zoom = None, None, [(0, "no frames could be read")], None
 
         previous = None
         stem = os.path.splitext(name)[0]
@@ -286,6 +398,11 @@ def main() -> int:
             picture = f" [{save(i)}]" if video else ""
             print(f"PROBLEM {where}{problem}{picture}")
 
+    stuck = sum(later[0] <= earlier[0] for earlier, later in zip(video, video[1:]))
+    if stuck:
+        print(f"TIMES: {stuck} of {len(video)} frames have a time no later than the frame before; all are judged, in stored order")
+    if zoom:
+        print(zoom)
     if start is not None:
         print(f"Launch: frames {start + 1} to {end + 1}, {video[start][0]:.3f}s to {video[end][0]:.3f}s ({appearance})")
     print("LAUNCH_FRAMES " + ("FAIL" if problems else "PASS"))

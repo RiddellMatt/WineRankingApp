@@ -250,15 +250,39 @@ def frame(**kw):
     return look(pixels(**kw), 2)
 def cellar(bg):
     return look(cellar_pixels(bg), 2)
+def opening(bg):
+    """The home screen, then the last of the zoom."""
+    return [look(home_pixels(), 2), look(zoom_pixels((2, 0, 750, 1334), bg=bg), 2)]
 def scene(bg, frames):
-    """The home screen, then five good frames, the given ones, five good ones and the cellar."""
+    """The home screen and the end of the zoom, then five good frames, the given ones, five good ones and the cellar."""
     good = [frame(bg=bg)] * 5
-    return [frame(bg=bg, full=False)] * 2 + good + frames + good + [cellar(bg)] * 3
+    return opening(bg) + good + frames + good + [cellar(bg)] * 3
 def after(bg, frames):
     """A good launch with the given frames after the last wordmark frame."""
     return scene(bg, []) [:-3] + [frame(bg=bg, mark=0)] + frames + [cellar(bg)] * 3
 def verdict(frames, appearance):
     return [[i, p] for i, p in judge(frames, appearance, 2)[2]]
+def home_pixels():
+    """A home screen: icons and a dock on a black wallpaper."""
+    px = np.zeros((1334, 750, 3), np.uint8)
+    px[1190:] = (32, 34, 36)
+    for n in range(8):
+        x, y = 40 + 180 * (n % 4), 70 + 170 * (n // 4)
+        px[y:y + 120, x:x + 120] = ((230, 230, 235), (40, 120, 220), (60, 200, 90), (200, 90, 40))[n % 4]
+    return px
+def zoom_pixels(box, **kw):
+    """The app, drawn as pixels(**kw) does, scaled into this box over the dimmed home screen."""
+    px = (home_pixels() * 0.6).astype(np.uint8)
+    x0, y0, x1, y1 = box
+    px[y0:y1, x0:x1] = np.array(Image.fromarray(pixels(**kw)).resize((x1 - x0, y1 - y0), Image.LANCZOS))
+    return px
+# Growing out of the icon; the last three leave only slivers, at the left, top and bottom.
+ZOOM = [(430, 190, 630, 520), (130, 110, 735, 1240), (20, 30, 750, 1320), (5, 6, 750, 1330), (2, 2, 750, 1332), (2, 0, 750, 1334)]
+def zoom(**kw):
+    return [look(zoom_pixels(box, **kw), 2) for box in ZOOM]
+def zoomed(bg, launch, card=None):
+    """The home screen, the zoom, the given launch frames and the cellar."""
+    return [look(home_pixels(), 2)] + zoom(bg=bg, **(card or {})) + launch + [cellar(bg)] * 3
 `
 
 function runFramesPython(script: string) {
@@ -275,7 +299,6 @@ for appearance, bg, other, band in (("light", WHITE, WINE, WINE), ("dark", WINE,
     out[appearance] = {
         "clean": verdict(scene(bg, [good] * 3), appearance),
         "clean fade-out": verdict(scene(bg, [])[:-3] + fade + [cellar(bg)] * 3, appearance),
-        "zoom tail": verdict([frame(bg=bg, full=False), frame(bg=bg, mark=600), frame(bg=bg, mark=606)] + [good] * 9, appearance),
         "top band": verdict(scene(bg, [frame(bg=bg, band=(0, 100, band))] * 5), appearance),
         "bottom band": verdict(scene(bg, [frame(bg=bg, band=(1268, 1334, band))] * 5), appearance),
         "faded": verdict(scene(bg, [frame(bg=bg, strength=0.4)] * 5), appearance),
@@ -296,7 +319,7 @@ print(json.dumps(out))
   }
   for (const appearance of ['light', 'dark'] as const) {
     const found = verdicts[appearance]
-    for (const fine of ['clean', 'clean fade-out', 'zoom tail']) assert.deepEqual(found[fine], [], `${appearance} ${fine}`)
+    for (const fine of ['clean', 'clean fade-out']) assert.deepEqual(found[fine], [], `${appearance} ${fine}`)
     five(found['top band'], /band of another colour at the top/, 7, `${appearance} top band`)
     five(found['bottom band'], /band of another colour at the bottom/, 7, `${appearance} bottom band`)
     five(found.faded, appearance === 'light' ? /faded, to 40%/ : /faded, to 40%|no wordmark/, 7, `${appearance} faded`)
@@ -356,7 +379,7 @@ for appearance, bg, other in (("light", WHITE, WINE), ("dark", WINE, WHITE)):
     for n in (1, 3, 10):
         def run(fault=(), tail=(), launch=None, **overlay):
             launch = launch or [good] * n + list(fault) + ([good] if fault else [])
-            return verdict([frame(bg=bg, full=False)] * 2 + launch + fade(**overlay) + list(tail) + [page] * 40, appearance)
+            return verdict(opening(bg) + launch + fade(**overlay) + list(tail) + [page] * 40, appearance)
         def wrong(**how):
             """The launch screen and the overlay both draw it wrong."""
             return run(launch=[frame(bg=bg, **how)] * n, **how)
@@ -393,5 +416,100 @@ print(json.dumps(out))
     assert.deepEqual(clean, [], `${recording} clean`)
     for (const [name, problems] of Object.entries(faults)) assert.ok(problems.length > 0, `${recording} ${name}: passed`)
     for (const [, text] of faults['wrong size']) assert.match(text, /^wordmark at .*, not /, `${recording} wrong size`)
+  }
+})
+
+// The zoom from the home-screen icon is not the launch: it ends when no home
+// screen is left at any edge (#481).
+framesTest('launch_frames.py starts the launch where the zoom from the icon ends, and judges the zoom card', () => {
+  const found = runFramesPython(`
+out = {}
+for appearance, bg, other in (("light", WHITE, WINE), ("dark", WINE, WHITE)):
+    good = [frame(bg=bg)] * 5
+    def run(launch=good, card=None):
+        start, end, problems, line = judge(zoomed(bg, launch, card), appearance, 2)
+        return {"start": start, "line": line, "problems": [[i, p] for i, p in problems]}
+    def then(**kw):
+        """One wrong frame as soon as the zoom is over, with no home screen in it."""
+        return run([frame(bg=bg, **kw)] + good)
+    out[appearance] = {
+        "clean": run(),
+        "one smaller frame": then(mark=606),
+        "resized": then(mark=506),
+        "shifted": then(dy=40),
+        "faded": then(strength=0.4),
+        "missing": then(mark=0),
+        "top band": then(band=(0, 100, other)),
+        "black top band": then(band=(0, 100, BLACK)),
+        "bottom band": then(band=(1268, 1334, other)),
+        "black bottom band": then(band=(1268, 1334, BLACK)),
+        "black system launch screen": run([look(pixels(bg=BLACK, mark=0, text=WHITE), 2)] * 3 + good),
+        "other colour launch screen": run([frame(bg=other)] * 3 + good),
+        "flat after": run(good + [cellar(bg), frame(bg=BLACK, mark=0, text=BLACK)]),
+    }
+    for name, colour, mark in (("black card", BLACK, 0), ("other colour card", other, 630), ("empty card", bg, 0)):
+        frames = [look(home_pixels(), 2)] + [look(zoom_pixels(box, bg=colour, mark=mark), 2) for box in ZOOM] + good + [cellar(bg)] * 3
+        start, end, problems, line = judge(frames, appearance, 2)
+        out[appearance][name] = {"start": start, "line": line, "problems": [[i, p] for i, p in problems]}
+print(json.dumps(out))
+`) as Record<'light' | 'dark', Record<string, { start: number; line: string; problems: [number, string][] }>>
+
+  for (const [appearance, colour] of [['light', '255, 255, 255'], ['dark', '18, 8, 12']] as const) {
+    const { clean, ...faults } = found[appearance]
+    assert.deepEqual(clean.problems, [], `${appearance} clean`)
+    // Frame 0 is the home screen and 1 to 6 the zoom.
+    assert.equal(clean.start, 7, `${appearance}: the first frame with no home screen at an edge`)
+    assert.equal(clean.line, `LAUNCH_ZOOM ${appearance}: card rgb(${colour}), wordmark seen in 5 of 5 frames`)
+    for (const [name, { problems }] of Object.entries(faults)) assert.ok(problems.length > 0, `${appearance} ${name}: passed`)
+    for (const name of ['one smaller frame', 'resized', 'shifted', 'faded', 'missing', 'top band', 'black top band', 'bottom band', 'black bottom band']) {
+      assert.ok(faults[name].problems.some(([i]) => i === 7), `${appearance} ${name}: the frame after the zoom`)
+    }
+    // A black card can't be told from this black wallpaper: it fails all the same.
+    assert.match(faults['black card'].line, /no zoom from the icon found$/)
+    assert.deepEqual(faults['black card'].problems.map(([, text]) => text), ['no zoom card could be told from the home screen before the launch'])
+    assert.match(faults['empty card'].line, /wordmark seen in 0 of 5 frames$/)
+    assert.deepEqual(faults['empty card'].problems.map(([, text]) => text), ["no wordmark on the zoom's card"])
+    assert.ok(faults['other colour card'].problems.every(([, text]) => text.startsWith("the zoom's card is rgb")))
+  }
+})
+
+// The simulator's recorder can give two frames one time; ffmpeg then guesses
+// times that run backwards (#481).
+framesTest('launch_frames.py reads a recording with a zoom and repeated frame times', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'launch-times-'))
+  runFramesPython(`
+import subprocess, os
+for appearance, bg, other in (("light", WHITE, WINE), ("dark", WINE, WHITE)):
+    for name, flash in (("clean", []), ("flash", [pixels(bg=other)])):
+        zooming = [zoom_pixels(box, bg=bg) for box in ZOOM]
+        frames = [home_pixels()] * 2 + zooming + [pixels(bg=bg)] * 6 + flash + [pixels(bg=bg)] * 12 + [cellar_pixels(bg)] * 4
+        folder = ${JSON.stringify(dir)} + f"/{name}-{appearance}"
+        os.makedirs(folder)
+        for i, px in enumerate(frames): Image.fromarray(px).save(f"{folder}/{i:03d}.png")
+        ffmpeg = ["ffmpeg", "-loglevel", "error"]
+        subprocess.run(ffmpeg + ["-i", folder + "/%03d.png", "-c:v", "libx264", "-crf", "10", "-bf", "2", "-pix_fmt", "yuv420p", folder + "-plain.mp4"], check=True)
+        # Times rounded so that pairs of frames share one.
+        subprocess.run(ffmpeg + ["-i", folder + "-plain.mp4", "-c", "copy", "-bsf:v", "setts=pts=if(eq(N\\,0)\\,PTS\\,floor(PTS/1024)*1024+6400)", folder + "-launch.mp4"], check=True)
+print("null")
+`)
+  for (const appearance of ['light', 'dark']) {
+    for (const name of ['clean', 'flash']) {
+      const video = join(dir, `${name}-${appearance}-launch.mp4`)
+      const guessed = spawnSync('ffmpeg', ['-hide_banner', '-i', video, '-vf', 'showinfo', '-fps_mode', 'passthrough', '-f', 'null', '-'], { encoding: 'utf8' })
+      const times = [...guessed.stderr.matchAll(/pts_time:([\d.]+)/g)].map((found) => Number(found[1]))
+      assert.ok(times.some((time, i) => time < times[i - 1]), "the recording must make ffmpeg's times run backwards")
+
+      const run = spawnSync('python3', [join(ROOT, 'scripts/launch_frames.py'), video], { encoding: 'utf8' })
+      const lines = run.stdout.trim().split('\n')
+      assert.equal(lines.at(-1), name === 'clean' ? 'LAUNCH_FRAMES PASS' : 'LAUNCH_FRAMES FAIL', run.stdout + run.stderr)
+      assert.ok(lines.some((line) => /^TIMES: \d+ of \d+ frames/.test(line)), run.stdout)
+      assert.ok(lines.some((line) => line.startsWith(`LAUNCH_ZOOM ${appearance}: card rgb(`)), run.stdout)
+      const printed = lines.flatMap((line) => line.match(/^ *([\d.]+)s frame/)?.[1] ?? []).map(Number)
+      assert.deepEqual(printed, [...printed].sort((a, b) => a - b), 'the times printed never run backwards')
+      // Frames 1 and 2 are the home screen, 3 to 8 the zoom: nothing is skipped.
+      const end = name === 'clean' ? 26 : 27
+      assert.match(run.stdout, new RegExp(`Launch: frames 9 to ${end}, `))
+      if (name === 'flash') assert.match(run.stdout, /PROBLEM frame 15 /)
+    }
   }
 })
