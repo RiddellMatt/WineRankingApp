@@ -257,6 +257,8 @@ const CELLAR_TOOLS_MIN = 5
 
 const SAVED_ON_PHONE = "Saved on this phone. It goes to your account when you're back online."
 const REMOVED_ON_PHONE = "Removed on this phone. It comes off your account when you're back online."
+/** "Trying…" shows for at least this long after a tap on Try again. */
+const TRYING_MS = 600
 const NO_COPY = "Your cellar will show when you're back online."
 
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
@@ -2142,18 +2144,24 @@ export default function App() {
       if (awayRef.current) showToast(SAVED_ON_PHONE)
       else sendSoon()
     } else if (cloudUser) {
+      let arrived = false
       try {
         const wasQualified = profile?.referralStatus === 'qualified'
-        const synced = await upsertWine(cloudUser.id, wine, rankingPreference)
+        const synced = await sendDirect(cloudUser.id, wine.id, () => upsertWine(cloudUser.id, wine, rankingPreference))
+        arrived = true
+        const changedAgain = isQueued(cloudUser.id, wine.id)
         sendSoon()
-        setWines((prev) => {
-          const next = prev.map((w) => (w.id === wine.id ? synced : w))
-          winesRef.current = next
-          // The save already announced these points. The server row is a new
-          // array, not a second award.
-          if (counted) badgeCellarBaselineRef.current = next
-          return next
-        })
+        // Changed again meanwhile: that change stays on screen, and is sent next.
+        if (!changedAgain) {
+          setWines((prev) => {
+            const next = prev.map((w) => (w.id === wine.id ? synced : w))
+            winesRef.current = next
+            // The save already announced these points. The server row is a new
+            // array, not a second award.
+            if (counted) badgeCellarBaselineRef.current = next
+            return next
+          })
+        }
         if (wine.status !== 'wishlist' && wine.rating > 0) {
           const ticket = profileOrder.start()
           const nextProfile = await fetchMyProfile()
@@ -2169,6 +2177,16 @@ export default function App() {
           }
         }
       } catch (e) {
+        if (arrived) {
+          // Only the profile didn't load: the wine is in the account, and sending it again could undo a newer change.
+          console.error(e)
+          return true
+        }
+        // Changed or removed again while this was on its way: that one counts, whatever became of this.
+        if (isQueued(cloudUser.id, wine.id)) {
+          sendSoon()
+          return accountRef.current === cloudUser.id
+        }
         if (isFreeCellarFullError(e)) {
           if (accountRef.current !== cloudUser.id) return false
           setWines(previousWines)
@@ -2184,13 +2202,12 @@ export default function App() {
           showError(e.message, e)
           return true
         }
-        // Changed or removed again while this was on its way: that is the one to keep.
-        if (!isQueued(cloudUser.id, wine.id)) queueChange(cloudUser.id, wine)
+        queueChange(cloudUser.id, wine)
         // Someone else has the app open now: it waits for its own account, and is no news to them.
         if (accountRef.current !== cloudUser.id) return false
         noteDirectFailure(cloudUser.id, wine.id)
         showError(
-          isNetworkError(e)
+          isNetworkError(e) && !canTry()
             ? SAVED_ON_PHONE
             : "Saved on this phone. It hasn't reached your account yet, so Decanti will try again.",
           e,
@@ -2204,16 +2221,32 @@ export default function App() {
    * Whether a change goes to the queue first: the account can't be reached, its
    * token is waiting for a renewal that may fail, the cellar on its way may be
    * from before the change, the queue is being sent, or an older change to this
-   * wine waits in it and could be retried while this one is on its way.
+   * wine waits in it or is on its way. One change per wine is sent at a time, so
+   * the last one made is the last to land, whatever becomes of the others.
    */
   function mustQueue(wineId: string): boolean {
     return (
       awayRef.current !== null ||
       cellarLoadingRef.current ||
       !tokenHolds(sessionRef.current?.access_token) ||
-      // An older change to the same wine may be on its way, and must not land last.
-      (cloudUser !== null && (flushingOutboxRef.current.has(cloudUser.id) || isQueued(cloudUser.id, wineId)))
+      (cloudUser !== null &&
+        (flushingOutboxRef.current.has(cloudUser.id) || isQueued(cloudUser.id, wineId) || isSentDirectly(cloudUser.id, wineId)))
     )
+  }
+  /** Saves and removals on their way outside the queue. A newer change to the same wine waits in the queue until its turn. */
+  const directSendsRef = useRef(new Set<string>())
+  function isSentDirectly(userId: string, wineId: string): boolean {
+    return directSendsRef.current.has(`${userId}:${wineId}`)
+  }
+  /** The caller asks for the queue afterwards (`sendSoon`), since a newer change may have waited for this one. */
+  async function sendDirect<T>(userId: string, wineId: string, send: () => Promise<T>): Promise<T> {
+    const key = `${userId}:${wineId}`
+    directSendsRef.current.add(key)
+    try {
+      return await send()
+    } finally {
+      directSendsRef.current.delete(key)
+    }
   }
   function isQueued(userId: string, wineId: string): boolean {
     return loadOutbox(userId).some((entry) => outboxEntryId(entry) === wineId)
@@ -2248,7 +2281,7 @@ export default function App() {
     if (running) return running
     const next = sendOutbox(userId).finally(() => {
       sending.delete(userId)
-      if (accountRef.current === userId) unsentChanges.sendEnded(userId, canTry())
+      if (accountRef.current === userId) unsentChanges.sendEnded(userId, canTry(), (wineId) => isSentDirectly(userId, wineId))
     })
     sending.set(userId, next)
     return next
@@ -2259,7 +2292,9 @@ export default function App() {
     if (!cloudUser) return
     const userId = cloudUser.id
     setResendingFor(userId)
-    await flushCellarOutbox().finally(() => setResendingFor((current) => (current === userId ? null : current)))
+    // Long enough to see that the tap did something, when the answer comes at once.
+    const seen = new Promise((resolve) => window.setTimeout(resolve, TRYING_MS))
+    await Promise.all([flushCellarOutbox(), seen]).finally(() => setResendingFor((current) => (current === userId ? null : current)))
   }
   async function sendOutbox(userId: string): Promise<boolean> {
     const isOpen = () => accountRef.current === userId
@@ -2271,7 +2306,7 @@ export default function App() {
     let left = false
     // Again for what was queued while this ran.
     for (;;) {
-      const queued = loadOutbox(userId).filter((entry) => !tried.has(keyOf(entry)))
+      const queued = loadOutbox(userId).filter((entry) => !tried.has(keyOf(entry)) && !isSentDirectly(userId, outboxEntryId(entry)))
       if (queued.length === 0) return left
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return left
       for (const entry of queued) tried.add(keyOf(entry))
@@ -2518,14 +2553,16 @@ export default function App() {
       else sendSoon()
     } else if (cloudUser) {
       try {
-        await deleteWine(cloudUser.id, wine.id)
+        await sendDirect(cloudUser.id, wine.id, () => deleteWine(cloudUser.id, wine.id))
         sendSoon()
       } catch (e) {
+        // Added again while this was on its way: that one counts.
+        if (isQueued(cloudUser.id, wine.id)) return sendSoon()
         saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
         if (accountRef.current !== cloudUser.id) return
         noteDirectFailure(cloudUser.id, wine.id)
         showError(
-          isNetworkError(e)
+          isNetworkError(e) && !canTry()
             ? REMOVED_ON_PHONE
             : "Removed on this phone. It's still in your account, so Decanti will try again.",
           e,

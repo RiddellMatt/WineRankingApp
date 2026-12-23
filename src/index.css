@@ -11953,6 +11953,25 @@ button.predicted-score.is-locked {
   margin-bottom: 0.75rem;
 }
 
+/* The line about unsent changes gives up its padding as text grows, never the text's
+   size, so a wine still shows under it on a small phone (#524). */
+.unsent-changes {
+  gap: calc(0.5rem - var(--text-growth)) calc(0.75rem - var(--text-growth) * 0.75);
+  margin-bottom: calc(0.75rem - var(--text-growth) * 1.25);
+  padding: calc(0.75rem - var(--text-growth) * 1.5) calc(0.9rem - var(--text-growth) * 1.2)
+    calc(0.75rem - var(--text-growth) * 1.5) calc(1rem - var(--text-growth) * 1.5);
+}
+
+.unsent-changes .load-error-message {
+  line-height: calc(1.4em - var(--text-growth) * 0.5);
+}
+
+/* Shorter to look at, still 44px to tap. */
+.unsent-changes .load-error-retry {
+  min-height: calc(2rem - var(--text-growth) * 1.75);
+  padding-block: calc(0.35rem - var(--text-growth));
+}
+
 .feed-load-error {
   margin-top: 0.25rem;
 }

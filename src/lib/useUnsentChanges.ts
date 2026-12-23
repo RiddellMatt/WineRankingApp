@@ -66,10 +66,15 @@ export function useUnsentChanges(options: {
   return {
     count: unsent.owner === userId ? unsent.ids.length : 0,
     sendStarted: retries.started,
-    /** The send of the queue is over. Without a connection it wasn't a try: the reconnect is. */
+    /**
+     * The send of the queue is over. Without a connection it wasn't a try: the
+     * reconnect is. Nor was it for a change still waiting for an older one to
+     * the same wine (`waitsItsTurn`), which is sent as soon as that is over.
+     */
     sendEnded: useCallback(
-      (owner: string, tried: boolean) => {
-        retries.ended(note(owner, tried ? loadOutbox(owner).map(outboxEntryId) : []) > 0)
+      (owner: string, tried: boolean, waitsItsTurn: (wineId: string) => boolean = () => false) => {
+        const failed = tried ? loadOutbox(owner).map(outboxEntryId).filter((id) => !waitsItsTurn(id)) : []
+        retries.ended(note(owner, failed) > 0)
       },
       [note, retries],
     ),

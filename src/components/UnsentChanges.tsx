@@ -6,7 +6,7 @@ import { LoadError } from './LoadError'
 export function UnsentChanges({ count, busy, onRetry }: { count: number; busy: boolean; onRetry: () => void }) {
   return (
     <LoadError
-      className="cellar-load-error"
+      className="cellar-load-error unsent-changes"
       silent
       message={unsentMessage(count)}
       onRetry={onRetry}
