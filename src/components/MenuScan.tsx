@@ -4,6 +4,7 @@ import { compositeScore } from '../lib/ranking'
 import { PredictedScore } from './PredictedScore'
 import { track } from '../lib/analytics'
 import {
+  hasType,
   isWishlistDuplicate,
   menuMatchTaste,
   menuMatchToTriedDraft,
@@ -39,7 +40,7 @@ import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
 import { SAVED_LABEL, useTightCards } from '../lib/tightCards'
 import { MENU_SCAN_CONFIG } from '../config'
-import type { RankingPreference, Wine } from '../types'
+import type { RankingPreference, Wine, WineDraft } from '../types'
 import type { TastePrior } from '../lib/tasteQuiz'
 import { findFriendRatings, type FriendWine } from '../lib/friendRatings'
 import { FriendRatingsLine } from './FriendRatingsLine'
@@ -59,8 +60,8 @@ interface Props {
   onUpgrade: (source?: 'menu_scan' | 'shelf_scan') => void
   /** Scan one bottle's label, for a bottle the shelf photo missed. */
   onScanBottle?: () => void
-  onSaveWishlist: (wine: Wine) => void | Promise<void>
-  onAddToCellar?: (wine: Wine) => void
+  onSaveWishlist: (wine: WineDraft) => void | Promise<void>
+  onAddToCellar?: (wine: WineDraft) => void
   tastePrior?: TastePrior | null
   /** Open the taste quiz over results that have nothing to rank by. */
   onTakeTasteQuiz?: () => void
@@ -359,9 +360,15 @@ export function MenuScan({
       return
     }
     if (isSaved(match)) return
+    const draft = menuMatchToWishlist(match)
+    if (!hasType(draft)) {
+      // Nothing is saved yet: this opens the save form, which asks for the type.
+      await onSaveWishlist(draft)
+      return
+    }
     setSavingKey(key)
     try {
-      await onSaveWishlist(menuMatchToWishlist(match))
+      await onSaveWishlist(draft)
       setSavedKeys((prev) => new Set(prev).add(key))
     } finally {
       setSavingKey(null)
@@ -555,7 +562,7 @@ export function MenuScan({
             const saved = isSaved(m) || savedKeys.has(key)
             const saving = savingKey === key
             const taste = menuMatchTaste(m)
-            const tasteLine = tasteSummaryLine(taste.taste)
+            const tasteLine = tasteSummaryLine(taste?.taste)
             const tasteOpen = openTaste.has(key)
             const tastePanelId = `menu-taste-${i}`
             const cellarDraft = menuMatchToTriedDraft(m)
@@ -613,7 +620,7 @@ export function MenuScan({
                     ))}
                   </div>
                 )}
-                {!detailsLocked && tasteLine && (
+                {!detailsLocked && taste && tasteLine && (
                   <div className={`menu-taste${tasteOpen ? ' open' : ''}`}>
                     <button
                       type="button"

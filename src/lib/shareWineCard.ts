@@ -7,14 +7,15 @@ import {
   shareCardFormatById,
 } from './shareCardFormats'
 import { hasTaste, lookupTaste } from '../tasteData'
-import { TASTE_AXES, type Wine } from '../types'
+import { TASTE_AXES, type Wine, type WineDraft } from '../types'
 import { SCORE_MAX, SCORE_STOPS, formatScoreOutOf, scoreRgb } from './scoreScale'
 
 /** Printed on the card. Instagram drops caption links, so the domain has to be in the image. */
 export const SHARE_CARD_FOOTER = 'decantiwine.com'
 
 export interface ShareWineCardInput {
-  wine: Wine
+  /** A menu pick can have no known type: the card then leaves it out. */
+  wine: WineDraft
   score: number
   /** e.g. "From Alex's cellar" — shown under the wine details. */
   attribution?: string
@@ -156,7 +157,8 @@ interface TasteRow {
   value: number
 }
 
-function resolveShareTaste(wine: Wine, maxTasteRows: number): { caption: string; rows: TasteRow[] } | null {
+function resolveShareTaste(wine: WineDraft, maxTasteRows: number): { caption: string; rows: TasteRow[] } | null {
+  if (!wine.type) return null
   const reference = lookupTaste(wine.varietal, wine.name, wine.type)
   const ownTaste = hasTaste(wine.taste)
   const taste = ownTaste ? wine.taste : reference.taste

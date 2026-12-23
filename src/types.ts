@@ -92,4 +92,7 @@ export interface Wine {
   addedAt: number
 }
 
+/** A wine that isn't saved yet. The type can be unknown until the person picks one. */
+export type WineDraft = Omit<Wine, 'type'> & { type: WineType | null }
+
 export type SortKey = 'rating' | 'name' | 'vintage' | 'price' | 'addedAt'

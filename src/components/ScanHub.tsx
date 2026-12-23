@@ -1,7 +1,7 @@
 import { MenuScan } from './MenuScan'
 import { IconCamera, IconPen } from './icons/UiIcons'
 import type { AddWineDestination } from '../lib/addWine'
-import type { RankingPreference, Wine } from '../types'
+import type { RankingPreference, Wine, WineDraft } from '../types'
 import type { TastePrior } from '../lib/tasteQuiz'
 import type { FriendWine } from '../lib/friendRatings'
 
@@ -15,8 +15,8 @@ interface Props {
   onUpgrade: (source?: 'menu_scan' | 'shelf_scan') => void
   /** Scan one bottle's label from shelf results. */
   onScanBottle?: () => void
-  onSaveWishlist: (wine: Wine) => void | Promise<void>
-  onAddToCellar?: (wine: Wine) => void
+  onSaveWishlist: (wine: WineDraft) => void | Promise<void>
+  onAddToCellar?: (wine: WineDraft) => void
   /** Start a new wine: straight to the camera, or straight to the form. */
   onAddWine: (destination: AddWineDestination, openScan: boolean) => void
   cellarFull?: boolean

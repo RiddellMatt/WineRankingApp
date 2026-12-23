@@ -70,7 +70,7 @@ test('missing taste data gives an empty line', () => {
 const menuScan = readFileSync(new URL('../src/components/MenuScan.tsx', import.meta.url), 'utf8')
 
 test('the result card shows the summary and a Taste toggle only when unlocked and there is data', () => {
-  assert.match(menuScan, /!detailsLocked && tasteLine && \(/)
+  assert.match(menuScan, /!detailsLocked && taste && tasteLine && \(/)
   assert.match(menuScan, /aria-expanded=\{tasteOpen\}/)
   assert.match(menuScan, /Typical \{taste\.basedOn\}:/)
   assert.match(menuScan, /<TasteDisplay taste=\{taste\.taste\} \/>/)

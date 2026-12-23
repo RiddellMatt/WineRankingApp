@@ -12,6 +12,7 @@ import {
 } from '../_shared/scanPreflight.ts'
 import { deleteScanUpload, ownScanUploadPath, resolveScanImageFromBody } from '../_shared/scanImage.ts'
 import { captureServerError } from '../_shared/posthog.ts'
+import { menuDetails, shelfDescription, type AiWine } from '../_shared/menuWines.ts'
 
 const MONTHLY_LIMIT = 30
 const MAX_IMAGE_CHARS = 6_000_000
@@ -20,7 +21,7 @@ const FUNCTION_NAME = 'scan-menu'
 const MENU_PROMPT = `You extract wines from restaurant menu photos.
 
 Return ONLY valid JSON matching this schema:
-{"wines":[{"vintage":"2020 or NV","winery":"producer/winery name only","name":"wine or cuvée name only","price":"$45 or null","description":"optional menu blurb or null"}]}
+{"wines":[{"vintage":"2020 or NV","winery":"producer/winery name only","name":"wine or cuvée name only","price":"$45 or null","description":"optional menu blurb or null","varietal":"grape or null","region":"appellation or region or null","type":"one of the types below or null"}]}
 
 Rules:
 - Include every wine by the glass or bottle with a price when visible.
@@ -28,7 +29,11 @@ Rules:
 - winery: producer or winery ONLY — do not include the cuvée, grape, or appellation here.
 - name: wine/cuvée name ONLY — do not repeat the producer; do not include vintage or price.
 - If the menu shows "Producer, Wine Name", put them in separate winery and name fields.
-- Ignore food dishes, cocktails, beer, section headers, and footer text.
+- varietal: the grape printed with the wine or in the heading it sits under (e.g. a wine under "Chardonnay"). null if neither names one.
+- region: the appellation or region printed with the wine or in the heading it sits under (e.g. "Sancerre", "Napa Valley"). null if neither names one.
+- type: exactly one of Red, White, Rosé, Sparkling, Orange, Dessert, Fortified, or null. Use the section heading the wine sits under ("White Wines", "Reds", "Champagne"), or a grape, style or appellation printed with the wine that is only ever one type. What is printed with the wine wins over the heading. A heading that covers more than one type ("White & Rosé", "Half Bottles", "By the Glass") does not decide it. null when nothing on the menu says: never guess, and never use Red as a default.
+- Section headings are never wines: do not return them, only use them for varietal, region and type.
+- Ignore food dishes, cocktails, beer, and footer text.
 - For two-column menus, read each column top-to-bottom; do not merge unrelated wines.
 - If no wines found, return {"wines":[]}.`
 
@@ -51,17 +56,6 @@ Rules:
 - Labels may be in any language; keep names in the original language with correct accents.
 - Ignore spirits, beer, signs and promotional cards.
 - If no wines are readable, return {"wines":[]}.`
-
-interface AiWine {
-  vintage?: string
-  varietal?: string | null
-  region?: string | null
-  type?: string | null
-  winery?: string
-  name?: string
-  price?: string | null
-  description?: string | null
-}
 
 function parseJsonFromModel(text: string): { wines?: AiWine[] } {
   try {
@@ -86,17 +80,6 @@ function parseJsonFromModel(text: string): { wines?: AiWine[] } {
   }
 
   throw new Error('Could not parse menu results.')
-}
-
-function cleanField(value: unknown): string {
-  const text = value == null ? '' : String(value).trim()
-  return /^(null|unknown|n\/a)$/i.test(text) ? '' : text
-}
-
-/** Grape, region and type from a shelf label, as the blurb the app matches on. */
-function shelfDescription(w: AiWine): string | null {
-  const parts = [cleanField(w.varietal), cleanField(w.region), cleanField(w.type)].filter(Boolean)
-  return parts.length > 0 ? parts.join(' · ') : null
 }
 
 function approxImageBytes(base64Length: number): number {
@@ -334,6 +317,8 @@ Deno.serve(async (req) => {
             : w.description != null && String(w.description).trim()
               ? String(w.description).trim()
               : null,
+          // The shelf's are in its description, which is what the app reads for a shelf.
+          ...(shelf ? {} : menuDetails(w)),
         }
       })
       .filter((w) => w.name.length >= 2 || w.winery.length >= 2)

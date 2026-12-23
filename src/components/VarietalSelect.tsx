@@ -8,7 +8,8 @@ import {
 
 interface Props {
   value: string
-  wineType: WineType
+  /** Null until a type is picked: every grape is offered. */
+  wineType: WineType | null
   onChange: (value: string) => void
   id?: string
 }
@@ -26,7 +27,7 @@ export function VarietalSelect({ value, wineType, onChange, id }: Props) {
     : isListed(value)
       ? (WINE_VARIETAL_OPTIONS.find((o) => varietalMatchesOption(value, o)) ?? value)
       : ''
-  const options = varietalsForType(wineType)
+  const options = wineType ? varietalsForType(wineType) : WINE_VARIETAL_OPTIONS
   const shown =
     selectValue && selectValue !== VARIETAL_CUSTOM && !options.includes(selectValue)
       ? [selectValue, ...options]

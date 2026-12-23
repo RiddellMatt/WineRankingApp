@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { track } from '../lib/analytics'
 import {
   aiLabelToScanResult,
@@ -29,7 +29,7 @@ import { suggestRegions } from '../lib/regionSuggestions'
 import { journeyFormHints } from '../lib/journeys'
 import type { ScanResult } from '../scanner'
 import { hasTaste, lookupTaste } from '../tasteData'
-import { WINE_TYPES, type RankingPreference, type TasteProfile, type Wine, type WineType } from '../types'
+import { WINE_TYPES, type RankingPreference, type TasteProfile, type Wine, type WineDraft, type WineType } from '../types'
 import { catalogTags } from '../lib/tastingTags'
 import { triedWines } from '../lib/wishlist'
 import {
@@ -80,8 +80,14 @@ import { askConfirm } from '../lib/feedback'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
+/** Said under the type choices, not above the button, where it would cover them at large text. */
+const PICK_A_TYPE = 'Pick a type.'
+/** For someone who doesn't know the wine: where the answer is. The scan can be of a menu or a shelf. */
+const TYPE_HELP = 'Check the menu or label, or ask the staff.'
+
 interface Props {
-  initial: Wine | null
+  /** A draft from a menu can come without a type: the form then asks for one. */
+  initial: WineDraft | null
   formMode?: 'tried' | 'wishlist'
   cellarWines?: Wine[]
   completedJourneys?: Set<string>
@@ -141,7 +147,8 @@ export function WineForm({
   // A new wine starts with no type. It is guessed from the name, grape and
   // region as the person types, and they can tap another one.
   const [type, setType] = useState<WineType | null>(initial?.type ?? null)
-  const [typeTouched, setTypeTouched] = useState(Boolean(initial?.type))
+  // A prefilled wine without a type had nothing to guess from, so it isn't guessed again here (#537).
+  const [typeTouched, setTypeTouched] = useState(Boolean(initial))
   const [detailsOpen, setDetailsOpen] = useState(editingExisting)
   const [varietal, setVarietal] = useState(initial?.varietal ?? '')
   const [region, setRegion] = useState(initial?.region ?? '')
@@ -204,6 +211,9 @@ export function WineForm({
   const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null)
   const scanInputRef = useRef<HTMLInputElement>(null)
   const formBodyRef = useRef<HTMLDivElement>(null)
+  const typeFieldRef = useRef<HTMLDivElement>(null)
+  /** A menu or shelf wine nobody could read the type of: this form is here to ask for it. */
+  const askType = Boolean(initial && !initial.type)
   const ratingRef = useRef<HTMLDivElement>(null)
   const scanAbortRef = useRef<AbortController | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
@@ -445,8 +455,6 @@ export function WineForm({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const shownType: WineType = type ?? 'Red'
-
   useEffect(() => {
     if (typeTouched) return
     setType(guessWineType(name, winery, varietal, region) ?? null)
@@ -454,10 +462,11 @@ export function WineForm({
 
   useEffect(() => {
     if (tasteTouched) return
-    const { taste: reference, basedOn } = lookupTaste(varietal, name, shownType)
+    // No type, no typical profile: any would be a guess at a colour (#537).
+    const { taste: reference, basedOn } = type ? lookupTaste(varietal, name, type) : { taste: {}, basedOn: '' }
     setTaste(reference)
     setTasteBasedOn(basedOn)
-  }, [varietal, name, shownType, tasteTouched])
+  }, [varietal, name, type, tasteTouched])
 
   function applyScan(scan: ScanResult, mode: 'ai' | 'basic' | 'fallback', uncertain: LabelScanField[] = []) {
     const found: string[] = []
@@ -653,13 +662,31 @@ export function WineForm({
     }
   }
 
+  /** Scroll just enough that every type, and the line under them, is in view above the pinned button. */
+  function showTypeChoices(behavior: ScrollBehavior) {
+    const body = formBodyRef.current
+    const field = typeFieldRef.current
+    if (!body || !field) return
+    const [shown, wanted] = [body.getBoundingClientRect(), field.getBoundingClientRect()]
+    const below = wanted.bottom - shown.bottom
+    const above = wanted.top - shown.top
+    // The first choices stay in view when there isn't room for all of it.
+    if (below > 0) body.scrollBy({ top: Math.min(below, above), behavior })
+    else if (above < 0) body.scrollBy({ top: above, behavior })
+  }
+
+  // A menu wine of unknown type opens this form to be asked, so the choices can't start out cut off.
+  useLayoutEffect(() => {
+    if (askType) showTypeChoices('auto')
+  }, [askType])
+
   function reportError(message: string) {
     setError(message)
     window.requestAnimationFrame(() => {
       const body = formBodyRef.current
       if (!body) return
-      if (!type && name.trim()) {
-        body.scrollTo({ top: 0, behavior: 'smooth' })
+      if (message === PICK_A_TYPE) {
+        showTypeChoices('smooth')
         return
       }
       if (!name.trim()) {
@@ -678,7 +705,7 @@ export function WineForm({
       return
     }
     if (!type) {
-      reportError('Pick a type.')
+      reportError(PICK_A_TYPE)
       return
     }
     if (containsBlockedPhrase(notes)) {
@@ -952,11 +979,11 @@ export function WineForm({
               aria-invalid={error === 'Give the wine a name.' || undefined}
             />
           </label>
-          <div className={`field span-2${isUnsure('type') ? ' unsure' : ''}`}>
+          <div ref={typeFieldRef} className={`field span-2${isUnsure('type') ? ' unsure' : ''}`}>
             <span id="wine-type-label">
               Type{isUnsure('type') && <UnsureTag />}
             </span>
-            <div className="type-chips" role="radiogroup" aria-labelledby="wine-type-label">
+            <div className="type-chips" role="radiogroup" aria-labelledby="wine-type-label" aria-describedby="wine-type-hint">
               {WINE_TYPES.map((t) => (
                 <button
                   key={t}
@@ -969,15 +996,22 @@ export function WineForm({
                     setTypeTouched(true)
                     clearUnsure('type')
                     setVarietal((current) => (varietalFitsType(current, t) ? current : ''))
-                    setError((current) => (current === 'Pick a type.' ? '' : current))
+                    setError((current) => (current === PICK_A_TYPE ? '' : current))
                   }}
                 >
                   {t}
                 </button>
               ))}
             </div>
-            {!type && name.trim() && (
-              <p className="form-rating-hint">Tap the type. We couldn&apos;t tell from the name.</p>
+            {!type && (error === PICK_A_TYPE || name.trim()) && (
+              <p
+                id="wine-type-hint"
+                className={`form-rating-hint${error === PICK_A_TYPE ? ' field-error' : ''}`}
+                role={error === PICK_A_TYPE ? 'alert' : undefined}
+              >
+                {error === PICK_A_TYPE ? `${PICK_A_TYPE} ` : askType ? "We couldn't tell. " : ''}
+                {askType ? TYPE_HELP : error === PICK_A_TYPE ? '' : "Tap the type. We couldn't tell from the name."}
+              </p>
             )}
           </div>
         </div>
@@ -1094,7 +1128,7 @@ export function WineForm({
             </span>
             <VarietalSelect
               value={varietal}
-              wineType={shownType}
+              wineType={type}
               onChange={(value) => {
                 setVarietal(value)
                 clearUnsure('varietal')
@@ -1245,12 +1279,14 @@ export function WineForm({
                 </button>
               </>
             ) : (
-              `Typical ${tasteBasedOn} profile — drag to match your pour.`
+              type
+                ? `Typical ${tasteBasedOn} profile — drag to match your pour.`
+                : 'Pick a type to see its typical profile, or drag to set your own.'
             )}
           </p>
           <TasteInput
             taste={taste}
-            wineType={shownType}
+            wineType={type}
             onChange={(t) => {
               setTaste(t)
               setTasteTouched(true)
@@ -1302,7 +1338,7 @@ export function WineForm({
         </div>
 
         <div className="modal-actions">
-          {error && (
+          {error && error !== PICK_A_TYPE && (
             <p className="form-error" role="alert">
               {error}
             </p>
