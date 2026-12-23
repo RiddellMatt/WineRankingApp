@@ -19,7 +19,7 @@ An iPhone or Android build that is too old shows one screen, "Time to update", w
 **Two warnings:**
 
 - Never raise the minimum to a build that drops an OS version some people are on. Their Update button can't help them.
-- Deleting the file, or a platform's entry, does not release a blocked app that is still running. Only lowering the number does.
+- Deleting the file, or a platform's entry, does not release a blocked app that is still running. Only lowering the number does (or, for a `testBuild` block, removing `testBuild`).
 
 `scripts/app-version-file.test.ts` stops the deploy if the file is malformed, or if a minimum is above 0 while that store's switch in `src/brand.ts` is off. It can't know which build is live.
 
