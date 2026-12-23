@@ -34,11 +34,11 @@ Two runs from one commit on one machine give the same bytes. Another machine can
 
 **On each capture:** what carries the caption is whole, uncovered, not cut short and really painted (its text is made transparent for a second shot, and at least four fifths of each letter's own rows and columns must change). No line, chip or button is cut at the header, a sheet's footer or a side, none in the picture ends in "…", and no card leaves a line under the header. The "Pro" markers show. No toast, error, loading, empty or promo state, no page error or unanswered request, and no other app's name, Decanti price or "You lead".
 
-**On each finished image:** exact size, 8-bit RGB without alpha, under 8 MB. The caption is the approved text, on at most two lines, at least 6.4% of the width, at 4.5:1 or more against every pixel behind it, and 4% or more from every edge. The label is at most 20% of the image. What carries the caption and the Pro markers are inside the picture, its bottom edge cuts no line, chip or button, and neither Android's dock nor the iPhone tab bar's space shows. The app's pixels are the capture's own, at 1:1.
+**On each finished image:** exact size, 8-bit RGB without alpha, under 8 MB. The caption is the approved text, on at most two lines, at least 6.4% of the width, at 4.5:1 or more against every pixel behind it, and 4% or more from every edge. The label is at most 20% of the image. What carries the caption and the Pro markers are inside the picture, its bottom edge cuts no line, chip or button, no card's bottom border lands on or within 4 CSS px of that edge, and neither Android's dock nor the iPhone tab bar's space shows. The app's pixels are the capture's own, at 1:1. A divider line on the bottom edge is not checked: look at the pictures.
 
 ## When a run fails after the app changed
 
-The run names what is cut. The bottom edge of the picture has to fall between two lines on every shot, so three things are tuned by hand: `scroll` in `shots.mjs` (how far a shot is scrolled per size), `LAYOUT` in `direction.mjs` (a few pixels of label height, for a whole size) and the length of the wines' names and notes in the fixture. `BY_SET` in the fixture changes two wines on the 6.9" size only.
+The run names what is cut. The bottom edge of the picture has to fall between two lines on every shot, so these are tuned by hand: `scroll` in `shots.mjs` (how far a shot is scrolled per size), `LAYOUT` in `direction.mjs` (a few pixels of label height, for a whole size), `SKIP` there (how much of the header's empty top one picture leaves out) and the length of the wines' names and notes in the fixture. `BY_SET` in the fixture changes two wines on the 6.9" size only.
 
 ## Another direction
 

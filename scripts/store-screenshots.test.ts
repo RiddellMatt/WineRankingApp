@@ -204,6 +204,9 @@ test('a finished store image may not cut what its caption is about, a line of te
   assert.equal(card(view.to - 100), '', 'a card may run off the bottom')
   assert.equal(card(view.to), '')
   assert.match(card(view.to - 1), /leaves only a line of a card/)
+  // QA on #529: a card that ends just past the edge, or just inside it, leaves its bottom border as a line along it.
+  for (const past of [-11, -1, 0, 2, 11]) assert.match(card(view.to - 300 + past), /puts the bottom line of a card on the bottom edge/, `ends ${past}px past the edge`)
+  for (const past of [-12, 12]) assert.equal(card(view.to - 300 + past), '', `ends ${past}px past the edge`)
   assert.match(problems({}, { ...view, to: 2700 }), /reaches the tab bar/)
   assert.match(problems({ floor: 2000 }), /reaches the tab bar/)
   assert.match(problems({ sheet: { top: 700, radius: 60 } }, windowOf({ ...capture, sheet: { top: 700, radius: 60 } })), /gives the label 24.4% of the image/)

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { loadPlaywright } from '../harness/index.mjs'
 import { pngProblems, readCaptures, sha256 } from './captures.mjs'
-import { COLOURS, FEATURE, LAYOUT, LINES, NAME, TYPE, themeOf } from './direction.mjs'
+import { COLOURS, FEATURE, LAYOUT, LINES, NAME, SKIP, TYPE, themeOf } from './direction.mjs'
 import { SETS, SHOTS } from './shots.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -49,7 +49,8 @@ export function wordProblems({ caption, lines, alt, set, shot }) {
  * it dims behind it is left out; if it is shorter than the space, the label is taller.
  */
 export function windowOf(capture) {
-  const { band, skip } = LAYOUT[capture.set]
+  const { band } = LAYOUT[capture.set]
+  const skip = SKIP[`${capture.set}/${capture.shot}`] ?? LAYOUT[capture.set].skip
   const from = capture.sheet ? capture.sheet.top : skip
   const top = Math.max(band, capture.sheet?.top ?? 0)
   return { from, to: from + capture.height - top, top, radius: capture.sheet?.radius ?? 0 }
@@ -69,6 +70,8 @@ export function windowProblems(capture, { from, to, top }) {
   for (const { y, height, what, card } of capture.parts) for (const edge of [from, to]) {
     // Rounding moves a letter's box by a pixel; a card's line is one pixel, so there it counts.
     const slack = card ? 0 : 1
+    // A card that ends about where the picture does leaves its bottom border as a line along the edge, or slices it.
+    if (card && edge === to && y < to - least && Math.abs(y + height - to) < least) problems.push(`puts the bottom line of ${what} on the bottom edge`)
     if (y >= edge - slack || y + height <= edge + slack) continue
     if (!card) problems.push(`cuts through ${what} at the ${edge === from ? 'top' : 'bottom'}`)
     else if ((edge === to ? edge - y : y + height - edge) < least) problems.push(`leaves only a line of ${what} at the ${edge === from ? 'top' : 'bottom'}`)

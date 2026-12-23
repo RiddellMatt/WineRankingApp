@@ -41,6 +41,12 @@ export const LAYOUT = {
   play: { band: 322, left: 54, size: 70, skip: 8 },
 }
 
+/**
+ * A `skip` for one picture only. Play's friends feed, with the usual 8px left out,
+ * ends 2px above its fourth card's bottom border, which draws a line along the edge.
+ */
+export const SKIP = { 'play/03-friends': 0 }
+
 /** The Play feature graphic: the wordmark on a pale tint, the first caption on the label. */
 export const FEATURE = {
   id: 'feature-graphic',

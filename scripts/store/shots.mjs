@@ -39,7 +39,7 @@ export const SHOTS = [
     id: '01-menu-scan',
     scroll: { 'ios-6.3': 11 },
     caption: 'Scan a wine list. See what matches your taste.',
-    alt: 'Results of scanning a restaurant wine list: a top pick and a second bottle, each with its match percentage and the reasons it fits.',
+    alt: 'Wine list scan results: two bottles with match percentages and reasons. Your personal score is locked, and saving is a Pro feature.',
     async open(page) {
       await goTo(page, 'Add')
       await page.locator('.menu-scan input[type=file]').first().setInputFiles({ name: 'list.png', mimeType: 'image/png', buffer: PHOTO })
@@ -54,7 +54,7 @@ export const SHOTS = [
     sideways: '.cellar-chip-row',
     scroll: { 'ios-6.9': 192, 'ios-6.3': 206, play: 206 },
     caption: 'Rate your wines and see them ranked.',
-    alt: 'The cellar in Decanti: wines in order of their rating out of 10, with a gold, silver and bronze medal on the first three.',
+    alt: 'The cellar: your wines numbered in order of their rating out of 10, the first three numbers in gold, silver and bronze.',
     open: (page) => goTo(page, 'Cellar'),
     claim: ['.wine-card .rank-badge', '.wine-card .wine-name', '.wine-card .wine-rating-overall .score-readout-num'].map((selector) => ({ selector, count: 4 })),
     pro: [],
@@ -90,7 +90,7 @@ export const SHOTS = [
     id: '05-passport',
     scroll: { 'ios-6.3': -11 },
     caption: 'Your wine passport, stamped as you taste.',
-    alt: 'A wine passport in the dark Red theme: stamps for Burgundy, Piedmont and Tuscany above stamps for nine countries.',
+    alt: 'Your stamps: Burgundy, Piedmont and Tuscany marked complete, above nine countries, each with its number of wines.',
     async open(page) {
       await press(page.locator('.header-profile'))
       await press(page.getByRole('button', { name: 'Passport', exact: true }))
