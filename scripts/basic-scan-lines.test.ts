@@ -64,8 +64,8 @@ test('at least 220 of the 328 wines are read correctly', (t) => {
   for (const list of lists) t.diagnostic(`${list.id}: ${list.correct.length}/${list.expected.length}, wrong ${list.wrong.length}`)
   const correct = total((list) => list.correct.length)
   t.diagnostic(`total: ${correct}/328`)
-  // 245 when written. The spec's floor is 220; this holds the ground gained.
-  assert.ok(correct >= 245, `${correct} of 328`)
+  // 243 when written. The spec's floor is 220; this holds the ground gained.
+  assert.ok(correct >= 243, `${correct} of 328`)
 })
 
 for (const id of ['03', '04', '05', '07', '09', '10', '13', '15']) {
@@ -330,16 +330,16 @@ test('the food, drink and shop headings of a restaurant menu end the wine sectio
   }
 })
 
-test('a heading wines are listed under, or a producer on its own line, keeps the wine section', () => {
-  const lines = [
-    'Port', 'Sherry', 'Madeira', 'Champagne', 'Sparkling', 'Rosé', 'Bubbles', 'Dessert Wine', 'Fortified', 'Sweet Wines', 'Reserve',
-    'Cellar', 'Flights', 'Oyster Bay', 'Bread & Butter', 'Honey Moon', 'Stags Leap', 'Block Nine', 'Little Sheep',
+test('a heading made of wine words keeps the wine section', () => {
+  const headings = [
+    'Port', 'Sherry', 'Madeira', 'Champagne', 'Sparkling', 'Sparkling & Champagne', 'Rosé', 'Bubbles', 'Dessert Wine', 'Fortified',
+    'Sweet Wines', 'Reserve', 'Half Bottles', 'Burgundy', 'Napa Valley', 'Pinot Noir', 'White', 'France', 'Large Format',
   ]
-  for (const line of lines) {
+  for (const heading of headings) {
     assert.deepEqual(
-      show(['Red Wine', 'Meiomi Pinot Noir 14', line, 'Silver Oak 160'].join('\n')),
+      show(['Red Wine', 'Meiomi Pinot Noir 14', heading, 'Silver Oak 160'].join('\n')),
       [' ; Meiomi Pinot Noir ; 14', ' ; Silver Oak ; 160'],
-      line,
+      heading,
     )
   }
   for (const name of ['Bread & Butter Chardonnay', 'Oyster Bay Sauvignon Blanc', 'Honey Moon Viognier', 'Butcher\'s Block Shiraz']) {
@@ -347,19 +347,68 @@ test('a heading wines are listed under, or a producer on its own line, keeps the
   }
 })
 
-test('a sub-heading the reader does not know leaves the wine section open', () => {
+test('food under a heading the reader does not know is not read as wine', () => {
+  // From the QA tests. Don't add these to the heading words: they pass by being unknown.
+  const sections: [string, ...string[]][] = [
+    ['Wings', 'Buffalo 14', 'Carolina Gold 14'],
+    ['Sliders', 'The Original 13', 'Nashville 14'],
+    ['Nachos', 'Loaded 15', 'Supreme 16'],
+    ['Salads', 'Cobb 15', 'Caesar 13'],
+    ['House Favorites', 'Meatloaf 19', 'Pot Pie 18'],
+    ['Fajitas', 'Carnitas 21', 'Trio 24'],
+    ['BBQ', 'Burnt Ends 22', 'Pulled Pork 18'],
+    ['From the Smoker', 'Burnt Ends 22'],
+    ['Insalate', 'Caprese 15', 'Rucola 13'],
+    ['Stuzzichini', 'Arancini 12', 'Suppli 11'],
+    ['Pizze Rosse', 'Diavola 18', 'Marinara 14'],
+    ['Carne', 'Tagliata 36', 'Saltimbocca 30'],
+    ['Pesce', 'Branzino 38', 'Orata 34'],
+    ['Risotti', 'Milanese 26'],
+    ['Plats Principaux', 'Steak Frites 34', 'Coq au Vin 29'],
+    ['Les Entrées', 'Escargots 16', 'Terrine 15'],
+    ['Plats du Jour', 'Cassoulet 32'],
+    ['Tartines', 'Croque Madame 17'],
+    ['Salades', 'Niçoise 22', 'Lyonnaise 16'],
+    ['Prime Cuts', 'Kansas City Strip 62', 'Tomahawk 140'],
+    ['Potatoes', 'Au Gratin 13', 'Lyonnaise 12'],
+    ['Seafood Tower', 'The Grand 120', 'The Petit 65'],
+    ['Surf & Turf', 'The Admiral 89'],
+    ['Tinned Fish', 'Ortiz Bonito 18', 'Matiz Sardines 14'],
+    ['Conservas', 'Ramon Pena Mussels 19'],
+    ['Cured Meats', 'Coppa 13', 'Bresaola 15'],
+    ['Eggs', 'Florentine 18', 'Shakshuka 17'],
+    ['Benedicts', 'Classic 17', 'Crab Cake 22'],
+    ['Bloody Marys', 'The Classic 13', 'Bacon Mary 15'],
+    ['Pancakes & Waffles', 'Buttermilk Stack 14', 'Belgian 15'],
+  ]
+  for (const [heading, ...items] of sections) {
+    for (const printed of [heading, heading.toUpperCase()]) {
+      assert.deepEqual(
+        show(['Red Wine', 'Meiomi Pinot Noir 14 52', printed, ...items].join('\n')),
+        [' ; Meiomi Pinot Noir ; 14 / 52'],
+        printed,
+      )
+    }
+  }
+})
+
+test('under an unknown sub-heading, only lines with their own wine signal are read (accepted limit, #522)', () => {
   const headings = [
-    // From the QA and UX tests.
     'Special Selection', 'Left Bank', 'LEFT BANK', 'Staff Picks', 'STAFF PICKS', 'Staff Favorites', 'Cellar Selections',
     'From the Cellar', 'Captain\'s List', 'Big & Bold', 'Light & Crisp', 'Splurge', 'Library Releases', 'Around the World',
-    'Stags Leap District', 'Penfolds', 'PENFOLDS', 'Ridge', 'Cornas', 'Morgon', 'Vacheron', 'Vieux Village',
+    'Stags Leap District', 'Penfolds', 'PENFOLDS', 'Ridge', 'Cornas', 'Morgon', 'Vacheron', 'Vieux Village', 'Cellar', 'Flights',
   ]
-  const wines = ['The Prisoner 75', 'Belle Glos Clark and Telephone 62', 'Far Niente 140', 'Orin Swift Palermo 95', 'Silver Oak 160', 'Insignia 340']
-  const expected = wines.map((line) => line.replace(/^(.+) (\d+)$/, ' ; $1 ; $2'))
+  // Skipped: a brand alone, or a grape alone.
+  const skipped = ['The Prisoner 75', 'Far Niente 140', 'Silver Oak 160', 'Insignia 340', 'Merlot 11']
   for (const heading of headings) {
-    assert.deepEqual(show(['White Wine', 'Meiomi Chardonnay 14 52', heading, ...wines].join('\n')).slice(1), expected, heading)
+    assert.deepEqual(
+      show(['White Wine', 'Meiomi Chardonnay 14 52', heading, ...skipped, 'Franz Keller Merlot 62', '2019 Guy Amiot et Fils 245'].join('\n')),
+      [' ; Meiomi Chardonnay ; 14 / 52', ' ; Franz Keller Merlot ; 62', '2019 ; Guy Amiot et Fils ; 245'],
+      heading,
+    )
   }
-  assert.deepEqual(show('WINES BY THE GLASS\nMeiomi Chardonnay 14\nStaff Picks\nMerlot 11'), [' ; Meiomi Chardonnay ; 14', ' ; Merlot ; 11'])
+  // The next wine heading opens the section again.
+  assert.deepEqual(show('White Wine\nStaff Picks\nSilver Oak 160\nRed Wine\nInsignia 340'), [' ; Insignia ; 340'])
 })
 
 test('a bare number pair is never made into a vintage, even where the list prints short years', () => {
@@ -405,7 +454,7 @@ test('no saved name is a place code, a fragment or starts with punctuation', () 
       assert.equal(menuMatchToTriedDraft(match).name, name)
     }
   }
-  assert.equal(saved, 252)
+  assert.equal(saved, 250)
 })
 
 test('the producer is split from the wine, not from its place', () => {

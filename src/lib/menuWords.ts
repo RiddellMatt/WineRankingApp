@@ -92,11 +92,12 @@ const OTHER_SECTION =
 /**
  * More headings of a restaurant menu that aren't wine. They count only when the
  * whole line is made of them and the words around them, so a producer on a line
- * of its own ("Oyster Bay", "Stags Leap") doesn't end a wine section. Words
- * that also head wines stay out: port, sherry, madeira, champagne, sparkling,
- * rose, bubbles, dessert wine, fortified, sweet wines, reserve, cellar,
- * flights, pours, happy hour. A list is never complete: a heading that isn't
- * here lets its items through.
+ * of its own ("Oyster Bay", "Stags Leap") isn't one of them. Words that also
+ * head wines stay out: port, sherry, madeira, champagne, sparkling, rose,
+ * bubbles, dessert wine, fortified, sweet wines, reserve, cellar, flights,
+ * pours. ("Happy Hour" does end the section: "hour" is in SHORT_HEADING.)
+ * A heading the reader doesn't know also stops names alone being read as wines
+ * (`isUnknownHeading` in menuMatch.ts).
  */
 const MENU_SECTION_WORDS = words(`
   charcuterie salumi affettati cheeses? formaggi formaggio boards? toasts? bruschett[ae] flatbreads? pizzas?|pizze
