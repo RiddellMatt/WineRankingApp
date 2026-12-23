@@ -75,6 +75,13 @@
         margin: 0 auto;
         padding: 1.25rem min(1.25rem, 6.25vw);
       }
+      /* Keeps the home link to its own width, not the whole row. */
+      /* At large text on a small phone these keep the button on the first screen; at
+         normal size 6.25vw is at least the same 20px. */
+      .site-bar {
+        display: flex;
+        padding-block: min(1.25rem, 6.25vw);
+      }
       .site-brand {
         display: flex;
         align-items: center;
@@ -118,8 +125,8 @@
         align-items: center;
         justify-content: center;
         min-height: 44px;
-        margin: 1.5rem 0 1rem;
-        padding: 0.6rem 1.1rem;
+        margin: min(1.5rem, 7.5vw) 0 1rem;
+        padding: 0.6rem min(1.1rem, 5vw);
         border-radius: 999px;
         background: var(--accent);
         color: #fff;
@@ -136,6 +143,30 @@
       }
       [hidden] {
         display: none !important;
+      }
+      @media print {
+        :root {
+          color-scheme: light;
+          --bg: #fff;
+          --bg-soft: #fff;
+          --text: #1a1014;
+          --text-dim: #40343a;
+          --text-faint: #5c4a52;
+          --accent: #1a1014;
+          --gold-soft: #1a1014;
+        }
+        body,
+        .btn {
+          background: none;
+          color: var(--text);
+        }
+        .btn {
+          border: 1px solid var(--text-faint);
+        }
+        .site-brand::before {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
       }
     </style>
   </head>

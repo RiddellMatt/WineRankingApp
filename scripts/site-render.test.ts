@@ -135,10 +135,12 @@ test('the hand-over pages are styled while their redirect runs', async (t) => {
             logo: getComputedStyle(document.querySelector('.site-brand') as Element, '::before').width,
             link: button ? style('#open').backgroundColor : style('#open').color,
             height: button ? Math.min(44, link.getBoundingClientRect().height) : 44,
+            // The home link is only as wide as the icon and the name, not the header row.
+            narrowBrand: (document.querySelector('.site-brand') as Element).getBoundingClientRect().width < 160,
           }
         })
         const expected = {
-          page: 'rgb(18, 8, 12)', text: 'rgb(247, 238, 241)', font: 'Inter', centred: 'center', brand: 'none', logo: '36px', height: 44,
+          page: 'rgb(18, 8, 12)', text: 'rgb(247, 238, 241)', font: 'Inter', centred: 'center', brand: 'none', logo: '36px', height: 44, narrowBrand: true,
           link: name === 'login-callback' ? 'rgb(244, 213, 141)' : 'rgb(196, 30, 58)',
         }
         // On a desktop the reset button is hidden, but its colours still say the style applied.
@@ -225,10 +227,12 @@ test('the header starts at the same place on every page', async (t) => {
 
 test('pages print as dark text on white, with the logo', async (t) => {
   if (!browser) return t.skip(SKIPPED)
-  for (const path of PAGES.filter((name) => !/reset-password|login-callback/.test(name))) {
+  for (const path of PAGES) {
     const page = await open(browser, { viewport: { width: 1280, height: 760 } })
     await page.emulateMedia({ media: 'print' })
-    await page.goto(`${site}/${path}`, { waitUntil: 'load' })
+    // The hand-over pages never finish loading: their redirect stops them.
+    await page.goto(`${site}/${path}`, { waitUntil: /reset-password|login-callback/.test(path) ? 'commit' : 'load' }).catch(() => {})
+    await page.waitForFunction(() => document.querySelector('main'))
     const seen = await page.evaluate(() => {
       const channel = (value: number) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
       const pale: string[] = []

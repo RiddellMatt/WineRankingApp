@@ -230,8 +230,9 @@ const REMOVED_PARTS = [
  * icons/pwa-192.png. If a new path is stopped here and can't, give it a name that says so.
  *
  * It can't catch a name with nothing to recognise in the source: a file name that is all
- * variable outside icons/ and brand/ (`${dir}/${file}`), one put together over several
- * statements or with join() or replace(), or one that comes from the database, an email
+ * variable outside icons/ and brand/ (`${dir}/${file}`), a variable extension on its own
+ * (`favicon${ext}`), one put together over several statements or with .concat(), join() or
+ * replace(), or one that comes from the database, an email
  * template or a store listing (docs/OWNER_TODO.md covers the last two).
  */
 function removedNames(source: string): string[] {

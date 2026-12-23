@@ -81,7 +81,8 @@ test('the support page ships, answers its questions and shows the contact addres
   const html = read('public/support.html')
   assert.match(read('public/sitemap.xml'), /<loc>https:\/\/decantiwine\.com\/support\.html<\/loc>/)
   assert.match(html, /<link rel="canonical" href="https:\/\/decantiwine\.com\/support\.html"/)
-  assert.match(html, /<a href="mailto:info@decantiwine\.com">info@decantiwine\.com<\/a>/)
+  // <wbr> only says where a long address may break.
+  assert.match(html.replace(/<wbr \/>/g, ''), /<a href="mailto:info@decantiwine\.com">info@decantiwine\.com<\/a>/)
   assert.deepEqual(
     [...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]),
     [
@@ -101,6 +102,7 @@ test('every footer is the same, with the support page in it', () => {
   const footer = (page: string) => read(page).match(/<footer[\s\S]*<\/footer>/)?.[0].replace(/href="\.\//g, 'href="/')
   const home = footer('site/index.html') ?? ''
   assert.match(home, /href="\/support\.html">Support</)
+  assert.match(home, /<a href="\/">© Decanti<\/a>/)
   for (const page of ALL_PAGES) assert.equal(footer(page), HANDOFF_PAGES.includes(page) ? undefined : home, page)
 })
 
@@ -217,9 +219,14 @@ test("the hand-over pages' inline style is one block, with site.css's values", (
   assert.ok(inline, 'the style is in the head, before the redirect')
   assert.equal(other, inline)
   const css = read('public/site.css')
-  const tokens = [...inline.matchAll(/(--[\w-]+): ([^;]+);/g)]
-  assert.ok(tokens.length > 10)
-  for (const [, name, value] of tokens) assert.equal(css.match(new RegExp(`${name}: ([^;]+);`))?.[1], value, name)
+  // The screen's colours and sizes, then print's.
+  const [screen, print] = inline.split('@media print')
+  const [cssScreen, cssPrint] = css.split('@media print')
+  for (const [ours, theirs] of [[screen, cssScreen], [print, cssPrint]]) {
+    const tokens = [...ours.matchAll(/(--[\w-]+): ([^;]+);/g)]
+    assert.ok(tokens.length > 5)
+    for (const [, name, value] of tokens) assert.equal(theirs.match(new RegExp(`${name}: ([^;]+);`))?.[1], value, name)
+  }
   for (const [, size] of inline.matchAll(/font-size: ([^;]+);/g)) assert.match(size, /^var\(--fs-\d+\)$/)
   // The page's look and the header are the same rules, so they can't drift apart.
   const rule = (source: string, selector: string) =>

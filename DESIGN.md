@@ -28,7 +28,7 @@ Exported share cards (wine and year) are always the Red look, whatever the app's
 
 Status messages are neutral grey, never gold or red, so they don't read as errors.
 
-The website (`public/site.css`) is the exception for gold: its text links are `--gold-soft` and underlined, because the accent red is too dark to read as text on its dark background. Its buttons still use `--accent`.
+The website (`public/site.css`) is the exception for gold: its text links are `--gold-soft` and underlined, because the accent red is too dark to read as text on its dark background. Its buttons still use `--accent`, and footer links stay dim (`--text-dim`).
 
 ## Type
 

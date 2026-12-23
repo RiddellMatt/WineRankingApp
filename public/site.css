@@ -487,6 +487,11 @@ main,
   font-weight: 600;
 }
 
+/* A price moves to the next line as one piece. */
+.plan-note span {
+  display: inline-block;
+}
+
 .plan ul {
   margin: 1rem 0 0;
   padding-left: 1.1rem;
@@ -663,6 +668,11 @@ main,
   .phone .rank,
   .phone .dot {
     display: none;
+  }
+
+  /* So "$60/year" and "$6.99/month" stay whole. */
+  .plan {
+    padding-inline: 0.75rem;
   }
 }
 
