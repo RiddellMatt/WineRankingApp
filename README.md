@@ -87,11 +87,14 @@ mobile/                setup and release runbooks (AdMob, RevenueCat, push, Appl
 
 ```bash
 npm install
+node scripts/fetch-apple-sign-in-logo.mjs   # Apple's logo for the sign-in button: licensed, so not in this repo
 cp .env.example .env.local   # then fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
 npm run dev                  # the app in a browser, for development: http://localhost:5173
 ```
 
 The browser build is for development only. Store purchases, Google/Apple sign-in, push, and the camera need a device or simulator (`npm run cap:sync`, then Xcode or Android Studio). Email sign-in works in the browser.
+
+Without Apple's logo the Apple button says "LOGO MISSING" and `npm run build:mobile` and `npm run cap:sync` stop. The script needs only Node and curl. Apple licenses the files to Decanti's owner for this app only: don't commit them or pass them on.
 
 `.env.example` documents every variable, including the Edge Function secrets (Gemini, RevenueCat, push) that are set in the Supabase dashboard, not in the client.
 

@@ -76,6 +76,13 @@ com.northline.decanti://login-callback
 https://decantiwine.com/login-callback.html
 ```
 
+### Apple's sign-in logo
+
+Every workflow that builds the app starts with `node scripts/fetch-apple-sign-in-logo.mjs`, which downloads Apple's logo from Apple into a git-ignored folder. It needs only Node and curl, on Mac or Linux. The files are licensed and this repo is public, so they are never committed.
+
+- **The fetch step fails:** Apple's server didn't answer (run it again), or the message says the download has changed. Then nothing is saved: read the new licence, look at the new logos, and update `scripts/apple-sign-in-logo.json`. If the licence changed, Matt has to accept it first.
+- **The web build says the logo is missing:** the app can't be built into `dist/` without it. Run the command above.
+
 ## 5. First iOS build
 
 1. Merge `codemagic.yaml` to `main`. Builds never start on push: neither store workflow has a `triggering` block.

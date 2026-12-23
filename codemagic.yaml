@@ -35,6 +35,9 @@ workflows:
     # No triggering block: started only by hand, through
     # scripts/codemagic/native_checks.py (CLAUDE.md, "App builds").
     scripts:
+      # Licensed, so not in this public repo. First, so a failed download costs seconds.
+      - name: Fetch Apple's sign-in logo
+        script: node scripts/fetch-apple-sign-in-logo.mjs
       - name: Install npm dependencies
         script: npm ci
       - name: Apply AdMob iOS native patches
@@ -120,6 +123,9 @@ workflows:
     # No triggering block: started only by hand, through
     # scripts/codemagic/native_checks.py (CLAUDE.md, "App builds").
     scripts:
+      # Licensed, so not in this public repo. First, so a failed download costs seconds.
+      - name: Fetch Apple's sign-in logo
+        script: node scripts/fetch-apple-sign-in-logo.mjs
       - name: Install npm dependencies
         script: npm ci
       - name: Build mobile web bundle and sync Capacitor Android
@@ -167,6 +173,9 @@ workflows:
       cache_paths:
         - $HOME/.npm
     scripts:
+      # Licensed, so not in this public repo. First, so a failed download costs seconds.
+      - name: Fetch Apple's sign-in logo
+        script: node scripts/fetch-apple-sign-in-logo.mjs
       - name: Install npm dependencies
         script: npm ci
       - name: Build the web bundle in screenshot mode and sync iOS
@@ -229,6 +238,9 @@ workflows:
         - $HOME/.npm
         - $HOME/.gradle/caches
     scripts:
+      # Licensed, so not in this public repo. First, so a failed download costs seconds.
+      - name: Fetch Apple's sign-in logo
+        script: node scripts/fetch-apple-sign-in-logo.mjs
       - name: Install npm dependencies
         script: npm ci
       - name: Build the web bundle in screenshot mode and sync Android

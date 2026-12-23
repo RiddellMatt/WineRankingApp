@@ -5526,15 +5526,122 @@ html.keyboard-open .auth-screen {
   border-color: var(--text-faint);
 }
 
+/* The provider buttons keep the providers' own colours, logo and font on both
+   themes, in every state, so no theme tokens here (DESIGN.md, Controls). */
+.btn.oauth.provider {
+  --lines: 1;
+  /* As tall as "Continue with email". Set, not left to the text, because Apple's logo is as tall as its button. */
+  --height: max(44px, var(--lines) * 1.2 * var(--fs-15) + 1.2rem + 2px);
+  height: var(--height);
+  gap: 0;
+  /* Apple wants 8% of the width after the title, Google 16px at each side. */
+  padding: 0 max(15px, 8%);
+  /* Before container queries (iOS 15): one line at every text size. */
+  font-size: min(var(--fs-15), 4.6vw);
+  white-space: nowrap;
+}
+
+@supports (container-type: inline-size) {
+  .auth-oauth {
+    container-type: inline-size;
+  }
+
+  .btn.oauth.provider {
+    /* A few percent smaller where that keeps the longer title, Google's, on one line. */
+    font-size: min(var(--fs-15), 7.2cqi - 1px);
+  }
+
+  /* Too narrow for that: both titles take two lines, so the buttons still match. */
+  @container (max-width: 12.7rem) {
+    .btn.oauth.provider {
+      --lines: 2;
+      font-size: min(var(--fs-15), 9.2cqi);
+    }
+
+    .oauth-name {
+      display: block;
+    }
+  }
+}
+
 .btn.oauth.apple {
+  /* None, so Apple's file fills the button from edge to edge. */
+  border: 0;
+  /* Trims only the file's empty background, where a tall button's rounded corner cuts into it. */
+  overflow: hidden;
+}
+
+.btn.oauth.apple,
+.btn.oauth.apple:hover {
+  background: #fff;
+  color: #000;
+}
+
+[data-theme='light'] .btn.oauth.apple,
+[data-theme='light'] .btn.oauth.apple:hover {
   background: #000;
-  border-color: #000;
   color: #fff;
 }
 
-.btn.oauth.apple:hover {
-  background: #1a1a1a;
-  border-color: #1a1a1a;
+.btn.oauth.google,
+.btn.oauth.google:hover {
+  background: #fff;
+  border-color: #747775;
+  color: #1f1f1f;
+  font-family: 'Google Sans', var(--font-body);
+}
+
+/* Apple's file is the whole height of the button, border included, with its own room around the logo. */
+.oauth-logo {
+  flex: none;
+  /* The file is 31 by 44. Both given, so nothing shifts as it loads. */
+  width: calc(var(--height) * 31 / 44);
+  height: var(--height);
+  /* So the logo and title are centred by what shows, not by the file's empty left edge. */
+  margin-left: calc(var(--height) * -7.75 / 44);
+}
+
+.google .oauth-logo {
+  width: 1.25rem;
+  height: 1.25rem;
+  /* Google's gap: 10px on Android and the web, 12px on iOS. */
+  margin: 0 10px 0 0;
+}
+
+html.native-ios .google .oauth-logo {
+  margin-right: 12px;
+}
+
+/* Only where Apple's logo hasn't been fetched, never in a release (vite.config.ts). Meant to look broken. */
+.oauth-logo-missing {
+  margin-right: 8px;
+  padding: 2px 4px;
+  outline: 2px dashed #f0f;
+  background: #ff0;
+  color: #000;
+  font: 700 10px/1.1 monospace;
+}
+
+.oauth-logo-missing::before {
+  content: 'LOGO MISSING';
+}
+
+/* "Connecting…" sits over the title, which keeps its room, so nothing moves. */
+.oauth-title {
+  display: grid;
+}
+
+.oauth-title > * {
+  grid-area: 1 / 1;
+}
+
+.oauth-title > .is-waiting {
+  visibility: hidden;
+}
+
+.provider .oauth-title {
+  align-items: center;
+  text-align: left;
 }
 
 .auth-divider {
@@ -12420,24 +12527,11 @@ html.is-offline .user-guide-actions-stack .btn:last-child {
   text-align: center;
 }
 
-.auth-save-intro h1 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-28);
-  line-height: 1.2;
-  color: var(--text);
-}
-
 .auth-save-intro p {
-  margin: 0.5rem 0 0;
+  margin: 0;
   font-size: var(--fs-15);
   line-height: 1.45;
   color: var(--text-dim);
-}
-
-.auth-signin-instead {
-  width: 100%;
-  margin-top: 0.6rem;
 }
 
 .pro-paywall-guest-note {
@@ -12520,6 +12614,8 @@ html .auth-screen.auth-save .auth-card {
   border-bottom: none;
   border-radius: 18px 18px 0 0;
   padding: 0.5rem 1.25rem calc(max(1rem, var(--safe-bottom)) + 0.5rem);
+  /* A field brought into view stops below the pinned title. */
+  scroll-padding-top: 6rem;
   animation: pro-paywall-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -12545,8 +12641,32 @@ html .auth-screen.auth-save .auth-card {
   margin-bottom: 1rem;
 }
 
-.auth-screen.auth-save .auth-save-intro h1 {
+.auth-screen.auth-save .auth-save-pinned {
+  position: sticky;
+  /* The sheet's top padding counts against sticking, so this is its very top. */
+  top: -0.5rem;
+  z-index: 1;
+  /* Covers the sheet's own padding, so nothing shows scrolling past above or beside it. */
+  margin: -0.5rem -1.25rem 0;
+  padding: 0.5rem 1.25rem;
+  background: var(--surface);
+}
+
+.auth-save-pinned h1 {
+  margin: 0;
   font-size: var(--fs-22);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+/* The message by a "Sign in with …" button. Empty, it adds no gap. */
+.auth-taken {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-taken:empty {
+  position: absolute;
 }
 
 .auth-not-now {
