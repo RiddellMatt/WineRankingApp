@@ -45,6 +45,19 @@ The UX tester walks each change as each person who would plausibly meet it. The 
 - **Reddit:** the `reddit-scout` skill (read only; replies are drafts Matt posts).
 - **Past reviews of the app:** `docs/RELEASE_EVALUATION.md`, `docs/LAUNCH_READINESS.md`, `docs/DESIGN_REVIEW.md`, `docs/SECURITY_AUDIT.md`.
 
+## Decided on purpose (don't report these as gaps)
+
+Roles, the skeptic included, have raised each of these as a missing feature. They are decisions. Matt changes them, nobody else.
+
+- **Head-to-head ranking is same-night only.** "Which did you like more?" is asked only about bottles from the same night or the same week (`src/lib/sameNight.ts`, `COMPARE_WINDOW_DAYS`). A restaurant is a distinct memory; a wine from a month ago isn't, so a comparison across nights is a guess. The ranked list comes from each wine's score, nudged by those answers. Don't propose Beli-style comparisons across the whole cellar, and don't describe Decanti as "Beli for wine" in store or ad copy (`docs/DESIGN_REVIEW.md`; Matt, 2026-12-23).
+- **Wine only.** Decanti doesn't add beer or spirits. Being built only for wine is part of the pitch against Untappd, which added wine in October 2026 (Matt, 2026-12-23).
+
+## Positioning (2026-12-23 research)
+
+- What sets Decanti apart, in order: your wines ranked, by taste against value; wine only; journeys, badges and the year recap (Vivino and CellarTracker have none that we found); menu picks from your own ratings. The menu scan alone is not rare: about 20 AI wine-list scanners launched from mid-2024, and Vivino and CellarTracker advertise one.
+- People search for wine apps by name ("vivino", "cellartracker"). Generic terms are small ("wine app" about 2,400 Google searches a month in the US, "wine list scanner" about 10).
+- Figures are from one research round and a skeptic pass, not measured on Decanti. Replace them with our own numbers after release.
+
 ## Things only Matt can do
 
 - **Owner to-do list:** `docs/OWNER_TODO.md`. Rules for keeping it are in `CLAUDE.md`.
