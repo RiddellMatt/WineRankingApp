@@ -35,6 +35,8 @@ interface Props {
   onClose: () => void
   onScanMenu?: () => void
   onAddWine?: () => void
+  /** Opened from scan results: the last screen leads back to them, not to a new scan. */
+  onSeeMatches?: () => void
   /**
    * Ends the quiz with the ranking question, so new users get one setup flow.
    * Left out once a preference is set; the old prompt still covers skippers.
@@ -90,6 +92,7 @@ export function TasteQuiz({
   onClose,
   onScanMenu,
   onAddWine,
+  onSeeMatches,
   onRankingPreference,
 }: Props) {
   // The Cellar card is the intro, so the sheet opens on the first question.
@@ -221,6 +224,11 @@ export function TasteQuiz({
           </p>
         </div>
         <footer className="taste-quiz-footer">
+          {onSeeMatches && (
+            <button type="button" className="btn primary" onClick={onSeeMatches}>
+              See your matches
+            </button>
+          )}
           {onScanMenu && (
             <button type="button" className="btn primary" onClick={onScanMenu}>
               Scan a wine list

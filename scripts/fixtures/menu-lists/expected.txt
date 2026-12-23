@@ -1,0 +1,367 @@
+## 01-balthazar https://balthazarny.com/wp-content/uploads/2023/06/6.14.23winelist.pdf
+2022 ; 26 ; SANCERRE “Le Mont” Foucher-Lebrun
+2021 ; 22 ; BOURGOGNE Pinot Noir M Lapalus
+2021 ; 24 ; POUILLY-FUMÉ C Bardin
+2022 ; 19 ; BORDEAUX BLANC La Freynelle
+2020 ; 18 ; SAUMUR Cabernet Franc Famille Duveau
+2020 ; 22 ; CHABLIS Domaine du Colombier
+2019 ; 22 ; ST EMILION Château Clos Castelot
+2021 ; 23 ; BOURGOGNE Chardonnay Famille Paquet
+2020 ; 21 ; BORDEAUX “La Croix Blanches” Château Grand Portail
+2021 ; 18 ; CÔTES DU RHONE BLANC Viognier-Roussanne “Petite Parcelle” Marjolet
+2015 ; 26 ; SAINT-ESTEPHE Château Coutelin-Merville
+2022 ; 22 ; CÔTES DE PROVENCE “Le Coeur” Garnaude
+2020 ; 25 ; RASTEAU Domaine de Beaurenard
+2021 ; 48 ; Pouilly-Fumé “Les Cris” Cailbourdin
+2022 ; 65 ; Chablis V Dampt
+
+## 02-dabney https://thedabney.com/wp-content/uploads/2022/09/Wine-List-Website-9.28.22.pdf
+2021 ; 16 ; Dom. de Pallus Chinon “Messanges Rosé” (cabernet franc) – Loire, France
+NV ; 75 ; Dom. Lelièvre Brut Rosé “Méthode Traditionnelle Leucquois” – Lorraine, France
+2021 ; 80 ; Stein Rosé Secco – Mosel, Germany
+2014 ; 22 ; Benjamin Leroux Bourgogne (Pinot Noir) – Burgundy, France
+2019 ; 75 ; La Grange Tiphaine “Rosa, Rosé, Rosum” – Loire, France
+2017 ; 18 ; Hoffman-Jayer Bourgogne Passetoutgrain (pinot noir/gamay) – Burgundy, France
+NV ; 115 ; Cruse Wine Co. Brut Tradition – California, USA
+2020 ; 20 ; De Fermo Concrete” (montepulciano) – Abruzzo, Italy
+2018 ; 75 ; Perrault-Jadaud Vouvray Pétillant Naturel “Haut Les Choeurs” – Loire, France
+2021 ; 17 ; Jean Royer “La Petit Roy” (mourvèdre/grenache/syrah) – Rhône, France
+2019 ; 18 ; Brendan Stater West Saumer (cabernet franc) – Loire, France
+2020 ; 24 ; Vincent Paris Saint Joseph “Les Côtes” (syrah) – Rhône,, France
+2020 ; 70 ; Leon Boesch Pinot Gris “Le Coq” – Alsace, France
+2017 ; 75 ; Bitouzet Prieur Bourgogne Aligoté “Les Grandes Terres” – Burgundy, France
+2020 ; 95 ; Keller Riesling Trocken – Rheinhessen, Germany
+2018 ; 125 ; Bessin Chablis 1er Cru “La Forêt” (chardonnay) – Burgundy, France
+2021 ; 70 ; Stein Riesling Feinherb “Weihwasser” – Mosel, Germany
+2017 ; 115 ; Hoffman-Jayer Bourgogne Hautes Côtes de Nuits (chardonnay/pinot blanc) – Burgundy, France
+2019 ; 135 ; Raul Perez Bierzo Riesling “Selten” – Castilla y León, Spain
+2014 ; 150 ; Olivier Merlin Pouilly-Vinzelles “Les Longeays” (chardonnay) – Burgundy, France
+
+## 03-chezbruce https://chezbruce.co.uk/wp-content/uploads/18.02.2025.pdf
+2015 ; 17.50 / 52.00 ; Rioja Reserva, Viña Ardanza, Selección Especial, La Rioja Alta, Rioja, Spain Tempranillo
+2022 ; 19.00 / 54.00 ; Nebbiolo D’Alba, Vigna Valmaggiore, Marco Porello, Piedmont, Italy Nebbiolo
+2013 ; 20.00 / 59.50 ; Santenay, Camille Giroud, Burgundy, France Pinot Noir
+2018 ; 29.00 / 87.00 ; Main Road and Dignity, Restless River, Hemel-en-Aarde Valley, South Africa
+2009 ; 45.00 / 135.00 ; Barolo, Rocche di Castiglione, Brovia, Piedmont, Italy Nebbiolo
+2009 ; 60.00 / 180.00 ; Chambolle-Musigny 1er Cru Les Amoureuses, François Bertheau, Burgundy, France
+NV ; 10.00 ; Banyuls Rouge Reserva, Domaine de la Tour Vieilles, Roussillon, France Grenache
+2010 ; 11.00 ; Loupiac, Cuvée d’Or, Dauphine-Rondillon, Bordeaux, France Semillon/Sauvignon Blanc
+2021 ; 13.50 ; Noctiluca, Vinedos Verticales, Malaga, Spain Moscato
+NV ; 15.00 ; Macvin du Jura, Domaine De La Marne Blanche, Jura, France Savagnin
+ ; 17.00 ; 10YO Black Noble, De Bortoli, Riverina, Australia Semillon
+2007 ; 18.00 ; Château Rieussec, Sauternes 1 Grand Cru Classé, Bordeaux, France
+2023 ; 19.00 ; Szlachetny Zbiór, Auslese, Turnau, West Pomerania, Poland Solaris
+2017 ; 21.00 ; Tokaji, 5 Puttonyos, Royal Tokaji, Tokaj Hegyalja, Hungary Furmint
+1992 ; 25.50 ; Rivesaltes Ambré, Domaine de Rancy, Roussillon, France Macabeo/Grenache Gris
+2020 ; 47.00 ; Rkatsiteli, Ikhalto, Kakheti, Georgia Rkatsiteli
+2022 ; 58.00 ; Muscadet Sèvre & Maine sur Lie, Garance, Luneau-Papin, Loire Valley, France Muscadet
+2022 ; 58.00 ; Vinha Grande Branco, Casa Ferreirinha, Douro, Portugal Viosinho/Arinto/Rabigato
+
+## 04-galatoire https://www.galatoires.com/uploads/files/Wine%20List%20032724.pdf
+NV ; 12 ; Galatoire’s Brut Excellence (France)
+NV ; 13 ; Claude Manciant, Crémant de Bourgogne (France)
+NV ; 15 ; Pierre Sparr, Crémant d’Alsace (France)
+NV ; 25 ; Laurent Perrier ‘La Cuvée,’ Champagne (France)
+NV ; 30 ; Veuve Clicquot Brut, Champagne (France)
+NV ; 12 ; Almacita Brut Rosé, Mendoza (Argentina)
+NV ; 18 ; Domaine de la Chanteluiserie ‘Fines Bulles,’ (France)
+NV ; 27 ; Canard Duchêne Brut Rosé, Champagne (France)
+2021 ; 12 ; Figuière, Méditerranée (France)
+2021 ; 13 ; Domaine Emile Beyer ‘Tradition’, Alsace (France)
+
+## 05-pinch https://starwinelist.com/storage/wine_lists/716/pinch-chinese.pdf
+2024 ; 125 ; La Montañuela Itasca ‘Onda de Luz,’ Barnard VT
+2023 ; 88 ; Baia’s Wine Otskhanuri Sapere ‘Gvantsa’s Wine,’ Imereti GEO
+2024 ; 75 ; Âmevive Roussane+ ‘Sundrop,’ Los Olivos CA
+2025 ; 188 ; Lauer ‘Barrel X,’ Mosel DEU 1.5L
+2023 ; 108 ; Cantalapiedra Viticultores Verdejo ‘El Espejo,’ Rueda ESP
+2022 ; 130 ; Radovič Vitovska ‘Marmor,’ Carso ITA
+NV ; 180 ; Cruse Wine Pinot Noir+ ‘Tradition Rosé,’ North Coast CA
+2021 ; 130 ; Radovič Terrano ‘Raro,’ Carso ITA
+2022 ; 95 ; Ferme de Sept Lunes Syrah ‘Premier Quartier,’ St Joseph FRA
+2020 ; 205 ; Florèz Chardonnay ‘Blue Jay,’ Santa Cruz Mountains CA
+2023 ; 95 ; Ellsworth Wines Marsanne + Roussane, Sierra Foothills CA
+2023 ; 150 ; Saalwächter Weißburgunder, Rheinhessen DEU
+2025 ; 75 ; Âmevive Marsanne+ ‘Périphérie,’ Los Olivos CA
+2024 ; 80 ; BXT Pinot Noir+ ‘California Immersion,’ Vin de CA
+NV ; 230 ; Étienne Calsac ‘Rose de Craie,’ Avize rosé
+2025 ; 130 ; Hope Well Chenin Blanc, Eola-Amity Hills OR
+2013 ; 225 ; Léon Beyer Pinot Gris ‘Comtes d’Eguisheim,’ Alsace FRA
+2025 ; 70 ; Fioritura Vermentino, Paso Robles CA
+
+## 06-folk https://static1.squarespace.com/static/637b95c7d4b36e46fbd189e6/t/64554d6634d9634364faea4d/1683311974590/Folk+Beverage+Menu+Online+4.28.23.pdf
+ ; 13 / 60 ; Bonnamy Cremant d'Loire Chenin Blanc, Loire Valley FR sparkling
+ ; 19 / 111 ; Milan Nestarec "Danger 380 Volts" Muller +, Moravia CZ pet nat
+ ; 17 / 85 ; Podrum Franjo "Aubiks" Field Blend, PljeŠivica HR rose
+ ; 15 / 75 ; Lewandowski "Chilion" Cortese, 'Fox Hill' CA skin contact
+ ; 19 / 90 ; Schmitt "Erdreich" Scheurebe +, Rhenhessen DE skin contact
+ ; 15 / 75 ; Clos Roussely Sauvignon Blanc, Loire Valley FR
+ ; 17 / 75 ; Muxaget "Branco" Rabigato/Arinto, Douro PT
+ ; 20 / 90 ; Rennersistas "Waiting for Tom" Chardonnay+, Burgenland AT
+ ; 20 / 97 ; Philippe Chavy Chardonnay, Burgundy FR
+ ; 15 / 60 ; Combe Au Mas "Rigaou" Grenache +, Ventoux, Rhone FR
+ ; 19 / 90 ; Lapierre "Le Beaujolais" Gamay, Beaujolais FR
+ ; 13 / 60 ; Cherche Midi Red Blend, Southern FR
+ ; 17 / 75 ; Luigi Giordano Langhe Nebbiolo, Piedmont IT
+ ; 90 ; Rennersistas "Waiting for Tom" Zweigelt/Blaufrankisch rose
+ ; 90 ; Rennersistas "Waiting for Tom" Chardonnay+ white
+
+## 07-frontera https://www.rickbayless.com/wp-content/uploads/2024/04/FRONTERA-WINE-LIST-4.01.24.pdf
+NV ; 65 ; Casa de Piedra, Espuma de Piedra, Blanc de Blancs Chardonnay, Sauvignon Blanc
+NV ; 75 ; Casa de Piedra, Espuma de Piedra, Blanc de Noir Barbera
+NV ; 60 ; El Bajio, Brut Rosé, Valle de Bernal, Querétaro, Mexico Syrah, Macabeo
+2021 ; 60 ; Cavas Valmar Chenin Blanc
+2020 ; 75 ; Pozo de Luna, San Luis Potosí Viognier
+2021 ; 75 ; Bruma, Plan B Blanco, Valle de San Vicente Unoaked Chardonnay
+2021 ; 60 ; Casa Jipi, Valle de San Vicente Sauvignon Blanc
+2021 ; 90 ; emevé, Isabella Chardonnay, Sauvignon Blanc, Viognier
+2021 ; 65 ; Casa Magoni Sauvignon Blanc
+2020 ; 66 ; Bodegas Henri Lurton, Le Chenin Chenin Blanc
+2019 ; 75 ; Palafox, Pionero Blanco, Valle de La Grulla Chenin Blanc
+2021 ; 60 ; Tres Raices, "tre" Dolores Hidalgo, Guanajuato Sangiovese
+2019 ; 90 ; Tres Raíces, Dolores Hidalgo, Guanajuato Nebbiolo, Sangiovese
+2021 ; 100 ; Bruma, Plan B Tinto Grenache, Nebbiolo, Syrah, Mourvèdre
+2019 ; 90 ; Cavas Valmar Tempranillo
+2020 ; 75 ; Paralelo, Ensamble Arenal ba I Cabernet, Merlot, Barbera, Petite Sirah
+2020 ; 90 ; Paralelo, Ensamble Colina ba I Cabernet, Merlot, Barbera, Petite Sirah
+2018 ; 100 ; Palafox, Tributo Tempranillo, Cabernet Sauvignon
+2019 ; 75 ; Adobe Guadalupe, Jardin de Tru Malbec, Merlot, Syrah
+2018 ; 150 ; Adobe Guadalupe, Gabriel Merlot, Cabernet, Malbec
+2018 ; 150 ; Adobe Guadalupe, Rafael Cabernet Sauvignon, Nebbiolo
+2013 ; 101 ; Paoloni Wines Nebbiolo
+
+## 08-bathers https://batherspavilion.com.au/wp-content/uploads/2024/07/Restaurant-Wine-List-17.7.pdf
+2020 ;  ; Carrick Riesling Central Otago, New Zealand
+2021 ;  ; Cantina Danese Classico Soave Garganega Veneto, Italy
+2022 ;  ; MMAD Chenin Blanc McLaren Vale, South Australia
+2021 ;  ; Barringwood Chardonnay Don Valley, Tasmania
+2021 ;  ; John Duval Plexus Grenache - Shiraz - Mourvèdre Barossa Valley, South Australia
+2019 ;  ; Pegasus Bay Finale Semillon - Sauvignon Blanc Waipara, New Zealand
+2021 ;  ; Grace Koshu Yamanashi, Japan
+2020 ;  ; Trimbach Vieilles Vignes Riesling Alsace, France
+2021 ;  ; Salomon Weiden Gruner Veltliner Kremstal, Austria
+2020 ;  ; Yves Cuilleron Condrieu Viognier
+
+## 09-parkshore https://parkshoregrill.com/files/wine_2025.pdf
+ ; 10 ; Torresella, Prosecco Italy
+ ; 22 ; Domaine Lallier, Brut Reserve, R.O18 Champagne
+ ; 10 ; Signore Giuseppe, Pinot Grigio Delle Venezie
+ ; 15 ; Santa Margherita, Pinot Grigio Alto Adige
+ ; 11 ; Brancott, Sauvignon Blanc Marlborough
+ ; 13 ; Joseph Mellot, Sincerite, Sancerre Blend Loire Valley
+ ; 15 ; Honig, Sauvignon Blanc Napa
+ ; 11 ; Conundrum, White Blend California
+ ; 12 ; Napa Cellars, Chardonnay Napa
+ ; 16 ; Louis Latour, Les Genievres, Chardonnay Burgundy
+ ; 18 ; Hartford Court, Chardonnay, Russian River Sonoma
+ ; 11 ; Centurri, Moscato d’Pavia Italy
+ ; 14 ; Muga, Blanco, Rioja Spain
+ ; 13 ; Hampton Water, Rose, South of France France
+ ; 12 ; Angeline, Reserve, Mendocino County, Pinot Noir California
+ ; 18 ; Argyle, Bloom House, Pinot Noir Willamette
+ ; 20 ; Belle Glos, Pinot Noir Napa
+ ; 13 ; Markham, Six Stack, Merlot Napa
+ ; 14 ; St. Francis, Cabernet Sauvignon Sonoma
+ ; 15 ; Vina Robles, Cabernet Sauvignon Paso Robles
+ ; 24 ; Clos Du Val, Cabernet Sauvignon Napa Valley
+ ; 28 ; Honig, Cabernet Sauvignon Napa Valley
+ ; 15 ; Rebellious, Red Blend Napa Valley
+ ; 22 ; Rodney Strong, Symmetry, Red Blend Sonoma
+ ; 14 ; Castello di Bossi, Chianti Classico Italy
+ ; 16 ; Villa Antinori, Super Tuscan Italy
+
+## 10-club https://irp.cdn-website.com/6bc54d01/files/uploaded/VRC+-+Club+Wine+List+Starting+October+7.pdf
+ ; 7 / 10 / 25 ; Comte de Chambéri, Piedmont, IT
+ ; 14 ; La Marca Prosecco (Split), Treviso, IT
+ ; 10 / 13 / 38 ; Meiomi, Sauvignon Blanc, Central Coast, CA
+ ; 10 / 13 / 38 ; Kim Crawford, Sauvignon Blanc, Marlborough, NZ
+ ; 10 / 13 / 38 ; Kendall Jackson, Chardonnay, Sonoma, CA
+ ; 10 / 13 / 38 ; Butter, Chardonnay, CA
+ ; 17 / 20 / 65 ; Jacques Dumont Sancerre, Loire Valley, FR
+ ; 10 / 13 / 38 ; Chateau St. Michelle Riesling, Columbia Valley, WA
+ ; 17 / 20 / 65 ; Santa Margherita Pinot Grigio, Valdadige, IT
+ ; 10 / 13 / 38 ; Caposaldo Moscato, Provincia di Pavia, Lombardy, IT
+ ; 10 / 13 / 38 ; Josh Cabernet, North Coast, CA
+ ; 12 / 15 / 46 ; Smith & Hook Cabernet, Central Coast, CA
+ ; 10 / 13 / 38 ; Alexander Valley Merlot, Sonoma Valley, CA
+ ; 10 / 13 / 38 ; Meiomi Pinot Noir, Central Coast, CA
+ ; 12 / 15 / 46 ; Unku Malbec, Mendoza, AR
+ ; 12 / 15 / 46 ; Tiati Primitivo, Northern Puglia, IT
+ ; 10 / 13 / 38 ; Ruffino Chianti, Tuscany, IT
+ ; 10 / 13 / 38 ; Broadbent Auction Reserve Port, Doura, PT
+
+## 11-topwater https://topwatergrill.com/pdfs/2022wine.pdf
+ ; 7 / 32 ; Carmina Extra Dry, Italy
+ ; 6 ; J. Roget, New York
+ ; 6 / 27 ; Chateau Ste Michelle, California
+ ; 6 / 27 ; Woodbridge, California
+ ; 7 / 32 ; Domaine Guy Mardon, France
+ ; 7.50 / 33 ; Laetare, Italy
+ ; 9 / 39 ; Ruffino, Italy
+ ; 9 / 39 ; Varner “Foxglove”, California
+ ; 9 / 39 ; Kendall Jackson Vintner’s Reserve, California
+ ; 6 / 27 ; Cupcakes, California
+ ;  ; Moutard Diligent, France
+
+## 12-skygarden https://skygarden.london/wp-content/uploads/2019/10/Fenchurch-Wine-List_.pdf
+2018 ; £14.00 / £23.00 / £125.00 ; Newton Chardonnay, Napa Valley, California, USA
+2013 ; £17.00 / £28.00 / £160.00 ; Trimbach Riesling, Cuvée Frederic Emile, Alsace, France
+2017 ; £18.00 / £30.00 / £172.00 ; Meursault 1er Cru Les Charmes, Domaine Chanson, Burgundy, France
+2017 ; £14.00 / £23.00 / £125.00 ; Brunello di Montalcino, Il Poggione, Tuscany, Italy
+2019 ; £16.50 / £27.50 / £155.00 ; Nuits-St-Georges, Edouard Delaunay, Burgundy, France
+2016 ; £17.50 / £29.00 / £165.00 ; Château Haut-Bages Libéral, Pauillac, 5CC, Bordeaux, France
+2018 ; £19.00 / £31.00 / £180.00 ; Penfolds St. Henri Shiraz, South Australia, AUS
+NV ; £22.00 / £125.00 ; R de Ruinart Brut
+NV ; £24.00 / £135.00 ; Veuve Clicquot Rosé
+2015 ; £25.00 / £140.00 ; Moët & Chandon Grand Vintage
+
+## 13-bonnie https://so-hotels.com/wp-content/uploads/sites/19/2023/07/2023-06-21-Bonnie_Restaurant_vins.pdf
+ ; 24 ; Perrier-Jouët, Grand Brut
+ ; 32 ; Billecart Salmon, Rosé
+2015 ; 33 ; Moët & Chandon, Grand Vintage
+ ; 35 ; Ruinart, Blanc de Blancs
+2022 ; 14 ; Sancerre, Les Bonnes Bouches, Henri Bourgeois
+2020 ; 16 ; Chablis, Domaine Grossot
+2019 ; 17 ; Sonoma Coast, Chardonnay Diamond Collection, F.F. Coppola
+2020 ; 35 ; Meursault, Domaine du Pavillon
+2022 ; 12 ; IGP Méditerranée, Roseblood d’Estoublon
+2022 ; 15 ; Hautes-Côtes de Beaune, Domaine Billard
+2021 ; 15 ; Crozes-Hermitage, Ghany, Gaylord Machon
+2014 ; 17 ; Pauillac, Fleur de Pedesclaux
+2015 ; 23 ; Oregon, Eola Amity Hills, Roserock Pinot Noir, Domaine Drouhin
+2014 ; 29 ; Saint-Emilion, Clos de l’Oratoire
+ ; 130 / 360 ; Perrier-Jouët, Grand Brut
+
+## 14-tableparis https://www.table.paris/1_MENU/Cartes-des-vins.pdf
+2020 ; 130 € ; Sancerre «Epsilon»
+2022 ; 90 € ; Sancerre « Cuvée Tradition »
+2022 ; 180 € ; Sancerre « Cuvée Tradition » magnum
+2022 ; 170 € ; Savennière «Clos de la Hutte»
+2023 ; 130 € ; Saumur
+2023 ; 260 € ; Saumur magnum
+2002 ; 300 € ; Saumur
+2003 ; 300 € ; Saumur
+2004 ; 300 € ; Saumur
+2019 ; 150€ ; Touraine Azay le Rideau «Clos de Brancs»
+2015 ; 220€ ; Touraine Azay le Rideau «Clos de Brancs»
+2021 ; 90 € ; Vouvray « Les Murs »
+2018 ; 80 € ; Muscadet Sèvre & Maine
+2020 ; 100 € ; Muscadet «Granite» Clos des Perrières
+2023 ; 90 € ; Muscadet «Clos de Lozangère»
+2018 ; 95 € ; Chinon
+2020 ; 95 € ; Chinon
+2022 ; 130 € ; Savennière «Bigottière»
+2022 ; 130 € ; Anjou «Pavillon»
+
+## 15-hotel https://cdn1.simplotel.com/generic_uploads/production/0LvVwrL2/wine_new_menu.pdf
+ ; 16 ; Josh Cellars Chardonnay
+ ; 16 ; Josh Cellars Sauvignon Blanc
+ ; 16 ; Josh Cellars Cabernet
+ ; 16 ; Josh Cellars Merlot
+ ; 16 ; Josh Cellars Pinot Noir
+ ; 16 ; Oyster Bay Chardonnay
+ ; 16 ; Oyster Bay Sauvignon Blanc
+ ; 16 ; Oyster Bay Merlot
+ ; 16 ; Minuty M Rose
+ ; 16 ; Whispering Angel Rose
+ ; 17 ; Dow’s Fine Tawny Port
+ ; 17 ; Dow’s Fine Ruby Red Port
+ ; 17 ; Graham’s Six Grapes
+ ; 54 ; Red Diamond
+ ; 58 ; Josh Cellars
+ ; 58 ; Oyster Bay
+ ; 84 ; Markham
+ ; 95 ; Stags Leap
+ ; 115 ; Rombauer Carneros
+ ; 125 ; Frank Family Vineyards
+ ; 52 ; Justin
+ ; 58 ; Josh Cellars
+ ; 58 ; Oyster Bay
+ ; 60 ; Honig
+ ; 60 ; Kim Crawford
+ ; 80 ; Rombauer
+ ; 84 ; Duckhorn
+ ; 54 ; Antinori Santa Cristina
+ ; 64 ; Santa Margherita
+ ; 64 ; Conundrum
+ ; 72 ; Boen Pinot Noir
+ ; 84 ; Meiomi Pinot Noir
+ ; 135 ; Belle Glos Clark & Telephone
+ ; 135 ; Belle Glos Dairyman
+ ; 145 ; The Quilt Cabernet
+ ; 158 ; The Quilt Pinot Noir
+ ; 225 ; Caymus Napa Valley
+
+## 16-afterwords https://chq.org/wp-content/uploads/2023/07/AfterwordsWineBar_WineList_2023_070623.pdf
+2021 ; 7 / 14 / 50 ; Jackie Bott, First Flight Viognier
+2021 ; 8 / 15 / 50 ; Sandhi, Chardonnay, Central Coast
+ ; 20 / 35 / 130 ; Champagne Saint-Chamant
+2022 ; 9 / 17 / 60 ; Manincor, Della Contessa White Blend
+ ; 170 ; Champagne Pierre Paillard
+2022 ; 9 / 18 / 60 ; Weingut Bernhard Ott, Am Berg
+2020 ; 11 / 20 / 65 ; Domaine Olivier Merlin Mâcon, La Roche-Vineuse, Burgundy, FR
+ ; 11 / 35 ; Meinklang, Epic Sparkling, Österreichischer
+2017 ; 12 / 22 / 75 ; Pievalta, San Paolo Castelli di Jesi Riserva
+ ; 7 / 14 / 45 ; Javali, Pet Nat Rose, Douro, PT
+2020 ; 14 / 28 / 95 ; Clos de Plantes, ‘Poiesis’, Chenin Blanc
+ ; 11 / 22 / 70 ; Stéphane Rocher, Grappe De Bulle, Brut Nature
+2017 ; 100 ; Nikolaihof, ‘Im Weingebirge’ Smaragd
+ ; 11 / 22 / 70 ; Baron Pizzini, Golf 1927 Franciacorta
+
+## 17-byglass https://irp.cdn-website.com/86f0a345/files/uploaded/By+the+Glass.pdf
+ ; 11 / 16.5 ; Prosecco Torresella - IT
+2023 ; 12 / 17.5 ; Chardonnay Bouchard Aine & Fils - FR
+2024 ; 12 / 17.5 ; Sauvignon BlancThe Horologist - Marlborough, NZ
+2024 ; 14 / 20.5 ; Pinot Grigio Pighin - Friuli, IT
+2023 ; 10 / 14.5 ; Riesling High Def - Mosel, GRM
+2024 ; 12 / 17.5 ; Assyrtiko Thymiopoulos ATMA - Naoussa, GR
+2024 ; 12 / 17.5 ; Baron de Luze - Bordeaux, FR
+2023 ; 24 / 35.5 ; Cabernet Sauvignon Black Stallion - Napa Valley, CA
+2023 ; 14 / 20.5 ; Cabernet Sauvignon hateau Reignac de Tizac - FR
+2022 ; 14 / 20.5 ; Merlot Horse Heaven Hills - Columbia Valley WA
+2022 ; 15 / 22 ; Pinot Noi Banshee - Santa Barbara County, CA
+2023 ; 16 / 23.5 ; Zinfandel Valravn - Sonoma County, CA
+2022 ; 12 / 17.5 ; Malbec Sur de los Andes Reserva - Mendoza, AR
+2023 ; 14 / 20.5 ; Petite SirahTrue Grit Reserve - Mendocino County, CA
+2024 ; 13 / 19 ; Chianti Fattoria il Muro ‘Spigallo’ DOCG - IT
+2021 ; 13 / 18 ; Cabernet Sauvignon/Malbec Intrinsic - Columbia Valley, WA
+2020 ; 16 / 23.50 ; Garnacha/Tempranillo ‘Mosen Cleto’ Crianza - Campo de Borja, SP
+2022 ; 35 / 52 ; Duckhorn Cabernet Sauvignon - Napa Valley, CA
+2022 ; 55 / 82 ; Caymus Cabernet Sauvignon - Napa Valley, CA
+2023 ; 20 / 29 ; Belle Glos “Las Alturas” - Monterey County, CA
+ ; 25 / 37 ; Red Schooner Voyage 12 - Australia
+
+## 18-donangie https://www.donangie.com/menu/wine-list/
+NV ; $21 ; Jeio Veneto, IT
+NV ; $19 ; Ca' Montanari 'Opera' Emilia-Romagna, IT
+2024 ; $19 ; Collestefano, Marche, IT
+2023 ; $22 ; Alois Lageder 'Porer', Alto-Adige, IT
+2024 ; $27 ; Russiz Superiore, Friuli, IT
+2021 ; $29 ; Cordero 'Rivone', Lombardy, IT
+2023 ; $22 ; COS 'Rami' Sicily, IT
+2023 ; $20 ; San Salvatore 'Vetere' Campania, IT
+2024 ; $19 ; Badia a Coltubuono ‘Chill Ya Jolo’, Tuscany, IT
+2022 ; $24 ; Tenuta Tascante 'Ghiaia Nera' Sicily, IT
+2022 ; $26 ; Aldo Conterno ‘Il Favot’, Piedmont, IT
+2021 ; $29 ; Tolaini ‘Valdisanti’, Tuscany, IT
+2020 ; $35 ; La Palazzetta, Tuscany, IT
+
+## 19-pagliacci https://places.singleplatform.com/pagliaccis-restaurant/menu
+ ; $7.00 / $22.00 ; Gouguenheim | Malbec | Mendoza, Argentina
+ ; $8.00 / $28.00 ; Motto | Zinfandel | California
+ ; $6.50 / $19.00 ; Stonecap | Merlot | Columbia Valley, Washington
+ ; $8.50 / $29.00 ; Benziger | Merlot | Certified Sustainable - Sonoma, California
+ ; $6.50 / $19.00 ; Stonecap | Cabernet Sauvignon | Columbia Valley, Washington
+ ; $8.50 / $29.00 ; Tom Gore | Cabernet Sauvignon | Alexander Valley, California
+ ; $35.00 ; Louis Martini | Cabernet Sauvignon | Sonoma, California
+ ; $66.00 ; Silverado | Cabernet Sauvignon | Napa, California
+ ; $6.50 / $19.00 ; Gabbiano | Chianti | Tuscany, Italy
+ ; $8.50 / $29.00 ; Agriverde | Montepulciano | Tuscany, Italy
+
+## 20-ashdown https://ashdownpark.com/sites/default/files/2024-07/Ashdown%20Park%20Hotel%20Wine%20List.pdf
+2016 ; £11.80 / £62 ; BLUEBELL VINEYARD ESTATES | Hindleap Brut Rose West Sussex
+2016 ; £73 ; RATHFINNY ESTATE | Classic Cuvée West Sussex
+NV ; £14.60 / £78 ; RIDGEVIEW | Bloomsbury Brut West Sussex
+NV ; £88 ; NYETIMBER | Classic Cuvée (Vg) West Sussex
+NV ; £90 ; RATHFINNY ESTATE | Sparkling Rosé East Sussex
+ ; £40 ; DENBIES ESTATE | Flint Valley (Vg)

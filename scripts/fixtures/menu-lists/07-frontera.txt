@@ -1,0 +1,25 @@
+ M12  NV Casa de Piedra, Espuma de Piedra, Blanc de Blancs  Chardonnay, Sauvignon Blanc  65
+ M13  NV Casa de Piedra, Espuma de Piedra, Blanc de Noir  Barbera  75
+ M14  Barbera
+  NV El Bajio, Brut Rosé, Valle de Bernal, Querétaro, Mexico  Syrah, Macabeo  60
+Blanco
+ M1  2021 Cavas Valmar  Chenin Blanc  60
+ M95  2020 Pozo de Luna, San Luis Potosí  Viognier  75
+ M2  2021 Bruma, Plan B Blanco, Valle de San Vicente  Unoaked Chardonnay  75
+ M5  2021 Casa Jipi, Valle de San Vicente  Sauvignon Blanc  60
+ M6  2021 emevé, Isabella  Chardonnay, Sauvignon Blanc, Viognier  90
+ M7  2021 Casa Magoni  Sauvignon Blanc  65
+ M15  2020 Bodegas Henri Lurton, Le Chenin  Chenin Blanc  66
+ M18  2019 Palafox, Pionero Blanco, Valle de La Grulla  Chenin Blanc  75
+Tinto
+ M113  2021 Tres Raices, "tre" Dolores Hidalgo, Guanajuato  Sangiovese  60
+ M115  2019 Tres Raíces, Dolores Hidalgo, Guanajuato  Nebbiolo, Sangiovese  90
+ M23  2021 Bruma, Plan B Tinto  Grenache, Nebbiolo, Syrah, Mourvèdre  100
+ M26  2019 Cavas Valmar  Tempranillo  90
+ M21  2020 Paralelo, Ensamble Arenal ba I  Cabernet, Merlot, Barbera, Petite Sirah  75
+ M27  2020 Paralelo, Ensamble Colina ba I  Cabernet, Merlot, Barbera, Petite Sirah  90
+ M25  2018 Palafox, Tributo  Tempranillo, Cabernet Sauvignon  100
+ M28  2019 Adobe Guadalupe, Jardin de Tru  Malbec, Merlot, Syrah  75
+ M31  2018 Adobe Guadalupe, Gabriel  Merlot, Cabernet, Malbec  150
+ M33  2018 Adobe Guadalupe, Rafael  Cabernet Sauvignon, Nebbiolo  150
+ M39  2013 Paoloni Wines  Nebbiolo  101

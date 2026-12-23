@@ -11,7 +11,16 @@ import {
 } from '../lib/wishlist'
 import { TasteDisplay } from './TasteProfile'
 import { tasteSummaryLine, toggleKey } from '../lib/tasteSummary'
-import { cellarButton, matchMenu, matchParsedMenuWines, mergeMenuMatches, type MenuMatch } from '../menuMatch'
+import {
+  cellarButton,
+  isUnranked,
+  matchMenu,
+  matchParsedMenuWines,
+  mergeMenuMatches,
+  rankedSince,
+  unrankedNotice,
+  type MenuMatch,
+} from '../menuMatch'
 import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
 import {
@@ -53,6 +62,8 @@ interface Props {
   onSaveWishlist: (wine: Wine) => void | Promise<void>
   onAddToCellar?: (wine: Wine) => void
   tastePrior?: TastePrior | null
+  /** Open the taste quiz over results that have nothing to rank by. */
+  onTakeTasteQuiz?: () => void
   /** Rated bottles from friends' cellars, for "your friends rated this". */
   friendWines?: readonly FriendWine[]
 }
@@ -86,6 +97,7 @@ export function MenuScan({
   onSaveWishlist,
   onAddToCellar,
   tastePrior = null,
+  onTakeTasteQuiz,
   friendWines = [],
 }: Props) {
   const [state, setState] = useState<State>({ phase: 'idle' })
@@ -128,6 +140,19 @@ export function MenuScan({
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     failedRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
   }, [failure])
+
+  // The quiz was taken over these results, or the account's answers or cellar
+  // arrived after the scan: rank the same wines now. No new photo, no request,
+  // no free scan.
+  useEffect(() => {
+    if (state.phase !== 'results') return
+    const matches = rankedSince(state.matches, wines, rankingPreference, tastePrior)
+    if (!matches) return
+    setState({ ...state, matches })
+    // Cards are keyed by position, which just changed.
+    setOpenTaste(new Set())
+    setSavedKeys(new Set())
+  }, [state, tastePrior, wines, rankingPreference])
 
   function cancelScan() {
     scanAbortRef.current?.abort()
@@ -295,6 +320,11 @@ export function MenuScan({
     ;(mode === 'shelf' ? shelfInputRef : inputRef).current?.click()
   }
 
+  const unranked = state.phase === 'results' && isUnranked(state.matches)
+  const notice =
+    state.phase === 'results' ? unrankedNotice(state.matches, wines, rankingPreference, tastePrior) : null
+  // Unranked results have their own line under the header.
+  const showRateFirst = ratedCount === 0 && !tastePrior && !unranked
   const showQuota = aiAvailable && state.phase === 'results' && state.remaining != null
   const showFreeNote = aiAvailable && !pro && !showQuota
   const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining <= 0
@@ -305,7 +335,7 @@ export function MenuScan({
     showUpgrade ||
     showSignIn ||
     showQuota ||
-    ratedCount === 0 ||
+    showRateFirst ||
     showOcrNote ||
     state.phase === 'failed' ||
     (state.phase === 'results' && state.basicFallback === true)
@@ -436,7 +466,7 @@ export function MenuScan({
                 {pro ? ' this month' : ''}
               </p>
             )}
-            {ratedCount === 0 && (
+            {showRateFirst && (
               <p className="menu-scan-warning">Rate a few wines first for picks tailored to you.</p>
             )}
             {state.phase === 'results' && state.basicFallback && (
@@ -489,9 +519,22 @@ export function MenuScan({
         </div>
       )}
 
+      {notice === 'quiz' && onTakeTasteQuiz && (
+        <div className="menu-quiz-offer">
+          <p className="menu-quiz-offer-text">Answer a few questions to see your matches</p>
+          <button type="button" className="btn ghost small menu-quiz-offer-start" onClick={onTakeTasteQuiz}>
+            Take the quiz
+          </button>
+        </div>
+      )}
+
+      {notice === 'no-match' && (
+        <p className="menu-results-note">We couldn’t rank these wines for you yet.</p>
+      )}
+
       {state.phase === 'results' && menuScanDetailsLocked(pro, state.remaining) && (
-        <p className="menu-scan-note">
-          Rankings are in.{' '}
+        <p className="menu-results-note">
+          {!unranked && 'Rankings are in. '}
           <button
             type="button"
             className="link-btn"
@@ -504,7 +547,8 @@ export function MenuScan({
       )}
 
       {state.phase === 'results' && (
-        <ol className="menu-results" ref={resultListRef}>
+        // A new list once it is ranked: the cards gain a match circle, so they are measured again.
+        <ol className="menu-results" key={unranked ? 'unranked' : 'ranked'} ref={resultListRef}>
           {state.matches.map((m, i) => {
             const detailsLocked = menuScanDetailsLocked(pro, state.remaining)
             const key = matchKey(m, i)
@@ -518,17 +562,19 @@ export function MenuScan({
             const cellarBtn = cellarButton(m)
             const ratedBottle = m.cellarWine && compositeScore(m.cellarWine, rankingPreference) > 0 ? m.cellarWine : null
             return (
-            <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}`} key={key}>
-              <div
-                className={`menu-score ${scoreClass(m.score)}`}
-                aria-label={`${m.score}% match`}
-              >
-                <span aria-hidden="true">{m.score}%</span>
-                <span className="menu-score-label" aria-hidden="true">match</span>
-              </div>
+            <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}${unranked ? ' is-unranked' : ''}`} key={key}>
+              {!unranked && (
+                <div
+                  className={`menu-score ${scoreClass(m.score)}`}
+                  aria-label={`${m.score}% match`}
+                >
+                  <span aria-hidden="true">{m.score}%</span>
+                  <span className="menu-score-label" aria-hidden="true">match</span>
+                </div>
+              )}
               <div className="menu-result-main">
                 <p className="menu-line">
-                  {i === 0 && <span className="best-pick">Top pick</span>}
+                  {i === 0 && !unranked && <span className="best-pick">Top pick</span>}
                   {m.line}
                 </p>
                 {!detailsLocked && (
@@ -613,7 +659,8 @@ export function MenuScan({
                   )}
                   {/* Secondary actions read as links under the two buttons. */}
                   <div className="menu-result-links">
-                    {!detailsLocked && i === 0 && (
+                    {/* The share card leads with the match, so there is none to share yet. */}
+                    {!detailsLocked && i === 0 && !unranked && (
                       <button
                         type="button"
                         className="link-btn"

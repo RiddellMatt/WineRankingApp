@@ -32,6 +32,7 @@ export interface CardRow {
   /** Inside the card's padding. */
   inner: number
   gap: number
+  /** The match circle; 0 on results with no ranking. */
   score: number
   /** The price on one line; 0 without a price. */
   price: number
@@ -46,7 +47,7 @@ export interface CardRow {
 
 /** A wide price (#405) leaves the one-row card's text column too narrow for its buttons, or for a word. */
 export function isCrowdedCard(row: CardRow): boolean {
-  const text = row.inner - row.score - row.gap - (row.price > 0 ? row.price + row.gap : 0)
+  const text = row.inner - (row.score > 0 ? row.score + row.gap : 0) - (row.price > 0 ? row.price + row.gap : 0)
   const buttons = row.buttons * row.button + Math.max(0, row.buttons - 1) * row.buttonGap
   // A button that is short by some width spills half of it at each edge.
   const short = buttons - text > row.buttons * 2 * LABEL_SPILL_PX
