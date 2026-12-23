@@ -49,7 +49,14 @@ function tooNewFor15(code: string): string[] {
     if (node.type === 'NewExpression' || node.type === 'CallExpression') {
       const callee = node.callee as Node
       const flags = (node.arguments as Node[])[1]
-      if ((callee.name === 'RegExp' || memberName(callee) === 'RegExp') && typeof flags?.value === 'string' && flags.value.includes('v')) found.add('regex v flag')
+      // The build writes the flags as a template literal (RegExp(`a`,`v`)), so read both forms.
+      const flagText =
+        flags?.type === 'TemplateLiteral'
+          ? (flags.quasis as { value: { cooked?: string } }[]).map((quasi) => quasi.value.cooked ?? '').join('')
+          : typeof flags?.value === 'string'
+            ? flags.value
+            : ''
+      if ((callee.name === 'RegExp' || memberName(callee) === 'RegExp') && flagText.includes('v')) found.add('regex v flag')
       if (memberName(callee) === 'at') found.add('.at()')
     }
     if (node.type === 'StaticBlock') found.add('static block')
@@ -82,6 +89,8 @@ test('the guard names each thing iOS 15.0 lacks', () => {
     ['const p = "(?<=a)b"; new RegExp(p)', 'lookbehind'],
     ['/[a--b]/v', 'regex v flag'],
     ['new RegExp("a", "gv")', 'regex v flag'],
+    ['RegExp(`a`,`v`)', 'regex v flag'],
+    ['new RegExp(`a`, `gv`)', 'regex v flag'],
     ['class A { static { go() } }', 'static block'],
     ['await go()', 'top-level await'],
     ['export {}; for await (const x of y) go(x)', 'top-level await'],
