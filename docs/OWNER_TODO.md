@@ -6,6 +6,15 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Consent and tracking prompts with real ads (#495)
+
+- [ ] **Confirm whether the next TestFlight build uses real ad units** (2026-12-23, issue #495, item 1). Do this before that build starts.
+  1. In Codemagic, open the variable group `decanti_env` and read `VITE_ADMOB_TEST_MODE`. Claude can't see its value.
+  2. `false` means real ads. Missing, or anything else, means Google's test ads, which skip both the consent form and Apple's tracking prompt.
+  3. Tell Claude which it is. Set it to `false` only if AdMob shows the app as verified (`docs/LAUNCH_READINESS.md`).
+  4. On a build with real ads, delete Decanti, install it again and open it on a free account: the tracking prompt should appear once, then the banner. Don't tap the ads, because they are live.
+  Why: this is the only way to see that people are still asked, and that ads still load, after the change to how ads stop.
+
 ### An outside group on TestFlight (strategy session, 2026-12-23)
 
 - [ ] **Invite 5 to 10 wine drinkers who know each other to the TestFlight build** (2026-12-23, strategy session; checkpoints in #539).
