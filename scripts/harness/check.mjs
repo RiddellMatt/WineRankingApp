@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT, PRO_CONFIG } from '../../src/config.ts'
 import { ACCOUNTS, APP_VERSION_FILE, BACKEND, createBackend, NOW, SECOND_USER_ID, USER_ID } from './backend.mjs'
-import { assertClearOfTabBar, assertTheme, closeBrowser, expireSession, finishSignIn, isAccountData, isUnderTabBar, openApp, openedInBrowser, openPaywall, showToast } from './index.mjs'
+import { assertClearOfTabBar, assertTheme, closeBrowser, expireSession, finishSignIn, isAccountData, isUnderTabBar, openApp, openedInBrowser, openPaywall, showToast, TAB_BAR_PX } from './index.mjs'
 
 const text = (page) => page.evaluate(() => document.body.innerText)
 const segments = (page) => page.locator('.cellar-segment-btn').allInnerTexts()
@@ -375,6 +375,59 @@ async function deleteWine(page, name) {
   await page.getByRole('alertdialog').getByRole('button').first().click()
   await page.locator('.wine-detail-sheet').waitFor({ state: 'detached' })
 }
+
+/** The line about changes the account hasn't taken (#524). */
+const UNSENT = /hasn't reached your account yet|haven't reached your account yet/
+const unsentLine = (page) => page.locator('.cellar-load-error').filter({ hasText: UNSENT })
+const unsentWords = (count) => (count === 1 ? "1 change hasn't reached your account yet. It's saved on this phone." : `${count} changes haven't reached your account yet. They're saved on this phone.`)
+const expectUnsent = (page, count, timeout = 12_000) => page.locator('.cellar-load-error .load-error-message').getByText(unsentWords(count), { exact: true }).waitFor({ timeout })
+const unsentGone = (page, timeout = 12_000) => unsentLine(page).waitFor({ state: 'detached', timeout })
+const BUSY = { status: 503, body: { message: 'Service Unavailable' } }
+/** From the next load on: whether the unsent line was ever drawn, and what the screen reader's status said. */
+const watchUnsent = (page) => page.addInitScript(() => {
+  window.unsentSeen = false
+  window.saidUnsent = []
+  let last = ''
+  new MutationObserver(() => {
+    const now = [...document.querySelectorAll('.load-error-message')].some((line) => /reached your account yet/.test(line.textContent))
+    if (now) window.unsentSeen = true
+    const said = [...document.querySelectorAll('[role=status], [role=alert]')].map((region) => region.textContent).filter((words) => /reached your account yet/.test(words)).join('|')
+    if (said && said !== last) window.saidUnsent.push(said)
+    last = said
+  }).observe(document, { childList: true, subtree: true, characterData: true })
+})
+/** Writes to the wines table: `refuse(name or id)` answers a try, and undefined lets it through. `arrived` has each one that did. */
+function wineWrites(refuse) {
+  const tries = []
+  const arrived = []
+  const take = (what, request) => {
+    tries.push({ what, at: Date.now(), who: JSON.parse(Buffer.from(request.headers.authorization.split('.')[1], 'base64url')).sub })
+    const settle = (answer) => {
+      if (answer === undefined) arrived.push(what)
+      return answer
+    }
+    const answer = refuse(what)
+    return answer instanceof Promise ? answer.then(settle) : settle(answer)
+  }
+  return {
+    tries,
+    arrived,
+    routes: {
+      'POST /rest/v1/wines': (request) => take([request.body].flat().map((row) => row.name).join(), request),
+      'DELETE /rest/v1/wines': (request) => take('removal', request),
+    },
+  }
+}
+/** Puts changes in the account's queue on the phone, as earlier failed saves left them. */
+const fillOutbox = (page, names, photos = []) => page.evaluate(([key, cache, names, photos]) => {
+  const model = JSON.parse(localStorage.getItem(cache))[0]
+  localStorage.setItem(key, JSON.stringify(names.map((name, n) => ({ op: 'upsert', wine: { ...model, id: crypto.randomUUID(), name, photos }, queuedAt: n + 1 }))))
+}, [`decanti.cellar-outbox.v1.${USER_ID}`, `decanti.cellar-cache.v1.${USER_ID}`, names, photos])
+const hide = (page, hidden) => page.evaluate((state) => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}, hidden ? 'hidden' : 'visible')
+const TINY_PHOTO = 'data:image/png;base64,iVBORw0KGgo='
 
 const OFFLINE_CELLAR = "You're offline. Showing the wines saved on this phone."
 async function relaunch(page, message = OFFLINE_CELLAR) {
@@ -3527,6 +3580,446 @@ const checks = {
       await page.locator('.cellar-load-error').waitFor({ state: 'detached', timeout: 60_000 })
       assert.equal(await pill.count(), 0)
     }))))
+  },
+  '82 a change the account keeps refusing is said above the cellar, from every way it can fail, and never during a first send (#524, criteria 1 to 3)': async () => {
+    const answers = { 500: DOWN, 503: BUSY, 429: { status: 429, body: { message: 'Too many requests' } }, dropped: null }
+    await Promise.all(Object.entries(answers).flatMap(([name, answer]) => ['save', 'removal', 'launch', 'reconnect', 'resume'].map(async (way) => {
+      let refuse = true
+      const writes = wineWrites(() => (refuse ? answer : undefined))
+      await withApp({ account: 'pro', routes: writes.routes }, async (page) => {
+        const what = `${way}, ${name}`
+        if (way === 'save') {
+          await typeWine(page, 'Dinner Barolo')
+          await saveWine(page)
+        } else if (way === 'removal') await deleteWine(page, 'Whispering Angel')
+        else if (way === 'launch') {
+          await fillOutbox(page, ['Dinner Barolo'])
+          await page.reload()
+        } else if (way === 'reconnect') {
+          await page.context().setOffline(true)
+          await page.locator('.offline-banner, .cellar-load-error').first().waitFor()
+          await fillOutbox(page, ['Dinner Barolo'])
+          assert.equal(await unsentLine(page).count(), 0, `${what}: not while offline`)
+          await page.context().setOffline(false)
+        } else {
+          await hide(page, true)
+          await fillOutbox(page, ['Dinner Barolo'])
+          await hide(page, false)
+        }
+        await expectUnsent(page, 1).catch(() => assert.fail(`${what}: no line`))
+        await page.locator('.cellar-segment-btn').nth(1).click()
+        await expectUnsent(page, 1)
+        refuse = false
+        await unsentGone(page, 30_000).catch(() => assert.fail(`${what}: the line stayed`))
+        assert.deepEqual([await outbox(page), writes.arrived.length], [[], 1], what)
+      })
+    })))
+    // The photo store is busy: the wine waits for its photo.
+    let busy = true
+    const files = new Set()
+    const photoWrites = wineWrites(() => undefined)
+    await withApp({ account: 'pro', routes: photoWrites.routes }, async (page) => {
+      await page.context().route('**/storage/v1/object/**', (route) => {
+        const request = route.request()
+        const path = new URL(request.url()).pathname.replace('/storage/v1/object/', '')
+        const answer = (status, body) => route.fulfill({ status, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(body) })
+        if (request.method() === 'OPTIONS') return route.fallback()
+        if (path === 'list/wine-photos') return answer(200, [...files].filter((file) => file.startsWith(request.postDataJSON().prefix)).map((file) => ({ name: file.split('/').at(-1) })))
+        if (request.method() === 'DELETE') {
+          for (const file of request.postDataJSON().prefixes) files.delete(file)
+          return answer(200, [])
+        }
+        if (request.method() !== 'POST') return route.fallback()
+        // The first photo gets in and the second doesn't, so a failed try leaves a file behind.
+        if (busy && files.size === 1) return answer(503, { statusCode: '503', message: 'Service Unavailable' })
+        files.add(path.replace('wine-photos/', ''))
+        return answer(200, { Id: '1', Key: path })
+      })
+      await fillOutbox(page, ['Photo Barolo'], [TINY_PHOTO, 'data:image/png;base64,iVBORw0KGgoA'])
+      await page.reload()
+      await expectUnsent(page, 1)
+      assert.equal(files.size, 1, 'one photo was left behind')
+      assert.deepEqual(photoWrites.arrived, [])
+      busy = false
+      await unsentGone(page)
+      assert.deepEqual([photoWrites.arrived, files.size], [['Photo Barolo'], 2], 'no extra files remain')
+    })
+    // A first send that is slow, on launch and from the form, and one that works.
+    await Promise.all([3000, 0].map(async (ms) => {
+      const writes = wineWrites(() => later(ms).then(() => undefined))
+      await withApp({ account: 'pro', routes: writes.routes }, async (page) => {
+        await watchUnsent(page)
+        await fillOutbox(page, ['Slow Barolo'])
+        await page.reload()
+        await page.waitForFunction((key) => localStorage.getItem(key) === null, `decanti.cellar-outbox.v1.${USER_ID}`)
+        await typeWine(page, 'Slower Barolo')
+        await page.locator('.wine-form-submit').click()
+        await later(ms + 1500)
+        assert.deepEqual([writes.arrived, await page.evaluate(() => window.unsentSeen)], [['Slow Barolo', 'Slower Barolo'], false], `${ms}ms`)
+      })
+    }))
+  },
+  '83 unsent changes are tried again after 5 and 15 seconds, at once on Try again, a reconnect and a return, and never while hidden or offline (#524, criteria 5, 6, 8 and 9)': async () => {
+    const gaps = (tries) => tries.slice(1).map(({ at }, n) => Math.round((at - tries[n].at) / 1000))
+    await Promise.all([
+      // The schedule, from a direct save.
+      (async () => {
+        let refuse = true
+        const writes = wineWrites(() => (refuse ? BUSY : undefined))
+        await withApp({ account: 'pro', routes: writes.routes }, async (page) => {
+          await typeWine(page, 'Dinner Barolo')
+          await saveWine(page)
+          await expectUnsent(page, 1)
+          await later(22_000)
+          assert.deepEqual(gaps(writes.tries), [5, 15])
+          // Try again starts it over.
+          refuse = false
+          const toasts = await page.locator('.toast').count()
+          await tap(page, 'Try again')
+          await unsentGone(page, 3000)
+          assert.equal(await page.locator('.toast').count(), toasts, 'no new toast')
+          await later(7000)
+          assert.deepEqual([writes.arrived, writes.tries.length], [['Dinner Barolo'], 4], 'once in the account, and nothing after')
+        })
+      })(),
+      // Hidden and offline.
+      (async () => {
+        const writes = wineWrites(() => BUSY)
+        await withApp({ account: 'pro', routes: writes.routes }, async (page) => {
+          await fillOutbox(page, ['Dinner Barolo'])
+          await page.reload()
+          await expectUnsent(page, 1)
+          // The launch sends before the cellar loads and once more after.
+          await later(1500)
+          await hide(page, true)
+          const before = writes.tries.length
+          await later(8000)
+          assert.equal(writes.tries.length, before, 'hidden')
+          await hide(page, false)
+          await later(1000)
+          assert.equal(writes.tries.length, before + 1, 'back: at once')
+          await later(5500)
+          assert.equal(writes.tries.length, before + 2, 'and after 5 seconds')
+          await page.context().setOffline(true)
+          await unsentGone(page, 2000)
+          await later(17_000)
+          assert.equal(writes.tries.length, before + 2, 'offline')
+          await page.context().setOffline(false)
+          await later(2500)
+          assert.equal(writes.tries.length, before + 3, 'reconnected: at once')
+          await expectUnsent(page, 1)
+        })
+      })(),
+      // Try again: busy while it runs, joined and not doubled, and the line stays when it fails.
+      (async () => {
+        let answer = () => BUSY
+        const writes = wineWrites(() => answer())
+        await withApp({ account: 'pro', routes: writes.routes }, async (page) => {
+          await watchUnsent(page)
+          await fillOutbox(page, ['Dinner Barolo'])
+          await page.reload()
+          await expectUnsent(page, 1)
+          answer = () => later(7000).then(() => BUSY)
+          const before = writes.tries.length
+          await tap(page, 'Try again')
+          const button = unsentLine(page).getByRole('button')
+          assert.deepEqual([await button.innerText(), await button.isDisabled()], ['Trying…', true])
+          await hide(page, false)
+          await later(6000)
+          assert.equal(writes.tries.length, before + 1, 'joined')
+          await page.getByRole('button', { name: 'Try again' }).waitFor({ timeout: 4000 })
+          await expectUnsent(page, 1)
+          assert.equal(await page.locator('.toast').count(), 0)
+          answer = () => BUSY
+          // Refused at once, the tap still shows that it did something.
+          await later(6000)
+          const shown = await page.evaluate(() => new Promise((resolve) => {
+            const button = document.querySelector('.cellar-load-error .load-error-retry')
+            button.click()
+            let from = null
+            const look = () => {
+              const trying = button.textContent === 'Trying…' && button.disabled
+              if (trying && from === null) from = performance.now()
+              if (!trying && from !== null) return resolve(performance.now() - from)
+              requestAnimationFrame(look)
+            }
+            requestAnimationFrame(look)
+          }))
+          assert.ok(shown >= 500 && shown < 1500, `"Trying…" showed for ${Math.round(shown)}ms`)
+          await expectUnsent(page, 1)
+          assert.deepEqual(await page.evaluate(() => window.saidUnsent), [unsentWords(1)], 'said once, whatever is tried')
+        })
+      })(),
+    ])
+  },
+  '84 one refused change holds nothing back, a save that works sends the rest, and the last one leaves without a jump (#524, criteria 7, 9 and 10)': async () => {
+    await Promise.all([
+      (async () => {
+        const writes = wineWrites((what) => (what === 'Stuck' ? DOWN : undefined))
+        await withApp({ account: 'pro', routes: writes.routes }, async (page) => {
+          await fillOutbox(page, ['One', 'Stuck', 'Two'])
+          await page.reload()
+          await expectUnsent(page, 1)
+          assert.deepEqual([writes.arrived, await outbox(page)], [['One', 'Two'], ['upsert Stuck']])
+        })
+      })(),
+      ...['save', 'removal'].map(async (way) => {
+        let refuse = true
+        const writes = wineWrites(() => (refuse ? BUSY : undefined))
+        await withApp({ account: 'pro', routes: writes.routes }, async (page) => {
+          await fillOutbox(page, ['One', 'Two'])
+          await page.reload()
+          await expectUnsent(page, 2)
+          // Past the first retry, so the next is 15 seconds away.
+          await later(5500)
+          refuse = false
+          if (way === 'save') {
+            await typeWine(page, 'Three')
+            await saveWine(page)
+          } else await deleteWine(page, 'Whispering Angel')
+          await unsentGone(page, 4000)
+          assert.deepEqual(writes.arrived.sort(), ['One', 'Two', way === 'save' ? 'Three' : 'removal'].sort(), way)
+          await page.reload()
+          for (const name of ['One', 'Two']) await page.locator('.wine-name').filter({ hasText: new RegExp(`^${name}\\b`) }).waitFor()
+        })
+      }),
+      // Scrolled down when it goes.
+      (async () => {
+        let refuse = true
+        const writes = wineWrites(() => (refuse ? BUSY : undefined))
+        await withApp({ account: 'pro', routes: writes.routes }, async (page) => {
+          await fillOutbox(page, ['One'])
+          await page.reload()
+          await expectUnsent(page, 1)
+          const card = page.locator('.wine-list .wine-name').nth(8)
+          await card.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+          await later(300)
+          const before = (await card.boundingBox()).y
+          refuse = false
+          await unsentGone(page)
+          await later(300)
+          assert.ok(Math.abs((await card.boundingBox()).y - before) <= 1, 'the wine being read stays put')
+          assert.equal(await page.locator('.toast').count(), 0)
+        })
+      })(),
+      // Changed again while an older change to it is waiting or on its way: the newest is what the account ends up with.
+      ...['waiting', 'on its way'].map(async (when) => {
+        let answer = () => BUSY
+        const bodies = []
+        const routes = { 'POST /rest/v1/wines': async ({ body }) => {
+          const refused = await answer()
+          if (refused === undefined) bodies.push([body].flat()[0].rating_buy_again)
+          return refused
+        } }
+        await withApp({ account: 'pro', routes }, async (page) => {
+          await fillOutbox(page, ['One'])
+          await page.reload()
+          await expectUnsent(page, 1)
+          const heart = page.getByRole('button', { name: /^(Unf|F)avorite One$/ })
+          const wasFavorite = (await heart.getAttribute('aria-pressed')) === 'true'
+          // The launch's second send is over.
+          await later(1500)
+          answer = () => later(1500).then(() => undefined)
+          if (when === 'on its way') await tap(page, 'Try again')
+          await heart.click()
+          await unsentGone(page)
+          await later(2500)
+          assert.deepEqual(await outbox(page), [], when)
+          assert.equal(bodies.length, when === 'waiting' ? 1 : 2, `${when}: ${JSON.stringify(bodies)} was ${wasFavorite}`)
+          await page.reload()
+          assert.equal((await heart.getAttribute('aria-pressed')) === 'true', !wasFavorite, `${when}: the older change landed last`)
+        })
+      }),
+      // Refused for good: today's words, and out of the count.
+      (async () => {
+        let final = false
+        const writes = wineWrites((what) => (final && what === 'One' ? { status: 400, body: { code: '23514', message: 'violates check constraint' } } : what === 'One' ? BUSY : DOWN))
+        await withApp({ account: 'pro', routes: writes.routes }, async (page) => {
+          await fillOutbox(page, ['One', 'Two'])
+          await page.reload()
+          await expectUnsent(page, 2)
+          final = true
+          await tap(page, 'Try again')
+          await page.locator('.toast').filter({ hasText: "Some changes saved on this phone couldn't be saved to your account." }).waitFor()
+          await expectUnsent(page, 1)
+        })
+      })(),
+    ])
+  },
+  '85 unsent changes belong to one account: nothing of them shows or is sent for the next person, and they are back with their own (#524, criteria 4 and 11)': async () => {
+    const writes = wineWrites(() => BUSY)
+    await withApp({ account: 'free', emailAccount: 'pro', routes: writes.routes }, async (page) => {
+      await watchUnsent(page)
+      await fillOutbox(page, ['Mine alone'])
+      await page.reload()
+      await expectUnsent(page, 1)
+      await signOut(page)
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' }).click()
+      await page.locator('.auth-choices').waitFor({ timeout: 8000 })
+      const before = writes.tries.length
+      await later(7000)
+      await page.evaluate(() => { window.unsentSeen = false })
+      await fillEmail(page)
+      await submit(page)
+      await page.locator('.tabs-dock').waitFor({ timeout: 15_000 })
+      await tab(page, 'Cellar')
+      await later(18_000)
+      assert.deepEqual([writes.tries.length, await page.evaluate(() => window.unsentSeen)], [before, false], 'nothing sent or shown for the second person')
+      // Their own failed save is counted alone.
+      await deleteWine(page, 'Whispering Angel')
+      await expectUnsent(page, 1)
+      assert.ok(writes.tries.slice(before).every(({ what, who }) => what === 'removal' && who === SECOND_USER_ID))
+      assert.deepEqual(await outbox(page), ['upsert Mine alone'])
+    })
+    // The same person again.
+    const own = wineWrites(() => BUSY)
+    await withApp({ account: 'free', routes: own.routes }, async (page) => {
+      await fillOutbox(page, ['Mine alone'])
+      const session = await page.evaluate(() => Object.entries(localStorage).find(([key]) => key.endsWith('-auth-token')))
+      await page.reload()
+      await expectUnsent(page, 1)
+      await signOut(page)
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' }).click()
+      await page.locator('.auth-choices').waitFor({ timeout: 8000 })
+      const before = own.tries.length
+      await page.evaluate(([key, value]) => localStorage.setItem(key, value), session)
+      await page.reload()
+      await expectUnsent(page, 1)
+      assert.ok(own.tries.length > before)
+    })
+    // Never beside the other line.
+    let down = false
+    const both = wineWrites(() => BUSY)
+    await withApp({ account: 'pro', routes: { ...both.routes, 'GET /rest/v1/wines': () => (down ? BUSY : undefined) } }, async (page) => {
+      await fillOutbox(page, ['Dinner Barolo'])
+      down = true
+      await page.reload()
+      await page.locator('.cellar-load-error').filter({ hasText: UNREACHABLE_CELLAR }).waitFor()
+      await later(6000)
+      assert.equal(await page.locator('.cellar-load-error').count(), 1)
+      assert.equal(await unsentLine(page).count(), 0)
+      down = false
+      await tap(page, 'Try again')
+      await expectUnsent(page, 1)
+      assert.equal(await page.locator('.cellar-load-error').count(), 1)
+      await page.context().setOffline(true)
+      await page.locator('.offline-banner').waitFor()
+      assert.equal(await unsentLine(page).count(), 0)
+    })
+  },
+  '86 the unsent line fits: both sizes, both themes, large text, a toast up, and the first wine still clear of the tab bar (#524, criterion 12)': async () => {
+    await Promise.all(looks.map((look) => withApp({ account: 'pro', tabBar: 'ios', ...look, routes: wineWrites(() => BUSY).routes }, async (page) => {
+      const name = Object.values(look).join(' ')
+      await fillOutbox(page, ['One', 'Two'])
+      await page.reload()
+      await expectUnsent(page, 2)
+      const [card, message, button] = await Promise.all(['.cellar-load-error', '.load-error-message', '.load-error-retry'].map((part) => page.locator(part).boundingBox()))
+      assert.ok(message.width >= card.width * 0.5, `${name}: the message is squeezed`)
+      assert.ok(message.x + message.width <= button.x + 1 || button.y >= message.y + message.height - 1, `${name}: the button is beside or under the message`)
+      assert.ok(button.x >= card.x && button.x + button.width <= card.x + card.width, `${name}: the button is inside`)
+      if (look.textScale === 150) assert.ok(button.y >= message.y + message.height - 1, `${name}: wrapped`)
+      await assertClearOfTabBar(page.locator('.cellar-load-error'))
+      const firstWine = page.locator('.wine-list .wine-name').first()
+      if (look.textScale === 100) await assertClearOfTabBar(firstWine)
+      else {
+        // The first wine's name can be read; the rest of its card may be under the bar.
+        const { y, height } = await firstWine.boundingBox()
+        const bar = page.viewportSize().height - TAB_BAR_PX
+        assert.ok(y + height * 0.75 <= bar, `${name}: the line leaves no wine on screen (name at ${y}, bar at ${bar})`)
+        const tapHeight = await page.locator('.load-error-retry').evaluate((element) => element.clientHeight - 2 * parseFloat(getComputedStyle(element, '::after').top))
+        assert.ok(tapHeight >= 44, `${name}: Try again is ${tapHeight}px to tap`)
+      }
+      await showToast(page)
+      const toast = await page.locator('.toast').boundingBox()
+      assert.ok(toast.y >= card.y + card.height || toast.y + toast.height <= card.y, `${name}: the toast covers it`)
+      if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/unsent-${name.replaceAll(' ', '-')}.png` })
+    })))
+  },
+  '87 two changes to one wine in a row: the last one made is what the screen and the account keep, whichever is answered first or fails (#524, criterion 9)': async () => {
+    const NAME = 'Whispering Angel'
+    // What the first and the second change are answered, and after how long. Later tries get through.
+    const cases = [
+      { name: 'the first fails, then the second gets through', answers: [[600, BUSY], [1500]] },
+      { name: 'the first is dropped, then the second gets through', answers: [[600, null], [1500]] },
+      { name: 'the second is quick, the first fails late', answers: [[2500, BUSY], [300]] },
+      { name: 'the second is quick, the first gets through late', answers: [[2500], [300]] },
+      { name: 'the first gets through, the second fails', answers: [[2000], [300, BUSY]] },
+      { name: 'both fail', answers: [[600, BUSY], [600, BUSY]] },
+      { name: 'removed, the save fails first', remove: true, answers: [[3000, BUSY], [4000]] },
+      { name: 'removed, the save fails late', remove: true, answers: [[4000, BUSY], [100]] },
+      { name: 'removed, the save gets through late', remove: true, answers: [[4000], [100]] },
+      { name: 'removed, and both fail', remove: true, answers: [[2000, BUSY], [100, BUSY]] },
+    ]
+    const results = await Promise.allSettled(cases.map(async ({ name, remove, answers }) => {
+      let tries = 0
+      let sending = 0
+      let together = 0
+      const answer = async (request) => {
+        const rows = request.method === 'DELETE' ? null : [request.body].flat()
+        if (rows && !rows.some((row) => row.name.startsWith(NAME))) return undefined
+        const [ms, body] = answers[tries++] ?? [50]
+        together = Math.max(together, ++sending)
+        await later(ms)
+        sending--
+        return body
+      }
+      await withApp({ account: 'pro', routes: { 'POST /rest/v1/wines': answer, 'DELETE /rest/v1/wines': answer } }, async (page) => {
+        const heart = page.getByRole('button', { name: new RegExp(`^(Unf|F)avorite ${NAME}`) })
+        const state = async () => ((await heart.count()) ? await heart.first().getAttribute('aria-pressed') : 'gone')
+        const wanted = remove ? 'gone' : await state()
+        await heart.first().click()
+        if (remove) await deleteWine(page, NAME)
+        else {
+          await page.waitForFunction(([label, before]) => [...document.querySelectorAll('button[aria-pressed]')].some((button) => button.getAttribute('aria-label')?.includes(label) && button.getAttribute('aria-pressed') !== before), [NAME, wanted])
+          await heart.first().click()
+        }
+        await later(100)
+        // Long enough for a retry of whatever failed.
+        for (const end = Date.now() + 11_000; Date.now() < end; await later(100)) {
+          assert.equal(await state(), wanted, `${name}: the screen went back to the older change`)
+        }
+        assert.deepEqual(await outbox(page), [], `${name}: still queued`)
+        await page.reload()
+        await page.locator('.wine-list .wine-name').first().waitFor()
+        await later(1500)
+        assert.equal(await state(), wanted, `${name}: the account has the older change`)
+        assert.equal(together, 1, `${name}: sent at the same time`)
+      })
+    }))
+    const wrong = results.filter(({ status }) => status === 'rejected').map(({ reason }) => reason.message.split('\n')[0])
+    assert.equal(wrong.length, 0, wrong.join('\n'))
+    // A newer change waiting for a slow first one hasn't failed, and isn't said to.
+    await withApp({ account: 'pro', routes: { 'POST /rest/v1/wines': ({ body }) => ([body].flat()[0].name.startsWith(NAME) ? later(3000).then(() => undefined) : undefined) } }, async (page) => {
+      await watchUnsent(page)
+      await page.reload()
+      const heart = page.getByRole('button', { name: new RegExp(`^(Unf|F)avorite ${NAME}`) })
+      await heart.first().click()
+      await later(150)
+      await heart.first().click()
+      // Another wine saved meanwhile sends the queue.
+      await deleteWine(page, 'Barolo Riserva')
+      await later(7000)
+      assert.deepEqual([await outbox(page), await page.evaluate(() => window.unsentSeen)], [[], false], 'waiting its turn')
+    })
+    // Saved, but the profile read after it fails: the wine arrived, so it isn't queued or sent again over a newer change.
+    let profileDown = false
+    const once = wineWrites(() => undefined)
+    await withApp({ account: 'pro', routes: { ...once.routes, 'GET /rest/v1/profiles': () => (profileDown ? BUSY : undefined) } }, async (page) => {
+      profileDown = true
+      await page.getByRole('button', { name: new RegExp(`^(Unf|F)avorite ${NAME}`) }).first().click()
+      // The client asks for the profile four times over 7 seconds before it gives up; a retry would come 5 after.
+      await later(14_000)
+      assert.deepEqual([once.tries.length, await outbox(page), await unsentLine(page).count(), await page.locator('.toast').count()], [1, [], 0, 0], 'the profile failed, not the save')
+    })
+    // Online, a dropped save or removal says it will be tried again, not "when you're back online".
+    await withApp({ account: 'pro', routes: wineWrites(() => null).routes }, async (page) => {
+      await typeWine(page, 'Dinner Barolo')
+      await saveWine(page)
+      await page.locator('.toast').filter({ hasText: "It hasn't reached your account yet, so Decanti will try again." }).waitFor()
+      await deleteWine(page, NAME)
+      await page.locator('.toast').filter({ hasText: "It's still in your account, so Decanti will try again." }).waitFor()
+      assert.doesNotMatch(await text(page), /back online/)
+    })
   },
 }
 
