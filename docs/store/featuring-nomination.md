@@ -1,6 +1,6 @@
 # App Store featuring nomination (#455)
 
-Draft for Matt. **Nothing here has been sent to Apple.** The write is one `asc-ops` run with `--write`, after Matt approves the [Before → after](#before--after) section in chat. Submit by **2027-01-05** (3 weeks before the date named); ideally by 2026-12-31. Last resort: 2027-01-17, which is 2 weeks before the end of the window (01-31) and only 9 days before its start.
+**Sent on 2026-12-22**, after Matt approved the Before → after in chat. One `asc-ops --write` run: the description PATCH returned 200 and the nomination POST returned 201, state `SUBMITTED`, id `449e5031-2fe6-45dd-b40c-98178f1e30af`. Apple accepted a nomination for an app that has not been released yet, the noon UTC dates, territory `USA` and locale `en-US` (returned as `EN-US`). The rest of this file is the record of what was sent. To change the dates later, PATCH `/v1/nominations/449e5031-2fe6-45dd-b40c-98178f1e30af` with a new approval; the type and the related app cannot be changed.
 
 Recheck the texts if scans, limits, journeys or friends change before release.
 
