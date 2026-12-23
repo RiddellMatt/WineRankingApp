@@ -2,7 +2,8 @@
 
 Things a browser can't prove, waiting for one batched native run (simulator, emulator or device). Rules: `claude-roles/company/OPERATING_MODEL.md`, "Native checks: batch them"; Decanti's budget: `CLAUDE.md`. QA and the UX tester add a line when a pull request leaves something native unverified. The CEO runs the batch and moves the lines to Done.
 
-Format: `- [ ] <platform> · #<PR or issue> · <what to check> · if wrong: <what breaks for users> · added <date>`
+Format: `- [ ] iOS, then Android (simulator or emulator, or a phone; no run of its own: fold into the next batch) · #495 (item 2, criterion 16) · from a throwaway branch where `App` throws as soon as it renders (never merged; the shipped app has no crash switch), open the app cold: "Something went wrong" is visible within about 3 seconds of launch, not behind the launch image, and Reload works (with the crash still in, it comes back to the same page just as fast) · if wrong: a crash at launch looks like a frozen logo · added 2026-12-23. The unit tests (`scripts/launch-crash.test.ts`) use a stand-in for the phone, so the real launch image going away is the unverified part; the iOS plugin ignores a hide that comes too early, which is why the app asks again a second later.
+- [ ] <platform> · #<PR or issue> · <what to check> · if wrong: <what breaks for users> · added <date>`
 
 Run a batch when any of these is true: before every TestFlight or Play build (always); 3 or 4 items are waiting, or the oldest is about a week old; a change touches how the app loads files or code, or its native plugins, and a failure would hit a core path for all users.
 
