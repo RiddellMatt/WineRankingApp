@@ -107,6 +107,7 @@ test('the ios-sim-screens workflow has the steps this script was copied from', (
   assert.deepEqual(
     [...workflow.matchAll(/^ {6}- name: (.+)$/gm)].map((m) => m[1]),
     [
+      "Fetch Apple's sign-in logo",
       'Install npm dependencies',
       'Build the web bundle in screenshot mode and sync iOS',
       'Build the app for the simulator',
@@ -122,6 +123,7 @@ test('the build script runs the commands of the ios-sim-screens workflow, in ord
   const [xcodebuild, ...rest] = stepLines('Build the app for the simulator')
   assert.equal(rest.length, 0)
   const expected = [
+    ...stepLines("Fetch Apple's sign-in logo"),
     ...stepLines('Install npm dependencies'),
     ...afterCase,
     xcodebuild.replace('$CM_BUILD_DIR/', '').replace(/ \| tail -40$/, ''),

@@ -18,6 +18,13 @@ Newest first. Each item says where it came from and why it matters.
   Why: if this screen is broken in the first public build, those people can never be told to update.
 - [ ] **Later, only when an old build stops working: approve a minimum version** (2026-12-22, issue #454). Nothing to do now. Claude asks with the exact build number, following `mobile/MINIMUM_VERSION.md`; before you say yes, check that build has been public in that store for at least 24 hours. Why: a wrong number locks out everyone on that platform.
 
+### Apple logo for the sign-in button (#482)
+
+- [ ] **Read the second licence inside Apple's logo download, and say it's fine** (2026-12-22, PR #489). The agreement you accepted ("Developer Artwork License Agreement for Sign in with Apple", EA1677) allows the logo in the app. The same download also holds a file, `Apple Design Resources License.rtf`, Apple's general agreement for design files, which allows them only for mock-ups and says not to embed them in software. The one you accepted names this artwork and calls itself the entire agreement on it, and Apple's design rules tell apps to use these files, so this looks like Apple's standard insert. That is Claude's reading, not legal advice.
+  1. Open https://developer.apple.com/design/resources/, download the Sign in with Apple logo, open it and read the `.rtf`.
+  2. Tell Claude whether to go ahead. If you'd rather not, the way out is Apple's own ready-made button (`ASAuthorizationAppleIDButton`), which needs no download but is iPhone only.
+  Why: it decides whether the app may ship this logo, so settle it before the next TestFlight build.
+
 ### Support page (#440)
 
 - [ ] **Point the store listings' support link at the new support page** (2026-12-22, issue #440). Do this after the pull request merges and `https://decantiwine.com/support.html` opens.
@@ -323,6 +330,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Decide on Apple's artwork licence** (2026-12-22, issue #482, PR #489). Matt accepted the "Developer Artwork License Agreement for Sign in with Apple" (EA1677) for the company in chat on 2026-12-22, and chose that the build fetches the logo, so this repo stays public and the files never enter it. Built in PR #489: `scripts/fetch-apple-sign-in-logo.mjs`. If Apple changes the download, the build stops, and Matt accepts any new licence before the hash is updated.
 - [x] **Approve the featuring nomination and the description fix** (2026-12-22, issue #455). Matt approved the exact before → after in chat. Claude sent both in one `asc-ops` run on 2026-12-22: the description no longer names other apps, and the nomination is `SUBMITTED` (id `449e5031-2fe6-45dd-b40c-98178f1e30af`, App Launch, 2027-01-26 to 01-31, United States, iPhone). If the release date moves, ask Claude to update the nomination's dates; that needs a new approval.
 - [x] **No TestFlight or Play build until #462 is merged** (2026-12-22, from PR #461). Done: PR #471 merged on 2026-12-22 (`98413b5`), so this no longer holds builds back (the native checks queue still does). As merged: paid Pro lasts 7 days from the first app open that couldn't confirm the plan (your choice); buying, restoring or a promo code clears that clock; a profile load with no answer after 10 seconds counts as unconfirmed; a clock reset before every open is stopped at 140 unconfirmed opens. Tell Claude if you want any of the last three changed: `saveUnlockedPro` and the constants at the top of `src/pro.ts`.
 - [x] **Read and approve the App Store listing draft** (2026-12-22, issue #421, Growth trial run 1). Matt approved the exact before → after in chat. Claude sent it in one `asc-ops` run and read it back: name "Decanti: Wine Journal & Cellar", subtitle "Menu scanner & bottle ratings", keywords, promotional text, description (with the yearly price as $59.99, which is what the store charges), Food & Drink and Lifestyle, support and marketing links to decantiwine.com, and the privacy link moved to decantiwine.com. Nothing was submitted for review. Follow-ups: #439 (the app's "$60" label), #440 (support page and site copy).

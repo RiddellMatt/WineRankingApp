@@ -1,0 +1,17 @@
+{
+  "url": "https://devimages-cdn.apple.com/design/resources/download/Logo-Sign-in-with-Apple.dmg",
+  "sha256": "99fba5c8a294a86653294b3766d7ce21dde47cc75a77367659c45ea168699af6",
+  "dir": "src/assets/sign-in/apple",
+  "files": {
+    "apple-logo-black.svg": {
+      "from": "Sign in with Apple - Left Aligned/SVG/Logo - SIWA - Left-aligned - Black - Medium.svg",
+      "bytes": 1858,
+      "sha256": "0f56330a7a4fe2db06ec79fdbfed1eec1d434557f052add6d848daa31877f380"
+    },
+    "apple-logo-white.svg": {
+      "from": "Sign in with Apple - Left Aligned/SVG/Logo - SIWA - Left-aligned - White - Medium.svg",
+      "bytes": 1858,
+      "sha256": "f43d1ed5be59bcffdf4c20b5e29f8de041858678f549515377d0ba4f5ebd115e"
+    }
+  }
+}
