@@ -5,7 +5,8 @@ import type { Wine } from '../types'
  * A guest who signs in to an existing account (instead of saving the guest
  * one), or whose session the server ended, would leave their wines behind on
  * the guest user. A copy is kept on the device; the next account to load is
- * offered it, on every launch until it answers, and no other account is (#452).
+ * offered it, on every launch until it answers, and no other account is (#452),
+ * unless that was a guest too: no guest account opens again once another has.
  */
 const KEY = `${STORAGE_PREFIX}.guest-carry-over.v1`
 
@@ -14,6 +15,8 @@ interface CarryOver {
   wines: Wine[]
   /** The account it was first offered to. */
   offeredTo?: string
+  /** That account was a guest when it last loaded. */
+  toGuest?: boolean
 }
 
 function load(): CarryOver[] {
@@ -46,9 +49,14 @@ export function saveGuestCarryOver(fromUserId: string, wines: Wine[]): void {
   store(wines.length > 0 ? [...others, { fromUserId, wines }] : others)
 }
 
-/** Forgets one guest's copy, or every copy. */
-export function clearGuestCarryOver(fromUserId?: string): void {
-  store(fromUserId ? load().filter((c) => c.fromUserId !== fromUserId) : [])
+/** Forgets one guest's copy. */
+export function clearGuestCarryOver(fromUserId: string): void {
+  store(load().filter((c) => c.fromUserId !== fromUserId))
+}
+
+/** A guest saved their account: it can be opened again, so what it was offered stays with it. */
+export function keepOfferFor(userId: string): void {
+  store(load().map((c) => (c.offeredTo === userId ? { ...c, toGuest: false } : c)))
 }
 
 /**
@@ -60,11 +68,14 @@ export function clearGuestCarryOver(fromUserId?: string): void {
 export function offerGuestCarryOver(
   forUserId: string,
   newId: () => string = () => crypto.randomUUID(),
+  isGuest = false,
 ): Wine[] | null {
   const list = load()
   for (const carried of list) {
-    if (carried.fromUserId === forUserId || carried.offeredTo) continue
+    if (carried.offeredTo === forUserId) carried.toGuest = isGuest
+    if (carried.fromUserId === forUserId || (carried.offeredTo && (carried.offeredTo === forUserId || !carried.toGuest))) continue
     carried.offeredTo = forUserId
+    carried.toGuest = isGuest
     // Friends tagged by the guest can't exist (guests can't add friends), so drop the tags.
     carried.wines = carried.wines.map((wine) => ({ ...wine, id: newId(), withFriendIds: [] }))
   }

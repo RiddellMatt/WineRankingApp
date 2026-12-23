@@ -88,7 +88,7 @@ import { hapticSuccess, hapticTap } from './lib/haptics'
 import { TasteQuiz } from './components/TasteQuiz'
 import { TasteQuizPrompt } from './components/TasteQuizPrompt'
 import { formatAverageNumber } from './lib/scoreScale'
-import { askConfirm, failureMessage, isNetworkError, isTemporaryFailure, showError, showToast } from './lib/feedback'
+import { askConfirm, failureMessage, isNetworkError, isTemporaryFailure, mayBeThisChange, showError, showToast } from './lib/feedback'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
 import { buildYearProgress } from './lib/yearProgress'
@@ -119,6 +119,7 @@ import { STORAGE_PREFIX } from './brand'
 import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, upsertWine } from './lib/wineDb'
 import {
   flushOutbox,
+  type OutboxEntry,
   loadOutbox,
   outboxEntryId,
   queueDelete,
@@ -162,7 +163,7 @@ import {
   type UserProfile,
 } from './lib/profileDb'
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
-import { answerGuestCarryOver, clearGuestCarryOver, offerGuestCarryOver, saveGuestCarryOver } from './lib/guestCarryOver'
+import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
 import { unsentChangesQuestion } from './lib/endedAccount'
 import { useOnline } from './lib/useOnline'
@@ -344,7 +345,7 @@ export default function App() {
     onLoaded: (userId, cloud, discarded) => {
       const local = discarded ? [] : loadWines()
       // A guest signed in to another account, or lost theirs: offer their wines here.
-      const carried = offerGuestCarryOver(userId)
+      const carried = offerGuestCarryOver(userId, undefined, isGuest)
       if (carried) {
         setUploadOffer(carried)
       } else if (cloud.length === 0 && local.length > 0) {
@@ -367,6 +368,11 @@ export default function App() {
   const cellarLoadingRef = useRef(cellarLoading)
   cellarLoadingRef.current = cellarLoading
   const phoneOnline = useOnline()
+  /** The phone has no copy of this account's cellar: what is on screen is only what was added here since (#452). */
+  const cellarUnknown = Boolean(cloudUser) && !cellarShown
+  const noCopy = cellarUnknown && cellarLoadFailed !== null
+  const cellarUnknownRef = useRef(cellarUnknown)
+  cellarUnknownRef.current = cellarUnknown
   /** For what only the server can show, said instead of an empty list. */
   const cantConnect = Boolean(cloudUser) && (away !== null || catchingUp || !phoneOnline)
   const [friendWines, setFriendWines] = useState<Wine[]>([])
@@ -1158,6 +1164,7 @@ export default function App() {
     if (!was || was.id !== cloudUser.id) return
     setSaveAccountReason(null)
     clearGuestCarryOver(cloudUser.id)
+    keepOfferFor(cloudUser.id)
     const providers = ((cloudUser.app_metadata?.providers as string[] | undefined) ?? []).filter(
       (provider) => provider !== 'anonymous',
     )
@@ -1806,12 +1813,14 @@ export default function App() {
   }, [cloudUser?.id])
 
   const rankById = useMemo(() => {
+    // A place among a few of the wines isn't the place in the cellar.
+    if (noCopy) return new Map<string, number>()
     // Only rated wines earn a place; a bottle saved without a score shows a dash.
     const ordered = cellarTried
       .filter((w) => compositeScore(w, rankingPreference) > 0)
       .sort((a, b) => compareByRank(a, b, rankingPreference))
     return new Map(ordered.map((w, i) => [w.id, i + 1]))
-  }, [cellarTried, rankingPreference])
+  }, [cellarTried, rankingPreference, noCopy])
 
   const cellarPriceBounds = useMemo(() => {
     const base = cellarSegment === 'wishlist' ? cellarWishlist : cellarTried
@@ -1936,13 +1945,15 @@ export default function App() {
       ? null
       : atFreeLimit
         ? 'limit'
-        : yearRecapReady && isRecapSeason() && !recapBannerDismissed
-          ? 'recap'
-          : isGuest && guestNudgeDue(cellarTried.length, guestNudgeTick)
-            ? 'guest'
-            : cellarTried.length > 0 && tasteQuizPromptVisible
-              ? 'quiz'
-              : null
+        : noCopy
+          ? null
+          : yearRecapReady && isRecapSeason() && !recapBannerDismissed
+            ? 'recap'
+            : isGuest && guestNudgeDue(cellarTried.length, guestNudgeTick)
+              ? 'guest'
+              : cellarTried.length > 0 && tasteQuizPromptVisible
+                ? 'quiz'
+                : null
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
 
   function goToAddTab() {
@@ -2086,12 +2097,18 @@ export default function App() {
       : [...previousWines, wine]
     setWines(nextWines)
     winesRef.current = nextWines
-    badgeCellarBaselineRef.current = nextWines
-    ensureBadgeHydrated({ seedIfMissing: false })
+    // Without the rest of the cellar there is no saying what this earned: progress is worked out once it has loaded.
+    const counted = !cellarUnknownRef.current
+    if (counted) {
+      badgeCellarBaselineRef.current = nextWines
+      ensureBadgeHydrated({ seedIfMissing: false })
+    }
     const previousInput = buildBadgeInput(previousWines, badgeFriendCountRef.current)
     const nextInput = buildBadgeInput(nextWines, friendCount)
-    applyBadgeProgressChangeRef.current(previousInput, nextInput)
-    if (xpFeedbackReadyRef.current) {
+    if (counted) applyBadgeProgressChangeRef.current(previousInput, nextInput)
+    if (!counted) {
+      // Nothing to announce yet.
+    } else if (xpFeedbackReadyRef.current) {
       pushXpFeedback(previousInput, nextInput)
     } else {
       const pending = pendingXpRef.current
@@ -2113,7 +2130,7 @@ export default function App() {
           winesRef.current = next
           // The save already announced these points. The server row is a new
           // array, not a second award.
-          badgeCellarBaselineRef.current = next
+          if (counted) badgeCellarBaselineRef.current = next
           return next
         })
         if (wine.status !== 'wishlist' && wine.rating > 0) {
@@ -2135,8 +2152,10 @@ export default function App() {
           if (accountRef.current !== cloudUser.id) return false
           setWines(previousWines)
           winesRef.current = previousWines
-          badgeCellarBaselineRef.current = previousWines
-          applyBadgeProgressChangeRef.current(nextInput, previousInput)
+          if (counted) {
+            badgeCellarBaselineRef.current = previousWines
+            applyBadgeProgressChangeRef.current(nextInput, previousInput)
+          }
           openPaywall('cellar_full')
           return false
         }
@@ -2145,6 +2164,8 @@ export default function App() {
           return true
         }
         queueChange(cloudUser.id, wine)
+        // Someone else has the app open now: it waits for its own account, and is no news to them.
+        if (accountRef.current !== cloudUser.id) return false
         showError(
           isNetworkError(e)
             ? SAVED_ON_PHONE
@@ -2158,11 +2179,17 @@ export default function App() {
 
   /**
    * Whether a change goes to the queue first: the account can't be reached, its
-   * token is waiting for a renewal that may fail, or the cellar on its way may
-   * be from before the change.
+   * token is waiting for a renewal that may fail, the cellar on its way may be
+   * from before the change, or the queue is being sent.
    */
   function mustQueue(): boolean {
-    return awayRef.current !== null || cellarLoadingRef.current || !tokenHolds(sessionRef.current?.access_token)
+    return (
+      awayRef.current !== null ||
+      cellarLoadingRef.current ||
+      !tokenHolds(sessionRef.current?.access_token) ||
+      // An older change to the same wine may be on its way, and must not land last.
+      (cloudUser !== null && flushingOutboxRef.current.has(cloudUser.id))
+    )
   }
   /** Loading, the queue goes up by itself right after. */
   function sendSoon() {
@@ -2182,38 +2209,50 @@ export default function App() {
   }
 
   /** Send queued changes; see `lib/cellarSync.ts`. */
-  const flushingOutboxRef = useRef<Promise<void> | null>(null)
-  function flushCellarOutbox(): Promise<void> {
-    // One at a time, each change sent once. Whoever asks meanwhile waits for the same one.
-    flushingOutboxRef.current ??= sendOutbox().finally(() => {
-      flushingOutboxRef.current = null
-    })
-    return flushingOutboxRef.current
-  }
-  async function sendOutbox(): Promise<void> {
+  const flushingOutboxRef = useRef(new Map<string, Promise<boolean>>())
+  /** True when any change left the queue. */
+  function flushCellarOutbox(): Promise<boolean> {
     const userId = cloudUser?.id
-    if (!userId || away) return
-    /** Never with another account's sign-in, which would lose the change. */
+    if (!userId || away) return Promise.resolve(false)
+    // One at a time for each account, each change sent once. Whoever asks meanwhile waits for the same one.
+    const sending = flushingOutboxRef.current
+    const running = sending.get(userId)
+    if (running) return running
+    const next = sendOutbox(userId).finally(() => sending.delete(userId))
+    sending.set(userId, next)
+    return next
+  }
+  async function sendOutbox(userId: string): Promise<boolean> {
+    const isOpen = () => accountRef.current === userId
+    /** Stops once the account has closed. What is already on its way then, the account gate checks. */
     const still = <T,>(send: () => Promise<T>): Promise<T> =>
-      accountRef.current === userId && !awayRef.current ? send() : Promise.reject(new TypeError('Failed to fetch'))
-    const queued = loadOutbox(userId)
-    if (queued.length === 0) return
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
-    {
+      isOpen() && !awayRef.current ? send() : Promise.reject(new TypeError('Failed to fetch'))
+    const keyOf = (entry: OutboxEntry) => `${outboxEntryId(entry)}:${entry.queuedAt}`
+    const tried = new Set<string>()
+    let left = false
+    // Again for what was queued while this ran.
+    for (;;) {
+      const queued = loadOutbox(userId).filter((entry) => !tried.has(keyOf(entry)))
+      if (queued.length === 0) return left
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return left
+      for (const entry of queued) tried.add(keyOf(entry))
       const result = await flushOutbox(queued, {
         upsert: (wine, pref) => still(() => upsertWine(userId, wine, pref ?? rankingPreference)),
-        remove: (id) => still(() => deleteWine(id)),
-        isTemporary: isTemporaryFailure,
+        remove: (id) => still(() => deleteWine(userId, id)),
+        // A refusal nobody is there to be told about: asked again when the account is open.
+        isTemporary: (error) => !isOpen() || isTemporaryFailure(error),
+        mayBeThisChange: (error) => isOpen() && !isNetworkError(error) && mayBeThisChange(error),
       })
       // Keep anything queued while this ran, and whatever didn't go through.
       const sent = new Set(
         queued
           .filter((e) => !result.remaining.includes(e))
-          .map((e) => `${outboxEntryId(e)}:${e.queuedAt}`),
+          .map(keyOf),
       )
+      if (sent.size > 0) left = true
       saveOutbox(
         userId,
-        loadOutbox(userId).filter((e) => !sent.has(`${outboxEntryId(e)}:${e.queuedAt}`)),
+        loadOutbox(userId).filter((e) => !sent.has(keyOf(e))),
       )
       if (result.saved.length > 0) {
         // Changed again meanwhile: that change is still to be sent, and stays on screen.
@@ -2237,6 +2276,7 @@ export default function App() {
         // Show the account's copy again, with anything still queued on top.
         if (!cellarLoadingRef.current) retryCellar()
       }
+      if (result.stopped) return left
     }
   }
   const flushCellarOutboxRef = useRef(flushCellarOutbox)
@@ -2249,7 +2289,8 @@ export default function App() {
     const next = { ...wine, pours: [...normalizePours(wine.pours), { triedOn: today }] }
     if (!(await persistWine(applyCompositeRating(next, rankingPreference)))) return
     hapticSuccess()
-    showToast(`Logged. You've had it ${timesTried(next)} times.`)
+    const logged = `Logged. You've had it ${timesTried(next)} times.`
+    showToast(awayRef.current ? `${logged} ${SAVED_ON_PHONE}` : logged)
     track({ name: 'pour_logged', props: { times: timesTried(next), source: 'details' } })
   }
 
@@ -2289,12 +2330,12 @@ export default function App() {
     // A new bottle gets the rank reveal, which offers sharing. An edit that
     // takes first place still offers the share card straight away.
     const promptShare =
-      !savingWishlist && !newTried && becameTopWine(wines, normalized, rankingPreference)
+      !cellarUnknown && !savingWishlist && !newTried && becameTopWine(wines, normalized, rankingPreference)
     const shareInput: ShareWineCardInput | null = promptShare
       ? { wine: normalized, score: normalized.rating }
       : null
     if (shareInput) topShareRef.current = shareInput
-    const placement = newTried ? rankPlacement(wines, normalized, rankingPreference) : null
+    const placement = newTried && !cellarUnknown ? rankPlacement(wines, normalized, rankingPreference) : null
     const saved = await persistWine(normalized)
     if (!saved) {
       topShareRef.current = null
@@ -2333,6 +2374,8 @@ export default function App() {
     } else if (placement) {
       pendingReviewRef.current = askForReview
       setRankReveal({ wine: normalized, placement })
+      revealInCellar(normalized)
+    } else if (newTried && cellarUnknown) {
       revealInCellar(normalized)
     } else if (!savingWishlist) {
       window.setTimeout(() => {
@@ -2436,10 +2479,11 @@ export default function App() {
       else sendSoon()
     } else if (cloudUser) {
       try {
-        await deleteWine(wine.id)
+        await deleteWine(cloudUser.id, wine.id)
         dropQueuedChange(cloudUser.id, wine.id)
       } catch (e) {
         saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
+        if (accountRef.current !== cloudUser.id) return
         showError(
           isNetworkError(e)
             ? REMOVED_ON_PHONE
@@ -2660,8 +2704,6 @@ export default function App() {
     return <NewPasswordScreen />
   }
 
-  /** The phone has no copy of this account's cellar, so an empty list would say something untrue. */
-  const noCopy = cellarLoadFailed !== null && !cellarShown && wines.length === 0
   const socialHidden = cantConnect && (away !== null || socialSeenRef.current !== cloudUser?.id)
   if (view === 'friends' && !friendView && cloudUser && !cantConnect) socialSeenRef.current = cloudUser.id
   else if (view !== 'friends' || friendView) socialSeenRef.current = null
@@ -2738,8 +2780,9 @@ export default function App() {
             offlineMode={offlineMode}
             cloudConfigured={configured}
             pro={pro}
-            wineCount={triedCount(wines)}
+            wineCount={noCopy ? null : triedCount(wines)}
             wines={wines}
+            noCopy={noCopy}
             completedJourneys={completedJourneys}
             rankingPreference={rankingPreference}
             highlightSubscription={accountHighlight}
@@ -2854,6 +2897,7 @@ export default function App() {
             {cellarLoadFailed && (
               <LoadError
                 className="cellar-load-error"
+                forPage
                 message={
                   noCopy
                     ? NO_COPY
@@ -2896,7 +2940,7 @@ export default function App() {
               </button>
             </section>
 
-            {cellarSegment === 'tried' && stats && stats.count > 0 && (
+            {cellarSegment === 'tried' && !noCopy && stats && stats.count > 0 && (
               <section className="cellar-summary" aria-label="Cellar summary">
                 <button type="button" className="cellar-summary-item" onClick={goToInsightsTab}>
                   <strong>{stats.count}</strong> {stats.count === 1 ? 'wine' : 'wines'}
@@ -3276,7 +3320,7 @@ export default function App() {
       {paywallSource && (
         <ProPaywallSheet
           source={paywallSource}
-          winesUsed={triedCount(wines)}
+          winesUsed={noCopy ? undefined : triedCount(wines)}
           signedIn={Boolean(cloudUser)}
           cloudConfigured={configured}
           offlineMode={offlineMode}

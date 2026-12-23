@@ -359,7 +359,8 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
       await context.setOffline(true)
       await page.reload()
       await settle()
-      await page.locator('.offline-banner').waitFor()
+      // On the cellar its own line says it, and the pill stays away.
+      await page.locator('.offline-banner, .cellar-load-error').first().waitFor()
     }
     if (tabBar) {
       await page.evaluate(drawTabBar, TAB_BAR_PX)

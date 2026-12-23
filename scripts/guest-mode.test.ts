@@ -10,7 +10,7 @@ const store = new Map<string, string>()
 }
 
 const { guestNudgeDue, GUEST_NUDGE_EVERY, GUEST_NUDGE_FROM } = await import('../src/lib/guestNudge')
-const { answerGuestCarryOver, clearGuestCarryOver, offerGuestCarryOver, saveGuestCarryOver } = await import('../src/lib/guestCarryOver')
+const { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } = await import('../src/lib/guestCarryOver')
 
 beforeEach(() => store.clear())
 
@@ -45,6 +45,22 @@ test('one guest saving their account leaves the wines of another alone (#452)', 
   saveGuestCarryOver('second', [wine])
   clearGuestCarryOver('second')
   assert.equal(offerGuestCarryOver('other', () => 'new')?.length, 1)
-  clearGuestCarryOver()
-  assert.equal(offerGuestCarryOver('other'), null)
+})
+
+test('wines offered to a guest who never answered are offered to whoever comes after that guest (#452)', () => {
+  saveGuestCarryOver('first', [wine])
+  assert.equal(offerGuestCarryOver('second', () => 'for-second', true)?.length, 1)
+  assert.deepEqual(offerGuestCarryOver('second', () => 'other', true)?.map((w) => w.id), ['for-second'], 'still theirs while they are here')
+  // The second guest is gone too, however that happened, and no guest account opens again.
+  assert.deepEqual(offerGuestCarryOver('ann', () => 'for-ann')?.map((w) => w.id), ['for-ann'])
+  assert.equal(offerGuestCarryOver('bob'), null, "Ann can come back, so they wait for her")
+  assert.equal(offerGuestCarryOver('ann')?.length, 1)
+})
+
+test('a guest who saved their account keeps the offer, whoever signs in next (#452)', () => {
+  saveGuestCarryOver('first', [wine])
+  offerGuestCarryOver('second', () => 'new', true)
+  keepOfferFor('second')
+  assert.equal(offerGuestCarryOver('ann'), null)
+  assert.equal(offerGuestCarryOver('second')?.length, 1)
 })

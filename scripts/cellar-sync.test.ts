@@ -82,10 +82,14 @@ test('a dropped request or a busy server keeps the change queued, however supaba
     [{ message: 'slow down', status: 429 }, true],
     [{ message: 'no connection to the database', code: 'PGRST001', status: 503 }, true],
     [{ message: 'Bad gateway', statusCode: '502' }, true],
+    // The photo store can answer 400 and name the real status in the body.
+    [{ message: 'Too many connections', status: 400, statusCode: '503' }, true],
+    // PostgREST's answer to a deadlock, or to a statement that was cancelled.
+    [{ message: 'deadlock detected', code: '40P01', status: 500 }, true],
     // Refused for good: said to the person, and out of the queue.
     [{ message: 'Your free cellar is full', code: 'P0001', status: 400 }, false],
     [{ message: 'new row violates row-level security policy', code: '42501', status: 403 }, false],
-    [{ message: 'internal', status: 500 }, false],
+    [{ message: 'new row violates row-level security policy', status: 400, statusCode: '403' }, false],
   ]
   for (const [error, waits] of failures) {
     const result = await sync.flushOutbox(sync.queueDelete([], 'a'), {
@@ -95,4 +99,24 @@ test('a dropped request or a busy server keeps the change queued, however supaba
     })
     assert.deepEqual([result.remaining.length, result.rejected.length], waits ? [1, 0] : [0, 1], JSON.stringify(error))
   }
+})
+
+test('a change the server keeps failing on waits, and never blocks the ones behind it (#452)', async () => {
+  const box = [
+    { op: 'upsert', wine: wine('breaks'), queuedAt: 1 },
+    { op: 'upsert', wine: wine('fine'), queuedAt: 2 },
+    { op: 'delete', id: 'gone', queuedAt: 3 },
+  ]
+  const removed: string[] = []
+  const result = await sync.flushOutbox(box, {
+    upsert: async (w: { id: string }) => {
+      if (w.id === 'breaks') throw { message: 'internal', status: 500 }
+      return w
+    },
+    remove: async (id: string) => { removed.push(id) },
+    isTemporary: feedback.isTemporaryFailure,
+    mayBeThisChange: feedback.mayBeThisChange,
+  })
+  assert.deepEqual([result.saved.map((s: { queuedId: string }) => s.queuedId), removed, result.stopped], [['fine'], ['gone'], false])
+  assert.deepEqual(result.remaining.map((e: { queuedAt: number }) => e.queuedAt), [1])
 })

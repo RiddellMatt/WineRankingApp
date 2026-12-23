@@ -14,8 +14,8 @@ export interface AccountCellarOptions {
   deviceOnly: boolean
   /** Drops this phone's copies when the account was reset on the server. True when it was. */
   discardIfReset: (userId: string) => Promise<boolean>
-  /** Sends changes waiting on this phone, so the cellar that is fetched next has them. */
-  sendQueued: (userId: string) => Promise<void>
+  /** Sends changes waiting on this phone, so the cellar that is fetched next has them. True when any of them left the queue. */
+  sendQueued: (userId: string) => Promise<boolean>
   fetchWines: (userId: string) => Promise<Wine[]>
   onSignedOut: () => void
   onDiscarded: (userId: string) => void
@@ -27,6 +27,10 @@ export interface AccountCellarOptions {
 
 /** How long a load may go without an answer before the phone's copy is shown. */
 const SHOW_COPY_MS = 3000
+/** How long the account may give no answer at all before that is said. A slow connection isn't one that is down (#452). */
+const QUIET_MS = 10_000
+/** How long queued changes may hold up the cellar. A send that is stuck goes on behind it. */
+const SEND_FIRST_MS = 2000
 /** How long the rest of the app waits for the cellar when the account is back. */
 const CATCH_UP_MS = 10_000
 
@@ -101,20 +105,22 @@ export function useAccountCellar(options: AccountCellarOptions) {
       onSignedOut()
       return
     }
+    // Kept, for a change that is sent while this loads: neither the queue nor what was fetched need have it.
+    let queued = loadOutbox(userId)
+    const withQueue = (wines: Wine[]) => applyOutbox(applyOutbox(wines, queued), loadOutbox(userId))
     /** What the phone has: the last copy of this account's cellar, not the device-only cellar, with unsent changes. */
-    const showCopy = (failed: 'offline' | 'error', loading: boolean) => {
+    const showCopy = (failed: 'offline' | 'error' | null, loading: boolean) => {
       const copy = loadCellarCache(userId)
-      const outbox = loadOutbox(userId)
       setCellar((current) => {
         const mine = current.owner === userId
         // Asked again, and only slow: the wines are there already.
         if (mine && current.arrived) return loading ? current : { ...current, loading, failed }
-        const saved = copy && applyOutbox(copy, outbox)
+        const saved = copy && withQueue(copy)
         return {
           owner: userId,
           // Without a copy, nothing but unsent changes. Not "arrived", so this
           // part of a cellar is never saved as if it were the whole one.
-          wines: saved ?? applyOutbox(mine ? current.wines : NO_WINES, outbox),
+          wines: saved ?? withQueue(mine ? current.wines : NO_WINES),
           arrived: saved !== null,
           loading,
           failed,
@@ -124,7 +130,8 @@ export function useAccountCellar(options: AccountCellarOptions) {
     }
     if (away) {
       setBehind(userId)
-      showCopy(away === 'offline' ? 'offline' : 'error', false)
+      if (away === 'connecting') showCopy(null, true)
+      else showCopy(away === 'offline' ? 'offline' : 'error', false)
       return
     }
     // A retry keeps the wines on screen.
@@ -134,21 +141,41 @@ export function useAccountCellar(options: AccountCellarOptions) {
         : { owner: userId, wines: NO_WINES, arrived: false, loading: true, failed: null, fromCopy: null },
     )
     let cancelled = false
-    const slow = window.setTimeout(showCopy, SHOW_COPY_MS, 'error', true)
+    const slow = window.setTimeout(showCopy, SHOW_COPY_MS, null, true)
+    let quiet = 0
+    const answered = () => {
+      window.clearTimeout(quiet)
+      quiet = window.setTimeout(() => {
+        setCellar((current) => (current.owner === userId && current.loading ? { ...current, failed: 'error' } : current))
+      }, QUIET_MS)
+    }
+    answered()
     const caughtUp = window.setTimeout(setBehind, CATCH_UP_MS, null)
     ;(async () => {
       let discarded = false
       try {
         discarded = await discardIfReset(userId)
-        if (discarded) onDiscarded(userId)
+        if (discarded) {
+          queued = []
+          onDiscarded(userId)
+        }
         if (cancelled) return
-        await sendQueued(userId)
+        answered()
+        const sending = sendQueued(userId).catch((e) => {
+          console.warn("Couldn't send the changes waiting on this phone", e)
+          return false
+        })
+        const inTime = await Promise.race([sending.then(() => true), new Promise<false>((resolve) => window.setTimeout(resolve, SEND_FIRST_MS, false))])
         if (cancelled) return
+        answered()
         const cloud = await fetchWines(userId)
         if (cancelled) return
         window.clearTimeout(slow)
+        window.clearTimeout(quiet)
         // Changes made without signal sit on top until the account has them.
-        const loaded = applyOutbox(cloud, loadOutbox(userId))
+        const loaded = inTime ? applyOutbox(cloud, loadOutbox(userId)) : withQueue(cloud)
+        // Read again once a late send is through, for what the account made of it.
+        if (!inTime) void sending.then((changed) => changed && !cancelled && retryCellar())
         setCellar({ owner: userId, wines: loaded, arrived: true, loading: false, failed: null, fromCopy: null })
         setBehind(null)
         onLoaded(userId, cloud, discarded)
@@ -156,11 +183,11 @@ export function useAccountCellar(options: AccountCellarOptions) {
         if (cancelled) return
         console.warn("Couldn't load the cellar from the account", e)
         window.clearTimeout(slow)
+        window.clearTimeout(quiet)
         setBehind(null)
         const failed = isNetworkError(e) ? 'offline' : 'error'
         const copy = loadCellarCache(userId)
-        const outbox = loadOutbox(userId)
-        const saved = copy && applyOutbox(copy, outbox)
+        const saved = copy && withQueue(copy)
         setCellar((current) => {
           const settled = { ...current, loading: false, failed } as const
           // A failed retry. After a reset only the copy is safe: the reset
@@ -169,7 +196,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
           if (saved) return { ...settled, wines: saved, arrived: true, fromCopy: saved }
           // Nothing to show but unsent changes. Not "arrived", so this part of
           // a cellar is never saved as if it were the whole one.
-          return { ...settled, wines: applyOutbox(discarded ? NO_WINES : current.wines, outbox), arrived: false }
+          return { ...settled, wines: withQueue(discarded ? NO_WINES : current.wines), arrived: false }
         })
         onFailed(userId)
       }
@@ -177,6 +204,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
     return () => {
       cancelled = true
       window.clearTimeout(slow)
+      window.clearTimeout(quiet)
       window.clearTimeout(caughtUp)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -28,6 +28,7 @@ export interface ConfirmRequest {
 type Listener = {
   toast: (toast: ToastRequest) => void
   confirm: (request: ConfirmRequest) => void
+  dismiss: () => void
 }
 
 let listener: Listener | null = null
@@ -36,6 +37,11 @@ let nextId = 1
 /** FeedbackHost registers itself here while it is mounted. */
 export function setFeedbackListener(next: Listener | null): void {
   listener = next
+}
+
+/** Takes away the toast on screen: it was about an account that has just closed. */
+export function dismissToast(): void {
+  listener?.dismiss()
 }
 
 /** For a toast that must be read, such as why a different account opened. It can be dismissed sooner. */
@@ -90,14 +96,19 @@ export function isNetworkError(error: unknown): boolean {
 
 /**
  * True when a change should wait and be sent again, not be given up: the
- * connection dropped, the sign-in needs renewing, or the server is busy or down
- * (#452). A plain 500 is the database refusing it.
+ * connection dropped, the sign-in needs renewing, or the server is busy, down or
+ * failing (#452). The database refuses a change with a 4xx.
  */
 export function isTemporaryFailure(error: unknown): boolean {
   if (isNetworkError(error)) return true
+  // The photo store can answer 400 and name the real status in the body.
   const { status, statusCode } = (error ?? {}) as { status?: unknown; statusCode?: unknown }
-  const code = Number(status ?? statusCode)
-  return code === 401 || code === 408 || code === 429 || (code > 500 && code < 600)
+  return [status, statusCode].map(Number).some((code) => code === 401 || code === 408 || code === 429 || (code >= 500 && code < 600))
+}
+
+/** A plain 500 can be about this one change, so the ones behind it are still sent. */
+export function mayBeThisChange(error: unknown): boolean {
+  return Number((error as { status?: unknown } | null | undefined)?.status) === 500
 }
 
 /** One plain sentence for a failed action: "Couldn't load your cellar." plus why, if it's the connection. */

@@ -14,17 +14,20 @@ import { startNativeOAuth } from '../lib/mobileOAuth'
 import { hasNativeAppleSignIn, signInWithAppleNative } from '../lib/appleSignIn'
 import { isNativeApp } from '../lib/platform'
 import {
+  accountAnswers,
   endSession,
   getSavedAccount,
   getSupabase,
   hasSavedSession,
   heardFromServer,
   isSupabaseConfigured,
+  renewalFailed,
   renewOnceMore,
   reopenSavedAccount,
   savedAccountWontRenew,
   tokenHolds,
   wasSignedOut,
+  whenAccountAnswers,
   whoDied,
 } from '../lib/supabase'
 import {
@@ -37,10 +40,11 @@ import {
   type WayInNotice,
   type WayInResult,
 } from '../lib/authWayIn'
-import { askConfirm, LONG_TOAST_MS, showError, showToast } from '../lib/feedback'
+import { askConfirm, dismissToast, LONG_TOAST_MS, showError, showToast } from '../lib/feedback'
 import { clearGuestCarryOver } from '../lib/guestCarryOver'
 import { NEEDS_CONNECTION, setAccountAway, type Away } from '../lib/accountAway'
 import { endedAccountText, forgetEndedAccount, loadEndedAccount, noteEndedAccount } from '../lib/endedAccount'
+import { loadOutbox } from '../lib/cellarSync'
 import type { SavedAccount } from '../lib/savedSession'
 import { STORAGE_PREFIX } from '../brand'
 import { getDeviceId, loadRememberedReferralCode } from '../lib/referrals'
@@ -144,6 +148,8 @@ const AuthContext = createContext<AuthState | null>(null)
 
 /** How long the app waits for the saved account before opening it from the phone. */
 const OPEN_ANYWAY_MS = 2500
+/** How long a renewal may take after that before the app says the account can't be reached. */
+const STILL_CONNECTING_MS = 6000
 /** How often an open session is checked for having run out. */
 const EXPIRY_CHECK_MS = 5000
 
@@ -158,6 +164,14 @@ function savedUser(account: Omit<SavedAccount, 'token'> & { id: string }): User 
     aud: 'authenticated',
     created_at: '',
   }
+}
+
+/** The connection check's code, or null as soon as either the check passes or the account answers. */
+function eitherAnswers(connection: Promise<string | null>, account: Promise<boolean>): Promise<string | null> {
+  return new Promise((resolve) => {
+    void account.then((answered) => answered && resolve(null))
+    void connection.then(async (code) => resolve(code === null || (await account) ? null : code))
+  })
 }
 
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
@@ -211,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const now = useRef<{
     user: User | null
     away: Away | null
-    /** The server has answered since the app started, whatever the launch's own check says later. */
+    /** The server has answered since the app started, the check or anything for the account, whatever another check says later. */
     reached: boolean
     launched: SavedAccount | null
     staleToken: string | null
@@ -253,8 +267,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     changeAway(null)
   }
 
-  /** The server can't be asked about the open account, or the one saved on the phone: show what the phone has. */
-  async function goAway() {
+  /** The open session, while its token can be used. */
+  function usableSession(): Session | null {
+    const { current } = openSession
+    return current && now.current.user && tokenHolds(current.access_token) ? current : null
+  }
+
+  /**
+   * The server can't be asked about the open account, or the one saved on the
+   * phone: show what the phone has. `why`: only slow so far, or known to be out of reach.
+   */
+  async function goAway(why: 'connecting' | 'unreachable' = 'unreachable') {
     const account = now.current.user ? null : await getSavedAccount().catch(() => null)
     if (!now.current.user) {
       if (!account?.id) return false
@@ -262,7 +285,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setHeld(now.current.user)
     }
     now.current.staleToken = openSession.current?.access_token ?? account?.token ?? null
-    changeAway(isOffline() ? 'offline' : 'unreachable')
+    changeAway(isOffline() ? 'offline' : why === 'connecting' && !renewalFailed() ? 'connecting' : 'unreachable')
     setLoading(false)
     return true
   }
@@ -284,6 +307,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   function leaveEndedAccount() {
     const user = now.current.user
+    dismissToast()
     // Again, for what was saved since.
     if (user) setEndedNotice(endedAccountText(noteEndedAccount({ id: user.id, guest: Boolean(user.is_anonymous) })))
     close()
@@ -299,7 +323,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       check: async () => {
         const { url, anonKey } = getSupabaseEnv()
         const turn = ++checks.current.begun
-        const code = await verifySupabaseConnection(url ?? '', anonKey ?? '', WAY_IN_TIMEOUT_MS)
+        const connection = verifySupabaseConnection(url ?? '', anonKey ?? '', WAY_IN_TIMEOUT_MS)
+        // An account that answers can be used, however slow or broken the check is.
+        const session = now.current.away ? usableSession() : null
+        const code = session ? await eitherAnswers(connection, accountAnswers(session, WAY_IN_TIMEOUT_MS)) : await connection
         // The key was refused at launch, but isn't now.
         if (code !== 'invalid_api_key') setConfigError(null)
         // Checks can overlap: an old one ending late says nothing new.
@@ -308,7 +335,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           heardFromServer(code === null)
           if (code === null) now.current.reached = true
           allowLeaving(code === null && savedAccountWontRenew())
-          if (now.current.away) changeAway(isOffline() ? 'offline' : 'unreachable')
+          // The renewal is still on its way: nothing to say yet, whatever the check found.
+          const slow = now.current.away === 'connecting' && !renewalFailed()
+          if (now.current.away && !slow) changeAway(isOffline() ? 'offline' : 'unreachable')
         }
         return code
       },
@@ -351,7 +380,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const late = setTimeout(() => {
       // Nobody has answered for the saved account. Without one, wait on, as ever.
       void saved.then((account) => {
-        if (!cancelled && account?.id && !now.current.away && !(now.current.reached && now.current.user)) void goAway()
+        // A token that still holds can be used meanwhile: a slow check says nothing about the account.
+        if (!cancelled && account?.id && !now.current.away && !(now.current.reached && now.current.user) && !usableSession()) void goAway('connecting')
       })
     }, OPEN_ANYWAY_MS)
     void verifySupabaseConnection(url, anonKey).then(async (code: string | null) => {
@@ -359,8 +389,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setConfigError(friendlySupabaseConfigError(code))
       if (!code) now.current.reached = true
       if (!code || (now.current.reached && now.current.user)) return
+      const open = isOffline() ? null : usableSession()
+      if (open && ((await accountAnswers(open, WAY_IN_TIMEOUT_MS)) || cancelled || now.current.reached)) return
       // No connection: stop waiting for the saved session. It can still arrive later.
-      if ((await saved)?.id && !cancelled && !now.current.away) await goAway()
+      // A renewal still on its way may get through where the check didn't.
+      if ((await saved)?.id && !cancelled && !now.current.away) await goAway('connecting')
       else await settle()
     })
 
@@ -435,7 +468,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (tokenHolds(accessToken)) return
       if (isOffline()) void goAway()
       // Back in the app after an hour, a renewal needs a moment.
-      else if (document.visibilityState !== 'hidden') grace ??= setTimeout(() => void goAway(), OPEN_ANYWAY_MS)
+      else if (document.visibilityState !== 'hidden') grace ??= setTimeout(() => void goAway('connecting'), OPEN_ANYWAY_MS)
     }
     look()
     const timer = setInterval(look, EXPIRY_CHECK_MS)
@@ -450,6 +483,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, away])
+
+  // Any request that gets through for the account means it can be used.
+  useEffect(
+    () => whenAccountAnswers((token) => {
+      now.current.reached = true
+      if (now.current.away && !isOffline() && usableSession()?.access_token === token) changeAway(null)
+    }),
+    [],
+  )
+
+  useEffect(() => {
+    if (away !== 'connecting') return
+    const say = () => changeAway(isOffline() ? 'offline' : 'unreachable')
+    const timer = setTimeout(say, STILL_CONNECTING_MS)
+    const failed = setInterval(() => {
+      if (renewalFailed() || isOffline()) say()
+    }, 100)
+    return () => {
+      clearTimeout(timer)
+      clearInterval(failed)
+    }
+  }, [away])
 
   // Until the account is back: at once when the phone is online again, and every few seconds while the app is in front.
   const isAway = away !== null && !accountEnded
@@ -715,6 +770,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // First, so the sign-out event that follows isn't taken for the server's.
     now.current.user = null
     now.current.launched = null
+    // It may promise something for the account that is closing.
+    dismissToast()
     await endSession(everywhere)
     close()
     setPasswordRecovery(false)
@@ -728,7 +785,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const account = await getSavedAccount()
       if (account) {
-        if (!(await askConfirm(leaveAccountQuestion(account.guest)))) return false
+        if (!(await askConfirm(leaveAccountQuestion(account.guest, account.id ? loadOutbox(account.id).length : 0)))) return false
         onAnswer?.()
         // Once more: it can't be undone, and the last try may be a while ago.
         if (!isOpen()) {
@@ -751,8 +808,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         allowLeaving(false)
         // Only here, as the question says: other phones stay signed in.
         await signOut(false)
-        // The next person here may be someone else: don't offer them these wines.
-        clearGuestCarryOver()
+        // Only what the question named. Another guest's wines, waiting for an answer, can't be got back any other way.
+        if (account.guest && account.id) clearGuestCarryOver(account.id)
         // For the welcome screen that opens now, when this was asked from inside the app.
         setEndedNotice(wayInNoticeText('left', false))
       }

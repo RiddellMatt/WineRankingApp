@@ -21,6 +21,9 @@ const gate = createAccountGate(anonKey ?? '')
 /** Whether an access token may still be used. */
 export const tokenHolds = gate.holds
 
+/** Hears each time the server accepts an account's token, whatever the request was for. */
+export const whenAccountAnswers = gate.whenAnswered
+
 export function getSupabase(): SupabaseClient {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.')
@@ -59,6 +62,31 @@ export const heardFromServer = savedSession.heardFromServer
 
 /** Whether the saved account keeps failing to renew with the server answering, so the person may give it up (#452). */
 export const savedAccountWontRenew = savedSession.wontRenew
+
+/** Whether the newest renewal to end didn't bring the account back. */
+export const renewalFailed = savedSession.lastFailed
+
+/**
+ * Asks for something only this account can read, with the token it has: whether
+ * the account can be used, whatever the connection check says (#452). Sent
+ * directly, because the client holds every request back while it renews.
+ */
+export async function accountAnswers({ user, access_token }: { user: { id: string }; access_token: string }, timeoutMs: number): Promise<boolean> {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), timeoutMs)
+  try {
+    const response = await gate.guard(createJwtFutureRetryFetch())(`${url!.replace(/\/$/, '')}/rest/v1/profiles?select=id&id=eq.${user.id}`, {
+      headers: { apikey: anonKey!, Authorization: `Bearer ${access_token}` },
+      cache: 'no-store',
+      signal: abort.signal,
+    })
+    return response.ok && Array.isArray(await response.json())
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** Whose session the server said is dead, if that was its last word. */
 export const whoDied = savedSession.whoDied

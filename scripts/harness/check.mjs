@@ -75,7 +75,7 @@ const skipAhead = (page, ms, press = null) => page.evaluate(([ahead, button]) =>
 
 /**
  * The welcome screen with a saved account that ran out, without signal. No
- * launch leads here any more: a saved account opens its cellar (checks 57 on).
+ * launch leads here any more: a saved account opens its cellar (the offline opening checks).
  * These checks keep the screen's own way back safe, for a session that turns up
  * while it is open, so this puts one in the storage of a phone that had none.
  */
@@ -344,7 +344,8 @@ async function reopenLater(page, fail = null) {
   if (fail) fail()
   else await page.context().setOffline(true)
   await page.reload()
-  await page.locator('.cellar-load-error').waitFor({ timeout: 8000 })
+  // A server that never answers is told apart from a slow one after about nine seconds.
+  await page.locator('.cellar-load-error').waitFor({ timeout: 13_000 })
 }
 const UNREACHABLE_CELLAR = "Couldn't reach your account. Showing the wines saved on this phone."
 const NO_COPY = "Your cellar will show when you're back online."
@@ -695,7 +696,9 @@ const checks = {
       const reached = await page.evaluate(() => fetch('https://decanti-harness.supabase.co/auth/v1/settings').then(() => true, () => false))
       assert.equal(reached, false)
       assert.match(await text(page), /Showing the wines saved on this phone/)
-      assert.ok(await page.locator('.offline-banner').isVisible())
+      assert.equal(await page.locator('.offline-banner').count(), 0, 'said once')
+      await page.locator('.wine-name').first().click()
+      await page.locator('.offline-banner').waitFor()
     })
   },
   '6 tab bar: 83px inset, opaque 83px bar on top of the page, covered controls found': async () => {
@@ -2450,7 +2453,7 @@ const checks = {
       await page.context().setOffline(true)
       await page.reload()
       await page.locator('.app-launch-overlay').waitFor({ state: 'detached' })
-      await page.locator('.offline-banner').waitFor()
+      await page.locator('.cellar-load-error').waitFor()
       await opensAsUsual(page, 'offline launch')
     })
     const server = versionFile()
@@ -2761,7 +2764,7 @@ const checks = {
       })
     }
   },
-  '63 offline open: a guest, free and Pro account show every saved wine within 1.5 seconds, never the welcome screen, three times over, and send nothing (#452 B1, B3, B4, B7)': async () => {
+  '64 offline open: a guest, free and Pro account show every saved wine within 1.5 seconds, never the welcome screen, three times over, and send nothing (#452 B1, B3, B4, B7)': async () => {
     for (const look of looks) {
       await Promise.all(['guest', 'free', 'pro'].map((account) => withApp({ account, tabBar: 'ios', ...look }, async (page) => {
         const name = `${account} ${Object.values(look).join(' ')}`
@@ -2783,13 +2786,11 @@ const checks = {
           assert.deepEqual([whatOf(sent), await savedCopy(page), await savedUser(page)], [[], copy, USER_ID], name)
         }
         for (const part of ['.cellar-load-error p', '.cellar-load-error button']) await assertClearOfTabBar(page.locator(part).first())
-        // The offline pill doesn't cover the line.
-        const [line, pill] = await Promise.all(['.cellar-load-error', '.offline-banner'].map((part) => page.locator(part).boundingBox()))
-        assert.ok(line.y + line.height <= pill.y + 1, `${name}: the line is clear of the pill`)
+        assert.equal(await page.locator('.offline-banner').count(), 0, `${name}: one message, not two`)
       })))
     }
   },
-  '64 connected but out of reach: the same within 4 seconds on a 503, a 429, a proxy page and no answer; a working launch shows neither (#452 B2, B4, B7)': async () => {
+  '65 connected but out of reach: the same within 4 seconds on a 503, a 429, a proxy page and no answer; a working launch shows neither (#452 B2, B4, B7)': async () => {
     const failures = { 503: { status: 503, body: {} }, 429: { status: 429, body: { message: 'Too many requests' } }, 'a proxy page': { status: 403, body: '<html>Sign in to the Wi-Fi</html>' }, dropped: null, hung: 'hung' }
     for (const account of ['guest', 'free', 'pro']) {
       await Promise.all(Object.entries(failures).map(([name, failure]) => {
@@ -2842,7 +2843,7 @@ const checks = {
       }
     }
   },
-  '65 no copy on the phone: said plainly, with no example cellar, counts or "nothing yet"; a cellar that is really empty shows its usual start (#452 B5)': async () => {
+  '66 no copy on the phone: said plainly, with no example cellar, counts or "nothing yet"; a cellar that is really empty shows its usual start (#452 B5)': async () => {
     await Promise.all(looks.map((look) => withApp({ account: 'free', tabBar: 'ios', ...look }, async (page) => {
       const name = Object.values(look).join(' ')
       await watchLaunch(page)
@@ -2873,7 +2874,7 @@ const checks = {
       assert.equal(offline.replace(/\s+/g, ' ').trim(), online.replace(/\s+/g, ' ').trim(), 'the same start as online')
     })
   },
-  '66 added, edited, rated, "Had it again" and deleted offline: each survives a force-close and reaches the account once, in order, with the screen left alone (#452 B6, B13, B14, B15)': async () => {
+  '67 added, edited, rated, "Had it again" and deleted offline: each survives a force-close and reaches the account once, in order, with the screen left alone (#452 B6, B13, B14, B15)': async () => {
     await Promise.all(['offline', 'unreachable'].map(async (how) => {
       let down = false
       const fail = () => (down ? { status: 503, body: {} } : undefined)
@@ -2984,7 +2985,7 @@ const checks = {
       assert.ok(Date.now() - start < 12_000, `${Date.now() - start}ms`)
     })
   },
-  '67 the token runs out while the app is open: nothing is sent whatever is tapped, and it goes on once renewed (#452 B7)': async () => {
+  '68 the token runs out while the app is open: nothing is sent whatever is tapped, and it goes on once renewed (#452 B7)': async () => {
     await Promise.all(['guest', 'free', 'pro'].map(async (account) => {
       let down = false
       const fail = () => (down ? { status: 503, body: {} } : undefined)
@@ -3015,7 +3016,7 @@ const checks = {
       })
     }))
   },
-  '68 what needs a connection says so, sends nothing and clears nothing; Social and notifications never say there is nobody; a scan offers the basic one (#452 B8, B9, B10, B12)': async () => {
+  '69 what needs a connection says so, sends nothing and clears nothing; Social and notifications never say there is nobody; a scan offers the basic one (#452 B8, B9, B10, B12)': async () => {
     const refused = async (page, press) => {
       await press()
       await page.locator('.toast').filter({ hasText: NEEDS_CONNECTION }).waitFor()
@@ -3086,9 +3087,8 @@ const checks = {
           await page.locator('.account-panel input[type=text], .content input:not([type=file])').first().fill('Someone Else')
           await refused(page, () => tap(page, 'Save name'))
           await refused(page, () => tap(page, 'Add photo'))
-          await tap(page, 'Delete account')
-          await page.getByPlaceholder('DELETE').or(page.locator('.content input').last()).last().fill('DELETE')
-          await refused(page, () => page.getByRole('button', { name: /delete/i }).last().click())
+          await refused(page, () => tap(page, 'Delete account'))
+          assert.equal(await page.getByRole('button', { name: 'Delete forever' }).count(), 0, `${name}: nothing to confirm yet`)
           assert.equal(await page.locator('.content input:not([type=file])').first().inputValue(), 'Someone Else', `${name}: what was typed stays`)
           await tab(page, 'Cellar')
           await tab(page, 'More')
@@ -3102,7 +3102,7 @@ const checks = {
       })
     })))
   },
-  '69 limits offline: wines waiting count towards a free cellar, and Pro past 20 can still add, with no free sign (#452 B11)': async () => {
+  '70 limits offline: wines waiting count towards a free cellar, and Pro past 20 can still add, with no free sign (#452 B11)': async () => {
     await withApp({ account: 'guest' }, async (page) => {
       await reopenLater(page)
       for (let n = 4; n <= FREE_WINE_LIMIT; n++) {
@@ -3126,7 +3126,7 @@ const checks = {
       await assertNeverFree(page)
     })
   },
-  '70 a dead guest: the welcome screen says so once nothing is open, and the next account is offered every wine until it answers (#452 B16)': async () => {
+  '71 a dead guest: the welcome screen says so once nothing is open, and the next account is offered every wine until it answers (#452 B16)': async () => {
     const GONE = "We couldn't reopen your guest account. Your wines are still on this phone. Sign in or try Decanti and we'll offer to bring them over."
     await Promise.all(['email', 'guest'].map(async (next) => {
       let dead = false
@@ -3181,7 +3181,7 @@ const checks = {
       })
     }))
   },
-  '71 a signed-in account that ran out: said plainly, and what was queued goes up only when the same account signs in again (#452 B17, B19)': async () => {
+  '72 a signed-in account that ran out: said plainly, and what was queued goes up only when the same account signs in again (#452 B17, B19)': async () => {
     await Promise.all([false, true].flatMap((queued) => [false, true].map(async (other) => {
       let dead = false
       const routes = renewing(() => (dead ? DEAD : undefined))
@@ -3215,7 +3215,7 @@ const checks = {
       })
     })))
   },
-  '72 signing out offline: asks first when changes wait, sticks after a relaunch and a reconnect, and the next person sees none of it (#452 B18, B19)': async () => {
+  '73 signing out offline: asks first when changes wait, sticks after a relaunch and a reconnect, and the next person sees none of it (#452 B18, B19)': async () => {
     await Promise.all([0, 1, 2].map((changes) => withApp({ account: 'free', emailAccount: 'signed-out' }, async (page) => {
       await reopenLater(page)
       for (const name of ['Whispering Angel', 'Catena Malbec'].slice(0, changes)) await deleteWine(page, name)
@@ -3233,6 +3233,8 @@ const checks = {
         await dialog.getByRole('button', { name: 'Sign out' }).click()
       }
       await page.locator('.auth-choices').waitFor({ timeout: 4000 })
+      await later(300)
+      assert.equal(await page.locator('.toast').count(), 0, 'no message about the account that was left')
       await page.reload()
       await page.locator('.auth-choices').waitFor()
       await page.context().setOffline(false)
@@ -3254,7 +3256,7 @@ const checks = {
       assert.equal(await page.getByRole('button', { name: 'Sign out' }).count(), 0, 'hidden for a guest')
     })
   },
-  '73 a reset link: offline it changes nothing and says so; one that opens another account keeps the guest\'s wines for it (#452 B20)': async () => {
+  '74 a reset link: offline it changes nothing and says so; one that opens another account keeps the guest\'s wines for it (#452 B20)': async () => {
     const link = `com.northline.decanti://reset-password?token_hash=abc&type=recovery`
     const { session } = createBackend({ account: 'signed-out', userId: SECOND_USER_ID })
     await withApp({ account: 'guest', emailAccount: 'signed-out', phone: 'ios', routes: { 'POST /auth/v1/verify': () => ({ status: 200, body: session() }) } }, async (page) => {
@@ -3277,7 +3279,7 @@ const checks = {
       assert.deepEqual(kept.map(({ fromUserId, wines }) => [fromUserId, wines.length]), [[USER_ID, 4]])
     })
   },
-  '74 nobody saved, or a session that can\'t be read: the welcome screen, as before (#452 B21)': async () => {
+  '75 nobody saved, or a session that can\'t be read: the welcome screen, as before (#452 B21)': async () => {
     await Promise.all([null, 'not a session', '{"access_token":"a"}'].flatMap((stored) => [false, true].map((offline) => withApp({ account: 'signed-out' }, async (page) => {
       if (stored) await page.evaluate((value) => localStorage.setItem('sb-decanti-harness-auth-token', value), stored)
       if (offline) await page.context().setOffline(true)
@@ -3288,7 +3290,7 @@ const checks = {
       assert.deepEqual(whatOf(sent), [])
     }))))
   },
-  '75 "Use another account" from the cellar: about a minute on the phone\'s own clock, steady through slow checks, one more try first, and this phone only (#452, after part A)': async () => {
+  '76 "Use another account" from the cellar: about a minute on the phone\'s own clock, steady through slow checks, one more try first, and this phone only (#452, after part A)': async () => {
     const leave = (page) => page.getByRole('button', { name: LEAVE })
     await Promise.all(['guest', 'free'].flatMap((account) => ['works', 'fails', 'slow'].map(async (once) => {
       let refuse = false
@@ -3339,6 +3341,191 @@ const checks = {
         assert.doesNotMatch(await text(page), /Barolo|Bring your wines/, name)
       })
     })))
+  },
+  '77 a wine with a photo added offline: waits while the photo store is busy, and is there once it answers (#452, fix round 1)': async () => {
+    const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    await Promise.all(Object.entries({ 503: { status: 503, body: { statusCode: '503', message: 'Service Unavailable' } }, 429: { status: 429, body: { statusCode: '429', message: 'Too many requests' } }, dropped: null }).map(async ([name, answer]) => {
+      let busy = true
+      await withApp({ account: 'pro' }, async (page) => {
+        await page.context().route('**/storage/v1/object/wine-photos/**', (route) => {
+          if (!busy || route.request().method() === 'OPTIONS') return route.fallback()
+          return answer ? route.fulfill({ status: answer.status, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(answer.body) }) : route.abort('failed')
+        })
+        await reopenLater(page)
+        await typeWine(page, 'Dinner Barolo')
+        await saveWine(page)
+        await page.evaluate(([key, photo]) => {
+          const [entry] = JSON.parse(localStorage.getItem(key))
+          entry.wine.photos = [photo]
+          localStorage.setItem(key, JSON.stringify([entry]))
+        }, [`decanti.cellar-outbox.v1.${USER_ID}`, PHOTO])
+        await page.reload()
+        await page.locator('.cellar-load-error').waitFor()
+        const sent = recordData(page)
+        const asked = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/wine-photos/'), { timeout: 60_000 })
+        await page.context().setOffline(false)
+        await asked
+        await page.locator('.cellar-load-error').waitFor({ state: 'detached', timeout: 30_000 })
+        await later(3000)
+        assert.deepEqual([await outbox(page), whatOf(sent).filter((what) => what === 'POST /rest/v1/wines')], [['upsert Dinner Barolo'], []], name)
+        assert.equal(await page.locator('.wine-name').filter({ hasText: 'Dinner Barolo' }).count(), 1, `${name}: still on screen`)
+        busy = false
+        await page.reload()
+        await page.locator('.wine-name').filter({ hasText: 'Dinner Barolo' }).waitFor()
+        await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key) ?? '[]').length === 0, `decanti.cellar-outbox.v1.${USER_ID}`, { timeout: 20_000 })
+        await page.reload()
+        await page.locator('.wine-name').filter({ hasText: 'Dinner Barolo' }).waitFor()
+      })
+    }))
+  },
+  '78 a change on its way when someone else signs in: never sent as them, kept for its own account, and their cellar opens at once (#452, fix round 1)': async () => {
+    const whose = ({ headers }) => JSON.parse(Buffer.from(headers.authorization.split('.')[1], 'base64url')).sub
+    // The wine itself is stuck, or the photo it waits for is.
+    await Promise.all(['wine', 'photo'].map(async (stuck) => {
+      const writes = []
+      const release = []
+      const hold = () => new Promise((resolve) => release.push(resolve))
+      const routes = { 'POST /rest/v1/wines': async (request) => {
+        const rows = [request.body].flat()
+        writes.push([whose(request), rows[0].user_id])
+        if (stuck === 'wine') await hold()
+        return undefined
+      } }
+      await withApp({ account: 'free', emailAccount: 'pro', routes }, async (page) => {
+        await deleteWine(page, 'Barolo Riserva')
+        await page.context().route('**/storage/v1/object/wine-photos/**', async (route) => {
+          if (stuck === 'photo' && route.request().method() === 'POST') await hold()
+          return route.fallback()
+        })
+        await reopenLater(page)
+        await typeWine(page, 'Mine alone')
+        await saveWine(page)
+        if (stuck === 'photo') await page.evaluate((key) => {
+          const box = JSON.parse(localStorage.getItem(key))
+          box[0].wine.photos = ['data:image/png;base64,iVBORw0KGgo=']
+          localStorage.setItem(key, JSON.stringify(box))
+        }, `decanti.cellar-outbox.v1.${USER_ID}`)
+        await page.context().setOffline(false)
+        await page.reload()
+        const until = Date.now() + 15_000
+        while (release.length === 0) {
+          assert.ok(Date.now() < until, `${stuck}: never sent`)
+          await later(50)
+        }
+        // Its own cellar isn't held up either.
+        await page.locator('.wine-list .wine-name').first().waitFor({ timeout: 8000 })
+        await signOut(page)
+        const dialog = page.getByRole('alertdialog')
+        await dialog.getByRole('button', { name: 'Sign out' }).click()
+        await page.locator('.auth-choices').waitFor({ timeout: 8000 })
+        await fillEmail(page)
+        await submit(page)
+        const start = Date.now()
+        await page.locator('.tabs-dock').waitFor({ timeout: 15_000 })
+        await tab(page, 'Cellar')
+        await page.locator('.wine-list .wine-name').first().waitFor({ timeout: 15_000 })
+        assert.ok(Date.now() - start < 6000, `${stuck}: ${Date.now() - start}ms`)
+        for (const go of release.splice(0)) go()
+        await later(3000)
+        assert.ok(writes.every(([token, owner]) => token === USER_ID && owner === USER_ID), `${stuck}: ${JSON.stringify(writes)}`)
+        // The wine had left under its own sign-in and arrived. The photo's wine hadn't, so it waits.
+        assert.deepEqual(await outbox(page), stuck === 'wine' ? [] : ['upsert Mine alone'], stuck)
+        assert.doesNotMatch(await text(page), /Mine alone/, stuck)
+        assert.equal(await page.locator('.toast').count(), 0, `${stuck}: and says nothing about it to them`)
+      })
+    }))
+  },
+  '79 a working account is never called unreachable: a connection check that is slow or failing, and everything slow (#452, fix round 1)': async () => {
+    const cases = {
+      'check takes 3 seconds': (path) => (path === SETTINGS ? later(3000).then(() => undefined) : undefined),
+      'check never answers': (path) => (path === SETTINGS ? new Promise(() => {}) : undefined),
+      'check says 503': (path) => (path === SETTINGS ? { status: 503, body: {} } : undefined),
+      'check says 429': (path) => (path === SETTINGS ? { status: 429, body: {} } : undefined),
+      'everything takes 3 seconds': () => later(3000).then(() => undefined),
+    }
+    await Promise.all(Object.entries(cases).flatMap(([name, answer]) => [false, true].map(async (expired) => {
+      let on = false
+      const routes = Object.fromEntries([SETTINGS, TOKEN, PROFILES, 'GET /rest/v1/wines'].map((path) => [path, () => (on ? answer(path) : undefined)]))
+      await withApp({ account: 'pro', routes }, async (page) => {
+        await watchLaunch(page)
+        if (expired) await expireSession(page)
+        on = true
+        const sent = recordData(page)
+        await page.reload()
+        await page.locator('.wine-list .wine-name').first().waitFor({ timeout: 8000 })
+        await later(20_000)
+        const what = `${name}, ${expired ? 'expired' : 'good'} token`
+        assert.deepEqual((await launchOf(page)).seen, [], what)
+        assert.ok(whatOf(sent).includes('GET /rest/v1/wines'), `${what}: its requests go out`)
+        // Saving isn't held back.
+        const before = sent.length
+        await deleteWine(page, 'Whispering Angel')
+        await later(4000)
+        assert.deepEqual([whatOf(sent).slice(before).includes('DELETE /rest/v1/wines'), await outbox(page)], [true, []], what)
+      })
+    })))
+  },
+  '80 no copy on the phone and a wine added: it shows, with no count, limit, badge, rank or stats as fact, and the whole cellar is back online (#452, fix round 1)': async () => {
+    await Promise.all(looks.map((look) => withApp({ account: 'free', tabBar: 'ios', ...look }, async (page) => {
+      const name = Object.values(look).join(' ')
+      await page.evaluate(() => addEventListener('pagehide', () => { for (const key of Object.keys(localStorage)) if (key.includes('cellar-cache')) localStorage.removeItem(key) }))
+      await page.addInitScript(() => {
+        window.toastsSeen = []
+        new MutationObserver(() => { for (const toast of document.querySelectorAll('.toast')) if (!window.toastsSeen.includes(toast.innerText)) window.toastsSeen.push(toast.innerText) }).observe(document, { childList: true, subtree: true })
+      })
+      await reopenLater(page)
+      await typeWine(page, 'Lone Gamay')
+      await page.locator('.wine-form-submit').click()
+      await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
+      await later(1500)
+      assert.equal(await page.locator('.rank-reveal-panel').count(), 0, `${name}: no place among wines it can't see`)
+      await tab(page, 'Cellar')
+      await page.locator('.wine-name').filter({ hasText: 'Lone Gamay' }).waitFor()
+      await page.locator('.cellar-load-error').filter({ hasText: NO_COPY }).waitFor()
+      assert.deepEqual(await segments(page), ['Tried', 'Want to try'], name)
+      assert.doesNotMatch(await page.locator('.content').innerText(), /\b\d+ wines?\b|\/20|\bfree\b|unlocked|#1/i, name)
+      assert.doesNotMatch((await page.evaluate(() => window.toastsSeen)).join('\n'), /unlocked|XP|First Pour|badge/i, name)
+      await tab(page, 'Stats')
+      await page.getByText(NO_COPY).waitFor()
+      await tab(page, 'More')
+      await later(500)
+      assert.doesNotMatch(await page.locator('.content').innerText(), /\b[01] wines?\b|1 of 20|First Pour/i, name)
+      assert.equal(await savedCopy(page), null, name)
+      await tab(page, 'Cellar')
+      await page.context().setOffline(false)
+      await page.locator('.cellar-load-error').waitFor({ state: 'detached', timeout: 60_000 })
+      await page.waitForFunction((count) => document.body.innerText.includes(`Tried (${count})`), FREE_WINE_LIMIT + 1, { timeout: 20_000 })
+    })))
+  },
+  '81 one message offline: the line or the pill, never both, the first wine in sight at any text size, and the pill never says a change is lost (#452, fix round 1)': async () => {
+    await Promise.all(looks.flatMap((look) => ['guest', 'free'].map((account) => withApp({ account, tabBar: 'ios', ...look }, async (page) => {
+      const name = `${account} ${Object.values(look).join(' ')}`
+      const pill = page.locator('.offline-banner')
+      const one = async (where) => {
+        await later(400)
+        const said = (await pill.count()) + (await page.locator('.cellar-load-error, .needs-connection').count())
+        assert.equal(said, 1, `${name}, ${where}`)
+      }
+      await reopenLater(page)
+      await one('cellar')
+      const card = await page.locator('.cellar-load-error').boundingBox()
+      const message = await page.locator('.load-error-message').boundingBox()
+      assert.ok(message.width >= card.width * 0.5, `${name}: the message is squeezed to ${Math.round(message.width)} of ${Math.round(card.width)}px`)
+      await page.locator('.wine-name').first().click()
+      await page.locator('.wine-detail-sheet').waitFor()
+      await pill.waitFor()
+      assert.match(await pill.innerText(), /^You're offline\. Some things won't load until you reconnect\.$/)
+      await page.keyboard.press('Escape')
+      await page.locator('.wine-detail-sheet').waitFor({ state: 'detached' })
+      await pill.waitFor({ state: 'detached' })
+      await tab(page, 'More')
+      await one('More')
+      await tab(page, 'Cellar')
+      await one('back')
+      await page.context().setOffline(false)
+      await page.locator('.cellar-load-error').waitFor({ state: 'detached', timeout: 60_000 })
+      assert.equal(await pill.count(), 0)
+    }))))
   },
 }
 

@@ -3,9 +3,10 @@ import { showToast } from './feedback'
 /**
  * Why the account on this phone can't be reached: its session hasn't been
  * confirmed or renewed. Its saved wines stay open meanwhile (#452). Kept outside
- * React too, for code that acts on a tap.
+ * React too, for code that acts on a tap. 'connecting': its token ran out and
+ * the renewal is only slow so far, so nothing is said yet.
  */
-export type Away = 'offline' | 'unreachable'
+export type Away = 'offline' | 'unreachable' | 'connecting'
 
 let away: Away | null = null
 

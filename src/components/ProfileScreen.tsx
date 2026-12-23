@@ -18,6 +18,8 @@ interface Props extends AccountPanelProps {
   settingsSection: AccountSettingsSection
   onSettingsSectionChange: (section: AccountSettingsSection) => void
   wines: Wine[]
+  /** The account's cellar isn't on this phone, so what follows from it isn't known. */
+  noCopy?: boolean
   completedJourneys?: Set<string>
   onViewFriendCellar: (friendId: string, friendName: string, avatarUrl?: string) => void
   tastePrior?: TastePrior | null
@@ -34,6 +36,7 @@ export function ProfileScreen({
   profile,
   signedIn,
   wines,
+  noCopy = false,
   completedJourneys = new Set(),
   onViewFriendCellar,
   rankingPreference,
@@ -53,7 +56,7 @@ export function ProfileScreen({
       return <p className="auth-info">Loading profile…</p>
     }
 
-    if (signedIn && profile) {
+    if (signedIn && profile && !noCopy) {
       return (
         <ProfilePanel
           profile={profile}
@@ -71,7 +74,7 @@ export function ProfileScreen({
       )
     }
 
-    if (signedIn && away) {
+    if (signedIn && (away || noCopy)) {
       return <NeedsConnection title="Your profile" message="Connect to the internet to see your activity, badges, and passport." />
     }
 

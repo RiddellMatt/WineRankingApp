@@ -65,7 +65,7 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
   /** What was asked of the account, in order. */
   const order: string[] = []
   const opened: string[] = []
-  const server = { profileError: null as string | null, reset: false, cleared: false, takesQueue: false, sending: null as Promise<void> | null }
+  const server = { profileError: null as string | null, reset: false, cleared: false, takesQueue: false, sending: null as Promise<void> | null, queueChanged: false }
   let cellar!: Cellar
 
   function App({ userId, away = null, deviceOnly = false }: { userId: string | null; away?: Away | null; deviceOnly?: boolean }) {
@@ -86,6 +86,7 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
         if (server.sending) await server.sending
         // Everything waiting is taken, as when the account can be reached.
         if (server.takesQueue) saveOutbox(id, [])
+        return server.queueChanged
       },
       fetchWines: (id) =>
         new Promise((resolve, reject) => {
@@ -402,7 +403,9 @@ test('a load nobody answers shows the saved wines after 3 seconds, and still tak
   await app.render({ userId: 'a' })
   assert.equal(app.cellar.cellarPending, true)
   await act(() => new Promise((resolve) => setTimeout(resolve, 3100)))
-  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1'], 'error'])
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1'], null], 'slow is not out of reach')
+  await act(() => new Promise((resolve) => setTimeout(resolve, 7100)))
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1'], 'error'], 'no answer at all is')
   await app.requests[0]!.answer([wine('1'), wine('2')])
   assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1', '2'], null])
 })
@@ -419,4 +422,54 @@ test('an account that is away never shows another one, whoever was here before (
   assert.deepEqual([app.cellar.wines, copyOf('b')], [[], null])
   assert.ok(app.frames.every((f) => f.userId === 'a' || f.wines.length === 0))
   assert.deepEqual([copyOf('a'), loadOutbox('a').length], [['a1'], 1])
+})
+
+test('a renewal that is only slow shows the saved wines and says nothing yet (#452)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1')])
+  const app = await launch(t, { keepStorage: true })
+  await app.render({ userId: 'a', away: 'connecting' })
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed, app.order], [['1'], null, []])
+  await app.render({ userId: 'a', away: 'unreachable' })
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1'], 'error'])
+  await app.close()
+
+  store.clear()
+  const bare = await launch(t, { keepStorage: true })
+  await bare.render({ userId: 'a', away: 'connecting' })
+  assert.deepEqual([bare.cellar.cellarPending, bare.cellar.cellarLoadFailed], [true, null], 'loading, not missing')
+})
+
+test('a queued change that is stuck on its way does not hold up the cellar, and is read back once it is through (#452)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1')])
+  saveOutbox('a', queueUpsert([], wine('new')))
+  const app = await launch(t, { keepStorage: true })
+  let sent = () => {}
+  app.server.sending = new Promise((resolve) => { sent = resolve })
+  app.server.takesQueue = true
+  app.server.queueChanged = true
+  await app.render({ userId: 'a' })
+  assert.deepEqual(app.order, ['reset', 'queue'])
+  await act(() => new Promise((resolve) => setTimeout(resolve, 2100)))
+  assert.deepEqual(app.order, ['reset', 'queue', 'cellar'])
+  await app.requests[0]!.answer([wine('1')])
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed, app.cellar.cellarReady], [['new', '1'], null, true], 'the unsent change stays on screen')
+  await act(async () => sent())
+  assert.deepEqual(app.order.slice(3), ['reset', 'queue', 'cellar'])
+  assert.deepEqual(ids(app.cellar.wines), ['new', '1'])
+  await app.requests[1]!.answer([wine('new'), wine('1')])
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarReady], [['new', '1'], true])
+})
+
+test('a change sent while the cellar was being read is never missing from the screen (#452)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1')])
+  saveOutbox('a', queueUpsert([], wine('new')))
+  const app = await launch(t, { keepStorage: true })
+  app.server.takesQueue = true
+  await app.render({ userId: 'a' })
+  // Sent, and then the cellar doesn't come: the copy on the phone is from before.
+  await app.requests[0]!.fail('server error')
+  assert.deepEqual(ids(app.cellar.wines), ['new', '1'])
 })

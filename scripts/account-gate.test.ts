@@ -107,3 +107,45 @@ test('signing out with unsent changes says how many stay (#452)', () => {
   assert.equal(unsentChangesQuestion(3).message, "3 changes haven't reached your account. They stay on this phone until you sign in to it again.")
   assert.equal(unsentChangesQuestion(1).message, "1 change hasn't reached your account. It stays on this phone until you sign in to it again.")
 })
+
+test("a write for one account never carries another's token (#452)", async () => {
+  const mine = jwt(3600, { sub: 'ann' })
+  const writes: [string, RequestInit][] = [
+    ['/rest/v1/wines', { method: 'POST', body: JSON.stringify({ id: 'w', user_id: 'ann' }) }],
+    ['/rest/v1/wines', { method: 'POST', body: JSON.stringify([{ id: 'v', user_id: 'ann' }, { id: 'w', user_id: 'ann' }]) }],
+    ['/rest/v1/wines?id=eq.w&user_id=eq.ann', { method: 'DELETE' }],
+    ['/storage/v1/object/wine-photos/ann/w/1.jpg', { method: 'POST', body: new Blob(['x']) }],
+    ['/storage/v1/object/list/wine-photos', { method: 'POST', body: JSON.stringify({ prefix: 'ann/w' }) }],
+    ['/storage/v1/object/wine-photos', { method: 'DELETE', body: JSON.stringify({ prefixes: ['ann/w/1.jpg'] }) }],
+  ]
+  for (const [token, name] of [[mine, 'her own'], [jwt(3600, { sub: 'bob' }), "another's"], [jwt(3600), "nobody's"]]) {
+    let sent = 0
+    const send = createAccountGate(PUBLIC).guard(async () => (sent++, Response.json({})))
+    for (const [path, init] of writes) {
+      const request = send(`${URL_}${path}`, { ...init, headers: { Authorization: `Bearer ${token}` } })
+      if (token === mine) await request
+      else await assert.rejects(request, { message: 'Failed to fetch' }, `${name}: ${init.method} ${path}`)
+    }
+    assert.equal(sent, token === mine ? writes.length : 0, name)
+  }
+})
+
+test('the app hears when the server accepts a token, and not from a Wi-Fi sign-in page (#452)', async () => {
+  const heard: string[] = []
+  const token = jwt(3600, { sub: 'ann' })
+  let answer = () => Response.json([])
+  const it = createAccountGate(PUBLIC)
+  const stop = it.whenAnswered((t) => heard.push(t))
+  const send = it.guard(async () => answer())
+  const ask = () => send(`${URL_}/rest/v1/wines`, { headers: { Authorization: `Bearer ${token}` } })
+  await ask()
+  answer = () => new Response('{}', { status: 503 })
+  await ask()
+  answer = () => new Response('<html>Sign in to the Wi-Fi</html>', { headers: { 'content-type': 'text/html' } })
+  await ask()
+  assert.deepEqual(heard, [token])
+  stop()
+  answer = () => Response.json([])
+  await ask()
+  assert.equal(heard.length, 1)
+})

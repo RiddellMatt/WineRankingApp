@@ -118,6 +118,8 @@ export interface FlushDeps {
   upsert: (wine: Wine, pref?: RankingPreference) => Promise<Wine>
   remove: (id: string) => Promise<void>
   isTemporary: (error: unknown) => boolean
+  /** Of those, one that may be about this change alone: it waits, and the rest are still sent. */
+  mayBeThisChange?: (error: unknown) => boolean
 }
 
 export interface FlushResult {
@@ -127,6 +129,8 @@ export interface FlushResult {
   rejected: { entry: OutboxEntry; error: unknown }[]
   /** Still queued: the connection dropped, or the server was busy, part way. */
   remaining: OutboxEntry[]
+  /** The run ended early, so there is no use in trying the rest now. */
+  stopped: boolean
 }
 
 /**
@@ -136,7 +140,7 @@ export interface FlushResult {
  */
 export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promise<FlushResult> {
   const queue = [...outbox].sort((a, b) => a.queuedAt - b.queuedAt)
-  const result: FlushResult = { saved: [], rejected: [], remaining: [] }
+  const result: FlushResult = { saved: [], rejected: [], remaining: [], stopped: false }
   for (let i = 0; i < queue.length; i++) {
     const entry = queue[i]!
     try {
@@ -148,7 +152,12 @@ export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promi
       }
     } catch (error) {
       if (deps.isTemporary(error)) {
-        result.remaining = queue.slice(i)
+        if (deps.mayBeThisChange?.(error)) {
+          result.remaining.push(entry)
+          continue
+        }
+        result.remaining.push(...queue.slice(i))
+        result.stopped = true
         return result
       }
       result.rejected.push({ entry, error })

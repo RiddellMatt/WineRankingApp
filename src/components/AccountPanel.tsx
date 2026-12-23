@@ -48,7 +48,8 @@ interface Props {
   away?: boolean
   cloudConfigured: boolean
   pro: boolean
-  wineCount: number
+  /** Null while the cellar can't be shown, so its size isn't known. */
+  wineCount: number | null
   rankingPreference: RankingPreference
   onRankingPreferenceSaved: (preference: RankingPreference) => Promise<void>
   highlightSubscription?: boolean
@@ -603,7 +604,7 @@ export function AccountPanel({
                 className="btn danger"
                 onClick={() => {
                   setDeleteError('')
-                  setDeleteArmed(true)
+                  if (!refuseWithoutConnection()) setDeleteArmed(true)
                 }}
               >
                 Delete account
@@ -639,22 +640,26 @@ export function AccountPanel({
               </p>
             ) : (
               <div className="sub-usage">
-                <div className="sub-usage-row">
-                  <span>Wines</span>
-                  <span>
-                    {Math.min(wineCount, FREE_WINE_LIMIT)} of {FREE_WINE_LIMIT}
-                  </span>
-                </div>
-                <div
-                  className={`sub-meter${wineCount >= FREE_WINE_LIMIT ? ' full' : wineCount >= FREE_WINE_LIMIT - 2 ? ' near' : ''}`}
-                  role="progressbar"
-                  aria-label="Wines used on the free plan"
-                  aria-valuemin={0}
-                  aria-valuemax={FREE_WINE_LIMIT}
-                  aria-valuenow={Math.min(wineCount, FREE_WINE_LIMIT)}
-                >
-                  <span style={{ width: `${Math.min(100, (wineCount / FREE_WINE_LIMIT) * 100)}%` }} />
-                </div>
+                {wineCount !== null && (
+                  <>
+                    <div className="sub-usage-row">
+                      <span>Wines</span>
+                      <span>
+                        {Math.min(wineCount, FREE_WINE_LIMIT)} of {FREE_WINE_LIMIT}
+                      </span>
+                    </div>
+                    <div
+                      className={`sub-meter${wineCount >= FREE_WINE_LIMIT ? ' full' : wineCount >= FREE_WINE_LIMIT - 2 ? ' near' : ''}`}
+                      role="progressbar"
+                      aria-label="Wines used on the free plan"
+                      aria-valuemin={0}
+                      aria-valuemax={FREE_WINE_LIMIT}
+                      aria-valuenow={Math.min(wineCount, FREE_WINE_LIMIT)}
+                    >
+                      <span style={{ width: `${Math.min(100, (wineCount / FREE_WINE_LIMIT) * 100)}%` }} />
+                    </div>
+                  </>
+                )}
                 {signedIn && (
                   <div className="sub-usage-row">
                     <span>Free AI scans</span>

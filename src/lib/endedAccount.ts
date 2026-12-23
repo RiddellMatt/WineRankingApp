@@ -65,14 +65,17 @@ export function endedAccountText({ guest, wines, queued }: EndedAccount): string
     : 'Your sign-in ran out. Sign in again.'
 }
 
+/** What happens to changes that haven't been sent when the person signs out. */
+export const unsentChangesText = (count: number): string =>
+  count === 1
+    ? "1 change hasn't reached your account. It stays on this phone until you sign in to it again."
+    : `${count} changes haven't reached your account. They stay on this phone until you sign in to it again.`
+
 /** What signing out asks first when changes haven't been sent. */
 export function unsentChangesQuestion(count: number) {
   return {
     title: 'Sign out?',
-    message:
-      count === 1
-        ? "1 change hasn't reached your account. It stays on this phone until you sign in to it again."
-        : `${count} changes haven't reached your account. They stay on this phone until you sign in to it again.`,
+    message: unsentChangesText(count),
     confirmLabel: 'Sign out',
     focusCancel: true,
   }

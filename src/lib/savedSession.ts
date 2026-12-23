@@ -70,6 +70,8 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
   /** Renewals sent since the server became reachable; null until a connection check passes, and again once one fails. */
   let sent: { at: number; failed?: number }[] | null = null
   let lastPassed = 0
+  /** How the newest renewal to end went. */
+  let lastFailed = false
 
   /** What `work` resolves to, or null once the person signs out. auth-js holds back the next sign-in until a refresh ends (#452). */
   async function untilEnded<T>(token: string, work: Promise<T>): Promise<T | null> {
@@ -123,10 +125,12 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
     if (renewed && renewed !== token) renewedFrom.set(String(renewed), token)
     if (response && (renewed || (!response.ok && (DEAD_SESSION.has(String(body?.code)) || DEAD_SESSION.has(String(body?.error_code)))))) {
       if (sent) sent = []
+      lastFailed = false
       died = renewed || (await read())?.refresh_token !== token ? null : await account()
       return { response, settled: true }
     }
     abort.abort()
+    lastFailed = true
     const now = Date.now()
     if (response || now - lastPassed < CHECK_HOLDS_MS) entry.failed = now
     // The connection may have gone too, unnoticed: that says nothing about the account.
@@ -226,6 +230,9 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
       })
     },
 
+    /** Whether the newest renewal to end got no usable answer. */
+    lastFailed: () => lastFailed,
+
     /** Whose session the server said is dead, if that was its last word. */
     whoDied: () => died,
 
@@ -253,6 +260,7 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
       const saved = await read()
       if (saved) ended.add(saved.refresh_token)
       sent = null
+      lastFailed = false
       for (const look of waiting) look()
       await storage().removeItem(key)
 
