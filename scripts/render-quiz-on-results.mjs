@@ -12,6 +12,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { BACKEND, USER_ID, createBackend } from './harness/backend.mjs'
 import { assertClearOfTabBar, openApp } from './harness/index.mjs'
 
 const [out = join(tmpdir(), 'quiz-on-results')] = process.argv.slice(2)
@@ -27,6 +28,22 @@ const second = [{ vintage: '2019', name: 'Second Photo Malbec', price: '$20' }, 
 // Smallest valid photo the canvas resize can read.
 const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const LINE = 'Answer a few questions to see your matches'
+const NO_MATCH = 'We couldn’t match these wines to your taste yet.'
+const named = (...names) => names.map((name) => ({ vintage: '2020', name, price: '$48' }))
+// Lists that name wines by place or by a grape the answers say nothing about.
+const REGIONAL = named('Chablis', 'Chianti Classico', 'Barolo', 'Côtes du Rhône', 'Saint-Émilion')
+const BEGINNER = named('Pinot Noir', 'Sancerre', 'Malbec', 'Chardonnay')
+const DINNER = ['Remember wines I\'ve liked', 'Red', 'Dry', 'Smooth', 'Strong and black', 'Cream', 'Rarely', 'skip', 'Mix it up', '$15–30']
+const UNSURE = ['Learn more about wine', "I'm just starting out", 'Not sure', 'Not sure', "I don't drink either", 'Not sure', 'Now and then', 'skip', 'Mix it up', '$15–30']
+
+async function assertNoMatch(page, count) {
+  await page.getByText(NO_MATCH).waitFor()
+  assert.equal(await page.locator('.menu-result').count(), count)
+  assert.equal(await page.locator('.menu-score, .best-pick').count(), 0, 'a match or a top pick shows')
+  assert.equal(await offer(page).count(), 0, 'the quiz is offered')
+  const text = await page.locator('.menu-scan').innerText()
+  assert.doesNotMatch(text, /% match|\d%|Top pick|Rate a few wines first|Rankings are in|Share this pick/i)
+}
 
 const offer = (page) => page.locator('.menu-quiz-offer')
 const lines = (page) => page.locator('.menu-line').allInnerTexts()
@@ -59,14 +76,16 @@ async function assertFits(page) {
   assert.deepEqual(problems, [])
 }
 
-async function takeQuiz(page) {
+const LOVES_MALBEC = ["Remember wines I've liked", 'Red', 'Dry', 'Smooth', 'Strong and black', 'Cream', 'Rarely', 'grapes', 'Mix it up', '$15–30']
+
+async function takeQuiz(page, answers = LOVES_MALBEC) {
   const dialog = page.locator('.taste-quiz')
-  const answers = ["Remember wines I've liked", 'Red', 'Dry', 'Smooth', 'Strong and black', 'Cream', 'Rarely', 'grapes', 'Mix it up', '$15–30']
   for (const [i, answer] of answers.entries()) {
     await dialog.getByText(`${i + 1} of `).waitFor()
-    if (answer === 'grapes') await dialog.locator('li', { hasText: 'Malbec' }).getByRole('button', { name: 'Love' }).click()
+    if (answer === 'skip') await dialog.getByRole('button', { name: 'Skip this question' }).click()
+    else if (answer === 'grapes') await dialog.locator('li', { hasText: 'Malbec' }).getByRole('button', { name: 'Love' }).click()
     else await dialog.locator('.taste-quiz-option').filter({ has: page.getByText(answer, { exact: true }) }).click()
-    if (answer === 'Red' || answer === 'grapes') await dialog.getByRole('button', { name: 'Continue' }).click()
+    if (answer === 'Red' || answer === 'grapes' || answer === "I'm just starting out") await dialog.getByRole('button', { name: 'Continue' }).click()
   }
   await dialog.getByText('Your taste', { exact: true }).waitFor()
 }
@@ -78,10 +97,10 @@ async function run(name, options, walk) {
   let page
   try {
     page = await openApp({
-      tabBar: 'ios', account: 'guest', ...options,
+      tabBar: 'ios', account: 'guest', ...app(options),
       routes: {
         'GET /rest/v1/wines': [],
-        'POST /functions/v1/scan-menu': () => ({ status: 200, body: { wines: scans++ ? second : scanned, remaining: options.remaining ?? 1 } }),
+        'POST /functions/v1/scan-menu': () => ({ status: 200, body: { wines: options.list ?? (scans++ ? second : scanned), remaining: options.remaining ?? 1 } }),
         ...options.routes,
       },
     })
@@ -96,7 +115,7 @@ async function run(name, options, walk) {
     await page?.close()
   }
 }
-const app = ({ remaining: _, ...options }) => options
+const app = ({ remaining: _, list: __, ...options }) => options
 
 for (const size of ['375x667', '430x932']) {
   for (const theme of ['red', 'white']) {
@@ -164,6 +183,14 @@ await run('shelf-two-photos', {}, async (page, shot, scans) => {
 })
 
 await run('last-free-scan', { remaining: 0, theme: 'white' }, async (page, shot) => {
+  // The Upgrade line starts where the card above it does, with room below it.
+  const spaced = async () => {
+    const note = await page.locator('.menu-results-note').last().boundingBox()
+    const header = await page.locator('.menu-results-header').boundingBox()
+    const list = await page.locator('.menu-results').boundingBox()
+    assert.ok(note.x - header.x <= 4, `the line is indented ${note.x - header.x}px`)
+    assert.ok(list.y - (note.y + note.height) >= 10, `the line is ${list.y - (note.y + note.height)}px from the first card`)
+  }
   await addTab(page)
   await choosePhoto(page, 'menu')
   await assertUnranked(page, 4)
@@ -172,6 +199,7 @@ await run('last-free-scan', { remaining: 0, theme: 'white' }, async (page, shot)
     await page.getByText('for the reasons and to save a bottle.').waitFor()
   }
   await locked()
+  await spaced()
   await shot('1-unranked')
   await offer(page).getByRole('button').click()
   await takeQuiz(page)
@@ -179,6 +207,7 @@ await run('last-free-scan', { remaining: 0, theme: 'white' }, async (page, shot)
   assert.equal(await page.locator('.menu-score').count(), 4)
   await page.getByText('Rankings are in.').waitFor()
   await locked()
+  await spaced()
   await shot('2-ranked')
 })
 
@@ -213,6 +242,71 @@ await run('slow-account', {
   assert.equal(await page.locator('.menu-score').count(), 4)
   const kept = await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith('decanti.taste-prior.v1.')))
   assert.ok(kept, 'the late answer wiped the quiz')
+})
+
+// The quiz says nothing about these lists (criterion 9): no percentages, one plain line.
+for (const [name, list, answers] of [['regional-after-quiz', REGIONAL, DINNER], ['beginner-not-sure', BEGINNER, UNSURE]]) {
+  for (const size of ['375x667', '430x932']) {
+    for (const theme of ['red', 'white']) {
+      for (const textScale of [100, 150]) {
+        await run(`${name}-${size}-${theme}-${textScale}`, { list, size, theme, textScale, tabBar: null }, async (page, shot) => {
+          await page.locator('.tabs-dock').getByRole('button', { name: 'Add' }).click()
+          await choosePhoto(page, 'menu')
+          await assertUnranked(page, list.length)
+          const before = await lines(page)
+          await offer(page).getByRole('button').click()
+          await takeQuiz(page, answers)
+          await page.getByRole('button', { name: 'See your matches' }).click()
+          await page.locator('.taste-quiz').waitFor({ state: 'detached' })
+          await assertNoMatch(page, list.length)
+          assert.deepEqual(await lines(page), before, 'the list moved')
+          await page.waitForTimeout(300)
+          await assertFits(page)
+          await shot('no-match')
+          // Scanned again with the quiz taken: still unmatched, still no offer.
+          await choosePhoto(page, 'menu')
+          await page.waitForTimeout(500)
+          await assertNoMatch(page, list.length)
+        })
+      }
+    }
+  }
+}
+
+// Rated wines, but nothing on this list they say anything about.
+for (const [theme, textScale, remaining] of [['red', 100, 1], ['white', 150, 0]]) {
+  await run(`rated-no-match-${theme}-${textScale}`, {
+    list: REGIONAL, theme, textScale, remaining, routes: { 'GET /rest/v1/wines': () => undefined },
+  }, async (page, shot) => {
+    await addTab(page)
+    await choosePhoto(page, 'menu')
+    await assertNoMatch(page, REGIONAL.length)
+    await assertFits(page)
+    await shot('no-match')
+  })
+}
+
+// The cellar answers only after the scan: the list is ranked then, and the offer goes.
+const { body: rated } = await createBackend({ account: 'pro' }).handle({ method: 'GET', url: `${BACKEND}/rest/v1/wines?select=*&user_id=eq.${USER_ID}`, headers: {}, body: null })
+let sendCellar
+const cellarHeld = new Promise((resolve) => { sendCellar = resolve })
+let holdCellar = false
+await run('slow-cellar', {
+  tabBar: null,
+  routes: { 'GET /rest/v1/wines': () => (holdCellar ? cellarHeld.then(() => ({ status: 200, body: rated })) : { status: 200, body: [] }) },
+}, async (page, shot, scans) => {
+  holdCellar = true
+  await page.reload()
+  await page.locator('.tabs-dock').getByRole('button', { name: 'Add' }).click()
+  await choosePhoto(page, 'menu')
+  await assertUnranked(page, 4)
+  sendCellar()
+  await page.locator('.menu-score').first().waitFor()
+  assert.equal(await page.locator('.menu-score').count(), 4)
+  assert.equal(await page.locator('.best-pick').count(), 1)
+  assert.equal(await offer(page).count(), 0)
+  assert.equal(scans(), 1)
+  await shot('ranked')
 })
 
 await run('with-ratings', { routes: { 'GET /rest/v1/wines': () => undefined } }, async (page, shot) => {

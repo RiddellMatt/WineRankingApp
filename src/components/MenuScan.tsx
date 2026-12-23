@@ -17,7 +17,8 @@ import {
   matchMenu,
   matchParsedMenuWines,
   mergeMenuMatches,
-  rescoreMenuMatches,
+  rankedSince,
+  unrankedNotice,
   type MenuMatch,
 } from '../menuMatch'
 import { ShopForWine } from './ShopForWine'
@@ -140,11 +141,14 @@ export function MenuScan({
     failedRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
   }, [failure])
 
-  // The quiz was taken over these results, or the account's answers arrived after
-  // the scan: rank the same wines now. No new photo, no request, no free scan.
+  // The quiz was taken over these results, or the account's answers or cellar
+  // arrived after the scan: rank the same wines now. No new photo, no request,
+  // no free scan.
   useEffect(() => {
-    if (!tastePrior || state.phase !== 'results' || !isUnranked(state.matches)) return
-    setState({ ...state, matches: rescoreMenuMatches(state.matches, wines, rankingPreference, tastePrior) })
+    if (state.phase !== 'results') return
+    const matches = rankedSince(state.matches, wines, rankingPreference, tastePrior)
+    if (!matches) return
+    setState({ ...state, matches })
     // Cards are keyed by position, which just changed.
     setOpenTaste(new Set())
     setSavedKeys(new Set())
@@ -317,7 +321,9 @@ export function MenuScan({
   }
 
   const unranked = state.phase === 'results' && isUnranked(state.matches)
-  // Results with nothing to rank by offer the quiz instead.
+  const notice =
+    state.phase === 'results' ? unrankedNotice(state.matches, wines, rankingPreference, tastePrior) : null
+  // Unranked results have their own line under the header.
   const showRateFirst = ratedCount === 0 && !tastePrior && !unranked
   const showQuota = aiAvailable && state.phase === 'results' && state.remaining != null
   const showFreeNote = aiAvailable && !pro && !showQuota
@@ -513,7 +519,7 @@ export function MenuScan({
         </div>
       )}
 
-      {unranked && onTakeTasteQuiz && (
+      {notice === 'quiz' && onTakeTasteQuiz && (
         <div className="menu-quiz-offer">
           <p className="menu-quiz-offer-text">Answer a few questions to see your matches</p>
           <button type="button" className="btn ghost small menu-quiz-offer-start" onClick={onTakeTasteQuiz}>
@@ -522,8 +528,12 @@ export function MenuScan({
         </div>
       )}
 
+      {notice === 'no-match' && (
+        <p className="menu-results-note">We couldn’t match these wines to your taste yet.</p>
+      )}
+
       {state.phase === 'results' && menuScanDetailsLocked(pro, state.remaining) && (
-        <p className="menu-scan-note">
+        <p className="menu-results-note">
           {!unranked && 'Rankings are in. '}
           <button
             type="button"
@@ -552,8 +562,8 @@ export function MenuScan({
             const cellarBtn = cellarButton(m)
             const ratedBottle = m.cellarWine && compositeScore(m.cellarWine, rankingPreference) > 0 ? m.cellarWine : null
             return (
-            <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}${m.unranked ? ' is-unranked' : ''}`} key={key}>
-              {!m.unranked && (
+            <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}${unranked ? ' is-unranked' : ''}`} key={key}>
+              {!unranked && (
                 <div
                   className={`menu-score ${scoreClass(m.score)}`}
                   aria-label={`${m.score}% match`}
@@ -564,7 +574,7 @@ export function MenuScan({
               )}
               <div className="menu-result-main">
                 <p className="menu-line">
-                  {i === 0 && !m.unranked && <span className="best-pick">Top pick</span>}
+                  {i === 0 && !unranked && <span className="best-pick">Top pick</span>}
                   {m.line}
                 </p>
                 {!detailsLocked && (
@@ -650,7 +660,7 @@ export function MenuScan({
                   {/* Secondary actions read as links under the two buttons. */}
                   <div className="menu-result-links">
                     {/* The share card leads with the match, so there is none to share yet. */}
-                    {!detailsLocked && i === 0 && !m.unranked && (
+                    {!detailsLocked && i === 0 && !unranked && (
                       <button
                         type="button"
                         className="link-btn"

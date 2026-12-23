@@ -32,8 +32,8 @@ export interface MenuMatch {
   newVintage?: number
   /** The wine as the scan read it, so the same results can be scored again. */
   scanned: ParsedMenuWine
-  /** Nothing is known about the person's taste, so `score` is a placeholder and never shows (#493). */
-  unranked?: boolean
+  /** Neither the cellar nor the quiz says anything about this wine: `score` is a stand-in (#493). */
+  fallback?: boolean
 }
 
 interface ParsedWine {
@@ -231,8 +231,6 @@ export function matchParsedMenuWines(
 ): MenuMatch[] {
   // A bottle still waiting for its score says nothing about what they like.
   const cellar = tried.filter((w) => compositeScore(w, rankingPreference) > 0)
-  // No ratings and no quiz: every score below is the flat 50, which ranks nothing.
-  const unranked = cellar.length === 0 && !tastePrior
   const varietalPrefs = new Map<string, Preference>()
   for (const w of cellar) {
     const v = w.varietal.toLowerCase().trim()
@@ -280,6 +278,7 @@ export function matchParsedMenuWines(
     const regionHit = findRegion(searchText, REGIONS)
 
     let score: number
+    let fallback = false
     const reasons: string[] = []
 
     if (cellarScore > 0) {
@@ -320,6 +319,7 @@ export function matchParsedMenuWines(
         if (nudge >= 2) reasons.push('Something new to explore')
       } else {
         score = 50
+        fallback = true
         const grape = varietalHit?.[0].replace(/(^|\s)\S/g, (c) => c.toUpperCase())
         if (grape && tried.some((w) => containsPhrase(w.varietal, varietalHit![0]))) {
           reasons.push(`You haven't rated a ${grape} yet`)
@@ -329,6 +329,7 @@ export function matchParsedMenuWines(
       }
       if (regionHit && lovedRegions.has(regionHit)) {
         score += 5
+        fallback = false
         const fav = lovedRegions.get(regionHit)!
         reasons.push(
           `You loved ${fav.name} from ${regionHit.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}`,
@@ -349,19 +350,37 @@ export function matchParsedMenuWines(
       cellarVintage,
       newVintage: found && !found.hasVintage ? (menuVintage ?? undefined) : undefined,
       scanned: wine,
-      unranked: unranked || undefined,
+      fallback: fallback || undefined,
     })
   }
 
   return matches.sort((a, b) => b.score - a.score)
 }
 
-/** Results from before anything was known about the person's taste: no percentages, no top pick. */
+/**
+ * No wine on the list got a real score from the cellar or the quiz, so the order
+ * means nothing: no percentages, no top pick (#493).
+ */
 export function isUnranked(matches: readonly MenuMatch[]): boolean {
-  return matches.some((m) => m.unranked)
+  return matches.length > 0 && matches.every((m) => m.fallback)
 }
 
-/** The same wines scored and sorted again, without a new scan: the quiz was taken since (#493). */
+/**
+ * What unranked results say above the list. The quiz is offered only to someone
+ * with no quiz and no rated wine; anyone else is told the list couldn't be matched.
+ */
+export function unrankedNotice(
+  matches: readonly MenuMatch[],
+  tried: Wine[],
+  rankingPreference: RankingPreference,
+  tastePrior: TastePrior | null,
+): 'quiz' | 'no-match' | null {
+  if (!isUnranked(matches)) return null
+  const rated = tried.some((w) => compositeScore(w, rankingPreference) > 0)
+  return tastePrior || rated ? 'no-match' : 'quiz'
+}
+
+/** The same wines scored and sorted again, without a new scan (#493). */
 export function rescoreMenuMatches(
   matches: readonly MenuMatch[],
   tried: Wine[],
@@ -369,6 +388,22 @@ export function rescoreMenuMatches(
   tastePrior: TastePrior | null,
 ): MenuMatch[] {
   return matchParsedMenuWines(matches.map((m) => m.scanned), tried, rankingPreference, tastePrior)
+}
+
+/**
+ * Unranked results, ranked now that the quiz was taken or the cellar has loaded.
+ * Null when there is nothing to change, including when the list still can't be
+ * ranked, so asking again and again never loops.
+ */
+export function rankedSince(
+  matches: readonly MenuMatch[],
+  tried: Wine[],
+  rankingPreference: RankingPreference,
+  tastePrior: TastePrior | null,
+): MenuMatch[] | null {
+  if (!isUnranked(matches)) return null
+  const next = rescoreMenuMatches(matches, tried, rankingPreference, tastePrior)
+  return isUnranked(next) ? null : next
 }
 
 /** The card's cellar button. Another vintage of a wine they have can still be added. */

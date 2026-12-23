@@ -45,7 +45,7 @@ const app = readFileSync('src/App.tsx', 'utf8')
 test('no ratings and no quiz: nothing is ranked, and every wine and price is still there', () => {
   const matches = match(SCANNED)
   assert.equal(menu.isUnranked(matches), true)
-  assert.ok(matches.every((m) => m.unranked))
+  assert.ok(matches.every((m) => m.fallback))
   assert.deepEqual(matches.map((m) => m.wineName), SCANNED.map((w) => w.name), 'in the order they were read')
   assert.deepEqual(matches.map((m) => m.price), SCANNED.map((w) => w.price))
 })
@@ -55,14 +55,15 @@ test('a bottle still waiting for its score is not a rating', () => {
 })
 
 test('an unranked card has no percentage, no "Top pick" and no pick to share', () => {
-  assert.match(src, /\{!m\.unranked && \(\s*<div\s*className=\{`menu-score /)
+  assert.match(src, /\{!unranked && \(\s*<div\s*className=\{`menu-score /)
   assert.equal(src.match(/className=\{`menu-score /g)?.length, 1)
-  assert.match(src, /\{i === 0 && !m\.unranked && <span className="best-pick">/)
-  assert.match(src, /i === 0 && !m\.unranked && \(\s*<button[^]*?setShareInput/)
+  assert.match(src, /\{i === 0 && !unranked && <span className="best-pick">/)
+  assert.match(src, /i === 0 && !unranked && \(\s*<button[^]*?setShareInput/)
 })
 
 test('unranked results offer the quiz above the list', () => {
-  const offer = src.indexOf('{unranked && onTakeTasteQuiz && (')
+  assert.equal(menu.unrankedNotice(match(SCANNED), [], 'taste_first', null), 'quiz')
+  const offer = src.indexOf("{notice === 'quiz' && onTakeTasteQuiz && (")
   assert.ok(offer > src.indexOf('className="menu-results-header"'))
   assert.ok(offer < src.indexOf('<ol className="menu-results"'))
 })
@@ -96,9 +97,10 @@ test('the basic on-device scan is scored again too', () => {
 })
 
 test('scoring again never scans, counts a free scan or opens the paywall', () => {
-  const effect = src.match(/useEffect\(\(\) => \{\s*if \(!tastePrior \|\| state\.phase !== 'results'[^]*?\n {2}\}, \[/)
+  const effect = src.match(/useEffect\(\(\) => \{\s*if \(state\.phase !== 'results'\) return[^]*?\n {2}\}, \[/)
   assert.ok(effect, 'the rescoring effect was not found')
-  assert.match(effect[0], /\{ \.\.\.state, matches: rescoreMenuMatches\(/, 'the scans left and the kind of scan stay')
+  assert.match(effect[0], /rankedSince\(state\.matches/)
+  assert.match(effect[0], /if \(!matches\) return\s*setState\(\{ \.\.\.state, matches \}\)/, 'the scans left and the kind of scan stay')
   assert.doesNotMatch(effect[0], /scanMenuWithAi|setFreeScansLeft|onUpgrade|track\(/)
 })
 
@@ -122,9 +124,10 @@ test('"Rate a few wines first" shows only without ratings and without the quiz',
   assert.doesNotMatch(hub([bottle('A', 'Malbec', 8)], null), /Rate a few wines first/)
 })
 
-test('one rated wine keeps the results as they were, 50s included', () => {
+test('one real score keeps the results as they were, 50s included', () => {
   const matches = match(SCANNED, [bottle('A', 'Malbec', 8)])
   assert.equal(menu.isUnranked(matches), false)
+  assert.equal(menu.unrankedNotice(matches, [bottle('A', 'Malbec', 8)], 'taste_first', null), null)
   assert.deepEqual(matches.map((m) => [m.wineName, m.score]), [
     ['Orchard Bend Malbec', 77],
     ['Plain Creek Pinot Noir', 65],
@@ -137,4 +140,58 @@ test('quiz answers keep the results as they were, even for a wine they say nothi
   const matches = match([...SCANNED, { vintage: 'NV', name: 'House Pour', price: '$12' }], [], prior)
   assert.equal(menu.isUnranked(matches), false)
   assert.equal(matches.find((m) => m.wineName === 'House Pour')?.score, 50)
+})
+
+// Criterion 9: lists the cellar and the quiz say nothing about.
+const named = (...names: string[]): ParsedMenuWine[] => names.map((name) => ({ vintage: '2020', name, price: '$40' }))
+const REGIONAL = named('Chablis', 'Chianti Classico', 'Barolo', 'Côtes du Rhône', 'Saint-Émilion')
+const dinner = quiz.buildTastePrior({ types: ['Red'], sweetness: 'dry', zest: 'smooth', coffee: 'black', texture: 'cream' }, 1)
+const beginner = quiz.buildTastePrior(
+  { intent: 'learn', types: ['new'], sweetness: 'unsure', zest: 'unsure', coffee: 'none', texture: 'unsure', bubbles: 'sometimes' },
+  1,
+)
+
+test('a list the quiz says nothing about is unranked, with the plain line and no quiz offer', () => {
+  for (const [list, taste] of [[REGIONAL, dinner], [named('Pinot Noir', 'Sancerre', 'Malbec', 'Chardonnay'), beginner]] as const) {
+    const matches = match(list, [], taste)
+    assert.equal(menu.isUnranked(matches), true)
+    assert.equal(menu.unrankedNotice(matches, [], 'taste_first', taste), 'no-match')
+  }
+})
+
+test('a list rated wines say nothing about is unranked the same way', () => {
+  const cellar = [bottle('A', 'Malbec', 8)]
+  const matches = match(REGIONAL, cellar)
+  assert.equal(menu.isUnranked(matches), true)
+  assert.equal(menu.unrankedNotice(matches, cellar, 'taste_first', null), 'no-match')
+})
+
+test('a loved region is a real score', () => {
+  const rioja = { ...bottle('Old Favourite', '', 9), region: 'Rioja' }
+  assert.equal(menu.isUnranked(match(named('Rioja Reserva'), [rioja])), false)
+})
+
+test('a list that still cannot be ranked is left alone, so scoring it again never loops', () => {
+  assert.equal(menu.rankedSince(match(REGIONAL, [], dinner), [], 'taste_first', dinner), null)
+  assert.equal(menu.rankedSince(match(REGIONAL), [], 'taste_first', dinner), null)
+  const ranked = menu.rankedSince(match(SCANNED), [], 'taste_first', prior)
+  assert.ok(ranked)
+  assert.equal(menu.rankedSince(ranked, [], 'taste_first', prior), null)
+})
+
+test('ratings that arrive after the scan rank the list, and the quiz offer goes', () => {
+  const before = match(SCANNED)
+  const cellar = [bottle('A', 'Malbec', 8)]
+  const after = menu.rankedSince(before, cellar, 'taste_first', null)
+  assert.deepEqual(after, match(SCANNED, cellar), 'as if the cellar had loaded first')
+  assert.equal(menu.unrankedNotice(after, cellar, 'taste_first', null), null)
+  // Even when they say nothing about this list, someone with ratings isn't offered the quiz.
+  assert.equal(menu.unrankedNotice(match(REGIONAL), cellar, 'taste_first', null), 'no-match')
+})
+
+test('the plain line is its own line above the list', () => {
+  const line = src.indexOf("{notice === 'no-match' && (")
+  assert.ok(line > src.indexOf('className="menu-results-header"'))
+  assert.ok(line < src.indexOf('<ol className="menu-results"'))
+  assert.match(src, /We couldn’t match these wines to your taste yet\./)
 })
