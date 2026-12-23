@@ -8,6 +8,8 @@ import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from '../src/config.ts'
 import { FREE_AI_SCANS } from '../supabase/functions/_shared/scanQuota.ts'
 // @ts-expect-error plain JavaScript, no types
 import { BACKEND, createBackend, SECOND_USER_ID, USER_ID } from './harness/backend.mjs'
+// @ts-expect-error plain JavaScript, no types
+import { INVENTED } from './store/fixture.mjs'
 
 /** In the Pro sheet's harness-only footer (src/components/ProPaywallSheet.tsx). */
 const MARKER = 'decanti-harness-footer'
@@ -40,6 +42,7 @@ test('the harness Pro footer is in the harness bundle and never in the mobile on
     assert.ok(!mobile.includes(MARKER), 'the marker reached the mobile bundle')
     assert.ok(!mobile.includes(STORE_SWITCH), 'the stand-in store reached the mobile bundle')
     assert.ok(!mobile.includes('__HARNESS__'), 'the switch is not compiled away')
+    for (const producer of INVENTED.producers) assert.ok(!mobile.includes(producer), `the store screenshots' ${producer} reached the mobile bundle (#514)`)
 
     // Real keys in the environment stay out of the harness bundle.
     build('harness', join(out, 'harness'), { VITE_SUPABASE_URL: 'https://realproj.supabase.co', VITE_SUPABASE_ANON_KEY: 'eyJreal.x.y', VITE_POSTHOG_KEY: 'phc_real' })

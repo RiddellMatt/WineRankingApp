@@ -70,6 +70,7 @@ await page.close() // the script ends once every page is closed
   ```
 
   For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example.
+- **Pictures of only the app:** `tabBar: 'ios-empty'` lays the app out for the iOS tab bar but draws no stand-in, and `pixelRatio` sets the pixels per CSS px. The store screenshots use both, at their own sizes (`docs/store/SCREENSHOTS.md`). `pageErrors(page)` and `unansweredRequests()` say what has gone wrong so far.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
 `npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- 31 33` runs just those, and `-- plan` the checks with "plan" in their name. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in, opening without a connection). It takes about 25 minutes.

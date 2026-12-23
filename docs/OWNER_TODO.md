@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Store screenshots (#514)
+
+- [ ] **Decide three things about the store screenshots** (2026-12-23, issue #514). Reply in chat; the finished set can't be built without the first.
+  1. Pick one of the art director's three directions on the issue: A Cellar Door, B Terracotta Label or C Tasting Flight. The art director recommends B. Both the Red and White themes are captured, so any of them works.
+  2. Say whether iPhone screenshots without the iPhone tab bar are fine. They come from a browser, which can't draw it, and we don't draw a fake one. The other way is a paid simulator run.
+  3. Read the captions on the issue and say yes or change them. For "Your wine passport, region by region": the passport stamps countries, and a region only after three wines from it, so the shot shows three region stamps above the countries. The art director suggests "Your wine passport, stamped as you taste." instead.
+  Why: both store listings need this set before release.
+
 ### Website badges and icon (#515)
 
 - [ ] **Before launch: accept Apple's App Store badge terms** (2026-12-23, issue #515).
