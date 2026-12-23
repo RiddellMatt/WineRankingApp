@@ -27,6 +27,7 @@ import { adsDebugProbeEnabled, adsEnabledForAccount } from './lib/adConfig'
 import { AdBannerProbe } from './components/AdBannerProbe'
 import { setBannerAdDebug } from './lib/bannerAdDebug'
 import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/bannerAds'
+import { useUpdateRequired } from './lib/minVersion'
 import { isNativeApp } from './lib/platform'
 import { notePaywallSource, setUserProperties, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
 import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenueCat'
@@ -641,6 +642,9 @@ export default function App() {
     localPro: pro,
   })
 
+  // Too old to keep working (UpdateGate): the native tab bar and the ad sit above the web page, so they go too.
+  const updateRequired = useUpdateRequired()
+
   useEffect(() => onLaunchComplete(() => setLaunchComplete(true)), [])
 
   useEffect(() => {
@@ -654,7 +658,7 @@ export default function App() {
 
   useEffect(() => {
     if (!isNativeIosTabBar() || authLoading || !launchComplete) return
-    if (!mainAppShell || authGateScreen) {
+    if (!mainAppShell || authGateScreen || updateRequired) {
       void hideNativeTabBar()
       return
     }
@@ -663,7 +667,7 @@ export default function App() {
       pro,
       selected: lastNativeTabRef.current,
     })
-  }, [authLoading, launchComplete, mainAppShell, authGateScreen, cloudUser, pro])
+  }, [authLoading, launchComplete, mainAppShell, authGateScreen, updateRequired, cloudUser, pro])
 
   useEffect(() => {
     if (view !== 'profile') void selectNativeTab(view)
@@ -680,6 +684,7 @@ export default function App() {
       !launchComplete ||
       !mainAppShell ||
       authGateScreen ||
+      updateRequired ||
       !adsAllowed
     ) {
       if (isNativeApp() && adsDebugProbeEnabled()) {
@@ -687,11 +692,13 @@ export default function App() {
           'gated',
           !launchComplete
             ? 'launch sequence'
-            : authGateScreen
-              ? 'sign-in required'
-              : !mainAppShell
-                ? 'app loading'
-                : 'subscriber gate',
+            : updateRequired
+              ? 'update required'
+              : authGateScreen
+                ? 'sign-in required'
+                : !mainAppShell
+                  ? 'app loading'
+                  : 'subscriber gate',
         )
       }
       void stopBannerAds()
@@ -699,7 +706,7 @@ export default function App() {
     }
     void startBannerAds()
     // Intentionally no cleanup — profileLoaded used to stop+restart and detach listeners mid-request.
-  }, [launchComplete, mainAppShell, authGateScreen, adsAllowed])
+  }, [launchComplete, mainAppShell, authGateScreen, updateRequired, adsAllowed])
 
   const cellarProgressReady =
     cellarReady && (!cloudUser || profileLoaded) && friendCountLoaded

@@ -19,6 +19,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | Event | When | Properties |
 |-------|------|------------|
 | `app_opened` | App starts | Every event also carries `platform`, `app_env` (`dev` or `release`), `app_version` and `app_build` (store version and build number; `web` on the website) |
+| `update_required_shown` | "Time to update" covers a build that is too old (#454). Once per app run | |
+| `update_store_tapped` | "Update Decanti" is tapped on that screen | |
 | `signed_up` | First session of a new account, any sign-in method. Sent once per account: the app claims it server-side (`claim_signup_event`, #396) and sends it only if it wins, so a second device, the phone's clock or a late first session can't double-count or lose it. Accounts over 7 days old by the server's clock never send it | `method`, `referred` (an invite code was used) |
 | `signed_in` | An existing account signs in on this device (not app restarts), including a new account whose `signed_up` another device or an earlier session already sent | `method` |
 | `password_reset_requested` | "Forgot password?" sends a reset email | |

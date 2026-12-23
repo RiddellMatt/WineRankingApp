@@ -115,8 +115,8 @@ function releaseBrowser() {
 }
 
 /** Runs before the app's own code on every load. */
-function prepare({ now, startedAt, storage, phone }) {
-  if (phone) window.harnessPhone = { platform: phone, opened: [], browserOpen: false }
+function prepare({ now, startedAt, storage, phone, build }) {
+  if (phone) window.harnessPhone = { platform: phone, build, opened: [], browserOpen: false }
   // Only once: a relaunch finds what the app left, such as nothing after a sign-out.
   if (sessionStorage.getItem('harness.load') === null) {
     for (const [key, value] of Object.entries(storage)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
@@ -212,8 +212,9 @@ function choose(name, value, allowed) {
  * - `store`: a stand-in app store whose link to the account fails (store.ts)
  * - `phone`: 'ios' or 'android' makes the app think it runs there, with a stand-in
  *   sign-in browser (phone.ts); see `openedInBrowser`, `closeBrowser` and `finishSignIn`
+ * - `build`: that phone's installed build number, as text; null when it can't be read
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null, build = '100' } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, SIZES)
@@ -326,6 +327,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
     now: NOW,
     startedAt,
     phone,
+    build,
     storage: {
       ...(signedOut ? {} : { [phone ? PHONE_SESSION_KEY : SESSION_KEY]: JSON.stringify(backend.session()) }),
       'decanti.theme': THEMES[theme],
@@ -407,7 +409,7 @@ export async function expireSession(page) {
   }, SESSION_KEY)
 }
 
-/** With `phone`: every address the app opened in the sign-in browser since the page loaded, oldest first. */
+/** With `phone`: every address the app opened in the sign-in browser or handed to the phone since the page loaded, oldest first. */
 export const openedInBrowser = (page) => page.evaluate(() => window.harnessPhone.opened)
 
 /** With `phone`: the person closes the browser, and the app is told (`browserFinished`). */

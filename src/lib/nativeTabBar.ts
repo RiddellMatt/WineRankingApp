@@ -20,6 +20,8 @@ function currentTheme(): AppTheme {
 }
 
 let visible = false
+/** Counts hides, so a sync still on its way can't bring the bar back after one. */
+let hides = 0
 let listenerReady = false
 let onSelectHandler: ((id: NativeTabId) => void) | null = null
 
@@ -68,6 +70,7 @@ export async function hideNativeTabBar(): Promise<void> {
   if (!isNativeIosTabBar()) return
   document.documentElement.classList.remove('native-ios-tab-bar')
   visible = false
+  hides++
   try {
     await TabBar.hide()
   } catch {
@@ -83,7 +86,9 @@ export async function syncNativeTabBar(options: {
 }): Promise<void> {
   if (!isNativeIosTabBar()) return
 
+  const hidesBefore = hides
   await ensureListener()
+  if (hides !== hidesBefore) return
   document.documentElement.classList.add('native-ios-tab-bar')
 
   const tabs = buildTabs(options.signedIn, options.pro)
@@ -92,8 +97,11 @@ export async function syncNativeTabBar(options: {
   try {
     await TabBar.setColors({ selectedColor: NATIVE_TAB_SELECTED[currentTheme()] })
     await TabBar.setTabs({ tabs, selectedTabId })
+    if (hides !== hidesBefore) return
     if (!visible) {
       await TabBar.show()
+      // A hide sent meanwhile reached the phone after the show.
+      if (hides !== hidesBefore) return
       visible = true
     }
     window.setTimeout(() => {
