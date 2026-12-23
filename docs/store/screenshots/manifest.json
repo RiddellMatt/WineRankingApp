@@ -4,7 +4,7 @@
   "files": [
     {
       "file": "ios-6.9/01-menu-scan.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1320,
       "height": 2868,
@@ -13,7 +13,7 @@
     },
     {
       "file": "ios-6.9/02-cellar.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1320,
       "height": 2868,
@@ -22,7 +22,7 @@
     },
     {
       "file": "ios-6.9/03-friends.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1320,
       "height": 2868,
@@ -31,7 +31,7 @@
     },
     {
       "file": "ios-6.9/04-wine.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1320,
       "height": 2868,
@@ -40,7 +40,7 @@
     },
     {
       "file": "ios-6.9/05-passport.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "red",
       "width": 1320,
       "height": 2868,
@@ -49,7 +49,7 @@
     },
     {
       "file": "ios-6.3/01-menu-scan.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1206,
       "height": 2622,
@@ -58,7 +58,7 @@
     },
     {
       "file": "ios-6.3/02-cellar.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1206,
       "height": 2622,
@@ -67,7 +67,7 @@
     },
     {
       "file": "ios-6.3/03-friends.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1206,
       "height": 2622,
@@ -76,7 +76,7 @@
     },
     {
       "file": "ios-6.3/04-wine.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1206,
       "height": 2622,
@@ -85,7 +85,7 @@
     },
     {
       "file": "ios-6.3/05-passport.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "red",
       "width": 1206,
       "height": 2622,
@@ -94,37 +94,37 @@
     },
     {
       "file": "play/01-menu-scan.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1080,
       "height": 1920,
       "caption": "Scan a wine list. See what matches your taste.",
-      "alt": "Results of scanning a restaurant wine list: a top pick and a second bottle, each with its match percentage and the reasons it fits.",
+      "alt": "Wine list scan results: two bottles with match percentages and reasons. Your personal score is locked, and saving is a Pro feature.",
       "sha256": "12f9708c0c15a92db71f68853a091fcfbb47fcd110babaf30546ce2ac56c4811"
     },
     {
       "file": "play/02-cellar.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1080,
       "height": 1920,
       "caption": "Rate your wines and see them ranked.",
-      "alt": "The cellar in Decanti: wines in order of their rating out of 10, with a gold, silver and bronze medal on the first three.",
+      "alt": "The cellar: your wines numbered in order of their rating out of 10, the first three numbers in gold, silver and bronze.",
       "sha256": "5da6707217fa4d1de6e2c538985553902816d2613c495c277e3ebbb7e4c72572"
     },
     {
       "file": "play/03-friends.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1080,
       "height": 1920,
       "caption": "See the bottles your friends share.",
       "alt": "A feed of wines three friends tried, each with the producer, the friend's score out of 10 and buttons to react or save it.",
-      "sha256": "8a916480cc2bb46d030157814dfef08af95fd3f7a60b3fbcd42893161e6be820"
+      "sha256": "2f169bc3a4691aa42db2206fed248617dc8c37f65186083206aefee907b7be38"
     },
     {
       "file": "play/04-wine.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1080,
       "height": 1920,
@@ -134,17 +134,17 @@
     },
     {
       "file": "play/05-passport.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "red",
       "width": 1080,
       "height": 1920,
       "caption": "Your wine passport, stamped as you taste.",
-      "alt": "A wine passport in the dark Red theme: stamps for Burgundy, Piedmont and Tuscany above stamps for nine countries.",
+      "alt": "Your stamps: Burgundy, Piedmont and Tuscany marked complete, above nine countries, each with its number of wines.",
       "sha256": "61ed1d7157211ec5dfca7320eca1c7f5451ba255d0668ad1c62abeb66f3e0a03"
     },
     {
       "file": "play/feature-graphic.png",
-      "commit": "3edb87dccbecd610c1e990406e88378ed30d95c7",
+      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
       "theme": "white",
       "width": 1024,
       "height": 500,
