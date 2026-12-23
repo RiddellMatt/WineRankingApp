@@ -39,6 +39,15 @@ Newest first. Each item says where it came from and why it matters.
   3. Tell Claude what you saw. Claude ticks the two #515 lines in `docs/team/NATIVE_CHECKS.md`.
   Why: Claude can only test in Chromium. These pages are part of signing in, and a page without its style looks like a scam.
 
+### Old iPhones (#519)
+
+- [ ] **Before release: find an iPhone on iOS 15.0 to 16.3** (2026-12-23, issue #519). Only if Claude can't get an old iOS simulator on Codemagic, which isn't known yet.
+  1. On your own or a borrowed iPhone, open Settings → General → About and read "iOS Version". An iPhone 6s, 7 or first-generation SE can't go past iOS 15, so it is the likeliest. Don't update it. 15.0 to 15.3 is best, then 15.4 to 15.8, then 16.0 to 16.3.
+  2. Tell Claude the model and version, or that you can't find one. If you can't, say whether you accept releasing on the automated checks alone.
+  3. On the first TestFlight build with this fix, install Decanti on that phone and open it. It should get past the launch screen.
+  4. Tap "Try it first", save a wine, open Add, then scan a wine list with the basic scan. Tell Claude what you saw. Claude ticks the #519 and #333 lines in `docs/team/NATIVE_CHECKS.md`.
+  Why: before this fix the app could not start on these versions, which the App Store would still offer it to, and Claude can only test on newer ones.
+
 ### Minimum version (#454)
 
 - [ ] **Try the "Time to update" screen on your phone before release** (2026-12-22, issue #454). Do this on the first TestFlight build that contains it.

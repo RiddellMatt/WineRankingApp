@@ -28,6 +28,29 @@
         }
       } catch (e) {}
     </script>
+    <!-- iOS 15.0 to 15.3 don't have these two (#519). Here, not in a module: the app's own files use them while loading. -->
+    <script>
+      if (!Object.hasOwn) {
+        Object.defineProperty(Object, 'hasOwn', {
+          configurable: true,
+          writable: true,
+          value: function (object, key) {
+            return Object.prototype.hasOwnProperty.call(object, key);
+          }
+        });
+      }
+      if (!crypto.randomUUID) {
+        crypto.randomUUID = function () {
+          var bytes = crypto.getRandomValues(new Uint8Array(16));
+          bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+          bytes[8] = (bytes[8] & 0x3f) | 0x80; // the standard variant
+          var hex = Array.from(bytes, function (byte) {
+            return (byte + 0x100).toString(16).slice(1);
+          }).join('');
+          return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+        };
+      }
+    </script>
     <script>
       try {
         if (/^(capacitor|ionic):/.test(window.location.protocol)) {
