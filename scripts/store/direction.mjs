@@ -38,7 +38,7 @@ export const TYPE = { weight: 800, lineHeight: 1.18, letterSpacing: '-0.02em' }
 export const LAYOUT = {
   'ios-6.9': { band: 472, left: 66, size: 85, skip: 0 },
   'ios-6.3': { band: 404, left: 60, size: 78, skip: 6 },
-  play: { band: 326, left: 54, size: 70, skip: 8 },
+  play: { band: 322, left: 54, size: 70, skip: 8 },
 }
 
 /** The Play feature graphic: the wordmark on a pale tint, the first caption on the label. */

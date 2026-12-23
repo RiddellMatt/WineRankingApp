@@ -234,7 +234,9 @@ async function problemsOn(page, shot, set, theme) {
   problems.push(...cut)
   const inPixels = (px) => Math.round(px * set.pixelRatio)
   const scaled = ({ x, y, width, height: h, ...rest }) => ({ x: inPixels(x), y: inPixels(y), width: inPixels(width), height: inPixels(h), ...rest })
-  const boxes = { claim: [], pro: [], parts: parts.map(scaled), floor: inPixels(end), sheet: sheet && { top: inPixels(sheet.top), radius: inPixels(sheet.radius) } }
+  const boxes = { claim: [], pro: [], parts: parts.map(scaled), floor: inPixels(end),
+    // Rounded up: a sheet can start between two pixels, and the upper one is the dimmed screen behind it.
+    sheet: sheet && { top: Math.ceil(sheet.top * set.pixelRatio - 0.01), radius: inPixels(sheet.radius) } }
   const elements = []
   for (const [kind, parts] of [['claim', shot.claim], ['pro', shot.pro.map((selector) => ({ selector, count: 1 }))]]) {
     for (const { selector, count } of parts) {

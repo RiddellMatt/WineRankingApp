@@ -88,7 +88,7 @@ export const SHOTS = [
   },
   {
     id: '05-passport',
-    scroll: { 'ios-6.3': -6 },
+    scroll: { 'ios-6.3': -11 },
     caption: 'Your wine passport, stamped as you taste.',
     alt: 'A wine passport in the dark Red theme: stamps for Burgundy, Piedmont and Tuscany above stamps for nine countries.',
     async open(page) {
