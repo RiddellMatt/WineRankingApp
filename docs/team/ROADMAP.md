@@ -29,11 +29,8 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
-<<<<<<< HEAD
 - 2026-12-22: #483 share cards carry the real wordmark and the app's fonts, with the score as the main element and a cut name keeping its vintage; the share sheet's targets are neutral line icons with full names (PR #485, gate:board, merged on Matt's OK; QA, UX and art director pass). Phone checks queued in `docs/team/NATIVE_CHECKS.md`. Leftovers: #486 slow offline share, #487 offline banner on the recap's share screen, #488 story cards under Instagram's header (all p2).
-=======
 - 2026-12-22: #458 closing the Google or Apple browser without signing in makes "Save your account" and the welcome screen ready again within a second, silently, and a sign-in that finishes later still counts (PR #490, gate:board). The render harness has a stand-in phone browser. Phone checks are queued in `docs/team/NATIVE_CHECKS.md`.
->>>>>>> origin/main
 - 2026-12-22: #475 at launch, a paid answer from the server counts as soon as it arrives: Pro shows and the 7-day clock clears while the later launch reads are still out, a later failed or slow step doesn't undo it, and "free" still waits for the end of the load, after the store check (PR #476, in review, gate:board for money; to be merged before the next app build). Touches the same launch load as #452 part B.
 - 2026-12-22: #452 part A, email on the welcome screen can't replace an account saved on the phone: it opens that account first, or says it will once it reconnects, and "Use another account" asks before ending one that won't come back (PR #470, gate:board; QA and UX pass). iPhone checks are queued in `docs/team/NATIVE_CHECKS.md`.
 - 2026-12-22: #440 website, a support page at `/support.html` (get help, free AI scans, restore, cancel, delete account) linked from five footers, and three copy lines corrected (5 free AI scans not 2, label scans are not Pro-only, rank is by score) (PR #468, gate:board because the site deploys on merge; QA and UX pass). After the deploy: Matt tests the support inbox and approves the store support-link change. Leftovers: #469.
