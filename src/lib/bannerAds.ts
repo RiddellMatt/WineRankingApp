@@ -21,6 +21,8 @@ import { isNativeApp } from './platform'
 import { bannerMarginAboveDock, isBannerChromeSettled } from './bannerChrome'
 
 let running = false
+/** Counts starts, so one that was stopped can tell it is out of date, even after another has begun. */
+let latestStart = 0
 let activeAdUnitId: string | null = null
 let productionLoadFailed = false
 let requestNonPersonalizedAds = false
@@ -38,6 +40,11 @@ let chromeGeneration = 0
 /** Reserve space while loading; adaptive banners are often taller than 50pt. */
 const PENDING_SLOT_PX = 60
 const PROVISIONAL_BANNER_HEIGHT_PX = 60
+
+/** Check after every wait: an out-of-date start must ask for nothing and leave the state above alone. */
+function isCurrentStart(start: number): boolean {
+  return running && start === latestStart
+}
 
 /** Google errors that mean prod will not fill soon — avoid reserved empty gutter. */
 function isAdAccountOrSetupBlock(message: string): boolean {
@@ -141,7 +148,7 @@ function bannerOptions(adId: string): BannerAdOptions {
   }
 }
 
-async function ensureConsent(): Promise<boolean> {
+async function ensureConsent(start: number): Promise<boolean> {
   requestNonPersonalizedAds = false
   if (shouldUseTestAdUnits()) {
     requestNonPersonalizedAds = true
@@ -151,9 +158,11 @@ async function ensureConsent(): Promise<boolean> {
   try {
     setBannerAdDebug('consent', 'requesting')
     let consent = await withTimeout(AdMob.requestConsentInfo(), 12_000, 'UMP consent info')
+    if (!isCurrentStart(start)) return false
     if (consent.isConsentFormAvailable && consent.status === AdmobConsentStatus.REQUIRED) {
       setBannerAdDebug('consent', 'form')
       consent = await withTimeout(AdMob.showConsentForm(), 120_000, 'UMP consent form')
+      if (!isCurrentStart(start)) return false
     }
     if (!consent.canRequestAds) {
       console.warn('AdMob banner: consent blocked personalized ads', {
@@ -168,6 +177,7 @@ async function ensureConsent(): Promise<boolean> {
     }
     return true
   } catch (err) {
+    if (!isCurrentStart(start)) return false
     // Consent status unknown: keep serving, but only non-personalized ads.
     console.warn('AdMob banner: consent check failed (continuing non-personalized)', err)
     requestNonPersonalizedAds = true
@@ -182,16 +192,20 @@ async function ensureConsent(): Promise<boolean> {
  * non-personalized. iOS shows the system prompt once; later calls are no-ops.
  * Never blocks ads: a denial just means limited ads.
  */
-async function ensureTrackingAuthorization(): Promise<void> {
+async function ensureTrackingAuthorization(start: number): Promise<void> {
   if (Capacitor.getPlatform() !== 'ios' || requestNonPersonalizedAds) return
   try {
     const { status } = await withTimeout(AdMob.trackingAuthorizationStatus(), 5_000, 'ATT status')
+    if (!isCurrentStart(start)) return
     setBannerAdDebug('att', status)
     if (status !== 'notDetermined') return
     await withTimeout(AdMob.requestTrackingAuthorization(), 120_000, 'ATT prompt')
+    if (!isCurrentStart(start)) return
     const after = await AdMob.trackingAuthorizationStatus()
+    if (!isCurrentStart(start)) return
     setBannerAdDebug('att', after.status)
   } catch (err) {
+    if (!isCurrentStart(start)) return
     console.warn('AdMob banner: tracking authorization check failed (continuing)', err)
   }
 }
@@ -278,22 +292,27 @@ function enqueueBannerPresent(task: () => Promise<void>): Promise<void> {
   return run
 }
 
-function armNativeLoadWatchdog(adId: string, ms = 8_000): void {
+function armNativeLoadWatchdog(start: number, adId: string, ms = 8_000): void {
   if (loadWatchdogTimer) clearTimeout(loadWatchdogTimer)
   loadWatchdogTimer = setTimeout(() => {
     loadWatchdogTimer = null
-    if (!running || nativeBannerSized) return
+    if (!isCurrentStart(start) || nativeBannerSized) return
     const margin = bannerBottomMarginPx()
     setBannerAdDebug('timeout', `retry BANNER m=${margin}`)
     presentedMargin = null
     lastPresentedSize = null
-    void enqueueBannerPresent(() => presentBanner(adId, BannerAdSize.BANNER))
+    void enqueueBannerPresent(() => presentBanner(start, adId, BannerAdSize.BANNER))
   }, ms)
 }
 
-async function presentBanner(adId: string, size = BannerAdSize.ADAPTIVE_BANNER): Promise<void> {
+async function presentBanner(
+  start: number,
+  adId: string,
+  size = BannerAdSize.ADAPTIVE_BANNER,
+): Promise<void> {
+  if (!isCurrentStart(start)) return
   await waitForSettledBannerChrome()
-  if (!running) return
+  if (!isCurrentStart(start)) return
   const margin = bannerBottomMarginPx()
   if (presentedMargin === margin && activeAdUnitId === adId && lastPresentedSize === size) return
   activeAdUnitId = adId
@@ -302,32 +321,34 @@ async function presentBanner(adId: string, size = BannerAdSize.ADAPTIVE_BANNER):
   setPendingAdSlot()
   setBannerAdDebug('show', `${size} m=${margin}`)
   await AdMob.showBanner({ ...bannerOptions(adId), adSize: size })
+  if (!isCurrentStart(start)) return
   presentedMargin = margin
-  armNativeLoadWatchdog(adId)
+  armNativeLoadWatchdog(start, adId)
 }
 
-async function tryTestBannerAfterProductionNoFill(): Promise<void> {
+async function tryTestBannerAfterProductionNoFill(start: number): Promise<void> {
   if (shouldUseTestAdUnits() || productionLoadFailed || !productionTestFallbackEnabled()) return
   const testId = googleTestBannerAdUnitId()
-  if (!testId || !running) return
+  if (!testId || !isCurrentStart(start)) return
   productionLoadFailed = true
   console.warn(
     'AdMob banner: production unit did not load — showing Google test banner so you can verify the pipeline.',
   )
   try {
     await AdMob.removeBanner()
+    if (!isCurrentStart(start)) return
     presentedMargin = null
     lastPresentedSize = null
-    await enqueueBannerPresent(() => presentBanner(testId))
+    await enqueueBannerPresent(() => presentBanner(start, testId))
   } catch (err) {
     console.warn('AdMob banner: test fallback failed', err)
   }
 }
 
-async function attachListeners(): Promise<void> {
-  if (listeners.length > 0) return
-  listeners = await Promise.all([
+async function attachListeners(start: number): Promise<void> {
+  const attached = await Promise.all([
     AdMob.addListener(BannerAdPluginEvents.SizeChanged, (size: AdMobBannerSize) => {
+      if (!isCurrentStart(start)) return
       setBannerInset(size.height)
       if (size.height > 0) {
         nativeBannerSized = true
@@ -339,12 +360,14 @@ async function attachListeners(): Promise<void> {
       }
     }),
     AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
+      if (!isCurrentStart(start)) return
       setBannerAdDebug('loaded', 'native creative')
       if (!nativeBannerSized) {
         setBannerInset(PROVISIONAL_BANNER_HEIGHT_PX)
       }
     }),
     AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (err) => {
+      if (!isCurrentStart(start)) return
       const message =
         typeof err === 'object' && err && 'message' in err
           ? String((err as { message?: string }).message)
@@ -360,14 +383,18 @@ async function attachListeners(): Promise<void> {
       } else {
         setPendingAdSlot()
       }
-      void tryTestBannerAfterProductionNoFill()
+      void tryTestBannerAfterProductionNoFill(start)
     }),
   ])
+  if (isCurrentStart(start)) listeners = attached
+  else await Promise.all(attached.map((h) => h.remove()))
 }
 
 async function detachListeners(): Promise<void> {
-  await Promise.all(listeners.map((h) => h.remove()))
+  // Let go of them before waiting: a new start may attach its own meanwhile.
+  const attached = listeners
   listeners = []
+  await Promise.all(attached.map((h) => h.remove()))
 }
 
 /** Show adaptive bottom banner for signed-in free users on native builds. */
@@ -392,6 +419,7 @@ export async function startBannerAds(): Promise<void> {
   }
 
   running = true
+  const start = ++latestStart
   productionLoadFailed = false
   nativeBannerSized = false
   presentedMargin = null
@@ -404,9 +432,11 @@ export async function startBannerAds(): Promise<void> {
   })
 
   try {
-    await attachListeners()
+    await attachListeners(start)
+    if (!isCurrentStart(start)) return
 
-    const ok = await ensureConsent()
+    const ok = await ensureConsent(start)
+    if (!isCurrentStart(start)) return
     if (!ok) {
       setBannerAdDebug('blocked', 'consent')
       running = false
@@ -415,7 +445,8 @@ export async function startBannerAds(): Promise<void> {
       return
     }
 
-    await ensureTrackingAuthorization()
+    await ensureTrackingAuthorization(start)
+    if (!isCurrentStart(start)) return
 
     setBannerAdDebug('init', 'sdk')
     await withTimeout(
@@ -425,23 +456,27 @@ export async function startBannerAds(): Promise<void> {
       15_000,
       'AdMob.initialize',
     )
+    if (!isCurrentStart(start)) return
 
     try {
-      await enqueueBannerPresent(() => presentBanner(adId))
+      await enqueueBannerPresent(() => presentBanner(start, adId))
     } catch (firstErr) {
+      if (!isCurrentStart(start)) return
       if (shouldUseTestAdUnits() && Capacitor.getPlatform() === 'ios') {
         console.warn('AdMob adaptive banner failed, retrying BANNER at the settled margin', firstErr)
         setBannerAdDebug('retry', 'BANNER settled margin')
         presentedMargin = null
         lastPresentedSize = null
         await AdMob.removeBanner()
-        await enqueueBannerPresent(() => presentBanner(adId, BannerAdSize.BANNER))
+        await enqueueBannerPresent(() => presentBanner(start, adId, BannerAdSize.BANNER))
       } else {
         throw firstErr
       }
     }
+    if (!isCurrentStart(start)) return
     setBannerAdDebug('requested', 'awaiting native load')
   } catch (err) {
+    if (!isCurrentStart(start)) return
     const message = err instanceof Error ? err.message : String(err)
     setBannerAdDebug('error', message.slice(0, 72))
     console.warn('AdMob banner failed to start', err)
@@ -467,18 +502,14 @@ export async function stopBannerAds(): Promise<void> {
   }
   setBannerAdDebug('stopped')
   setBannerInset(0)
-  try {
-    await AdMob.removeBanner()
-  } catch {
-    // ignore
-  }
-  await detachListeners()
   activeAdUnitId = null
   productionLoadFailed = false
   requestNonPersonalizedAds = false
   nativeBannerSized = false
   presentedMargin = null
   lastPresentedSize = null
+  // Last, with nothing written after the wait: a new start may already be under way by then.
+  await Promise.allSettled([AdMob.removeBanner(), detachListeners()])
 }
 
 /**
@@ -488,6 +519,7 @@ export async function stopBannerAds(): Promise<void> {
 export async function refreshBannerMargin(force = false): Promise<void> {
   if (!running) return
   if (!force && !nativeBannerSized && presentedMargin === null) return
+  const start = latestStart
   const adId = activeAdUnitId ?? bannerAdUnitId()
   if (!adId) return
 
@@ -495,17 +527,18 @@ export async function refreshBannerMargin(force = false): Promise<void> {
   refreshMarginTimer = setTimeout(() => {
     refreshMarginTimer = null
     void enqueueBannerPresent(async () => {
-      if (!running) return
+      if (!isCurrentStart(start)) return
       await waitForSettledBannerChrome()
-      if (!running) return
+      if (!isCurrentStart(start)) return
       const margin = bannerBottomMarginPx()
       if (presentedMargin === margin) return
       if (!force && !nativeBannerSized) return
       try {
         await AdMob.removeBanner()
+        if (!isCurrentStart(start)) return
         presentedMargin = null
         lastPresentedSize = null
-        await presentBanner(adId)
+        await presentBanner(start, adId)
       } catch {
         // ignore
       }
