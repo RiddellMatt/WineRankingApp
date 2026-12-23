@@ -56,6 +56,8 @@ await page.close() // the script ends once every page is closed
   await finishSignIn(page, { error: 'Identity is already linked to another user' })
   ```
 
+  The installed build is 100; `build: '99'` changes it, and `null` makes it unreadable. The file that says which builds are too old allows any: answer `GET https://decantiwine.com/app-version.json` in `routes` to show "Time to update" (#454). A link that leaves the app, such as its store button, is noted in `openedInBrowser` and opens nothing.
+
   Saving a guest keeps their id; any other sign-in opens the `emailAccount` person, so pass one. Apple always takes the browser way, as on Android and older iOS builds: its native sheet isn't here. The rest of the phone stays the browser's: no ads, push or native tab bar, and a "Keyboard plugin is not implemented" page error on each load. It proves what the app does with these events, not when a real phone sends them.
 - **Your own data:** `routes` answers single requests. A scan has no default answer, so give it one:
 
@@ -69,7 +71,7 @@ await page.close() // the script ends once every page is closed
   For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
-`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- 31 33` runs just those, and `-- plan` the checks with "plan" in their name. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in). It takes about 18 minutes.
+`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- 31 33` runs just those, and `-- plan` the checks with "plan" in their name. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in). It takes about 21 minutes.
 
 When you add a check:
 

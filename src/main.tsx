@@ -18,6 +18,8 @@ import { initNativeShell } from './mobile/initNativeShell.ts'
 import { initAnalytics } from './lib/analytics.ts'
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx'
 import { FeedbackHost } from './components/FeedbackHost.tsx'
+import { UpdateGate } from './components/UpdateGate.tsx'
+import { startUpdateCheck } from './lib/minVersion.ts'
 import { hasCompletedRankingPreferenceSetup, saveLocalRankingPreference } from './lib/ranking.ts'
 import { SCREENSHOT_MODE } from './lib/screenshotMode.ts'
 import { loadWines, SAMPLE_WINES, saveWines } from './storage.ts'
@@ -47,3 +49,11 @@ createRoot(document.getElementById('root')!).render(
     </AppErrorBoundary>
   </StrictMode>,
 )
+
+// Its own root, beside the app's: it still shows when an old build crashes, and
+// everything else on the page can be held back behind it.
+if (startUpdateCheck()) {
+  const host = document.createElement('div')
+  document.body.append(host)
+  createRoot(host).render(<UpdateGate />)
+}

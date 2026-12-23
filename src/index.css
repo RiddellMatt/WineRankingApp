@@ -13288,3 +13288,114 @@ html.vt-grow::view-transition-old(root),
 html.vt-grow::view-transition-new(root) {
   animation-duration: var(--dur-base);
 }
+
+/* "Time to update" (src/components/UpdateGate.tsx): over everything except the
+   launch screen (.app-launch-overlay), which fades out to reveal it. The copy
+   scrolls when it has to; the button and the line under it stay put. */
+.update-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483645;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding:
+    max(1rem, var(--safe-top))
+    max(1.5rem, var(--safe-right))
+    max(0.75rem, var(--safe-bottom))
+    max(1.5rem, var(--safe-left));
+  background: var(--bg);
+  background-image: var(--body-gradient);
+  color: var(--text);
+  text-align: center;
+  overscroll-behavior: none;
+  animation: motion-fade-in var(--dur-base) var(--ease-out);
+}
+
+.update-gate.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.update-gate-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.update-gate-copy {
+  width: 100%;
+  max-width: 28rem;
+  margin: auto;
+  padding: 0.5rem 0;
+}
+
+/* The launch screen's size, until larger text needs the room. */
+.update-gate-logo {
+  display: block;
+  width: calc(min(100%, 84vw, 28rem) - var(--text-growth) * 10);
+  height: auto;
+  margin: 0 auto;
+}
+
+.update-gate-copy h1 {
+  margin: 0.5rem 0 0.6rem;
+  font-family: var(--font-display);
+  font-size: var(--fs-28);
+  line-height: 1.2;
+}
+
+.update-gate-copy h1:focus {
+  outline: none;
+}
+
+.update-gate-copy p {
+  margin: 0 auto;
+  max-width: 22rem;
+  color: var(--text-dim);
+  font-size: var(--fs-17);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.update-gate-btn {
+  flex-shrink: 0;
+  align-self: center;
+  width: 100%;
+  max-width: 28rem;
+  min-height: 3rem;
+  margin-top: 1rem;
+  font-size: var(--fs-17);
+}
+
+.update-gate-failure {
+  flex-shrink: 0;
+  display: grid;
+  margin-top: 0.6rem;
+  color: var(--text-dim);
+  font-size: var(--fs-15);
+  line-height: 1.35;
+}
+
+.update-gate-failure p {
+  grid-area: 1 / 1;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.update-gate-failure p[aria-hidden] {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-gate {
+    animation: none;
+  }
+
+  .update-gate.is-leaving {
+    transition: none;
+  }
+}
