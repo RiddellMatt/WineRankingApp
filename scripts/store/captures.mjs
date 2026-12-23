@@ -3,9 +3,11 @@
  * for the composed set (#514): a compose step calls `readCaptures(folder)` and
  * needs neither the app nor Playwright. Guide: docs/store/SCREENSHOTS.md.
  */
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { SETS, SHOTS, THEMES } from './shots.mjs'
 
 /** Google Play's limit for one screenshot; Apple gives none. */
@@ -32,17 +34,43 @@ export function pngProblems(buffer, { width, height }) {
   return problems
 }
 
+const headCommit = () => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: fileURLToPath(new URL('.', import.meta.url)) }).toString().trim()
+
+/** Why this list isn't today's whole set: each size, theme and shot once, as `SETS` has it, from a clean `commit`. */
+function setProblems({ commit: from, clean, captures }, commit, requireClean) {
+  const problems = []
+  if (from !== commit) problems.push(`was captured at commit ${String(from).slice(0, 12)}, not this one (${commit.slice(0, 12)})`)
+  if (requireClean && clean !== true) problems.push('was captured with uncommitted changes (clean is not true)')
+  const listed = new Map()
+  for (const capture of captures) {
+    const key = `${capture.set}/${capture.theme}/${capture.shot}`
+    listed.set(key, [...(listed.get(key) ?? []), capture])
+  }
+  for (const set of SETS) for (const theme of THEMES) for (const shot of SHOTS) {
+    const key = `${set.id}/${theme}/${shot.id}`
+    const found = listed.get(key) ?? []
+    listed.delete(key)
+    if (found.length !== 1) problems.push(found.length ? `lists ${key} ${found.length} times` : `is missing ${key}`)
+    else if (found[0].file !== `${key}.png` || found[0].width !== set.width || found[0].height !== set.height || found[0].pixelRatio !== set.pixelRatio) {
+      problems.push(`has the wrong file or size for ${key}`)
+    }
+  }
+  problems.push(...[...listed.keys()].map((key) => `lists ${key}, which isn't in the set`))
+  return problems
+}
+
 /**
  * Every raw capture in a folder that `npm run store:screenshots` wrote, checked
  * against captures.json: `{ commit, clean, captures: [{ set, theme, shot, file,
  * path, width, height, pixelRatio, tabBarSpace, claim, pro, sha256 }] }`. Boxes
- * are `{ x, y, width, height }` in the file's pixels. Throws if a file is
- * missing, changed or the wrong kind.
+ * are `{ x, y, width, height }` in the file's pixels. Throws if the set isn't
+ * whole, is from another commit or uncommitted changes, or a file is missing,
+ * changed or the wrong kind.
  */
-export function readCaptures(folder) {
+export function readCaptures(folder, { commit = headCommit(), requireClean = true } = {}) {
   const index = JSON.parse(readFileSync(join(folder, 'captures.json'), 'utf8'))
-  const wanted = SETS.length * THEMES.length * SHOTS.length
-  if (index.captures.length !== wanted) throw new Error(`${folder} lists ${index.captures.length} captures, not ${wanted}`)
+  const wrong = setProblems(index, commit, requireClean)
+  if (wrong.length) throw new Error(`${folder} can't be used: ${wrong.slice(0, 5).join('; ')}${wrong.length > 5 ? `; and ${wrong.length - 5} more` : ''}. Run npm run store:screenshots on a clean checkout.`)
   return {
     ...index,
     captures: index.captures.map((capture) => {

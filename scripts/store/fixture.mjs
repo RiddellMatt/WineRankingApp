@@ -41,7 +41,7 @@ const CELLAR = [
   ['Langhe Nebbiolo', 'Tenuta Morvelle', 2021, 'Red', 'Nebbiolo', 'Piedmont, Italy', 29, 8.25, 2],
   [DETAIL_WINE, 'Cascina Ormevento', 2019, 'Red', 'Nebbiolo', 'Piedmont, Italy', 78, 9.75, 5, {
     rating_value: 9.25,
-    notes: 'Rose, dried cherry and a little tar. Opened up after an hour, and even better with the mushroom risotto.',
+    notes: 'Rose, dried cherry and a little tar.',
     purchased_at: 'Trattoria Ombrevia, Chicago, Illinois',
     with_friend_ids: [MAREN.id],
     tasting_tags: ['floral', 'earthy'],
@@ -72,26 +72,55 @@ export const COMPLETED_REGIONS = ['burgundy', 'piedmont', 'tuscany']
  */
 const FRIEND_WINES = [
   [MAREN, ['Etna Rosso', 'Contrada Fiammula', 2021, 'Red', 'Nerello Mascalese', 'Sicily, Italy', 38, 9.25, 2.5 / 24]],
-  [THEO, ['Cabernet Sauvignon', 'Pellharrow', 2019, 'Red', 'Cabernet Sauvignon', 'Napa Valley, California', 72, 8.75, 5.5 / 24]],
+  [THEO, ['Cabernet', 'Pellharrow', 2019, 'Red', 'Cabernet Sauvignon', 'Napa Valley, California', 72, 8.75, 5.5 / 24]],
   [ANOUK, ['Albariño', 'Adega Mareluz', 2023, 'White', 'Albariño', 'Rías Baixas, Spain', 24, 8.5, 20.5 / 24]],
   [MAREN, ['Provence Rosé', 'Bastide Cigalune', 2023, 'Rosé', 'Grenache', 'Provence, France', 18, 8, 30.5 / 24]],
-  [THEO, ['Pinot Noir', 'Tarnfeather', 2020, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 44, 9, 52.5 / 24]],
+  [THEO, ['Pinot Noir Bannockburn', 'Tarnfeather', 2020, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 44, 9, 52.5 / 24]],
   [ANOUK, ['Chenin Blanc', 'Kloofwinden', 2022, 'White', 'Chenin Blanc', 'Stellenbosch, South Africa', 21, 8.25, 76.5 / 24]],
   [MAREN, ['Riesling Kabinett', 'Weingut Falkentritt', 2022, 'White', 'Riesling', 'Mosel, Germany', 26, 8.75, 100.5 / 24]],
   [THEO, ['Brut Champagne', 'Maison Aubrelle', null, 'Sparkling', 'Champagne Blend', 'Champagne, France', 58, 9, 124.5 / 24]],
 ]
 
+/**
+ * Maren's older wines, under the feed: with them she is ahead of the person on
+ * the passport's "Among friends" card, so no shot says the person leads anyone.
+ * name, producer, vintage, type, grape, region, then where she drank it.
+ */
+const MAREN_EARLIER = [
+  ['Grenache', 'Pellharrow', 2020, 'Red', 'Grenache', 'Paso Robles, California', 'Lantern & Quill, San Francisco, California'],
+  ['Cinsault', 'Kloofwinden', 2021, 'Red', 'Cinsault', 'Stellenbosch, South Africa', 'Trattoria Ombrevia, Chicago, Illinois'],
+  ['Godello', 'Adega Mareluz', 2022, 'White', 'Godello', 'Valdeorras, Spain'],
+  ['Loureiro', 'Adega Mareluz', 2023, 'White', 'Loureiro', 'Vinho Verde, Portugal'],
+  ['Bonarda', 'Bodegas Arrumero', 2021, 'Red', 'Bonarda', 'Mendoza, Argentina'],
+  ['Semillon', 'Bindarrow Creek', 2020, 'White', 'Semillon', 'Hunter Valley, Australia'],
+  ['Syrah', 'Tarnfeather', 2020, 'Red', 'Syrah', "Hawke's Bay, New Zealand"],
+  ['Frappato', 'Contrada Fiammula', 2022, 'Red', 'Frappato', 'Sicily, Italy'],
+  // As many Italian reds as the person, or the card says the person leads on those.
+  ['Perricone', 'Contrada Fiammula', 2021, 'Red', 'Perricone', 'Sicily, Italy'],
+  ["Nero d'Avola", 'Contrada Fiammula', 2021, 'Red', "Nero d'Avola", 'Sicily, Italy'],
+  ['Cannonau', 'Podere Valtorrina', 2021, 'Red', 'Grenache', 'Sardinia, Italy'],
+  ['Morellino', 'Podere Valtorrina', 2022, 'Red', 'Sangiovese', 'Maremma, Tuscany, Italy'],
+  ['Grillo', 'Contrada Fiammula', 2023, 'White', 'Grillo', 'Sicily, Italy'],
+  ['Picpoul', 'Bastide Cigalune', 2023, 'White', 'Picpoul', 'Languedoc, France'],
+  ['Silvaner', 'Weingut Falkentritt', 2022, 'White', 'Silvaner', 'Franken, Germany'],
+  ['Blanc de Blancs', 'Maison Aubrelle', null, 'Sparkling', 'Chardonnay', 'Champagne, France'],
+  ['Zinfandel', 'Pellharrow', 2019, 'Red', 'Zinfandel', 'Lodi, California'],
+  ['Pinotage', 'Kloofwinden', 2020, 'Red', 'Pinotage', 'Swartland, South Africa'],
+  ['Mencía', 'Adega Mareluz', 2021, 'Red', 'Mencía', 'Bierzo, Spain'],
+  ['Pinot Gris', 'Tarnfeather', 2022, 'White', 'Pinot Gris', 'Marlborough, New Zealand'],
+]
+
 /** Saved from the friends' posts, so the feed shows one as "Saved". */
 const WISHLIST = [
-  ['Cabernet Sauvignon', 'Pellharrow', 2019, 'Red', 'Cabernet Sauvignon', 'Napa Valley, California', 72, 0, 0.1, { status: 'wishlist', tried_on: null }],
-  ['Pinot Noir', 'Tarnfeather', 2020, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 44, 0, 2, { status: 'wishlist', tried_on: null }],
+  ['Cabernet', 'Pellharrow', 2019, 'Red', 'Cabernet Sauvignon', 'Napa Valley, California', 72, 0, 0.1, { status: 'wishlist', tried_on: null }],
+  ['Pinot Noir Bannockburn', 'Tarnfeather', 2020, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 44, 0, 2, { status: 'wishlist', tried_on: null }],
 ]
 
 /** The wine list that was "photographed", in the shape scan-menu returns: these five fields and nothing else. */
 export const MENU = [
   { vintage: '2023', winery: 'Clos Vernadelle', name: 'Sancerre', price: '$52', description: 'Sauvignon Blanc, Loire' },
   { vintage: '2022', winery: 'Domaine Quillaudre', name: 'Chablis', price: '$66', description: 'Chardonnay, Burgundy' },
-  { vintage: '2022', winery: 'Alderquill', name: 'Pinot Noir', price: '$64', description: 'Sonoma Coast' },
+  { vintage: '', winery: 'Alderquill', name: 'Pinot Noir', price: '$64', description: 'Sonoma Coast' },
   { vintage: '2020', winery: 'Cascina Belfiorita', name: 'Barbaresco', price: '$88', description: 'Nebbiolo, Piedmont' },
   { vintage: '2021', winery: 'Finca Olvarenda', name: 'Malbec', price: '$48', description: 'Mendoza' },
   { vintage: '2020', winery: 'Quinta do Sarilhal', name: 'Douro Reserva', price: '$58', description: 'Touriga Nacional, Douro' },
@@ -134,6 +163,8 @@ export function routes() {
     ...CELLAR.map((wine, n) => wineRow(5, n, USER_ID, wine)),
     ...WISHLIST.map((wine, n) => wineRow(4, n, USER_ID, wine)),
     ...FRIEND_WINES.map(([friend, wine], n) => wineRow(6, n, friend.id, wine)),
+    ...MAREN_EARLIER.map(([name, winery, vintage, type, grape, region, place = ''], n) =>
+      wineRow(3, n, MAREN.id, [name, winery, vintage, type, grape, region, 24, 8, 20 + n * 6, { purchased_at: place }])),
   ].sort((a, b) => b.added_at - a.added_at)
   const profiles = [profileRow(USER_ID, INVENTED.people[0]), ...FRIENDS.map(({ id, name }) => profileRow(id, name))]
   const since = new Date(NOW - 150 * DAY).toISOString()

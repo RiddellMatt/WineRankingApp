@@ -30,7 +30,51 @@ function look({ unwanted, forbidden, floor }) {
   if (document.documentElement.scrollWidth > innerWidth) problems.push('scrolls sideways')
   if (!document.querySelector('#root .app .header')) problems.push("isn't the app")
   if (document.activeElement !== document.body) document.activeElement.blur()
-  return { problems, floor: Math.min(floor, ...[...document.querySelectorAll('.tabs-dock, .wine-detail-footer')].filter(inPicture).map((bar) => bar.getBoundingClientRect().top)) }
+  const bars = [...document.querySelectorAll('.tabs-dock, .wine-detail-footer')].filter(inPicture)
+  return { problems, floor: Math.min(floor, ...bars.map((bar) => bar.getBoundingClientRect().top)) }
+}
+
+/**
+ * Runs in the page: every line of text, and every chip, button or icon, that an
+ * edge of the picture cuts in two. The bottom is the file's own edge, the dock,
+ * a sheet's footer, or the edge of whatever scrolls; the top is where scrolled
+ * content goes under the header. Cards may run past an edge. On iPhone, the tab
+ * bar's space is not an edge: content runs on under the bar.
+ */
+function sliced() {
+  const bars = [...document.querySelectorAll('.tabs-dock, .wine-detail-footer')].filter((bar) => bar.checkVisibility() && bar.getBoundingClientRect().height)
+  const sheet = document.querySelector('.wine-detail-sheet')
+  const cut = []
+  const check = (element, box, what) => {
+    // The bars themselves, and what a sheet dims behind it, are not at an edge.
+    if (!box.height || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return
+    if (bars.some((bar) => bar.contains(element)) || (sheet && !sheet.contains(element))) return
+    const bottoms = [innerHeight, ...bars.map((bar) => bar.getBoundingClientRect().top)]
+    const tops = []
+    for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowY === 'visible') continue
+      bottoms.push(parent.getBoundingClientRect().bottom)
+      tops.push(parent.getBoundingClientRect().top)
+    }
+    if ([Math.min(...bottoms), ...tops].some((edge) => box.top < edge - 1 && box.bottom > edge + 1)) cut.push(`an edge cuts through ${what}`)
+  }
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node; (node = texts.nextNode());) {
+    if (!node.textContent.trim()) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    for (const box of range.getClientRects()) check(node.parentElement, box, `the text "${node.textContent.trim().slice(0, 40)}"`)
+  }
+  const clear = (colour) => /^(rgba\(.*, 0\)|transparent)$/.test(colour)
+  for (const element of document.body.querySelectorAll('*')) {
+    const box = element.getBoundingClientRect()
+    // A chip is small; anything taller than a row of buttons is a card.
+    if (box.height > 64) continue
+    const style = getComputedStyle(element)
+    const painted = /^(button|input|img|svg)$/i.test(element.tagName) || !clear(style.backgroundColor) || (parseFloat(style.borderTopWidth) > 0 && !clear(style.borderTopColor))
+    if (painted) check(element, box, `<${element.tagName.toLowerCase()} class="${element.getAttribute('class') ?? ''}">`)
+  }
+  return [...new Set(cut)]
 }
 
 /** Runs on one element: where it is, and how it is hidden or cut, if it is. */
@@ -38,6 +82,7 @@ function measure(element, floor) {
   const box = element.getBoundingClientRect()
   const problems = []
   if (box.width < 1 || box.height < 1) problems.push('is not shown')
+  if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) problems.push('is hidden or at opacity 0')
   if (box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > floor) problems.push(`leaves the picture (${Math.round(box.top)} to ${Math.round(box.bottom)}, the picture ends at ${Math.round(floor)})`)
   // Something else on top, such as the header, a sheet or the dock.
   const inset = 2
@@ -58,12 +103,71 @@ function measure(element, floor) {
   return { problems: [...new Set(problems)], box: { x: box.x, y: box.y, width: box.width, height: box.height } }
 }
 
+/** Makes the marked elements' text invisible, to see what it was painting. */
+const UNPAINT = '[data-store-probe], [data-store-probe] *, [data-store-probe] *::before, [data-store-probe] *::after { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; text-decoration-color: transparent !important; caret-color: transparent !important; transition: none !important }'
+/** How far a pixel must change, in any channel of 255, to count as ink. */
+const INK = 24
+
+/** Runs on one element: a box for every character of its text. Emoji keep their colours, so are left out. */
+function characters(element) {
+  const found = []
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  for (let node; (node = texts.nextNode());) {
+    let at = 0
+    for (const character of node.textContent) {
+      const range = document.createRange()
+      range.setStart(node, at)
+      at += character.length
+      range.setEnd(node, at)
+      if (/\s|\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Mark}|\u200d/u.test(character)) continue
+      const box = range.getBoundingClientRect()
+      if (box.width && box.height) found.push({ character, x: box.x, y: box.y, width: box.width, height: box.height })
+    }
+  }
+  element.setAttribute('data-store-probe', '')
+  return found
+}
+
+/**
+ * Whether the picture really shows the text of what carries the claim. It takes
+ * the screen again with that text made transparent: a character that changes no
+ * pixel wasn't there to see, whatever hid it (opacity, colour, something on top).
+ */
+async function unseen(page, elements, pixelRatio) {
+  const pixels = async () => sharp(await page.screenshot({ caret: 'hide' })).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const parts = []
+  for (const { handle, name } of elements) parts.push({ name, characters: await handle.evaluate(characters) })
+  // Marking changes nothing; only the style below does.
+  const shown = await pixels()
+  const style = await page.addStyleTag({ content: UNPAINT })
+  const without = await pixels()
+  await style.evaluate((element) => element.remove())
+  for (const { handle } of elements) await handle.evaluate((element) => element.removeAttribute('data-store-probe'))
+  const { width, height } = shown.info
+  const inked = ({ x, y, width: w, height: h }) => {
+    for (let row = Math.max(0, Math.floor(y * pixelRatio)); row < Math.min(height, Math.ceil((y + h) * pixelRatio)); row++) {
+      for (let column = Math.max(0, Math.floor(x * pixelRatio)); column < Math.min(width, Math.ceil((x + w) * pixelRatio)); column++) {
+        const at = (row * width + column) * 3
+        if ([0, 1, 2].some((channel) => Math.abs(shown.data[at + channel] - without.data[at + channel]) > INK)) return true
+      }
+    }
+    return false
+  }
+  return parts.flatMap(({ name, characters: all }) => {
+    if (!all.length) return [`${name} has no text to see`]
+    const missing = all.filter((one) => !inked(one))
+    return missing.length ? [`${name} can't be seen: ${missing.length} of ${all.length} characters paint nothing ("${missing.map((one) => one.character).join('').slice(0, 30)}")`] : []
+  })
+}
+
 /** Everything wrong with the shot on screen, and where its claim is. */
 async function problemsOn(page, shot, set, theme) {
   const height = Number(set.size.split('x')[1])
   const { problems, floor } = await page.evaluate(look, { unwanted: UNWANTED, forbidden: FORBIDDEN_TEXT, floor: height - (set.tabBar ? TAB_BAR_PX : 0) })
   await assertTheme(page, theme).catch((error) => problems.push(error.message))
+  problems.push(...(await page.evaluate(sliced)))
   const boxes = { claim: [], pro: [] }
+  const elements = []
   const scaled = (box) => Object.fromEntries(Object.entries(box).map(([side, px]) => [side, Math.round(px * set.pixelRatio)]))
   for (const [kind, parts] of [['claim', shot.claim], ['pro', shot.pro.map((selector) => ({ selector, count: 1 }))]]) {
     for (const { selector, count } of parts) {
@@ -73,9 +177,11 @@ async function problemsOn(page, shot, set, theme) {
         const { problems: wrong, box } = await found.nth(n).evaluate(measure, floor)
         problems.push(...wrong.map((what) => `${selector} ${n + 1} ${what}`))
         boxes[kind].push(scaled(box))
+        elements.push({ handle: await found.nth(n).elementHandle(), name: `${selector} ${n + 1}` })
       }
     }
   }
+  problems.push(...(await unseen(page, elements, set.pixelRatio)))
   return { problems, ...boxes }
 }
 
@@ -93,18 +199,23 @@ async function steadyPicture(page) {
 }
 
 /** Writes every capture into `folder` and returns their entries for captures.json, with every problem found. */
-export async function captureAll(folder, report = console.log) {
+export async function captureAll(folder, report = console.log, { sets = SETS, themes = THEMES, css = '' } = {}) {
   const captures = []
   const failures = []
-  for (const set of SETS) for (const theme of THEMES) {
+  for (const set of sets) for (const theme of themes) {
     const page = await openApp({ account: 'free', theme, size: set.size, pixelRatio: set.pixelRatio, tabBar: set.tabBar, routes: routes() })
     try {
+      // Only scripts/store/sabotage.mjs passes `css`, to prove the checks catch it.
+      if (css) await page.addStyleTag({ content: css })
       for (const shot of SHOTS) {
         const file = `${set.id}/${theme}/${shot.id}.png`
         let problems
         try {
           await shot.open(page)
           await steadyPicture(page)
+          // As a thumb would: far enough that no line or chip is cut at an edge.
+          const by = shot.scroll?.[set.id]
+          if (by) await page.locator('.content').evaluate((content, px) => { content.scrollTop += px }, by)
           const found = await problemsOn(page, shot, set, theme)
           // Playwright's PNG can carry an alpha channel; the stores refuse one.
           const png = await sharp(await steadyPicture(page)).removeAlpha().png({ compressionLevel: 9, palette: false }).toBuffer()

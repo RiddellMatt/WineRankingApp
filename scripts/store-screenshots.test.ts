@@ -76,24 +76,39 @@ test('a store image must be the exact size, 8-bit RGB and without alpha (#514)',
   assert.throws(() => pngProblems(Buffer.from('GIF89a'), size), /not a PNG/)
 })
 
-test('the compose step refuses a set of captures that is short or was changed (#514)', async () => {
+test('the compose step refuses captures that are stale, short, doubled or changed (#514)', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'decanti-captures-'))
   try {
-    const png = await sharp({ create: { width: 8, height: 4, channels: 3, background: '#123456' } }).png().toBuffer()
-    const captures = SETS.flatMap((set: { id: string }) => THEMES.flatMap((theme: string) => SHOTS.map((shot: { id: string }) => {
+    const png = async (width: number, height: number) => sharp({ create: { width, height, channels: 3, background: '#123456' } }).png().toBuffer()
+    const files = new Map<string, Buffer>()
+    for (const set of SETS) files.set(set.id, await png(set.width, set.height))
+    type Capture = { set: string; theme: string; shot: string; file: string; width: number; height: number; pixelRatio: number; sha256: string }
+    const captures: Capture[] = SETS.flatMap((set: { id: string; width: number; height: number; pixelRatio: number }) => THEMES.flatMap((theme: string) => SHOTS.map((shot: { id: string }) => {
       const file = `${set.id}/${theme}/${shot.id}.png`
+      const bytes = files.get(set.id)!
       mkdirSync(dirname(join(folder, file)), { recursive: true })
-      writeFileSync(join(folder, file), png)
-      return { set: set.id, theme, shot: shot.id, file, width: 8, height: 4, sha256: sha256(png) }
+      writeFileSync(join(folder, file), bytes)
+      return { set: set.id, theme, shot: shot.id, file, width: set.width, height: set.height, pixelRatio: set.pixelRatio, sha256: sha256(bytes) }
     })))
-    const save = (list: unknown[]) => writeFileSync(join(folder, 'captures.json'), JSON.stringify({ commit: 'x', clean: true, captures: list }))
+    const save = (list: Capture[], index: object = {}) => writeFileSync(join(folder, 'captures.json'), JSON.stringify({ commit: 'abc', clean: true, captures: list, ...index }))
+    const read = () => readCaptures(folder, { commit: 'abc' })
     save(captures)
-    assert.equal(readCaptures(folder).captures.length, 30)
+    assert.equal(read().captures.length, 30)
+    // Without a commit given, it is the one checked out.
+    assert.throws(() => readCaptures(folder), /was captured at commit abc, not this one/)
+    save(captures, { commit: 'old' })
+    assert.throws(read, /was captured at commit old/)
+    save(captures, { clean: false })
+    assert.throws(read, /uncommitted changes/)
     save(captures.slice(1))
-    assert.throws(() => readCaptures(folder), /lists 29 captures, not 30/)
+    assert.throws(read, /is missing ios-6.9\/red\/01-menu-scan/)
+    save([...captures.slice(1), captures[1]!])
+    assert.throws(read, /is missing ios-6.9\/red\/01-menu-scan; lists ios-6.9\/red\/02-cellar 2 times/)
+    save([{ ...captures[0]!, width: 8, height: 4 }, ...captures.slice(1)])
+    assert.throws(read, /wrong file or size for ios-6.9\/red\/01-menu-scan/)
     save(captures)
-    writeFileSync(join(folder, captures[0].file), await sharp(png).negate().png().toBuffer())
-    assert.throws(() => readCaptures(folder), /was changed after the capture/)
+    writeFileSync(join(folder, captures[0]!.file), await sharp(files.get('ios-6.9')).negate().png().toBuffer())
+    assert.throws(read, /was changed after the capture/)
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }

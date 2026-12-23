@@ -27,13 +27,16 @@ const PHOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 /**
  * In store order. `open` starts on any tab. `claim` lists what carries the
  * caption: each selector's first `count` matches must be wholly in the picture,
- * with no text cut short. `pro` lists the app's own Pro markers that must stay
+ * with no text cut short. `scroll` is how far (CSS px) to scroll, per set, after
+ * opening, so that no line or chip is cut at an edge; change the fixture or the
+ * app's layout and these need finding again. `pro` lists the app's own Pro markers that must stay
  * visible (App Review guideline 2.3.2): a direction may not crop them away.
  * The caption text is fixed; changing it needs Matt.
  */
 export const SHOTS = [
   {
     id: '01-menu-scan',
+    scroll: { 'ios-6.9': 12, 'ios-6.3': -32, play: -27 },
     caption: 'Scan a wine list. See what matches your taste.',
     async open(page) {
       await goTo(page, 'Add')
@@ -45,6 +48,7 @@ export const SHOTS = [
   },
   {
     id: '02-cellar',
+    scroll: { play: 56 },
     caption: 'Rate your wines and see them ranked.',
     open: (page) => goTo(page, 'Cellar'),
     claim: ['.wine-card .rank-badge', '.wine-card .wine-name', '.wine-card .wine-rating-overall .score-readout-num'].map((selector) => ({ selector, count: 4 })),
@@ -52,6 +56,7 @@ export const SHOTS = [
   },
   {
     id: '03-friends',
+    scroll: { 'ios-6.3': 51 },
     caption: 'See the bottles your friends share.',
     async open(page) {
       await goTo(page, 'Social')
@@ -77,6 +82,7 @@ export const SHOTS = [
   },
   {
     id: '05-passport',
+    scroll: { 'ios-6.3': -2, play: 5 },
     caption: 'Your wine passport, region by region.',
     async open(page) {
       await press(page.locator('.header-profile'))
@@ -97,5 +103,5 @@ export const UNWANTED = [
   '.guest-save-cellar', '.year-recap', '.pro-paywall', '.ad-banner-probe', '.scan-pour-overlay', '.app-launch-overlay',
   '.referral-notice', '#harness-tab-bar', '[aria-busy="true"]',
 ]
-/** Other apps and the sign-in providers. The app's own prices are added from src/config.ts. */
-export const FORBIDDEN = ['vivino', 'cellartracker', 'delectable', 'wine-searcher', 'untappd', 'apple', 'google', 'facebook', 'instagram']
+/** Other apps, the sign-in providers and a ranking claim (the passport's "You lead your friends"). The app's own prices are added from src/config.ts. */
+export const FORBIDDEN = ['you lead', 'vivino', 'cellartracker', 'delectable', 'wine-searcher', 'untappd', 'apple', 'google', 'facebook', 'instagram']

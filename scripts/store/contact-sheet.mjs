@@ -13,7 +13,8 @@ const GAP = 24
 const LABEL = 44
 
 export async function contactSheet(folder, out) {
-  const { captures } = readCaptures(folder)
+  // A look at any set, uncommitted work included; only the compose step needs a clean one.
+  const { captures } = readCaptures(folder, { requireClean: false })
   const layers = []
   let top = GAP
   for (const theme of THEMES) for (const set of SETS) {
