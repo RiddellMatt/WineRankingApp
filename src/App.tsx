@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { computeTastingRhythm } from './lib/tastingRhythm'
-import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineType } from './types'
+import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineDraft, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
@@ -221,6 +221,7 @@ import {
 import {
   friendWineToTriedDraft,
   friendWineToWishlist,
+  hasType,
   isWishlistDuplicate,
   triedCount,
   triedWines,
@@ -450,7 +451,7 @@ export default function App() {
   const [formMode, setFormMode] = useState<'tried' | 'wishlist'>('tried')
   const [formOpen, setFormOpen] = useState(false)
   const [autoOpenScan, setAutoOpenScan] = useState(false)
-  const [editing, setEditing] = useState<Wine | null>(null)
+  const [editing, setEditing] = useState<WineDraft | null>(null)
   const [formCreate, setFormCreate] = useState(false)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileLoaded, setProfileLoaded] = useState(false)
@@ -2049,7 +2050,17 @@ export default function App() {
     setFormOpen(true)
   }
 
-  function openTriedDraft(wine: Wine, method: WineAddMethod = 'menu') {
+  /** A menu wine whose type nobody could read: the form asks before it goes on the wishlist (#537). */
+  function openMenuWishlistDraft(wine: WineDraft) {
+    formMethodRef.current = 'menu'
+    setFormMode('wishlist')
+    setEditing(wine)
+    setFormCreate(true)
+    setAutoOpenScan(false)
+    setFormOpen(true)
+  }
+
+  function openTriedDraft(wine: WineDraft, method: WineAddMethod = 'menu') {
     if (atFreeLimit) {
       openPaywall('cellar_full')
       return
@@ -2443,6 +2454,8 @@ export default function App() {
         ratedCount: triedCount(nextList),
         journeyCompleted: false,
       })
+    // The same reminder a one-tap save from a menu sets.
+    if (savingWishlist && !exists && formMethodRef.current === 'menu') void remindHowWasIt(normalized)
     if (shareInput) {
       setTopShare(shareInput)
     } else if (placement) {
@@ -2485,12 +2498,16 @@ export default function App() {
     if (review) window.setTimeout(review, 600)
   }
 
-  async function handleSaveWishlistFromMenu(wine: Wine) {
+  async function handleSaveWishlistFromMenu(wine: WineDraft) {
     if (!pro) {
       openPaywall('wishlist_from_menu')
       return
     }
     if (isWishlistDuplicate(wines, wine)) return
+    if (!hasType(wine)) {
+      openMenuWishlistDraft(wine)
+      return
+    }
     const normalized = applyCompositeRating({ ...wine, status: 'wishlist' }, rankingPreference)
     if (await persistWine(normalized)) {
       trackWishlistAdd(normalized, 'menu')
