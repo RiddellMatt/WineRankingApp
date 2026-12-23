@@ -224,6 +224,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   - **Website: live 2026-12-15 at https://lowcountrylabs.app** (and www). Repo RiddellMatt/lowcountrylabs-site (private); Cloudflare Pages project `lowcountrylabs-site`; every push to `main` deploys through GitHub Actions using the repo secret `CLOUDFLARE_API_TOKEN`. Cloudflare also has a user API token "lowcountrylabs site deploy" (Pages edit, no expiry) saved on this Claude environment for checks; delete it in Cloudflare (My Profile, API Tokens) if you'd rather Claude not have it.
 
   **8. Get a D-U-N-S number** (free; Apple says allow up to 5 business days, Google says up to 30 days)
+  - **Requested 2026-12-23** through Apple's D-U-N-S lookup, with the USPS spelling of the mailbox address, (843) 732-0817, lowcountrylabs.app and admin@lowcountrylabs.app. Waiting on D&B's email with the 9-digit number (expect early January with the holidays). Answer unknown calls in case D&B phones to verify; if they ask for proof, send the Articles, the EIN letter and the Bluevine letter. Apple can take 2 more business days to recognise a new number.
   - Use Apple's lookup tool: https://developer.apple.com/support/D-U-N-S/. If the company isn't found, it links to Dun & Bradstreet's free request for Apple developers. Don't pay D&B for faster processing.
   - The legal name and address you give D&B must match the Articles exactly, including "LLC", and use the 3a business address. Apple and Google read the name and address from D&B, so any later change happens at D&B first.
 
