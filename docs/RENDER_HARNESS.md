@@ -43,7 +43,8 @@ await page.close() // the script ends once every page is closed
 - **Text past the app's range:** `openApp` refuses it. A stress test can pass `textBeyondPhone: true`, but what it shows can't happen on a phone.
 - **Going offline partway:** `await page.context().setOffline(true)`, and `false` to reconnect. The fake backend follows.
 - **Signed out:** `openApp({ account: 'signed-out' })` waits for the welcome screen. Anonymous sign-up is answered; a form sign-up and a reset email aren't. Apple and Google end in "work in the Decanti app", because this is a browser (but see `phone` below).
-- **A session that ran out:** `await expireSession(page)`, then `page.reload()`. Offline, that reload lands on the welcome screen (#452).
+- **A session that ran out:** `await expireSession(page)`, then `page.reload()`. Offline, or with the sign-in server failing through `routes`, that reload opens the account's saved cellar with nothing sent for it (#452). The saved session is put in the storage once, on the first load, so a relaunch finds what the app left there.
+- **What the app sends for an account:** every request to its tables, photos, functions or `/auth/v1/user` is checked. One with the public key or a token that ran out is named and fails the run, offline too (#452). `isAccountData(url)` says whether a request is one of these.
 - **A second person:** `openApp({ account: 'guest', emailAccount: 'pro' })` makes any email and password open someone else's account, with their own id (`SECOND_USER_ID` in `backend.mjs`) and wines.
 - **A toast over another screen:** call `showToast(page)` on the cellar, then go to the screen. It works under an open sheet too.
 - **A store that says yes:** `openApp({ store: true })` swaps in `scripts/harness/store.ts`: restoring from the Pro sheet succeeds and linking it to the account doesn't. The launch's store check says no, unless the page has a `harnessReconcile` function that answers true (`page.exposeFunction`). It isn't RevenueCat, so it proves only what the app does with the answer.
@@ -72,7 +73,7 @@ await page.close() // the script ends once every page is closed
 - **Pictures of only the app:** `tabBar: 'ios-empty'` lays the app out for the iOS tab bar but draws no stand-in, and `pixelRatio` sets the pixels per CSS px. The store screenshots use both, at their own sizes (`docs/store/SCREENSHOTS.md`). `pageErrors(page)` and `unansweredRequests()` say what has gone wrong so far.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
-`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- 31 33` runs just those, and `-- plan` the checks with "plan" in their name. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in). It takes about 21 minutes.
+`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- 31 33` runs just those, and `-- plan` the checks with "plan" in their name. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in, opening without a connection). It takes about 25 minutes.
 
 When you add a check:
 
@@ -89,7 +90,7 @@ A pass here isn't a pass on a phone. Say so in reports.
 - **Tab bar:** a plain, opaque stand-in, on top of everything and with working tabs, not Apple's glass. It has no icons, so Stats shows no lock. It is 83px, the height on a Face ID iPhone. An iPhone SE (375×667) has no home indicator, so its real bar is 49px and the stand-in is stricter there. Without `--tabbar ios` you see the Android and web dock.
 - **Motion:** runs with reduced motion on.
 - **Clock and ids:** every run starts at noon in New York on 17 June 2026, then ticks. The December recap doesn't show.
-- **Offline cold start:** the app is opened once online, then again without signal, so the cellar shows the copy saved on the phone. The sign-in token is always fresh here; on a phone it can have expired (#452).
+- **Offline cold start:** the app is opened once online, then again without signal, so the cellar shows the copy saved on the phone. With `--offline` the sign-in token is fresh; call `expireSession` for one that ran out, as on a phone an hour later.
 - **Account:** the ranking question is answered and the taste quiz card skipped, so neither covers the cellar. There are no friends or activity.
 - **Server rules:** the fake backend accepts any save. It doesn't enforce the free cap, row-level security or scan quotas.
 

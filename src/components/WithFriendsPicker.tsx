@@ -7,13 +7,15 @@ interface Props {
   selected: string[]
   onChange: (ids: string[]) => void
   disabled?: boolean
+  /** The friends couldn't be loaded, so an empty list isn't "no friends". */
+  cantConnect?: boolean
 }
 
-export function WithFriendsPicker({ friends, selected, onChange, disabled }: Props) {
+export function WithFriendsPicker({ friends, selected, onChange, disabled, cantConnect }: Props) {
   if (friends.length === 0) {
     return (
       <p className="with-friends-hint muted">
-        Add friends on the Social tab to tag who you drank with.
+        {cantConnect ? 'Connect to the internet to tag who you drank with.' : 'Add friends on the Social tab to tag who you drank with.'}
       </p>
     )
   }

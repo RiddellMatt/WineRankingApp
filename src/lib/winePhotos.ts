@@ -7,12 +7,14 @@ export const WINE_PHOTO_BUCKET = 'wine-photos'
 
 const PUBLIC_MARKER = `/storage/v1/object/public/${WINE_PHOTO_BUCKET}/`
 
-function photoSetupError(error: { message: string }): Error {
+/** Keeps the status: a busy photo store must read as busy, not as a refusal (#452). */
+function photoSetupError(error: { message: string; status?: number; statusCode?: string }): Error {
   const msg = error.message.toLowerCase()
   if (msg.includes('bucket not found') || msg.includes('row-level security')) {
     return new Error('Photo upload is not available yet.')
   }
-  return new Error(error.message)
+  const { status, statusCode } = error
+  return Object.assign(new Error(error.message), { status, statusCode })
 }
 
 export async function fileToWinePhoto(file: File): Promise<string> {

@@ -9,6 +9,8 @@ import {
 import { presentWineCardShareSheet } from '../lib/shareWineCardPresent'
 import { renderShareWineCard, type ShareWineCardInput } from '../lib/shareWineCard'
 import { showError, showToast } from '../lib/feedback'
+import { refuseWithoutConnection } from '../lib/accountAway'
+import { isSupabaseConfigured } from '../lib/supabase'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { IconChatBubble, IconPortraitFrame, IconShare, IconStoryFrame, IconVideoFrame } from './icons/UiIcons'
 
@@ -68,6 +70,7 @@ function ShareWineCardPanel({ input, onClose }: { input: ShareWineCardInput; onC
   }, [input])
 
   async function shareVia(formatId: ShareCardFormatId) {
+    if (isSupabaseConfigured && refuseWithoutConnection()) return
     setBusy(true)
     setSaveFormat(formatId)
     try {

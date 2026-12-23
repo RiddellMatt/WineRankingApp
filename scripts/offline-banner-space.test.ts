@@ -36,7 +36,9 @@ test('scroll areas end with room for the banner only while offline', () => {
 
 test('the banner keeps role="status" and its text, and toasts stack above it', () => {
   assert.match(host, /className="offline-banner" role="status"/)
-  assert.match(host, /You're offline\. Some things won't load or save until you reconnect\./)
+  assert.match(host, /You're offline\. Some things won't load until you reconnect\./)
+  // Changes made offline are saved on the phone, so it must not say they won't be (#452).
+  assert.doesNotMatch(host, /won't load or save/)
   const offset = css.match(/\.offline-banner \+ \.toast-region\s*\{([^}]*)\}/)
   assert.ok(offset, 'toast offset rule is missing')
   // Toasts clear the measured banner; the fallback keeps the old 3.6rem offset.

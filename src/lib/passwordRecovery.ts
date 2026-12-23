@@ -1,5 +1,6 @@
-import { getSupabase } from './supabase'
-import { friendlyPasswordResetError } from './supabaseConfig'
+import { keepGuestWines } from './endedAccount'
+import { getSavedAccount, getSupabase } from './supabase'
+import { COULD_NOT_REACH, friendlyPasswordResetError } from './supabaseConfig'
 import { isPasswordResetUrl, parsePasswordResetParams } from './passwordReset'
 
 /** A reset link signed someone in: they choose a new password next. */
@@ -62,6 +63,17 @@ export async function completePasswordResetFromUrl(url: string, native: boolean)
     noteLinkError(friendlyPasswordResetError(error))
     return true
   }
+
+  // Tried without a connection, the link would be used up for nothing (#452).
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    attempted.delete(key)
+    noteLinkError(COULD_NOT_REACH)
+    return true
+  }
+
+  // It may sign in to another account than the guest's: keep their wines to bring over.
+  const saved = await getSavedAccount().catch(() => null)
+  if (saved?.guest && saved.id) keepGuestWines(saved.id)
 
   const auth = getSupabase().auth
   const result = tokenHash

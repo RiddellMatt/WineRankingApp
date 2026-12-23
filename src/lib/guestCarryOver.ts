@@ -3,53 +3,89 @@ import type { Wine } from '../types'
 
 /**
  * A guest who signs in to an existing account (instead of saving the guest
- * one) would leave their wines behind on the guest user. Before that sign-in
- * we keep a copy on the device; once the other account loads, the app offers
- * to upload it there.
+ * one), or whose session the server ended, would leave their wines behind on
+ * the guest user. A copy is kept on the device; the next account to load is
+ * offered it, on every launch until it answers, and no other account is (#452),
+ * unless that was a guest too: no guest account opens again once another has.
  */
 const KEY = `${STORAGE_PREFIX}.guest-carry-over.v1`
 
 interface CarryOver {
   fromUserId: string
   wines: Wine[]
+  /** The account it was first offered to. */
+  offeredTo?: string
+  /** That account was a guest when it last loaded. */
+  toGuest?: boolean
+}
+
+function load(): CarryOver[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? '[]') as CarryOver | CarryOver[]
+    // Older builds kept one, not a list.
+    return (Array.isArray(raw) ? raw : [raw]).filter((c) => c && Array.isArray(c.wines) && c.wines.length > 0)
+  } catch {
+    return []
+  }
+}
+
+function store(list: CarryOver[]): void {
+  try {
+    if (list.length === 0) localStorage.removeItem(KEY)
+    else localStorage.setItem(KEY, JSON.stringify(list))
+  } catch {
+    // Too full for photos that were never uploaded: the wines matter more.
+    const light = list.map((c) => ({ ...c, wines: c.wines.map((w) => ({ ...w, photos: w.photos?.filter((url) => !url.startsWith('data:')) })) }))
+    try {
+      localStorage.setItem(KEY, JSON.stringify(light))
+    } catch {
+      // Storage blocked: the wines stay on the guest account.
+    }
+  }
 }
 
 export function saveGuestCarryOver(fromUserId: string, wines: Wine[]): void {
-  try {
-    if (wines.length === 0) localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, JSON.stringify({ fromUserId, wines } satisfies CarryOver))
-  } catch {
-    // Storage blocked: the wines stay on the guest account.
-  }
+  const others = load().filter((c) => c.fromUserId !== fromUserId)
+  store(wines.length > 0 ? [...others, { fromUserId, wines }] : others)
 }
 
-export function clearGuestCarryOver(): void {
-  try {
-    localStorage.removeItem(KEY)
-  } catch {
-    // Ignore storage failures.
-  }
+/** Forgets one guest's copy. */
+export function clearGuestCarryOver(fromUserId: string): void {
+  store(load().filter((c) => c.fromUserId !== fromUserId))
+}
+
+/** A guest saved their account: it can be opened again, so what it was offered stays with it. */
+export function keepOfferFor(userId: string): void {
+  store(load().map((c) => (c.offeredTo === userId ? { ...c, toGuest: false } : c)))
 }
 
 /**
- * The guest's wines for another account, with new ids so they never collide
- * with the rows still owned by the guest user. Null when there is nothing to
- * bring, or when this is the guest account itself (a sign-in that failed).
+ * The guests' wines to offer this account, or null. They get new ids so they
+ * never collide with the rows still owned by the guest user, the same ones
+ * every time, so an upload that was cut short adds nothing twice. Never offered
+ * to the guest account itself (a sign-in that failed).
  */
-export function takeGuestCarryOver(
+export function offerGuestCarryOver(
   forUserId: string,
   newId: () => string = () => crypto.randomUUID(),
+  isGuest = false,
 ): Wine[] | null {
-  let parsed: CarryOver | null = null
-  try {
-    const raw = localStorage.getItem(KEY)
-    parsed = raw ? (JSON.parse(raw) as CarryOver) : null
-  } catch {
-    parsed = null
+  const list = load()
+  for (const carried of list) {
+    if (carried.offeredTo === forUserId) carried.toGuest = isGuest
+    if (carried.fromUserId === forUserId || (carried.offeredTo && (carried.offeredTo === forUserId || !carried.toGuest))) continue
+    carried.offeredTo = forUserId
+    carried.toGuest = isGuest
+    // Friends tagged by the guest can't exist (guests can't add friends), so drop the tags.
+    carried.wines = carried.wines.map((wine) => ({ ...wine, id: newId(), withFriendIds: [] }))
   }
-  if (!parsed || !Array.isArray(parsed.wines) || parsed.wines.length === 0) return null
-  if (parsed.fromUserId === forUserId) return null
-  clearGuestCarryOver()
-  // Friends tagged by the guest can't exist (guests can't add friends), so drop the tags.
-  return parsed.wines.map((wine) => ({ ...wine, id: newId(), withFriendIds: [] }))
+  const offered = list.filter((c) => c.offeredTo === forUserId).flatMap((c) => c.wines)
+  if (offered.length === 0) return null
+  store(list)
+  return offered
+}
+
+/** This account uploaded the wines it was offered, or said not now. */
+export function answerGuestCarryOver(forUserId: string): void {
+  store(load().filter((c) => c.offeredTo !== forUserId))
 }
