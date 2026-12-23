@@ -23,7 +23,8 @@ export const PLAY_STORE_LISTING_URL = `https://play.google.com/store/apps/detail
 /**
  * Launch-day switches. Turn one on the day that store's listing is live, then
  * copy the URL into data-app-store / data-play-store on the site pages
- * (scripts/site-pages.test.ts fails until they match) and redeploy the site and
+ * (scripts/site-pages.test.ts fails until they match), get the store's official
+ * badge (scripts/store-badges.ts stops the site build without it) and redeploy the site and
  * the wine-share and top-list functions. Steps: docs/OWNER_TODO.md.
  */
 export const APP_STORE_LIVE: boolean = false

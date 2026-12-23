@@ -1,5 +1,6 @@
 /**
- * Burgundy “Red” theme previews + red app-icon source (replaces blue navy art).
+ * Red app-icon source (from the navy art) and its preview for the app icon picker.
+ * The Red logo, public/brand/logo-red.png, is a master: no script draws it.
  */
 import sharp from 'sharp'
 import { writeFileSync } from 'node:fs'
@@ -43,16 +44,6 @@ async function navyToRedSource() {
     .toFile(redSource)
 }
 
-await sharp(join(brand, 'logo-red.svg'))
-  .resize(1024, 1024)
-  .png()
-  .toFile(join(brand, 'logo-red.png'))
-
-await sharp(join(brand, 'logo-red.svg'))
-  .resize(512, 512)
-  .jpeg({ quality: 90 })
-  .toFile(join(brand, 'theme-preview-red.jpg'))
-
 await navyToRedSource()
 
 await sharp(redSource)
@@ -61,4 +52,4 @@ await sharp(redSource)
   .jpeg({ quality: 88 })
   .toFile(join(brand, 'app-icon-red-preview.jpg'))
 
-console.log('Red brand assets: logo-red.png, app-icon-red-preview.jpg, red-source.jpg')
+console.log('Red brand assets: app-icon-red-preview.jpg, red-source.jpg')
