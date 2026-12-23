@@ -1,0 +1,46 @@
+  WINE MENU
+  By the Glass
+Josh Cellars Chardonnay  16
+Josh Cellars Sauvignon Blanc  16
+Josh Cellars Cabernet  16
+Josh Cellars Merlot  16
+Josh Cellars Pinot Noir  16
+Oyster Bay Chardonnay  16
+Oyster Bay Sauvignon Blanc  16
+Oyster Bay Merlot  16
+Minuty M Rose  16
+Whispering Angel Rose  16
+  Port by The Glass
+Dow’s Fine Tawny Port  17
+Dow’s Fine Ruby Red Port  17
+Graham’s Six Grapes  17
+  Whites – Chardonnay
+Red Diamond  54
+Josh Cellars  58
+Oyster Bay  58
+Markham  84
+Stags Leap  95
+Rombauer Carneros  115
+Frank Family Vineyards  125
+  Whites - Sauvignon Blanc
+Justin  52
+Josh Cellars  58
+Oyster Bay  58
+Honig  60
+Kim Crawford  60
+Rombauer  80
+Duckhorn  84
+  White - Pinot Grigio
+Antinori Santa Cristina  54
+Santa Margherita  64
+  White Blends
+Conundrum  64
+
+  WAGNER FAMILY
+Boen Pinot Noir  72
+Meiomi Pinot Noir  84
+Belle Glos Clark & Telephone  135
+Belle Glos Dairyman  135
+The Quilt Cabernet  145
+The Quilt Pinot Noir  158
+Caymus Napa Valley  225
