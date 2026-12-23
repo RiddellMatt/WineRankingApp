@@ -1,6 +1,6 @@
 # App Store featuring nomination (#455)
 
-Draft for Matt. **Nothing here has been sent to Apple.** The write is one `asc-ops` run with `--write`, after Matt approves the [Before → after](#before--after) section in chat. Submit by **2027-01-05** (3 weeks before the date named); ideally by 2026-12-31. Last resort: 2027-01-17.
+Draft for Matt. **Nothing here has been sent to Apple.** The write is one `asc-ops` run with `--write`, after Matt approves the [Before → after](#before--after) section in chat. Submit by **2027-01-05** (3 weeks before the date named); ideally by 2026-12-31. Last resort: 2027-01-17, which is 2 weeks before the end of the window (01-31) and only 9 days before its start.
 
 Recheck the texts if scans, limits, journeys or friends change before release.
 
@@ -20,7 +20,7 @@ Recheck the texts if scans, limits, journeys or friends change before release.
 | Launch in select markets first | `launchInSelectMarketsFirst` | false | |
 | In-App Events | `hasInAppEvents` | false | |
 | Supplemental materials links | `supplementalMaterialsUris` | none (left out of the request) | default, Matt to confirm |
-| Submit now, not a saved draft | `submitted` | true (stays editable) | default, Matt to confirm |
+| Submit now, not a saved draft | `submitted` | true (stays editable, except the type and the related app) | default, Matt to confirm |
 | Description | `description` | below | |
 | Helpful Details | `notes` | below | |
 
@@ -105,24 +105,24 @@ Format of `scripts/asc/run.py`. The names and required attributes of the two wri
 ]
 ```
 
-- In the first response, take the `id` of the `appStoreVersionLocalizations` item whose `locale` is `en-US`. That is `<LOCALIZATION_ID>`. We do not have it yet.
+- In the first response, take the `id` of the `appStoreVersionLocalizations` item whose `locale` is `en-US`. It was `99fe34c6-72ab-497f-89e3-9620c302ed72` in the read on 2026-12-22, and the requests below use it. If it is different now, stop and show Matt the new requests.
 - Compare that item's whole `description` with the "old" text under Before → after. If it differs anywhere, stop: rebuild the new text from what is live and show Matt again.
 - If a nomination for the launch now exists, stop: it is updated, not duplicated.
 - The availability read is last because a run stops at its first failure.
 
 ### 2. The one `--write` run
 
-Put `<LOCALIZATION_ID>` in both places. The PATCH sends the whole description with one sentence changed. It goes first; the nomination is last.
+The PATCH sends the whole description with one sentence changed. It goes first; the nomination is last.
 
 ```json
 [
   {
     "method": "PATCH",
-    "path": "/v1/appStoreVersionLocalizations/<LOCALIZATION_ID>",
+    "path": "/v1/appStoreVersionLocalizations/99fe34c6-72ab-497f-89e3-9620c302ed72",
     "body": {
       "data": {
         "type": "appStoreVersionLocalizations",
-        "id": "<LOCALIZATION_ID>",
+        "id": "99fe34c6-72ab-497f-89e3-9620c302ed72",
         "attributes": {
           "description": "Photograph a restaurant wine list and see which bottles match your taste.\nRate the wines you drink, and Decanti ranks them for you.\nThe next time someone hands you the list, you know where to start.\n\nSCAN THE LIST OR THE SHELF\nTake a photo of a wine list or a shop shelf. Each wine Decanti reads gets a match score based on what you have already rated, with reasons why.\n\nA RANKING THAT IS YOURS\nScore each bottle out of 10, for enjoyment and, if you like, value. You choose which counts more. Had two bottles the same night or week? Decanti can ask which you liked more and set the score to match.\n\nYOUR WINE JOURNAL\n- Scan a label to start an entry\n- Keep the price, place, date, photos and tasting notes\n- Save bottles you want to try\n- See pairing ideas for what you have logged\n\nWITH FRIENDS\nAdd friends to see the bottles they share and compare your wine passports, region by region.\n\nBRING YOUR HISTORY\nImport your history from a spreadsheet or another wine app's export. The free cellar takes up to 20 wines; the rest wait until you have Pro.\n\nFREE TO START\nTry it without an account (2 AI scans). With a free account you get 5 AI scans in total, a cellar of 20 wines and a wishlist of 5. The free version shows ads.\n\nDECANTI PRO\n- Unlimited cellar and wishlist\n- 30 label scans and 30 menu or shelf scans a month\n- Predicted scores: how much you would probably like a bottle\n- Insights: your favorite regions, best-value bottles and sweet-spot price\n- Full history import and export\n\nPro is $59.99 a year, with a 14-day free trial for new subscribers, or $6.99 a month (US prices). Payment is charged to your Apple Account. The subscription renews automatically unless you cancel at least 24 hours before the end of the period. Manage or cancel it in your Apple Account settings.\n\nTerms of use: https://decantiwine.com/terms.html\nPrivacy policy: https://decantiwine.com/privacy.html\n\nDecanti is for people of legal drinking age."
         }
@@ -208,9 +208,9 @@ After: one `SUBMITTED` App Launch nomination with the values under [Fields](#fie
 | --- | --- |
 | Import your export from Vivino or CellarTracker, or a spreadsheet. | Import your history from a spreadsheet or another wine app's export. |
 
-It gives up saying which imports work. Apple can reject other apps' names in listing text. Default, matt to confirm.
+It gives up saying which imports work. Apple can reject other apps' names in listing text. Default, Matt to confirm.
 
-Full text, old (1935 of 4,000 characters; taken from #421 with its one recorded change, to be checked against the live read):
+Full text, old (1935 of 4,000 characters; the same, byte for byte, as the live text read from App Store Connect on 2026-12-22; read it again just before the write):
 
 ```
 Photograph a restaurant wine list and see which bottles match your taste.
@@ -266,3 +266,5 @@ Report a 403, a 404, a rejected write, or a blocked or failed build (the spend g
 Why it matters: a nomination is a chance of free reach at launch, and Apple asks for at least 2 to 3 weeks' notice.
 
 If only the description PATCH fails, the nomination is not sent (the run stops there). Report it and ask before a new run.
+
+If the PATCH succeeds and the nomination is refused, the description has already changed. Report both. A new run needs a new approval and sends only the nomination.
