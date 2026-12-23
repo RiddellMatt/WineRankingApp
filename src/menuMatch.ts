@@ -25,6 +25,7 @@ import {
 import { headingType, lineDisputes, type HeadingType } from './lib/menuWineType'
 import { sameBottleFinder } from './lib/sameBottle'
 import { quizFit, type TastePrior } from './lib/tasteQuiz'
+import { menuScoreWords } from './lib/wishlist'
 
 export interface ParsedMenuWine {
   vintage: string
@@ -742,8 +743,11 @@ export function matchParsedMenuWines(
         ? cellarWine.vintage
         : undefined
 
-    const varietalHit = findPhrase(searchText, VARIETALS)
-    const regionHit = findRegion(searchText, REGIONS)
+    // The grape and region can come from the scan's own fields too, not only the printed line.
+    const words = menuScoreWords({ scanned: wine, line: displayLine, wineName, description: wine.description })
+    const varietalHit = findPhrase(`${words.varietal} ${searchText}`, VARIETALS)
+    const regionHit = findRegion(`${words.region} ${searchText}`, REGIONS)
+    const type = words.type ?? varietalHit?.[1]
 
     let score: number
     let fallback = false
@@ -756,12 +760,12 @@ export function matchParsedMenuWines(
       // An unrated bottle is scored like a new wine.
       if (cellarWine) reasons.push(`In your cellar — ${cellarVintage ? `the ${cellarVintage}, ` : ''}not rated yet`)
       const pref = varietalHit ? varietalPrefs.get(varietalHit[0]) : undefined
-      const typePref = varietalHit ? typePrefs.get(varietalHit[1].toLowerCase()) : undefined
+      const typePref = type ? typePrefs.get(type.toLowerCase()) : undefined
       // The taste quiz fills in where the cellar has nothing on this grape.
       // A grape they named in the quiz beats their average for the type.
       const fit =
         !pref && tastePrior
-          ? quizFit(tastePrior, { name: `${winery} ${wineName}`, extraText: searchText })
+          ? quizFit(tastePrior, { name: `${winery} ${wineName}`, ...words })
           : null
       if (pref) {
         score = pref.avg * 9 + 5
@@ -776,7 +780,7 @@ export function matchParsedMenuWines(
         reasons.push(fit.reason)
       } else if (typePref) {
         score = typePref.avg * 7.5 + 5
-        reasons.push(`You average ${formatScoreAverage(typePref.avg)} on ${varietalHit![1]} wines`)
+        reasons.push(`You average ${formatScoreAverage(typePref.avg)} on ${type} wines`)
       } else if (fit) {
         score = fit.score * 9 + 5
         reasons.push(fit.reason)
@@ -822,7 +826,12 @@ export function matchParsedMenuWines(
     })
   }
 
-  return matches.sort((a, b) => b.score - a.score)
+  return matches.sort(bestFirst)
+}
+
+/** Best first. A stand-in 50 says nothing about the wine, so it comes after every real score, low ones too (#510). */
+function bestFirst(a: MenuMatch, b: MenuMatch): number {
+  return Number(a.fallback ?? false) - Number(b.fallback ?? false) || b.score - a.score
 }
 
 /**
@@ -909,5 +918,5 @@ export function mergeMenuMatches(previous: MenuMatch[], next: MenuMatch[]): Menu
     seen.add(k)
     return true
   })
-  return [...previous, ...added].sort((a, b) => b.score - a.score)
+  return [...previous, ...added].sort(bestFirst)
 }

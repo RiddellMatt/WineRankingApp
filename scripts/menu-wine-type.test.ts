@@ -114,12 +114,6 @@ test('the older scan-menu, without the new fields, still works', () => {
   assert.equal(typeOf({ winery: 'Kistler', name: 'Estate', description: 'Sonoma' }), null)
 })
 
-test('the new fields do not change a score yet: that is the second pull request', () => {
-  const plain = scan({ name: 'Kistler Les Noisetiers' })
-  const typed = scan({ name: 'Kistler Les Noisetiers', type: 'White', varietal: 'Chardonnay', region: 'Sonoma' })
-  assert.deepEqual([typed.score, typed.reasons, typed.fallback], [plain.score, plain.reasons, plain.fallback])
-})
-
 test('basic scan: a colour heading reaches the wines under it, until the next one', () => {
   assert.deepEqual(
     basic('WHITE WINES\n2021 Domaine Roulot 90\nBURGUNDY\n2020 Domaine Leflaive 120\nRED WINES\n2019 Opus One 450\n2018 Caymus Estate 160\nCOCKTAILS\n2019 Ridge Estate Merlot 80'),

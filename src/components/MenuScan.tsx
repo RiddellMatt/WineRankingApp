@@ -9,6 +9,7 @@ import {
   menuMatchTaste,
   menuMatchToTriedDraft,
   menuMatchToWishlist,
+  menuScoreWords,
 } from '../lib/wishlist'
 import { TasteDisplay } from './TasteProfile'
 import { tasteSummaryLine, toggleKey } from '../lib/tasteSummary'
@@ -588,7 +589,7 @@ export function MenuScan({
                   <PredictedScore
                     compact
                     prediction={predictScore(
-                      { ...cellarDraft, extraText: `${m.line} ${m.description ?? ''}` },
+                      { ...cellarDraft, ...menuScoreWords(m) },
                       wines,
                       rankingPreference,
                       tastePrior,

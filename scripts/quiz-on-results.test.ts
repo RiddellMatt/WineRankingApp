@@ -144,7 +144,8 @@ test('quiz answers keep the results as they were, even for a wine they say nothi
 
 // Criterion 9: lists the cellar and the quiz say nothing about.
 const named = (...names: string[]): ParsedMenuWine[] => names.map((name) => ({ vintage: '2020', name, price: '$40' }))
-const REGIONAL = named('Chablis', 'Chianti Classico', 'Barolo', 'Côtes du Rhône', 'Saint-Émilion')
+// Places that make both colours, so not even the type is known (#537).
+const REGIONAL = named('Rioja Reserva', 'Napa Valley Estate', 'Hermitage', 'Côtes du Rhône', 'Bourgogne')
 const dinner = quiz.buildTastePrior({ types: ['Red'], sweetness: 'dry', zest: 'smooth', coffee: 'black', texture: 'cream' }, 1)
 const beginner = quiz.buildTastePrior(
   { intent: 'learn', types: ['new'], sweetness: 'unsure', zest: 'unsure', coffee: 'none', texture: 'unsure', bubbles: 'sometimes' },

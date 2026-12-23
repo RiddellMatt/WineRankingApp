@@ -372,6 +372,11 @@ export interface WineDescriptor {
   varietal?: string
   type?: WineType | null
   extraText?: string
+  /**
+   * The grape, style or place that names this wine's taste profile, when the caller
+   * has worked it out; empty for its type's own profile. Left out, the name is searched.
+   */
+  basis?: string
 }
 
 /** How far from the target before a wine stops fitting. */
@@ -403,7 +408,11 @@ export function quizFit(prior: TastePrior, wine: WineDescriptor): QuizFit | null
   let reason = ''
 
   // The taste of the wine against the taste they described.
-  const profile = lookupTaste(grapeHit?.[0] ?? wine.varietal ?? '', wine.name, type ?? 'Red').taste
+  const profile = (
+    wine.basis != null
+      ? lookupTaste(wine.basis, '', type ?? 'Red')
+      : lookupTaste(grapeHit?.[0] ?? wine.varietal ?? '', wine.name, type ?? 'Red')
+  ).taste
   let closeness = 0
   let axes = 0
   let worst: { axis: TasteAxis; gap: number } | null = null

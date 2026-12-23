@@ -17,6 +17,8 @@ export interface WineLike {
   type?: WineType | null
   /** Free text from a menu or label, searched for a grape and region. */
   extraText?: string
+  /** For the taste quiz: see `WineDescriptor` in `tasteQuiz.ts`. */
+  basis?: string
 }
 
 export interface ScorePrediction {
