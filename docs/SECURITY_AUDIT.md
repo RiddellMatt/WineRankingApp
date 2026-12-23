@@ -49,7 +49,7 @@ Tested against a local Postgres 16 with stub tables. The migration runs cleanly 
   - `revenuecat-webhook` and `send-trial-reminders` fail closed on their secrets;
   - the `verify_jwt` settings deployed match `config.toml`;
   - AI scans reserve quota on the server before calling Gemini.
-- **Share page:** every value is HTML-escaped (`_shared/wineShareHtml.ts`).
+- **Share pages:** `share.html` and `top.html` write every value as text, never as HTML, and load a card image only from this project's `share-cards` bucket (`scripts/site-render.test.ts`).
 - **Client:** no `dangerouslySetInnerHTML`, `innerHTML` or `eval`. The bundle contains only publishable keys: Supabase anon, PostHog, RevenueCat public and AdMob ids.
 - **Secrets:** none committed and none in git history. The repository is private.
 - **Storage:** writes to every bucket are limited to the user's own `{uid}/` folder. AI scan uploads are private and capped at 5 MB of images.

@@ -11,8 +11,6 @@ import {
   PLAY_STORE_LIVE,
   PLAY_STORE_URL,
 } from '../src/brand.ts'
-import { renderTopListHtml } from '../supabase/functions/_shared/topListHtml.ts'
-import { renderWineShareHtml } from '../supabase/functions/_shared/wineShareHtml.ts'
 
 // Issue #322: both store links are in the code, ready to switch on, and no page
 // shows a store button until that store's listing is live.
@@ -29,6 +27,7 @@ const DESKTOP_UA =
 const STORE_PAGES = [
   'site/index.html',
   'public/share.html',
+  'public/top.html',
   'public/wine-journal.html',
   'public/restaurant-wine-list.html',
   'public/cellar-tracker.html',
@@ -111,16 +110,6 @@ test('site pages carry both listing URLs and publish only the live ones', () => 
   }
 })
 
-test('the server-rendered share pages publish only live store URLs', () => {
-  const wine = bodyAttrs(renderWineShareHtml({ wineName: 'Barolo', scoreLabel: '9/10' }))
-  assert.equal(wine['data-app-store'], APP_STORE_URL)
-  assert.equal(wine['data-play-store'], PLAY_STORE_URL)
-  const topList = renderTopListHtml({ title: 'Top 10', items: [] })
-  const top = bodyAttrs(topList)
-  assert.equal(top['data-app-store'], APP_STORE_URL)
-  assert.equal(top['data-play-store'], PLAY_STORE_URL)
-})
-
 test('before launch, no page shows a store button and each says "coming soon"', () => {
   const notLive = (page: string) => {
     const attrs = bodyAttrs(read(page))
@@ -181,20 +170,6 @@ test('once a listing is switched on, the matching phone sees its button and no "
     assert.equal(androidLive['open-play-store'].href, PLAY_STORE_LISTING_URL, page)
     assert.equal(androidLive['store-soon'].hidden, true, page)
     assert.equal(runPage(html, both, DESKTOP_UA)['store-soon'].hidden, true, page)
-  }
-})
-
-test('the server-rendered share pages carry the same "coming soon" note', () => {
-  const pages = [
-    renderWineShareHtml({ wineName: 'Barolo', scoreLabel: '9/10' }),
-    renderTopListHtml({ title: 'Top 10', items: [] }),
-  ]
-  for (const html of pages) {
-    assert.match(html, /<p class="soon" id="store-soon">Coming soon to iPhone and Android\.<\/p>/)
-    const attrs = bodyAttrs(html)
-    const appStoreOnly = { ...attrs, 'data-app-store': APP_STORE_LISTING_URL, 'data-play-store': '' }
-    assert.equal(runPage(html, appStoreOnly, ANDROID_UA)['store-soon'].text, 'Coming soon to Android.')
-    assert.equal(runPage(html, appStoreOnly, IPHONE_UA)['store-soon'].hidden, true)
   }
 })
 

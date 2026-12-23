@@ -12,12 +12,12 @@ import sharp from 'sharp'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const PAGES = [
-  'index', '404', 'share', 'support', 'privacy', 'terms', 'delete-account',
+  'index', '404', 'share', 'top', 'support', 'privacy', 'terms', 'delete-account',
   'wine-journal', 'restaurant-wine-list', 'cellar-tracker', 'reset-password', 'login-callback',
 ].map((name) => `${name}.html`)
 /** Styled inline: their redirect stops a linked stylesheet (scripts/site-pages.test.ts). */
 const HANDOFF_PAGES = ['reset-password.html', 'login-callback.html']
-const STORE_PAGES = ['index', 'share', 'wine-journal', 'restaurant-wine-list', 'cellar-tracker'].map((name) => `${name}.html`)
+const STORE_PAGES = ['index', 'share', 'top', 'wine-journal', 'restaurant-wine-list', 'cellar-tracker'].map((name) => `${name}.html`)
 const APPLE_URL = 'https://apps.apple.com/app/id6829230183'
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.northline.decanti'
 
@@ -106,7 +106,7 @@ test('with both stores off, the site ships no badge and every file its pages ask
   }
 })
 
-test('with both stores live, all five store pages carry both official badges and their credits', () => {
+test('with both stores live, all six store pages carry both official badges and their credits', () => {
   const { dist, ok, output, done } = buildSite({ appStore: true, playStore: true, files: STAND_INS })
   try {
     assert.ok(ok, output)

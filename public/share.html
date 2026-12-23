@@ -32,9 +32,11 @@
       <a class="site-brand" href="./">Decanti</a>
     </header>
     <main>
-      <h1 id="wine-name">A wine on Decanti</h1>
+      <h1 class="share-title" id="wine-name">A wine on Decanti</h1>
       <p id="wine-meta"></p>
       <p id="wine-score"></p>
+      <p id="share-message" hidden></p>
+      <a class="btn" id="try-again" hidden href="">Try again</a>
       <p>Rank the bottles you try, and keep the list with friends.</p>
       <div class="store-row">
         <a class="store-badge" id="open-app-store" hidden href="">Download on the App Store</a>
@@ -58,15 +60,49 @@
     </footer>
     <script>
       (function () {
+        var SUPABASE = 'https://wqkllahjpusemdpznxfb.supabase.co'
         var params = new URLSearchParams(location.search)
+        var title = document.getElementById('wine-name')
+        var state = params.get('state')
+        if (state === 'gone' || state === 'error') {
+          document.getElementById('wine-meta').hidden = true
+          document.getElementById('wine-score').hidden = true
+          var message = document.getElementById('share-message')
+          message.hidden = false
+          if (state === 'gone') {
+            title.textContent = 'This share is no longer available'
+            message.textContent = 'Ask the person who sent it for a new link.'
+            return
+          }
+          message.textContent = "Couldn't load this wine. Try again."
+          var id = params.get('id') || ''
+          if (/^[0-9a-f-]{36}$/i.test(id)) {
+            var again = document.getElementById('try-again')
+            again.href = SUPABASE + '/functions/v1/wine-share?id=' + id
+            again.hidden = false
+          }
+          return
+        }
         var wine = params.get('wine')
         var winery = params.get('winery')
         var vintage = params.get('vintage')
         var score = params.get('score')
-        if (wine) document.getElementById('wine-name').textContent = wine
+        if (wine) title.textContent = wine
         var meta = [vintage, winery].filter(Boolean).join(' · ')
         if (meta) document.getElementById('wine-meta').textContent = meta
         if (score) document.getElementById('wine-score').textContent = score
+        // The card is a path in the public share-cards bucket: <user>/<share>.png. Nothing
+        // else is loaded, and it joins the page only once it has loaded.
+        var card = params.get('card') || ''
+        if (/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.png$/i.test(card)) {
+          var image = new Image()
+          image.className = 'share-card'
+          image.alt = 'Share card for ' + (wine || 'this wine')
+          image.onload = function () {
+            title.parentNode.insertBefore(image, title)
+          }
+          image.src = SUPABASE + '/storage/v1/object/public/share-cards/' + card
+        }
       })()
     </script>
     <script src="./store-routing.js"></script>

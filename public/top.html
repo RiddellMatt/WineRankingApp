@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A top 10 on Decanti</title>
+    <meta
+      name="description"
+      content="Someone shared their top wines on Decanti. Open the app to rank the bottles you try and keep your own top 10."
+    />
+    <meta name="robots" content="noindex" />
+    <meta property="og:title" content="A top 10 on Decanti" />
+    <meta
+      property="og:description"
+      content="Rank the bottles you try, and keep your own top 10."
+    />
+    <meta property="og:image" content="https://decantiwine.com/og-image.png" />
+    <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" href="./icons/favicon-96.png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./site.css" />
+    <!-- decanti:app-banner -->
+  </head>
+  <body
+    class="doc"
+    data-app-store=""
+    data-play-store=""
+    data-app-store-listing="https://apps.apple.com/app/id6829230183"
+    data-play-store-listing="https://play.google.com/store/apps/details?id=com.northline.decanti"
+  >
+    <header class="site-bar">
+      <a class="site-brand" href="./">Decanti</a>
+    </header>
+    <main>
+      <h1 class="share-title" id="list-title" tabindex="-1">A top 10 on Decanti</h1>
+      <p id="list-status" role="status">Loading the list…</p>
+      <button class="btn" id="try-again" type="button" hidden>Try again</button>
+      <ol class="top-list" id="list-loading" aria-hidden="true">
+        <li></li>
+        <li></li>
+        <li></li>
+      </ol>
+      <ol class="top-list" id="list" hidden></ol>
+      <p>Rank the bottles you try, and keep your own top 10.</p>
+      <div class="store-row">
+        <a class="store-badge" id="open-app-store" hidden href="">Download on the App Store</a>
+        <a class="store-badge" id="open-play-store" hidden href="">Get it on Google Play</a>
+        <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
+      </div>
+      <a class="btn ghost" id="open-app" href="com.northline.decanti://invite">Open in the app</a>
+      <a class="btn ghost" id="open-web" href="./">About Decanti</a>
+    </main>
+    <footer class="site-foot">
+      <a href="./privacy.html">Privacy</a>
+      <a href="./terms.html">Terms</a>
+      <a href="./delete-account.html">Delete account</a>
+      <a href="./support.html">Support</a>
+      <a href="mailto:info@decantiwine.com">Contact</a>
+      <a href="./">© Decanti</a>
+      <p class="legal">
+        Android is a trademark of Google LLC. Apple and iPhone are trademarks of Apple Inc., registered
+        in the U.S. and other countries. App Store is a service mark of Apple Inc.
+      </p>
+    </footer>
+    <script src="./store-routing.js"></script>
+    <script src="./landing.js"></script>
+    <script>
+      (function () {
+        var LIST = 'https://wqkllahjpusemdpznxfb.supabase.co/functions/v1/top-list?format=json&id='
+        var WAIT_MS = 10000
+        var params = new URLSearchParams(location.search)
+        var id = params.get('id') || ''
+        var title = document.getElementById('list-title')
+        var status = document.getElementById('list-status')
+        var again = document.getElementById('try-again')
+        var loading = document.getElementById('list-loading')
+        var list = document.getElementById('list')
+
+        /** Shows one state: a message, its button or not, or the rows. */
+        function show(message, state) {
+          // The button is about to go: keep the keyboard's place on the page.
+          if (document.activeElement === again && state !== 'error') title.focus()
+          status.textContent = message
+          status.hidden = !message
+          again.hidden = state !== 'error'
+          loading.hidden = state !== 'loading'
+          list.hidden = state !== 'found'
+        }
+
+        function gone() {
+          title.textContent = 'This list is no longer available'
+          show('Ask the person who sent it for a new link.', 'gone')
+        }
+
+        function add(parent, tag, className, text) {
+          var element = document.createElement(tag)
+          element.className = className
+          // Always as text, so markup in a name stays a name.
+          element.textContent = text
+          parent.appendChild(element)
+          return element
+        }
+
+        function found(page) {
+          list.textContent = ''
+          page.items.forEach(function (item) {
+            var row = add(list, 'li', '', '')
+            row.value = item.rank
+            add(row, 'span', 'top-list-rank', item.rank)
+            var wine = add(row, 'span', 'top-list-wine', '')
+            add(wine, 'b', '', item.name)
+            var meta = [item.vintage, item.winery, item.type].filter(Boolean).join(' · ')
+            if (meta) add(wine, 'small', '', meta)
+            add(row, 'span', 'top-list-score', item.score)
+          })
+          if (page.title) {
+            title.textContent = page.title
+            document.title = page.title + ' on Decanti'
+          }
+          // An invite code the address didn't carry: fill in the two links again.
+          if (page.referralCode && !params.get('ref')) {
+            document.body.setAttribute('data-ref', page.referralCode)
+            var routing = document.createElement('script')
+            routing.src = './store-routing.js'
+            document.body.appendChild(routing)
+          }
+          show('', 'found')
+        }
+
+        function load() {
+          show('Loading the list…', 'loading')
+          var stop = new AbortController()
+          var timer = setTimeout(function () {
+            stop.abort()
+          }, WAIT_MS)
+          fetch(LIST + encodeURIComponent(id), { signal: stop.signal })
+            .then(function (response) {
+              if (response.status === 404) return gone()
+              if (!response.ok) throw new Error('top-list answered ' + response.status)
+              return response.json().then(found)
+            })
+            .catch(function (error) {
+              console.error(error)
+              show("Couldn't load this list. Try again.", 'error')
+            })
+            .then(function () {
+              clearTimeout(timer)
+            })
+        }
+
+        again.addEventListener('click', load)
+        if (id) load()
+        else gone()
+      })()
+    </script>
+  </body>
+</html>

@@ -15,7 +15,7 @@ import sharp from 'sharp'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const PAGES = [
-  '', '404.html', 'share.html', 'support.html', 'privacy.html', 'terms.html', 'delete-account.html',
+  '', '404.html', 'share.html', 'top.html', 'support.html', 'privacy.html', 'terms.html', 'delete-account.html',
   'wine-journal.html', 'restaurant-wine-list.html', 'cellar-tracker.html', 'reset-password.html', 'login-callback.html',
 ]
 const LONG = 'W'.repeat(60)
@@ -35,10 +35,18 @@ interface Page {
   waitForTimeout(ms: number): Promise<void>
   waitForFunction(run: () => unknown): Promise<unknown>
   addInitScript(script: string): Promise<void>
+  route(url: string, run: (route: Route) => unknown): Promise<void>
+  click(selector: string): Promise<void>
+  focus(selector: string): Promise<void>
   on(event: 'request', run: (request: { url(): string }) => void): void
   emulateMedia(options: { media: 'print' }): Promise<void>
   pdf(options?: object): Promise<Buffer>
   close(): Promise<void>
+}
+interface Route {
+  request(): { url(): string }
+  fulfill(answer: object): Promise<void>
+  abort(): Promise<void>
 }
 interface Browser {
   newPage(options?: object): Promise<Page>
@@ -65,7 +73,47 @@ async function launch(textSize = 16): Promise<Browser | null> {
 async function open(chromium: Browser, options: object): Promise<Page> {
   const page = await chromium.newPage(options)
   await page.addInitScript('globalThis.__name = (value) => value')
+  await page.route(`${SUPABASE}/**`, supabase)
   return page
+}
+
+const SUPABASE = 'https://wqkllahjpusemdpznxfb.supabase.co'
+const CORS = { 'access-control-allow-origin': '*' }
+const uuid = (digit: number) => `${digit}`.repeat(8) + `-1111-4111-8111-${`${digit}`.repeat(12)}`
+/** Shared lists by id, and the one id each kind of trouble has. Nothing here reaches the real project. */
+const [TEN, ONE, MARKUP, GONE, FAILS, HANGS, OFFLINE, BROKEN] = [1, 2, 3, 4, 5, 6, 7, 8].map(uuid)
+const WIDE = 'W'.repeat(120)
+const row = (rank: number, more = {}) => ({ rank, name: `Wine ${rank}`, winery: 'Giacosa', vintage: '2018', type: 'Red', score: '9.5/10', ...more })
+const LISTS: Record<string, object> = {
+  [TEN]: { title: 'Matt’s top 10 wines', items: Array.from({ length: 10 }, (_, i) => row(i + 1, i === 4 ? { name: WIDE, winery: WIDE } : {})), referralCode: 'K7H2M9QX' },
+  [ONE]: { title: 'My top 1 wines', items: [row(1, { winery: '', vintage: '', type: '' })], referralCode: null },
+  [MARKUP]: { title: '<img src=x onerror=alert(1)>', items: [row(1, { name: '<b>Bold</b> & "co"' })], referralCode: null },
+}
+const CARD = `${uuid(9)}/${uuid(1)}.png`
+/** The two share pages in each of their states. */
+const SHARED = [
+  `share.html?wine=${WIDE}&winery=Giacosa&vintage=2018&score=9.5/10&card=${CARD}`,
+  'share.html?state=gone', `share.html?state=error&id=${ONE}`,
+  ...[TEN, ONE, GONE, FAILS].map((id) => `top.html?id=${id}`),
+]
+/** Trouble that is over: the next answer for these ids is the list. */
+const fixed = new Set<string>()
+
+async function supabase(route: Route): Promise<void> {
+  const url = new URL(route.request().url())
+  if (url.pathname.startsWith('/storage/')) {
+    const share = url.pathname.split('/').at(-1)
+    if (share === `${GONE}.png`) return route.fulfill({ status: 400, body: '{}' })
+    const card = sharp({ create: { width: 1080, height: 1350, channels: 3, background: '#7a1f35' } })
+    return route.fulfill({ status: 200, contentType: 'image/png', body: await card.png().toBuffer() })
+  }
+  const id = url.searchParams.get('id') ?? ''
+  if (url.searchParams.get('format') !== 'json') return route.abort()
+  if (id in LISTS || fixed.has(id)) return route.fulfill({ status: 200, headers: CORS, json: LISTS[id] ?? LISTS[ONE] })
+  if (id === HANGS) return
+  if (id === OFFLINE) return route.abort()
+  if (id === BROKEN) return route.fulfill({ status: 200, headers: CORS, json: { title: 'No items' } })
+  return route.fulfill({ status: id === FAILS ? 503 : 404, headers: CORS, json: {} })
 }
 
 let browser: Browser | null = null
@@ -191,13 +239,14 @@ for (const textSize of [16, 32]) {
     const wrong: string[] = []
     try {
       for (const width of [320, 375, 768, 1280]) {
-        for (const path of [...PAGES, `share.html?wine=${LONG}`, `share.html?winery=${LONG}`, `share.html?score=${LONG}`]) {
+        for (const path of [...PAGES, ...SHARED, `share.html?wine=${LONG}`, `share.html?winery=${LONG}`, `share.html?score=${LONG}`]) {
           const page = await open(chromium, { viewport: { width, height: 760 } })
           // The hand-over pages never finish loading: their redirect stops them.
           const handoff = /reset-password|login-callback/.test(path)
           await page.goto(`${site}/${path}`, { waitUntil: handoff ? 'commit' : 'load' }).catch(() => {})
           await page.waitForFunction(() => document.querySelector('main'))
           await page.evaluate(() => document.fonts.ready.then(() => null))
+          if (path.startsWith('top.html')) await page.waitForFunction(() => document.querySelector<HTMLElement>('#list-loading')?.hidden)
           const seen = await page.evaluate(measure)
           if (seen.scrolls > 0 || seen.out.length > 0 || seen.broken.length > 0) wrong.push(`/${path.slice(0, 30)} at ${width}: ${JSON.stringify(seen)}`)
           await page.close()
@@ -217,7 +266,8 @@ test('the header starts at the same place on every page', async (t) => {
     for (const path of PAGES) {
       const page = await open(browser, { viewport: { width, height: 760 } })
       await page.goto(`${site}/${path}`, { waitUntil: 'commit' }).catch(() => {})
-      await page.waitForFunction(() => document.querySelector('.site-brand'))
+      // Styled as well as there: until site.css applies, the browser's own margin shows.
+      await page.waitForFunction(() => document.querySelector('.site-brand') && getComputedStyle(document.body).marginLeft === '0px')
       edges.add(await page.evaluate(() => (document.querySelector('.site-brand') as Element).getBoundingClientRect().left))
       await page.close()
     }
@@ -227,7 +277,7 @@ test('the header starts at the same place on every page', async (t) => {
 
 test('pages print as dark text on white, with the logo', async (t) => {
   if (!browser) return t.skip(SKIPPED)
-  for (const path of PAGES) {
+  for (const path of [...PAGES, ...SHARED]) {
     const page = await open(browser, { viewport: { width: 1280, height: 760 } })
     await page.emulateMedia({ media: 'print' })
     // The hand-over pages never finish loading: their redirect stops them.
@@ -252,6 +302,173 @@ test('pages print as dark text on white, with the logo', async (t) => {
       return { pale, painted: painted.map((element) => element.className || element.tagName), logo: `${logo.width} ${logo.printColorAdjust}` }
     })
     assert.deepEqual(seen, { pale: [], painted: [], logo: '36px exact' }, `/${path}`)
+    await page.close()
+  }
+})
+
+/** What a visitor sees on a share page: visible text by id, the rows, the card and the links. */
+const shared = () => {
+  const seen = (selector: string) => {
+    const element = document.querySelector<HTMLElement>(selector)
+    return element?.getClientRects().length ? element.innerText.trim() : null
+  }
+  const card = document.querySelector<HTMLImageElement>('main img:not(.store-badge img)')
+  const box = card?.getBoundingClientRect()
+  return {
+    title: seen('h1'),
+    message: seen('#list-status') || seen('#share-message'),
+    again: seen('#try-again'),
+    score: seen('#wine-score') || null,
+    loading: seen('#list-loading') !== null,
+    rows: [...document.querySelectorAll<HTMLElement>('#list:not([hidden]) li')].map((item) => item.innerText.replace(/\s+/g, ' ').trim()),
+    medals: [...document.querySelectorAll('.top-list-rank')].map((rank) => getComputedStyle(rank).backgroundColor),
+    card: box ? { ratio: Math.round((100 * box.width) / box.height) / 100, above: box.bottom <= (document.querySelector('h1') as Element).getBoundingClientRect().top } : null,
+    app: document.querySelector('#open-app')?.getAttribute('href'),
+    web: document.querySelector('#open-web')?.getAttribute('href'),
+    soon: seen('#store-soon'),
+    small: [...document.querySelectorAll('main a, main button, .site-foot a, .site-brand')].filter((element) => {
+      const { width, height } = element.getBoundingClientRect()
+      return width > 0 && (width < 44 || height < 44)
+    }).map((element) => element.textContent),
+  }
+}
+
+test('a shared wine shows its card, and never loads one from anywhere else', async (t) => {
+  if (!browser) return t.skip(SKIPPED)
+  const visit = async (query: string) => {
+    const page = await open(browser as Browser, { viewport: { width: 375, height: 667 } })
+    const others = new Set<string>()
+    page.on('request', (request) => {
+      if (!request.url().startsWith(site)) others.add(request.url())
+    })
+    await page.goto(`${site}/share.html${query}`, { waitUntil: 'networkidle' })
+    const seen = await page.evaluate(shared)
+    await page.close()
+    return { ...seen, others: [...others] }
+  }
+  const wine = '?wine=Barolo&winery=Giacosa&vintage=2018&score=9/10&ref=K7H2M9QX'
+  const found = await visit(`${wine}&card=${CARD}`)
+  assert.deepEqual(found.card, { ratio: 0.8, above: true })
+  assert.deepEqual(found.others, [`${SUPABASE}/storage/v1/object/public/share-cards/${CARD}`])
+  assert.deepEqual([found.title, found.score, found.message, found.again], ['Barolo', '9/10', null, null])
+  assert.equal(found.app, 'com.northline.decanti://invite?ref=K7H2M9QX')
+  assert.equal(found.web, `${site}/?ref=K7H2M9QX`)
+  assert.equal(found.soon, 'Coming soon to iPhone and Android.')
+  assert.deepEqual(found.small, [])
+
+  assert.equal((await visit(`${wine}&card=${uuid(9)}/${GONE}.png`)).card, null, 'a card that fails to load leaves nothing')
+  for (const card of [
+    '', 'https://example.com/card.png', '//example.com/card.png', `../avatars/${CARD}`, `${uuid(9)}/../${uuid(1)}.png`,
+    `${CARD}?x=1`, `x${CARD}`, 'javascript:alert(1)', `${SUPABASE}/storage/v1/object/public/avatars/${CARD}`,
+  ]) {
+    const seen = await visit(`${wine}&card=${encodeURIComponent(card)}`)
+    assert.deepEqual([seen.card, seen.others], [null, []], card)
+  }
+
+  // A state shows no wine, even with one in the address.
+  const gone = await visit(`${wine}&card=${CARD}&state=gone`)
+  assert.deepEqual([gone.title, gone.message, gone.again, gone.score, gone.card, gone.others], ['This share is no longer available', 'Ask the person who sent it for a new link.', null, null, null, []])
+  assert.equal(gone.app, 'com.northline.decanti://invite?ref=K7H2M9QX')
+  const failed = await visit(`?state=error&id=${ONE}`)
+  assert.deepEqual([failed.title, failed.message, failed.again, failed.score, failed.card], ['A wine on Decanti', "Couldn't load this wine. Try again.", 'Try again', null, null])
+  assert.deepEqual(failed.small, [])
+  assert.equal((await visit('?state=error&id=nope')).again, null)
+})
+
+test('a shared top 10 shows its rows, and each kind of trouble its own message', async (t) => {
+  if (!browser) return t.skip(SKIPPED)
+  const visit = async (query: string) => {
+    const page = await open(browser as Browser, { viewport: { width: 375, height: 667 } })
+    const others = new Set<string>()
+    page.on('request', (request) => {
+      if (!request.url().startsWith(site)) others.add(new URL(request.url()).origin)
+    })
+    await page.goto(`${site}/top.html${query}`, { waitUntil: 'load' })
+    return { page, others }
+  }
+  const settled = (page: Page) => page.waitForFunction(() => document.querySelector<HTMLElement>('#list-loading')?.hidden)
+
+  const ten = await visit(`?id=${TEN}`)
+  await settled(ten.page)
+  // The invite wasn't in the address: it comes with the list.
+  await ten.page.waitForFunction(() => document.querySelector('#open-app')?.getAttribute('href')?.includes('ref='))
+  const seen = await ten.page.evaluate(shared)
+  assert.equal(seen.title, 'Matt’s top 10 wines')
+  assert.equal(seen.rows.length, 10)
+  assert.equal(seen.rows[0], '1 Wine 1 2018 · Giacosa · Red 9.5/10')
+  assert.equal(seen.rows[4], `5 ${WIDE} 2018 · ${WIDE} · Red 9.5/10`)
+  assert.deepEqual([...seen.medals.slice(0, 3), new Set(seen.medals.slice(3)).size], ['rgb(232, 176, 75)', 'rgb(185, 192, 203)', 'rgb(201, 138, 90)', 1])
+  assert.equal(seen.medals[3], 'rgba(0, 0, 0, 0)')
+  assert.equal(seen.app, 'com.northline.decanti://invite?ref=K7H2M9QX')
+  assert.equal(seen.web, `${site}/?ref=K7H2M9QX`)
+  assert.deepEqual([seen.message, seen.again, seen.small], [null, null, []])
+  assert.deepEqual([...ten.others], [SUPABASE])
+  await ten.page.close()
+
+  const one = await visit(`?id=${ONE}`)
+  await settled(one.page)
+  assert.deepEqual((await one.page.evaluate(shared)).rows, ['1 Wine 1 9.5/10'])
+  await one.page.close()
+
+  const markup = await visit(`?id=${MARKUP}`)
+  await settled(markup.page)
+  const asText = await markup.page.evaluate(shared)
+  assert.deepEqual([asText.title, asText.rows[0], asText.card], ['<img src=x onerror=alert(1)>', '1 <b>Bold</b> & "co" 2018 · Giacosa · Red 9.5/10', null])
+  await markup.page.close()
+
+  for (const query of ['', '?id=', `?id=${GONE}&ref=K7H2M9QX`]) {
+    const { page } = await visit(query)
+    await settled(page)
+    const gone = await page.evaluate(shared)
+    assert.deepEqual([gone.title, gone.message, gone.again, gone.rows], ['This list is no longer available', 'Ask the person who sent it for a new link.', null, []], query)
+    if (query.includes('ref')) assert.equal(gone.web, `${site}/?ref=K7H2M9QX`)
+    await page.close()
+  }
+
+  for (const id of [FAILS, OFFLINE, BROKEN, HANGS]) {
+    const { page } = await visit(`?id=${id}&ref=K7H2M9QX`)
+    if (id === HANGS) {
+      const waiting = await page.evaluate(shared)
+      assert.deepEqual([waiting.loading, waiting.message, waiting.again], [true, 'Loading the list…', null])
+    }
+    // The hanging one gives up by itself after 10 seconds.
+    await settled(page)
+    const failed = await page.evaluate(shared)
+    assert.deepEqual([failed.message, failed.again, failed.rows, failed.small], ["Couldn't load this list. Try again.", 'Try again', [], []], id)
+    assert.equal(failed.app, 'com.northline.decanti://invite?ref=K7H2M9QX')
+    fixed.add(id)
+    await page.focus('#try-again')
+    await page.click('#try-again')
+    await page.waitForFunction(() => document.querySelector('#list li'))
+    const back = await page.evaluate(shared)
+    assert.deepEqual([back.message, back.again, back.rows.length], [null, null, 1], id)
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'list-title')
+    await page.close()
+  }
+})
+
+test('text on the share pages is readable on its background', async (t) => {
+  if (!browser) return t.skip(SKIPPED)
+  for (const path of SHARED) {
+    const page = await open(browser, { viewport: { width: 375, height: 667 } })
+    await page.goto(`${site}/${path}`, { waitUntil: 'networkidle' })
+    const pale = await page.evaluate(() => {
+      const channel = (value: number) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
+      const light = (colour: string) => {
+        const [r, g, b] = (colour.match(/[\d.]+/g) ?? []).map(Number)
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+      }
+      return [...document.querySelectorAll<HTMLElement>('main *, footer *')].filter((element) => {
+        if (!element.getClientRects().length || ![...element.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim())) return false
+        let behind: Element | null = element
+        while (behind && getComputedStyle(behind).backgroundColor === 'rgba(0, 0, 0, 0)') behind = behind.parentElement
+        // Over the page itself, the lightest the red glow at the top can make it.
+        const back = light(!behind || behind === document.documentElement ? 'rgb(57, 14, 24)' : getComputedStyle(behind).backgroundColor)
+        const text = light(getComputedStyle(element).color)
+        return (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05) < 4.5
+      }).map((element) => element.textContent)
+    })
+    assert.deepEqual(pale, [], path.slice(0, 40))
     await page.close()
   }
 })

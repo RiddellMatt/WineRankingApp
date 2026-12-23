@@ -1,7 +1,7 @@
 /**
  * Which store a share visitor should see, and how "Open in the app" should open.
- * The page script below repeats these three functions so the static share page
- * and the edge-function page do not import this module. scripts/organic-growth.test.ts
+ * The page script below repeats these three functions so the site pages
+ * do not import this module. scripts/organic-growth.test.ts
  * checks that both copies make the same choice.
  */
 
