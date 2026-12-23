@@ -1,0 +1,16 @@
+{
+  "app-store": {
+    "file": "app-store.svg",
+    "alt": "Download on the App Store",
+    "from": "https://developer.apple.com/app-store/marketing/guidelines/",
+    "sha256": null,
+    "badgeShare": 1
+  },
+  "play-store": {
+    "file": "google-play.svg",
+    "alt": "Get it on Google Play",
+    "from": "https://partnermarketinghub.withgoogle.com/brands/google-play/google-play/lockups-icons-badges/",
+    "sha256": null,
+    "badgeShare": 1
+  }
+}

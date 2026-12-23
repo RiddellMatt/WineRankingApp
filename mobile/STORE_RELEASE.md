@@ -98,11 +98,12 @@ iOS sells Decanti Pro with StoreKit and Android with Google Play Billing, both t
 
 ## 5. App icons & splash
 
-Source icon: `scripts/icon-source.svg`
+Source icons: `resources/app-icons/white-source.jpg` (the default) and `red-source.jpg`
 
 Generate store assets (optional):
 
 ```bash
+npm run icons:app
 npm run icons:splash
 npm run cap:sync
 ```

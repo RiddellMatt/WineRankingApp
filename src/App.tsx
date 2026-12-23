@@ -3261,7 +3261,7 @@ export default function App() {
         <ScanPourOverlay
           open
           variant={demoScanOverlay}
-          previewUrl={`${import.meta.env.BASE_URL}brand/theme-preview-classic.svg`}
+          previewUrl={`${import.meta.env.BASE_URL}brand/logo-red.png`}
         />
       ) : null}
 

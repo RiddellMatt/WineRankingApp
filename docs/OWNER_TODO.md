@@ -14,6 +14,27 @@ Newest first. Each item says where it came from and why it matters.
   3. Read the captions on the issue and say yes or change them. For "Your wine passport, region by region": the passport stamps countries, and a region only after three wines from it, so the shot shows three region stamps above the countries. The art director suggests "Your wine passport, stamped as you taste." instead.
   Why: both store listings need this set before release.
 
+### Website badges and icon (#515)
+
+- [ ] **Before launch: accept Apple's App Store badge terms** (2026-12-23, issue #515).
+  1. Read the guidelines and licence at https://developer.apple.com/app-store/marketing/guidelines/, signed in with the company's developer account.
+  2. Tell Claude in chat "I accept Apple's App Store badge terms for the company", with the date. Claude then adds the step that downloads the official black badge when the site is built, checks it against a fixed hash, and shows you the result.
+  Why: without the badge the build stops once the App Store switch is on, so the launch update of the site would not go out. The file is Apple's, so it is never saved in this public repo.
+- [ ] **Before launch: accept Google Play's badge terms** (2026-12-23, issue #515).
+  1. Read the guidelines at https://partnermarketinghub.withgoogle.com/brands/google-play/google-play/lockups-icons-badges/ and accept the terms shown when you download the badge.
+  2. Tell Claude in chat "I accept Google Play's badge terms for the company", with the date, and whether the download needed a sign-in or a form. If it did, Claude stops and asks you how to supply the file.
+  Why: the same as Apple's, for the Google Play switch.
+- [ ] **Before merging the website pull request: look for old image links outside the repo** (2026-12-23, issue #515). Claude has no connection that shows these.
+  1. Supabase → Authentication → Emails: open each template's source and look for `favicon`, `/brand/` or `/icons/`.
+  2. App Store Connect and Play Console: look for the same in the listing text.
+  3. Tell Claude about any you find. None is the expected answer.
+  Why: the pull request deletes old logo files from decantiwine.com, and an email still pointing at one would show a broken image.
+- [ ] **After the website deploys: check the tab icon and the sign-in pages** (2026-12-23, issue #515).
+  1. Open https://decantiwine.com in Safari and in Firefox, in light and in dark mode: the tab shows a wine glass. Browsers keep old icons, so use a private window if you see the old one. In Safari, also open https://decantiwine.com/privacy.html and choose File → Print: the preview is dark text on white with the logo.
+  2. On an iPhone, ask for a password reset in the app and tap the link in the email: Decanti opens. Go back to the browser: the page it left is dark, with the Decanti logo and a red "Open Decanti" button. On Android, do that and also sign in with Google.
+  3. Tell Claude what you saw. Claude ticks the two #515 lines in `docs/team/NATIVE_CHECKS.md`.
+  Why: Claude can only test in Chromium. These pages are part of signing in, and a page without its style looks like a scam.
+
 ### Minimum version (#454)
 
 - [ ] **Try the "Time to update" screen on your phone before release** (2026-12-22, issue #454). Do this on the first TestFlight build that contains it.
@@ -86,10 +107,10 @@ Newest first. Each item says where it came from and why it matters.
 - [ ] **Switch on the store links the day the app goes live** (2026-12-20, issue #322, store links PR)
   Both links are already in the code (`src/brand.ts`): App Store `https://apps.apple.com/app/id6829230183` and Google Play `https://play.google.com/store/apps/details?id=com.northline.decanti`. Until a store is switched on, the website and share pages say "Coming soon" and show no button for it.
   1. When the App Store version is released (not just approved), open `https://apps.apple.com/app/id6829230183` on your phone and check it shows Decanti. Do the same for the Google Play link when Android is live. Each store goes live on its own; switch on only the ones that load.
-  2. Tell Claude "the App Store (and/or Play) listing is live". Claude sets `APP_STORE_LIVE` / `PLAY_STORE_LIVE` to `true` in `src/brand.ts`, copies the URL into `data-app-store` / `data-play-store` on the five site pages, changes the home page's "Where can I get it?" answer from "coming soon" to "is on the App Store and Google Play" once both are live (the tests fail until all of this matches) and opens a pull request. Merge it.
+  2. Tell Claude "the App Store (and/or Play) listing is live". Claude sets `APP_STORE_LIVE` / `PLAY_STORE_LIVE` to `true` in `src/brand.ts`, copies the URL into `data-app-store` / `data-play-store` on the five site pages, adds the store's official badge (accept the badge terms under "Website badges and icon (#515)" first: the site won't build without it), changes the home page's "Where can I get it?" answer from "coming soon" to "is on the App Store and Google Play" once both are live (the tests fail until all of this matches) and opens a pull request. Merge it.
   3. Redeploy the website: merging to `main` runs "Deploy to GitHub Pages" (GitHub → Actions). Check that run finished green, or start it by hand there with Run workflow. This also turns on the iPhone Smart App Banner.
   4. Redeploy the share functions so shared wines and top-10 lists get the buttons: `supabase functions deploy wine-share` and `supabase functions deploy top-list`.
-  5. Check: open `https://decantiwine.com/` and a shared wine link on an iPhone. You should see "Download on the App Store" (and no "Coming soon"), and tapping it should open the listing.
+  5. Check: open `https://decantiwine.com/` and a shared wine link on an iPhone. You should see the App Store badge on the website and "Download on the App Store" on the shared wine page (and no "Coming soon"), and tapping it should open the listing.
   Why: share pages and invites are how friends find Decanti; until this is done they have nowhere to send people, and switching on early would send them to a dead listing.
 
 ### Promo codes

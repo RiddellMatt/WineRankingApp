@@ -49,10 +49,6 @@ function updateWebIcons(variant: AppIconVariant): void {
   if (touch) {
     touch.href = `${import.meta.env.BASE_URL}icons/apple-touch-icon${suffix}.png`
   }
-  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
-  if (icon && icon.href.includes('/icons/')) {
-    icon.href = `${import.meta.env.BASE_URL}icons/pwa-192${suffix}.png`
-  }
 }
 
 // Never return the plugin itself from an async function. Capacitor's plugin object

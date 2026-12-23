@@ -39,3 +39,6 @@ __pycache__/
 
 # Apple's logo: licensed, and this repo is public (scripts/fetch-apple-sign-in-logo.mjs)
 src/assets/sign-in/apple/
+
+# The store badges: Apple's and Google's artwork, never committed (scripts/store-badges.ts)
+site/badges/
