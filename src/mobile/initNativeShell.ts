@@ -47,6 +47,12 @@ export async function initNativeShell(): Promise<void> {
   if (!isNativeApp()) return
 
   initLaunchEpoch()
+  // Safety net if auth never resolves (App hides splash when loading finishes).
+  // Set before anything below can throw or hang.
+  window.setTimeout(() => {
+    void hideNativeSplashOnce()
+  }, 12000)
+
   document.documentElement.classList.add('native-app')
   document.body.classList.add('native-app')
   if (nativePlatform() === 'ios') {
@@ -83,9 +89,4 @@ export async function initNativeShell(): Promise<void> {
     // The phone's text size may have changed while the app was in the background.
     if (nativePlatform() === 'ios') applyDynamicType()
   })
-
-  // Safety net if auth never resolves (App hides splash when loading finishes).
-  window.setTimeout(() => {
-    void hideNativeSplashOnce()
-  }, 12000)
 }

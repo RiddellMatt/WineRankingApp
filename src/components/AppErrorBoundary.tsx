@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { captureError } from '../lib/analytics'
+import { endLaunchAfterCrash } from '../lib/nativeSplash'
 
 interface State {
   failed: boolean
@@ -18,6 +19,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     captureError(error, { source: 'render', component_stack: (info.componentStack ?? '').slice(0, 2000) })
+    endLaunchAfterCrash()
   }
 
   render() {
