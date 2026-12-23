@@ -186,7 +186,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   useLayoutEffect(() => (holding ? holdOfflineRoom() : undefined), [holding])
 
   useLayoutEffect(() => {
-    if (save) {
+    if (isSheet) {
       if (notice && !notice.cleared && !notice.atButton) noticeRef.current?.scrollIntoView({ block: 'nearest' })
       return
     }
@@ -201,7 +201,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       mayGrow: notice?.kind === 'reconnecting' && !notice.canLeave,
       wasAt,
     })
-  }, [notice, save])
+    // Not on `save`: it is new whenever the app behind the sheet draws, such as on reconnecting.
+  }, [notice, isSheet])
 
   // The sheet grows upwards from the bottom edge, and at large text it scrolls
   // instead. Scrolling by whatever the button moved keeps it under the finger.

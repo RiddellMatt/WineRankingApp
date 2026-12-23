@@ -12324,8 +12324,10 @@ html.holds-offline-room .auth-choices .auth-tagline {
 
 html.is-offline .auth-choices .auth-commit,
 html.holds-offline-room .auth-choices .auth-commit {
-  gap: clamp(0.35rem, calc((var(--offline-logo-room) - 4rem) / 4), 0.65rem);
-  padding-top: clamp(0.35rem, calc((var(--offline-logo-room) - 4rem) / 4), 1.25rem);
+  /* As tight as with a message, so nothing moves when one comes or goes. */
+  --offline-gap-room: calc(100dvh - var(--safe-top) - var(--offline-room) - 22rem);
+  gap: clamp(0.35rem, calc((var(--offline-gap-room) - 4rem) / 4), 0.65rem);
+  padding-top: clamp(0.35rem, calc((var(--offline-gap-room) - 4rem) / 4), 1.25rem);
 }
 
 html.is-offline .auth-choices :is(.auth-guest, .auth-legal),
