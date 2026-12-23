@@ -2,6 +2,7 @@
 // React, so the order effects run in at launch is the app's, not a model of it.
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import type { Away } from '../src/lib/accountAway.ts'
 import type { Wine } from '../src/types.ts'
 
 // Enough of a browser for React to mount a component that draws nothing.
@@ -60,23 +61,36 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
   const requests: { userId: string; answer: (wines: Wine[]) => Promise<void>; fail: (message: string) => Promise<void> }[] = []
   const frames: { userId: string | null; wines: string[]; pending: boolean }[] = []
   const loaded: Loaded[] = []
+  const failed: string[] = []
+  /** What was asked of the account, in order. */
+  const order: string[] = []
   const opened: string[] = []
-  const server = { profileError: null as string | null, reset: false, cleared: false }
+  const server = { profileError: null as string | null, reset: false, cleared: false, takesQueue: false, sending: null as Promise<void> | null, queueChanged: false }
   let cellar!: Cellar
 
-  function App({ userId, deviceOnly = false }: { userId: string | null; deviceOnly?: boolean }) {
+  function App({ userId, away = null, deviceOnly = false }: { userId: string | null; away?: Away | null; deviceOnly?: boolean }) {
     cellar = useAccountCellar({
       userId,
+      away,
       deviceOnly,
       discardIfReset: async (id) => {
+        order.push('reset')
         if (server.profileError) throw new Error(server.profileError)
         // The real one clears once, then keeps answering true until a restart.
         if (server.reset && !server.cleared) store.delete(cellarCacheKey(id))
         server.cleared = server.reset
         return server.reset
       },
+      sendQueued: async (id) => {
+        order.push('queue')
+        if (server.sending) await server.sending
+        // Everything waiting is taken, as when the account can be reached.
+        if (server.takesQueue) saveOutbox(id, [])
+        return server.queueChanged
+      },
       fetchWines: (id) =>
         new Promise((resolve, reject) => {
+          order.push('cellar')
           requests.push({
             userId: id,
             answer: (wines) => act(async () => resolve(wines)),
@@ -86,6 +100,7 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
       onSignedOut: () => {},
       onDiscarded: () => {},
       onLoaded: (id, cloud, discarded) => loaded.push({ userId: id, cloud: ids(cloud), discarded }),
+      onFailed: (id) => failed.push(id),
     })
     useHowWasIt({ userId, ready: cellar.cellarReady, wines: cellar.wines, onOpen: (w) => opened.push(w.id) })
     frames.push({ userId, wines: ids(cellar.wines), pending: cellar.cellarPending })
@@ -94,7 +109,7 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
 
   const container = Object.assign(new EventTarget(), { nodeType: 1, nodeName: 'DIV', tagName: 'DIV', ownerDocument: fakeDocument, namespaceURI: 'http://www.w3.org/1999/xhtml', textContent: '' })
   const root = createRoot(container as never)
-  const render = (props: { userId: string | null; deviceOnly?: boolean }) => act(async () => root.render(createElement(App, props)))
+  const render = (props: { userId: string | null; away?: Away | null; deviceOnly?: boolean }) => act(async () => root.render(createElement(App, props)))
   let open = true
   const close = async () => {
     if (open) await act(async () => root.unmount())
@@ -102,7 +117,7 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
   }
   t.after(close)
   return {
-    requests, frames, loaded, opened, server, render, close,
+    requests, frames, loaded, failed, order, opened, server, render, close,
     get cellar() { return cellar },
     do: (run: (cellar: Cellar) => void) => act(async () => run(cellar)),
   }
@@ -319,4 +334,142 @@ test('a reminder tapped from a closed app opens its wine once the cellar has loa
   assert.deepEqual(app.opened, [])
   await app.requests[0]!.answer([wine('waiting', 'wishlist')])
   assert.deepEqual(app.opened, ['waiting'])
+})
+
+test('an account that cannot be reached shows its saved wines and asks for nothing (#452)', async (t) => {
+  for (const away of ['offline', 'unreachable'] as const) for (let launches = 0; launches < 3; launches++) {
+    store.clear()
+    saveCellarCache('a', [wine('1'), wine('2'), wine('3', 'wishlist')])
+    saveOutbox('a', queueDelete(queueUpsert([], wine('new')), '2'))
+    const app = await launch(t, { keepStorage: true })
+    await app.render({ userId: null })
+    await app.render({ userId: 'a', away })
+    assert.deepEqual(ids(app.cellar.wines), ['new', '1', '3'])
+    assert.deepEqual([app.cellar.cellarReady, app.cellar.cellarShown, app.cellar.cellarLoadFailed], [true, true, away === 'offline' ? 'offline' : 'error'])
+    assert.deepEqual([app.order, app.loaded], [[], []])
+    // An edit stays on screen and in the copy when the reason changes.
+    await app.do((c) => c.setWines((wines) => wines.filter((w) => w.id !== '1')))
+    await app.render({ userId: 'a', away: away === 'offline' ? 'unreachable' : 'offline' })
+    assert.deepEqual([ids(app.cellar.wines), copyOf('a')], [['new', '3'], ['new', '3']])
+    assert.deepEqual(app.order, [])
+    await app.close()
+  }
+})
+
+test('with no saved copy the cellar is not empty, only unknown, and never saved as if it were whole (#452)', async (t) => {
+  store.clear()
+  const app = await launch(t, { keepStorage: true })
+  await app.render({ userId: 'a', away: 'offline' })
+  assert.deepEqual([app.cellar.wines, app.cellar.cellarShown, app.cellar.cellarLoadFailed], [[], false, 'offline'])
+  await app.do((c) => c.setWines([wine('new')]))
+  assert.deepEqual(ids(app.cellar.wines), ['new'])
+  assert.equal(copyOf('a'), null)
+})
+
+test('back online: the reset check, then the queue, then the cellar, and the rest waits for it (#452)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1'), wine('2')])
+  saveOutbox('a', queueDelete(queueUpsert([], wine('new')), '2'))
+  const app = await launch(t, { keepStorage: true })
+  await app.render({ userId: 'a', away: 'offline' })
+  assert.equal(app.cellar.catchingUp, false)
+  let sent = () => {}
+  app.server.takesQueue = true
+  app.server.sending = new Promise((resolve) => { sent = resolve })
+  await app.render({ userId: 'a', away: null })
+  assert.deepEqual([app.order, app.cellar.catchingUp], [['reset', 'queue'], true])
+  assert.deepEqual(ids(app.cellar.wines), ['new', '1'], 'still there while it is asked')
+  await act(async () => sent())
+  assert.deepEqual([app.order, app.cellar.catchingUp], [['reset', 'queue', 'cellar'], true])
+  await app.requests[0]!.answer([wine('new'), wine('1')])
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.catchingUp, app.cellar.cellarLoadFailed], [['new', '1'], false, null])
+})
+
+test('back online with a load that fails: the saved wines stay and the rest goes on (#452)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1')])
+  const app = await launch(t, { keepStorage: true })
+  await app.render({ userId: 'a', away: 'unreachable' })
+  await app.render({ userId: 'a', away: null })
+  await app.requests[0]!.fail('server error')
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.catchingUp, app.cellar.cellarLoadFailed, app.failed], [['1'], false, 'error', ['a']])
+  assert.deepEqual(copyOf('a'), ['1'])
+})
+
+test('a load nobody answers shows the saved wines after 3 seconds, and still takes a late answer (#452)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1')])
+  const app = await launch(t, { keepStorage: true })
+  await app.render({ userId: 'a' })
+  assert.equal(app.cellar.cellarPending, true)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 3100)))
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1'], null], 'slow is not out of reach')
+  await act(() => new Promise((resolve) => setTimeout(resolve, 7100)))
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1'], 'error'], 'no answer at all is')
+  await app.requests[0]!.answer([wine('1'), wine('2')])
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1', '2'], null])
+})
+
+test('an account that is away never shows another one, whoever was here before (#452)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('a1')])
+  saveOutbox('a', queueUpsert([], wine('a2')))
+  const app = await launch(t, { keepStorage: true })
+  await app.render({ userId: 'a', away: 'offline' })
+  await app.render({ userId: null })
+  assert.deepEqual(app.cellar.wines, [])
+  await app.render({ userId: 'b', away: 'offline' })
+  assert.deepEqual([app.cellar.wines, copyOf('b')], [[], null])
+  assert.ok(app.frames.every((f) => f.userId === 'a' || f.wines.length === 0))
+  assert.deepEqual([copyOf('a'), loadOutbox('a').length], [['a1'], 1])
+})
+
+test('a renewal that is only slow shows the saved wines and says nothing yet (#452)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1')])
+  const app = await launch(t, { keepStorage: true })
+  await app.render({ userId: 'a', away: 'connecting' })
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed, app.order], [['1'], null, []])
+  await app.render({ userId: 'a', away: 'unreachable' })
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1'], 'error'])
+  await app.close()
+
+  store.clear()
+  const bare = await launch(t, { keepStorage: true })
+  await bare.render({ userId: 'a', away: 'connecting' })
+  assert.deepEqual([bare.cellar.cellarPending, bare.cellar.cellarLoadFailed], [true, null], 'loading, not missing')
+})
+
+test('a queued change that is stuck on its way does not hold up the cellar, and is read back once it is through (#452)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1')])
+  saveOutbox('a', queueUpsert([], wine('new')))
+  const app = await launch(t, { keepStorage: true })
+  let sent = () => {}
+  app.server.sending = new Promise((resolve) => { sent = resolve })
+  app.server.takesQueue = true
+  app.server.queueChanged = true
+  await app.render({ userId: 'a' })
+  assert.deepEqual(app.order, ['reset', 'queue'])
+  await act(() => new Promise((resolve) => setTimeout(resolve, 2100)))
+  assert.deepEqual(app.order, ['reset', 'queue', 'cellar'])
+  await app.requests[0]!.answer([wine('1')])
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed, app.cellar.cellarReady], [['new', '1'], null, true], 'the unsent change stays on screen')
+  await act(async () => sent())
+  assert.deepEqual(app.order.slice(3), ['reset', 'queue', 'cellar'])
+  assert.deepEqual(ids(app.cellar.wines), ['new', '1'])
+  await app.requests[1]!.answer([wine('new'), wine('1')])
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarReady], [['new', '1'], true])
+})
+
+test('a change sent while the cellar was being read is never missing from the screen (#452)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1')])
+  saveOutbox('a', queueUpsert([], wine('new')))
+  const app = await launch(t, { keepStorage: true })
+  app.server.takesQueue = true
+  await app.render({ userId: 'a' })
+  // Sent, and then the cellar doesn't come: the copy on the phone is from before.
+  await app.requests[0]!.fail('server error')
+  assert.deepEqual(ids(app.cellar.wines), ['new', '1'])
 })

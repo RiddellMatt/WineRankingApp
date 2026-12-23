@@ -10,6 +10,7 @@ import { friendlyRevenueCatError } from '../lib/revenueCatErrors'
 import { storeName, storePlatform } from '../lib/iapConfig'
 import { lastPaywallSource, track } from '../lib/analytics'
 import { nativePlatform } from '../lib/platform'
+import { refuseWithoutConnection } from '../lib/accountAway'
 import { purchasePath } from '../lib/purchasePath'
 import { yearlySavingsPercent } from '../lib/proTrial'
 
@@ -103,6 +104,7 @@ export function useProCheckout({
       onSignIn()
       return false
     }
+    if (refuseWithoutConnection()) return false
     if (path !== 'store') {
       setError('Purchases are unavailable in this build.')
       return false
@@ -131,6 +133,7 @@ export function useProCheckout({
 
   async function restore(): Promise<boolean> {
     setError('')
+    if (refuseWithoutConnection()) return false
     setRestoreBusy(true)
     try {
       const result = await restoreDecantiPro(profileId)

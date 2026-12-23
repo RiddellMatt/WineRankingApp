@@ -7,12 +7,33 @@ import {
   fitOfflineSheets,
   type OfflineSheet,
 } from '../lib/offlineSheetSpace'
+import { useOfflineSaid } from '../lib/offlineSaid'
 import { toastLiftOverSheet } from '../lib/toastLift'
 import { useOnline } from '../lib/useOnline'
 
 const TOAST_MS = 4500
 /** The toast's exit, matching --dur-fast. */
 const TOAST_EXIT_MS = 150
+
+/**
+ * Whether the offline pill shows: not next to a message in the page that says
+ * the same (#452), unless a sheet or the guide covers that one.
+ */
+function useOfflinePill(): boolean {
+  const online = useOnline()
+  const said = useOfflineSaid()
+  const [covered, setCovered] = useState(false)
+  useLayoutEffect(() => {
+    if (online || !said) return
+    const look = () => setCovered(findOfflineSheets().length > 0 || document.documentElement.classList.contains('user-guide-open'))
+    look()
+    const observer = new MutationObserver(look)
+    observer.observe(document.body, { childList: true, subtree: true })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    return () => observer.disconnect()
+  }, [online, said])
+  return !online && (!said || covered)
+}
 
 /** Draws toasts, confirm sheets and the offline banner for the whole app. */
 export function FeedbackHost() {
@@ -23,7 +44,7 @@ export function FeedbackHost() {
   const exitTimer = useRef<number | undefined>(undefined)
   const confirmButton = useRef<HTMLButtonElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
-  const online = useOnline()
+  const offline = useOfflinePill()
   const offlineBanner = useRef<HTMLDivElement>(null)
   const toastRegion = useRef<HTMLDivElement>(null)
 
@@ -33,7 +54,7 @@ export function FeedbackHost() {
   // room, and the banner rises above a sheet's pinned footer (#390).
   useLayoutEffect(() => {
     const banner = offlineBanner.current
-    if (online || !banner) return
+    if (!offline || !banner) return
     const root = document.documentElement
     let content: HTMLElement | null = null
     let sheets: OfflineSheet[] = []
@@ -123,7 +144,7 @@ export function FeedbackHost() {
       root.style.removeProperty('--offline-banner-lift')
       sheets.forEach(clearOfflineSheetSpace)
     }
-  }, [online])
+  }, [offline])
 
   // A toast rises above the open sheet's pinned buttons (#406). Offline this
   // starts from where the banner, placed above, leaves it.
@@ -154,7 +175,7 @@ export function FeedbackHost() {
       window.removeEventListener('resize', later)
       region.style.removeProperty('margin-bottom')
     }
-  }, [online, toastShown])
+  }, [offline, toastShown])
 
   useEffect(() => {
     setFeedbackListener({
@@ -170,6 +191,11 @@ export function FeedbackHost() {
           current?.resolve(false)
           return next
         })
+      },
+      dismiss: () => {
+        window.clearTimeout(timer.current)
+        window.clearTimeout(exitTimer.current)
+        setToast(null)
       },
     })
     return () => {
@@ -226,9 +252,9 @@ export function FeedbackHost() {
 
   return (
     <>
-      {!online && (
+      {offline && (
         <div ref={offlineBanner} className="offline-banner" role="status">
-          You're offline. Some things won't load or save until you reconnect.
+          You're offline. Some things won't load until you reconnect.
         </div>
       )}
 

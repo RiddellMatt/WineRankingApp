@@ -1,6 +1,8 @@
 /**
- * Generates iOS App Icon sets, Android launcher PNGs, and web icons from
- * resources/app-icons/white-source.jpg and navy-source.jpg
+ * Generates iOS App Icon sets, Android launcher PNGs, and the website's icons
+ * (favicon.ico, a 96px PNG, the Apple touch icon) from
+ * resources/app-icons/white-source.jpg and red-source.jpg. The favicon's 16px entry
+ * has its own drawing, resources/app-icons/favicon-16.svg.
  */
 import sharp from 'sharp'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -11,6 +13,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const whiteSrc = join(root, 'resources/app-icons/white-source.jpg')
 const navySrc = join(root, 'resources/app-icons/navy-source.jpg')
 const redSrc = join(root, 'resources/app-icons/red-source.jpg')
+const favicon16Src = join(root, 'resources/app-icons/favicon-16.svg')
 
 const iosWhite = join(root, 'ios/App/App/Assets.xcassets/AppIcon.appiconset')
 const iosNavy = join(root, 'ios/App/App/Assets.xcassets/AppIconNavy.appiconset')
@@ -107,15 +110,49 @@ await androidAdaptiveForeground(whiteSrc, 'ic_launcher_foreground')
 await androidAdaptiveForeground(alternateIconSrc, 'ic_launcher_navy_foreground')
 
 for (const [name, size, src] of [
-  ['pwa-192.png', 192, whiteSrc],
-  ['pwa-512.png', 512, whiteSrc],
   ['apple-touch-icon.png', 180, whiteSrc],
-  ['pwa-192-navy.png', 192, alternateIconSrc],
-  ['pwa-512-navy.png', 512, alternateIconSrc],
   ['apple-touch-icon-navy.png', 180, alternateIconSrc],
 ]) {
   await sharp(src).rotate().resize(size, size, { fit: 'cover' }).png().toFile(join(webIcons, name))
 }
+
+/** The default icon with the page header's rounded corners (9 of 36px), sharpened to keep its thin lines. 16px has its own drawing. */
+async function favicon(size) {
+  if (size === 16) return sharp(favicon16Src).resize(16, 16).png().toBuffer()
+  const corner = size / 4
+  const mask = Buffer.from(`<svg width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${corner}"/></svg>`)
+  return sharp(whiteSrc)
+    .rotate()
+    .resize(size, size, { fit: 'cover' })
+    .sharpen()
+    .ensureAlpha()
+    .composite([{ input: mask, blend: 'dest-in' }])
+    .png()
+    .toBuffer()
+}
+
+/** An .ico file holding one PNG per size. */
+async function ico(sizes) {
+  const images = await Promise.all(sizes.map(favicon))
+  const header = Buffer.alloc(6 + 16 * images.length)
+  header.writeUInt16LE(1, 2) // An icon, not a cursor.
+  header.writeUInt16LE(images.length, 4)
+  let at = header.length
+  images.forEach((image, i) => {
+    const entry = 6 + 16 * i
+    header.writeUInt8(sizes[i], entry)
+    header.writeUInt8(sizes[i], entry + 1)
+    header.writeUInt16LE(1, entry + 4)
+    header.writeUInt16LE(32, entry + 6)
+    header.writeUInt32LE(image.length, entry + 8)
+    header.writeUInt32LE(at, entry + 12)
+    at += image.length
+  })
+  return Buffer.concat([header, ...images])
+}
+
+writeFileSync(join(root, 'public/favicon.ico'), await ico([16, 32, 48]))
+writeFileSync(join(webIcons, 'favicon-96.png'), await favicon(96))
 
 await sharp(whiteSrc).rotate().resize(256, 256, { fit: 'cover' }).jpeg({ quality: 88 }).toFile(join(brand, 'app-icon-white-preview.jpg'))
 await sharp(alternateIconSrc)

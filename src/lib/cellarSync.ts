@@ -117,7 +117,9 @@ export function clearCellarCache(userId: string): void {
 export interface FlushDeps {
   upsert: (wine: Wine, pref?: RankingPreference) => Promise<Wine>
   remove: (id: string) => Promise<void>
-  isNetworkError: (error: unknown) => boolean
+  isTemporary: (error: unknown) => boolean
+  /** Of those, one that may be about this change alone: it waits, and the rest are still sent. */
+  mayBeThisChange?: (error: unknown) => boolean
 }
 
 export interface FlushResult {
@@ -125,18 +127,20 @@ export interface FlushResult {
   saved: { queuedId: string; wine: Wine }[]
   /** Changes the account refused for good, such as the free cellar cap. */
   rejected: { entry: OutboxEntry; error: unknown }[]
-  /** Still queued: the connection dropped part way. */
+  /** Still queued: the connection dropped, or the server was busy, part way. */
   remaining: OutboxEntry[]
+  /** The run ended early, so there is no use in trying the rest now. */
+  stopped: boolean
 }
 
 /**
- * Send queued changes oldest first. A connection error stops the run and keeps
- * the rest queued; any other error drops that one change, so a change the
+ * Send queued changes oldest first. A failure that will pass stops the run and
+ * keeps the rest queued; any other error drops that one change, so a change the
  * account will never take can't block the queue.
  */
 export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promise<FlushResult> {
   const queue = [...outbox].sort((a, b) => a.queuedAt - b.queuedAt)
-  const result: FlushResult = { saved: [], rejected: [], remaining: [] }
+  const result: FlushResult = { saved: [], rejected: [], remaining: [], stopped: false }
   for (let i = 0; i < queue.length; i++) {
     const entry = queue[i]!
     try {
@@ -147,8 +151,13 @@ export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promi
         await deps.remove(entry.id)
       }
     } catch (error) {
-      if (deps.isNetworkError(error)) {
-        result.remaining = queue.slice(i)
+      if (deps.isTemporary(error)) {
+        if (deps.mayBeThisChange?.(error)) {
+          result.remaining.push(entry)
+          continue
+        }
+        result.remaining.push(...queue.slice(i))
+        result.stopped = true
         return result
       }
       result.rejected.push({ entry, error })

@@ -34,8 +34,8 @@ let lastProvider: SignInProvider = 'apple'
 type WayInButton = SignInProvider | 'guest'
 
 interface Notice {
-  /** 'left': the person gave up the account that was saved. */
-  kind: WayInNotice | 'left'
+  /** 'left': the person gave up the account that was saved. 'ended': why they are here without asking (`endedNotice`). */
+  kind: WayInNotice | 'left' | 'ended'
   guest?: boolean
   /** With "Use another account" under it (#452). */
   canLeave?: boolean
@@ -89,6 +89,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     recheckConnection,
     canLeave,
     leaveSavedAccount,
+    endedNotice,
   } = useAuth()
   const isSheet = Boolean(save)
   const phone = usePhoneAuthLayout()
@@ -116,9 +117,10 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [busy, setBusy] = useState(false)
   // Which button `busy` belongs to; null when it is the email form.
   const [tapped, setTapped] = useState<WayInButton | null>(null)
+  const [leaving, setLeaving] = useState(false)
   // No connection, or a saved account that isn't back yet. A status, not an error.
   // Set through `showNotice`, except where the whole form changes.
-  const [notice, setNotice] = useState<Notice | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(() => (endedNotice && !save ? { kind: 'ended' } : null))
   const noticeRef = useRef<HTMLDivElement>(null)
   const leaveRef = useRef<HTMLButtonElement>(null)
   /** Whether a provider button in the save sheet reads "Sign in with …". */
@@ -165,11 +167,12 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   // While a notice shows, keep looking; it goes by itself once it no longer holds.
   useEffect(() => {
-    if (!notice || notice.cleared || notice.kind === 'left') return
+    if (!notice || notice.cleared || notice.kind === 'left' || notice.kind === 'ended') return
     const { kind } = notice
     return watchConnection(() => recheckConnection(kind), () => {
       if (notice.atButton) holdProvider(screenRef.current, held)
-      setNotice({ ...notice, cleared: true })
+      // A tap may have changed the message since this check began.
+      setNotice((shown) => (shown === notice ? { ...notice, cleared: true } : shown))
     })
   }, [notice, recheckConnection])
 
@@ -183,7 +186,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   useLayoutEffect(() => (holding ? holdOfflineRoom() : undefined), [holding])
 
   useLayoutEffect(() => {
-    if (save) {
+    if (isSheet) {
       if (notice && !notice.cleared && !notice.atButton) noticeRef.current?.scrollIntoView({ block: 'nearest' })
       return
     }
@@ -198,7 +201,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       mayGrow: notice?.kind === 'reconnecting' && !notice.canLeave,
       wasAt,
     })
-  }, [notice, save])
+    // Not on `save`: it is new whenever the app behind the sheet draws, such as on reconnecting.
+  }, [notice, isSheet])
 
   // The sheet grows upwards from the bottom edge, and at large text it scrolls
   // instead. Scrolling by whatever the button moved keeps it under the finger.
@@ -485,23 +489,28 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   }
 
   async function handleUseAnother() {
-    if (await leaveSavedAccount()) showNotice({ kind: 'left' })
+    const left = await leaveSavedAccount(() => setLeaving(true))
+    setLeaving(false)
+    if (left) showNotice({ kind: 'left' })
   }
 
   function wayInLabel(button: WayInButton, label: string) {
     return busy && tapped === button ? 'Connecting…' : label
   }
 
-  const noticeText = notice && wayInNoticeText(notice.kind, Boolean(save), notice.guest)
+  // Its own words, kept while it fades from a tap.
+  const [endedText] = useState(endedNotice)
+  const noticeText = notice?.kind === 'ended' ? endedText : notice && wayInNoticeText(notice.kind, Boolean(save), notice.guest)
   const useAnother = notice?.canLeave && (
     // Gone while the server doesn't answer. Hidden, it keeps its room like the message.
     <button
       ref={leaveRef}
       type="button"
       className={`link-btn auth-use-another${notice.cleared || !canLeave ? ' auth-notice-room' : ''}`}
+      disabled={leaving}
       onClick={() => void handleUseAnother()}
     >
-      Use another account
+      {leaving ? 'Connecting…' : 'Use another account'}
     </button>
   )
   // Always on the page, so a screen reader announces what appears in it. Empty, it takes no room.

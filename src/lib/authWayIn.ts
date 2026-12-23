@@ -5,6 +5,7 @@
  * email forms do the same when an account is saved (#452).
  */
 import type { Session } from '@supabase/supabase-js'
+import { unsentChangesText } from './endedAccount'
 
 /** How long a tap waits for the connection check, and then for a saved account. */
 export const WAY_IN_TIMEOUT_MS = 8000
@@ -39,8 +40,8 @@ export function stillSignedInText(guest: boolean): string {
     : "You're still signed in. To use another account, sign out first."
 }
 
-/** What "Use another account" asks before it ends the saved account, and what that loses (#452). */
-export function leaveAccountQuestion(guest: boolean) {
+/** What "Use another account" asks before it ends the saved account, and what that loses (#452). `unsent`: changes that never reached it. */
+export function leaveAccountQuestion(guest: boolean, unsent = 0) {
   return guest
     ? {
         title: 'Leave your guest account?',
@@ -51,7 +52,7 @@ export function leaveAccountQuestion(guest: boolean) {
       }
     : {
         title: 'Use another account?',
-        message: "You'll be signed out on this phone. You can sign in to this account again later.",
+        message: ["You'll be signed out on this phone. You can sign in to this account again later.", ...(unsent > 0 ? [unsentChangesText(unsent)] : [])].join(' '),
         confirmLabel: 'Sign out',
         focusCancel: true,
       }
@@ -93,6 +94,8 @@ export interface WayIn {
   beforeEmail: () => Promise<WayInResult | null>
   /** Looks again while a notice shows. True when it no longer holds. Never starts anything new. */
   recheck: (notice: WayInNotice) => Promise<boolean>
+  /** Only the connection check. */
+  check: () => Promise<string | null>
 }
 
 export function createWayIn(deps: WayInDeps): WayIn {
@@ -131,6 +134,7 @@ export function createWayIn(deps: WayInDeps): WayIn {
   }
 
   return {
+    check: deps.check,
     enter(start, { signedIn }) {
       running ??= run(start, signedIn).finally(() => {
         running = null
