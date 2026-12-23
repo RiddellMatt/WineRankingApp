@@ -35,28 +35,47 @@ function look({ unwanted, forbidden, floor }) {
 }
 
 /**
- * Runs in the page: every line of text, and every chip, button or icon, that an
- * edge of the picture cuts in two. The bottom is the file's own edge, the dock,
- * a sheet's footer, or the edge of whatever scrolls; the top is where scrolled
- * content goes under the header. Cards may run past an edge. On iPhone, the tab
- * bar's space is not an edge: content runs on under the bar.
+ * Runs in the page: where every line of text, chip, button, icon and card is, and
+ * what the app itself cuts in two: at the header (scrolled content goes under
+ * it), at a sheet's footer, at the sides, or with "…". `sideways` is the one row
+ * that may run off the right. The bottom of the file is no edge here: what the
+ * finished picture shows is decided in compose.mjs, which checks `parts` there.
  */
-function sliced() {
-  const bars = [...document.querySelectorAll('.tabs-dock, .wine-detail-footer')].filter((bar) => bar.checkVisibility() && bar.getBoundingClientRect().height)
+function survey(sideways) {
+  const footers = [...document.querySelectorAll('.wine-detail-footer')].filter((bar) => bar.checkVisibility() && bar.getBoundingClientRect().height)
+  const bars = [...footers, ...document.querySelectorAll('.tabs-dock')]
   const sheet = document.querySelector('.wine-detail-sheet')
-  const cut = []
-  const check = (element, box, what) => {
-    // The bars themselves, and what a sheet dims behind it, are not at an edge.
-    if (!box.height || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return
-    if (bars.some((bar) => bar.contains(element)) || (sheet && !sheet.contains(element))) return
-    const bottoms = [innerHeight, ...bars.map((bar) => bar.getBoundingClientRect().top)]
+  const list = document.querySelector('.content')
+  const cut = new Set()
+  const parts = []
+  const check = (element, box, what, card = false) => {
+    // Hidden parts, and what a sheet dims behind it, are not in the picture.
+    if (!box.height || !box.width || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return
+    if (sheet && !sheet.contains(element)) return
+    const inBar = bars.some((bar) => bar.contains(element))
     const tops = []
+    const bottoms = inBar ? [] : footers.map((bar) => bar.getBoundingClientRect().top)
+    const rights = [innerWidth]
     for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-      if (getComputedStyle(parent).overflowY === 'visible') continue
-      bottoms.push(parent.getBoundingClientRect().bottom)
-      tops.push(parent.getBoundingClientRect().top)
+      const { overflowX, overflowY } = getComputedStyle(parent)
+      const edge = parent.getBoundingClientRect()
+      if (overflowY !== 'visible') {
+        tops.push(edge.top)
+        if (parent !== list) bottoms.push(edge.bottom)
+      }
+      if (overflowX !== 'visible') rights.push(edge.right)
+      // What is around the scrolling page is the page's own size.
+      if (parent === list) break
     }
-    if ([Math.min(...bottoms), ...tops].some((edge) => box.top < edge - 1 && box.bottom > edge + 1)) cut.push(`an edge cuts through ${what}`)
+    const top = Math.max(0, ...tops)
+    const bottom = Math.min(innerHeight, ...bottoms)
+    const right = Math.min(...rights)
+    if (box.bottom <= top || box.top >= bottom || box.left >= right || box.right <= 0) return
+    // Half a pixel is rounding; more leaves a line of a card or a letter under the header.
+    const crosses = (edge) => box.top < edge - 0.5 && box.bottom > edge + 0.5
+    if (tops.some(crosses) || (!card && bottoms.some(crosses))) cut.add(`an edge cuts through ${what}`)
+    if (!(sideways && element.closest(sideways)) && (box.left < -0.5 || box.right > right + 0.5)) cut.add(`a side cuts through ${what}`)
+    parts.push({ x: box.x, y: box.y, width: box.width, height: box.height, what, card })
   }
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   for (let node; (node = texts.nextNode());) {
@@ -65,16 +84,26 @@ function sliced() {
     range.selectNodeContents(node)
     for (const box of range.getClientRects()) check(node.parentElement, box, `the text "${node.textContent.trim().slice(0, 40)}"`)
   }
+  // scrollWidth also counts a small link's invisible tap area.
+  const textWidth = (element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return range.getBoundingClientRect().width
+  }
   const clear = (colour) => /^(rgba\(.*, 0\)|transparent)$/.test(colour)
   for (const element of document.body.querySelectorAll('*')) {
     const box = element.getBoundingClientRect()
-    // A chip is small; anything taller than a row of buttons is a card.
-    if (box.height > 64) continue
     const style = getComputedStyle(element)
-    const painted = /^(button|input|img|svg)$/i.test(element.tagName) || !clear(style.backgroundColor) || (parseFloat(style.borderTopWidth) > 0 && !clear(style.borderTopColor))
-    if (painted) check(element, box, `<${element.tagName.toLowerCase()} class="${element.getAttribute('class') ?? ''}">`)
+    const name = `<${element.tagName.toLowerCase()} class="${element.getAttribute('class') ?? ''}">`
+    if (style.textOverflow === 'ellipsis' && box.top < innerHeight && box.bottom > (sheet ?? list).getBoundingClientRect().top && !(sheet && !sheet.contains(element)) && textWidth(element) > box.width + 1) cut.add(`"${element.textContent.trim().slice(0, 40)}" is cut short`)
+    const bordered = parseFloat(style.borderTopWidth) > 0 && !clear(style.borderTopColor)
+    const painted = /^(button|input|img|svg)$/i.test(element.tagName) || !clear(style.backgroundColor) || bordered
+    // A chip is small; anything taller than a row of buttons is a card, and only its edges matter.
+    if (painted && box.height <= 64) check(element, box, name)
+    else if (bordered && parseFloat(style.borderBottomWidth) > 0) check(element, box, name, true)
   }
-  return [...new Set(cut)]
+  const box = sheet?.getBoundingClientRect()
+  return { cut: [...cut], parts, floor: sheet ? innerHeight : Math.min(innerHeight, list.getBoundingClientRect().bottom), sheet: box ? { top: box.top, radius: parseFloat(getComputedStyle(sheet).borderTopLeftRadius) } : null }
 }
 
 /** Runs on one element: where it is, and how it is hidden or cut, if it is. */
@@ -108,11 +137,39 @@ const UNPAINT = '[data-store-probe], [data-store-probe] *, [data-store-probe] *:
 /** How far a pixel must change, in any channel of 255, to count as ink. */
 const INK = 24
 
-/** Runs on one element: a box for every character of its text. Emoji keep their colours, so are left out. */
+/** The least of a character's own rows, and of its columns, that must be in the picture. */
+const WHOLE = 0.8
+
+/**
+ * Runs on one element: for every character of its text, its box, and the rows
+ * and columns of pixels it should ink, from drawing the same letter in the same
+ * font on an empty canvas. Emoji keep their colours, so are left out.
+ */
 function characters(element) {
+  const ratio = devicePixelRatio
+  const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  const drawn = new Map()
+  const inkOf = (character, font, box) => {
+    const width = Math.ceil(box.width * ratio)
+    const height = Math.ceil(box.height * ratio)
+    const key = `${character} ${font} ${width} ${height}`
+    if (drawn.has(key)) return drawn.get(key)
+    canvas.canvas.width = width
+    canvas.canvas.height = height
+    canvas.scale(ratio, ratio)
+    canvas.font = font
+    canvas.fillText(character, 0, canvas.measureText(character).fontBoundingBoxAscent)
+    const { data } = canvas.getImageData(0, 0, width, height)
+    const rows = new Set()
+    const columns = new Set()
+    for (let at = 0; at < width * height; at++) if (data[at * 4 + 3] > 127) { rows.add(Math.floor(at / width)); columns.add(at % width) }
+    drawn.set(key, { rows: [...rows], columns: [...columns] })
+    return drawn.get(key)
+  }
   const found = []
   const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
   for (let node; (node = texts.nextNode());) {
+    const style = getComputedStyle(node.parentElement)
     let at = 0
     for (const character of node.textContent) {
       const range = document.createRange()
@@ -121,7 +178,8 @@ function characters(element) {
       range.setEnd(node, at)
       if (/\s|\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Mark}|\u200d/u.test(character)) continue
       const box = range.getBoundingClientRect()
-      if (box.width && box.height) found.push({ character, x: box.x, y: box.y, width: box.width, height: box.height })
+      if (!box.width || !box.height) continue
+      found.push({ character, x: box.x, y: box.y, width: box.width, height: box.height, ...inkOf(style.textTransform === 'uppercase' ? character.toUpperCase() : character, `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`, box) })
     }
   }
   element.setAttribute('data-store-probe', '')
@@ -130,8 +188,9 @@ function characters(element) {
 
 /**
  * Whether the picture really shows the text of what carries the claim. It takes
- * the screen again with that text made transparent: a character that changes no
- * pixel wasn't there to see, whatever hid it (opacity, colour, something on top).
+ * the screen again with that text made transparent: a character whose own rows
+ * or columns change no pixel isn't there to read, whatever hid it or part of it
+ * (opacity, colour, a clip, something on top).
  */
 async function unseen(page, elements, pixelRatio) {
   const pixels = async () => sharp(await page.screenshot({ caret: 'hide' })).removeAlpha().raw().toBuffer({ resolveWithObject: true })
@@ -144,19 +203,25 @@ async function unseen(page, elements, pixelRatio) {
   await style.evaluate((element) => element.remove())
   for (const { handle } of elements) await handle.evaluate((element) => element.removeAttribute('data-store-probe'))
   const { width, height } = shown.info
-  const inked = ({ x, y, width: w, height: h }) => {
-    for (let row = Math.max(0, Math.floor(y * pixelRatio)); row < Math.min(height, Math.ceil((y + h) * pixelRatio)); row++) {
-      for (let column = Math.max(0, Math.floor(x * pixelRatio)); column < Math.min(width, Math.ceil((x + w) * pixelRatio)); column++) {
+  const whole = ({ x, y, width: w, height: h, rows, columns }) => {
+    const left = Math.round(x * pixelRatio)
+    const top = Math.round(y * pixelRatio)
+    const inkedRows = new Set()
+    const inkedColumns = new Set()
+    for (let row = Math.max(0, top - 1); row < Math.min(height, Math.ceil((y + h) * pixelRatio)); row++) {
+      for (let column = Math.max(0, left - 1); column < Math.min(width, Math.ceil((x + w) * pixelRatio)); column++) {
         const at = (row * width + column) * 3
-        if ([0, 1, 2].some((channel) => Math.abs(shown.data[at + channel] - without.data[at + channel]) > INK)) return true
+        if ([0, 1, 2].some((channel) => Math.abs(shown.data[at + channel] - without.data[at + channel]) > INK)) { inkedRows.add(row - top); inkedColumns.add(column - left) }
       }
     }
-    return false
+    // A pixel either way: letters sit between pixels.
+    const enough = (own, inked) => own.filter((n) => inked.has(n) || inked.has(n - 1) || inked.has(n + 1)).length >= Math.floor(own.length * WHOLE)
+    return inkedRows.size > 0 && enough(rows, inkedRows) && enough(columns, inkedColumns)
   }
   return parts.flatMap(({ name, characters: all }) => {
     if (!all.length) return [`${name} has no text to see`]
-    const missing = all.filter((one) => !inked(one))
-    return missing.length ? [`${name} can't be seen: ${missing.length} of ${all.length} characters paint nothing ("${missing.map((one) => one.character).join('').slice(0, 30)}")`] : []
+    const missing = all.filter((one) => !whole(one))
+    return missing.length ? [`${name} can't be seen: ${missing.length} of ${all.length} characters aren't whole ("${missing.map((one) => one.character).join('').slice(0, 30)}")`] : []
   })
 }
 
@@ -165,10 +230,12 @@ async function problemsOn(page, shot, set, theme) {
   const height = Number(set.size.split('x')[1])
   const { problems, floor } = await page.evaluate(look, { unwanted: UNWANTED, forbidden: FORBIDDEN_TEXT, floor: height - (set.tabBar ? TAB_BAR_PX : 0) })
   await assertTheme(page, theme).catch((error) => problems.push(error.message))
-  problems.push(...(await page.evaluate(sliced)))
-  const boxes = { claim: [], pro: [] }
+  const { cut, parts, floor: end, sheet } = await page.evaluate(survey, shot.sideways)
+  problems.push(...cut)
+  const inPixels = (px) => Math.round(px * set.pixelRatio)
+  const scaled = ({ x, y, width, height: h, ...rest }) => ({ x: inPixels(x), y: inPixels(y), width: inPixels(width), height: inPixels(h), ...rest })
+  const boxes = { claim: [], pro: [], parts: parts.map(scaled), floor: inPixels(end), sheet: sheet && { top: inPixels(sheet.top), radius: inPixels(sheet.radius) } }
   const elements = []
-  const scaled = (box) => Object.fromEntries(Object.entries(box).map(([side, px]) => [side, Math.round(px * set.pixelRatio)]))
   for (const [kind, parts] of [['claim', shot.claim], ['pro', shot.pro.map((selector) => ({ selector, count: 1 }))]]) {
     for (const { selector, count } of parts) {
       const found = page.locator(selector)
@@ -203,7 +270,7 @@ export async function captureAll(folder, report = console.log, { sets = SETS, th
   const captures = []
   const failures = []
   for (const set of sets) for (const theme of themes) {
-    const page = await openApp({ account: 'free', theme, size: set.size, pixelRatio: set.pixelRatio, tabBar: set.tabBar, routes: routes() })
+    const page = await openApp({ account: 'free', theme, size: set.size, pixelRatio: set.pixelRatio, tabBar: set.tabBar, routes: routes(set.id) })
     try {
       // Only scripts/store/sabotage.mjs passes `css`, to prove the checks catch it.
       if (css) await page.addStyleTag({ content: css })
@@ -224,7 +291,7 @@ export async function captureAll(folder, report = console.log, { sets = SETS, th
           writeFileSync(join(folder, file), png)
           captures.push({
             set: set.id, theme, shot: shot.id, file, width: set.width, height: set.height, pixelRatio: set.pixelRatio,
-            tabBarSpace: set.tabBar ? Math.round(TAB_BAR_PX * set.pixelRatio) : 0, claim: found.claim, pro: found.pro, sha256: sha256(png),
+            tabBarSpace: set.tabBar ? Math.round(TAB_BAR_PX * set.pixelRatio) : 0, claim: found.claim, pro: found.pro, parts: found.parts, floor: found.floor, sheet: found.sheet, sha256: sha256(png),
           })
           await shot.leave?.(page)
         } catch (error) {
