@@ -39,6 +39,8 @@ Runs once after sign-up, before the empty cellar. It comes before the existing r
 
 Show a progress bar, and give every question a "Not sure" answer that leaves that axis unchanged.
 
+**From scan results** (#493, 2026-12-23): menu and shelf results for someone with no ratings and no quiz show no percentages and no top pick, and offer the quiz above the list. Opened from there, the result screen has one next step, *See your matches*, which leads back to the same results, now ranked. Someone with at least one rating or a quiz sees every percentage, including the 50 of a wine nothing is known about.
+
 ## What the answers produce
 
 A `TastePrior`, stored per user:

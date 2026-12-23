@@ -399,7 +399,7 @@ export default function App() {
   const unconfirmedOpenRef = useRef<string | null>(null)
   const [tastePrior, setTastePrior] = useState<TastePrior | null>(null)
   const [tastePriorLoaded, setTastePriorLoaded] = useState(false)
-  const [tasteQuiz, setTasteQuiz] = useState<{ retake: boolean } | null>(null)
+  const [tasteQuiz, setTasteQuiz] = useState<{ retake: boolean; fromResults?: boolean } | null>(null)
   const [yearRecapOpen, setYearRecapOpen] = useState(false)
   // Screenshot builds only: the OCR check opened by the ocr or ocr-plain screen.
   const [ocrCheck, setOcrCheck] = useState<{ cores: OcrCore[]; run: number } | null>(null)
@@ -1564,7 +1564,8 @@ export default function App() {
     void fetchTastePrior(tasteUserId)
       .then((remote) => {
         if (cancelled) return
-        const best = newerTastePrior(local, remote)
+        // Scan results can offer the quiz before the account answers: keep one taken since.
+        const best = newerTastePrior(loadLocalTastePrior(tasteUserId) ?? local, remote)
         setTastePrior(best)
         saveLocalTastePrior(tasteUserId, best)
         // Taken offline or before sign-in: save it to the account now.
@@ -2647,6 +2648,7 @@ export default function App() {
             onAddWine={startAddWine}
             cellarFull={atFreeLimit}
             tastePrior={tastePrior}
+            onTakeTasteQuiz={() => setTasteQuiz({ retake: false, fromResults: true })}
             friendWines={friendRatedWines}
           />
         ) : view === 'insights' ? (
@@ -3116,15 +3118,24 @@ export default function App() {
           onComplete={completeTasteQuiz}
           onSkip={() => closeTasteQuiz(true)}
           onClose={() => closeTasteQuiz(false)}
-          onScanMenu={() => {
-            closeTasteQuiz(false)
-            setFriendView(null)
-            setView('scan')
-          }}
-          onAddWine={() => {
-            closeTasteQuiz(false)
-            startAddWine('tried', true)
-          }}
+          onSeeMatches={tasteQuiz.fromResults ? () => closeTasteQuiz(false) : undefined}
+          onScanMenu={
+            tasteQuiz.fromResults
+              ? undefined
+              : () => {
+                  closeTasteQuiz(false)
+                  setFriendView(null)
+                  setView('scan')
+                }
+          }
+          onAddWine={
+            tasteQuiz.fromResults
+              ? undefined
+              : () => {
+                  closeTasteQuiz(false)
+                  startAddWine('tried', true)
+                }
+          }
           onRankingPreference={
             needsRankingPreferenceSetup(profile?.rankingPreference, {
               profilePending: Boolean(cloudUser) && !profileLoaded,
