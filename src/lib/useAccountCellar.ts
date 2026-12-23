@@ -3,20 +3,36 @@ import { loadWines } from '../storage'
 import type { Wine } from '../types'
 import { applyOutbox, loadCellarCache, loadOutbox, saveCellarCache } from './cellarSync'
 import { isNetworkError } from './feedback'
+import type { Away } from './accountAway'
 
 export interface AccountCellarOptions {
   /** The signed-in account, guests included. Null when signed out. */
   userId: string | null
+  /** The account can't be reached: show the phone's copy and ask for nothing (#452). */
+  away: Away | null
   /** No backend on this build: the cellar is the one kept on this device. */
   deviceOnly: boolean
   /** Drops this phone's copies when the account was reset on the server. True when it was. */
   discardIfReset: (userId: string) => Promise<boolean>
+  /** Sends changes waiting on this phone, so the cellar that is fetched next has them. True when any of them left the queue. */
+  sendQueued: (userId: string) => Promise<boolean>
   fetchWines: (userId: string) => Promise<Wine[]>
   onSignedOut: () => void
   onDiscarded: (userId: string) => void
   /** The account answered. `cloud` is its cellar, without queued changes. */
   onLoaded: (userId: string, cloud: Wine[], discarded: boolean) => void
+  /** The account didn't answer this time. */
+  onFailed: (userId: string) => void
 }
+
+/** How long a load may go without an answer before the phone's copy is shown. */
+const SHOW_COPY_MS = 3000
+/** How long the account may give no answer at all before that is said. A slow connection isn't one that is down (#452). */
+const QUIET_MS = 10_000
+/** How long queued changes may hold up the cellar. A send that is stuck goes on behind it. */
+const SEND_FIRST_MS = 2000
+/** How long the rest of the app waits for the cellar when the account is back. */
+const CATCH_UP_MS = 10_000
 
 interface CellarState {
   /** Whose wines these are. Null: signed out, or the cellar on this device. */
@@ -44,7 +60,7 @@ const NO_WINES: Wine[] = []
  * copy on every launch (#429).
  */
 export function useAccountCellar(options: AccountCellarOptions) {
-  const { userId, deviceOnly } = options
+  const { userId, away, deviceOnly } = options
   const [cellar, setCellar] = useState<CellarState>(() => ({
     owner: null,
     wines: deviceOnly ? loadWines() : NO_WINES,
@@ -54,6 +70,8 @@ export function useAccountCellar(options: AccountCellarOptions) {
     fromCopy: null,
   }))
   const [retry, setRetry] = useState(0)
+  /** This account was away, and its cellar hasn't been loaded since. */
+  const [behind, setBehind] = useState<string | null>(null)
   const retryCellar = useCallback(() => setRetry((n) => n + 1), [])
 
   const mine = cellar.owner === userId
@@ -74,7 +92,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
   )
 
   useEffect(() => {
-    const { discardIfReset, fetchWines, onSignedOut, onDiscarded, onLoaded } = options
+    const { discardIfReset, sendQueued, fetchWines, onSignedOut, onDiscarded, onLoaded, onFailed } = options
     if (!userId) {
       setCellar({
         owner: null,
@@ -87,6 +105,35 @@ export function useAccountCellar(options: AccountCellarOptions) {
       onSignedOut()
       return
     }
+    // Kept, for a change that is sent while this loads: neither the queue nor what was fetched need have it.
+    let queued = loadOutbox(userId)
+    const withQueue = (wines: Wine[]) => applyOutbox(applyOutbox(wines, queued), loadOutbox(userId))
+    /** What the phone has: the last copy of this account's cellar, not the device-only cellar, with unsent changes. */
+    const showCopy = (failed: 'offline' | 'error' | null, loading: boolean) => {
+      const copy = loadCellarCache(userId)
+      setCellar((current) => {
+        const mine = current.owner === userId
+        // Asked again, and only slow: the wines are there already.
+        if (mine && current.arrived) return loading ? current : { ...current, loading, failed }
+        const saved = copy && withQueue(copy)
+        return {
+          owner: userId,
+          // Without a copy, nothing but unsent changes. Not "arrived", so this
+          // part of a cellar is never saved as if it were the whole one.
+          wines: saved ?? withQueue(mine ? current.wines : NO_WINES),
+          arrived: saved !== null,
+          loading,
+          failed,
+          fromCopy: saved,
+        }
+      })
+    }
+    if (away) {
+      setBehind(userId)
+      if (away === 'connecting') showCopy(null, true)
+      else showCopy(away === 'offline' ? 'offline' : 'error', false)
+      return
+    }
     // A retry keeps the wines on screen.
     setCellar((current) =>
       current.owner === userId
@@ -94,26 +141,53 @@ export function useAccountCellar(options: AccountCellarOptions) {
         : { owner: userId, wines: NO_WINES, arrived: false, loading: true, failed: null, fromCopy: null },
     )
     let cancelled = false
+    const slow = window.setTimeout(showCopy, SHOW_COPY_MS, null, true)
+    let quiet = 0
+    const answered = () => {
+      window.clearTimeout(quiet)
+      quiet = window.setTimeout(() => {
+        setCellar((current) => (current.owner === userId && current.loading ? { ...current, failed: 'error' } : current))
+      }, QUIET_MS)
+    }
+    answered()
+    const caughtUp = window.setTimeout(setBehind, CATCH_UP_MS, null)
     ;(async () => {
       let discarded = false
       try {
         discarded = await discardIfReset(userId)
-        if (discarded) onDiscarded(userId)
+        if (discarded) {
+          queued = []
+          onDiscarded(userId)
+        }
+        if (cancelled) return
+        answered()
+        const sending = sendQueued(userId).catch((e) => {
+          console.warn("Couldn't send the changes waiting on this phone", e)
+          return false
+        })
+        const inTime = await Promise.race([sending.then(() => true), new Promise<false>((resolve) => window.setTimeout(resolve, SEND_FIRST_MS, false))])
+        if (cancelled) return
+        answered()
         const cloud = await fetchWines(userId)
         if (cancelled) return
+        window.clearTimeout(slow)
+        window.clearTimeout(quiet)
         // Changes made without signal sit on top until the account has them.
-        const loaded = applyOutbox(cloud, loadOutbox(userId))
+        const loaded = inTime ? applyOutbox(cloud, loadOutbox(userId)) : withQueue(cloud)
+        // Read again once a late send is through, for what the account made of it.
+        if (!inTime) void sending.then((changed) => changed && !cancelled && retryCellar())
         setCellar({ owner: userId, wines: loaded, arrived: true, loading: false, failed: null, fromCopy: null })
+        setBehind(null)
         onLoaded(userId, cloud, discarded)
       } catch (e) {
         if (cancelled) return
         console.warn("Couldn't load the cellar from the account", e)
+        window.clearTimeout(slow)
+        window.clearTimeout(quiet)
+        setBehind(null)
         const failed = isNetworkError(e) ? 'offline' : 'error'
-        // The last copy of this account's cellar on the phone, not the
-        // device-only cellar, which is usually empty once signed in.
         const copy = loadCellarCache(userId)
-        const outbox = loadOutbox(userId)
-        const saved = copy && applyOutbox(copy, outbox)
+        const saved = copy && withQueue(copy)
         setCellar((current) => {
           const settled = { ...current, loading: false, failed } as const
           // A failed retry. After a reset only the copy is safe: the reset
@@ -122,15 +196,19 @@ export function useAccountCellar(options: AccountCellarOptions) {
           if (saved) return { ...settled, wines: saved, arrived: true, fromCopy: saved }
           // Nothing to show but unsent changes. Not "arrived", so this part of
           // a cellar is never saved as if it were the whole one.
-          return { ...settled, wines: applyOutbox(discarded ? NO_WINES : current.wines, outbox), arrived: false }
+          return { ...settled, wines: withQueue(discarded ? NO_WINES : current.wines), arrived: false }
         })
+        onFailed(userId)
       }
     })()
     return () => {
       cancelled = true
+      window.clearTimeout(slow)
+      window.clearTimeout(quiet)
+      window.clearTimeout(caughtUp)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, deviceOnly, retry])
+  }, [userId, away, deviceOnly, retry])
 
   // Keep a copy of the signed-in cellar on the phone, so it opens without signal.
   useEffect(() => {
@@ -145,6 +223,10 @@ export function useAccountCellar(options: AccountCellarOptions) {
     cellarLoadFailed,
     /** This account's cellar is in `wines`. False when a load failed and the phone had no copy. */
     cellarReady,
+    /** This account's cellar is on screen, though it may be the phone's copy while the account is asked again. */
+    cellarShown: mine && cellar.arrived,
+    /** Back after being away, with the cellar still to come: everything else waits for it (#452). */
+    catchingUp: userId !== null && behind === userId && away === null,
     /** Neither loaded nor given up: show a loading state, not an empty one. */
     cellarPending: userId !== null && !cellarReady && !cellarLoadFailed,
     retryCellar,

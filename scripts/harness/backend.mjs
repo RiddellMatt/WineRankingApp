@@ -237,14 +237,17 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
     handle({ method, url: rawUrl, headers = {}, body = null }) {
       const url = new URL(rawUrl)
       const request = { method, url, headers, body }
+      const usual = () => (second && fromSecond(request) ? second.handle({ method, url: rawUrl, headers, body }) : answer(request))
       const place = url.origin === BACKEND ? url.pathname : url.origin + url.pathname
       for (const key of [`${method} ${place}`, place]) {
         if (!Object.hasOwn(routes, key)) continue
         const route = routes[key]
         const given = typeof route === 'function' ? route(request) : reply(route)
+        // A route that only takes its time settles with undefined, and the usual answer follows.
+        if (given instanceof Promise) return given.then((late) => (late === undefined ? usual() : late))
         if (given !== undefined) return given
       }
-      return second && fromSecond(request) ? second.handle({ method, url: rawUrl, headers, body }) : answer(request)
+      return usual()
     },
   }
 }

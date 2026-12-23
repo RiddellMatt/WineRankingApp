@@ -96,6 +96,8 @@ interface Props {
   /** Open the label scan file picker once when adding a new wine. */
   autoOpenScan?: boolean
   userId?: string
+  /** The account can't be reached now (#452). */
+  cantConnect?: boolean
   tastePrior?: TastePrior | null
   /** Rated bottles from friends' cellars, for "your friends rated this". */
   friendWines?: readonly FriendWine[]
@@ -124,6 +126,7 @@ export function WineForm({
   onUpgrade,
   autoOpenScan = false,
   userId,
+  cantConnect = false,
   tastePrior = null,
   friendWines = [],
   onViewExisting,
@@ -263,6 +266,8 @@ export function WineForm({
       setAcceptedFriends([])
       return
     }
+    // Those already here stay; they load when the connection is back.
+    if (cantConnect) return
     let cancelled = false
     fetchFriendships(userId)
       .then((rows) => {
@@ -278,7 +283,7 @@ export function WineForm({
     return () => {
       cancelled = true
     }
-  }, [userId, signedIn, cloudConfigured])
+  }, [userId, signedIn, cloudConfigured, cantConnect])
 
   function onFormKeyDown(e: ReactKeyboardEvent<HTMLFormElement>) {
     if (e.key === 'Tab') {
@@ -1271,6 +1276,7 @@ export function WineForm({
               friends={acceptedFriends}
               selected={withFriendIds}
               onChange={setWithFriendIds}
+              cantConnect={cantConnect}
             />
           </div>
         )}

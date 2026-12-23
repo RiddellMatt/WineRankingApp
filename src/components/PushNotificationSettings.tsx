@@ -5,6 +5,7 @@ import {
   savePushNotificationPrefs,
   type PushNotificationPrefs,
 } from '../lib/pushPrefs'
+import { refuseWithoutConnection } from '../lib/accountAway'
 import { isNativeApp } from '../lib/platform'
 import { cancelAllHowWasIt } from '../lib/howWasIt'
 import { SettingsCommitBar } from './SettingsCommitBar'
@@ -76,7 +77,7 @@ export function PushNotificationSettings({ userId, signedIn, cloudConfigured }: 
   }
 
   async function save() {
-    if (!dirty || saveLock.current) return
+    if (!dirty || saveLock.current || refuseWithoutConnection()) return
     saveLock.current = true
     setError('')
     setSaved(false)
