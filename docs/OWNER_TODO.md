@@ -6,6 +6,22 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Shared links (#516)
+
+- [ ] **Turn on Enforce HTTPS for decantiwine.com** (2026-12-23, found by QA on PR #549).
+  1. Open https://github.com/RiddellMatt/WineRankingApp/settings/pages (the repo → Settings → Pages).
+  2. Under "Custom domain" (decantiwine.com), tick **Enforce HTTPS**. If it's greyed out, GitHub is still issuing the certificate: try again in an hour.
+  3. After a few minutes, open http://decantiwine.com in a private window. The address should change to https://.
+  Why: http://decantiwine.com doesn't redirect to https, and shared wines and top 10s can't load there.
+
+- [ ] **Merge the shared-link pages, then OK the function deploy, in that order** (2026-12-23, issue #516). Shared links are broken today: people see page code instead of the wine.
+  1. Merge the pull request. That puts `share.html` and the new `top.html` on decantiwine.com.
+  2. Wait for "Deploy to GitHub Pages" (GitHub → Actions) to finish green, then open https://decantiwine.com/top.html. It should say "This list is no longer available" in Decanti's style. Then open https://decantiwine.com/share.html?state=gone, which should say "This share is no longer available". If either shows anything else (the 404 page, or "A wine on Decanti"), stop here: deploying the functions now would send people to a page that isn't ready. Then wait 10 minutes after the site deploy before OK'ing step 3: the site is cached that long, so some visitors would still get the old pages.
+  3. Tell Claude in chat "deploy wine-share and top-list". Claude deploys both from `main`, with the sign-in check off (`verify_jwt = false`, as in `supabase/config.toml`; with it on, nobody could open a link), and checks the answers. To do it yourself: `supabase functions deploy wine-share --no-verify-jwt --project-ref wqkllahjpusemdpznxfb`, then the same for `top-list`.
+  4. In the app, on the test account, share one wine and your top 10 to yourself in Messages. Open both links on an iPhone and on an Android phone: each shows a Decanti page (the wine with its card image), and "Already have Decanti? Open it" opens Decanti. Tell Claude what you saw. Links sent before the deploy work too.
+  5. Reply whether you accept that a link's preview in Messages shows the general Decanti card, not the wine. A preview per wine needs a paid Supabase custom domain (price not checked). Claude recommends accepting.
+  Why: shares are how friends find Decanti, and every one sent by a signed-in person leads to a broken page until step 3.
+
 ### Menu scan wine types (#537)
 
 - [ ] **Say OK in chat to deploy the `scan-menu` function** (2026-12-23, issue #537). Nothing to do in a dashboard: Claude deploys it.
@@ -169,10 +185,10 @@ Newest first. Each item says where it came from and why it matters.
 - [ ] **Switch on the store links the day the app goes live** (2026-12-20, issue #322, store links PR)
   Both links are already in the code (`src/brand.ts`): App Store `https://apps.apple.com/app/id6829230183` and Google Play `https://play.google.com/store/apps/details?id=com.northline.decanti`. Until a store is switched on, the website and share pages say "Coming soon" and show no button for it.
   1. When the App Store version is released (not just approved), open `https://apps.apple.com/app/id6829230183` on your phone and check it shows Decanti. Do the same for the Google Play link when Android is live. Each store goes live on its own; switch on only the ones that load.
-  2. Tell Claude "the App Store (and/or Play) listing is live". Claude sets `APP_STORE_LIVE` / `PLAY_STORE_LIVE` to `true` in `src/brand.ts`, copies the URL into `data-app-store` / `data-play-store` on the five site pages, adds the store's official badge (accept the badge terms under "Website badges and icon (#515)" first: the site won't build without it), changes the home page's "Where can I get it?" answer from "coming soon" to "is on the App Store and Google Play" once both are live (the tests fail until all of this matches) and opens a pull request. Merge it.
+  2. Tell Claude "the App Store (and/or Play) listing is live". Claude sets `APP_STORE_LIVE` / `PLAY_STORE_LIVE` to `true` in `src/brand.ts`, copies the URL into `data-app-store` / `data-play-store` on the six site pages, adds the store's official badge (accept the badge terms under "Website badges and icon (#515)" first: the site won't build without it), changes the home page's "Where can I get it?" answer from "coming soon" to "is on the App Store and Google Play" once both are live (the tests fail until all of this matches) and opens a pull request. Merge it.
   3. Redeploy the website: merging to `main` runs "Deploy to GitHub Pages" (GitHub → Actions). Check that run finished green, or start it by hand there with Run workflow. This also turns on the iPhone Smart App Banner.
-  4. Redeploy the share functions so shared wines and top-10 lists get the buttons: `supabase functions deploy wine-share` and `supabase functions deploy top-list`.
-  5. Check: open `https://decantiwine.com/` and a shared wine link on an iPhone. You should see the App Store badge on the website and "Download on the App Store" on the shared wine page (and no "Coming soon"), and tapping it should open the listing.
+  4. Nothing to redeploy for shared links: since #516 they open `share.html` and `top.html` on the website, so step 3 covers them. (That needs the one-time function deploy under "Shared links (#516)" done first.)
+  5. Check: open `https://decantiwine.com/` and a shared wine link on an iPhone. You should see the App Store badge on both (and no "Coming soon"), and tapping it should open the listing.
   Why: share pages and invites are how friends find Decanti; until this is done they have nowhere to send people, and switching on early would send them to a dead listing.
 
 ### Promo codes
@@ -368,7 +384,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   1. ~~Enter a wrong Pro code six times~~ Passed 2026-12-19 on `redeem-pro` v31, signed in as the free test account (the Pro one's password wasn't in that session): tries 1–5 said "That code is not valid.", try 6 "Too many tries. Try again tomorrow." (429). On a phone, check only that the app shows those messages.
   2. With a friend account, unlock a badge: the friend gets "… earned 🍷 First Pour" in the feed and as a push. Then check your profile, friends list and avatar upload still load.
   3. ~~Guest sign-in~~ Passed: two guests signed in on 2026-12-16 and 2026-12-17 (anonymous users in `auth.users`).
-  4. Share a wine and open the link in a private browser window. (No wine has been shared yet. `wine-share` is live and answers without sign-in: an unknown id gets its 404 page.)
+  4. ~~Share a wine and open the link in a private browser window~~ Replaced by "Shared links (#516)": the link showed raw HTML.
   5. Password reset email: tap Forgot password? with your email. An email from Decanti should arrive (check spam the first time) with a 6-digit code. Server side passed 2026-12-19: a reset for the free test account went out through SMTP with no error (`recovery_sent_at` set). Left: that it arrives and the code works in the app.
 
 ### iPhone and Android: on the TestFlight build from #301 (started 2026-12-12)

@@ -17,6 +17,8 @@
   --accent-hover: #db3450;
   --gold: #e8b04b;
   --gold-soft: #f4d58d;
+  --silver: #b9c0cb;
+  --bronze: #c98a5a;
   --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   --font-body: 'Inter', system-ui, sans-serif;
   --fs-11: 0.6875rem;
@@ -62,6 +64,7 @@ a {
 }
 
 a:focus-visible,
+button:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -181,6 +184,14 @@ main,
   text-decoration: none;
   color: #fff;
   background: var(--accent);
+}
+
+button.btn {
+  border: 0;
+  font-family: inherit;
+  font-size: var(--fs-16);
+  line-height: inherit;
+  cursor: pointer;
 }
 
 .btn.ghost {
@@ -626,6 +637,130 @@ main,
   margin-top: 0;
 }
 
+/* ── Shared links: a wine's card (share.html) and a top 10 (top.html) ── */
+
+/* What the page is, above its title. */
+.doc .share-from {
+  margin-bottom: 0.5rem;
+  color: var(--text-dim);
+  font-size: var(--fs-15);
+}
+
+/* Whose score it is, with the number standing out. */
+#wine-score strong {
+  font-size: var(--fs-20);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Its own proportions, and short enough that the wine's name and score show under it. */
+.doc main > .share-card {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 37.5rem);
+  max-height: 50vh;
+  margin: 0 0 1.25rem;
+  border-radius: 14px;
+}
+
+/* Space before the text under it. */
+.doc #try-again {
+  margin: 0.25rem 0 1.25rem;
+}
+
+.doc .top-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.doc .top-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 4.25rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-soft);
+}
+
+.top-list-rank {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.top-list li[value='1'] .top-list-rank,
+.top-list li[value='2'] .top-list-rank,
+.top-list li[value='3'] .top-list-rank {
+  border-color: transparent;
+  background: var(--gold);
+  color: var(--bg);
+}
+
+.top-list li[value='2'] .top-list-rank {
+  background: var(--silver);
+}
+
+.top-list li[value='3'] .top-list-rank {
+  background: var(--bronze);
+}
+
+.top-list-wine {
+  flex: 1;
+  min-width: 0;
+}
+
+.top-list-wine b {
+  display: block;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.top-list-wine small {
+  display: block;
+  color: var(--text-dim);
+  font-size: var(--fs-13);
+}
+
+.top-list-score {
+  flex: none;
+  max-width: 40%;
+  color: var(--gold);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A narrow screen or large text (19em is 304px at the default size): the rank and score
+   share a line, and the name gets the whole width under them, so its words stay whole. */
+@media (max-width: 19em) {
+  .doc .top-list li {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-inline: min(0.75rem, 3vw);
+  }
+
+  .top-list-wine {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .top-list-score {
+    max-width: none;
+    margin-left: auto;
+  }
+}
+
 /* 760px at the default text size. In em, so larger text gets one column sooner. */
 @media (max-width: 47.5em) {
   .hero {
@@ -670,6 +805,11 @@ main,
     display: none;
   }
 
+  /* So "available" stays whole. */
+  .doc .share-title {
+    font-size: var(--fs-24);
+  }
+
   /* So "$60/year" and "$6.99/month" stay whole. */
   .plan {
     padding-inline: 0.75rem;
@@ -697,9 +837,15 @@ main,
   .notice,
   .btn,
   .features article,
-  .plan {
+  .plan,
+  .doc .top-list li,
+  .top-list li[value] .top-list-rank {
     background: none;
     color: var(--text);
+  }
+
+  .top-list li[value] .top-list-rank {
+    border-color: var(--border);
   }
 
   .btn {

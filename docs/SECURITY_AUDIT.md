@@ -49,7 +49,7 @@ Tested against a local Postgres 16 with stub tables. The migration runs cleanly 
   - `revenuecat-webhook` and `send-trial-reminders` fail closed on their secrets;
   - the `verify_jwt` settings deployed match `config.toml`;
   - AI scans reserve quota on the server before calling Gemini.
-- **Share page:** every value is HTML-escaped (`_shared/wineShareHtml.ts`).
+- **Share pages:** `share.html` and `top.html` write every value as text, never as HTML, and load their share by its random id, so a copied address stops working with the share (within 5 minutes, the cache). The sharer's account id is in neither the address nor the data: `wine-share` passes the card image on from the public `share-cards` bucket, whose own paths contain it (`scripts/share-links.test.ts`, `scripts/site-render.test.ts`).
 - **Client:** no `dangerouslySetInnerHTML`, `innerHTML` or `eval`. The bundle contains only publishable keys: Supabase anon, PostHog, RevenueCat public and AdMob ids.
 - **Secrets:** none committed and none in git history. The repository is private.
 - **Storage:** writes to every bucket are limited to the user's own `{uid}/` folder. AI scan uploads are private and capped at 5 MB of images.

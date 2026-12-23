@@ -1,6 +1,5 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanTopListItems, renderTopListHtml } from '../supabase/functions/_shared/topListHtml.ts'
 import { topListEntries, topListText, topListTitle } from '../src/lib/topList.ts'
 import type { Wine } from '../src/types.ts'
 
@@ -46,18 +45,4 @@ test('text fallback numbers the list', () => {
     { name: 'A', winery: 'X', vintage: '', type: 'Red', score: '9/10' },
   ])
   assert.match(text, /^My top 3 wines\n1\. A, X \(9\/10\)/)
-})
-
-test('the public page escapes stored text and drops junk rows', () => {
-  const items = cleanTopListItems([
-    { name: '<script>alert(1)</script>', winery: 'W"x', score: '9/10' },
-    { name: '', score: '8/10' },
-    'nope',
-  ])
-  assert.equal(items.length, 1)
-  const html = renderTopListHtml({ title: 'Matt’s <b>top</b>', items })
-  assert.ok(!html.includes('<script>alert'))
-  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'))
-  assert.ok(html.includes('W&quot;x'))
-  assert.ok(html.includes('Matt’s &lt;b&gt;top&lt;/b&gt;'))
 })

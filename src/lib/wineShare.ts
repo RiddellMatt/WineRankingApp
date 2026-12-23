@@ -17,7 +17,7 @@ export function wineShareCaption(title: string, scoreLabel: string): string {
   return `${title} — ${scoreLabel} on ${APP_NAME}`
 }
 
-/** Branded page on decantiwine.com. Works before the share function is deployed. */
+/** Branded page on decantiwine.com, for a share that isn't stored (signed out, or the upload failed). */
 export function wineSharePageUrl(target: WineShareTarget, origin = SITE_URL): string {
   const url = new URL('share.html', origin.endsWith('/') ? origin : `${origin}/`)
   const code = normalizeReferralCode(target.referralCode)
@@ -32,7 +32,7 @@ export function wineSharePageUrl(target: WineShareTarget, origin = SITE_URL): st
   return url.toString()
 }
 
-/** Public HTML with the card as the link preview. Requires the wine-share function. */
+/** The stored share's link. The wine-share function sends visitors to share.html, which loads the wine and its card by id. */
 export function wineShareFunctionUrl(projectUrl: string, id: string): string {
   const base = projectUrl.replace(/\/$/, '')
   return `${base}/functions/v1/wine-share?id=${encodeURIComponent(id)}`
