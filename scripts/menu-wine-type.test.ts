@@ -168,12 +168,60 @@ test('basic scan: Champagne, Sparkling and Rosé headings end at the next region
     'Opus One': null,
     'Hirsch Estate': null,
   })
-  // Right under the heading, a grape that says otherwise leaves it open: rosé is made from Mourvèdre, and a heading can be lost.
-  const disputed = 'ROSÉ\n2022 Domaine Tempier, Mourvèdre 90\n2022 Miraval Estate 60'
-  assert.deepEqual(saved(disputed), { 'Domaine Tempier, Mourvèdre': null, 'Miraval Estate': 'Rosé' })
+  // Right under "Sparkling", a grape that says otherwise leaves it open: the still wines' heading can be lost.
+  const disputed = 'SPARKLING\n2022 Domaine Tempier, Mourvèdre 90\n2022 Schramsberg Estate 60'
+  assert.deepEqual(saved(disputed), { 'Domaine Tempier, Mourvèdre': null, 'Schramsberg Estate': 'Sparkling' })
   assert.equal(menuMatchTaste(matchMenu(disputed, []).find((match) => match.line.includes('Tempier'))!), null)
   // White and Red carry on past a region.
   assert.deepEqual(saved('WHITE WINES\n2021 Domaine Roulot 90\nBURGUNDY\n2020 Domaine Leflaive 120'), { 'Domaine Roulot': 'White', 'Domaine Leflaive': 'White' })
+})
+
+test('basic scan: a Rosé heading directly above a wine is trusted over a grape rosé is made from', () => {
+  const saved = (text: string) => Object.fromEntries(matchMenu(text, []).map((match) => [match.scanned.name, menuMatchToWishlist(match).type]))
+  assert.deepEqual(
+    saved(
+      'ROSÉ\n2022 Domaine Tempier, Mourvèdre 90\n2022 Domaine Trinquevedel, Grenache 55\n2022 Lucien Crochet Pinot Noir, Sancerre 60\n2022 Chateau Estate, Grenache Syrah Cinsault 40',
+    ),
+    {
+      'Domaine Tempier, Mourvèdre': 'Rosé',
+      'Domaine Trinquevedel, Grenache': 'Rosé',
+      'Lucien Crochet Pinot Noir, Sancerre': 'Rosé',
+      'Chateau Estate, Grenache Syrah Cinsault': 'Rosé',
+    },
+  )
+  // Any other red cue, or a white one, leaves it open: the next section's heading can be lost.
+  for (const name of [
+    'Caymus Cabernet Sauvignon',
+    'Caparzo Sangiovese',
+    'Chateau Estate, Grenache Cabernet',
+    'Domaine Pavelot Pinot Noir, Volnay',
+    'Vacheron Pinot Noir, Sancerre Rouge',
+    'Trimbach Pinot Gris',
+    'Kistler Chardonnay',
+    'Tablas Creek Grenache Blanc',
+  ]) {
+    assert.deepEqual(saved(`ROSÉ\n2022 ${name} 90`), { [name]: null }, name)
+  }
+  // It still ends at the next region heading.
+  assert.deepEqual(saved('ROSÉ\n2022 Domaine Tempier, Mourvèdre 90\nNAPA VALLEY\n2019 Caymus Cabernet Sauvignon 190\n2019 Opus One 400'), {
+    'Domaine Tempier, Mourvèdre': 'Rosé',
+    'Caymus Cabernet Sauvignon': 'Red',
+    'Opus One': null,
+  })
+})
+
+test('basic scan: a two-column page read straight across does not turn reds and whites into Rosé', () => {
+  // As the app's text reader returned one list page: the red and white headings were merged into wine lines.
+  const page = [
+    'ROSE',
+    'Louis Latour, Gevrey-Chambertin, FFaNCe, 2022..........wrerne snes 245',
+    "Domaine Bitouzet-Prieur, Volnay Mitans, Premier Cru, France, 2020............o..cwrvrrnrrns 270",
+    'Trimbach, Pinot Gris, RESEIVe, France, 2017... wrens 74',
+    'Masi, AMarone Classico, Italy, 2019... 152',
+    'Selbach, Riesling, GErMany, 2023 .......msessnsssnesse 40',
+  ].join('\n')
+  const types = matchMenu(page, []).map((match) => menuMatchToWishlist(match).type)
+  assert.deepEqual(types, [null, null, null, null, null])
 })
 
 test('basic scan: one wine under a grape heading never takes the heading before it', () => {
