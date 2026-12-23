@@ -19,6 +19,15 @@ Newest first. Each item says where it came from and why it matters.
   3. Send Claude the photos and any wine with the wrong type.
   Why: this was tested on text from real lists and made-up AI answers, never on a photo through the live AI scan.
 
+### Consent and tracking prompts with real ads (#495)
+
+- [ ] **Confirm whether the next TestFlight build uses real ad units** (2026-12-23, issue #495, item 1). Do this before that build starts.
+  1. In Codemagic, open the variable group `decanti_env` and read `VITE_ADMOB_TEST_MODE`. Claude can't see its value.
+  2. `false` means real ads. Missing, or anything else, means Google's test ads, which skip both the consent form and Apple's tracking prompt.
+  3. Tell Claude which it is. Set it to `false` only if AdMob shows the app as verified (`docs/LAUNCH_READINESS.md`).
+  4. On a build with real ads, delete Decanti, install it again and open it on a free account: the tracking prompt should appear once, then the banner. Don't tap the ads, because they are live.
+  Why: this is the only way to see that people are still asked, and that ads still load, after the change to how ads stop.
+
 ### Launch plan (#547, 2026-12-23)
 
 - [ ] **Read the launch plan and answer its checkboxes** (2026-12-23, issue #547, Growth trial). About 10 minutes: edit it or reply in the issue or chat. Two answers matter most: move the date if the Apple organisation account isn't ready on 2027-01-15, and release iPhone without waiting for Android.
