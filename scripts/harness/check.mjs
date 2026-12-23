@@ -2560,6 +2560,21 @@ const checks = {
           await page.reload()
           await page.locator('.cellar-load-error').waitFor()
         }
+        // Buying, restoring and a promo code.
+        if (account === 'free') {
+          await page.locator('.limit-banner').getByRole('button', { name: 'Upgrade' }).click()
+          const sheet = page.locator('.pro-paywall')
+          await refused(page, () => sheet.locator('.pro-paywall-cta').click())
+          await refused(page, () => sheet.getByRole('button', { name: 'Restore purchases' }).click())
+          assert.equal(await sheet.locator('.form-error').count(), 0, name)
+          await sheet.getByRole('button', { name: 'Promo code' }).click()
+          if (!(await page.locator('.sub-code-row').count())) await page.locator('.content').getByRole('button', { name: 'Promo code' }).click()
+          await page.getByLabel('Promo code').fill('SOMECODE')
+          await refused(page, () => page.getByRole('button', { name: 'Redeem' }).click())
+          assert.equal(await page.getByLabel('Promo code').inputValue(), 'SOMECODE', `${name}: the code stays`)
+          await page.reload()
+          await page.locator('.cellar-load-error').waitFor()
+        }
         await tab(page, 'More')
         await later(300)
         if (account !== 'guest') {
