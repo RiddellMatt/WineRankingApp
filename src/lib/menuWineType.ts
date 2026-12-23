@@ -185,14 +185,25 @@ export function menuWineKind({ name, producer = '', blurb = '', section = null }
 }
 
 /**
- * "Caymus Cabernet Sauvignon" under "Champagne", "Domaine Tempier, Mourvèdre" under
- * "Rosé". The first heading is wrong and the second right, and only a person can tell,
- * so neither the heading nor the grape decides. Dessert, port and orange wines are
- * nearly always listed by grape, so there the heading stands.
+ * Red grapes rosé is commonly made from, with their other names. Picked from the
+ * rosés on the 18 wine lists used to check #537, and tuned on those lists alone.
+ */
+const ROSE_GRAPES = longestFirst(list('Red', 'grenache|garnacha|mourvedre|monastrell|cinsault|syrah|shiraz|pinot noir|gamay|xinomavro'))
+
+/**
+ * "Caymus Cabernet Sauvignon" under "Champagne": the heading over the still wines
+ * may have been missed, and only a person can tell, so neither the heading nor the
+ * grape decides. Rosé lists often name a red grape, so a Rosé heading stands when
+ * the grapes above are all that makes the line read as red. Another red grape, a
+ * red place or "Rouge" leaves it open, and so does anything that reads as white.
  */
 export function lineDisputes(heading: WineType, name: string): boolean {
   if (heading !== 'Sparkling' && heading !== 'Rosé') return false
   const { type } = menuWineKind({ name })
+  if (heading === 'Rosé' && type === 'Red') {
+    const { hits, rest } = takeAll(plainWords(name), ROSE_GRAPES)
+    return hits.length === 0 || menuWineKind({ name: rest }).type === 'Red'
+  }
   return type === 'Red' || type === 'White'
 }
 
