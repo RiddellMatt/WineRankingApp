@@ -185,13 +185,13 @@ export function menuWineKind({ name, producer = '', blurb = '', section = null }
 }
 
 /**
- * "Caymus Cabernet Sauvignon" under "Champagne", "Domaine Tempier, Mourvèdre" under
- * "Rosé". The first heading is wrong and the second right, and only a person can tell,
- * so neither the heading nor the grape decides. Dessert, port and orange wines are
- * nearly always listed by grape, so there the heading stands.
+ * "Caymus Cabernet Sauvignon" under "Champagne": the heading over the still wines
+ * may have been missed, and only a person can tell, so neither the heading nor the
+ * grape decides. Rosé lists are very often set out by the grape, often a red one, so
+ * a Rosé heading stands, as do dessert, port and orange ones.
  */
 export function lineDisputes(heading: WineType, name: string): boolean {
-  if (heading !== 'Sparkling' && heading !== 'Rosé') return false
+  if (heading !== 'Sparkling') return false
   const { type } = menuWineKind({ name })
   return type === 'Red' || type === 'White'
 }
