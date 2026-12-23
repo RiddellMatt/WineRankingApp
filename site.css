@@ -1,4 +1,8 @@
-/* decantiwine.com landing page. The app has its own styles; this page loads no app code. */
+/* The one stylesheet for every page on decantiwine.com. No app code loads here:
+   the colours are the Red theme's and the sizes are the --fs-* scale, both copied
+   from src/index.css (scripts/site-pages.test.ts keeps them in step). */
+
+@import url('./fonts/fonts.css');
 
 :root {
   color-scheme: dark;
@@ -8,13 +12,24 @@
   --border: #4a2834;
   --text: #f7eef1;
   --text-dim: #c4a8b0;
-  --text-faint: #917580;
+  --text-faint: #a08490;
   --accent: #c41e3a;
   --accent-hover: #db3450;
   --gold: #e8b04b;
   --gold-soft: #f4d58d;
   --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   --font-body: 'Inter', system-ui, sans-serif;
+  --fs-11: 0.6875rem;
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-15: 0.9375rem;
+  --fs-16: 1rem;
+  --fs-17: 1.0625rem;
+  --fs-20: 1.25rem;
+  --fs-22: 1.375rem;
+  --fs-24: 1.5rem;
+  --fs-28: 1.75rem;
+  --fs-34: 2.125rem;
 }
 
 * {
@@ -35,12 +50,21 @@ body {
   background-repeat: no-repeat;
   color: var(--text);
   font-family: var(--font-body);
+  font-size: var(--fs-16);
   line-height: 1.55;
+  /* An email address or a long link breaks rather than push the page sideways. */
+  overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
 }
 
 a {
   color: var(--gold-soft);
+}
+
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 h1,
@@ -60,14 +84,17 @@ main,
   width: 100%;
   max-width: 68rem;
   margin: 0 auto;
-  padding-left: 1.25rem;
-  padding-right: 1.25rem;
+  /* 6.25vw is the same 20px on the narrowest phone, so large text widens the text, not the margins. */
+  padding-left: min(1.25rem, 6.25vw);
+  padding-right: min(1.25rem, 6.25vw);
 }
 
 .site-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem 1rem;
   padding-top: 1.25rem;
   padding-bottom: 1.25rem;
 }
@@ -76,18 +103,28 @@ main,
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  min-height: 44px;
   color: var(--text);
   text-decoration: none;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 1.3rem;
+  font-size: var(--fs-20);
 }
 
-.site-brand img {
+/* The default app icon. Drawn here so every page has it without its own markup. */
+.site-brand::before {
+  content: '';
+  flex: none;
+  width: 36px;
+  height: 36px;
   border-radius: 9px;
+  background: url('./icons/apple-touch-icon.png') center / cover;
 }
 
 .site-bar-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
@@ -117,7 +154,7 @@ main,
 
 .notice h2 {
   margin: 0 0 0.35rem;
-  font-size: 1.15rem;
+  font-size: var(--fs-20);
 }
 
 .notice p {
@@ -135,8 +172,10 @@ main,
 }
 
 .btn {
-  display: inline-block;
-  padding: 0.65rem 1.1rem;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.6rem 1.1rem;
   border-radius: 999px;
   font-weight: 600;
   text-decoration: none;
@@ -163,7 +202,7 @@ main,
 .kicker {
   margin: 0;
   color: var(--gold);
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -181,50 +220,39 @@ main,
   margin: 0 0 1.75rem;
   max-width: 32rem;
   color: var(--text-dim);
-  font-size: 1.12rem;
+  font-size: var(--fs-17);
 }
 
+/* Before a store is live its link is hidden and only .soon shows. Once it is, the
+   build puts the store's official badge in the link (scripts/store-badges.ts):
+   never recoloured, stretched, or closer than a quarter of its height to anything. */
 .store-row {
+  --badge-height: 44px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: calc(var(--badge-height) / 4 + 1px);
+  margin: 1.25rem 0;
   scroll-margin-top: 2rem;
 }
 
-.store-btn {
+.store-badge {
   display: inline-flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 10.5rem;
-  padding: 0.55rem 1.2rem 0.6rem;
-  border-radius: 0.8rem;
-  background: #fff;
-  color: #12080c;
-  text-decoration: none;
-  line-height: 1.15;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
 }
 
-.store-btn:hover {
-  background: #f4e9ec;
-}
-
-.store-btn-small {
-  font-size: 0.72rem;
-  font-weight: 500;
-}
-
-.store-btn-big {
-  font-family: var(--font-display);
-  font-size: 1.2rem;
-  font-weight: 700;
+/* --badge-share: how much of the file's height the badge itself fills (Google's
+   artwork can come with clear space built in). */
+.store-badge img {
+  display: block;
+  width: auto;
+  height: calc(var(--badge-height) / var(--badge-share, 1));
 }
 
 .soon {
   margin: 0;
-  padding: 0.75rem 1.1rem;
-  border: 1px dashed var(--border);
-  border-radius: 0.8rem;
   color: var(--text);
   font-weight: 600;
 }
@@ -232,12 +260,14 @@ main,
 .fine {
   margin: 1rem 0 0;
   color: var(--text-faint);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 /* ── Phone mockup ── */
 
 .phone {
+  /* A grid, so the frame keeps its shape but grows when its content needs more. */
+  display: grid;
   justify-self: center;
   width: min(20rem, 100%);
   aspect-ratio: 9 / 18.5;
@@ -252,8 +282,7 @@ main,
 }
 
 .phone-screen {
-  height: 100%;
-  overflow: hidden;
+  min-width: 0;
   padding: 2.2rem 0.9rem 1rem;
   border-radius: 2rem;
   background: linear-gradient(180deg, var(--bg-soft) 0%, var(--bg) 100%);
@@ -263,7 +292,7 @@ main,
   margin: 0 0 0.7rem 0.2rem;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 1.35rem;
+  font-size: var(--fs-22);
 }
 
 .phone-list {
@@ -289,7 +318,7 @@ main,
   color: var(--gold);
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
   text-align: center;
 }
 
@@ -325,22 +354,19 @@ main,
 }
 
 .wine b {
-  overflow: hidden;
-  font-size: 0.82rem;
+  font-size: var(--fs-13);
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .wine small {
   color: var(--text-faint);
-  font-size: 0.68rem;
+  font-size: var(--fs-11);
 }
 
 .score {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 0.95rem;
+  font-size: var(--fs-15);
 }
 
 .phone-card {
@@ -357,20 +383,20 @@ main,
 
 .phone-card-kicker {
   color: var(--text-faint);
-  font-size: 0.65rem;
+  font-size: var(--fs-11);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .phone-card-name {
-  font-size: 0.85rem;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
 .phone-card-pred {
   color: var(--text-dim);
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
 }
 
 .phone-card-pred b {
@@ -395,7 +421,7 @@ main,
 
 .features h2 {
   margin: 0 0 0.5rem;
-  font-size: 1.2rem;
+  font-size: var(--fs-20);
 }
 
 .features p {
@@ -413,7 +439,7 @@ main,
 .pricing > h2,
 .faq > h2 {
   margin: 0 0 1.2rem;
-  font-size: 1.8rem;
+  font-size: var(--fs-28);
   text-align: center;
 }
 
@@ -437,27 +463,33 @@ main,
 
 .plan h3 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--fs-17);
 }
 
 .plan-price {
   margin: 0.3rem 0 0;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 2rem;
+  font-size: var(--fs-34);
 }
 
 .plan-price span {
+  display: inline-block;
   color: var(--text-dim);
-  font-size: 1rem;
+  font-size: var(--fs-16);
   font-weight: 600;
 }
 
 .plan-note {
   margin: 0;
   color: var(--gold);
-  font-size: 0.88rem;
+  font-size: var(--fs-15);
   font-weight: 600;
+}
+
+/* A price moves to the next line as one piece. */
+.plan-note span {
+  display: inline-block;
 }
 
 .plan ul {
@@ -471,7 +503,7 @@ main,
 }
 
 .faq details {
-  padding: 0.95rem 0;
+  padding: 0.25rem 0;
   border-top: 1px solid var(--border);
 }
 
@@ -480,12 +512,13 @@ main,
 }
 
 .faq summary {
+  padding: 0.65rem 0;
   cursor: pointer;
   font-weight: 600;
 }
 
 .faq details p {
-  margin: 0.55rem 0 0.15rem;
+  margin: 0 0 0.8rem;
   color: var(--text-dim);
 }
 
@@ -493,26 +526,108 @@ main,
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.5rem 1.4rem;
+  gap: 0 1.4rem;
   padding: 0 0 2.5rem;
+}
+
+.doc .guides {
+  justify-content: flex-start;
+  padding: 1rem 0 0;
+}
+
+.guides a,
+.site-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .site-foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.3rem;
-  padding-top: 1.5rem;
+  align-items: center;
+  gap: 0 1.3rem;
+  padding-top: 1rem;
   padding-bottom: 2.5rem;
   border-top: 1px solid var(--border);
   color: var(--text-faint);
-  font-size: 0.9rem;
+  font-size: var(--fs-15);
 }
 
 .site-foot a {
   color: var(--text-dim);
 }
 
-@media (max-width: 760px) {
+/* Trademark credits. */
+.legal {
+  flex-basis: 100%;
+  margin: 0.75rem 0 0;
+  font-size: var(--fs-13);
+}
+
+/* ── Text pages: guides, share, support, privacy, terms, account deletion, 404 ── */
+
+/* Text starts at the header's left edge on every page, and stops at a readable line length. */
+.doc main > * {
+  max-width: 37.5rem;
+}
+
+.doc main {
+  padding-top: 0.75rem;
+  padding-bottom: 2rem;
+}
+
+.doc h1 {
+  margin: 0 0 1rem;
+  font-size: var(--fs-34);
+  line-height: 1.15;
+}
+
+.doc h2 {
+  margin: 1.75rem 0 0.6rem;
+  font-size: var(--fs-20);
+  line-height: 1.3;
+}
+
+.doc p {
+  margin: 0 0 0.9rem;
+}
+
+.doc .soon,
+.doc .legal {
+  margin-bottom: 0;
+}
+
+.doc ul,
+.doc ol {
+  margin: 0 0 0.9rem;
+  padding-left: 1.4rem;
+}
+
+.doc li + li {
+  margin-top: 0.4rem;
+}
+
+.doc .btn {
+  margin: 0.4rem 0.6rem 0 0;
+}
+
+.doc .muted {
+  color: var(--text-dim);
+  font-size: var(--fs-15);
+}
+
+.link-list a {
+  display: block;
+  padding: 0.65rem 0;
+}
+
+.doc .link-list li + li {
+  margin-top: 0;
+}
+
+/* 760px at the default text size. In em, so larger text gets one column sooner. */
+@media (max-width: 47.5em) {
   .hero {
     grid-template-columns: 1fr;
     gap: 2.5rem;
@@ -520,12 +635,92 @@ main,
   }
 
   .phone {
-    width: min(17rem, 82%);
+    width: min(17rem, 100%);
+    padding: 0.55rem;
     transform: none;
+  }
+
+  .phone-screen {
+    padding: 1.8rem 0.65rem 0.8rem;
+  }
+
+  .phone-list li {
+    padding: 0.55rem;
   }
 
   .features,
   .plans {
     grid-template-columns: 1fr;
+  }
+}
+
+/* A phone at about double text size: the drawn phone keeps whole words by dropping its
+   rank numbers, colour dots and most of its padding. */
+@media (max-width: 15em) {
+  .phone {
+    padding: 0.25rem;
+  }
+
+  .phone-screen {
+    padding: 1rem 0.35rem 0.5rem;
+  }
+
+  .phone .rank,
+  .phone .dot {
+    display: none;
+  }
+
+  /* So "$60/year" and "$6.99/month" stay whole. */
+  .plan {
+    padding-inline: 0.75rem;
+  }
+}
+
+/* ── Print and Save as PDF: dark text on white, on every page ── */
+
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: #fff;
+    --bg-soft: #fff;
+    --surface: #fff;
+    --border: #bbb;
+    --text: #1a1014;
+    --text-dim: #40343a;
+    --text-faint: #5c4a52;
+    --accent: #1a1014;
+    --gold: #1a1014;
+    --gold-soft: #1a1014;
+  }
+
+  body,
+  .notice,
+  .btn,
+  .features article,
+  .plan {
+    background: none;
+    color: var(--text);
+  }
+
+  .btn {
+    border: 1px solid var(--border);
+  }
+
+  /* The logo is a background, which printing leaves out unless asked. */
+  .site-brand::before {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* On-screen only: the drawn phone and the jump to "Get the app". */
+  .phone,
+  .site-bar-link {
+    display: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
   }
 }

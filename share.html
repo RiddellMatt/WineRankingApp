@@ -15,29 +15,47 @@
       content="Rank every wine you try, and share the cellar with friends."
     />
     <meta property="og:image" content="https://decantiwine.com/og-image.png" />
-    <link rel="stylesheet" href="./guides.css" />
+    <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" href="./icons/favicon-96.png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./site.css" />
     
   </head>
   <body
+    class="doc"
     data-app-store=""
     data-play-store=""
     data-app-store-listing="https://apps.apple.com/app/id6829230183"
     data-play-store-listing="https://play.google.com/store/apps/details?id=com.northline.decanti"
   >
-    <header>
-      <a href="./">Decanti</a>
+    <header class="site-bar">
+      <a class="site-brand" href="./">Decanti</a>
     </header>
     <main>
       <h1 id="wine-name">A wine on Decanti</h1>
       <p id="wine-meta"></p>
       <p id="wine-score"></p>
       <p>Rank the bottles you try, and keep the list with friends.</p>
-      <a class="btn" id="open-app-store" hidden href="">Download on the App Store</a>
-      <a class="btn" id="open-play-store" hidden href="">Get it on Google Play</a>
-      <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
+      <div class="store-row">
+        <a class="store-badge" id="open-app-store" hidden href="">Download on the App Store</a>
+        <a class="store-badge" id="open-play-store" hidden href="">Get it on Google Play</a>
+        <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
+      </div>
       <a class="btn ghost" id="open-app" href="com.northline.decanti://invite">Open in the app</a>
       <a class="btn ghost" id="open-web" href="./">About Decanti</a>
     </main>
+    <footer class="site-foot">
+      <a href="./privacy.html">Privacy</a>
+      <a href="./terms.html">Terms</a>
+      <a href="./delete-account.html">Delete account</a>
+      <a href="./support.html">Support</a>
+      <a href="mailto:info@decantiwine.com">Contact</a>
+      <a href="./">© Decanti</a>
+      <p class="legal">
+        Android is a trademark of Google LLC. Apple and iPhone are trademarks of Apple Inc., registered
+        in the U.S. and other countries. App Store is a service mark of Apple Inc.
+      </p>
+    </footer>
     <script>
       (function () {
         var params = new URLSearchParams(location.search)
