@@ -42,7 +42,13 @@ for (const variant of ['light', 'dark'] as const) {
     const { background, images } = iosLaunch(variant)
     assert.equal(background, VARIANTS[variant].background)
     assert.equal(images.length, 2, '@2x and @3x')
-    for (const image of images) await assertWordmark(image, variant)
+    for (const image of images) {
+      await assertWordmark(image, variant)
+      // iOS shows black instead of a launch screen over 25 MB once decoded; the
+      // old 2732x2732 one was 29.9 MB.
+      const { width = 0, height = 0 } = await sharp(image).metadata()
+      assert.ok(width * height * 4 < 10_000_000, `${image} is too large for a launch screen`)
+    }
   })
 
   test(`Android ${variant} splash: its own background, and the whole wordmark inside the circle Android shows`, async () => {
@@ -101,6 +107,8 @@ elif a[0] == "list":
     print("    iPhone SE (3rd generation) (U-1) (Booted)")
 elif a[0] == "get_app_container":
     print(root + "/data")
+elif a[0] == "spawn":
+    print(os.environ.get("FAKE_SYSTEM_LOG", ""))
 elif a[0] == "launch":
     out = next(x.split("=", 1)[1] for x in a if x.startswith("--stdout="))
     with open(out, "a") as f: f.write("DECANTI_SCREEN opened=" + open(root + "/data/Documents/screenshot-start.txt").read() + "\\n")
@@ -115,6 +123,12 @@ elif a[0] == "io" and a[2] == "recordVideo":
     time.sleep(30)
 `
 
+// Notes each codesign call in the same log; FAKE_NO_SEAL makes the signing fail.
+const CODESIGN = `#!/bin/sh
+echo "codesign $*" >> "$FAKE_ROOT/calls.log"
+[ -z "$FAKE_NO_SEAL" ]
+`
+
 function runSimulatorScript(env: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), 'sim-launch-'))
   mkdirSync(join(dir, 'bin'))
@@ -122,8 +136,9 @@ function runSimulatorScript(env: Record<string, string>) {
   mkdirSync(join(dir, 'build/sim/Debug-iphonesimulator/App.app'), { recursive: true })
   writeFileSync(join(dir, 'bin/xcrun'), XCRUN)
   writeFileSync(join(dir, 'bin/sleep'), '#!/bin/sh\nexec /bin/sleep 0.05\n')
-  chmodSync(join(dir, 'bin/xcrun'), 0o755)
-  chmodSync(join(dir, 'bin/sleep'), 0o755)
+  writeFileSync(join(dir, 'bin/codesign'), CODESIGN)
+  writeFileSync(join(dir, 'bin/xattr'), '#!/bin/sh\n')
+  for (const tool of ['xcrun', 'sleep', 'codesign', 'xattr']) chmodSync(join(dir, 'bin', tool), 0o755)
   const run = spawnSync('bash', [join(ROOT, 'scripts/sim-screenshots.sh')], {
     cwd: dir,
     encoding: 'utf8',
@@ -133,22 +148,42 @@ function runSimulatorScript(env: Record<string, string>) {
   return { run, calls: readFileSync(join(dir, 'calls.log'), 'utf8').split('\n'), shots: join(dir, 'screenshots') }
 }
 
-test('SIM_SCREENS=launch records a fresh install in light and in dark', () => {
+test('SIM_SCREENS=launch records a fresh install, then a second launch, in light and in dark', () => {
   const { run, calls, shots } = runSimulatorScript({ SIM_SCREENS: 'launch' })
   assert.equal(run.status, 0, run.stdout + run.stderr)
+  assert.doesNotMatch(run.stdout, /== Warnings/)
+  // Unsealed, iOS shows a black launch screen: sealed and checked before any install.
+  const sealed = calls.findIndex((call) => call.startsWith('codesign --force --deep --sign - '))
+  const checked = calls.findIndex((call) => call.startsWith('codesign --verify'))
+  assert.ok(sealed >= 0 && sealed < checked && checked < calls.findIndex((call) => call.startsWith('install ')))
   for (const appearance of ['light', 'dark']) {
-    const name = `iPhone-SE-3rd-generation-${appearance}-launch`
-    assert.equal(readFileSync(join(shots, `${name}.mp4`), 'utf8'), 'video')
-    assert.ok(existsSync(join(shots, `${name}.png`)))
+    for (const launch of ['launch', 'launch-again']) {
+      const name = `iPhone-SE-3rd-generation-${appearance}-${launch}`
+      assert.equal(readFileSync(join(shots, `${name}.mp4`), 'utf8'), 'video')
+      for (const file of [`${name}.png`, `${name}-early.png`, `${name}-system.log`]) assert.ok(existsSync(join(shots, file)), file)
+    }
     const from = calls.indexOf(`ui U-1 appearance ${appearance}`)
     const steps = calls.slice(from).map((call) => call.split(' ')).map(([verb, , what]) => (verb === 'io' ? what : verb))
     assert.deepEqual(
-      steps.slice(0, 7),
-      ['ui', 'uninstall', 'install', 'get_app_container', 'recordVideo', 'launch', 'screenshot'],
-      'the recording starts before the app does',
+      steps.slice(0, 14),
+      [
+        ...['ui', 'uninstall', 'install', 'get_app_container', 'recordVideo', 'launch', 'screenshot', 'screenshot', 'spawn'],
+        ...['terminate', 'recordVideo', 'launch', 'screenshot', 'screenshot'],
+      ],
+      'each recording starts before the app does, and the second launch keeps the install',
     )
   }
   assert.match(readFileSync(join(ROOT, 'codemagic.yaml'), 'utf8'), /- screenshots\/\*\.mp4/)
+})
+
+test('the simulator script stops if the app cannot be sealed, and warns when iOS could not draw the launch screen', () => {
+  const unsealed = runSimulatorScript({ SIM_SCREENS: 'launch', FAKE_NO_SEAL: '1' })
+  assert.notEqual(unsealed.run.status, 0)
+  assert.ok(!unsealed.calls.some((call) => call.startsWith('launch ')), 'nothing was launched')
+
+  const { run } = runSimulatorScript({ SIM_SCREENS: 'launch', SIM_APPEARANCES: 'light', FAKE_SYSTEM_LOG: 'splashboardd: Error generating launch image for com.northline.decanti' })
+  assert.equal(run.status, 0, run.stdout + run.stderr)
+  assert.match(run.stdout, /light launch: iOS couldn't draw the launch screen/)
 })
 
 test('SIM_SCREENS=launch fails when no recording was saved', () => {

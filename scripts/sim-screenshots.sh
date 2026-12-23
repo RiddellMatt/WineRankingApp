@@ -24,9 +24,13 @@
 # ("ocr-plain" runs the plain core alone). Its lines go to
 # screenshots/ocr-check.log, and the run fails unless every OCR screen logged
 # a PASS for each of its cores. Screenshots alone don't count.
-# "launch" records a cold launch of a fresh install (so the theme is
-# Automatic), from the home screen to the cellar: a video and a last
-# screenshot per appearance. Read it with scripts/launch_frames.py.
+# "launch" records two cold launches per appearance, from the home screen to
+# the cellar: "-launch" right after a fresh install (so the theme is
+# Automatic), then "-launch-again" of the same install, which shows whether a
+# fault is only in the first launch. Each saves a video (read it with
+# scripts/launch_frames.py), a still taken just after the launch ("-early.png"),
+# a last screenshot, and what iOS logged about drawing the launch screen
+# ("-system.log").
 # SIM_APPEARANCES: "light dark" by default; "light" halves an OCR-only run.
 set -euo pipefail
 
@@ -83,13 +87,22 @@ keep_console() {
   { echo "== $1: stdout"; cat "$APP_STDOUT"; echo "== $1: stderr"; cat "$APP_STDERR"; } >> "$APP_CONSOLE" 2>/dev/null || true
 }
 
-# A cold launch of a fresh install in the appearance $1, recorded from the home
-# screen until the first screen has replaced the launch overlay.
+# A cold launch in the appearance $1, recorded from the home screen until the
+# first screen has replaced the launch overlay. $2 names it: "launch" reinstalls
+# the app first, "launch-again" opens the same install a second time.
 record_launch() {
-  local label="$NAME-$1-launch" recorder log="$OUT/$NAME-$1-launch-recorder.log"
-  xcrun simctl uninstall "$UDID" "$BUNDLE_ID"
-  xcrun simctl install "$UDID" "$APP_PATH"
-  find_container
+  local label="$NAME-$1-$2" recorder began system
+  local log="$OUT/$label-recorder.log"
+  system="$OUT/$label-system.log"
+  began=$(date '+%Y-%m-%d %H:%M:%S')
+  if [ "$2" = launch ]; then
+    xcrun simctl uninstall "$UDID" "$BUNDLE_ID"
+    xcrun simctl install "$UDID" "$APP_PATH"
+    find_container
+  else
+    xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+  fi
+  [ -n "$EVIDENCE_LOG" ] && rm -f "$EVIDENCE_LOG"
   [ -n "$DATA" ] && printf 'cellar' > "$DATA/Documents/screenshot-start.txt"
   : > "$APP_STDOUT"
   : > "$APP_STDERR"
@@ -107,17 +120,33 @@ record_launch() {
   sleep 1
 
   xcrun simctl launch --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID"
+  sleep 0.3
+  xcrun simctl io "$UDID" screenshot "$OUT/$label-early.png" || true
   if ! wait_for '^DECANTI_SCREEN opened=cellar$' "$OPEN_WAIT"; then
-    WARNINGS+=("$NAME $1 launch: the app never logged that the cellar opened, so the video may end early.")
+    WARNINGS+=("$NAME $1 $2: the app never logged that the cellar opened, so the video may end early.")
   fi
   # The overlay stays up at least 3.5 s after the page loads, then fades.
   sleep 6
   kill -INT "$recorder" 2>/dev/null || true
   wait "$recorder" || true
   xcrun simctl io "$UDID" screenshot "$OUT/$label.png"
-  keep_console "$NAME $1 launch"
+  keep_console "$NAME $1 $2"
+
+  # iOS draws the launch screen in its own process and shows black if it can't.
+  # The pictures it kept, then what it logged about drawing them.
+  {
+    echo "== Launch pictures iOS stored for the app"
+    [ -n "$DATA" ] && find "$DATA/Library/SplashBoard" -type f 2>/dev/null
+    echo "== System log since $began"
+    xcrun simctl spawn "$UDID" log show --start "$began" --info --style compact --predicate \
+      'process == "splashboardd" OR subsystem CONTAINS[c] "SplashBoard" OR (process == "SpringBoard" AND (eventMessage CONTAINS[c] "launch image" OR eventMessage CONTAINS[c] "XBLaunch" OR eventMessage CONTAINS[c] "denylist"))'
+  } > "$system" 2>&1 || true
+  if grep -qiE 'error generating launch image|bad launch image|XBLaunchStoryboardError|-67056' "$system"; then
+    WARNINGS+=("$NAME $1 $2: iOS couldn't draw the launch screen, so it shows black; the reason is in $(basename "$system").")
+  fi
+
   if [ ! -s "$OUT/$label.mp4" ]; then
-    echo "$NAME $1 launch: no recording was saved." >&2
+    echo "$NAME $1 $2: no recording was saved." >&2
     cat "$log" >&2
     LAUNCH_FAILED=1
   fi
@@ -128,6 +157,14 @@ if [ -z "$APP_PATH" ]; then
   echo "No simulator build of App.app found under build/sim" >&2
   exit 1
 fi
+
+# The simulator build skips code signing, which leaves the bundle's resources
+# unsealed. iOS is reported to check that seal before it draws the launch
+# storyboard and to show black without it (mobile/CODEMAGIC_SETUP.md, #481); TestFlight and store builds are always sealed.
+echo "== Sealing $APP_PATH with an ad-hoc signature"
+xattr -cr "$APP_PATH"
+codesign --force --deep --sign - "$APP_PATH"
+codesign --verify --deep --verbose=2 "$APP_PATH"
 
 echo "== Available iPhone device types and iOS runtimes"
 xcrun simctl list devicetypes | grep -i 'iphone' || true
@@ -222,7 +259,8 @@ for want in "${WANTED[@]}"; do
     xcrun simctl ui "$UDID" appearance "$appearance"
     for screen in $SCREENS; do
       if [ "$screen" = launch ]; then
-        record_launch "$appearance"
+        record_launch "$appearance" launch
+        record_launch "$appearance" launch-again
         continue
       fi
       [ -n "$DATA" ] && printf '%s' "$screen" > "$DATA/Documents/screenshot-start.txt"
@@ -270,7 +308,7 @@ done
 ls -1 "$OUT"
 
 if [ "${#WARNINGS[@]}" -gt 0 ]; then
-  echo "== Screens that didn't confirm they opened"
+  echo "== Warnings"
   printf '%s\n' "${WARNINGS[@]}"
   echo "-- end of the app's stdout from the last launch"
   tail -40 "$APP_STDOUT" 2>/dev/null || true

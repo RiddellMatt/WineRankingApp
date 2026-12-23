@@ -184,6 +184,8 @@ workflows:
           node scripts/configure-deeplinks.mjs
       - name: Build the app for the simulator
         script: |
+          # Unsigned here; scripts/sim-screenshots.sh seals it, or the launch
+          # screen would be black.
           xcodebuild \
             -project "$CM_BUILD_DIR/ios/App/App.xcodeproj" \
             -scheme App \

@@ -138,7 +138,7 @@ To try the launch path locally: `VITE_SCREENSHOT_MODE=1 VITE_SCREENSHOT_START=oc
 
 ### A recorded cold launch (`launch`, iOS)
 
-`SIM_SCREENS=launch` reinstalls the app (so the theme is Automatic), records from the home screen until the cellar shows, once per appearance, and saves `<device>-<appearance>-launch.mp4` and a last screenshot. The build fails if no video was saved. The build doesn't judge the video; do that afterwards (needs `ffmpeg`, `numpy` and Pillow):
+`SIM_SCREENS=launch` records two cold launches per appearance, from the home screen until the cellar shows: `<device>-<appearance>-launch.mp4` right after a reinstall (so the theme is Automatic) and `<device>-<appearance>-launch-again.mp4` of the same install. Beside each video are `-early.png` (a still taken just after the launch), a last screenshot, and `-system.log` (the launch pictures iOS stored, and what it logged about drawing them). Light and dark together should take about 7 build minutes. The build fails if a video wasn't saved. The build doesn't judge the video; do that afterwards (needs `ffmpeg`, `numpy` and Pillow):
 
 ```
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_SCREENS=launch --var SIM_APPEARANCES="light dark" --out <scratchpad>/native-checks
@@ -146,6 +146,14 @@ python3 scripts/launch_frames.py <the video> --points <width in points> --out <s
 ```
 
 `--points` is 375 for an iPhone SE and 390 for an iPhone 16e; the wordmark's expected size and position come from it and the launch screen storyboard, so it must be right. It checks every frame from the first full-screen one until the overlay fades (background colour, bands, wordmark size, position and strength, status bar text), then for all-dark, all-white or all-black frames. It ends with `LAUNCH_FRAMES PASS` or `LAUNCH_FRAMES FAIL` (exit 1) and saves each faulty frame; the script's header lists what it can't judge. Its tests in `npm test` are skipped, with a `LAUNCH-FRAME TESTS DID NOT RUN` line, where those tools are missing; set `LAUNCH_FRAMES_REQUIRED=1` to fail instead. Unzip the artifacts first if Codemagic handed over a zip, and look at the saved frames as well.
+
+If the launch screen is black:
+
+- **Black in every recording:** iOS couldn't draw the storyboard. The step log's warnings and `-system.log` give the reason: `-67056` means the app bundle isn't sealed, and `over limit (25000000)` means a picture that is too large once decoded.
+- **Black only in `-launch`:** iOS hadn't finished drawing it when the app first opened.
+- **Right in both, black on a phone after an update:** an old picture iOS kept. The simulator run always starts from a fresh install, so it can't show this.
+
+The simulator build skips code signing, which leaves the bundle unsealed. The first recorded run was black (build 6b2b3b8968fa6364bb27ae6d), and [another project](https://github.com/WXYC/wxyc-ios-64/issues/1137) traced the same symptom to iOS refusing to draw an unsealed app's launch storyboard; the next run here confirms it or not. So the script seals the app with an ad-hoc signature (`codesign --sign -`) before installing it. TestFlight and store builds are always sealed.
 
 ### Starting a run and reading the results through the API
 
