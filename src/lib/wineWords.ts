@@ -19,7 +19,18 @@ const FILLER = new Set([
 
 /** How it is served: "Merlot, glass", "Glass of Merlot", "Pinot Noir 6oz". */
 const SERVINGS = new Set(['glass', 'bottle', 'btl', 'magnum'])
-const SERVING_SIZE = /(?<![\p{L}\p{N}])(?:\d+(?:[.,]\d+)?\s*(?:oz|ml|cl|%)|\d[.,]\d+\s*l)(?![\p{L}'’])/giu
+/**
+ * A size, or a whole word to step over: a size never starts inside a word ("x12oz").
+ * iOS 15.0 can't parse a lookbehind (#519), so what follows a unit's letters ("6oz9") is
+ * captured with it. "%" isn't a letter, so another size can follow it ("13%6oz").
+ */
+const SIZE_OR_WORD =
+  /(?:\d+(?:[.,]\d+)?\s*(?:oz|ml|cl)|\d[.,]\d+\s*l)(?![\p{L}'’])([\p{L}\p{N}]*)|\d+(?:[.,]\d+)?\s*%(?![\p{L}'’])|([\p{L}\p{N}]+)/giu
+
+/** Swaps each serving size for a space. */
+export function dropServingSizes(text: string): string {
+  return text.replace(SIZE_OR_WORD, (_, rest: string = '', word?: string) => word ?? ` ${rest}`)
+}
 
 /** Spellings of the same word. */
 const WORD_ALIASES: Record<string, string> = {
@@ -140,8 +151,7 @@ const WIDE_PLACES = [
 
 /** Lowercase words with accents, apostrophes and punctuation gone and spellings evened out. Filler stays. */
 export function wineWords(text: string): string[] {
-  const words = text
-    .replace(SERVING_SIZE, ' ')
+  const words = dropServingSizes(text)
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()

@@ -99,4 +99,5 @@ Failures go to PostHog error tracking through `captureServerError` (`_shared/pos
 ## Analytics and tests
 
 - `lib/analytics.ts`: PostHog events and `captureError`. Event list in `docs/ANALYTICS.md`. `signed_up` is decided by the server claim above, not the phone's clock. Test accounts (`testdecanti…@gmail.com`) get `$internal_or_test_user` in the identify call (#397).
+- **The app runs from iOS 15.0** (#519), but Vite's default build targets iOS 16.4 and doesn't rewrite everything newer. `scripts/ios15-bundle.test.ts` builds the mobile app, parses every script in it and fails on what iOS 15.0 lacks (its list, not a full audit): lookbehind in a regular expression stops the whole app from opening. `index.html` fills in `Object.hasOwn` and `crypto.randomUUID` before any app code.
 - `npm test` runs `scripts/*.test.*` with `node:test`; tests load app modules through Vite's `ssrLoadModule` (see `scripts/apple-sign-in.test.ts`).
