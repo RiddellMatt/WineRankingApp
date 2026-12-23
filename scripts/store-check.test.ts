@@ -1,0 +1,223 @@
+// The launch's store check (#525): what it asks the store, in which order, and what
+// it answers when the store, the sync or the signed-in account changes under it.
+// The store SDK is a fake: how the real one behaves needs a phone.
+import assert from 'node:assert/strict'
+import { after, beforeEach, test } from 'node:test'
+import { createServer } from 'vite'
+
+const A = 'aaaaaaaa-0000-4000-8000-000000000001'
+const B = 'bbbbbbbb-0000-4000-8000-000000000002'
+type Info = { entitlements: { active: Record<string, { isActive: boolean }> } }
+const SUBSCRIBED: Info = { entitlements: { active: { pro: { isActive: true } } } }
+const NOTHING: Info = { entitlements: { active: {} } }
+
+/** A store that knows its accounts, and the record it cached for each. */
+const fake = {
+  platform: 'ios',
+  calls: [] as string[],
+  user: '$anon',
+  live: new Map<string, Info>(),
+  cached: new Map<string, Info>(),
+  storeDown: false,
+  /** Runs before a call is answered. */
+  before: {} as Record<string, (() => unknown) | undefined>,
+  sync: (async () => ({ synced: true, isPro: true })) as () => Promise<unknown>,
+  reported: [] as { error: Error; context: Record<string, unknown> }[],
+}
+const DOWN = () => {
+  throw new Error('The network connection was lost.')
+}
+const sdk = new Proxy({}, {
+  get: (_, name: string) => async (options?: { appUserID?: string }) => {
+    fake.calls.push(options?.appUserID ? `${name} ${options.appUserID}` : name)
+    if (name === 'logIn') fake.user = options!.appUserID!
+    if (name === 'invalidateCustomerInfoCache') fake.cached.delete(fake.user)
+    const answer = {
+      getCustomerInfo: () => ({ customerInfo: fake.cached.get(fake.user) ?? (fake.storeDown ? DOWN() : (fake.live.get(fake.user) ?? NOTHING)) }),
+      isAnonymous: () => ({ isAnonymous: fake.user === '$anon' }),
+    }[name]?.()
+    await fake.before[name]?.()
+    if (name === 'logOut') fake.user = '$anon'
+    return name === 'getAppUserID' ? { appUserID: fake.user } : answer
+  },
+})
+Object.assign(globalThis, { storeCheckFake: fake, storeCheckSdk: sdk })
+
+const stubs: Record<string, string> = {
+  '@revenuecat/purchases-capacitor': 'export const Purchases = globalThis.storeCheckSdk; export const LOG_LEVEL = {}; export const INTRO_ELIGIBILITY_STATUS = {}',
+  './iapApi': 'export const syncRevenueCatEntitlement = () => { globalThis.storeCheckFake.calls.push("sync"); return globalThis.storeCheckFake.sync() }',
+  './analytics': 'export const captureError = (error, context) => void globalThis.storeCheckFake.reported.push({ error, context })',
+  './platform': 'export const nativePlatform = () => globalThis.storeCheckFake.platform; export const isNativeApp = () => true',
+  './openUrl': 'export const openExternalUrl = async () => {}',
+}
+const vite = await createServer({
+  configFile: false, envDir: false, logLevel: 'error', appType: 'custom', optimizeDeps: { noDiscovery: true },
+  server: { middlewareMode: true, ws: false, watch: null },
+  ssr: { noExternal: ['@revenuecat/purchases-capacitor'] },
+  define: { 'import.meta.env.VITE_REVENUECAT_IOS_API_KEY': '"appl_fake"' },
+  plugins: [{
+    name: 'fake-store',
+    enforce: 'pre',
+    resolveId: (id) => (Object.hasOwn(stubs, id) ? `\0stub:${id}` : null),
+    load: (id) => (id.startsWith('\0stub:') ? stubs[id.slice(6)] : null),
+  }],
+})
+after(() => vite.close())
+
+type Module = typeof import('../src/lib/revenueCat.ts')
+/** A fresh start of the app: nothing configured, nothing reported. */
+async function start(): Promise<Module> {
+  vite.moduleGraph.invalidateAll()
+  return (await vite.ssrLoadModule('/src/lib/revenueCat.ts')) as Module
+}
+/** Settles once the store is asked `name`, and holds its answer until `go`. */
+function hold(name: string) {
+  const asked = Promise.withResolvers<void>()
+  const answer = Promise.withResolvers<void>()
+  fake.before[name] = () => {
+    fake.before[name] = undefined
+    asked.resolve()
+    return answer.promise
+  }
+  return { asked: asked.promise, go: () => answer.resolve() }
+}
+const syncs = () => fake.calls.filter((call) => call === 'sync').length
+
+beforeEach(() => {
+  Object.assign(fake, { platform: 'ios', calls: [], user: '$anon', live: new Map(), cached: new Map(), storeDown: false, before: {}, sync: async () => ({ synced: true, isPro: true }), reported: [] })
+})
+
+test('subscribed: confirmed once the server has it, unconfirmed when the sync fails or still says no', async () => {
+  fake.live.set(A, SUBSCRIBED)
+  assert.equal(await (await start()).askStoreForPro(A), 'confirmed')
+  const misses: (() => Promise<unknown>)[] = [
+    async () => { throw new Error('Could not verify subscription status.') },
+    async () => { throw new TypeError('Failed to fetch') },
+    async () => ({ synced: true, isPro: false }),
+    async () => ({ synced: false, isPro: false, skipped: 'no profile' }),
+    async () => ({}),
+  ]
+  for (const sync of misses) {
+    fake.sync = sync
+    assert.equal(await (await start()).askStoreForPro(A), 'unconfirmed')
+  }
+})
+
+test('expired, refunded or never subscribed: inactive, and the server is not asked', async () => {
+  const { askStoreForPro } = await start()
+  assert.equal(await askStoreForPro(A), 'inactive')
+  fake.live.set(A, { entitlements: { active: { pro: { isActive: false } } } })
+  assert.equal(await askStoreForPro(A), 'inactive')
+  assert.equal(syncs(), 0)
+})
+
+test('the cached record is dropped before the store is asked, after the sign-in', async () => {
+  fake.live.set(A, NOTHING)
+  fake.cached.set(A, SUBSCRIBED)
+  const { askStoreForPro } = await start()
+  assert.equal(await askStoreForPro(A), 'inactive', 'the old record says subscribed')
+  assert.deepEqual(fake.calls.filter((call) => !['setLogLevel', 'configure'].includes(call)), [`logIn ${A}`, 'invalidateCustomerInfoCache', 'getCustomerInfo', 'getAppUserID'])
+})
+
+test('the store can\'t be asked: unknown, even if the old record said subscribed', async () => {
+  fake.cached.set(A, SUBSCRIBED)
+  fake.storeDown = true
+  assert.equal(await (await start()).askStoreForPro(A), 'unknown')
+  // Each step failing on its own.
+  fake.storeDown = false
+  fake.live.set(A, SUBSCRIBED)
+  for (const step of ['configure', 'logIn', 'invalidateCustomerInfoCache', 'getCustomerInfo', 'getAppUserID']) {
+    fake.cached.set(A, SUBSCRIBED)
+    fake.before = { [step]: DOWN }
+    assert.equal(await (await start()).askStoreForPro(A), 'unknown', step)
+  }
+  assert.equal(syncs(), 0)
+  assert.deepEqual(fake.reported, [])
+})
+
+test('an answer for another account counts for nobody', async () => {
+  fake.live.set(A, SUBSCRIBED)
+  fake.live.set('someone-else', SUBSCRIBED)
+  // The store ends up on another account without the app asking for it.
+  fake.before.getCustomerInfo = () => void (fake.user = 'someone-else')
+  assert.equal(await (await start()).askStoreForPro(A), 'unknown')
+  assert.equal(syncs(), 0)
+})
+
+test('A signs out and B signs in while A\'s check is out, at every step: nothing for A, and B gets their own answer', async () => {
+  fake.live.set(A, SUBSCRIBED)
+  for (const step of ['configure', 'logIn', 'invalidateCustomerInfoCache', 'getCustomerInfo', 'getAppUserID', 'sync']) {
+    Object.assign(fake, { user: '$anon', calls: [], reported: [], before: {} })
+    const store = await start()
+    const held = hold(step)
+    if (step === 'sync') {
+      fake.sync = async () => {
+        await fake.before.sync?.()
+        return { isPro: false }
+      }
+    }
+    const answer = store.askStoreForPro(A)
+    await held.asked
+    const change = [store.syncRevenueCatUser(null), store.syncRevenueCatUser(B)]
+    const theirs = store.askStoreForPro(B)
+    held.go()
+    await Promise.all(change)
+    assert.deepEqual([await answer, await theirs], ['unknown', 'inactive'], step)
+    assert.equal(fake.user, B, `${step}: the store is left on B`)
+    assert.deepEqual(fake.reported, [], step)
+  }
+})
+
+test('the check never restores, buys or moves a subscription', async () => {
+  fake.sync = async () => { throw new Error('down') }
+  for (const info of [SUBSCRIBED, NOTHING]) {
+    fake.live.set(A, info)
+    await (await start()).askStoreForPro(A)
+  }
+  const allowed = new Set(['setLogLevel', 'configure', `logIn ${A}`, 'invalidateCustomerInfoCache', 'getCustomerInfo', 'getAppUserID', 'sync'])
+  assert.deepEqual(fake.calls.filter((call) => !allowed.has(call)), [])
+})
+
+test('a launch\'s "nobody is signed in" that comes late doesn\'t sign the saved account out of the store', async () => {
+  // The store remembers A from the last run. The app starts with no session, then finds A's.
+  fake.user = A
+  fake.live.set(A, SUBSCRIBED)
+  const store = await start()
+  const held = hold('isAnonymous')
+  const nobody = store.syncRevenueCatUser(null)
+  await held.asked
+  const answer = store.askStoreForPro(A)
+  const signedIn = store.syncRevenueCatUser(A)
+  assert.equal(await answer, 'confirmed')
+  held.go()
+  await Promise.all([nobody, signedIn])
+  assert.deepEqual([fake.user, fake.calls.includes('logOut')], [A, false])
+  // A real sign-out still reaches the store.
+  await store.syncRevenueCatUser(null)
+  assert.equal(fake.user, '$anon')
+})
+
+test('a mismatch is reported once per app run, with nothing about the person', async () => {
+  fake.live.set(A, SUBSCRIBED)
+  fake.sync = async () => { throw new Error(`No profile row for ${A} sam@example.com`) }
+  const store = await start()
+  await store.askStoreForPro(A)
+  fake.sync = async () => ({ isPro: false })
+  await store.askStoreForPro(A)
+  assert.equal(fake.reported.length, 1)
+  const [{ error, context }] = fake.reported
+  assert.deepEqual(context, { source: 'store_check', reason: 'sync_failed' })
+  assert.equal(error.message, 'The store has an active subscription the server has not confirmed')
+  // The next run reports again, and an agreement never does.
+  await (await start()).askStoreForPro(A)
+  assert.deepEqual(fake.reported.map((report) => report.context.reason), ['sync_failed', 'server_says_free'])
+  fake.sync = async () => ({ isPro: true })
+  await (await start()).askStoreForPro(A)
+  assert.equal(fake.reported.length, 2)
+})
+
+test('a build without a store (web) asks nothing', async () => {
+  fake.platform = 'web'
+  assert.equal(await (await start()).askStoreForPro(A), 'unknown')
+  assert.deepEqual(fake.calls, [])
+})

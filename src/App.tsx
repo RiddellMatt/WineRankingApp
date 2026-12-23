@@ -30,7 +30,7 @@ import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/banner
 import { useUpdateRequired } from './lib/minVersion'
 import { isNativeApp } from './lib/platform'
 import { notePaywallSource, setUserProperties, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
-import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenueCat'
+import { askStoreForPro, isStoreBillingConfigured } from './lib/revenueCat'
 import { useAuth } from './context/AuthContext'
 import type { AddWineDestination } from './lib/addWine'
 import { AuthScreen } from './components/AuthScreen'
@@ -1053,10 +1053,30 @@ export default function App() {
    * `ticket` is a read's place in line (`createProfileOrder`); a save has none.
    * `planOnly` keeps the rest of a profile already on screen, which may be newer.
    * `built`: the app made the answer itself, from the store check, so no read said it.
-   * False when the answer is for another account or out of date.
+   * `launch`: the launch load's own answer.
+   * False when the answer is for another account or out of date, or has to wait for the store.
    */
-  function applyProfile(userId: string, p: UserProfile, ticket?: number, planOnly = false, built = false): boolean {
+  function applyProfile(
+    userId: string,
+    p: UserProfile,
+    ticket?: number,
+    { planOnly = false, built = false, launch = false } = {},
+  ): boolean {
     if (accountRef.current !== userId || p.id !== userId) return false
+    // The launch load is still finding out whether the store backs a saved Pro plan
+    // (#525). It reads the profile again after that, so only an edit is shown now.
+    if (
+      !launch &&
+      isStoreBillingConfigured() &&
+      profileLoadRef.current?.userId === userId &&
+      profileLoadRef.current.state === 'loading' &&
+      planFromProfile(p) === 'free' &&
+      loadSavedPro(userId, false)
+    ) {
+      if (ticket === undefined) setProfile({ ...p, isPro: true })
+      else profileOrder.heardFree(userId, ticket)
+      return false
+    }
     if (ticket !== undefined) {
       if (!profileOrder.take(userId, ticket, planFromProfile(p) === 'pro')) return false
       if (profileLoadRef.current?.userId === userId) profileLoadRef.current = { userId, state: 'loaded' }
@@ -1268,7 +1288,7 @@ export default function App() {
       if (answer.id !== userId) return
       const plan = planFromProfile(answer)
       if (plan === 'free') profileOrder.heardFree(userId, ticket)
-      if (plan === 'pro' && applyProfile(userId, answer, ticket, built || cancelled, built)) {
+      if (plan === 'pro' && applyProfile(userId, answer, ticket, { planOnly: built || cancelled, built, launch: true })) {
         shown = answer
         setProfileLoaded(true)
       }
@@ -1285,15 +1305,21 @@ export default function App() {
           isStoreBillingConfigured()
         ) {
           const asked = profileOrder.start()
-          const synced = await reconcileProWithSupabase(userId)
-          if (synced) {
-            // The server just confirmed Pro, so a failed second read doesn't undo it.
-            // Started over since: a read made meanwhile may know more.
-            ticket = cancelled ? asked : profileOrder.start()
+          const store = await askStoreForPro(userId)
+          if (store === 'inactive') profileOrder.storeSaysFree(userId, asked)
+          // Subscribed, but the server doesn't know: Pro all the same, like a purchase
+          // that couldn't be linked (Matt, #525). Not for whoever signed in since.
+          const unlinked =
+            store === 'unconfirmed' && accountRef.current === userId && profileOrder.storeSaysPro(userId, asked)
+          const active = store === 'confirmed' || unlinked
+          if (active) {
+            // The store or the server just confirmed Pro, so a failed second read doesn't undo it.
+            // Confirmed by the server but started over since: a read made meanwhile may know more.
+            ticket = cancelled && !unlinked ? asked : profileOrder.start()
             p = { ...p, isPro: true }
             hear(p, ticket, true)
           }
-          if (synced && !cancelled) {
+          if (active && !cancelled) {
             const next = profileOrder.start()
             const confirmed = await fetchMyProfile().catch(() => null)
             if (confirmed) {
@@ -1318,7 +1344,7 @@ export default function App() {
           }
         }
         if (!cancelled) {
-          const outOfDate = p !== null && p !== shown && !applyProfile(userId, p, ticket)
+          const outOfDate = p !== null && p !== shown && !applyProfile(userId, p, ticket, { launch: true })
           // No answer isn't "free": the saved plan stands.
           settleProfileLoad(userId, p === null)
           // Pro was unlocked while this was on its way and nothing has been read since.

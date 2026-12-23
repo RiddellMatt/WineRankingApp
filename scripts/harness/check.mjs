@@ -524,7 +524,7 @@ const openEditProfile = async (page) => {
 
 /**
  * Holds the launch's store checks of a `store: true` page: `asked(n)` settles when
- * the nth is made, and `answer(n, paid)` answers it.
+ * the nth is made, and `answer(n, answer)` answers it (`scripts/harness/store.ts`).
  */
 async function holdStoreChecks(page) {
   const asked = []
@@ -536,7 +536,34 @@ async function holdStoreChecks(page) {
     call(asked.length).resolve()
     return answer.promise
   })
-  return { asked: (n) => call(n).promise, answer: (n, paid) => asked[n - 1].resolve(paid) }
+  return { asked: (n) => call(n).promise, answer: (n, answer) => asked[n - 1].resolve(answer) }
+}
+
+/**
+ * A member whose purchase the server missed (#525): it says free, at every free
+ * limit, and this phone has the Pro plan saved from an earlier run. The page is
+ * closed after `run`; nothing is reloaded yet.
+ */
+const missedMember = (options, run) => {
+  const server = planServer('free')
+  const route = server.routes[PROFILES]
+  // The second person's reads are answered by their own backend.
+  server.routes[PROFILES] = (request) => (Buffer.from(request.headers.authorization?.split('.')[1] ?? '', 'base64url').toString().includes(SECOND_USER_ID) ? undefined : route(request))
+  return withApp({ account: 'free', emailAccount: 'free', store: true, routes: server.routes, ...options }, async (page) => {
+    const store = await holdStoreChecks(page)
+    await page.evaluate(([accountId, seenAt]) => {
+      localStorage.setItem('decanti.pro.v1', 'active')
+      localStorage.setItem('decanti.pro-plan.v1', JSON.stringify({ accountId, seenAt, paid: true, proUntil: null, unconfirmedSince: null, unconfirmedOpens: 0 }))
+    }, [USER_ID, NOW])
+    return run(page, store, server)
+  })
+}
+/** Saves a wine already in the cellar, after which the app reads the profile again. */
+async function favorite(page) {
+  const read = page.waitForResponse((response) => response.request().method() === 'GET' && response.url().includes(PROFILES) && response.url().includes('referral_code'))
+  await page.locator('.wine-list').getByRole('button', { name: /^(Unf|F)avorite / }).first().click()
+  await read
+  await later(500)
 }
 
 /** Opens the app, runs the check on it and closes it. */
@@ -4019,6 +4046,149 @@ const checks = {
       await deleteWine(page, NAME)
       await page.locator('.toast').filter({ hasText: "It's still in your account, so Decanti will try again." }).waitFor()
       assert.doesNotMatch(await text(page), /back online/)
+    })
+  },
+  '88 plan: a subscription in the store the server keeps missing: never a free sign, Add opens the form, offline and at the next start too (#525, criteria 1 and 3)': async () => {
+    const sizes = looks.filter(({ textScale }) => textScale === 100)
+    await Promise.all(sizes.map((look) => missedMember(look, async (page, store, server) => {
+      await watchForFree(page)
+      await page.reload()
+      await store.asked(1)
+      await isPro(page)
+      store.answer(1, 'unconfirmed')
+      await later(1500)
+      await isPro(page)
+      await assertConfirmed(page, 'saved like a purchase')
+      await assertNeverFree(page)
+      // Every later read says free: after a save, on coming back, and once the connection returns.
+      await favorite(page)
+      await comeBack(page)
+      await page.context().setOffline(true)
+      await later(500)
+      await page.context().setOffline(false)
+      await favorite(page)
+      await later(1000)
+      await assertConfirmed(page, 'later reads')
+      await assertNeverFree(page)
+      await page.locator('.tab-fab, .tabs-dock button').filter({ hasText: 'Add' }).first().evaluate((button) => button.click())
+      await page.getByRole('button', { name: 'Type it in' }).click()
+      await page.locator('.wine-form-modal').waitFor()
+      assert.doesNotMatch(await text(page), /free AI scan/)
+      // The next start without signal, then with it.
+      await page.context().setOffline(true)
+      await relaunch(page)
+      await isPro(page)
+      assert.equal((await savedPlan(page)).plan.unconfirmedOpens, 1, 'the 7 days run as for any member')
+      await page.context().setOffline(false)
+      await store.asked(2)
+      store.answer(2, 'unconfirmed')
+      await later(1500)
+      await assertConfirmed(page, 'back online')
+      await page.reload()
+      await store.asked(3)
+      store.answer(3, 'unconfirmed')
+      await later(1500)
+      await isPro(page)
+      await assertNeverFree(page)
+      // The profile can't be read, then "Try again" reads it.
+      server.down = DOWN
+      await relaunch(page, "Couldn't reach your account.")
+      server.down = undefined
+      await page.locator('.cellar-load-error').getByRole('button', { name: 'Try again' }).click()
+      await store.asked(4)
+      store.answer(4, 'unconfirmed')
+      await later(1500)
+      await assertConfirmed(page, 'after Try again')
+      await assertNeverFree(page)
+    })))
+  },
+  '89 plan: expired, refunded, or a store that can\'t be asked: free once it answers, with no error, and Pro stays on screen until then (#525, criteria 4, 5 and 9)': async () => {
+    await Promise.all(['inactive', 'unknown'].map((answer) => missedMember({}, async (page, store) => {
+      await watchForFree(page)
+      await page.reload()
+      await store.asked(1)
+      // Meanwhile a save makes the app read the profile, which says free. The store may know better.
+      await favorite(page)
+      await isPro(page)
+      await assertNeverFree(page)
+      assert.equal((await savedPlan(page)).flag, 'active', answer)
+      assert.deepEqual([await page.locator('.toast').count(), await page.locator('.cellar-load-error').count()], [0, 0])
+      store.answer(1, answer)
+      await isFree(page)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null }, answer)
+      assert.deepEqual([await page.locator('.toast').count(), await page.locator('.cellar-load-error').count()], [0, 0])
+    })))
+    // The load is started over while the store is asked, and the newer check says refunded, before or after the older "yes".
+    for (const order of [[1, 2], [2, 1]]) {
+      await missedMember({}, async (page, store) => {
+        await page.reload()
+        await store.asked(1)
+        await goOnline(page)
+        await store.asked(2)
+        for (const n of order) {
+          store.answer(n, n === 1 ? 'unconfirmed' : 'inactive')
+          await later(1500)
+          if (n === 1 && order[0] === 1) await isPro(page)
+        }
+        await isFree(page)
+        assert.deepEqual(await savedPlan(page), { flag: null, plan: null }, `answered ${order}`)
+      })
+    }
+  },
+  '90 plan: a store answer that comes after signing out, or for the account before, gives nobody Pro (#525, criteria 6 and 8)': async () => {
+    // Who is in when it comes: nobody, someone else, or the same person signed in again.
+    await Promise.all(['nobody', 'other', 'same'].map((who) => missedMember(who === 'same' ? { emailAccount: undefined } : {}, async (page, store) => {
+      await page.reload()
+      await store.asked(1)
+      await signOut(page)
+      await page.locator('.auth-choices').waitFor()
+      if (who !== 'nobody') {
+        await signIn(page)
+        await store.asked(2)
+        store.answer(2, 'inactive')
+        await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+        assert.equal(await savedUser(page), who === 'other' ? SECOND_USER_ID : USER_ID)
+      }
+      await later(1000)
+      const before = await savedPlan(page)
+      store.answer(1, 'unconfirmed')
+      await later(1500)
+      assert.deepEqual(await savedPlan(page), before, who)
+      if (who === 'nobody') return
+      await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+      assert.deepEqual(before, { flag: null, plan: null }, who)
+    })))
+    // A stays Pro on the store's word, signs out, and B gets their own answer.
+    await missedMember({}, async (page, store) => {
+      await page.reload()
+      await store.asked(1)
+      store.answer(1, 'unconfirmed')
+      await later(1000)
+      await signOut(page)
+      await page.locator('.auth-choices').waitFor()
+      await signIn(page)
+      await store.asked(2)
+      store.answer(2, 'unknown')
+      await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+      await later(1000)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
+    })
+  },
+  '91 plan: once the server has caught up its answers count again: a later "free" ends Pro at once (#525, criterion 8)': async () => {
+    await missedMember({}, async (page, store, server) => {
+      await page.reload()
+      await store.asked(1)
+      store.answer(1, 'unconfirmed')
+      await later(1500)
+      await favorite(page)
+      await isPro(page)
+      server.set({ is_pro: true })
+      await favorite(page)
+      await isPro(page)
+      server.set({ is_pro: false })
+      await favorite(page)
+      await isFree(page)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
     })
   },
 }
