@@ -5,7 +5,7 @@ import { authFieldErrors, emailFormVisible, usePhoneAuthLayout, type AuthField }
 import { DecantiLogo, usesThemeWordmarkLogo } from './DecantiLogo'
 import { LegalDocLink } from './LegalDocLink'
 import { useAppTheme } from '../lib/useAppTheme'
-import { OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
+import { OAUTH_CANCEL_EVENT, OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
 import { APPLE_SIGN_IN_CANCELLED, hasNativeAppleSignIn } from '../lib/appleSignIn'
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
@@ -286,11 +286,18 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       setError(message)
       if (message === IDENTITY_ALREADY_USED) setTakenProvider(lastProvider)
     }
+    // The browser was closed: ready again, with nothing said, as when Apple's own sheet is cancelled.
+    function onOAuthCancel() {
+      setBusy(false)
+      showNotice(null)
+    }
     window.addEventListener(OAUTH_SUCCESS_EVENT, onOAuthSuccess)
     window.addEventListener(OAUTH_ERROR_EVENT, onOAuthError)
+    window.addEventListener(OAUTH_CANCEL_EVENT, onOAuthCancel)
     return () => {
       window.removeEventListener(OAUTH_SUCCESS_EVENT, onOAuthSuccess)
       window.removeEventListener(OAUTH_ERROR_EVENT, onOAuthError)
+      window.removeEventListener(OAUTH_CANCEL_EVENT, onOAuthCancel)
     }
   }, [])
 

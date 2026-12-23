@@ -8,6 +8,11 @@ import { friendlyAuthError } from './supabaseConfig'
 
 export const OAUTH_SUCCESS_EVENT = 'decanti:oauth-success'
 export const OAUTH_ERROR_EVENT = 'decanti:oauth-error'
+/** The person closed the sign-in browser. Nothing failed, so nothing is said. */
+export const OAUTH_CANCEL_EVENT = 'decanti:oauth-cancel'
+
+/** How long a closed browser waits for its redirect before it counts as a cancel. */
+const REDIRECT_GRACE_MS = 900
 
 function emitOAuthError(message: string): void {
   window.dispatchEvent(new CustomEvent(OAUTH_ERROR_EVENT, { detail: message }))
@@ -129,11 +134,21 @@ export async function startNativeOAuth(
 
   waitingForOAuthBrowserReturn = true
   browserDismissGeneration += 1
-  await Browser.open({ url: data.url })
+  try {
+    await Browser.open({ url: data.url })
+  } catch (err) {
+    waitingForOAuthBrowserReturn = false
+    throw err
+  }
   return null
 }
 
-/** Clear OAuth spinner if the user closes the browser without finishing sign-in. */
+/**
+ * Tells the sign-in screen when the browser is closed without finishing (#458).
+ * It never asks for a session: a guest saving their account always has one.
+ * Android can report the close early, so the sign-in itself isn't given up: a
+ * redirect that comes later still completes in completeOAuthFromUrl.
+ */
 export function listenForOAuthBrowserDismiss(): void {
   if (!isNativeApp()) return
 
@@ -142,18 +157,10 @@ export function listenForOAuthBrowserDismiss(): void {
 
     const generation = browserDismissGeneration
     window.setTimeout(() => {
+      // A redirect clears the flag, and so does an earlier close.
       if (!waitingForOAuthBrowserReturn || generation !== browserDismissGeneration) return
-      if (exchangeInFlight) return
-
-      void getSupabase()
-        .auth.getSession()
-        .then(({ data }) => {
-          if (!waitingForOAuthBrowserReturn || generation !== browserDismissGeneration) return
-          if (!data.session) {
-            waitingForOAuthBrowserReturn = false
-            emitOAuthError('Sign-in was cancelled. Tap Continue with Google to try again.')
-          }
-        })
-    }, 900)
+      waitingForOAuthBrowserReturn = false
+      window.dispatchEvent(new CustomEvent(OAUTH_CANCEL_EVENT))
+    }, REDIRECT_GRACE_MS)
   })
 }

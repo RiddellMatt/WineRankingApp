@@ -108,6 +108,15 @@ function useHarnessEnv(): void {
   Object.assign(process.env, HARNESS_ENV)
 }
 
+/** What a check can ask for and a browser can't do: a store that sells, and a phone with a sign-in browser. */
+function harnessStandIns() {
+  const standIn = (find: RegExp, file: string) => ({ find, replacement: fileURLToPath(new URL(`./scripts/harness/${file}`, import.meta.url)) })
+  return [
+    ...(process.env.HARNESS_STORE === '1' ? [standIn(/^\.\.?\/(lib\/)?revenueCat$/, 'store.ts')] : []),
+    ...(process.env.HARNESS_PHONE === '1' ? [standIn(/^(\.\.?\/(lib\/)?platform|@capacitor\/(app|browser))$/, 'phone.ts')] : []),
+  ]
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   // `--mode harness` builds the app bundle for scripts/harness, never for release.
@@ -122,10 +131,7 @@ export default defineConfig(({ command, mode }) => {
     define: { __HARNESS__: JSON.stringify(isHarness) },
     // `envDir: false` also skips .env files, so .env.local is never read.
     ...(isHarness ? { envDir: false as const, build: { outDir: 'dist-harness' } } : {}),
-    // Nothing can be bought in a browser: a check can ask for a stand-in store.
-    ...(isHarness && process.env.HARNESS_STORE === '1'
-      ? { resolve: { alias: [{ find: /^\.\.?\/(lib\/)?revenueCat$/, replacement: fileURLToPath(new URL('./scripts/harness/store.ts', import.meta.url)) }] } }
-      : {}),
+    ...(isHarness ? { resolve: { alias: harnessStandIns() } } : {}),
     plugins: [
       react(),
       {

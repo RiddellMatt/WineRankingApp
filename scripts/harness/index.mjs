@@ -8,6 +8,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { APP_SCHEME } from '../../src/brand.ts'
 import { MAX_ROOT_PX, MIN_ROOT_PX } from '../../src/lib/dynamicType.ts'
 import { BACKEND, createBackend, ACCOUNTS, NOW, USER_ID } from './backend.mjs'
 
@@ -23,6 +24,9 @@ const TEXT_MIN = (MIN_ROOT_PX / 16) * 100
 const TEXT_MAX = (MAX_ROOT_PX / 16) * 100
 /** Where the app keeps the session in a browser. */
 const SESSION_KEY = `sb-${new URL(BACKEND).hostname.split('.')[0]}-auth-token`
+/** And where it keeps it on a phone: Capacitor Preferences, whose browser version is localStorage. */
+const PHONE_SESSION_KEY = `CapacitorStorage.decanti.auth.${SESSION_KEY}`
+const MOBILE_AUTH_REDIRECT = `${APP_SCHEME}://login-callback`
 /** What each page was opened as. */
 const opened = new WeakMap()
 const TYPES = {
@@ -44,22 +48,23 @@ function noteUnanswered(what) {
 
 const bundles = new Map()
 /** Builds the app fresh once per process, so a run never shows old code, and keeps it in memory. */
-function loadBundle(store) {
-  if (bundles.has(store)) return bundles.get(store)
+function loadBundle({ store, phone }) {
+  const kind = `${store ? 'store' : ''} ${phone ? 'phone' : ''}`
+  if (bundles.has(kind)) return bundles.get(kind)
   // A folder per process: QA and the UX tester can run at the same time.
   const out = join(ROOT, 'dist-harness', String(process.pid))
   mkdirSync(out, { recursive: true })
   try {
-    execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'harness', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, HARNESS_STORE: store ? '1' : '' }, stdio: ['ignore', 'ignore', 'inherit'] })
+    execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'harness', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, HARNESS_STORE: store ? '1' : '', HARNESS_PHONE: phone ? '1' : '' }, stdio: ['ignore', 'ignore', 'inherit'] })
     const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
-    bundles.set(store, new Map(files.map((entry) => {
+    bundles.set(kind, new Map(files.map((entry) => {
       const path = join(entry.parentPath, entry.name)
       return [`/${relative(out, path)}`, readFileSync(path)]
     })))
   } finally {
     rmSync(out, { recursive: true, force: true })
   }
-  return bundles.get(store)
+  return bundles.get(kind)
 }
 
 function loadPlaywright() {
@@ -89,7 +94,8 @@ function releaseBrowser() {
 }
 
 /** Runs before the app's own code on every load. */
-function prepare({ now, startedAt, storage }) {
+function prepare({ now, startedAt, storage, phone }) {
+  if (phone) window.harnessPhone = { platform: phone, opened: [], browserOpen: false }
   for (const [key, value] of Object.entries(storage)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
 
   // The clock starts at the same moment every run, then ticks.
@@ -180,15 +186,18 @@ function choose(name, value, allowed) {
  * - `routes`: answers for single requests (see createBackend)
  * - `emailAccount`: a second person with that account's wines, opened by signing in with email
  * - `store`: a stand-in app store whose link to the account fails (store.ts)
+ * - `phone`: 'ios' or 'android' makes the app think it runs there, with a stand-in
+ *   sign-in browser (phone.ts); see `openedInBrowser`, `closeBrowser` and `finishSignIn`
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, SIZES)
   choose('tabBar', tabBar, [null, 'ios'])
+  choose('phone', phone, [null, 'ios', 'android'])
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
-  const files = loadBundle(store)
+  const files = loadBundle({ store, phone })
   const backend = createBackend({ account, routes, emailAccount })
   const [width, height] = size.split('x').map(Number)
 
@@ -283,8 +292,9 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   await context.addInitScript(prepare, {
     now: NOW,
     startedAt: Date.now(),
+    phone,
     storage: {
-      ...(signedOut ? {} : { [SESSION_KEY]: JSON.stringify(backend.session()) }),
+      ...(signedOut ? {} : { [phone ? PHONE_SESSION_KEY : SESSION_KEY]: JSON.stringify(backend.session()) }),
       'decanti.theme': THEMES[theme],
       // The taste quiz card would sit above every cellar.
       [`decanti.taste-quiz-skipped.v1.${USER_ID}`]: '1',
@@ -303,6 +313,8 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
       if (Date.now() > deadline) throw new Error('Harness: the cellar was still loading after 30 seconds')
       await page.waitForTimeout(100)
     } while (pending > 0 || Date.now() - lastRequest < 500 || (await loading.count()) > 0)
+    // On a phone the launch screen covers the app for a moment.
+    if (phone) await page.locator('.app-launch-overlay').waitFor({ state: 'detached' })
     await page.evaluate(() => document.fonts.ready)
   }
   try {
@@ -348,10 +360,37 @@ export async function showToast(page) {
  * It takes effect on the next load: `page.reload()`.
  */
 export async function expireSession(page) {
-  await page.evaluate((key) => {
+  await page.evaluate((name) => {
+    const key = Object.keys(localStorage).find((stored) => stored.endsWith(name))
     const session = JSON.parse(localStorage.getItem(key))
     localStorage.setItem(key, JSON.stringify({ ...session, expires_at: Math.floor(Date.now() / 1000) - 3600 }))
   }, SESSION_KEY)
+}
+
+/** With `phone`: every address the app opened in the sign-in browser since the page loaded, oldest first. */
+export const openedInBrowser = (page) => page.evaluate(() => window.harnessPhone.opened)
+
+/** With `phone`: the person closes the browser, and the app is told (`browserFinished`). */
+export const closeBrowser = (page) => page.evaluate(() => {
+  window.harnessPhone.browserOpen = false
+  window.harnessPhone.fire('browserFinished')
+})
+
+let codesGiven = 0
+/**
+ * With `phone`: the person finishes in the browser and the redirect opens the
+ * app, for the sign-in opened last. Works after `closeBrowser` too, as a late
+ * redirect. `error` is what the provider's page sends back instead of a code.
+ * It doesn't close the browser: the app does that itself.
+ */
+export async function finishSignIn(page, { error = null } = {}) {
+  const last = (await openedInBrowser(page)).at(-1)
+  if (!last?.includes('/authorize?')) throw new Error('Harness: finishSignIn needs a sign-in opened in the browser first')
+  const { searchParams } = new URL(last)
+  const answer = error
+    ? { error: 'server_error', error_description: error }
+    : { code: `${searchParams.has('link') ? 'link' : 'signin'}-${searchParams.get('provider')}-${++codesGiven}` }
+  await page.evaluate((url) => window.harnessPhone.fire('appUrlOpen', { url }), `${MOBILE_AUTH_REDIRECT}?${new URLSearchParams(answer)}`)
 }
 
 /** Opens the Pro sheet from the cellar, the way a guest or free account does. */
