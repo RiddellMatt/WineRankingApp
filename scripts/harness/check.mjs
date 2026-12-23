@@ -550,6 +550,8 @@ const missedMember = (options, run) => {
   // The second person's reads are answered by their own backend.
   server.routes[PROFILES] = (request) => (Buffer.from(request.headers.authorization?.split('.')[1] ?? '', 'base64url').toString().includes(SECOND_USER_ID) ? undefined : route(request))
   return withApp({ account: 'free', emailAccount: 'free', store: true, routes: server.routes, ...options }, async (page) => {
+    // The first launch is over: it must neither end the plan saved here nor count as the store being asked.
+    await page.waitForLoadState('networkidle')
     const store = await holdStoreChecks(page)
     await page.evaluate(([accountId, seenAt]) => {
       localStorage.setItem('decanti.pro.v1', 'active')
