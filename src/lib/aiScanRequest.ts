@@ -1,4 +1,5 @@
 import { prepareImageForAiScan } from './aiScanImage'
+import { accountAway } from './accountAway'
 import { getSupabase } from './supabase'
 
 const SCAN_BUCKET = 'ai-scan-uploads'
@@ -12,6 +13,8 @@ export type AiScanInvokeBody = {
 /** Prefer Storage upload (tiny JSON body); fall back to inline base64 when bucket is unavailable. */
 export async function buildAiScanInvokeBody(file: File): Promise<AiScanInvokeBody> {
   const { base64, mimeType, blob } = await prepareImageForAiScan(file)
+  // Nothing can be sent; the function call after this says so.
+  if (accountAway()) return { mimeType, imageBase64: base64 }
   const supabase = getSupabase()
   const {
     data: { user },

@@ -1,4 +1,5 @@
 import { AccountPanel } from './AccountPanel'
+import { NeedsConnection } from './NeedsConnection'
 import { ProfilePanel } from './ProfilePanel'
 import type { AccountSettingsSection } from './accountSettings'
 import type { RankingPreference, Wine } from '../types'
@@ -17,6 +18,8 @@ interface Props extends AccountPanelProps {
   settingsSection: AccountSettingsSection
   onSettingsSectionChange: (section: AccountSettingsSection) => void
   wines: Wine[]
+  /** The account's cellar isn't on this phone, so what follows from it isn't known. */
+  noCopy?: boolean
   completedJourneys?: Set<string>
   onViewFriendCellar: (friendId: string, friendName: string, avatarUrl?: string) => void
   tastePrior?: TastePrior | null
@@ -33,11 +36,13 @@ export function ProfileScreen({
   profile,
   signedIn,
   wines,
+  noCopy = false,
   completedJourneys = new Set(),
   onViewFriendCellar,
   rankingPreference,
   onRankingPreferenceSaved,
   offlineMode,
+  away = false,
   cloudConfigured,
   onSignIn,
   tastePrior,
@@ -51,7 +56,7 @@ export function ProfileScreen({
       return <p className="auth-info">Loading profile…</p>
     }
 
-    if (signedIn && profile) {
+    if (signedIn && profile && !noCopy) {
       return (
         <ProfilePanel
           profile={profile}
@@ -67,6 +72,10 @@ export function ProfileScreen({
           onOpenYearRecap={onOpenYearRecap}
         />
       )
+    }
+
+    if (signedIn && (away || noCopy)) {
+      return <NeedsConnection title="Your profile" message="Connect to the internet to see your activity, badges, and passport." />
     }
 
     return (
@@ -89,6 +98,7 @@ export function ProfileScreen({
       profile={profile}
       signedIn={signedIn}
       offlineMode={offlineMode}
+      away={away}
       cloudConfigured={cloudConfigured}
       onSignIn={onSignIn}
       rankingPreference={rankingPreference}
