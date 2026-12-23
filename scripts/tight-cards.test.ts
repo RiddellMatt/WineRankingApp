@@ -78,6 +78,13 @@ test('a locked card has no buttons, so only a word that does not fit crowds it (
   assert.equal(card(310.6, 153.3, { ...locked, word: 60 }), false)
 })
 
+test('a card with no match circle has its room for the text (#493)', () => {
+  // 44 for the circle and 16 for the gap after it.
+  assert.equal(card(310.6 - 60, 30, { score: 0 }), card(310.6, 30))
+  assert.equal(card(310.6, 65.2), true)
+  assert.equal(card(310.6, 65.2, { score: 0 }), false)
+})
+
 test('a list with no width yet is not crowded', () => {
   assert.equal(card(0, 65.2), false)
 })

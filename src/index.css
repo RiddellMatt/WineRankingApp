@@ -3371,6 +3371,18 @@ button.tasting-tag-pill-btn.active {
   flex-basis: 100%;
 }
 
+/* No match circle beside it: the price is a line of its own above the name. */
+.menu-result.is-tight.is-unranked {
+  row-gap: 0.25rem;
+}
+
+.menu-result.is-tight.is-unranked .menu-price {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin-left: 0;
+}
+
 /* Side by side only while the longest label fits; otherwise stacked. 40% stops
    a third column on a wide card. Each tap area reaches 6px past its button, so
    rows stay at least 12px apart. */
@@ -3400,6 +3412,50 @@ button.tasting-tag-pill-btn.active {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+}
+
+/* Results with nothing to rank by offer the taste quiz (#493). */
+.menu-quiz-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.menu-quiz-offer-text {
+  flex: 1 1 9rem;
+  margin: 0;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.menu-quiz-offer .menu-quiz-offer-start {
+  flex: 0 1 auto;
+  min-height: 44px;
+  color: var(--text);
+  border-color: var(--text-faint);
+  font-weight: 600;
+}
+
+/* One line about the results, level with the header above and clear of the first card. */
+.menu-results-note {
+  margin: 0 0 0.9rem;
+  color: var(--text-dim);
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  text-align: left;
+}
+
+/* The link's side padding indented a line that starts with it. */
+.menu-results-note .link-btn {
+  padding-inline: 0;
 }
 
 /* ── Pairings ───────────────────────────────────────── */
