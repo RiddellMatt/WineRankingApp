@@ -42,11 +42,21 @@ await page.close() // the script ends once every page is closed
 
 - **Text past the app's range:** `openApp` refuses it. A stress test can pass `textBeyondPhone: true`, but what it shows can't happen on a phone.
 - **Going offline partway:** `await page.context().setOffline(true)`, and `false` to reconnect. The fake backend follows.
-- **Signed out:** `openApp({ account: 'signed-out' })` waits for the welcome screen. Anonymous sign-up is answered; a form sign-up and a reset email aren't. Apple and Google end in "work in the Decanti app", because this is a browser.
+- **Signed out:** `openApp({ account: 'signed-out' })` waits for the welcome screen. Anonymous sign-up is answered; a form sign-up and a reset email aren't. Apple and Google end in "work in the Decanti app", because this is a browser (but see `phone` below).
 - **A session that ran out:** `await expireSession(page)`, then `page.reload()`. Offline, that reload lands on the welcome screen (#452).
 - **A second person:** `openApp({ account: 'guest', emailAccount: 'pro' })` makes any email and password open someone else's account, with their own id (`SECOND_USER_ID` in `backend.mjs`) and wines.
 - **A toast over another screen:** call `showToast(page)` on the cellar, then go to the screen. It works under an open sheet too.
 - **A store that says yes:** `openApp({ store: true })` swaps in `scripts/harness/store.ts`: restoring from the Pro sheet succeeds and linking it to the account doesn't. The launch's store check says no, unless the page has a `harnessReconcile` function that answers true (`page.exposeFunction`). It isn't RevenueCat, so it proves only what the app does with the answer.
+- **A phone's sign-in browser:** `openApp({ phone: 'ios' })`, or `'android'`, swaps in `scripts/harness/phone.ts`: the app thinks it runs on that phone, and Apple and Google go through a stand-in browser that opens nothing (#458). Then:
+
+  ```js
+  await openedInBrowser(page) // the addresses opened so far
+  await closeBrowser(page) // the person closes it: the app hears `browserFinished`
+  await finishSignIn(page) // the redirect opens the app; also after closeBrowser, as a late one
+  await finishSignIn(page, { error: 'Identity is already linked to another user' })
+  ```
+
+  Saving a guest keeps their id; any other sign-in opens the `emailAccount` person, so pass one. Apple always takes the browser way, as on Android and older iOS builds: its native sheet isn't here. The rest of the phone stays the browser's: no ads, push or native tab bar, and a "Keyboard plugin is not implemented" page error on each load. It proves what the app does with these events, not when a real phone sends them.
 - **Your own data:** `routes` answers single requests. A scan has no default answer, so give it one:
 
   ```js
@@ -59,7 +69,7 @@ await page.close() // the script ends once every page is closed
   For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
-`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- 31 33` runs just those, and `-- plan` the checks with "plan" in their name. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen). It takes about 16 minutes.
+`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- 31 33` runs just those, and `-- plan` the checks with "plan" in their name. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in). It takes about 18 minutes.
 
 When you add a check:
 
@@ -82,4 +92,4 @@ A pass here isn't a pass on a phone. Say so in reports.
 
 ## The switch in the Pro sheet
 
-The store footer can't show in a browser, so `ProPaywallSheet.tsx` has a compile-time switch, `__HARNESS__`, that is true only for `vite build --mode harness`. It changes what the sheet draws and nothing about buying. `scripts/render-harness.test.ts` builds both bundles and fails if any of it reaches the mobile one. It proves the marker is absent from the mobile bundle as built by the repo's scripts, not that no other command or setting could build it in.
+The store footer can't show in a browser, so `ProPaywallSheet.tsx` has a compile-time switch, `__HARNESS__`, that is true only for `vite build --mode harness`. It changes what the sheet draws and nothing about buying. `scripts/render-harness.test.ts` builds both bundles and fails if any of it reaches the mobile one. The stand-in store and phone aren't in `src/` at all: `vite.config.ts` swaps them in only for `--mode harness` with `HARNESS_STORE=1` or `HARNESS_PHONE=1`, which `openApp` sets, and the same test checks that the phone reaches neither the mobile nor the website bundle with both set. It proves the marker is absent from the mobile bundle as built by the repo's scripts, not that no other command or setting could build it in.

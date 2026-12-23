@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT, PRO_CONFIG } from '../../src/config.ts'
 import { ACCOUNTS, BACKEND, createBackend, NOW, SECOND_USER_ID, USER_ID } from './backend.mjs'
-import { assertClearOfTabBar, assertTheme, expireSession, isUnderTabBar, openApp, openPaywall, showToast } from './index.mjs'
+import { assertClearOfTabBar, assertTheme, closeBrowser, expireSession, finishSignIn, isUnderTabBar, openApp, openedInBrowser, openPaywall, showToast } from './index.mjs'
 
 const text = (page) => page.evaluate(() => document.body.innerText)
 const segments = (page) => page.locator('.cellar-segment-btn').allInnerTexts()
@@ -422,6 +422,113 @@ async function withApp(options, run) {
   } finally {
     await page.close()
   }
+}
+
+const GOOGLE = 'Continue with Google'
+const APPLE = 'Continue with Apple'
+const SAVED = 'Account saved. Your cellar is safe.'
+/** What the redirect says when that login already has an account; the sheet then says `TAKEN`. */
+const LINKED = 'Identity is already linked to another user'
+const saveSheet = (page) => page.getByRole('dialog', { name: 'Save your account' })
+/** A guest's way to the sheet: More, then Save your account. */
+async function openSaveSheet(page) {
+  await page.locator('.tabs-dock button').last().click()
+  await page.getByRole('button', { name: /^Save your account/ }).click()
+  await saveSheet(page).waitFor()
+  // Risen all the way.
+  await saveSheet(page).locator('.auth-card').evaluate((card) => Promise.all(card.getAnimations().map((rise) => rise.finished)))
+}
+/** All a sign-in screen shows: its words, what is typed, and each button's place and whether it works. */
+const authState = (page) => page.evaluate(() => {
+  const screen = document.querySelector('.auth-screen')
+  return {
+    words: screen.innerText,
+    typed: [...screen.querySelectorAll('input')].map((input) => input.value),
+    buttons: [...screen.querySelectorAll('button')].map((button) => [button.innerText || button.ariaLabel, button.disabled, Math.round(button.getBoundingClientRect().top)]),
+    messages: [...screen.querySelectorAll('.form-error, .auth-info')].map((message) => message.innerText),
+  }
+})
+/**
+ * Starts a browser sign-in with a double tap and a tap on the other provider:
+ * one address opens, and no button works until the browser is closed.
+ */
+async function startSignIn(page, button) {
+  const before = (await openedInBrowser(page)).length
+  await page.evaluate(async (label) => {
+    const buttons = [...document.querySelectorAll('.auth-screen .btn')]
+    // At large text a title can take two lines.
+    const title = (shown) => shown.innerText.replace(/\s+/g, ' ')
+    const tapped = buttons.find((shown) => title(shown) === label)
+    // Two taps are never one event on a phone.
+    const nextTap = () => new Promise((resolve) => setTimeout(resolve))
+    tapped.click()
+    await nextTap()
+    tapped.click()
+    await nextTap()
+    buttons.find((shown) => /^(Continue|Sign in) with (Apple|Google)$/.test(title(shown)))?.click()
+  }, button)
+  await page.waitForFunction((count) => window.harnessPhone.opened.length > count, before)
+  await later(300)
+  const opened = (await openedInBrowser(page)).slice(before)
+  assert.equal(opened.length, 1, `${button}: opened ${opened.length}`)
+  assert.match(opened[0], new RegExp(`provider=${/Apple/.test(button) ? 'apple' : 'google'}`))
+  assert.equal(await page.getByRole('button', { name: 'Connecting…' }).count(), 1)
+  assert.equal(await page.locator('.auth-screen .oauth:enabled').count(), 0)
+  return opened[0]
+}
+/**
+ * Closes the browser without finishing: within 2 seconds the screen is as it was before the tap,
+ * with nothing said but the `messages` that were already there.
+ */
+async function cancelSignIn(page, before, messages = []) {
+  await closeBrowser(page)
+  await page.locator('.auth-screen .oauth.google:enabled').waitFor({ timeout: 2000 })
+  assert.deepEqual(before.messages, messages)
+  assert.deepEqual(before.buttons.filter(([, disabled]) => disabled), [])
+  assert.deepEqual(await authState(page), before)
+  await later(1500)
+  assert.deepEqual(await authState(page), before, 'still so later')
+  assert.equal(await page.locator('.toast').count(), 0)
+}
+/** The redirect says that login has an account: its button now reads "Sign in with …", where it was. Returns that title. */
+async function refuseLogin(page, button) {
+  const place = () => page.locator(`.auth-oauth .${/Apple/.test(button) ? 'apple' : 'google'}`).evaluate((shown) => shown.getBoundingClientRect().top)
+  const was = await place()
+  await finishSignIn(page, { error: LINKED })
+  const signInTitle = button.replace('Continue', 'Sign in')
+  await page.getByRole('button', { name: signInTitle, exact: true }).waitFor()
+  assert.ok(Math.abs(await place() - was) <= 1, `${signInTitle}: moved from ${was} to ${await place()}`)
+  assert.equal(await page.getByRole('button', { name: button }).count(), 0)
+  return signInTitle
+}
+/** Counts codes traded for a session. */
+function countExchanges(page) {
+  const sent = []
+  page.on('request', (request) => { if (request.method() === 'POST' && request.url().includes('grant_type=pkce')) sent.push(request.postDataJSON().auth_code) })
+  return sent
+}
+/** From now on, notes each toast, and each time a sign-in button works while it is on screen. */
+const watchSignIn = (page) => page.evaluate(() => {
+  window.toastsSeen = []
+  window.readySeen = 0
+  const toasts = new WeakSet()
+  new MutationObserver(() => {
+    if (document.querySelector('.auth-screen .oauth.google:enabled')) window.readySeen++
+    for (const toast of document.querySelectorAll('.toast')) {
+      if (toasts.has(toast)) continue
+      toasts.add(toast)
+      window.toastsSeen.push(toast.innerText.split('\n')[0])
+    }
+  }).observe(document, { childList: true, subtree: true, attributes: true })
+})
+/** The guest is saved: same person and wines, no sheet, and told once. */
+async function assertSaved(page, cellar, name) {
+  await page.locator('.toast').filter({ hasText: SAVED }).waitFor({ timeout: 5000 })
+  await saveSheet(page).waitFor({ state: 'detached' })
+  await later(1500)
+  assert.deepEqual([await savedUser(page), await page.evaluate(() => window.toastsSeen)], [USER_ID, [SAVED]], name)
+  await page.locator('.tabs-dock button').first().click()
+  assert.deepEqual(await shownCellar(page), cellar, name)
 }
 
 const checks = {
@@ -1911,7 +2018,226 @@ const checks = {
       assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
     })
   },
-  '50 save sheet: a login that already has an account turns its own button into "Sign in with …" (#482)': async () => {
+  '50 save sheet: closing the browser without signing in makes it ready again within 2 seconds, silently, every time (#458)': async () => {
+    await Promise.all(['ios', 'android'].flatMap((phone) => [GOOGLE, APPLE].map((button) => withApp({ account: 'guest', phone }, async (page) => {
+      const cellar = await shownCellar(page)
+      const exchanged = countExchanges(page)
+      // Every way out of the sheet, each after its own cancel.
+      const box = () => page.locator('.auth-save-grabber').boundingBox()
+      const waysOut = {
+        'Not now': () => tap(page, 'Not now'),
+        close: () => saveSheet(page).getByRole('button', { name: 'Close' }).click(),
+        scrim: () => page.locator('.auth-save-scrim').click({ position: { x: 20, y: 20 } }),
+        drag: async () => {
+          const { x, y } = await box()
+          await page.mouse.move(x + 5, y + 2)
+          await page.mouse.down()
+          await page.mouse.move(x + 5, y + 400, { steps: 5 })
+          await page.mouse.up()
+        },
+      }
+      for (const [name, leave] of Object.entries(waysOut)) {
+        await openSaveSheet(page)
+        const before = await authState(page)
+        await startSignIn(page, button)
+        await cancelSignIn(page, before)
+        if (name === 'Not now') {
+          // Opened and closed again: ready again.
+          await startSignIn(page, button)
+          await cancelSignIn(page, before)
+        }
+        await leave()
+        await saveSheet(page).waitFor({ state: 'detached', timeout: 2000 })
+      }
+      // The email step: what is typed stays, and its button works.
+      await openSaveSheet(page)
+      await tap(page, 'Continue with email')
+      await page.locator('[name="displayName"]').fill('Sam Vale')
+      await page.locator('[name="email"]').fill('second@example.com')
+      const before = await authState(page)
+      await startSignIn(page, button)
+      await cancelSignIn(page, before)
+      await tap(page, 'Not now')
+      await page.locator('.tabs-dock button').first().click()
+      assert.deepEqual([await shownCellar(page), await savedUser(page), exchanged], [cellar, USER_ID, []])
+    }))))
+  },
+  '51 "Sign in with …": closing the browser keeps the button, its place and its explanation, the guest and the wines, with no toast and no offer to bring them (#458, #482)': async () => {
+    await Promise.all([GOOGLE, APPLE].flatMap((button) => [100, 150].map((textScale) => withApp({ account: 'guest', emailAccount: 'pro', phone: 'android', textScale }, async (page) => {
+      const cellar = await shownCellar(page)
+      await openSaveSheet(page)
+      await startSignIn(page, button)
+      const signInTitle = await refuseLogin(page, button)
+      const before = await authState(page)
+      // Opened and closed twice: ready again each time.
+      for (let i = 0; i < 2; i++) {
+        const address = await startSignIn(page, signInTitle)
+        assert.doesNotMatch(address, /link=1/)
+        // While it connects, nothing moves and the explanation stays.
+        const connecting = await authState(page)
+        assert.deepEqual(connecting.messages, [TAKEN])
+        assert.deepEqual(connecting.buttons.map(([, , top]) => top), before.buttons.map(([, , top]) => top))
+        await cancelSignIn(page, before, [TAKEN])
+      }
+      await tap(page, 'Not now')
+      await page.locator('.tabs-dock button').first().click()
+      assert.deepEqual([await shownCellar(page), await savedUser(page)], [cellar, USER_ID])
+      await page.reload()
+      await page.locator('.tabs-dock').waitFor()
+      await later(1500)
+      assert.deepEqual(await shownCellar(page), cellar)
+      assert.doesNotMatch(await text(page), /Bring your wines/)
+    }))))
+
+    // After a tap without signal, before or after the refusal: its message keeps hidden room, and closing the browser doesn't move the button either.
+    await Promise.all([GOOGLE, APPLE].map((button) => withApp({ account: 'guest', phone: 'ios' }, async (page) => {
+      const offlineTap = async (title, where) => {
+        const message = page.locator(`${where} p`, { hasText: SAVING })
+        await page.context().setOffline(true)
+        await tap(page, title)
+        await message.waitFor()
+        await page.context().setOffline(false)
+        await message.waitFor({ state: 'detached', timeout: 20_000 })
+      }
+      await openSaveSheet(page)
+      await offlineTap(button, '.auth-notice')
+      await startSignIn(page, button)
+      // Closed first; the refusal comes late, and still turns the button.
+      await closeBrowser(page)
+      await page.locator('.auth-screen .oauth.google:enabled').waitFor({ timeout: 2000 })
+      await refuseLogin(page, button)
+      await tap(page, 'Not now')
+      await openSaveSheet(page)
+      await offlineTap(button, '.auth-notice')
+      await startSignIn(page, button)
+      const signInTitle = await refuseLogin(page, button)
+      const before = await authState(page)
+      await startSignIn(page, signInTitle)
+      await cancelSignIn(page, before, [TAKEN, '']) // '' is the hidden room.
+      await offlineTap(signInTitle, '.auth-taken')
+      const after = await authState(page)
+      await startSignIn(page, signInTitle)
+      await cancelSignIn(page, after, [TAKEN])
+    })))
+  },
+  '52 welcome screen: closing the browser makes it ready again, with no red message, and what was typed stays (#458)': async () => {
+    await Promise.all(['ios', 'android'].flatMap((phone) => [GOOGLE, APPLE].flatMap((button) => ['choices', ...EMAIL_FORMS.slice(0, 2)].map((step) => withApp({ account: 'signed-out', phone }, async (page) => {
+      if (step !== 'choices') await fillEmail(page, step)
+      const before = await authState(page)
+      for (let i = 0; i < 2; i++) {
+        await startSignIn(page, button)
+        await cancelSignIn(page, before)
+      }
+      assert.doesNotMatch(await text(page), /cancelled/i)
+      assert.equal(await savedUser(page), null)
+    })))))
+  },
+  '53 a redirect that arrives after the browser was closed still signs in: guest saved once, sheet open or not, and welcome opens (#458)': async () => {
+    await Promise.all([
+      ...[GOOGLE, APPLE].flatMap((button) => [false, true].map((left) => withApp({ account: 'guest', phone: 'android' }, async (page) => {
+        const cellar = await shownCellar(page)
+        const exchanged = countExchanges(page)
+        await openSaveSheet(page)
+        const before = await authState(page)
+        await startSignIn(page, button)
+        await cancelSignIn(page, before)
+        if (left) await tap(page, 'Not now')
+        await watchSignIn(page)
+        await finishSignIn(page)
+        await assertSaved(page, cellar, `${button}, left ${left}`)
+        assert.equal(exchanged.length, 1)
+      }))),
+      withApp({ account: 'signed-out', emailAccount: 'pro', phone: 'android' }, async (page) => {
+        const before = await authState(page)
+        await startSignIn(page, GOOGLE)
+        await cancelSignIn(page, before)
+        await finishSignIn(page)
+        await page.locator('.tabs-dock').waitFor({ timeout: 5000 })
+        await page.locator('.cellar-segment-btn').filter({ hasText: 'Tried (24)' }).waitFor()
+        assert.equal(await savedUser(page), SECOND_USER_ID)
+      }),
+      // Signing in to the other account: the guest's wines are still offered there.
+      ...[GOOGLE, APPLE].map((button) => withApp({ account: 'guest', emailAccount: 'pro', phone: 'android' }, async (page) => {
+        await openSaveSheet(page)
+        await startSignIn(page, button)
+        const signInTitle = await refuseLogin(page, button)
+        const before = await authState(page)
+        await startSignIn(page, signInTitle)
+        await cancelSignIn(page, before, [TAKEN])
+        await finishSignIn(page)
+        await page.getByText('Bring your wines with you?').waitFor({ timeout: 8000 })
+        assert.equal(await savedUser(page), SECOND_USER_ID)
+      })),
+    ])
+  },
+  '54 a sign-in that works never shows the sheet ready on the way, and one that fails acts as before (#458)': async () => {
+    const ways = {
+      'redirect, then the browser closes': async (page) => { await finishSignIn(page); await closeBrowser(page) },
+      'the browser closes, then the redirect': async (page) => { await closeBrowser(page); await later(400); await finishSignIn(page) },
+      'a slow exchange': async (page) => { await finishSignIn(page); await closeBrowser(page) },
+    }
+    await Promise.all(Object.entries(ways).map(([name, finish]) => withApp({ account: 'guest', phone: 'ios' }, async (page) => {
+      const cellar = await shownCellar(page)
+      const exchanged = countExchanges(page)
+      if (name === 'a slow exchange') await page.route(/grant_type=pkce/, (route) => later(3000).then(() => route.fallback()))
+      await openSaveSheet(page)
+      await startSignIn(page, GOOGLE)
+      await watchSignIn(page)
+      await finish(page)
+      await assertSaved(page, cellar, name)
+      assert.deepEqual([exchanged.length, await page.evaluate(() => window.readySeen)], [1, 0], name)
+    })))
+    await withApp({ account: 'signed-out', phone: 'ios' }, async (page) => {
+      await startSignIn(page, GOOGLE)
+      await finishSignIn(page, { error: 'Something odd' })
+      await page.locator('.auth-screen .form-error').waitFor()
+      assert.equal(await page.locator('.auth-screen button:disabled').count(), 0)
+    })
+  },
+  '55 connection lost with the browser open: ready once it closes, and the next tap says a connection is needed and opens nothing; cancelling a later try takes that notice away (#458)': async () => {
+    await Promise.all([['guest', SAVING], ['signed-out', OFFLINE]].flatMap(([account, words]) => [false, true].map((expired) => withApp({ account, phone: 'ios' }, async (page) => {
+      if (account === 'guest') await openSaveSheet(page)
+      const before = await authState(page)
+      await startSignIn(page, GOOGLE)
+      // An hour in the browser: the token has run out, so reading the session would wait for the network.
+      if (expired) await skipAhead(page, 25 * 3_600_000)
+      await page.context().setOffline(true)
+      await later(300)
+      await closeBrowser(page)
+      await page.locator('.auth-screen .oauth.google:enabled').waitFor({ timeout: 2000 })
+      assert.deepEqual((await authState(page)).words, before.words)
+      const opened = (await openedInBrowser(page)).length
+      await expectNotice(page, GOOGLE, words)
+      assert.equal((await openedInBrowser(page)).length, opened)
+      // Back online, one more try and a cancel: the old notice goes, with the room it held.
+      await page.context().setOffline(false)
+      await startSignIn(page, GOOGLE)
+      await cancelSignIn(page, before)
+      assert.equal(await page.locator('.auth-notice > *').count(), 0, 'the old notice is gone')
+    }))))
+  },
+  '56 closing an ordinary page in the browser changes nothing, even while an email sign-in is running (#458)': async () => {
+    await withApp({ account: 'signed-out', emailAccount: 'pro', phone: 'ios' }, async (page) => {
+      const before = await authState(page)
+      await page.getByText('Privacy policy').click()
+      await page.waitForFunction(() => window.harnessPhone.opened.length === 1)
+      await closeBrowser(page)
+      await later(1500)
+      assert.deepEqual(await authState(page), before)
+      // A cancelled sign-in leaves nothing behind for a later close to cancel.
+      await startSignIn(page, GOOGLE)
+      await cancelSignIn(page, before)
+      await page.route(/grant_type=password/, (route) => later(3000).then(() => route.fallback()))
+      await fillEmail(page)
+      await submit(page)
+      await closeBrowser(page)
+      await later(1500)
+      assert.equal(await page.locator('.auth-submit').innerText(), 'Please wait…')
+      assert.ok(await page.locator('.auth-submit').isDisabled())
+      await page.locator('.tabs-dock').waitFor({ timeout: 8000 })
+    })
+  },
+  '57 save sheet: a login that already has an account turns its own button into "Sign in with …" (#482)': async () => {
     // A browser can't finish Apple or Google, so the app's own "sign-in failed" event stands in for the answer.
     const refuse = (page) => page.evaluate((detail) => window.dispatchEvent(new CustomEvent('decanti:oauth-error', { detail })), TAKEN)
     const titles = (page) => page.locator('.auth-oauth button').allInnerTexts()
@@ -1920,6 +2246,24 @@ const checks = {
     const message = (page) => page.locator('.auth-taken p').innerText()
     /** The sheet's messages that can be seen. */
     const shown = (page) => page.locator('.auth-save :is(.auth-info, .form-error)').filter({ visible: true }).allInnerTexts()
+    /** Notes each message put into a live region that was already on the page, and each region added or taken away. */
+    const watchAnnouncements = (page) => page.evaluate(() => {
+      window.heard = []
+      window.hearing?.disconnect()
+      window.hearing = new MutationObserver((changes) => {
+        for (const { target, addedNodes, removedNodes } of changes) {
+          for (const node of [...addedNodes, ...removedNodes]) if (node.matches?.('.auth-taken')) window.heard.push('region moved')
+          for (const node of addedNodes) if (target.matches('.auth-taken[role="status"]') && node.isConnected) window.heard.push(node.innerText)
+        }
+      })
+      window.hearing.observe(document.querySelector('.auth-oauth'), { childList: true, subtree: true })
+    })
+    /** A screen reader hears the explanation once, and each "Sign in with …" button is described by it. */
+    const assertAnnounced = async (page, tapped) => {
+      assert.deepEqual(await page.evaluate(() => window.heard), [TAKEN], `${tapped}: announced`)
+      const described = await page.locator('.auth-oauth button').evaluateAll((buttons) => buttons.map((button) => [button.innerText.startsWith('Sign in'), document.getElementById(button.getAttribute('aria-describedby'))?.innerText]))
+      for (const [signsIn, words] of described) assert.equal(words, signsIn ? TAKEN : undefined, `${tapped}: described by`)
+    }
     const openSheet = async (page) => {
       await page.getByRole('button', { name: /^Save your account/ }).first().click()
       await page.locator('.auth-save').waitFor()
@@ -1932,8 +2276,10 @@ const checks = {
         assert.deepEqual(await titles(page), WAYS_IN.slice(0, 2))
         await tap(page, `Continue with ${tapped}`)
         await page.locator('.auth-oauth button:not(:disabled)').first().waitFor()
+        await watchAnnouncements(page)
         await refuse(page)
         await page.getByRole('button', { name: `Sign in with ${tapped}`, exact: true }).waitFor()
+        await assertAnnounced(page, tapped)
         assert.deepEqual(await titles(page), after)
         assert.equal(await message(page), TAKEN)
         assert.equal(await page.locator('.auth-save .form-error').count(), 0, 'guidance, not an error')
@@ -2025,24 +2371,27 @@ const checks = {
       }
     }
 
-    // The second login refused too: its button stays put, with the one message between the two.
-    await withApp({ account: 'guest' }, async (page) => {
-      await page.locator('.tabs-dock button').last().click()
-      await openSheet(page)
-      await tap(page, 'Continue with Apple')
-      await page.locator('.auth-oauth button:not(:disabled)').first().waitFor()
-      await refuse(page)
-      await tap(page, 'Continue with Google')
-      await page.locator('.auth-oauth button:not(:disabled)').first().waitFor()
-      // Not measured before this: the browser's own error sits under the buttons, where a phone has none.
-      await refuse(page)
-      await page.getByRole('button', { name: 'Sign in with Google' }).waitFor()
-      assert.equal((await shown(page)).length, 1)
-      const [apple, note, google] = await Promise.all(['.auth-oauth .apple', '.auth-taken p', '.auth-oauth .google'].map((selector) => rect(page.locator(selector))))
-      assert.ok(note.top > apple.bottom && note.bottom < google.top)
-    })
+    // The second login refused too, in either order: announced again, with the one message between the two.
+    for (const order of [['Apple', 'Google'], ['Google', 'Apple']]) {
+      await withApp({ account: 'guest' }, async (page) => {
+        await page.locator('.tabs-dock button').last().click()
+        await openSheet(page)
+        for (const name of order) {
+          await tap(page, `Continue with ${name}`)
+          await page.locator('.auth-oauth button:not(:disabled)').first().waitFor()
+          // Not measured before this: the browser's own error sits under the buttons, where a phone has none.
+          await watchAnnouncements(page)
+          await refuse(page)
+          await page.getByRole('button', { name: `Sign in with ${name}` }).waitFor()
+          await assertAnnounced(page, order.join(', then '))
+        }
+        assert.equal((await shown(page)).length, 1)
+        const [apple, note, google] = await Promise.all(['.auth-oauth .apple', '.auth-taken p', '.auth-oauth .google'].map((selector) => rect(page.locator(selector))))
+        assert.ok(note.top > apple.bottom && note.bottom < google.top)
+      })
+    }
   },
-  "51 provider buttons: the email button's height, centred, and Apple's logo as tall as its button (#482)": async () => {
+  "58 provider buttons: the email button's height, centred, and Apple's logo as tall as its button (#482)": async () => {
     for (const account of ['signed-out', 'guest']) {
       await withApp({ account }, async (page) => {
         if (account === 'guest') {

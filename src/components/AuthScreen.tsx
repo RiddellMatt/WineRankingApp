@@ -5,7 +5,7 @@ import { authFieldErrors, emailFormVisible, usePhoneAuthLayout, type AuthField }
 import { DecantiLogo, usesThemeWordmarkLogo } from './DecantiLogo'
 import { LegalDocLink } from './LegalDocLink'
 import { useAppTheme } from '../lib/useAppTheme'
-import { OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
+import { OAUTH_CANCEL_EVENT, OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../lib/mobileOAuth'
 import { APPLE_SIGN_IN_CANCELLED, hasNativeAppleSignIn } from '../lib/appleSignIn'
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
@@ -55,12 +55,9 @@ export interface SaveAccountOptions {
   onBeforeSignIn: () => void
 }
 
-/** The provider buttons in order, with the save sheet's message at its place among them. */
-function providersWithMessage(at: number): (SignInProvider | 'message')[] {
-  const order: (SignInProvider | 'message')[] = ['apple', 'google']
-  order.splice(at, 0, 'message')
-  return order
-}
+/** The provider buttons, with every place the save sheet's message can go: above, between and below them. */
+const PROVIDERS_AND_PLACES = [0, 'apple', 1, 'google', 2] as const
+const TAKEN_MESSAGE_ID = 'auth-taken-message'
 
 /** Call before changing what sits above the save sheet's tapped button (the welcome screen has `noticeRoom`). */
 function holdProvider(screen: HTMLElement | null, held: { current: { button: Element; top: number } | null }) {
@@ -337,13 +334,28 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       if (message === IDENTITY_ALREADY_USED && isSheet) markTaken(lastProvider)
       else setNotice(null)
     }
+    // The browser was closed.
+    function onOAuthCancel() {
+      setBusy(false)
+      forgetTap()
+    }
     window.addEventListener(OAUTH_SUCCESS_EVENT, onOAuthSuccess)
     window.addEventListener(OAUTH_ERROR_EVENT, onOAuthError)
+    window.addEventListener(OAUTH_CANCEL_EVENT, onOAuthCancel)
     return () => {
       window.removeEventListener(OAUTH_SUCCESS_EVENT, onOAuthSuccess)
       window.removeEventListener(OAUTH_ERROR_EVENT, onOAuthError)
+      window.removeEventListener(OAUTH_CANCEL_EVENT, onOAuthCancel)
     }
   }, [isSheet])
+
+  /** Apple's sheet or the browser was closed without signing in: nothing is said. */
+  function forgetTap() {
+    // A "Sign in with …" button keeps its explanation, and any hidden room, so it stays where it was tapped.
+    if (hasTaken.current) return
+    holdProvider(screenRef.current, held)
+    showNotice(null)
+  }
 
   /** Its button now says "Sign in with …", and the message that explains it stays as long as that does. */
   function markTaken(provider: SignInProvider) {
@@ -372,8 +384,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     if (result.status === 'error') {
       setBusy(false)
       if (result.message === APPLE_SIGN_IN_CANCELLED) {
-        holdProvider(screenRef.current, held)
-        showNotice(null)
+        forgetTap()
         return
       }
       wentThrough(result)
@@ -510,18 +521,19 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const messageAt = (takenProviders.includes('google') ? 1 : 0) + (messageBelow ? 1 : 0)
   // The email form saying it can't get through, as a notice or as its error.
   const offlineInForm = (notice !== null && !notice.cleared) || error === COULD_NOT_REACH
-  const providerMessage = save && (
-    <div className="auth-taken" role="status">
-      {takenProviders.length > 0 && (
-        notice?.atButton && !notice.cleared ? (
-          <p className="auth-info">{noticeText}</p>
+  const providerMessage = takenProviders.length > 0 && (
+    <>
+      {/* A new line for each refused login, so the second is announced too. */}
+      <Fragment key={takenProviders.length}>
+        {notice?.atButton && !notice.cleared ? (
+          <p id={TAKEN_MESSAGE_ID} className="auth-info">{noticeText}</p>
         ) : (
           // One message offline: hidden, keeping its room, while the form says so.
-          <p className={`auth-info${offlineInForm ? ' auth-notice-room' : ''}`}>{IDENTITY_ALREADY_USED}</p>
-        )
-      )}
+          <p id={TAKEN_MESSAGE_ID} className={`auth-info${offlineInForm ? ' auth-notice-room' : ''}`}>{IDENTITY_ALREADY_USED}</p>
+        )}
+      </Fragment>
       {notice?.atButton && useAnother}
-    </div>
+    </>
   )
 
   // On a phone, email is a step after the welcome choices; give it a way back.
@@ -585,14 +597,16 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
           {!resetting && (
             <div className="auth-oauth">
-              {/* One flat list, so the message moves between the buttons without being remounted. */}
-              {providersWithMessage(messageAt).map((provider) => provider === 'message' ? (
-                <Fragment key="message">{providerMessage}</Fragment>
+              {/* Each place is on the page from the start and never moves: a screen reader may not
+                  announce a region that arrives together with its text. */}
+              {PROVIDERS_AND_PLACES.map((provider) => typeof provider === 'number' ? (
+                save && <div key={provider} className="auth-taken" role="status">{provider === messageAt && providerMessage}</div>
               ) : (
                 <ProviderButton
                   key={provider}
                   provider={provider}
                   signIn={Boolean(save) && takenProviders.includes(provider)}
+                  describedBy={TAKEN_MESSAGE_ID}
                   connecting={busy && tapped === provider}
                   disabled={busy}
                   onClick={() => void handleOAuth(provider)}

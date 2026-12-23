@@ -15,11 +15,13 @@ const NAMES: Record<SignInProvider, string> = { apple: 'Apple', google: 'Google'
 /**
  * "Continue with Apple" or "Continue with Google", drawn to each provider's own
  * brand rules rather than the theme's. `signIn` changes the title to "Sign in with …",
- * for a login that already has an account. Apple allows no other wording.
+ * for a login that already has an account, which the text with the id `describedBy`
+ * explains. Apple allows no other wording.
  */
-export function ProviderButton({ provider, signIn, connecting, disabled, onClick }: {
+export function ProviderButton({ provider, signIn, describedBy, connecting, disabled, onClick }: {
   provider: SignInProvider
   signIn: boolean
+  describedBy: string
   connecting: boolean
   disabled: boolean
   onClick: () => void
@@ -28,7 +30,7 @@ export function ProviderButton({ provider, signIn, connecting, disabled, onClick
   const appleLogo = appleLogos[`../assets/sign-in/apple/apple-logo-${useAppTheme() === 'light' ? 'white' : 'black'}.svg`]
   const logo = provider === 'google' ? googleG : appleLogo
   return (
-    <button type="button" className={`btn oauth provider ${provider}`} disabled={disabled} onClick={onClick}>
+    <button type="button" className={`btn oauth provider ${provider}`} aria-describedby={signIn ? describedBy : undefined} disabled={disabled} onClick={onClick}>
       {logo ? <img className="oauth-logo" src={logo} alt="" decoding="sync" /> : <span className="oauth-logo-missing" aria-hidden="true" />}
       <span className="oauth-title">
         <span className={connecting ? 'is-waiting' : undefined}>

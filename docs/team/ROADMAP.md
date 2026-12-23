@@ -13,7 +13,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 - Before the next app build: #475 merged (p1, PR #476), #452 part B in (it tries once more before a guest account is given up), and the queued iPhone checks run.
 - #439 The app and site say "$60/year"; the App Store charges $59.99 (p1, goes to the board). #440 Website: add a support page and fix the free-scan count (p1, goes to the board).
 - #452 part B, what is left: opening your own cellar offline when the sign-in has expired, instead of the welcome screen (p1).
-- #458 Save your account: closing Google's browser leaves every button disabled (p1). #459 Apple and Google errors on that sheet don't show on a phone (p2).
+- #459 Apple and Google errors on that sheet don't show on a phone (p2).
 - Large-text and offline leftovers: #438 guide card, #444 Pro sheet, #446 share sheet and import sheet (p2). #448 Edit profile: saving your name offline says "Not signed in" (p2).
 - #432 Same-wine matching: remaining false matches (producers with overlapping names) and missed wines (p2). #433 Scan results are lost after adding a wine; unclear add form and reasons (p2). #423 The friends line can name a different bottle (p2).
 - #460 Menu result cards: lists priced "48 €" mix two layouts on an iPhone SE (p2). #413 Android keyboard and the offline pill (p2). #419 Rank reveal: headline spacing, ties and long names (p2; points 1 and 2 shipped in PR #445).
@@ -28,6 +28,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Shipped
 
+- 2026-12-22: #458 closing the Google or Apple browser without signing in makes "Save your account" and the welcome screen ready again within a second, silently, and a sign-in that finishes later still counts (PR #490, gate:board). The render harness has a stand-in phone browser. Phone checks are queued in `docs/team/NATIVE_CHECKS.md`.
 - 2026-12-22: #475 at launch, a paid answer from the server counts as soon as it arrives: Pro shows and the 7-day clock clears while the later launch reads are still out, a later failed or slow step doesn't undo it, and "free" still waits for the end of the load, after the store check (PR #476, in review, gate:board for money; to be merged before the next app build). Touches the same launch load as #452 part B.
 - 2026-12-22: #452 part A, email on the welcome screen can't replace an account saved on the phone: it opens that account first, or says it will once it reconnects, and "Use another account" asks before ending one that won't come back (PR #470, gate:board; QA and UX pass). iPhone checks are queued in `docs/team/NATIVE_CHECKS.md`.
 - 2026-12-22: #440 website, a support page at `/support.html` (get help, free AI scans, restore, cancel, delete account) linked from five footers, and three copy lines corrected (5 free AI scans not 2, label scans are not Pro-only, rank is by score) (PR #468, gate:board because the site deploys on merge; QA and UX pass). After the deploy: Matt tests the support inbox and approves the store support-link change. Leftovers: #469.
