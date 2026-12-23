@@ -8,6 +8,8 @@
  */
 interface HarnessPhone {
   platform: 'ios' | 'android'
+  /** The installed build number; null when the phone can't say. */
+  build: string | null
   /** Every address opened, oldest first. */
   opened: string[]
   browserOpen: boolean
@@ -41,8 +43,17 @@ export const Browser = {
   },
 }
 
+/** As in Capacitor: the phone's browser or store takes the address, and the page gets nothing back. */
+window.open = (url) => {
+  phone.opened.push(String(url))
+  return null
+}
+
 export const App = {
   addListener,
   getLaunchUrl: async () => undefined,
-  getInfo: async () => ({ name: 'Decanti', id: 'harness', version: '0.0.0', build: '0' }),
+  getInfo: async () => {
+    if (phone.build === null) throw new Error('No app info')
+    return { name: 'Decanti', id: 'harness', version: '1.0', build: phone.build }
+  },
 }
