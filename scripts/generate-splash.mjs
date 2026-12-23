@@ -1,106 +1,85 @@
 /**
- * Native splash: theme-matched Decanti wordmark, not the wine-glass mark.
- * Classic burgundy matches the in-app launch overlay and the iOS webview underlay.
+ * Native launch screens: the Decanti wordmark centred on a flat colour, light
+ * and dark, following the phone's light/dark setting.
+ *
+ * Nothing here is a full-screen bitmap, so nothing can stretch or be cropped:
+ * the layout lives in LaunchScreen.storyboard (iOS) and in Android's own splash
+ * (values/styles.xml). AppLaunchOverlay draws the same wordmark at the same size
+ * (.app-launch-logo in src/index.css); scripts/launch-screen.test.ts keeps them
+ * in step, and scripts/harness/launch.mjs renders them side by side.
  */
 import sharp from 'sharp'
-import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const wordmarkPath = join(root, 'public/brand/wordmark-red.png')
-
-const SPLASH_BG = '#12080c'
-
-const iosSplashDir = join(root, 'ios/App/App/Assets.xcassets/Splash.imageset')
-
-const androidTargets = [
-  ['drawable', 480, 800],
-  ['drawable-port-mdpi', 320, 480],
-  ['drawable-port-hdpi', 480, 800],
-  ['drawable-port-xhdpi', 720, 1280],
-  ['drawable-port-xxhdpi', 1080, 1920],
-  ['drawable-port-xxxhdpi', 1440, 2560],
-  ['drawable-land-mdpi', 480, 320],
-  ['drawable-land-hdpi', 800, 480],
-  ['drawable-land-xhdpi', 1280, 720],
-  ['drawable-land-xxhdpi', 1920, 1080],
-  ['drawable-land-xxxhdpi', 2560, 1440],
-]
-
-function markWidthFor(width, height) {
-  const shorter = Math.min(width, height)
-  const longer = Math.max(width, height)
-  const square = longer / shorter < 1.15
-  // Square iOS splash is aspect-filled, so only the center strip is visible on a phone.
-  const ratio = square ? 0.38 : 0.78
-  return Math.round(shorter * ratio)
+const VARIANTS = {
+  light: { background: '#ffffff', wordmark: 'wordmark-light.png' },
+  dark: { background: '#12080c', wordmark: 'wordmark-red.png' },
 }
 
-async function composeSplash(width, height) {
-  const targetWidth = markWidthFor(width, height)
-  const mark = await sharp(wordmarkPath)
-    .resize({ width: targetWidth, fit: 'inside' })
-    .png()
-    .toBuffer()
+/** The widest the launch screen draws it, in points (LaunchScreen.storyboard). */
+const IOS_MAX_WIDTH = 448
+/** Android draws the splash icon on a 288dp square and shows a 192dp circle of it. */
+const ANDROID_ICON = 288
+/** The widest wordmark whose corners stay inside that circle, in dp. */
+const ANDROID_MARK_WIDTH = 176
+const ANDROID_SCALE = 4 // xxxhdpi; Android scales it down for the rest.
 
-  const meta = await sharp(mark).metadata()
-  const markW = meta.width ?? targetWidth
-  const markH = meta.height ?? Math.round(targetWidth / 2.4)
-  const left = Math.round((width - markW) / 2)
-  const top = Math.round((height - markH) / 2)
+const wordmark = (variant, width) =>
+  sharp(join(root, 'public/brand', VARIANTS[variant].wordmark)).resize({ width }).png()
 
-  return sharp({
-    create: {
-      width,
-      height,
-      channels: 4,
-      background: SPLASH_BG,
-    },
-  })
-    .composite([{ input: mark, left, top }])
-    .png()
-    .toBuffer()
-}
+const writeJson = (path, value) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`)
+const info = { version: 1, author: 'xcode' }
+const appearance = (variant) =>
+  variant === 'dark' ? { appearances: [{ appearance: 'luminosity', value: 'dark' }] } : {}
 
 async function writeIos() {
-  mkdirSync(iosSplashDir, { recursive: true })
-  const size = 2732
-  const png = await composeSplash(size, size)
-  for (const name of ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png']) {
-    await sharp(png).toFile(join(iosSplashDir, name))
+  const assets = join(root, 'ios/App/App/Assets.xcassets')
+
+  const images = join(assets, 'LaunchWordmark.imageset')
+  rmSync(images, { recursive: true, force: true })
+  mkdirSync(images, { recursive: true })
+  const entries = []
+  for (const variant of Object.keys(VARIANTS)) {
+    for (const scale of [2, 3]) {
+      const filename = `launch-wordmark-${variant}@${scale}x.png`
+      await wordmark(variant, IOS_MAX_WIDTH * scale).toFile(join(images, filename))
+      entries.push({ idiom: 'universal', ...appearance(variant), filename, scale: `${scale}x` })
+    }
   }
-  const contents = JSON.parse(readFileSync(join(iosSplashDir, 'Contents.json'), 'utf8'))
-  writeFileSync(join(iosSplashDir, 'Contents.json'), `${JSON.stringify(contents, null, 2)}\n`)
+  writeJson(join(images, 'Contents.json'), { images: entries, info })
+
+  const colors = join(assets, 'LaunchBackground.colorset')
+  mkdirSync(colors, { recursive: true })
+  writeJson(join(colors, 'Contents.json'), {
+    colors: Object.entries(VARIANTS).map(([variant, { background }]) => {
+      const [red, green, blue] = [1, 3, 5].map((at) => `0x${background.slice(at, at + 2).toUpperCase()}`)
+      return {
+        idiom: 'universal',
+        ...appearance(variant),
+        color: { 'color-space': 'srgb', components: { red, green, blue, alpha: '1.000' } },
+      }
+    }),
+    info,
+  })
 }
 
 async function writeAndroid() {
-  for (const [folder, w, h] of androidTargets) {
-    const dir = join(root, `android/app/src/main/res/${folder}`)
-    mkdirSync(dir, { recursive: true })
-    const png = await composeSplash(w, h)
-    await sharp(png).toFile(join(dir, 'splash.png'))
+  const res = join(root, 'android/app/src/main/res')
+  const size = ANDROID_ICON * ANDROID_SCALE
+  for (const [variant, folder] of [['light', 'drawable-xxxhdpi'], ['dark', 'drawable-night-xxxhdpi']]) {
+    mkdirSync(join(res, folder), { recursive: true })
+    const mark = await wordmark(variant, ANDROID_MARK_WIDTH * ANDROID_SCALE).toBuffer()
+    // Transparent: the colour is splash_background, in values and values-night.
+    await sharp({ create: { width: size, height: size, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: mark, gravity: 'centre' }])
+      .png()
+      .toFile(join(res, folder, 'splash_icon.png'))
   }
-}
-
-async function writeSplashIcon() {
-  // Android 12 draws this in a small circle. A wordmark there shows a tiny
-  // Decanti before the full-size launch overlay. Match the splash color instead.
-  const dir = join(root, 'android/app/src/main/res/drawable-nodpi')
-  mkdirSync(dir, { recursive: true })
-  await sharp({
-    create: {
-      width: 960,
-      height: 960,
-      channels: 4,
-      background: { r: 18, g: 8, b: 12, alpha: 1 },
-    },
-  })
-    .png()
-    .toFile(join(dir, 'splash_icon.png'))
 }
 
 await writeIos()
 await writeAndroid()
-await writeSplashIcon()
-console.log('Decanti splash assets written (wordmark on burgundy).')
+console.log('Decanti launch assets written (light and dark).')

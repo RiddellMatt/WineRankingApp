@@ -165,7 +165,8 @@ workflows:
         # "iPhone SE|Pro Max" adds the large phone (a few more minutes).
         SIM_DEVICES: iPhone SE
         # Override per build: SIM_SCREENS (default "cellar add recap toasts";
-        # "ocr" for the OCR check), SIM_APPEARANCES (default "light dark").
+        # "ocr" for the OCR check, "launch" for a video of a cold launch),
+        # SIM_APPEARANCES (default "light dark").
       node: v22
       xcode: latest
     cache:
@@ -192,6 +193,8 @@ workflows:
           node scripts/configure-deeplinks.mjs
       - name: Build the app for the simulator
         script: |
+          # Unsigned here; scripts/sim-screenshots.sh seals it, or the launch
+          # screen would be black.
           xcodebuild \
             -project "$CM_BUILD_DIR/ios/App/App.xcodeproj" \
             -scheme App \
@@ -205,6 +208,7 @@ workflows:
         script: scripts/sim-screenshots.sh
     artifacts:
       - screenshots/*.png
+      - screenshots/*.mp4
       - screenshots/*.log
 
   # The same screenshot-mode checks in the Android emulator: a debug APK (no
