@@ -89,6 +89,45 @@ const SHORT_HEADING = new Set(words('spirit soft juice water proof food starter 
 const OTHER_SECTION =
   /^(?:the |our |from the |from our |chef'?s? |house )*(?:on tap|tap|bottled|bottles? (?:and|&) cans?|local craft|craft|classics|(?:mixed|signature|specialty|speciality|house|soft|hot|cold) drinks|to share|sharing|for the table|sea|land (?:and|&) sea|garden|(?:first|second|main|next) courses?|specials|sweet (?:endings?|treats?|things)|something sweet|(?:the )?sweet (?:side|tooth))$/
 
+/**
+ * More headings of a restaurant menu that aren't wine. They count only when the
+ * whole line is made of them and the words around them, so a producer on a line
+ * of its own ("Oyster Bay", "Stags Leap") doesn't end a wine section. Words
+ * that also head wines stay out: port, sherry, madeira, champagne, sparkling,
+ * rose, bubbles, dessert wine, fortified, sweet wines, reserve, cellar,
+ * flights, pours, happy hour. A list is never complete: a heading that isn't
+ * here lets its items through.
+ */
+const MENU_SECTION_WORDS = words(`
+  charcuterie salumi affettati cheeses? formaggi formaggio boards? toasts? bruschett[ae] flatbreads? pizzas?|pizze
+  antipasto primi secondi contorni insalat[ae] zuppe paste panini risottos? viandes poissons
+  meze mezze pintxos raciones antojitos tacos? quesadillas? burritos? enchiladas?
+  sushi sashimi nigiri maki rolls ramen noodles? dumplings? buns
+  caviar crudos? ceviches? tartares? oysters? shellfish crustacea
+  nibbles bites handhelds? sammies subs wraps bowls
+  greens vegetables veggies vegetarian vegan meats? poultry steaks? chops
+  rotisserie feasts?
+  accompaniments sauces toppings enhancements extras pastry pastries bakery breads? cakes gelato
+  kids children childrens
+  merchandise merch retail apparel gifts? provisions pantry
+  amari amaro grappa brandy brandies armagnac calvados absinthe aquavit baijiu vermouths? agave anejo reposado
+  aperitifs? aperitivo aperitivi digestivi digestivo
+  highballs shots slushies frozen smoothies shakes cocoa kombucha tonics mixers
+  non na temperance beverages? bevande birre cervezas
+`)
+const MENU_SECTION_PHRASES = [
+  'hors d oeuvres', 'amuse bouches?', 'dim sum', 'butcher s block', 'garde manger', 'wood fired',
+  'wood oven', 'from the oven', 'family style', 'add ons?', 'ice cream', 'little ones',
+  'gift cards?', 'single malts?', 'zero proof', 'spirit free', 'free spirited', 'n a',
+]
+
+/** A whole line made of section names and the words menus put around them. */
+const MENU_SECTION = (() => {
+  const section = `(?:${[...MENU_SECTION_PHRASES, ...MENU_SECTION_WORDS].join('|')})`
+  const around = '(?:the|our|a|from|for|to|of|on|and|menu|selections?|list|chef|s|house|local|fresh|small|large|bar|hot|cold|more)'
+  return new RegExp(`^(?:${around} )*${section}(?: (?:${around}|${section}))*$`)
+})()
+
 /** "Dessert" on its own is food. "Dessert Wine" and "Dessert & Port" are not. */
 const DESSERT_HEADING = new Set(words('dessert sweet the and our menu selection selections list after dinner'))
 
@@ -110,6 +149,7 @@ export function menuHeading(line: string): MenuHeading | null {
   if (
     !namesWine &&
     (OTHER_SECTION.test(plain) ||
+      MENU_SECTION.test(found.join(' ')) ||
       (found.includes('dessert') && found.every((word) => DESSERT_HEADING.has(word))) ||
       (found.length <= 5 && found.some((word) => DRINK_OR_FOOD_HEADING.has(word))) ||
       (named.length <= 2 && named.some((word) => SHORT_HEADING.has(word))))

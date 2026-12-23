@@ -311,6 +311,42 @@ test('a known food or drink heading ends the wine section', () => {
   }
 })
 
+test('the food, drink and shop headings of a restaurant menu end the wine section', () => {
+  const headings = [
+    'Charcuterie', 'CHARCUTERIE', 'Flatbreads', 'Primi', 'Secondi', 'Caviar', 'Crudo', 'Handhelds', 'Amari', 'Steaks', 'Oysters',
+    'Boards', 'Toasts', 'Wood Fired', 'Butcher\'s Block', 'Garde Manger', 'Antipasti', 'Contorni', 'Dolci', 'Aperitivi', 'Aperitivo',
+    'Extras', 'Add Ons', 'Add-Ons', 'Kids', 'For the Kids', 'Kids Menu', 'Merchandise', 'Retail', 'Gift Cards', 'Cheese Board',
+    'Cheese & Charcuterie', 'Caviar & Crudo', 'Raw Bar', 'From the Grill', 'Small Plates', 'Large Plates', 'Entrées', 'Sushi',
+    'Sashimi & Nigiri', 'Tacos', 'Bar Snacks', 'Nibbles', 'Zero Proof', 'Non-Alcoholic', 'Spirit Free', 'Digestivi', 'Grappa',
+    'Vermouth', 'Single Malts', 'N/A Beverages', 'Frozen', 'Kombucha', 'Sake', 'Cider',
+  ]
+  const items = ['Mortadella 12', 'Margherita 16', 'The Classic 18', 'Kumamoto 24', 'Porterhouse 98']
+  for (const heading of headings) {
+    assert.deepEqual(
+      show(['Red Wine', 'Meiomi Pinot Noir 14 52', heading, ...items].join('\n')),
+      [' ; Meiomi Pinot Noir ; 14 / 52'],
+      heading,
+    )
+  }
+})
+
+test('a heading wines are listed under, or a producer on its own line, keeps the wine section', () => {
+  const lines = [
+    'Port', 'Sherry', 'Madeira', 'Champagne', 'Sparkling', 'Rosé', 'Bubbles', 'Dessert Wine', 'Fortified', 'Sweet Wines', 'Reserve',
+    'Cellar', 'Flights', 'Oyster Bay', 'Bread & Butter', 'Honey Moon', 'Stags Leap', 'Block Nine', 'Little Sheep',
+  ]
+  for (const line of lines) {
+    assert.deepEqual(
+      show(['Red Wine', 'Meiomi Pinot Noir 14', line, 'Silver Oak 160'].join('\n')),
+      [' ; Meiomi Pinot Noir ; 14', ' ; Silver Oak ; 160'],
+      line,
+    )
+  }
+  for (const name of ['Bread & Butter Chardonnay', 'Oyster Bay Sauvignon Blanc', 'Honey Moon Viognier', 'Butcher\'s Block Shiraz']) {
+    assert.deepEqual(show(`${name} 12`), [` ; ${name} ; 12`], name)
+  }
+})
+
 test('a sub-heading the reader does not know leaves the wine section open', () => {
   const headings = [
     // From the QA and UX tests.
