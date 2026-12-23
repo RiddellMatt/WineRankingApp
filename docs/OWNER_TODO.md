@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### App Store featuring (#455)
+
+- [ ] **Approve the featuring nomination and the description fix** (2026-12-22, issue #455). Submit by 2027-01-05.
+  1. Read "Before → after" in `docs/store/featuring-nomination.md`, then the fields and texts above it.
+  2. Confirm or change the defaults: date 2027-01-26 to 01-31; United States only; no pre-order; replace "Vivino or CellarTracker" in the live description; no supporting links; keep "very small independent studio in South Carolina"; send as submitted, not a draft.
+  3. Say yes in chat. Claude does a fresh read, then sends both changes in one `asc-ops --write` run.
+  Why: it is a chance of free reach at launch, and Apple wants at least 2 to 3 weeks' notice.
+
 ### Minimum version (#454)
 
 - [ ] **Try the "Time to update" screen on your phone before release** (2026-12-22, issue #454). Do this on the first TestFlight build that contains it.
