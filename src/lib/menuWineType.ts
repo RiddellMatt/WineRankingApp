@@ -37,18 +37,18 @@ function takeAll(text: string, entries: Entry[]): { hits: Entry[]; rest: string 
 
 /** Producers and vineyards named after a colour, a grape or a place. */
 const NAMES = longestFirst(
-  list(null, 'cheval blanc|mas blanc|i blanc|mont blanc|giuseppe cortese|marchesi di barolo|tinto fino|cava de|cava d'),
+  list(null, 'cheval blanc|mas blanc|i blanc|mont blanc|giuseppe cortese|marchesi di barolo|tinto fino|cava de|cava d|port phillip|chateau de meursault'),
 )
 
 /** Styles that decide the type whatever grape or place is printed. */
 const STYLES = longestFirst([
   ...list(
     'Sparkling',
-    'champagne|prosecco|cava|cremant|franciacorta|spumante|sekt|cap classique|pet nat|petillant naturel|sparkling|frizzante|brut|blanc de blancs|blanc de noirs|lambrusco|moscato d asti|metodo classico',
+    'champagne|prosecco|cava|cremant|franciacorta|spumante|sekt|cap classique|pet nat|petillant naturel|sparkling|frizzante|brut|blanc de blancs|blanc de noirs|blanc de noir|blanc de meunier|lambrusco|moscato d asti|metodo classico',
   ),
   ...list('Fortified', 'tawny|port|porto|sherry|fino|manzanilla|amontillado|oloroso|madeira|marsala|vermouth|chinato|fortified'),
   // Not Tokaji: it also makes dry wine.
-  ...list('Dessert', 'late harvest|ice wine|icewine|eiswein|sauternes|barsac|aszu|puttonyos|vin santo|passito|beerenauslese|trockenbeerenauslese|dessert wine'),
+  ...list('Dessert', 'late harvest|ice wine|icewine|eiswein|sauternes|barsac|aszu|puttonyos|vin santo|passito|recioto|beerenauslese|trockenbeerenauslese|dessert wine'),
   ...list('Orange', 'orange wine|skin contact|ramato|amber wine'),
   ...list('Rosé', 'rosado|rosato|white zinfandel'),
   ...list('White', 'blanc sec'),
@@ -110,6 +110,13 @@ function saysRose(text: string): boolean {
   return ACCENTED_ROSE.test(text.normalize('NFC')) || PLAIN_ROSE.test(foldText(text).replace(FLOWER, ' '))
 }
 
+/** Towns that also name a fortified wine. After a comma they are where the wine is from: "Donnafugata, Marsala". */
+const MARSALA_PLACE = /,\s*marsala\s*(?=,|$)/gi
+const PORTO_PLACE = /,\s*porto\s*(?=,|$)/gi
+
+/** Region headings that hold a colour or a style. */
+const HEADING_NAMES = longestFirst(list(null, 'orange county|orange valley|red mountain|red hills|red hill|white salmon|port phillip'))
+
 export interface MenuWineWords {
   /** The wine as printed, without a producer the scan named separately. */
   name: string
@@ -128,26 +135,35 @@ export interface MenuWineKind {
 }
 
 export function menuWineKind({ name, producer = '', blurb = '', section = null }: MenuWineWords): MenuWineKind {
-  const text = takeAll(plainWords(name), NAMES).rest
+  const still = section === 'Red' || section === 'White'
+  const wine = name.replace(MARSALA_PLACE, '').replace(still ? PORTO_PLACE : /$^/, '')
+  const text = takeAll(plainWords(wine), NAMES).rest
   const grapesIn = (words: string) => agreed(takeAll(words, GRAPES).hits)
   const placesIn = (words: string) => agreed(takeAll(words, PLACES).hits)
 
   const place = placesIn(text)
   // "Domaine de la Grand'Cour, Champagne, Fleurie" is a vineyard called Champagne.
-  const styles = takeAll(text, STYLES).hits.filter(([phrase]) => phrase !== 'champagne' || !place)
-  // "Cava Rosado" is sparkling first.
-  const style = styles.find(([, type]) => type === 'Sparkling') ?? styles[0]
   const grapes = takeAll(text, GRAPES).hits
   const grape = agreed(grapes)
+  /** The grape and the heading say the same: a colour or a place in a name can't change that. */
+  const sure = still && grape?.[1] === section
+  const styles = takeAll(text, STYLES).hits.filter(([phrase]) => (phrase !== 'champagne' || !place) && !(sure && phrase === 'port'))
+  // "Cava Rosado" is sparkling first.
+  const style = styles.find(([, type]) => type === 'Sparkling') ?? styles[0]
   const blurbGrape = grapes.length === 0 ? grapesIn(plainWords(blurb)) : null
 
   const decide = (): WineType | null => {
     if (style) return style[1]
     // "Billecart-Salmon Rosé" under Champagne is sparkling, and a Riesling under Dessert is sweet.
-    if (section && section !== 'Red' && section !== 'White') return section
+    if (section && !still) return section
     if (saysRose(name)) return 'Rosé'
     const colour = agreed(takeAll(text, COLOURS).hits)
-    if (colour) return colour[1]
+    if (colour && grape && colour[1] !== grape[1] && !sure) {
+      // "Terre Rouge Viognier" is a name: no white grape makes a red wine. A red one can make a white.
+      if (grape[1] === 'White') return 'White'
+      return new RegExp(` ${grape[0]} (?:blanc|blanco|bianco|branco) `).test(text) ? 'White' : null
+    }
+    if (colour && !sure) return colour[1]
     if (grape) return grape[1]
     if (section) return section
     if (blurbGrape) return blurbGrape[1]
@@ -168,6 +184,18 @@ export function menuWineKind({ name, producer = '', blurb = '', section = null }
   return { type, basis: says?.[0] ?? mostlyRed ?? '' }
 }
 
+/**
+ * "Caymus Cabernet Sauvignon" under "Champagne", "Domaine Tempier, Mourvèdre" under
+ * "Rosé". The first heading is wrong and the second right, and only a person can tell,
+ * so neither the heading nor the grape decides. Dessert, port and orange wines are
+ * nearly always listed by grape, so there the heading stands.
+ */
+export function lineDisputes(heading: WineType, name: string): boolean {
+  if (heading !== 'Sparkling' && heading !== 'Rosé') return false
+  const { type } = menuWineKind({ name })
+  return type === 'Red' || type === 'White'
+}
+
 const HEADING_COLOURS: [RegExp, WineType][] = [
   [/ (?:champagnes?|sparkling|sparklers|bubbles|bubbly|bulles|prosecco|cava|cremant|spumante|franciacorta) /, 'Sparkling'],
   [/ (?:roses?|rosado|rosato|pink) /, 'Rosé'],
@@ -186,7 +214,7 @@ export interface HeadingType {
 
 /** The type a heading gives the wines under it. Two types ("White & Rosé") give none. */
 export function headingType(line: string): HeadingType {
-  const text = plainWords(line)
+  const text = takeAll(plainWords(line), HEADING_NAMES).rest
   // "Blanc de Blancs", "Sauvignon Blanc", "Red Blends": not a colour section.
   const { hits, rest } = takeAll(text, longestFirst([...GRAPES, ...list('Sparkling', 'blanc de blancs|blanc de noirs')]))
   const colours = HEADING_COLOURS.filter(([pattern]) => pattern.test(rest)).map(([, type]) => type)

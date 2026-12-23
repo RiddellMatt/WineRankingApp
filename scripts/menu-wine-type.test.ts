@@ -149,6 +149,92 @@ test('basic scan: a place printed under a wine is not a heading for the next', (
   )
 })
 
+test('basic scan: Champagne, Sparkling and Rosé headings end at the next region, and never beat a grape on the line', () => {
+  const saved = (text: string) => Object.fromEntries(matchMenu(text, []).map((match) => [match.scanned.name, menuMatchToWishlist(match).type]))
+  assert.deepEqual(
+    saved(
+      'CHAMPAGNE\n2012 Dom Perignon 390\nBURGUNDY\n2019 Domaine Roulot, Les Tillets 290\n2018 Domaine Dujac, Morey 310\nCALIFORNIA\n2018 Ridge Monte Bello 280\n2019 Kistler Chardonnay 140\n2017 Caymus Cabernet Sauvignon 190',
+    ),
+    {
+      'Dom Perignon': 'Sparkling',
+      'Domaine Roulot, Les Tillets': null,
+      'Domaine Dujac, Morey': null,
+      'Ridge Monte Bello': null,
+      'Kistler Chardonnay': 'White',
+      'Caymus Cabernet Sauvignon': 'Red',
+    },
+  )
+  assert.deepEqual(saved('SPARKLING\n2015 Schramsberg Estate 90\nFRANCE\n2019 Domaine Dujac 200\nITALY\n2016 Tenuta Ornellaia 300'), {
+    'Schramsberg Estate': 'Sparkling',
+    'Domaine Dujac': null,
+    'Tenuta Ornellaia': null,
+  })
+  assert.deepEqual(saved('ROSÉ\n2022 Miraval Estate 60\nNAPA VALLEY\n2019 Opus One 400\nSONOMA\n2019 Hirsch Estate 90'), {
+    'Miraval Estate': 'Rosé',
+    'Opus One': null,
+    'Hirsch Estate': null,
+  })
+  // Right under the heading, a grape that says otherwise leaves it open: rosé is made from Mourvèdre, and a heading can be lost.
+  const disputed = 'ROSÉ\n2022 Domaine Tempier, Mourvèdre 90\n2022 Miraval Estate 60'
+  assert.deepEqual(saved(disputed), { 'Domaine Tempier, Mourvèdre': null, 'Miraval Estate': 'Rosé' })
+  assert.equal(menuMatchTaste(matchMenu(disputed, []).find((match) => match.line.includes('Tempier'))!), null)
+  // White and Red carry on past a region.
+  assert.deepEqual(saved('WHITE WINES\n2021 Domaine Roulot 90\nBURGUNDY\n2020 Domaine Leflaive 120'), { 'Domaine Roulot': 'White', 'Domaine Leflaive': 'White' })
+})
+
+test('basic scan: one wine under a grape heading never takes the heading before it', () => {
+  assert.deepEqual(
+    basic('CHARDONNAY\n2021 Kistler Estate 90\n2020 Rombauer Carneros 80\nPINOT NOIR\n2019 Belle Glos, Clark & Telephone 95\nMALBEC\n2020 Catena, Mendoza 60'),
+    { 'Kistler Estate': 'White', 'Rombauer Carneros': 'White', 'Belle Glos, Clark & Telephone': null, 'Catena, Mendoza': null },
+  )
+  assert.deepEqual(basic('WHITE WINES\n2021 Kistler Estate 90\nPINOT NOIR\n2019 Belle Glos Estate 95'), { 'Kistler Estate': 'White', 'Belle Glos Estate': null })
+  assert.deepEqual(basic('RED WINES\n2021 Opus One 450\nMALBEC\n2020 Catena Estate 60'), { 'Opus One': 'Red', 'Catena Estate': 'Red' })
+})
+
+test('basic scan: a column label is not a heading, and does not end one', () => {
+  for (const label of ['GLASS BOTTLE', 'Glass | Bottle', '5oz 8oz btl', '6oz 9oz', 'BOTTLE']) {
+    assert.deepEqual(basic(`WHITE WINES\n${label}\n2021 Domaine Roulot 14 52\n2020 Domaine Leflaive 16 60`), { 'Domaine Roulot': 'White', 'Domaine Leflaive': 'White' }, label)
+    assert.deepEqual(basic(`PINOT NOIR\n${label}\n2021 Littorai Estate 14 52\n2020 Hirsch Estate 16 60`), { 'Littorai Estate': 'Red', 'Hirsch Estate': 'Red' }, label)
+  }
+  assert.deepEqual(basic('WHITE WINES\n2021 Domaine Roulot 90\nBOTTLES\n2019 Opus One 450'), { 'Domaine Roulot': 'White', 'Opus One': null })
+})
+
+test('basic scan: Orange County is a place', () => {
+  assert.deepEqual(basic('ORANGE COUNTY\n2021 Domaine Roulot 90\n2019 Opus One 450'), { 'Domaine Roulot': null, 'Opus One': null })
+  assert.deepEqual(basic('ORANGE WINES\n2021 Domaine Roulot 90'), { 'Domaine Roulot': 'Orange' })
+})
+
+test('a colour or a place in a name does not beat the grape or a section that agrees with it', () => {
+  assert.equal(typeOf({ name: 'Terre Rouge Viognier', type: 'White' }), 'White')
+  assert.equal(typeOf({ name: 'Monte Rosso Semillon', type: 'White' }), 'White')
+  assert.equal(typeOf({ name: 'Port Phillip Bay, Pinot Noir', type: 'Red' }), 'Red')
+  assert.equal(typeOf({ name: 'Pintas', region: 'Porto, Douro', type: 'Red' }), 'Red')
+  check({
+    'Terre Rouge Viognier': 'White',
+    'Monte Rosso Semillon': 'White',
+    'Port Phillip Bay, Pinot Noir': 'Red',
+    'Donnafugata, Marsala': null,
+    'Château de Meursault, Beaune Grèves': null,
+    'Château de Meursault, Meursault': 'White',
+    // What the words are really for still counts.
+    'Florio Marsala Superiore': 'Fortified',
+    'Taylor Fladgate Vintage Port': 'Fortified',
+    'Kopke, Porto': 'Fortified',
+    'Pinot Noir Blanc, Anywhere': 'White',
+    'Vacheron, Sancerre Rouge': 'Red',
+  })
+  assert.equal(typeOf({ name: 'Taylor Fladgate Vintage Port', type: 'Red' }), 'Fortified')
+})
+
+test('the save form never assumes red while the type is unknown', () => {
+  const form = readFileSync('src/components/WineForm.tsx', 'utf8')
+  assert.doesNotMatch(form, /\?\? 'Red'/)
+  assert.match(form, /type \? lookupTaste\(varietal, name, type\) : \{ taste: \{\}, basedOn: '' \}/)
+  assert.match(form, /Pick a type to see its typical profile/)
+  assert.match(form, /Check the menu or label, or ask the staff\./)
+  assert.match(readFileSync('src/components/VarietalSelect.tsx', 'utf8'), /wineType \? varietalsForType\(wineType\) : WINE_VARIETAL_OPTIONS/)
+})
+
 test('the menu prompt asks for grape, region and type, and never for headings as wines', () => {
   const source = readFileSync('supabase/functions/scan-menu/index.ts', 'utf8')
   const prompt = source.match(/const MENU_PROMPT = `([\s\S]*?)`/)![1]!

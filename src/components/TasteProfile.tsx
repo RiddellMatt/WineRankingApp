@@ -26,7 +26,7 @@ export function TasteDisplay({ taste }: { taste: TasteProfile }) {
 
 interface InputProps {
   taste: TasteProfile
-  wineType: WineType
+  wineType: WineType | null
   onChange: (taste: TasteProfile) => void
 }
 

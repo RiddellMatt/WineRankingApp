@@ -9808,11 +9808,11 @@ html.native-ios-tab-bar .user-guide-card {
   font: inherit;
   font-size: var(--fs-13);
   font-weight: 600;
-  padding: 0.42rem 0.8rem;
+  padding: calc(0.42rem - var(--text-growth) * 0.5) 0.8rem;
   border-radius: 999px;
   border: 1px solid var(--border);
   cursor: pointer;
-  min-height: 2.25rem;
+  min-height: calc(2.25rem - var(--text-growth));
 }
 
 /* Unselected chips are outlines; the selected one takes its type's colour. */

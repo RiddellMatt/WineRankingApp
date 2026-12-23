@@ -124,9 +124,11 @@ function shelfType(description: string | undefined): WineType | null {
 /** Red, White and so on, or null when nothing on the menu says (#537). */
 function menuMatchKind(match: MenuMatch): MenuWineKind {
   const scan = match.scanned
+  if (scan?.unsure) return { type: null, basis: '' }
   // A producer split off the name by `normalizeMenuWineFields` can be the wine, so only the scan's own counts as one.
   const producer = scan?.winery?.trim()
-  const name = producer ? (match.wineName ?? '') : match.line
+  // The scan's own words: `line` has lost its commas, which tell "Donnafugata, Marsala" from "Florio Marsala".
+  const name = producer ? (match.wineName ?? '') : scan?.name || match.line
   return menuWineKind({
     name: [name, scan?.varietal, scan?.region].filter(Boolean).join(', '),
     producer,

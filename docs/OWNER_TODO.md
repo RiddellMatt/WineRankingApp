@@ -10,7 +10,7 @@ Newest first. Each item says where it came from and why it matters.
 
 - [ ] **Say OK in chat to deploy the `scan-menu` function** (2026-12-23, issue #537). Nothing to do in a dashboard: Claude deploys it.
   1. Merge the pull request for #537 first.
-  2. Reply "OK to deploy scan-menu". Claude deploys `supabase/functions/scan-menu` from `main` with its new shared file `_shared/menuWines.ts`, then checks one real menu scan with the test account.
+  2. Reply "OK to deploy scan-menu". Claude deploys `supabase/functions/scan-menu` from `main` with its new shared file `_shared/menuWines.ts`, then checks one real menu scan and one dense page of 40 or more wines with the test account. Each try is cut off after 10 seconds and the answer is now longer, so a full page could fail; if it does, Claude tells you and asks before putting the old function back.
   3. Do this before the next TestFlight build goes out. Phones on today's build keep working either way.
   Why: only the new function tells the app which section a wine sits under. A new app with the old function stops calling whites red, but most reds without a named grape then say nothing about type, and saving one asks for it.
 - [ ] **Scan three or four real menus on the next TestFlight build, including one that lists whites by place** (2026-12-23, issue #537). After the deploy above:

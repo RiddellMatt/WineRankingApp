@@ -22,7 +22,7 @@ import {
   saysWine,
   withoutProducerWords,
 } from './lib/menuWords'
-import { headingType, type HeadingType } from './lib/menuWineType'
+import { headingType, lineDisputes, type HeadingType } from './lib/menuWineType'
 import { sameBottleFinder } from './lib/sameBottle'
 import { quizFit, type TastePrior } from './lib/tasteQuiz'
 
@@ -37,6 +37,8 @@ export interface ParsedMenuWine {
   region?: string | null
   /** From the AI scan, or the heading above the wine in the basic one. Null or missing: not known. */
   type?: string | null
+  /** The basic scan's heading and the wine's own line disagree, so the type isn't known. */
+  unsure?: boolean
 }
 
 export interface MenuMatch {
@@ -69,6 +71,8 @@ interface ParsedWine {
   description: string[]
   /** What the heading above says it is: "White Wines", "Pinot Noir". */
   type?: WineType
+  /** That heading and the line itself disagree. */
+  unsure?: boolean
 }
 
 const FOOD_RE =
@@ -469,48 +473,78 @@ function bareGrapeLines(
 
 /**
  * The wine type each line's heading gives it (#537). A grape or place heading
- * counts inside a colour one: "Whites", then "Chardonnay". The next grape or
- * place ends it, and the colour is back.
+ * counts inside a colour one: "Whites", then "Chardonnay". A heading's reach ends
+ * at the next one that could be a section of its own. Only White and Red carry on
+ * past a region ("White Wines", "Burgundy", "California"): lists split those two
+ * by region, but after "Champagne" a region is as likely the start of the still wines.
  */
 function sectionTypes(lines: string[], priced: (PricedText | null)[], headings: (MenuHeading | null)[]): (WineType | null)[] {
   let colour: WineType | null = null
   let kind: WineType | null = null
   let place = false
+  /** Nothing but column labels since the last heading, so one more belongs to it. */
+  let underHeading = false
+  const endSmallSection = () => {
+    if (colour !== 'White' && colour !== 'Red') colour = null
+  }
   return lines.map((line, i) => {
-    if (priced[i]) return kind ?? colour
+    if (priced[i]) {
+      underHeading = false
+      return kind ?? colour
+    }
     if (headings[i] === 'other') {
       colour = kind = null
       return null
     }
+    if (isColumnLabel(line, underHeading)) return kind ?? colour
     const isHeading = headings[i] != null || COLOUR_SECTION.test(foldText(line))
     // With a comma it is the place or grape printed under a wine: "Chablis, France".
     if (line.includes(',') || findVintages(line).length > 0) return kind ?? colour
     if (!isHeading) {
       // A place this reader doesn't know ("Graves") ends the one above ("Margaux").
       if (place && /^\p{Lu}[^\d.]*$/u.test(line) && line.split(' ').length <= 4) kind = null
+      if (isUnknownHeading(line)) endSmallSection()
       return kind ?? colour
     }
     const found: HeadingType = headingType(line)
+    underHeading = found.from !== 'none'
     if (found.from === 'colour') {
       colour = found.type
       kind = null
     } else if (found.from !== 'none') {
-      // One wine and then the next such line: again a detail line, not a heading.
-      const nextHeading = headings.findIndex((heading, j) => j > i && heading != null)
-      const wines = priced.slice(i + 1, nextHeading < 0 ? undefined : nextHeading).filter(Boolean).length
-      if (wines < 2) return kind ?? colour
-      kind = found.type
-      place = found.from === 'place'
+      endSmallSection()
       // "Pinot Noir" after "Whites": the reds' own heading was missed.
-      if (kind && colour && kind !== colour) colour = null
+      if (found.type && colour && found.type !== colour) colour = null
+      // One wine and then the next such line can be the grape printed under a wine, not a
+      // heading. So it gives the next wine no type, but the heading before it is over too.
+      const nextHeading = headings.findIndex((heading, j) => j > i && heading != null && !isColumnLabel(lines[j]!, j === i + 1))
+      const wines = priced.slice(i + 1, nextHeading < 0 ? undefined : nextHeading).filter(Boolean).length
+      if (wines >= 2) {
+        kind = found.type
+        place = found.from === 'place'
+      } else if (found.type !== kind) {
+        kind = null
+      }
     } else {
       kind = null
+      endSmallSection()
       // "Half Bottles", "Wines by the Glass": every colour together.
       if (isFormatOnly(line)) colour = null
     }
     return kind ?? colour
   })
 }
+
+/**
+ * "GLASS BOTTLE", "5oz 8oz btl": what the prices below are for, not a section. One
+ * word alone ("Bottles") can head a section, unless it is right under a heading.
+ */
+function isColumnLabel(line: string, underHeading: boolean): boolean {
+  const found = foldText(line).match(/\p{L}+/gu) ?? []
+  return found.length >= (underHeading ? 1 : 2) && found.every((word) => COLUMN_WORDS.test(word))
+}
+
+const COLUMN_WORDS = /^(?:glass|gls?|bottles?|btls?|bt|carafe|quartino|oz|ounces?|ml|cl|price|verre|bouteille|copa|botella|calice|bottiglia)$/
 
 /** "Crisp Whites", "Full-Bodied Reds": a colour section with words of the restaurant's own. */
 const COLOUR_SECTION = /^[^\d,]{0,40}\b(?:whites|reds|(?:white|red) wines?|vins? (?:blancs?|rouges?))$/
@@ -580,7 +614,8 @@ export function parseMenuWines(menuText: string): ParsedWine[] {
     if (segments.length > 0) {
       // Two columns on one line: the heading above may belong to only one of them.
       const section = segments.length === 1 ? sections[i] : null
-      if (section) segments[0]!.type = section
+      if (section && lineDisputes(section, segments[0]!.name)) segments[0]!.unsure = true
+      else if (section) segments[0]!.type = section
       recentBatch = segments
       wines.push(...segments)
       return
@@ -858,6 +893,7 @@ export function matchMenu(
     price: w.price,
     description: w.description.join(' ') || undefined,
     type: w.type,
+    unsure: w.unsure,
   }))
   return matchParsedMenuWines(parsed, cellar, rankingPreference, tastePrior)
 }
