@@ -1,4 +1,4 @@
-import { createReadStream, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
+import { createReadStream, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path'
@@ -6,7 +6,8 @@ import { defineConfig, type Plugin, type ResolvedConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { FETCH_APPLE_LOGO, missingAppleLogo } from './scripts/apple-sign-in-logo.ts'
 import { HARNESS_ENV } from './scripts/harness/env.ts'
-import { APP_STORE_URL } from './src/brand.ts'
+import { liveBadges, withBadges, type LiveBadge } from './scripts/store-badges.ts'
+import { APP_STORE_LIVE, APP_STORE_URL, PLAY_STORE_LIVE } from './src/brand.ts'
 import { OCR_ASSETS, OCR_DIR } from './src/ocrAssets.ts'
 
 const require = createRequire(import.meta.url)
@@ -47,11 +48,14 @@ function decantiOcrAssets(emit: boolean): Plugin {
  */
 function decantiSite(): Plugin {
   let outDir = 'dist'
+  let badges: LiveBadge[] = []
   return {
     name: 'decanti-site',
     apply: 'build',
     configResolved(config) {
       outDir = config.build.outDir
+      // Before anything is written, so a live store without its badge stops the build.
+      badges = liveBadges({ 'app-store': APP_STORE_LIVE, 'play-store': PLAY_STORE_LIVE })
     },
     transformIndexHtml: {
       order: 'pre',
@@ -59,17 +63,18 @@ function decantiSite(): Plugin {
         return readFileSync(new URL('./site/index.html', import.meta.url), 'utf8')
       },
     },
-    // iOS Smart App Banner on every page, once the App Store listing exists.
+    // Once a listing is live: its store badge, and the iOS Smart App Banner.
     closeBundle() {
+      if (badges.length > 0) mkdirSync(join(outDir, 'badges'), { recursive: true })
+      for (const { file, source } of badges) writeFileSync(join(outDir, 'badges', file), source)
       const appId = APP_STORE_URL.match(/\/id(\d+)/)?.[1]
       const banner = appId ? `<meta name="apple-itunes-app" content="app-id=${appId}" />` : ''
       for (const file of readdirSync(outDir)) {
         if (!file.endsWith('.html')) continue
         const path = join(outDir, file)
         const html = readFileSync(path, 'utf8')
-        if (html.includes('<!-- decanti:app-banner -->')) {
-          writeFileSync(path, html.replace('<!-- decanti:app-banner -->', banner))
-        }
+        const built = withBadges(html, badges).replace('<!-- decanti:app-banner -->', banner)
+        if (built !== html) writeFileSync(path, built)
       }
     },
   }

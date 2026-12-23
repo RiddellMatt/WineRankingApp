@@ -8,7 +8,8 @@
       name="description"
       content="Decanti is a wine ranking app for iPhone and Android. Rate every bottle you try, keep a want-to-try list, scan restaurant wine lists, and share your cellar with friends."
     />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" href="/icons/favicon-96.png" sizes="96x96" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="canonical" href="https://decantiwine.com/" />
     <meta name="theme-color" content="#12080c" />
@@ -38,7 +39,6 @@
     />
     <meta name="twitter:image" content="https://decantiwine.com/og-image.png" />
     <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/fonts/fonts.css" />
     <link rel="stylesheet" href="/site.css" />
     <script type="application/ld+json">
       {
@@ -104,10 +104,7 @@
     data-play-store-listing="https://play.google.com/store/apps/details?id=com.northline.decanti"
   >
     <header class="site-bar">
-      <a class="site-brand" href="/">
-        <img src="/icons/apple-touch-icon.png" alt="" width="36" height="36" />
-        <span>Decanti</span>
-      </a>
+      <a class="site-brand" href="/">Decanti</a>
       <a class="site-bar-link" href="#get">Get the app</a>
     </header>
 
@@ -138,14 +135,8 @@
             keeps your cellar ranked and shares it with friends.
           </p>
           <div class="store-row" id="get">
-            <a class="store-btn" id="open-app-store" hidden href="">
-              <span class="store-btn-small">Download on the</span>
-              <span class="store-btn-big">App Store</span>
-            </a>
-            <a class="store-btn" id="open-play-store" hidden href="">
-              <span class="store-btn-small">Get it on</span>
-              <span class="store-btn-big">Google Play</span>
-            </a>
+            <a class="store-badge" id="open-app-store" hidden href="">Download on the App Store</a>
+            <a class="store-badge" id="open-play-store" hidden href="">Get it on Google Play</a>
             <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
           </div>
           <p class="fine">Free to start. Pro has a 14-day free trial.</p>
@@ -307,6 +298,10 @@
       <a href="/support.html">Support</a>
       <a href="mailto:info@decantiwine.com">Contact</a>
       <span>© Decanti</span>
+      <p class="legal">
+        Android is a trademark of Google LLC. Apple and iPhone are trademarks of Apple Inc., registered
+        in the U.S. and other countries. App Store is a service mark of Apple Inc.
+      </p>
     </footer>
 
     <script src="/store-routing.js"></script>

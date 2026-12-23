@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { APP_STORE_LIVE, APP_STORE_URL, PLAY_STORE_LIVE, PLAY_STORE_URL } from '../src/brand.ts'
@@ -141,4 +142,65 @@ test('guide pages describe Pro scans and ranking truthfully', () => {
   const journal = read('public/wine-journal.html')
   assert.match(mainText(journal), /ranks the list by your scores/)
   assert.doesNotMatch(journal, /buy again sit at the top|ranked journal of what you would buy again/)
+})
+
+// Issue #515: one style for the whole site.
+
+const ALL_PAGES = [
+  ...STORE_PAGES,
+  'public/404.html',
+  'public/support.html',
+  'public/privacy.html',
+  'public/terms.html',
+  'public/delete-account.html',
+  'public/reset-password.html',
+  'public/login-callback.html',
+]
+
+test('every page takes its look from site.css, with the same header brand', () => {
+  for (const page of ALL_PAGES) {
+    const html = read(page)
+    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1].replace(/^\.?\//, '')), ['site.css'], page)
+    assert.doesNotMatch(html, /<style|\sstyle=/, page)
+    assert.match(html, /<header class="site-bar">\s*<a class="site-brand" href="\.?\/">Decanti<\/a>/, page)
+  }
+})
+
+test("site.css uses the Red theme's colours and the type scale", () => {
+  const app = read('src/index.css')
+  const css = read('public/site.css')
+  const token = (source: string, name: string) => source.match(new RegExp(`${name}: ([^;]+);`))?.[1]
+  // The first block in src/index.css with each name is the Red theme or the shared scale.
+  for (const name of ['--bg', '--bg-soft', '--surface', '--border', '--text', '--text-dim', '--text-faint', '--accent', '--accent-hover', '--gold']) {
+    assert.equal(token(css, name), token(app, name), name)
+  }
+  assert.equal(token(css, '--gold-soft'), token(app, '--brand-gold-soft'))
+  for (const step of [11, 12, 13, 15, 16, 17, 20, 22, 24, 28, 34]) assert.equal(token(css, `--fs-${step}`), token(app, `--fs-${step}`))
+  const sizes = [...css.matchAll(/font-size: ([^;]+);/g)].map((m) => m[1]).filter((size) => !/^var\(--fs-\d+\)$/.test(size))
+  assert.equal(sizes.length, 1, `only the hero headline is off the scale: ${sizes.join(', ')}`)
+  assert.match(sizes[0], /^clamp\(/)
+  assert.doesNotMatch(css, /Georgia|(?<!sans-)serif|prefers-color-scheme/)
+})
+
+test('pages that name Apple or Android credit the trademarks once', () => {
+  const credit = 'Android is a trademark of Google LLC. Apple and iPhone are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.'
+  for (const page of ALL_PAGES) {
+    const html = read(page)
+    const text = html.replace(/<(head|script)\b[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
+    const names = /iPhone|Android|App Store/.test(text)
+    assert.equal(text.split(credit).length - 1, names ? 1 : 0, page)
+  }
+})
+
+test('the hand-over pages keep their redirect, and no stylesheet can hold it up', () => {
+  for (const [page, hash] of [
+    ['public/reset-password.html', '5dd0f7af55e73d7a93fd8974e8c7bd2bc89d72853c230eac07f3ed3edf85d71e'],
+    ['public/login-callback.html', '3a3550ff90d70a80ea39680bfd7918d4e27a0ceaf2325fb69aa7da490a6dfd4f'],
+  ]) {
+    const html = read(page)
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? ''
+    assert.equal(createHash('sha256').update(script).digest('hex'), hash, `${page}: the redirect changed. Check sign-in and password reset on both phones before updating this.`)
+    assert.ok(html.indexOf('rel="stylesheet"') > html.indexOf('</script>'), `${page}: a stylesheet above the script delays the redirect`)
+    assert.match(html, />Open Decanti<\/a>/, page)
+  }
 })

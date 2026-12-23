@@ -5,23 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Returning to Decanti</title>
-    <style>
-      body {
-        margin: 0;
-        min-height: 100vh;
-        display: grid;
-        place-items: center;
-        background: #12080c;
-        color: #f7eef1;
-        font: 500 17px/1.4 Georgia, "Times New Roman", serif;
-      }
-      a {
-        color: #e8b04b;
-      }
-    </style>
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" href="./icons/favicon-96.png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   </head>
-  <body>
-    <p>Returning to Decanti… <a id="open" href="com.northline.decanti://login-callback">Open Decanti</a></p>
+  <body class="handoff">
+    <header class="site-bar">
+      <a class="site-brand" href="./">Decanti</a>
+    </header>
+    <main>
+      <p>Returning to Decanti… <a id="open" href="com.northline.decanti://login-callback">Open Decanti</a></p>
+    </main>
     <script>
       // Supabase lands here over https. Chrome Custom Tabs will not follow a
       // custom-scheme redirect on their own, but they will open an Android intent.
@@ -37,5 +32,7 @@
       open.href = target
       window.location.replace(target)
     </script>
+    <!-- After the script: a stylesheet above it would hold the redirect up while it loads. -->
+    <link rel="stylesheet" href="./site.css" />
   </body>
 </html>

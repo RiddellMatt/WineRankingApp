@@ -16,17 +16,21 @@
     />
     <meta property="og:url" content="https://decantiwine.com/wine-journal.html" />
     <meta property="og:image" content="https://decantiwine.com/og-image.png" />
-    <link rel="stylesheet" href="./guides.css" />
+    <link rel="icon" href="./favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" href="./icons/favicon-96.png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./site.css" />
     <!-- decanti:app-banner -->
   </head>
   <body
+    class="doc"
     data-app-store=""
     data-play-store=""
     data-app-store-listing="https://apps.apple.com/app/id6829230183"
     data-play-store-listing="https://play.google.com/store/apps/details?id=com.northline.decanti"
   >
-    <header>
-      <a href="./">Decanti</a>
+    <header class="site-bar">
+      <a class="site-brand" href="./">Decanti</a>
     </header>
     <main>
       <h1>A wine journal that stays ranked</h1>
@@ -43,17 +47,23 @@
         Decanti is an app for iPhone and Android, and one account works on both, so the journal
         follows you to a new phone.
       </p>
-      <a class="btn" id="open-app-store" hidden href="">Download on the App Store</a>
-      <a class="btn" id="open-play-store" hidden href="">Get it on Google Play</a>
-      <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
+      <div class="store-row">
+        <a class="store-badge" id="open-app-store" hidden href="">Download on the App Store</a>
+        <a class="store-badge" id="open-play-store" hidden href="">Get it on Google Play</a>
+        <p class="soon" id="store-soon">Coming soon to iPhone and Android.</p>
+      </div>
       <a class="btn ghost" href="./">About Decanti</a>
     </main>
-    <footer>
+    <footer class="site-foot">
       <a href="./restaurant-wine-list.html">Restaurant wine list</a>
       <a href="./cellar-tracker.html">Cellar tracker</a>
       <a href="./privacy.html">Privacy</a>
       <a href="./terms.html">Terms</a>
       <a href="./support.html">Support</a>
+      <p class="legal">
+        Android is a trademark of Google LLC. Apple and iPhone are trademarks of Apple Inc., registered
+        in the U.S. and other countries. App Store is a service mark of Apple Inc.
+      </p>
     </footer>
     <script src="./store-routing.js"></script>
     <script src="./landing.js"></script>
