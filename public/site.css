@@ -52,6 +52,8 @@ body {
   font-family: var(--font-body);
   font-size: var(--fs-16);
   line-height: 1.55;
+  /* An email address or a long link breaks rather than push the page sideways. */
+  overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -70,7 +72,6 @@ h2,
 h3 {
   font-family: var(--font-display);
   letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
 }
 
 [hidden] {
@@ -83,14 +84,17 @@ main,
   width: 100%;
   max-width: 68rem;
   margin: 0 auto;
-  padding-left: 1.25rem;
-  padding-right: 1.25rem;
+  /* 6.25vw is the same 20px on the narrowest phone, so large text widens the text, not the margins. */
+  padding-left: min(1.25rem, 6.25vw);
+  padding-right: min(1.25rem, 6.25vw);
 }
 
 .site-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem 1rem;
   padding-top: 1.25rem;
   padding-bottom: 1.25rem;
 }
@@ -470,6 +474,7 @@ main,
 }
 
 .plan-price span {
+  display: inline-block;
   color: var(--text-dim);
   font-size: var(--fs-16);
   font-weight: 600;
@@ -520,6 +525,11 @@ main,
   padding: 0 0 2.5rem;
 }
 
+.doc .guides {
+  justify-content: flex-start;
+  padding: 1rem 0 0;
+}
+
 .guides a,
 .site-foot a {
   display: inline-flex;
@@ -552,10 +562,9 @@ main,
 
 /* ── Text pages: guides, share, support, privacy, terms, account deletion, 404 ── */
 
-.doc .site-bar,
-.doc main,
-.doc .site-foot {
-  max-width: 40rem;
+/* Text starts at the header's left edge on every page, and stops at a readable line length. */
+.doc main > * {
+  max-width: 37.5rem;
 }
 
 .doc main {
@@ -612,44 +621,8 @@ main,
   margin-top: 0;
 }
 
-/* ── Pages that hand over to the app: password reset, sign-in return ── */
-
-.handoff {
-  display: grid;
-  grid-template-rows: auto 1fr;
-}
-
-.handoff main {
-  align-self: center;
-  max-width: 24.5rem;
-  padding-bottom: 5rem;
-  text-align: center;
-}
-
-.handoff h1 {
-  margin: 0 0 0.5rem;
-  font-size: var(--fs-24);
-  line-height: 1.25;
-}
-
-.handoff p {
-  margin: 0 0 1rem;
-  text-wrap: balance;
-  color: var(--text-dim);
-}
-
-.handoff .btn {
-  display: flex;
-  justify-content: center;
-  margin: 1.5rem 0 1rem;
-}
-
-.handoff .note {
-  color: var(--text-faint);
-  font-size: var(--fs-15);
-}
-
-@media (max-width: 760px) {
+/* 760px at the default text size. In em, so larger text gets one column sooner. */
+@media (max-width: 47.5em) {
   .hero {
     grid-template-columns: 1fr;
     gap: 2.5rem;
@@ -673,5 +646,71 @@ main,
   .features,
   .plans {
     grid-template-columns: 1fr;
+  }
+}
+
+/* A phone at about double text size: the drawn phone keeps whole words by dropping its
+   rank numbers, colour dots and most of its padding. */
+@media (max-width: 15em) {
+  .phone {
+    padding: 0.25rem;
+  }
+
+  .phone-screen {
+    padding: 1rem 0.35rem 0.5rem;
+  }
+
+  .phone .rank,
+  .phone .dot {
+    display: none;
+  }
+}
+
+/* ── Print and Save as PDF: dark text on white, on every page ── */
+
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: #fff;
+    --bg-soft: #fff;
+    --surface: #fff;
+    --border: #bbb;
+    --text: #1a1014;
+    --text-dim: #40343a;
+    --text-faint: #5c4a52;
+    --accent: #1a1014;
+    --gold: #1a1014;
+    --gold-soft: #1a1014;
+  }
+
+  body,
+  .notice,
+  .btn,
+  .features article,
+  .plan {
+    background: none;
+    color: var(--text);
+  }
+
+  .btn {
+    border: 1px solid var(--border);
+  }
+
+  /* The logo is a background, which printing leaves out unless asked. */
+  .site-brand::before {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* On-screen only: the drawn phone and the jump to "Get the app". */
+  .phone,
+  .site-bar-link {
+    display: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
   }
 }

@@ -15,6 +15,8 @@ const PAGES = [
   'index', '404', 'share', 'support', 'privacy', 'terms', 'delete-account',
   'wine-journal', 'restaurant-wine-list', 'cellar-tracker', 'reset-password', 'login-callback',
 ].map((name) => `${name}.html`)
+/** Styled inline: their redirect stops a linked stylesheet (scripts/site-pages.test.ts). */
+const HANDOFF_PAGES = ['reset-password.html', 'login-callback.html']
 const STORE_PAGES = ['index', 'share', 'wine-journal', 'restaurant-wine-list', 'cellar-tracker'].map((name) => `${name}.html`)
 const APPLE_URL = 'https://apps.apple.com/app/id6829230183'
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.northline.decanti'
@@ -86,13 +88,14 @@ test('with both stores off, the site ships no badge and every file its pages ask
       assert.doesNotMatch(html, /\/badges\/|apple-itunes-app/, page)
       const links = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon|stylesheet|preload)"[^>]*href="([^"]+)"/g)].map((m) => m[1])
       const sources = [...html.matchAll(/\ssrc="([^"]+)"/g)].map((m) => m[1])
-      for (const url of [...links, ...sources]) {
+      const inline = [...html.matchAll(/url\('?([^')]+)'?\)/g)].map((m) => m[1])
+      for (const url of [...links, ...sources, ...inline]) {
         assert.match(url, /^\.?\/[^/]/, `${page} loads ${url} from this site`)
         assert.ok(existsSync(join(dist, url)), `${page}: ${url} is in the build`)
       }
       assert.deepEqual(
         links.filter((url) => /icon|css$/.test(url)).map((url) => posix.join('/', url)),
-        ['/favicon.ico', '/icons/favicon-96.png', '/icons/apple-touch-icon.png', '/site.css'],
+        ['/favicon.ico', '/icons/favicon-96.png', '/icons/apple-touch-icon.png', ...(HANDOFF_PAGES.includes(page) ? [] : ['/site.css'])],
         page,
       )
     }
@@ -194,31 +197,80 @@ test('the favicon shows the glass at 16 and 32px on light and dark tabs', async 
           if (!corner && contrast(at(x, y), tile) >= 3) glass++
         }
       }
-      assert.ok(glass / size ** 2 >= 0.15, `${size}px on ${background}: ${((100 * glass) / size ** 2).toFixed(1)}%`)
+      // 16px has its own, bolder drawing: about 30%, where the app icon scaled down had 17%.
+      assert.ok(glass / size ** 2 >= (size === 16 ? 0.25 : 0.15), `${size}px on ${background}: ${((100 * glass) / size ** 2).toFixed(1)}%`)
     }
   }
+  // The 16px entry is the drawing in the repo, give or take another machine's rounding.
+  const pixels = (image: Buffer | string) => sharp(image).ensureAlpha().raw().toBuffer()
+  const drawn = await pixels(join(ROOT, 'resources/app-icons/favicon-16.svg'))
+  const shipped = await pixels(images[0].png)
+  assert.equal(shipped.length, drawn.length)
+  assert.ok(shipped.every((value, i) => Math.abs(value - drawn[i]) <= 24), 'favicon-16.svg changed: run npm run icons:app')
   const touch = await sharp(join(ROOT, 'public/icons/apple-touch-icon.png')).metadata()
   assert.deepEqual([touch.width, touch.height, touch.hasAlpha], [180, 180, false])
   assert.equal((await sharp(join(ROOT, 'public/icons/favicon-96.png')).metadata()).width, 96)
 })
 
+const REMOVED = [
+  'favicon.svg', 'favicon.png', 'guides.css', 'icon-source.svg', 'generate-icons.mjs',
+  'brand/logo-navy.png', 'brand/logo-red.svg', 'brand/app-icon-navy-preview.jpg',
+  'brand/theme-preview-navy.svg', 'brand/theme-preview-light.svg', 'brand/theme-preview-classic.svg', 'brand/theme-preview-red.jpg',
+  'icons/pwa-192.png', 'icons/pwa-192-navy.png', 'icons/pwa-512.png', 'icons/pwa-512-navy.png',
+]
+
+/** The same names without an extension, or with one of the old variants after them. */
+const REMOVED_PARTS = [
+  /logo-navy/, /theme-preview-(navy|light|classic|red|\$)/, /app-icon-navy-preview/, /pwa-(192|512|\$)/, /icon-source/, /generate-icons/,
+]
+
+/**
+ * The removed files that `source` names, whole or built from parts. A variable in a
+ * path stands for any text, so `icons/${name}-${size}.png` counts: it can make
+ * icons/pwa-192.png. If a new path is stopped here and can't, give it a name that says so.
+ *
+ * It can't catch a name with nothing to recognise in the source: a file name that is all
+ * variable outside icons/ and brand/ (`${dir}/${file}`), one put together over several
+ * statements or with join() or replace(), or one that comes from the database, an email
+ * template or a store listing (docs/OWNER_TODO.md covers the last two).
+ */
+function removedNames(source: string): string[] {
+  const removed = REMOVED.map((path) => path.split('/').at(-1) as string)
+  // Read 'a-' + 'b' as one string, and 'a-' + x + '.png' as a template. \0 is a variable.
+  const joined = source
+    .replace(/\$\{[^{}]*\}/g, '\0')
+    .replace(/(['"`])\s*\+\s*(['"`])/g, '')
+    .replace(/['"`]\s*\+\s*[\w.$?!()[\]]+\s*\+\s*['"`]/g, '\0')
+    .replace(/((?:icons|brand)\/[\w-]*)['"`]\s*\+\s*\w+/g, '$1\0')
+  const found = removed.filter((name) => joined.includes(name))
+  for (const part of REMOVED_PARTS) found.push(...(source.match(part)?.slice(0, 1) ?? []))
+  for (const [built] of joined.matchAll(/[\w./:-]*\0[\w./:\0-]*/g)) {
+    const folder = built.split('/').at(-2) ?? ''
+    const [stem, extension] = (built.split('/').at(-1) as string).split(/\.(?=[^.]*$)/)
+    // With no word or no extension to go by, only the folder says it is one of these.
+    const known = /(^|\0)(icons|brand)$/.test(folder)
+    if (!stem || (!known && (extension === undefined || !/[a-z]{3}/i.test(stem)))) continue
+    const part = (text: string) => text.replace(/\./g, '\\.').replace(/\0/g, '[\\w.-]*')
+    // No extension: the variable may hold it.
+    const pattern = new RegExp(`^${part(stem)}${extension === undefined ? '(\\.\\w+)?' : `\\.${part(extension)}`}$`)
+    if (/\0/.test(stem + extension) && removed.some((name) => pattern.test(name))) found.push(built.replaceAll('\0', '${…}'))
+  }
+  return found
+}
+
 test('nothing names a brand file that was removed', () => {
-  const removed = [
-    /favicon\.(svg|png)/, /logo-navy/, /logo-red\.svg/, /theme-preview-(navy|light|classic|red|\$)/, /app-icon-navy-preview/,
-    /pwa-(192|512|\$)/, /icon-source/, /generate-icons/, /guides\.css/,
-  ]
   const self = 'scripts/site-build.test.ts'
   // Tracked, plus new files not yet added.
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
     .split('\n').filter((path) => path && path !== self && existsSync(join(ROOT, path)))
   const found: string[] = []
   for (const path of files) {
-    for (const name of removed) if (name.test(path)) found.push(`${path} is back`)
+    if (removedNames(path).length > 0) found.push(`${path} is back`)
     const data = readFileSync(join(ROOT, path))
     if (data.includes(0)) continue // Binary.
     const source = data.toString('utf8')
-    for (const name of removed) if (name.test(source)) found.push(`${path}: ${source.match(name)?.[0]}`)
-    // Paths built from parts: `${brandBase}/logo.png`, `${BASE_URL}icons/${name}.png`.
+    for (const name of removedNames(source)) found.push(`${path}: ${name}`)
+    // And the app's own paths, `${brandBase}/logo.png` or `icons/${name}.png`, lead to a file.
     if (!path.startsWith('src/')) continue
     for (const [, dir, file] of source.matchAll(/(brandBase\}\/|\bbrand\/|\bicons\/)([\w-]+(?:\$\{\w+\})?\.(?:png|jpg|svg|ico))/g)) {
       const folder = dir.startsWith('icons') ? 'public/icons' : 'public/brand'
@@ -227,4 +279,23 @@ test('nothing names a brand file that was removed', () => {
     }
   }
   assert.deepEqual(found, [])
+})
+
+test('a removed file built from parts is caught', () => {
+  for (const source of [
+    "`${brandBase}/logo${suffix}.png`",
+    "'brand/logo-' + 'navy.png'",
+    '`icons/${name}-${size}.png`',
+    '`${import.meta.env.BASE_URL}icons/pwa-192${s}.png`',
+    "base + 'icons/pwa-' + size + '.png'",
+    '`brand/theme-preview-${theme}.svg`',
+    'https://decantiwine.com/icons/pwa-512.png',
+    "'icons/' + file",
+    '`${brandBase}/app-icon-${theme}-preview.${type}`',
+  ]) {
+    assert.notDeepEqual(removedNames(source), [], source)
+  }
+  for (const source of ['`${brandBase}/logo-red.png`', '`icons/apple-touch-icon${suffix}.png`', '`shots/${name}-${size}.png`']) {
+    assert.deepEqual(removedNames(source), [], source)
+  }
 })

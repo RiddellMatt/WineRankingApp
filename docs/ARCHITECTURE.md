@@ -23,7 +23,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 | `ios/App`, `android/` | Native projects. App-local iOS code is in `ios/App/App/`, with the app's privacy manifest (`PrivacyInfo.xcprivacy`; keep it matching the App Privacy answers in `docs/LAUNCH_READINESS.md`). |
 | `mobile/` | Setup guides: Apple sign-in, RevenueCat, AdMob, push, Codemagic, releases, raising the minimum version. |
 | `.claude/skills/` | Project skills: `reel-review` (reels vs Decanti), `reddit-scout` (Reddit pain points into feature and app ideas; reports in `docs/reddit-scout/`). |
-| `public/` | Static pages: privacy, terms, support, delete-account, share, guides, the 404 page, login and password-reset callbacks. `site.css` styles every one of them and `site/index.html`, always dark, with the Red theme's tokens. `og-image.png` is the link-preview card, rendered from `scripts/og-card.html` by `scripts/generate-og-image.mjs`; `favicon.ico` and `icons/` come from `scripts/generate-app-icons.mjs`. |
+| `public/` | Static pages: privacy, terms, support, delete-account, share, guides, the 404 page, login and password-reset callbacks. `site.css` styles them and `site/index.html`, always dark, with the Red theme's tokens. The two callbacks carry their own inline copy, because their redirect stops a linked stylesheet from loading. `scripts/site-render.test.ts` opens every page in Chromium where Playwright is installed. `og-image.png` is the link-preview card, rendered from `scripts/og-card.html` by `scripts/generate-og-image.mjs`; `favicon.ico` and `icons/` come from `scripts/generate-app-icons.mjs` (the 16px favicon from `resources/app-icons/favicon-16.svg`). |
 
 ## App shell
 

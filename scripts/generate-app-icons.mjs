@@ -1,7 +1,8 @@
 /**
  * Generates iOS App Icon sets, Android launcher PNGs, and the website's icons
  * (favicon.ico, a 96px PNG, the Apple touch icon) from
- * resources/app-icons/white-source.jpg and red-source.jpg
+ * resources/app-icons/white-source.jpg and red-source.jpg. The favicon's 16px entry
+ * has its own drawing, resources/app-icons/favicon-16.svg.
  */
 import sharp from 'sharp'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -12,6 +13,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const whiteSrc = join(root, 'resources/app-icons/white-source.jpg')
 const navySrc = join(root, 'resources/app-icons/navy-source.jpg')
 const redSrc = join(root, 'resources/app-icons/red-source.jpg')
+const favicon16Src = join(root, 'resources/app-icons/favicon-16.svg')
 
 const iosWhite = join(root, 'ios/App/App/Assets.xcassets/AppIcon.appiconset')
 const iosNavy = join(root, 'ios/App/App/Assets.xcassets/AppIconNavy.appiconset')
@@ -114,8 +116,9 @@ for (const [name, size, src] of [
   await sharp(src).rotate().resize(size, size, { fit: 'cover' }).png().toFile(join(webIcons, name))
 }
 
-/** The default icon with the page header's rounded corners (9 of 36px), sharpened so its thin lines survive at 16px. */
+/** The default icon with the page header's rounded corners (9 of 36px), sharpened to keep its thin lines. 16px has its own drawing. */
 async function favicon(size) {
+  if (size === 16) return sharp(favicon16Src).resize(16, 16).png().toBuffer()
   const corner = size / 4
   const mask = Buffer.from(`<svg width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${corner}"/></svg>`)
   return sharp(whiteSrc)

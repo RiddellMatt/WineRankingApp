@@ -22,9 +22,10 @@ Newest first. Each item says where it came from and why it matters.
   3. Tell Claude about any you find. None is the expected answer.
   Why: the pull request deletes old logo files from decantiwine.com, and an email still pointing at one would show a broken image.
 - [ ] **After the website deploys: check the tab icon and the sign-in pages** (2026-12-23, issue #515).
-  1. Open https://decantiwine.com in Safari and in Firefox, in light and in dark mode: the tab shows the wine glass on an off-white tile. Browsers keep old icons, so use a private window if you see the old one.
-  2. On an iPhone, ask for a password reset in the app and tap the link in the email: Decanti opens. On Android, do that and also sign in with Google: both come back to the app.
-  Why: Claude can only test in Chromium. The hand-over pages kept their redirect code but got the site's look, and they are part of signing in.
+  1. Open https://decantiwine.com in Safari and in Firefox, in light and in dark mode: the tab shows a wine glass. Browsers keep old icons, so use a private window if you see the old one. In Safari, also open https://decantiwine.com/privacy.html and choose File → Print: the preview is dark text on white with the logo.
+  2. On an iPhone, ask for a password reset in the app and tap the link in the email: Decanti opens. Go back to the browser: the page it left is dark, with the Decanti logo and a red "Open Decanti" button. On Android, do that and also sign in with Google.
+  3. Tell Claude what you saw. Claude ticks the two #515 lines in `docs/team/NATIVE_CHECKS.md`.
+  Why: Claude can only test in Chromium. These pages are part of signing in, and a page without its style looks like a scam.
 
 ### Minimum version (#454)
 
