@@ -17,8 +17,10 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const APP = 'http://localhost'
 const THEMES = { red: 'classic', white: 'light' }
 const SIZES = ['375x667', '430x932']
+/** Store screenshot sizes in CSS px (scripts/store/shots.mjs). Not design check sizes. */
+const STORE_SIZES = ['440x956', '402x874', '432x768']
 /** The tab bar and home indicator on a Face ID iPhone. */
-const TAB_BAR_PX = 83
+export const TAB_BAR_PX = 83
 /** The smallest and largest text size the app lets a phone ask for, in percent. */
 const TEXT_MIN = (MIN_ROOT_PX / 16) * 100
 const TEXT_MAX = (MAX_ROOT_PX / 16) * 100
@@ -36,6 +38,8 @@ const TYPES = {
 
 /** Requests nothing answered. Any one of them fails the run, whatever the script itself decides. */
 const unanswered = []
+/** What nothing answered so far, for a script that must stop before it writes anything. */
+export const unansweredRequests = () => [...unanswered]
 process.on('exit', () => {
   if (unanswered.length === 0) return
   console.error(`HARNESS FAIL: ${unanswered.length} unmocked request(s):\n  ${[...new Set(unanswered)].join('\n  ')}`)
@@ -177,12 +181,14 @@ function choose(name, value, allowed) {
  *
  * - `account`: 'guest', 'free' (at every free limit), 'pro' or 'signed-out'
  * - `theme`: 'red' or 'white'
- * - `size`: '375x667' or '430x932'
+ * - `size`: '375x667' or '430x932'; the store screenshots use their own (STORE_SIZES)
+ * - `pixelRatio`: screenshot pixels per CSS px
  * - `textScale`: percent, within the app's range (87.5 to 150)
  * - `textBeyondPhone`: allows other sizes (50 to 300), for stress tests only
  * - `offline`: a cold start without signal, after one launch with it.
  *   `page.context().setOffline(false)` brings the connection back.
- * - `tabBar`: 'ios' draws the native tab bar and sets its inset
+ * - `tabBar`: 'ios' draws the native tab bar and sets its inset; 'ios-empty' lays the app
+ *   out the same way but draws nothing there, for pictures that must show only the app
  * - `routes`: answers for single requests (see createBackend)
  * - `emailAccount`: a second person with that account's wines, opened by signing in with email
  * - `store`: a stand-in app store whose link to the account fails (store.ts)
@@ -190,11 +196,11 @@ function choose(name, value, allowed) {
  *   sign-in browser (phone.ts); see `openedInBrowser`, `closeBrowser` and `finishSignIn`
  * - `build`: that phone's installed build number, as text; null when it can't be read
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null, build = '100' } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null, build = '100' } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
-  choose('size', size, SIZES)
-  choose('tabBar', tabBar, [null, 'ios'])
+  choose('size', size, STORE_SIZES.includes(size) ? STORE_SIZES : SIZES)
+  choose('tabBar', tabBar, [null, 'ios', 'ios-empty'])
   choose('phone', phone, [null, 'ios', 'android'])
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
@@ -206,7 +212,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   let context
   try {
     context = await (await launch()).newContext({
-      viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
+      viewport: { width, height }, deviceScaleFactor: pixelRatio, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
       locale: 'en-US', timezoneId: 'America/New_York', serviceWorkers: 'block',
     })
   } catch (error) {
@@ -304,7 +310,9 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   })
 
   const page = await context.newPage()
-  opened.set(page, { account })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  opened.set(page, { account, errors })
   page.once('close', () => void context.close().catch(() => {}))
   /** Waits until the cellar or welcome screen has loaded (offline: given up) and requests have stopped. */
   const settle = async () => {
@@ -328,7 +336,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
       await settle()
       await page.locator('.offline-banner').waitFor()
     }
-    if (tabBar) await page.evaluate(drawTabBar, TAB_BAR_PX)
+    if (tabBar === 'ios') await page.evaluate(drawTabBar, TAB_BAR_PX)
     await assertTheme(page, theme)
     if (unanswered.length) throw new Error(`Harness: unmocked request ${unanswered[0]}`)
   } catch (error) {
@@ -356,6 +364,9 @@ export async function showToast(page) {
   }
   await page.locator('.toast').filter({ hasText: 'Copied your top list.' }).waitFor()
 }
+
+/** Uncaught errors in this page since it opened. */
+export const pageErrors = (page) => [...opened.get(page).errors]
 
 /**
  * Makes the saved session's access token an hour old, as after a night away.

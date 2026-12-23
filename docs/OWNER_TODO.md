@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Store screenshots (#514)
+
+- [ ] **Decide three things about the store screenshots** (2026-12-23, issue #514). Reply in chat; the finished set can't be built without the first.
+  1. Pick one of the art director's directions, once they are on the issue. Both the Red and White themes are captured, so either works.
+  2. Say whether iPhone screenshots without the iPhone tab bar are fine. They come from a browser, which can't draw it, and we don't draw a fake one. The other way is a paid simulator run.
+  3. Read the captions on the issue and say yes or change them. For "Your wine passport, region by region": the passport stamps countries, and a region only after three wines from it, so the shot shows three region stamps above the countries.
+  Why: both store listings need this set before release.
+
 ### Minimum version (#454)
 
 - [ ] **Try the "Time to update" screen on your phone before release** (2026-12-22, issue #454). Do this on the first TestFlight build that contains it.
