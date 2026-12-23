@@ -1,6 +1,8 @@
 // Stopping ads used to leave a start already under way running, so Google's
 // consent form or Apple's tracking prompt could open over "Time to update"
-// (#495). Runs the real bannerAds.ts with a stand-in for the phone and AdMob.
+// (#495). A tab change while ads were starting also asked for a banner before
+// those questions were answered (#546).
+// Runs the real bannerAds.ts with a stand-in for the phone and AdMob.
 import assert from 'node:assert/strict'
 import { after, test, type TestContext } from 'node:test'
 import { createServer } from 'vite'
@@ -12,20 +14,31 @@ const OBTAINED = { status: 'OBTAINED', isConsentFormAvailable: true, canRequestA
 
 /** The phone: what it was asked, what it remembers, and answers held back. */
 const phone = {
+  platform: 'ios' as 'ios' | 'android',
   calls: [] as string[],
   consent: REQUIRED as typeof REQUIRED,
+  formAnswer: OBTAINED as typeof REQUIRED,
   tracking: 'notDetermined',
   npa: [] as boolean[],
+  margins: [] as number[],
+  /** The plugin on an iPhone never answers a banner asked for before this. */
+  initialized: false,
+  /** What the banner has to clear: the iPhone's safe area, or Android's menu. */
+  bottom: 34,
   listeners: new Set<{ event: string; heard: (data: unknown) => void }>(),
   held: new Map<Call, Promise<void>[]>(),
 }
 const answers: Record<Call, (...args: never[]) => unknown> = {
   requestConsentInfo: () => phone.consent,
-  showConsentForm: () => (phone.consent = OBTAINED),
+  showConsentForm: () => (phone.consent = phone.formAnswer),
   trackingAuthorizationStatus: () => ({ status: phone.tracking }),
   requestTrackingAuthorization: () => void (phone.tracking = 'authorized'),
-  initialize: () => undefined,
-  showBanner: (options: { npa: boolean }) => void phone.npa.push(options.npa),
+  initialize: () => void (phone.initialized = true),
+  showBanner: (options: { npa: boolean; margin: number }) => {
+    if (phone.platform === 'ios' && !phone.initialized) return new Promise(() => {})
+    phone.npa.push(options.npa)
+    phone.margins.push(options.margin)
+  },
   removeBanner: () => undefined,
   addListener: (event: string, heard: (data: unknown) => void) => {
     const listener = { event, heard }
@@ -50,12 +63,20 @@ function hold(name: Call) {
 
 const classes = new Set<string>()
 const element = () => ({ style: {}, remove() {}, getBoundingClientRect: () => ({ height: 83 }) })
+class HTMLElement {
+  querySelector() { return null }
+  getBoundingClientRect() { return { height: phone.bottom, top: 667 - phone.bottom } }
+}
 Object.assign(globalThis, {
   fakeAdMob: AdMob,
+  fakePhone: phone,
+  HTMLElement,
+  innerHeight: 667,
   window: globalThis,
-  getComputedStyle: () => ({ getPropertyValue: () => '34px' }),
+  getComputedStyle: () => ({ getPropertyValue: () => `${phone.bottom}px` }),
   document: {
     createElement: element,
+    querySelector: () => (phone.platform === 'android' ? new HTMLElement() : null),
     documentElement: {
       appendChild() {},
       style: { setProperty() {}, removeProperty() {} },
@@ -69,7 +90,7 @@ Object.assign(globalThis, {
 })
 
 const FAKES: Record<string, string> = {
-  '@capacitor/core': "export const Capacitor = { getPlatform: () => 'ios', isNativePlatform: () => true, isPluginAvailable: () => true }",
+  '@capacitor/core': "export const Capacitor = { getPlatform: () => globalThis.fakePhone.platform, isNativePlatform: () => true, isPluginAvailable: () => true }",
   '@capacitor-community/admob': `
     export const AdMob = globalThis.fakeAdMob
     export const AdmobConsentStatus = { REQUIRED: 'REQUIRED' }
@@ -99,11 +120,12 @@ const settle = async () => {
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve))
 }
 
-/** A fresh install on an iPhone: neither question answered yet. */
-async function install(t: TestContext) {
-  Object.assign(phone, { calls: [], consent: REQUIRED, tracking: 'notDetermined', npa: [], listeners: new Set(), held: new Map() })
+/** A fresh install, on an iPhone unless said: neither question answered yet. */
+async function install(t: TestContext, platform: typeof phone.platform = 'ios') {
+  Object.assign(phone, { platform, formAnswer: OBTAINED, margins: [], initialized: false, bottom: platform === 'ios' ? 34 : 80, calls: [], consent: REQUIRED, tracking: 'notDetermined', npa: [], listeners: new Set(), held: new Map() })
   classes.clear()
-  classes.add('native-app').add('native-ios-tab-bar')
+  classes.add('native-app')
+  if (platform === 'ios') classes.add('native-ios-tab-bar')
   t.mock.method(console, 'info', () => {})
   t.mock.method(console, 'warn', () => {})
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 })
@@ -241,4 +263,173 @@ for (const how of ['rejects', 'times out'] as const) {
     assert.deepEqual(app.asked(), ['requestConsentInfo', 'initialize', 'showBanner'])
     assert.deepEqual(phone.npa, [true])
   })
+}
+
+/** A tab change or the iPhone tab bar settling, which move the banner, given time to do it. */
+async function refresh(app: Awaited<ReturnType<typeof install>>) {
+  void app.refreshBannerMargin(true)
+  await app.wait(3_000)
+}
+const banners = (calls: string[]) => calls.filter((name) => name === 'showBanner' || name === 'removeBanner')
+const BLOCKED = { status: 'REQUIRED', isConsentFormAvailable: false, canRequestAds: false }
+
+/** How long each wait may stay open; a listener has no limit. */
+const LIMITS: [Call, number][] = [
+  ['addListener', 60_000],
+  ['requestConsentInfo', 12_000],
+  ['showConsentForm', 120_000],
+  ['trackingAuthorizationStatus', 5_000],
+  ['requestTrackingAuthorization', 120_000],
+  ['initialize', 15_000],
+]
+
+for (const platform of ['ios', 'android'] as const) {
+  const limits = LIMITS.filter(([at]) => platform === 'ios' || !at.includes('racking'))
+  for (const [at, limit] of limits) {
+    test(`${platform}, criterion 1: a tab change while waiting at ${at} asks for no banner (#546)`, async (t) => {
+      const app = await install(t, platform)
+      const held = hold(at)
+      void app.startBannerAds()
+      await app.wait(0)
+      assert.equal(phone.calls.at(-1), at)
+      for (let waited = 0; waited + 3_000 < limit; waited += 3_000) {
+        await refresh(app)
+        assert.deepEqual([banners(app.asked()), app.slot()], [[], false])
+      }
+      // One just before the answer isn't saved for later either: the start asks for its own banner.
+      void app.refreshBannerMargin(true)
+      held.release()
+      await app.wait(3_000)
+      assert.deepEqual(banners(app.asked()), ['showBanner'])
+      assert.deepEqual(phone.npa, [false])
+    })
+  }
+
+  test(`${platform}, criterion 2: a fresh install with tab changes during the questions gets one banner after them (#546)`, async (t) => {
+    const app = await install(t, platform)
+    const questions = limits.filter(([at]) => at !== 'addListener').map(([at]) => hold(at))
+    void app.startBannerAds()
+    for (const question of questions) {
+      await refresh(app)
+      question.release()
+    }
+    await app.wait(0)
+    await refresh(app)
+    const asked = app.asked()
+    assert.deepEqual(banners(asked), ['showBanner'])
+    assert.deepEqual(asked.slice(-2), ['initialize', 'showBanner'])
+    assert.deepEqual(phone.npa, [false])
+    app.say('size', { height: 62 })
+    assert.deepEqual([app.phase(), app.slot()], ['loaded', true])
+  })
+
+  test(`${platform}, criterion 3: a returning person with a 2 s consent check gets the banner (#546)`, async (t) => {
+    const app = await install(t, platform)
+    Object.assign(phone, { consent: OBTAINED, tracking: 'authorized' })
+    const held = hold('requestConsentInfo')
+    void app.startBannerAds()
+    await app.wait(1_000)
+    void app.refreshBannerMargin(true)
+    await app.wait(1_000)
+    assert.deepEqual([app.asked(), app.slot()], [['requestConsentInfo'], false])
+    held.release()
+    await app.wait(3_000)
+    const tracking = platform === 'ios' ? ['trackingAuthorizationStatus'] : []
+    assert.deepEqual(app.asked(), [...tracking, 'initialize', 'showBanner'])
+    assert.deepEqual(phone.npa, [false])
+    app.say('size', { height: 62 })
+    assert.deepEqual([app.phase(), app.slot()], ['loaded', true])
+  })
+
+  for (const at of ['requestConsentInfo', 'showConsentForm'] as const) {
+    for (const how of ['rejects', 'times out'] as const) {
+      for (const tabChange of [true, false]) {
+        test(`${platform}, criterion 4: ${at} ${how} ${tabChange ? 'after a tab change' : 'with no tab change'}, then one non-personalised banner (#546)`, async (t) => {
+          const app = await install(t, platform)
+          const held = hold(at)
+          void app.startBannerAds()
+          await app.wait(1_000)
+          if (tabChange) void app.refreshBannerMargin(true)
+          // Up to just before the time limit.
+          await app.wait(at === 'showConsentForm' ? 118_000 : 10_000)
+          assert.deepEqual([app.asked().at(-1), app.slot()], [at, false])
+          ENDS[how](held)
+          await app.wait(5_000)
+          assert.deepEqual(app.asked(), ['initialize', 'showBanner'])
+          assert.deepEqual(phone.npa, [true])
+        })
+      }
+    }
+  }
+
+  for (const at of ['requestConsentInfo', 'showConsentForm'] as const) {
+    test(`${platform}, criterion 5: ads blocked by the answer to ${at} never ask for a banner (#546)`, async (t) => {
+      const app = await install(t, platform)
+      phone[at === 'showConsentForm' ? 'formAnswer' : 'consent'] = BLOCKED
+      const held = hold(at)
+      void app.startBannerAds()
+      await refresh(app)
+      assert.deepEqual([banners(app.asked()), app.slot()], [[], false])
+      held.release()
+      await app.wait(3_000)
+      await refresh(app)
+      assert.deepEqual([app.asked(), app.slot(), app.phase()], [[], false, 'blocked'])
+    })
+  }
+
+  test(`${platform}, criterion 6: once shown, the banner moves once for a new margin and not for the same one (#546)`, async (t) => {
+    const app = await install(t, platform)
+    void app.startBannerAds()
+    await app.wait(3_000)
+    app.say('size', { height: 62 })
+    app.asked()
+    await refresh(app)
+    assert.deepEqual(app.asked(), [])
+
+    phone.bottom += 20
+    void app.refreshBannerMargin(true)
+    await refresh(app)
+    assert.deepEqual(app.asked(), ['removeBanner', 'showBanner'])
+    assert.equal(phone.margins.length, 2)
+    assert.equal(phone.margins[1] - phone.margins[0], 20)
+    app.say('size', { height: 62 })
+    await refresh(app)
+    assert.deepEqual(app.asked(), [])
+  })
+
+  for (const at of ['requestConsentInfo', 'initialize'] as const) {
+    test(`${platform}, criterion 7: stopped and started again, a tab change while waiting at ${at} asks for no banner (#546)`, async (t) => {
+      const app = await install(t, platform)
+      void app.startBannerAds()
+      await app.wait(3_000)
+      app.say('size', { height: 62 })
+      // Still on its way when ads stop.
+      void app.refreshBannerMargin(true)
+      await app.stopBannerAds()
+      app.asked()
+
+      const held = hold(at)
+      void app.startBannerAds()
+      await refresh(app)
+      assert.deepEqual([banners(app.asked()), app.slot()], [[], false])
+      held.release()
+      await app.wait(3_000)
+      assert.deepEqual(banners(app.asked()), ['showBanner'])
+      assert.deepEqual(phone.npa, [false, false])
+    })
+  }
+
+  for (const how of ['rejects', 'times out'] as const) {
+    test(`${platform}, criterion 8: after initialize ${how}, a tab change asks for no banner (#546)`, async (t) => {
+      const app = await install(t, platform)
+      const held = hold('initialize')
+      void app.startBannerAds()
+      await app.wait(0)
+      ENDS[how](held)
+      await app.wait(16_000)
+      assert.equal(app.asked().at(-1), 'initialize')
+      await refresh(app)
+      assert.deepEqual([app.asked(), app.slot(), app.phase()], [[], false, 'error'])
+    })
+  }
 }
