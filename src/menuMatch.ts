@@ -121,18 +121,17 @@ function markLine(raw: string): string {
 
 /**
  * Where a list prints short years, OCR can lose the apostrophe altogether:
- * "Bardin 21… 24". Leader dots never follow a price, and no bottle costs less
- * than twice its glass, so that 21 is the year.
+ * "Bardin 21… 24". Leader dots or a printed dot after the 21 say it is the year.
+ * With only a space, "12 18" is a glass and a bottle: never a vintage from that.
  */
 function restoreShortYears(line: string): string {
   const latest = (new Date().getFullYear() + 1) % 100
   return line.replace(
-    /(\p{L}[”"’'),]?\s+)(\d{2})(\s*…[\s.…]*|\.?\s+)(?=[$£€]?(\d{1,4})(?![\p{L}\d]))/gu,
-    (all, before: string, year: string, gap: string, price: string, at: number) => {
+    /(\p{L}[”"’'),]?\s+)(\d{2})(\s*…[\s.…]*|\.\s+)(?=[$£€]?\d{1,4}(?![\p{L}\d]))/gu,
+    (all, before: string, year: string, gap: string, at: number) => {
       const isYear =
         Number(year) >= 5 &&
         Number(year) <= latest &&
-        (gap.includes(LEADER) || Number(price) < Number(year) * 2) &&
         !NUMBERED_NAME_RE.test(line.slice(0, at + before.length).trimEnd())
       return isYear ? `${before}’${year}${gap}` : all
     },
@@ -301,8 +300,6 @@ function dropBinNumber(name: string, numberedList: boolean): string {
 interface MenuContext {
   /** The kind of heading above: a wine one lets a name with no grape or place through. */
   heading: 'wine' | 'other' | null
-  /** An unknown heading ("Libations") came after the wine one, so a name alone isn't enough. */
-  interrupted: boolean
   /** The next line prints a year and no price, so it finishes the wine on this one. */
   continues: boolean
   /** Most of this list's wines have a year, so a bare name and price is only part of one. */
@@ -376,7 +373,7 @@ function readWine(segment: string, context: MenuContext): ParsedWine | null {
   // The end of a tasting note, wrapped onto a line of its own.
   if (/^(?:and|with|of|or|in|hints?|notes?)\b/i.test(name)) return null
   if (evidence) return wine
-  return context.heading === 'wine' && !context.interrupted && wholeLine && /^[^\p{Ll}]/u.test(name) && name.split(' ').length <= 6 ? wine : null
+  return context.heading === 'wine' && wholeLine && /^[^\p{Ll}]/u.test(name) && name.split(' ').length <= 6 ? wine : null
 }
 
 /** Grape / region detail lines (line 2–3 under a wine on the reference menu). */
@@ -433,8 +430,6 @@ function bareGrapeLines(
       byTheGlass ||= /\bby the (?:glass|bottle)\b/i.test(line)
     } else if (headings[i] === 'other') {
       section = byTheGlass = false
-    } else if (!priced[i] && isUnknownHeading(line)) {
-      section = false
     }
     const price = priced[i]
     if (!section || !price || !(isKindOfWine(price.name) || isHouseWine(price.name))) return
@@ -477,7 +472,6 @@ export function parseMenuWines(menuText: string): ParsedWine[] {
   const wines: ParsedWine[] = []
   let recentBatch: ParsedWine[] = []
   let heading: MenuContext['heading'] = null
-  let interrupted = false
 
   const headings = lines.map((line, i) => (priced[i] || findVintages(line).length > 0 ? null : menuHeading(line)))
   const bareGrapes = bareGrapeLines(lines, kept.map(({ leaders }) => leaders), priced, headings)
@@ -487,7 +481,6 @@ export function parseMenuWines(menuText: string): ParsedWine[] {
     if (found) {
       if (found !== 'label' && !(found === 'wine' && heading === 'other' && /^by the (?:glass|bottle)$/i.test(line))) {
         heading = found
-        interrupted = false
       }
       recentBatch = []
       return
@@ -505,7 +498,6 @@ export function parseMenuWines(menuText: string): ParsedWine[] {
     const next = lines[nextIndex] ?? ''
     const context: MenuContext = {
       heading,
-      interrupted,
       continues: !priced[nextIndex] && findVintages(next).length > 0 && !saysNotice(next),
       printsYears,
       numberedList,
@@ -523,10 +515,8 @@ export function parseMenuWines(menuText: string): ParsedWine[] {
     }
 
     if (priced[i] && isHeadingOnly(priced[i]!.name)) return
+    // A sub-heading ("Staff Picks", a producer): the section goes on, and it describes no wine.
     if (!priced[i] && isUnknownHeading(line)) {
-      // In title case it may only be a village or a producer, so a line with a year still counts.
-      if (heading === 'wine' && line === line.toUpperCase()) heading = null
-      interrupted = true
       recentBatch = []
       return
     }

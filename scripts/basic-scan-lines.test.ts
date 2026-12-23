@@ -64,8 +64,8 @@ test('at least 220 of the 328 wines are read correctly', (t) => {
   for (const list of lists) t.diagnostic(`${list.id}: ${list.correct.length}/${list.expected.length}, wrong ${list.wrong.length}`)
   const correct = total((list) => list.correct.length)
   t.diagnostic(`total: ${correct}/328`)
-  // 243 when written. The spec's floor is 220; this holds the ground gained.
-  assert.ok(correct >= 243, `${correct} of 328`)
+  // 245 when written. The spec's floor is 220; this holds the ground gained.
+  assert.ok(correct >= 245, `${correct} of 328`)
 })
 
 for (const id of ['03', '04', '05', '07', '09', '10', '13', '15']) {
@@ -270,7 +270,8 @@ test('list 01 as the on-device OCR read it: no year becomes a price', () => {
     '2021 ; POUILLY-FUME C Bardin ; 24',
     '2022 ; BORDEAUX BLANC La Freynelle ; 19',
     '2020 ; SAUMUR Cabernet Franc Famille Duveau ; 18',
-    '2020 ; CHABLIS Domaine du Colombier ; 22',
+    // A bare "20 22" is left as two prices: a year shown as a price is better than a wrong vintage saved.
+    ' ; CHABLIS Domaine du Colombier ; 20 / 22',
     '2019 ; ST EMILION Chateau Clos Castelot ; 22',
     '2021 ; Petite Parcelle Marjolet ; 18',
     '2020 ; Chateau Grand Portail ; 21',
@@ -295,13 +296,11 @@ test('under a wine heading, a grape or a place and a price is a wine', () => {
   assert.deepEqual(show('Whites\nPinot Grigio 12\nChardonnay 11'), [' ; Pinot Grigio ; 12', ' ; Chardonnay ; 11'])
 })
 
-test('a heading the reader does not know ends the wine section', () => {
+test('a known food or drink heading ends the wine section', () => {
   const headings = [
     'On Tap', 'Taps', 'Bottles & Cans', 'Bottled', 'Brews', 'Local Craft', 'Lagers & Ales', 'Libations', 'Mixed Drinks',
     'Signature Drinks', 'Specialty Drinks', 'Classics', 'Mules', 'Tapas', 'To Share', 'From the Sea', 'First Course',
     'Chef Specials', 'Land & Sea', 'Dessert', 'DESSERT', 'Sweets', 'Sweet Endings',
-    // Not in any word list.
-    'Garden Party', 'THE LAST WORD', 'Smoke and Mirrors',
   ]
   for (const heading of headings) {
     assert.deepEqual(
@@ -310,8 +309,33 @@ test('a heading the reader does not know ends the wine section', () => {
       heading,
     )
   }
-  // A producer or a village under a wine heading: a line with a year still counts.
-  assert.deepEqual(show('Red Wine\nVieux Village\n2019 Guy Amiot et Fils 245'), ['2019 ; Guy Amiot et Fils ; 245'])
+})
+
+test('a sub-heading the reader does not know leaves the wine section open', () => {
+  const headings = [
+    // From the QA and UX tests.
+    'Special Selection', 'Left Bank', 'LEFT BANK', 'Staff Picks', 'STAFF PICKS', 'Staff Favorites', 'Cellar Selections',
+    'From the Cellar', 'Captain\'s List', 'Big & Bold', 'Light & Crisp', 'Splurge', 'Library Releases', 'Around the World',
+    'Stags Leap District', 'Penfolds', 'PENFOLDS', 'Ridge', 'Cornas', 'Morgon', 'Vacheron', 'Vieux Village',
+  ]
+  const wines = ['The Prisoner 75', 'Belle Glos Clark and Telephone 62', 'Far Niente 140', 'Orin Swift Palermo 95', 'Silver Oak 160', 'Insignia 340']
+  const expected = wines.map((line) => line.replace(/^(.+) (\d+)$/, ' ; $1 ; $2'))
+  for (const heading of headings) {
+    assert.deepEqual(show(['White Wine', 'Meiomi Chardonnay 14 52', heading, ...wines].join('\n')).slice(1), expected, heading)
+  }
+  assert.deepEqual(show('WINES BY THE GLASS\nMeiomi Chardonnay 14\nStaff Picks\nMerlot 11'), [' ; Meiomi Chardonnay ; 14', ' ; Merlot ; 11'])
+})
+
+test('a bare number pair is never made into a vintage, even where the list prints short years', () => {
+  const years = 'CHABLIS Domaine du Colombier ’22 26\nSANCERRE Vacheron ’21 30\n'
+  const pairs = ['Meiomi Pinot Noir, California 12 18', 'La Marca Prosecco 11 16', 'Kim Crawford Sauvignon Blanc 14 20', 'Josh Cellars Cabernet 13 19']
+  for (const line of pairs) {
+    const [, name, glass, bottle] = line.match(/^(.+) (\d+) (\d+)$/)!
+    assert.deepEqual(show(years + line).slice(2), [` ; ${name} ; ${glass} / ${bottle}`], line)
+  }
+  // A printed dot or leader dots after the number still make it the year.
+  assert.deepEqual(show(`${years}BOURGOGNE Pinot Noir Lapalus 21. 22`).slice(2), ['2021 ; BOURGOGNE Pinot Noir Lapalus ; 22'])
+  assert.deepEqual(show(`${years}POUILLY-FUME Bardin 21... 24`).slice(2), ['2021 ; POUILLY-FUME Bardin ; 24'])
 })
 
 test('a producer named with a food or notice word is read when the line prints a grape', () => {
@@ -345,7 +369,7 @@ test('no saved name is a place code, a fragment or starts with punctuation', () 
       assert.equal(menuMatchToTriedDraft(match).name, name)
     }
   }
-  assert.equal(saved, 250)
+  assert.equal(saved, 252)
 })
 
 test('the producer is split from the wine, not from its place', () => {
