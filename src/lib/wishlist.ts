@@ -1,9 +1,9 @@
 import type { MenuMatch } from '../menuMatch'
 import { priceAmounts } from './menuPrice'
 import { normalizeMenuWineFields } from './menuWineParse'
-import { VARIETALS } from '../scanner'
+import { asWineType, menuWineKind, type MenuWineKind } from './menuWineType'
 import { lookupTaste, type TasteLookup } from '../tasteData'
-import type { Wine, WineType } from '../types'
+import type { Wine, WineDraft, WineType } from '../types'
 import { normalizeWine } from './ranking'
 
 export function isWishlist(wine: Pick<Wine, 'status'>): boolean {
@@ -116,21 +116,23 @@ function parseVintageToken(raw: string | undefined): number | null {
   return Number.isFinite(year) ? year : null
 }
 
-function inferWineTypeFromText(text: string): WineType {
-  const lower = text.toLowerCase()
-  if (/\b(sparkling|champagne|prosecco|cava|crémant|cremant|brut)\b/.test(lower)) {
-    return 'Sparkling'
-  }
-  if (/\b(rosé|rose)\b/.test(lower)) return 'Rosé'
-  if (/\b(port|sherry|madeira|fortified)\b/.test(lower)) return 'Fortified'
-  if (/\b(dessert|ice wine|icewine|sauternes|tokaji|aszú|aszú)\b/.test(lower)) {
-    return 'Dessert'
-  }
-  if (/\borange\b/.test(lower)) return 'Orange'
-  for (const [keyword, type] of VARIETALS) {
-    if (lower.includes(keyword)) return type
-  }
-  return 'Red'
+/** The shelf scan puts the type last in its description: "Malbec · Mendoza · Red". */
+function shelfType(description: string | undefined): WineType | null {
+  return description?.includes(' · ') ? asWineType(description.split(' · ').pop()) : null
+}
+
+/** Red, White and so on, or null when nothing on the menu says (#537). */
+function menuMatchKind(match: MenuMatch): MenuWineKind {
+  const scan = match.scanned
+  // A producer split off the name by `normalizeMenuWineFields` can be the wine, so only the scan's own counts as one.
+  const producer = scan?.winery?.trim()
+  const name = producer ? (match.wineName ?? '') : match.line
+  return menuWineKind({
+    name: [name, scan?.varietal, scan?.region].filter(Boolean).join(', '),
+    producer,
+    blurb: match.description,
+    section: asWineType(scan?.type) ?? shelfType(match.description),
+  })
 }
 
 function menuMatchFields(match: MenuMatch): {
@@ -138,7 +140,7 @@ function menuMatchFields(match: MenuMatch): {
   winery: string
   vintage: number | null
   price: number | null
-  type: WineType
+  type: WineType | null
 } {
   let winery = match.winery?.trim() ?? ''
   let wineName = match.wineName?.trim() ?? ''
@@ -159,31 +161,38 @@ function menuMatchFields(match: MenuMatch): {
       return fromLine ? parseVintageToken(fromLine[1]) : null
     })()
 
-  const searchText = `${winery} ${wineName} ${match.line} ${match.description ?? ''}`
   return {
     name: wineName || match.line.trim(),
     winery,
     vintage,
     price: parseMenuPrice(match.price),
-    type: inferWineTypeFromText(searchText),
+    type: menuMatchKind(match).type,
   }
 }
 
-/** Typical profile for a menu line, used on the scan card and when logging it as tried. */
-export function menuMatchTaste(match: MenuMatch): TasteLookup {
-  const stub = menuMatchFields(match)
-  return lookupTaste(
-    '',
-    `${stub.name} ${stub.winery} ${match.line} ${match.description ?? ''}`,
-    stub.type,
-  )
+/**
+ * Typical profile for a menu line, used on the scan card and when logging it as
+ * tried. Null when the type isn't known: any profile would be a guess at a colour.
+ */
+export function menuMatchTaste(match: MenuMatch): TasteLookup | null {
+  const { type, basis } = menuMatchKind(match)
+  return type && lookupTaste(basis, '', type)
+}
+
+/** `normalizeWine` fills in Red for old saved wines. A menu wine's unknown type stays unknown. */
+function menuDraft({ type, ...fields }: Partial<WineDraft>): WineDraft {
+  return { ...normalizeWine({ ...fields, type: type ?? undefined }), type: type ?? null }
+}
+
+/** A draft with a type is a wine that can be saved. Without one, the save form asks. */
+export function hasType(draft: WineDraft): draft is Wine {
+  return draft.type != null
 }
 
 /** Build a wishlist stub from a menu scan result line. */
-export function menuMatchToWishlist(match: MenuMatch): Wine {
-  const fields = menuMatchFields(match)
-  return normalizeWine({
-    ...fields,
+export function menuMatchToWishlist(match: MenuMatch): WineDraft {
+  return menuDraft({
+    ...menuMatchFields(match),
     status: 'wishlist',
     ratingEnjoyment: 0,
     notes: '',
@@ -192,14 +201,13 @@ export function menuMatchToWishlist(match: MenuMatch): Wine {
 }
 
 /** Prefill a tried wine from a menu line. The drinker still adds their own score. */
-export function menuMatchToTriedDraft(match: MenuMatch): Wine {
-  const fields = menuMatchFields(match)
-  return normalizeWine({
-    ...fields,
+export function menuMatchToTriedDraft(match: MenuMatch): WineDraft {
+  return menuDraft({
+    ...menuMatchFields(match),
     status: 'tried',
     ratingEnjoyment: 0,
     ratingValue: null,
-    taste: menuMatchTaste(match).taste,
+    taste: menuMatchTaste(match)?.taste,
     tasteSource: 'typical',
     notes: '',
     addedAt: Date.now(),

@@ -29,7 +29,7 @@ import { suggestRegions } from '../lib/regionSuggestions'
 import { journeyFormHints } from '../lib/journeys'
 import type { ScanResult } from '../scanner'
 import { hasTaste, lookupTaste } from '../tasteData'
-import { WINE_TYPES, type RankingPreference, type TasteProfile, type Wine, type WineType } from '../types'
+import { WINE_TYPES, type RankingPreference, type TasteProfile, type Wine, type WineDraft, type WineType } from '../types'
 import { catalogTags } from '../lib/tastingTags'
 import { triedWines } from '../lib/wishlist'
 import {
@@ -81,7 +81,8 @@ import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 interface Props {
-  initial: Wine | null
+  /** A draft from a menu can come without a type: the form then asks for one. */
+  initial: WineDraft | null
   formMode?: 'tried' | 'wishlist'
   cellarWines?: Wine[]
   completedJourneys?: Set<string>
@@ -141,7 +142,8 @@ export function WineForm({
   // A new wine starts with no type. It is guessed from the name, grape and
   // region as the person types, and they can tap another one.
   const [type, setType] = useState<WineType | null>(initial?.type ?? null)
-  const [typeTouched, setTypeTouched] = useState(Boolean(initial?.type))
+  // A prefilled wine without a type had nothing to guess from, so it isn't guessed again here (#537).
+  const [typeTouched, setTypeTouched] = useState(Boolean(initial))
   const [detailsOpen, setDetailsOpen] = useState(editingExisting)
   const [varietal, setVarietal] = useState(initial?.varietal ?? '')
   const [region, setRegion] = useState(initial?.region ?? '')

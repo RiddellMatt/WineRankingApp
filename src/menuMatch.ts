@@ -1,4 +1,4 @@
-import type { RankingPreference, Wine } from './types'
+import type { RankingPreference, Wine, WineType } from './types'
 import { REGIONS, VARIETALS } from './scanner'
 import { containsPhrase, findPhrase, findRegion } from './textMatch'
 import { compositeScore, wineEnjoyment } from './lib/ranking'
@@ -6,6 +6,7 @@ import { formatScoreAverage, formatScoreOutOf } from './lib/scoreScale'
 import { formatMenuWineLine, normalizeMenuWineFields } from './lib/menuWineParse'
 import { MAX_PAIR_RATIO, PRICE, THOUSANDS, looksLikeYear, priceValue } from './lib/menuPrice'
 import {
+  foldText,
   isFormatOnly,
   isHeadingOnly,
   isHouseWine,
@@ -21,6 +22,7 @@ import {
   saysWine,
   withoutProducerWords,
 } from './lib/menuWords'
+import { headingType, type HeadingType } from './lib/menuWineType'
 import { sameBottleFinder } from './lib/sameBottle'
 import { quizFit, type TastePrior } from './lib/tasteQuiz'
 
@@ -30,6 +32,11 @@ export interface ParsedMenuWine {
   winery?: string
   price: string | null
   description?: string
+  /** Grape and region, when the AI scan read them. An older `scan-menu` sends neither (#537). */
+  varietal?: string | null
+  region?: string | null
+  /** From the AI scan, or the heading above the wine in the basic one. Null or missing: not known. */
+  type?: string | null
 }
 
 export interface MenuMatch {
@@ -60,6 +67,8 @@ interface ParsedWine {
   /** As printed. A glass and a bottle price are joined: "14 / 52". */
   price: string
   description: string[]
+  /** What the heading above says it is: "White Wines", "Pinot Noir". */
+  type?: WineType
 }
 
 const FOOD_RE =
@@ -459,6 +468,54 @@ function bareGrapeLines(
 }
 
 /**
+ * The wine type each line's heading gives it (#537). A grape or place heading
+ * counts inside a colour one: "Whites", then "Chardonnay". The next grape or
+ * place ends it, and the colour is back.
+ */
+function sectionTypes(lines: string[], priced: (PricedText | null)[], headings: (MenuHeading | null)[]): (WineType | null)[] {
+  let colour: WineType | null = null
+  let kind: WineType | null = null
+  let place = false
+  return lines.map((line, i) => {
+    if (priced[i]) return kind ?? colour
+    if (headings[i] === 'other') {
+      colour = kind = null
+      return null
+    }
+    const isHeading = headings[i] != null || COLOUR_SECTION.test(foldText(line))
+    // With a comma it is the place or grape printed under a wine: "Chablis, France".
+    if (line.includes(',') || findVintages(line).length > 0) return kind ?? colour
+    if (!isHeading) {
+      // A place this reader doesn't know ("Graves") ends the one above ("Margaux").
+      if (place && /^\p{Lu}[^\d.]*$/u.test(line) && line.split(' ').length <= 4) kind = null
+      return kind ?? colour
+    }
+    const found: HeadingType = headingType(line)
+    if (found.from === 'colour') {
+      colour = found.type
+      kind = null
+    } else if (found.from !== 'none') {
+      // One wine and then the next such line: again a detail line, not a heading.
+      const nextHeading = headings.findIndex((heading, j) => j > i && heading != null)
+      const wines = priced.slice(i + 1, nextHeading < 0 ? undefined : nextHeading).filter(Boolean).length
+      if (wines < 2) return kind ?? colour
+      kind = found.type
+      place = found.from === 'place'
+      // "Pinot Noir" after "Whites": the reds' own heading was missed.
+      if (kind && colour && kind !== colour) colour = null
+    } else {
+      kind = null
+      // "Half Bottles", "Wines by the Glass": every colour together.
+      if (isFormatOnly(line)) colour = null
+    }
+    return kind ?? colour
+  })
+}
+
+/** "Crisp Whites", "Full-Bodied Reds": a colour section with words of the restaurant's own. */
+const COLOUR_SECTION = /^[^\d,]{0,40}\b(?:whites|reds|(?:white|red) wines?|vins? (?:blancs?|rouges?))$/
+
+/**
  * Turn raw OCR text into discrete wine entries before scoring.
  * A wine is a line that ends in a price and has a year, a grape, a region or
  * another wine word, or a wine heading above it. Everything else is skipped
@@ -483,6 +540,7 @@ export function parseMenuWines(menuText: string): ParsedWine[] {
   let interrupted = false
 
   const headings = lines.map((line, i) => (priced[i] || findVintages(line).length > 0 ? null : menuHeading(line)))
+  const sections = sectionTypes(lines, priced, headings)
   const bareGrapes = bareGrapeLines(lines, kept.map(({ leaders }) => leaders), priced, headings)
 
   lines.forEach((line, i) => {
@@ -520,6 +578,9 @@ export function parseMenuWines(menuText: string): ParsedWine[] {
           .filter((wine) => wine != null)
       : []
     if (segments.length > 0) {
+      // Two columns on one line: the heading above may belong to only one of them.
+      const section = segments.length === 1 ? sections[i] : null
+      if (section) segments[0]!.type = section
       recentBatch = segments
       wines.push(...segments)
       return
@@ -796,6 +857,7 @@ export function matchMenu(
     name: w.name,
     price: w.price,
     description: w.description.join(' ') || undefined,
+    type: w.type,
   }))
   return matchParsedMenuWines(parsed, cellar, rankingPreference, tastePrior)
 }
