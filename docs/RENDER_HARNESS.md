@@ -4,6 +4,8 @@ Opens the real app in Chromium with Supabase answered on this machine, so no rol
 
 No request leaves the machine: real keys in `.env.local` are ignored, and a request nothing answers is named and fails the run (exit code 1), even if the script itself says it passed.
 
+**Apple's logo:** run `node scripts/fetch-apple-sign-in-logo.mjs` once in a new checkout or worktree. The logo is licensed, so it isn't in this public repo. Without it every run warns and the Apple button says "LOGO MISSING": don't judge that button until it's fetched. Keep renders that show it out of the repo.
+
 ## Screenshots
 
 `node scripts/harness/shot.mjs` captures the cellar and prints where it saved the PNG and the page's text, so two runs can be compared with `diff`. `--help` lists the flags.

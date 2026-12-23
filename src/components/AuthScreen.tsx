@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, type FormEvent, type MouseEvent } from 'react'
+import { Fragment, useState, useEffect, useLayoutEffect, useRef, type FormEvent, type MouseEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { APP_NAME, APP_TAGLINE } from '../brand'
 import { authFieldErrors, emailFormVisible, usePhoneAuthLayout, type AuthField } from '../lib/authEntry'
@@ -15,6 +15,7 @@ import { holdOfflineRoom } from '../lib/offlineRoom'
 import { watchConnection, wayInNoticeText, type WayInNotice, type WayInResult } from '../lib/authWayIn'
 import { BackButton } from './BackButton'
 import { CloseButton } from './CloseButton'
+import { ProviderButton, type SignInProvider } from './ProviderButton'
 import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
 import { RESET_CODE_LENGTH } from '../lib/passwordReset'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
@@ -27,10 +28,10 @@ import {
 } from '../lib/referrals'
 
 /** Survives the trip to the system browser and back. */
-let lastProvider: 'google' | 'apple' = 'apple'
+let lastProvider: SignInProvider = 'apple'
 
 /** The buttons that sign in without a form; the tapped one reads "Connecting…". */
-type WayInButton = 'apple' | 'google' | 'guest' | 'instead'
+type WayInButton = SignInProvider | 'guest'
 
 interface Notice {
   /** 'left': the person gave up the account that was saved. 'ended': why they are here without asking (`endedNotice`). */
@@ -40,6 +41,8 @@ interface Notice {
   canLeave?: boolean
   /** Hidden, but its room stays, so no button moves under a finger that is about to tap. */
   cleared?: true
+  /** Save sheet with a "Sign in with …" button: it stands in for that button's explanation. */
+  atButton?: boolean
 }
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'code'
@@ -50,6 +53,16 @@ export interface SaveAccountOptions {
   onClose: () => void
   /** Called before signing in to a different, existing account, so the guest's wines can come along. */
   onBeforeSignIn: () => void
+}
+
+/** The provider buttons, with every place the save sheet's message can go: above, between and below them. */
+const PROVIDERS_AND_PLACES = [0, 'apple', 1, 'google', 2] as const
+const TAKEN_MESSAGE_ID = 'auth-taken-message'
+
+/** Call before changing what sits above the save sheet's tapped button (the welcome screen has `noticeRoom`). */
+function holdProvider(screen: HTMLElement | null, held: { current: { button: Element; top: number } | null }) {
+  const button = screen?.querySelector(`.auth-card .btn.oauth.${lastProvider}`)
+  if (button && screen?.classList.contains('auth-save')) held.current = { button, top: button.getBoundingClientRect().top }
 }
 
 /**
@@ -78,6 +91,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     leaveSavedAccount,
     endedNotice,
   } = useAuth()
+  const isSheet = Boolean(save)
   const phone = usePhoneAuthLayout()
   const [referralCode, setReferralCode] = useState(loadRememberedReferralCode)
   const [emailOpen, setEmailOpen] = useState(() => Boolean(loadRememberedReferralCode()))
@@ -85,8 +99,10 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [mode, setMode] = useState<AuthMode>(
     save || loadRememberedReferralCode() ? 'signup' : 'signin',
   )
-  // The provider whose login already has an account, to offer signing in to it.
-  const [takenProvider, setTakenProvider] = useState<'google' | 'apple' | null>(null)
+  // Providers whose login already has an account: their button signs in to it (save sheet only).
+  const [takenProviders, setTakenProviders] = useState<readonly SignInProvider[]>([])
+  // Their explanation goes under the button when there is no room for it above.
+  const [messageBelow, setMessageBelow] = useState(false)
   const showEmail = emailFormVisible({
     phone,
     emailOpened: emailOpen,
@@ -107,6 +123,12 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [notice, setNotice] = useState<Notice | null>(() => (endedNotice && !save ? { kind: 'ended' } : null))
   const noticeRef = useRef<HTMLDivElement>(null)
   const leaveRef = useRef<HTMLButtonElement>(null)
+  /** Whether a provider button in the save sheet reads "Sign in with …". */
+  const hasTaken = useRef(false)
+  /** The save sheet's tapped provider button, and where it was before the sheet's content changed. */
+  const held = useRef<{ button: Element; top: number } | null>(null)
+  /** The save sheet's error, when the email form isn't open to show it. */
+  const saveErrorRef = useRef<HTMLParagraphElement>(null)
   const screenRef = useRef<HTMLDivElement>(null)
   /** The button a message must not move: the form's own, or the last of the choices. */
   const stillRef = useRef<HTMLButtonElement>(null)
@@ -147,7 +169,11 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   useEffect(() => {
     if (!notice || notice.cleared || notice.kind === 'left' || notice.kind === 'ended') return
     const { kind } = notice
-    return watchConnection(() => recheckConnection(kind), () => setNotice((shown) => (shown === notice ? { ...notice, cleared: true } : shown)))
+    return watchConnection(() => recheckConnection(kind), () => {
+      if (notice.atButton) holdProvider(screenRef.current, held)
+      // A tap may have changed the message since this check began.
+      setNotice((shown) => (shown === notice ? { ...notice, cleared: true } : shown))
+    })
   }, [notice, recheckConnection])
 
   // The saved account keeps failing to come back: offer the way out under the message.
@@ -161,7 +187,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   useLayoutEffect(() => {
     if (save) {
-      if (notice && !notice.cleared) noticeRef.current?.scrollIntoView({ block: 'nearest' })
+      if (notice && !notice.cleared && !notice.atButton) noticeRef.current?.scrollIntoView({ block: 'nearest' })
       return
     }
     const wasAt = stillAt.current
@@ -176,6 +202,27 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       wasAt,
     })
   }, [notice, save])
+
+  // The sheet grows upwards from the bottom edge, and at large text it scrolls
+  // instead. Scrolling by whatever the button moved keeps it under the finger.
+  useLayoutEffect(() => {
+    const was = held.current
+    const sheet = was?.button.closest('.auth-card')
+    if (!was || !sheet) return
+    sheet.scrollTop += was.button.getBoundingClientRect().top - was.top
+    // Under the pinned title it couldn't be read: put it under the button, and hold again.
+    const message = sheet.querySelector('.auth-taken p')
+    const pinned = sheet.querySelector('.auth-save-pinned')
+    if (!messageBelow && message && pinned && message.getBoundingClientRect().top < pinned.getBoundingClientRect().bottom - 0.5) {
+      setMessageBelow(true)
+      return
+    }
+    held.current = null
+  }, [takenProviders, notice, messageBelow])
+  // At large text the sheet scrolls, and an error can start below the screen.
+  useLayoutEffect(() => {
+    if (error) saveErrorRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [error])
 
   // A reset link that failed lands here, ready to send a new one.
   useEffect(() => {
@@ -200,17 +247,18 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   }
 
   /** Shows why a request didn't go through. True when it did. */
-  function wentThrough(result: WayInResult): boolean {
+  function wentThrough(result: WayInResult, atButton = false): boolean {
     if (result.status === 'ok') {
       setNotice(null)
       return true
     }
     if (result.status === 'error') {
-      if (notice) showNotice(null)
+      // A refused login keeps the hidden room: nothing under the buttons may shift.
+      if (notice && !(save && result.message === IDENTITY_ALREADY_USED)) showNotice(null)
       setError(result.message)
       return false
     }
-    showNotice({ kind: result.status, guest: result.guest, canLeave: result.canLeave })
+    showNotice({ kind: result.status, guest: result.guest, canLeave: result.canLeave, atButton })
     return false
   }
 
@@ -281,17 +329,18 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       const message = String((event as CustomEvent<string>).detail ?? 'Sign in failed.')
       if (message === COULD_NOT_REACH) {
         setError('')
-        showNotice({ kind: 'offline' })
+        holdProvider(screenRef.current, held)
+        showNotice({ kind: 'offline', atButton: hasTaken.current })
         return
       }
-      setNotice(null)
       setError(message)
-      if (message === IDENTITY_ALREADY_USED) setTakenProvider(lastProvider)
+      if (message === IDENTITY_ALREADY_USED && isSheet) markTaken(lastProvider)
+      else setNotice(null)
     }
-    // The browser was closed: ready again, with nothing said, as when Apple's own sheet is cancelled.
+    // The browser was closed.
     function onOAuthCancel() {
       setBusy(false)
-      showNotice(null)
+      forgetTap()
     }
     window.addEventListener(OAUTH_SUCCESS_EVENT, onOAuthSuccess)
     window.addEventListener(OAUTH_ERROR_EVENT, onOAuthError)
@@ -301,7 +350,24 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       window.removeEventListener(OAUTH_ERROR_EVENT, onOAuthError)
       window.removeEventListener(OAUTH_CANCEL_EVENT, onOAuthCancel)
     }
-  }, [])
+  }, [isSheet])
+
+  /** Apple's sheet or the browser was closed without signing in: nothing is said. */
+  function forgetTap() {
+    // A "Sign in with …" button keeps its explanation, and any hidden room, so it stays where it was tapped.
+    if (hasTaken.current) return
+    holdProvider(screenRef.current, held)
+    showNotice(null)
+  }
+
+  /** Its button now says "Sign in with …", and the message that explains it stays as long as that does. */
+  function markTaken(provider: SignInProvider) {
+    holdProvider(screenRef.current, held)
+    hasTaken.current = true
+    setMessageBelow(false)
+    setError('')
+    setTakenProviders((taken) => (taken.includes(provider) ? taken : [...taken, provider]))
+  }
 
   /** Clears what the last tap left and marks this button as working. */
   function beginWayIn(button: WayInButton) {
@@ -312,24 +378,27 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     setBusy(true)
   }
 
-  async function handleOAuth(provider: 'google' | 'apple', signInInstead = false) {
-    beginWayIn(signInInstead ? 'instead' : provider)
+  async function handleOAuth(provider: SignInProvider) {
+    beginWayIn(provider)
     lastProvider = provider
-    if (signInInstead) save?.onBeforeSignIn()
-    const result = save && !signInInstead ? await saveGuestWithOAuth(provider) : await signInWithOAuth(provider)
+    const taken = takenProviders.includes(provider)
+    if (taken) save?.onBeforeSignIn()
+    const result = save && !taken ? await saveGuestWithOAuth(provider) : await signInWithOAuth(provider)
     if (result.status === 'error') {
       setBusy(false)
       if (result.message === APPLE_SIGN_IN_CANCELLED) {
-        showNotice(null)
+        forgetTap()
         return
       }
       wentThrough(result)
-      if (result.message === IDENTITY_ALREADY_USED) setTakenProvider(provider)
+      if (result.message === IDENTITY_ALREADY_USED && save) markTaken(provider)
       return
     }
     if (result.status !== 'ok') {
       setBusy(false)
-      wentThrough(result)
+      setError('')
+      holdProvider(screenRef.current, held)
+      wentThrough(result, hasTaken.current)
       return
     }
     // The browser flow finishes later, from the deep link; Apple's native sheet is done now.
@@ -431,25 +500,47 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   // Its own words, kept while it fades from a tap.
   const [endedText] = useState(endedNotice)
   const noticeText = notice?.kind === 'ended' ? endedText : notice && wayInNoticeText(notice.kind, Boolean(save), notice.guest)
+  const useAnother = notice?.canLeave && (
+    // Gone while the server doesn't answer. Hidden, it keeps its room like the message.
+    <button
+      ref={leaveRef}
+      type="button"
+      className={`link-btn auth-use-another${notice.cleared || !canLeave ? ' auth-notice-room' : ''}`}
+      disabled={leaving}
+      onClick={() => void handleUseAnother()}
+    >
+      {leaving ? 'Connecting…' : 'Use another account'}
+    </button>
+  )
   // Always on the page, so a screen reader announces what appears in it. Empty, it takes no room.
   const noticeSlot = (
     <>
       <div ref={noticeRef} className="auth-notice" role="status">
-        {notice && !notice.cleared && <p className="auth-info">{noticeText}</p>}
-        {notice?.cleared && <div className="auth-info auth-notice-room">{noticeText}</div>}
+        {notice && !notice.atButton && !notice.cleared && <p className="auth-info">{noticeText}</p>}
+        {notice && !notice.atButton && notice.cleared && <div className="auth-info auth-notice-room">{noticeText}</div>}
       </div>
-      {notice?.canLeave && (
-        // Gone while the server doesn't answer. Hidden, it keeps its room like the message.
-        <button
-          ref={leaveRef}
-          type="button"
-          className={`link-btn auth-use-another${notice.cleared || !canLeave ? ' auth-notice-room' : ''}`}
-          disabled={leaving}
-          onClick={() => void handleUseAnother()}
-        >
-          {leaving ? 'Connecting…' : 'Use another account'}
-        </button>
-      )}
+      {!notice?.atButton && useAnother}
+    </>
+  )
+
+  // The save sheet's one message by its provider buttons: why a button reads
+  // "Sign in with …", or for as long as a tap on one can't get through, why not.
+  // Next to the newest such button; with both, between them.
+  const messageAt = (takenProviders.includes('google') ? 1 : 0) + (messageBelow ? 1 : 0)
+  // The email form saying it can't get through, as a notice or as its error.
+  const offlineInForm = (notice !== null && !notice.cleared) || error === COULD_NOT_REACH
+  const providerMessage = takenProviders.length > 0 && (
+    <>
+      {/* A new line for each refused login, so the second is announced too. */}
+      <Fragment key={takenProviders.length}>
+        {notice?.atButton && !notice.cleared ? (
+          <p id={TAKEN_MESSAGE_ID} className="auth-info">{noticeText}</p>
+        ) : (
+          // One message offline: hidden, keeping its room, while the form says so.
+          <p id={TAKEN_MESSAGE_ID} className={`auth-info${offlineInForm ? ' auth-notice-room' : ''}`}>{IDENTITY_ALREADY_USED}</p>
+        )}
+      </Fragment>
+      {notice?.atButton && useAnother}
     </>
   )
 
@@ -481,9 +572,13 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       )}
       <div className="auth-card" ref={save ? saveSheet.sheetRef : undefined}>
         {save && (
-          <div className="auth-save-header" {...saveSheet.dragHandleProps}>
-            <span className="auth-save-grabber" aria-hidden="true" />
-            <CloseButton onClick={() => void saveSheet.close()} disabled={busy} />
+          // Pinned, so Close and the title stay in reach when the sheet scrolls.
+          <div className="auth-save-pinned">
+            <div className="auth-save-header" {...saveSheet.dragHandleProps}>
+              <span className="auth-save-grabber" aria-hidden="true" />
+              <CloseButton onClick={() => void saveSheet.close()} disabled={busy} />
+            </div>
+            <h1 id="auth-save-title">Save your account</h1>
           </div>
         )}
         {canGoBack && (
@@ -493,7 +588,6 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
         )}
         {save ? (
           <div className="auth-save-intro">
-            <h1 id="auth-save-title">Save your account</h1>
             <p>{save.reason}</p>
           </div>
         ) : (
@@ -511,34 +605,22 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
           {!resetting && (
             <div className="auth-oauth">
-              <button
-                type="button"
-                className="btn oauth apple"
-                disabled={busy}
-                onClick={() => handleOAuth('apple')}
-              >
-                {wayInLabel('apple', 'Continue with Apple')}
-              </button>
-              <button
-                type="button"
-                className="btn oauth google"
-                disabled={busy}
-                onClick={() => handleOAuth('google')}
-              >
-                {wayInLabel('google', 'Continue with Google')}
-              </button>
+              {/* Each place is on the page from the start and never moves: a screen reader may not
+                  announce a region that arrives together with its text. */}
+              {PROVIDERS_AND_PLACES.map((provider) => typeof provider === 'number' ? (
+                save && <div key={provider} className="auth-taken" role="status">{provider === messageAt && providerMessage}</div>
+              ) : (
+                <ProviderButton
+                  key={provider}
+                  provider={provider}
+                  signIn={Boolean(save) && takenProviders.includes(provider)}
+                  describedBy={TAKEN_MESSAGE_ID}
+                  connecting={busy && tapped === provider}
+                  disabled={busy}
+                  onClick={() => void handleOAuth(provider)}
+                />
+              ))}
             </div>
-          )}
-
-          {save && takenProvider && (
-            <button
-              type="button"
-              className="btn auth-signin-instead"
-              disabled={busy}
-              onClick={() => handleOAuth(takenProvider, true)}
-            >
-              {wayInLabel('instead', `Sign in with ${takenProvider === 'apple' ? 'Apple' : 'Google'} instead`)}
-            </button>
           )}
 
           {showEmail && mode === 'code' ? (
@@ -805,6 +887,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             </button>
           )}
           {!save && !showEmail && error && <p className="form-error">{error}</p>}
+          {save && !showEmail && error && <p ref={saveErrorRef} className="form-error" role="alert">{error}</p>}
           {save && !showEmail && noticeSlot}
           {save && (
             <button
