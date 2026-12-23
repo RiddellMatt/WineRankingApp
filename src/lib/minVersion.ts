@@ -112,11 +112,16 @@ export function useUpdateRequired(): boolean {
  */
 export function holdRestOfPage(keep: Element): () => void {
   const held = new Set<Element>()
+  const hidden = new Set<Element>()
   const hold = () => {
     for (const element of document.body.children) {
       if (element === keep || element.hasAttribute('inert')) continue
       element.setAttribute('inert', '')
       held.add(element)
+      // For VoiceOver on iOS before 15.5, which has no `inert`.
+      if (element.hasAttribute('aria-hidden')) continue
+      element.setAttribute('aria-hidden', 'true')
+      hidden.add(element)
     }
   }
   // Escape and other keys would still reach the sheets' own window listeners.
@@ -131,6 +136,7 @@ export function holdRestOfPage(keep: Element): () => void {
     observer.disconnect()
     window.removeEventListener('keydown', stopKey, true)
     for (const element of held) element.removeAttribute('inert')
+    for (const element of hidden) element.removeAttribute('aria-hidden')
   }
 }
 
