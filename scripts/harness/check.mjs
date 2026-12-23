@@ -452,7 +452,7 @@ async function expectOnlyGate(page, where) {
     const screen = document.querySelector('.update-gate')
     const missed = []
     for (let x = 1; x < innerWidth; x += 12) for (let y = 1; y < innerHeight; y += 12) if (!screen.contains(document.elementFromPoint(x, y))) missed.push([x, y])
-    const outside = [...document.body.children].filter((element) => !element.contains(screen) && !element.inert && element.getClientRects().length)
+    const outside = [...document.body.children].filter((element) => !element.contains(screen) && !(element.inert && element.getAttribute('aria-hidden') === 'true') && element.getClientRects().length)
     const { backgroundColor, opacity } = getComputedStyle(screen)
     return { missed: missed.length, outside: outside.length, backgroundColor, opacity }
   })
@@ -2419,7 +2419,7 @@ const checks = {
       // Reconnecting is enough.
       await page.context().setOffline(false)
       await gate(page).waitFor({ state: 'detached', timeout: 3000 })
-      assert.equal(await page.locator('[inert]').count(), 0)
+      assert.equal(await page.locator('[inert], body > [aria-hidden]').count(), 0)
       assert.equal(await field.inputValue(), 'Half typed')
       assert.equal(await kept(), before)
       await field.fill('Typed again')
@@ -2471,6 +2471,23 @@ const checks = {
       assert.ok(button[0] >= 44, `${where}: ${button[0]}px high`)
       assert.ok(room >= 0, `${where}: nothing needs scrolling`)
       await assertTheme(page, theme)
+      // Held sideways, the title, message and button are all still there, by scrolling if need be.
+      const [width, height] = size.split('x').map(Number)
+      await page.setViewportSize({ width: height, height: width })
+      for (const part of ['h1', '.update-gate-copy p', '.update-gate-btn']) {
+        const found = page.locator(`.update-gate ${part}`)
+        await found.scrollIntoViewIfNeeded()
+        assert.ok(await found.evaluate((element) => {
+          const box = element.getBoundingClientRect()
+          const body = document.querySelector('.update-gate-body')
+          const room = body.contains(element) ? body.getBoundingClientRect() : { top: 0, bottom: innerHeight }
+          return box.top >= room.top - 1 && box.bottom <= room.bottom + 1
+        }), `${where} sideways: ${part}`)
+      }
+      if (textScale === 100) assert.ok(await page.evaluate(() => {
+        const body = document.querySelector('.update-gate-body')
+        return body.scrollHeight <= body.clientHeight
+      }), `${where} sideways: nothing needs scrolling`)
     })))))
     const server = versionFile()
     server.allow()

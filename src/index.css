@@ -13390,6 +13390,21 @@ html.vt-grow::view-transition-new(root) {
   visibility: hidden;
 }
 
+/* A phone held sideways: the logo would push the title and message off the screen. */
+@media (max-height: 500px) {
+  .update-gate-logo {
+    display: none;
+  }
+
+  .update-gate-copy h1 {
+    margin-top: 0;
+  }
+
+  .update-gate-copy p {
+    max-width: 28rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .update-gate {
     animation: none;

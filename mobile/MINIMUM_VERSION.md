@@ -16,6 +16,11 @@ An iPhone or Android build that is too old shows one screen, "Time to update", w
 4. After the deploy, open the live file and check it. Phones follow within about 10 minutes, the site's cache time.
 5. **To undo it, lower the number and merge.** That also takes about 10 minutes to reach phones; a blocked app comes back by itself when it is opened again.
 
+**Two warnings:**
+
+- Never raise the minimum to a build that drops an OS version some people are on. Their Update button can't help them.
+- Deleting the file, or a platform's entry, does not release a blocked app that is still running. Only lowering the number does (or, for a `testBuild` block, removing `testBuild`).
+
 `scripts/app-version-file.test.ts` stops the deploy if the file is malformed, or if a minimum is above 0 while that store's switch in `src/brand.ts` is off. It can't know which build is live.
 
 Local developer builds have low build numbers (Android: 1), so they are blocked once a minimum is raised.
