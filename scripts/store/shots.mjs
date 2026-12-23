@@ -1,0 +1,107 @@
+/**
+ * What the store set is made of (#514): the sizes, the five screens in order,
+ * their captions, how to reach each one in the app, and what must show on it.
+ * No Playwright here, so `npm test` can read it. Guide: docs/store/SCREENSHOTS.md.
+ */
+import { DETAIL_WINE } from './fixture.mjs'
+
+/**
+ * `size` is the app's viewport in CSS px; `size` times `pixelRatio` is the file's.
+ * iPhones: no tab bar is drawn, and `width` x 83 CSS px at the bottom is where it would be.
+ * Play: 432 px wide (a large Android phone) and not 360, where two scan results
+ * or four wines don't fit above the dock.
+ */
+export const SETS = [
+  { id: 'ios-6.9', size: '440x956', pixelRatio: 3, width: 1320, height: 2868, tabBar: 'ios-empty' },
+  { id: 'ios-6.3', size: '402x874', pixelRatio: 3, width: 1206, height: 2622, tabBar: 'ios-empty' },
+  { id: 'play', size: '432x768', pixelRatio: 2.5, width: 1080, height: 1920, tabBar: null },
+]
+export const THEMES = ['red', 'white']
+
+/** Presses a control without a pointer, so no hover or focus colour ends up in the picture. */
+const press = (locator) => locator.evaluate((element) => element.click())
+/** The app's own tabs. On iPhone they are in the page but hidden, as in the real app. */
+const goTo = (page, tab) => press(page.locator('.tabs-dock button').filter({ hasText: tab }))
+const PHOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+
+/**
+ * In store order. `open` starts on any tab. `claim` lists what carries the
+ * caption: each selector's first `count` matches must be wholly in the picture,
+ * with no text cut short. `scroll` is how far (CSS px) to scroll, per set, after
+ * opening, so that no line or chip is cut at an edge; change the fixture or the
+ * app's layout and these need finding again. `pro` lists the app's own Pro markers that must stay
+ * visible (App Review guideline 2.3.2): a direction may not crop them away.
+ * The caption text is fixed; changing it needs Matt.
+ */
+export const SHOTS = [
+  {
+    id: '01-menu-scan',
+    scroll: { 'ios-6.9': 12, 'ios-6.3': -32, play: -27 },
+    caption: 'Scan a wine list. See what matches your taste.',
+    async open(page) {
+      await goTo(page, 'Add')
+      await page.locator('.menu-scan input[type=file]').first().setInputFiles({ name: 'list.png', mimeType: 'image/png', buffer: PHOTO })
+      await page.locator('.menu-result').first().waitFor()
+    },
+    claim: [1, 2].flatMap((n) => ['.menu-score', '.menu-line', '.menu-reasons'].map((part) => ({ selector: `.menu-result:nth-child(${n}) ${part}`, count: 1 }))),
+    pro: ['.menu-result:nth-child(1) .predicted-score.is-locked', '.menu-result:nth-child(1) .menu-save-btn:has-text("Pro")'],
+  },
+  {
+    id: '02-cellar',
+    scroll: { play: 56 },
+    caption: 'Rate your wines and see them ranked.',
+    open: (page) => goTo(page, 'Cellar'),
+    claim: ['.wine-card .rank-badge', '.wine-card .wine-name', '.wine-card .wine-rating-overall .score-readout-num'].map((selector) => ({ selector, count: 4 })),
+    pro: [],
+  },
+  {
+    id: '03-friends',
+    scroll: { 'ios-6.3': 51 },
+    caption: 'See the bottles your friends share.',
+    async open(page) {
+      await goTo(page, 'Social')
+      await page.locator('.activity-item:not(.activity-skeleton-item)').first().waitFor()
+    },
+    claim: ['.activity-item', '.activity-line', '.activity-score'].map((selector) => ({ selector, count: 2 })),
+    pro: [],
+  },
+  {
+    id: '04-wine',
+    caption: 'Keep the price, place and tasting notes.',
+    async open(page) {
+      await goTo(page, 'Cellar')
+      await press(page.getByRole('button', { name: `${DETAIL_WINE}, show details`, exact: true }))
+      await page.locator('.wine-detail-sheet').waitFor()
+    },
+    claim: ['.wine-detail-name', '.wine-price', '.wine-purchased', '.wine-notes'].map((part) => ({ selector: `.wine-detail-sheet ${part}`, count: 1 })),
+    async leave(page) {
+      await press(page.locator('.wine-detail-sheet').getByRole('button', { name: 'Close' }))
+      await page.locator('.wine-detail-sheet').waitFor({ state: 'detached' })
+    },
+    pro: [],
+  },
+  {
+    id: '05-passport',
+    scroll: { 'ios-6.3': -2, play: 5 },
+    caption: 'Your wine passport, region by region.',
+    async open(page) {
+      await press(page.locator('.header-profile'))
+      await press(page.getByRole('button', { name: 'Passport', exact: true }))
+      await page.locator('.passport-social-hook').waitFor()
+      await page.locator('.passport-stamps-card').evaluate((card) => card.scrollIntoView({ block: 'start' }))
+    },
+    // The first stamps are the regions; the countries follow.
+    claim: [{ selector: '#passport-stamps-title', count: 1 }, { selector: '.passport-stamp-journey', count: 3 }, { selector: '.passport-stamp', count: 6 }],
+    pro: [],
+  },
+]
+
+/** Anything unfinished, failed or in the way. None may be visible in a shot. */
+export const UNWANTED = [
+  '.skeleton', '.view-loading', '.toast', '.xp-toast-stack', '.badge-toast-stack', '.offline-banner', '.load-error', '.scan-failed-card',
+  '.form-error', '.empty', '.activity-empty', '.passport-empty', '.passport-empty-state', '.feed-invite', '.limit-banner', '.taste-quiz-prompt',
+  '.guest-save-cellar', '.year-recap', '.pro-paywall', '.ad-banner-probe', '.scan-pour-overlay', '.app-launch-overlay',
+  '.referral-notice', '#harness-tab-bar', '[aria-busy="true"]',
+]
+/** Other apps, the sign-in providers and a ranking claim (the passport's "You lead your friends"). The app's own prices are added from src/config.ts. */
+export const FORBIDDEN = ['you lead', 'vivino', 'cellartracker', 'delectable', 'wine-searcher', 'untappd', 'apple', 'google', 'facebook', 'instagram']

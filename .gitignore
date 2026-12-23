@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 dist-harness
+store-captures*/
 *.local
 
 # Editor directories and files

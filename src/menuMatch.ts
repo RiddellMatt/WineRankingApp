@@ -548,10 +548,11 @@ export function parseMenuWines(menuText: string): ParsedWine[] {
 }
 
 /** When OCR merges grape/region lines from two columns, split on sentence boundaries. */
-function splitDetailLine(line: string): string[] {
+export function splitDetailLine(line: string): string[] {
   const parts = line
-    .split(/(?<=\.)\s+(?=[A-Z])/)
-    .map((p) => p.trim())
+    .split(/\.\s+(?=[A-Z])/)
+    // The split takes the period, so put it back. iOS 15.0 can't parse a lookbehind (#519).
+    .map((p, i, all) => (i < all.length - 1 ? `${p}.` : p).trim())
     .filter((p) => p.length >= 6)
   return parts.length > 0 ? parts : [line]
 }
