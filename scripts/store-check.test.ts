@@ -7,7 +7,7 @@ import { createServer } from 'vite'
 
 const A = 'aaaaaaaa-0000-4000-8000-000000000001'
 const B = 'bbbbbbbb-0000-4000-8000-000000000002'
-type Info = { entitlements: { active: Record<string, { isActive: boolean }> } }
+type Info = { entitlements: { verification?: string; active: Record<string, { isActive: boolean }> } }
 const SUBSCRIBED: Info = { entitlements: { active: { pro: { isActive: true } } } }
 const NOTHING: Info = { entitlements: { active: {} } }
 
@@ -133,6 +133,35 @@ test('the store can\'t be asked: unknown, even if the old record said subscribed
   }
   assert.equal(syncs(), 0)
   assert.deepEqual(fake.reported, [])
+})
+
+// With no cached record and RevenueCat answering 5xx, the pinned native SDKs succeed with a
+// record built from the phone's Apple ID or Play account, labelled with whoever is signed in.
+test('an answer RevenueCat\'s server didn\'t give is unknown: an outage grants nobody Pro', async () => {
+  const builtOnPhone = (info: Info, verification: string): Info => ({ entitlements: { ...info.entitlements, verification } })
+  fake.sync = async () => { throw new Error('Could not verify subscription status.') }
+  for (const verification of ['VERIFIED_ON_DEVICE', 'FAILED']) {
+    for (const info of [SUBSCRIBED, NOTHING]) {
+      // B on the phone A subscribed on, and A herself.
+      for (const account of [B, A]) {
+        fake.live.set(account, builtOnPhone(info, verification))
+        assert.equal(await (await start()).askStoreForPro(account), 'unknown', `${verification} ${account}`)
+      }
+    }
+  }
+  assert.equal(syncs(), 0)
+  assert.deepEqual(fake.reported, [])
+})
+
+// Verification is informational by default in the pinned SDKs, which the app leaves alone.
+test('a server\'s answer still counts, whether or not its signature was asked for', async () => {
+  fake.sync = async () => ({ isPro: false })
+  for (const verification of ['VERIFIED', 'NOT_REQUESTED']) {
+    fake.live.set(A, { entitlements: { ...SUBSCRIBED.entitlements, verification } })
+    assert.equal(await (await start()).askStoreForPro(A), 'unconfirmed', verification)
+    fake.live.set(A, { entitlements: { ...NOTHING.entitlements, verification } })
+    assert.equal(await (await start()).askStoreForPro(A), 'inactive', verification)
+  }
 })
 
 test('an answer for another account counts for nobody', async () => {

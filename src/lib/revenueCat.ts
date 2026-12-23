@@ -83,6 +83,18 @@ function entitlementActive(info: CustomerInfo): boolean {
   return false
 }
 
+/**
+ * Whether the record came from RevenueCat's server. With nothing cached and the server
+ * answering 5xx, the native SDKs succeed with a record built on the phone from its Apple
+ * ID or Play account, for whoever is signed in (`VERIFIED_ON_DEVICE`). `FAILED` is an
+ * answer whose signature didn't check out. A normal one is `VERIFIED`, the SDKs' default
+ * here, or `NOT_REQUESTED`.
+ */
+function fromStoreServer(info: CustomerInfo): boolean {
+  const verification: string | undefined = info.entitlements.verification
+  return verification !== 'VERIFIED_ON_DEVICE' && verification !== 'FAILED'
+}
+
 async function pickPlanPackage(plan: ProPlan): Promise<PurchasesPackage> {
   const offerings = await Purchases.getOfferings()
   const current = offerings.current
@@ -321,7 +333,8 @@ export type RestoreDecantiProResult = {
  * - `confirmed`: subscribed, and the server has it now.
  * - `unconfirmed`: subscribed, but linking it failed or the server still says no.
  * - `inactive`: no live subscription (never, expired or refunded).
- * - `unknown`: the store couldn't be asked, or answered for someone else.
+ * - `unknown`: the store couldn't be asked, answered for someone else, or the answer
+ *   didn't come from RevenueCat's server.
  */
 export type StoreProAnswer = 'confirmed' | 'unconfirmed' | 'inactive' | 'unknown'
 
@@ -350,11 +363,14 @@ export async function askStoreForPro(supabaseUserId: string): Promise<StoreProAn
     await ensureConfigured()
     if (changes !== storeUserChanges) return 'unknown'
     await Purchases.logIn({ appUserID: supabaseUserId })
-    // A cached record can outlive the subscription. Without one, a failed request is an error.
+    // A cached record can outlive the subscription, so it goes. A request that then fails
+    // is an error, or an answer the phone built itself (`fromStoreServer`).
     await Purchases.invalidateCustomerInfoCache()
     const { customerInfo } = await Purchases.getCustomerInfo()
     const { appUserID } = await Purchases.getAppUserID()
     if (appUserID !== supabaseUserId || changes !== storeUserChanges) return 'unknown'
+    // An outage never grants Pro, and never takes away Pro bought earlier in the run.
+    if (!fromStoreServer(customerInfo)) return 'unknown'
     if (!entitlementActive(customerInfo)) return 'inactive'
   } catch {
     return 'unknown'

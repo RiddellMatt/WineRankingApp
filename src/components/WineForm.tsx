@@ -8,6 +8,7 @@ import {
   type LabelScanField,
 } from '../lib/labelScanApi'
 import { isRetryableScanError, scanErrorMessage } from '../lib/functionError'
+import { showError } from '../lib/feedback'
 import { LoadError } from './LoadError'
 import {
   freeScansAfterBasicFallback,
@@ -92,7 +93,8 @@ interface Props {
   cellarWines?: Wine[]
   completedJourneys?: Set<string>
   /** `labelScanned` is true when a label scan filled in this form. */
-  onSave: (wine: Wine, meta: { labelScanned: boolean }) => void
+  /** Resolves to why the wine wasn't saved, when the form should stay and say so. */
+  onSave: (wine: Wine, meta: { labelScanned: boolean }) => void | Promise<string | void>
   onClose: () => void
   rankingPreference: RankingPreference
   pro?: boolean
@@ -698,6 +700,23 @@ export function WineForm({
     })
   }
 
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  async function send(wine: Wine) {
+    setError('')
+    const problem = await onSave(wine, { labelScanned: scanState === 'done' })
+    if (!problem) return
+    // Closed while it was on its way: the form can't say it.
+    if (mounted.current) setError(problem)
+    else showError(problem)
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (!name.trim()) {
@@ -783,16 +802,16 @@ export function WineForm({
     }
     allowDuplicateRef.current = false
     setDuplicate(null)
-    onSave(wine, { labelScanned: scanState === 'done' })
+    void send(wine)
   }
 
   function recordAgain(triedOnAgain: string | null) {
     if (!duplicate) return
     const date = normalizeTriedOn(triedOnAgain)
-    onSave({
+    void send({
       ...duplicate,
       pours: [...normalizePours(duplicate.pours), { triedOn: date }],
-    }, { labelScanned: scanState === 'done' })
+    })
   }
 
   const modalTitle = promoteFromWishlist
@@ -1364,7 +1383,7 @@ export function WineForm({
             allowDuplicateRef.current = true
             setDuplicate(null)
             const pending = pendingWineRef.current
-            if (pending) onSave(pending, { labelScanned: scanState === 'done' })
+            if (pending) void send(pending)
           }}
           onHadAgain={recordAgain}
         />
