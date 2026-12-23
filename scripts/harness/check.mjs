@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT, PRO_CONFIG } from '../../src/config.ts'
-import { ACCOUNTS, BACKEND, createBackend, NOW, SECOND_USER_ID, USER_ID } from './backend.mjs'
+import { ACCOUNTS, APP_VERSION_FILE, BACKEND, createBackend, NOW, SECOND_USER_ID, USER_ID } from './backend.mjs'
 import { assertClearOfTabBar, assertTheme, closeBrowser, expireSession, finishSignIn, isUnderTabBar, openApp, openedInBrowser, openPaywall, showToast } from './index.mjs'
 
 const text = (page) => page.evaluate(() => document.body.innerText)
@@ -421,6 +421,49 @@ async function withApp(options, run) {
   } finally {
     await page.close()
   }
+}
+
+const gate = (page) => page.getByRole('dialog', { name: 'Time to update' })
+const APP_STORE = 'https://apps.apple.com/app/id6829230183'
+const PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.northline.decanti'
+/** The file on our site, for the stand-in phone's build 100. `answer` can change while the app runs. */
+function versionFile(answer) {
+  const server = { answer, asked: 0 }
+  const file = (minBuild, more) => ({ ios: { minBuild, ...more }, android: { minBuild, ...more } })
+  server.block = () => void (server.answer = file(101))
+  server.allow = () => void (server.answer = file(100))
+  server.routes = { [APP_VERSION_FILE]: async () => (server.asked++, typeof server.answer === 'function' ? server.answer() : { status: 200, headers: {}, body: server.answer }) }
+  if (!answer) server.block()
+  return server
+}
+const sessions = new WeakMap()
+/** The buttons VoiceOver would find. Playwright's own roles don't leave out `inert`. */
+async function readableButtons(page) {
+  // Kept open: detaching puts an offline page back online.
+  if (!sessions.has(page)) sessions.set(page, await page.context().newCDPSession(page))
+  const { nodes } = await sessions.get(page).send('Accessibility.getFullAXTree')
+  return nodes.filter((node) => !node.ignored && node.role?.value === 'button').map((node) => node.name?.value)
+}
+/** Checks that nothing but the update screen can be seen, tapped, focused or read out. */
+async function expectOnlyGate(page, where) {
+  await gate(page).waitFor({ timeout: 5000 })
+  const found = await page.evaluate(() => {
+    const screen = document.querySelector('.update-gate')
+    const missed = []
+    for (let x = 1; x < innerWidth; x += 12) for (let y = 1; y < innerHeight; y += 12) if (!screen.contains(document.elementFromPoint(x, y))) missed.push([x, y])
+    const outside = [...document.body.children].filter((element) => !element.contains(screen) && !element.inert && element.getClientRects().length)
+    const { backgroundColor, opacity } = getComputedStyle(screen)
+    return { missed: missed.length, outside: outside.length, backgroundColor, opacity }
+  })
+  assert.deepEqual([found.missed, found.outside, found.opacity], [0, 0, '1'], where)
+  assert.match(found.backgroundColor, /^rgb\(/, `${where}: solid`)
+  assert.deepEqual(await readableButtons(page), ['Update Decanti'], where)
+  // Whatever is pressed, the screen stays, and focus never lands on something behind it.
+  for (const key of ['Escape', 'Tab', 'Enter', 'Tab', 'Shift+Tab']) {
+    if (key !== 'Enter') await page.keyboard.press(key)
+    assert.ok(await page.evaluate(() => document.activeElement === document.body || document.querySelector('.update-gate').contains(document.activeElement)), `${where}: ${key}`)
+  }
+  assert.ok(await gate(page).isVisible(), where)
 }
 
 const GOOGLE = 'Continue with Google'
@@ -2183,6 +2226,209 @@ const checks = {
       assert.equal(await page.locator('.auth-submit').innerText(), 'Please wait…')
       assert.ok(await page.locator('.auth-submit').isDisabled())
       await page.locator('.tabs-dock').waitFor({ timeout: 8000 })
+    })
+  },
+  '57 update: a build that is too old shows only "Time to update", in every account state and over everything open (#454)': async () => {
+    await Promise.all(Object.keys(ACCOUNTS).flatMap((account) => ['ios', 'android'].map((phone) => withApp({ account, phone, routes: versionFile().routes }, async (page) => {
+      await expectOnlyGate(page, `${account} ${phone}`)
+      assert.equal(await gate(page).innerText().then((words) => words.replace(/\s+/g, ' ').trim()), 'Time to update This version of Decanti is too old to keep working. Update to carry on. Your wines stay where they are. Update Decanti')
+    }))))
+    // A cold start says the title first.
+    await withApp({ phone: 'ios', routes: versionFile().routes }, async (page) => {
+      await page.reload()
+      await page.locator('.app-launch-overlay').waitFor({ state: 'detached' })
+      assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Time to update')
+    })
+    const open = {
+      'the Pro sheet': (page) => openPaywall(page),
+      // The top list opens the share sheet on a phone, so this one is from saving the account.
+      'a toast': async (page) => {
+        await page.evaluate(() => (window.harnessHoldToasts = true))
+        await openSaveSheet(page)
+        await startSignIn(page, GOOGLE)
+        await finishSignIn(page)
+        await page.locator('.toast').filter({ hasText: SAVED }).waitFor()
+      },
+      'the add form': async (page) => {
+        await page.locator('.tab-fab').click()
+        await page.getByRole('button', { name: 'Type it in' }).click()
+        await page.locator('.wine-form-body').waitFor()
+      },
+      'wine details': async (page) => {
+        await page.locator('.wine-list .wine-name').first().click()
+        await page.locator('.wine-detail-sheet').waitFor()
+      },
+      'the guide': async (page) => {
+        await page.locator('.tabs-dock button').last().click()
+        await page.getByRole('button', { name: /App tour/ }).click()
+        await page.locator('[aria-modal="true"]').waitFor()
+      },
+      'the save sheet': (page) => openSaveSheet(page),
+    }
+    await Promise.all(Object.entries(open).map(([name, show]) => {
+      const server = versionFile()
+      server.allow()
+      return withApp({ account: 'guest', phone: 'ios', routes: server.routes }, async (page) => {
+        await show(page)
+        const before = await page.locator('#root').innerHTML()
+        server.block()
+        await comeBack(page)
+        await expectOnlyGate(page, name)
+        // Something the app adds later is held back too.
+        await page.evaluate(() => document.body.append(Object.assign(document.createElement('button'), { textContent: 'late' })))
+        await later(50)
+        assert.deepEqual(await readableButtons(page), ['Update Decanti'], name)
+        // The offline pill comes on underneath.
+        await page.context().setOffline(true)
+        await page.locator('.offline-banner').waitFor({ state: 'attached' })
+        await expectOnlyGate(page, `${name}, offline`)
+        await page.context().setOffline(false)
+        await page.locator('.offline-banner').waitFor({ state: 'detached' })
+        // Escape didn't close it.
+        if (name !== 'a toast') assert.equal((await page.locator('#root [aria-modal="true"]').count()) > 0, before.includes('aria-modal="true"'), name)
+      })
+    }))
+  },
+  '58 update: the app opens as usual when the check cannot answer, and the web never asks (#454)': async () => {
+    const down = { status: 200, headers: {}, body: { ios: { minBuild: 101 }, android: { minBuild: 101 } } }
+    const answers = {
+      'request error': () => null,
+      '404': () => ({ ...down, status: 404 }),
+      '500': () => ({ ...down, status: 500 }),
+      'not JSON': () => ({ ...down, body: '<html></html>' }),
+      'no entry': () => ({ ...down, body: {} }),
+      'bad minimum': () => ({ ...down, body: { ios: { minBuild: '101' } } }),
+      'the same build': () => ({ ...down, body: { ios: { minBuild: 100 }, android: { minBuild: 999 } } }),
+      'bad test build': () => ({ ...down, body: { ios: { minBuild: 100, testBuild: '100' } } }),
+      // Later than the 5 seconds it has.
+      'a late answer': () => later(6000).then(() => down),
+    }
+    const usual = await withApp({ account: 'free', phone: 'ios' }, shownCellar)
+    const opensAsUsual = async (page, name) => {
+      // Offline, the saved copy shows once the load has given up.
+      await page.locator('.wine-list .wine-name').first().waitFor()
+      assert.equal(await gate(page).count(), 0, name)
+      assert.equal(await page.locator('[inert]').count(), 0, name)
+      assert.deepEqual(await shownCellar(page), usual, name)
+      assert.equal(await page.locator('.toast').count(), 0, name)
+    }
+    await Promise.all(Object.entries(answers).map(([name, answer]) => {
+      const server = versionFile(answer)
+      return withApp({ account: 'free', phone: 'ios', routes: server.routes }, async (page) => {
+        assert.ok(server.asked > 0, name)
+        await opensAsUsual(page, name)
+      })
+    }))
+    await Promise.all([null, '', '1.0', '99b'].map((build) => withApp({ account: 'free', phone: 'ios', build, routes: versionFile().routes }, (page) => opensAsUsual(page, `build ${build}`))))
+    // Blocked, then relaunched with no connection: the answer wasn't kept.
+    await withApp({ account: 'free', phone: 'ios', routes: versionFile().routes }, async (page) => {
+      await gate(page).waitFor()
+      await page.context().setOffline(true)
+      await page.reload()
+      await page.locator('.app-launch-overlay').waitFor({ state: 'detached' })
+      await page.locator('.offline-banner').waitFor()
+      await opensAsUsual(page, 'offline launch')
+    })
+    const server = versionFile()
+    await withApp({ account: 'free', routes: server.routes }, async (page) => {
+      await comeBack(page)
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+      await later(500)
+      await opensAsUsual(page, 'web')
+      assert.equal(server.asked, 0)
+    })
+  },
+  '59 update: checked again on return and on reconnect; a failed one keeps the screen, a good one brings the app back as it was (#454)': async () => {
+    const server = versionFile()
+    server.allow()
+    await withApp({ account: 'guest', phone: 'android', routes: server.routes }, async (page) => {
+      const kept = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))
+      await page.locator('.tab-fab').click()
+      await page.getByRole('button', { name: 'Type it in' }).click()
+      const field = page.locator('.wine-form-body input[type="text"], .wine-form-body input:not([type])').first()
+      await field.fill('Half typed')
+      const before = await kept()
+      server.block()
+      await comeBack(page)
+      await gate(page).waitFor()
+      for (const [name, answer] of Object.entries({ error: () => null, 404: () => ({ status: 404, body: '' }), 'not JSON': () => ({ status: 200, body: '<html>' }) })) {
+        const { asked } = server
+        server.answer = answer
+        await comeBack(page)
+        await later(300)
+        assert.ok(server.asked > asked, name)
+        await expectOnlyGate(page, name)
+      }
+      await page.context().setOffline(true)
+      await comeBack(page)
+      await later(300)
+      await expectOnlyGate(page, 'offline')
+      server.allow()
+      // Reconnecting is enough.
+      await page.context().setOffline(false)
+      await gate(page).waitFor({ state: 'detached', timeout: 3000 })
+      assert.equal(await page.locator('[inert]').count(), 0)
+      assert.equal(await field.inputValue(), 'Half typed')
+      assert.equal(await kept(), before)
+      await field.fill('Typed again')
+    })
+  },
+  '60 update: the button opens this phone\'s store listing, and says so if it stays shut (#454)': async () => {
+    const phones = { ios: [APP_STORE, "Couldn't open the App Store. Open it and search for Decanti."], android: [PLAY_STORE, "Couldn't open Google Play. Open it and search for Decanti."] }
+    await Promise.all(Object.entries(phones).map(([phone, [listing, words]]) => withApp({ phone, routes: versionFile().routes }, async (page) => {
+      const button = page.getByRole('button', { name: 'Update Decanti' })
+      const line = gate(page).getByRole('status')
+      const place = await button.boundingBox()
+      await button.click()
+      assert.deepEqual(await openedInBrowser(page), [listing])
+      assert.equal(await line.innerText(), '')
+      await line.filter({ hasText: words }).waitFor({ timeout: 5000 })
+      assert.equal(await line.innerText(), words)
+      assert.deepEqual(await button.boundingBox(), place, 'the button stays where it was')
+      // It still works, and leaving for the store needs no line, then or on return.
+      await button.click()
+      assert.deepEqual(await openedInBrowser(page), [listing, listing])
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await later(3500)
+      assert.equal(await line.innerText(), '')
+      await page.evaluate(() => {
+        delete document.visibilityState
+        document.dispatchEvent(new Event('visibilitychange'))
+        // A phone that refuses outright.
+        window.open = () => { throw new Error('refused') }
+      })
+      await button.click()
+      await line.filter({ hasText: words }).waitFor({ timeout: 1000 })
+    })))
+  },
+  '61 update: whole at both sizes, themes and up to 150% text, and still there when the app has crashed (#454)': async () => {
+    await Promise.all(['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => [100, 125, 150].map((textScale) => withApp({ size, theme, textScale, phone: 'ios', routes: versionFile().routes }, async (page) => {
+      const where = `${size} ${theme} ${textScale}`
+      await gate(page).waitFor()
+      const { hidden, button, room } = await page.evaluate(() => {
+        const inside = (box) => box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
+        const parts = [...document.querySelectorAll('.update-gate :is(img, h1, p, button)')]
+        const { height, bottom } = document.querySelector('.update-gate-btn').getBoundingClientRect()
+        const body = document.querySelector('.update-gate-body')
+        return { hidden: parts.filter((part) => !inside(part.getBoundingClientRect()) || part.scrollWidth > part.clientWidth + 1).length, button: [height, bottom], room: body.clientHeight - body.scrollHeight }
+      })
+      assert.equal(hidden, 0, where)
+      assert.ok(button[0] >= 44, `${where}: ${button[0]}px high`)
+      assert.ok(room >= 0, `${where}: nothing needs scrolling`)
+      await assertTheme(page, theme)
+    })))))
+    const server = versionFile()
+    server.allow()
+    await withApp({ account: 'free', phone: 'ios', routes: server.routes }, async (page) => {
+      // Any render crash will do: a name that isn't text.
+      await page.route(/rest\/v1\/wines/, (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify([{ id: '1', name: { broken: true }, status: 'tried' }]) }))
+      server.block()
+      await page.reload()
+      await page.locator('.app-crash').waitFor({ state: 'attached' })
+      await expectOnlyGate(page, 'crashed')
     })
   },
 }
