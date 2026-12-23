@@ -14,21 +14,8 @@ Newest first. Each item says where it came from and why it matters.
   3. After a few minutes, open http://decantiwine.com in a private window. The address should change to https://.
   Why: http://decantiwine.com doesn't redirect to https, and shared wines and top 10s can't load there.
 
-- [ ] **Merge the shared-link pages, then OK the function deploy, in that order** (2026-12-23, issue #516). Shared links are broken today: people see page code instead of the wine.
-  1. Merge the pull request. That puts `share.html` and the new `top.html` on decantiwine.com.
-  2. Wait for "Deploy to GitHub Pages" (GitHub → Actions) to finish green, then open https://decantiwine.com/top.html. It should say "This list is no longer available" in Decanti's style. Then open https://decantiwine.com/share.html?state=gone, which should say "This share is no longer available". If either shows anything else (the 404 page, or "A wine on Decanti"), stop here: deploying the functions now would send people to a page that isn't ready. Then wait 10 minutes after the site deploy before OK'ing step 3: the site is cached that long, so some visitors would still get the old pages.
-  3. Tell Claude in chat "deploy wine-share and top-list". Claude deploys both from `main`, with the sign-in check off (`verify_jwt = false`, as in `supabase/config.toml`; with it on, nobody could open a link), and checks the answers. To do it yourself: `supabase functions deploy wine-share --no-verify-jwt --project-ref wqkllahjpusemdpznxfb`, then the same for `top-list`.
-  4. In the app, on the test account, share one wine and your top 10 to yourself in Messages. Open both links on an iPhone and on an Android phone: each shows a Decanti page (the wine with its card image), and "Already have Decanti? Open it" opens Decanti. Tell Claude what you saw. Links sent before the deploy work too.
-  5. Reply whether you accept that a link's preview in Messages shows the general Decanti card, not the wine. A preview per wine needs a paid Supabase custom domain (price not checked). Claude recommends accepting.
-  Why: shares are how friends find Decanti, and every one sent by a signed-in person leads to a broken page until step 3.
-
 ### Menu scan wine types (#537)
 
-- [ ] **Say OK in chat to deploy the `scan-menu` function** (2026-12-23, issue #537). Nothing to do in a dashboard: Claude deploys it.
-  1. Merge the pull request for #537 first.
-  2. Reply "OK to deploy scan-menu". Claude deploys `supabase/functions/scan-menu` from `main` with its new shared file `_shared/menuWines.ts`, then checks one real menu scan and one dense page of 40 or more wines with the test account. Each try is cut off after 10 seconds and the answer is now longer, so a full page could fail; if it does, Claude tells you and asks before putting the old function back.
-  3. Do this before the next TestFlight build goes out. Phones on today's build keep working either way.
-  Why: only the new function tells the app which section a wine sits under. A new app with the old function stops calling whites red, but most reds without a named grape then say nothing about type, and saving one asks for it.
 - [ ] **Scan three or four real menus on the next TestFlight build, including one that lists whites by place** (2026-12-23, issue #537). After the deploy above:
   1. Look at whites with no grape named (Sancerre, Chablis, a white Burgundy): the taste line should never say "Typical Red wines".
   2. Save one of them and check its type. If the app can't tell, it opens the save form and asks.
@@ -430,6 +417,8 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Merge the shared-link pages, then OK the function deploy, in that order** (2026-12-23, issue #516). Done 2026-12-23 on Matt's word in chat: PR #549 merged, `top.html` and `share.html` went live, then Claude deployed `top-list` (version 2) and `wine-share` (version 7) with the sign-in check off. Checked live: a stored share's link opens the page with the wine, score and card image, and its data holds no account id. Not checked: a found top-10 list (none exists yet) and a phone.
+- [x] **Say OK in chat to deploy the `scan-menu` function** (2026-12-23, issue #537). Done 2026-12-23 on Matt's OK in chat: Claude deployed version 47 from `main`. Three scans on the test account, from rendered pages of real lists: a contents page gave 0 wines; a page of about 84 reds gave 86 wines, all Red, in 10.8 seconds; a mixed page gave 20 wines, all typed (one Malvasia among the reds came back Red). Not checked: camera photos or a phone, which the TestFlight item under To do covers.
 - [x] **Decide three things about the store screenshots** (2026-12-23, issue #514). Matt answered in chat on 2026-12-23: direction B, Terracotta Label; the fifth caption is "Your wine passport, stamped as you taste.", the other four stay; the iPhone shots go without the tab bar, on Claude's recommendation, with no fake bar and no simulator run. The set is built from those answers (`docs/store/SCREENSHOTS.md`).
 - [x] **Read the second licence inside Apple's logo download, and say it's fine** (2026-12-22, PR #489). Matt accepted the "Apple Design Resources License" file in chat on 2026-12-23, together with the merge of #489 and the fact that every app build now depends on Apple's download matching the recorded hash. If Apple changes that file, app builds stop until someone checks the new file and its licence and updates the hash.
 - [x] **Ask Codemagic support why builds aren't starting** (2026-12-22, art audit #479). No longer needed: three `asc-ops` builds sat in the queue unstarted on 2026-12-22 (19:13, 20:16 and 22:20 UTC; Claude cancelled each, none used build time), but builds were starting within seconds again by 01:50 UTC on 2026-12-23, with nothing changed on our side. The cause was never found. If it happens again, ask Codemagic's chat with the stuck build ids.
