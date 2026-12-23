@@ -36,12 +36,16 @@ import { LegalDocLink } from './LegalDocLink'
 import type { AccountSettingsSection } from './accountSettings'
 import { BackButton } from './BackButton'
 import { askConfirm } from '../lib/feedback'
+import { cantReachAccount, refuseWithoutConnection } from '../lib/accountAway'
+import { NeedsConnection } from './NeedsConnection'
 
 interface Props {
   profile: UserProfile | null
   email?: string
   signedIn: boolean
   offlineMode: boolean
+  /** The account can't be reached now (#452). */
+  away?: boolean
   cloudConfigured: boolean
   pro: boolean
   wineCount: number
@@ -74,6 +78,7 @@ export function AccountPanel({
   email,
   signedIn,
   offlineMode,
+  away = false,
   cloudConfigured,
   pro,
   wineCount,
@@ -226,6 +231,7 @@ export function AccountPanel({
   // Applies on tap, like an iOS settings list; a failed save puts the old choice back.
   async function chooseRanking(preference: RankingPreference) {
     if (preference === draftRanking || rankingSaveLock.current) return
+    if (signedIn && refuseWithoutConnection()) return
     const previous = draftRanking
     rankingSaveLock.current = true
     setDraftRanking(preference)
@@ -301,7 +307,7 @@ export function AccountPanel({
 
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault()
-    if (!signedIn) return
+    if (!signedIn || refuseWithoutConnection()) return
     setProfileError('')
     setProfileInfo('')
     setProfileBusy(true)
@@ -323,6 +329,7 @@ export function AccountPanel({
       setCodeError('Sign in to redeem a promo code.')
       return
     }
+    if (refuseWithoutConnection()) return
     try {
       await redeemProOnServer(code)
       track({ name: 'promo_redeemed' })
@@ -360,7 +367,7 @@ export function AccountPanel({
 
   async function handleDeleteAccount(e: FormEvent) {
     e.preventDefault()
-    if (deleteConfirm !== 'DELETE' || deleteBusy) return
+    if (deleteConfirm !== 'DELETE' || deleteBusy || refuseWithoutConnection()) return
     setDeleteError('')
     setDeleteBusy(true)
     try {
@@ -373,6 +380,7 @@ export function AccountPanel({
   }
 
   async function handleAvatarFile(file: File) {
+    if (refuseWithoutConnection()) return
     setProfileError('')
     setProfileInfo('')
     setAvatarBusy('upload')
@@ -389,7 +397,7 @@ export function AccountPanel({
   }
 
   async function handleRemoveAvatar() {
-    if (!profile?.avatarUrl) return
+    if (!profile?.avatarUrl || refuseWithoutConnection()) return
     const ok = await askConfirm({ title: 'Remove your profile photo?', confirmLabel: 'Remove photo', destructive: true })
     if (!ok) return
     setProfileError('')
@@ -460,7 +468,9 @@ export function AccountPanel({
                   type="button"
                   className="btn ghost small"
                   disabled={avatarBusy !== null}
-                  onClick={() => avatarInputRef.current?.click()}
+                  onClick={() => {
+                    if (!refuseWithoutConnection()) avatarInputRef.current?.click()
+                  }}
                 >
                   {avatarBusy === 'upload' ? 'Uploading…' : profile?.avatarUrl ? 'Change photo' : 'Add photo'}
                 </button>
@@ -528,7 +538,8 @@ export function AccountPanel({
                       onChange={(e) => {
                         setShareUsage(e.target.checked)
                         setAnalyticsOptOut(!e.target.checked)
-                        void saveAnalyticsOptOutToAccount(!e.target.checked)
+                        // An opt-out also reaches the account when it is back (`syncAnalyticsOptOut`).
+                        if (!cantReachAccount()) void saveAnalyticsOptOutToAccount(!e.target.checked)
                       }}
                     />
                     <span>Share anonymous usage stats to help improve Decanti</span>
@@ -759,6 +770,10 @@ export function AccountPanel({
             <AppIconPicker icon={draftIcon} disabled={appearanceBusy} onChange={chooseIcon} />
           </section>
         </>
+      )}
+
+      {settingsSection === 'notifications' && !profile && away && (
+        <NeedsConnection title="Notifications" message="Connect to the internet to see and change these." />
       )}
 
       {settingsSection === 'notifications' && profile && (

@@ -11777,6 +11777,14 @@ button.predicted-score.is-locked {
   text-align: left;
 }
 
+.load-error-extra {
+  min-height: 44px;
+  padding-left: 0;
+  font-size: var(--fs-15);
+  margin-bottom: -0.6rem;
+  text-align: left;
+}
+
 .load-error-retry {
   flex: 0 0 auto;
   color: var(--text);

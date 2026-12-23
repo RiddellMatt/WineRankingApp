@@ -93,6 +93,8 @@ export interface WayIn {
   beforeEmail: () => Promise<WayInResult | null>
   /** Looks again while a notice shows. True when it no longer holds. Never starts anything new. */
   recheck: (notice: WayInNotice) => Promise<boolean>
+  /** Only the connection check. */
+  check: () => Promise<string | null>
 }
 
 export function createWayIn(deps: WayInDeps): WayIn {
@@ -131,6 +133,7 @@ export function createWayIn(deps: WayInDeps): WayIn {
   }
 
   return {
+    check: deps.check,
     enter(start, { signedIn }) {
       running ??= run(start, signedIn).finally(() => {
         running = null

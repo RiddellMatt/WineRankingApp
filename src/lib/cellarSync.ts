@@ -117,7 +117,7 @@ export function clearCellarCache(userId: string): void {
 export interface FlushDeps {
   upsert: (wine: Wine, pref?: RankingPreference) => Promise<Wine>
   remove: (id: string) => Promise<void>
-  isNetworkError: (error: unknown) => boolean
+  isTemporary: (error: unknown) => boolean
 }
 
 export interface FlushResult {
@@ -125,13 +125,13 @@ export interface FlushResult {
   saved: { queuedId: string; wine: Wine }[]
   /** Changes the account refused for good, such as the free cellar cap. */
   rejected: { entry: OutboxEntry; error: unknown }[]
-  /** Still queued: the connection dropped part way. */
+  /** Still queued: the connection dropped, or the server was busy, part way. */
   remaining: OutboxEntry[]
 }
 
 /**
- * Send queued changes oldest first. A connection error stops the run and keeps
- * the rest queued; any other error drops that one change, so a change the
+ * Send queued changes oldest first. A failure that will pass stops the run and
+ * keeps the rest queued; any other error drops that one change, so a change the
  * account will never take can't block the queue.
  */
 export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promise<FlushResult> {
@@ -147,7 +147,7 @@ export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promi
         await deps.remove(entry.id)
       }
     } catch (error) {
-      if (deps.isNetworkError(error)) {
+      if (deps.isTemporary(error)) {
         result.remaining = queue.slice(i)
         return result
       }

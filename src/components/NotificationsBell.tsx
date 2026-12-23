@@ -17,6 +17,8 @@ import { getSupabase, isSupabaseConfigured } from '../lib/supabase'
 
 interface Props {
   enabled: boolean
+  /** The account can't be reached: say so instead of showing an empty list (#452). */
+  cantConnect?: boolean
   userId: string
   onNavigateFriends: (tab: 'feed' | 'manage') => void
   /** After a request is answered here, so the Friends list can reload. */
@@ -31,7 +33,8 @@ function friendshipIdOf(item: AppNotification): string | null {
   return typeof id === 'string' && id ? id : null
 }
 
-export function NotificationsBell({ enabled, userId, onNavigateFriends, onFriendshipsChanged }: Props) {
+export function NotificationsBell({ enabled, cantConnect = false, userId, onNavigateFriends, onFriendshipsChanged }: Props) {
+  const live = enabled && !cantConnect
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<AppNotification[]>([])
   const [unread, setUnread] = useState(0)
@@ -42,7 +45,7 @@ export function NotificationsBell({ enabled, userId, onNavigateFriends, onFriend
   const buttonRef = useRef<HTMLButtonElement>(null)
 
   const refresh = useCallback(async () => {
-    if (!enabled) return
+    if (!live) return
     try {
       const [list, count] = await Promise.all([
         fetchNotifications(),
@@ -53,10 +56,10 @@ export function NotificationsBell({ enabled, userId, onNavigateFriends, onFriend
     } catch {
       // ignore — table may not exist yet
     }
-  }, [enabled])
+  }, [live])
 
   useEffect(() => {
-    if (!enabled) return
+    if (!live) return
     refresh()
     const interval = window.setInterval(refresh, 30_000)
     const onFocus = () => refresh()
@@ -70,10 +73,10 @@ export function NotificationsBell({ enabled, userId, onNavigateFriends, onFriend
       window.removeEventListener(NOTIFICATIONS_REFRESH_EVENT, onRefresh)
       document.removeEventListener('visibilitychange', onFocus)
     }
-  }, [enabled, refresh])
+  }, [live, refresh])
 
   useEffect(() => {
-    if (!enabled || !userId || !isSupabaseConfigured) return
+    if (!live || !userId || !isSupabaseConfigured) return
     const supabase = getSupabase()
     const channel = supabase
       .channel(`notifications:${userId}`)
@@ -91,18 +94,18 @@ export function NotificationsBell({ enabled, userId, onNavigateFriends, onFriend
     return () => {
       void supabase.removeChannel(channel)
     }
-  }, [enabled, userId, refresh])
+  }, [live, userId, refresh])
 
   useEffect(() => {
-    if (!open || !enabled) return
+    if (!open || !live) return
     setLoading(true)
     refresh().finally(() => setLoading(false))
-  }, [open, enabled, refresh])
+  }, [open, live, refresh])
 
   // Requests answered elsewhere (or withdrawn) don't get buttons here.
   const requestIdsKey = items.map(friendshipIdOf).filter(Boolean).join(',')
   useEffect(() => {
-    if (!open || !requestIdsKey) return
+    if (!open || !live || !requestIdsKey) return
     let cancelled = false
     void fetchFriendshipStatuses(requestIdsKey.split(','))
       .then((statuses) => {
@@ -122,7 +125,7 @@ export function NotificationsBell({ enabled, userId, onNavigateFriends, onFriend
     return () => {
       cancelled = true
     }
-  }, [open, requestIdsKey])
+  }, [open, live, requestIdsKey])
 
   async function handleRespond(item: AppNotification, friendshipId: string, status: 'accepted' | 'declined') {
     setRequestError('')
@@ -216,14 +219,16 @@ export function NotificationsBell({ enabled, userId, onNavigateFriends, onFriend
         <div ref={panelRef} className="notifications-panel" role="dialog" aria-label="Notifications">
           <div className="notifications-panel-header">
             <h2>Notifications</h2>
-            {unread > 0 && (
+            {unread > 0 && !cantConnect && (
               <button type="button" className="link-btn" onClick={handleMarkAllRead}>
                 Mark all read
               </button>
             )}
           </div>
 
-          {loading && items.length === 0 ? (
+          {cantConnect ? (
+            <p className="notifications-empty">Connect to the internet to see your notifications.</p>
+          ) : loading && items.length === 0 ? (
             <p className="notifications-empty">Loading…</p>
           ) : items.length === 0 ? (
             <p className="notifications-empty">No notifications yet.</p>

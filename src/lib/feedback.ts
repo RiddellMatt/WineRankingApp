@@ -83,8 +83,21 @@ export function askConfirm(options: {
 /** True when an error looks like the connection, not the request. */
 export function isNetworkError(error: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
-  const message = error instanceof Error ? error.message : String(error ?? '')
+  // supabase-js returns a dropped request as a plain object, not an Error.
+  const message = String((error as { message?: unknown } | null | undefined)?.message ?? error ?? '')
   return /failed to fetch|networkerror|network request failed|load failed|internet connection|timed? ?out/i.test(message)
+}
+
+/**
+ * True when a change should wait and be sent again, not be given up: the
+ * connection dropped, the sign-in needs renewing, or the server is busy or down
+ * (#452). A plain 500 is the database refusing it.
+ */
+export function isTemporaryFailure(error: unknown): boolean {
+  if (isNetworkError(error)) return true
+  const { status, statusCode } = (error ?? {}) as { status?: unknown; statusCode?: unknown }
+  const code = Number(status ?? statusCode)
+  return code === 401 || code === 408 || code === 429 || (code > 500 && code < 600)
 }
 
 /** One plain sentence for a failed action: "Couldn't load your cellar." plus why, if it's the connection. */

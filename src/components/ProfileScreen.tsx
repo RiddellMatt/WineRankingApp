@@ -1,4 +1,5 @@
 import { AccountPanel } from './AccountPanel'
+import { NeedsConnection } from './NeedsConnection'
 import { ProfilePanel } from './ProfilePanel'
 import type { AccountSettingsSection } from './accountSettings'
 import type { RankingPreference, Wine } from '../types'
@@ -38,6 +39,7 @@ export function ProfileScreen({
   rankingPreference,
   onRankingPreferenceSaved,
   offlineMode,
+  away = false,
   cloudConfigured,
   onSignIn,
   tastePrior,
@@ -69,6 +71,10 @@ export function ProfileScreen({
       )
     }
 
+    if (signedIn && away) {
+      return <NeedsConnection title="Your profile" message="Connect to the internet to see your activity, badges, and passport." />
+    }
+
     return (
       <section className="empty">
         <h2>Your profile</h2>
@@ -89,6 +95,7 @@ export function ProfileScreen({
       profile={profile}
       signedIn={signedIn}
       offlineMode={offlineMode}
+      away={away}
       cloudConfigured={cloudConfigured}
       onSignIn={onSignIn}
       rankingPreference={rankingPreference}

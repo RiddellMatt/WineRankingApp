@@ -1,4 +1,6 @@
-import { getSupabase } from './supabase'
+import { FunctionsFetchError } from '@supabase/supabase-js'
+import { accountAway } from './accountAway'
+import { getSupabase, hasSavedSession } from './supabase'
 
 /**
  * Backstop for browsers that wait. iOS WKWebView aborts a response that sends
@@ -14,6 +16,8 @@ export async function invokeEdgeFunction<T = unknown>(
   /** Lets the person cancel; the scan functions skip charging a scan for an aborted request. */
   signal?: AbortSignal,
 ) {
+  // A saved account that can't be reached is a connection problem, not a missing sign-in (#452).
+  if (accountAway()) return { data: null, error: new FunctionsFetchError(new Error('No connection')) }
   const supabase = getSupabase()
   const {
     data: { session },
@@ -23,7 +27,7 @@ export async function invokeEdgeFunction<T = unknown>(
   if (sessionError || !session?.access_token) {
     return {
       data: null,
-      error: new Error('Sign in required.'),
+      error: (await hasSavedSession()) ? new FunctionsFetchError(new Error('No connection')) : new Error('Sign in required.'),
     }
   }
 

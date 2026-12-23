@@ -12,13 +12,17 @@ interface Saved {
   refresh_token: string
   /** Seconds since 1970. */
   expires_at?: number
-  user?: { id?: string; is_anonymous?: boolean }
+  user?: { id?: string; is_anonymous?: boolean; email?: string; user_metadata?: Record<string, unknown> }
 }
 
 /** Whose session is saved on the phone. */
 export interface SavedAccount {
   id: string | undefined
   guest: boolean
+  email?: string
+  displayName?: string
+  /** Its access token, run out or not. */
+  token: string
 }
 
 /** The server's codes (auth-js, error-codes.ts) for a session that can't come back. */
@@ -59,6 +63,10 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
   const waiting = new Set<() => void>()
   /** Ends the pauses between tries. */
   const pauses = new Set<() => void>()
+  /** Waiting for one more try, sent after they asked. */
+  const askers = new Set<{ since: number; done: () => void }>()
+  /** The account the server last said can't come back. */
+  let died: SavedAccount | null = null
   /** Renewals sent since the server became reachable; null until a connection check passes, and again once one fails. */
   let sent: { at: number; failed?: number }[] | null = null
   let lastPassed = 0
@@ -115,6 +123,7 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
     if (renewed && renewed !== token) renewedFrom.set(String(renewed), token)
     if (response && (renewed || (!response.ok && (DEAD_SESSION.has(String(body?.code)) || DEAD_SESSION.has(String(body?.error_code)))))) {
       if (sent) sent = []
+      died = renewed || (await read())?.refresh_token !== token ? null : await account()
       return { response, settled: true }
     }
     abort.abort()
@@ -130,7 +139,7 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
     if (!raw) return null
     try {
       const saved = JSON.parse(raw) as Saved | null
-      return saved?.refresh_token ? saved : null
+      return saved?.refresh_token && saved.access_token ? saved : null
     } catch {
       // Not a session: auth-js throws it away too.
       return null
@@ -140,7 +149,15 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
   const account = async (): Promise<SavedAccount | null> => {
     const saved = await read()
     if (!saved || isEnded(saved.refresh_token)) return null
-    return { id: saved.user?.id, guest: Boolean(saved.user?.is_anonymous) }
+    const names = saved.user?.user_metadata
+    const name = names?.display_name ?? names?.full_name ?? names?.name
+    return {
+      id: saved.user?.id,
+      guest: Boolean(saved.user?.is_anonymous),
+      email: saved.user?.email || undefined,
+      token: saved.access_token,
+      displayName: typeof name === 'string' && name.trim() ? name.trim() : undefined,
+    }
   }
   const exists = async () => (await account()) !== null
 
@@ -171,12 +188,18 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
         if (token === null) return baseFetch(input, init)
         const started = Date.now()
         for (let tries = 0; !isEnded(token); tries++) {
+          const sentAt = Date.now()
           const answer = await renewOnce(token, (signal) => baseFetch(input, { ...init, signal }))
           if (!answer) break
+          let askedAgain = false
+          for (const asker of askers) {
+            if (sentAt >= asker.since) asker.done()
+            else askedAgain = true
+          }
           const left = started + GIVE_UP_MS - Date.now()
           // Returned any sooner, auth-js would start tries of its own.
           if (answer.settled || left <= 0) return answer.response
-          if (!answer.retryNow) await pause(token, Math.min(200 * 2 ** tries, left))
+          if (!answer.retryNow && !askedAgain) await pause(token, Math.min(200 * 2 ** tries, left))
         }
         return json(400, { code: 'refresh_token_not_found', error_code: 'refresh_token_not_found', message: 'Signed out' })
       }
@@ -193,6 +216,18 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
       sent = []
       for (const next of [...pauses]) next()
     },
+
+    /** Sends a renewal that is already waiting between tries at once. Resolves when one sent from now on has its answer. */
+    tryNow(): Promise<void> {
+      return new Promise((resolve) => {
+        const asker = { since: Date.now(), done: () => { askers.delete(asker); resolve() } }
+        askers.add(asker)
+        for (const next of [...pauses]) next()
+      })
+    },
+
+    /** Whose session the server said is dead, if that was its last word. */
+    whoDied: () => died,
 
     /** True once the server can be reached but no renewal has been sent since: an older failure says nothing now. */
     untried: () => sent?.length === 0,
@@ -211,9 +246,10 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
      * Signs out. Resolves as soon as the session is off the phone, whatever the
      * connection. Then, in the background, auth-js is told and the server ends
      * the account's sessions, if it can be reached. `spare` makes a client that
-     * saves nothing, for that last request.
+     * saves nothing, for that last request. `everywhere` also ends the account's
+     * sessions on other phones.
      */
-    async end(auth: SupabaseClient['auth'], spare: () => SupabaseClient['auth']): Promise<void> {
+    async end(auth: SupabaseClient['auth'], spare: () => SupabaseClient['auth'], everywhere = true): Promise<void> {
       const saved = await read()
       if (saved) ended.add(saved.refresh_token)
       sent = null
@@ -237,7 +273,7 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
           token = data.session?.access_token
         }
         // Someone may have signed in again by now, perhaps to the same account: leave that session alone.
-        if (token) await server.admin.signOut(token, (await exists()) ? 'local' : 'global')
+        if (token) await server.admin.signOut(token, !everywhere || (await exists()) ? 'local' : 'global')
       }
       for (const tell of [tellAuth, tellServer]) tell().catch((err) => console.warn('Signed out on this phone only:', err))
     },

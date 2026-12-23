@@ -39,6 +39,7 @@ let sent: string[] = []
 let asked: string[] = []
 globalThis.fetch = async (input) => {
   const url = new URL(String(input instanceof Request ? input.url : input))
+  // Account data keeps its whole path.
   const name = url.pathname.replace('/auth/v1/', '')
   sent.push(name)
   const grant = url.searchParams.get('grant_type')
@@ -100,7 +101,11 @@ test('Try it first checks the connection and the saved account before a sign-up 
   // Saved and still good: put back, never replaced.
   store.set(KEY, JSON.stringify(session(3600, 'kept')))
   answers = { settings }
-  for (const enter of [auth.continueAsGuest, () => auth.signInWithOAuth('apple'), () => auth.signInWithOAuth('google')]) assert.deepEqual(await enter(), { status: 'ok' })
+  for (const provider of [null, 'apple', 'google'] as const) {
+    // Afresh each time: once the account is open, a way in means saving it.
+    const welcome = openAuth()
+    assert.deepEqual(await (provider ? welcome.signInWithOAuth(provider) : welcome.continueAsGuest()), { status: 'ok' })
+  }
   assert.deepEqual([sent.includes('signup'), store.has(KEY)], [false, true])
 })
 
@@ -574,7 +579,8 @@ test('a launch still trying to renew the account someone left does not close the
   // auth-js tries at 0, 0.2, 0.6, 1.4s...: this is between two of them.
   await later(700)
   assert.equal(app.auth().loading, false)
-  answers = { settings, 'token refresh_token': DEAD, 'token password': () => Response.json(session(3600, 'second')), logout: () => new Response(null, { status: 204 }) }
+  assert.deepEqual([app.auth().user?.id, app.auth().away], ['slow-launch', 'unreachable'], 'opened from the phone')
+  answers = { settings, 'token refresh_token': () => new Response('{}', { status: 503 }), 'token password': () => Response.json(session(3600, 'second')), logout: () => new Response(null, { status: 204 }) }
   assert.equal(await app.auth().leaveSavedAccount(), true)
   await later(20)
   assert.deepEqual(await app.auth().signIn('b@example.com', 'secret-b'), { status: 'ok' })
@@ -724,14 +730,15 @@ test('leaving or signing out while the app is still starting lets the next accou
 })
 
 test("leaving an account clears the wines kept for the next one; a guest's own sign-in still brings them (#452)", async () => {
-  const { saveGuestCarryOver, takeGuestCarryOver } = (await vite.ssrLoadModule('/src/lib/guestCarryOver.ts')) as typeof import('../src/lib/guestCarryOver.ts')
+  const { saveGuestCarryOver, offerGuestCarryOver } = (await vite.ssrLoadModule('/src/lib/guestCarryOver.ts')) as typeof import('../src/lib/guestCarryOver.ts')
   const wine = { id: 'w1', name: 'Barolo' } as never
   feedback(() => true)
   const auth = openAuth()
+  answers = { settings, 'token refresh_token': () => new Response('{}', { status: 503 }) }
   store.set(KEY, JSON.stringify(guestSession(-3600, 'leaving-wines')))
   saveGuestCarryOver('leaving-wines', [wine])
   assert.equal(await auth.leaveSavedAccount(), true)
-  assert.equal(takeGuestCarryOver('second'), null)
+  assert.equal(offerGuestCarryOver('second'), null)
   await later(20)
 
   store.clear()
@@ -744,12 +751,12 @@ test("leaving an account clears the wines kept for the next one; a guest's own s
   assert.deepEqual(await app.auth().signIn('b@example.com', 'secret-b'), { status: 'ok' })
   await later(30)
   assert.equal(app.auth().user?.id, 'second')
-  assert.equal(takeGuestCarryOver('second')?.length, 1)
+  assert.equal(offerGuestCarryOver('second')?.length, 1)
   app.unmount()
   setFeedbackListener(null)
 })
 
-test('"Use another account" goes soon after the server stops answering, without waiting for the check to give up (#452)', async (t) => {
+test('"Use another account" stays through slow checks, and goes once one gets no answer (#452)', async (t) => {
   const { skip } = fasterWaits(t)
   const app = await stuck('gone-quiet', true)
   const signIn = () => app.auth().signIn('b@example.com', 'secret-b')
@@ -762,12 +769,11 @@ test('"Use another account" goes soon after the server stops answering, without 
   assert.equal(app.auth().canLeave, true)
   const quiet = held()
   answers = { ...answers, settings: quiet.answer }
-  const start = Date.now()
   const checking = app.auth().recheckConnection('reconnecting')
-  // The check itself gives up after 8 seconds: 400ms here.
-  while (app.auth().canLeave) await later(10)
-  assert.ok(Date.now() - start < 300, `took ${Date.now() - start}ms`)
-  // An answer after all: still the same stretch with the server.
+  for (let looks = 0; looks < 10; looks++) {
+    await later(20)
+    assert.equal(app.auth().canLeave, true, 'no blinking while a check is on its way')
+  }
   quiet.send(Response.json({}))
   assert.equal(await checking, false)
   await later(20)
@@ -839,4 +845,150 @@ test("the launch's own answer, late and empty, does not close an account opened 
   await later(30)
   assert.equal(app.auth().user?.id, 'opened')
   app.unmount()
+})
+
+// A saved account opens its own cellar without a connection (#452, part B).
+
+const DATA = /^\/(rest|storage|functions)\/v1\//
+const reachedData = () => sent.filter((name) => DATA.test(name) || name === 'user')
+/** Everything the app could ask of the account's data. */
+const askEverything = async () => {
+  const client = getSupabase()
+  return Promise.all([
+    client.from('wines').insert({ id: 'x' }), client.from('wines').delete().eq('id', 'x'), client.from('profiles').upsert({ id: 'x' }),
+    client.functions.invoke('scan-label', { body: {} }), client.storage.from('wine-photos').upload('a.jpg', new Blob(['x'])),
+  ])
+}
+const UNAVAILABLE: Answer = () => new Response('{}', { status: 503 })
+
+test('a saved account opens from the phone when it cannot be confirmed, and nothing is sent for it (#452)', async () => {
+  for (const [name, failure] of Object.entries({ 'no answer': NO_ANSWER, 503: UNAVAILABLE, 429: () => Response.json({}, { status: 429 }), 'a proxy page': () => new Response('<html>', { status: 403 }) } as Record<string, Answer>)) {
+    for (const guest of [true, false]) {
+      store.clear()
+      sent = []
+      answers = { settings: failure, 'token refresh_token': failure }
+      const who = `away-${name}-${guest}`
+      const stored = (guest ? guestSession : session)(-3600, who)
+      Object.assign(stored.user, { email: guest ? undefined : 'ann@example.com', user_metadata: { display_name: 'Ann' } })
+      store.set(KEY, JSON.stringify(stored))
+      const app = mountAuth()
+      await later(80)
+      const { user, isGuest, away, session: open, loading } = app.auth()
+      assert.deepEqual([user?.id, isGuest, away, open, loading], [who, guest, 'unreachable', null, false], name)
+      assert.deepEqual([user?.email, user?.user_metadata.display_name], [guest ? undefined : 'ann@example.com', 'Ann'])
+      // They wait for a renewal, which auth-js goes on trying.
+      const asking = askEverything()
+      await later(700)
+      assert.deepEqual(reachedData(), [], `${name}: ${sent.join()}`)
+      assert.equal(savedId(), who)
+      // The server is back: the same account, now confirmed.
+      answers = { settings, 'token refresh_token': () => Response.json(guest ? guestSession(3600, who) : session(3600, who)) }
+      await app.auth().retryAccount()
+      await later(1200)
+      await app.auth().retryAccount()
+      assert.deepEqual([app.auth().away, app.auth().user?.id, app.auth().session?.user.id], [null, who, who], name)
+      assert.ok(app.open.every((id) => id === null || id === who))
+      await asking
+      app.unmount()
+      await getSupabase().auth.signOut({ scope: 'local' })
+    }
+  }
+})
+
+test('a token that runs out while the app is open stops everything until it is renewed (#452)', async (t) => {
+  answers = { settings, 'token refresh_token': () => Response.json(session(3600, 'left-open')) }
+  const good = session(3600, 'left-open')
+  store.set(KEY, JSON.stringify(good))
+  const app = mountAuth()
+  await later(80)
+  assert.deepEqual([app.auth().user?.id, app.auth().away], ['left-open', null])
+  // An hour later, with nothing answering.
+  fasterWaits(t)
+  answers = { settings: UNAVAILABLE, 'token refresh_token': UNAVAILABLE }
+  const realNow = Date.now
+  Date.now = () => realNow() + 3_700_000
+  try {
+    sent = []
+    page.dispatchEvent(new Event('visibilitychange'))
+    for (const { error } of await askEverything()) assert.ok(error)
+    await later(2700)
+    assert.deepEqual([app.auth().away, app.auth().user?.id], ['unreachable', 'left-open'], 'the same account stays open')
+    assert.deepEqual(reachedData(), [])
+    assert.equal(await app.auth().updatePassword('another-one'), 'Connect to the internet to do this.')
+    assert.deepEqual(reachedData(), [])
+  } finally {
+    Date.now = realNow
+    app.unmount()
+    answers = { settings, 'token refresh_token': DEAD }
+    await getSupabase().auth.signOut({ scope: 'local' })
+  }
+})
+
+test('a session the server calls dead: the open app is told, then the welcome screen says why (#452)', async () => {
+  for (const guest of [true, false]) {
+    store.clear()
+    answers = { settings: UNAVAILABLE, 'token refresh_token': UNAVAILABLE }
+    const who = `dies-${guest}`
+    store.set(KEY, JSON.stringify((guest ? guestSession : session)(-3600, who)))
+    const app = mountAuth()
+    await later(80)
+    assert.equal(app.auth().away, 'unreachable')
+    answers = { settings, 'token refresh_token': DEAD }
+    void app.auth().retryAccount()
+    await later(1200)
+    await app.auth().retryAccount()
+    assert.deepEqual([app.auth().accountEnded, app.auth().user?.id, store.has(KEY)], [true, who, false], 'stays open for what is being typed')
+    app.auth().leaveEndedAccount()
+    await later(20)
+    assert.equal(app.auth().user, null)
+    assert.match(app.auth().endedNotice!, guest ? /^We couldn't reopen your guest account\./ : /^Your sign-in ran out\. Sign in again\./)
+    app.unmount()
+    // Still said by the next launch, and gone with the next sign-in.
+    const again = mountAuth()
+    await later(50)
+    assert.match(again.auth().endedNotice!, /guest account|ran out/)
+    answers = { settings, 'token password': () => Response.json(session(3600, 'next')) }
+    assert.deepEqual(await again.auth().signIn('b@example.com', 'secret-b'), { status: 'ok' })
+    await later(30)
+    assert.deepEqual([again.auth().user?.id, again.auth().endedNotice], ['next', null])
+    again.unmount()
+    await getSupabase().auth.signOut({ scope: 'local' })
+  }
+})
+
+test('giving an account up sends one more renewal first, and keeps the account if it works (#452)', async () => {
+  const app = await stuck('second-chance', true)
+  const { toasts } = feedback(() => {
+    answers = { settings, 'token refresh_token': () => Response.json(guestSession(3600, 'second-chance')) }
+    return true
+  })
+  await app.auth().continueAsGuest()
+  assert.equal(await app.auth().leaveSavedAccount(), false)
+  await later(30)
+  assert.deepEqual([savedId(), app.auth().user?.id, toasts], ['second-chance', 'second-chance', [GUEST_STAYS]])
+  app.unmount()
+  await getSupabase().auth.signOut({ scope: 'local' })
+
+  // Without a connection nothing is given up.
+  const offline = await stuck('no-signal', true)
+  const said = feedback(() => {
+    answers = {}
+    return true
+  })
+  assert.equal(await offline.auth().leaveSavedAccount(), false)
+  assert.deepEqual([savedId(), said.toasts], ['no-signal', ['Connect to the internet to do this.']])
+  offline.unmount()
+  setFeedbackListener(null)
+})
+
+test('"Use another account" ends the session on this phone only, as it says; Sign out ends every one (#452)', async () => {
+  for (const [leave, scope] of [[true, 'local'], [false, 'global']] as const) {
+    const saved = createSavedSession(() => localStorage, KEY)
+    store.set(KEY, JSON.stringify(session(3600, 'phones')))
+    const scopes: (string | null)[] = []
+    const make = () => createClient('https://fakeproj.supabase.co', 'eyJ', { auth: { storageKey: `${KEY}-x`, persistSession: false, autoRefreshToken: false }, global: { fetch: async (input) => (scopes.push(new URL(String(input)).searchParams.get('scope')), new Response(null, { status: 204 })) } }).auth
+    await saved.end(make(), make, !leave)
+    await later(30)
+    assert.deepEqual(scopes, [scope])
+  }
 })

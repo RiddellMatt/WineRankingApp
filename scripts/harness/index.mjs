@@ -36,7 +36,13 @@ const TYPES = {
 
 /** Requests nothing answered. Any one of them fails the run, whatever the script itself decides. */
 const unanswered = []
+/** Requests for an account's data without a good token of its own: never allowed (#452). */
+const strays = []
 process.on('exit', () => {
+  if (strays.length) {
+    console.error(`HARNESS FAIL: ${strays.length} request(s) to account data without a good token:\n  ${[...new Set(strays)].join('\n  ')}`)
+    process.exitCode = process.exitCode || 1
+  }
   if (unanswered.length === 0) return
   console.error(`HARNESS FAIL: ${unanswered.length} unmocked request(s):\n  ${[...new Set(unanswered)].join('\n  ')}`)
   process.exitCode = process.exitCode || 1
@@ -44,6 +50,21 @@ process.on('exit', () => {
 function noteUnanswered(what) {
   unanswered.push(what)
   console.error(`HARNESS unmocked request: ${what} (answer it with the routes option, or in scripts/harness/backend.mjs)`)
+}
+
+/** Whether this asks for an account's data: its tables, photos, functions or profile. */
+export const isAccountData = (url) => url.startsWith(BACKEND) && /^\/((rest|storage|functions)\/v1\/|auth\/v1\/user(\/|$))/.test(new URL(url).pathname)
+/** Why a request to account data may not be sent, or null: it has the public key, or a token that ran out. */
+function whyStray(request, now) {
+  const token = /^bearer (.+)$/i.exec(request.headers().authorization ?? '')?.[1]
+  try {
+    const { exp, sub } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
+    if (!sub) return 'public key'
+    return exp * 1000 <= now ? 'expired token' : null
+  } catch {
+    // The harness's public key isn't a real token.
+    return 'public key'
+  }
 }
 
 const bundles = new Map()
@@ -96,7 +117,10 @@ function releaseBrowser() {
 /** Runs before the app's own code on every load. */
 function prepare({ now, startedAt, storage, phone }) {
   if (phone) window.harnessPhone = { platform: phone, opened: [], browserOpen: false }
-  for (const [key, value] of Object.entries(storage)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
+  // Only once: a relaunch finds what the app left, such as nothing after a sign-out.
+  if (sessionStorage.getItem('harness.load') === null) {
+    for (const [key, value] of Object.entries(storage)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
+  }
 
   // The clock starts at the same moment every run, then ticks.
   const RealDate = Date
@@ -231,6 +255,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
     .replace('<body>', '<body class="native-app">')
 
   const signedOut = account === 'signed-out'
+  const startedAt = Date.now()
   let pending = 0
   let lastRequest = Date.now()
   async function respond(route) {
@@ -241,6 +266,14 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
       if (path === '/' || path === '/index.html') return route.fulfill({ contentType: 'text/html', body: html })
       const body = files.get(path)
       return body ? route.fulfill({ contentType: TYPES[extname(path)] ?? 'application/octet-stream', body }) : route.fulfill({ status: 404, body: '' })
+    }
+    // Asked even without a connection: the app shouldn't have tried.
+    if (request.method() !== 'OPTIONS' && isAccountData(request.url())) {
+      const why = whyStray(request, NOW + Date.now() - startedAt)
+      if (why) {
+        strays.push(`${request.method()} ${url.pathname} (${why})`)
+        console.error(`HARNESS request to account data with ${why}: ${request.method()} ${url.pathname}`)
+      }
     }
     if (isOffline) return route.abort('internetdisconnected')
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }
@@ -291,7 +324,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   })
   await context.addInitScript(prepare, {
     now: NOW,
-    startedAt: Date.now(),
+    startedAt,
     phone,
     storage: {
       ...(signedOut ? {} : { [phone ? PHONE_SESSION_KEY : SESSION_KEY]: JSON.stringify(backend.session()) }),
@@ -326,7 +359,11 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
       await settle()
       await page.locator('.offline-banner').waitFor()
     }
-    if (tabBar) await page.evaluate(drawTabBar, TAB_BAR_PX)
+    if (tabBar) {
+      await page.evaluate(drawTabBar, TAB_BAR_PX)
+      // Back after every reload too.
+      page.on('domcontentloaded', () => void page.evaluate(drawTabBar, TAB_BAR_PX).catch(() => {}))
+    }
     await assertTheme(page, theme)
     if (unanswered.length) throw new Error(`Harness: unmocked request ${unanswered[0]}`)
   } catch (error) {
@@ -356,14 +393,17 @@ export async function showToast(page) {
 }
 
 /**
- * Makes the saved session's access token an hour old, as after a night away.
- * It takes effect on the next load: `page.reload()`.
+ * Makes the saved session's access token one that ran out an hour ago, as after
+ * a night away. It takes effect on the next load: `page.reload()`.
  */
 export async function expireSession(page) {
   await page.evaluate((name) => {
     const key = Object.keys(localStorage).find((stored) => stored.endsWith(name))
     const session = JSON.parse(localStorage.getItem(key))
-    localStorage.setItem(key, JSON.stringify({ ...session, expires_at: Math.floor(Date.now() / 1000) - 3600 }))
+    const expires_at = Math.floor(Date.now() / 1000) - 3600
+    const [head, claims, sig] = session.access_token.split('.')
+    const old = btoa(JSON.stringify({ ...JSON.parse(atob(claims.replace(/-/g, '+').replace(/_/g, '/'))), exp: expires_at })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    localStorage.setItem(key, JSON.stringify({ ...session, access_token: [head, old, sig].join('.'), expires_at }))
   }, SESSION_KEY)
 }
 

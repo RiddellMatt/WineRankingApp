@@ -124,8 +124,8 @@ export async function upsertWine(userId: string, wine: Wine, pref?: RankingPrefe
   const resolved = pref ?? resolveRankingPreference()
   const row = wineToRow(userId, normalized, resolved)
   await prepareReferralForSession()
-  const { error } = await getSupabase().from('wines').upsert(row)
-  if (error) throw error
+  const { error, status } = await getSupabase().from('wines').upsert(row)
+  if (error) throw Object.assign(error, { status })
   if (row.status === 'tried' && Number(row.rating) > 0) {
     try {
       await retryReferralQualification()
@@ -140,8 +140,8 @@ export async function deleteWine(wineId: string): Promise<void> {
   const {
     data: { user },
   } = await getSupabase().auth.getUser()
-  const { error } = await getSupabase().from('wines').delete().eq('id', wineId)
-  if (error) throw error
+  const { error, status } = await getSupabase().from('wines').delete().eq('id', wineId)
+  if (error) throw Object.assign(error, { status })
   if (user) {
     try {
       await removeWinePhotoFolder(user.id, wineId)

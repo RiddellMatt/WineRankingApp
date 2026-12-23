@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createAccountGate } from './accountGate'
 import { createNativeAuthStorage } from './capacitorAuthStorage'
 import { createJwtFutureRetryFetch } from './jwtFutureRetry'
 import { createSavedSession } from './savedSession'
@@ -15,6 +16,11 @@ let client: SupabaseClient | null = null
 const sessionKey = isSupabaseConfigured ? `sb-${new URL(url!).hostname.split('.')[0]}-auth-token` : ''
 const savedSession = createSavedSession(() => createNativeAuthStorage() ?? localStorage, sessionKey)
 
+const gate = createAccountGate(anonKey ?? '')
+
+/** Whether an access token may still be used. */
+export const tokenHolds = gate.holds
+
 export function getSupabase(): SupabaseClient {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.')
@@ -29,7 +35,7 @@ export function getSupabase(): SupabaseClient {
         ...(nativeStorage ? { storage: nativeStorage } : {}),
       },
       global: {
-        fetch: savedSession.keepingFetch(createJwtFutureRetryFetch()),
+        fetch: gate.guard(savedSession.keepingFetch(createJwtFutureRetryFetch())),
       },
     })
   }
@@ -54,27 +60,53 @@ export const heardFromServer = savedSession.heardFromServer
 /** Whether the saved account keeps failing to renew with the server answering, so the person may give it up (#452). */
 export const savedAccountWontRenew = savedSession.wontRenew
 
+/** Whose session the server said is dead, if that was its last word. */
+export const whoDied = savedSession.whoDied
+
+/** auth-js answers with a failed renewal for this long (its REFRESH_FAILURE_COOLDOWN_MS); we ask again sooner. */
+const FAILURE_KEPT_MS = 60_000
+const ASK_AGAIN_MS = 15_000
+
 /**
  * The saved account, renewed first if its token ran out. For a minute after a
  * failed renewal auth-js answers with that failure instead of asking again. One
- * from before the connection came back says nothing now, so it is dropped (a
- * private field: if auth-js renames it, the account opens up to a minute later).
+ * from before the connection came back says nothing now, and one from a while
+ * ago would keep a returning server waiting, so both are dropped (a private
+ * field: if auth-js renames it, the account opens up to a minute later).
  * auth-js still shares the renewal in flight, so two never run at once.
  */
 export function reopenSavedAccount(): ReturnType<SupabaseClient['auth']['getSession']> {
-  const { auth } = getSupabase()
-  if (savedSession.untried()) (auth as unknown as { lastRefreshFailure: unknown }).lastRefreshFailure = null
+  const auth = getSupabase().auth as SupabaseClient['auth'] & { lastRefreshFailure?: { expiresAt: number } | null }
+  const failure = auth.lastRefreshFailure
+  if (failure && (savedSession.untried() || Date.now() - (failure.expiresAt - FAILURE_KEPT_MS) > ASK_AGAIN_MS)) auth.lastRefreshFailure = null
   return auth.getSession()
 }
 
+/** One more renewal, sent now, before someone gives the account up: the session, or null if that didn't bring it back (#452). */
+export async function renewOnceMore(timeoutMs: number) {
+  const auth = getSupabase().auth as SupabaseClient['auth'] & { lastRefreshFailure?: unknown }
+  auth.lastRefreshFailure = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const answered = Promise.race([savedSession.tryNow(), new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs) })])
+  // auth-js goes on trying after a failure, so stop at the first answer, with a moment to store a good one.
+  const failed = answered.then(() => new Promise<null>((resolve) => { setTimeout(resolve, 500, null) }))
+  const renewed = await Promise.race([auth.getSession().then(({ data }) => data.session, () => null), failed])
+  clearTimeout(timer)
+  return renewed
+}
+
 let signOuts = 0
-/** The person's own sign-out: the session leaves this phone at once, even without a connection. */
-export function endSession(): Promise<void> {
+/**
+ * The person's own sign-out: the session leaves this phone at once, even without
+ * a connection. `everywhere` is false when they were told only this phone signs out.
+ */
+export function endSession(everywhere = true): Promise<void> {
   return savedSession.end(getSupabase().auth, () =>
     createClient(url!, anonKey!, {
       auth: { storageKey: `${sessionKey}-ending-${++signOuts}`, persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: createJwtFutureRetryFetch() },
     }).auth,
+    everywhere,
   )
 }
 

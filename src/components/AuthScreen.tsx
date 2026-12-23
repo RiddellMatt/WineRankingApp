@@ -33,8 +33,8 @@ let lastProvider: 'google' | 'apple' = 'apple'
 type WayInButton = 'apple' | 'google' | 'guest' | 'instead'
 
 interface Notice {
-  /** 'left': the person gave up the account that was saved. */
-  kind: WayInNotice | 'left'
+  /** 'left': the person gave up the account that was saved. 'ended': why they are here without asking (`endedNotice`). */
+  kind: WayInNotice | 'left' | 'ended'
   guest?: boolean
   /** With "Use another account" under it (#452). */
   canLeave?: boolean
@@ -76,6 +76,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     recheckConnection,
     canLeave,
     leaveSavedAccount,
+    endedNotice,
   } = useAuth()
   const phone = usePhoneAuthLayout()
   const [referralCode, setReferralCode] = useState(loadRememberedReferralCode)
@@ -100,9 +101,10 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [busy, setBusy] = useState(false)
   // Which button `busy` belongs to; null when it is the email form.
   const [tapped, setTapped] = useState<WayInButton | null>(null)
+  const [leaving, setLeaving] = useState(false)
   // No connection, or a saved account that isn't back yet. A status, not an error.
   // Set through `showNotice`, except where the whole form changes.
-  const [notice, setNotice] = useState<Notice | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(() => (endedNotice && !save ? { kind: 'ended' } : null))
   const noticeRef = useRef<HTMLDivElement>(null)
   const leaveRef = useRef<HTMLButtonElement>(null)
   const screenRef = useRef<HTMLDivElement>(null)
@@ -143,9 +145,9 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   // While a notice shows, keep looking; it goes by itself once it no longer holds.
   useEffect(() => {
-    if (!notice || notice.cleared || notice.kind === 'left') return
+    if (!notice || notice.cleared || notice.kind === 'left' || notice.kind === 'ended') return
     const { kind } = notice
-    return watchConnection(() => recheckConnection(kind), () => setNotice({ ...notice, cleared: true }))
+    return watchConnection(() => recheckConnection(kind), () => setNotice((shown) => (shown === notice ? { ...notice, cleared: true } : shown)))
   }, [notice, recheckConnection])
 
   // The saved account keeps failing to come back: offer the way out under the message.
@@ -417,14 +419,18 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   }
 
   async function handleUseAnother() {
-    if (await leaveSavedAccount()) showNotice({ kind: 'left' })
+    const left = await leaveSavedAccount(() => setLeaving(true))
+    setLeaving(false)
+    if (left) showNotice({ kind: 'left' })
   }
 
   function wayInLabel(button: WayInButton, label: string) {
     return busy && tapped === button ? 'Connecting…' : label
   }
 
-  const noticeText = notice && wayInNoticeText(notice.kind, Boolean(save), notice.guest)
+  // Its own words, kept while it fades from a tap.
+  const [endedText] = useState(endedNotice)
+  const noticeText = notice?.kind === 'ended' ? endedText : notice && wayInNoticeText(notice.kind, Boolean(save), notice.guest)
   // Always on the page, so a screen reader announces what appears in it. Empty, it takes no room.
   const noticeSlot = (
     <>
@@ -438,9 +444,10 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           ref={leaveRef}
           type="button"
           className={`link-btn auth-use-another${notice.cleared || !canLeave ? ' auth-notice-room' : ''}`}
+          disabled={leaving}
           onClick={() => void handleUseAnother()}
         >
-          Use another account
+          {leaving ? 'Connecting…' : 'Use another account'}
         </button>
       )}
     </>
