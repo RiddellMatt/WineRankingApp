@@ -6,14 +6,6 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
-### App Store featuring (#455)
-
-- [ ] **Approve the featuring nomination and the description fix** (2026-12-22, issue #455). Submit by 2027-01-05.
-  1. Read "Before → after" in `docs/store/featuring-nomination.md`, then the fields and texts above it.
-  2. Confirm or change the defaults: date 2027-01-26 to 01-31; United States only; no pre-order; replace "Vivino or CellarTracker" in the live description; no supporting links; keep "very small independent studio in South Carolina"; send as submitted, not a draft.
-  3. Say yes in chat. Claude does a fresh read, then sends both changes in one `asc-ops --write` run.
-  Why: it is a chance of free reach at launch, and Apple wants at least 2 to 3 weeks' notice.
-
 ### Minimum version (#454)
 
 - [ ] **Try the "Time to update" screen on your phone before release** (2026-12-22, issue #454). Do this on the first TestFlight build that contains it.
@@ -330,6 +322,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Approve the featuring nomination and the description fix** (2026-12-22, issue #455). Matt approved the exact before → after in chat. Claude sent both in one `asc-ops` run on 2026-12-22: the description no longer names other apps, and the nomination is `SUBMITTED` (id `449e5031-2fe6-45dd-b40c-98178f1e30af`, App Launch, 2027-01-26 to 01-31, United States, iPhone). If the release date moves, ask Claude to update the nomination's dates; that needs a new approval.
 - [x] **No TestFlight or Play build until #462 is merged** (2026-12-22, from PR #461). Done: PR #471 merged on 2026-12-22 (`98413b5`), so this no longer holds builds back (the native checks queue still does). As merged: paid Pro lasts 7 days from the first app open that couldn't confirm the plan (your choice); buying, restoring or a promo code clears that clock; a profile load with no answer after 10 seconds counts as unconfirmed; a clock reset before every open is stopped at 140 unconfirmed opens. Tell Claude if you want any of the last three changed: `saveUnlockedPro` and the constants at the top of `src/pro.ts`.
 - [x] **Read and approve the App Store listing draft** (2026-12-22, issue #421, Growth trial run 1). Matt approved the exact before → after in chat. Claude sent it in one `asc-ops` run and read it back: name "Decanti: Wine Journal & Cellar", subtitle "Menu scanner & bottle ratings", keywords, promotional text, description (with the yearly price as $59.99, which is what the store charges), Food & Drink and Lifestyle, support and marketing links to decantiwine.com, and the privacy link moved to decantiwine.com. Nothing was submitted for review. Follow-ups: #439 (the app's "$60" label), #440 (support page and site copy).
 - [x] **Say OK to put the upload fixes live** (2026-12-21, issue #407, PR #408). Done by Claude on 2026-12-22 with your OK in chat. `share-cards` takes only PNGs up to 5 MB (an HTML upload got 415, a real card and its share page work). `scan-label` v47 and `scan-menu` v46 match `main`; live scans worked, and the photo was deleted after a scan and after a refused one. `clean-scan-uploads` answers 401 without the secret and is scheduled daily at 08:30 UTC. A first run by hand deleted the 7 scan photos over 24 hours old; the other 29 go in the scheduled run once they pass that age. The 2 profile photos stored before the fix were re-saved without camera metadata the same day (#411); neither had a location in it.
