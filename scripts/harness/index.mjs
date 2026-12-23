@@ -92,7 +92,8 @@ function loadBundle({ store, phone }) {
   return bundles.get(kind)
 }
 
-function loadPlaywright() {
+/** Playwright, from this project or installed globally. */
+export function loadPlaywright() {
   const require = createRequire(import.meta.url)
   try {
     return require('playwright')

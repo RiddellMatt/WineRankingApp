@@ -8,11 +8,15 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Store screenshots (#514)
 
-- [ ] **Decide three things about the store screenshots** (2026-12-23, issue #514). Reply in chat; the finished set can't be built without the first.
-  1. Pick one of the art director's three directions on the issue: A Cellar Door, B Terracotta Label or C Tasting Flight. The art director recommends B. Both the Red and White themes are captured, so any of them works.
-  2. Say whether iPhone screenshots without the iPhone tab bar are fine. They come from a browser, which can't draw it, and we don't draw a fake one. The other way is a paid simulator run.
-  3. Read the captions on the issue and say yes or change them. For "Your wine passport, region by region": the passport stamps countries, and a region only after three wines from it, so the shot shows three region stamps above the countries. The art director suggests "Your wine passport, stamped as you taste." instead.
-  Why: both store listings need this set before release.
+- [ ] **Look at the 16 finished store images and compare them with your iPhone** (2026-12-23, issue #514).
+  1. Open the images in the pull request, folder `docs/store/screenshots/` (or ask Claude for the contact sheet).
+  2. On your iPhone, open the same five screens: a wine list scan, Cellar, Social, a wine's details, and your profile's passport. Look for a line that wraps very differently and for how the flags and the three reaction emoji look. The tab bar, status bar and ads are missing in the pictures on purpose.
+  3. Reply in chat: fine, or what to change.
+  Why: the pictures come from a browser, and only a phone shows Apple's own fonts for flags and emoji.
+- [ ] **Say how the store images get uploaded, and whether the Play listing exists** (2026-12-23, issue #514). Reply in chat.
+  1. App Store: either you drag the files into App Store Connect (Decanti → version 1.0 → Previews and Screenshots), or Claude adds an upload step to the `asc-ops` script and shows you the exact change first.
+  2. Google Play: is there a Play Console listing for Decanti yet?
+  Why: version 1.0 can't be submitted without a screenshot set. Nothing is uploaded until you approve it.
 
 ### Basic menu scan (#497)
 
@@ -369,6 +373,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Decide three things about the store screenshots** (2026-12-23, issue #514). Matt answered in chat on 2026-12-23: direction B, Terracotta Label; the fifth caption is "Your wine passport, stamped as you taste.", the other four stay; the iPhone shots go without the tab bar, on Claude's recommendation, with no fake bar and no simulator run. The set is built from those answers (`docs/store/SCREENSHOTS.md`).
 - [x] **Read the second licence inside Apple's logo download, and say it's fine** (2026-12-22, PR #489). Matt accepted the "Apple Design Resources License" file in chat on 2026-12-23, together with the merge of #489 and the fact that every app build now depends on Apple's download matching the recorded hash. If Apple changes that file, app builds stop until someone checks the new file and its licence and updates the hash.
 - [x] **Ask Codemagic support why builds aren't starting** (2026-12-22, art audit #479). No longer needed: three `asc-ops` builds sat in the queue unstarted on 2026-12-22 (19:13, 20:16 and 22:20 UTC; Claude cancelled each, none used build time), but builds were starting within seconds again by 01:50 UTC on 2026-12-23, with nothing changed on our side. The cause was never found. If it happens again, ask Codemagic's chat with the stuck build ids.
 - [x] **Decide on Apple's artwork licence** (2026-12-22, issue #482, PR #489). Matt accepted the "Developer Artwork License Agreement for Sign in with Apple" (EA1677) for the company in chat on 2026-12-22, and chose that the build fetches the logo, so this repo stays public and the files never enter it. Built in PR #489: `scripts/fetch-apple-sign-in-logo.mjs`. If Apple changes the download, the build stops, and Matt accepts any new licence before the hash is updated.

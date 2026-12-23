@@ -1,0 +1,156 @@
+{
+  "direction": "B, Terracotta Label",
+  "clean": true,
+  "files": [
+    {
+      "file": "ios-6.9/01-menu-scan.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1320,
+      "height": 2868,
+      "caption": "Scan a wine list. See what matches your taste.",
+      "sha256": "3e83ddb8bd1a16308733129a0b6cfc152d8f075ead47659bd923365a66a2332a"
+    },
+    {
+      "file": "ios-6.9/02-cellar.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1320,
+      "height": 2868,
+      "caption": "Rate your wines and see them ranked.",
+      "sha256": "79974eeb4f0f43b6b824d4f4716097a5625df67e638b6c5233e044e5a2d07200"
+    },
+    {
+      "file": "ios-6.9/03-friends.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1320,
+      "height": 2868,
+      "caption": "See the bottles your friends share.",
+      "sha256": "5227f1dcd8c5043a841d72b609c67cdb6e664c94fba08e84343187eb5590cf4b"
+    },
+    {
+      "file": "ios-6.9/04-wine.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1320,
+      "height": 2868,
+      "caption": "Keep the price, place and tasting notes.",
+      "sha256": "be52306502737eceff0b7e32fc56e4343150f60734adbecf01158e8282305e67"
+    },
+    {
+      "file": "ios-6.9/05-passport.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "red",
+      "width": 1320,
+      "height": 2868,
+      "caption": "Your wine passport, stamped as you taste.",
+      "sha256": "bea2bddb8b607e4f29159daeb3c5bee9cd430c33a57c522790e4109d0b512365"
+    },
+    {
+      "file": "ios-6.3/01-menu-scan.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1206,
+      "height": 2622,
+      "caption": "Scan a wine list. See what matches your taste.",
+      "sha256": "ea000b30e02967f1b0cefc2ecf68fa3ae10cb607af828a560896fcbcfa4d2c93"
+    },
+    {
+      "file": "ios-6.3/02-cellar.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1206,
+      "height": 2622,
+      "caption": "Rate your wines and see them ranked.",
+      "sha256": "d951fa5e6c2861ce7ce26b51ae1b057da1b81ed6c8fb766c03c264faafc53bf3"
+    },
+    {
+      "file": "ios-6.3/03-friends.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1206,
+      "height": 2622,
+      "caption": "See the bottles your friends share.",
+      "sha256": "9338100593a49987ae100020ad882655487a176978fc47115ad816e21948ec84"
+    },
+    {
+      "file": "ios-6.3/04-wine.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1206,
+      "height": 2622,
+      "caption": "Keep the price, place and tasting notes.",
+      "sha256": "6d96ed7f19ce06ed9e8001d93573cafff9654f1d5ecb5f78eef1e2dd75b13907"
+    },
+    {
+      "file": "ios-6.3/05-passport.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "red",
+      "width": 1206,
+      "height": 2622,
+      "caption": "Your wine passport, stamped as you taste.",
+      "sha256": "8261d760111df86f2d91ad797185455fc1a90d65a40288574b9cd8969b7f9b23"
+    },
+    {
+      "file": "play/01-menu-scan.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1080,
+      "height": 1920,
+      "caption": "Scan a wine list. See what matches your taste.",
+      "alt": "Wine list scan: two bottles with match percentages and reasons. Your personal score is locked, and saving it to try later is a Pro feature.",
+      "sha256": "12f9708c0c15a92db71f68853a091fcfbb47fcd110babaf30546ce2ac56c4811"
+    },
+    {
+      "file": "play/02-cellar.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1080,
+      "height": 1920,
+      "caption": "Rate your wines and see them ranked.",
+      "alt": "The cellar: your wines numbered in order of their rating out of 10, the first three numbers in gold, silver and bronze.",
+      "sha256": "5da6707217fa4d1de6e2c538985553902816d2613c495c277e3ebbb7e4c72572"
+    },
+    {
+      "file": "play/03-friends.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1080,
+      "height": 1920,
+      "caption": "See the bottles your friends share.",
+      "alt": "A feed of wines three friends tried, each with the producer, the friend's score out of 10 and buttons to react or save it.",
+      "sha256": "2f169bc3a4691aa42db2206fed248617dc8c37f65186083206aefee907b7be38"
+    },
+    {
+      "file": "play/04-wine.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1080,
+      "height": 1920,
+      "caption": "Keep the price, place and tasting notes.",
+      "alt": "The details of a Barolo: its score, the price of the bottle, the restaurant, a tasting note, and its taste from light to bold.",
+      "sha256": "589145b73824816d108afb8e8fd7f87ff3b2ff6f82431891cefa69be3b8b94c5"
+    },
+    {
+      "file": "play/05-passport.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "red",
+      "width": 1080,
+      "height": 1920,
+      "caption": "Your wine passport, stamped as you taste.",
+      "alt": "Your stamps: Burgundy, Piedmont and Tuscany marked complete, above nine countries, each with its number of wines.",
+      "sha256": "61ed1d7157211ec5dfca7320eca1c7f5451ba255d0668ad1c62abeb66f3e0a03"
+    },
+    {
+      "file": "play/feature-graphic.png",
+      "commit": "d05a20d4e6cceb3fcd8561d9f33512861e5544d4",
+      "theme": "white",
+      "width": 1024,
+      "height": 500,
+      "caption": "Scan a wine list. See what matches your taste.",
+      "alt": "The Decanti wordmark, with a wine glass for its letter c, beside the words \"Scan a wine list. See what matches your taste.\"",
+      "sha256": "f403b31ec070b8e30cc2eecac80a3a41c0ba466512514f191f0bbd744b1c44f1"
+    }
+  ]
+}
