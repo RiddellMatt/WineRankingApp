@@ -17,6 +17,20 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(DecantiAppearancePlugin())
         DecantiAppearancePlugin.bridgeController = self
         applyScrollChromeIfNeeded()
+        showLaunchScreenInFirstFrame()
+    }
+
+    /// The splash plugin puts its copy of the launch screen up one step after the web view
+    /// appears, so the app's first frames had the background but no wordmark (#481). This copy
+    /// is there from the first frame. The plugin queued its own while loading, before this ran,
+    /// so by the time this one is removed the plugin's is up.
+    private func showLaunchScreenInFirstFrame() {
+        guard let cover = UIStoryboard(name: "LaunchScreen", bundle: nil)
+            .instantiateInitialViewController()?.view else { return }
+        cover.frame = view.bounds
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(cover)
+        DispatchQueue.main.async { cover.removeFromSuperview() }
     }
 
     override func viewDidAppear(_ animated: Bool) {
