@@ -7,10 +7,12 @@ import test from 'node:test'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from '../src/config.ts'
 import { FREE_AI_SCANS } from '../supabase/functions/_shared/scanQuota.ts'
 // @ts-expect-error plain JavaScript, no types
-import { BACKEND, createBackend, USER_ID } from './harness/backend.mjs'
+import { BACKEND, createBackend, SECOND_USER_ID, USER_ID } from './harness/backend.mjs'
 
 /** In the Pro sheet's harness-only footer (src/components/ProPaywallSheet.tsx). */
 const MARKER = 'decanti-harness-footer'
+/** Only in the stand-in phone (scripts/harness/phone.ts). */
+const PHONE_MARKER = 'harnessPhone'
 /** The stand-in store's switch (scripts/harness/store.ts), which can say an account paid. */
 const STORE_SWITCH = 'harnessReconcile'
 const root = new URL('..', import.meta.url).pathname
@@ -52,6 +54,36 @@ test('the harness Pro footer is in the harness bundle and never in the mobile on
   } finally {
     rmSync(out, { recursive: true, force: true })
   }
+})
+
+test('the stand-in phone is only in a harness bundle that asks for it, never in the mobile or website one (#458)', () => {
+  const out = mkdtempSync(join(tmpdir(), 'decanti-phone-'))
+  try {
+    const asked = { ...FAKE_ENV, HARNESS_PHONE: '1', HARNESS_STORE: '1' }
+    for (const mode of ['mobile', 'production']) {
+      build(mode, join(out, mode), asked)
+      const files = readdirSync(join(out, mode), { recursive: true, withFileTypes: true }).filter((file) => file.isFile() && /\.(js|html)$/.test(file.name))
+      assert.ok(files.length > 0, mode)
+      for (const file of files) assert.ok(!readFileSync(join(file.parentPath, file.name), 'utf8').includes(PHONE_MARKER), `${mode}: ${file.name}`)
+    }
+    assert.ok(scripts(join(out, 'mobile')).includes('browserFinished'), 'the mobile bundle has the real sign-in')
+    build('harness', join(out, 'plain'), { HARNESS_PHONE: '' })
+    assert.ok(!scripts(join(out, 'plain')).includes(PHONE_MARKER), 'not unless asked for')
+    build('harness', join(out, 'phone'), { HARNESS_PHONE: '1' })
+    assert.ok(scripts(join(out, 'phone')).includes(PHONE_MARKER))
+  } finally {
+    rmSync(out, { recursive: true, force: true })
+  }
+})
+
+test('a browser sign-in code works once, saves the guest or opens the second person (#458)', () => {
+  const backend = createBackend({ account: 'guest', emailAccount: 'pro' })
+  const trade = (code: string, verifier = 'v') => backend.handle({ method: 'POST', url: `${BACKEND}/auth/v1/token?grant_type=pkce`, body: { auth_code: code, code_verifier: verifier } })
+  assert.equal(trade('link-google-1', '').status, 404)
+  const saved = trade('link-google-1').body.user
+  assert.deepEqual([saved.id, saved.is_anonymous, saved.app_metadata.provider], [USER_ID, false, 'google'])
+  assert.equal(trade('link-google-1').status, 404)
+  assert.equal(trade('signin-apple-2').body.user.id, SECOND_USER_ID)
 })
 
 test('a harness build refuses to write to dist/, which cap sync ships (#424)', () => {
