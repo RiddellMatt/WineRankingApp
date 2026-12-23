@@ -47,6 +47,7 @@ const PLACE_WORDS = words(`
   australia australian zealand argentina argentinian chile chilean africa african canada canadian mexico mexican lebanon lebanese israel
   georgia georgian croatia croatian slovenia slovenian swiss switzerland china chinese japan japanese europe european balkans
   south north east west southern northern eastern western central coast county valley international regional
+  mediterranee mediterranean hautes igp aoc doc docg
   la le les l vallee southwest sud ouest jura savoie corse corsica roussillon etrangers moelleux fortifies sakes
   cote cotes nuits beaune maconnais chalonnaise village villages cru grand premier er classico superiore reserve
 `)
@@ -78,10 +79,18 @@ const DRINK_OR_FOOD_HEADING = new Set(words(`
   foods starters appetizer appetizers appetisers antipasti plates entrees salads soups
   snacks bites shareables desserts dolci cheeses pizza pizzas pastas sandwiches burgers seafood
   breakfast brunch lunch dinner supper bieres fromages
+  taps cans brews lagers ales libations mules tapas sweets
 `))
 
 /** The same, but also found in producers' names ("Les Mains Rouges"), so only in a heading of one or two words. */
 const SHORT_HEADING = new Set(words('spirit soft juice water proof food starter main mains entree sides salad soup cheese pasta raw grill kitchen happy plats'))
+
+/** Headings made of everyday words, so only when they are the whole line. */
+const OTHER_SECTION =
+  /^(?:the |our |from the |from our |chef'?s? |house )*(?:on tap|tap|bottled|bottles? (?:and|&) cans?|local craft|craft|classics|(?:mixed|signature|specialty|speciality|house|soft|hot|cold) drinks|to share|sharing|for the table|sea|land (?:and|&) sea|garden|(?:first|second|main|next) courses?|specials|sweet (?:endings?|treats?|things)|something sweet|(?:the )?sweet (?:side|tooth))$/
+
+/** "Dessert" on its own is food. "Dessert Wine" and "Dessert & Port" are not. */
+const DESSERT_HEADING = new Set(words('dessert sweet the and our menu selection selections list after dinner'))
 
 /** Column headings printed with a gap between letters ("V I NS BL A NC S"). */
 const SPACED_HEADING = /^(?:vins?|wines?|by|the|glass|blancs?|rouges?|rose|white|red|champagnes?|sparkling)+$/
@@ -97,9 +106,12 @@ export function menuHeading(line: string): MenuHeading | null {
   }
   const namesWine = found.some((word) => /^(?:wines?|vins?|vinos?|vini)$/.test(word))
   const named = found.filter((word) => !FORMAT_WORDS.has(word))
+  const plain = foldText(line).replace(/[^\p{L}'&]+/gu, ' ').trim()
   if (
     !namesWine &&
-    ((found.length <= 5 && found.some((word) => DRINK_OR_FOOD_HEADING.has(word))) ||
+    (OTHER_SECTION.test(plain) ||
+      (found.includes('dessert') && found.every((word) => DESSERT_HEADING.has(word))) ||
+      (found.length <= 5 && found.some((word) => DRINK_OR_FOOD_HEADING.has(word))) ||
       (named.length <= 2 && named.some((word) => SHORT_HEADING.has(word))))
   ) {
     return 'other'
@@ -111,6 +123,11 @@ export function menuHeading(line: string): MenuHeading | null {
     return byTheGlass || found.some((word) => WINE_HEADING_WORDS.has(word)) ? 'wine' : 'label'
   }
   return null
+}
+
+/** A wine list's title, not one of its sections: a contents page has one too. */
+export function isListTitle(line: string): boolean {
+  return foldedWords(line).every((word) => FORMAT_WORDS.has(word) || /^(?:wines?|vins?|vinos?|vini)$/.test(word)) && !/\bby the\b/i.test(line)
 }
 
 const COUNTRY = 'france|italy|spain|portugal|germany|austria|greece|hungary|georgia|usa|california|australia|new zealand|south africa|argentina|chile'
@@ -166,6 +183,94 @@ export const saysCountry = (name: string) => COUNTRY_WORDS.test(foldText(name))
 export const saysNotice = (name: string) => NOTICE_WORDS.test(foldText(name))
 export const saysOtherDrink = (name: string) => DRINK_WORDS.test(foldText(name))
 export const saysFoodOrFlight = (name: string) => FOOD_WORDS.test(foldText(name)) || FLIGHT_WORDS.test(foldText(name))
+
+/** Grapes, the way a producer's own name ends in one ("Honey Moon Viognier"). Not the ones also used as an ingredient. */
+const GRAPE = [
+  ...VARIETALS.map(([grape]) => foldText(grape)).filter(
+    (grape) => !/^(?:prosecco|champagne|cava|ros[aeé].*|port|sherry|madeira|sauternes|marsala|pecorino)$/.test(grape),
+  ),
+  'pinot',
+  'cabernet',
+]
+const GRAPE_WORDS = phrases(GRAPE.join('|'))
+const ANY_GRAPE_WORDS = phrases([...VARIETALS.map(([grape]) => foldText(grape)), 'pinot', 'cabernet'].join('|'))
+
+/** The name prints a grape or a style sold like one ("Prosecco", "Rosé"). */
+const saysGrape = (name: string) => ANY_GRAPE_WORDS.test(foldText(name))
+
+/** A name that is only a grape or an appellation ("Merlot", "Chianti Classico"), not a colour or a group ("Merlot Blends"). */
+export const isKindOfWine = (name: string) =>
+  isHeadingOnly(name) &&
+  (saysGrape(name) || (saysWine(name) && !isFormatOnly(name))) &&
+  !/^(?:domestic|imported|regional|other)\b|\b(?:blends|varietals|varieties|wines?|selections?)\b|&/i.test(name)
+
+/** "House Red": what a casual list calls its cheapest pour. */
+export const isHouseWine = (name: string) =>
+  /^house (?:red|white|rose|sparkling|bubbles|blend)(?: (?:wine|blend))?$/.test(foldText(name).trim())
+
+/** Food and notice words that producers also use: "Bread & Butter", "Open Claim", "Our Daily Red". */
+const PRODUCER_WORDS = /^(?:bread|honey|peach|pear|lemon|lime|ginger|vanilla|mint|basil|truffle|walnut|olives|open|our|daily|call|we|you|your|party)$/
+
+/**
+ * The name without a producer's food or notice words: those before a grape, in
+ * the same stretch of capitalised words. "Riesling Sorbet", "Peach, Moscato"
+ * and "Try our Malbec" keep theirs.
+ */
+export function withoutProducerWords(name: string): string {
+  const [first = '', ...rest] = name.split(',')
+  const grape = foldText(first).match(GRAPE_WORDS)
+  if (!grape) return name
+  const count = foldText(first).slice(0, grape.index! + 1).split(/\s+/).filter(Boolean).length
+  const all = first.trim().split(/\s+/)
+  const producer = all.slice(0, count)
+  if (producer.some((word) => /^\p{Ll}/u.test(word) && !/^(?:of|the|and|de|la|le|di|du)$/.test(word))) return name
+  return [[...producer.filter((word) => !PRODUCER_WORDS.test(foldText(word))), ...all.slice(count)].join(' '), ...rest].join(',')
+}
+
+/** US states and countries as lists shorten them, in capitals only. */
+const PLACE_CODE = new RegExp(
+  `(?:^|[\\s,(])(?:${words(`
+    CA OR WA NY VA VT TX MI ID CO AZ NM PA NC MO
+    US USA FR FRA IT ITA ES SP ESP PT PRT DE DEU GER GRM AT AUT GR GRC UK GB AU AUS NZ NZL ZA ZAF SA AR ARG CL CHL
+    HU HUN HR HRV CZ CZE SI SVN SK SVK GE GEO CH CHE LB LBN IL ISR UY URY MX MEX RO BG
+  `).join('|')})\\)?$`,
+)
+const PLACE_NAME_WORDS = new Set([
+  ...PLACE_WORDS,
+  ...REGIONS.flatMap((region) => foldText(region).match(/\p{L}+/gu) ?? []),
+  ...words('champagne de di du del della d the of and'),
+])
+/** Places too broad to be a wine's name, unlike "Barolo" or "Chianti Classico". */
+const BROAD_PLACE =
+  /\b(?:valley|coast|county|hills|mountains?|california|oregon|washington|napa|sonoma|piedmont|tuscany|sicily|lombardy|veneto|loire|rhone|burgundy|provence|mediterranee|mosel|marlborough|mendoza|barossa)\b/
+const PLACE_STYLE = /\s+(?:sparkling|pet[- ]nat|ros[eé]|skin contact|orange|red|white|still)$/i
+
+/** Words of a producer's name that `saysWine` counts. They don't name the wine. */
+const PRODUCER_KIND = /\b(?:chateau|domaine|vineyards?|winery|cellars|bodegas?|tenuta|castello|cantina|weingut)\b/g
+
+/**
+ * Only where a wine is from: "CA", "Napa Valley, CA", "Champagne (France)",
+ * "Moravia CZ pet nat". When `before` already names a wine, an appellation or an
+ * unknown word next to a country is a place too. When it doesn't, "Barolo" is the wine.
+ */
+export function isPlaceOnly(text: string, before: string): boolean {
+  const place = text.trim().replace(PLACE_STYLE, '')
+  const folded = foldText(place)
+  const afterWine = saysWine(foldText(before).replace(PRODUCER_KIND, ' ')) || /[’'”"]$/.test(before.trim())
+  const country = PLACE_CODE.test(place) || new RegExp(String.raw`(?:^|[\s,(])(?:${COUNTRY})\)?$`).test(folded)
+  const rest = foldedWords(place.replace(PLACE_CODE, ''))
+  if (rest.every((word) => PLACE_NAME_WORDS.has(word))) {
+    if (rest.length === 0 || afterWine || PLACE_CODE.test(place)) return true
+    return (BROAD_PLACE.test(folded) && !/\b(?:cotes?|coteaux)\b/.test(folded)) || new RegExp(`^(?:${COUNTRY})$`).test(folded)
+  }
+  if (GRAPE_WORDS.test(folded) || !country) return false
+  const parts = place.split(',').filter((part) => part.trim())
+  if (parts.length === 1 && PLACE_CODE.test(place)) return true
+  return (afterWine && place.split(/\s+/).length <= 6) || (parts.length === 2 && BROAD_PLACE.test(folded))
+}
+
+/** Only a grape, a place or a style: it says what a wine is, never who made it. */
+export const isWineKindOnly = (text: string) => foldedWords(text).length > 0 && foldedWords(text).every((word) => HEADING_WORDS.has(word))
 
 /** Two-letter codes are read in capitals only: "de" and "la" are parts of names. */
 const PLACE_ENDS = [

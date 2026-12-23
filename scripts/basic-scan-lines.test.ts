@@ -200,6 +200,171 @@ test('saving stores one sensible number, the bottle when there is a glass price 
 
 test('a wine with no year goes through scoring with nothing in front of its name', () => {
   const [match] = matchMenu('Sancerre, Domaine Vacheron 14 / 52', [])
-  assert.equal(match!.line, 'Sancerre Domaine Vacheron')
+  assert.equal(match!.line, 'Sancerre, Domaine Vacheron')
   assert.equal(match!.price, '14 / 52')
+})
+
+test('a dessert heading is food, a dessert wine heading is not', () => {
+  for (const heading of ['Dessert Wine', 'DESSERT WINES', 'Dessert Wines by the Glass']) {
+    assert.deepEqual(show(`${heading}\nInniskillin Vidal 18`), [' ; Inniskillin Vidal ; 18'], heading)
+  }
+  assert.deepEqual(show('WINES BY THE GLASS\nMeiomi Pinot Noir 14\nDESSERT\nChocolate Torte 12'), [' ; Meiomi Pinot Noir ; 14'])
+})
+
+test('a space groups thousands only where it cannot part two prices', () => {
+  const wine = 'Château Margaux'
+  assert.deepEqual(show(`${wine} 2015 1 200 €`), [`2015 ; ${wine} ; 1 200 €`])
+  assert.deepEqual(show(`2015 ${wine} €1 200`), [`2015 ; ${wine} ; €1 200`])
+  assert.deepEqual(show(`${wine} 2015 1 200`), [`2015 ; ${wine} ; 1 200`])
+  assert.deepEqual(show(`${wine} 14 52`), [` ; ${wine} ; 14 / 52`])
+  assert.deepEqual(show(`${wine} 14 120 €`), [` ; ${wine} ; 14 / 120 €`])
+  // 1200, or a name that ends in 1? Not read, rather than shown at 200.
+  assert.deepEqual(show(`${wine} 1 200`), [])
+  assert.deepEqual(show('Penfolds Shiraz Bin 2 200'), [' ; Penfolds Shiraz Bin 2 ; 200'])
+  assert.deepEqual(show('Riesling «Cuvée n°4»  120 €'), [' ; Riesling Cuvée n 4 ; 120 €'])
+
+  const saved: [string, number][] = [
+    ['1 200 €', 1200],
+    ['1\u00a0200 €', 1200],
+    ['1\u202f200 €', 1200],
+    ['€1 200', 1200],
+    ['1 200', 1200],
+    ["1'200", 1200],
+    ['12 500 €', 12500],
+    ['300 € / 1 200 €', 1200],
+    ['14 52', 52],
+    ['14 120 €', 120],
+    ['14 52 120', 120],
+    ['10/13 380', 380],
+    ['$45 750 ml', 45],
+  ]
+  for (const [raw, value] of saved) assert.equal(parseMenuPrice(raw), value, raw)
+})
+
+test('a short year is the vintage however OCR read its apostrophe', () => {
+  for (const mark of ['"', '*', "'", '`', '‘', '’', '”', '´']) {
+    assert.deepEqual(show(`CHABLIS Domaine du Colombier ${mark}22 26`), ['2022 ; CHABLIS Domaine du Colombier ; 26'], mark)
+    assert.deepEqual(show(`CHABLIS Domaine du Colombier ${mark}21 .... 18`), ['2021 ; CHABLIS Domaine du Colombier ; 18'], mark)
+    assert.deepEqual(show(`CHABLIS Domaine du Colombier${mark}19....... 22`), ['2019 ; CHABLIS Domaine du Colombier ; 22'], mark)
+  }
+  assert.deepEqual(show('“19 Crimes” Red Blend 10 38'), [' ; 19 Crimes Red Blend ; 10 / 38'])
+  assert.deepEqual(show('Chablis Dampt *14.50'), [' ; Chablis Dampt ; 14.50'])
+})
+
+test('list 01 as the on-device OCR read it: no year becomes a price', () => {
+  // OCR of a drawn copy of the list, from the UX test: apostrophes read as " or * or dropped, dots as letters.
+  const ocr = [
+    'WINE BY THE GLASS',
+    '3272} SANCERRE “Le Mont” Foucher-Lebrun "22................... 26',
+    '9834) BOURGOGNE Pinot Noir M Lapalus 21. 22',
+    '3298} POUILLY-FUME C Bardin 21... 24',
+    '4146) BORDEAUX BLANC La Freynelle 22. 19 4522} SAUMUR Cabernet Franc Famille Duveau "20. ............... 18',
+    '3524} CHABLIS Domaine du Colombier 20 22 5657) ST EMILION Chateau Clos Castelot "19. .............oovn.. 22',
+    '“Petite Parcelle” Marjolet "21. 18 Chateau Grand Portail "20... .........oooieeeeienaen.. 21',
+    'ROSE 5820} SAINT-ESTEPHE Chateau Coutelin-Merville *15............... 26',
+    'Chablis VDampt "22... o.oo sie 65)',
+  ].join('\n')
+  assert.deepEqual(show(ocr), [
+    '2022 ; SANCERRE Le Mont Foucher-Lebrun ; 26',
+    '2021 ; BOURGOGNE Pinot Noir M Lapalus ; 22',
+    '2021 ; POUILLY-FUME C Bardin ; 24',
+    '2022 ; BORDEAUX BLANC La Freynelle ; 19',
+    '2020 ; SAUMUR Cabernet Franc Famille Duveau ; 18',
+    '2020 ; CHABLIS Domaine du Colombier ; 22',
+    '2019 ; ST EMILION Chateau Clos Castelot ; 22',
+    '2021 ; Petite Parcelle Marjolet ; 18',
+    '2020 ; Chateau Grand Portail ; 21',
+    '2015 ; SAINT-ESTEPHE Chateau Coutelin-Merville ; 26',
+    '2022 ; Chablis VDampt ; 65',
+  ])
+})
+
+test('letters OCR made of leader dots are not part of a name', () => {
+  assert.deepEqual(show('Veuve Clicquot Brut Champagne (France) cccoeurevrrevvreeen 30'), [' ; Veuve Clicquot Brut Champagne (France) ; 30'])
+  assert.deepEqual(show('Whispering Angel, Provence ...... rose 14'), [' ; Whispering Angel, Provence rose ; 14'])
+})
+
+test('under a wine heading, a grape or a place and a price is a wine', () => {
+  const casual = ['Pinot Grigio 11', 'Chardonnay 12', 'Sauvignon Blanc 12', 'Prosecco 10', 'Pinot Noir 13', 'Merlot 11', 'Cabernet Sauvignon 14', 'House Red 9', 'House White 9']
+  assert.deepEqual(show(['WINES BY THE GLASS', ...casual].join('\n')), casual.map((line) => line.replace(/^(.+) (\d+)$/, ' ; $1 ; $2')))
+  assert.deepEqual(show('RED WINE glass / bottle\nMalbec, Mendoza 12 / 44\nChianti Classico 13 / 48\nMerlot, Washington 10 / 36'), [
+    ' ; Malbec, Mendoza ; 12 / 44',
+    ' ; Chianti Classico ; 13 / 48',
+    ' ; Merlot, Washington ; 10 / 36',
+  ])
+  assert.deepEqual(show('Whites\nPinot Grigio 12\nChardonnay 11'), [' ; Pinot Grigio ; 12', ' ; Chardonnay ; 11'])
+})
+
+test('a heading the reader does not know ends the wine section', () => {
+  const headings = [
+    'On Tap', 'Taps', 'Bottles & Cans', 'Bottled', 'Brews', 'Local Craft', 'Lagers & Ales', 'Libations', 'Mixed Drinks',
+    'Signature Drinks', 'Specialty Drinks', 'Classics', 'Mules', 'Tapas', 'To Share', 'From the Sea', 'First Course',
+    'Chef Specials', 'Land & Sea', 'Dessert', 'DESSERT', 'Sweets', 'Sweet Endings',
+    // Not in any word list.
+    'Garden Party', 'THE LAST WORD', 'Smoke and Mirrors',
+  ]
+  for (const heading of headings) {
+    assert.deepEqual(
+      show(`Red Wine\nMeiomi Pinot Noir 14 52\n${heading}\nPaloma 14\nBlue Moon 8\nCoq au Vin 32\nAffogato 9`),
+      [' ; Meiomi Pinot Noir ; 14 / 52'],
+      heading,
+    )
+  }
+  // A producer or a village under a wine heading: a line with a year still counts.
+  assert.deepEqual(show('Red Wine\nVieux Village\n2019 Guy Amiot et Fils 245'), ['2019 ; Guy Amiot et Fils ; 245'])
+})
+
+test('a producer named with a food or notice word is read when the line prints a grape', () => {
+  assert.deepEqual(show('Bread & Butter Chardonnay 12 44'), [' ; Bread & Butter Chardonnay ; 12 / 44'])
+  assert.deepEqual(show('Honey Moon Viognier 9 32'), [' ; Honey Moon Viognier ; 9 / 32'])
+  assert.deepEqual(show('Open Claim Chardonnay 2019 88'), ['2019 ; Open Claim Chardonnay ; 88'])
+  assert.deepEqual(show('Peach Canyon Cabernet, Paso Robles 60'), [' ; Peach Canyon Cabernet, Paso Robles ; 60'])
+  assert.deepEqual(show('Our Daily Red Blend, California 11 / 42'), [' ; Our Daily Red Blend, California ; 11 / 42'])
+})
+
+test('pour labels joined to a price, and two years', () => {
+  assert.deepEqual(show('Sterling Napa Cabernet 18gl 70btl'), [' ; Sterling Napa Cabernet ; 18 / 70'])
+  assert.deepEqual(show('Daou Cabernet, Paso Robles 6oz 16 9oz 23 btl 62'), [' ; Daou Cabernet, Paso Robles ; 16 / 23 / 62'])
+  assert.deepEqual(show('Domaine Vacheron Sancerre 2021 / 2022 95'), ['2021 ; Domaine Vacheron Sancerre ; 95'])
+})
+
+test('no saved name is a place code, a fragment or starts with punctuation', () => {
+  const code = /^(?:[A-Z]{2,3}|[\p{L} ]*(?:Valley|County|Coast|Hills),? [A-Z]{2,3})$/u
+  let saved = 0
+  for (const list of lists) {
+    for (const match of matchMenu(list.text, [])) {
+      const { name, winery } = menuMatchToWishlist(match)
+      const where = `${list.id}: "${name}" by "${winery}"`
+      saved++
+      assert.match(name, /^[\p{L}\p{N}]/u, where)
+      assert.ok(wordsOf(name).replace(/ /g, '').length >= 3, where)
+      // A place and nothing else, unless that is all the line printed.
+      if (winery) assert.doesNotMatch(name, code, where)
+      // Nothing the card showed is lost.
+      assert.equal(wordsOf(`${winery} ${name}`), wordsOf(`${match.winery ?? ''} ${match.wineName ?? ''}`), where)
+      assert.equal(menuMatchToTriedDraft(match).name, name)
+    }
+  }
+  assert.equal(saved, 250)
+})
+
+test('the producer is split from the wine, not from its place', () => {
+  const save = (name: string, winery?: string) => {
+    const match: MenuMatch = { line: name, winery, wineName: name, vintage: '', price: null, score: 50, reasons: [] }
+    const wine = menuMatchToWishlist(match)
+    return [wine.winery, wine.name]
+  }
+  const card = 'Duckhorn Cabernet Sauvignon - Napa Valley, CA'
+  assert.deepEqual(save(card), ['', card])
+  assert.deepEqual(save('Radovič Terrano ‘Raro,’ Carso ITA'), ['', 'Radovič Terrano ‘Raro,’ Carso ITA'])
+  assert.deepEqual(save('Kendall Jackson, Chardonnay, Sonoma, CA'), ['Kendall Jackson', 'Chardonnay, Sonoma, CA'])
+  assert.deepEqual(save('Chablis, Domaine Grossot'), ['', 'Chablis, Domaine Grossot'])
+  // As before: a producer, then the wine, even when the wine is an appellation.
+  assert.deepEqual(save('Brovia, Barolo'), ['Brovia', 'Barolo'])
+  assert.deepEqual(save('Domaine Vacheron, Sancerre'), ['Domaine Vacheron', 'Sancerre'])
+  assert.deepEqual(save('E. Guigal, Côtes du Rhône'), ['E. Guigal', 'Côtes du Rhône'])
+  assert.deepEqual(save('Joseph Phelps, Insignia, CA'), ['Joseph Phelps', 'Insignia, CA'])
+  assert.deepEqual(save('Marchesi di Barolo Barolo Riserva'), ['Marchesi di Barolo', 'Barolo Riserva'])
+  // The AI scan sends the producer on its own, and that is never touched.
+  assert.deepEqual(save('CA', 'Duckhorn'), ['Duckhorn', 'CA'])
 })

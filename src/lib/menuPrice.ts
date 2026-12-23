@@ -4,8 +4,14 @@
  * No lookbehind in these patterns: the app still installs on iOS 15, whose WebKit has none.
  */
 
-/** Digits only, no currency: "1,200", "1.200", "120", "8.50", "17,50". */
-const NUMBER = String.raw`(?:\d{1,3}[.,]\d{3}|\d{1,5})(?:[.,]\d{1,2})?`
+/** Joins the parts of a number printed with a space ("1 200"), once `joinThousands` has decided it is one number. */
+export const THOUSANDS = '\u202F'
+
+/** Digits only, no currency: "1,200", "1.200", "1'200", "120", "8.50", "17,50". */
+const NUMBER = String.raw`(?:\d{1,3}[.,'’${THOUSANDS}]\d{3}|\d{1,5})(?:[.,]\d{1,2})?`
+
+/** No bottle costs more than this many times its glass, so "1 200" is one number and "14 120" is two. */
+export const MAX_PAIR_RATIO = 12
 
 /** A price with its currency sign, if any, on either side. "€18 €45" keeps each sign with its own number. */
 export const PRICE = String.raw`(?:[$£€]\s?)?${NUMBER}(?!\d)(?:\s?(?:[$£€](?!\s?\d)|EUR\b))?`
@@ -22,11 +28,25 @@ export function looksLikeYear(price: string): boolean {
 }
 
 /**
+ * "1 200 €" is one price, "14 52" and "14 120" are two. A space groups thousands
+ * only before exactly three digits, after a single digit or a number too small
+ * to be the glass price of the second one.
+ */
+function joinThousands(text: string): string {
+  return text.replace(
+    /(^|[^\d.,\s]\s*|\s)(\d{1,3})\s(\d{3})(?!\d|\s?(?:ml|cl)\b)/gi,
+    (all, before: string, first: string, rest: string, at: number) =>
+      // "10/13 380": the first number belongs to the pair before it.
+      !/\d\s*\/$/.test((text.slice(0, at) + before).trimEnd()) && (first.length === 1 || Number(rest) > Number(first) * MAX_PAIR_RATIO) ? `${before}${first}${THOUSANDS}${rest}` : all,
+  )
+}
+
+/**
  * Every amount in a price as printed or as the AI scan sent it. Pour sizes
  * ("750ml") are left out, and so is a year when there is another amount.
  */
 export function priceAmounts(text: string): number[] {
-  const found = [...text.matchAll(new RegExp(String.raw`(?:^|[^\d.,])(${PRICE})(?!\s?(?:ml|cl|oz|l|liters?|litres?)\b)`, 'gi'))]
+  const found = [...joinThousands(text).matchAll(new RegExp(String.raw`(?:^|[^\d.,])(${PRICE})(?!\s?(?:ml|cl|oz|l|liters?|litres?)\b)`, 'gi'))]
     .map((m) => m[1]!)
   const amounts = found.filter((price) => !looksLikeYear(price))
   return (amounts.length > 0 ? amounts : found).map(priceValue).filter((value) => Number.isFinite(value))
