@@ -4,7 +4,7 @@
   "files": [
     {
       "file": "ios-6.9/01-menu-scan.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1320,
       "height": 2868,
@@ -13,7 +13,7 @@
     },
     {
       "file": "ios-6.9/02-cellar.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1320,
       "height": 2868,
@@ -22,7 +22,7 @@
     },
     {
       "file": "ios-6.9/03-friends.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1320,
       "height": 2868,
@@ -31,7 +31,7 @@
     },
     {
       "file": "ios-6.9/04-wine.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1320,
       "height": 2868,
@@ -40,7 +40,7 @@
     },
     {
       "file": "ios-6.9/05-passport.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "red",
       "width": 1320,
       "height": 2868,
@@ -49,7 +49,7 @@
     },
     {
       "file": "ios-6.3/01-menu-scan.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1206,
       "height": 2622,
@@ -58,7 +58,7 @@
     },
     {
       "file": "ios-6.3/02-cellar.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1206,
       "height": 2622,
@@ -67,7 +67,7 @@
     },
     {
       "file": "ios-6.3/03-friends.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1206,
       "height": 2622,
@@ -76,7 +76,7 @@
     },
     {
       "file": "ios-6.3/04-wine.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1206,
       "height": 2622,
@@ -85,7 +85,7 @@
     },
     {
       "file": "ios-6.3/05-passport.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "red",
       "width": 1206,
       "height": 2622,
@@ -94,7 +94,7 @@
     },
     {
       "file": "play/01-menu-scan.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1080,
       "height": 1920,
@@ -104,7 +104,7 @@
     },
     {
       "file": "play/02-cellar.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1080,
       "height": 1920,
@@ -114,7 +114,7 @@
     },
     {
       "file": "play/03-friends.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1080,
       "height": 1920,
@@ -124,7 +124,7 @@
     },
     {
       "file": "play/04-wine.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1080,
       "height": 1920,
@@ -134,7 +134,7 @@
     },
     {
       "file": "play/05-passport.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "red",
       "width": 1080,
       "height": 1920,
@@ -144,7 +144,7 @@
     },
     {
       "file": "play/feature-graphic.png",
-      "commit": "a54ef41f2c7c1b077450d1a6518df3cf83763f1e",
+      "commit": "e62cbee58396857ae55499ce215bae6d87823b8c",
       "theme": "white",
       "width": 1024,
       "height": 500,
