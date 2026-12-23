@@ -22,6 +22,16 @@ Newest first. Each item says where it came from and why it matters.
   5. Reply whether you accept that a link's preview in Messages shows the general Decanti card, not the wine. A preview per wine needs a paid Supabase custom domain (price not checked). Claude recommends accepting.
   Why: shares are how friends find Decanti, and every one sent by a signed-in person leads to a broken page until step 3.
 
+### Launch plan (#547, 2026-12-23)
+
+- [ ] **Read the launch plan and answer its checkboxes** (2026-12-23, issue #547, Growth trial). About 10 minutes: edit it or reply in the issue or chat. Two answers matter most: move the date if the Apple organisation account isn't ready on 2027-01-15, and release iPhone without waiting for Android.
+  Why: it is the second and last test of the Growth trial, which you decide on 2027-01-04, and the date answer changes what gets built first.
+- [ ] **Set up Google Search Console for decantiwine.com** (2026-12-23, issue #547). Free, about 10 minutes, before release.
+  1. Go to https://search.google.com/search-console and add a property of type **Domain**: `decantiwine.com`.
+  2. Google shows a TXT record. Add it in Cloudflare (decantiwine.com, DNS, Records, type TXT, name `@`), then press Verify.
+  3. Tell Claude when it's verified.
+  Why: the website has no traffic measurement, and Search Console only collects data from the day it's set up.
+
 ### An outside group on TestFlight (strategy session, 2026-12-23)
 
 - [ ] **Invite 5 to 10 wine drinkers who know each other to the TestFlight build** (2026-12-23, strategy session; checkpoints in #539).
@@ -139,7 +149,7 @@ Newest first. Each item says where it came from and why it matters.
   2. With that free account, open Pro and tap the yearly plan: `checkout_started` should arrive (`plan`, `store = app_store`, `source`, `trial`).
   3. Finish the purchase with a Sandbox account (your step in #235). `purchase_completed` comes from the app (`plan`, `store`, `source`, `trial`); `trial_started` comes from the RevenueCat webhook (`platform = server`, `store = app_store`). Check that RevenueCat → Integrations → Webhooks points at `revenuecat-webhook` and its last delivery got 200.
   4. Tell Claude when done; it ticks the matching lines in `docs/team/NATIVE_CHECKS.md` and reports PASS or FAIL on #393.
-  Why: `signed_up` with `app_env = release` counts toward the 500-user target, and the revenue and trial funnels in the weekly brief come from the rest. None of them has arrived from a real build yet.
+  Why: `signed_up` with `app_env = release` counts toward the 500-user target, and the revenue and trial funnels in the weekly brief come from the rest. Update 2026-12-23: `paywall_viewed`, `checkout_started` and `purchase_completed` arrived from a release build on 2026-12-22 (one purchase, no trial). That was Matt testing on his own account, now marked as a test user in PostHog. Still missing: `signed_up`, `user_intent_set` and `trial_started`, so buy the **yearly** plan, the one with the trial.
 
 ### Profile saves (42P17)
 
