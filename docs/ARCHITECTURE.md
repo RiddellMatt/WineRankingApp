@@ -79,7 +79,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 - Label: `lib/labelScanApi.ts` → `scan-label`.
 - Scan photos go through the private `ai-scan-uploads` bucket. Both functions delete the caller's photo in a `finally`, on every exit once they know who's calling (`_shared/scanImage.ts`); `clean-scan-uploads` deletes anything older than 24 hours, once a day.
 - Both use Gemini through `supabase/functions/_shared/geminiVision.ts`. Monthly quotas are in `config.ts` and must match `_shared/scanQuota.ts`.
-- Basic scan (free fallback, no AI): on-device Tesseract in `src/scanner.ts`. The worker, cores and English data ship with the app under `ocr/` (`src/ocrAssets.ts`, copied by the `decanti-ocr-assets` plugin in `vite.config.ts`), so it works offline and calls no CDN. No bundled file may end in `.gz`: the Android build unzips and renames those, so the English data ships gzipped as `eng.traineddata`.
+- Basic scan (free fallback, no AI): on-device Tesseract in `src/scanner.ts`. The worker, cores and English data ship with the app under `ocr/` (`src/ocrAssets.ts`, copied by the `decanti-ocr-assets` plugin in `vite.config.ts`), so it works offline and calls no CDN. No bundled file may end in `.gz`: the Android build unzips and renames those, so the English data ships gzipped as `eng.traineddata`. `parseMenuWines` (`src/menuMatch.ts`) turns the text into wines, with its word lists in `lib/menuWords.ts` and price formats in `lib/menuPrice.ts`; 20 real lists in `scripts/fixtures/menu-lists/` hold it to what it reads (`scripts/basic-scan-lines.test.ts`).
 
 ## Edge functions
 

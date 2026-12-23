@@ -1,3 +1,18 @@
+import { isPlaceOnly, isWineKindOnly } from './menuWords'
+
+/**
+ * Whether a separator stands between a producer and a wine. It doesn't when only
+ * the place follows ("Duckhorn Cabernet - Napa Valley, CA"), or when only a grape
+ * or an appellation comes first ("Chablis, Domaine Grossot"): the name then stays whole.
+ */
+function splitsProducer(left: string, right: string): boolean {
+  if (/^[’'”"]/.test(right) && !/^[’'”"][^’'”"]+[’'”"]/.test(right)) return false
+  return !isPlaceOnly(right, left) && !isWineKindOnly(left)
+}
+
+/** "‘Im Weingebirge’ Smaragd" is saved without the quotes it starts with. */
+const withoutOpeningQuotes = (name: string) => name.replace(/^[‘'“"]([^‘’'“”"]+)[’'”"]/, '$1')
+
 /**
  * Split combined menu text into winery vs wine/cuvée name.
  * Used when AI/OCR returns a single "name" field with producer prefixed.
@@ -18,17 +33,17 @@ export function normalizeMenuWineFields(
   }
 
   const comma = wineName.match(/^(.+?),\s*(.+)$/)
-  if (comma && comma[1]!.length >= 3 && comma[2]!.length >= 2) {
-    return { winery: comma[1]!.trim(), name: comma[2]!.trim() }
+  if (comma && comma[1]!.length >= 3 && comma[2]!.length >= 2 && splitsProducer(comma[1]!, comma[2]!)) {
+    return { winery: comma[1]!.trim(), name: withoutOpeningQuotes(comma[2]!.trim()) }
   }
 
   const dash = wineName.match(/^(.+?)\s+[–—-]\s+(.+)$/)
-  if (dash && dash[1]!.length >= 3 && dash[2]!.length >= 2) {
+  if (dash && dash[1]!.length >= 3 && dash[2]!.length >= 2 && splitsProducer(dash[1]!, dash[2]!)) {
     return { winery: dash[1]!.trim(), name: dash[2]!.trim() }
   }
 
   const pipe = wineName.match(/^(.+?)\s*\|\s*(.+)$/)
-  if (pipe && pipe[1]!.length >= 3 && pipe[2]!.length >= 2) {
+  if (pipe && pipe[1]!.length >= 3 && pipe[2]!.length >= 2 && splitsProducer(pipe[1]!, pipe[2]!)) {
     return { winery: pipe[1]!.trim(), name: pipe[2]!.trim() }
   }
 

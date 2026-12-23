@@ -1,0 +1,30 @@
+  Wines By The Glass
+  Bubbles
+Torresella, Prosecco  Italy  10
+Domaine Lallier, Brut Reserve, R.O18  Champagne  22
+  White
+Signore Giuseppe, Pinot Grigio  Delle Venezie  10
+Santa Margherita, Pinot Grigio  Alto Adige  15
+Brancott, Sauvignon Blanc  Marlborough  11
+Joseph Mellot, Sincerite, Sancerre Blend  Loire Valley  13
+Honig, Sauvignon Blanc  Napa  15
+Conundrum, White Blend  California  11
+Napa Cellars, Chardonnay  Napa  12
+Louis Latour, Les Genievres, Chardonnay  Burgundy  16
+Hartford Court, Chardonnay, Russian River  Sonoma  18
+Centurri, Moscato d’Pavia  Italy  11
+Muga, Blanco, Rioja  Spain  14
+  Red
+Hampton Water, Rose, South of France  France  13
+Angeline, Reserve, Mendocino County, Pinot Noir  California  12
+Argyle, Bloom House, Pinot Noir  Willamette  18
+Belle Glos, Pinot Noir  Napa  20
+Markham, Six Stack, Merlot  Napa  13
+St. Francis, Cabernet Sauvignon  Sonoma  14
+Vina Robles, Cabernet Sauvignon  Paso Robles  15
+Clos Du Val, Cabernet Sauvignon  Napa Valley  24
+*Honig, Cabernet Sauvignon  Napa Valley  28
+Rebellious, Red Blend  Napa Valley  15
+Rodney Strong, Symmetry, Red Blend  Sonoma  22
+Castello di Bossi, Chianti Classico  Italy  14
+Villa Antinori, Super Tuscan  Italy  16

@@ -1,4 +1,5 @@
 import type { MenuMatch } from '../menuMatch'
+import { priceAmounts } from './menuPrice'
 import { normalizeMenuWineFields } from './menuWineParse'
 import { VARIETALS } from '../scanner'
 import { lookupTaste, type TasteLookup } from '../tasteData'
@@ -101,10 +102,10 @@ export function friendWineToTriedDraft(wine: Wine): Wine {
   })
 }
 
-function parseMenuPrice(raw: string | null): number | null {
-  if (!raw) return null
-  const n = parseFloat(raw.replace(/[^0-9.]/g, ''))
-  return Number.isFinite(n) ? n : null
+/** One number to save. From a glass and bottle pair ("14 / 52") that's the largest, the bottle. */
+export function parseMenuPrice(raw: string | null): number | null {
+  const amounts = raw ? priceAmounts(raw) : []
+  return amounts.length > 0 ? Math.max(...amounts) : null
 }
 
 function parseVintageToken(raw: string | undefined): number | null {
