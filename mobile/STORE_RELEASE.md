@@ -107,7 +107,7 @@ npm run icons:splash
 npm run cap:sync
 ```
 
-(Regenerates white splash + Decanti glass mark for iOS `Splash.imageset` and Android `drawable/*/splash.png`.)
+(`icons:splash` regenerates the wordmark and background, light and dark, for the iOS launch screen (`LaunchWordmark.imageset`, `LaunchBackground.colorset`) and the Android splash (`splash_icon.png`). Android's colours are in `values/splash.xml` and `values-night/splash.xml`. Check with `node scripts/harness/launch.mjs`.)
 
 ## 6. iOS App Store checklist
 

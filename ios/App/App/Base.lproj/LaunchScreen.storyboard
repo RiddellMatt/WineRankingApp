@@ -4,17 +4,33 @@
     <dependencies>
         <deployment identifier="iOS"/>
         <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="17105"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <scenes>
+        <!--The wordmark is centred, 84% of the width and at most 448pt: the same as .app-launch-logo in src/index.css.-->
         <scene sceneID="EHf-IW-A2E">
             <objects>
                 <viewController id="01J-lp-oVM" sceneMemberID="viewController">
-                    <imageView key="view" userInteractionEnabled="NO" contentMode="scaleAspectFill" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="Splash" id="snD-IY-ifK">
+                    <view key="view" contentMode="scaleToFill" id="snD-IY-ifK">
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                        <color key="backgroundColor" red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
-                    </imageView>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="LaunchWordmark" translatesAutoresizingMaskIntoConstraints="NO" id="wMk-Lg-001">
+                                <rect key="frame" x="31.333333333333329" y="357" width="330" height="138"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" relation="lessThanOrEqual" constant="448" id="wMk-Mx-002"/>
+                                    <constraint firstAttribute="width" secondItem="wMk-Lg-001" secondAttribute="height" multiplier="1823:762" id="wMk-As-003"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
+                        <color key="backgroundColor" name="LaunchBackground"/>
+                        <constraints>
+                            <constraint firstItem="wMk-Lg-001" firstAttribute="centerX" secondItem="snD-IY-ifK" secondAttribute="centerX" id="wMk-Cx-004"/>
+                            <constraint firstItem="wMk-Lg-001" firstAttribute="centerY" secondItem="snD-IY-ifK" secondAttribute="centerY" id="wMk-Cy-005"/>
+                            <constraint firstItem="wMk-Lg-001" firstAttribute="width" secondItem="snD-IY-ifK" secondAttribute="width" multiplier="0.84" priority="999" id="wMk-Wd-006"/>
+                        </constraints>
+                    </view>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
             </objects>
@@ -22,6 +38,9 @@
         </scene>
     </scenes>
     <resources>
-        <image name="Splash" width="2732" height="2732"/>
+        <image name="LaunchWordmark" width="448" height="187.33332824707031"/>
+        <namedColor name="LaunchBackground">
+            <color red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
     </resources>
 </document>

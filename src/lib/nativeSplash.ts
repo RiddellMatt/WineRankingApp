@@ -11,7 +11,12 @@ let hideInFlight: Promise<void> | null = null
 
 export type LaunchOverlayPhase = 'visible' | 'exiting' | 'done'
 
+/** Give up on the wordmark after this long, rather than hold the app back (ms). */
+const WORDMARK_WAIT_MS = 1500
+
 type LaunchOverlayBridge = {
+  /** Resolves once the wordmark can be painted; rejects if it won't load. */
+  ready: () => Promise<void>
   exit: () => void
   done: () => void
 }
@@ -79,6 +84,9 @@ export async function hideNativeSplashOnce(): Promise<void> {
 
   hideInFlight = (async () => {
     await waitForOverlayBridge()
+    // The native splash shows the same wordmark: hide it only once ours is
+    // there, or the wordmark blinks.
+    await Promise.race([launchOverlay?.ready().catch(() => {}), waitMs(WORDMARK_WAIT_MS)])
     await waitForNextPaint()
 
     try {

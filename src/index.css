@@ -4268,25 +4268,18 @@ button.tasting-tag-pill-btn.active {
   pointer-events: none;
 }
 
-.app-launch-mark,
+/* The same size as the native launch screen it takes over from, so the wordmark
+   doesn't jump, and no fade-in: it is already on screen. In px, because the
+   launch screen doesn't follow the text size. iOS: LaunchScreen.storyboard.
+   Android: ANDROID_MARK_WIDTH in scripts/generate-splash.mjs. */
 .app-launch-logo {
-  animation: app-launch-mark-in 0.35s ease-out both;
-}
-
-.app-launch-logo {
-  width: min(84vw, 28rem);
+  width: min(84vw, 448px);
   height: auto;
   object-fit: contain;
 }
 
-@keyframes app-launch-mark-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
+.app-launch-logo--android {
+  width: 176px;
 }
 
 /* ── Modal / form ───────────────────────────────────── */

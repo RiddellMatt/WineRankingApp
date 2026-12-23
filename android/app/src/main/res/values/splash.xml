@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The splash when the phone is in light mode. The wordmark, splash_icon, has a light and a night version too (scripts/generate-splash.mjs). -->
+<resources>
+    <color name="splash_background">#FFFFFF</color>
+    <bool name="splash_light_status_bar">true</bool>
+</resources>
