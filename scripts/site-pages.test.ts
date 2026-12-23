@@ -19,6 +19,7 @@ function bodyAttr(html: string, name: string): string {
 const STORE_PAGES = [
   'site/index.html',
   'public/share.html',
+  'public/top.html',
   'public/wine-journal.html',
   'public/restaurant-wine-list.html',
   'public/cellar-tracker.html',

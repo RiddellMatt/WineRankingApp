@@ -28,7 +28,7 @@ Ranked by launch risk, highest first.
 
 | # | Problem | Risk | What to do |
 |---|---|---|---|
-| 8 | **Store links are off until launch.** Both listing URLs are in `src/brand.ts` (issue #322), but `APP_STORE_LIVE` and `PLAY_STORE_LIVE` are `false`, so the landing page says "Coming soon" and share pages and invites show no store button | **High on launch day**, none before | The day each listing is live, tell me; I flip its switch and copy the URL into the site pages. Then redeploy the site and the `wine-share` and `top-list` functions (steps in `docs/OWNER_TODO.md`, Launch day) |
+| 8 | **Store links are off until launch.** Both listing URLs are in `src/brand.ts` (issue #322), but `APP_STORE_LIVE` and `PLAY_STORE_LIVE` are `false`, so the landing page says "Coming soon" and share pages and invites show no store button | **High on launch day**, none before | The day each listing is live, tell me; I flip its switch and copy the URL into the site pages. Then redeploy the site (steps in `docs/OWNER_TODO.md`, Launch day) |
 | 9 | **On-device OCR downloads its engine from cdn.jsdelivr.net** (`src/scanner.ts`). It's the fallback when a free account has used its AI scans | Medium. The fallback fails offline or when that CDN is blocked, and jsDelivr isn't in the privacy policy's list of services. It only receives the phone's IP address, never the photo | **Fixed in code (issue #324):** the worker, cores and English data now ship with the app (+10.9 MB) and `createWorker` uses the local files. Waiting on a device check (`docs/OWNER_TODO.md`) |
 | 10 | **No app-level privacy manifest** (`ios/App/App/PrivacyInfo.xcprivacy`) | Medium. Apple emails a warning (ITMS-91053) after upload if the app's own code uses certain APIs, such as UserDefaults, without declaring a reason | Check the email App Store Connect sent after your last TestFlight upload. If it lists missing API declarations, I can write the file. It then has to be added to the App target in Xcode |
 | 11 | Four lint warnings in `src/App.tsx` (missing `cloudUser` in effect dependencies) | Low | Fine for launch. Clean up with the planned App.tsx split |
@@ -102,7 +102,7 @@ Walk the manual smoke list in `mobile/RELEASE_CHECKLIST.md`, plus what this PR c
 
 ### 8. Launch day
 - [ ] On launch day, switch on the store links and redeploy (item 8 above; `docs/OWNER_TODO.md`, Launch day)
-- [ ] Redeploy the website and the `wine-share` and `top-list` Edge Functions
+- [ ] Redeploy the website (no Edge Function: shared links lead to site pages)
 
 ---
 

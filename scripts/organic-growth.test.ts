@@ -14,7 +14,6 @@ import {
   resolveScanAllowance,
   usageCountedSince,
 } from '../supabase/functions/_shared/scanQuota.ts'
-import { renderWineShareHtml } from '../supabase/functions/_shared/wineShareHtml.ts'
 
 const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
@@ -193,59 +192,43 @@ test('menu picks share as a match, not a score out of 10', () => {
   assert.match(input.wine.notes, /Close to wines/)
 })
 
-test('share preview html escapes the wine name and keeps the invite', () => {
-  const html = renderWineShareHtml({
-    wineName: '<script>alert(1)</script>',
-    scoreLabel: '9/10',
-    referralCode: 'AB12CD',
-    imageUrl: 'https://example.com/card.png',
-    appStoreUrl: APP_STORE,
-    playStoreUrl: PLAY_STORE,
-  })
-  assert.equal(html.includes('<script>alert(1)</script>'), false)
-  assert.match(html, /&lt;script&gt;/)
-  assert.match(html, /data-ref="AB12CD"/)
-  assert.match(html, /intent:\/\/invite/)
-  assert.match(html, /com\.northline\.decanti/)
-  assert.equal(bodyAttr(html, 'data-app-store'), APP_STORE)
-  assert.equal(bodyAttr(html, 'data-play-store'), PLAY_STORE)
-  assert.match(html, /id="open-app-store" hidden/)
-  assert.match(html, /id="open-play-store" hidden/)
-})
+const SHARE_PAGES = ['share.html', 'top.html']
+const readPage = (page: string) => readFileSync(new URL(`../public/${page}`, import.meta.url), 'utf8')
 
-test('share pages publish the store urls from brand, and hide them while empty', () => {
-  const page = readFileSync(new URL('../public/share.html', import.meta.url), 'utf8')
+test('share pages publish the store urls from brand, and keep the invite', () => {
   const script = readFileSync(new URL('../public/store-routing.js', import.meta.url), 'utf8')
   assert.equal(script, sharePageRoutingScript())
-  assert.equal(bodyAttr(page, 'data-app-store'), SHARE_APP_STORE_URL)
-  assert.equal(bodyAttr(page, 'data-play-store'), SHARE_PLAY_STORE_URL)
-  assert.match(page, /src="\.\/store-routing\.js"/)
-  const rendered = renderWineShareHtml({ wineName: 'Barolo', scoreLabel: '9/10' })
-  assert.equal(bodyAttr(rendered, 'data-app-store'), SHARE_APP_STORE_URL)
-  assert.equal(bodyAttr(rendered, 'data-play-store'), SHARE_PLAY_STORE_URL)
+  for (const name of SHARE_PAGES) {
+    const page = readPage(name)
+    assert.equal(bodyAttr(page, 'data-app-store'), SHARE_APP_STORE_URL, name)
+    assert.equal(bodyAttr(page, 'data-play-store'), SHARE_PLAY_STORE_URL, name)
+    assert.match(page, /src="\.\/store-routing\.js"/)
+    assert.match(page, /id="open-app-store" hidden/)
+    assert.match(page, /id="open-play-store" hidden/)
 
-  const fromStaticPage = runShareScript(script, {
-    userAgent: ANDROID_UA,
-    href: 'https://decantiwine.com/share.html?wine=Barolo&ref=K7H2M9QX',
-    search: '?wine=Barolo&ref=K7H2M9QX',
-    body: {
-      'data-app-store': bodyAttr(page, 'data-app-store'),
-      'data-play-store': bodyAttr(page, 'data-play-store'),
-    },
-  })
-  assert.equal(fromStaticPage['open-web'].href, 'https://decantiwine.com/?ref=K7H2M9QX')
-  assert.match(fromStaticPage['open-app'].href, /^intent:\/\/invite\?ref=K7H2M9QX#Intent;/)
-  const playListing = SHARE_PLAY_STORE_URL.trim()
-  if (playListing) {
-    assert.match(
-      fromStaticPage['open-app'].href,
-      new RegExp(`browser_fallback_url=${encodeURIComponent(playListing)}`),
-    )
-  } else {
-    assert.match(fromStaticPage['open-app'].href, /browser_fallback_url=https%3A%2F%2Fdecantiwine\.com/)
+    // Found, no longer available and couldn't load: the links keep the invite in each.
+    for (const query of ['?wine=Barolo&ref=K7H2M9QX', '?state=gone&ref=K7H2M9QX', '?state=error&ref=K7H2M9QX']) {
+      const run = runShareScript(script, {
+        userAgent: ANDROID_UA,
+        href: `https://decantiwine.com/${name}${query}`,
+        search: query,
+        body: {
+          'data-app-store': bodyAttr(page, 'data-app-store'),
+          'data-play-store': bodyAttr(page, 'data-play-store'),
+        },
+      })
+      assert.equal(run['open-web'].href, 'https://decantiwine.com/?ref=K7H2M9QX')
+      assert.match(run['open-app'].href, /^intent:\/\/invite\?ref=K7H2M9QX#Intent;/)
+      const playListing = SHARE_PLAY_STORE_URL.trim()
+      if (playListing) {
+        assert.match(run['open-app'].href, new RegExp(`browser_fallback_url=${encodeURIComponent(playListing)}`))
+      } else {
+        assert.match(run['open-app'].href, /browser_fallback_url=https%3A%2F%2Fdecantiwine\.com/)
+      }
+      assert.equal(run['open-app-store'].hidden, true)
+      assert.equal(run['open-play-store'].hidden, playListing.length === 0)
+    }
   }
-  assert.equal(fromStaticPage['open-app-store'].hidden, true)
-  assert.equal(fromStaticPage['open-play-store'].hidden, playListing.length === 0)
 })
 
 test('a share click opens the store that matches the phone', () => {
@@ -261,24 +244,12 @@ test('a share click opens the store that matches the phone', () => {
       appStoreUrl: APP_STORE,
       playStoreUrl: PLAY_STORE,
     })
-    const html = renderWineShareHtml({
-      wineName: 'Barolo',
-      scoreLabel: '9/10',
-      referralCode: 'AB12CD',
-      appStoreUrl: `  ${APP_STORE}  `,
-      playStoreUrl: PLAY_STORE,
-    })
-    const routed = runShareScript(routingScriptFromHtml(html), {
+    const routed = runShareScript(sharePageRoutingScript(), {
       userAgent: sample.ua,
       maxTouchPoints: sample.touch,
-      href: 'https://abc.supabase.co/functions/v1/wine-share?id=1',
-      search: '?id=1',
-      body: {
-        'data-ref': 'AB12CD',
-        'data-site': 'https://decantiwine.com/',
-        'data-app-store': bodyAttr(html, 'data-app-store'),
-        'data-play-store': bodyAttr(html, 'data-play-store'),
-      },
+      href: 'https://decantiwine.com/share.html?wine=Barolo&ref=AB12CD',
+      search: '?wine=Barolo&ref=AB12CD',
+      body: { 'data-app-store': `  ${APP_STORE}  `, 'data-play-store': PLAY_STORE },
     })
     const web = 'https://decantiwine.com/?ref=AB12CD'
     assert.equal(routed['open-web'].href, web)
@@ -352,12 +323,6 @@ function bodyAttr(html: string, name: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-}
-
-function routingScriptFromHtml(html: string): string {
-  const match = html.match(/<script>\s*(\/\* decanti-store-routing \*\/[\s\S]*?)<\/script>/)
-  assert.ok(match, 'share page includes the routing script')
-  return match[1]
 }
 
 function runShareScript(
