@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 // Fonts ship inside the app: no request to Google, and they work offline.
 import '@fontsource-variable/inter/wght.css'
 import '@fontsource-variable/plus-jakarta-sans/wght.css'
+// Only the "Continue with Google" button uses this one.
+import '@fontsource/google-sans/latin-500.css'
 import './index.css'
 import App from './App.tsx'
 import { AppLaunchOverlay } from './components/AppLaunchOverlay.tsx'
