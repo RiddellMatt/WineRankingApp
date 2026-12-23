@@ -3497,7 +3497,7 @@ const checks = {
       await page.waitForFunction((count) => document.body.innerText.includes(`Tried (${count})`), FREE_WINE_LIMIT + 1, { timeout: 20_000 })
     })))
   },
-  '81 one message offline: the line or the pill, never both, the first wine in sight at any text size, and the pill never says a change is lost (#452, fix round 1)': async () => {
+  '81 one message offline: the line or the pill, never both, the message keeps its width at any text size, the first wine shows at normal size, and the pill never says a change is lost (#452, fix round 1)': async () => {
     await Promise.all(looks.flatMap((look) => ['guest', 'free'].map((account) => withApp({ account, tabBar: 'ios', ...look }, async (page) => {
       const name = `${account} ${Object.values(look).join(' ')}`
       const pill = page.locator('.offline-banner')
@@ -3511,6 +3511,7 @@ const checks = {
       const card = await page.locator('.cellar-load-error').boundingBox()
       const message = await page.locator('.load-error-message').boundingBox()
       assert.ok(message.width >= card.width * 0.5, `${name}: the message is squeezed to ${Math.round(message.width)} of ${Math.round(card.width)}px`)
+      if (look.textScale === 100) await assertClearOfTabBar(page.locator('.wine-list .wine-name').first())
       await page.locator('.wine-name').first().click()
       await page.locator('.wine-detail-sheet').waitFor()
       await pill.waitFor()
