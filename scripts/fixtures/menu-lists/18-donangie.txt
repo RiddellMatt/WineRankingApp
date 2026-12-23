@@ -1,0 +1,49 @@
+$ 19
+Prosecco
+Jeio Veneto, IT NV
+$ 21
+Lambrusco
+Ca' Montanari 'Opera' Emilia-Romagna, IT NV
+$ 19
+White
+By the Glass
+Verdicchio
+Collestefano, Marche, IT 2024
+$ 19
+Pinot Grigio
+Alois Lageder 'Porer', Alto-Adige, IT 2023
+$ 22
+Sauvignon Blanc
+Russiz Superiore, Friuli, IT 2024
+$ 27
+Chardonnay
+Cordero 'Rivone', Lombardy, IT 2021
+$ 29
+Orange
+By the Glass
+Grecanico & Inzolia
+COS 'Rami' Sicily, IT 2023
+$ 22
+Rosé
+By the Glass
+Aglianico
+San Salvatore 'Vetere' Campania, IT 2023
+$ 20
+Red
+By the Glass
+Ciliegiolo
+Badia a Coltubuono ‘Chill Ya Jolo’, Tuscany, IT 2024
+$ 19
+Nerello Mascalese
+Tenuta Tascante 'Ghiaia Nera' Sicily, IT 2022
+$ 24
+Nebbiolo
+Aldo Conterno ‘Il Favot’, Piedmont, IT 2022
+$ 26
+Cabernet Blend
+Tolaini ‘Valdisanti’, Tuscany, IT 2021
+$ 29
+Brunello di Montalcino
+La Palazzetta, Tuscany, IT 2020
+$ 35
+Email Signup

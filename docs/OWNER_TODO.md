@@ -6,6 +6,14 @@ Newest first. Each item says where it came from and why it matters.
 
 ## To do
 
+### Basic menu scan (#497)
+
+- [ ] **Try the basic menu scan on 3 printed wine lists** (2026-12-23, issue #497, PR #PRNUM). On a build that includes that pull request:
+  1. Find three printed lists: one with no years, one with two columns, and one with glass and bottle prices.
+  2. Either sign in as the free test account (its free AI scans are used up; Claude sets a password when you ask), or turn on airplane mode, scan, and tap "Use basic scan" on the message that appears.
+  3. Photograph each list. For each, note how many wines are printed in the photo, how many the app read correctly (name, year and prices), and how many entries are wrong. Send Claude the photos and the three counts.
+  Why: the new reader was tested on text from real lists, not on photos, so no store copy can claim anything about the basic scan until this is done.
+
 ### Minimum version (#454)
 
 - [ ] **Try the "Time to update" screen on your phone before release** (2026-12-22, issue #454). Do this on the first TestFlight build that contains it.
