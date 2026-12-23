@@ -19,7 +19,6 @@
     <link rel="icon" type="image/png" href="./icons/favicon-96.png" sizes="96x96" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="./site.css" />
-    <noscript><style>#list-status, #list-loading { display: none; }</style></noscript>
     <!-- decanti:app-banner -->
   </head>
   <body
@@ -36,9 +35,9 @@
       <p class="share-from">Shared from Decanti, a wine journal</p>
       <h1 class="share-title" id="list-title" tabindex="-1">Top wines on Decanti</h1>
       <noscript><p>Turn on JavaScript to see this list.</p></noscript>
-      <p id="list-status" role="status">Loading the list…</p>
+      <p id="list-status" role="status" hidden>Loading the list…</p>
       <button class="btn" id="try-again" type="button" hidden>Try again</button>
-      <ol class="top-list" id="list-loading" aria-hidden="true">
+      <ol class="top-list" id="list-loading" aria-hidden="true" hidden>
         <li></li>
         <li></li>
         <li></li>
