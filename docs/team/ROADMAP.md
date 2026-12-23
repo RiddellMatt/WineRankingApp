@@ -4,7 +4,7 @@ What's planned, in progress and recently shipped for Decanti. The CEO updates it
 
 ## Now (this cycle): release by 2027-01-31
 
-- Art-director audit #479 (Matt, 2026-12-22): the first three of five are shipped (#481, #482, #483, below). The website (#515) shipped too. In progress: store screenshots (#514): the capture tooling (#521) is approved and merging; the composed set waits on Matt's pick of direction A, B or C and the captions. After release: 7, 11, 15, 12.
+- Art-director audit #479 (Matt, 2026-12-22): the first three of five are shipped (#481, #482, #483, below). The website (#515) shipped too. In progress: store screenshots (#514): the capture tooling (#521) is merged; the composed set waits on Matt's pick of direction A, B or C and the captions. After release: 7, 11, 15, 12.
 - Run the Android emulator check of the bundled OCR engine (queued in `docs/team/NATIVE_CHECKS.md`; billing is on, one run through the spend guard), then the offline basic-scan check on a phone (`docs/OWNER_TODO.md`).
 - #393 launch funnel events: on a dev build `signed_up`, `user_intent_set`, `free_limit_reached` and `paywall_viewed` arrive and the edge-function PostHog key works (PR #394, gate:board). Release `signed_up`, `checkout_started`, `purchase_completed` and `trial_started` wait on the next TestFlight build and Matt's Sandbox purchase. Follow-ups: #395 badge save race (p2).
 - Code items blocking release are GitHub issues labelled `p0`. Steps only Matt can do (company accounts, store listing, Sandbox purchase, device pass) stay in `docs/OWNER_TODO.md` and `docs/LAUNCH_READINESS.md` section (b).
