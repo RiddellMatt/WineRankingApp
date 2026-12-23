@@ -58,6 +58,9 @@ import { NotificationsBell } from './components/NotificationsBell'
 import { FriendCellarView } from './components/FriendCellarView'
 import { requestNotificationsRefresh } from './lib/notificationsRefresh'
 import { LoadError } from './components/LoadError'
+import { UnsentChanges, UnsentStatus } from './components/UnsentChanges'
+import { showsUnsent } from './lib/unsentChanges'
+import { useUnsentChanges } from './lib/useUnsentChanges'
 import { ViewLoading } from './components/ViewLoading'
 import { TOP_LIST_MIN, TOP_LIST_SIZE, topListEntries, topListTitle } from './lib/topList'
 import { shareTopList } from './lib/topListShare'
@@ -368,6 +371,22 @@ export default function App() {
   const cellarLoadingRef = useRef(cellarLoading)
   cellarLoadingRef.current = cellarLoading
   const phoneOnline = useOnline()
+  /** Changes the account hasn't taken, sent again until it does (#524). */
+  const unsentChanges = useUnsentChanges({
+    userId: cloudUser?.id ?? null,
+    canSend: accountOnline && phoneOnline,
+    resend: () => void flushCellarOutboxRef.current(true),
+  })
+  const unsentShown = showsUnsent({
+    count: unsentChanges.count,
+    signedIn: Boolean(cloudUser),
+    away: !accountOnline,
+    phoneOnline,
+    cellarShown,
+    cellarLoadFailed: cellarLoadFailed !== null,
+  })
+    ? unsentChanges.count
+    : 0
   /** The phone has no copy of this account's cellar: what is on screen is only what was added here since (#452). */
   const cellarUnknown = Boolean(cloudUser) && !cellarShown
   const noCopy = cellarUnknown && cellarLoadFailed !== null
@@ -1116,6 +1135,7 @@ export default function App() {
       saveHeldBackWines(cloudUser.id, holdRest && rest.length > 0 ? rest : null)
       answerGuestCarryOver(cloudUser.id)
       setUploadOffer(null)
+      sendSoon()
     } catch (e) {
       showError(failureMessage("Couldn't upload your wines.", e), e)
     } finally {
@@ -2117,7 +2137,7 @@ export default function App() {
         ? { previous: pending.previous, next: nextInput }
         : { previous: previousInput, next: nextInput }
     }
-    if (cloudUser && mustQueue()) {
+    if (cloudUser && mustQueue(wine.id)) {
       queueChange(cloudUser.id, wine)
       if (awayRef.current) showToast(SAVED_ON_PHONE)
       else sendSoon()
@@ -2125,7 +2145,7 @@ export default function App() {
       try {
         const wasQualified = profile?.referralStatus === 'qualified'
         const synced = await upsertWine(cloudUser.id, wine, rankingPreference)
-        dropQueuedChange(cloudUser.id, wine.id)
+        sendSoon()
         setWines((prev) => {
           const next = prev.map((w) => (w.id === wine.id ? synced : w))
           winesRef.current = next
@@ -2164,9 +2184,11 @@ export default function App() {
           showError(e.message, e)
           return true
         }
-        queueChange(cloudUser.id, wine)
+        // Changed or removed again while this was on its way: that is the one to keep.
+        if (!isQueued(cloudUser.id, wine.id)) queueChange(cloudUser.id, wine)
         // Someone else has the app open now: it waits for its own account, and is no news to them.
         if (accountRef.current !== cloudUser.id) return false
+        noteDirectFailure(cloudUser.id, wine.id)
         showError(
           isNetworkError(e)
             ? SAVED_ON_PHONE
@@ -2181,18 +2203,22 @@ export default function App() {
   /**
    * Whether a change goes to the queue first: the account can't be reached, its
    * token is waiting for a renewal that may fail, the cellar on its way may be
-   * from before the change, or the queue is being sent.
+   * from before the change, the queue is being sent, or an older change to this
+   * wine waits in it and could be retried while this one is on its way.
    */
-  function mustQueue(): boolean {
+  function mustQueue(wineId: string): boolean {
     return (
       awayRef.current !== null ||
       cellarLoadingRef.current ||
       !tokenHolds(sessionRef.current?.access_token) ||
       // An older change to the same wine may be on its way, and must not land last.
-      (cloudUser !== null && flushingOutboxRef.current.has(cloudUser.id))
+      (cloudUser !== null && (flushingOutboxRef.current.has(cloudUser.id) || isQueued(cloudUser.id, wineId)))
     )
   }
-  /** Loading, the queue goes up by itself right after. */
+  function isQueued(userId: string, wineId: string): boolean {
+    return loadOutbox(userId).some((entry) => outboxEntryId(entry) === wineId)
+  }
+  /** Loading, the queue goes up by itself right after. Also asked after a save got through, for whatever else waits. */
   function sendSoon() {
     if (!cellarLoadingRef.current) void flushCellarOutboxRef.current()
   }
@@ -2201,27 +2227,39 @@ export default function App() {
     saveOutbox(userId, changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference), loadOutbox(userId)))
   }
 
-  /** A newer save reached the account, so an older queued one mustn't overwrite it. */
-  function dropQueuedChange(userId: string, wineId: string) {
-    const queued = loadOutbox(userId)
-    if (queued.some((e) => outboxEntryId(e) === wineId)) {
-      saveOutbox(userId, queued.filter((e) => outboxEntryId(e) !== wineId))
-    }
+  /** Without a connection it wasn't a try: the reconnect is the first. */
+  function canTry(): boolean {
+    return !awayRef.current && navigator.onLine !== false
+  }
+  function noteDirectFailure(userId: string, wineId: string) {
+    if (canTry()) unsentChanges.directSendFailed(userId, wineId)
   }
 
   /** Send queued changes; see `lib/cellarSync.ts`. */
   const flushingOutboxRef = useRef(new Map<string, Promise<boolean>>())
   /** True when any change left the queue. */
-  function flushCellarOutbox(): Promise<boolean> {
+  function flushCellarOutbox(byTimer = false): Promise<boolean> {
     const userId = cloudUser?.id
     if (!userId || away) return Promise.resolve(false)
+    unsentChanges.sendStarted(byTimer)
     // One at a time for each account, each change sent once. Whoever asks meanwhile waits for the same one.
     const sending = flushingOutboxRef.current
     const running = sending.get(userId)
     if (running) return running
-    const next = sendOutbox(userId).finally(() => sending.delete(userId))
+    const next = sendOutbox(userId).finally(() => {
+      sending.delete(userId)
+      if (accountRef.current === userId) unsentChanges.sendEnded(userId, canTry())
+    })
     sending.set(userId, next)
     return next
+  }
+  /** Whose "Try again" is running. */
+  const [resendingFor, setResendingFor] = useState<string | null>(null)
+  async function resendUnsent() {
+    if (!cloudUser) return
+    const userId = cloudUser.id
+    setResendingFor(userId)
+    await flushCellarOutbox().finally(() => setResendingFor((current) => (current === userId ? null : current)))
   }
   async function sendOutbox(userId: string): Promise<boolean> {
     const isOpen = () => accountRef.current === userId
@@ -2474,17 +2512,18 @@ export default function App() {
     })
     if (!ok) return
     setWines((prev) => prev.filter((w) => w.id !== wine.id))
-    if (cloudUser && mustQueue()) {
+    if (cloudUser && mustQueue(wine.id)) {
       saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
       if (awayRef.current) showToast(REMOVED_ON_PHONE)
       else sendSoon()
     } else if (cloudUser) {
       try {
         await deleteWine(cloudUser.id, wine.id)
-        dropQueuedChange(cloudUser.id, wine.id)
+        sendSoon()
       } catch (e) {
         saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
         if (accountRef.current !== cloudUser.id) return
+        noteDirectFailure(cloudUser.id, wine.id)
         showError(
           isNetworkError(e)
             ? REMOVED_ON_PHONE
@@ -2542,6 +2581,7 @@ export default function App() {
     else if (cloudUser) {
       try {
         saved = await bulkUpsertWines(cloudUser.id, prepared, rankingPreference)
+        sendSoon()
       } catch (error) {
         if (isFreeCellarFullError(error)) throw new Error('Your free cellar is full.')
         console.error(error)
@@ -2562,6 +2602,7 @@ export default function App() {
       else if (prepared.length > 0) {
         try {
           saved = await bulkUpsertWines(cloudUser.id, prepared, rankingPreference)
+          sendSoon()
         } catch (error) {
           if (isFreeCellarFullError(error)) throw new Error('Your free cellar is full.')
           throw error
@@ -2613,6 +2654,7 @@ export default function App() {
         if (accountRef.current !== cloudUser.id) return
         setWines(synced)
         winesRef.current = synced
+        sendSoon()
       }
     } catch {
       showError("That file doesn't look like a Decanti export.")
@@ -2769,6 +2811,8 @@ export default function App() {
           </p>
         )}
 
+        <UnsentStatus count={unsentShown} />
+
         {view === 'profile' || view === 'more' ? (
           <ProfileScreen
             surface={view}
@@ -2916,6 +2960,9 @@ export default function App() {
                     : undefined
                 }
               />
+            )}
+            {unsentShown > 0 && (
+              <UnsentChanges count={unsentShown} busy={resendingFor === accountId} onRetry={() => void resendUnsent()} />
             )}
             <section className="cellar-segment" aria-label="Cellar view">
               <button

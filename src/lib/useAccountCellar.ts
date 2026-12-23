@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type SetStateAction } from 'react'
 import { loadWines } from '../storage'
 import type { Wine } from '../types'
-import { applyOutbox, loadCellarCache, loadOutbox, saveCellarCache } from './cellarSync'
+import { applyOutbox, loadCellarCache, loadOutbox, outboxEntryId, saveCellarCache } from './cellarSync'
 import { isNetworkError } from './feedback'
 import type { Away } from './accountAway'
 
@@ -168,14 +168,20 @@ export function useAccountCellar(options: AccountCellarOptions) {
         const inTime = await Promise.race([sending.then(() => true), new Promise<false>((resolve) => window.setTimeout(resolve, SEND_FIRST_MS, false))])
         if (cancelled) return
         answered()
+        const waiting = loadOutbox(userId)
         const cloud = await fetchWines(userId)
         if (cancelled) return
         window.clearTimeout(slow)
         window.clearTimeout(quiet)
         // Changes made without signal sit on top until the account has them.
-        const loaded = inTime ? applyOutbox(cloud, loadOutbox(userId)) : withQueue(cloud)
+        const loaded = inTime ? applyOutbox(applyOutbox(cloud, waiting), loadOutbox(userId)) : withQueue(cloud)
         // Read again once a late send is through, for what the account made of it.
         if (!inTime) void sending.then((changed) => changed && !cancelled && retryCellar())
+        else {
+          // The same for a retry that got through while this was fetched (#524).
+          const still = new Set(loadOutbox(userId).map(outboxEntryId))
+          if (waiting.some((entry) => !still.has(outboxEntryId(entry)))) retryCellar()
+        }
         setCellar({ owner: userId, wines: loaded, arrived: true, loading: false, failed: null, fromCopy: null })
         setBehind(null)
         onLoaded(userId, cloud, discarded)

@@ -12,15 +12,17 @@ interface Props {
   extra?: { label: string; onClick: () => void }
   /** It stands for the whole page, so the offline pill needn't show too. */
   forPage?: boolean
+  /** Something else says it to screen readers. */
+  silent?: boolean
 }
 
 /** A failed load or action: one plain sentence and, when it can help, Try again. */
-export function LoadError({ message, onRetry, retryLabel = 'Try again', className, busy, extra, forPage = false }: Props) {
+export function LoadError({ message, onRetry, retryLabel = 'Try again', className, busy, extra, forPage = false, silent = false }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   useKeepPlace(ref)
   useSaysOffline(forPage)
   return (
-    <div ref={ref} className={`load-error${className ? ` ${className}` : ''}`} role="alert">
+    <div ref={ref} className={`load-error${className ? ` ${className}` : ''}`} role={silent ? undefined : 'alert'}>
       <p className="load-error-message">{message}</p>
       {onRetry && (
         <button type="button" className="btn ghost small load-error-retry" disabled={busy} onClick={onRetry}>
