@@ -29,15 +29,17 @@ const PHOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  * caption: each selector's first `count` matches must be wholly in the picture,
  * with no text cut short. `scroll` is how far (CSS px) to scroll, per set, after
  * opening, so that no line or chip is cut at an edge; change the fixture or the
- * app's layout and these need finding again. `pro` lists the app's own Pro markers that must stay
+ * app's layout and these need finding again. `alt` is Play's description of the
+ * finished image (140 characters or less). `pro` lists the app's own Pro markers that must stay
  * visible (App Review guideline 2.3.2): a direction may not crop them away.
  * The caption text is fixed; changing it needs Matt.
  */
 export const SHOTS = [
   {
     id: '01-menu-scan',
-    scroll: { 'ios-6.9': 12, 'ios-6.3': -32, play: -27 },
+    scroll: { 'ios-6.3': 11 },
     caption: 'Scan a wine list. See what matches your taste.',
+    alt: 'Wine list scan: two bottles with match percentages and reasons. Your personal score is locked, and saving it to try later is a Pro feature.',
     async open(page) {
       await goTo(page, 'Add')
       await page.locator('.menu-scan input[type=file]').first().setInputFiles({ name: 'list.png', mimeType: 'image/png', buffer: PHOTO })
@@ -48,16 +50,19 @@ export const SHOTS = [
   },
   {
     id: '02-cellar',
-    scroll: { play: 56 },
+    // The app's own row of filters, which slides sideways under a thumb.
+    sideways: '.cellar-chip-row',
+    scroll: { 'ios-6.9': 192, 'ios-6.3': 206, play: 206 },
     caption: 'Rate your wines and see them ranked.',
+    alt: 'The cellar: your wines numbered in order of their rating out of 10, the first three numbers in gold, silver and bronze.',
     open: (page) => goTo(page, 'Cellar'),
     claim: ['.wine-card .rank-badge', '.wine-card .wine-name', '.wine-card .wine-rating-overall .score-readout-num'].map((selector) => ({ selector, count: 4 })),
     pro: [],
   },
   {
     id: '03-friends',
-    scroll: { 'ios-6.3': 51 },
     caption: 'See the bottles your friends share.',
+    alt: "A feed of wines three friends tried, each with the producer, the friend's score out of 10 and buttons to react or save it.",
     async open(page) {
       await goTo(page, 'Social')
       await page.locator('.activity-item:not(.activity-skeleton-item)').first().waitFor()
@@ -68,6 +73,7 @@ export const SHOTS = [
   {
     id: '04-wine',
     caption: 'Keep the price, place and tasting notes.',
+    alt: 'The details of a Barolo: its score, the price of the bottle, the restaurant, a tasting note, and its taste from light to bold.',
     async open(page) {
       await goTo(page, 'Cellar')
       await press(page.getByRole('button', { name: `${DETAIL_WINE}, show details`, exact: true }))
@@ -82,8 +88,9 @@ export const SHOTS = [
   },
   {
     id: '05-passport',
-    scroll: { 'ios-6.3': -2, play: 5 },
-    caption: 'Your wine passport, region by region.',
+    scroll: { 'ios-6.3': -11 },
+    caption: 'Your wine passport, stamped as you taste.',
+    alt: 'Your stamps: Burgundy, Piedmont and Tuscany marked complete, above nine countries, each with its number of wines.',
     async open(page) {
       await press(page.locator('.header-profile'))
       await press(page.getByRole('button', { name: 'Passport', exact: true }))

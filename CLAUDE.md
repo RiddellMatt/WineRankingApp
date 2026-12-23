@@ -106,3 +106,4 @@ Codemagic's `ios-sim-screens` (iOS simulator, about 8–12 build minutes on one 
 
 - `npx tsc -b`, `npm test`, `npm run lint` (warnings shouldn't go up) and `npm run build`.
 - Work on a branch, and open the pull request as a draft.
+- On a pull request, CI runs types, tests and lint (`.github/workflows/pr-checks.yml`, job `checks`) and the gate label check (`gate`). Before you cite CI as evidence, name the checks that ran on that commit: `gh api repos/RiddellMatt/WineRankingApp/commits/<sha>/check-runs`.

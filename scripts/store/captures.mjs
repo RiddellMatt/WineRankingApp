@@ -62,7 +62,7 @@ function setProblems({ commit: from, clean, captures }, commit, requireClean) {
 /**
  * Every raw capture in a folder that `npm run store:screenshots` wrote, checked
  * against captures.json: `{ commit, clean, captures: [{ set, theme, shot, file,
- * path, width, height, pixelRatio, tabBarSpace, claim, pro, sha256 }] }`. Boxes
+ * path, width, height, pixelRatio, tabBarSpace, claim, pro, parts, floor, sheet, sha256 }] }`. Boxes
  * are `{ x, y, width, height }` in the file's pixels. Throws if the set isn't
  * whole, is from another commit or uncommitted changes, or a file is missing,
  * changed or the wrong kind.
