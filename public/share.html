@@ -33,12 +33,12 @@
     </header>
     <main>
       <p class="share-from">Shared from Decanti, a wine journal</p>
-      <h1 class="share-title" id="wine-name">A wine on Decanti</h1>
+      <h1 class="share-title" id="wine-name" tabindex="-1">A wine on Decanti</h1>
       <noscript><p>Turn on JavaScript to see this wine.</p></noscript>
       <p id="wine-meta"></p>
       <p id="wine-score" hidden>Their score <strong></strong></p>
-      <p id="share-message" hidden></p>
-      <a class="btn" id="try-again" hidden href="">Try again</a>
+      <p id="share-message" role="status" hidden>Loading the wine…</p>
+      <button class="btn" id="try-again" type="button" hidden>Try again</button>
       <p>Rank the bottles you try, and keep the list with friends.</p>
       <div class="store-row">
         <a class="store-badge" id="open-app-store" hidden href="">Download on the App Store</a>
@@ -60,62 +60,100 @@
         in the U.S. and other countries. App Store is a service mark of Apple Inc.
       </p>
     </footer>
+    <script src="./store-routing.js"></script>
+    <script src="./landing.js"></script>
     <script>
       (function () {
-        var SUPABASE = 'https://wqkllahjpusemdpznxfb.supabase.co'
+        var SHARE = 'https://wqkllahjpusemdpznxfb.supabase.co/functions/v1/wine-share?id='
+        var WAIT_MS = 10000
         var params = new URLSearchParams(location.search)
+        var id = params.get('id') || ''
         var title = document.getElementById('wine-name')
-        var state = params.get('state')
-        if (state === 'gone' || state === 'error') {
-          document.getElementById('wine-meta').hidden = true
-          var message = document.getElementById('share-message')
-          message.hidden = false
-          if (state === 'gone') {
-            title.textContent = 'This share is no longer available'
-            document.title = title.textContent
-            message.textContent = 'Ask the person who sent it for a new link.'
-            return
+        var meta = document.getElementById('wine-meta')
+        var status = document.getElementById('share-message')
+        var again = document.getElementById('try-again')
+
+        /** Shows a message instead of a wine, or none once there is one. */
+        function show(message, state) {
+          // The button is about to go: keep the keyboard's place on the page.
+          if (document.activeElement === again && state !== 'error') title.focus()
+          status.textContent = message
+          status.hidden = !message
+          again.hidden = state !== 'error'
+          meta.hidden = state !== 'found'
+        }
+
+        function gone() {
+          title.textContent = 'This share is no longer available'
+          document.title = title.textContent
+          show('Ask the person who sent it for a new link.', 'gone')
+        }
+
+        // Always as text, so markup in a name stays a name.
+        function found(share) {
+          if (share.wine) {
+            title.textContent = share.wine
+            document.title = share.wine + ' on Decanti'
           }
-          message.textContent = "Couldn't load this wine. Try again."
-          var id = params.get('id') || ''
-          if (/^[0-9a-f-]{36}$/i.test(id)) {
-            var again = document.getElementById('try-again')
-            again.href = SUPABASE + '/functions/v1/wine-share?id=' + id
-            again.hidden = false
+          meta.textContent = [share.vintage, share.winery].filter(Boolean).join(' · ')
+          if (share.score) {
+            var scoreLine = document.getElementById('wine-score')
+            scoreLine.querySelector('strong').textContent = share.score
+            scoreLine.hidden = false
           }
-          return
+          show('', 'found')
         }
-        var wine = params.get('wine')
-        var winery = params.get('winery')
-        var vintage = params.get('vintage')
-        var score = params.get('score')
-        if (wine) {
-          title.textContent = wine
-          document.title = wine + ' on Decanti'
-        }
-        var meta = [vintage, winery].filter(Boolean).join(' · ')
-        if (meta) document.getElementById('wine-meta').textContent = meta
-        if (score) {
-          var scoreLine = document.getElementById('wine-score')
-          scoreLine.querySelector('strong').textContent = score
-          scoreLine.hidden = false
-        }
-        // The card is a path in the public share-cards bucket: <user>/<share>.png. Nothing
-        // else is loaded, and it joins the page only once it has loaded.
-        var card = params.get('card') || ''
-        if (/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.png$/i.test(card)) {
+
+        /** The card joins the page only once it has loaded, so a missing one leaves no gap. */
+        function addCard(share) {
           var image = new Image()
           image.className = 'share-card'
-          var details = [vintage, winery, score && 'their score ' + score].filter(Boolean).join(', ')
-          image.alt = 'Share card for ' + (wine || 'this wine') + (details ? ': ' + details : '')
+          var details = [share.vintage, share.winery, share.score && 'their score ' + share.score].filter(Boolean).join(', ')
+          image.alt = 'Share card for ' + (share.wine || 'this wine') + (details ? ': ' + details : '')
           image.onload = function () {
             title.parentNode.insertBefore(image, title)
           }
-          image.src = SUPABASE + '/storage/v1/object/public/share-cards/' + card
+          image.src = SHARE + encodeURIComponent(id) + '&format=card'
         }
+
+        function load() {
+          show('Loading the wine…', 'loading')
+          var stop = new AbortController()
+          var timer = setTimeout(function () {
+            stop.abort()
+          }, WAIT_MS)
+          fetch(SHARE + encodeURIComponent(id) + '&format=json', { signal: stop.signal })
+            .then(function (response) {
+              if (response.status === 404) return gone()
+              if (!response.ok) throw new Error('wine-share answered ' + response.status)
+              return response.json().then(function (share) {
+                if (typeof share.wine !== 'string') throw new Error('wine-share answered without a wine')
+                found(share)
+                if (share.hasCard) addCard(share)
+                // The address has no invite code: fill in the two links again.
+                if (share.referralCode) {
+                  document.body.setAttribute('data-ref', share.referralCode)
+                  var routing = document.createElement('script')
+                  routing.src = './store-routing.js'
+                  document.body.appendChild(routing)
+                }
+              })
+            })
+            .catch(function (error) {
+              console.error(error)
+              show("Couldn't load this wine. Try again.", 'error')
+            })
+            .then(function () {
+              clearTimeout(timer)
+            })
+        }
+
+        again.addEventListener('click', load)
+        if (params.get('state') === 'gone') gone()
+        else if (params.has('id')) id ? load() : gone()
+        // A share the app couldn't store (signed out, for one) has the wine in its own link.
+        else found({ wine: params.get('wine'), winery: params.get('winery'), vintage: params.get('vintage'), score: params.get('score') })
       })()
     </script>
-    <script src="./store-routing.js"></script>
-    <script src="./landing.js"></script>
   </body>
 </html>

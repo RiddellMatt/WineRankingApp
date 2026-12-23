@@ -1,8 +1,8 @@
 /**
  * What the public share links answer (#516). Supabase serves HTML from its own domain
  * as plain text, so these functions send visitors to pages on decantiwine.com instead:
- * wine-share to public/share.html, top-list to public/top.html, which loads the list
- * from top-list as JSON. The links the app sends stay the function URLs.
+ * wine-share to public/share.html, top-list to public/top.html. Each page then loads its
+ * share as JSON by id. The links the app sends stay the function URLs.
  *
  * `load` resolves null when there is no such share, and throws when it can't tell, so a
  * server failure never reads as "no longer available".
@@ -13,8 +13,11 @@ export const SHARE_SITE = 'https://decantiwine.com'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-/** Longest name or winery put in an address. Nobody's wine is this long; the column has no limit. */
+/** Longest name or winery sent to the page. Nobody's wine is this long; the column has no limit. */
 const MAX_TEXT = 300
+
+/** The only path the app stores: <account id>/<share id>.png in the share-cards bucket. */
+const CARD_PATH_RE = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.png$/i
 
 const FOUND_CACHE = 'public, max-age=300'
 
@@ -23,8 +26,7 @@ type Load = (id: string) => Promise<Record<string, unknown> | null>
 function redirect(page: string, params: Record<string, unknown>, cache: string): Response {
   const url = new URL(page, SHARE_SITE)
   for (const [name, value] of Object.entries(params)) {
-    const text = [...String(value ?? '').trim()].slice(0, MAX_TEXT).join('')
-    if (text) url.searchParams.set(name, text)
+    if (value) url.searchParams.set(name, String(value))
   }
   return new Response(null, { status: 302, headers: { Location: url.toString(), 'Cache-Control': cache } })
 }
@@ -32,33 +34,62 @@ function redirect(page: string, params: Record<string, unknown>, cache: string):
 const notAllowed = (req: Request) =>
   req.method === 'GET' || req.method === 'HEAD' ? null : new Response('Method not allowed', { status: 405 })
 
-/** GET /functions/v1/wine-share?id=<uuid> */
-export async function wineShareResponse(req: Request, load: Load): Promise<Response> {
+/**
+ * GET /functions/v1/wine-share?id=<uuid>: to the page, with nothing but the id in the address,
+ * so a copied address stops working with the share.
+ * &format=json: what the page shows. &format=card: the card image, passed on from storage,
+ * because its own address contains the sharer's account id.
+ */
+export async function wineShareResponse(
+  req: Request,
+  load: Load,
+  loadCard: (path: string) => Promise<Response>,
+): Promise<Response> {
   const refused = notAllowed(req)
   if (refused) return refused
-  const id = new URL(req.url).searchParams.get('id') ?? ''
-  const gone = () => redirect('/share.html', { state: 'gone' }, 'no-store')
-  if (!UUID_RE.test(id)) return gone()
+  const params = new URL(req.url).searchParams
+  const id = params.get('id') ?? ''
+  const format = params.get('format')
+  const valid = UUID_RE.test(id)
+  if (format !== 'json' && format !== 'card') {
+    // The page looks the share up itself, and says so if it is gone or can't be loaded.
+    return valid ? redirect('/share.html', { id }, FOUND_CACHE) : redirect('/share.html', { state: 'gone' }, 'no-store')
+  }
+  const gone = () => json(req, { error: 'not_found' }, 404)
+  if (!valid) return gone()
   try {
     const share = await load(id)
     if (!share) return gone()
-    return redirect(
-      '/share.html',
+    const path = String(share.image_path ?? '')
+    const hasCard = CARD_PATH_RE.test(path)
+    if (format === 'card') {
+      if (!hasCard) return gone()
+      const card = await loadCard(path)
+      if (!card.ok) {
+        await card.body?.cancel()
+        throw new Error(`the card answered ${card.status}`)
+      }
+      if (req.method === 'HEAD') await card.body?.cancel()
+      return new Response(req.method === 'HEAD' ? null : card.body, {
+        headers: { 'Content-Type': 'image/png', 'Cache-Control': FOUND_CACHE, 'X-Content-Type-Options': 'nosniff' },
+      })
+    }
+    const text = (value: unknown) => [...String(value ?? '').trim()].slice(0, MAX_TEXT).join('')
+    return json(
+      req,
       {
-        ref: share.referral_code,
-        wine: share.wine_name,
-        winery: share.winery,
-        vintage: share.vintage,
-        score: share.score_label,
-        // The path in the share-cards bucket. The page checks it and adds the address.
-        card: share.image_path,
+        wine: text(share.wine_name),
+        winery: text(share.winery),
+        vintage: text(share.vintage),
+        score: text(share.score_label),
+        hasCard,
+        referralCode: share.referral_code ? String(share.referral_code) : null,
       },
-      FOUND_CACHE,
+      200,
     )
   } catch (err) {
     console.error('wine-share failed', err)
-    // The id lets the page's "Try again" open this link again.
-    return redirect('/share.html', { state: 'error', id }, 'no-store')
+    return json(req, { error: 'unavailable' }, 503)
   }
 }
 

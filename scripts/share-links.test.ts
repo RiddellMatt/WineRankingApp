@@ -27,6 +27,9 @@ const LIST = {
 
 const found = (row: Record<string, unknown>) => async () => row
 const missing = async () => null
+/** Storage, for the shares whose card is asked for. */
+const png = async (path: string) => new Response(`the image at ${path}`, { headers: { 'content-type': 'text/html', 'x-storage': path } })
+const noCard = async () => assert.fail('storage was asked for a card')
 const broken = async () => {
   throw new Error('database is down')
 }
@@ -52,44 +55,68 @@ test('the functions send visitors to the site in src/brand.ts', () => {
   assert.equal(`${SHARE_SITE}/`, SITE_URL)
 })
 
-test('a shared wine goes to share.html with everything the page shows', async () => {
+test('a shared wine goes to share.html with nothing but its id', async () => {
+  const never = async () => assert.fail('the redirect read the share')
   for (const method of ['GET', 'HEAD']) {
-    const url = target(await wineShareResponse(call('wine-share', `?id=${ID}`, method), found(WINE)))
-    assert.equal(url.origin + url.pathname, 'https://decantiwine.com/share.html')
-    assert.deepEqual(Object.fromEntries(url.searchParams), {
-      ref: 'K7H2M9QX', wine: 'Barolo', winery: 'Giacosa', vintage: '2018', score: '9/10', card: CARD,
-    })
-  }
-})
-
-test('wine names arrive unchanged, and empty details are left out', async () => {
-  for (const name of ['Smith & Sons', '#1 Red', '100% Merlot', 'A+B=C?', `"Clos" d'Été`, '🍷 Rosé 🇫🇷', '獺祭', 'Саперави', '<b>Bold</b>', 'a\nb']) {
-    const response = await wineShareResponse(call('wine-share', `?id=${ID}`), found({ ...WINE, wine_name: name, winery: name, vintage: '', referral_code: null }))
-    assert.match(response.headers.get('location') ?? '', /^[\x21-\x7e]+$/)
-    const { searchParams } = target(response)
-    assert.equal(searchParams.get('wine'), name)
-    assert.equal(searchParams.get('winery'), name)
-    assert.equal(searchParams.has('vintage'), false)
-    assert.equal(searchParams.has('ref'), false)
-  }
-  // The column has no length limit; an address does.
-  const long = target(await wineShareResponse(call('wine-share', `?id=${ID}`), found({ ...WINE, wine_name: '🍷'.repeat(5000) })))
-  assert.equal(long.searchParams.get('wine'), '🍷'.repeat(300))
-})
-
-test('a wine share that is gone and one that failed go to different states', async () => {
-  const never = async () => assert.fail('a bad id reached the database')
-  const gone = 'https://decantiwine.com/share.html?state=gone'
-  for (const method of ['GET', 'HEAD']) {
+    const url = target(await wineShareResponse(call('wine-share', `?id=${ID}&ref=X&wine=Y&card=Z`, method), never, noCard))
+    assert.equal(url.href, `https://decantiwine.com/share.html?id=${ID}`)
     for (const query of ['', '?id=', '?id=nope', `?id=${ID}x`]) {
-      assert.equal(target(await wineShareResponse(call('wine-share', query, method), never)).href, gone)
+      const gone = await wineShareResponse(call('wine-share', query, method), never, noCard)
+      assert.equal(target(gone).href, 'https://decantiwine.com/share.html?state=gone')
+      assert.equal(gone.headers.get('cache-control'), 'no-store')
     }
-    const unknown = await wineShareResponse(call('wine-share', `?id=${ID}`, method), missing)
-    assert.equal(target(unknown).href, gone)
-    assert.equal(unknown.headers.get('cache-control'), 'no-store')
-    const failed = await quietly(() => wineShareResponse(call('wine-share', `?id=${ID}`, method), broken))
-    assert.equal(target(failed).href, `https://decantiwine.com/share.html?state=error&id=${ID}`)
-    assert.equal(failed.headers.get('cache-control'), 'no-store')
+  }
+})
+
+test('the wine as JSON has only what the page shows, and no account id', async () => {
+  const ask = (row: Record<string, unknown>, method = 'GET') => wineShareResponse(call('wine-share', `?id=${ID}&format=json`, method), found(row), noCard)
+  const response = await ask(WINE)
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-type') ?? '', /^application\/json/)
+  assert.equal(response.headers.get('access-control-allow-origin'), 'https://decantiwine.com')
+  const body = await response.text()
+  assert.deepEqual(JSON.parse(body), { wine: 'Barolo', winery: 'Giacosa', vintage: '2018', score: '9/10', hasCard: true, referralCode: 'K7H2M9QX' })
+  assert.doesNotMatch(body + JSON.stringify([...response.headers]), /secret-user|22222222|share-cards|\.png/)
+  assert.equal((await ask(WINE, 'HEAD')).body, null)
+
+  for (const name of ['Smith & Sons', '#1 Red', '100% Merlot', `"Clos" d'Été`, '🍷 Rosé 🇫🇷', '獺祭', '<b>Bold</b>']) {
+    const seen = await (await ask({ ...WINE, wine_name: name, winery: name, vintage: '', referral_code: null })).json()
+    assert.deepEqual([seen.wine, seen.winery, seen.vintage, seen.referralCode], [name, name, '', null])
+  }
+  assert.equal((await (await ask({ ...WINE, wine_name: '🍷'.repeat(5000) })).json()).wine, '🍷'.repeat(300))
+  assert.equal((await (await ask({ ...WINE, image_path: '../avatars/x.png' })).json()).hasCard, false)
+})
+
+test('the card comes from storage by share id, always as a PNG, without its storage address', async () => {
+  for (const method of ['GET', 'HEAD']) {
+    const card = await wineShareResponse(call('wine-share', `?id=${ID}&format=card`, method), found(WINE), png)
+    assert.equal(card.status, 200)
+    assert.equal(await card.text(), method === 'HEAD' ? '' : `the image at ${CARD}`)
+    assert.deepEqual(Object.fromEntries(card.headers), { 'cache-control': 'public, max-age=300', 'content-type': 'image/png', 'x-content-type-options': 'nosniff' })
+  }
+  for (const path of ['', '../avatars/a.png', `${CARD}?x=1`, `x/${CARD}`, `https://example.com/${CARD}`, CARD.replace('.png', '.html')]) {
+    assert.equal((await wineShareResponse(call('wine-share', `?id=${ID}&format=card`), found({ ...WINE, image_path: path }), noCard)).status, 404, path)
+  }
+})
+
+test('a wine share that is gone is 404 and a failure 503, for the wine and its card', async () => {
+  for (const format of ['json', 'card']) {
+    const query = `?id=${ID}&format=${format}`
+    const cases: [Response, number][] = [
+      [await wineShareResponse(call('wine-share', `?format=${format}`), missing, noCard), 404],
+      [await wineShareResponse(call('wine-share', `?id=nope&format=${format}`), missing, noCard), 404],
+      [await wineShareResponse(call('wine-share', query), missing, noCard), 404],
+      [await quietly(() => wineShareResponse(call('wine-share', query), broken, noCard)), 503],
+    ]
+    if (format === 'card') {
+      cases.push([await quietly(() => wineShareResponse(call('wine-share', query), found(WINE), async () => new Response('{}', { status: 400 }))), 503])
+      cases.push([await quietly(() => wineShareResponse(call('wine-share', query), found(WINE), broken)), 503])
+    }
+    for (const [response, status] of cases) {
+      assert.equal(response.status, status)
+      assert.equal(response.headers.get('access-control-allow-origin'), 'https://decantiwine.com')
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+    }
   }
 })
 
@@ -147,7 +174,7 @@ test('as JSON, an unknown list is 404 and a failure 503, and the page can tell t
 })
 
 test('other methods are refused', async () => {
-  assert.equal((await wineShareResponse(call('wine-share', `?id=${ID}`, 'POST'), missing)).status, 405)
+  assert.equal((await wineShareResponse(call('wine-share', `?id=${ID}`, 'POST'), missing, noCard)).status, 405)
   assert.equal((await topListResponse(call('top-list', `?id=${ID}`, 'POST'), missing)).status, 405)
 })
 

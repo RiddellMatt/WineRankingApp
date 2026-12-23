@@ -93,11 +93,18 @@ const LISTS: Record<string, object> = {
   [ONE]: { title: 'My top 1 wines', items: [row(1, { winery: '', vintage: '', type: '' })], referralCode: null },
   [MARKUP]: { title: '<img src=x onerror=alert(1)>', items: [row(1, { name: '<b>Bold</b> & "co"' })], referralCode: null },
 }
-const CARD = `${uuid(9)}/${uuid(1)}.png`
+const wine = (more = {}) => ({ wine: 'Barolo', winery: 'Giacosa', vintage: '2018', score: '9/10', hasCard: true, referralCode: 'K7H2M9QX', ...more })
+const NO_CARD = uuid(9)
+/** Shared wines by id. The other ids have the same trouble as above. */
+const WINES: Record<string, object> = {
+  [ONE]: wine(),
+  [TEN]: wine({ wine: WIDE, score: '9.5/10' }),
+  [MARKUP]: wine({ wine: '<img src=x onerror=alert(1)>', winery: '<b>Bold</b>', vintage: '', hasCard: false, referralCode: null }),
+  [NO_CARD]: wine(),
+}
 /** The two share pages in each of their states. */
 const SHARED = [
-  `share.html?wine=${WIDE}&winery=Giacosa&vintage=2018&score=9.5/10&card=${CARD}`,
-  'share.html?state=gone', `share.html?state=error&id=${ONE}`,
+  'share.html?state=gone', ...[TEN, ONE, GONE, FAILS].map((id) => `share.html?id=${id}`),
   ...[TEN, ONE, GONE, FAILS].map((id) => `top.html?id=${id}`),
 ]
 /** Trouble that is over: the next answer for these ids is the list. */
@@ -105,15 +112,15 @@ const fixed = new Set<string>()
 
 async function supabase(route: Route): Promise<void> {
   const url = new URL(route.request().url())
-  if (url.pathname.startsWith('/storage/')) {
-    const share = url.pathname.split('/').at(-1)
-    if (share === `${GONE}.png`) return route.fulfill({ status: 400, body: '{}' })
+  const id = url.searchParams.get('id') ?? ''
+  const answers = url.pathname.endsWith('/wine-share') ? WINES : LISTS
+  if (answers === WINES && url.searchParams.get('format') === 'card') {
+    if (id === NO_CARD) return route.fulfill({ status: 503, json: {} })
     const card = sharp({ create: { width: 1080, height: 1350, channels: 3, background: '#7a1f35' } })
     return route.fulfill({ status: 200, contentType: 'image/png', body: await card.png().toBuffer() })
   }
-  const id = url.searchParams.get('id') ?? ''
   if (url.searchParams.get('format') !== 'json') return route.abort()
-  if (id in LISTS || fixed.has(id)) return route.fulfill({ status: 200, headers: CORS, json: LISTS[id] ?? LISTS[ONE] })
+  if (id in answers || fixed.has(url.pathname + id)) return route.fulfill({ status: 200, headers: CORS, json: answers[id] ?? answers[ONE] })
   if (id === HANGS) return
   if (id === OFFLINE) return route.abort()
   if (id === BROKEN) return route.fulfill({ status: 200, headers: CORS, json: { title: 'No items' } })
@@ -250,6 +257,7 @@ for (const textSize of [16, 32]) {
           await page.goto(`${site}/${path}`, { waitUntil: handoff ? 'commit' : 'load' }).catch(() => {})
           await page.waitForFunction(() => document.querySelector('main'))
           await page.evaluate(() => document.fonts.ready.then(() => null))
+          if (path.startsWith('share.html')) await page.waitForFunction(() => !document.querySelector('#share-message')?.textContent?.startsWith('Loading'))
           if (path.startsWith('top.html')) await page.waitForFunction(() => document.querySelector<HTMLElement>('#list-loading')?.hidden)
           const seen = await page.evaluate(measure)
           if (seen.scrolls > 0 || seen.out.length > 0 || seen.broken.length > 0) wrong.push(`/${path.slice(0, 30)} at ${width}: ${JSON.stringify(seen)}`)
@@ -302,13 +310,13 @@ test('a shared top 10 keeps names, years and scores whole at every text size', a
 test('the share pages say what they are, and without JavaScript say why they are empty', async (t) => {
   if (!browser) return t.skip(SKIPPED)
   for (const [path, noscript, title] of [
-    [`share.html?wine=Barolo&score=9/10&winery=Giacosa`, 'Turn on JavaScript to see this wine.', 'Barolo on Decanti'],
+    [`share.html?id=${ONE}`, 'Turn on JavaScript to see this wine.', 'Barolo on Decanti'],
     [`top.html?id=${TEN}`, 'Turn on JavaScript to see this list.', 'Matt’s top 10 wines on Decanti'],
   ]) {
     for (const javaScriptEnabled of [true, false]) {
       const page = await open(browser, { javaScriptEnabled, viewport: { width: 375, height: 667 } })
       await page.goto(`${site}/${path}`, { waitUntil: 'load' })
-      if (javaScriptEnabled) await page.waitForFunction(() => document.querySelector('#list li, #wine-score strong'))
+      if (javaScriptEnabled) await page.waitForFunction(() => document.querySelector('#list li, #wine-score:not([hidden])'))
       const seen = await page.evaluate(() => ({ text: (document.querySelector('main') as HTMLElement).innerText, title: document.title }))
       assert.match(seen.text, /Shared from Decanti, a wine journal/)
       assert.match(seen.text, /Already have Decanti\? Open it/)
@@ -394,46 +402,82 @@ const shared = () => {
   }
 }
 
-test('a shared wine shows its card, and never loads one from anywhere else', async (t) => {
+test('a shared wine loads by id, with its card, and each kind of trouble has its own message', async (t) => {
   if (!browser) return t.skip(SKIPPED)
+  const wineShare = `${SUPABASE}/functions/v1/wine-share`
   const visit = async (query: string) => {
     const page = await open(browser as Browser, { viewport: { width: 375, height: 667 } })
     const others = new Set<string>()
     page.on('request', (request) => {
       if (!request.url().startsWith(site)) others.add(request.url())
     })
-    await page.goto(`${site}/share.html${query}`, { waitUntil: 'networkidle' })
-    const seen = await page.evaluate(shared)
-    await page.close()
-    return { ...seen, others: [...others] }
+    await page.goto(`${site}/share.html${query}`, { waitUntil: 'load' })
+    return { page, others }
   }
-  const wine = '?wine=Barolo&winery=Giacosa&vintage=2018&score=9/10&ref=K7H2M9QX'
-  const found = await visit(`${wine}&card=${CARD}`)
+  const settled = async (page: Page) => {
+    await page.waitForFunction(() => !document.querySelector('#share-message')?.textContent?.startsWith('Loading'))
+    // Time for the card and the invite links.
+    await page.waitForTimeout(300)
+    return page.evaluate(shared)
+  }
+
+  const one = await visit(`?id=${ONE}`)
+  const found = await settled(one.page)
   assert.deepEqual(found.card, { ratio: 0.8, above: true })
-  assert.deepEqual(found.others, [`${SUPABASE}/storage/v1/object/public/share-cards/${CARD}`])
+  assert.deepEqual([...one.others], [`${wineShare}?id=${ONE}&format=json`, `${wineShare}?id=${ONE}&format=card`])
   assert.deepEqual([found.title, found.score, found.message, found.again], ['Barolo', 'Their score 9/10', null, null])
+  assert.deepEqual(await one.page.evaluate(() => [document.querySelector('#wine-meta')?.textContent, document.querySelector<HTMLImageElement>('.share-card')?.alt]), [
+    '2018 · Giacosa', 'Share card for Barolo: 2018, Giacosa, their score 9/10',
+  ])
+  // The invite wasn't in the address: it comes with the wine.
   assert.equal(found.app, 'com.northline.decanti://invite?ref=K7H2M9QX')
   assert.equal(found.web, `${site}/?ref=K7H2M9QX`)
   assert.equal(found.soon, 'Coming soon to iPhone and Android.')
   assert.deepEqual(found.small, [])
+  await one.page.close()
 
-  assert.equal((await visit(`${wine}&card=${uuid(9)}/${GONE}.png`)).card, null, 'a card that fails to load leaves nothing')
-  for (const card of [
-    '', 'https://example.com/card.png', '//example.com/card.png', `../avatars/${CARD}`, `${uuid(9)}/../${uuid(1)}.png`,
-    `${CARD}?x=1`, `x${CARD}`, 'javascript:alert(1)', `${SUPABASE}/storage/v1/object/public/avatars/${CARD}`,
-  ]) {
-    const seen = await visit(`${wine}&card=${encodeURIComponent(card)}`)
-    assert.deepEqual([seen.card, seen.others], [null, []], card)
+  const noCard = await visit(`?id=${NO_CARD}`)
+  const without = await settled(noCard.page)
+  assert.deepEqual([without.card, without.title, without.message], [null, 'Barolo', null], 'a card that fails to load leaves nothing')
+  await noCard.page.close()
+
+  const markup = await visit(`?id=${MARKUP}`)
+  const asText = await settled(markup.page)
+  assert.deepEqual([asText.title, asText.card, markup.others.size], ['<img src=x onerror=alert(1)>', null, 1])
+  await markup.page.close()
+
+  // Gone, also for an address with a wine added to it.
+  for (const query of ['?state=gone', '?id=', `?id=${GONE}`, `?id=${GONE}&wine=Barolo&score=9/10`]) {
+    const { page } = await visit(query)
+    const gone = await settled(page)
+    assert.deepEqual([gone.title, gone.message, gone.again, gone.score, gone.card], ['This share is no longer available', 'Ask the person who sent it for a new link.', null, null, null], query)
+    await page.close()
   }
 
-  // A state shows no wine, even with one in the address.
-  const gone = await visit(`${wine}&card=${CARD}&state=gone`)
-  assert.deepEqual([gone.title, gone.message, gone.again, gone.score, gone.card, gone.others], ['This share is no longer available', 'Ask the person who sent it for a new link.', null, null, null, []])
-  assert.equal(gone.app, 'com.northline.decanti://invite?ref=K7H2M9QX')
-  const failed = await visit(`?state=error&id=${ONE}`)
-  assert.deepEqual([failed.title, failed.message, failed.again, failed.score, failed.card], ['A wine on Decanti', "Couldn't load this wine. Try again.", 'Try again', null, null])
-  assert.deepEqual(failed.small, [])
-  assert.equal((await visit('?state=error&id=nope')).again, null)
+  for (const id of [FAILS, OFFLINE, BROKEN, HANGS]) {
+    const { page } = await visit(`?id=${id}`)
+    if (id === HANGS) {
+      const waiting = await page.evaluate(shared)
+      assert.deepEqual([waiting.message, waiting.again], ['Loading the wine…', null])
+    }
+    // The hanging one gives up by itself after 10 seconds.
+    const failed = await settled(page)
+    assert.deepEqual([failed.title, failed.message, failed.again, failed.score, failed.small], ['A wine on Decanti', "Couldn't load this wine. Try again.", 'Try again', null, []], id)
+    fixed.add(`/functions/v1/wine-share${id}`)
+    await page.focus('#try-again')
+    await page.click('#try-again')
+    const back = await settled(page)
+    assert.deepEqual([back.title, back.message, back.again], ['Barolo', null, null], id)
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'wine-name')
+    await page.close()
+  }
+
+  // A link from someone signed out has the wine in it, and asks the server for nothing, whatever else is added.
+  const old = await visit(`?wine=Barolo&winery=Giacosa&vintage=2018&score=9/10&ref=K7H2M9QX&card=${uuid(9)}/${uuid(1)}.png`)
+  const plain = await settled(old.page)
+  assert.deepEqual([plain.title, plain.score, plain.message, plain.card, old.others.size], ['Barolo', 'Their score 9/10', null, null, 0])
+  assert.equal(plain.app, 'com.northline.decanti://invite?ref=K7H2M9QX')
+  await old.page.close()
 })
 
 test('a shared top 10 shows its rows, and each kind of trouble its own message', async (t) => {
@@ -497,7 +541,7 @@ test('a shared top 10 shows its rows, and each kind of trouble its own message',
     const failed = await page.evaluate(shared)
     assert.deepEqual([failed.message, failed.again, failed.rows, failed.small], ["Couldn't load this list. Try again.", 'Try again', [], []], id)
     assert.equal(failed.app, 'com.northline.decanti://invite?ref=K7H2M9QX')
-    fixed.add(id)
+    fixed.add(`/functions/v1/top-list${id}`)
     await page.focus('#try-again')
     await page.click('#try-again')
     await page.waitForFunction(() => document.querySelector('#list li'))

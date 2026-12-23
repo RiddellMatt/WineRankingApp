@@ -32,7 +32,7 @@ export function wineSharePageUrl(target: WineShareTarget, origin = SITE_URL): st
   return url.toString()
 }
 
-/** The stored share's link. The wine-share function sends visitors to share.html with the wine and its card. */
+/** The stored share's link. The wine-share function sends visitors to share.html, which loads the wine and its card by id. */
 export function wineShareFunctionUrl(projectUrl: string, id: string): string {
   const base = projectUrl.replace(/\/$/, '')
   return `${base}/functions/v1/wine-share?id=${encodeURIComponent(id)}`
