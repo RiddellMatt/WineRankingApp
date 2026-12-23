@@ -2,6 +2,8 @@
 
 Rules learned the hard way in Decanti, so roles don't repeat mistakes. One line each, newest first, with the date and the issue or pull request it came from. If a lesson applies to every app, propose it for the role definitions in `claude-roles` instead.
 
+- 2026-12-23: Cancel a Codemagic build that hasn't started 15 minutes after it was queued, and say so. Three `asc-ops` reads sat in the queue (#479) and, because the spend guard refuses a new build while one is queued, blocked every other build until they were cancelled. A stall is Codemagic's queue, not our request: don't retry in a loop.
+- 2026-12-22: Before recommending a change to the repo's visibility or hosting, check how decantiwine.com is served. It is GitHub Pages from this public repo (`.github/workflows/deploy.yml`), so making the repo private would take the site down (claude-roles #3 moves it first).
 - 2026-12-23: Before a store screenshot or listing line goes to review, open the screen it shows as a brand-new guest. Shot 1 of the first set (#514) shows 96% matches with "You loved…" reasons; a guest's first scan shows 50% for every wine (#530). Only the UX tester's persona run caught it, after the set was built.
 - 2026-12-23: Hold a change to native launch code until a simulator run on a sealed build has recorded it, and read the frames. #484 passed three reviewers in Chromium and its first simulator run showed a solid black launch screen. Chromium cannot draw what iOS draws before the web view loads.
 - 2026-12-23: After a script passes a rebuilt store image, still look at its last rows. The edge checks passed images with a hairline or sliced border three times (#521, #529); each was found by eye. #531 tracks the remaining gap.
