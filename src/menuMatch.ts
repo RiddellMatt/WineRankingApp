@@ -700,6 +700,7 @@ export function matchParsedMenuWines(
 ): MenuMatch[] {
   // A bottle still waiting for its score says nothing about what they like.
   const cellar = tried.filter((w) => compositeScore(w, rankingPreference) > 0)
+  // Keyed by the grape, and by the grape and the rated wine's type.
   const varietalPrefs = new Map<string, Preference>()
   for (const w of cellar) {
     const v = w.varietal.toLowerCase().trim()
@@ -707,20 +708,22 @@ export function matchParsedMenuWines(
     const score = compositeScore(w, rankingPreference)
     for (const [keyword] of VARIETALS) {
       if (containsPhrase(v, keyword) || containsPhrase(keyword, v)) {
-        const cur = varietalPrefs.get(keyword)
-        varietalPrefs.set(keyword, {
-          avg: cur ? (cur.avg * cur.count + score) / (cur.count + 1) : score,
-          count: (cur?.count ?? 0) + 1,
-        })
+        for (const key of [keyword, `${keyword}|${w.type}`]) {
+          const cur = varietalPrefs.get(key)
+          varietalPrefs.set(key, {
+            avg: cur ? (cur.avg * cur.count + score) / (cur.count + 1) : score,
+            count: (cur?.count ?? 0) + 1,
+          })
+        }
       }
     }
   }
   const typePrefs = preferencesBy(cellar, (w) => w.type, rankingPreference)
-  const lovedRegions = new Map<string, Wine>()
+  const lovedRegions = new Map<string, Wine[]>()
   for (const w of cellar) {
     if (wineEnjoyment(w) >= 8 && w.region.trim()) {
       for (const region of REGIONS) {
-        if (containsPhrase(w.region, region)) lovedRegions.set(region, w)
+        if (containsPhrase(w.region, region)) lovedRegions.set(region, [...(lovedRegions.get(region) ?? []), w])
       }
     }
   }
@@ -745,7 +748,8 @@ export function matchParsedMenuWines(
 
     // The grape and region can come from the scan's own fields too, not only the printed line.
     const words = menuScoreWords({ scanned: wine, line: displayLine, wineName, description: wine.description })
-    const varietalHit = findPhrase(`${words.varietal} ${searchText}`, VARIETALS)
+    const grapeText = `${words.varietal} ${searchText}`
+    const varietalHit = words.grapeType === null ? undefined : findPhrase(grapeText, VARIETALS)
     const regionHit = findRegion(`${words.region} ${searchText}`, REGIONS)
     const type = words.type ?? varietalHit?.[1]
 
@@ -759,7 +763,10 @@ export function matchParsedMenuWines(
     } else {
       // An unrated bottle is scored like a new wine.
       if (cellarWine) reasons.push(`In your cellar — ${cellarVintage ? `the ${cellarVintage}, ` : ''}not rated yet`)
-      const pref = varietalHit ? varietalPrefs.get(varietalHit[0]) : undefined
+      // Only wines of this one's type speak for its grape, when its type is known.
+      const pref = varietalHit
+        ? varietalPrefs.get(words.grapeType ? `${varietalHit[0]}|${words.grapeType}` : varietalHit[0])
+        : undefined
       const typePref = type ? typePrefs.get(type.toLowerCase()) : undefined
       // The taste quiz fills in where the cellar has nothing on this grape.
       // A grape they named in the quiz beats their average for the type.
@@ -792,17 +799,22 @@ export function matchParsedMenuWines(
       } else {
         score = 50
         fallback = true
-        const grape = varietalHit?.[0].replace(/(^|\s)\S/g, (c) => c.toUpperCase())
-        if (grape && tried.some((w) => containsPhrase(w.varietal, varietalHit![0]))) {
+        // Never "No Pinot Noir yet" on a Champagne: only a grape of the wine's own type is named.
+        const named = words.grapeType
+          ? findPhrase(grapeText, VARIETALS.filter(([, of]) => of === words.grapeType))
+          : varietalHit
+        const grape = named?.[0].replace(/(^|\s)\S/g, (c) => c.toUpperCase())
+        if (grape && tried.some((w) => containsPhrase(w.varietal, named![0]))) {
           reasons.push(`You haven't rated a ${grape} yet`)
         } else if (!cellarWine) {
           reasons.push(grape ? `No ${grape} in your cellar yet — an adventure` : 'New territory for your cellar')
         }
       }
-      if (regionHit && lovedRegions.has(regionHit)) {
+      // A red they loved from Napa is no reason to pick a Chardonnay.
+      const fav = regionHit ? lovedRegions.get(regionHit)?.filter((w) => !type || w.type === type).pop() : undefined
+      if (regionHit && fav) {
         score += 5
         fallback = false
-        const fav = lovedRegions.get(regionHit)!
         reasons.push(
           `You loved ${fav.name} from ${regionHit.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}`,
         )

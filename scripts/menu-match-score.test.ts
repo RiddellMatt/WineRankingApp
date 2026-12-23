@@ -60,7 +60,7 @@ test('with no quiz, ratings of a type score a wine known only by type, and never
 test('the grape and region the AI scan returns count, not only the printed name', () => {
   const malbec = [bottle('A', { varietal: 'Malbec' }, 9)]
   assert.deepEqual(one(wine('Catena Alta', { type: 'Red', varietal: 'Malbec' }), null, malbec).reasons, ['You rated a Malbec 9/10'])
-  const rioja = [bottle('B', { type: 'White', region: 'Rioja' }, 9)]
+  const rioja = [bottle('B', { region: 'Rioja' }, 9)]
   assert.ok(one(wine('Imperial', { type: 'Red', region: 'Rioja' }), null, rioja).reasons.some((r) => r.startsWith('You loved B from Rioja')))
 })
 
@@ -108,4 +108,59 @@ test('who sees a likely score, and who sees the locked one, does not depend on t
   for (const m of [typed, unknown]) assert.equal(likely(m, whiteLover, [a!, b!, c!])!.fromQuiz, false)
   // No quiz and under 3 rated: nothing.
   assert.equal(likely(typed, null, [a!, b!]), null)
+})
+
+// A grape only speaks for a wine of the same type (#537).
+const champagne = wine('Veuve Clicquot', { type: 'Sparkling', varietal: 'Pinot Noir, Chardonnay' })
+const pinot = bottle('P', { varietal: 'Pinot Noir' }, 9)
+const cava = bottle('C', { type: 'Sparkling', varietal: 'Macabeo' }, 3)
+
+test('a red Pinot Noir rating does not score a Champagne or a rosé', () => {
+  for (const [w, fizz] of [[champagne, cava], [wine('Domaine Ott', { type: 'Rosé', varietal: 'Pinot Noir' }), bottle('R', { type: 'Rosé' }, 3)]] as const) {
+    const m = one(w, redLover, [pinot, fizz])
+    assert.deepEqual([m.score, m.reasons], [28, [`You average 3.0/10 on ${w.type} wines`]], w.name)
+    // With no wine of that type rated and no quiz, there is nothing to say.
+    assert.deepEqual([one(w, null, [pinot]).score, one(w, null, [pinot]).reasons], [50, ['New territory for your cellar']], w.name)
+    // The likely score is the same with the red Pinot rated 9 or 2.
+    const at = (rating: number) => {
+      const cellar = [bottle('P', { varietal: 'Pinot Noir' }, rating), fizz, bottle('W', { type: 'White' }, rating === 9 ? 2 : 9)]
+      return likely(one(w, redLover, cellar), redLover, cellar)!
+    }
+    assert.equal(at(9).basis, at(2).basis, w.name)
+    assert.doesNotMatch(at(9).basis, /Pinot/, w.name)
+  }
+})
+
+test('the same holds for a grape printed on the line, and for the quiz', () => {
+  const printed = wine('Krug Pinot Noir Brut')
+  assert.deepEqual(one(printed, null, [pinot, cava]).reasons, ['You average 3.0/10 on Sparkling wines'])
+  const loves = buildTastePrior({ types: ['Red'], grapes: { 'pinot noir': 'love' }, explore: 'mix' }, 1)
+  assert.ok(one(wine('Gevrey', { type: 'Red', varietal: 'Pinot Noir' }), loves).reasons.includes('You said you love Pinot Noir'))
+  for (const w of [champagne, printed]) assert.doesNotMatch(one(w, loves).reasons.join(), /Pinot/, w.name)
+})
+
+test('a grape still counts from a rating of the same type', () => {
+  const fizz = bottle('F', { type: 'Sparkling', varietal: 'Pinot Noir' }, 8)
+  assert.deepEqual(one(champagne, null, [pinot, fizz]).reasons, ['You rated a Pinot Noir 8/10'])
+  assert.deepEqual(one(wine('Gevrey', { type: 'Red', varietal: 'Pinot Noir' }), null, [pinot, fizz]).reasons, ['You rated a Pinot Noir 9/10'])
+})
+
+test('a blend of two colours and no known type is never scored as red', () => {
+  const cellar = [bottle('S', { varietal: 'Syrah' }, 9), bottle('M', { varietal: 'Merlot' }, 9)]
+  for (const w of [wine('Conundrum', { type: null, varietal: 'Syrah, Viognier' }), wine('Hill House Syrah Viognier'), wine('Conundrum', { description: 'Syrah, Viognier' })]) {
+    for (const [prior, rated] of [[null, cellar], [redLover, cellar], [redLover, []]] as const) {
+      const m = one(w, prior, [...rated])
+      assert.deepEqual([m.score, m.fallback, m.reasons], [50, true, ['New territory for your cellar']], w.name)
+      assert.equal(likely(m, prior, [...rated]), null, `${w.name}: no likely score from the quiz`)
+    }
+  }
+  // Once the menu says the colour, it scores as usual.
+  assert.equal(one(wine('Conundrum', { type: 'White', varietal: 'Syrah, Viognier' }), redLover).fallback, undefined)
+})
+
+test('a loved region is only cited for a wine of the same type', () => {
+  const cab = bottle('Estate Cabernet', { varietal: 'Cabernet Sauvignon', region: 'Napa Valley' }, 9)
+  const white = wine('Cakebread', { type: 'White', varietal: 'Chardonnay', region: 'Napa Valley' })
+  assert.doesNotMatch(one(white, redLover, [cab]).reasons.join(), /You loved/)
+  assert.match(one(wine('Caymus', { type: 'Red', region: 'Napa Valley' }), redLover, [cab]).reasons.join(), /You loved Estate Cabernet/)
 })

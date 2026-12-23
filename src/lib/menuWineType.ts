@@ -91,6 +91,12 @@ const PLACES = longestFirst([
   ...list(null, 'chassagne montrachet'),
 ])
 
+/** A red grape and a white one: a blend that could be either colour. */
+export function mixesColours(words: string): boolean {
+  const { hits } = takeAll(takeAll(plainWords(words), NAMES).rest, GRAPES)
+  return hits.length > 0 && !agreed(hits)
+}
+
 /** The one type all of these agree on, and the phrase that said it. */
 function agreed(hits: Entry[]): Entry | null {
   const typed = hits.filter(([, type]) => type != null)

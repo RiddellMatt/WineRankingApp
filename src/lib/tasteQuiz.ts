@@ -377,6 +377,11 @@ export interface WineDescriptor {
    * has worked it out; empty for its type's own profile. Left out, the name is searched.
    */
   basis?: string
+  /**
+   * Menu wines only: a grape counts only for a wine of this type, so one the answers
+   * say they love as a red doesn't speak for a Champagne. Null: no grape counts.
+   */
+  grapeType?: WineType | null
 }
 
 /** How far from the target before a wine stops fitting. */
@@ -400,7 +405,7 @@ function titleCase(s: string): string {
  */
 export function quizFit(prior: TastePrior, wine: WineDescriptor): QuizFit | null {
   const text = `${wine.varietal ?? ''} ${wine.name} ${wine.extraText ?? ''}`.toLowerCase()
-  const grapeHit = findPhrase(text, VARIETALS)
+  const grapeHit = wine.grapeType === null ? undefined : findPhrase(text, VARIETALS)
   const type = wine.type ?? grapeHit?.[1] ?? null
   if (!grapeHit && !type) return null
 
@@ -447,7 +452,8 @@ export function quizFit(prior: TastePrior, wine: WineDescriptor): QuizFit | null
     parts.length > 0 ? parts.reduce((s, p) => s + p.value * p.weight, 0) / parts.reduce((s, p) => s + p.weight, 0) : null
 
   let fromGrape = false
-  const grape = grapeHit ? canonicalGrape(grapeHit[0]) : null
+  const ownType = !wine.grapeType || grapeHit?.[1] === wine.grapeType
+  const grape = grapeHit && ownType ? canonicalGrape(grapeHit[0]) : null
   const grapeLike = grape ? prior.grapes[grape] : undefined
   if (grape && grapeLike != null) {
     fromGrape = true

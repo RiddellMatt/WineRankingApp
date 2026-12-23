@@ -84,7 +84,7 @@ Suggested mappings (to tune once there's test data):
 
 **Predicted score.** In `predictScore`, add the prior as a weak signal worth about 2 wines of evidence, the same weight as the existing overall-average prior. Real ratings for the same grape, region or winery outweigh it quickly. With a prior, show predictions from 0 rated wines instead of 3, with confidence `low` and a basis such as "your taste quiz".
 
-**Menu scan.** In `matchParsedMenuWines`, when a wine has no grape or type match in the cellar, use the fit score instead of the flat 50, with a reason such as "Fits your taste for bold, dry reds". `adventure` decides how much a grape the person hasn't tried gains or loses. A wine with no grape is scored on its type alone (`menuScoreWords` in `src/lib/wishlist.ts`), and the card's likely score reads the same words (#537).
+**Menu scan.** In `matchParsedMenuWines`, when a wine has no grape or type match in the cellar, use the fit score instead of the flat 50, with a reason such as "Fits your taste for bold, dry reds". `adventure` decides how much a grape the person hasn't tried gains or loses. A wine with no grape is scored on its type alone (`menuScoreWords` in `src/lib/wishlist.ts`), and the card's likely score reads the same words (#537). A grape the person named counts only for a wine of its own type, so loving Pinot Noir says nothing about a Champagne.
 
 **Fading out.** Once someone has rated about 10 wines, the prior has almost no effect, because real evidence outweighs it. No special handling is needed.
 
