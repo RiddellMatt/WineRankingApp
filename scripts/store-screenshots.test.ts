@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
@@ -160,7 +160,7 @@ test('the committed store set is whole, and the stores would take it (#514)', ()
   const folder = join(root, 'docs/store/screenshots')
   const names = ['01-menu-scan', '02-cellar', '03-friends', '04-wine', '05-passport'].map((name) => `${name}.png`)
   const expected = [...['ios-6.3', 'ios-6.9', 'play'].flatMap((set) => names.map((name) => `${set}/${name}`)), 'play/feature-graphic.png']
-  const found = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => /\.\w+$/.test(name)).sort()
+  const found = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => statSync(join(folder, name)).isFile()).sort()
   assert.deepEqual(found, ['manifest.json', ...expected].sort())
   type Entry = { file: string; commit: string; theme: string; width: number; height: number; caption: string; alt?: string; sha256: string }
   const manifest = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { clean: boolean; files: Entry[] }
