@@ -42,6 +42,8 @@ export type WineAddMethod =
 
 export type AnalyticsEvent =
   | { name: 'app_opened'; props?: Record<string, never> }
+  | { name: 'update_required_shown'; props?: Record<string, never> }
+  | { name: 'update_store_tapped'; props?: Record<string, never> }
   | { name: 'signed_up'; props: { method: string; referred: boolean } }
   | { name: 'signed_in'; props: { method: string } }
   | { name: 'guest_saved'; props: { method: string } }
