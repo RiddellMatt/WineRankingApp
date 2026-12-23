@@ -8,11 +8,23 @@ Newest first. Each item says where it came from and why it matters.
 
 ### Store screenshots (#514)
 
-- [ ] **Decide three things about the store screenshots** (2026-12-23, issue #514). Reply in chat; the finished set can't be built without the first.
-  1. Pick one of the art director's three directions on the issue: A Cellar Door, B Terracotta Label or C Tasting Flight. The art director recommends B. Both the Red and White themes are captured, so any of them works.
-  2. Say whether iPhone screenshots without the iPhone tab bar are fine. They come from a browser, which can't draw it, and we don't draw a fake one. The other way is a paid simulator run.
-  3. Read the captions on the issue and say yes or change them. For "Your wine passport, region by region": the passport stamps countries, and a region only after three wines from it, so the shot shows three region stamps above the countries. The art director suggests "Your wine passport, stamped as you taste." instead.
-  Why: both store listings need this set before release.
+- [ ] **Look at the 16 finished store images and compare them with your iPhone** (2026-12-23, issue #514).
+  1. Open the images in the pull request, folder `docs/store/screenshots/` (or ask Claude for the contact sheet).
+  2. On your iPhone, open the same five screens: a wine list scan, Cellar, Social, a wine's details, and your profile's passport. Look for a line that wraps very differently and for how the flags and the three reaction emoji look. The tab bar, status bar and ads are missing in the pictures on purpose.
+  3. Reply in chat: fine, or what to change.
+  Why: the pictures come from a browser, and only a phone shows Apple's own fonts for flags and emoji.
+- [ ] **Say how the store images get uploaded, and whether the Play listing exists** (2026-12-23, issue #514). Reply in chat.
+  1. App Store: either you drag the files into App Store Connect (Decanti → version 1.0 → Previews and Screenshots), or Claude adds an upload step to the `asc-ops` script and shows you the exact change first.
+  2. Google Play: is there a Play Console listing for Decanti yet?
+  Why: version 1.0 can't be submitted without a screenshot set. Nothing is uploaded until you approve it.
+
+### Basic menu scan (#497)
+
+- [ ] **Try the basic menu scan on 3 printed wine lists** (2026-12-23, issue #497, PR #518). On a build that includes that pull request:
+  1. Find three printed lists: one with no years, one with two columns, and one with glass and bottle prices.
+  2. Either sign in as the free test account (its free AI scans are used up; Claude sets a password when you ask), or turn on airplane mode, scan, and tap "Use basic scan" on the message that appears.
+  3. Photograph each list. For each, note how many wines are printed in the photo, how many the app read correctly (name, year and prices), and how many entries are wrong. Send Claude the photos and the three counts.
+  Why: the new reader was tested on text from real lists, not on photos, so no store copy can claim anything about the basic scan until this is done.
 
 ### Website badges and icon (#515)
 
@@ -34,6 +46,15 @@ Newest first. Each item says where it came from and why it matters.
   2. On an iPhone, ask for a password reset in the app and tap the link in the email: Decanti opens. Go back to the browser: the page it left is dark, with the Decanti logo and a red "Open Decanti" button. On Android, do that and also sign in with Google.
   3. Tell Claude what you saw. Claude ticks the two #515 lines in `docs/team/NATIVE_CHECKS.md`.
   Why: Claude can only test in Chromium. These pages are part of signing in, and a page without its style looks like a scam.
+
+### Old iPhones (#519)
+
+- [ ] **Before release: find an iPhone on iOS 15.0 to 16.3** (2026-12-23, issue #519). Only if Claude can't get an old iOS simulator on Codemagic, which isn't known yet.
+  1. On your own or a borrowed iPhone, open Settings → General → About and read "iOS Version". An iPhone 6s, 7 or first-generation SE can't go past iOS 15, so it is the likeliest. Don't update it. 15.0 to 15.3 is best, then 15.4 to 15.8, then 16.0 to 16.3.
+  2. Tell Claude the model and version, or that you can't find one. If you can't, say whether you accept releasing on the automated checks alone.
+  3. On the first TestFlight build with this fix, install Decanti on that phone and open it. It should get past the launch screen.
+  4. Tap "Try it first", save a wine, open Add, then scan a wine list with the basic scan. Tell Claude what you saw. Claude ticks the #519 and #333 lines in `docs/team/NATIVE_CHECKS.md`.
+  Why: before this fix the app could not start on these versions, which the App Store would still offer it to, and Claude can only test on newer ones.
 
 ### Minimum version (#454)
 
@@ -352,6 +373,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Decide three things about the store screenshots** (2026-12-23, issue #514). Matt answered in chat on 2026-12-23: direction B, Terracotta Label; the fifth caption is "Your wine passport, stamped as you taste.", the other four stay; the iPhone shots go without the tab bar, on Claude's recommendation, with no fake bar and no simulator run. The set is built from those answers (`docs/store/SCREENSHOTS.md`).
 - [x] **Read the second licence inside Apple's logo download, and say it's fine** (2026-12-22, PR #489). Matt accepted the "Apple Design Resources License" file in chat on 2026-12-23, together with the merge of #489 and the fact that every app build now depends on Apple's download matching the recorded hash. If Apple changes that file, app builds stop until someone checks the new file and its licence and updates the hash.
 - [x] **Ask Codemagic support why builds aren't starting** (2026-12-22, art audit #479). No longer needed: three `asc-ops` builds sat in the queue unstarted on 2026-12-22 (19:13, 20:16 and 22:20 UTC; Claude cancelled each, none used build time), but builds were starting within seconds again by 01:50 UTC on 2026-12-23, with nothing changed on our side. The cause was never found. If it happens again, ask Codemagic's chat with the stuck build ids.
 - [x] **Decide on Apple's artwork licence** (2026-12-22, issue #482, PR #489). Matt accepted the "Developer Artwork License Agreement for Sign in with Apple" (EA1677) for the company in chat on 2026-12-22, and chose that the build fetches the logo, so this repo stays public and the files never enter it. Built in PR #489: `scripts/fetch-apple-sign-in-logo.mjs`. If Apple changes the download, the build stops, and Matt accepts any new licence before the hash is updated.

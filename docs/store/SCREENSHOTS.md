@@ -1,18 +1,20 @@
 # Store screenshots
 
-How the App Store and Google Play screenshots are made (#514). The raw captures exist; the finished set, with captions and backgrounds, waits for Matt to pick a direction.
+How the App Store and Google Play screenshots are made (#514). The finished set is committed in `docs/store/screenshots/`: five for each iPhone size, five for Play and the Play feature graphic. Never edit those files by hand; change the code and run the command. Uploading them is a separate step that needs Matt's approval.
 
-## Rebuild the captures
+## Rebuild the set
 
-`npm run store:screenshots` needs Playwright installed globally, like the render harness it uses (`docs/RENDER_HARNESS.md`). It takes about a minute and a half and writes `store-captures/`, which git ignores:
+Commit first, then `npm run store:screenshots`. It needs Playwright installed globally, like the render harness it uses (`docs/RENDER_HARNESS.md`), and takes about two minutes. It writes:
 
-- `<ios-6.9|ios-6.3|play>/<red|white>/<01-menu-scan … 05-passport>.png`: 30 captures of the real app, at the stores' exact sizes, RGB without alpha.
-- `captures.json`: what each file is (below).
-- `contact-sheet.png`: all of them on one picture.
+- `store-captures/`, which git ignores: 30 raw captures of the real app (`<ios-6.9|ios-6.3|play>/<red|white>/<01-menu-scan … 05-passport>.png`), `captures.json`, and two pictures to look at: `contact-sheet.png` (the raw captures) and `final-sheet.png` (the finished set).
+- `docs/store/screenshots/`: the 16 finished images and `manifest.json`, which records for each file the commit it was made from, its theme, size and caption, and the alt text for Play.
 
-`-- --out <folder>` writes somewhere else. If one check fails, it lists every problem, exits with 1 and leaves the last good set alone. The checks are in `scripts/store/capture.mjs`: what carries each caption is whole, uncovered, not cut short and really painted (its text is made transparent for a second shot, and every character must change pixels); no line, chip or button is cut by the top or bottom edge of the picture (the left and right edges aren't checked: a sideways scroller, such as the filter chips in shot 2, can run off the right edge); the "Pro" markers show; no toast, error, loading, empty or promo state; no page error or unanswered request; no other app's name, Decanti price or "You lead". `node scripts/store/sabotage.mjs` hides things five ways and must see each caught.
+It prints one `PASS` or `FAIL` line per file. One failed check lists every problem, exits with 1 and leaves the last finished set alone.
 
-Some shots are scrolled a little per size (`scroll` in `shots.mjs`) so nothing is cut at an edge. After a change to the fixture or to those screens, the numbers may need finding again: the run names what is cut. The check doesn't treat the iPhone tab bar's space as an edge, so a compose step that crops there must look at what it cuts.
+- `-- --set <folder>` writes the finished set somewhere else, which also works with uncommitted changes. `-- --out <folder>` moves the captures.
+- `-- --compose-only` makes the finished set again from captures that are already there and from this commit.
+
+Then commit the images. `npm test` checks the committed files and fails if a caption, theme or alt text in the code is newer than they are. It can't tell that a screen of the app changed: run the command again on the release commit and look at the difference.
 
 Two runs from one commit on one machine give the same bytes. Another machine can differ slightly: flags and emoji come from its own fonts, and text edges from its Chromium.
 
@@ -21,38 +23,48 @@ Two runs from one commit on one machine give the same bytes. Another machine can
 | File | Holds |
 |---|---|
 | `scripts/store/fixture.mjs` | The invented account, friends, wines and wine list. A new name must be searched first and added to `INVENTED` |
-| `scripts/store/shots.mjs` | The sizes, the five screens, their captions, and what must show on each |
+| `scripts/store/shots.mjs` | The sizes, the five screens, their captions and alt text, and what must show on each |
+| `scripts/store/direction.mjs` | The look: direction B, "Terracotta Label" (Matt, 2026-12-23), with every position and size |
 | `scripts/store/capture.mjs` | Opens the app, checks each screen and saves it |
-| `scripts/store/captures.mjs` | Checks files and reads a finished set back: the start of the compose step |
-| `scripts/store/sabotage.mjs` | Proves the checks catch hidden and covered text |
+| `scripts/store/compose.mjs` | Puts each capture under its caption and checks the result. It never opens the app |
+| `scripts/store/captures.mjs`, `folders.mjs` | Checks files and reads the captures back; git and folder helpers |
+| `scripts/store/sabotage.mjs` | Proves the capture checks catch hidden, half-covered and cut text |
 
-## For the compose step (not built yet)
+## What is checked
 
-It never opens the app: `readCaptures(folder)` returns every capture, checked (each size, theme and shot once, from a clean checkout of the current commit), and `SHOTS` has the captions. So a direction can be added or swapped without capturing again. Per capture it gets `set`, `theme`, `shot`, `path`, `width`, `height`, `pixelRatio`, and in the file's pixels:
+**On each capture:** what carries the caption is whole, uncovered, not cut short and really painted (its text is made transparent for a second shot, and at least four fifths of each letter's own rows and columns must change). No line, chip or button is cut at the header, a sheet's footer or a side, none in the picture ends in "…", and no card leaves a line under the header. The "Pro" markers show. No toast, error, loading, empty or promo state, no page error or unanswered request, and no other app's name, Decanti price or "You lead".
+
+**On each finished image:** exact size, 8-bit RGB without alpha, under 8 MB. The caption is the approved text, on at most two lines, at least 6.4% of the width, at 4.5:1 or more against every pixel behind it, and 4% or more from every edge. The label is at most 20% of the image. What carries the caption and the Pro markers are inside the picture, its bottom edge cuts no line, chip or button, no card's bottom border lands on or within 4 CSS px of that edge, and neither Android's dock nor the iPhone tab bar's space shows. The app's pixels are the capture's own, at 1:1. A divider line on the bottom edge is not checked: look at the pictures.
+
+## When a run fails after the app changed
+
+The run names what is cut. The bottom edge of the picture has to fall between two lines on every shot, so these are tuned by hand: `scroll` in `shots.mjs` (how far a shot is scrolled per size), `LAYOUT` in `direction.mjs` (a few pixels of label height, for a whole size), `SKIP` there (how much of the header's empty top one picture leaves out) and the length of the wines' names and notes in the fixture. `BY_SET` in the fixture changes two wines on the 6.9" size only.
+
+## Another direction
+
+`readCaptures(folder)` returns every capture, checked (each size, theme and shot once, from this commit), so the look can change without touching the capture half. Per capture, in the file's pixels:
 
 - `claim`: boxes that must stay whole and uncovered, because the caption is about them.
 - `pro`: boxes of the app's own "Pro" markers on shot 1. A crop that keeps the paid button must keep its marker (App Review guideline 2.3.2).
-- `tabBarSpace`: the strip at the bottom of an iPhone capture where the phone draws its tab bar. Crop it away or cover it with background; never draw a bar there. 0 on Play, where the app's own dock is in the picture.
+- `parts`: every line of text, chip, button, icon and card, so a crop can be checked without the app.
+- `sheet`: where shot 4's sheet starts, and its corner radius. `floor`: where the list ends above Android's dock.
+- `tabBarSpace`: the strip at the bottom of an iPhone capture where the phone draws its tab bar. Never draw a bar there. 0 on Play.
 
-A direction has to say, once for each size (`ios-6.9`, `ios-6.3`, `play`) and where needed for one shot:
-
-1. Theme: `red` or `white`, for the set or per shot.
-2. Background: colours or artwork, and what shows between or behind the app image.
-3. App image: position, scale and crop. The scale is at most 1 of the file's own pixels. To show a detail larger than that, the capture itself needs a higher `pixelRatio`.
-4. Edges: corner radius, border and shadow. No phone frame, status bar or notch.
-5. Caption: position, alignment, font, weight, colour and size, within the limits in #514 (at most 2 lines, at least 6.4% of the width, contrast 4.5:1).
-6. The Play feature graphic (1024x500): its own layout.
+The scale is at most 1 of the file's own pixels: a detail shown larger needs a higher `pixelRatio` in the capture.
 
 ## To know before upload
 
+- **The scan is real.** On 2026-12-23 the fixture's wine list was drawn as a menu and scanned once with the live `scan-menu` function on the Pro test account. All six wines came back with the same fields and text; a wine without a year comes back as "NV", which the fixture now says too.
 - **Shot 1's reasons and save buttons** show only while the free account has scans left (true for scans 1 to 4 of 5).
-- **The clinking-glasses reaction** on shot 3 shows drinks: weigh it against the stores' 4+ rule for screenshots.
+- **The clinking-glasses reaction** is on shot 3 as the app's small unused button. No friend in the picture used it, because the stores want images fit for ages 4 and up.
+- **Shot 2 is scrolled past the search and filters**, so the ranking starts at the top.
 - **Flags and emoji** come from the capture machine's font: compare with a real iPhone before upload.
 
 ## What a real phone shows that these don't
 
-- **iPhone:** Apple's glass tab bar, the status bar and Dynamic Island, and the app's header starting lower to clear them.
+- **iPhone:** Apple's glass tab bar (Matt accepted the pictures without it on 2026-12-23), the status bar and Dynamic Island, and the app's header starting lower to clear them.
+- **Android:** the dock. The app is shown at its own size, so the picture ends above it.
 - **Free accounts:** an ad banner above the tab bar or dock. These captures show a free account without it.
-- **Engine:** Chromium, not WebKit or Android's WebView. A line can wrap in another place, and flags and emoji on iPhone and Android are drawn differently.
+- **Engine:** Chromium, not WebKit or Android's WebView. A line can wrap in another place, and flags and emoji are drawn differently.
 
-Before upload, one real scan of the same list on the Pro test account checks that shot 1 is what the scanner gives (#514, criterion 13), and Matt compares shots 1 to 5 with his iPhone.
+Before upload, Matt compares shots 1 to 5 with his iPhone.

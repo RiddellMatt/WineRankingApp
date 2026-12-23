@@ -30,6 +30,8 @@ Status messages are neutral grey, never gold or red, so they don't read as error
 
 The website (`public/site.css`) is the exception for gold: its text links are `--gold-soft` and underlined, because the accent red is too dark to read as text on its dark background. Its buttons still use `--accent`, and footer links stay dim (`--text-dim`).
 
+Store screenshots are the exception for the accent: their captions stand in `--on-accent` on a solid band of the White theme's `--accent` (`docs/store/SCREENSHOTS.md`). No screen in the app uses a fill that large.
+
 ## Type
 
 - Body font: Inter (`--font-body`). Display font: Plus Jakarta Sans (`--font-display`).

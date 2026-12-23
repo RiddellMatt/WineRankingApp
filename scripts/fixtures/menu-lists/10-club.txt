@@ -1,0 +1,26 @@
+  6 o z /9 o z
+  BOTTLE
+  Comte de Chambéri, Piedmont, IT  7/10  25
+  La Marca Prosecco (Split), Treviso, IT  N/A  14
+  WHITE WINES  GLASS
+  6 o z /9 o z
+  BOTTLE
+  Meiomi, Sauvignon Blanc, Central Coast, CA  10/13  38
+  Kim Crawford, Sauvignon Blanc, Marlborough, NZ  10/13  38
+  Kendall Jackson, Chardonnay, Sonoma, CA  10/13  38
+  Butter, Chardonnay, CA  10/13  38
+  Jacques Dumont Sancerre, Loire Valley, FR  17/20  65
+  Chateau St. Michelle Riesling, Columbia Valley, WA  10/13  38
+  Santa Margherita Pinot Grigio, Valdadige, IT  17/20  65
+  Caposaldo Moscato, Provincia di Pavia, Lombardy, IT  10/13  38
+  RED WINES  GLASS
+  6 o z /9 o z
+  BOTTLE
+  Josh Cabernet, North Coast, CA  10/13  38
+  Smith & Hook Cabernet, Central Coast, CA  12/15  46
+  Alexander Valley Merlot, Sonoma Valley, CA  10/13  38
+  Meiomi Pinot Noir, Central Coast, CA  10/13  38
+  Unku Malbec, Mendoza, AR  12/15  46
+  Tiati Primitivo, Northern Puglia, IT  12/15  46
+  Ruffino Chianti, Tuscany, IT  10/13  38
+  Broadbent Auction Reserve Port, Doura, PT  10/13  38

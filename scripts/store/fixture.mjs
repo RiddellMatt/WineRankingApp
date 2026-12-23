@@ -33,21 +33,35 @@ const FRIENDS = [
 ]
 const [MAREN, THEO, ANOUK] = FRIENDS
 
-/** The wine whose details shot 4 opens: the top of the cellar. */
+/** The wine whose details shot 4 opens. */
 export const DETAIL_WINE = 'Barolo'
+
+/**
+ * What two wines say on the tallest screen only. Shot 4's sheet is as tall as
+ * what it says, and has to fill the picture; in shot 2 a name on two lines puts
+ * the picture's bottom edge between two wines instead of through one.
+ */
+const BY_SET = {
+  'ios-6.9': {
+    [DETAIL_WINE]: {
+      notes: 'Rose, dried cherry and a little tar. Opened up after an hour in the glass, and was even better with the mushroom risotto.',
+      with_friend_ids: [MAREN.id],
+    },
+    'Riesling Kabinett': { name: 'Riesling Kabinett Trocken Alte Reben' },
+  },
+}
 
 /** name, producer, vintage, type, grape, region, bottle price, taste score, days since it was logged, then anything extra */
 const CELLAR = [
-  ['Langhe Nebbiolo', 'Tenuta Morvelle', 2021, 'Red', 'Nebbiolo', 'Piedmont, Italy', 29, 8.25, 2],
-  [DETAIL_WINE, 'Cascina Ormevento', 2019, 'Red', 'Nebbiolo', 'Piedmont, Italy', 78, 9.75, 5, {
-    rating_value: 9.25,
+  ["Dolcetto d'Alba", 'Tenuta Morvelle', 2021, 'Red', 'Dolcetto', 'Piedmont, Italy', 29, 8.25, 2],
+  [DETAIL_WINE, 'Cascina Ormevento', 2019, 'Red', 'Nebbiolo', 'Piedmont, Italy', 78, 9.5, 5, {
+    rating_value: 9,
     notes: 'Rose, dried cherry and a little tar.',
     purchased_at: 'Trattoria Ombrevia, Chicago, Illinois',
-    with_friend_ids: [MAREN.id],
     tasting_tags: ['floral', 'earthy'],
   }],
-  ['Pinot Noir', 'Tamsin Hollow', 2021, 'Red', 'Pinot Noir', 'Sonoma Coast, California', 46, 9.25, 12, { purchased_at: 'Lantern & Quill, San Francisco, California' }],
-  ['Brut Champagne', 'Maison Aubrelle', null, 'Sparkling', 'Champagne Blend', 'Champagne, France', 58, 9, 19],
+  ['Pinot Noir', 'Tamsin Hollow', 2021, 'Red', 'Pinot Noir', 'Sonoma, California', 46, 9.5, 12, { purchased_at: 'Lantern & Quill, San Francisco, California' }],
+  ['Blanc de Blancs', 'Maison Aubrelle', null, 'Sparkling', 'Chardonnay', 'Champagne, France', 58, 9, 19],
   ['Rioja Reserva', 'Bodegas Arrumero', 2017, 'Red', 'Tempranillo', 'Rioja, Spain', 34, 8.75, 26],
   ['Riesling Kabinett', 'Weingut Falkentritt', 2022, 'White', 'Riesling', 'Mosel, Germany', 26, 8.5, 34],
   ['Chablis', 'Domaine Quillaudre', 2022, 'White', 'Chardonnay', 'Burgundy, France', 36, 8.5, 41],
@@ -58,7 +72,7 @@ const CELLAR = [
   ["Barbera d'Alba", 'Cascina Ormevento', 2022, 'Red', 'Barbera', 'Piedmont, Italy', 24, 7.75, 77],
   ['Sauvignon Blanc', 'Wairunga Point', 2023, 'White', 'Sauvignon Blanc', 'Marlborough, New Zealand', 19, 7.75, 84],
   ['Douro Tinto', 'Quinta do Sarilhal', 2020, 'Red', 'Touriga Nacional', 'Douro, Portugal', 24, 7.5, 92],
-  ['Mâcon Blanc', 'Domaine Quillaudre', 2022, 'White', 'Chardonnay', 'Burgundy, France', 23, 7.5, 99],
+  ['Mâcon Rouge', 'Domaine Quillaudre', 2022, 'Red', 'Gamay', 'Burgundy, France', 23, 7.5, 99],
   ['Shiraz', 'Bindarrow Creek', 2019, 'Red', 'Shiraz', 'Barossa Valley, Australia', 32, 7.25, 106],
   ['Vermentino', 'Podere Valtorrina', 2023, 'White', 'Vermentino', 'Tuscany, Italy', 21, 7, 113],
 ]
@@ -72,7 +86,7 @@ export const COMPLETED_REGIONS = ['burgundy', 'piedmont', 'tuscany']
  */
 const FRIEND_WINES = [
   [MAREN, ['Etna Rosso', 'Contrada Fiammula', 2021, 'Red', 'Nerello Mascalese', 'Sicily, Italy', 38, 9.25, 2.5 / 24]],
-  [THEO, ['Cabernet', 'Pellharrow', 2019, 'Red', 'Cabernet Sauvignon', 'Napa Valley, California', 72, 8.75, 5.5 / 24]],
+  [THEO, ['Cabernet Sauvignon', 'Pellharrow', 2019, 'Red', 'Cabernet Sauvignon', 'Napa Valley, California', 72, 8.75, 5.5 / 24]],
   [ANOUK, ['Albariño', 'Adega Mareluz', 2023, 'White', 'Albariño', 'Rías Baixas, Spain', 24, 8.5, 20.5 / 24]],
   [MAREN, ['Provence Rosé', 'Bastide Cigalune', 2023, 'Rosé', 'Grenache', 'Provence, France', 18, 8, 30.5 / 24]],
   [THEO, ['Pinot Noir Bannockburn', 'Tarnfeather', 2020, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 44, 9, 52.5 / 24]],
@@ -112,7 +126,7 @@ const MAREN_EARLIER = [
 
 /** Saved from the friends' posts, so the feed shows one as "Saved". */
 const WISHLIST = [
-  ['Cabernet', 'Pellharrow', 2019, 'Red', 'Cabernet Sauvignon', 'Napa Valley, California', 72, 0, 0.1, { status: 'wishlist', tried_on: null }],
+  ['Cabernet Sauvignon', 'Pellharrow', 2019, 'Red', 'Cabernet Sauvignon', 'Napa Valley, California', 72, 0, 0.1, { status: 'wishlist', tried_on: null }],
   ['Pinot Noir Bannockburn', 'Tarnfeather', 2020, 'Red', 'Pinot Noir', 'Central Otago, New Zealand', 44, 0, 2, { status: 'wishlist', tried_on: null }],
 ]
 
@@ -120,7 +134,7 @@ const WISHLIST = [
 export const MENU = [
   { vintage: '2023', winery: 'Clos Vernadelle', name: 'Sancerre', price: '$52', description: 'Sauvignon Blanc, Loire' },
   { vintage: '2022', winery: 'Domaine Quillaudre', name: 'Chablis', price: '$66', description: 'Chardonnay, Burgundy' },
-  { vintage: '', winery: 'Alderquill', name: 'Pinot Noir', price: '$64', description: 'Sonoma Coast' },
+  { vintage: 'NV', winery: 'Alderquill', name: 'Pinot Noir', price: '$64', description: 'Sonoma Coast' },
   { vintage: '2020', winery: 'Cascina Belfiorita', name: 'Barbaresco', price: '$88', description: 'Nebbiolo, Piedmont' },
   { vintage: '2021', winery: 'Finca Olvarenda', name: 'Malbec', price: '$48', description: 'Mendoza' },
   { vintage: '2020', winery: 'Quinta do Sarilhal', name: 'Douro Reserva', price: '$58', description: 'Touriga Nacional, Douro' },
@@ -129,10 +143,10 @@ export const MENU = [
 const SCANS_USED = 1
 export const SCANS_LEFT = 3
 
-/** [reactor, index in FRIEND_WINES, reaction] */
+/** [reactor, index in FRIEND_WINES, reaction]. No 'cheers': its glasses stay the app's small unused button, not something a friend did (4+ rule for store images). */
 const REACTIONS = [
-  [THEO.id, 0, 'cheers'], [ANOUK.id, 0, 'cheers'], [USER_ID, 0, 'cheers'], [MAREN.id, 1, 'fire'],
-  [MAREN.id, 2, 'nice'], [THEO.id, 2, 'cheers'], [ANOUK.id, 4, 'fire'], [USER_ID, 4, 'fire'],
+  [THEO.id, 0, 'fire'], [ANOUK.id, 0, 'fire'], [USER_ID, 0, 'fire'], [MAREN.id, 1, 'nice'],
+  [MAREN.id, 2, 'nice'], [THEO.id, 2, 'fire'], [ANOUK.id, 4, 'nice'], [USER_ID, 4, 'nice'],
 ]
 
 const wineId = (kind, n) => `${String(kind).repeat(8)}-0000-4000-8000-${String(n + 1).padStart(12, '0')}`
@@ -157,10 +171,10 @@ const profileRow = (id, name) => ({
 const wanted = (request, column) => (request.url.searchParams.get(column) ?? '').match(/[0-9a-f-]{36}/g) ?? []
 const answer = (rows) => ({ status: 200, headers: { 'content-range': `*/${rows.length}` }, body: rows })
 
-/** Answers for the harness's `routes` option. */
-export function routes() {
+/** Answers for the harness's `routes` option. `set` is a store size, for what BY_SET changes there. */
+export function routes(set) {
   const wines = [
-    ...CELLAR.map((wine, n) => wineRow(5, n, USER_ID, wine)),
+    ...CELLAR.map((wine, n) => ({ ...wineRow(5, n, USER_ID, wine), ...BY_SET[set]?.[wine[0]] })),
     ...WISHLIST.map((wine, n) => wineRow(4, n, USER_ID, wine)),
     ...FRIEND_WINES.map(([friend, wine], n) => wineRow(6, n, friend.id, wine)),
     ...MAREN_EARLIER.map(([name, winery, vintage, type, grape, region, place = ''], n) =>

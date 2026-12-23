@@ -21,6 +21,8 @@ interface Props {
   onAddWine: (destination: AddWineDestination, openScan: boolean) => void
   cellarFull?: boolean
   tastePrior?: TastePrior | null
+  /** Open the taste quiz over scan results that have nothing to rank by. */
+  onTakeTasteQuiz?: () => void
   friendWines?: readonly FriendWine[]
 }
 
@@ -38,6 +40,7 @@ export function ScanHub({
   onAddWine,
   cellarFull = false,
   tastePrior = null,
+  onTakeTasteQuiz,
   friendWines,
 }: Props) {
   return (
@@ -74,6 +77,7 @@ export function ScanHub({
         onSaveWishlist={onSaveWishlist}
         onAddToCellar={onAddToCellar}
         tastePrior={tastePrior}
+        onTakeTasteQuiz={onTakeTasteQuiz}
         friendWines={friendWines}
       />
     </div>
