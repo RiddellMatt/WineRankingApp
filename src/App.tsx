@@ -120,7 +120,7 @@ import {
 } from './lib/userGuide'
 import { STORAGE_PREFIX } from './brand'
 import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, qualifyInvite, upsertWine } from './lib/wineDb'
-import { SAVE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
+import { SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
   holdUpsert,
@@ -467,6 +467,10 @@ export default function App() {
   const [profileRetry, setProfileRetry] = useState(0)
   /** The account the server calls free while the store hasn't answered in time: free enough for ads. */
   const [freeUnlessStore, setFreeUnlessStore] = useState<string | null>(null)
+  /** The account whose profile was read and shown while the store is still being asked (`STORE_WAIT_MS`). */
+  const [shownBeforeStore, setShownBeforeStore] = useState<string | null>(null)
+  /** For what only waits to be drawn. Whatever acts on the plan waits for `profileLoaded`: the load isn't over (#564). */
+  const profileReady = profileLoaded || (accountId !== null && shownBeforeStore === accountId)
   /** Keeps a slow profile read from undoing what came after it. */
   const [profileOrder] = useState(createProfileOrder)
   /** The latest launch load: whose profile, and how it went. Any read that answers counts. */
@@ -1136,11 +1140,13 @@ export default function App() {
     return true
   }
 
-  /** The profile couldn't be read: starts the saved plan's 7 days, or ends the plan once they are over. */
-  function noteUnconfirmed(userId: string) {
+  /** The profile couldn't be read: starts the saved plan's 7 days, or ends the plan once they are over, and then says so. */
+  function noteUnconfirmed(userId: string): boolean {
     const newOpen = unconfirmedOpenRef.current !== userId
     unconfirmedOpenRef.current = userId
-    if (noteUnconfirmedOpen(userId, newOpen)) setPlan({ accountId: userId, pro: false })
+    const ended = noteUnconfirmedOpen(userId, newOpen)
+    if (ended) setPlan({ accountId: userId, pro: false })
+    return ended
   }
 
   /** A launch load ended. Without an answer (`unread`), any profile already held for the account stays. */
@@ -1300,6 +1306,7 @@ export default function App() {
       profileOrder.forgetStore()
       setProfile(null)
       setFreeUnlessStore(null)
+      setShownBeforeStore(null)
       setPlanReadFor(null)
       setProfileLoaded(true)
       return
@@ -1326,11 +1333,16 @@ export default function App() {
     profileLoadRef.current = { userId, state: 'loading' }
     launchRunningRef.current = true
     let cancelled = false
+    /** The read the screen was given while the store was still being asked. */
+    let early: UserProfile | null = null
     // A request that never answers (dead Wi-Fi) counts as unread too.
     const quiet = window.setTimeout(() => {
-      if (profileLoadRef.current?.state === 'loading') noteUnconfirmed(userId)
+      if (profileLoadRef.current?.state !== 'loading' || !noteUnconfirmed(userId) || !early) return
+      // Shown as Pro on the saved plan, which has just run out.
+      setProfile((current) => (current?.id === userId ? { ...current, isPro: false } : current))
     }, PROFILE_QUIET_MS)
     let storeWait: number | undefined
+    let screenWait: number | undefined
     /** The answer already on screen, which the end of the load must not apply again: a name may have been saved since. */
     let shown: UserProfile | null = null
     /**
@@ -1362,7 +1374,17 @@ export default function App() {
           isStoreBillingConfigured()
         ) {
           const asked = profileOrder.start()
+          const read = p
+          // The screen stops waiting; the load doesn't. Nothing here is an answer: the plan,
+          // its 7 days and a held wine all wait for the store as before (#564).
+          screenWait = window.setTimeout(() => {
+            if (accountRef.current !== userId) return
+            early = read
+            setProfile((current) => (current?.id === userId ? current : { ...read, isPro: proRef.current }))
+            setShownBeforeStore(userId)
+          }, STORE_WAIT_MS)
           const store = await askStoreForPro(userId)
+          window.clearTimeout(screenWait)
           if (store === 'inactive') profileOrder.storeSaysFree(userId, asked)
           // Subscribed, but the server doesn't know: Pro all the same, like a purchase
           // that couldn't be linked (Matt, #525). Not for whoever signed in since.
@@ -1402,7 +1424,8 @@ export default function App() {
           }
         }
         if (!cancelled) {
-          const outOfDate = p !== null && p !== shown && !applyProfile(userId, p, ticket, { launch: true })
+          // Nothing read since the screen got it: a name may have been saved meanwhile, so only the plan is news.
+          const outOfDate = p !== null && p !== shown && !applyProfile(userId, p, ticket, { planOnly: p === early, launch: true })
           // No answer isn't "free": the saved plan stands.
           settleProfileLoad(userId, p === null)
           if (p !== null) {
@@ -1427,6 +1450,7 @@ export default function App() {
       launchRunningRef.current = false
       window.clearTimeout(quiet)
       window.clearTimeout(storeWait)
+      window.clearTimeout(screenWait)
     }
     // Keyed on the account id: `cloudUser` is a new object on every token refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1647,7 +1671,7 @@ export default function App() {
 
   // A profile that didn't load may hold an answer. Asking anyway would cover the
   // saved wines on an offline launch.
-  const profileUnknown = Boolean(cloudUser) && (!profileLoaded || !profile || Boolean(away))
+  const profileUnknown = Boolean(cloudUser) && (!profileReady || !profile || Boolean(away))
 
   // Taste vs value means little before there is anything to rank. New
   // cellars rank "both equally" until the third rated wine, then we ask once.
@@ -1802,7 +1826,7 @@ export default function App() {
     setTasteQuizDismissed(hasSkippedTasteQuiz(tasteUserId))
   }, [tasteUserId])
   const tasteQuizPromptVisible =
-    tastePriorLoaded && !tastePrior && !tasteQuizDismissed && !away && (!cloudUser || profileLoaded)
+    tastePriorLoaded && !tastePrior && !tasteQuizDismissed && !away && (!cloudUser || profileReady)
 
   function dismissTasteQuizPrompt() {
     markTasteQuizSkipped(tasteUserId)
@@ -3065,7 +3089,7 @@ export default function App() {
         {view === 'profile' || view === 'more' ? (
           <ProfileScreen
             surface={view}
-            profileLoaded={profileLoaded}
+            profileLoaded={profileReady}
             settingsSection={profileSettingsSection}
             onSettingsSectionChange={changeSettingsSection}
             profile={profile}
@@ -3677,7 +3701,7 @@ export default function App() {
           }
           onRankingPreference={
             !cantConnect && needsRankingPreferenceSetup(profile?.rankingPreference, {
-              profilePending: Boolean(cloudUser) && !profileLoaded,
+              profilePending: Boolean(cloudUser) && !profileReady,
             })
               ? (preference) => applyRankingPreference(preference, 'quiz')
               : undefined

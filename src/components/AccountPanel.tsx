@@ -175,8 +175,8 @@ export function AccountPanel({
     profile?.displayName || email?.split('@')[0] || 'Wine lover'
 
   useEffect(() => {
-    setDisplayName(profile?.displayName ?? email?.split('@')[0] ?? '')
-  }, [profile?.displayName, email])
+    setDisplayName(profile?.displayName ?? '')
+  }, [profile?.displayName])
 
   // It shows at the top, which can be scrolled away from the buttons at large text.
   useEffect(() => {
@@ -308,7 +308,7 @@ export function AccountPanel({
 
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault()
-    if (!signedIn || refuseWithoutConnection()) return
+    if (!signedIn || !profile || refuseWithoutConnection()) return
     setProfileError('')
     setProfileInfo('')
     setProfileBusy(true)
@@ -513,9 +513,11 @@ export function AccountPanel({
                   required
                   enterKeyHint="done"
                   autoComplete="nickname"
+                  // Until the name is read there is none to edit, and the read would replace what was typed (#564).
+                  readOnly={!profile}
                 />
               </label>
-              <button type="submit" className="btn primary small" disabled={profileBusy}>
+              <button type="submit" className="btn primary small" disabled={profileBusy || !profile}>
                 {profileBusy ? 'Saving…' : 'Save name'}
               </button>
             </form>

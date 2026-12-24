@@ -722,6 +722,19 @@ async function startMissed(page, store) {
   await isPro(page)
 }
 
+/** When the nth store check was made. */
+const askedAt = async (store, n) => {
+  await store.asked(n)
+  return Date.now()
+}
+/** A `free` account with nothing saved, or a `member` the server missed; the page's store checks are held either way. */
+const withSilentStore = (who, options, run) => missedMember(options, async (page, store, server) => {
+  if (who === 'free') await page.evaluate(() => ['decanti.pro.v1', 'decanti.pro-plan.v1'].forEach((key) => localStorage.removeItem(key)))
+  return run(page, store, server)
+})
+const openProfile = (page) => page.getByRole('button', { name: 'Profile', exact: true }).evaluate((button) => button.click())
+const rankingQuestion = (page) => page.getByRole('dialog', { name: 'Personalize your rankings' })
+
 const gate = (page) => page.getByRole('dialog', { name: 'Time to update' })
 const APP_STORE = 'https://apps.apple.com/app/id6829230183'
 const PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.northline.decanti'
@@ -4877,8 +4890,8 @@ const checks = {
         assert.deepEqual(await adCalls(page), [], `${account}, ${how}, then read`)
       })
     })))
-    // A name or photo save answers without the invite end date, so after a failed read it says nothing about the plan.
-    await Promise.all(['name', 'photo'].flatMap((edit) => [0, 600].map((ms) => {
+    // A photo save answers without the invite end date, so after a failed read it says nothing about the plan. (A name can't be saved then: 114.)
+    await Promise.all([0, 600].map((ms) => {
       const server = planServer('free')
       server.set({ pro_until: new Date(NOW + 30 * DAY).toISOString() })
       server.down = DOWN
@@ -4887,7 +4900,7 @@ const checks = {
         return server.routes[PROFILES](request)
       } }
       return withApp({ account: 'free', phone: 'ios', ads: 'eea', routes }, async (page) => {
-        const where = `invite Pro, ${edit} saved after a failed read, profile ${ms} ms late`
+        const where = `invite Pro, photo saved after a failed read, profile ${ms} ms late`
         // The saved photo is public: the page shows it without a sign-in.
         await page.context().route('**/storage/v1/object/public/**', (route) => route.fulfill({ status: 204 }))
         await openEditProfile(page)
@@ -4896,18 +4909,13 @@ const checks = {
         // The server is back, and nothing has asked it again yet.
         server.down = undefined
         const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().includes(PROFILES))
-        if (edit === 'name') {
-          await page.getByLabel('Display name').fill('Harper N')
-          await page.getByRole('button', { name: 'Save name' }).click()
-        } else {
-          const png = await page.screenshot({ clip: { x: 0, y: 0, width: 8, height: 8 } })
-          await page.locator('.account-panel input[type="file"]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png })
-        }
+        const png = await page.screenshot({ clip: { x: 0, y: 0, width: 8, height: 8 } })
+        await page.locator('.account-panel input[type="file"]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png })
         await saved
         await later(4000)
         assert.deepEqual(await adCalls(page), [], where)
       })
-    })))
+    }))
     // Pro from an invite, which the paid flag doesn't show.
     const invited = planServer('free')
     invited.set({ pro_until: new Date(NOW + 30 * DAY).toISOString() })
@@ -5429,6 +5437,306 @@ const checks = {
         }
       })
     })))
+  },
+  '111 store wait: a store that never answers holds the profile, Edit profile, the ranking question and the quiz card for 5 seconds, and nobody\'s Pro changes (#564 gap 3, criteria 1, 2 and 6)': async () => {
+    ACCOUNTS.none = { ...ACCOUNTS.free, tried: 0 }
+    try {
+      await Promise.all(looks.flatMap((look) => ['free', 'member'].map((who) => withSilentStore(who, look, async (page, store, server) => {
+        const where = `${who} ${Object.values(look).join(' ')}`
+        server.set({ ranking_preference: null })
+        await watchForFree(page)
+        await page.reload()
+        const asked = await askedAt(store, 1)
+        // Before the limit: as on `main`.
+        await openProfile(page)
+        await page.getByText('Loading profile…', { exact: true }).waitFor()
+        await later(asked + 3500 - Date.now())
+        assert.ok(await page.getByText('Loading profile…', { exact: true }).isVisible(), `${where}: before the limit`)
+        assert.equal(await rankingQuestion(page).count(), 0, where)
+        // The ranking question is asked over whatever is open, so it is the first to be seen.
+        await rankingQuestion(page).waitFor({ timeout: 20_000 })
+        const took = Date.now() - asked
+        assert.ok(took > 4500 && took < 8000, `${where}: shown after ${took} ms`)
+        await rankingQuestion(page).getByRole('button', { name: /not now/i }).click()
+        assert.equal(await page.locator('.profile-panel-name').innerText(), 'Harper Ness', where)
+        assert.equal(await page.locator('.profile-panel .pro-badge').count(), who === 'member' ? 1 : 0, where)
+        const name = await openEditProfile(page)
+        assert.equal(await name.inputValue(), 'Harper Ness', where)
+        assert.ok(await page.getByRole('button', { name: 'Save name' }).isEnabled(), where)
+        await tab(page, 'Cellar')
+        // Long past the limit, and past the 10 seconds after which this open counts as one that couldn't confirm the plan.
+        await later(asked + 13_000 - Date.now())
+        if (who === 'free') {
+          await isFree(page)
+          assert.deepEqual(await savedPlan(page), { flag: null, plan: null }, where)
+        } else {
+          await isPro(page)
+          await assertNeverFree(page)
+          const { flag, plan } = await savedPlan(page)
+          assert.deepEqual([flag, plan.accountId, plan.paid, plan.unconfirmedOpens], ['active', USER_ID, true, 1], where)
+          assert.equal(await page.locator('.pro-paywall').count(), 0, where)
+        }
+      }))))
+      // The quiz card is offered in an empty cellar.
+      await Promise.all(looks.flatMap((look) => ['free', 'member'].map((who) => withSilentStore(who, { ...look, account: 'none' }, async (page, store) => {
+        const where = `quiz, ${who} ${Object.values(look).join(' ')}`
+        await page.evaluate((key) => localStorage.removeItem(key), `decanti.taste-quiz-skipped.v1.${USER_ID}`)
+        await page.reload()
+        const asked = await askedAt(store, 1)
+        await later(asked + 3500 - Date.now())
+        assert.equal(await page.locator('.taste-quiz-prompt').count(), 0, `${where}: before the limit`)
+        await page.locator('.taste-quiz-prompt').waitFor({ timeout: 20_000 })
+        const took = Date.now() - asked
+        assert.ok(took > 4500 && took < 8000, `${where}: shown after ${took} ms`)
+      }))))
+    } finally {
+      delete ACCOUNTS.none
+    }
+    // The open that uses up the 140 ends Pro 10 seconds in, as before, and the ads follow; until then none.
+    const ads = { phone: 'ios', ads: 'eea' }
+    const adCalls = (page) => page.evaluate(() => window.harnessPhone.adCalls)
+    await Promise.all([140, 1].map((opens) => missedMember(ads, async (page, store) => {
+      await setPlan(page, { unconfirmedSince: NOW - DAY, unconfirmedOpens: opens })
+      await page.reload()
+      const asked = await askedAt(store, 1)
+      await later(asked + 8000 - Date.now())
+      await isPro(page)
+      assert.deepEqual(await adCalls(page), [], `${opens} opens`)
+      await later(asked + 14_000 - Date.now())
+      if (opens === 1) {
+        await isPro(page)
+        assert.deepEqual([await adCalls(page), (await savedPlan(page)).plan.unconfirmedOpens], [[], 2])
+      } else {
+        await isFree(page)
+        assert.ok((await adCalls(page)).includes('showBanner'), 'the 141st open is free, ads and all')
+      }
+    })))
+  },
+  '112 store wait: an answer after the limit still counts, at 5 and 15 seconds, and one for someone who has left does nothing (#564 gap 3, criterion 4)': async () => {
+    const sizes = looks.filter(({ textScale }) => textScale === 100)
+    const answers = ['confirmed', 'unconfirmed', 'inactive', 'unknown']
+    const cases = [5500, 15_000].flatMap((after) => ['free', 'member'].flatMap((who) => answers.map((answer, n) => ({ after, who, answer, look: sizes[n] }))))
+    for (const after of [5500, 15_000]) {
+      await Promise.all(cases.filter((one) => one.after === after).map(({ who, answer, look }) => withSilentStore(who, look, async (page, store, server) => {
+        const where = `${who}, ${answer} after ${after} ms`
+        await page.reload()
+        const asked = await askedAt(store, 1)
+        await openProfile(page)
+        await page.locator('.profile-panel').waitFor({ timeout: 8000 })
+        assert.equal(await page.locator('.profile-panel .pro-badge').count(), who === 'member' ? 1 : 0, where)
+        // A name being typed when the answer comes is left alone.
+        const name = await openEditProfile(page)
+        await name.fill('Half typ')
+        await later(asked + after - Date.now())
+        if (answer === 'confirmed') server.set({ is_pro: true })
+        store.answer(1, answer)
+        await later(2000)
+        assert.equal(await name.inputValue(), 'Half typ', where)
+        await tab(page, 'Cellar')
+        if (answer === 'confirmed' || answer === 'unconfirmed') {
+          await isPro(page)
+          await assertConfirmed(page, where)
+          await openProfile(page)
+          await page.locator('.profile-panel .pro-badge').waitFor()
+        } else {
+          await isFree(page)
+          assert.deepEqual(await savedPlan(page), { flag: null, plan: null }, where)
+          await openProfile(page)
+          assert.equal(await page.locator('.profile-panel .pro-badge').count(), 0, where)
+        }
+        assert.equal(await page.locator('.profile-panel-name').innerText(), 'Harper Ness', where)
+      })))
+    }
+    // Nobody, or someone else, is in when it comes.
+    await Promise.all(['nobody', 'other'].flatMap((who) => ['confirmed', 'unconfirmed'].map((answer) => missedMember({}, async (page, store) => {
+      const where = `${answer}, ${who}`
+      await page.reload()
+      await store.asked(1)
+      await openProfile(page)
+      await page.locator('.profile-panel').waitFor({ timeout: 8000 })
+      await signOut(page)
+      await page.locator('.auth-choices').waitFor()
+      if (who === 'other') {
+        await signIn(page)
+        const asked = await askedAt(store, 2)
+        // The first person's limit says nothing about this one.
+        await openProfile(page)
+        await later(asked + 3000 - Date.now())
+        assert.ok(await page.getByText('Loading profile…', { exact: true }).isVisible(), where)
+        store.answer(2, 'inactive')
+        await page.locator('.profile-panel').waitFor()
+        await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+      }
+      const before = await savedPlan(page)
+      store.answer(1, answer)
+      await later(1500)
+      assert.deepEqual(await savedPlan(page), before, where)
+      if (who === 'nobody') return assert.ok(await page.locator('.auth-choices').isVisible())
+      await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+      assert.equal(await page.locator('.profile-panel-name').innerText(), 'Sam Vale')
+    }))))
+  },
+  '113 store wait: past the limit a wine save or a name edit that reads "free" ends no saved Pro, and a saved name stays (#564 gap 3, criterion 5)': async () => {
+    await Promise.all(['inactive', 'unconfirmed'].flatMap((answer) => [false, true].map((readsFail) => missedMember({}, async (page, store, server) => {
+      const where = `${answer}${readsFail ? ', later reads fail' : ''}`
+      await watchForFree(page)
+      await page.reload()
+      await store.asked(1)
+      const name = await openEditProfile(page)
+      await page.waitForFunction(() => document.querySelector('.account-profile-form input').value === 'Harper Ness', null, { timeout: 8000 })
+      await name.fill('Harper N')
+      await tap(page, 'Save name')
+      await page.getByText('Display name saved.').waitFor()
+      await later(1000)
+      await tab(page, 'Cellar')
+      await favorite(page)
+      await later(1000)
+      await isPro(page)
+      await assertNeverFree(page)
+      assert.equal((await savedPlan(page)).flag, 'active', where)
+      // On a weak signal the answer can come and the reads after it fail: the name read at the start is old by then.
+      if (readsFail) server.down = DOWN
+      store.answer(1, answer)
+      await later(2500)
+      if (answer === 'inactive') await isFree(page)
+      else {
+        await isPro(page)
+        await assertNeverFree(page)
+      }
+      await openProfile(page)
+      assert.equal(await page.locator('.profile-panel-name').innerText(), 'Harper N', where)
+    }))))
+  },
+  '114 store wait: with no profile read, Edit profile shows no made-up name and saves nothing (#564 gap 3, criterion 3)': async () => {
+    await Promise.all(looks.flatMap((look) => ['asking the store', 'failed read'].map((how) => missedMember(look, async (page, store, server) => {
+      const where = `${how} ${Object.values(look).join(' ')}`
+      let saves = 0
+      page.on('request', (request) => (saves += request.method() === 'PATCH' && request.url().includes(PROFILES) ? 1 : 0))
+      const failed = how === 'failed read'
+      if (failed) server.down = DOWN
+      await page.reload()
+      if (!failed) await store.asked(1)
+      const name = await openEditProfile(page)
+      if (failed) await later(2000)
+      const save = page.getByRole('button', { name: 'Save name' })
+      assert.deepEqual([await name.inputValue(), await save.isDisabled()], ['', true], where)
+      await name.focus()
+      await page.keyboard.type('Typed too soon')
+      await page.keyboard.press('Enter')
+      await later(500)
+      assert.deepEqual([await name.inputValue(), saves], ['', 0], where)
+      const { fits, tall } = await save.evaluate((button) => ({ fits: button.scrollWidth <= button.clientWidth + 1, tall: button.getBoundingClientRect().height }))
+      assert.ok(fits, `${where}: ${tall}`)
+      // Read at last: the real name, and it can be saved.
+      if (failed) {
+        server.down = undefined
+        await goOnline(page)
+        await store.asked(1)
+      }
+      await page.waitForFunction(() => document.querySelector('.account-profile-form input').value === 'Harper Ness', null, { timeout: 8000 })
+      await name.fill('Harper N')
+      await save.click()
+      await page.getByText('Display name saved.').waitFor()
+      assert.equal(saves, 1, where)
+    }))))
+  },
+  '115 store wait: an answer within 5 seconds, an error, or no store at all shows what it always did (#564 gap 3, criterion 7)': async () => {
+    const sizes = looks.filter(({ textScale }) => textScale === 100)
+    await Promise.all(['confirmed', 'unconfirmed', 'inactive', 'unknown'].flatMap((answer, n) => ['free', 'member'].map((who) => withSilentStore(who, sizes[n], async (page, store, server) => {
+      const where = `${who}, ${answer}`
+      await page.reload()
+      const asked = await askedAt(store, 1)
+      await openProfile(page)
+      await later(asked + 2000 - Date.now())
+      assert.ok(await page.getByText('Loading profile…', { exact: true }).isVisible(), `${where}: waiting`)
+      if (answer === 'confirmed') server.set({ is_pro: true })
+      store.answer(1, answer)
+      await page.locator('.profile-panel').waitFor({ timeout: 5000 })
+      const pro = answer === 'confirmed' || answer === 'unconfirmed'
+      await page.getByRole('button', { name: pro ? 'Stats' : 'Stats (Pro feature)', exact: true }).waitFor()
+      // Nothing changes when the 5 seconds have passed. The points arrive a moment after the profile.
+      await later(1000)
+      const before = await text(page)
+      await later(asked + 7000 - Date.now())
+      assert.equal(await text(page), before, where)
+      assert.equal(await page.locator('.profile-panel .pro-badge').count(), pro ? 1 : 0, where)
+    }))))
+    // On the web there is no store to ask.
+    await withApp({ account: 'free' }, async (page) => {
+      await page.reload()
+      await openProfile(page)
+      await page.locator('.profile-panel').waitFor({ timeout: 4000 })
+    })
+  },
+  '116 store wait: a held wine, and wines held back for Pro, wait for the answer, not for the limit (#564 gaps 1 and 3)': async () => {
+    await Promise.all(['confirmed', 'inactive'].flatMap((answer) => ['same', 'after someone else'].map(async (who) => {
+      const where = `${answer}, ${who}`
+      const cap = fullCellar()
+      await missedMember({ extraRoutes: cap.routes }, async (page, store, server) => {
+        await startMissed(page, store)
+        await page.context().setOffline(true)
+        await typeWine(page, NAME_21)
+        await saveWine(page)
+        await later(1000)
+        await page.context().setOffline(false)
+        await expectUnsent(page, 1)
+        let n = 2
+        if (who === 'same') await page.reload()
+        else {
+          await signOut(page)
+          await page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' }).click()
+          await page.locator('.auth-choices').waitFor()
+          await signIn(page)
+          await store.asked(2)
+          store.answer(2, 'inactive')
+          await later(2000)
+          await signInFirstPersonAgain(page)
+          n = 3
+        }
+        const asked = await askedAt(store, n)
+        const refused = cap.refused
+        await openProfile(page)
+        await page.locator('.profile-panel').waitFor({ timeout: 8000 })
+        await tab(page, 'Cellar')
+        await later(asked + 11_000 - Date.now())
+        assert.ok(cap.refused > refused || cap.refused > 1, `${where}: never refused`)
+        assert.deepEqual([await outbox(page), cap.arrived.includes(NAME_21)], [[`upsert ${NAME_21}`], false], `${where}: past the limit`)
+        await wineCard(page, NAME_21).waitFor()
+        assert.doesNotMatch(await page.evaluate(() => window.said.join('\n')), /didn't fit/, where)
+        if (answer === 'confirmed') {
+          cap.full = false
+          server.set({ is_pro: true })
+        }
+        store.answer(n, answer)
+        if (answer === 'confirmed') {
+          await unsentGone(page, 4000)
+          await later(1500)
+          assert.deepEqual([await outbox(page), cap.arrived.filter((name) => name === NAME_21).length], [[], 1], where)
+        } else {
+          await page.locator('.toast').filter({ hasText: "didn't fit in your free cellar" }).waitFor({ timeout: 10_000 })
+          await wineCard(page, NAME_21).waitFor({ state: 'detached' })
+          assert.deepEqual([await outbox(page), cap.arrived.includes(NAME_21)], [[], false], where)
+        }
+      })
+    })))
+    // Wines a free plan couldn't take go up once, when Pro is known to be real.
+    const cap = fullCellar()
+    await missedMember({ extraRoutes: cap.routes }, async (page, store, server) => {
+      const key = `decanti.held-back-wines.v1.${USER_ID}`
+      await page.evaluate(([to, from]) => {
+        const [model] = JSON.parse(localStorage.getItem(from))
+        localStorage.setItem(to, JSON.stringify([{ ...model, id: crypto.randomUUID(), name: 'Held Back', status: 'tried' }]))
+      }, [key, `decanti.cellar-cache.v1.${USER_ID}`])
+      await page.reload()
+      const asked = await askedAt(store, 1)
+      await later(asked + 7000 - Date.now())
+      assert.deepEqual([cap.refused, await page.evaluate((name) => localStorage.getItem(name) !== null, key)], [0, true], 'sent on the limit')
+      cap.full = false
+      server.set({ is_pro: true })
+      store.answer(1, 'confirmed')
+      await wineCard(page, 'Held Back').waitFor({ timeout: 8000 })
+      assert.equal(await page.evaluate((name) => localStorage.getItem(name), key), null)
+    })
   },
 }
 
