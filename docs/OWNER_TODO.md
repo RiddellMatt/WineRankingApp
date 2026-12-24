@@ -13,7 +13,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 **Reply to Claude in chat**
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440).
+2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
 3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them.
 4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
