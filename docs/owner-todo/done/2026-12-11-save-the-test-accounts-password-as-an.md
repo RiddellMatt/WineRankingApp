@@ -1,0 +1,1 @@
+- [x] **Save the test account's password as an environment variable** (2026-12-11, test account) Confirmed 2026-12-19: Claude signed in as testdecanti@gmail.com with `DECANTI_TEST_PASSWORD` (Testuser, Pro) and signed out. The promo code wasn't touched. Adding the same variable in Codemagic is only needed if simulator screenshots should sign in one day.

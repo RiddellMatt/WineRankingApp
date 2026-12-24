@@ -1,0 +1,1 @@
+- [x] **Limit guest sign-ups per IP** (2026-12-12, launch checks PR) You set "Rate limit for anonymous users" to 10 on 2026-12-12.

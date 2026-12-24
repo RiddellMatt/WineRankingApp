@@ -1,0 +1,1 @@
+- [x] **Read the two new PostHog alerts** (2026-12-12, launch checks PR) Confirmed 2026-12-12: "Error spike: more than 3 errors in an hour" and "Edge function failed" are enabled, checked hourly, email you, and neither is firing.

@@ -257,7 +257,7 @@ The new text (1937 characters) is the same with that sentence replaced; it is th
 
 ## If the API refuses
 
-Report a 403, a 404, a rejected write, or a blocked or failed build (the spend guard included) as it is. Do not retry around it. If the API cannot create the nomination, add a dated entry to `docs/OWNER_TODO.md` with these steps:
+Report a 403, a 404, a rejected write, or a blocked or failed build (the spend guard included) as it is. Do not retry around it. If the API cannot create the nomination, add a dated file to `docs/owner-todo/open/` with these steps:
 
 1. App Store Connect > Apps > Decanti > Featuring > Nominations > + > Create Nomination > App Launch.
 2. Enter each value from [Fields](#fields) and the three [texts](#texts-that-go-to-apple).

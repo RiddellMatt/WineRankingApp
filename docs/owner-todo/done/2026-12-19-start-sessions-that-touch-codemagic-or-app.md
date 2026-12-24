@@ -1,0 +1,1 @@
+- [x] **Start sessions that touch Codemagic or App Store Connect in the "WineRankingApp" environment** (2026-12-19, follow-up session) Confirmed 2026-12-19: this session ran there. Codemagic answered, `DECANTI_TEST_PASSWORD` was set, and the iOS simulator check, the asc-ops role probe and the test-account sign-in all ran (push-trigger removal PR).
