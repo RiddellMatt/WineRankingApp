@@ -810,7 +810,7 @@ button.btn {
     font-size: var(--fs-24);
   }
 
-  /* So "$60/year" and "$6.99/month" stay whole. */
+  /* So "$59.99/year" and "$6.99/month" stay whole. */
   .plan {
     padding-inline: 0.75rem;
   }

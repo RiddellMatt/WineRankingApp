@@ -7,7 +7,7 @@ The app layer for the Lowcountry Labs agent roles (the `lowcountry` plugin from 
 - **What it is:** a wine journal and ranking app. People log and rank the wines they try, scan wine lists and shop shelves with AI to find what they'll like, and share with friends.
 - **Platforms and stack:** iPhone first, Android second. React, Vite and TypeScript in a Capacitor native shell; Supabase for data, sign-in and edge functions; RevenueCat for Pro; AdMob for ads on free accounts. Map of the code: `docs/ARCHITECTURE.md`.
 - **Targets:** released on the App Store and Google Play by 2027-01-31; 500 new users by 2027-03-18 (`company/VISION.md` in `claude-roles`). Tracked without a target: paying subscribers and trial-to-paid rate.
-- **Business model:** free with limits (cellar and wishlist caps, a few AI scans) and ads; Pro at $60/year (14-day trial) or $6.99/month.
+- **Business model:** free with limits (cellar and wishlist caps, a few AI scans) and ads; Pro at $59.99/year (14-day trial) or $6.99/month.
 
 ## Personas
 

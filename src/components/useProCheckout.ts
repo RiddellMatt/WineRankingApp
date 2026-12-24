@@ -52,7 +52,7 @@ export function useProCheckout({
   const [monthlyStorePrice, setMonthlyStorePrice] = useState<string | null>(null)
   const [annualStorePerMonth, setAnnualStorePerMonth] = useState<string | null>(null)
   const [savingsPercent, setSavingsPercent] = useState<number | null>(() =>
-    yearlySavingsPercent(60, 6.99),
+    yearlySavingsPercent(59.99, 6.99),
   )
   const [annualTrialLabel, setAnnualTrialLabel] = useState<string | null>(null)
   const [annualTrialDays, setAnnualTrialDays] = useState<number | null>(null)
