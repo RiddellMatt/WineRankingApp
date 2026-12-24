@@ -351,6 +351,60 @@ const UNREACHABLE_CELLAR = "Couldn't reach your account. Showing the wines saved
 const NO_COPY = "Your cellar will show when you're back online."
 const NEEDS_CONNECTION = 'Connect to the internet to do this.'
 const outbox = (page, userId = USER_ID) => page.evaluate((id) => JSON.parse(localStorage.getItem(`decanti.cellar-outbox.v1.${id}`) ?? '[]').map((entry) => `${entry.op} ${entry.wine?.name ?? entry.id}`), userId)
+/** What a finger gets on the cellar: each control above the list has to be 44px tall where
+ *  a tap lands on it (not its box, which a clipped or covered tap layer overstates). */
+async function shortTaps(page) {
+  return page.evaluate(() => {
+    const parts = ['.load-error-retry', '.limit-banner .btn', '.cellar-segment-btn', '.cellar-search-input', '.cellar-sort-trigger--bar', '.cellar-chip', '.cellar-summary-item', '.cellar-summary-limit']
+    const small = parts.flatMap((part) => [...document.querySelectorAll(part)].flatMap((element) => {
+      const box = element.getBoundingClientRect()
+      const x = box.left + Math.min(box.width / 2, 30)
+      // Running off the side of the chip row, or a top wine the free counter has
+      // squeezed to no width at all (as on main).
+      if (box.right > innerWidth || box.width < 1) return []
+      const hit = (y) => element.contains(document.elementFromPoint(x, y))
+      let top = box.top + box.height / 2
+      let bottom = top
+      if (hit(top)) {
+        while (hit(top - 0.1)) top -= 0.1
+        while (hit(bottom + 0.1)) bottom += 0.1
+      }
+      // Hit testing snaps a box on a fraction of a pixel, so a 44px one can read 43.7.
+      return bottom - top < 43.5 ? [`${part} "${element.textContent}" is ${(bottom - top).toFixed(1)}px to tap`] : []
+    }))
+    // The tabs keep every point of their 44px: no tap area from the row below reaches in.
+    for (const tab of document.querySelectorAll('.cellar-segment-btn')) {
+      const box = tab.getBoundingClientRect()
+      const taken = []
+      // Clear of the seam between the two tabs, which snaps to either.
+      for (let x = box.left + 1.5; x <= box.right - 1.5; x += 1) {
+        for (const y of [box.top + 0.6, box.bottom - 1.4, box.bottom - 0.6]) {
+          const got = document.elementFromPoint(x, y)
+          // The segment behind a rounded corner does nothing when tapped.
+          if (!tab.contains(got) && got !== tab.parentElement) taken.push(got?.className || got?.tagName)
+        }
+      }
+      if (taken.length) small.push(`the tab "${tab.textContent}" loses ${taken.length} edge points to ${[...new Set(taken)].join(', ')}`)
+    }
+    // Aiming at the top wine and landing just low must not open a sales sheet.
+    const best = document.querySelector('.cellar-summary-best')
+    const upgrade = document.querySelector('.limit-banner .btn')
+    if (best && upgrade) {
+      const words = document.createRange()
+      words.selectNodeContents(best)
+      const text = words.getBoundingClientRect()
+      const box = best.getBoundingClientRect()
+      for (let x = box.left + 1; x < box.right; x += 3) {
+        if (upgrade.contains(document.elementFromPoint(x, text.bottom + 8))) {
+          small.push('a tap just under the top wine lands on Upgrade')
+          break
+        }
+      }
+    }
+    return small
+  })
+}
+
 const looks = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => (size === '375x667' ? [100, 150] : [100]).map((textScale) => ({ size, theme, textScale }))))
 const tab = (page, name) => page.locator('.tabs-dock button').filter({ hasText: name }).evaluate((button) => button.click())
 
@@ -4617,6 +4671,75 @@ const checks = {
         assert.deepEqual(await outbox(page), [], stuck)
       })
     }))
+  },
+  '99 large text, a full free cellar and unsent changes: the first line of the first wine still shows, and everything above it stays readable and 44px to tap (#542)': async () => {
+    const shown = ['red', 'white'].flatMap((theme) => [125, 135, 150].flatMap((textScale) => [1, 12].map((count) => ({ theme, textScale, count }))))
+    const wrong = []
+    // Four at a time: each opens its own page.
+    const open = async () => {
+      for (let look; (look = shown.shift()); ) {
+        const { count, ...rest } = look
+        await withApp({ account: 'free', tabBar: 'ios', size: '375x667', ...rest, routes: wineWrites(() => BUSY).routes }, async (page) => {
+          // Edits to wines already in the cellar, so it stays exactly full.
+          await page.evaluate(([key, cache, count]) => {
+            const tried = JSON.parse(localStorage.getItem(cache)).filter((wine) => wine.status !== 'wishlist')
+            localStorage.setItem(key, JSON.stringify(tried.slice(-count).map((wine, n) => ({ op: 'upsert', wine, queuedAt: n + 1 }))))
+          }, [`decanti.cellar-outbox.v1.${USER_ID}`, `decanti.cellar-cache.v1.${USER_ID}`, count])
+          await page.reload()
+          await expectUnsent(page, count)
+          for (const [segment, list, sentence] of [
+            ['Tried', '.wine-list', `You've used all ${FREE_WINE_LIMIT} free wines.`],
+            ['Want to try', '.wishlist-list', `You've used all ${FREE_WISHLIST_LIMIT} free wishlist spots.`],
+          ]) {
+            const name = `${Object.values(rest).join(' ')}, ${count} unsent, ${segment}`
+            await page.locator('.cellar-segment-btn').filter({ hasText: segment }).click()
+            await page.locator(`${list} .wine-name`).first().waitFor()
+            assert.equal(await page.locator('.limit-banner > span').innerText(), sentence, name)
+            const seen = await page.evaluate((list) => {
+              const wine = document.querySelector(`${list} .wine-name`)
+              const words = document.createRange()
+              words.selectNodeContents(wine)
+              const line = [...words.getClientRects()].find((box) => box.width > 0)
+              const rows = ['.cellar-load-error', '.cellar-segment', '.cellar-summary', '.limit-banner', '.cellar-search-row', '.cellar-chip', '.wine-card, .wishlist-card']
+                .map((part) => [part, document.querySelector(part)?.getBoundingClientRect()]).filter(([, box]) => box)
+              return {
+                // Its letters and the whole line they sit on.
+                bottom: Math.max(line.bottom, wine.getBoundingClientRect().top + parseFloat(getComputedStyle(wine).lineHeight)),
+                overlap: rows.slice(1).filter(([, box], n) => box.top < rows[n][1].bottom).map(([part]) => `${part} overlaps the row above it`),
+                spilled: [...document.querySelectorAll('.limit-banner > *, .cellar-segment-btn, .load-error > *')].filter((element) => {
+                  const [inner, outer] = [element.getBoundingClientRect(), element.parentElement.getBoundingClientRect()]
+                  const text = document.createRange()
+                  text.selectNodeContents(element)
+                  const words = text.getBoundingClientRect()
+                  return inner.top < outer.top || inner.bottom > outer.bottom || words.left < inner.left - 0.5 || words.right > inner.right + 0.5 || words.top < outer.top || words.bottom > outer.bottom
+                }).map((element) => `"${element.textContent}" spills out`),
+              }
+            }, list)
+            const bar = page.viewportSize().height - TAB_BAR_PX
+            if (seen.bottom > bar) wrong.push(`${name}: no wine shows (the first line of its name ends at ${Math.round(seen.bottom)}px, the tab bar starts at ${bar}px)`)
+            wrong.push(...[...(await shortTaps(page)), ...seen.overlap, ...seen.spilled].map((what) => `${name}: ${what}`))
+            if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/full-${name.replace(/[ ,]+/g, '-')}.png` })
+          }
+          await page.locator('.cellar-segment-btn').filter({ hasText: 'Tried' }).click()
+          await page.locator('.limit-banner').getByRole('button', { name: 'Upgrade' }).click()
+          await page.locator('.pro-paywall').filter({ hasText: 'Your cellar is full' }).waitFor()
+        })
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, open))
+    // With no banner in between, the summary sits right on the search box: Pro, and a
+    // free account with room, whose counter is in the summary (19 of 20).
+    ACCOUNTS.nearlyFull = { tried: FREE_WINE_LIMIT - 1, wishlist: 2, pro: false, scansUsed: 0 }
+    try {
+      for (const [account, textScale] of [['pro', 115], ['pro', 125], ['pro', 135], ['pro', 150], ['nearlyFull', 110], ['nearlyFull', 120], ['nearlyFull', 130], ['nearlyFull', 140], ['nearlyFull', 148], ['nearlyFull', 150]]) {
+        await withApp({ account, tabBar: 'ios', size: '375x667', textScale }, async (page) => {
+          wrong.push(...(await shortTaps(page)).map((what) => `${account} ${textScale}: ${what}`))
+        })
+      }
+    } finally {
+      delete ACCOUNTS.nearlyFull
+    }
+    assert.equal(wrong.length, 0, wrong.join('\n'))
   },
 }
 
