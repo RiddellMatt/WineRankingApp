@@ -118,7 +118,7 @@ Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE
 | Variable | Workflow | Default | Notes |
 | --- | --- | --- | --- |
 | `SIM_SCREENS` | iOS | `cellar add recap toasts` | Any of those, plus `ocr` (SIMD core, then plain), `ocr-plain` (plain only) and `launch` (a video of a cold launch, below). |
-| `SIM_STILLS` | iOS | off | With `launch` only: stills this many seconds after each launch (`"3 6 9"`) and a timeline of the app's console ("A crash at launch", below). |
+| `SIM_STILLS` | iOS | off | With `launch` only: stills this many seconds after each launch (`"3 6 9"`; each launch lasts at least until the last one) and a timeline of the app's console ("A crash at launch", below). |
 | `OPEN_WAIT` | iOS | `45` | Seconds to wait for a screen to say it opened. A crashed app never does, so lower it for that check. |
 | `SIM_APPEARANCES` | iOS | `light dark` | `light` halves an OCR-only run. |
 | `SIM_DEVICES` | iOS | `iPhone SE` | `iPhone SE\|Pro Max` adds the large phone (a few more minutes). A missing device is created, or SE falls back to the smallest iPhone. |
@@ -166,21 +166,34 @@ The simulator build skips code signing, which leaves the bundle unsealed. The fi
 
 ### A crash at launch (`SIM_STILLS`, iOS)
 
-Checks that "Something went wrong" isn't left behind the wordmark (#570). The shipped app has no crash switch, so put one line on a throwaway branch and never merge it:
+Checks that "Something went wrong" isn't left behind the wordmark (#570). The shipped app has no crash switch, so put one line on a throwaway branch and never merge it. The line crashes in light appearance only, so one build holds both the crash and its control: a normal launch of the same build, on the same simulator and build machine, in dark.
 
 ```
 git worktree add -b claude/throwaway-launch-crash <scratchpad>/wt-crash <branch to check>
 cd <scratchpad>/wt-crash
-perl -pi -e 's/^export default function App\(\) \{$/$&\n  if (Boolean(1)) throw new Error("Launch crash check, thrown on purpose")/' src/App.tsx
-git commit -am "Throwaway, never merge: crash at launch" && git push -u origin claude/throwaway-launch-crash
-python3 scripts/codemagic/native_checks.py ios --branch claude/throwaway-launch-crash --var SIM_SCREENS=launch --var SIM_APPEARANCES=light --var SIM_STILLS="3 6 9 12 15 20 25 30 40" --var OPEN_WAIT=15 --out <scratchpad>/launch-crash
+perl -pi -e 's/^export default function App\(\) \{$/$&\n  if (!window.matchMedia("(prefers-color-scheme: dark)").matches) throw new Error("Launch crash check, thrown on purpose")/' src/App.tsx
+git diff --stat   # must say: src/App.tsx | 1 +
+git commit -am "Throwaway, never merge: crash at launch in light" && git push -u origin claude/throwaway-launch-crash
+python3 scripts/codemagic/native_checks.py ios --branch claude/throwaway-launch-crash --var SIM_SCREENS=launch --var SIM_APPEARANCES="light dark" --var SIM_STILLS="3 6 9 12 15 18 21 24 27 30 33 36 39 42 45 48 51 54 57 60" --var OPEN_WAIT=15 --out <scratchpad>/launch-crash
 ```
 
-Each launch saves `-t3s.png` and so on, and `-timeline.log`, in seconds since `simctl launch`. The step log prints its main lines. Time the crash page from the app's `WebView loaded` line, not from the launch: on a busy build machine iOS can take many seconds to start the app and the page, with its own launch picture up. Then compare the stills with the two `SplashScreen hide` lines:
+Expect about 11 to 13 Mac minutes (an estimate from the 7.8-minute run of two launches; the workflow stops at 20). The four launches each take stills for a minute, about 6 minutes of the total. A warning that the cellar never opened is expected for the two light launches, not for the dark ones. A `NO TIMELINE` warning means that launch can't be judged.
 
-- **The first still that starts 3 seconds or more after `WebView loaded` shows the crash page:** pass. If no still starts between 3 and 6 seconds after it, the timing isn't shown: look at the video too, and run again with other times.
+Each launch saves `-t3s.png` and so on, and `-timeline.log`, in seconds since `simctl launch`. The step log prints its main lines. Write down for all four launches when `WebView loaded` and the first `SplashScreen hide` came, and:
+
+- **light (crash):** the total from launch to the crash page, which is when the first still showing it started (good to about 3 seconds);
+- **dark (control):** when `DECANTI_SCREEN opened=cellar` came.
+
+Then judge each light launch. Time the crash page from `WebView loaded`, then compare the stills with the two `SplashScreen hide` lines:
+
+- **The first still that starts 3 seconds or more after `WebView loaded` shows the crash page:** the hide passes. If no still starts between 3 and 6 seconds after it (the page loaded too late, or a still overran), the timing isn't shown: look at the video too, and run again.
 - **The wordmark is in a still that starts after the second hide:** the hide didn't work, a fault in the app or the plugin.
 - **The wordmark is up only until the first hide, but that comes long after `WebView loaded`:** the page was slow to reach the crash. Look there, not at the hide.
+
+A passing hide can still follow a long frozen logo, so compare with the control, fresh install with fresh install and second launch with second launch:
+
+- **The crash launch's `WebView loaded` or first hide is more than about 5 seconds later than the control's:** not a pass. The crashing app may be holding up its page. The crash launches run first, on a colder simulator, so run again before blaming the app.
+- **Both are slow (say, more than 10 seconds to `WebView loaded`):** report the total and leave the time unjudged. The control rules out a delay that only a crash causes; it can't tell a slow simulator from an app that is always slow to start. That needs a phone.
 
 ### Starting a run and reading the results through the API
 

@@ -112,7 +112,8 @@ elif a[0] == "spawn":
 elif a[0] == "launch":
     out = next(x.split("=", 1)[1] for x in a if x.startswith("--stdout="))
     if os.environ.get("FAKE_CONSOLE"): open(out, "a").write(os.environ["FAKE_CONSOLE"] + "\\n")
-    with open(out, "a") as f: f.write("DECANTI_SCREEN opened=" + open(root + "/data/Documents/screenshot-start.txt").read() + "\\n")
+    if not os.environ.get("FAKE_SILENT"):
+        with open(out, "a") as f: f.write("DECANTI_SCREEN opened=" + open(root + "/data/Documents/screenshot-start.txt").read() + "\\n")
 elif a[0] == "io" and a[2] == "screenshot":
     open(a[3], "w").write("png")
 elif a[0] == "io" and a[2] == "recordVideo":
@@ -208,9 +209,23 @@ test('SIM_STILLS adds timed stills and a timeline of the app console to each lau
     }
   }
   assert.match(run.stdout, /seconds after the launch\n(.*\n)*\+.*SplashScreen hide 1/, 'the step log has it too')
+  assert.doesNotMatch(run.stdout, /NO TIMELINE/)
 
   const plain = runSimulatorScript({ SIM_SCREENS: 'launch', SIM_APPEARANCES: 'light' })
   assert.deepEqual(readdirSync(plain.shots).filter((file) => /-t\d+s\.png$|timeline/.test(file)), [])
+})
+
+test('SIM_STILLS warns about a timeline with none of the app console, even though it has its stills (#570)', () => {
+  const { run, shots } = runSimulatorScript({
+    SIM_SCREENS: 'launch', SIM_APPEARANCES: 'light', SIM_STILLS: '1', OPEN_WAIT: '1', FAKE_SILENT: '1',
+  })
+  assert.equal(run.status, 0, run.stdout + run.stderr)
+  const warnings = run.stdout.split('== Warnings')[1] ?? ''
+  for (const launch of ['launch', 'launch-again']) {
+    const name = `iPhone-SE-3rd-generation-light-${launch}`
+    assert.match(readFileSync(join(shots, `${name}-timeline.log`), 'utf8'), /still: /)
+    assert.match(warnings, new RegExp(`light ${launch}: NO TIMELINE\\. ${name}-timeline\\.log`))
+  }
 })
 
 test('SIM_STILLS stops the run at once when it would check nothing (#570)', () => {

@@ -36,6 +36,8 @@
 # "-timeline.log": when each still really started and ended, and when each line
 # of the app's console arrived. The video's own clock can't be trusted on a
 # still screen. A still takes a second or two, so a late one runs at once.
+# Each launch lasts at least until its last still. A timeline with none of the
+# app's lines is listed under Warnings.
 # SIM_APPEARANCES: "light dark" by default; "light" halves an OCR-only run.
 set -euo pipefail
 
@@ -171,6 +173,9 @@ record_launch() {
     wait "$timeline" 2>/dev/null || true
     echo "== $label, seconds after the launch"
     grep -E 'still:|Loading app|WebView loaded|\[error\]|SplashScreen|DECANTI_SCREEN' "$OUT/$label-timeline.log" || true
+    if ! grep -qE '^\+[0-9.]+s app: ' "$OUT/$label-timeline.log"; then
+      WARNINGS+=("$NAME $1 $2: NO TIMELINE. $label-timeline.log has none of the app's console lines, so this launch's timing can't be judged.")
+    fi
   fi
 
   # iOS draws the launch screen in its own process and shows black if it can't.
