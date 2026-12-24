@@ -18,6 +18,7 @@ import {
   isUnranked,
   matchMenu,
   matchParsedMenuWines,
+  menuCard,
   mergeMenuMatches,
   rankedSince,
   unrankedNotice,
@@ -560,6 +561,8 @@ export function MenuScan({
           {state.matches.map((m, i) => {
             const detailsLocked = menuScanDetailsLocked(pro, state.remaining)
             const key = matchKey(m, i)
+            const card = menuCard(state.matches, i)
+            const showsMatch = !unranked && !card.unknown
             const saved = isSaved(m) || savedKeys.has(key)
             const saving = savingKey === key
             const taste = menuMatchTaste(m)
@@ -570,8 +573,8 @@ export function MenuScan({
             const cellarBtn = cellarButton(m)
             const ratedBottle = m.cellarWine && compositeScore(m.cellarWine, rankingPreference) > 0 ? m.cellarWine : null
             return (
-            <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}${unranked ? ' is-unranked' : ''}`} key={key}>
-              {!unranked && (
+            <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}${showsMatch ? '' : ' is-unranked'}`} key={key}>
+              {showsMatch && (
                 <div
                   className={`menu-score ${scoreClass(m.score)}`}
                   aria-label={`${m.score}% match`}
@@ -582,10 +585,11 @@ export function MenuScan({
               )}
               <div className="menu-result-main">
                 <p className="menu-line">
-                  {i === 0 && !unranked && <span className="best-pick">Top pick</span>}
+                  {card.topPick && <span className="best-pick">Top pick</span>}
                   {m.line}
                 </p>
-                {!detailsLocked && (
+                {card.unknown && <p className="menu-unscored">Not enough to score this one</p>}
+                {!detailsLocked && !card.unknown && (
                   <PredictedScore
                     compact
                     prediction={predictScore(
@@ -612,9 +616,9 @@ export function MenuScan({
                   )}
                 />
                 {!detailsLocked && m.description && <p className="menu-desc">{m.description}</p>}
-                {!detailsLocked && (
+                {!detailsLocked && card.reasons.length > 0 && (
                   <div className="menu-reasons">
-                    {m.reasons.map((r) => (
+                    {card.reasons.map((r) => (
                       <span className="menu-reason" key={r}>
                         {r}
                       </span>
@@ -667,8 +671,8 @@ export function MenuScan({
                   )}
                   {/* Secondary actions read as links under the two buttons. */}
                   <div className="menu-result-links">
-                    {/* The share card leads with the match, so there is none to share yet. */}
-                    {!detailsLocked && i === 0 && !unranked && (
+                    {/* The share card leads with the match, so an unranked list has none to share. */}
+                    {!detailsLocked && card.canShare && (
                       <button
                         type="button"
                         className="link-btn"
