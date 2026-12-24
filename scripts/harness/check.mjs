@@ -383,6 +383,25 @@ const unsentWords = (count) => (count === 1 ? "1 change hasn't reached your acco
 const expectUnsent = (page, count, timeout = 12_000) => page.locator('.cellar-load-error .load-error-message').getByText(unsentWords(count), { exact: true }).waitFor({ timeout })
 const unsentGone = (page, timeout = 12_000) => unsentLine(page).waitFor({ state: 'detached', timeout })
 const BUSY = { status: 503, body: { message: 'Service Unavailable' } }
+/** Notes which wine and photo requests the app cancelled, and each time it says points were earned. */
+const watchSends = (page) => page.evaluate(() => {
+  window.cancelled = []
+  const send = window.fetch
+  window.fetch = (input, init) => {
+    const what = /\/(wine-photos|wines)(?=\/|\?|$)/.exec(String(input))?.[1]
+    if (what && init?.method === 'POST') init.signal?.addEventListener('abort', () => window.cancelled.push(what))
+    return send(input, init)
+  }
+  window.pointsSaid = []
+  const seen = new WeakSet()
+  new MutationObserver(() => {
+    for (const toast of document.querySelectorAll('.xp-toast')) {
+      if (seen.has(toast) || !/point/i.test(toast.textContent)) continue
+      seen.add(toast)
+      window.pointsSaid.push(toast.textContent)
+    }
+  }).observe(document, { childList: true, subtree: true })
+})
 /** From the next load on: whether the unsent line was ever drawn, and what the screen reader's status said. */
 const watchUnsent = (page) => page.addInitScript(() => {
   window.unsentSeen = false
@@ -4508,6 +4527,94 @@ const checks = {
         assert.equal(toasts.filter((title) => title.includes('First Pour')).length, 1, `${meanwhile}: toasts ${JSON.stringify(toasts)}`)
         assert.equal(events.filter((event) => event.startsWith('first_pour')).length, 1, `${meanwhile}: feed ${JSON.stringify(events)}`)
         assert.equal(new Set(events).size, events.length, `${meanwhile}: told twice`)
+      })
+    }))
+  },
+  '96 save: one that is never answered is given up after 12 seconds, kept on the phone and sent again, once (#525)': async () => {
+    await Promise.all(['pro', 'guest'].map(async (account) => {
+      const posts = []
+      const hang = (request) => (request.method === 'POST' && posts.push([request.body].flat()[0].id) === 1 ? new Promise(() => {}) : undefined)
+      await withApp({ account, routes: { '/rest/v1/wines': hang } }, async (page) => {
+        await page.waitForLoadState('networkidle')
+        await watchSends(page)
+        await typeWine(page, 'No Answer')
+        await page.locator('.wine-form-submit').click()
+        const form = page.locator('.wine-form-modal')
+        await form.getByRole('button', { name: 'Saving…', exact: true }).waitFor({ timeout: 1500 })
+        assert.notEqual(await form.locator('.wine-form-body').getAttribute('inert'), null, `${account}: typing now would be lost`)
+        assert.deepEqual(await outbox(page, await savedUser(page)), ['upsert No Answer'], `${account}: not on the phone while it waits`)
+        await form.waitFor({ state: 'detached', timeout: 15_000 })
+        await page.locator('.toast').filter({ hasText: 'Saved on this phone.' }).waitFor({ timeout: 2000 })
+        assert.deepEqual(await page.evaluate(() => window.cancelled), ['wines'], `${account}: still out`)
+        // Sent again after 5 seconds, as the same wine.
+        await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.includes('cellar-outbox')), null, { timeout: 12_000 })
+        assert.deepEqual([posts.length, new Set(posts).size], [2, 1], account)
+        const reveal = page.locator('.rank-reveal-panel')
+        if (await reveal.waitFor({ timeout: 1500 }).then(() => true, () => false)) await reveal.getByRole('button').last().click()
+        await later(1500)
+        assert.equal(await page.evaluate(() => window.pointsSaid.length), 1, `${account}: points`)
+        await page.reload()
+        await page.waitForLoadState('networkidle')
+        await tab(page, 'Cellar')
+        assert.equal(await page.locator('.wine-list .wine-name').filter({ hasText: 'No Answer' }).count(), 1, account)
+      })
+    }))
+    // Closed by force during the wait: the next launch sends it, once.
+    const posts = []
+    const hang = (request) => (request.method === 'POST' && posts.push([request.body].flat()[0].id) === 1 ? new Promise(() => {}) : undefined)
+    await withApp({ account: 'pro', routes: { '/rest/v1/wines': hang } }, async (page) => {
+      await page.waitForLoadState('networkidle')
+      await typeWine(page, 'Closed Early')
+      await page.locator('.wine-form-submit').click()
+      await later(1500)
+      await page.reload()
+      await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.includes('cellar-outbox')), null, { timeout: 12_000 })
+      await page.waitForLoadState('networkidle')
+      await tab(page, 'Cellar')
+      assert.equal(await page.locator('.wine-list .wine-name').filter({ hasText: 'Closed Early' }).count(), 1)
+      assert.deepEqual([posts.length, new Set(posts).size], [2, 1])
+    })
+  },
+  '97 save: a photo upload that is never answered is cancelled, and the wine waits on the phone with its photo (#525)': async () => {
+    const posts = []
+    const seen = (request) => void (request.method === 'POST' && posts.push([request.body].flat()[0]))
+    await withApp({ account: 'pro', routes: { '/rest/v1/wines': seen } }, async (page) => {
+      await page.waitForLoadState('networkidle')
+      let uploads = 0
+      await page.context().route('**/storage/v1/object/wine-photos/**', (route) =>
+        route.request().method() === 'POST' && ++uploads === 1 ? undefined : route.fallback())
+      await watchSends(page)
+      await typeWine(page, 'Slow Photo')
+      const photo = await page.screenshot({ clip: { x: 0, y: 0, width: 8, height: 8 } })
+      await page.locator('.wine-form-modal').getByRole('button', { name: /More details/ }).click()
+      await page.locator('.wine-form-modal input[type=file][multiple]').setInputFiles({ name: 'bottle.png', mimeType: 'image/png', buffer: photo })
+      await page.locator('.wine-form-modal img').first().waitFor()
+      await page.locator('.wine-form-submit').click()
+      await page.locator('.wine-form-modal').waitFor({ state: 'detached', timeout: 15_000 })
+      await page.locator('.toast').filter({ hasText: 'Saved on this phone.' }).waitFor({ timeout: 2000 })
+      assert.deepEqual(await page.evaluate(() => window.cancelled), ['wine-photos'])
+      assert.equal(posts.length, 0, 'the given-up save went on to the wine')
+      assert.deepEqual(await outbox(page), ['upsert Slow Photo'])
+      await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.includes('cellar-outbox')), null, { timeout: 12_000 })
+      assert.deepEqual([uploads, posts.length, posts[0].photo_urls.length], [2, 1, 1])
+    })
+  },
+  '98 save: the form closes once the wine is in the account, whatever the reads after it do (#525)': async () => {
+    await Promise.all(['profile', 'invite check'].map(async (stuck) => {
+      let hung = false
+      let asked = 0
+      const hang = () => (hung ? (asked++, new Promise(() => {})) : undefined)
+      const routes = stuck === 'profile' ? { 'GET /rest/v1/profiles': hang } : { '/rest/v1/rpc/retry_referral_qualification': hang }
+      await withApp({ account: 'pro', routes }, async (page) => {
+        await page.waitForLoadState('networkidle')
+        await typeWine(page, 'Rated Bottle')
+        await page.getByRole('slider', { name: /Enjoyment/ }).press('End')
+        hung = true
+        await page.locator('.wine-form-submit').click()
+        await page.locator('.wine-form-modal').waitFor({ state: 'detached', timeout: 5000 })
+        await later(500)
+        assert.ok(asked > 0, `${stuck}: never asked`)
+        assert.deepEqual(await outbox(page), [], stuck)
       })
     }))
   },

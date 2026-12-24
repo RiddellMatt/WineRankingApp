@@ -119,7 +119,8 @@ import {
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
 import { STORAGE_PREFIX } from './brand'
-import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, upsertWine } from './lib/wineDb'
+import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, qualifyInvite, upsertWine } from './lib/wineDb'
+import { SAVE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
   type OutboxEntry,
@@ -2239,13 +2240,26 @@ export default function App() {
       if (awayRef.current) showToast(SAVED_ON_PHONE)
       else sendSoon()
     } else if (cloudUser) {
-      let arrived = false
+      const userId = cloudUser.id
+      // Kept on the phone while it is on its way, in case the app is closed first (#525).
+      // The queue passes over it meanwhile (`isSentDirectly`).
+      const heldAt = Date.now()
+      saveOutbox(userId, queueUpsert(loadOutbox(userId), wine, rankingPreference, heldAt))
+      /** A newer change to this wine has taken its place in the queue, and stays. */
+      const letGo = () =>
+        saveOutbox(userId, loadOutbox(userId).filter((e) => outboxEntryId(e) !== wine.id || e.queuedAt !== heldAt))
       try {
         const wasQualified = profile?.referralStatus === 'qualified'
-        const synced = await sendDirect(cloudUser.id, wine.id, () => upsertWine(cloudUser.id, wine, rankingPreference))
-        arrived = true
+        // No answer in time is a dropped connection: the form doesn't wait for ever.
+        const synced = await sendDirect(userId, wine.id, () =>
+          withTimeLimit(SAVE_WAIT_MS, async (signal) => {
+            const saved = await upsertWine(userId, wine, rankingPreference, { signal, qualify: false })
+            letGo()
+            return saved
+          }),
+        )
         announceKept()
-        const changedAgain = isQueued(cloudUser.id, wine.id)
+        const changedAgain = isQueued(userId, wine.id)
         sendSoon()
         // Changed again meanwhile: that change stays on screen, and is sent next.
         if (!changedAgain) {
@@ -2259,10 +2273,13 @@ export default function App() {
           })
         }
         if (wine.status !== 'wishlist' && wine.rating > 0) {
-          const ticket = profileOrder.start()
-          const nextProfile = await fetchMyProfile()
-          if (nextProfile) {
-            applyProfile(cloudUser.id, nextProfile, ticket)
+          // Not waited for: the wine is in the account, and the form is done.
+          void (async () => {
+            await qualifyInvite(synced)
+            const ticket = profileOrder.start()
+            const nextProfile = await fetchMyProfile()
+            if (!nextProfile) return
+            applyProfile(userId, nextProfile, ticket)
             if (!wasQualified && nextProfile.referralStatus === 'qualified') {
               setReferralNotice(
                 nextProfile.isPro
@@ -2270,14 +2287,10 @@ export default function App() {
                   : `Your invite counted. You have ${REFERRAL_MENU_SCAN_BONUS} extra free AI scans. Your friend gets a month of Pro when you subscribe.`,
               )
             }
-          }
+          })().catch((e: unknown) => console.error(e))
         }
       } catch (e) {
-        if (arrived) {
-          // Only the profile didn't load: the wine is in the account, and sending it again could undo a newer change.
-          console.error(e)
-          return true
-        }
+        letGo()
         // Changed or removed again while this was on its way: that one counts, whatever became of this.
         if (isQueued(cloudUser.id, wine.id)) {
           announceKept()

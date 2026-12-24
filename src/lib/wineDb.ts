@@ -11,6 +11,7 @@ import { normalizePours } from './winePours'
 import { resolveWinePrices } from './winePrice'
 import { persistWinePhotos, removeWinePhotoFolder } from './winePhotos'
 import { prepareReferralForSession, retryReferralQualification } from './referrals'
+import { stopIfCancelled } from './timeLimit'
 
 function wineStatusFromRow(raw: string | null | undefined): WineStatus {
   return raw === 'wishlist' ? 'wishlist' : 'tried'
@@ -118,22 +119,35 @@ export async function fetchWines(userId: string): Promise<Wine[]> {
   })
 }
 
-export async function upsertWine(userId: string, wine: Wine, pref?: RankingPreference): Promise<Wine> {
+/** A rated bottle may be what an invite waits for. */
+export async function qualifyInvite(wine: Wine): Promise<void> {
+  if (wine.status === 'wishlist' || !(Number(wine.rating) > 0)) return
+  try {
+    await retryReferralQualification()
+  } catch {
+    // The wine is saved. The invite qualifies on the next rated bottle.
+  }
+}
+
+/** `signal` gives the save up. `qualify: false` leaves `qualifyInvite` to the caller, who then needn't wait for it. */
+export async function upsertWine(
+  userId: string,
+  wine: Wine,
+  pref?: RankingPreference,
+  { signal, qualify = true }: { signal?: AbortSignal; qualify?: boolean } = {},
+): Promise<Wine> {
   assertCleanText(wine.notes)
-  const normalized = await persistWinePhotos(userId, ensureWineId(wine))
+  const normalized = await persistWinePhotos(userId, ensureWineId(wine), signal)
   const resolved = pref ?? resolveRankingPreference()
   const row = wineToRow(userId, normalized, resolved)
   await prepareReferralForSession()
-  const { error, status } = await getSupabase().from('wines').upsert(row)
+  stopIfCancelled(signal)
+  const write = getSupabase().from('wines').upsert(row)
+  const { error, status } = await (signal ? write.abortSignal(signal) : write)
   if (error) throw Object.assign(error, { status })
-  if (row.status === 'tried' && Number(row.rating) > 0) {
-    try {
-      await retryReferralQualification()
-    } catch {
-      // The wine is saved. The invite qualifies on the next rated bottle.
-    }
-  }
-  return applyCompositeRating(normalized, resolved)
+  const saved = applyCompositeRating(normalized, resolved)
+  if (qualify) await qualifyInvite(saved)
+  return saved
 }
 
 export async function deleteWine(userId: string, wineId: string): Promise<void> {

@@ -916,6 +916,8 @@ export function WineForm({
         <div
           className="wine-form-body"
           ref={formBodyRef}
+          // Nothing typed now would be in the wine that is on its way.
+          inert={saving}
           onScroll={() => {
             if (!shouldDismissKeyboardOnScroll()) return
             dismissKeyboard()
