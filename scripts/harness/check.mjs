@@ -11,10 +11,16 @@ const files = readdirSync(folder).filter((file) => file.endsWith('.mjs')).map((f
 let failed = 0
 // `npm run harness:check -- plan toast` runs the checks with "plan" or "toast" in their file name or title.
 const wanted = process.argv.slice(2)
-const running = []
-for (const file of files) {
-  const { name, check } = await import(new URL(`${file}.mjs`, folder).href)
-  if (wanted.length === 0 || wanted.some((asked) => file.includes(asked) || name.includes(asked))) running.push({ title: `${file}: ${name}`, check })
+const all = await Promise.all(files.map(async (file) => ({ file, ...(await import(new URL(`${file}.mjs`, folder).href)) })))
+const matches = ({ file, name }, asked) => file.includes(asked) || name.includes(asked)
+const running = all.filter((check) => wanted.length === 0 || wanted.some((asked) => matches(check, asked))).map(({ file, name, check }) => ({ title: `${file}: ${name}`, check }))
+// A bare number would match issue numbers in titles; a typo would quietly run less than was asked.
+for (const asked of wanted) {
+  const why = /^\d+$/.test(asked) ? 'checks have names now, not numbers' : all.some((check) => matches(check, asked)) ? null : 'no check matches it'
+  if (why) {
+    console.log(`HARNESS_CHECK FAIL "${asked}": ${why}. See scripts/harness/checks/.`)
+    process.exit(1)
+  }
 }
 for (const { title, check } of running) {
   try {
@@ -24,10 +30,6 @@ for (const { title, check } of running) {
     failed++
     console.log(`HARNESS_CHECK FAIL ${title}\n  ${error.message.replaceAll('\n', '\n  ')}`)
   }
-}
-if (running.length === 0) {
-  failed++
-  console.log(`HARNESS_CHECK FAIL no check matches ${wanted.join(', ')}`)
 }
 console.log(failed ? `HARNESS_CHECK ${failed} failed` : `HARNESS_CHECK ${wanted.length ? '' : 'all '}${running.length} passed`)
 process.exitCode = failed ? 1 : 0

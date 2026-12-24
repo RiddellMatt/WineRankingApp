@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 // @ts-expect-error plain JavaScript, no types
-import { dated, NATIVE, nativeChecks, ownerTodo, TODO } from './build-lists.mjs'
+import { dated, deadLinks, NATIVE, nativeChecks, ownerTodo, TODO } from './build-lists.mjs'
 
 type Entry = { path: string; name: string; text: string }
 const root = new URL('..', import.meta.url).pathname
@@ -34,15 +35,26 @@ test('a waiting native check is one unticked line', () => {
 
 test('both lists hold every entry', () => {
   const todo: string = ownerTodo(), native: string = nativeChecks()
-  const holds = (list: string, { path, text }: Entry) => assert.ok(list.includes(text.replace(/^### .*\n+/, '')), path)
+  // A dead link loses its brackets in the list, so compare the words.
+  const words = (text: string) => text.replace(/\[([^[\]]*)\]\(#[^)]+\)/g, '$1')
+  const holds = (list: string, { path, text }: Entry) => assert.ok(words(list).includes(words(text.replace(/^### .*\n+/, ''))), path)
   for (const entry of [...folders.open, ...folders.parked, ...folders.done]) holds(todo, entry)
   for (const entry of [...folders.waiting, ...folders.checked]) holds(native, entry)
 })
 
-test('every link in the to-do list leads to a heading that is still there', () => {
-  const todo: string = ownerTodo()
-  const anchors = new Set([...todo.matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/ /g, '-')))
-  for (const [, anchor] of todo.matchAll(/\]\(#([^)]+)\)/g)) assert.ok(anchors.has(anchor), `#${anchor}: update its line in ${TODO.source}/start/`)
+test('a link to a topic that was finished meanwhile becomes plain text, and an emptied folder is fine', () => {
+  const copy = mkdtempSync(join(tmpdir(), 'decanti-lists-'))
+  try {
+    cpSync(join(root, TODO.source), join(copy, TODO.source), { recursive: true })
+    rmSync(join(copy, TODO.source, 'parked'), { recursive: true })
+    writeFileSync(join(copy, TODO.source, 'start/6-can-wait/999-late.md'), '- See [the late one](#finished-by-someone-else) and [the parked ones](#parked).')
+    const list: string = ownerTodo(copy)
+    assert.ok(list.includes('- See the late one and [the parked ones](#parked).'))
+    assert.deepEqual(deadLinks(list), [])
+    assert.match(list, /^## Parked$/m)
+  } finally {
+    rmSync(copy, { recursive: true, force: true })
+  }
 })
 
 test('each UI check is a file with its own title, and a check function', () => {

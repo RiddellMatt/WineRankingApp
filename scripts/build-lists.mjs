@@ -7,7 +7,7 @@
  *   node scripts/build-lists.mjs            prints both lists
  *   node scripts/build-lists.mjs --write    writes them
  */
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,7 +16,8 @@ export const TODO = { source: 'docs/owner-todo', list: 'docs/OWNER_TODO.md' }
 export const NATIVE = { source: 'docs/team/native-checks', list: 'docs/team/NATIVE_CHECKS.md' }
 
 const read = (path) => readFileSync(path, 'utf8').trim()
-const names = (folder, kind) => readdirSync(folder, { withFileTypes: true })
+/** Git keeps no empty folder, so one whose last entry moved away reads as empty. */
+const names = (folder, kind) => (existsSync(folder) ? readdirSync(folder, { withFileTypes: true }) : [])
   .filter((entry) => !entry.name.startsWith('_') && entry[kind]())
   .map((entry) => entry.name).sort()
 
@@ -30,6 +31,18 @@ export function dated(folder) {
 const notice = (source) => `<!-- Built from ${source}/ by scripts/build-lists.mjs. Don't edit this file: change the files in that folder. -->`
 /** A finished topic keeps its file; its heading would swallow the entries below it. */
 const withoutHeading = (text) => text.replace(/^### .*\n+/, '')
+
+const anchor = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/ /g, '-')
+/** Links within the list whose heading is gone. */
+export function deadLinks(list) {
+  const headings = new Set([...list.matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) => anchor(heading)))
+  return [...new Set([...list.matchAll(/\]\(#([^)]+)\)/g)].map(([, link]) => link))].filter((link) => !headings.has(link))
+}
+/**
+ * One session can finish a topic while another links to it. Neither pull
+ * request is wrong alone, so the link becomes plain text instead of failing main.
+ */
+const withoutDeadLinks = (list) => deadLinks(list).reduce((text, link) => text.replace(new RegExp(`\\[([^\\[\\]]*)\\]\\(#${link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`, 'g'), '$1'), list)
 
 function startHere(folder) {
   const parts = [read(join(folder, '_intro.md'))]
@@ -47,13 +60,13 @@ function startHere(folder) {
 
 export function ownerTodo(root = ROOT) {
   const at = (...path) => join(root, TODO.source, ...path)
-  return [
+  return withoutDeadLinks([
     notice(TODO.source), read(at('_intro.md')),
     '## Start here', startHere(at('start')),
     '## To do', ...dated(at('open')).map(({ text }) => text),
     '## Parked', ...dated(at('parked')).map(({ text }) => withoutHeading(text)),
     '## Done', dated(at('done')).map(({ text }) => withoutHeading(text)).join('\n'),
-  ].join('\n\n') + '\n'
+  ].join('\n\n') + '\n')
 }
 
 export function nativeChecks(root = ROOT) {
