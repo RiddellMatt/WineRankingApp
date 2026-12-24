@@ -1,6 +1,7 @@
 import { REGIONS, VARIETALS } from '../scanner'
 import { containsPhrase, findPhrase, findRegion } from '../textMatch'
 import { compositeScore } from './ranking'
+import { menuWineKind } from './menuWineType'
 import { snapScore } from './scoreScale'
 import type { RankingPreference, Wine, WineType } from '../types'
 import { quizFit, type TastePrior } from './tasteQuiz'
@@ -73,8 +74,12 @@ function withTypeRule(wine: WineLike): WineLike {
   const text = `${wine.varietal ?? ''} ${wine.name} ${wine.extraText ?? ''}`
   const grape = findPhrase(text, VARIETALS)
   if (!grape || grape[1] === type || wine.basis != null) return { ...wine, grapeType: type }
-  // A sparkling Pinot Noir doesn't taste like a red one: use what names its own type, or the type's own profile.
-  return { ...wine, grapeType: type, basis: findPhrase(text, VARIETALS.filter(([, of]) => of === type))?.[0] ?? '' }
+  // A sparkling Pinot Noir doesn't taste like a red one. The profile comes from where the scan
+  // card's does, which knows styles too: a White Zinfandel, a Moscato d'Asti.
+  const name = [wine.name, wine.varietal, wine.region].filter(Boolean).join(', ')
+  const kind = menuWineKind({ name, blurb: wine.extraText, section: type })
+  // It can read the words as another type than the wine's own: then none of them names the profile.
+  return { ...wine, grapeType: type, basis: kind.type === type ? kind.basis : '' }
 }
 
 function sameWine(a: WineLike, b: Wine): boolean {

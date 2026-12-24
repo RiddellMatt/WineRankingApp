@@ -703,9 +703,9 @@ function triedAsOtherType(tried: Wine[], grape: string, type: WineType): boolean
   return tried.some((w) => w.status !== 'wishlist' && w.type !== type && containsPhrase(w.varietal, grape))
 }
 
-/** "a red Pinot Noir", "an orange Pinot Gris", but never "a red Red Blend". */
-function withType(grape: string, type: WineType): string {
-  if (containsPhrase(grape.toLowerCase(), type.toLowerCase())) return `a ${grape}`
+/** "a red Pinot Noir", "an orange Pinot Gris", but a style already says its own: "a Champagne", "a Red Blend". */
+function withType(hit: readonly [string, WineType], grape: string, type: WineType): string {
+  if (!isPlainGrape(hit)) return `a ${grape}`
   return `${type === 'Orange' ? 'an' : 'a'} ${type.toLowerCase()} ${grape}`
 }
 
@@ -826,7 +826,7 @@ export function matchParsedMenuWines(
         const grape = named?.[0].replace(/(^|\s)\S/g, (c) => c.toUpperCase())
         if (grape && tried.some((w) => containsPhrase(w.varietal, named![0]))) {
           const other = words.grapeType && triedAsOtherType(tried, named![0], words.grapeType)
-          standInReason = `You haven't rated ${other ? withType(grape, words.grapeType!) : `a ${grape}`} yet`
+          standInReason = `You haven't rated ${other ? withType(named!, grape, words.grapeType!) : `a ${grape}`} yet`
         } else if (!cellarWine) {
           standInReason = grape ? `No ${grape} in your cellar yet — an adventure` : 'New territory for your cellar'
         }

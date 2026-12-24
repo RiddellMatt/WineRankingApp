@@ -36,10 +36,34 @@ test('a scanned sparkling Pinot Noir and the wine saved from it have the same li
   assert.equal(predictScore(saved, valued, 'balanced')!.score, 7.75)
 })
 
+test('a style-named wine has the same likely score on its card and once saved, with the quiz', () => {
+  const dryReds = buildTastePrior(
+    { types: ['Red'], sweetness: 'dry', coffee: 'black', zest: 'smooth', texture: 'cream', bubbles: 'rarely', grapes: {}, explore: 'mix' }, 1)
+  const sweet = buildTastePrior(
+    { types: ['White'], sweetness: 'sweet', coffee: 'sweet', zest: 'smooth', texture: 'cream', bubbles: 'love', grapes: {}, explore: 'mix' }, 1)
+  for (const [name, type, prior, score] of [
+    ['Beringer White Zinfandel', 'Rosé', dryReds, 7],
+    ['Saracco Moscato d’Asti', 'Sparkling', dryReds, 4.5],
+    ['Saracco Moscato d’Asti', 'Sparkling', sweet, 7],
+  ] as const) {
+    const match = matchParsedMenuWines([{ vintage: '2020', name, price: '$40' }], [], 'taste_first', prior)[0]!
+    const saved = menuMatchToWishlist(match)
+    assert.equal(saved.type, type)
+    const card = predictScore({ ...menuMatchToTriedDraft(match), ...menuScoreWords(match) }, [], 'taste_first', prior, null)!
+    assert.equal(card.score, score, name)
+    assert.deepEqual(likely(saved, [], prior), card, name)
+  }
+})
+
 test('the quiz speaks for a grape only when the wine is that grape’s own type', () => {
   const fizz = { name: 'Hill House', type: 'Sparkling' as const }
   assert.deepEqual(likely({ ...fizz, varietal: 'Pinot Noir' }, [], lovesPinot), likely(fizz, [], lovesPinot))
   assert.ok(likely({ name: 'Hill House', type: 'Red', varietal: 'Pinot Noir' }, [], lovesPinot)!.score > likely(fizz, [], lovesPinot)!.score)
+})
+
+test('a red saved with a white grape keeps the red profile', () => {
+  const hill = { name: 'Hill House', type: 'Red' as const }
+  assert.deepEqual(likely({ ...hill, varietal: 'Riesling' }, [], lovesPinot), likely(hill, [], lovesPinot))
 })
 
 test('a wine with no type still rests on its grape', () => {
@@ -76,6 +100,11 @@ test('a grape tried only as another type is named with the wine’s own type', (
   for (const [type, words] of [['Rosé', 'a rosé'], ['Sparkling', 'a sparkling'], ['Orange', 'an orange'], ['Dessert', 'a dessert'], ['Fortified', 'a fortified']] as const) {
     assert.deepEqual(reasons({ type, varietal: 'Pinot Noir' }, [redPinot]), [`You haven't rated ${words} Pinot Noir yet`])
   }
+})
+
+test('a name that is already a style gets no type word', () => {
+  const misfiled = bottle('K', { type: 'Red', varietal: 'Champagne' }, 9)
+  assert.deepEqual(reasons({ type: 'Sparkling', varietal: 'Champagne' }, [misfiled]), ["You haven't rated a Champagne yet"])
 })
 
 test('otherwise the sentence is unchanged', () => {
