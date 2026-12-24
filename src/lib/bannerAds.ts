@@ -2,7 +2,6 @@ import { Capacitor } from '@capacitor/core'
 import { setBannerAdDebug } from './bannerAdDebug'
 import {
   AdMob,
-  AdmobConsentStatus,
   BannerAdPluginEvents,
   BannerAdPosition,
   BannerAdSize,
@@ -10,6 +9,7 @@ import {
   type BannerAdOptions,
 } from '@capacitor-community/admob'
 import type { PluginListenerHandle } from '@capacitor/core'
+import { useSyncExternalStore } from 'react'
 import {
   adUnitModeLabel,
   bannerAdUnitId,
@@ -17,17 +17,37 @@ import {
   productionTestFallbackEnabled,
   shouldUseTestAdUnits,
 } from './adConfig'
-import { isNativeApp } from './platform'
+import { NEEDS_CONNECTION } from './accountAway'
+import {
+  onAdConsentChecked,
+  readAdConsent,
+  refusedStorage,
+  showConsentForm,
+  updateAdConsent,
+  withTimeout,
+  type AdConsentState,
+} from './adConsent'
+import { isNetworkError, showError, showToast } from './feedback'
+import { isNativeApp, nativePlatform } from './platform'
+import { SCREENSHOT_MODE } from './screenshotMode'
 import { bannerMarginAboveDock, isBannerChromeSettled } from './bannerChrome'
 
 let running = false
+/** Whether the app last asked for ads to run, even if consent then stopped them. */
+let wanted = false
+/** How long Google's privacy form gets to open. After that, a tap that reaches the app shows it never did. */
+const PRIVACY_FORM_LIMIT_MS = 30_000
+/** The privacy options form is loading or open, unless given up. */
+let review: { formAsked: boolean; overdue: boolean } | null = null
+const reviewListeners = new Set<() => void>()
+/** The menu with Ad privacy choices is on screen. */
+let choicesRowShown = false
 /** Counts starts, so one that was stopped can tell it is out of date, even after another has begun. */
 let latestStart = 0
 /** The last start to get through consent, tracking and AdMob.initialize. No banner may be asked for before. */
 let readyStart = 0
 let activeAdUnitId: string | null = null
 let productionLoadFailed = false
-let requestNonPersonalizedAds = false
 let listeners: PluginListenerHandle[] = []
 let refreshMarginTimer: ReturnType<typeof setTimeout> | null = null
 let loadWatchdogTimer: ReturnType<typeof setTimeout> | null = null
@@ -91,15 +111,6 @@ function setPendingAdSlot(): void {
   syncBannerContentPad(PENDING_SLOT_PX)
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) => {
-      window.setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
-    }),
-  ])
-}
-
 function cssPx(value: string): number {
   const n = parseFloat(value)
   return Number.isFinite(n) ? n : 0
@@ -146,56 +157,44 @@ function bannerOptions(adId: string): BannerAdOptions {
     position: BannerAdPosition.BOTTOM_CENTER,
     margin: bannerBottomMarginPx(),
     isTesting: false,
-    npa: requestNonPersonalizedAds,
-  }
-}
-
-async function ensureConsent(start: number): Promise<boolean> {
-  requestNonPersonalizedAds = false
-  if (shouldUseTestAdUnits()) {
-    requestNonPersonalizedAds = true
-    setBannerAdDebug('consent', 'skipped (test)')
-    return true
-  }
-  try {
-    setBannerAdDebug('consent', 'requesting')
-    let consent = await withTimeout(AdMob.requestConsentInfo(), 12_000, 'UMP consent info')
-    if (!isCurrentStart(start)) return false
-    if (consent.isConsentFormAvailable && consent.status === AdmobConsentStatus.REQUIRED) {
-      setBannerAdDebug('consent', 'form')
-      consent = await withTimeout(AdMob.showConsentForm(), 120_000, 'UMP consent form')
-      if (!isCurrentStart(start)) return false
-    }
-    if (!consent.canRequestAds) {
-      console.warn('AdMob banner: consent blocked personalized ads', {
-        status: consent.status,
-        isConsentFormAvailable: consent.isConsentFormAvailable,
-      })
-      if (shouldUseTestAdUnits()) {
-        requestNonPersonalizedAds = true
-        return true
-      }
-      return false
-    }
-    return true
-  } catch (err) {
-    if (!isCurrentStart(start)) return false
-    // Consent status unknown: keep serving, but only non-personalized ads.
-    console.warn('AdMob banner: consent check failed (continuing non-personalized)', err)
-    requestNonPersonalizedAds = true
-    setBannerAdDebug('consent', 'failed → npa')
-    return true
+    // Google's SDK applies the choices it stored; this is no way round a missing consent.
+    npa: false,
   }
 }
 
 /**
- * iOS 14+: ask for App Tracking Transparency after the Google consent step.
- * Without it AdMob can't use the device's ad id, so iPhone banners stay
- * non-personalized. iOS shows the system prompt once; later calls are no-ops.
- * Never blocks ads: a denial just means limited ads.
+ * The consent that allows ads, or null for none. After a failed update or form
+ * the SDK's last answer decides, as Google asks (#558).
  */
-async function ensureTrackingAuthorization(start: number): Promise<void> {
-  if (Capacitor.getPlatform() !== 'ios' || requestNonPersonalizedAds) return
+async function ensureConsent(start: number): Promise<AdConsentState | null> {
+  setBannerAdDebug('consent', 'requesting')
+  const updated = await updateAdConsent()
+  if (!isCurrentStart(start)) return null
+  let consent = await readAdConsent()
+  if (!isCurrentStart(start)) return null
+  // Screenshot builds tap nothing, so the form would cover every picture.
+  if (updated && !SCREENSHOT_MODE && consent?.status === 'REQUIRED' && consent.isConsentFormAvailable) {
+    setBannerAdDebug('consent', 'form')
+    await showConsentForm()
+    if (!isCurrentStart(start)) return null
+    consent = await readAdConsent()
+  }
+  return consent?.canRequestAds ? consent : null
+}
+
+/**
+ * iOS 14+: ask for App Tracking Transparency after the Google consent step,
+ * unless that was refused. Without it AdMob can't use the device's ad id, so
+ * iPhone banners stay non-personalized. iOS shows the system prompt once; later
+ * calls are no-ops. Never blocks ads: a denial just means limited ads.
+ */
+async function ensureTrackingAuthorization(start: number, consent: AdConsentState): Promise<void> {
+  // Screenshot builds tap nothing, so the prompt would cover every picture.
+  if (nativePlatform() !== 'ios' || SCREENSHOT_MODE) return
+  if (refusedStorage(consent)) {
+    setBannerAdDebug('att', 'not asked: consent refused')
+    return
+  }
   try {
     const { status } = await withTimeout(AdMob.trackingAuthorizationStatus(), 5_000, 'ATT status')
     if (!isCurrentStart(start)) return
@@ -238,7 +237,7 @@ function invalidateBannerChrome(): void {
  * reload moves it. Wait until that inset has settled before the first show.
  */
 function waitForSettledBannerChrome(): Promise<void> {
-  if (Capacitor.getPlatform() === 'android') {
+  if (nativePlatform() === 'android') {
     return (async () => {
       const started = Date.now()
       while (Date.now() - started < 2500) {
@@ -247,7 +246,7 @@ function waitForSettledBannerChrome(): Promise<void> {
       }
     })()
   }
-  if (Capacitor.getPlatform() !== 'ios') {
+  if (nativePlatform() !== 'ios') {
     return new Promise((resolve) => requestAnimationFrame(() => resolve()))
   }
   const generation = chromeGeneration
@@ -317,6 +316,13 @@ async function presentBanner(
   if (!isCurrentStart(start)) return
   const margin = bannerBottomMarginPx()
   if (presentedMargin === margin && activeAdUnitId === adId && lastPresentedSize === size) return
+  // The only place that asks for an ad, so every retry and move is checked too.
+  const consent = await readAdConsent()
+  if (!isCurrentStart(start)) return
+  if (!consent?.canRequestAds || review) {
+    setBannerInset(0)
+    return
+  }
   activeAdUnitId = adId
   lastPresentedSize = size
   nativeBannerSized = false
@@ -401,10 +407,11 @@ async function detachListeners(): Promise<void> {
 
 /** Show adaptive bottom banner for signed-in free users on native builds. */
 export async function startBannerAds(): Promise<void> {
-  if (!isNativeApp() || Capacitor.getPlatform() === 'web') {
+  if (!isNativeApp() || nativePlatform() === 'web') {
     setBannerAdDebug('skipped', 'not native')
     return
   }
+  wanted = true
   if (running) return
 
   const adId = bannerAdUnitId()
@@ -437,9 +444,9 @@ export async function startBannerAds(): Promise<void> {
     await attachListeners(start)
     if (!isCurrentStart(start)) return
 
-    const ok = await ensureConsent(start)
+    const consent = await ensureConsent(start)
     if (!isCurrentStart(start)) return
-    if (!ok) {
+    if (!consent) {
       setBannerAdDebug('blocked', 'consent')
       running = false
       activeAdUnitId = null
@@ -447,7 +454,7 @@ export async function startBannerAds(): Promise<void> {
       return
     }
 
-    await ensureTrackingAuthorization(start)
+    await ensureTrackingAuthorization(start, consent)
     if (!isCurrentStart(start)) return
 
     setBannerAdDebug('init', 'sdk')
@@ -465,7 +472,7 @@ export async function startBannerAds(): Promise<void> {
       await enqueueBannerPresent(() => presentBanner(start, adId))
     } catch (firstErr) {
       if (!isCurrentStart(start)) return
-      if (shouldUseTestAdUnits() && Capacitor.getPlatform() === 'ios') {
+      if (shouldUseTestAdUnits() && nativePlatform() === 'ios') {
         console.warn('AdMob adaptive banner failed, retrying BANNER at the settled margin', firstErr)
         setBannerAdDebug('retry', 'BANNER settled margin')
         presentedMargin = null
@@ -493,6 +500,21 @@ export async function startBannerAds(): Promise<void> {
 
 export async function stopBannerAds(): Promise<void> {
   if (!isNativeApp()) return
+  wanted = false
+  await takeBannerDown()
+}
+
+// The answer can come with a banner already up on the last session's: after the
+// time limit, or from the check that the row in More repeats (#558).
+onAdConsentChecked((consent) => {
+  // Before that, the start reads the consent for itself.
+  if (!running || readyStart !== latestStart || consent?.canRequestAds) return
+  void takeBannerDown()
+  setBannerAdDebug('blocked', 'consent')
+})
+
+/** Removes the banner and ends the start behind it, so nothing more is asked for. */
+async function takeBannerDown(): Promise<void> {
   running = false
   invalidateBannerChrome()
   if (refreshMarginTimer) {
@@ -507,7 +529,6 @@ export async function stopBannerAds(): Promise<void> {
   setBannerInset(0)
   activeAdUnitId = null
   productionLoadFailed = false
-  requestNonPersonalizedAds = false
   nativeBannerSized = false
   presentedMargin = null
   lastPresentedSize = null
@@ -549,4 +570,99 @@ export async function refreshBannerMargin(force = false): Promise<void> {
       }
     })
   }, 350)
+}
+
+function setReview(next: typeof review): void {
+  review = next
+  for (const listener of reviewListeners) listener()
+}
+
+/** Ends a review that opened nothing. An error is said only where the row is. */
+function abandonReview(err?: unknown): void {
+  setReview(null)
+  if (err !== undefined && choicesRowShown) {
+    if (isNetworkError(err)) showToast(NEEDS_CONNECTION)
+    else showError("Couldn't open privacy choices. Try again.", err)
+  }
+  // Brings back a banner that was held back meanwhile. One still in place stays as it is.
+  void refreshBannerMargin(true)
+}
+
+/**
+ * Google's form covers the app while it is open, however long someone reads it,
+ * and nothing says when it opens. So time alone can't tell that it failed, but a
+ * tap that reaches the app after the limit does.
+ */
+function watchForNoForm(mine: NonNullable<typeof review>): () => void {
+  // After the tap itself, which may have left More.
+  const onTap = () => void window.setTimeout(() => {
+    if (review === mine) abandonReview(new Error('The privacy form never opened'))
+  }, 0)
+  const timer = window.setTimeout(() => {
+    mine.overdue = true
+    window.addEventListener('click', onTap)
+  }, PRIVACY_FORM_LIMIT_MS)
+  return () => {
+    window.clearTimeout(timer)
+    window.removeEventListener('click', onTap)
+  }
+}
+
+/**
+ * More > Ad privacy choices: Google's form to review or withdraw consent. Then
+ * the banner, where there is one, starts again so the new choice applies at once.
+ */
+export async function reviewAdPrivacyChoices(): Promise<void> {
+  if (review) return
+  const mine = { formAsked: false, overdue: false }
+  setReview(mine)
+  /** Not called off or given up. */
+  const current = () => review === mine
+  let stopWatching = () => {}
+  try {
+    // The form needs an update this session. Offline that can only fail, slowly.
+    if (navigator.onLine !== false) await updateAdConsent()
+    // They left More meanwhile.
+    if (!current()) return
+    mine.formAsked = true
+    const closed = AdMob.showPrivacyOptionsForm()
+    stopWatching = watchForNoForm(mine)
+    await closed
+  } catch (err) {
+    if (current()) abandonReview(err)
+    return
+  } finally {
+    stopWatching()
+  }
+  // Also when it was given up and then answered after all: the choice counts.
+  if (current()) setReview(null)
+  await readAdConsent()
+  if (!wanted) return
+  void stopBannerAds()
+  await startBannerAds()
+}
+
+/**
+ * The menu with the row is on screen, until the returned function is called.
+ * Leaving calls the form off, unless Google was already asked for it: nothing
+ * can take that back, but then no message shows over another screen.
+ */
+export function showAdPrivacyRow(): () => void {
+  choicesRowShown = true
+  return () => {
+    choicesRowShown = false
+    if (review && (!review.formAsked || review.overdue)) abandonReview()
+  }
+}
+
+const subscribeToReview = (listener: () => void) => {
+  reviewListeners.add(listener)
+  return () => void reviewListeners.delete(listener)
+}
+
+export const adPrivacyChoicesOpening = () => review !== null
+
+/** Whether Google's privacy form is on its way, or open. */
+export function useAdPrivacyChoicesOpening(): boolean {
+  return useSyncExternalStore(subscribeToReview, adPrivacyChoicesOpening)
 }

@@ -244,17 +244,19 @@ test('a progress reset keeps the plan and its record; deleting the account remov
   assert.equal(store.size, 0)
 })
 
-test('ads: the profile decides once it is there, the saved plan until then', () => {
-  const ads = (profileLoaded: boolean, profileIsPro: boolean | undefined, localPro: boolean) =>
-    adsEnabledForAccount({ signedIn: true, profileLoaded, profileIsPro, localPro })
-  // Offline: the load gave up with no profile.
-  assert.equal(ads(true, undefined, true), false)
-  assert.equal(ads(true, undefined, false), true)
-  // Still loading.
-  assert.equal(ads(false, undefined, true), false)
-  assert.equal(ads(false, undefined, false), true)
+test('ads wait until the account is known to be free; Pro on either side means none (#558)', () => {
+  const ads = (planRead: boolean, profileIsPro: boolean, localPro: boolean, signedIn = true) =>
+    adsEnabledForAccount({ signedIn, planRead, profileIsPro, localPro })
+  // Still loading, or the load gave up: it may be a member on a new phone.
+  assert.equal(ads(false, false, false), false)
+  assert.equal(ads(false, false, true), false)
   assert.equal(ads(true, true, false), false)
+  // Pro from invites: the profile's paid flag is off, its end date is saved with the plan.
+  assert.equal(ads(true, false, true), false)
   assert.equal(ads(true, false, false), true)
+  // Nobody signed in (a build with no backend): the phone's own flag is the plan.
+  assert.equal(ads(false, false, false, false), true)
+  assert.equal(ads(false, false, true, false), false)
 })
 
 test('an answer is out of date once a later read or an unlock for that account was used', () => {

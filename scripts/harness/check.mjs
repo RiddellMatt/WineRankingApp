@@ -4741,6 +4741,203 @@ const checks = {
     }
     assert.equal(wrong.length, 0, wrong.join('\n'))
   },
+  '100 Ad privacy choices is in More only when Google requires it, on every plan: it fits, arrives without a jump, opens one form and says why when it cannot (#558, criteria 7 to 10)': async () => {
+    const row = (page) => page.getByRole('button', { name: /^Ad privacy choices/ })
+    const forms = (page) => page.evaluate(() => window.harnessPhone.privacyForms)
+    const labels = (page) => page.locator('#settings-group-help').locator('xpath=..').locator('.settings-menu-row-label').allInnerTexts()
+    await Promise.all(['guest', 'free', 'pro'].flatMap((account) => ['REQUIRED', 'NOT_REQUIRED', 'UNKNOWN'].map((privacyOptions) => withApp({ account, phone: 'android', privacyOptions }, async (page) => {
+      await tab(page, 'More')
+      await page.getByRole('link', { name: 'Privacy policy' }).waitFor()
+      assert.deepEqual((await labels(page)).slice(-2), privacyOptions === 'REQUIRED' ? ['Privacy policy', 'Ad privacy choices'] : ['Terms of use', 'Privacy policy'], `${account} ${privacyOptions}`)
+    }))))
+    await withApp({ account: 'free' }, async (page) => {
+      await tab(page, 'More')
+      await page.getByRole('link', { name: 'Privacy policy' }).waitFor()
+      assert.equal(await row(page).count(), 0, 'the web')
+    })
+    await Promise.all(looks.map((look) => withApp({ account: 'free', phone: 'ios', privacyOptions: 'REQUIRED', tabBar: 'ios', ...look }, async (page) => {
+      const name = Object.values(look).join(' ')
+      await tab(page, 'More')
+      await row(page).scrollIntoViewIfNeeded()
+      await page.locator('.content').evaluate((content) => content.scrollTo(0, content.scrollHeight))
+      await assertClearOfTabBar(row(page))
+      const neighbour = await page.getByRole('link', { name: 'Privacy policy' }).boundingBox()
+      const box = await row(page).boundingBox()
+      assert.deepEqual([box.x, box.width, box.height >= 44], [neighbour.x, neighbour.width, true], name)
+      assert.ok(await row(page).evaluate((button) => [button, ...button.querySelectorAll('span')].every((part) => part.scrollWidth <= part.clientWidth + 1 || getComputedStyle(part).display === 'inline')), `${name}: cut off`)
+      assert.equal(await row(page).locator('.settings-menu-row-detail').innerText(), 'Review or change your consent for ads')
+    })))
+    // Google's answer is slow: the row comes while More is open, and nothing on screen moves.
+    await withApp({ account: 'free', phone: 'ios', privacyOptions: 'REQUIRED' }, async (page) => {
+      await page.addInitScript(() => { window.harnessPhone.consentAnswer = new Promise((resolve) => { window.answerConsent = resolve }) })
+      await page.reload()
+      await page.locator('.app-launch-overlay').waitFor({ state: 'detached' })
+      await tab(page, 'More')
+      const content = page.locator('.content')
+      const policy = page.getByRole('link', { name: 'Privacy policy' })
+      await policy.waitFor()
+      await content.evaluate((element) => element.scrollTo(0, element.scrollHeight))
+      const before = [await content.evaluate((element) => element.scrollTop), (await policy.boundingBox()).y]
+      assert.equal(await row(page).count(), 0)
+      await page.evaluate(() => window.answerConsent())
+      await row(page).waitFor()
+      assert.deepEqual([await content.evaluate((element) => element.scrollTop), (await policy.boundingBox()).y], before)
+      // Repeat taps open one form; closing it says nothing.
+      for (let i = 0; i < 3; i++) await row(page).click({ force: true })
+      await later(300)
+      assert.equal(await forms(page), 1)
+      await page.evaluate(() => window.harnessPhone.endPrivacyForm())
+      await later(300)
+      assert.equal(await page.locator('.toast').count(), 0)
+      for (const [offline, words] of [[false, "Couldn't open privacy choices. Try again."], [true, 'Connect to the internet to do this.']]) {
+        await page.context().setOffline(offline)
+        const opened = await forms(page)
+        await row(page).click()
+        await page.waitForFunction((count) => window.harnessPhone.privacyForms > count, opened)
+        await page.evaluate(() => window.harnessPhone.endPrivacyForm('Form failed'))
+        await page.locator('.toast').filter({ hasText: words }).waitFor({ timeout: 3000 })
+        assert.equal(await row(page).count(), 1, words)
+      }
+    })
+  },
+  '101 ads: no consent form, tracking prompt or banner before the plan is known, so never for Pro; a free account gets them after (#558)': async () => {
+    const adCalls = (page) => page.evaluate(() => window.harnessPhone.adCalls)
+    const FIRST_RUN = { eea: ['showConsentForm', 'requestTrackingAuthorization', 'showBanner'], other: ['requestTrackingAuthorization', 'showBanner'] }
+    const expectAds = async (page, ads) => {
+      await page.waitForFunction(() => window.harnessPhone.adCalls.includes('showBanner'), null, { timeout: 8000 })
+      assert.deepEqual(await adCalls(page), FIRST_RUN[ads])
+    }
+    const slowBy = (ms) => ({ [PROFILES]: () => later(ms).then(() => undefined) })
+    // Someone signs in on a phone that knows nothing about them.
+    for (const emailAccount of ['pro', 'free']) {
+      await Promise.all([0, 150, 300, 600].flatMap((ms) => ['eea', 'other'].map((ads) => withApp({ account: 'signed-out', emailAccount, phone: 'ios', ads, routes: slowBy(ms) }, async (page) => {
+        await later(1500)
+        assert.deepEqual(await adCalls(page), [], 'signed out')
+        await signIn(page)
+        if (emailAccount === 'free') return expectAds(page, ads)
+        await later(4000)
+        assert.deepEqual(await adCalls(page), [], `Pro, ${ads}, profile ${ms} ms late`)
+      }))))
+    }
+    // The profile can't be read: nothing, until it can.
+    await Promise.all(['pro', 'free'].flatMap((account) => [['failed', DOWN], ['never answered', new Promise(() => {})]].map(([how, answer]) => {
+      const server = planServer(account)
+      server.down = answer
+      return withApp({ account: 'signed-out', emailAccount: account, phone: 'ios', ads: 'eea', routes: { [PROFILES]: (request) => (request.method === 'GET' && server.down !== undefined ? server.down : undefined) } }, async (page) => {
+        await signIn(page)
+        await later(12_000)
+        assert.deepEqual(await adCalls(page), [], `${account}, ${how}`)
+        server.down = undefined
+        await page.evaluate(() => window.dispatchEvent(new Event('online')))
+        if (account === 'free') return expectAds(page, 'eea')
+        await later(4000)
+        assert.deepEqual(await adCalls(page), [], `${account}, ${how}, then read`)
+      })
+    })))
+    // A name or photo save answers without the invite end date, so after a failed read it says nothing about the plan.
+    await Promise.all(['name', 'photo'].flatMap((edit) => [0, 600].map((ms) => {
+      const server = planServer('free')
+      server.set({ pro_until: new Date(NOW + 30 * DAY).toISOString() })
+      server.down = DOWN
+      const routes = { [PROFILES]: async (request) => {
+        if (request.method === 'GET') await later(ms)
+        return server.routes[PROFILES](request)
+      } }
+      return withApp({ account: 'free', phone: 'ios', ads: 'eea', routes }, async (page) => {
+        const where = `invite Pro, ${edit} saved after a failed read, profile ${ms} ms late`
+        // The saved photo is public: the page shows it without a sign-in.
+        await page.context().route('**/storage/v1/object/public/**', (route) => route.fulfill({ status: 204 }))
+        await openEditProfile(page)
+        await later(2000)
+        assert.deepEqual(await adCalls(page), [], where)
+        // The server is back, and nothing has asked it again yet.
+        server.down = undefined
+        const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().includes(PROFILES))
+        if (edit === 'name') {
+          await page.getByLabel('Display name').fill('Harper N')
+          await page.getByRole('button', { name: 'Save name' }).click()
+        } else {
+          const png = await page.screenshot({ clip: { x: 0, y: 0, width: 8, height: 8 } })
+          await page.locator('.account-panel input[type="file"]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png })
+        }
+        await saved
+        await later(4000)
+        assert.deepEqual(await adCalls(page), [], where)
+      })
+    })))
+    // Pro from an invite, which the paid flag doesn't show.
+    const invited = planServer('free')
+    invited.set({ pro_until: new Date(NOW + 30 * DAY).toISOString() })
+    await withApp({ account: 'free', phone: 'ios', ads: 'eea', routes: invited.routes }, async (page) => {
+      await later(4000)
+      assert.deepEqual(await adCalls(page), [], 'invite Pro')
+    })
+    // The server says free and the store never answers: the ads wait 10 seconds for it, not for ever.
+    await withApp({ account: 'signed-out', emailAccount: 'free', phone: 'ios', ads: 'eea', store: true }, async (page) => {
+      await page.exposeFunction('harnessReconcile', () => new Promise(() => {}))
+      await signIn(page)
+      await later(5000)
+      assert.deepEqual(await adCalls(page), [], 'still asking the store')
+      await expectAds(page, 'eea')
+    })
+  },
+  '102 Ad privacy choices says "Opening…" from the tap, in the same room, ignores more taps, and is called off by leaving More (#558)': async () => {
+    const row = (page) => page.getByRole('button', { name: /^Ad privacy choices/ })
+    const forms = (page) => page.evaluate(() => window.harnessPhone.privacyForms)
+    const busy = async (page) => [await row(page).getAttribute('aria-busy'), (await row(page).innerText()).includes('Opening…')]
+    await Promise.all(looks.map((look) => withApp({ account: 'free', phone: 'ios', privacyOptions: 'REQUIRED', tabBar: 'ios', ...look }, async (page) => {
+      const name = Object.values(look).join(' ')
+      await tab(page, 'More')
+      await row(page).waitFor()
+      await page.locator('.content').evaluate((content) => content.scrollTo(0, content.scrollHeight))
+      const before = await row(page).boundingBox()
+      assert.deepEqual(await busy(page), [null, false], name)
+      await row(page).click()
+      assert.deepEqual(await busy(page), ['true', true], name)
+      assert.deepEqual(await row(page).boundingBox(), before, `${name}: it moved`)
+      await assertClearOfTabBar(row(page))
+      for (let i = 0; i < 3; i++) await row(page).click({ force: true })
+      assert.equal(await forms(page), 1, name)
+      await page.evaluate(() => window.harnessPhone.endPrivacyForm())
+      await page.locator('.settings-menu-row[aria-busy]').waitFor({ state: 'detached' })
+    })))
+    await Promise.all([
+      // The launch's check never finishes, so Google isn't asked for the form yet: leaving More calls it off.
+      withApp({ account: 'free', phone: 'ios', privacyOptions: 'REQUIRED' }, async (page) => {
+        await page.addInitScript(() => { window.harnessPhone.consentAnswer = new Promise((resolve) => { window.answerConsent = resolve }) })
+        await page.reload()
+        await page.locator('.app-launch-overlay').waitFor({ state: 'detached' })
+        await tab(page, 'More')
+        await row(page).waitFor({ timeout: 15_000 })
+        await row(page).click()
+        assert.deepEqual(await busy(page), ['true', true])
+        await tab(page, 'Cellar')
+        await page.evaluate(() => window.answerConsent())
+        await later(1000)
+        assert.deepEqual([await forms(page), await page.locator('.toast').count()], [0, 0])
+        await tab(page, 'More')
+        assert.deepEqual(await busy(page), [null, false])
+      }),
+      // Google's form never comes: the next tap after the limit says so, and the one after that tries again.
+      withApp({ account: 'free', phone: 'ios', privacyOptions: 'REQUIRED' }, async (page) => {
+        await page.addInitScript(() => {
+          const real = window.setTimeout
+          window.setTimeout = (run, ms, ...args) => real(run, ms === 30_000 ? 1000 : ms, ...args)
+        })
+        await page.reload()
+        await page.locator('.app-launch-overlay').waitFor({ state: 'detached' })
+        await tab(page, 'More')
+        await row(page).click()
+        await later(1500)
+        assert.deepEqual([await busy(page), await page.locator('.toast').count()], [['true', true], 0])
+        await row(page).click({ force: true })
+        await page.locator('.toast').filter({ hasText: "Couldn't open privacy choices. Try again." }).waitFor({ timeout: 3000 })
+        assert.deepEqual([await busy(page), await forms(page)], [[null, false], 1])
+        await row(page).click()
+        assert.equal(await forms(page), 2)
+      }),
+    ])
+  },
 }
 
 let failed = 0

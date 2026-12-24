@@ -10,6 +10,7 @@ Use this on the **TestFlight build you will submit**. Marketing version is 1.0. 
 | `VITE_ADMOB_DEBUG_PROBE` | **unset** or `false` | `true` while debugging ads |
 | `VITE_ADMOB_SHOW_FOR_PRO` | **unset** | optional `true` to test banners as Pro |
 | `VITE_ADMOB_PRODUCTION_TEST_FALLBACK` | **unset** | optional `true` to show Google test ads when prod has no fill |
+| `VITE_ADMOB_CONSENT_GEOGRAPHY`, `VITE_ADMOB_CONSENT_TEST_DEVICES` | **unset** (ignored with real ad units) | optional, to see the consent form outside Europe (`mobile/ADMOB_SETUP.md`, step 7) |
 | `VITE_REVENUECAT_IOS_API_KEY` | set | set |
 | `VITE_IOS_PRO_PRODUCT_ID` | `decanti_pro_monthly` | `decanti_pro_monthly` |
 | `VITE_IOS_PRO_ANNUAL_PRODUCT_ID` | `decanti_pro_annual` | `decanti_pro_annual` |

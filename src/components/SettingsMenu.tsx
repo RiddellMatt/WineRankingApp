@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { APP_NAME, APP_NAME_PRO } from '../brand'
 import { legalDocHref, onLegalDocClick, type LegalDoc } from '../lib/legalDocs'
+import { useAdPrivacyChoicesRequired } from '../lib/adConsent'
+import { reviewAdPrivacyChoices, showAdPrivacyRow, useAdPrivacyChoicesOpening } from '../lib/bannerAds'
 import { type ThemePreference } from '../lib/themes'
 import type { AccountSettingsSection } from './accountSettings'
 
@@ -27,10 +29,12 @@ interface LinkRow {
 
 interface ActionRow {
   kind: 'action'
-  id: 'sign-out' | 'sign-in' | 'tour' | 'export' | 'import' | 'import-history' | 'taste-quiz'
+  id: 'sign-out' | 'sign-in' | 'tour' | 'export' | 'import' | 'import-history' | 'taste-quiz' | 'ad-privacy'
   label: string
   detail?: string
   icon: ReactNode
+  /** What it is doing since the tap, shown in place of the detail. Taps do nothing meanwhile. */
+  busy?: string
 }
 
 type MenuRow = NavRow | LinkRow | ActionRow
@@ -72,6 +76,11 @@ export function SettingsMenu({
   onImport,
   onImportHistory,
 }: Props) {
+  const adPrivacyRequired = useAdPrivacyChoicesRequired()
+  const adPrivacyOpening = useAdPrivacyChoicesOpening()
+  // Leaving this menu calls off a privacy form that is still loading.
+  useEffect(() => showAdPrivacyRow(), [])
+
   const cellarRows: MenuRow[] = [
     ...(signedIn
       ? [
@@ -213,6 +222,19 @@ export function SettingsMenu({
       file: 'privacy.html',
       icon: <IconShield />,
     },
+    // Google's rule: shown exactly when its SDK says so, on any plan (#558).
+    ...(adPrivacyRequired
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'ad-privacy' as const,
+            label: 'Ad privacy choices',
+            detail: 'Review or change your consent for ads',
+            icon: <IconShieldCheck />,
+            busy: adPrivacyOpening ? 'Opening…' : undefined,
+          },
+        ]
+      : []),
   ]
 
   function runAction(id: ActionRow['id']) {
@@ -223,6 +245,7 @@ export function SettingsMenu({
     if (id === 'export') onExport?.()
     if (id === 'import') onImport?.()
     if (id === 'import-history') onImportHistory?.()
+    if (id === 'ad-privacy') void reviewAdPrivacyChoices()
   }
 
   return (
@@ -357,8 +380,15 @@ function RowList({
             </a>
           )}
           {row.kind === 'action' && (
-            <button type="button" className="settings-menu-row" onClick={() => onAction(row.id)}>
-              <RowBody icon={row.icon} label={row.label} detail={row.detail} />
+            <button
+              type="button"
+              className="settings-menu-row"
+              // Not `disabled`: that would drop the focus, and VoiceOver's place with it.
+              aria-busy={row.busy ? true : undefined}
+              aria-disabled={row.busy ? true : undefined}
+              onClick={() => !row.busy && onAction(row.id)}
+            >
+              <RowBody icon={row.icon} label={row.label} detail={row.detail} busy={row.busy} />
               <IconChevron className="settings-menu-row-chevron" />
             </button>
           )}
@@ -396,7 +426,7 @@ function NavButton({
   )
 }
 
-function RowBody({ icon, label, detail }: { icon: ReactNode; label: string; detail?: string }) {
+function RowBody({ icon, label, detail, busy }: { icon: ReactNode; label: string; detail?: string; busy?: string }) {
   return (
     <>
       <span className="settings-menu-row-icon" aria-hidden="true">
@@ -404,7 +434,14 @@ function RowBody({ icon, label, detail }: { icon: ReactNode; label: string; deta
       </span>
       <span className="settings-menu-row-copy">
         <span className="settings-menu-row-label">{label}</span>
-        {detail && <span className="settings-menu-row-detail">{detail}</span>}
+        {detail && !busy && <span className="settings-menu-row-detail">{detail}</span>}
+        {busy && (
+          <span className="settings-menu-row-detail settings-menu-row-busy">
+            {/* Keeps the detail's room, so nothing moves under the finger. */}
+            <span aria-hidden="true">{detail}</span>
+            <span>{busy}</span>
+          </span>
+        )}
       </span>
     </>
   )
@@ -580,6 +617,15 @@ function IconShield() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M12 3.5 19 6.2v5.3c0 4.2-2.8 7.2-7 8.9-4.2-1.7-7-4.7-7-8.9V6.2L12 3.5Z" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function IconShieldCheck() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 3.5 19 6.2v5.3c0 4.2-2.8 7.2-7 8.9-4.2-1.7-7-4.7-7-8.9V6.2L12 3.5Z" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
+      <path d="m9 11.8 2.2 2.2 3.9-4.2" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

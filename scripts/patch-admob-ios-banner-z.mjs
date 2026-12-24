@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * iOS AdMob patches for Decanti (native tab bar + Capacitor bridge).
+ * AdMob plugin patches for Decanti: banner placement here (iOS and Android), and
+ * the consent state in patch-admob-consent-state.mjs, which must apply.
  * Re-applied on npm install / cap:sync — do not edit node_modules by hand.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { patchConsentState } from './patch-admob-consent-state.mjs'
 
 const admobRoot = resolve(import.meta.dirname, '../node_modules/@capacitor-community/admob/ios/Sources/AdMobPlugin')
 const bannerFile = resolve(admobRoot, 'Banner/BannerExecutor.swift')
@@ -468,3 +470,4 @@ repairBannerReceiveAdBrace()
 patchBannerHiddenUntilPositioned()
 patchAndroidBannerHiddenUntilSettled()
 patchAndroidBannerOnTop()
+patchConsentState(resolve(import.meta.dirname, '../node_modules/@capacitor-community/admob'))
