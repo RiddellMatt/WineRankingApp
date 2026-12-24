@@ -2,7 +2,59 @@
 
 Things Claude can't do for you: dashboard settings, deploys, store and account steps, and checks on a real device. Claude adds to this list in every session and ticks items off once it can confirm they're done. Tick them off yourself as you go, or move them to Done.
 
-Newest first. Each item says where it came from and why it matters.
+Newest first under To do. Each item says where it came from and why it matters. "Start here" ranks the open ones: when an item is added, finished or unblocked, update its line there too.
+
+## Start here
+
+Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a link for the full steps.
+
+### Do now, on your phone
+
+**Reply to Claude in chat**
+
+1. Say yes or no to merging [#559](https://github.com/RiddellMatt/WineRankingApp/pull/559) (ads wait for consent) and [#553](https://github.com/RiddellMatt/WineRankingApp/pull/553) (menu match scores). The gate recommends yes to both. They should go in before the next TestFlight build.
+2. Answer the [launch plan](#launch-plan-547-2026-12-23): move the date if the Apple account isn't ready by 2027-01-15, and release iPhone without waiting for Android. Both recommended yes.
+3. [Look at the store images](#store-screenshots-514), and say how they get uploaded and whether a Play listing exists. Also choose the order: menu scan first (as built) or ranked cellar first ([#514](https://github.com/RiddellMatt/WineRankingApp/issues/514)).
+4. Price label: the app and site say $60, the App Store charges $59.99 ([#439](https://github.com/RiddellMatt/WineRankingApp/issues/439)). Recommended: change the label to $59.99.
+5. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+
+**In your phone's browser or mail**
+
+6. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+7. [Check whether the next build uses real ads](#consent-and-tracking-prompts-with-real-ads-495) (Codemagic, one setting). Do this before the next build.
+8. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+9. [Turn on Enforce HTTPS](#shared-links-516) (one tick box).
+10. [Send a test email to info@decantiwine.com](#support-page-440), then tell Claude to change the support link. The support page is live.
+11. [Search the app name for trademarks](#app-store-listing-421).
+12. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+
+**In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
+
+13. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+14. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+15. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+16. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+17. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+
+### Better at a computer
+
+1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
+2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
+3. [Gemini billing](#parked). Parked by you; the launch plan recommends turning it on with a monthly cap before release, because a busy day could stop scans.
+4. [Google Search Console](#launch-plan-547-2026-12-23). It only collects data from the day it's set up.
+5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
+6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
+7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
+
+### Waiting for the next TestFlight build
+
+- [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495), and an [iPhone on iOS 15 or 16](#old-iphones-519) (release blocker).
+- Watch for Apple's [privacy manifest email](#privacy-manifest) after the upload.
+
+### Can wait
+
+- Optional or tidying: [Supabase deploy token](#deploys), [delete the retired function](#remove-a-retired-function-411), [old promo secret](#promo-codes), [Codemagic cap](#codemagic), [lower the App Store key](#app-store-connect-access-for-claude), [agent testers trial](#agent-testers-trial).
+- After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
 
@@ -45,7 +97,7 @@ Newest first. Each item says where it came from and why it matters.
   Why: it is the second and last test of the Growth trial, which you decide on 2027-01-04, and the date answer changes what gets built first.
 - [ ] **Set up Google Search Console for decantiwine.com** (2026-12-23, issue #547). Free, about 10 minutes, before release.
   1. Go to https://search.google.com/search-console and add a property of type **Domain**: `decantiwine.com`.
-  2. Google shows a TXT record. Add it in Cloudflare (decantiwine.com, DNS, Records, type TXT, name `@`), then press Verify.
+  2. Google shows a TXT record. Add it at GoDaddy, which hosts this domain's DNS (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify. (Corrected 2026-12-24: the domain's name servers are GoDaddy's, not Cloudflare's.)
   3. Tell Claude when it's verified.
   Why: the website has no traffic measurement, and Search Console only collects data from the day it's set up.
 
@@ -257,7 +309,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
 - [ ] **Ship the 20-wine build and check the store text** (2026-12-15, free cellar 20 PR #310)
   1. ~~Apply `20261219_free_cellar_cap_20.sql` to production.~~ Done 2026-12-15: Claude applied it and confirmed the database cap is 20.
-  2. Ship the next TestFlight build so the app shows "x/20 free".
+  2. ~~Ship the next TestFlight build so the app shows "x/20 free".~~ Done: the build started 2026-12-22 (`3e714a34`) includes #310.
   3. App Store Connect → Decanti → the version's description, promotional text and screenshots: change any "8 wines" to 20 (Claude can read them first and send the change once you approve).
   Why: builds already out still say 8 free wines, and the store page should match what the app offers.
 
