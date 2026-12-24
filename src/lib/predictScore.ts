@@ -17,6 +17,10 @@ export interface WineLike {
   type?: WineType | null
   /** Free text from a menu or label, searched for a grape and region. */
   extraText?: string
+  /** For the taste quiz: see `WineDescriptor` in `tasteQuiz.ts`. */
+  basis?: string
+  /** See `WineDescriptor` in `tasteQuiz.ts`. It narrows the ratings behind a grape too. */
+  grapeType?: WineType | null
 }
 
 export interface ScorePrediction {
@@ -117,10 +121,11 @@ export function predictScore(
     }
   }
 
-  const grape = grapeOf(target)
+  const grape = target.grapeType === null ? undefined : grapeOf(target)
   if (grape) {
     const scores = rated
       .filter((wine) => {
+        if (target.grapeType && wine.type !== target.grapeType) return false
         const own = grapeOf(wine)
         return own != null && (own === grape || containsPhrase(own, grape) || containsPhrase(grape, own))
       })

@@ -39,7 +39,7 @@ Runs once after sign-up, before the empty cellar. It comes before the existing r
 
 Show a progress bar, and give every question a "Not sure" answer that leaves that axis unchanged.
 
-**From scan results** (#493, 2026-12-23): menu and shelf results for someone with no ratings and no quiz show no percentages and no top pick, and offer the quiz above the list. Opened from there, the result screen has one next step, *See your matches*, which leads back to the same results, now ranked. The offer is for someone with no quiz and no rated wine. Whenever no wine on a list gets a real score from the cellar or the quiz, anyone else sees no percentages or top pick either, and one line: *We couldn’t rank these wines for you yet.* With at least one real score, every percentage shows, including the 50 of a wine nothing is known about.
+**From scan results** (#493, 2026-12-23): menu and shelf results for someone with no ratings and no quiz show no percentages and no top pick, and offer the quiz above the list. Opened from there, the result screen has one next step, *See your matches*, which leads back to the same results, now ranked. The offer is for someone with no quiz and no rated wine. Whenever no wine on a list gets a real score from the cellar or the quiz, anyone else sees no percentages or top pick either, and one line: *We couldn’t rank these wines for you yet.* With at least one real score, every percentage shows, including the 50 of a wine nothing is known about. Those 50s come after every scored wine, low scores too, so one is never the top pick (#537).
 
 ## What the answers produce
 
@@ -84,7 +84,7 @@ Suggested mappings (to tune once there's test data):
 
 **Predicted score.** In `predictScore`, add the prior as a weak signal worth about 2 wines of evidence, the same weight as the existing overall-average prior. Real ratings for the same grape, region or winery outweigh it quickly. With a prior, show predictions from 0 rated wines instead of 3, with confidence `low` and a basis such as "your taste quiz".
 
-**Menu scan.** In `matchParsedMenuWines`, when a wine has no grape or type match in the cellar, use the fit score instead of the flat 50, with a reason such as "Fits your taste for bold, dry reds". `adventure` decides how much a grape the person hasn't tried gains or loses.
+**Menu scan.** In `matchParsedMenuWines`, when a wine has no grape or type match in the cellar, use the fit score instead of the flat 50, with a reason such as "Fits your taste for bold, dry reds". `adventure` decides how much a grape the person hasn't tried gains or loses. A wine with no grape is scored on its type alone (`menuScoreWords` in `src/lib/wishlist.ts`), and the card's likely score reads the same words (#537). A grape the person named counts only for a wine of its own type, so loving Pinot Noir says nothing about a Champagne.
 
 **Fading out.** Once someone has rated about 10 wines, the prior has almost no effect, because real evidence outweighs it. No special handling is needed.
 

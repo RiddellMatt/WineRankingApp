@@ -1,8 +1,10 @@
 import type { MenuMatch } from '../menuMatch'
 import { priceAmounts } from './menuPrice'
 import { normalizeMenuWineFields } from './menuWineParse'
-import { asWineType, menuWineKind, type MenuWineKind } from './menuWineType'
+import { asWineType, menuWineKind, mixesColours, type MenuWineKind } from './menuWineType'
+import { VARIETALS } from '../scanner'
 import { lookupTaste, type TasteLookup } from '../tasteData'
+import { findPhrase } from '../textMatch'
 import type { Wine, WineDraft, WineType } from '../types'
 import { normalizeWine } from './ranking'
 
@@ -121,8 +123,11 @@ function shelfType(description: string | undefined): WineType | null {
   return description?.includes(' · ') ? asWineType(description.split(' · ').pop()) : null
 }
 
+/** A menu wine as read, before it has a score. */
+type MenuWineLine = Pick<MenuMatch, 'scanned' | 'line' | 'wineName' | 'description'>
+
 /** Red, White and so on, or null when nothing on the menu says (#537). */
-function menuMatchKind(match: MenuMatch): MenuWineKind {
+function menuMatchKind(match: MenuWineLine): MenuWineKind {
   const scan = match.scanned
   if (scan?.unsure) return { type: null, basis: '' }
   // A producer split off the name by `normalizeMenuWineFields` can be the wine, so only the scan's own counts as one.
@@ -179,6 +184,37 @@ function menuMatchFields(match: MenuMatch): {
 export function menuMatchTaste(match: MenuMatch): TasteLookup | null {
   const { type, basis } = menuMatchKind(match)
   return type && lookupTaste(basis, '', type)
+}
+
+/**
+ * What a menu wine is scored on. The match percentage and the card's likely score
+ * both read this, so they can't take one wine for two different types (#537).
+ */
+export function menuScoreWords(match: MenuWineLine): {
+  varietal: string
+  region: string
+  extraText: string
+  type: WineType | null
+  basis?: string
+  grapeType?: WineType | null
+} {
+  const { type, basis } = menuMatchKind(match)
+  const varietal = match.scanned?.varietal ?? ''
+  const extraText = `${match.line} ${match.description ?? ''}`
+  const grape = findPhrase(`${varietal} ${extraText}`, VARIETALS)
+  // The same order `menuWineKind` reads in: the blurb only when nothing else names a grape.
+  const printed = `${match.scanned?.name || match.line}, ${varietal}`
+  const mixed = !type && mixesColours(findPhrase(printed, VARIETALS) ? printed : (match.description ?? ''))
+  return {
+    varietal,
+    region: match.scanned?.region ?? '',
+    extraText,
+    type,
+    // A red Pinot Noir rating says nothing about a Champagne, and a Syrah-Viognier of unknown colour isn't a red.
+    grapeType: type ?? (mixed ? null : undefined),
+    // A Mourvèdre rosé doesn't taste like a red Mourvèdre, so a grape names the profile only for its own type.
+    basis: type ? (grape?.[1] === type ? grape[0] : basis) : undefined,
+  }
 }
 
 /** `normalizeWine` fills in Red for old saved wines. A menu wine's unknown type stays unknown. */

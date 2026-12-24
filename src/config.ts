@@ -13,12 +13,12 @@ export type ProPlan = 'annual' | 'monthly'
 
 export const PRO_CONFIG = {
   /** Default purchase. Shown when the App Store or Google Play has not returned a local price. */
-  annualPriceLabel: '$60/year',
+  annualPriceLabel: '$59.99/year',
   monthlyPriceLabel: '$6.99/month',
   /** Yearly price spread over 12 months, shown under the yearly price. */
   annualPerMonthLabel: '$5/month',
   /** Marketing pages lead with the yearly plan. */
-  priceLabel: '$60/year',
+  priceLabel: '$59.99/year',
 }
 
 export const MENU_SCAN_CONFIG = {
