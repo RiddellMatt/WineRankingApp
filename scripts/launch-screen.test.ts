@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -111,6 +111,7 @@ elif a[0] == "spawn":
     print(os.environ.get("FAKE_SYSTEM_LOG", ""))
 elif a[0] == "launch":
     out = next(x.split("=", 1)[1] for x in a if x.startswith("--stdout="))
+    if os.environ.get("FAKE_CONSOLE"): open(out, "a").write(os.environ["FAKE_CONSOLE"] + "\\n")
     with open(out, "a") as f: f.write("DECANTI_SCREEN opened=" + open(root + "/data/Documents/screenshot-start.txt").read() + "\\n")
 elif a[0] == "io" and a[2] == "screenshot":
     open(a[3], "w").write("png")
@@ -145,7 +146,7 @@ function runSimulatorScript(env: Record<string, string>) {
     timeout: 25_000,
     env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, CM_BUILD_DIR: dir, FAKE_ROOT: dir, ...env },
   })
-  return { run, calls: readFileSync(join(dir, 'calls.log'), 'utf8').split('\n'), shots: join(dir, 'screenshots') }
+  return { run, calls: existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8').split('\n') : [], shots: join(dir, 'screenshots') }
 }
 
 test('SIM_SCREENS=launch records a fresh install, then a second launch, in light and in dark', () => {
@@ -190,6 +191,37 @@ test('SIM_SCREENS=launch fails when no recording was saved', () => {
   const { run } = runSimulatorScript({ SIM_SCREENS: 'launch', SIM_APPEARANCES: 'light', FAKE_NO_VIDEO: '1' })
   assert.equal(run.status, 1)
   assert.match(run.stderr, /no recording was saved/)
+})
+
+test('SIM_STILLS adds timed stills and a timeline of the app console to each launch, and is off by default (#570)', () => {
+  const { run, shots } = runSimulatorScript({
+    SIM_SCREENS: 'launch', SIM_APPEARANCES: 'light', SIM_STILLS: '3 6', FAKE_CONSOLE: '⚡️  To Native ->  SplashScreen hide 1',
+  })
+  assert.equal(run.status, 0, run.stdout + run.stderr)
+  for (const launch of ['launch', 'launch-again']) {
+    const name = `iPhone-SE-3rd-generation-light-${launch}`
+    const timeline = readFileSync(join(shots, `${name}-timeline.log`), 'utf8')
+    assert.match(timeline, /^\+\d+\.\d\ds app: ⚡️ {2}To Native -> {2}SplashScreen hide 1$/m)
+    for (const at of [3, 6]) {
+      assert.ok(existsSync(join(shots, `${name}-t${at}s.png`)))
+      assert.match(timeline, new RegExp(`^\\+\\d+\\.\\d\\ds still: ${name}-t${at}s\\.png, done at \\+\\d+\\.\\d\\ds$`, 'm'))
+    }
+  }
+  assert.match(run.stdout, /seconds after the launch\n(.*\n)*\+.*SplashScreen hide 1/, 'the step log has it too')
+
+  const plain = runSimulatorScript({ SIM_SCREENS: 'launch', SIM_APPEARANCES: 'light' })
+  assert.deepEqual(readdirSync(plain.shots).filter((file) => /-t\d+s\.png$|timeline/.test(file)), [])
+})
+
+test('SIM_STILLS stops the run at once when it would check nothing (#570)', () => {
+  for (const [env, why] of [
+    [{ SIM_SCREENS: 'launch', SIM_STILLS: '3,6' }, /takes whole seconds/],
+    [{ SIM_SCREENS: 'cellar', SIM_STILLS: '3' }, /only works with SIM_SCREENS=launch/],
+  ] as const) {
+    const { run } = runSimulatorScript(env)
+    assert.equal(run.status, 1)
+    assert.match(run.stderr, why)
+  }
 })
 
 // scripts/launch_frames.py reads the recordings, so its verdicts need proof too.

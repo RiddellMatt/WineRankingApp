@@ -118,6 +118,8 @@ Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE
 | Variable | Workflow | Default | Notes |
 | --- | --- | --- | --- |
 | `SIM_SCREENS` | iOS | `cellar add recap toasts` | Any of those, plus `ocr` (SIMD core, then plain), `ocr-plain` (plain only) and `launch` (a video of a cold launch, below). |
+| `SIM_STILLS` | iOS | off | With `launch` only: stills this many seconds after each launch (`"3 6 9"`) and a timeline of the app's console ("A crash at launch", below). |
+| `OPEN_WAIT` | iOS | `45` | Seconds to wait for a screen to say it opened. A crashed app never does, so lower it for that check. |
 | `SIM_APPEARANCES` | iOS | `light dark` | `light` halves an OCR-only run. |
 | `SIM_DEVICES` | iOS | `iPhone SE` | `iPhone SE\|Pro Max` adds the large phone (a few more minutes). A missing device is created, or SE falls back to the smallest iPhone. |
 | `EMU_SCREENS` | Android | `ocr` | The same screen names as iOS. Android passes deep links without asking, so this workflow still uses them. |
@@ -161,6 +163,24 @@ If the launch screen is black:
 - **Right in both, black on a phone after an update:** an old picture iOS kept. The simulator run always starts from a fresh install, so it can't show this.
 
 The simulator build skips code signing, which leaves the bundle unsealed. The first recorded run was black (build 6b2b3b8968fa6364bb27ae6d), and [another project](https://github.com/WXYC/wxyc-ios-64/issues/1137) traced the same symptom to iOS refusing to draw an unsealed app's launch storyboard; the next run here, with the app sealed, drew the launch screen in light and dark (build 6b2b3fb832e83c6f1ac1253e), which supports that cause without proving it, since the black run kept no system log. So the script seals the app with an ad-hoc signature (`codesign --sign -`) before installing it. TestFlight and store builds are always sealed.
+
+### A crash at launch (`SIM_STILLS`, iOS)
+
+Checks that "Something went wrong" isn't left behind the wordmark (#570). The shipped app has no crash switch, so put one line on a throwaway branch and never merge it:
+
+```
+git worktree add -b claude/throwaway-launch-crash <scratchpad>/wt-crash <branch to check>
+cd <scratchpad>/wt-crash
+perl -pi -e 's/^export default function App\(\) \{$/$&\n  if (Boolean(1)) throw new Error("Launch crash check, thrown on purpose")/' src/App.tsx
+git commit -am "Throwaway, never merge: crash at launch" && git push -u origin claude/throwaway-launch-crash
+python3 scripts/codemagic/native_checks.py ios --branch claude/throwaway-launch-crash --var SIM_SCREENS=launch --var SIM_APPEARANCES=light --var SIM_STILLS="3 6 9 12 15 20 25 30 40" --var OPEN_WAIT=15 --out <scratchpad>/launch-crash
+```
+
+Each launch saves `-t3s.png` and so on, and `-timeline.log`, in seconds since `simctl launch`. The step log prints its main lines. Time the crash page from the app's `WebView loaded` line, not from the launch: on a busy build machine iOS can take many seconds to start the app and the page, with its own launch picture up. Then compare the stills with the two `SplashScreen hide` lines:
+
+- **The first still that starts 3 seconds or more after `WebView loaded` shows the crash page:** pass. If no still starts between 3 and 6 seconds after it, the timing isn't shown: look at the video too, and run again with other times.
+- **The wordmark is in a still that starts after the second hide:** the hide didn't work, a fault in the app or the plugin.
+- **The wordmark is up only until the first hide, but that comes long after `WebView loaded`:** the page was slow to reach the crash. Look there, not at the hide.
 
 ### Starting a run and reading the results through the API
 
