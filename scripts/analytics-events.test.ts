@@ -277,7 +277,7 @@ test('a guest (anonymous) account claims once and sends signed_up with method an
 // drops them from the 500-user target (#397). Only a boolean leaves the phone.
 
 test('testdecanti addresses are test accounts, in any letter case', () => {
-  for (const email of ['testdecanti@gmail.com', 'testdecanti+tf1@gmail.com', 'TestDecanti+X@Gmail.com', 'testdecanti+free@gmail.com']) {
+  for (const email of ['testdecanti@gmail.com', 'testdecanti+tf1@gmail.com', 'TestDecanti+X@Gmail.com', 'testdecanti+free@gmail.com', 'TestDecanti.1@gmail.com']) {
     assert.equal(analytics.isTestAccountEmail(email), true, email)
   }
 })
@@ -289,6 +289,8 @@ test('other addresses, no email and guests are not test accounts', () => {
     'testdecanti+a@other.com',
     'testdecanti+a@gmail.com@gmail.com',
     'testdecantix@gmail.com',
+    'testdecanti.smith@gmail.com',
+    'testdecanti.@gmail.com',
     'someone@gmail.com',
     '',
     null,

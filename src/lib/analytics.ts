@@ -312,10 +312,10 @@ export function identifyUser(
 /**
  * Decanti's own test accounts: testdecanti@gmail.com and every
  * testdecanti+<suffix>@gmail.com, any letter case (#397, approved by Matt
- * 2026-12-21). PostHog's "Internal / Test users" cohort, and so the launch
+ * 2026-12-21), and testdecanti.<number>@gmail.com (Matt, 2026-12-24). PostHog's "Internal / Test users" cohort, and so the launch
  * dashboard's test-account filter, keys on the property this sets.
  */
-const TEST_ACCOUNT_EMAIL = /^testdecanti(\+[^@]*)?@gmail\.com$/i
+const TEST_ACCOUNT_EMAIL = /^testdecanti(\+[^@]*|\.\d+)?@gmail\.com$/i
 
 export function isTestAccountEmail(email: string | null | undefined): boolean {
   return typeof email === 'string' && TEST_ACCOUNT_EMAIL.test(email.trim())
