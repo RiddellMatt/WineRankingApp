@@ -42,7 +42,7 @@ export function deadLinks(list) {
  * One session can finish a topic while another links to it. Neither pull
  * request is wrong alone, so the link becomes plain text instead of failing main.
  */
-const withoutDeadLinks = (list) => deadLinks(list).reduce((text, link) => text.replace(new RegExp(`\\[([^\\[\\]]*)\\]\\(#${link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`, 'g'), '$1'), list)
+const withoutDeadLinks = (list) => deadLinks(list).reduce((text, link) => text.replace(new RegExp(`\\[((?:[^\\[\\]]|\\[[^\\[\\]]*\\])*)\\]\\(#${link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`, 'g'), '$1'), list)
 
 function startHere(folder) {
   const parts = [read(join(folder, '_intro.md'))]

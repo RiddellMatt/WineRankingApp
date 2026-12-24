@@ -36,7 +36,7 @@ test('a waiting native check is one unticked line', () => {
 test('both lists hold every entry', () => {
   const todo: string = ownerTodo(), native: string = nativeChecks()
   // A dead link loses its brackets in the list, so compare the words.
-  const words = (text: string) => text.replace(/\[([^[\]]*)\]\(#[^)]+\)/g, '$1')
+  const words = (text: string) => text.replace(/\[((?:[^[\]]|\[[^[\]]*\])*)\]\(#[^)]+\)/g, '$1')
   const holds = (list: string, { path, text }: Entry) => assert.ok(words(list).includes(words(text.replace(/^### .*\n+/, ''))), path)
   for (const entry of [...folders.open, ...folders.parked, ...folders.done]) holds(todo, entry)
   for (const entry of [...folders.waiting, ...folders.checked]) holds(native, entry)
@@ -46,10 +46,10 @@ test('a link to a topic that was finished meanwhile becomes plain text, and an e
   const copy = mkdtempSync(join(tmpdir(), 'decanti-lists-'))
   try {
     cpSync(join(root, TODO.source), join(copy, TODO.source), { recursive: true })
-    rmSync(join(copy, TODO.source, 'parked'), { recursive: true })
-    writeFileSync(join(copy, TODO.source, 'start/6-can-wait/999-late.md'), '- See [the late one](#finished-by-someone-else) and [the parked ones](#parked).')
+    rmSync(join(copy, TODO.source, 'parked'), { recursive: true, force: true })
+    writeFileSync(join(copy, TODO.source, 'start/6-can-wait/999-late.md'), '- See [the late [#1] one](#finished-by-someone-else) and [the parked ones](#parked).')
     const list: string = ownerTodo(copy)
-    assert.ok(list.includes('- See the late one and [the parked ones](#parked).'))
+    assert.ok(list.includes('- See the late [#1] one and [the parked ones](#parked).'))
     assert.deepEqual(deadLinks(list), [])
     assert.match(list, /^## Parked$/m)
   } finally {
