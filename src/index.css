@@ -1805,7 +1805,7 @@ a.icon-btn {
 
 /* Everything above the list gives up padding and gaps as text grows, never the text's
    size, so a wine still shows on a small phone with the unsent line and the free-limit
-   banner both up (#542). Tap areas stay at least 44px. */
+   banner both up (#542). From 110% text up, tap areas stay at least 44px. */
 .cellar-segment {
   display: flex;
   gap: 0;
@@ -1846,7 +1846,7 @@ a.icon-btn {
   flex-wrap: nowrap;
   gap: calc(0.75rem - var(--text-growth) * 0.75);
   margin: 0 0 calc(0.6rem - var(--text-growth));
-  padding: calc(0.6rem - var(--text-growth) * 1.25) calc(0.6rem - var(--text-growth) * 0.75) calc(0.6rem - var(--text-growth) * 1.25) calc(0.9rem - var(--text-growth) * 0.75);
+  padding: 0.6rem calc(0.6rem - var(--text-growth) * 0.75) 0.6rem calc(0.9rem - var(--text-growth) * 0.75);
   border-radius: 12px;
   font-size: var(--fs-13);
   line-height: calc(1.35em - var(--text-growth) * 0.25);
@@ -10242,6 +10242,13 @@ html.native-ios-tab-bar .user-guide-card {
   white-space: nowrap;
   color: var(--brand-gold-soft);
   max-width: 9.5rem;
+  /* Its overflow clips a ::after, so at large text the box itself is the tap area:
+     padding, taken back as margin so nothing moves. Mostly upwards, clear of the
+     banner and the search box below. */
+  --reach-up: min(var(--text-growth) * 7, 10px);
+  --reach-down: min(var(--text-growth) * 4, 4.5px);
+  padding-block: calc(0.15rem - var(--text-growth) * 0.3 + var(--reach-up)) calc(0.15rem - var(--text-growth) * 0.3 + var(--reach-down));
+  margin-block: calc(-1 * var(--reach-up)) calc(-1 * var(--reach-down));
 }
 
 .cellar-summary-limit {
@@ -10268,7 +10275,7 @@ html.native-ios-tab-bar .user-guide-card {
 .cellar-summary-limit::after {
   content: '';
   position: absolute;
-  inset: calc(var(--text-growth) * 0.6 - 9px) -4px;
+  inset: calc(-9px - var(--text-growth) * 0.5) -4px calc(var(--text-growth) * 0.6 - 9px);
 }
 
 .cellar-search-row {
@@ -13185,8 +13192,13 @@ html.vt-pop::view-transition-group(nav-left) {
     margin-bottom: calc(0.5rem - var(--segment-give) * 0.75);
   }
 
+  /* The last term keeps the summary's tap areas off the search box, about 110 to 135%. */
   .cellar-summary {
-    margin-bottom: calc(0.4rem - var(--text-growth) * 0.6);
+    margin-bottom: calc(0.4rem - var(--text-growth) * 0.6 + max(0px, min(var(--text-growth) * 4, 2.6px - var(--text-growth) * 0.4)));
+  }
+
+  .cellar-segment ~ .limit-banner {
+    padding-block: max(8px, 0.6rem - var(--text-growth) * 1.25);
   }
 
   .cellar-segment ~ .year-entry {
