@@ -41,6 +41,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
 7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
+8. [Decide PR #585](#a-wine-added-offline-by-a-member-the-server-missed-564-gap-1-pr-585): a paying member the server missed keeps a wine added offline.
 
 ### Waiting for the next TestFlight build
 
@@ -54,12 +55,19 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ## To do
 
+### A wine added offline by a member the server missed (#564 gap 1, PR #585)
+
+Added 2026-12-24 by the day shift (10:10am ET; log on #457).
+
+- [ ] **Decide PR #585.** A paying member whose purchase the server has missed no longer loses a 21st wine added offline: it stays on the phone with the unsent line and is sent once the purchase is linked. Read the gate's comment on the pull request for its label and the choices you'd be accepting; QA's one list of them is in its round 3 report there. Why: today the wine, its notes and its photo are thrown away after the app has already given points for it.
+- [ ] **Say how a phone check should make the server miss a Sandbox purchase** (open since #525; also asked under the night shift's #564 item below). Until then the phone check for this change, queued in `docs/team/NATIVE_CHECKS.md`, can't be run, and it ships tested in Chromium only.
+
 ### Night shift, 2026-12-24 (log on #457)
 
 Added 2026-12-24 by the night shift. Three pull requests and one spec are waiting; nothing was merged, built for TestFlight, deployed or migrated.
 
-- [ ] **Decide PR #577 (#557, `gate:board`).** A grape counts only for its own type on saved wines too, so a saved wine's likely score can change after the update with no notice. Recommended: yes. Why: the menu card and the saved wine disagreed for the same bottle.
-- [ ] **Look at PR #578 (#542 part A).** A full free cellar with an unsent change still shows a wine at large text. It restyles the free-limit banner on short screens, which is why it comes to you. Read the gate comment on the pull request for its label and reason.
+- [x] (merged 2026-12-24 on your word) **Decide PR #577 (#557, `gate:board`).** A grape counts only for its own type on saved wines too, so a saved wine's likely score can change after the update with no notice. Recommended: yes. Why: the menu card and the saved wine disagreed for the same bottle.
+- [x] (merged 2026-12-24 on your word) **Look at PR #578 (#542 part A).** A full free cellar with an unsent change still shows a wine at large text. It restyles the free-limit banner on short screens, which is why it comes to you. Read the gate comment on the pull request for its label and reason.
 - [ ] **Merge PR #576 (`gate:auto`), then OK one simulator run.** It adds timed stills to the launch check so the #570 question (did the crash page take 15 to 20 seconds, or was the build machine slow?) can be answered. The run is about 11 to 13 Mac minutes; the month's 250 free minutes are nearly used (248), so it would cost about $1.20. Until then #495's launch-crash check is unproven, not failed.
 - [ ] **#564: pick the AI-scan wording and say how to test it.** Product recommends "Pro isn't linked yet" / "AI scans start once your account has it. Close Decanti, open it again, then try the scan." Also: how should the phone check make the server miss a Sandbox purchase, or is that accepted as untested? The spec is on the issue; the build waits for #575, #578 and #579 to merge, because it changes the same files.
 - [ ] **Close #511** if you agree: it was already fixed on `main` by #544 (Product's note is on the issue).
