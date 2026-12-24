@@ -30,8 +30,10 @@ const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 const LINE = 'Answer a few questions to see your matches'
 const NO_MATCH = 'We couldn’t rank these wines for you yet.'
 const named = (...names) => names.map((name) => ({ vintage: '2020', name, price: '$48' }))
-// Lists that name wines by place or by a grape the answers say nothing about.
-const REGIONAL = named('Chablis', 'Chianti Classico', 'Barolo', 'Côtes du Rhône', 'Saint-Émilion')
+// Lists of places that make both colours (not even the type is known), or of a grape the answers say nothing about.
+const REGIONAL = named('Rioja Reserva', 'Napa Valley Estate', 'Hermitage', 'Côtes du Rhône', 'Bourgogne')
+// The same for the harness's rated cellar, which has ratings and a loved bottle from some of those.
+const UNRATED = named('Côtes du Rhône', 'Hermitage', 'Vin de Pays', 'Collines Rhodaniennes', 'House Selection')
 const BEGINNER = named('Pinot Noir', 'Sancerre', 'Malbec', 'Chardonnay')
 const DINNER = ['Remember wines I\'ve liked', 'Red', 'Dry', 'Smooth', 'Strong and black', 'Cream', 'Rarely', 'skip', 'Mix it up', '$15–30']
 const UNSURE = ['Learn more about wine', "I'm just starting out", 'Not sure', 'Not sure', "I don't drink either", 'Not sure', 'Now and then', 'skip', 'Mix it up', '$15–30']
@@ -276,11 +278,11 @@ for (const [name, list, answers] of [['regional-after-quiz', REGIONAL, DINNER], 
 // Rated wines, but nothing on this list they say anything about.
 for (const [theme, textScale, remaining] of [['red', 100, 1], ['white', 150, 0]]) {
   await run(`rated-no-match-${theme}-${textScale}`, {
-    list: REGIONAL, theme, textScale, remaining, routes: { 'GET /rest/v1/wines': () => undefined },
+    list: UNRATED, theme, textScale, remaining, routes: { 'GET /rest/v1/wines': () => undefined },
   }, async (page, shot) => {
     await addTab(page)
     await choosePhoto(page, 'menu')
-    await assertNoMatch(page, REGIONAL.length)
+    await assertNoMatch(page, UNRATED.length)
     await assertFits(page)
     await shot('no-match')
   })
