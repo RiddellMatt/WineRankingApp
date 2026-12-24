@@ -1679,9 +1679,10 @@ export default function App() {
   const rankingQuestionDue = ratedTriedCount >= RANKING_QUESTION_AFTER
 
   // Wait until nothing else is on screen: the reveal, the share sheet, the
-  // wine form, the paywall or the upload offer.
+  // wine form, the paywall, the upload offer or a half-typed account deletion.
+  const [deletingAccount, setDeletingAccount] = useState(false)
   const otherSheetOpen = Boolean(
-    rankReveal || topShare || formOpen || paywallSource || uploadOffer || guideOpen || tasteQuiz || yearRecapOpen,
+    rankReveal || topShare || formOpen || paywallSource || uploadOffer || guideOpen || tasteQuiz || yearRecapOpen || deletingAccount,
   )
 
   useEffect(() => {
@@ -3090,9 +3091,13 @@ export default function App() {
           <ProfileScreen
             surface={view}
             profileLoaded={profileReady}
+            // While the store is still asked, badges and journeys aren't synced: any level would be a low one.
+            levelKnown={profileLoaded}
+            onDeleteArmedChange={setDeletingAccount}
             settingsSection={profileSettingsSection}
             onSettingsSectionChange={changeSettingsSection}
-            profile={profile}
+            // Never the last account's, which is still held right after a sign-in (#564).
+            profile={ownProfile}
             email={cloudUser?.email}
             signedIn={Boolean(cloudUser)}
             offlineMode={offlineMode}

@@ -15,6 +15,8 @@ interface Props extends AccountPanelProps {
   onRankingPreferenceSaved: (preference: RankingPreference) => Promise<void>
   surface: ProfileSurface
   profileLoaded: boolean
+  /** False while what the level counts hasn't been read. */
+  levelKnown: boolean
   settingsSection: AccountSettingsSection
   onSettingsSectionChange: (section: AccountSettingsSection) => void
   wines: Wine[]
@@ -31,6 +33,7 @@ interface Props extends AccountPanelProps {
 export function ProfileScreen({
   surface,
   profileLoaded,
+  levelKnown,
   settingsSection,
   onSettingsSectionChange,
   profile,
@@ -62,6 +65,7 @@ export function ProfileScreen({
           profile={profile}
           email={accountProps.email}
           pro={accountProps.pro}
+          levelKnown={levelKnown}
           wines={wines}
           completedJourneys={completedJourneys}
           rankingPreference={rankingPreference}

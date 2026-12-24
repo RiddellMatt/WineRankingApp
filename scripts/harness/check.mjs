@@ -3329,8 +3329,12 @@ const checks = {
         if (account !== 'guest') {
           await page.locator('.content button').filter({ hasText: 'Edit profile' }).click()
           // Started without the account, the name was never read: nothing to edit or save (#564). Read first, then offline: 114.
-          assert.ok(await page.getByRole('button', { name: 'Save name' }).isDisabled(), name)
           assert.equal(await page.getByLabel('Display name').inputValue(), '', name)
+          assert.equal(await page.locator('.account-hero-name').count(), 0, `${name}: no made-up name`)
+          // Faded, and a tap still says why: Playwright won't click what reads as disabled unless forced.
+          const save = page.getByRole('button', { name: 'Save name' })
+          assert.ok(await save.isDisabled(), name)
+          await refused(page, () => save.click({ force: true }))
           await refused(page, () => tap(page, 'Add photo'))
           await refused(page, () => tap(page, 'Delete account'))
           assert.equal(await page.getByRole('button', { name: 'Delete forever' }).count(), 0, `${name}: nothing to confirm yet`)
@@ -5625,6 +5629,11 @@ const checks = {
       if (failed) await later(2000)
       const save = page.getByRole('button', { name: 'Save name' })
       assert.deepEqual([await name.inputValue(), await save.isDisabled()], ['', true], where)
+      // Neither the heading nor the field offers a name, or looks like it takes one.
+      assert.deepEqual(await page.evaluate(() => {
+        const field = document.querySelector('.account-profile-form input')
+        return [document.querySelector('.account-hero-name'), field.placeholder, getComputedStyle(field).opacity]
+      }), [null, '', '0.5'], where)
       await name.focus()
       await page.keyboard.type('Typed too soon')
       await page.keyboard.press('Enter')
@@ -5651,6 +5660,27 @@ const checks = {
       await page.locator('.toast').filter({ hasText: NEEDS_CONNECTION }).waitFor()
       assert.deepEqual([await name.inputValue(), saves], ['Someone Else', 1], where)
     }))))
+    // The phone is online but the server can't be reached, after the name was read: refused the same way.
+    await Promise.all(['free', 'pro'].map(async (account) => {
+      let down = false
+      const fail = () => (down ? { status: 503, body: {} } : undefined)
+      await withApp({ account, routes: { [SETTINGS]: fail, [TOKEN]: fail } }, async (page) => {
+        let saves = 0
+        page.on('request', (request) => (saves += request.method() === 'PATCH' && request.url().includes(PROFILES) ? 1 : 0))
+        await openEditProfile(page)
+        await page.waitForFunction(() => document.querySelector('.account-profile-form input').value === 'Harper Ness', null, { timeout: 8000 })
+        down = true
+        await skipAhead(page, 25 * 3_600_000)
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+        await tab(page, 'Cellar')
+        await page.locator('.cellar-load-error').filter({ hasText: UNREACHABLE_CELLAR }).waitFor({ timeout: 45_000 })
+        const name = await openEditProfile(page)
+        await name.fill('Someone Else')
+        await page.getByRole('button', { name: 'Save name' }).click()
+        await page.locator('.toast').filter({ hasText: NEEDS_CONNECTION }).waitFor()
+        assert.deepEqual([await name.inputValue(), saves], ['Someone Else', 0], account)
+      })
+    }))
   },
   '115 store wait: an answer within 5 seconds, an error, or no store at all shows what it always did (#564 gap 3, criterion 7)': async () => {
     const sizes = looks.filter(({ textScale }) => textScale === 100)
@@ -5749,6 +5779,74 @@ const checks = {
       await wineCard(page, 'Held Back').waitFor({ timeout: 8000 })
       assert.equal(await page.evaluate((name) => localStorage.getItem(name), key), null)
     })
+  },
+  '117 store wait: a guest who signs in to an existing account never sees or saves the guest\'s name as that account\'s (#564 gap 3, criterion 3)': async () => {
+    await withApp({ account: 'guest', emailAccount: 'free', phone: 'ios', store: true }, async (page) => {
+      // The existing account's store check never answers, so the guest's profile is what the app still holds.
+      await page.waitForLoadState('networkidle')
+      const store = await holdStoreChecks(page)
+      const saves = []
+      page.on('request', (request) => request.method() === 'PATCH' && request.url().includes(PROFILES) && saves.push(request.postData()))
+      await openSaveSheet(page)
+      await startSignIn(page, GOOGLE)
+      const signInTitle = await refuseLogin(page, GOOGLE)
+      await startSignIn(page, signInTitle)
+      await finishSignIn(page)
+      await page.getByText('Bring your wines with you?').waitFor({ timeout: 8000 })
+      await tap(page, 'Not now')
+      await store.asked(1)
+      const name = await openEditProfile(page)
+      const save = page.getByRole('button', { name: 'Save name' })
+      assert.deepEqual([await name.inputValue(), await save.isDisabled()], ['', true])
+      assert.doesNotMatch(await page.locator('.account-hero').innerText(), /Guest/)
+      await save.click({ force: true })
+      await later(500)
+      assert.deepEqual(saves, [])
+      await page.waitForFunction(() => document.querySelector('.account-profile-form input').value === 'Sam Vale', null, { timeout: 8000 })
+      assert.ok(await save.isEnabled())
+    })
+  },
+  '118 store wait: a level that isn\'t known yet isn\'t shown as a lower one (#564 gap 3)': async () => {
+    const sizes = looks.filter(({ textScale }) => textScale === 100)
+    await Promise.all(['free', 'member'].flatMap((who) => sizes.map((look) => withSilentStore(who, look, async (page, store) => {
+      const where = `${who} ${Object.values(look).join(' ')}`
+      const level = page.locator('.profile-panel .profile-level')
+      // An open where the store answers: the level as it really is.
+      await page.reload()
+      await store.asked(1)
+      store.answer(1, who === 'member' ? 'confirmed' : 'inactive')
+      await openProfile(page)
+      await level.waitFor()
+      await later(2000)
+      const known = await level.innerText()
+      // Now one where it doesn't.
+      await page.reload()
+      await store.asked(2)
+      await openProfile(page)
+      await page.locator('.profile-panel').waitFor({ timeout: 8000 })
+      await later(1500)
+      assert.equal(await level.count(), 0, `${where}: ${(await level.count()) ? await level.innerText() : ''} against ${known}`)
+      store.answer(2, who === 'member' ? 'confirmed' : 'inactive')
+      await level.waitFor()
+      await later(2000)
+      assert.equal(await level.innerText(), known, where)
+    }))))
+  },
+  '119 store wait: the ranking question doesn\'t open over a half-typed account deletion (#564 gap 3)': async () => {
+    await Promise.all(['free', 'member'].map((who) => withSilentStore(who, {}, async (page, store, server) => {
+      server.set({ ranking_preference: null })
+      await page.reload()
+      const asked = await askedAt(store, 1)
+      await openEditProfile(page)
+      await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
+      await page.getByLabel('Type DELETE to confirm').fill('DEL')
+      await later(asked + 8000 - Date.now())
+      assert.equal(await rankingQuestion(page).count(), 0, who)
+      assert.equal(await page.getByLabel('Type DELETE to confirm').inputValue(), 'DEL', who)
+      // Put away, it is asked as before.
+      await page.locator('.account-delete-form').getByRole('button', { name: 'Cancel' }).click()
+      await rankingQuestion(page).waitFor({ timeout: 4000 })
+    })))
   },
 }
 
