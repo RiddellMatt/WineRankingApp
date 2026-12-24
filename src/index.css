@@ -3309,6 +3309,13 @@ button.tasting-tag-pill-btn.active {
   vertical-align: middle;
 }
 
+/* Stands in for the match circle on a wine nothing is known about. */
+.menu-unscored {
+  margin: 0.2rem 0 0;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
 .menu-desc {
   margin: 0.2rem 0 0;
   font-size: var(--fs-13);
@@ -3371,7 +3378,7 @@ button.tasting-tag-pill-btn.active {
   flex-basis: 100%;
 }
 
-/* No match circle beside it: the price is a line of its own above the name. */
+/* No match circle beside it (an unranked list, or a wine with no score): the price is a line of its own above the name. */
 .menu-result.is-tight.is-unranked {
   row-gap: 0.25rem;
 }

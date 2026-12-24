@@ -61,6 +61,8 @@ export interface MenuMatch {
   scanned: ParsedMenuWine
   /** Neither the cellar nor the quiz says anything about this wine: `score` is a stand-in (#493). */
   fallback?: boolean
+  /** The reason that only says there is nothing to go on, like "New territory for your cellar". Also in `reasons`. */
+  standInReason?: string
 }
 
 interface ParsedWine {
@@ -755,6 +757,7 @@ export function matchParsedMenuWines(
 
     let score: number
     let fallback = false
+    let standInReason: string | undefined
     const reasons: string[] = []
 
     if (cellarScore > 0) {
@@ -805,10 +808,11 @@ export function matchParsedMenuWines(
           : varietalHit
         const grape = named?.[0].replace(/(^|\s)\S/g, (c) => c.toUpperCase())
         if (grape && tried.some((w) => containsPhrase(w.varietal, named![0]))) {
-          reasons.push(`You haven't rated a ${grape} yet`)
+          standInReason = `You haven't rated a ${grape} yet`
         } else if (!cellarWine) {
-          reasons.push(grape ? `No ${grape} in your cellar yet — an adventure` : 'New territory for your cellar')
+          standInReason = grape ? `No ${grape} in your cellar yet — an adventure` : 'New territory for your cellar'
         }
+        if (standInReason) reasons.push(standInReason)
       }
       // A red they loved from Napa is no reason to pick a Chardonnay.
       const fav = regionHit ? lovedRegions.get(regionHit)?.filter((w) => !type || w.type === type).pop() : undefined
@@ -835,6 +839,7 @@ export function matchParsedMenuWines(
       newVintage: found && !found.hasVintage ? (menuVintage ?? undefined) : undefined,
       scanned: wine,
       fallback: fallback || undefined,
+      standInReason,
     })
   }
 
@@ -852,6 +857,30 @@ function bestFirst(a: MenuMatch, b: MenuMatch): number {
  */
 export function isUnranked(matches: readonly MenuMatch[]): boolean {
   return matches.length > 0 && matches.every((m) => m.fallback)
+}
+
+/** What one card of the results shows, which depends on the rest of the list (#565). */
+export interface MenuCard {
+  /** A wine nothing is known about on a ranked list: no percentage and no likely score, only a line saying so. */
+  unknown: boolean
+  /** The first card, when its percentage is higher than every other scored card's. A tie has no top pick. */
+  topPick: boolean
+  /** The first card of any ranked list can be shared, top pick or not. */
+  canShare: boolean
+  reasons: string[]
+}
+
+export function menuCard(matches: readonly MenuMatch[], index: number): MenuCard {
+  const match = matches[index]
+  const ranked = !isUnranked(matches)
+  const unknown = ranked && match.fallback === true
+  const first = ranked && index === 0 && !unknown
+  return {
+    unknown,
+    topPick: first && matches.every((m, i) => i === 0 || m.fallback || m.score < match.score),
+    canShare: first,
+    reasons: unknown ? match.reasons.filter((r) => r !== match.standInReason) : match.reasons,
+  }
 }
 
 /**
