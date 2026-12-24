@@ -31,6 +31,13 @@
 # scripts/launch_frames.py), a still taken just after the launch ("-early.png"),
 # a last screenshot, and what iOS logged about drawing the launch screen
 # ("-system.log").
+# SIM_STILLS: off by default. With "launch", also takes stills this many seconds
+# after each launch ("3 6 9 12"), as "-t3s.png" and so on, and writes
+# "-timeline.log": when each still really started and ended, and when each line
+# of the app's console arrived. The video's own clock can't be trusted on a
+# still screen. A still takes a second or two, so a late one runs at once.
+# Each launch lasts at least until its last still. A timeline with none of the
+# app's lines is listed under Warnings.
 # SIM_APPEARANCES: "light dark" by default; "light" halves an OCR-only run.
 set -euo pipefail
 
@@ -39,12 +46,20 @@ SCHEME="com.northline.decanti"
 SCREENS="${SIM_SCREENS:-cellar add recap toasts}"
 DEVICES="${SIM_DEVICES:-iPhone SE}"
 APPEARANCES="${SIM_APPEARANCES:-light dark}"
+STILLS="${SIM_STILLS:-}"
 OCR_WAIT="${OCR_WAIT:-120}"
 OPEN_WAIT="${OPEN_WAIT:-45}"
+SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 OUT="${CM_BUILD_DIR:-$PWD}/screenshots"
 OCR_LOG="$OUT/ocr-check.log"
 mkdir -p "$OUT"
 : > "$OCR_LOG"
+if [ -n "$STILLS" ]; then
+  for at in $STILLS; do
+    [[ "$at" =~ ^[0-9]+$ ]] || { echo "SIM_STILLS takes whole seconds, such as \"3 6 9\", not '$at'." >&2; exit 1; }
+  done
+  [[ " $SCREENS " == *" launch "* ]] || { echo "SIM_STILLS only works with SIM_SCREENS=launch." >&2; exit 1; }
+fi
 
 # The app's console output: Capacitor prints JS console lines to stdout in
 # Debug builds; NSUnbufferedIO stops them sitting in a buffer.
@@ -87,11 +102,27 @@ keep_console() {
   { echo "== $1: stdout"; cat "$APP_STDOUT"; echo "== $1: stderr"; cat "$APP_STDERR"; } >> "$APP_CONSOLE" 2>/dev/null || true
 }
 
+# Seconds since the time $1, to two places (macOS's date has no fractions).
+since() {
+  python3 -c 'import sys, time; print(f"{time.time() - float(sys.argv[1]):.2f}")' "$1"
+}
+
+# The stills SIM_STILLS asks for, of the launch named $1 that began at $2.
+take_stills() {
+  local at from
+  for at in $STILLS; do
+    sleep "$(python3 -c 'import sys, time; print(max(0, float(sys.argv[1]) + float(sys.argv[2]) - time.time()))' "$2" "$at")"
+    from=$(since "$2")
+    xcrun simctl io "$UDID" screenshot "$OUT/$1-t${at}s.png" || true
+    echo "+${from}s still: $1-t${at}s.png, done at +$(since "$2")s" >> "$OUT/$1-timeline.log"
+  done
+}
+
 # A cold launch in the appearance $1, recorded from the home screen until the
 # first screen has replaced the launch overlay. $2 names it: "launch" reinstalls
 # the app first, "launch-again" opens the same install a second time.
 record_launch() {
-  local label="$NAME-$1-$2" recorder began system
+  local label="$NAME-$1-$2" recorder began system launched timeline=""
   local log="$OUT/$label-recorder.log"
   system="$OUT/$label-system.log"
   began=$(date '+%Y-%m-%d %H:%M:%S')
@@ -119,9 +150,15 @@ record_launch() {
   done
   sleep 1
 
+  if [ -n "$STILLS" ]; then
+    launched=$(python3 -c 'import time; print(time.time())')
+    python3 "$SCRIPTS/launch_timeline.py" "$APP_STDOUT" "$launched" >> "$OUT/$label-timeline.log" 2>&1 &
+    timeline=$!
+  fi
   xcrun simctl launch --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID"
   sleep 0.3
   xcrun simctl io "$UDID" screenshot "$OUT/$label-early.png" || true
+  [ -n "$STILLS" ] && take_stills "$label" "$launched"
   if ! wait_for '^DECANTI_SCREEN opened=cellar$' "$OPEN_WAIT"; then
     WARNINGS+=("$NAME $1 $2: the app never logged that the cellar opened, so the video may end early.")
   fi
@@ -131,6 +168,15 @@ record_launch() {
   wait "$recorder" || true
   xcrun simctl io "$UDID" screenshot "$OUT/$label.png"
   keep_console "$NAME $1 $2"
+  if [ -n "$timeline" ]; then
+    kill "$timeline" 2>/dev/null || true
+    wait "$timeline" 2>/dev/null || true
+    echo "== $label, seconds after the launch"
+    grep -E 'still:|Loading app|WebView loaded|\[error\]|SplashScreen|DECANTI_SCREEN' "$OUT/$label-timeline.log" || true
+    if ! grep -qE '^\+[0-9.]+s app: ' "$OUT/$label-timeline.log"; then
+      WARNINGS+=("$NAME $1 $2: NO TIMELINE. $label-timeline.log has none of the app's console lines, so this launch's timing can't be judged.")
+    fi
+  fi
 
   # iOS draws the launch screen in its own process and shows black if it can't.
   # The pictures it kept, then what it logged about drawing them.
