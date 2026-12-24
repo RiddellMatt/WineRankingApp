@@ -1,4 +1,5 @@
-import { Capacitor } from '@capacitor/core'
+import type { AdmobConsentDebugGeography, AdmobConsentRequestOptions } from '@capacitor-community/admob'
+import { nativePlatform } from './platform'
 
 /** Google sample banner units — safe for development; replace via env for production. */
 /** Must match https://developers.google.com/admob/ios/test-ads (publisher 3940256099942544). */
@@ -41,6 +42,24 @@ export function shouldUseTestAdUnits(): boolean {
   return useTestAds
 }
 
+/** The plugin's AdmobConsentDebugGeography: EEA, a regulated US state, and anywhere else. */
+const CONSENT_GEOGRAPHIES: Record<string, AdmobConsentDebugGeography> = { eea: 1, us: 3, other: 4 }
+
+/**
+ * QA only: pretend to be somewhere Google's consent form applies, on the listed
+ * test devices. Builds with real ad units, which is every release, ignore both.
+ */
+export function consentDebugOptions(): AdmobConsentRequestOptions {
+  if (!useTestAds) return {}
+  const debugGeography = CONSENT_GEOGRAPHIES[envString('VITE_ADMOB_CONSENT_GEOGRAPHY').toLowerCase()]
+  if (debugGeography === undefined) return {}
+  const testDeviceIdentifiers = envString('VITE_ADMOB_CONSENT_TEST_DEVICES')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+  return { debugGeography, testDeviceIdentifiers }
+}
+
 /** Shown on the TestFlight ad probe so testers know which unit class failed. */
 export function adUnitModeLabel(): 'test' | 'prod' {
   return useTestAds ? 'test' : 'prod'
@@ -56,14 +75,14 @@ export function bundledAdMobTestModeEnv(): string {
 
 /** Google demo units — use when production has no fill during AdMob app setup. */
 export function googleTestBannerAdUnitId(): string | null {
-  const platform = Capacitor.getPlatform()
+  const platform = nativePlatform()
   if (platform === 'ios') return TEST_BANNER_IOS
   if (platform === 'android') return TEST_BANNER_ANDROID
   return null
 }
 
 export function bannerAdUnitId(): string | null {
-  const platform = Capacitor.getPlatform()
+  const platform = nativePlatform()
   if (platform !== 'ios' && platform !== 'android') return null
 
   if (useTestAds) {
@@ -76,29 +95,22 @@ export function bannerAdUnitId(): string | null {
   return platform === 'ios' ? PRODUCTION_BANNER_IOS : PRODUCTION_BANNER_ANDROID
 }
 
-/** Whether ads may run for this subscriber state. */
-export function adsEnabledForUser(isPro: boolean): boolean {
-  if (!isPro) return true
-  return adsShowForPro()
-}
-
 /**
- * Ads eligibility using the server profile. Until it answers (loading, or no
- * signal), the plan saved for this account decides, so a member sees no ads
- * and a free account's banners can start.
+ * Whether ads may start, and with them Google's consent form and Apple's
+ * tracking prompt. Signed in, only once the account is known to be free: no
+ * answer yet, or none at all, may be a member on a new phone (#558). Pro on
+ * either side, the profile or the plan saved on the phone, is enough for none.
  */
 export function adsEnabledForAccount(options: {
   signedIn: boolean
-  profileLoaded: boolean
-  /** Undefined: no profile to ask. */
-  profileIsPro: boolean | undefined
+  /** This account's plan has been read since the app opened. */
+  planRead: boolean
+  profileIsPro: boolean
   localPro: boolean
 }): boolean {
   // TestFlight / QA: always attempt ads when using Google test units (ignores stale Pro).
   if (shouldUseTestAdUnits()) return true
   if (adsShowForPro()) return true
-  if (options.signedIn && options.profileLoaded && options.profileIsPro !== undefined) {
-    return !options.profileIsPro
-  }
-  return adsEnabledForUser(options.localPro)
+  if (options.profileIsPro || options.localPro) return false
+  return !options.signedIn || options.planRead
 }
