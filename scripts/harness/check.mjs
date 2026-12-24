@@ -5238,6 +5238,139 @@ const checks = {
       }),
     ])
   },
+  '107 held wine: importing a Decanti file meanwhile saves what it brought, and the held wine goes on waiting (#564)': async () => {
+    await Promise.all(['another wine', 'the held wine too'].map(async (what) => {
+      const cap = fullCellar()
+      await missedMember({ extraRoutes: cap.routes }, async (page, store) => {
+        await startMissed(page, store)
+        await page.context().setOffline(true)
+        await typeWine(page, NAME_21)
+        await saveWine(page)
+        await later(1000)
+        await page.context().setOffline(false)
+        await expectUnsent(page, 1)
+        const wishlist = async () => Number((await segments(page))[1].match(/\d+/)[0])
+        const before = await wishlist()
+        const rows = await page.evaluate((key) => {
+          const [{ wine }] = JSON.parse(localStorage.getItem(key))
+          return [wine, { ...wine, id: crypto.randomUUID(), name: 'Imported One', status: 'wishlist' }]
+        }, `decanti.cellar-outbox.v1.${USER_ID}`)
+        const file = what === 'another wine' ? [rows[1]] : [{ ...rows[0], notes: 'From the file' }, rows[1]]
+        await page.locator('input[type=file][accept="application/json"]').setInputFiles({ name: 'decanti.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) })
+        await later(2500)
+        assert.doesNotMatch(await page.evaluate(() => window.said.join('\n')), /Decanti export|didn't fit/, what)
+        assert.ok(cap.arrived.some((names) => names.includes('Imported One')), `${what}: not saved`)
+        const check = async (when) => {
+          await page.locator('.cellar-segment-btn').nth(0).click()
+          await wineCard(page, NAME_21).waitFor()
+          assert.equal(await wishlist(), before + 1, `${what} ${when}`)
+          await expectUnsent(page, 1)
+          const queued = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), `decanti.cellar-outbox.v1.${USER_ID}`)
+          assert.deepEqual(queued.map(({ wine }) => [wine.name, wine.notes === 'From the file']), [[NAME_21, what !== 'another wine']], `${what} ${when}`)
+        }
+        await check('imported')
+        await page.reload()
+        await store.asked(2)
+        store.answer(2, 'unconfirmed')
+        await expectUnsent(page, 1)
+        await check('started again')
+      })
+    }))
+  },
+  '108 held wine: a failed profile read after someone else is no answer, and a save cut off by a force-quit counts as made under Pro (#564, criterion 7)': async () => {
+    await Promise.all(['unconfirmed', 'inactive'].map(async (answer) => {
+      const cap = fullCellar()
+      let down = false
+      const unread = ({ url }) => (down && url.searchParams.get('select')?.includes('referral_code') ? DOWN : undefined)
+      await missedMember({ extraRoutes: { ...cap.routes, [`GET ${PROFILES}`]: unread } }, async (page, store) => {
+        await startMissed(page, store)
+        await page.context().setOffline(true)
+        await typeWine(page, NAME_21)
+        await saveWine(page)
+        await later(1000)
+        await page.context().setOffline(false)
+        await expectUnsent(page, 1)
+        await signOut(page)
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' }).click()
+        await page.locator('.auth-choices').waitFor()
+        await signIn(page)
+        await store.asked(2)
+        store.answer(2, 'inactive')
+        await later(2000)
+        // The first person's profile can't be read on their return: only its whole read fails.
+        down = true
+        const refused = cap.refused
+        await signInFirstPersonAgain(page)
+        await later(3000)
+        await tab(page, 'Cellar')
+        await wineCard(page, NAME_21).waitFor()
+        assert.ok(cap.refused > refused, 'never refused')
+        assert.deepEqual(await outbox(page), [`upsert ${NAME_21}`], 'unread')
+        assert.doesNotMatch(await page.evaluate(() => window.said.join('\n')), /didn't fit/)
+        // Read at the next launch: then it is an answer.
+        down = false
+        await page.reload()
+        await store.asked(3)
+        store.answer(3, answer)
+        if (answer === 'unconfirmed') {
+          await expectUnsent(page, 1)
+          await wineCard(page, NAME_21).waitFor()
+          assert.deepEqual(await outbox(page), [`upsert ${NAME_21}`], answer)
+        } else {
+          await page.locator('.toast').filter({ hasText: "didn't fit in your free cellar" }).waitFor({ timeout: 10_000 })
+          await wineCard(page, NAME_21).waitFor({ state: 'detached' })
+          assert.deepEqual(await outbox(page), [], answer)
+        }
+      })
+    }))
+    const cap = fullCellar()
+    const post = cap.routes['POST /rest/v1/wines']
+    let hang = false
+    cap.routes['POST /rest/v1/wines'] = (request) => (hang ? new Promise(() => {}) : post(request))
+    await missedMember({ extraRoutes: cap.routes }, async (page, store) => {
+      await startMissed(page, store)
+      hang = true
+      await typeWine(page, NAME_21)
+      await page.locator('.wine-form-modal button[type=submit]').click()
+      await page.waitForFunction((key) => localStorage.getItem(key) !== null, `decanti.cellar-outbox.v1.${USER_ID}`)
+      const [entry] = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), `decanti.cellar-outbox.v1.${USER_ID}`)
+      assert.equal(entry.pro, true, 'not marked while on its way')
+    })
+  },
+  '109 held wine: two held wines a free account is then refused are said once (#564, criterion 5)': async () => {
+    const cap = fullCellar()
+    const post = cap.routes['POST /rest/v1/wines']
+    let release
+    let slow = false
+    cap.routes['POST /rest/v1/wines'] = (request) => {
+      if (!slow || ![request.body].flat().some((row) => row.name === 'Twenty Second')) return post(request)
+      slow = false
+      return new Promise((resolve) => (release = () => resolve(post(request))))
+    }
+    await missedMember({ extraRoutes: cap.routes }, async (page, store) => {
+      await startMissed(page, store)
+      await page.context().setOffline(true)
+      for (const name of [NAME_21, 'Twenty Second']) {
+        await typeWine(page, name)
+        await saveWine(page)
+        await later(500)
+      }
+      await page.context().setOffline(false)
+      await expectUnsent(page, 2)
+      // The second is still on its way when the store says no.
+      slow = true
+      await page.reload()
+      await store.asked(2)
+      await later(1500)
+      assert.ok(release, 'the second was never sent')
+      store.answer(2, 'inactive')
+      await isFree(page)
+      release()
+      await later(4000)
+      assert.deepEqual(await outbox(page), [])
+      assert.equal(await page.evaluate(() => window.said.filter((words) => /didn't fit/.test(words)).length), 1)
+    })
+  },
 }
 
 let failed = 0

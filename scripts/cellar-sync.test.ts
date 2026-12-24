@@ -167,3 +167,15 @@ test('holding a save on a full phone never costs a waiting change its photo (#52
   sync.holdUpsert('me', wine('sending', { photos: [photo] }), 'enjoyment', 2)
   assert.deepEqual(sync.loadOutbox('me').map((e: { wine: { photos: string[] } }) => e.wine.photos.length), [1, 0])
 })
+
+test('a change held while it is sent directly keeps the Pro mark (#564)', (t) => {
+  const store = new Map<string, string>()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
+  })
+  t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'))
+  sync.holdUpsert('me', wine('pro'), 'enjoyment', 1, true)
+  sync.holdUpsert('me', wine('free'), 'enjoyment', 2)
+  assert.deepEqual(sync.loadOutbox('me').map((e: { pro?: true }) => e.pro), [true, undefined])
+})

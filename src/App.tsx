@@ -125,6 +125,7 @@ import {
   flushOutbox,
   holdUpsert,
   type OutboxEntry,
+  applyOutbox,
   loadOutbox,
   outboxEntryId,
   queueDelete,
@@ -2267,7 +2268,7 @@ export default function App() {
       // Kept on the phone while it is on its way, in case the app is closed first (#525).
       // The queue passes over it meanwhile (`isSentDirectly`).
       const heldAt = Date.now()
-      holdUpsert(userId, wine, rankingPreference, heldAt)
+      holdUpsert(userId, wine, rankingPreference, heldAt, proRef.current)
       /** A newer change to this wine has taken its place in the queue, and stays. */
       const letGo = () =>
         saveOutbox(userId, loadOutbox(userId).filter((e) => outboxEntryId(e) !== wine.id || e.queuedAt !== heldAt))
@@ -2424,18 +2425,24 @@ export default function App() {
   }
   /** The account whose queue has a wine the free cap refused, kept because the server may have missed a purchase (#564). */
   const heldForProRef = useRef<string | null>(null)
-  const profileLoadedRef = useRef(profileLoaded)
-  profileLoadedRef.current = profileLoaded
+  /** Which wines those are, as `account:wine`. One is held only while it is still queued. */
+  const heldWineKeysRef = useRef(new Set<string>())
+  function heldEntries(userId: string): OutboxEntry[] {
+    return loadOutbox(userId).filter((e) => e.op === 'upsert' && heldWineKeysRef.current.has(`${userId}:${e.wine.id}`))
+  }
   /**
    * A full free cellar is no final answer while the screen says Pro, nor for a change
-   * made under Pro while a sign-in is still finding out: someone else signing in here
-   * removes the saved plan.
+   * made under Pro until a profile has been read: someone else signing in here removes
+   * the saved plan, and a read that failed says nothing. `alongside`: this send already
+   * holds one, and the send that follows answers them together, with one toast.
    */
-  function holdForPro(userId: string, error: unknown, entry: OutboxEntry): boolean {
+  function holdForPro(userId: string, error: unknown, entry: OutboxEntry, alongside: boolean): boolean {
     if (accountRef.current !== userId || !isFreeCellarFullError(error)) return false
-    const undecided = entry.op === 'upsert' && entry.pro === true && !profileLoadedRef.current && !hasSavedPlan(userId)
-    if (!proRef.current && !undecided) return false
+    const read = profileLoadRef.current?.userId === userId && profileLoadRef.current.state === 'loaded'
+    const undecided = entry.op === 'upsert' && entry.pro === true && !read && !hasSavedPlan(userId)
+    if (!proRef.current && !undecided && !alongside) return false
     heldForProRef.current = userId
+    heldWineKeysRef.current.add(`${userId}:${outboxEntryId(entry)}`)
     return true
   }
   /** The plan was just settled: a send already running may have been answered before that, so another follows it. */
@@ -2449,7 +2456,7 @@ export default function App() {
     heldForProRef.current = null
     void sendQueueAgain(cloudUser.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cloudUser?.id, pro, profileLoaded])
+  }, [cloudUser?.id, pro, profileLoaded, planReadFor])
   /** Whose "Try again" is running. */
   const [resendingFor, setResendingFor] = useState<string | null>(null)
   async function resendUnsent() {
@@ -2468,6 +2475,12 @@ export default function App() {
     const keyOf = (entry: OutboxEntry) => `${outboxEntryId(entry)}:${entry.queuedAt}`
     const tried = new Set<string>()
     let left = false
+    let holding = false
+    const hold = (error: unknown, entry: OutboxEntry) => {
+      const held = holdForPro(userId, error, entry, holding)
+      holding ||= held
+      return held
+    }
     // Again for what was queued while this ran.
     for (;;) {
       const queued = loadOutbox(userId).filter((entry) => !tried.has(keyOf(entry)) && !isSentDirectly(userId, outboxEntryId(entry)))
@@ -2478,9 +2491,9 @@ export default function App() {
         upsert: (wine, pref) => still(() => upsertWine(userId, wine, pref ?? rankingPreference)),
         remove: (id) => still(() => deleteWine(userId, id)),
         // A refusal nobody is there to be told about: asked again when the account is open.
-        isTemporary: (error, entry) => !isOpen() || isTemporaryFailure(error) || holdForPro(userId, error, entry),
+        isTemporary: (error, entry) => !isOpen() || isTemporaryFailure(error) || hold(error, entry),
         mayBeThisChange: (error, entry) =>
-          isOpen() && !isNetworkError(error) && (mayBeThisChange(error) || holdForPro(userId, error, entry)),
+          isOpen() && !isNetworkError(error) && (mayBeThisChange(error) || hold(error, entry)),
       })
       // Keep anything queued while this ran, and whatever didn't go through.
       const sent = new Set(
@@ -2862,10 +2875,14 @@ export default function App() {
       if (cloudUser && awayRef.current) {
         queueChange(cloudUser.id, ...next.filter((w) => brought.has(w.id)))
       } else if (cloudUser) {
-        const synced = await bulkUpsertWines(cloudUser.id, next, rankingPreference)
+        // A wine the free cap refused still waits in the queue. Sent here it would have the whole import refused (#564).
+        const held = new Set(heldEntries(cloudUser.id).map(outboxEntryId))
+        queueChange(cloudUser.id, ...next.filter((w) => held.has(w.id) && brought.has(w.id)))
+        const synced = await bulkUpsertWines(cloudUser.id, next.filter((w) => !held.has(w.id)), rankingPreference)
         if (accountRef.current !== cloudUser.id) return
-        setWines(synced)
-        winesRef.current = synced
+        const shown = applyOutbox(synced, heldEntries(cloudUser.id))
+        setWines(shown)
+        winesRef.current = shown
         sendSoon()
       }
     } catch {

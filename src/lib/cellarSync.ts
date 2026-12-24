@@ -115,8 +115,8 @@ export function saveOutbox(userId: string, outbox: OutboxEntry[]): void {
  * Holds a change that is being sent directly, so it survives the app closing.
  * Short of room, only its own unsent photos are left out, never a waiting change's.
  */
-export function holdUpsert(userId: string, wine: Wine, pref: RankingPreference, queuedAt: number): void {
-  const hold = (held: Wine) => write(cellarOutboxKey(userId), queueUpsert(loadOutbox(userId), held, pref, queuedAt))
+export function holdUpsert(userId: string, wine: Wine, pref: RankingPreference, queuedAt: number, pro = false): void {
+  const hold = (held: Wine) => write(cellarOutboxKey(userId), queueUpsert(loadOutbox(userId), held, pref, queuedAt, pro))
   if (!hold(wine)) hold(withoutLocalPhotos(wine))
 }
 
