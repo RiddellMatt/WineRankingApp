@@ -589,7 +589,7 @@ await run('account-switch', {
   await finishSignIn(page)
   await page.getByRole('dialog', { name: 'Save your account' }).waitFor({ state: 'detached', timeout: 15_000 })
   await page.waitForTimeout(1500)
-  const user = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => /auth-token/.test(k)).map(([, v]) => JSON.parse(v).user?.id)[0])
+  const user = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => /auth-token$/.test(k)).map(([, v]) => JSON.parse(v).user?.id)[0])
   assert.equal(user, SECOND_USER_ID, 'the second account is signed in')
   assert.equal(await page.locator('.menu-result').count(), 0, 'the first account’s results are still here')
   later.open()
