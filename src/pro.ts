@@ -108,8 +108,9 @@ export function saveProPlan(
 }
 
 /**
- * Pro from a store purchase or restore, or a promo code, whatever the profile says
- * so far. It clears the 7 days: the store or the server has just confirmed the plan.
+ * Pro from a store purchase or restore, a launch check that found the subscription
+ * in the store (Matt, #525), or a promo code, whatever the profile says so far. It
+ * clears the 7 days: the store or the server has just confirmed the plan.
  * This is the only place that decides so. To keep them running instead, carry over
  * the saved `unconfirmedSince`, `unconfirmedOpens` and `seenAt` here.
  */
@@ -197,8 +198,12 @@ export function createProfileOrder() {
   const newest = new Map<string, number>()
   /** The newest read that said free, which may still be waiting to be used. */
   const newestFree = new Map<string, number>()
-  /** Accounts whose store purchase or restore the server hasn't confirmed yet. */
-  const fromStore = new Set<string>()
+  /** Accounts the store says are Pro while the server doesn't, and since which ticket. */
+  const fromStore = new Map<string, number>()
+  /** The last ticket out when the server said paid, or the store said no. A store check asked by then is out of date. */
+  const settled = new Map<string, number>()
+  /** The same for signing out, whoever it was. */
+  let signedOut = 0
   return {
     start: (): number => ++issued,
     /** A read said free. A launch uses that only at its end, but from now on no older `pro` answer counts. */
@@ -218,22 +223,42 @@ export function createProfileOrder() {
      */
     unlocked(accountId: string, store = false): void {
       newest.set(accountId, ++issued)
-      if (store) fromStore.add(accountId)
+      if (store) fromStore.set(accountId, issued)
     },
     /**
-     * A current answer as the app should show it. After a store purchase or
-     * restore, "free" means the server hasn't caught up, whichever read says it,
-     * until one says paid or the app starts again. `read`: false for an answer
-     * the app made itself, which ends nothing.
+     * The launch's store check, asked at `asked`, found a live subscription the server
+     * doesn't know: from now on it stands like a purchase (#525). False, and nothing
+     * changes, if the server said paid, the store said no or someone signed out since.
+     */
+    storeSaysPro(accountId: string, asked: number): boolean {
+      if (asked <= Math.max(signedOut, settled.get(accountId) ?? 0)) return false
+      fromStore.set(accountId, Math.max(asked, fromStore.get(accountId) ?? 0))
+      return true
+    },
+    /** The store check, asked at `asked`, found no live subscription: the server's "free" counts again, unless Pro was bought since. */
+    storeSaysFree(accountId: string, asked: number): void {
+      settled.set(accountId, Math.max(asked, settled.get(accountId) ?? 0))
+      if ((fromStore.get(accountId) ?? Infinity) <= asked) fromStore.delete(accountId)
+    },
+    /**
+     * A current answer as the app should show it. After a store purchase, a
+     * restore or a launch check that found the subscription, "free" means the
+     * server hasn't caught up, whichever read says it, until one says paid, the
+     * store says no, the person signs out or the app starts again. `read`: false
+     * for an answer the app made itself, which ends nothing.
      */
     answer<T extends ProfilePlan>(accountId: string, profile: T, read = true): T {
       if (!profile.isPro) return fromStore.has(accountId) ? { ...profile, isPro: true } : profile
-      if (read) fromStore.delete(accountId)
+      if (read) {
+        fromStore.delete(accountId)
+        settled.set(accountId, issued)
+      }
       return profile
     },
     /** Signed out. */
     forgetStore(): void {
       fromStore.clear()
+      signedOut = issued
     },
   }
 }
