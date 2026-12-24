@@ -47,7 +47,7 @@ await page.close() // the script ends once every page is closed
 - **What the app sends for an account:** every request to its tables, photos, functions or `/auth/v1/user` is checked. One with the public key or a token that ran out is named and fails the run, offline too (#452). `isAccountData(url)` says whether a request is one of these.
 - **A second person:** `openApp({ account: 'guest', emailAccount: 'pro' })` makes any email and password open someone else's account, with their own id (`SECOND_USER_ID` in `backend.mjs`) and wines.
 - **A toast over another screen:** call `showToast(page)` on the cellar, then go to the screen. It works under an open sheet too.
-- **A store that says yes:** `openApp({ store: true })` swaps in `scripts/harness/store.ts`: restoring from the Pro sheet succeeds and linking it to the account doesn't. The launch's store check says no, unless the page has a `harnessReconcile` function that answers true (`page.exposeFunction`). It isn't RevenueCat, so it proves only what the app does with the answer.
+- **A store that says yes:** `openApp({ store: true })` swaps in `scripts/harness/store.ts`: restoring from the Pro sheet succeeds and linking it to the account doesn't. The launch's store check can't be asked, unless the page has a `harnessReconcile` function (`page.exposeFunction`) that answers `'confirmed'` (or true), `'unconfirmed'` (subscribed, but the server doesn't have it) or `'inactive'`. It isn't RevenueCat, so it proves only what the app does with the answer.
 - **A phone's sign-in browser:** `openApp({ phone: 'ios' })`, or `'android'`, swaps in `scripts/harness/phone.ts`: the app thinks it runs on that phone, and Apple and Google go through a stand-in browser that opens nothing (#458). Then:
 
   ```js

@@ -329,3 +329,54 @@ test('after a store unlock, "free" stands aside for that account until a read sa
   order.forgetStore()
   assert.equal(order.answer('a', FREE).isPro, false)
 })
+
+test('a launch store check that found the subscription stands like a purchase, until the server says paid (#525)', () => {
+  const order = createProfileOrder()
+  assert.equal(order.storeSaysPro('a', order.start()), true)
+  assert.deepEqual([order.answer('a', FREE).isPro, order.answer('b', FREE).isPro], [true, false])
+  // Saved like a purchase: the 7 days start afresh, and it is this account's only.
+  saveUnlockedPro('a', order.answer('a', FREE), NOW)
+  assert.deepEqual([saved('a', at(30)), saved('b', at(30))], [true, false])
+  order.answer('a', PAID)
+  assert.equal(order.answer('a', FREE).isPro, false)
+  assert.equal(applyProfilePlan('a', FREE, NOW), false)
+  assert.equal(store.size, 0)
+})
+
+test('a store check is out of date once the server said paid, the store said no or the person signed out (#525)', () => {
+  for (const since of ['paid', 'inactive', 'signed out'] as const) {
+    const order = createProfileOrder()
+    const asked = order.start()
+    if (since === 'paid') order.answer('a', PAID)
+    if (since === 'inactive') order.storeSaysFree('a', order.start())
+    if (since === 'signed out') order.forgetStore()
+    assert.equal(order.storeSaysPro('a', asked), false, since)
+    assert.equal(order.answer('a', FREE).isPro, false, since)
+    // The next check counts.
+    assert.equal(order.storeSaysPro('a', order.start()), true, since)
+  }
+})
+
+test('the store saying no ends what it said before, but not a purchase made since it was asked (#525)', () => {
+  const order = createProfileOrder()
+  order.storeSaysPro('a', order.start())
+  order.storeSaysFree('b', order.start())
+  assert.equal(order.answer('a', FREE).isPro, true, 'that was about someone else')
+  order.storeSaysFree('a', order.start())
+  assert.equal(order.answer('a', FREE).isPro, false)
+  const asked = order.start()
+  order.unlocked('a', true)
+  order.storeSaysFree('a', asked)
+  assert.equal(order.answer('a', FREE).isPro, true)
+  // Nor does a "no" asked before the latest "yes".
+  const twice = createProfileOrder()
+  const [first, no, second] = [twice.start(), twice.start(), twice.start()]
+  twice.storeSaysPro('a', first)
+  twice.storeSaysPro('a', second)
+  twice.storeSaysFree('a', no)
+  assert.equal(twice.answer('a', FREE).isPro, true)
+  // And an older "yes" doesn't take the purchase's place.
+  order.storeSaysPro('a', asked)
+  order.storeSaysFree('a', asked)
+  assert.equal(order.answer('a', FREE).isPro, true)
+})

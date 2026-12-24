@@ -120,3 +120,25 @@ test('a change the server keeps failing on waits, and never blocks the ones behi
   assert.deepEqual([result.saved.map((s: { queuedId: string }) => s.queuedId), removed, result.stopped], [['fine'], ['gone'], false])
   assert.deepEqual(result.remaining.map((e: { queuedAt: number }) => e.queuedAt), [1])
 })
+
+test('holding a save on a full phone never costs a waiting change its photo (#525)', (t) => {
+  const kept = new Map<string, string>()
+  let room = Infinity
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (value.length > room) throw new Error('QuotaExceededError')
+        kept.set(key, value)
+      },
+      removeItem: (key: string) => void kept.delete(key),
+    },
+  })
+  t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'))
+  const photo = `data:image/png;base64,${'a'.repeat(500)}`
+  sync.holdUpsert('me', wine('waiting', { photos: [photo] }), 'enjoyment', 1)
+  room = 900
+  sync.holdUpsert('me', wine('sending', { photos: [photo] }), 'enjoyment', 2)
+  assert.deepEqual(sync.loadOutbox('me').map((e: { wine: { photos: string[] } }) => e.wine.photos.length), [1, 0])
+})

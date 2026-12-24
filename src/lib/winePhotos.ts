@@ -1,5 +1,6 @@
 import { resizeImageFile } from './imageResize'
-import { getSupabase } from './supabase'
+import { cancelledBy, getSupabase } from './supabase'
+import { stopIfCancelled } from './timeLimit'
 import { MAX_WINE_PHOTOS, normalizeWinePhotos } from './wineMoments'
 import type { Wine } from '../types'
 
@@ -55,19 +56,21 @@ function storagePathFromPublicUrl(url: string): string | null {
   }
 }
 
-async function uploadDataUrl(userId: string, wineId: string, dataUrl: string): Promise<string> {
+async function uploadDataUrl(userId: string, wineId: string, dataUrl: string, signal?: AbortSignal): Promise<string> {
   const supabase = getSupabase()
   const path = `${userId}/${wineId}/${crypto.randomUUID()}.jpg`
-  const { error } = await supabase.storage.from(WINE_PHOTO_BUCKET).upload(path, dataUrlToBlob(dataUrl), {
-    contentType: 'image/jpeg',
-    upsert: false,
-  })
+  const { error } = await cancelledBy(signal, path, () =>
+    supabase.storage.from(WINE_PHOTO_BUCKET).upload(path, dataUrlToBlob(dataUrl), {
+      contentType: 'image/jpeg',
+      upsert: false,
+    }),
+  )
   if (error) throw photoSetupError(error)
   const { data } = supabase.storage.from(WINE_PHOTO_BUCKET).getPublicUrl(path)
   return data.publicUrl
 }
 
-async function removeDroppedPhotos(userId: string, wineId: string, kept: string[]): Promise<void> {
+async function removeDroppedPhotos(userId: string, wineId: string, kept: string[], signal?: AbortSignal): Promise<void> {
   const folder = `${userId}/${wineId}`
   const keptPaths = new Set(
     kept.map(storagePathFromPublicUrl).filter((path): path is string => path?.startsWith(`${folder}/`) ?? false),
@@ -78,22 +81,25 @@ async function removeDroppedPhotos(userId: string, wineId: string, kept: string[
     .filter((file) => file.name && !keptPaths.has(`${folder}/${file.name}`))
     .map((file) => `${folder}/${file.name}`)
   if (drop.length === 0) return
+  // A later send may have added photos since this list was asked for.
+  stopIfCancelled(signal)
   await getSupabase().storage.from(WINE_PHOTO_BUCKET).remove(drop)
 }
 
 /** Upload new data-URL photos and drop storage files the card no longer uses. */
-export async function persistWinePhotos(userId: string, wine: Wine): Promise<Wine> {
+export async function persistWinePhotos(userId: string, wine: Wine, signal?: AbortSignal): Promise<Wine> {
   const photos = normalizeWinePhotos(wine.photos).slice(0, MAX_WINE_PHOTOS)
   const next: string[] = []
   for (const photo of photos) {
     if (photo.startsWith('data:')) {
-      next.push(await uploadDataUrl(userId, wine.id, photo))
+      stopIfCancelled(signal)
+      next.push(await uploadDataUrl(userId, wine.id, photo, signal))
     } else {
       next.push(photo)
     }
   }
   try {
-    await removeDroppedPhotos(userId, wine.id, next)
+    await removeDroppedPhotos(userId, wine.id, next, signal)
   } catch {
     // A leftover file should not block saving the bottle.
   }

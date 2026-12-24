@@ -30,7 +30,7 @@ import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/banner
 import { useUpdateRequired } from './lib/minVersion'
 import { isNativeApp } from './lib/platform'
 import { notePaywallSource, setUserProperties, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
-import { isStoreBillingConfigured, reconcileProWithSupabase } from './lib/revenueCat'
+import { askStoreForPro, isStoreBillingConfigured } from './lib/revenueCat'
 import { useAuth } from './context/AuthContext'
 import type { AddWineDestination } from './lib/addWine'
 import { AuthScreen } from './components/AuthScreen'
@@ -119,9 +119,11 @@ import {
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
 import { STORAGE_PREFIX } from './brand'
-import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, upsertWine } from './lib/wineDb'
+import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, qualifyInvite, upsertWine } from './lib/wineDb'
+import { SAVE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
+  holdUpsert,
   type OutboxEntry,
   loadOutbox,
   outboxEntryId,
@@ -427,6 +429,9 @@ export default function App() {
     setPlan(plan)
   }
   const pro = plan.pro
+  /** Read after a wait, when the plan may have changed. */
+  const proRef = useRef(pro)
+  proRef.current = pro
   const [view, setView] = useState<View>('cellar')
   const [accountHighlight, setAccountHighlight] = useState(false)
   const [paywallSource, setPaywallSource] = useState<PaywallSource | null>(null)
@@ -529,6 +534,8 @@ export default function App() {
   /** Who is signed in now, for saves that finish after an account switch. */
   const accountRef = useRef(cloudUser?.id)
   accountRef.current = cloudUser?.id
+  /** Newly tried wines the server hasn't answered for, each with its version from before (#525). */
+  const awaitingRef = useRef(new Map<string, Wine | undefined>())
   const importInputRef = useRef<HTMLInputElement>(null)
   const contentRef = useRef<HTMLElement>(null)
 
@@ -743,6 +750,17 @@ export default function App() {
 
   const referralCountRef = useRef(0)
 
+  /** The cellar as it counts for badges and points: what still awaits the server isn't in it yet. */
+  const asSettled = useCallback((cellarWines: Wine[]): Wine[] => {
+    const awaiting = awaitingRef.current
+    if (awaiting.size === 0) return cellarWines
+    return cellarWines.flatMap((wine) => {
+      if (!awaiting.has(wine.id)) return [wine]
+      const before = awaiting.get(wine.id)
+      return before ? [before] : []
+    })
+  }, [])
+
   const buildBadgeInput = useCallback(
     (cellarWines: Wine[], friends: number): BadgeInput => ({
       wines: cellarWines,
@@ -902,7 +920,10 @@ export default function App() {
   const pushXpFeedback = useCallback(
     (previous: BadgeInput, next: BadgeInput) => {
       if (!xpFeedbackReadyRef.current) return
-      const delta = computePlayerXpDelta(previous, next)
+      const delta = computePlayerXpDelta(
+        { ...previous, wines: asSettled(previous.wines) },
+        { ...next, wines: asSettled(next.wines) },
+      )
       if (delta.gained <= 0) return
       const items: XpFeedbackToastItem[] = []
       if (delta.leveledUp) {
@@ -912,11 +933,14 @@ export default function App() {
       }
       setXpToastItems((prev) => [...prev, ...items])
     },
-    [],
+    [asSettled],
   )
 
   const applyBadgeProgressChange = useCallback(
-    (previous: BadgeInput, next: BadgeInput) => {
+    (previousAll: BadgeInput, nextAll: BadgeInput) => {
+      // Else another change would mark a waiting wine's badges earned, unannounced.
+      const previous = { ...previousAll, wines: asSettled(previousAll.wines) }
+      const next = { ...nextAll, wines: asSettled(nextAll.wines) }
       const earned =
         earnedBadgeTiersRef.current ??
         (cloudUser ? lockedBadgeSnapshot() : loadEarnedBadgeTiers() ?? lockedBadgeSnapshot())
@@ -964,7 +988,7 @@ export default function App() {
       pushBadgeUnlocks(unlocks)
       void persistProgressToCloud(nextEarned, newJourneyIds, unlocks)
     },
-    [cloudUser, pushBadgeUnlocks, pushJourneyCompletions, persistProgressToCloud],
+    [asSettled, cloudUser, pushBadgeUnlocks, pushJourneyCompletions, persistProgressToCloud],
   )
 
   const applyBadgeProgressChangeRef = useRef(applyBadgeProgressChange)
@@ -1053,10 +1077,33 @@ export default function App() {
    * `ticket` is a read's place in line (`createProfileOrder`); a save has none.
    * `planOnly` keeps the rest of a profile already on screen, which may be newer.
    * `built`: the app made the answer itself, from the store check, so no read said it.
-   * False when the answer is for another account or out of date.
+   * `launch`: the launch load's own answer.
+   * False when the answer is for another account or out of date, or has to wait for the store.
    */
-  function applyProfile(userId: string, p: UserProfile, ticket?: number, planOnly = false, built = false): boolean {
+  function applyProfile(
+    userId: string,
+    p: UserProfile,
+    ticket?: number,
+    { planOnly = false, built = false, launch = false } = {},
+  ): boolean {
     if (accountRef.current !== userId || p.id !== userId) return false
+    // The launch load hasn't yet found out whether the store backs a saved Pro plan
+    // (#525): it is still on its way, or it failed. It reads the profile again after
+    // asking, so only an edit is shown now.
+    const load = profileLoadRef.current?.userId === userId ? profileLoadRef.current.state : null
+    if (
+      !launch &&
+      isStoreBillingConfigured() &&
+      (load === 'loading' || load === 'failed') &&
+      planFromProfile(p) === 'free' &&
+      loadSavedPro(userId, false)
+    ) {
+      if (ticket === undefined) setProfile({ ...p, isPro: true })
+      else profileOrder.heardFree(userId, ticket)
+      // A failed load asked nothing: run it again.
+      if (load === 'failed') retryProfile()
+      return false
+    }
     if (ticket !== undefined) {
       if (!profileOrder.take(userId, ticket, planFromProfile(p) === 'pro')) return false
       if (profileLoadRef.current?.userId === userId) profileLoadRef.current = { userId, state: 'loaded' }
@@ -1268,7 +1315,7 @@ export default function App() {
       if (answer.id !== userId) return
       const plan = planFromProfile(answer)
       if (plan === 'free') profileOrder.heardFree(userId, ticket)
-      if (plan === 'pro' && applyProfile(userId, answer, ticket, built || cancelled, built)) {
+      if (plan === 'pro' && applyProfile(userId, answer, ticket, { planOnly: built || cancelled, built, launch: true })) {
         shown = answer
         setProfileLoaded(true)
       }
@@ -1285,15 +1332,21 @@ export default function App() {
           isStoreBillingConfigured()
         ) {
           const asked = profileOrder.start()
-          const synced = await reconcileProWithSupabase(userId)
-          if (synced) {
-            // The server just confirmed Pro, so a failed second read doesn't undo it.
-            // Started over since: a read made meanwhile may know more.
-            ticket = cancelled ? asked : profileOrder.start()
+          const store = await askStoreForPro(userId)
+          if (store === 'inactive') profileOrder.storeSaysFree(userId, asked)
+          // Subscribed, but the server doesn't know: Pro all the same, like a purchase
+          // that couldn't be linked (Matt, #525). Not for whoever signed in since.
+          const unlinked =
+            store === 'unconfirmed' && accountRef.current === userId && profileOrder.storeSaysPro(userId, asked)
+          const active = store === 'confirmed' || unlinked
+          if (active) {
+            // The store or the server just confirmed Pro, so a failed second read doesn't undo it.
+            // Confirmed by the server but started over since: a read made meanwhile may know more.
+            ticket = cancelled && !unlinked ? asked : profileOrder.start()
             p = { ...p, isPro: true }
             hear(p, ticket, true)
           }
-          if (synced && !cancelled) {
+          if (active && !cancelled) {
             const next = profileOrder.start()
             const confirmed = await fetchMyProfile().catch(() => null)
             if (confirmed) {
@@ -1318,7 +1371,7 @@ export default function App() {
           }
         }
         if (!cancelled) {
-          const outOfDate = p !== null && p !== shown && !applyProfile(userId, p, ticket)
+          const outOfDate = p !== null && p !== shown && !applyProfile(userId, p, ticket, { launch: true })
           // No answer isn't "free": the saved plan stands.
           settleProfileLoad(userId, p === null)
           // Pro was unlocked while this was on its way and nothing has been read since.
@@ -1455,7 +1508,7 @@ export default function App() {
       try {
         const discarded = await discardLocalProgressIfReset(cloudUser.id)
         if (discarded && !cancelled) setProgressResetTick((tick) => tick + 1)
-        const cellar = winesRef.current
+        const cellar = asSettled(winesRef.current)
         const syncedJourneys = await syncJourneyCompletions(cloudUser.id, cellar)
         if (cancelled) return
         completedJourneysRef.current = syncedJourneys
@@ -1489,6 +1542,7 @@ export default function App() {
     cellarProgressReady,
     ensureBadgeHydrated,
     buildBadgeInput,
+    asSettled,
     friendCount,
     profile?.qualifiedReferralCount,
   ])
@@ -2120,7 +2174,12 @@ export default function App() {
     track({ name: 'ranking_preference_prompt_dismissed', props: { rated_count: ratedTriedCount } })
   }
 
-  async function persistWine(wine: Wine): Promise<boolean> {
+  /**
+   * False when the wine wasn't kept. `onRefused` hears it when the server refused it
+   * while the screen says Pro (a purchase it hasn't caught up with), so an upgrade
+   * offer would be wrong.
+   */
+  async function persistWine(wine: Wine, onRefused: (message: string) => void = showError): Promise<boolean> {
     const previousWines = winesRef.current
     // Build the next cellar here, not inside a setWines updater: React can run
     // an updater later, which left this empty and made the next render count the
@@ -2139,28 +2198,69 @@ export default function App() {
     }
     const previousInput = buildBadgeInput(previousWines, badgeFriendCountRef.current)
     const nextInput = buildBadgeInput(nextWines, friendCount)
-    if (counted) applyBadgeProgressChangeRef.current(previousInput, nextInput)
-    if (!counted) {
-      // Nothing to announce yet.
-    } else if (xpFeedbackReadyRef.current) {
-      pushXpFeedback(previousInput, nextInput)
-    } else {
-      const pending = pendingXpRef.current
-      pendingXpRef.current = pending
-        ? { previous: pending.previous, next: nextInput }
-        : { previous: previousInput, next: nextInput }
+    /** Badges and points for this change. */
+    const announce = (from: BadgeInput, to: BadgeInput) => {
+      if (!counted) return
+      applyBadgeProgressChangeRef.current(from, to)
+      if (xpFeedbackReadyRef.current) {
+        pushXpFeedback(from, to)
+      } else {
+        const pending = pendingXpRef.current
+        pendingXpRef.current = pending ? { previous: pending.previous, next: to } : { previous: from, next: to }
+      }
     }
-    if (cloudUser && mustQueue(wine.id)) {
+    const queue = cloudUser !== null && mustQueue(wine.id)
+    // A newly tried wine sent straight away can be refused (the free cellar cap), so
+    // it earns nothing until the server has answered.
+    const waitsForServer =
+      cloudUser !== null &&
+      !queue &&
+      wine.status !== 'wishlist' &&
+      previousWines.find((w) => w.id === wine.id)?.status !== 'tried'
+    const before = previousWines.find((w) => w.id === wine.id)
+    if (waitsForServer) awaitingRef.current.set(wine.id, before)
+    let announced = !waitsForServer
+    if (announced) announce(previousInput, nextInput)
+    /** Kept after all. Not news for whoever signed in meanwhile. */
+    const announceKept = () => {
+      if (announced) return
+      announced = true
+      awaitingRef.current.delete(wine.id)
+      if (accountRef.current !== cloudUser?.id) return
+      // Against the cellar as it is now: it may have changed while this was on its way.
+      const others = asSettled(winesRef.current).filter((w) => w.id !== wine.id)
+      const kept = winesRef.current.find((w) => w.id === wine.id) ?? wine
+      const friends = badgeFriendCountRef.current
+      announce(
+        buildBadgeInput(before ? [...others, before] : others, friends),
+        buildBadgeInput([...others, kept], friends),
+      )
+    }
+    if (cloudUser && queue) {
       queueChange(cloudUser.id, wine)
       if (awayRef.current) showToast(SAVED_ON_PHONE)
       else sendSoon()
     } else if (cloudUser) {
-      let arrived = false
+      const userId = cloudUser.id
+      // Kept on the phone while it is on its way, in case the app is closed first (#525).
+      // The queue passes over it meanwhile (`isSentDirectly`).
+      const heldAt = Date.now()
+      holdUpsert(userId, wine, rankingPreference, heldAt)
+      /** A newer change to this wine has taken its place in the queue, and stays. */
+      const letGo = () =>
+        saveOutbox(userId, loadOutbox(userId).filter((e) => outboxEntryId(e) !== wine.id || e.queuedAt !== heldAt))
       try {
         const wasQualified = profile?.referralStatus === 'qualified'
-        const synced = await sendDirect(cloudUser.id, wine.id, () => upsertWine(cloudUser.id, wine, rankingPreference))
-        arrived = true
-        const changedAgain = isQueued(cloudUser.id, wine.id)
+        // No answer in time is a dropped connection: the form doesn't wait for ever.
+        const synced = await sendDirect(userId, wine.id, () =>
+          withTimeLimit(SAVE_WAIT_MS, async (signal) => {
+            const saved = await upsertWine(userId, wine, rankingPreference, { signal, qualify: false })
+            letGo()
+            return saved
+          }),
+        )
+        announceKept()
+        const changedAgain = isQueued(userId, wine.id)
         sendSoon()
         // Changed again meanwhile: that change stays on screen, and is sent next.
         if (!changedAgain) {
@@ -2174,10 +2274,13 @@ export default function App() {
           })
         }
         if (wine.status !== 'wishlist' && wine.rating > 0) {
-          const ticket = profileOrder.start()
-          const nextProfile = await fetchMyProfile()
-          if (nextProfile) {
-            applyProfile(cloudUser.id, nextProfile, ticket)
+          // Not waited for: the wine is in the account, and the form is done.
+          void (async () => {
+            await qualifyInvite(synced)
+            const ticket = profileOrder.start()
+            const nextProfile = await fetchMyProfile()
+            if (!nextProfile) return
+            applyProfile(userId, nextProfile, ticket)
             if (!wasQualified && nextProfile.referralStatus === 'qualified') {
               setReferralNotice(
                 nextProfile.isPro
@@ -2185,30 +2288,30 @@ export default function App() {
                   : `Your invite counted. You have ${REFERRAL_MENU_SCAN_BONUS} extra free AI scans. Your friend gets a month of Pro when you subscribe.`,
               )
             }
-          }
+          })().catch((e: unknown) => console.error(e))
         }
       } catch (e) {
-        if (arrived) {
-          // Only the profile didn't load: the wine is in the account, and sending it again could undo a newer change.
-          console.error(e)
-          return true
-        }
+        letGo()
         // Changed or removed again while this was on its way: that one counts, whatever became of this.
         if (isQueued(cloudUser.id, wine.id)) {
+          announceKept()
           sendSoon()
           return accountRef.current === cloudUser.id
         }
         if (isFreeCellarFullError(e)) {
+          awaitingRef.current.delete(wine.id)
           if (accountRef.current !== cloudUser.id) return false
           setWines(previousWines)
           winesRef.current = previousWines
           if (counted) {
             badgeCellarBaselineRef.current = previousWines
-            applyBadgeProgressChangeRef.current(nextInput, previousInput)
+            if (announced) applyBadgeProgressChangeRef.current(nextInput, previousInput)
           }
-          openPaywall('cellar_full')
+          if (proRef.current) onRefused(failureMessage("Couldn't save that.", e))
+          else openPaywall('cellar_full')
           return false
         }
+        announceKept()
         if (e instanceof Error && e.message === CONTENT_REJECTED_MESSAGE) {
           showError(e.message, e)
           return true
@@ -2392,6 +2495,7 @@ export default function App() {
     })
   }
 
+  /** Returns why the wine wasn't saved, when the form should stay open and say so. */
   async function handleSave(wine: Wine, meta: { labelScanned: boolean } = { labelScanned: false }) {
     const savingWishlist = wine.status === 'wishlist'
     const exists = wines.some((w) => w.id === wine.id)
@@ -2421,9 +2525,12 @@ export default function App() {
       : null
     if (shareInput) topShareRef.current = shareInput
     const placement = newTried && !cellarUnknown ? rankPlacement(wines, normalized, rankingPreference) : null
-    const saved = await persistWine(normalized)
+    let notSaved: string | undefined
+    const saved = await persistWine(normalized, (message) => (notSaved = message))
     if (!saved) {
       topShareRef.current = null
+      // Still on the form, with all that was typed.
+      if (notSaved) return notSaved
       setFormOpen(false)
       return
     }
