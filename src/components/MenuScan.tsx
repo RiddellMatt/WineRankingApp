@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { predictScore } from '../lib/predictScore'
 import { compositeScore } from '../lib/ranking'
 import { PredictedScore } from './PredictedScore'
@@ -20,6 +20,7 @@ import {
   matchParsedMenuWines,
   mergeMenuMatches,
   rankedSince,
+  topPickCount,
   unrankedNotice,
   type MenuMatch,
 } from '../menuMatch'
@@ -81,6 +82,11 @@ function isOnline(): boolean {
   return typeof navigator === 'undefined' || navigator.onLine !== false
 }
 
+/** Above wines with no match: the whole list, or the ones after the ranked wines. */
+function noMatchLine(count: number): string {
+  return count === 1 ? 'We couldn’t rank this wine for you yet.' : 'We couldn’t rank these wines for you yet.'
+}
+
 function scoreClass(score: number): string {
   if (score >= 85) return 'great'
   if (score >= 70) return 'good'
@@ -123,7 +129,8 @@ export function MenuScan({
   const resultsRef = useRef<HTMLDivElement>(null)
   const failedRef = useRef<HTMLDivElement>(null)
   // Large text (#388) or a wide price (#405): those cards give the text and buttons the full width.
-  const [resultListRef, tightCards] = useTightCards()
+  const [scoredListRef, tightScored] = useTightCards()
+  const [unscoredListRef, tightUnscored] = useTightCards()
 
   // New results open at their header, not wherever the page was scrolled.
   const resultsKey = state.phase === 'results' ? state.matches.length : -1
@@ -325,6 +332,21 @@ export function MenuScan({
   const unranked = state.phase === 'results' && isUnranked(state.matches)
   const notice =
     state.phase === 'results' ? unrankedNotice(state.matches, wines, rankingPreference, tastePrior) : null
+  const matches = state.phase === 'results' ? state.matches : []
+  const topPicks = topPickCount(matches)
+  // The matcher sorts every wine it couldn't score last. Those get a list of their own under one line.
+  const scoredCount = matches.filter((m) => !m.fallback).length
+  // An unranked list has its own key: once ranked its cards gain a match circle, so they are measured again.
+  const groups = [
+    { key: 'scored', start: 0, list: matches.slice(0, scoredCount), ref: scoredListRef, tight: tightScored },
+    {
+      key: unranked ? 'unranked' : 'unscored',
+      start: scoredCount,
+      list: matches.slice(scoredCount),
+      ref: unscoredListRef,
+      tight: tightUnscored,
+    },
+  ].filter(({ list }) => list.length > 0)
   // Unranked results have their own line under the header.
   const showRateFirst = ratedCount === 0 && !tastePrior && !unranked
   const showQuota = aiAvailable && state.phase === 'results' && state.remaining != null
@@ -537,7 +559,7 @@ export function MenuScan({
       )}
 
       {notice === 'no-match' && (
-        <p className="menu-results-note">We couldn’t rank these wines for you yet.</p>
+        <p className="menu-results-note">{noMatchLine(matches.length)}</p>
       )}
 
       {state.phase === 'results' && menuScanDetailsLocked(pro, state.remaining) && (
@@ -554,152 +576,155 @@ export function MenuScan({
         </p>
       )}
 
-      {state.phase === 'results' && (
-        // A new list once it is ranked: the cards gain a match circle, so they are measured again.
-        <ol className="menu-results" key={unranked ? 'unranked' : 'ranked'} ref={resultListRef}>
-          {state.matches.map((m, i) => {
-            const detailsLocked = menuScanDetailsLocked(pro, state.remaining)
-            const key = matchKey(m, i)
-            const saved = isSaved(m) || savedKeys.has(key)
-            const saving = savingKey === key
-            const taste = menuMatchTaste(m)
-            const tasteLine = tasteSummaryLine(taste?.taste)
-            const tasteOpen = openTaste.has(key)
-            const tastePanelId = `menu-taste-${i}`
-            const cellarDraft = menuMatchToTriedDraft(m)
-            const cellarBtn = cellarButton(m)
-            const ratedBottle = m.cellarWine && compositeScore(m.cellarWine, rankingPreference) > 0 ? m.cellarWine : null
-            return (
-            <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}${unranked ? ' is-unranked' : ''}`} key={key}>
-              {!unranked && (
-                <div
-                  className={`menu-score ${scoreClass(m.score)}`}
-                  aria-label={`${m.score}% match`}
-                >
-                  <span aria-hidden="true">{m.score}%</span>
-                  <span className="menu-score-label" aria-hidden="true">match</span>
-                </div>
-              )}
-              <div className="menu-result-main">
-                <p className="menu-line">
-                  {i === 0 && !unranked && <span className="best-pick">Top pick</span>}
-                  {m.line}
-                </p>
-                {!detailsLocked && (
-                  <PredictedScore
-                    compact
-                    prediction={predictScore(
-                      { ...cellarDraft, ...menuScoreWords(m) },
-                      wines,
-                      rankingPreference,
-                      tastePrior,
-                      ratedBottle,
-                    )}
-                    ratedVintage={m.cellarVintage}
-                    locked={!pro}
-                    onUpgrade={() => onUpgrade()}
-                  />
-                )}
-                <FriendRatingsLine
-                  compact
-                  ratings={findFriendRatings(
-                    {
-                      name: m.wineName ?? m.line,
-                      winery: m.winery,
-                      extraText: `${m.line} ${m.description ?? ''}`,
-                    },
-                    friendWines,
-                  )}
-                />
-                {!detailsLocked && m.description && <p className="menu-desc">{m.description}</p>}
-                {!detailsLocked && (
-                  <div className="menu-reasons">
-                    {m.reasons.map((r) => (
-                      <span className="menu-reason" key={r}>
-                        {r}
-                      </span>
-                    ))}
+      {state.phase === 'results' && groups.map(({ key: groupKey, start, list, ref, tight }) => (
+        <Fragment key={groupKey}>
+          {groupKey === 'unscored' && <p className="menu-results-note">{noMatchLine(list.length)}</p>}
+          <ol className="menu-results" ref={ref}>
+            {list.map((m, at) => {
+              const i = start + at
+              const detailsLocked = menuScanDetailsLocked(pro, state.remaining)
+              const key = matchKey(m, i)
+              const saved = isSaved(m) || savedKeys.has(key)
+              const saving = savingKey === key
+              const taste = menuMatchTaste(m)
+              const tasteLine = tasteSummaryLine(taste?.taste)
+              const tasteOpen = openTaste.has(key)
+              const tastePanelId = `menu-taste-${i}`
+              const cellarDraft = menuMatchToTriedDraft(m)
+              const cellarBtn = cellarButton(m)
+              const ratedBottle = m.cellarWine && compositeScore(m.cellarWine, rankingPreference) > 0 ? m.cellarWine : null
+              return (
+              <li className={`menu-result${tight.has(at) ? ' is-tight' : ''}${m.fallback ? ' is-unranked' : ''}`} key={key}>
+                {!m.fallback && (
+                  <div
+                    className={`menu-score ${scoreClass(m.score)}`}
+                    aria-label={`${m.score}% match`}
+                  >
+                    <span aria-hidden="true">{m.score}%</span>
+                    <span className="menu-score-label" aria-hidden="true">match</span>
                   </div>
                 )}
-                {!detailsLocked && taste && tasteLine && (
-                  <div className={`menu-taste${tasteOpen ? ' open' : ''}`}>
-                    <button
-                      type="button"
-                      className="menu-taste-toggle"
-                      aria-expanded={tasteOpen}
-                      aria-controls={tastePanelId}
-                      onClick={() => toggleTaste(key)}
-                    >
-                      <span className="menu-taste-summary">
-                        <span className="menu-taste-label">Typical {taste.basedOn}:</span> {tasteLine}
-                        {'\u00a0'}
-                        <IconChevron className="ui-icon menu-taste-chevron" size={16} />
-                      </span>
-                    </button>
-                    <div className="menu-taste-panel" id={tastePanelId} inert={!tasteOpen}>
-                      <div className="menu-taste-panel-inner">
-                        <TasteDisplay taste={taste.taste} />
-                      </div>
-                    </div>
-                  </div>
-                )}
-                <div className="menu-result-actions">
-                  {!detailsLocked && onAddToCellar && (
-                    <button
-                      type="button"
-                      className={`btn ghost small menu-save-btn ${cellarBtn.inCellar ? 'saved' : ''}`}
-                      disabled={cellarBtn.inCellar}
-                      onClick={() => onAddToCellar(cellarDraft)}
-                    >
-                      {cellarBtn.label}
-                    </button>
-                  )}
+                <div className="menu-result-main">
+                  <p className="menu-line">
+                    {i < topPicks && <span className="best-pick">Top pick</span>}
+                    {m.line}
+                  </p>
                   {!detailsLocked && (
-                    <button
-                      type="button"
-                      className={`btn ghost small menu-save-btn ${saved ? 'saved' : ''}`}
-                      disabled={saved || saving}
-                      onClick={() => handleSaveToWishlist(m, key)}
-                    >
-                      <IconHeart size={16} filled={saved} />
-                      {saved ? SAVED_LABEL : saving ? 'Saving…' : pro ? 'Save to try' : 'Save · Pro'}
-                    </button>
+                    <PredictedScore
+                      compact
+                      prediction={predictScore(
+                        { ...cellarDraft, ...menuScoreWords(m) },
+                        wines,
+                        rankingPreference,
+                        tastePrior,
+                        ratedBottle,
+                      )}
+                      ratedVintage={m.cellarVintage}
+                      locked={!pro}
+                      onUpgrade={() => onUpgrade()}
+                    />
                   )}
-                  {/* Secondary actions read as links under the two buttons. */}
-                  <div className="menu-result-links">
-                    {/* The share card leads with the match, so there is none to share yet. */}
-                    {!detailsLocked && i === 0 && !unranked && (
+                  <FriendRatingsLine
+                    compact
+                    ratings={findFriendRatings(
+                      {
+                        name: m.wineName ?? m.line,
+                        winery: m.winery,
+                        extraText: `${m.line} ${m.description ?? ''}`,
+                      },
+                      friendWines,
+                    )}
+                  />
+                  {!detailsLocked && m.description && <p className="menu-desc">{m.description}</p>}
+                  {!detailsLocked && (
+                    <div className="menu-reasons">
+                      {m.reasons.map((r) => (
+                        <span className="menu-reason" key={r}>
+                          {r}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {!detailsLocked && taste && tasteLine && (
+                    <div className={`menu-taste${tasteOpen ? ' open' : ''}`}>
                       <button
                         type="button"
-                        className="link-btn"
-                        onClick={() => setShareInput(menuMatchShareInput(m))}
+                        className="menu-taste-toggle"
+                        aria-expanded={tasteOpen}
+                        aria-controls={tastePanelId}
+                        onClick={() => toggleTaste(key)}
                       >
-                        Share this pick
+                        <span className="menu-taste-summary">
+                          <span className="menu-taste-label">Typical {taste.basedOn}:</span> {tasteLine}
+                          {'\u00a0'}
+                          <IconChevron className="ui-icon menu-taste-chevron" size={16} />
+                        </span>
+                      </button>
+                      <div className="menu-taste-panel" id={tastePanelId} inert={!tasteOpen}>
+                        <div className="menu-taste-panel-inner">
+                          <TasteDisplay taste={taste.taste} />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <div className="menu-result-actions">
+                    {!detailsLocked && onAddToCellar && (
+                      <button
+                        type="button"
+                        className={`btn ghost small menu-save-btn ${cellarBtn.inCellar ? 'saved' : ''}`}
+                        disabled={cellarBtn.inCellar}
+                        onClick={() => onAddToCellar(cellarDraft)}
+                      >
+                        {cellarBtn.label}
                       </button>
                     )}
-                    <ShopForWine
-                      target={{
-                        name: m.wineName || m.line,
-                        winery: m.winery,
-                        vintage: m.vintage,
-                      }}
-                      wineName={m.wineName || m.line}
-                      variant="text"
-                    />
+                    {!detailsLocked && (
+                      <button
+                        type="button"
+                        className={`btn ghost small menu-save-btn ${saved ? 'saved' : ''}`}
+                        disabled={saved || saving}
+                        onClick={() => handleSaveToWishlist(m, key)}
+                      >
+                        <IconHeart size={16} filled={saved} />
+                        {saved ? SAVED_LABEL : saving ? 'Saving…' : pro ? 'Save to try' : 'Save · Pro'}
+                      </button>
+                    )}
+                    {/* Secondary actions read as links under the two buttons. */}
+                    <div className="menu-result-links">
+                      {/* The share card leads with the match, so there is none to share yet. */}
+                      {!detailsLocked && i < topPicks && (
+                        <button
+                          type="button"
+                          className="link-btn"
+                          onClick={() => setShareInput(menuMatchShareInput(m))}
+                        >
+                          Share this pick
+                        </button>
+                      )}
+                      <ShopForWine
+                        target={{
+                          name: m.wineName || m.line,
+                          winery: m.winery,
+                          vintage: m.vintage,
+                        }}
+                        wineName={m.wineName || m.line}
+                        variant="text"
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
-              {m.price && (
-                <span className="menu-price">
-                  <span className="menu-price-value">{m.price}</span>
-                  <span className="menu-price-label">price</span>
-                </span>
-              )}
-            </li>
-            )
-          })}
-        </ol>
-      )}
+                {m.price && (
+                  <span className="menu-price">
+                    <span className="menu-price-value">{m.price}</span>
+                    <span className="menu-price-label">price</span>
+                  </span>
+                )}
+              </li>
+              )
+            })}
+          </ol>
+        </Fragment>
+      ))}
       {state.phase === 'results' && state.source === 'shelf' && (
         <div className="shelf-more">
           <p className="shelf-more-note">Missing a bottle?</p>

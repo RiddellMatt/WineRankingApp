@@ -275,6 +275,55 @@ for (const [name, list, answers] of [['regional-after-quiz', REGIONAL, DINNER], 
   }
 }
 
+// A ranked list (#537): reds nothing sets apart are all Top pick, and the wines with no match come last, under
+// the plain line, with no percentage.
+const TIED = [
+  { vintage: '2019', name: 'Opus One', price: '$450' },
+  { vintage: '2022', name: 'Hill House', price: '$52', type: 'White' },
+  { vintage: '2018', name: 'Clos du Bois Estate', price: '$95', type: 'Red' },
+  { vintage: '2016', name: 'Château Lanessan, Haut-Médoc', price: '$18 / $1,120', type: 'Red' },
+  { vintage: '2020', name: 'Radici, Mastroberardino', price: '$88', type: 'Red' },
+  { vintage: '2020', name: 'Rioja Reserva, Muga', price: null },
+]
+for (const size of ['375x667', '430x932']) {
+  for (const theme of ['red', 'white']) {
+    for (const textScale of size === '375x667' ? [100, 150] : [100]) {
+      for (const [kind, list, unscored] of [['tied', TIED, 2], ['one-unscored', TIED.slice(0, 5), 1]]) {
+        await run(`${kind}-${size}-${theme}-${textScale}`, { list, size, theme, textScale, tabBar: null }, async (page, shot) => {
+          await page.locator('.tabs-dock').getByRole('button', { name: 'Add' }).click()
+          await choosePhoto(page, 'menu')
+          await assertUnranked(page, list.length)
+          await offer(page).getByRole('button').click()
+          await takeQuiz(page, DINNER)
+          await page.getByRole('button', { name: 'See your matches' }).click()
+          await page.locator('.taste-quiz').waitFor({ state: 'detached' })
+          await page.waitForTimeout(500)
+          const [scored, rest] = [page.locator('.menu-results').first(), page.locator('.menu-results').last()]
+          assert.equal(await page.locator('.menu-results').count(), 2)
+          assert.equal(await scored.locator('.menu-result').count(), 4)
+          assert.equal(await scored.locator('.menu-score').count(), 4)
+          const badges = await scored.locator('.menu-result').evaluateAll((cards) => cards.map((card) => card.querySelectorAll('.best-pick').length))
+          assert.deepEqual(badges, [1, 1, 1, 0])
+          assert.equal(await scored.getByRole('button', { name: 'Share this pick' }).count(), 3)
+          const matches = await scored.locator('.menu-score').allInnerTexts()
+          assert.equal(new Set(matches.slice(0, 3)).size, 1, 'the case needs a tie')
+          assert.equal(await rest.locator('.menu-result').count(), unscored)
+          assert.equal(await rest.locator('.menu-score, .best-pick').count(), 0)
+          assert.doesNotMatch(await rest.innerText(), /%/)
+          await page.getByText(unscored === 1 ? 'We couldn’t rank this wine for you yet.' : NO_MATCH).waitFor()
+          await assertFits(page)
+          await shot('1-top')
+          await scored.locator('.menu-result').nth(2).scrollIntoViewIfNeeded()
+          await shot('2-picks')
+          await rest.locator('.menu-result').last().evaluate((card) => card.scrollIntoView({ block: 'end' }))
+          await page.waitForTimeout(200)
+          await shot('3-unscored')
+        })
+      }
+    }
+  }
+}
+
 // Rated wines, but nothing on this list they say anything about.
 for (const [theme, textScale, remaining] of [['red', 100, 1], ['white', 150, 0]]) {
   await run(`rated-no-match-${theme}-${textScale}`, {
@@ -316,9 +365,15 @@ await run('with-ratings', { routes: { 'GET /rest/v1/wines': () => undefined } },
   await choosePhoto(page, 'menu')
   await page.locator('.menu-result').first().waitFor()
   assert.equal(await offer(page).count(), 0)
-  assert.equal(await page.locator('.menu-score').count(), 4)
-  assert.equal(await page.locator('.best-pick').count(), 1)
+  // Only reds are rated here, so the Sancerre has no match.
+  assert.equal(await page.locator('.menu-score').count(), 3)
+  await page.getByText('We couldn’t rank this wine for you yet.').waitFor()
+  // This cellar has no rating of these grapes, so all three reds score the same and nothing sets them apart (#537).
+  const picks = (await lines(page)).filter((line) => /^top pick/i.test(line)).map((line) => line.replace(/^top pick\s*/i, ''))
+  assert.deepEqual(picks, ['2021 Plain Creek Pinot Noir', '2020 Orchard Bend Malbec', '2018 Casa Vieja Rioja Gran Reserva'])
   await shot('results')
+  await page.locator('.menu-result').last().evaluate((card) => card.scrollIntoView({ block: 'center' }))
+  await shot('unscored')
 })
 
 console.log(failed ? `${failed} walks failed` : `All walks passed. Screenshots: ${out}`)

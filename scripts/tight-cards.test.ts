@@ -90,7 +90,7 @@ test('a list with no width yet is not crowded', () => {
 })
 
 test('the result cards use the tight layout, and stacked tap areas stay apart', () => {
-  assert.match(menuScan, /menu-result\$\{tightCards\.has\(i\) \? ' is-tight' : ''\}/)
+  assert.match(menuScan, /menu-result\$\{tight\.has\(at\) \? ' is-tight' : ''\}/)
   const main = css.match(/\.menu-result\.is-tight \.menu-result-main \{([^}]*)\}/)
   assert.ok(main, 'tight .menu-result-main rule not found')
   assert.match(main[1], /flex-basis:\s*100%/)

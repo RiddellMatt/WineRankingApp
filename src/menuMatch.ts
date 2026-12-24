@@ -23,6 +23,7 @@ import {
   withoutProducerWords,
 } from './lib/menuWords'
 import { headingType, lineDisputes, type HeadingType } from './lib/menuWineType'
+import { menuSweetness, tiePreference, tieRank } from './lib/menuTies'
 import { sameBottleFinder } from './lib/sameBottle'
 import { quizFit, type TastePrior } from './lib/tasteQuiz'
 import { menuScoreWords } from './lib/wishlist'
@@ -59,8 +60,10 @@ export interface MenuMatch {
   newVintage?: number
   /** The wine as the scan read it, so the same results can be scored again. */
   scanned: ParsedMenuWine
-  /** Neither the cellar nor the quiz says anything about this wine: `score` is a stand-in (#493). */
+  /** Neither the cellar nor the quiz says anything about this wine: `score` is a stand-in (#493), never shown. */
   fallback?: boolean
+  /** Orders wines with the same score, lowest first (`lib/menuTies.ts`). None on a stand-in. */
+  tieRank?: number
 }
 
 interface ParsedWine {
@@ -728,6 +731,7 @@ export function matchParsedMenuWines(
     }
   }
 
+  const preference = tiePreference(cellar, rankingPreference, tastePrior)
   const findSameBottle = sameBottleFinder(tried)
   const matches: MenuMatch[] = []
 
@@ -835,15 +839,34 @@ export function matchParsedMenuWines(
       newVintage: found && !found.hasVintage ? (menuVintage ?? undefined) : undefined,
       scanned: wine,
       fallback: fallback || undefined,
+      tieRank: fallback
+        ? undefined
+        : tieRank(
+            preference,
+            words.type,
+            menuSweetness(`${wine.name} ${wine.varietal ?? ''}`, words.type, words.basis ?? ''),
+          ),
     })
   }
 
   return matches.sort(bestFirst)
 }
 
-/** Best first. A stand-in 50 says nothing about the wine, so it comes after every real score, low ones too (#510). */
+/**
+ * Best first. A stand-in 50 says nothing about the wine, so it comes after every real score,
+ * low ones too (#510). Zero is a tie nothing we know can break, left in the order the wines were read.
+ */
 function bestFirst(a: MenuMatch, b: MenuMatch): number {
-  return Number(a.fallback ?? false) - Number(b.fallback ?? false) || b.score - a.score
+  return (
+    Number(a.fallback ?? false) - Number(b.fallback ?? false) ||
+    b.score - a.score ||
+    (a.tieRank ?? 0) - (b.tieRank ?? 0)
+  )
+}
+
+/** How many wines at the top of the list are "Top pick": the first, and any still level with it. */
+export function topPickCount(matches: readonly MenuMatch[]): number {
+  return matches.filter((m) => !m.fallback && bestFirst(matches[0]!, m) === 0).length
 }
 
 /**

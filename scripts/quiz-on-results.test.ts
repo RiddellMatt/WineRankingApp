@@ -55,10 +55,12 @@ test('a bottle still waiting for its score is not a rating', () => {
 })
 
 test('an unranked card has no percentage, no "Top pick" and no pick to share', () => {
-  assert.match(src, /\{!unranked && \(\s*<div\s*className=\{`menu-score /)
+  assert.match(src, /\{!m\.fallback && \(\s*<div\s*className=\{`menu-score /)
   assert.equal(src.match(/className=\{`menu-score /g)?.length, 1)
-  assert.match(src, /\{i === 0 && !unranked && <span className="best-pick">/)
-  assert.match(src, /i === 0 && !unranked && \(\s*<button[^]*?setShareInput/)
+  assert.match(src, /\{i < topPicks && <span className="best-pick">/)
+  assert.match(src, /i < topPicks && \(\s*<button[^]*?setShareInput/)
+  assert.equal(menu.topPickCount(match(SCANNED)), 0)
+  assert.equal(menu.topPickCount([]), 0)
 })
 
 test('unranked results offer the quiz above the list', () => {
@@ -124,22 +126,23 @@ test('"Rate a few wines first" shows only without ratings and without the quiz',
   assert.doesNotMatch(hub([bottle('A', 'Malbec', 8)], null), /Rate a few wines first/)
 })
 
-test('one real score keeps the results as they were, 50s included', () => {
+test('one real score ranks the list, and a wine nothing is known about comes last', () => {
   const matches = match(SCANNED, [bottle('A', 'Malbec', 8)])
   assert.equal(menu.isUnranked(matches), false)
   assert.equal(menu.unrankedNotice(matches, [bottle('A', 'Malbec', 8)], 'taste_first', null), null)
-  assert.deepEqual(matches.map((m) => [m.wineName, m.score]), [
+  // The card shows no percentage for a stand-in, so its 50 never reaches the screen.
+  assert.deepEqual(matches.map((m) => [m.wineName, m.fallback ? null : m.score]), [
     ['Orchard Bend Malbec', 77],
     ['Plain Creek Pinot Noir', 65],
     ['Casa Vieja Rioja', 65],
-    ['Hill House Sancerre', 50],
+    ['Hill House Sancerre', null],
   ])
 })
 
 test('quiz answers keep the results as they were, even for a wine they say nothing about', () => {
   const matches = match([...SCANNED, { vintage: 'NV', name: 'House Pour', price: '$12' }], [], prior)
   assert.equal(menu.isUnranked(matches), false)
-  assert.equal(matches.find((m) => m.wineName === 'House Pour')?.score, 50)
+  assert.equal(matches.find((m) => m.wineName === 'House Pour')?.fallback, true)
 })
 
 // Criterion 9: lists the cellar and the quiz say nothing about.
@@ -195,4 +198,9 @@ test('the plain line is its own line above the list', () => {
   assert.ok(line > src.indexOf('className="menu-results-header"'))
   assert.ok(line < src.indexOf('<ol className="menu-results"'))
   assert.match(src, /We couldn’t rank these wines for you yet\./)
+})
+
+test('on a ranked list the same line stands above the wines with no match', () => {
+  assert.match(src, /\{groupKey === 'unscored' && <p className="menu-results-note">\{noMatchLine\(list\.length\)\}<\/p>\}/)
+  assert.match(src, /key: unranked \? 'unranked' : 'unscored',\s*start: scoredCount,/)
 })
