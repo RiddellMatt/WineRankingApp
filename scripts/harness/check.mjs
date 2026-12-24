@@ -4985,7 +4985,7 @@ const checks = {
     await Promise.all(looks.map(async (look) => {
       const where = Object.values(look).join(' ')
       const cap = fullCellar()
-      await missedMember({ ...look, extraRoutes: cap.routes }, async (page, store) => {
+      await missedMember({ ...look, extraRoutes: cap.routes }, async (page, store, server) => {
         await startMissed(page, store)
         await page.context().setOffline(true)
         await typeWine(page, NAME_21)
@@ -5031,8 +5031,10 @@ const checks = {
         await page.reload()
         await store.asked(3)
         await expectUnsent(page, 1)
-        await later(1000)
+        // Past the retry after 5 seconds: the next is 15 later, so only the answer can send it now.
+        await later(7000)
         cap.full = false
+        server.set({ is_pro: true })
         const asked = Date.now()
         store.answer(3, 'confirmed')
         await unsentGone(page, 3000)
@@ -5041,6 +5043,7 @@ const checks = {
         assert.deepEqual([await outbox(page), cap.arrived.filter((name) => name === NAME_21).length], [[], 1], `${where}: once`)
         assert.deepEqual(await page.evaluate(() => window.said), [], `${where}: points, a badge or a toast again`)
         assert.equal(await wineCard(page, NAME_21).count(), 1, where)
+        await assertNeverFree(page)
       })
     }))
   },
@@ -5126,9 +5129,11 @@ const checks = {
           await store.asked(2)
           await expectUnsent(page, 1)
           assert.doesNotMatch(await page.evaluate(() => window.said.join('\n')), /didn't fit/, answer)
+          // Past the retry after 5 seconds: the next is 15 later.
+          await later(7000)
           store.answer(2, answer)
           await isFree(page)
-          await dropped(page, answer, cap, 10_000)
+          await dropped(page, answer, cap, 5000)
         })
       }),
       // The 7 days ran out while the profile couldn't be read. Only its whole read fails: the cellar's load asks that table for one column first.
