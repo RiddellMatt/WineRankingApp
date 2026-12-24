@@ -2086,6 +2086,11 @@ const checks = {
       await clockStarted(page)
       server.down = undefined
       const input = await openEditProfile(page)
+      // A photo save brings the profile; until then there is no name to edit (#564).
+      await page.context().route('**/storage/v1/object/public/**', (route) => route.fulfill({ status: 204 }))
+      const png = await page.screenshot({ clip: { x: 0, y: 0, width: 8, height: 8 } })
+      await page.locator('.account-panel input[type="file"]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png })
+      await page.getByText('Profile photo updated.').waitFor()
       await input.fill('Harper New')
       await page.locator('.account-profile-form button[type="submit"]').click()
       await page.getByText('Display name saved.').waitFor()
@@ -3323,12 +3328,12 @@ const checks = {
         await later(300)
         if (account !== 'guest') {
           await page.locator('.content button').filter({ hasText: 'Edit profile' }).click()
-          await page.locator('.account-panel input[type=text], .content input:not([type=file])').first().fill('Someone Else')
-          await refused(page, () => tap(page, 'Save name'))
+          // Started without the account, the name was never read: nothing to edit or save (#564). Read first, then offline: 114.
+          assert.ok(await page.getByRole('button', { name: 'Save name' }).isDisabled(), name)
+          assert.equal(await page.getByLabel('Display name').inputValue(), '', name)
           await refused(page, () => tap(page, 'Add photo'))
           await refused(page, () => tap(page, 'Delete account'))
           assert.equal(await page.getByRole('button', { name: 'Delete forever' }).count(), 0, `${name}: nothing to confirm yet`)
-          assert.equal(await page.locator('.content input:not([type=file])').first().inputValue(), 'Someone Else', `${name}: what was typed stays`)
           await tab(page, 'Cellar')
           await tab(page, 'More')
           await later(300)
@@ -5638,6 +5643,13 @@ const checks = {
       await save.click()
       await page.getByText('Display name saved.').waitFor()
       assert.equal(saves, 1, where)
+      // Without a connection, a name that was read can be typed over: saving says why not, and keeps it.
+      await page.context().setOffline(true)
+      await later(500)
+      await name.fill('Someone Else')
+      await save.click()
+      await page.locator('.toast').filter({ hasText: NEEDS_CONNECTION }).waitFor()
+      assert.deepEqual([await name.inputValue(), saves], ['Someone Else', 1], where)
     }))))
   },
   '115 store wait: an answer within 5 seconds, an error, or no store at all shows what it always did (#564 gap 3, criterion 7)': async () => {
