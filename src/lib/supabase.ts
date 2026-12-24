@@ -24,6 +24,24 @@ export const tokenHolds = gate.holds
 /** Hears each time the server accepts an account's token, whatever the request was for. */
 export const whenAccountAnswers = gate.whenAnswered
 
+/** Requests to cancel on a signal, for a library call that takes none: by the end of their address. */
+const cancellable = new Map<string, AbortSignal>()
+
+export async function cancelledBy<T>(signal: AbortSignal | undefined, path: string, send: () => Promise<T>): Promise<T> {
+  if (signal) cancellable.set(path, signal)
+  try {
+    return await send()
+  } finally {
+    cancellable.delete(path)
+  }
+}
+
+const cancelling = (send: typeof fetch): typeof fetch => (input, init) => {
+  const address = input instanceof Request ? input.url : String(input)
+  const signal = [...cancellable].find(([path]) => address.endsWith(path))?.[1]
+  return send(input, signal ? { ...init, signal } : init)
+}
+
 export function getSupabase(): SupabaseClient {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.')
@@ -38,7 +56,7 @@ export function getSupabase(): SupabaseClient {
         ...(nativeStorage ? { storage: nativeStorage } : {}),
       },
       global: {
-        fetch: gate.guard(savedSession.keepingFetch(createJwtFutureRetryFetch())),
+        fetch: cancelling(gate.guard(savedSession.keepingFetch(createJwtFutureRetryFetch()))),
       },
     })
   }
