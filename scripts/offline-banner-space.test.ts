@@ -41,8 +41,9 @@ test('the banner keeps role="status" and its text, and toasts stack above it', (
   assert.doesNotMatch(host, /won't load or save/)
   const offset = css.match(/\.offline-banner \+ \.toast-region\s*\{([^}]*)\}/)
   assert.ok(offset, 'toast offset rule is missing')
-  // Toasts clear the measured banner; the fallback keeps the old 3.6rem offset.
-  assert.match(offset[1], /0\.5rem \+ var\(--offline-banner-height, 2\.6rem\) \+ 0\.5rem/)
+  // Toasts clear the measured banner; the resting place already ends in a gap.
+  assert.match(css, /--toast-rest: calc\([^;]* \+ 0\.5rem\);/)
+  assert.match(offset[1], /var\(--toast-rest\)[^;]* \+ var\(--offline-banner-height, 2\.6rem\) \+ 0\.5rem/)
 })
 
 test('the offline class and height are cleared when the connection returns', () => {
