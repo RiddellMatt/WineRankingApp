@@ -334,6 +334,7 @@ export default function App() {
     cellarLoading,
     cellarLoadFailed,
     cellarShown,
+    cellarSource,
     catchingUp,
     retryCellar,
   } = useAccountCellar({
@@ -2962,8 +2963,11 @@ export default function App() {
             </section>
           )
         ) : view === 'scan' ? (
+          // Results belong to one person: another account starts without them (#569).
           <ScanHub
+            key={accountId ?? 'device'}
             wines={cellarTried}
+            cellarSource={cellarSource}
             wishlist={cellarWishlist}
             rankingPreference={rankingPreference}
             pro={pro}

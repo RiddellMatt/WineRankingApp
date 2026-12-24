@@ -4,9 +4,12 @@ import type { AddWineDestination } from '../lib/addWine'
 import type { RankingPreference, Wine, WineDraft } from '../types'
 import type { TastePrior } from '../lib/tasteQuiz'
 import type { FriendWine } from '../lib/friendRatings'
+import type { CellarSource } from '../lib/useAccountCellar'
 
 interface Props {
   wines: Wine[]
+  /** Where `wines` came from: scan results are scored again when the cellar loads after them. */
+  cellarSource: CellarSource
   wishlist: Wine[]
   rankingPreference: RankingPreference
   pro: boolean
@@ -28,6 +31,7 @@ interface Props {
 
 export function ScanHub({
   wines,
+  cellarSource,
   wishlist,
   rankingPreference,
   pro,
@@ -67,6 +71,7 @@ export function ScanHub({
 
       <MenuScan
         wines={wines}
+        cellarSource={cellarSource}
         wishlist={wishlist}
         rankingPreference={rankingPreference}
         pro={pro}

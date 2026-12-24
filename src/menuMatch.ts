@@ -909,7 +909,8 @@ export function rescoreMenuMatches(
 }
 
 /**
- * Unranked results, ranked now that the quiz was taken or the cellar has loaded.
+ * Unranked results, ranked now that the quiz was taken or a first wine was rated.
+ * A cellar that loads late is `caughtUp` in `lib/menuResults.ts`, for ranked lists too.
  * Null when there is nothing to change, including when the list still can't be
  * ranked, so asking again and again never loops.
  */
@@ -930,14 +931,9 @@ export function cellarButton(match: MenuMatch): { label: string; inCellar: boole
   return match.cellarWine ? { label: 'In your cellar', inCellar: true } : { label: 'Add to cellar', inCellar: false }
 }
 
-export function matchMenu(
-  menuText: string,
-  cellar: Wine[],
-  rankingPreference: RankingPreference = 'balanced',
-  tastePrior: TastePrior | null = null,
-): MenuMatch[] {
-  const parsedRaw = parseMenuWines(menuText)
-  const parsed: ParsedMenuWine[] = parsedRaw.map((w) => ({
+/** The wines in the basic scan's text, in the shape the AI scan gives. */
+export function readMenuText(menuText: string): ParsedMenuWine[] {
+  return parseMenuWines(menuText).map((w) => ({
     vintage: w.vintage,
     name: w.name,
     price: w.price,
@@ -945,7 +941,15 @@ export function matchMenu(
     type: w.type,
     unsure: w.unsure,
   }))
-  return matchParsedMenuWines(parsed, cellar, rankingPreference, tastePrior)
+}
+
+export function matchMenu(
+  menuText: string,
+  cellar: Wine[],
+  rankingPreference: RankingPreference = 'balanced',
+  tastePrior: TastePrior | null = null,
+): MenuMatch[] {
+  return matchParsedMenuWines(readMenuText(menuText), cellar, rankingPreference, tastePrior)
 }
 
 /** Results from another photo of the same shelf join the list once each, best first. */

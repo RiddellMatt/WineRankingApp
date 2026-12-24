@@ -34,12 +34,21 @@ const SEND_FIRST_MS = 2000
 /** How long the rest of the app waits for the cellar when the account is back. */
 const CATCH_UP_MS = 10_000
 
+/**
+ * Where the wines on screen came from: nowhere yet (at most what was added here
+ * since), the phone's copy while the account is still asked, the phone's copy
+ * (or the cellar kept on this device), or the account, once it has answered.
+ */
+export type CellarSource = 'none' | 'copy-loading' | 'copy' | 'account'
+
 interface CellarState {
   /** Whose wines these are. Null: signed out, or the cellar on this device. */
   owner: string | null
   wines: Wine[]
   /** The owner's cellar has come, from the server or from its copy on the phone. */
   arrived: boolean
+  /** The account itself has answered, now or earlier. */
+  answered: boolean
   loading: boolean
   /** The account's cellar couldn't load; the wines on this phone are shown instead. */
   failed: 'offline' | 'error' | null
@@ -65,6 +74,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
     owner: null,
     wines: deviceOnly ? loadWines() : NO_WINES,
     arrived: false,
+    answered: false,
     loading: false,
     failed: null,
     fromCopy: null,
@@ -79,6 +89,10 @@ export function useAccountCellar(options: AccountCellarOptions) {
   const cellarLoading = mine ? cellar.loading : userId !== null
   const cellarLoadFailed = mine ? cellar.failed : null
   const cellarReady = mine && cellar.arrived && !cellar.loading
+
+  let cellarSource: CellarSource = 'none'
+  if (mine && cellar.answered) cellarSource = 'account'
+  else if (mine && cellar.arrived) cellarSource = cellar.loading && !cellar.failed ? 'copy-loading' : 'copy'
 
   /** Changes this account's wines. Does nothing once another account is signed in. */
   const setWines = useCallback(
@@ -98,6 +112,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
         owner: null,
         wines: deviceOnly ? loadWines() : NO_WINES,
         arrived: deviceOnly,
+        answered: false,
         loading: false,
         failed: null,
         fromCopy: null,
@@ -122,6 +137,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
           // part of a cellar is never saved as if it were the whole one.
           wines: saved ?? withQueue(mine ? current.wines : NO_WINES),
           arrived: saved !== null,
+          answered: false,
           loading,
           failed,
           fromCopy: saved,
@@ -138,7 +154,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
     setCellar((current) =>
       current.owner === userId
         ? { ...current, loading: true, failed: null }
-        : { owner: userId, wines: NO_WINES, arrived: false, loading: true, failed: null, fromCopy: null },
+        : { owner: userId, wines: NO_WINES, arrived: false, answered: false, loading: true, failed: null, fromCopy: null },
     )
     let cancelled = false
     const slow = window.setTimeout(showCopy, SHOW_COPY_MS, null, true)
@@ -182,7 +198,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
           const still = new Set(loadOutbox(userId).map(outboxEntryId))
           if (waiting.some((entry) => !still.has(outboxEntryId(entry)))) retryCellar()
         }
-        setCellar({ owner: userId, wines: loaded, arrived: true, loading: false, failed: null, fromCopy: null })
+        setCellar({ owner: userId, wines: loaded, arrived: true, answered: true, loading: false, failed: null, fromCopy: null })
         setBehind(null)
         onLoaded(userId, cloud, discarded)
       } catch (e) {
@@ -231,6 +247,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
     cellarReady,
     /** This account's cellar is on screen, though it may be the phone's copy while the account is asked again. */
     cellarShown: mine && cellar.arrived,
+    cellarSource,
     /** Back after being away, with the cellar still to come: everything else waits for it (#452). */
     catchingUp: userId !== null && behind === userId && away === null,
     /** Neither loaded nor given up: show a loading state, not an empty one. */

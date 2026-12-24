@@ -16,14 +16,13 @@ import { tasteSummaryLine, toggleKey } from '../lib/tasteSummary'
 import {
   cellarButton,
   isUnranked,
-  matchMenu,
-  matchParsedMenuWines,
   menuCard,
-  mergeMenuMatches,
-  rankedSince,
+  readMenuText,
   unrankedNotice,
   type MenuMatch,
 } from '../menuMatch'
+import { cardKeys, caughtUp, withPhoto, type MenuResults, type ScoreBasis } from '../lib/menuResults'
+import type { CellarSource } from '../lib/useAccountCellar'
 import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
 import {
@@ -53,6 +52,8 @@ import { IconCamera, IconChevron, IconHeart, IconWineBottle, IconWineList } from
 
 interface Props {
   wines: Wine[]
+  /** Where `wines` came from: results are scored again when the cellar loads after them. */
+  cellarSource: CellarSource
   wishlist: Wine[]
   rankingPreference: RankingPreference
   pro: boolean
@@ -74,7 +75,7 @@ interface Props {
 type State =
   | { phase: 'idle' }
   | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic' }
-  | { phase: 'results'; matches: MenuMatch[]; remaining?: number; source: MenuScanMode; basicFallback?: boolean }
+  | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean } & MenuResults)
   | { phase: 'failed'; failure: ScanFailure; mode: MenuScanMode; retry?: File; viaAi: boolean }
 
 /** The phone's view of the connection, read when a scan fails. */
@@ -90,6 +91,7 @@ function scoreClass(score: number): string {
 
 export function MenuScan({
   wines,
+  cellarSource,
   wishlist,
   rankingPreference,
   pro,
@@ -124,7 +126,10 @@ export function MenuScan({
   const resultsRef = useRef<HTMLDivElement>(null)
   const failedRef = useRef<HTMLDivElement>(null)
   // Large text (#388) or a wide price (#405): those cards give the text and buttons the full width.
-  const [resultListRef, tightCards] = useTightCards()
+  const [resultListRef, tightCards] = useTightCards(state.phase === 'results' ? state.matches : null)
+  // A scan takes seconds, and the cellar can load meanwhile: score by what is here when it ends.
+  const basisRef = useRef<ScoreBasis>({ wines, rankingPreference, tastePrior, cellar: cellarSource })
+  basisRef.current = { wines, rankingPreference, tastePrior, cellar: cellarSource }
 
   // New results open at their header, not wherever the page was scrolled.
   const resultsKey = state.phase === 'results' ? state.matches.length : -1
@@ -145,17 +150,13 @@ export function MenuScan({
   }, [failure])
 
   // The quiz was taken over these results, or the account's answers or cellar
-  // arrived after the scan: rank the same wines now. No new photo, no request,
-  // no free scan.
+  // arrived after the scan: score the same wines again. No new photo, no
+  // request, no free scan. Cards keep their keys, so nothing on them resets.
   useEffect(() => {
     if (state.phase !== 'results') return
-    const matches = rankedSince(state.matches, wines, rankingPreference, tastePrior)
-    if (!matches) return
-    setState({ ...state, matches })
-    // Cards are keyed by position, which just changed.
-    setOpenTaste(new Set())
-    setSavedKeys(new Set())
-  }, [state, tastePrior, wines, rankingPreference])
+    const next = caughtUp(state, { wines, rankingPreference, tastePrior, cellar: cellarSource })
+    if (next) setState({ ...state, ...next })
+  }, [state, tastePrior, wines, rankingPreference, cellarSource])
 
   function cancelScan() {
     scanAbortRef.current?.abort()
@@ -167,12 +168,12 @@ export function MenuScan({
     setState({ phase: 'scanning', pct: 0, mode: 'basic' })
     const { ocrImage } = await import('../scanner')
     const text = await ocrImage(file, (pct) => setState({ phase: 'scanning', pct, mode: 'basic' }))
-    const matches = matchMenu(text, wines, rankingPreference, tastePrior)
-    if (matches.length === 0) {
+    const results = withPhoto(null, readMenuText(text), basisRef.current)
+    if (results.matches.length === 0) {
       setState({ phase: 'failed', failure: noWinesFailure('menu', false), mode: 'menu', viaAi: false })
     } else {
       setOpenTaste(new Set())
-      setState({ phase: 'results', matches, source: 'menu', basicFallback })
+      setState({ phase: 'results', ...results, source: 'menu', basicFallback })
     }
   }
 
@@ -189,7 +190,7 @@ export function MenuScan({
     }
   }
 
-  async function runAiScan(file: File, mode: MenuScanMode, append: MenuMatch[] = []) {
+  async function runAiScan(file: File, mode: MenuScanMode, append: MenuResults | null = null) {
     const preview = URL.createObjectURL(file)
     setAiPreviewUrl(preview)
     const controller = new AbortController()
@@ -200,8 +201,7 @@ export function MenuScan({
       const { wines: parsed, remaining } = await scanMenuWithAi(file, mode, controller.signal)
       if (controller.signal.aborted) return
       setState({ phase: 'scanning', pct: 85, mode: 'ai' })
-      const found = matchParsedMenuWines(parsed, wines, rankingPreference, tastePrior)
-      const matches = mergeMenuMatches(append, found)
+      const results = withPhoto(append, parsed, basisRef.current)
       const freeLeft = freeScansAfter({ kind: 'answered', remaining }, pro)
       if (freeLeft != null) setFreeScansLeft(freeLeft)
       if (mode === 'shelf') {
@@ -209,23 +209,23 @@ export function MenuScan({
           name: 'shelf_scan_completed',
           props: {
             pro,
-            wines_found: found.length,
-            more_photos: append.length > 0,
+            wines_found: parsed.length,
+            more_photos: append !== null,
             free_remaining: pro ? null : (remaining ?? null),
           },
         })
       } else {
         track({
           name: 'menu_scan_completed',
-          props: { pro, wines_found: matches.length, free_remaining: pro ? null : (remaining ?? null) },
+          props: { pro, wines_found: results.matches.length, free_remaining: pro ? null : (remaining ?? null) },
         })
       }
-      if (matches.length === 0) {
+      if (results.matches.length === 0) {
         // The server releases a scan that found no wines, so it isn't used up.
         setState({ phase: 'failed', failure: noWinesFailure(mode, true), mode, viaAi: true })
       } else {
         setOpenTaste(new Set())
-        setState({ phase: 'results', matches, remaining, source: mode })
+        setState({ phase: 'results', ...results, remaining, source: mode })
       }
     } catch (err) {
       // Cancelled: the state is already back where it was.
@@ -274,8 +274,8 @@ export function MenuScan({
   async function handleFile(file: File, mode: MenuScanMode) {
     const append =
       mode === 'shelf' && appendShelfRef.current && state.phase === 'results' && state.source === 'shelf'
-        ? state.matches
-        : []
+        ? state
+        : null
     appendShelfRef.current = false
     try {
       if (aiAvailable && !isOnline()) {
@@ -343,9 +343,7 @@ export function MenuScan({
     state.phase === 'failed' ||
     (state.phase === 'results' && state.basicFallback === true)
 
-  function matchKey(match: MenuMatch, index: number): string {
-    return `${match.line}|${match.price ?? ''}|${index}`
-  }
+  const keys = state.phase === 'results' ? cardKeys(state) : []
 
   function toggleTaste(key: string) {
     setOpenTaste((prev) => toggleKey(prev, key))
@@ -560,7 +558,7 @@ export function MenuScan({
         <ol className="menu-results" key={unranked ? 'unranked' : 'ranked'} ref={resultListRef}>
           {state.matches.map((m, i) => {
             const detailsLocked = menuScanDetailsLocked(pro, state.remaining)
-            const key = matchKey(m, i)
+            const key = keys[i]
             const card = menuCard(state.matches, i)
             const showsMatch = !unranked && !card.unknown
             const saved = isSaved(m) || savedKeys.has(key)
