@@ -146,6 +146,16 @@ export function loadSavedPro(accountId: string | null, deviceOnly: boolean, now 
   }
 }
 
+/** Whether this phone has a plan saved for the account, run out or not. Another account's "free" removes it. */
+export function hasSavedPlan(accountId: string): boolean {
+  try {
+    const raw = localStorage.getItem(PRO_PLAN_STORAGE_KEY)
+    return raw !== null && parsePlan(raw)?.accountId === accountId
+  } catch {
+    return false
+  }
+}
+
 /**
  * This open couldn't read the profile. The first time since the last answer, the
  * 7 days begin; after that the start stays put. `newOpen` is false for another try

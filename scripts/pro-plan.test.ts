@@ -26,7 +26,7 @@ const vite = await createServer({
   server: { middlewareMode: true, ws: false, watch: null }, define: { 'import.meta.env.VITE_ADMOB_TEST_MODE': '"false"' },
 })
 after(() => vite.close())
-const { applyProfilePlan, createProfileOrder, loadSavedPro, noteUnconfirmedOpen, planFromProfile, PRO_TRUST_DAYS, PRO_TRUST_OPENS, saveProPlan, saveUnlockedPro } = (await vite.ssrLoadModule('/src/pro.ts')) as typeof import('../src/pro.ts')
+const { applyProfilePlan, createProfileOrder, hasSavedPlan, loadSavedPro, noteUnconfirmedOpen, planFromProfile, PRO_TRUST_DAYS, PRO_TRUST_OPENS, saveProPlan, saveUnlockedPro } = (await vite.ssrLoadModule('/src/pro.ts')) as typeof import('../src/pro.ts')
 const { mapProfileRow } = (await vite.ssrLoadModule('/src/lib/profileDb.ts')) as typeof import('../src/lib/profileDb.ts')
 const { clearLocalAccountData, clearLocalProgressData } = (await vite.ssrLoadModule('/src/lib/clearLocalAccount.ts')) as typeof import('../src/lib/clearLocalAccount.ts')
 const { adsEnabledForAccount } = (await vite.ssrLoadModule('/src/lib/adConfig.ts')) as typeof import('../src/lib/adConfig.ts')
@@ -62,6 +62,17 @@ test('a profile says Pro, free or nothing', () => {
   const row = { id: 'a', display_name: 'A', email: 'a@example.com', is_pro: false }
   assert.equal(planFromProfile(mapProfileRow(row as never), NOW), 'unknown')
   assert.equal(planFromProfile(mapProfileRow({ ...row, pro_until: null } as never), NOW), 'free')
+})
+
+test('a saved plan is there for its own account, run out or not, until someone reads "free" (#564)', () => {
+  assert.equal(hasSavedPlan('a'), false)
+  saveProPlan('a', PAID, NOW)
+  assert.deepEqual([hasSavedPlan('a'), hasSavedPlan('b')], [true, false])
+  noteUnconfirmedOpen('a', true, NOW)
+  assert.equal(noteUnconfirmedOpen('a', true, at(PRO_TRUST_DAYS + 1)), true, 'run out')
+  assert.equal(hasSavedPlan('a'), true)
+  applyProfilePlan('b', FREE, NOW)
+  assert.equal(hasSavedPlan('a'), false)
 })
 
 test('unknown keeps Pro and what is saved, however often; free takes it away at once', () => {

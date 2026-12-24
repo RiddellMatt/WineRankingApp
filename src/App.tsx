@@ -7,7 +7,7 @@ import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
 import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
-import { applyProfilePlan, createProfileOrder, loadSavedPro, noteUnconfirmedOpen, planFromProfile, saveUnlockedPro } from './pro'
+import { applyProfilePlan, createProfileOrder, hasSavedPlan, loadSavedPro, noteUnconfirmedOpen, planFromProfile, saveUnlockedPro } from './pro'
 import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT, SCAN_EVENT, takePendingScan } from './lib/mobileDeepLinks'
 import {
   PUSH_NAV_EVENT,
@@ -1359,6 +1359,7 @@ export default function App() {
           const unlinked =
             store === 'unconfirmed' && accountRef.current === userId && profileOrder.storeSaysPro(userId, asked)
           const active = store === 'confirmed' || unlinked
+          if (store === 'confirmed') void sendQueueAgain(userId)
           if (active) {
             // The store or the server just confirmed Pro, so a failed second read doesn't undo it.
             // Confirmed by the server but started over since: a read made meanwhile may know more.
@@ -2392,7 +2393,7 @@ export default function App() {
   }
   /** Waits on this phone until the account can be reached. */
   function queueChange(userId: string, ...changed: Wine[]) {
-    saveOutbox(userId, changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference), loadOutbox(userId)))
+    saveOutbox(userId, changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference, Date.now(), proRef.current), loadOutbox(userId)))
   }
 
   /** Without a connection it wasn't a try: the reconnect is the first. */
@@ -2421,6 +2422,34 @@ export default function App() {
     sending.set(userId, next)
     return next
   }
+  /** The account whose queue has a wine the free cap refused, kept because the server may have missed a purchase (#564). */
+  const heldForProRef = useRef<string | null>(null)
+  const profileLoadedRef = useRef(profileLoaded)
+  profileLoadedRef.current = profileLoaded
+  /**
+   * A full free cellar is no final answer while the screen says Pro, nor for a change
+   * made under Pro while a sign-in is still finding out: someone else signing in here
+   * removes the saved plan.
+   */
+  function holdForPro(userId: string, error: unknown, entry: OutboxEntry): boolean {
+    if (accountRef.current !== userId || !isFreeCellarFullError(error)) return false
+    const undecided = entry.op === 'upsert' && entry.pro === true && !profileLoadedRef.current && !hasSavedPlan(userId)
+    if (!proRef.current && !undecided) return false
+    heldForProRef.current = userId
+    return true
+  }
+  /** The plan was just settled: a send already running may have been answered before that, so another follows it. */
+  async function sendQueueAgain(userId: string) {
+    await flushingOutboxRef.current.get(userId)
+    if (accountRef.current === userId) sendSoon()
+  }
+  // Not Pro after all: what was held gets the answer any free account gets.
+  useEffect(() => {
+    if (!cloudUser || pro || !profileLoaded || heldForProRef.current !== cloudUser.id) return
+    heldForProRef.current = null
+    void sendQueueAgain(cloudUser.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudUser?.id, pro, profileLoaded])
   /** Whose "Try again" is running. */
   const [resendingFor, setResendingFor] = useState<string | null>(null)
   async function resendUnsent() {
@@ -2449,8 +2478,9 @@ export default function App() {
         upsert: (wine, pref) => still(() => upsertWine(userId, wine, pref ?? rankingPreference)),
         remove: (id) => still(() => deleteWine(userId, id)),
         // A refusal nobody is there to be told about: asked again when the account is open.
-        isTemporary: (error) => !isOpen() || isTemporaryFailure(error),
-        mayBeThisChange: (error) => isOpen() && !isNetworkError(error) && mayBeThisChange(error),
+        isTemporary: (error, entry) => !isOpen() || isTemporaryFailure(error) || holdForPro(userId, error, entry),
+        mayBeThisChange: (error, entry) =>
+          isOpen() && !isNetworkError(error) && (mayBeThisChange(error) || holdForPro(userId, error, entry)),
       })
       // Keep anything queued while this ran, and whatever didn't go through.
       const sent = new Set(
