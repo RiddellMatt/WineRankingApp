@@ -105,13 +105,14 @@ function readCard(card: Element): CardRow {
 }
 
 /**
- * Which cards in a list are tight (by position), and the ref to put on the list:
+ * Which cards in a list are tight (by position), and the ref to put on the list.
+ * A new `cards` value, such as the same wines in another order, measures again:
  * all of them when the text is large for the screen, else those with a wide price.
  * Measured here rather than with a container query: WebKit has made a query
  * container the containing block for fixed children, which would trap the
  * 21+ dialog that opens from a card, and iOS 15 has no container queries.
  */
-export function useTightCards(): [(list: HTMLElement | null) => (() => void) | undefined, ReadonlySet<number>] {
+export function useTightCards(cards: unknown): [(list: HTMLElement | null) => (() => void) | undefined, ReadonlySet<number>] {
   const [tight, setTight] = useState<ReadonlySet<number>>(new Set())
   const ref = useCallback((list: HTMLElement | null) => {
     if (!list) return
@@ -136,6 +137,7 @@ export function useTightCards(): [(list: HTMLElement | null) => (() => void) | u
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
     observer?.observe(list)
     return () => observer?.disconnect()
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards])
   return [ref, tight]
 }

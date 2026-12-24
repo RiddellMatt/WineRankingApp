@@ -222,6 +222,9 @@ textarea::placeholder {
 }
 
 .content {
+  /* Hidden text and other absolute children scroll with it. Without this they
+     hang from the page and make it taller than the screen (#569). */
+  position: relative;
   order: 3;
   flex: 1;
   min-width: 0;
@@ -8695,7 +8698,7 @@ html.show-banner-ad .account-panel {
 
 .badge-toast-stack {
   position: fixed;
-  bottom: calc(var(--tab-bar-height) + var(--safe-bottom) + 0.85rem);
+  bottom: max(calc(var(--tab-bar-height) + var(--safe-bottom) + 0.85rem), var(--floating-offer-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   width: min(22rem, calc(100% - 1.5rem));
@@ -12188,11 +12191,18 @@ button.predicted-score.is-locked {
 
 /* ---------- App feedback: offline banner, toasts, confirm sheet ---------- */
 
+/* Where a toast or the offline pill rests: above the tab bar. */
+.offline-banner,
+.toast-region,
+.floating-offer {
+  --toast-rest: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 0.5rem);
+}
+
 .offline-banner {
   position: fixed;
   left: 50%;
   /* Raised above an open sheet's pinned footer (#390). */
-  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 0.5rem + var(--offline-banner-lift, 0px));
+  bottom: calc(max(var(--toast-rest), var(--floating-offer-top, 0px)) + var(--offline-banner-lift, 0px));
   transform: translateX(-50%);
   z-index: 12000;
   width: max-content;
@@ -12312,14 +12322,14 @@ html.is-offline .rank-reveal-panel:not(.import-sheet) {
 /* Toasts sit above the banner by its measured height, so a two-line banner
    on a small phone isn't covered (#335). The fallback is the old offset. */
 .offline-banner + .toast-region {
-  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 0.5rem + var(--offline-banner-height, 2.6rem) + 0.5rem + var(--offline-banner-lift, 0px));
+  bottom: calc(max(var(--toast-rest), var(--floating-offer-top, 0px)) + var(--offline-banner-height, 2.6rem) + 0.5rem + var(--offline-banner-lift, 0px));
 }
 
 .toast-region {
   position: fixed;
   left: max(0.75rem, var(--safe-left));
   right: max(0.75rem, var(--safe-right));
-  bottom: calc(var(--tab-bar-height) + max(0.75rem, var(--safe-bottom)) + 0.5rem);
+  bottom: max(var(--toast-rest), var(--floating-offer-top, 0px));
   z-index: 12000;
   display: flex;
   justify-content: center;
@@ -12369,6 +12379,66 @@ html.is-offline .rank-reveal-panel:not(.import-sheet) {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* An offer that waits for an answer (#569): a toast that stays, over the page
+   and under every sheet. src/lib/floatingOffer.ts keeps the rest clear of it. */
+.floating-offer {
+  position: fixed;
+  left: max(0.75rem, var(--safe-left));
+  right: max(0.75rem, var(--safe-right));
+  bottom: var(--toast-rest);
+  z-index: 150;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* --safe-bottom already ends at the native tab bar's top edge. */
+html.native-ios-tab-bar .floating-offer {
+  bottom: calc(var(--safe-bottom) + 0.5rem);
+}
+
+/* The ad's own place (see ad-banner-pending) and height. */
+html.show-banner-ad.native-app .floating-offer {
+  bottom: calc(var(--banner-native-margin, var(--toast-rest)) + var(--banner-ad-height, 50px) + 0.5rem);
+}
+
+html.show-banner-ad.native-ios-tab-bar .floating-offer {
+  bottom: calc(var(--safe-bottom) + var(--banner-native-margin, 55px) + var(--banner-ad-height, 50px) + 0.5rem);
+}
+
+.floating-offer > .toast {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 0.75rem;
+  row-gap: 0;
+  pointer-events: none;
+}
+
+.floating-offer.is-solid > .toast {
+  pointer-events: auto;
+}
+
+/* Beside the button while the words get a fair width, above it at large text. */
+.floating-offer > .toast > span {
+  flex: 1 1 9rem;
+}
+
+.floating-offer .toast-dismiss {
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-offer > .toast.is-leaving {
+    opacity: 0;
+  }
+}
+
+html.has-offer-room .content::after {
+  content: '';
+  display: block;
+  height: max(var(--offline-banner-space, 0px), var(--offer-room, 0px));
 }
 
 /* Once a connection message has shown, the rules below hold after the banner goes,
