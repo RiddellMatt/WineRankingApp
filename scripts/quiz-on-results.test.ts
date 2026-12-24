@@ -104,7 +104,7 @@ test('the basic on-device scan is scored again too', () => {
 test('scoring again never scans, counts a free scan or opens the paywall', () => {
   const effect = src.match(/useEffect\(\(\) => \{\s*if \(state\.phase !== 'results'\) return[^]*?\n {2}\}, \[/)
   assert.ok(effect, 'the rescoring effect was not found')
-  assert.match(effect[0], /caughtUp\(state, /)
+  assert.match(effect[0], /caughtUp\(\s*state,/)
   assert.match(effect[0], /if \(next\) setState\(\{ \.\.\.state, \.\.\.next \}\)/, 'the scans left and the kind of scan stay')
   assert.doesNotMatch(effect[0], /scanMenuWithAi|setFreeScansLeft|onUpgrade|track\(/)
   assert.doesNotMatch(readFileSync('src/lib/menuResults.ts', 'utf8'), /scanMenuWithAi|FreeScans|track\(/)

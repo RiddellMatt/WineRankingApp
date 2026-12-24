@@ -36,10 +36,10 @@ const CATCH_UP_MS = 10_000
 
 /**
  * Where the wines on screen came from: nowhere yet (at most what was added here
- * since), the phone's copy while the account is still asked, the phone's copy
- * (or the cellar kept on this device), or the account, once it has answered.
+ * since), the phone's copy (or the cellar kept on this device), or the account,
+ * once it has answered.
  */
-export type CellarSource = 'none' | 'copy-loading' | 'copy' | 'account'
+export type CellarSource = 'none' | 'copy' | 'account'
 
 interface CellarState {
   /** Whose wines these are. Null: signed out, or the cellar on this device. */
@@ -92,7 +92,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
 
   let cellarSource: CellarSource = 'none'
   if (mine && cellar.answered) cellarSource = 'account'
-  else if (mine && cellar.arrived) cellarSource = cellar.loading && !cellar.failed ? 'copy-loading' : 'copy'
+  else if (mine && cellar.arrived) cellarSource = 'copy'
 
   /** Changes this account's wines. Does nothing once another account is signed in. */
   const setWines = useCallback(

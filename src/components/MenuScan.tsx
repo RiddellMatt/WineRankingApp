@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { predictScore } from '../lib/predictScore'
-import { compositeScore } from '../lib/ranking'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { PredictedScore } from './PredictedScore'
 import { track } from '../lib/analytics'
 import {
@@ -9,7 +8,6 @@ import {
   menuMatchTaste,
   menuMatchToTriedDraft,
   menuMatchToWishlist,
-  menuScoreWords,
 } from '../lib/wishlist'
 import { TasteDisplay } from './TasteProfile'
 import { tasteSummaryLine, toggleKey } from '../lib/tasteSummary'
@@ -21,7 +19,15 @@ import {
   unrankedNotice,
   type MenuMatch,
 } from '../menuMatch'
-import { cardKeys, caughtUp, withPhoto, type MenuResults, type ScoreBasis } from '../lib/menuResults'
+import {
+  cardKeys,
+  caughtUp,
+  menuPrediction,
+  updateOffered,
+  withPhoto,
+  type MenuResults,
+  type ScoreBasis,
+} from '../lib/menuResults'
 import type { CellarSource } from '../lib/useAccountCellar'
 import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
@@ -52,7 +58,7 @@ import { IconCamera, IconChevron, IconHeart, IconWineBottle, IconWineList } from
 
 interface Props {
   wines: Wine[]
-  /** Where `wines` came from: results are scored again when the cellar loads after them. */
+  /** Where `wines` came from: results offer an update when the cellar loads after them. */
   cellarSource: CellarSource
   wishlist: Wine[]
   rankingPreference: RankingPreference
@@ -77,6 +83,14 @@ type State =
   | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic' }
   | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean } & MenuResults)
   | { phase: 'failed'; failure: ScanFailure; mode: MenuScanMode; retry?: File; viaAi: boolean }
+
+/** What scrolls the results: the app's content pane, or the page. */
+function scrollerOf(el: Element): Element {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node
+  }
+  return document.documentElement
+}
 
 /** The phone's view of the connection, read when a scan fails. */
 function isOnline(): boolean {
@@ -118,15 +132,32 @@ export function MenuScan({
   const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null)
   const freeRemaining = useFreeScansLeft()
   const [shareInput, setShareInput] = useState<ShareWineCardInput | null>(null)
-  const ratedCount = wines.length
   const aiAvailable = signedIn && cloudConfigured && (pro || freeRemaining > 0)
   // The AI request in flight, so Cancel can stop it, and what to go back to.
   const scanAbortRef = useRef<AbortController | null>(null)
   const beforeScanRef = useRef<State>({ phase: 'idle' })
   const resultsRef = useRef<HTMLDivElement>(null)
   const failedRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  // The update line, and what a screen reader is told once it has been used.
+  const [lineShown, setLineShown] = useState(false)
+  const [updatedSaid, setUpdatedSaid] = useState('')
+  // Where the list was before the line came or went, so the cards don't move on screen.
+  const listNodeRef = useRef<HTMLOListElement | null>(null)
+  const heldRef = useRef<{ scroll: number; top: number } | null>(null)
   // Large text (#388) or a wide price (#405): those cards give the text and buttons the full width.
   const [resultListRef, tightCards] = useTightCards(state.phase === 'results' ? state.matches : null)
+  const listRef = useCallback(
+    (list: HTMLOListElement | null) => {
+      listNodeRef.current = list
+      const done = resultListRef(list)
+      return () => {
+        listNodeRef.current = null
+        done?.()
+      }
+    },
+    [resultListRef],
+  )
   // A scan takes seconds, and the cellar can load meanwhile: score by what is here when it ends.
   const basisRef = useRef<ScoreBasis>({ wines, rankingPreference, tastePrior, cellar: cellarSource })
   basisRef.current = { wines, rankingPreference, tastePrior, cellar: cellarSource }
@@ -149,14 +180,67 @@ export function MenuScan({
     failedRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
   }, [failure])
 
-  // The quiz was taken over these results, or the account's answers or cellar
-  // arrived after the scan: score the same wines again. No new photo, no
-  // request, no free scan. Cards keep their keys, so nothing on them resets.
+  // A cellar that loaded after the results never moves them: a line offers the
+  // update. No new photo, no request, no free scan.
+  const basis: ScoreBasis = { wines, rankingPreference, tastePrior, cellar: cellarSource }
+  const locks = {
+    pro,
+    detailsLocked: state.phase === 'results' && menuScanDetailsLocked(pro, state.remaining),
+  }
+  const update = state.phase === 'results' ? updateOffered(state, basis, locks) : null
+  const offered = update !== null
+  // Until the button is used, the cards are drawn from the cellar that scored them.
+  const scoredBy = update && state.phase === 'results' ? state.wines : wines
+
+  // The quiz was taken over unranked results, or a first wine rated: rank them
+  // now. Cards keep their keys, so nothing on them resets.
   useEffect(() => {
     if (state.phase !== 'results') return
-    const next = caughtUp(state, { wines, rankingPreference, tastePrior, cellar: cellarSource })
+    const next = caughtUp(
+      state,
+      { wines, rankingPreference, tastePrior, cellar: cellarSource },
+      { pro, detailsLocked: menuScanDetailsLocked(pro, state.remaining) },
+    )
     if (next) setState({ ...state, ...next })
-  }, [state, tastePrior, wines, rankingPreference, cellarSource])
+  }, [state, tastePrior, wines, rankingPreference, cellarSource, pro])
+
+  useEffect(() => {
+    if (offered === lineShown) return
+    const list = listNodeRef.current
+    const top = list?.getBoundingClientRect().top
+    heldRef.current = null
+    if (list && top !== undefined && top < window.innerHeight) {
+      const scroll = scrollerOf(list).scrollTop
+      heldRef.current = { scroll, top: top + scroll }
+    }
+    setLineShown(offered)
+  }, [offered, lineShown])
+
+  // Not every browser holds the page still when something is added above (WebKit doesn't).
+  useLayoutEffect(() => {
+    const held = heldRef.current
+    const list = listNodeRef.current
+    heldRef.current = null
+    if (!held || !list) return
+    const scroller = scrollerOf(list)
+    const moved = list.getBoundingClientRect().top + scroller.scrollTop - held.top
+    if (moved) scroller.scrollTo({ top: held.scroll + moved, behavior: 'instant' })
+  }, [lineShown])
+
+  /** The button on the line: the list a scan made now would give. */
+  function applyUpdate() {
+    if (state.phase !== 'results' || !update) return
+    const first = update.matches[0]
+    flushSync(() => {
+      setState({ ...state, ...update })
+      setLineShown(false)
+      setUpdatedSaid(`List updated. ${first.line} is now first.`)
+    })
+    // The button is gone: carry on from the top of the new list.
+    titleRef.current?.focus({ preventScroll: true })
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    resultsRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+  }
 
   function cancelScan() {
     scanAbortRef.current?.abort()
@@ -319,15 +403,16 @@ export function MenuScan({
 
   function pickPhoto(mode: MenuScanMode, append = false) {
     setSource(mode)
+    setUpdatedSaid('')
     appendShelfRef.current = append
     ;(mode === 'shelf' ? shelfInputRef : inputRef).current?.click()
   }
 
   const unranked = state.phase === 'results' && isUnranked(state.matches)
   const notice =
-    state.phase === 'results' ? unrankedNotice(state.matches, wines, rankingPreference, tastePrior) : null
+    state.phase === 'results' ? unrankedNotice(state.matches, scoredBy, rankingPreference, tastePrior) : null
   // Unranked results have their own line under the header.
-  const showRateFirst = ratedCount === 0 && !tastePrior && !unranked
+  const showRateFirst = scoredBy.length === 0 && !tastePrior && !unranked
   const showQuota = aiAvailable && state.phase === 'results' && state.remaining != null
   const showFreeNote = aiAvailable && !pro && !showQuota
   const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining <= 0
@@ -512,7 +597,7 @@ export function MenuScan({
 
       {state.phase === 'results' && (
         <div className="menu-results-header" ref={resultsRef}>
-          <h2 className="menu-results-title">
+          <h2 className="menu-results-title" ref={titleRef} tabIndex={-1}>
             {state.matches.length} {state.matches.length === 1 ? 'wine' : 'wines'}{' '}
             {state.source === 'shelf' ? 'on this shelf' : 'on this menu'}
           </h2>
@@ -539,7 +624,7 @@ export function MenuScan({
         <p className="menu-results-note">We couldn’t rank these wines for you yet.</p>
       )}
 
-      {state.phase === 'results' && menuScanDetailsLocked(pro, state.remaining) && (
+      {locks.detailsLocked && state.phase === 'results' && (
         <p className="menu-results-note">
           {!unranked && 'Rankings are in. '}
           <button
@@ -553,11 +638,25 @@ export function MenuScan({
         </p>
       )}
 
+      {/* In the page from the start, so that what is put in it is read out. */}
+      <p className="visually-hidden" role="status">
+        {state.phase !== 'results' ? '' : offered ? 'Your cellar has loaded. You can update the list.' : updatedSaid}
+      </p>
+
+      {lineShown && update && (
+        <div className="menu-results-note menu-update">
+          <span>Your cellar has loaded.</span>
+          <button type="button" className="btn ghost small" onClick={applyUpdate}>
+            Update list
+          </button>
+        </div>
+      )}
+
       {state.phase === 'results' && (
         // A new list once it is ranked: the cards gain a match circle, so they are measured again.
-        <ol className="menu-results" key={unranked ? 'unranked' : 'ranked'} ref={resultListRef}>
+        <ol className="menu-results" key={unranked ? 'unranked' : 'ranked'} ref={listRef}>
           {state.matches.map((m, i) => {
-            const detailsLocked = menuScanDetailsLocked(pro, state.remaining)
+            const { detailsLocked } = locks
             const key = keys[i]
             const card = menuCard(state.matches, i)
             const showsMatch = !unranked && !card.unknown
@@ -569,7 +668,6 @@ export function MenuScan({
             const tastePanelId = `menu-taste-${i}`
             const cellarDraft = menuMatchToTriedDraft(m)
             const cellarBtn = cellarButton(m)
-            const ratedBottle = m.cellarWine && compositeScore(m.cellarWine, rankingPreference) > 0 ? m.cellarWine : null
             return (
             <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}${showsMatch ? '' : ' is-unranked'}`} key={key}>
               {showsMatch && (
@@ -590,13 +688,7 @@ export function MenuScan({
                 {!detailsLocked && !card.unknown && (
                   <PredictedScore
                     compact
-                    prediction={predictScore(
-                      { ...cellarDraft, ...menuScoreWords(m) },
-                      wines,
-                      rankingPreference,
-                      tastePrior,
-                      ratedBottle,
-                    )}
+                    prediction={menuPrediction(m, scoredBy, rankingPreference, tastePrior)}
                     ratedVintage={m.cellarVintage}
                     locked={!pro}
                     onUpgrade={() => onUpgrade()}

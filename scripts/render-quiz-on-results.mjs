@@ -289,7 +289,7 @@ for (const [theme, textScale, remaining] of [['red', 100, 1], ['white', 150, 0]]
   })
 }
 
-// The cellar answers only after the scan: the list is ranked then, and the offer goes.
+// The cellar answers only after the scan: nothing moves until the update is tapped (#569).
 const { body: rated } = await createBackend({ account: 'pro' }).handle({ method: 'GET', url: `${BACKEND}/rest/v1/wines?select=*&user_id=eq.${USER_ID}`, headers: {}, body: null })
 let sendCellar
 const cellarHeld = new Promise((resolve) => { sendCellar = resolve })
@@ -304,6 +304,10 @@ await run('slow-cellar', {
   await choosePhoto(page, 'menu')
   await assertUnranked(page, 4)
   sendCellar()
+  const update = page.getByRole('button', { name: 'Update list' })
+  await update.waitFor()
+  await assertUnranked(page, 4)
+  await update.click()
   await page.locator('.menu-score').first().waitFor()
   assert.equal(await page.locator('.menu-score').count(), 4)
   assert.equal(await page.locator('.best-pick').count(), 1)

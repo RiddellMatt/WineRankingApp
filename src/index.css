@@ -3465,6 +3465,19 @@ button.tasting-tag-pill-btn.active {
   padding-inline: 0;
 }
 
+/* A cellar that loaded late: the line that offers to update the list (#569). */
+.menu-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
+.menu-update .btn {
+  min-height: 44px;
+}
+
 /* ── Pairings ───────────────────────────────────────── */
 
 .pairings {

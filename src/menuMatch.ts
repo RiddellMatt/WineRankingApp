@@ -910,7 +910,7 @@ export function rescoreMenuMatches(
 
 /**
  * Unranked results, ranked now that the quiz was taken or a first wine was rated.
- * A cellar that loads late is `caughtUp` in `lib/menuResults.ts`, for ranked lists too.
+ * A cellar that loads late never moves a list by itself (`lib/menuResults.ts`).
  * Null when there is nothing to change, including when the list still can't be
  * ranked, so asking again and again never loops.
  */
