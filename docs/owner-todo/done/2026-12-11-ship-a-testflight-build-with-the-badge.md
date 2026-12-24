@@ -1,0 +1,1 @@
+- [x] **Ship a TestFlight build with the badge, challenge and comparison XP changes** (2026-12-11, PRs #272, #273, #276) The TestFlight build from #292 (2026-12-12) includes them. App Store submission is part of the Codemagic item.

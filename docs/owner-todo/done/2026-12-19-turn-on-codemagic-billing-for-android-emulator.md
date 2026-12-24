@@ -1,0 +1,1 @@
+- [x] **Turn on Codemagic billing for Android emulator checks** (2026-12-19, issue #336) You turned it on (pay-as-you-go; Linux $0.045 a minute, 250 free Mac minutes a month stay). Claude hasn't yet re-run the Android check.

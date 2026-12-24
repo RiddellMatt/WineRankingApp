@@ -1,0 +1,1 @@
+- [x] **Turn on leaked-password protection** (2026-12-11, Supabase security advisor) Confirmed 2026-12-12: the advisor no longer flags it.

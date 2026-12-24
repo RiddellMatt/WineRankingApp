@@ -1,0 +1,1 @@
+- [x] **Check that merging to `main` doesn't start a Codemagic build** (2026-12-19, spend guard PR) You saw no new builds on the dashboard after merging #333, and Claude's check of the build list a minute after the merge saw none either.

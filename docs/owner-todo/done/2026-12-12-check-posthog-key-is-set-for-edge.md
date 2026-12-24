@@ -1,0 +1,1 @@
+- [x] **Check `POSTHOG_KEY` is set for edge functions** (2026-12-12, launch checks PR) You confirmed it on 2026-12-12. The first server error or trial event will show it working in PostHog.

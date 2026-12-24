@@ -1,7 +1,7 @@
 /**
  * Closing the sign-in browser (#458): the real src/lib/mobileOAuth.ts with a
  * fake Browser plugin and auth client, on a clock the test moves. What the
- * screens do with it is in `npm run harness:check`, 50 to 56.
+ * screens do with it is in `npm run harness:check -- browser-`.
  */
 import assert from 'node:assert/strict'
 import test, { after, afterEach, beforeEach, mock } from 'node:test'

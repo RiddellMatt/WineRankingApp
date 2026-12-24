@@ -1,0 +1,1 @@
+- [x] **Merge the iOS simulator screenshots workflow** (2026-12-11, PR #287) Merged 2026-12-12; `ios-sim-screens` is manual only and Claude asks before every run.

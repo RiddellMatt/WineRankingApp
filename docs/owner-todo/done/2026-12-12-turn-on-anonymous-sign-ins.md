@@ -1,0 +1,1 @@
+- [x] **Turn on anonymous sign-ins** (2026-12-12, to-do review) Turned on 2026-12-12; Claude reviewed the RLS policies (guests only see their own data). The Supabase advisor now lists "Anonymous Access Policies" warnings for each table: expected, covered by that review.

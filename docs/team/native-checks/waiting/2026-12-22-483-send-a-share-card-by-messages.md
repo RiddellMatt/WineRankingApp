@@ -1,0 +1,1 @@
+- [ ] iOS, then Android (two phones) · #483 · send a share card by Messages and look at the iMessage preview without opening it: the wordmark, name and score read sharply · if wrong: the card looks soft or unreadable where most people first see it · added 2026-12-22. No run of its own: do it with the lines above.

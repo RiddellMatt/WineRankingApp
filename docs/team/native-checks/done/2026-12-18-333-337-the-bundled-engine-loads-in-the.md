@@ -1,0 +1,1 @@
+- [x] iOS · #333, #337 · the bundled engine loads in the iOS WKWebView from `capacitor://localhost`, and both the SIMD and plain cores read the sample label · Codemagic build 6b25c7577ddc7920492f2602, 7.1 min, 2026-12-18.

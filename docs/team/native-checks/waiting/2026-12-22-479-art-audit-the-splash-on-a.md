@@ -1,0 +1,1 @@
+- [ ] Android (a phone) · #479 · art audit: the splash on a tall (20:9) screen, the adaptive icon on a real launcher, and the status-bar icon of a "How was it?" reminder (no notification icon is set in the manifest or config) · if wrong: a stretched logo, or a blank white blob in the status bar · added 2026-12-22. No run of its own: fold into the next Android batch.

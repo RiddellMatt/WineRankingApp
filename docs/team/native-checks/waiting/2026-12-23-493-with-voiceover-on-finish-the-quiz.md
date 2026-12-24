@@ -1,0 +1,1 @@
+- [ ] iOS (a phone; no run of its own) · #493 · with VoiceOver on, finish the quiz from scan results and tap "See your matches": focus lands on or near the results, not at the top of the page or on nothing; at the largest text size the offer's line and button are whole · if wrong: VoiceOver and large-text readers lose their place after the quiz · added 2026-12-23.
