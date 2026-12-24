@@ -48,7 +48,7 @@ Not sent to Apple.
 | --- | --- |
 | Name: wine journal and menu scanner | `src/components/WineForm.tsx`, `src/components/MenuScan.tsx` |
 | Wine journal for iPhone; remember what you liked, pick your next bottle | `docs/ARCHITECTURE.md` (iOS first), `src/lib/wineDb.ts`, `src/components/ScanHub.tsx` |
-| Scan a wine list or shop shelf; each wine gets a match score from your ratings | `src/components/MenuScan.tsx` (the % match on every card), `src/menuMatch.ts`, `supabase/functions/scan-menu/index.ts` (shelf mode). Shelf scans need a guest or saved account and an AI scan. A wine with nothing to go on shows a neutral 50% |
+| Scan a wine list or shop shelf; each wine gets a match score from your ratings | `src/components/MenuScan.tsx` (the % match on every card), `src/menuMatch.ts`, `supabase/functions/scan-menu/index.ts` (shelf mode). Shelf scans need a guest or saved account and an AI scan. A wine with nothing to go on showed a neutral 50% when this was sent. Note, 2026-12-24 (#565): from the next build it shows "Not enough to score this one" and no percentage; the texts sent to Apple are unchanged |
 | Scan a label, score out of 10, cellar stays ranked | `src/lib/labelScanApi.ts`, `src/lib/scoreScale.ts`, `src/lib/ranking.ts` |
 | Save bottles to try | `src/lib/wishlist.ts`, `src/config.ts` (5 on the free plan) |
 | Taste journeys across grapes and regions | `src/lib/journeys.ts`, `src/components/WinePassport.tsx` |

@@ -54,11 +54,16 @@ test('a bottle still waiting for its score is not a rating', () => {
   assert.equal(menu.isUnranked(match(SCANNED, [bottle('Some Merlot', 'Merlot', 0)])), true)
 })
 
-test('an unranked card has no percentage, no "Top pick" and no pick to share', () => {
-  assert.match(src, /\{!unranked && \(\s*<div\s*className=\{`menu-score /)
+// scripts/menu-card.test.ts covers what `menuCard` decides; this checks the card asks it.
+test('the card shows its percentage, "Top pick", share link, likely score and reasons as menuCard says', () => {
+  assert.match(src, /const card = menuCard\(state\.matches, i\)\s*const showsMatch = !unranked && !card\.unknown/)
+  assert.match(src, /\{showsMatch && \(\s*<div\s*className=\{`menu-score /)
   assert.equal(src.match(/className=\{`menu-score /g)?.length, 1)
-  assert.match(src, /\{i === 0 && !unranked && <span className="best-pick">/)
-  assert.match(src, /i === 0 && !unranked && \(\s*<button[^]*?setShareInput/)
+  assert.match(src, /\{card\.topPick && <span className="best-pick">/)
+  assert.match(src, /\{!detailsLocked && card\.canShare && \(\s*<button[^]*?setShareInput/)
+  assert.match(src, /\{!detailsLocked && !card\.unknown && \(\s*<PredictedScore/)
+  assert.match(src, /\{card\.reasons\.map\(/)
+  assert.match(src, /\{card\.unknown && <p className="menu-unscored">Not enough to score this one<\/p>\}/, 'also when details are locked')
 })
 
 test('unranked results offer the quiz above the list', () => {
@@ -124,7 +129,7 @@ test('"Rate a few wines first" shows only without ratings and without the quiz',
   assert.doesNotMatch(hub([bottle('A', 'Malbec', 8)], null), /Rate a few wines first/)
 })
 
-test('one real score keeps the results as they were, 50s included', () => {
+test('one real score ranks the list, with the unknown wines last', () => {
   const matches = match(SCANNED, [bottle('A', 'Malbec', 8)])
   assert.equal(menu.isUnranked(matches), false)
   assert.equal(menu.unrankedNotice(matches, [bottle('A', 'Malbec', 8)], 'taste_first', null), null)
@@ -136,10 +141,11 @@ test('one real score keeps the results as they were, 50s included', () => {
   ])
 })
 
-test('quiz answers keep the results as they were, even for a wine they say nothing about', () => {
+test('quiz answers rank the list, even with a wine they say nothing about', () => {
   const matches = match([...SCANNED, { vintage: 'NV', name: 'House Pour', price: '$12' }], [], prior)
   assert.equal(menu.isUnranked(matches), false)
-  assert.equal(matches.find((m) => m.wineName === 'House Pour')?.score, 50)
+  assert.equal(matches.at(-1)?.wineName, 'House Pour')
+  assert.equal(menu.menuCard(matches, matches.length - 1).unknown, true)
 })
 
 // Criterion 9: lists the cellar and the quiz say nothing about.
