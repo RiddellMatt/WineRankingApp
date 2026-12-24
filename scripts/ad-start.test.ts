@@ -896,6 +896,9 @@ for (const platform of ['ios', 'android'] as const) {
   })
 }
 
+/** An answer only the random runs give, so they can tell it from the rest. */
+const LAPSED = { ...REFUSED, canRequestAds: false, purposeConsents: 'lapsed' }
+
 /** Random runs per platform. More: AD_RUNS=300 npx tsx --test scripts/ad-start.test.ts */
 const RUNS = Number(process.env.AD_RUNS ?? 25)
 for (const platform of ['ios', 'android'] as const) {
@@ -912,8 +915,8 @@ for (const platform of ['ios', 'android'] as const) {
       let on = false
       let up = false
       let taken = () => {}
-      /** A form of Google's is over the app, so no tap can reach it. */
-      let covered = false
+      /** The form of Google's that is over the app, so no tap can reach it. */
+      let covered: Call | null = null
       const open = new Map<Call, ReturnType<typeof hold>>()
       const { showBanner, removeBanner } = answers
       answers.showBanner = (...args: never[]) => {
@@ -921,10 +924,12 @@ for (const platform of ['ios', 'android'] as const) {
         up = true
         const { canRequestAds } = answers.getConsentState() as typeof REQUIRED
         // Noted, not thrown: the app would catch it.
-        if (!canRequestAds || !on || covered || (args[0] as { npa: boolean }).npa) wrong.push([...steps, `asked for: allowed ${canRequestAds}, ads on ${on}, behind a form ${covered}`].join('\n'))
+        if (!canRequestAds || !on || covered || (args[0] as { npa: boolean }).npa) wrong.push([...steps, `asked for: allowed ${canRequestAds}, ads on ${on}, behind a form ${covered ?? 'no'}`].join('\n'))
         return showBanner(...args)
       }
       answers.removeBanner = () => { up = false }
+      /** The held call was made and is still waiting: for a form, it is on screen. */
+      const waiting = (name: Call) => open.has(name) && !phone.held.get(name)?.length
       const events: Record<string, () => unknown> = {
         start: () => { on = true; void app.startBannerAds() },
         stop: () => { on = false; void app.stopBannerAds() },
@@ -939,22 +944,40 @@ for (const platform of ['ios', 'android'] as const) {
           if (!at) return
           phone.consent = pick([REQUIRED, OBTAINED, BLOCKED, NOT_REQUIRED])
           phone.privacyAnswer = phone.formAnswer = pick([OBTAINED, REFUSED, BLOCKED])
-          if (at.includes('Form')) covered = false
+          if (at === covered) covered = null
           if (random() < 0.7) open.get(at)!.release()
           else open.get(at)!.fail()
           open.delete(at)
         },
-        row: () => !covered && void app.reviewAdPrivacyChoices(),
+        // Google has one form at a time: while one is still to answer, the row isn't tapped again.
+        row: () => !covered && !waiting('showPrivacyOptionsForm') && void app.reviewAdPrivacyChoices(),
         leave: () => !covered && taken(),
         more: () => { taken = app.showAdPrivacyRow() },
         tap: () => !covered && tap(),
         shown: () => {
-          // A held form that was asked for is on screen, unless it is one that never comes.
+          // A held form that was asked for is on screen, unless it is one that never comes. A banner may be up under it.
           const last = phone.calls.filter((name) => name.includes('Form')).at(-1) as Call | undefined
-          if (last && open.has(last) && !up && (last === 'showConsentForm' || app.adPrivacyChoicesOpening())) covered = true
+          if (last && waiting(last) && (last === 'showConsentForm' || app.adPrivacyChoicesOpening())) covered = last
+        },
+        // The row's form comes up over the app, and the banner is then moved (a rotation).
+        formThenMove: () => {
+          if (covered || app.adPrivacyChoicesOpening() || waiting('showPrivacyOptionsForm')) return
+          if (!open.has('showPrivacyOptionsForm')) open.set('showPrivacyOptionsForm', hold('showPrivacyOptionsForm'))
+          void app.reviewAdPrivacyChoices()
+          void settle().then(() => {
+            if (!waiting('showPrivacyOptionsForm')) return
+            covered = 'showPrivacyOptionsForm'
+            events.refresh()
+          })
+        },
+        // The SDK stops allowing ads without the app being told, and the banner is then moved.
+        lapse: () => {
+          phone.stored = { ...LAPSED }
+          phone.bottom += 20
+          void app.refreshBannerMargin(true)
         },
       }
-      for (let step = 0; step < 25; step++) {
+      for (let step = 0; step < 40; step++) {
         const name = pick(Object.keys(events))
         const ms = pick([0, 50, 1_000, 6_000, 13_000, 31_000])
         steps.push(`${name}, ${ms} ms`)
@@ -967,7 +990,9 @@ for (const platform of ['ios', 'android'] as const) {
         await app.wait(3_000)
       }
       await app.wait(40_000)
-      if (up && !((answers.getConsentState() as typeof REQUIRED).canRequestAds && on)) wrong.push([...steps, 'a banner stayed up'].join('\n'))
+      // Nothing tells the app of a lapse, so a banner it had no reason to move may stay.
+      const lapsed = phone.stored.purposeConsents === LAPSED.purposeConsents
+      if (up && !(((answers.getConsentState() as typeof REQUIRED).canRequestAds || lapsed) && on)) wrong.push([...steps, 'a banner stayed up'].join('\n'))
       Object.assign(answers, { showBanner, removeBanner })
       t.mock.timers.reset()
       t.mock.restoreAll()

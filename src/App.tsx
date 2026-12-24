@@ -460,6 +460,8 @@ export default function App() {
   const [formCreate, setFormCreate] = useState(false)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileLoaded, setProfileLoaded] = useState(false)
+  /** The account whose whole plan has been read. A save answers without the invite end date, so it doesn't count. */
+  const [planReadFor, setPlanReadFor] = useState<string | null>(null)
   const [profileRetry, setProfileRetry] = useState(0)
   /** The account the server calls free while the store hasn't answered in time: free enough for ads. */
   const [freeUnlessStore, setFreeUnlessStore] = useState<string | null>(null)
@@ -676,7 +678,9 @@ export default function App() {
   const ownProfile = accountId !== null && profile?.id === accountId ? profile : null
   const adsAllowed = adsEnabledForAccount({
     signedIn: Boolean(cloudUser),
-    planRead: (profileLoaded && ownProfile !== null) || (accountId !== null && freeUnlessStore === accountId),
+    planRead:
+      accountId !== null &&
+      ((profileLoaded && ownProfile !== null && planReadFor === accountId) || freeUnlessStore === accountId),
     profileIsPro: Boolean(ownProfile?.isPro),
     localPro: pro,
   })
@@ -1112,6 +1116,7 @@ export default function App() {
       if (!profileOrder.take(userId, ticket, planFromProfile(p) === 'pro')) return false
       if (profileLoadRef.current?.userId === userId) profileLoadRef.current = { userId, state: 'loaded' }
     }
+    if (p.isPro !== undefined && p.proUntil !== undefined) setPlanReadFor(userId)
     // The store's answer stands while the server catches up.
     const shown = profileOrder.answer(userId, p, !built)
     setProfile((current) =>
@@ -1287,6 +1292,7 @@ export default function App() {
       profileOrder.forgetStore()
       setProfile(null)
       setFreeUnlessStore(null)
+      setPlanReadFor(null)
       setProfileLoaded(true)
       return
     }
@@ -1303,7 +1309,10 @@ export default function App() {
       return
     }
     // A retry keeps the screen as it is.
-    if (profileLoadRef.current?.userId !== userId) setProfileLoaded(false)
+    if (profileLoadRef.current?.userId !== userId) {
+      setProfileLoaded(false)
+      setPlanReadFor(null)
+    }
     profileLoadRef.current = { userId, state: 'loading' }
     let cancelled = false
     // A request that never answers (dead Wi-Fi) counts as unread too.

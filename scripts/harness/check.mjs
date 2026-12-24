@@ -4711,6 +4711,37 @@ const checks = {
         assert.deepEqual(await adCalls(page), [], `${account}, ${how}, then read`)
       })
     })))
+    // A name or photo save answers without the invite end date, so after a failed read it says nothing about the plan.
+    await Promise.all(['name', 'photo'].flatMap((edit) => [0, 600].map((ms) => {
+      const server = planServer('free')
+      server.set({ pro_until: new Date(NOW + 30 * DAY).toISOString() })
+      server.down = DOWN
+      const routes = { [PROFILES]: async (request) => {
+        if (request.method === 'GET') await later(ms)
+        return server.routes[PROFILES](request)
+      } }
+      return withApp({ account: 'free', phone: 'ios', ads: 'eea', routes }, async (page) => {
+        const where = `invite Pro, ${edit} saved after a failed read, profile ${ms} ms late`
+        // The saved photo is public: the page shows it without a sign-in.
+        await page.context().route('**/storage/v1/object/public/**', (route) => route.fulfill({ status: 204 }))
+        await openEditProfile(page)
+        await later(2000)
+        assert.deepEqual(await adCalls(page), [], where)
+        // The server is back, and nothing has asked it again yet.
+        server.down = undefined
+        const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().includes(PROFILES))
+        if (edit === 'name') {
+          await page.getByLabel('Display name').fill('Harper N')
+          await page.getByRole('button', { name: 'Save name' }).click()
+        } else {
+          const png = await page.screenshot({ clip: { x: 0, y: 0, width: 8, height: 8 } })
+          await page.locator('.account-panel input[type="file"]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png })
+        }
+        await saved
+        await later(4000)
+        assert.deepEqual(await adCalls(page), [], where)
+      })
+    })))
     // Pro from an invite, which the paid flag doesn't show.
     const invited = planServer('free')
     invited.set({ pro_until: new Date(NOW + 30 * DAY).toISOString() })
