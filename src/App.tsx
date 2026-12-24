@@ -471,6 +471,10 @@ export default function App() {
   const [profileOrder] = useState(createProfileOrder)
   /** The latest launch load: whose profile, and how it went. Any read that answers counts. */
   const profileLoadRef = useRef<{ userId: string; state: 'loading' | 'loaded' | 'failed' } | null>(null)
+  /** Whose launch check has had its answer this sign-in, store included. An edit's own profile read isn't one (#564). */
+  const launchCheckedRef = useRef<string | null>(null)
+  const launchRunningRef = useRef(false)
+  const [launchChecked, setLaunchChecked] = useState<string | null>(null)
   /** The account this open has already been counted for, as one that couldn't read the profile. */
   const unconfirmedOpenRef = useRef<string | null>(null)
   const [tastePrior, setTastePrior] = useState<TastePrior | null>(null)
@@ -1291,6 +1295,8 @@ export default function App() {
   useEffect(() => {
     if (!cloudUser) {
       profileLoadRef.current = null
+      launchCheckedRef.current = null
+      setLaunchChecked(null)
       profileOrder.forgetStore()
       setProfile(null)
       setFreeUnlessStore(null)
@@ -1314,8 +1320,11 @@ export default function App() {
     if (profileLoadRef.current?.userId !== userId) {
       setProfileLoaded(false)
       setPlanReadFor(null)
+      launchCheckedRef.current = null
+      setLaunchChecked(null)
     }
     profileLoadRef.current = { userId, state: 'loading' }
+    launchRunningRef.current = true
     let cancelled = false
     // A request that never answers (dead Wi-Fi) counts as unread too.
     const quiet = window.setTimeout(() => {
@@ -1396,6 +1405,10 @@ export default function App() {
           const outOfDate = p !== null && p !== shown && !applyProfile(userId, p, ticket, { launch: true })
           // No answer isn't "free": the saved plan stands.
           settleProfileLoad(userId, p === null)
+          if (p !== null) {
+            launchCheckedRef.current = userId
+            setLaunchChecked(userId)
+          }
           // Pro was unlocked while this was on its way and nothing has been read since.
           if (outOfDate && profileLoadRef.current?.state === 'failed') void refreshProfile()
         }
@@ -1403,11 +1416,15 @@ export default function App() {
         if (!cancelled) settleProfileLoad(userId, true)
       }
       finally {
-        if (!cancelled) setProfileLoaded(true)
+        if (!cancelled) {
+          launchRunningRef.current = false
+          setProfileLoaded(true)
+        }
       }
     })()
     return () => {
       cancelled = true
+      launchRunningRef.current = false
       window.clearTimeout(quiet)
       window.clearTimeout(storeWait)
     }
@@ -2432,15 +2449,18 @@ export default function App() {
   }
   /**
    * A full free cellar is no final answer while the screen says Pro, nor for a change
-   * made under Pro until a profile has been read: someone else signing in here removes
-   * the saved plan, and a read that failed says nothing. `alongside`: this send already
+   * made under Pro until the launch check has had its answer: someone else signing in
+   * here removes the saved plan, and a read that failed says nothing. `alongside`: this send already
    * holds one, and the send that follows answers them together, with one toast.
    */
   function holdForPro(userId: string, error: unknown, entry: OutboxEntry, alongside: boolean): boolean {
     if (accountRef.current !== userId || !isFreeCellarFullError(error)) return false
-    const read = profileLoadRef.current?.userId === userId && profileLoadRef.current.state === 'loaded'
-    const undecided = entry.op === 'upsert' && entry.pro === true && !read && !hasSavedPlan(userId)
+    const loaded = profileLoadRef.current?.userId === userId && profileLoadRef.current.state === 'loaded'
+    const checked = launchCheckedRef.current === userId
+    const undecided = entry.op === 'upsert' && entry.pro === true && !(loaded && checked) && !hasSavedPlan(userId)
     if (!proRef.current && !undecided && !alongside) return false
+    // The launch check ended unanswered and only a later read came: run it again, so the store is asked.
+    if (!proRef.current && undecided && loaded && !launchRunningRef.current) setProfileRetry((n) => n + 1)
     heldForProRef.current = userId
     heldWineKeysRef.current.add(`${userId}:${outboxEntryId(entry)}`)
     return true
@@ -2456,7 +2476,7 @@ export default function App() {
     heldForProRef.current = null
     void sendQueueAgain(cloudUser.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cloudUser?.id, pro, profileLoaded, planReadFor])
+  }, [cloudUser?.id, pro, profileLoaded, planReadFor, launchChecked])
   /** Whose "Try again" is running. */
   const [resendingFor, setResendingFor] = useState<string | null>(null)
   async function resendUnsent() {
