@@ -303,7 +303,11 @@ const demoScanOverlay =
   import.meta.env.DEV &&
   (new URLSearchParams(window.location.search).get('demoScan') as 'menu' | 'label' | null)
 
+// THROWAWAY, never merge: the native check for #495 item 2, criterion 16.
+const LAUNCH_CRASH_CHECK: boolean = true
+
 export default function App() {
+  if (LAUNCH_CRASH_CHECK) throw new Error('Launch crash check (#495): thrown on purpose')
   const {
     loading: authLoading,
     user,
