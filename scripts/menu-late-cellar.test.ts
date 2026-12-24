@@ -157,3 +157,15 @@ test('cards are drawn from the cellar that scored them while the update is waiti
   assert.match(src, /const scoredBy = update && state\.phase === 'results' \? state\.wines : wines/)
   assert.match(src, /prediction=\{menuPrediction\(m, scoredBy,/)
 })
+
+test('the offer floats: it shows only with results, is no part of the page, and nothing scrolls to make up for it', () => {
+  const src = readFileSync('src/components/MenuScan.tsx', 'utf8')
+  assert.match(src, /state\.phase === 'results' && <MenuUpdateOffer open=\{offered\} onUpdate=\{applyUpdate\} \/>/)
+  assert.doesNotMatch(src, /scrollTo\(|scrollTop/)
+  const css = readFileSync('src/index.css', 'utf8')
+  assert.match(css, /\n\.floating-offer \{\s*position: fixed;/)
+})
+
+test('hidden text scrolls with the content, so it can’t make the page taller than the screen', () => {
+  assert.match(readFileSync('src/index.css', 'utf8'), /\n\.content \{[^}]*position: relative;/)
+})

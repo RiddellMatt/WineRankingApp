@@ -307,6 +307,7 @@ await run('slow-cellar', {
   const update = page.getByRole('button', { name: 'Update list' })
   await update.waitFor()
   await assertUnranked(page, 4)
+  await page.waitForTimeout(800) // a tap in the first moments does nothing
   await update.click()
   await page.locator('.menu-score').first().waitFor()
   assert.equal(await page.locator('.menu-score').count(), 4)

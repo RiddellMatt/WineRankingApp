@@ -8,7 +8,7 @@ import type { CellarSource } from '../lib/useAccountCellar'
 
 interface Props {
   wines: Wine[]
-  /** Where `wines` came from: scan results are scored again when the cellar loads after them. */
+  /** Where `wines` came from: scan results offer an update when the cellar loads after them. */
   cellarSource: CellarSource
   wishlist: Wine[]
   rankingPreference: RankingPreference

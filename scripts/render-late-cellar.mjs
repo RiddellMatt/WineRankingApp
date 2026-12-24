@@ -1,20 +1,21 @@
 /**
  * Walks scan results made before the cellar has loaded (#569) in the real app: a
- * late cellar never moves the list by itself, a line offers the update, and the
+ * late cellar never moves the page, an offer floats above the tab bar, and the
  * tap gives what a scan made then would. A scan still running when the cellar
- * comes uses it. Another account never sees the results.
+ * comes uses it. Another account never sees the results. The app header stays
+ * on screen at every text size.
  * Run by hand, not by `npm test`: it uses the render harness
  * (docs/RENDER_HARNESS.md), which needs Playwright.
  *
  *   node scripts/render-late-cellar.mjs <screenshot folder>
- *   ONLY=shelf-added runs one walk
+ *   ONLY=header,ad runs the walks whose name starts with one of these
  */
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BACKEND, SECOND_USER_ID, USER_ID, createBackend } from './harness/backend.mjs'
-import { finishSignIn, openApp } from './harness/index.mjs'
+import { TAB_BAR_PX, finishSignIn, openApp } from './harness/index.mjs'
 
 const [out = join(tmpdir(), 'late-cellar')] = process.argv.slice(2)
 mkdirSync(out, { recursive: true })
@@ -30,6 +31,8 @@ const MENU = [
   wine('Orchard Bend Malbec', '$39'), { ...wine('Plain Creek Pinot Noir', '$48'), description: 'Cherry and spice' },
   wine('Hill House Grande Selection', '$52'), wine('House Pour', '$12'),
 ]
+/** Longer than any screen. */
+const LIST = [...MENU, ...['Second Row Merlot', 'Stone Gate Rioja', 'Back Row Sauvignon Blanc', 'Long Field Syrah', 'North Slope Riesling', 'Old Mill Zinfandel', 'River Bend Chardonnay', 'Red Door Tempranillo'].map((name, i) => wine(name, `$${30 + i}`))]
 const SHELF = [MENU[0], MENU[3]]
 const MORE = [MENU[2], wine('Second Row Merlot', '$30')]
 
@@ -51,39 +54,89 @@ const cards = (page) => page.locator('.menu-result').evaluateAll((els) => els.ma
   unknown: el.innerText.includes('Not enough to score this one'),
 })))
 const card = (page, name) => page.locator('.menu-result', { hasText: name })
-const places = (page) => page.locator('.menu-result').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
-const line = (page) => page.locator('.menu-update')
+const offer = (page) => page.locator('.floating-offer')
 const said = (page) => page.locator('.menu-scan > [role=status]').innerText()
 const names = (list) => list.map((c) => c.name)
 /** As WebKit: the browser doesn't hold the page still when something is added above. */
 const noAnchoring = (page) => page.addStyleTag({ content: '* { overflow-anchor: none !important }' })
+/** Where everything is, unrounded: the page's own scroll, the header, the list's scroll and each card. */
+const where = (page) => page.evaluate(() => ({
+  page: [scrollX, scrollY, document.body.scrollTop, document.querySelector('.app').scrollTop],
+  header: document.querySelector('.header').getBoundingClientRect().top,
+  list: document.querySelector('.content').scrollTop,
+  cards: [...document.querySelectorAll('.menu-result')].map((el) => el.getBoundingClientRect().top),
+}))
+/** The page itself never scrolls: the header is at the top and the app fills the screen. */
+async function headerInPlace(page, when) {
+  const now = await page.evaluate(() => {
+    const app = document.querySelector('.app').getBoundingClientRect()
+    return { scrolled: scrollY + document.body.scrollTop, header: document.querySelector('.header').getBoundingClientRect().top, app: [app.top, innerHeight - app.bottom], taller: document.documentElement.scrollHeight - innerHeight }
+  })
+  assert.deepEqual(now, { scrolled: 0, header: 0, app: [0, 0], taller: 0 }, `the page scrolled ${when}`)
+}
+/** The offer can be seen whole and tapped, and is clear of what is at the bottom of the screen. */
+async function offerInReach(page) {
+  const found = await page.evaluate((nativeBar) => {
+    const box = document.querySelector('.floating-offer > .toast').getBoundingClientRect()
+    const button = document.querySelector('.floating-offer button').getBoundingClientRect()
+    const dock = document.querySelector('.tabs-dock')?.getBoundingClientRect()
+    const ad = document.querySelector('#fake-ad')?.getBoundingClientRect()
+    const limits = [document.documentElement.classList.contains('native-ios-tab-bar') ? innerHeight - nativeBar : dock.top, ad?.top ?? innerHeight]
+    const points = [[0.05, 0.5], [0.5, 0.05], [0.5, 0.5], [0.5, 0.95], [0.95, 0.5]].map(([x, y]) => [button.left + button.width * x, button.top + button.height * y])
+    return {
+      gap: Math.min(...limits) - box.bottom, sides: Math.min(box.left, innerWidth - box.right), top: box.top, height: box.height,
+      button: [button.width, button.height], hit: points.every(([x, y]) => document.elementFromPoint(x, y)?.closest('.floating-offer button')),
+    }
+  }, TAB_BAR_PX)
+  assert.ok(found.gap >= 4 && found.gap <= 40, `the offer is ${found.gap}px above the bar or ad`)
+  assert.ok(found.sides >= 8 && found.top > 100, `the offer is off to a side or too high: ${JSON.stringify(found)}`)
+  assert.ok(found.button.every((px) => px >= 44), `the button is ${found.button}`)
+  assert.ok(found.hit, 'something covers the button')
+}
+/** At the end of the page, everything after and on the last card is above the offer. */
+async function lastCardInReach(page) {
+  const before = await where(page)
+  await page.locator('.content').evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }))
+  await page.waitForTimeout(100)
+  const covered = await page.evaluate(() => {
+    const top = Math.min(...[...document.querySelectorAll('.floating-offer > .toast, .offline-banner')].map((el) => el.getBoundingClientRect().top))
+    const buttons = [...[...document.querySelectorAll('.menu-result')].at(-1).querySelectorAll('button, a'), ...document.querySelectorAll('.shelf-more button')]
+    return buttons.filter((el) => el.getBoundingClientRect().height && el.getBoundingClientRect().bottom > top).map((el) => el.innerText)
+  })
+  assert.deepEqual(covered, [], 'under the offer at the end of the list')
+  await page.locator('.content').evaluate((el, top) => el.scrollTo({ top, behavior: 'instant' }), before.list)
+}
 
-/** The cellar comes: the line appears, and every card stays as it was, where it was. */
+/** The cellar comes: the offer appears, and everything stays as it was, where it was. */
 async function offeredWithoutMoving(page, cellar) {
   await page.waitForTimeout(600)
-  const before = [await cards(page), await places(page)]
+  const before = [await cards(page), await where(page)]
   cellar.open()
-  await line(page).waitFor()
-  await page.waitForTimeout(600)
+  await offer(page).waitFor()
+  assert.deepEqual(await where(page), before[1], 'something moved as the offer appeared')
+  await page.waitForTimeout(800)
   assert.deepEqual(await cards(page), before[0], 'the list moved by itself')
-  // A pixel of rounding when the page is held in place.
-  const moved = (await places(page)).map((top, i) => Math.abs(top - before[1][i]))
-  assert.ok(Math.max(...moved) <= 1, `the cards moved ${Math.max(...moved)}px`)
-  assert.match(await line(page).innerText(), /^Your cellar has loaded\.\s+Update list$/)
-  assert.equal(await said(page), 'Your cellar has loaded. You can update the list.')
-  assert.equal(await page.evaluate(() => document.activeElement?.closest('.menu-update') ?? null), null, 'focus was taken')
+  assert.deepEqual(await where(page), before[1], 'something moved')
+  await headerInPlace(page, 'with the offer')
+  await offerInReach(page)
+  assert.match(await offer(page).innerText(), /^Your cellar has loaded\. The ranking may change\.\s+Update list$/)
+  assert.equal(await said(page), 'Your cellar has loaded. The ranking may change. You can update the list.')
+  assert.equal(await page.evaluate(() => document.activeElement?.closest('.floating-offer') ?? null), null, 'focus was taken')
   return before[0]
 }
 
 async function update(page) {
-  await line(page).getByRole('button', { name: 'Update list' }).click()
-  await line(page).waitFor({ state: 'detached' })
+  // A tap in the first moments could be meant for the card underneath, and does nothing.
+  await page.waitForTimeout(800)
+  await offer(page).getByRole('button', { name: 'Update list' }).tap()
+  await offer(page).waitFor({ state: 'detached' })
   await page.waitForTimeout(500)
   assert.equal(await page.evaluate(() => document.activeElement?.className), 'menu-results-title', 'focus')
   const after = await cards(page)
   assert.equal(await said(page), `List updated. ${after[0].name} is now first.`)
   const top = await page.locator('.menu-results-header').evaluate((el) => el.getBoundingClientRect().top)
   assert.ok(top >= 0 && top < 100, `the new list starts at ${top}`)
+  await headerInPlace(page, 'after the update')
   return after
 }
 const gate = () => {
@@ -105,7 +158,7 @@ let failed = 0
  * `copy` is what the phone already has of it; without one the phone has nothing.
  */
 async function run(name, { rows: late = CELLAR, copy = null, quiz = QUIZ, scans, ...options }, walk) {
-  if (process.env.ONLY && process.env.ONLY !== name) return
+  if (process.env.ONLY && !process.env.ONLY.split(',').some((start) => name.startsWith(start))) return
   let page
   const cellar = gate()
   const seen = { holding: false, scans: 0 }
@@ -126,7 +179,7 @@ async function run(name, { rows: late = CELLAR, copy = null, quiz = QUIZ, scans,
     if (!copy) await page.evaluate(() => Object.keys(localStorage).filter((k) => /cellar/i.test(k)).forEach((k) => localStorage.removeItem(k)))
     seen.holding = true
     await page.reload()
-    await page.locator('.tabs-dock').getByRole('button', { name: 'Add' }).click()
+    await page.locator(options.tabBar ? '#harness-tab-bar' : '.tabs-dock').getByRole('button', { name: 'Add' }).click()
     await walk(page, { cellar, seen, shot: (step) => page.screenshot({ path: join(out, `${name}-${step}.png`) }) })
     console.log(`ok   ${name}`)
   } catch (error) {
@@ -161,8 +214,7 @@ for (const size of ['375x667', '430x932']) {
       await page.locator('.menu-results-header').evaluate((el) => el.scrollIntoView({ block: 'start' }))
       await shot('1-before')
       const before = await offeredWithoutMoving(page, cellar)
-      await line(page).scrollIntoViewIfNeeded()
-      await shot('2-line')
+      await shot('2-offer')
       const after = await update(page)
       assert.match(after[0].name, /Grande Selection/)
       assert.deepEqual([after[0].match, after[0].top, after[0].owned, after[0].unknown], ['90% match', true, true, false])
@@ -196,23 +248,189 @@ for (const [name, theme, webkit] of [['tap-375-150-red', 'red', false], ['tap-37
     const sent = page.waitForRequest((r) => r.method() === 'POST' && /\/rest\/v1\/wines/.test(r.url()))
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     assert.match((await sent).postData(), /Second Row Merlot/, 'another wine was saved')
-    await line(page).scrollIntoViewIfNeeded()
-    await shot('3-line')
     await update(page)
     assert.equal(await card(page, 'Second Row Merlot').getByRole('button', { name: 'Saved to try' }).count(), 1)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'sideways scroll')
   })
 }
 
-// Read at the top of the results, without the browser's own hold on the page.
-await run('line-in-view', { scans: answers(MENU) }, async (page, { cellar, shot }) => {
-  await noAnchoring(page)
+// The app header at every text size: after a scan, with the offer, after the update and at the end; then a failed scan.
+for (const size of ['375x667', '430x932']) {
+  for (const textScale of [100, 112.5, 125, 150]) {
+    const theme = textScale === 125 ? 'white' : 'red'
+    for (const account of ['pro', 'guest']) {
+      await run(`header-results-${account}-${size}-${textScale}`, { account, size, theme, textScale, scans: answers(LIST) }, async (page, { cellar, shot }) => {
+        await headerInPlace(page, 'before a scan')
+        await choose(page, 'menu')
+        await page.locator('.menu-result').first().waitFor()
+        await page.waitForTimeout(500)
+        await headerInPlace(page, 'after a scan')
+        await offeredWithoutMoving(page, cellar)
+        await shot('offer')
+        await lastCardInReach(page)
+        await headerInPlace(page, 'at the end of the list')
+        await update(page)
+      })
+    }
+    await run(`header-failed-${size}-${textScale}`, { account: 'free', size, theme, textScale, scans: answers([]) }, async (page, { cellar, shot }) => {
+      await choose(page, 'menu')
+      await page.locator('.scan-failed, .scan-failed-card').first().waitFor()
+      await page.waitForTimeout(500)
+      await headerInPlace(page, 'after a failed scan')
+      cellar.open()
+      await page.waitForTimeout(600)
+      await headerInPlace(page, 'after a failed scan, once the cellar loads')
+      assert.equal(await offer(page).count(), 0)
+      await shot('after')
+    })
+  }
+}
+
+// Wherever the person has scrolled in a long list, with the browser's scroll anchoring and without (as WebKit).
+const scrollTo = async (page, place) => {
+  await page.locator('.content').evaluate((el, at) => {
+    const list = el.querySelector('.menu-results-header').getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
+    el.scrollTo({ top: { top: list, middle: (list + el.scrollHeight - el.clientHeight) / 2 + 0.5, end: el.scrollHeight }[at], behavior: 'instant' })
+  }, place)
+  await page.waitForTimeout(200)
+}
+for (const [size, theme, textScale, tabBar] of [['375x667', 'red', 100, null], ['430x932', 'white', 100, null], ['375x667', 'white', 150, 'ios'], ['430x932', 'red', 100, 'ios']]) {
+  for (const place of ['top', 'middle', 'end']) {
+    for (const anchoring of ['on', 'off']) {
+      const name = `long-${size}-${textScale}${tabBar ? '-ios' : ''}-${place}-anchoring-${anchoring}`
+      await run(name, { size, theme, textScale, tabBar, scans: answers(LIST) }, async (page, { cellar, shot }) => {
+        if (anchoring === 'off') await noAnchoring(page)
+        await choose(page, 'menu')
+        await page.locator('.menu-score').first().waitFor()
+        await page.waitForTimeout(400)
+        await scrollTo(page, place)
+        await offeredWithoutMoving(page, cellar)
+        if (anchoring === 'off') await shot('offer')
+        await lastCardInReach(page)
+        assert.match((await update(page))[0].name, /Grande Selection/)
+      })
+      if (tabBar) continue
+      // The phone's copy brings the offer; the account then has nothing that would change the list, so it goes by itself.
+      await run(`goes-${size}-${place}-anchoring-${anchoring}`, { size, theme, rows: [], copy: CELLAR, scans: answers(LIST) }, async (page, { cellar }) => {
+        if (anchoring === 'off') await noAnchoring(page)
+        await choose(page, 'menu')
+        await offer(page).waitFor()
+        await page.waitForTimeout(400)
+        await scrollTo(page, place)
+        const before = await where(page)
+        cellar.open()
+        await offer(page).waitFor({ state: 'detached' })
+        await page.waitForTimeout(500)
+        assert.deepEqual(await where(page), before, 'something moved as the offer went')
+      })
+    }
+  }
+}
+
+// A finger already down, or just landing, where the button appears: it acts on what was there, never on the offer.
+for (const [size, theme, tabBar] of [['375x667', 'red', null], ['430x932', 'white', 'ios']]) {
+  await run(`press-${size}`, { size, theme, tabBar, scans: answers(LIST) }, async (page, { cellar }) => {
+    await choose(page, 'menu')
+    await page.locator('.menu-score').first().waitFor()
+    await page.waitForTimeout(400)
+    const touch = await page.context().newCDPSession(page)
+    const finger = (type, at) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] })
+    // Where the button will be: at the right, above the bar.
+    const spot = await page.evaluate((bar) => ({ x: innerWidth - 60, y: (bar || document.querySelector('.tabs-dock').getBoundingClientRect().top) - 45 }), tabBar ? Number(size.split('x')[1]) - TAB_BAR_PX : 0)
+    const before = await cards(page)
+    await page.evaluate(() => {
+      window.clicks = []
+      window.addEventListener('click', (e) => window.clicks.push(e.target.closest('.floating-offer') ? 'offer' : 'page'), true)
+    })
+    await finger('touchStart', spot)
+    cellar.open()
+    await offer(page).waitFor()
+    await page.waitForTimeout(300)
+    await finger('touchEnd')
+    const button = await offer(page).getByRole('button').boundingBox()
+    assert.ok(spot.x > button.x && spot.x < button.x + button.width && spot.y > button.y && spot.y < button.y + button.height, 'the finger must be where the button appears')
+    await page.waitForTimeout(150)
+    // A second tap that lands at once.
+    await finger('touchStart', spot)
+    await finger('touchEnd')
+    await page.waitForTimeout(100)
+    assert.ok(!(await page.evaluate(() => window.clicks)).includes('offer'), 'an early tap reached the offer')
+    // One that could be meant for either is caught, and does nothing.
+    await page.locator('.floating-offer.is-solid').waitFor()
+    await finger('touchStart', spot)
+    await finger('touchEnd')
+    await page.waitForTimeout(700)
+    assert.equal(await page.getByRole('dialog').count(), 0, 'a sheet opened')
+    assert.deepEqual(await cards(page), before, 'a tap already on its way updated the list')
+    assert.equal(await offer(page).count(), 1)
+    await update(page)
+    assert.notDeepEqual(await cards(page), before)
+  })
+}
+// By keyboard it works at once.
+await run('keyboard', { scans: answers(MENU) }, async (page, { cellar }) => {
   await choose(page, 'menu')
   await page.locator('.menu-score').first().waitFor()
-  await page.locator('.menu-results-header').evaluate((el) => el.scrollIntoView({ block: 'start' }))
-  await offeredWithoutMoving(page, cellar)
-  await shot('line')
+  cellar.open()
+  await offer(page).waitFor()
+  await offer(page).getByRole('button').focus()
+  await page.keyboard.press('Enter')
+  await until('the list is updated', async () => (await cards(page))[0].match === '90% match')
 })
+
+// The ad banner is drawn by the phone: what bannerAds.ts sets on <html>, and a box where the ad would be.
+for (const [size, theme, textScale, tabBar] of [['375x667', 'white', 100, null], ['375x667', 'red', 150, null], ['430x932', 'red', 100, 'ios'], ['375x667', 'red', 150, 'ios']]) {
+  await run(`ad-${size}-${textScale}${tabBar ? '-ios' : ''}`, { size, theme, textScale, tabBar, scans: answers(LIST) }, async (page, { cellar, shot }) => {
+    const ad = (height) => page.evaluate(([px, bar]) => {
+      const root = document.documentElement
+      const dock = document.querySelector('.tabs-dock')?.getBoundingClientRect().top
+      const margin = bar ? 55 : Math.round(innerHeight - dock + 8)
+      root.classList.add('show-banner-ad')
+      root.style.setProperty('--banner-ad-height', `${px}px`)
+      root.style.setProperty('--banner-native-margin', `${margin}px`)
+      root.style.setProperty('--banner-content-pad', `${px + margin + 20}px`)
+      const box = document.querySelector('#fake-ad') ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'fake-ad', textContent: 'Ad' }))
+      box.style.cssText = `position:fixed;left:0;right:0;height:${px}px;bottom:${bar + margin}px;background:#888;color:#000;z-index:2147483000`
+    }, [height, tabBar ? TAB_BAR_PX : 0])
+    await ad(60)
+    await choose(page, 'menu')
+    await page.locator('.menu-score').first().waitFor()
+    await page.waitForTimeout(400)
+    await offeredWithoutMoving(page, cellar)
+    await shot('offer')
+    await lastCardInReach(page)
+    // A taller ad arrives.
+    await ad(90)
+    await page.waitForTimeout(200)
+    await offerInReach(page)
+    await lastCardInReach(page)
+    await update(page)
+  })
+}
+
+// Offline with the phone's copy: the pill and a toast stand above the offer, which stays where it was.
+for (const [size, theme, textScale, tabBar] of [['375x667', 'red', 100, null], ['375x667', 'white', 150, 'ios']]) {
+  await run(`offline-${size}-${textScale}`, { size, theme, textScale, tabBar, copy: CELLAR, scans: answers(LIST) }, async (page, { shot }) => {
+    await choose(page, 'menu')
+    await offer(page).waitFor()
+    await page.waitForTimeout(800)
+    const box = () => page.locator('.floating-offer > .toast').boundingBox()
+    const before = await box()
+    await page.context().setOffline(true)
+    await page.locator('.offline-banner').waitFor()
+    await page.waitForTimeout(300)
+    assert.deepEqual(await box(), before, 'the offer moved')
+    await offerInReach(page)
+    const pill = await page.locator('.offline-banner').boundingBox()
+    assert.ok(pill.y + pill.height <= before.y - 4, 'the pill covers the offer')
+    await lastCardInReach(page)
+    // Nothing on these results shows a toast offline, so one is put where they go.
+    await page.locator('.toast-region').evaluate((el) => { el.innerHTML = '<div class="toast"><span>A toast</span><button class="toast-dismiss">OK</button></div>' })
+    const toast = await page.locator('.toast-region .toast').boundingBox()
+    assert.ok(toast.y + toast.height <= pill.y - 4, 'the toast covers the pill')
+    await shot('stack')
+  })
+}
 
 // With nothing to rank by before it, the list waits for the tap as well.
 await run('unranked', { quiz: null, scans: answers(MENU) }, async (page, { cellar, shot }) => {
@@ -220,8 +438,7 @@ await run('unranked', { quiz: null, scans: answers(MENU) }, async (page, { cella
   await page.locator('.menu-result').first().waitFor()
   assert.equal(await page.locator('.menu-score').count(), 0)
   await offeredWithoutMoving(page, cellar)
-  await line(page).scrollIntoViewIfNeeded()
-  await shot('line')
+  await shot('offer')
   await update(page)
   assert.ok(await page.locator('.menu-score').count() > 0)
 })
@@ -231,7 +448,7 @@ await run('copy-then-account', { copy: [CELLAR[1]], scans: answers(MENU) }, asyn
   await choose(page, 'menu')
   await page.locator('.menu-result').first().waitFor()
   // The copy comes after 3 seconds. It changes these cards, so it is offered.
-  await line(page).waitFor()
+  await offer(page).waitFor()
   await update(page)
   await offeredWithoutMoving(page, cellar)
   const after = await update(page)
@@ -252,7 +469,7 @@ await run('during-menu', { scans: async (n) => {
   await page.locator('.menu-score').first().waitFor()
   const after = await cards(page)
   assert.equal(after[0].match, '90% match')
-  assert.equal(await line(page).count(), 0)
+  assert.equal(await offer(page).count(), 0)
   assert.deepEqual(await asScannedNow(page, 'menu'), after)
 })
 
@@ -280,7 +497,7 @@ for (const when of ['during', 'after']) {
       await update(page)
     }
     await until('the card is scored', async () => (await cards(page))[0].match === '90% match')
-    assert.equal(await line(page).count(), 0)
+    assert.equal(await offer(page).count(), 0)
     const after = await cards(page)
     await shot('after')
     await choose(page, 'shelf')
@@ -304,11 +521,11 @@ await run('during-basic', { account: 'free', scans: answers(MENU) }, async (page
   const after = await cards(page)
   assert.match(after[0].name, /Grande Selection/)
   assert.equal(after[0].match, '90% match')
-  assert.equal(await line(page).count(), 0)
+  assert.equal(await offer(page).count(), 0)
   assert.equal(seen.scans, 0)
 })
 
-// A cellar that changes nothing: no line, the page doesn't move and nothing on it resets.
+// A cellar that changes nothing: no offer, the page doesn't move and nothing on it resets.
 await run('nothing-changes', { rows: [], scans: answers(MENU) }, async (page, { cellar, shot }) => {
   await choose(page, 'menu')
   await page.locator('.menu-score').first().waitFor()
@@ -321,7 +538,7 @@ await run('nothing-changes', { rows: [], scans: answers(MENU) }, async (page, { 
   cellar.open()
   await page.waitForTimeout(1500)
   assert.deepEqual([await place(), await cards(page)], before)
-  assert.equal(await line(page).count(), 0)
+  assert.equal(await offer(page).count(), 0)
   assert.equal(await said(page), '')
   assert.equal(await page.locator('.menu-result[data-same]').count(), MENU.length, 'the cards were made again')
   assert.equal(await page.locator('.menu-taste.open').count(), 1)
@@ -341,7 +558,7 @@ await run('own-save', { scans: answers(MENU) }, async (page, { cellar }) => {
   await saved
   await page.waitForTimeout(1000)
   assert.deepEqual(await cards(page), before)
-  assert.equal(await line(page).count(), 0)
+  assert.equal(await offer(page).count(), 0)
   assert.equal(await card(page, 'Pinot Noir').getByRole('button', { name: 'Saved to try' }).count(), 1)
 })
 
@@ -377,7 +594,7 @@ await run('account-switch', {
   assert.equal(await page.locator('.menu-result').count(), 0, 'the first account’s results are still here')
   later.open()
   await page.waitForTimeout(1500)
-  assert.equal(await page.locator('.menu-result, .menu-update').count(), 0)
+  assert.equal(await page.locator('.menu-result, .floating-offer').count(), 0)
   await shot('after')
 })
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { PredictedScore } from './PredictedScore'
 import { track } from '../lib/analytics'
@@ -41,6 +41,7 @@ import {
   scanRequestFailure,
   type ScanFailure,
 } from '../lib/scanFailure'
+import { MenuUpdateOffer } from './MenuUpdateOffer'
 import { ScanFailedCard } from './ScanFailedCard'
 import { menuMatchShareInput } from '../lib/menuShare'
 import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
@@ -83,14 +84,6 @@ type State =
   | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic' }
   | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean } & MenuResults)
   | { phase: 'failed'; failure: ScanFailure; mode: MenuScanMode; retry?: File; viaAi: boolean }
-
-/** What scrolls the results: the app's content pane, or the page. */
-function scrollerOf(el: Element): Element {
-  for (let node = el.parentElement; node; node = node.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node
-  }
-  return document.documentElement
-}
 
 /** The phone's view of the connection, read when a scan fails. */
 function isOnline(): boolean {
@@ -139,25 +132,10 @@ export function MenuScan({
   const resultsRef = useRef<HTMLDivElement>(null)
   const failedRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
-  // The update line, and what a screen reader is told once it has been used.
-  const [lineShown, setLineShown] = useState(false)
+  // What a screen reader is told once the list has been updated.
   const [updatedSaid, setUpdatedSaid] = useState('')
-  // Where the list was before the line came or went, so the cards don't move on screen.
-  const listNodeRef = useRef<HTMLOListElement | null>(null)
-  const heldRef = useRef<{ scroll: number; top: number } | null>(null)
   // Large text (#388) or a wide price (#405): those cards give the text and buttons the full width.
-  const [resultListRef, tightCards] = useTightCards(state.phase === 'results' ? state.matches : null)
-  const listRef = useCallback(
-    (list: HTMLOListElement | null) => {
-      listNodeRef.current = list
-      const done = resultListRef(list)
-      return () => {
-        listNodeRef.current = null
-        done?.()
-      }
-    },
-    [resultListRef],
-  )
+  const [listRef, tightCards] = useTightCards(state.phase === 'results' ? state.matches : null)
   // A scan takes seconds, and the cellar can load meanwhile: score by what is here when it ends.
   const basisRef = useRef<ScoreBasis>({ wines, rankingPreference, tastePrior, cellar: cellarSource })
   basisRef.current = { wines, rankingPreference, tastePrior, cellar: cellarSource }
@@ -180,8 +158,8 @@ export function MenuScan({
     failedRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
   }, [failure])
 
-  // A cellar that loaded after the results never moves them: a line offers the
-  // update. No new photo, no request, no free scan.
+  // A cellar that loaded after the results never moves them: an offer floats
+  // over the page. No new photo, no request, no free scan.
   const basis: ScoreBasis = { wines, rankingPreference, tastePrior, cellar: cellarSource }
   const locks = {
     pro,
@@ -204,36 +182,12 @@ export function MenuScan({
     if (next) setState({ ...state, ...next })
   }, [state, tastePrior, wines, rankingPreference, cellarSource, pro])
 
-  useEffect(() => {
-    if (offered === lineShown) return
-    const list = listNodeRef.current
-    const top = list?.getBoundingClientRect().top
-    heldRef.current = null
-    if (list && top !== undefined && top < window.innerHeight) {
-      const scroll = scrollerOf(list).scrollTop
-      heldRef.current = { scroll, top: top + scroll }
-    }
-    setLineShown(offered)
-  }, [offered, lineShown])
-
-  // Not every browser holds the page still when something is added above (WebKit doesn't).
-  useLayoutEffect(() => {
-    const held = heldRef.current
-    const list = listNodeRef.current
-    heldRef.current = null
-    if (!held || !list) return
-    const scroller = scrollerOf(list)
-    const moved = list.getBoundingClientRect().top + scroller.scrollTop - held.top
-    if (moved) scroller.scrollTo({ top: held.scroll + moved, behavior: 'instant' })
-  }, [lineShown])
-
-  /** The button on the line: the list a scan made now would give. */
+  /** The button on the offer: the list a scan made now would give. */
   function applyUpdate() {
     if (state.phase !== 'results' || !update) return
     const first = update.matches[0]
     flushSync(() => {
       setState({ ...state, ...update })
-      setLineShown(false)
       setUpdatedSaid(`List updated. ${first.line} is now first.`)
     })
     // The button is gone: carry on from the top of the new list.
@@ -640,17 +594,10 @@ export function MenuScan({
 
       {/* In the page from the start, so that what is put in it is read out. */}
       <p className="visually-hidden" role="status">
-        {state.phase !== 'results' ? '' : offered ? 'Your cellar has loaded. You can update the list.' : updatedSaid}
+        {state.phase !== 'results' ? '' : offered ? 'Your cellar has loaded. The ranking may change. You can update the list.' : updatedSaid}
       </p>
 
-      {lineShown && update && (
-        <div className="menu-results-note menu-update">
-          <span>Your cellar has loaded.</span>
-          <button type="button" className="btn ghost small" onClick={applyUpdate}>
-            Update list
-          </button>
-        </div>
-      )}
+      {state.phase === 'results' && <MenuUpdateOffer open={offered} onUpdate={applyUpdate} />}
 
       {state.phase === 'results' && (
         // A new list once it is ranked: the cards gain a match circle, so they are measured again.
