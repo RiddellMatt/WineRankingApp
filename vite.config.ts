@@ -142,7 +142,7 @@ function harnessStandIns() {
   const standIn = (find: RegExp, file: string) => ({ find, replacement: fileURLToPath(new URL(`./scripts/harness/${file}`, import.meta.url)) })
   return [
     ...(process.env.HARNESS_STORE === '1' ? [standIn(/^\.\.?\/(lib\/)?revenueCat$/, 'store.ts')] : []),
-    ...(process.env.HARNESS_PHONE === '1' ? [standIn(/^(\.\.?\/(lib\/)?platform|@capacitor\/(app|browser))$/, 'phone.ts')] : []),
+    ...(process.env.HARNESS_PHONE === '1' ? [standIn(/^(\.\.?\/(lib\/)?platform|@capacitor\/(app|browser)|@capacitor-community\/admob)$/, 'phone.ts')] : []),
   ]
 }
 

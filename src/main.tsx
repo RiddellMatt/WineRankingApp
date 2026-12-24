@@ -15,6 +15,7 @@ import { initAppIcon } from './lib/appIcon.ts'
 import { initTheme } from './lib/themes.ts'
 import { installKeyboardInset } from './lib/keyboardInset.ts'
 import { initNativeShell } from './mobile/initNativeShell.ts'
+import { updateAdConsent } from './lib/adConsent.ts'
 import { initAnalytics } from './lib/analytics.ts'
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx'
 import { FeedbackHost } from './components/FeedbackHost.tsx'
@@ -37,6 +38,8 @@ void initAppIcon()
 void initNativeShell()
 installKeyboardInset()
 initAnalytics()
+// Everyone, every launch, whatever their plan; it shows nothing (#558).
+void updateAdConsent()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

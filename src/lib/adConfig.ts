@@ -1,3 +1,4 @@
+import type { AdmobConsentDebugGeography, AdmobConsentRequestOptions } from '@capacitor-community/admob'
 import { Capacitor } from '@capacitor/core'
 
 /** Google sample banner units — safe for development; replace via env for production. */
@@ -39,6 +40,24 @@ export function adsDebugProbeEnabled(): boolean {
 
 export function shouldUseTestAdUnits(): boolean {
   return useTestAds
+}
+
+/** The plugin's AdmobConsentDebugGeography: EEA, a regulated US state, and anywhere else. */
+const CONSENT_GEOGRAPHIES: Record<string, AdmobConsentDebugGeography> = { eea: 1, us: 3, other: 4 }
+
+/**
+ * QA only: pretend to be somewhere Google's consent form applies, on the listed
+ * test devices. Builds with real ad units, which is every release, ignore both.
+ */
+export function consentDebugOptions(): AdmobConsentRequestOptions {
+  if (!useTestAds) return {}
+  const debugGeography = CONSENT_GEOGRAPHIES[envString('VITE_ADMOB_CONSENT_GEOGRAPHY').toLowerCase()]
+  if (debugGeography === undefined) return {}
+  const testDeviceIdentifiers = envString('VITE_ADMOB_CONSENT_TEST_DEVICES')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+  return { debugGeography, testDeviceIdentifiers }
 }
 
 /** Shown on the TestFlight ad probe so testers know which unit class failed. */

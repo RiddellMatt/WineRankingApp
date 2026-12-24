@@ -14,7 +14,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
 2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
-3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them.
+3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
 **In your phone's browser or mail**
@@ -54,6 +54,14 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ## To do
 
+### Google's ad consent messages (#558)
+
+- [ ] **Tell Claude which privacy messages are published in AdMob** (2026-12-23, issue #558). About 5 minutes, on a phone or computer.
+  1. Open https://admob.google.com and choose **Privacy & messaging**.
+  2. Look at **European regulations** and at **US states**. For each, note whether a message is published, and for which Decanti app (iPhone, Android).
+  3. Send Claude the answer, or a screenshot. Don't publish anything new yet: the build with #558 should be out first.
+  Why: if a European message is live, the shipped app is missing the link Google requires for changing or withdrawing consent. If none is live, European users get no consent form and the new row never shows.
+
 ### Deploys
 
 - [ ] **Optional: create a Supabase access token so deploys upload files instead of being retyped** (2026-12-23, the `scan-menu` deploy for #537; claude-roles #64). Nothing is blocked without it.
@@ -74,7 +82,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] **Check the consent and tracking prompts on the next TestFlight build** (2026-12-23, issue #495, item 1).
   1. ~~Read `VITE_ADMOB_TEST_MODE` in Codemagic.~~ Done 2026-12-24: you read `false`, so builds use real ads.
-  2. `false` means real ads. Missing, or anything else, means Google's test ads, which skip both the consent form and Apple's tracking prompt.
+  2. `false` means real ads. Missing, or anything else, means Google's test ads, which skip both the consent form and Apple's tracking prompt. (From #558 on, test-ad builds ask both too.)
   3. Tell Claude whether AdMob shows the app as verified. `false` is meant only for a verified app (`docs/LAUNCH_READINESS.md`).
   4. On a build with real ads, delete Decanti, install it again and open it on a free account: the tracking prompt should appear once, then the banner. Don't tap the ads, because they are live.
   Why: this is the only way to see that people are still asked, and that ads still load, after the change to how ads stop.

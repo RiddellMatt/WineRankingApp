@@ -120,8 +120,8 @@ function releaseBrowser() {
 }
 
 /** Runs before the app's own code on every load. */
-function prepare({ now, startedAt, storage, phone, build }) {
-  if (phone) window.harnessPhone = { platform: phone, build, opened: [], browserOpen: false }
+function prepare({ now, startedAt, storage, phone, build, privacyOptions }) {
+  if (phone) window.harnessPhone = { platform: phone, build, opened: [], browserOpen: false, privacyOptions, privacyForms: 0 }
   // Only once: a relaunch finds what the app left, such as nothing after a sign-out.
   if (sessionStorage.getItem('harness.load') === null) {
     for (const [key, value] of Object.entries(storage)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
@@ -220,13 +220,16 @@ function choose(name, value, allowed) {
  * - `phone`: 'ios' or 'android' makes the app think it runs there, with a stand-in
  *   sign-in browser (phone.ts); see `openedInBrowser`, `closeBrowser` and `finishSignIn`
  * - `build`: that phone's installed build number, as text; null when it can't be read
+ * - `privacyOptions`: what Google's SDK on that phone says about the ad privacy choices:
+ *   'NOT_REQUIRED', 'REQUIRED' or 'UNKNOWN'
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null, build = '100' } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED' } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, STORE_SIZES.includes(size) ? STORE_SIZES : SIZES)
   choose('tabBar', tabBar, [null, 'ios', 'ios-empty'])
   choose('phone', phone, [null, 'ios', 'android'])
+  choose('privacyOptions', privacyOptions, ['NOT_REQUIRED', 'REQUIRED', 'UNKNOWN'])
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
   const files = loadBundle({ store, phone })
@@ -335,6 +338,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
     startedAt,
     phone,
     build,
+    privacyOptions,
     storage: {
       ...(signedOut ? {} : { [phone ? PHONE_SESSION_KEY : SESSION_KEY]: JSON.stringify(backend.session()) }),
       'decanti.theme': THEMES[theme],

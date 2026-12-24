@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { APP_NAME, APP_NAME_PRO } from '../brand'
 import { legalDocHref, onLegalDocClick, type LegalDoc } from '../lib/legalDocs'
+import { useAdPrivacyChoicesRequired } from '../lib/adConsent'
+import { reviewAdPrivacyChoices } from '../lib/bannerAds'
 import { type ThemePreference } from '../lib/themes'
 import type { AccountSettingsSection } from './accountSettings'
 
@@ -27,7 +29,7 @@ interface LinkRow {
 
 interface ActionRow {
   kind: 'action'
-  id: 'sign-out' | 'sign-in' | 'tour' | 'export' | 'import' | 'import-history' | 'taste-quiz'
+  id: 'sign-out' | 'sign-in' | 'tour' | 'export' | 'import' | 'import-history' | 'taste-quiz' | 'ad-privacy'
   label: string
   detail?: string
   icon: ReactNode
@@ -72,6 +74,8 @@ export function SettingsMenu({
   onImport,
   onImportHistory,
 }: Props) {
+  const adPrivacyRequired = useAdPrivacyChoicesRequired()
+
   const cellarRows: MenuRow[] = [
     ...(signedIn
       ? [
@@ -213,6 +217,18 @@ export function SettingsMenu({
       file: 'privacy.html',
       icon: <IconShield />,
     },
+    // Google's rule: shown exactly when its SDK says so, on any plan (#558).
+    ...(adPrivacyRequired
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'ad-privacy' as const,
+            label: 'Ad privacy choices',
+            detail: 'Review or change your consent for ads',
+            icon: <IconShieldCheck />,
+          },
+        ]
+      : []),
   ]
 
   function runAction(id: ActionRow['id']) {
@@ -223,6 +239,7 @@ export function SettingsMenu({
     if (id === 'export') onExport?.()
     if (id === 'import') onImport?.()
     if (id === 'import-history') onImportHistory?.()
+    if (id === 'ad-privacy') void reviewAdPrivacyChoices()
   }
 
   return (
@@ -580,6 +597,15 @@ function IconShield() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M12 3.5 19 6.2v5.3c0 4.2-2.8 7.2-7 8.9-4.2-1.7-7-4.7-7-8.9V6.2L12 3.5Z" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function IconShieldCheck() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 3.5 19 6.2v5.3c0 4.2-2.8 7.2-7 8.9-4.2-1.7-7-4.7-7-8.9V6.2L12 3.5Z" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
+      <path d="m9 11.8 2.2 2.2 3.9-4.2" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

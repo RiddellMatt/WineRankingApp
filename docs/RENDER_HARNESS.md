@@ -59,6 +59,8 @@ await page.close() // the script ends once every page is closed
 
   The installed build is 100; `build: '99'` changes it, and `null` makes it unreadable. The file that says which builds are too old allows any: answer `GET https://decantiwine.com/app-version.json` in `routes` to show "Time to update" (#454). A link that leaves the app, such as its store button, is noted in `openedInBrowser` and opens nothing.
 
+  `privacyOptions: 'REQUIRED'` (or `'UNKNOWN'`; the default is `'NOT_REQUIRED'`) is what Google's SDK says about Ad privacy choices, and shows that row in More. Its form is a stand-in: `window.harnessPhone.privacyForms` counts how often it was opened, and `endPrivacyForm()` closes it, or fails it with an error message (#558).
+
   Saving a guest keeps their id; any other sign-in opens the `emailAccount` person, so pass one. Apple always takes the browser way, as on Android and older iOS builds: its native sheet isn't here. The rest of the phone stays the browser's: no ads, push or native tab bar, and a "Keyboard plugin is not implemented" page error on each load. It proves what the app does with these events, not when a real phone sends them.
 - **Your own data:** `routes` answers single requests. A scan has no default answer, so give it one:
 
