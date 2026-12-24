@@ -1,0 +1,1 @@
+- [x] iOS · #333, #337, #344 · the renamed OCR language data file loads in the iOS WKWebView and both cores read the sample label · Codemagic build 6b2698abc615c53e2317e1d9 on `main`, 6.6 min, iPhone SE (2nd generation), 2026-12-19: SIMD PASS 4,828 ms, plain PASS 2,434 ms. Repeated on build 6b269a8f (iPhone 17e): SIMD 1,733 ms, plain 1,424 ms.

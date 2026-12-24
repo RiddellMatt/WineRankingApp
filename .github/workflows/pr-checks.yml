@@ -21,6 +21,21 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Two sessions editing a built list conflict in it; the folders don't.
+      - name: The built lists are left alone
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          # The pull request that brings in the folders builds the lists once.
+          if ! git cat-file -e "origin/$BASE_REF:docs/owner-todo" 2>/dev/null; then exit 0; fi
+          edited=$(git diff --name-only "origin/$BASE_REF"...HEAD -- docs/OWNER_TODO.md docs/team/NATIVE_CHECKS.md)
+          if [[ -n "$edited" ]]; then
+            echo "::error::Built on main, so don't change them here:" $edited "- undo that (git checkout origin/$BASE_REF -- <file>) and change the files in docs/owner-todo/ or docs/team/native-checks/."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22

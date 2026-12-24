@@ -34,7 +34,7 @@ android/app/build/
 android/build/
 *.keystore
 !debug.keystore
-native-checks/
+/native-checks/
 __pycache__/
 
 # Apple's logo: licensed, and this repo is public (scripts/fetch-apple-sign-in-logo.mjs)

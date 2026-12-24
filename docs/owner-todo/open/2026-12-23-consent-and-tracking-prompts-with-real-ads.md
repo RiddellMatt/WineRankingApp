@@ -1,0 +1,8 @@
+### Consent and tracking prompts with real ads (#495)
+
+- [ ] **Check the consent and tracking prompts on the next TestFlight build** (2026-12-23, issue #495, item 1).
+  1. ~~Read `VITE_ADMOB_TEST_MODE` in Codemagic.~~ Done 2026-12-24: you read `false`, so builds use real ads.
+  2. `false` means real ads. Missing, or anything else, means Google's test ads, which skip both the consent form and Apple's tracking prompt.
+  3. Tell Claude whether AdMob shows the app as verified. `false` is meant only for a verified app (`docs/LAUNCH_READINESS.md`).
+  4. On a build with real ads, delete Decanti, install it again and open it on a free account: the tracking prompt should appear once, then the banner. Don't tap the ads, because they are live.
+  Why: this is the only way to see that people are still asked, and that ads still load, after the change to how ads stop.

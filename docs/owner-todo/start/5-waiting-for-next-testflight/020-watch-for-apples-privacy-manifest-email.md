@@ -1,0 +1,1 @@
+- Watch for Apple's [privacy manifest email](#privacy-manifest) after the upload.

@@ -1,0 +1,1 @@
+- [ ] Safari and Firefox (a computer, light and dark mode; no app build) · #515 · the tab shows the wine glass; `privacy.html` prints as dark text on white with the logo · if wrong: a blank or unreadable tab icon, or a policy that can't be read on paper · added 2026-12-23. Matt's steps are in `docs/OWNER_TODO.md`, "Website badges and icon (#515)".
