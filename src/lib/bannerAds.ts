@@ -23,6 +23,8 @@ import { bannerMarginAboveDock, isBannerChromeSettled } from './bannerChrome'
 let running = false
 /** Counts starts, so one that was stopped can tell it is out of date, even after another has begun. */
 let latestStart = 0
+/** The last start to get through consent, tracking and AdMob.initialize. No banner may be asked for before. */
+let readyStart = 0
 let activeAdUnitId: string | null = null
 let productionLoadFailed = false
 let requestNonPersonalizedAds = false
@@ -457,6 +459,7 @@ export async function startBannerAds(): Promise<void> {
       'AdMob.initialize',
     )
     if (!isCurrentStart(start)) return
+    readyStart = start
 
     try {
       await enqueueBannerPresent(() => presentBanner(start, adId))
@@ -515,9 +518,11 @@ export async function stopBannerAds(): Promise<void> {
 /**
  * Re-show the banner only when the bottom margin changed.
  * A same-margin reload is what flashed the old position on cold start.
+ * Does nothing until the current start is ready: asking then would go out before consent,
+ * and an iPhone never answers it. The first banner measures its own position.
  */
 export async function refreshBannerMargin(force = false): Promise<void> {
-  if (!running) return
+  if (!running || readyStart !== latestStart) return
   if (!force && !nativeBannerSized && presentedMargin === null) return
   const start = latestStart
   const adId = activeAdUnitId ?? bannerAdUnitId()
