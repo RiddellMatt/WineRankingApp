@@ -4,6 +4,7 @@ import type {
   PurchasesPackage,
   PurchasesStoreProduct,
 } from '@revenuecat/purchases-capacitor'
+import { captureError } from './analytics'
 import { syncRevenueCatEntitlement } from './iapApi'
 import type { ProPlan } from '../config'
 import {
@@ -52,6 +53,21 @@ async function ensureConfigured(): Promise<void> {
   }
 }
 
+/** Who the store should have signed in, and how often that changed. */
+let storeUser: string | null = null
+let storeUserChanges = 0
+
+function noteStoreUser(userId: string | null): void {
+  if (userId === storeUser) return
+  storeUser = userId
+  storeUserChanges++
+}
+
+async function logInToStore(userId: string): Promise<void> {
+  noteStoreUser(userId)
+  await Purchases.logIn({ appUserID: userId })
+}
+
 const ENTITLEMENT_ALIASES: Record<string, string[]> = {
   pro: ['decanti_pro'],
   decanti_pro: ['pro'],
@@ -65,6 +81,18 @@ function entitlementActive(info: CustomerInfo): boolean {
     if (active[alias]?.isActive) return true
   }
   return false
+}
+
+/**
+ * Whether the record came from RevenueCat's server. With nothing cached and the server
+ * answering 5xx, the native SDKs succeed with a record built on the phone from its Apple
+ * ID or Play account, for whoever is signed in (`VERIFIED_ON_DEVICE`). `FAILED` is an
+ * answer whose signature didn't check out. A normal one is `VERIFIED`, the SDKs' default
+ * here, or `NOT_REQUESTED`.
+ */
+function fromStoreServer(info: CustomerInfo): boolean {
+  const verification: string | undefined = info.entitlements.verification
+  return verification !== 'VERIFIED_ON_DEVICE' && verification !== 'FAILED'
 }
 
 async function pickPlanPackage(plan: ProPlan): Promise<PurchasesPackage> {
@@ -131,7 +159,7 @@ export async function loadDecantiProSubscriptionPreview(
   try {
     await ensureConfigured()
     if (supabaseUserId) {
-      await Purchases.logIn({ appUserID: supabaseUserId })
+      await logInToStore(supabaseUserId)
     }
 
     const annualPriceLabel = await priceForPlan('annual')
@@ -237,10 +265,14 @@ export async function fetchDecantiProPriceLabel(): Promise<string | null> {
 /** Call after Supabase sign-in so purchases attach to the same user id as webhooks. */
 export async function syncRevenueCatUser(userId: string | null): Promise<void> {
   if (!isStoreBillingConfigured()) return
+  noteStoreUser(userId)
   await ensureConfigured()
+  // At launch this runs for nobody, then for the saved account: a sign-out that
+  // comes late must not undo the sign-in after it.
+  if (storeUser !== userId) return
   if (userId) {
     await Purchases.logIn({ appUserID: userId })
-  } else if (!(await Purchases.isAnonymous()).isAnonymous) {
+  } else if (!(await Purchases.isAnonymous()).isAnonymous && storeUser === null) {
     await Purchases.logOut()
   }
 }
@@ -296,19 +328,65 @@ export type RestoreDecantiProResult = {
   syncNote?: string
 }
 
-/** If the store still shows Pro but Supabase does not, sync without re-prompting Restore. */
-export async function reconcileProWithSupabase(supabaseUserId: string): Promise<boolean> {
-  if (!isStoreBillingConfigured()) return false
+/**
+ * What the store says at launch about an account our server calls free (#525).
+ * - `confirmed`: subscribed, and the server has it now.
+ * - `unconfirmed`: subscribed, but linking it failed or the server still says no.
+ * - `inactive`: no live subscription (never, expired or refunded).
+ * - `unknown`: the store couldn't be asked, answered for someone else, or the answer
+ *   didn't come from RevenueCat's server.
+ */
+export type StoreProAnswer = 'confirmed' | 'unconfirmed' | 'inactive' | 'unknown'
+
+let mismatchReported = false
+
+/** Once per app run, so we can count how often the store and the server disagree. Says nothing about the person. */
+function reportMismatch(reason: 'sync_failed' | 'server_says_free'): void {
+  if (mismatchReported) return
+  mismatchReported = true
+  captureError(new Error('The store has an active subscription the server has not confirmed'), {
+    source: 'store_check',
+    reason,
+  })
+}
+
+/**
+ * Asks the store afresh whether this account is subscribed, and if so links it on
+ * the server. Runs at launch without a tap, so it must never restore or buy: those
+ * can move a subscription from another account to this one.
+ */
+export async function askStoreForPro(supabaseUserId: string): Promise<StoreProAnswer> {
+  if (!isStoreBillingConfigured()) return 'unknown'
+  noteStoreUser(supabaseUserId)
+  const changes = storeUserChanges
   try {
     await ensureConfigured()
+    if (changes !== storeUserChanges) return 'unknown'
     await Purchases.logIn({ appUserID: supabaseUserId })
+    // A cached record can outlive the subscription, so it goes. A request that then fails
+    // is an error, or an answer the phone built itself (`fromStoreServer`).
+    await Purchases.invalidateCustomerInfoCache()
     const { customerInfo } = await Purchases.getCustomerInfo()
-    if (!entitlementActive(customerInfo)) return false
-    const result = await syncRevenueCatEntitlement()
-    return Boolean(result.isPro)
+    const { appUserID } = await Purchases.getAppUserID()
+    if (appUserID !== supabaseUserId || changes !== storeUserChanges) return 'unknown'
+    // An outage never grants Pro, and never takes away Pro bought earlier in the run.
+    if (!fromStoreServer(customerInfo)) return 'unknown'
+    if (!entitlementActive(customerInfo)) return 'inactive'
   } catch {
-    return false
+    return 'unknown'
   }
+  let isPro = false
+  let failed = false
+  try {
+    isPro = Boolean((await syncRevenueCatEntitlement()).isPro)
+  } catch {
+    failed = true
+  }
+  // Someone else signed in meanwhile: the sync may have been sent as them.
+  if (changes !== storeUserChanges) return 'unknown'
+  if (isPro) return 'confirmed'
+  reportMismatch(failed ? 'sync_failed' : 'server_says_free')
+  return 'unconfirmed'
 }
 
 export async function restoreDecantiPro(
@@ -316,7 +394,7 @@ export async function restoreDecantiPro(
 ): Promise<RestoreDecantiProResult> {
   await ensureConfigured()
   if (supabaseUserId) {
-    await Purchases.logIn({ appUserID: supabaseUserId })
+    await logInToStore(supabaseUserId)
   }
   const { customerInfo } = await Purchases.restorePurchases()
   if (!entitlementActive(customerInfo)) {
