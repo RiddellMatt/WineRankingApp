@@ -120,7 +120,7 @@ test('a red Pinot Noir rating does not score a Champagne or a rosé', () => {
     const m = one(w, redLover, [pinot, fizz])
     assert.deepEqual([m.score, m.reasons], [28, [`You average 3.0/10 on ${w.type} wines`]], w.name)
     // With no wine of that type rated and no quiz, there is nothing to say.
-    assert.deepEqual([one(w, null, [pinot]).score, one(w, null, [pinot]).reasons], [50, ['New territory for your cellar']], w.name)
+    assert.deepEqual([one(w, null, [pinot]).score, one(w, null, [pinot]).reasons], [50, [`You haven't rated a ${w.type!.toLowerCase()} Pinot Noir yet`]], w.name)
     // The likely score is the same with the red Pinot rated 9 or 2.
     const at = (rating: number) => {
       const cellar = [bottle('P', { varietal: 'Pinot Noir' }, rating), fizz, bottle('W', { type: 'White' }, rating === 9 ? 2 : 9)]
