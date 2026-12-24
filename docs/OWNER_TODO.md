@@ -49,10 +49,18 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Can wait
 
-- Optional or tidying: [Supabase deploy token](#deploys), [delete the retired function](#remove-a-retired-function-411), [old promo secret](#promo-codes), [Codemagic cap](#codemagic), [lower the App Store key](#app-store-connect-access-for-claude), [agent testers trial](#agent-testers-trial).
+- Optional or tidying: [private office site](#private-office-site), [Supabase deploy token](#deploys), [delete the retired function](#remove-a-retired-function-411), [old promo secret](#promo-codes), [Codemagic cap](#codemagic), [lower the App Store key](#app-store-connect-access-for-claude), [agent testers trial](#agent-testers-trial).
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Private office site
+
+- [ ] **Merge claude-roles #72, then set up the office site on Cloudflare** (2026-12-24, [claude-roles #72](https://github.com/RiddellMatt/claude-roles/pull/72)). Better at a computer.
+  1. Mark the pull request ready and merge it.
+  2. Follow "Setting it up" in [`tools/office/README.md`](https://github.com/RiddellMatt/claude-roles/blob/main/tools/office/README.md): a read-only GitHub key, a Cloudflare Pages project, two secrets, previews off, redeploy.
+  3. Tell Claude the site's address, so it can check that the site is locked without the password.
+  Why: the office page then reads GitHub itself, with no Claude usage and no approvals. It doesn't affect the app or the release.
 
 ### Night shift, 2026-12-24 (log on #457)
 
