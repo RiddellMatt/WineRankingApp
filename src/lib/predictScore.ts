@@ -1,6 +1,7 @@
 import { REGIONS, VARIETALS } from '../scanner'
 import { containsPhrase, findPhrase, findRegion } from '../textMatch'
 import { compositeScore } from './ranking'
+import { menuWineKind } from './menuWineType'
 import { snapScore } from './scoreScale'
 import type { RankingPreference, Wine, WineType } from '../types'
 import { quizFit, type TastePrior } from './tasteQuiz'
@@ -19,7 +20,10 @@ export interface WineLike {
   extraText?: string
   /** For the taste quiz: see `WineDescriptor` in `tasteQuiz.ts`. */
   basis?: string
-  /** See `WineDescriptor` in `tasteQuiz.ts`. It narrows the ratings behind a grape too. */
+  /**
+   * See `WineDescriptor` in `tasteQuiz.ts`. It narrows the ratings behind a grape too.
+   * Left out, it is `type`, so a saved wine follows the same rule as its scan card (#557).
+   */
   grapeType?: WineType | null
 }
 
@@ -60,6 +64,24 @@ function regionOf(wine: WineLike): string | undefined {
   return findRegion(text, REGIONS)
 }
 
+/**
+ * The wine as every part of the guess reads it: a grape speaks only for a wine of its
+ * own type, in the ratings, the quiz's grape answers and the quiz's taste profile.
+ */
+function withTypeRule(wine: WineLike): WineLike {
+  const { type } = wine
+  if (!type || wine.grapeType !== undefined) return wine
+  const text = `${wine.varietal ?? ''} ${wine.name} ${wine.extraText ?? ''}`
+  const grape = findPhrase(text, VARIETALS)
+  if (!grape || grape[1] === type || wine.basis != null) return { ...wine, grapeType: type }
+  // A sparkling Pinot Noir doesn't taste like a red one. The profile comes from where the scan
+  // card's does, which knows styles too: a White Zinfandel, a Moscato d'Asti.
+  const name = [wine.name, wine.varietal, wine.region].filter(Boolean).join(', ')
+  const kind = menuWineKind({ name, blurb: wine.extraText, section: type })
+  // It can read the words as another type than the wine's own: then none of them names the profile.
+  return { ...wine, grapeType: type, basis: kind.type === type ? kind.basis : '' }
+}
+
 function sameWine(a: WineLike, b: Wine): boolean {
   const norm = (s: string | undefined) => (s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
   if (!norm(a.name) || norm(a.name) !== norm(b.name)) return false
@@ -83,12 +105,13 @@ function average(scores: number[]): number {
  * it (a scan card), or null when it has none. Left out, it is looked up by name.
  */
 export function predictScore(
-  target: WineLike,
+  wineToScore: WineLike,
   cellar: readonly Wine[],
   pref: RankingPreference,
   tastePrior?: TastePrior | null,
   known?: Wine | null,
 ): ScorePrediction | null {
+  const target = withTypeRule(wineToScore)
   const rated = cellar.filter((wine) => wine.status !== 'wishlist' && compositeScore(wine, pref) > 0)
   const quiz = tastePrior ? quizFit(tastePrior, target) : null
   const fromQuiz = rated.length < PREDICTION_MIN_RATED
