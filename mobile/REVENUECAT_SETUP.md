@@ -85,7 +85,7 @@ If the app does not exist yet: **+** → **New App** → iOS → name **Decanti*
    - **Reference name:** `Decanti Pro Yearly`
    - **Product ID:** `decanti_pro_annual`
    - **Duration:** 1 year
-   - **Price:** $60 USD (or the local equivalent)
+   - **Price:** $59.99 USD (or the local equivalent)
    - Same localization and review screenshot as the monthly product.
 
 **Send to your agent when done:** both product IDs (`decanti_pro_monthly` and `decanti_pro_annual`).
@@ -382,7 +382,7 @@ The server side is already store-neutral: the same webhook, entitlement, and `sy
 2. **Upload a build first.** Play won't let you create subscriptions until an `.aab` that includes the billing library is on a track. The RevenueCat SDK adds the billing permission, so upload a Codemagic build to the **Internal testing** track.
 3. **Monetize → Products → Subscriptions → Create subscription**
    - Product ID: `decanti_pro` (Play product IDs can't be reused, so choose carefully)
-   - Add two **base plans**: `annual` (auto-renewing, 1 year, $60) and `monthly` (auto-renewing, 1 month, $6.99)
+   - Add two **base plans**: `annual` (auto-renewing, 1 year, $59.99) and `monthly` (auto-renewing, 1 month, $6.99)
    - Optional: add a **free trial offer** on the annual base plan (14 days, to match iOS and the website). RevenueCat applies it automatically.
    - Activate both base plans.
 4. **License testers:** Play Console → **Setup → License testing**. Add your Google account so test purchases aren't charged.

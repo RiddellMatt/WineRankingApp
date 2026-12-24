@@ -53,7 +53,7 @@ test('trial periods read naturally', () => {
 })
 
 test('yearly savings round down and need real numbers', () => {
-  assert.equal(yearlySavingsPercent(60, 6.99), 28)
+  assert.equal(yearlySavingsPercent(59.99, 6.99), 28)
   assert.equal(yearlySavingsPercent(80, 6.99), null)
   assert.equal(yearlySavingsPercent(null, 6.99), null)
 })
