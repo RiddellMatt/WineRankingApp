@@ -4021,6 +4021,72 @@ const checks = {
       assert.doesNotMatch(await text(page), /back online/)
     })
   },
+  '88 large text, a full free cellar and unsent changes: the first line of the first wine still shows, and everything above it stays readable and 44px to tap (#542)': async () => {
+    const shown = ['red', 'white'].flatMap((theme) => [125, 135, 150].flatMap((textScale) => [1, 12].map((count) => ({ theme, textScale, count }))))
+    const wrong = []
+    // Four at a time: each opens its own page.
+    const open = async () => {
+      for (let look; (look = shown.shift()); ) {
+        const { count, ...rest } = look
+        await withApp({ account: 'free', tabBar: 'ios', size: '375x667', ...rest, routes: wineWrites(() => BUSY).routes }, async (page) => {
+          // Edits to wines already in the cellar, so it stays exactly full.
+          await page.evaluate(([key, cache, count]) => {
+            const tried = JSON.parse(localStorage.getItem(cache)).filter((wine) => wine.status !== 'wishlist')
+            localStorage.setItem(key, JSON.stringify(tried.slice(-count).map((wine, n) => ({ op: 'upsert', wine, queuedAt: n + 1 }))))
+          }, [`decanti.cellar-outbox.v1.${USER_ID}`, `decanti.cellar-cache.v1.${USER_ID}`, count])
+          await page.reload()
+          await expectUnsent(page, count)
+          for (const [segment, list, sentence] of [
+            ['Tried', '.wine-list', `You've used all ${FREE_WINE_LIMIT} free wines.`],
+            ['Want to try', '.wishlist-list', `You've used all ${FREE_WISHLIST_LIMIT} free wishlist spots.`],
+          ]) {
+            const name = `${Object.values(rest).join(' ')}, ${count} unsent, ${segment}`
+            await page.locator('.cellar-segment-btn').filter({ hasText: segment }).click()
+            await page.locator(`${list} .wine-name`).first().waitFor()
+            assert.equal(await page.locator('.limit-banner > span').innerText(), sentence, name)
+            const seen = await page.evaluate((list) => {
+              const wine = document.querySelector(`${list} .wine-name`)
+              const words = document.createRange()
+              words.selectNodeContents(wine)
+              const line = [...words.getClientRects()].find((box) => box.width > 0)
+              /** The box, or its invisible ::after where that is the taller tap area. */
+              const tall = (element) => {
+                const after = getComputedStyle(element, '::after')
+                const layer = after.content !== 'none' && after.position === 'absolute' ? element.clientHeight - parseFloat(after.top) - parseFloat(after.bottom) : 0
+                return Math.max(element.getBoundingClientRect().height, layer)
+              }
+              const controls = ['.load-error-retry', '.limit-banner .btn', '.cellar-segment-btn', '.cellar-search-input', '.cellar-sort-trigger--bar', '.cellar-chip', '.cellar-summary-item']
+                .flatMap((part) => [...document.querySelectorAll(part)].map((element) => [part, tall(element)]))
+              const rows = ['.cellar-load-error', '.cellar-segment', '.cellar-summary', '.limit-banner', '.cellar-search-row', '.cellar-chip', '.wine-card, .wishlist-card']
+                .map((part) => [part, document.querySelector(part)?.getBoundingClientRect()]).filter(([, box]) => box)
+              return {
+                // Its letters and the whole line they sit on.
+                bottom: Math.max(line.bottom, wine.getBoundingClientRect().top + parseFloat(getComputedStyle(wine).lineHeight)),
+                small: controls.filter(([, height]) => height < 44).map(([part, height]) => `${part} is ${height}px to tap`),
+                overlap: rows.slice(1).filter(([, box], n) => box.top < rows[n][1].bottom).map(([part]) => `${part} overlaps the row above it`),
+                spilled: [...document.querySelectorAll('.limit-banner > *, .cellar-segment-btn, .load-error > *')].filter((element) => {
+                  const [inner, outer] = [element.getBoundingClientRect(), element.parentElement.getBoundingClientRect()]
+                  const text = document.createRange()
+                  text.selectNodeContents(element)
+                  const words = text.getBoundingClientRect()
+                  return inner.top < outer.top || inner.bottom > outer.bottom || words.left < inner.left - 0.5 || words.right > inner.right + 0.5 || words.top < outer.top || words.bottom > outer.bottom
+                }).map((element) => `"${element.textContent}" spills out`),
+              }
+            }, list)
+            const bar = page.viewportSize().height - TAB_BAR_PX
+            if (seen.bottom > bar) wrong.push(`${name}: no wine shows (the first line of its name ends at ${Math.round(seen.bottom)}px, the tab bar starts at ${bar}px)`)
+            wrong.push(...[...seen.small, ...seen.overlap, ...seen.spilled].map((what) => `${name}: ${what}`))
+            if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/full-${name.replace(/[ ,]+/g, '-')}.png` })
+          }
+          await page.locator('.cellar-segment-btn').filter({ hasText: 'Tried' }).click()
+          await page.locator('.limit-banner').getByRole('button', { name: 'Upgrade' }).click()
+          await page.locator('.pro-paywall').filter({ hasText: 'Your cellar is full' }).waitFor()
+        })
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, open))
+    assert.equal(wrong.length, 0, wrong.join('\n'))
+  },
 }
 
 let failed = 0

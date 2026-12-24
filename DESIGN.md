@@ -88,7 +88,7 @@ How screens move, modelled on iOS. See Motion for timings.
 ## Screen layout
 
 - **One promo at a time.** Above a list, show at most one promo card: a limit reached, the year recap in season, the taste quiz, a guest save prompt. When several apply, the most urgent wins (a limit first, then anything time-limited, then the rest), and the others wait their turn. A short status line, such as the cellar summary, doesn't count as a promo.
-- **Content first.** At 375×667 the first item of a list shows without scrolling.
+- **Content first.** At 375×667 the first item of a list shows without scrolling. At large text the cellar's tabs, summary, limit banner, search and filters give up padding and gaps with `--text-growth`, never text size or a tap area under 44px, so the first line of the first wine's name still shows with the unsent line and the limit banner both up.
 
 ## States
 
