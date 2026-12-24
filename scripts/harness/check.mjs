@@ -423,6 +423,25 @@ const unsentWords = (count) => (count === 1 ? "1 change hasn't reached your acco
 const expectUnsent = (page, count, timeout = 12_000) => page.locator('.cellar-load-error .load-error-message').getByText(unsentWords(count), { exact: true }).waitFor({ timeout })
 const unsentGone = (page, timeout = 12_000) => unsentLine(page).waitFor({ state: 'detached', timeout })
 const BUSY = { status: 503, body: { message: 'Service Unavailable' } }
+/** Notes which wine and photo requests the app cancelled, and each time it says points were earned. */
+const watchSends = (page) => page.evaluate(() => {
+  window.cancelled = []
+  const send = window.fetch
+  window.fetch = (input, init) => {
+    const what = /\/(wine-photos|wines)(?=\/|\?|$)/.exec(String(input))?.[1]
+    if (what && init?.method === 'POST') init.signal?.addEventListener('abort', () => window.cancelled.push(what))
+    return send(input, init)
+  }
+  window.pointsSaid = []
+  const seen = new WeakSet()
+  new MutationObserver(() => {
+    for (const toast of document.querySelectorAll('.xp-toast')) {
+      if (seen.has(toast) || !/point/i.test(toast.textContent)) continue
+      seen.add(toast)
+      window.pointsSaid.push(toast.textContent)
+    }
+  }).observe(document, { childList: true, subtree: true })
+})
 /** From the next load on: whether the unsent line was ever drawn, and what the screen reader's status said. */
 const watchUnsent = (page) => page.addInitScript(() => {
   window.unsentSeen = false
@@ -564,7 +583,7 @@ const openEditProfile = async (page) => {
 
 /**
  * Holds the launch's store checks of a `store: true` page: `asked(n)` settles when
- * the nth is made, and `answer(n, paid)` answers it.
+ * the nth is made, and `answer(n, answer)` answers it (`scripts/harness/store.ts`).
  */
 async function holdStoreChecks(page) {
   const asked = []
@@ -576,7 +595,64 @@ async function holdStoreChecks(page) {
     call(asked.length).resolve()
     return answer.promise
   })
-  return { asked: (n) => call(n).promise, answer: (n, paid) => asked[n - 1].resolve(paid) }
+  // A store that is never asked fails the check instead of hanging the run.
+  const within = (n) => new Promise((resolve, reject) => {
+    const limit = setTimeout(() => reject(new Error(`the store was never asked a ${n}. time`)), 20_000)
+    void call(n).promise.then(() => resolve(clearTimeout(limit)))
+  })
+  return { asked: within, answer: (n, answer) => asked[n - 1].resolve(answer) }
+}
+
+/**
+ * A member whose purchase the server missed (#525): it says free, at every free
+ * limit, and this phone has the Pro plan saved from an earlier run. The page is
+ * closed after `run`; nothing is reloaded yet.
+ */
+const missedMember = (options, run) => {
+  const server = planServer('free')
+  const route = server.routes[PROFILES]
+  // The second person's reads are answered by their own backend.
+  server.routes[PROFILES] = (request) => (Buffer.from(request.headers.authorization?.split('.')[1] ?? '', 'base64url').toString().includes(SECOND_USER_ID) ? undefined : route(request))
+  const { extraRoutes, ...rest } = options
+  return withApp({ account: 'free', emailAccount: 'free', store: true, routes: { ...server.routes, ...extraRoutes }, ...rest }, async (page) => {
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((name) => localStorage.getItem(name)?.includes('refresh_token'))
+      window.sessionStorage.setItem('harness.first', JSON.stringify([key, localStorage.getItem(key)]))
+    })
+    // The first launch is over: it must neither end the plan saved here nor count as the store being asked.
+    await page.waitForLoadState('networkidle')
+    const store = await holdStoreChecks(page)
+    await page.evaluate(([accountId, seenAt]) => {
+      localStorage.setItem('decanti.pro.v1', 'active')
+      localStorage.setItem('decanti.pro-plan.v1', JSON.stringify({ accountId, seenAt, paid: true, proUntil: null, unconfirmedSince: null, unconfirmedOpens: 0 }))
+    }, [USER_ID, NOW])
+    return run(page, store, server)
+  })
+}
+/**
+ * The app is handed the second person's session with no sign-out in between, as it
+ * would be by another tab of this browser.
+ */
+const switchToSecondPerson = (page) => page.evaluate(async (backend) => {
+  const key = Object.keys(localStorage).find((name) => localStorage.getItem(name)?.includes('refresh_token'))
+  const session = await (await fetch(`${backend}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'someone@example.com', password: 'correct horse 9' }) })).json()
+  localStorage.setItem(key, JSON.stringify(session))
+  new BroadcastChannel(key).postMessage({ event: 'SIGNED_IN', session })
+}, BACKEND)
+
+/** And back: the session `missedMember` started with. */
+const signInFirstPersonAgain = (page) => page.evaluate(() => {
+  const [key, saved] = JSON.parse(window.sessionStorage.getItem('harness.first'))
+  localStorage.setItem(key, saved)
+  new BroadcastChannel(key).postMessage({ event: 'SIGNED_IN', session: JSON.parse(saved) })
+})
+
+/** Saves a wine already in the cellar, after which the app reads the profile again. */
+async function favorite(page) {
+  const read = page.waitForResponse((response) => response.request().method() === 'GET' && response.url().includes(PROFILES) && response.url().includes('referral_code'))
+  await page.locator('.wine-list').getByRole('button', { name: /^(Unf|F)avorite / }).first().click()
+  await read
+  await later(500)
 }
 
 /** Opens the app, runs the check on it and closes it. */
@@ -4061,7 +4137,528 @@ const checks = {
       assert.doesNotMatch(await text(page), /back online/)
     })
   },
-  '88 large text, a full free cellar and unsent changes: the first line of the first wine still shows, and everything above it stays readable and 44px to tap (#542)': async () => {
+  '88 plan: a subscription in the store the server keeps missing: never a free sign, Add opens the form, offline and at the next start too (#525, criteria 1 and 3)': async () => {
+    const sizes = looks.filter(({ textScale }) => textScale === 100)
+    await Promise.all(sizes.map((look) => missedMember(look, async (page, store, server) => {
+      await watchForFree(page)
+      await page.reload()
+      await store.asked(1)
+      await isPro(page)
+      store.answer(1, 'unconfirmed')
+      await later(1500)
+      await isPro(page)
+      await assertConfirmed(page, 'saved like a purchase')
+      await assertNeverFree(page)
+      // Every later read says free: after a save, on coming back, and once the connection returns.
+      await favorite(page)
+      await comeBack(page)
+      await page.context().setOffline(true)
+      await later(500)
+      await page.context().setOffline(false)
+      await favorite(page)
+      await later(1000)
+      await assertConfirmed(page, 'later reads')
+      await assertNeverFree(page)
+      await page.locator('.tab-fab, .tabs-dock button').filter({ hasText: 'Add' }).first().evaluate((button) => button.click())
+      await page.getByRole('button', { name: 'Type it in' }).click()
+      await page.locator('.wine-form-modal').waitFor()
+      assert.doesNotMatch(await text(page), /free AI scan/)
+      // The next start without signal, then with it.
+      await page.context().setOffline(true)
+      await relaunch(page)
+      await isPro(page)
+      assert.equal((await savedPlan(page)).plan.unconfirmedOpens, 1, 'the 7 days run as for any member')
+      await page.context().setOffline(false)
+      await store.asked(2)
+      store.answer(2, 'unconfirmed')
+      await later(1500)
+      await assertConfirmed(page, 'back online')
+      await page.reload()
+      await store.asked(3)
+      store.answer(3, 'unconfirmed')
+      await later(1500)
+      await isPro(page)
+      await assertNeverFree(page)
+      // The profile can't be read, then "Try again" reads it.
+      server.down = DOWN
+      await relaunch(page, "Couldn't reach your account.")
+      server.down = undefined
+      await page.locator('.cellar-load-error').getByRole('button', { name: 'Try again' }).click()
+      await store.asked(4)
+      store.answer(4, 'unconfirmed')
+      await later(1500)
+      await assertConfirmed(page, 'after Try again')
+      await assertNeverFree(page)
+    })))
+  },
+  '89 plan: expired, refunded, or a store that can\'t be asked: free once it answers, with no error, and Pro stays on screen until then (#525, criteria 4, 5 and 9)': async () => {
+    await Promise.all(['inactive', 'unknown'].map((answer) => missedMember({}, async (page, store) => {
+      await watchForFree(page)
+      await page.reload()
+      await store.asked(1)
+      // Meanwhile a save makes the app read the profile, which says free. The store may know better.
+      await favorite(page)
+      await isPro(page)
+      await assertNeverFree(page)
+      assert.equal((await savedPlan(page)).flag, 'active', answer)
+      assert.deepEqual([await page.locator('.toast').count(), await page.locator('.cellar-load-error').count()], [0, 0])
+      store.answer(1, answer)
+      await isFree(page)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null }, answer)
+      assert.deepEqual([await page.locator('.toast').count(), await page.locator('.cellar-load-error').count()], [0, 0])
+    })))
+    // The load is started over while the store is asked, and the newer check says refunded, before or after the older "yes".
+    for (const order of [[1, 2], [2, 1]]) {
+      await missedMember({}, async (page, store) => {
+        await page.reload()
+        await store.asked(1)
+        await goOnline(page)
+        await store.asked(2)
+        for (const n of order) {
+          store.answer(n, n === 1 ? 'unconfirmed' : 'inactive')
+          await later(1500)
+          if (n === 1 && order[0] === 1) await isPro(page)
+        }
+        await isFree(page)
+        assert.deepEqual(await savedPlan(page), { flag: null, plan: null }, `answered ${order}`)
+      })
+    }
+  },
+  '90 plan: a store answer that comes after signing out, or for the account before, gives nobody Pro (#525, criteria 6 and 8)': async () => {
+    // Who is in when it comes: nobody, someone else, or the same person signed in again.
+    await Promise.all(['nobody', 'other', 'same'].map((who) => missedMember(who === 'same' ? { emailAccount: undefined } : {}, async (page, store) => {
+      await page.reload()
+      await store.asked(1)
+      await signOut(page)
+      await page.locator('.auth-choices').waitFor()
+      if (who !== 'nobody') {
+        await signIn(page)
+        await store.asked(2)
+        // The same person: the store can't be asked this time, so only the sign-out puts the older answer out of date.
+        store.answer(2, who === 'same' ? 'unknown' : 'inactive')
+        await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+        assert.equal(await savedUser(page), who === 'other' ? SECOND_USER_ID : USER_ID)
+      }
+      await later(1000)
+      const before = await savedPlan(page)
+      store.answer(1, 'unconfirmed')
+      await later(1500)
+      assert.deepEqual(await savedPlan(page), before, who)
+      if (who === 'nobody') return
+      await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+      assert.deepEqual(before, { flag: null, plan: null }, who)
+    })))
+    // The server confirms A's subscription after A has gone, which only the screen's own account check turns away.
+    for (const who of ['nobody', 'other']) {
+      await missedMember({}, async (page, store) => {
+        await page.reload()
+        await store.asked(1)
+        await signOut(page)
+        await page.locator('.auth-choices').waitFor()
+        if (who === 'other') {
+          await signIn(page)
+          await store.asked(2)
+          store.answer(2, 'inactive')
+          await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+        }
+        await later(1000)
+        const before = await savedPlan(page)
+        store.answer(1, 'confirmed')
+        await later(1500)
+        assert.deepEqual(await savedPlan(page), before, `confirmed late, ${who}`)
+        if (who === 'other') await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+      })
+    }
+    // Straight from A to B, no sign-out between: A's late answer isn't kept for when A is back.
+    await missedMember({}, async (page, store) => {
+      await page.reload()
+      await store.asked(1)
+      await switchToSecondPerson(page)
+      await store.asked(2)
+      store.answer(2, 'inactive')
+      await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+      store.answer(1, 'unconfirmed')
+      await later(1000)
+      assert.equal(await savedUser(page), SECOND_USER_ID)
+      await signInFirstPersonAgain(page)
+      await store.asked(3)
+      store.answer(3, 'unknown')
+      await later(1500)
+      await isFree(page)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null }, 'back to A')
+    })
+    // A stays Pro on the store's word, signs out, and B gets their own answer.
+    await missedMember({}, async (page, store) => {
+      await page.reload()
+      await store.asked(1)
+      store.answer(1, 'unconfirmed')
+      await later(1000)
+      await signOut(page)
+      await page.locator('.auth-choices').waitFor()
+      await signIn(page)
+      await store.asked(2)
+      store.answer(2, 'unknown')
+      await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor()
+      await later(1000)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
+    })
+  },
+  '91 plan: once the server has caught up its answers count again: a later "free" ends Pro at once (#525, criterion 8)': async () => {
+    await missedMember({}, async (page, store, server) => {
+      await page.reload()
+      await store.asked(1)
+      store.answer(1, 'unconfirmed')
+      await later(1500)
+      await favorite(page)
+      await isPro(page)
+      server.set({ is_pro: true })
+      await favorite(page)
+      await isPro(page)
+      server.set({ is_pro: false })
+      await favorite(page)
+      await isFree(page)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
+    })
+  },
+  '92 plan: a "free" read after the launch could not read the profile goes to the store first (#525)': async () => {
+    await Promise.all(['unconfirmed', 'inactive', 'unknown'].map((answer) => missedMember({}, async (page, store, server) => {
+      server.down = DOWN
+      await watchForFree(page)
+      await page.reload()
+      await clockStarted(page)
+      await isPro(page)
+      // The server is back, and a save reads the profile before anyone taps "Try again".
+      server.down = undefined
+      await favorite(page)
+      await store.asked(1)
+      await isPro(page)
+      await assertNeverFree(page)
+      assert.equal((await savedPlan(page)).flag, 'active', answer)
+      store.answer(1, answer)
+      await later(1500)
+      if (answer === 'unconfirmed') {
+        await assertConfirmed(page, answer)
+        await assertNeverFree(page)
+      } else {
+        await isFree(page)
+        assert.deepEqual(await savedPlan(page), { flag: null, plan: null }, answer)
+      }
+    })))
+    // Past the 7 days there is no saved plan left to hold: free without waiting for the store.
+    await missedMember({}, async (page, store, server) => {
+      await setPlan(page, { unconfirmedSince: NOW - 8 * 86_400_000, unconfirmedOpens: 3 })
+      server.down = DOWN
+      await page.reload()
+      await isFree(page)
+      server.down = undefined
+      await favorite(page)
+      await isFree(page)
+      assert.deepEqual(await savedPlan(page), { flag: null, plan: null })
+    })
+  },
+  '93 plan: a wine the server refuses while the screen says Pro stays on the form, with no points and no upgrade sheet (#525)': async () => {
+    const sizes = looks.filter(({ textScale }) => textScale === 100)
+    const keptOnPhone = async (page) => JSON.parse(await savedCopy(page)).filter((wine) => wine.status === 'tried').length
+    await Promise.all(sizes.map(async (look) => {
+      const wines = { full: true }
+      const refuse = (request) => (wines.full && request.method === 'POST' ? { status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } } : undefined)
+      await missedMember({ ...look, extraRoutes: { '/rest/v1/wines': refuse } }, async (page, store) => {
+        await watchForFree(page)
+        await page.reload()
+        await store.asked(1)
+        store.answer(1, 'unconfirmed')
+        await later(1500)
+        await isPro(page)
+        await page.evaluate(() => {
+          window.claims = []
+          new MutationObserver(() => {
+            for (const claim of document.querySelectorAll('.xp-toast, .pro-paywall, .rank-reveal-panel')) window.claims.push(claim.className)
+          }).observe(document, { childList: true, subtree: true })
+        })
+        const form = page.locator('.wine-form-modal')
+        const notSaved = form.getByRole('alert').getByText("Couldn't save that. Please try again.", { exact: true })
+        const refused = async (where) => {
+          await page.locator('.wine-form-submit').click()
+          await notSaved.waitFor({ timeout: 5000 })
+          await later(1000)
+          assert.deepEqual(await page.evaluate(() => window.claims), [], `${where}: points, a rank or the upgrade sheet`)
+          await assertNeverFree(page)
+        }
+        await typeWine(page, 'Twenty First')
+        await refused('a typed wine')
+        assert.equal(await page.getByPlaceholder('e.g. Barolo Riserva').inputValue(), 'Twenty First')
+        assert.equal(await keptOnPhone(page), FREE_WINE_LIMIT, 'the cellar is as it was')
+        assert.equal(await outbox(page).then((waiting) => waiting.length), 0)
+        // The server catches up, and the same form saves it: points and all.
+        wines.full = false
+        await page.locator('.wine-form-submit').click()
+        await form.waitFor({ state: 'detached' })
+        await page.waitForFunction(() => window.claims.some((claim) => claim.includes('xp-toast') || claim.includes('rank-reveal')))
+        const reveal = page.locator('.rank-reveal-panel')
+        if (await reveal.waitFor({ timeout: 1500 }).then(() => true, () => false)) await reveal.getByRole('button').last().click()
+        await tab(page, 'Cellar')
+        assert.equal((await segments(page))[0], `Tried (${FREE_WINE_LIMIT + 1})`)
+        // Want to try, then Mark as tried.
+        wines.full = true
+        await page.locator('.cellar-segment-btn').nth(1).click()
+        await page.getByRole('button', { name: /Mark as tried/ }).first().click()
+        await form.waitFor()
+        await later(3000)
+        await page.evaluate(() => (window.claims = []))
+        await refused('mark as tried')
+        assert.equal(await keptOnPhone(page), FREE_WINE_LIMIT + 1, 'still on the wishlist')
+        // Cancel, and it is where it was.
+        await form.locator('.modal-header').getByRole('button').first().click()
+        await form.waitFor({ state: 'detached' })
+        assert.deepEqual(await segments(page), [`Tried (${FREE_WINE_LIMIT + 1})`, `Want to try (${FREE_WISHLIST_LIMIT})`])
+      })
+    }))
+  },
+  '94 save: while one is out, a second tap does nothing, and the form says it is saving and stays put (#525)': async () => {
+    // A server that takes its time, and accepts.
+    const posts = []
+    const slow = (request) => (request.method === 'POST' ? (posts.push(request.body), later(2000)) : undefined)
+    await withApp({ account: 'pro', routes: { '/rest/v1/wines': slow } }, async (page) => {
+      await page.waitForLoadState('networkidle')
+      const form = page.locator('.wine-form-modal')
+      const submit = page.locator('.wine-form-submit')
+      const saveTwice = async (where) => {
+        const before = posts.length
+        await submit.click()
+        await later(100)
+        await submit.evaluate((button) => button.click())
+        await form.getByRole('button', { name: 'Saving…', exact: true }).waitFor({ timeout: 1500 })
+        assert.equal(await submit.isDisabled(), true, `${where}: save can be tapped again`)
+        assert.equal(await form.getByRole('button', { name: 'Close' }).isDisabled(), true, `${where}: the form can be closed`)
+        await form.evaluate((element) => element.requestSubmit())
+        await page.keyboard.press('Escape')
+        await later(200)
+        assert.equal(await page.getByText('Already in your cellar').count(), 0, `${where}: a duplicate of itself`)
+        assert.equal(await form.count(), 1, `${where}: closed while saving`)
+        await form.waitFor({ state: 'detached', timeout: 8000 })
+        await later(500)
+        assert.equal(posts.length - before, 1, `${where}: sent once`)
+      }
+      await typeWine(page, 'Twice Tapped')
+      await saveTwice('add')
+      const reveal = page.locator('.rank-reveal-panel')
+      if (await reveal.waitFor({ timeout: 1500 }).then(() => true, () => false)) await reveal.getByRole('button').last().click()
+      await tab(page, 'Cellar')
+      await page.locator('.cellar-segment-btn').nth(1).click()
+      await page.getByRole('button', { name: /Mark as tried/ }).first().click()
+      await form.waitFor()
+      await saveTwice('mark as tried')
+    })
+    // A quick answer never shows it.
+    await withApp({ account: 'pro' }, async (page) => {
+      await page.waitForLoadState('networkidle')
+      await page.evaluate(() => {
+        window.sawSaving = false
+        new MutationObserver(() => (window.sawSaving ||= document.body.innerText.includes('Saving…'))).observe(document.body, { childList: true, subtree: true, characterData: true })
+      })
+      await typeWine(page, 'Quick Answer')
+      await page.locator('.wine-form-submit').click()
+      await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
+      assert.equal(await page.evaluate(() => window.sawSaving), false)
+    })
+    // Refused after half a second: the double tap keeps what was typed (Add, then Mark as tried).
+    const sent = []
+    const refuse = (request) => (request.method === 'POST' ? (sent.push(request.body), later(500).then(() => ({ status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } }))) : undefined)
+    await missedMember({ extraRoutes: { '/rest/v1/wines': refuse } }, async (page, store) => {
+      await page.reload()
+      await store.asked(1)
+      store.answer(1, 'unconfirmed')
+      await later(1500)
+      await isPro(page)
+      await page.evaluate(() => {
+        window.claims = []
+        new MutationObserver(() => {
+          for (const claim of document.querySelectorAll('.xp-toast, .pro-paywall, .rank-reveal-panel, .duplicate-wine-dialog, [aria-labelledby="duplicate-wine-title"]')) window.claims.push(claim.className)
+        }).observe(document, { childList: true, subtree: true })
+      })
+      const form = page.locator('.wine-form-modal')
+      const submit = page.locator('.wine-form-submit')
+      const refusedTwice = async (where) => {
+        const before = sent.length
+        await submit.click()
+        await later(150)
+        await submit.evaluate((button) => button.click())
+        await form.getByRole('alert').getByText("Couldn't save that. Please try again.", { exact: true }).waitFor({ timeout: 5000 })
+        await later(1000)
+        assert.equal(sent.length - before, 1, `${where}: sent once`)
+        assert.deepEqual(await page.evaluate(() => window.claims), [], `${where}: points, a rank, a sheet or a duplicate`)
+        assert.doesNotMatch(await text(page), /Saved to your cellar|didn't fit/)
+        assert.equal(await submit.isEnabled(), true, `${where}: can try again`)
+        assert.equal((await outbox(page)).length, 0)
+      }
+      await typeWine(page, 'Twenty First')
+      await refusedTwice('add')
+      assert.equal(await page.getByPlaceholder('e.g. Barolo Riserva').inputValue(), 'Twenty First')
+      // Closing works again once the answer is in.
+      await form.getByRole('button', { name: 'Close' }).click()
+      await form.waitFor({ state: 'detached' })
+      await tab(page, 'Cellar')
+      await page.locator('.cellar-segment-btn').nth(1).click()
+      await page.getByRole('button', { name: /Mark as tried/ }).first().click()
+      await form.waitFor()
+      await later(3000)
+      await page.evaluate(() => (window.claims = []))
+      await refusedTwice('mark as tried')
+    })
+  },
+  '95 save: a new wine\'s badge is announced once, whatever else changes while it is on its way (#525)': async () => {
+    await Promise.all(['a favourite meanwhile', 'the first progress sync meanwhile'].map(async (meanwhile) => {
+      const events = []
+      let posts = 0
+      const sync = meanwhile.includes('sync')
+      const sent = Promise.withResolvers()
+      let asked = 0
+      let hold = false
+      const routes = {
+        '/rest/v1/activity_events': (request) => {
+          if (request.method === 'POST') events.push(...[request.body].flat().filter((row) => row.event_type === 'badge_unlock').map((row) => `${row.payload.badge_id} ${row.payload.tier}`))
+          return undefined
+        },
+        // The first wine sent is the new one.
+        '/rest/v1/wines': (request) => (request.method === 'POST' && posts++ === 0 ? later(2500) : undefined),
+        // The first progress sync asks this (the second time it is asked) and then reads the cellar: held until the save is out.
+        ...(sync ? { '/rest/v1/profiles': (request) => (request.url.search.includes('select=progress_generation') && hold && ++asked === 2 ? sent.promise : undefined) } : {}),
+      }
+      await withApp({ account: 'pro', routes }, async (page) => {
+        if (sync) {
+          // Opened again, so the sync is still on its way when the wine is saved.
+          await page.waitForLoadState('networkidle')
+          hold = true
+          await page.reload()
+          await page.locator('.wine-list .wine-name').first().waitFor()
+          await later(1500)
+        }
+        await page.evaluate(() => {
+          const seen = new WeakSet()
+          window.badgeToasts = []
+          new MutationObserver(() => {
+            for (const toast of document.querySelectorAll('.badge-toast')) {
+              if (seen.has(toast)) continue
+              seen.add(toast)
+              window.badgeToasts.push(toast.querySelector('.badge-toast-title').textContent)
+            }
+          }).observe(document, { childList: true, subtree: true })
+        })
+        if (!sync) await page.waitForLoadState('networkidle')
+        await typeWine(page, 'Twenty Fifth')
+        await page.locator('.wine-form-submit').click()
+        if (sync) {
+          assert.equal(asked, 2, 'the sync is waiting')
+          sent.resolve()
+        }
+        if (!sync) {
+          // The form covers the app, so the tab and the card behind it are pressed from the page.
+          await tab(page, 'Cellar')
+          await page.locator('.wine-list [aria-label*="avorite "]').first().evaluate((button) => button.click())
+          await later(300)
+          assert.equal(await page.locator('.wine-form-modal').count(), 1, 'pressed while the save was out')
+          assert.equal(posts, 2, 'the favourite was sent meanwhile')
+        }
+        await page.locator('.wine-form-modal').waitFor({ state: 'detached', timeout: 12_000 })
+        const reveal = page.locator('.rank-reveal-panel')
+        if (await reveal.waitFor({ timeout: 1500 }).then(() => true, () => false)) await reveal.getByRole('button').last().click()
+        await later(2000)
+        const toasts = await page.evaluate(() => window.badgeToasts)
+        assert.equal(toasts.filter((title) => title.includes('First Pour')).length, 1, `${meanwhile}: toasts ${JSON.stringify(toasts)}`)
+        assert.equal(events.filter((event) => event.startsWith('first_pour')).length, 1, `${meanwhile}: feed ${JSON.stringify(events)}`)
+        assert.equal(new Set(events).size, events.length, `${meanwhile}: told twice`)
+      })
+    }))
+  },
+  '96 save: one that is never answered is given up after 12 seconds, kept on the phone and sent again, once (#525)': async () => {
+    await Promise.all(['pro', 'guest'].map(async (account) => {
+      const posts = []
+      const hang = (request) => (request.method === 'POST' && posts.push([request.body].flat()[0].id) === 1 ? new Promise(() => {}) : undefined)
+      await withApp({ account, routes: { '/rest/v1/wines': hang } }, async (page) => {
+        await page.waitForLoadState('networkidle')
+        await watchSends(page)
+        await typeWine(page, 'No Answer')
+        await page.locator('.wine-form-submit').click()
+        const form = page.locator('.wine-form-modal')
+        await form.getByRole('button', { name: 'Saving…', exact: true }).waitFor({ timeout: 1500 })
+        assert.notEqual(await form.locator('.wine-form-body').getAttribute('inert'), null, `${account}: typing now would be lost`)
+        assert.deepEqual(await outbox(page, await savedUser(page)), ['upsert No Answer'], `${account}: not on the phone while it waits`)
+        await form.waitFor({ state: 'detached', timeout: 15_000 })
+        await page.locator('.toast').filter({ hasText: 'Saved on this phone.' }).waitFor({ timeout: 2000 })
+        assert.deepEqual(await page.evaluate(() => window.cancelled), ['wines'], `${account}: still out`)
+        // Sent again after 5 seconds, as the same wine.
+        await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.includes('cellar-outbox')), null, { timeout: 12_000 })
+        assert.deepEqual([posts.length, new Set(posts).size], [2, 1], account)
+        const reveal = page.locator('.rank-reveal-panel')
+        if (await reveal.waitFor({ timeout: 1500 }).then(() => true, () => false)) await reveal.getByRole('button').last().click()
+        await later(1500)
+        assert.equal(await page.evaluate(() => window.pointsSaid.length), 1, `${account}: points`)
+        await page.reload()
+        await page.waitForLoadState('networkidle')
+        await tab(page, 'Cellar')
+        assert.equal(await page.locator('.wine-list .wine-name').filter({ hasText: 'No Answer' }).count(), 1, account)
+      })
+    }))
+    // Closed by force during the wait: the next launch sends it, once.
+    const posts = []
+    const hang = (request) => (request.method === 'POST' && posts.push([request.body].flat()[0].id) === 1 ? new Promise(() => {}) : undefined)
+    await withApp({ account: 'pro', routes: { '/rest/v1/wines': hang } }, async (page) => {
+      await page.waitForLoadState('networkidle')
+      await typeWine(page, 'Closed Early')
+      await page.locator('.wine-form-submit').click()
+      await later(1500)
+      await page.reload()
+      await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.includes('cellar-outbox')), null, { timeout: 12_000 })
+      await page.waitForLoadState('networkidle')
+      await tab(page, 'Cellar')
+      assert.equal(await page.locator('.wine-list .wine-name').filter({ hasText: 'Closed Early' }).count(), 1)
+      assert.deepEqual([posts.length, new Set(posts).size], [2, 1])
+    })
+  },
+  '97 save: a photo upload that is never answered is cancelled, and the wine waits on the phone with its photo (#525)': async () => {
+    const posts = []
+    const seen = (request) => void (request.method === 'POST' && posts.push([request.body].flat()[0]))
+    await withApp({ account: 'pro', routes: { '/rest/v1/wines': seen } }, async (page) => {
+      await page.waitForLoadState('networkidle')
+      let uploads = 0
+      await page.context().route('**/storage/v1/object/wine-photos/**', (route) =>
+        route.request().method() === 'POST' && ++uploads === 1 ? undefined : route.fallback())
+      await watchSends(page)
+      await typeWine(page, 'Slow Photo')
+      const photo = await page.screenshot({ clip: { x: 0, y: 0, width: 8, height: 8 } })
+      await page.locator('.wine-form-modal').getByRole('button', { name: /More details/ }).click()
+      await page.locator('.wine-form-modal input[type=file][multiple]').setInputFiles({ name: 'bottle.png', mimeType: 'image/png', buffer: photo })
+      await page.locator('.wine-form-modal img').first().waitFor()
+      await page.locator('.wine-form-submit').click()
+      await page.locator('.wine-form-modal').waitFor({ state: 'detached', timeout: 15_000 })
+      await page.locator('.toast').filter({ hasText: 'Saved on this phone.' }).waitFor({ timeout: 2000 })
+      assert.deepEqual(await page.evaluate(() => window.cancelled), ['wine-photos'])
+      assert.equal(posts.length, 0, 'the given-up save went on to the wine')
+      assert.deepEqual(await outbox(page), ['upsert Slow Photo'])
+      await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.includes('cellar-outbox')), null, { timeout: 12_000 })
+      assert.deepEqual([uploads, posts.length, posts[0].photo_urls.length], [2, 1, 1])
+    })
+  },
+  '98 save: the form closes once the wine is in the account, whatever the reads after it do (#525)': async () => {
+    await Promise.all(['profile', 'invite check'].map(async (stuck) => {
+      let hung = false
+      let asked = 0
+      const hang = () => (hung ? (asked++, new Promise(() => {})) : undefined)
+      const routes = stuck === 'profile' ? { 'GET /rest/v1/profiles': hang } : { '/rest/v1/rpc/retry_referral_qualification': hang }
+      await withApp({ account: 'pro', routes }, async (page) => {
+        await page.waitForLoadState('networkidle')
+        await typeWine(page, 'Rated Bottle')
+        await page.getByRole('slider', { name: /Enjoyment/ }).press('End')
+        hung = true
+        await page.locator('.wine-form-submit').click()
+        await page.locator('.wine-form-modal').waitFor({ state: 'detached', timeout: 5000 })
+        await later(500)
+        assert.ok(asked > 0, `${stuck}: never asked`)
+        assert.deepEqual(await outbox(page), [], stuck)
+      })
+    }))
+  },
+  '99 large text, a full free cellar and unsent changes: the first line of the first wine still shows, and everything above it stays readable and 44px to tap (#542)': async () => {
     const shown = ['red', 'white'].flatMap((theme) => [125, 135, 150].flatMap((textScale) => [1, 12].map((count) => ({ theme, textScale, count }))))
     const wrong = []
     // Four at a time: each opens its own page.
