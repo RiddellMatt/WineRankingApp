@@ -532,6 +532,8 @@ export default function App() {
   /** Who is signed in now, for saves that finish after an account switch. */
   const accountRef = useRef(cloudUser?.id)
   accountRef.current = cloudUser?.id
+  /** Newly tried wines the server hasn't answered for, each with its version from before (#525). */
+  const awaitingRef = useRef(new Map<string, Wine | undefined>())
   const importInputRef = useRef<HTMLInputElement>(null)
   const contentRef = useRef<HTMLElement>(null)
 
@@ -746,6 +748,17 @@ export default function App() {
 
   const referralCountRef = useRef(0)
 
+  /** The cellar as it counts for badges and points: what still awaits the server isn't in it yet. */
+  const asSettled = useCallback((cellarWines: Wine[]): Wine[] => {
+    const awaiting = awaitingRef.current
+    if (awaiting.size === 0) return cellarWines
+    return cellarWines.flatMap((wine) => {
+      if (!awaiting.has(wine.id)) return [wine]
+      const before = awaiting.get(wine.id)
+      return before ? [before] : []
+    })
+  }, [])
+
   const buildBadgeInput = useCallback(
     (cellarWines: Wine[], friends: number): BadgeInput => ({
       wines: cellarWines,
@@ -905,7 +918,10 @@ export default function App() {
   const pushXpFeedback = useCallback(
     (previous: BadgeInput, next: BadgeInput) => {
       if (!xpFeedbackReadyRef.current) return
-      const delta = computePlayerXpDelta(previous, next)
+      const delta = computePlayerXpDelta(
+        { ...previous, wines: asSettled(previous.wines) },
+        { ...next, wines: asSettled(next.wines) },
+      )
       if (delta.gained <= 0) return
       const items: XpFeedbackToastItem[] = []
       if (delta.leveledUp) {
@@ -915,11 +931,14 @@ export default function App() {
       }
       setXpToastItems((prev) => [...prev, ...items])
     },
-    [],
+    [asSettled],
   )
 
   const applyBadgeProgressChange = useCallback(
-    (previous: BadgeInput, next: BadgeInput) => {
+    (previousAll: BadgeInput, nextAll: BadgeInput) => {
+      // Else another change would mark a waiting wine's badges earned, unannounced.
+      const previous = { ...previousAll, wines: asSettled(previousAll.wines) }
+      const next = { ...nextAll, wines: asSettled(nextAll.wines) }
       const earned =
         earnedBadgeTiersRef.current ??
         (cloudUser ? lockedBadgeSnapshot() : loadEarnedBadgeTiers() ?? lockedBadgeSnapshot())
@@ -967,7 +986,7 @@ export default function App() {
       pushBadgeUnlocks(unlocks)
       void persistProgressToCloud(nextEarned, newJourneyIds, unlocks)
     },
-    [cloudUser, pushBadgeUnlocks, pushJourneyCompletions, persistProgressToCloud],
+    [asSettled, cloudUser, pushBadgeUnlocks, pushJourneyCompletions, persistProgressToCloud],
   )
 
   const applyBadgeProgressChangeRef = useRef(applyBadgeProgressChange)
@@ -1487,7 +1506,7 @@ export default function App() {
       try {
         const discarded = await discardLocalProgressIfReset(cloudUser.id)
         if (discarded && !cancelled) setProgressResetTick((tick) => tick + 1)
-        const cellar = winesRef.current
+        const cellar = asSettled(winesRef.current)
         const syncedJourneys = await syncJourneyCompletions(cloudUser.id, cellar)
         if (cancelled) return
         completedJourneysRef.current = syncedJourneys
@@ -1521,6 +1540,7 @@ export default function App() {
     cellarProgressReady,
     ensureBadgeHydrated,
     buildBadgeInput,
+    asSettled,
     friendCount,
     profile?.qualifiedReferralCount,
   ])
@@ -2177,16 +2197,14 @@ export default function App() {
     const previousInput = buildBadgeInput(previousWines, badgeFriendCountRef.current)
     const nextInput = buildBadgeInput(nextWines, friendCount)
     /** Badges and points for this change. */
-    const announce = () => {
+    const announce = (from: BadgeInput, to: BadgeInput) => {
       if (!counted) return
-      applyBadgeProgressChangeRef.current(previousInput, nextInput)
+      applyBadgeProgressChangeRef.current(from, to)
       if (xpFeedbackReadyRef.current) {
-        pushXpFeedback(previousInput, nextInput)
+        pushXpFeedback(from, to)
       } else {
         const pending = pendingXpRef.current
-        pendingXpRef.current = pending
-          ? { previous: pending.previous, next: nextInput }
-          : { previous: previousInput, next: nextInput }
+        pendingXpRef.current = pending ? { previous: pending.previous, next: to } : { previous: from, next: to }
       }
     }
     const queue = cloudUser !== null && mustQueue(wine.id)
@@ -2197,13 +2215,24 @@ export default function App() {
       !queue &&
       wine.status !== 'wishlist' &&
       previousWines.find((w) => w.id === wine.id)?.status !== 'tried'
+    const before = previousWines.find((w) => w.id === wine.id)
+    if (waitsForServer) awaitingRef.current.set(wine.id, before)
     let announced = !waitsForServer
-    if (announced) announce()
+    if (announced) announce(previousInput, nextInput)
     /** Kept after all. Not news for whoever signed in meanwhile. */
     const announceKept = () => {
       if (announced) return
       announced = true
-      if (accountRef.current === cloudUser?.id) announce()
+      awaitingRef.current.delete(wine.id)
+      if (accountRef.current !== cloudUser?.id) return
+      // Against the cellar as it is now: it may have changed while this was on its way.
+      const others = asSettled(winesRef.current).filter((w) => w.id !== wine.id)
+      const kept = winesRef.current.find((w) => w.id === wine.id) ?? wine
+      const friends = badgeFriendCountRef.current
+      announce(
+        buildBadgeInput(before ? [...others, before] : others, friends),
+        buildBadgeInput([...others, kept], friends),
+      )
     }
     if (cloudUser && queue) {
       queueChange(cloudUser.id, wine)
@@ -2256,6 +2285,7 @@ export default function App() {
           return accountRef.current === cloudUser.id
         }
         if (isFreeCellarFullError(e)) {
+          awaitingRef.current.delete(wine.id)
           if (accountRef.current !== cloudUser.id) return false
           setWines(previousWines)
           winesRef.current = previousWines

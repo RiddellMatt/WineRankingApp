@@ -42,7 +42,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
   - `friendships`: `friendsDb.ts`
   - `activity_events` and reactions: `activityEventsDb.ts`, `activityReactions.ts`. `guard_activity_event` rebuilds each event from server badge and journey catalogs (`20261213_security_audit_fixes.sql`), kept in step by `scripts/activity-event-guard.test.ts`.
   - `notifications`: `notificationsDb.ts`
-  - `user_badge_tiers`, `user_journey_completions`: `badgeDb.ts`, `journeyDb.ts`
+  - `user_badge_tiers`, `user_journey_completions`: `badgeDb.ts`, `journeyDb.ts`. While a newly tried wine awaits the server, `App.tsx` leaves it out of badge and points checks (`asSettled`) and announces it on the answer; `WineForm` takes one save at a time and stays open until it.
   - `user_blocks`, `user_reports`: `blocksDb.ts`, `reportsDb.ts`
   - `pro_trials`: `trialDb.ts`
   - `wine_shares`: `wineShare.ts`. The card is drawn on a canvas in `shareWineCard.ts` (the year recap's in `yearInWineCard.ts`), after `shareCardAssets.ts` has loaded its wordmark and fonts. The card goes to the public `share-cards` bucket: PNG only, 5 MB at most (`20261225_share_cards_bucket_limits.sql`).

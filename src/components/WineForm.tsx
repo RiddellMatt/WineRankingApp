@@ -86,6 +86,9 @@ const PICK_A_TYPE = 'Pick a type.'
 /** For someone who doesn't know the wine: where the answer is. The scan can be of a menu or a shelf. */
 const TYPE_HELP = 'Check the menu or label, or ask the staff.'
 
+/** How long a save may take before the form says it is saving. */
+const SHOW_SAVING_MS = 250
+
 interface Props {
   /** A draft from a menu can come without a type: the form then asks for one. */
   initial: WineDraft | null
@@ -250,17 +253,24 @@ export function WineForm({
     ratingEnjoyment !== (initial?.ratingEnjoyment ?? initial?.rating ?? 0) ||
     ratingValue !== (initial?.ratingValue ?? 0)
 
+  // A save is out: one at a time, and the form stays put so a refusal can be said on it.
+  const sendingRef = useRef(false)
+  /** The same, to show: only once the answer is slow, so a quick save looks as before. */
+  const [saving, setSaving] = useState(false)
+
   const sheet = useSheetDismiss<HTMLFormElement>({
     onClose: finishClose,
+    locked: saving,
     canClose: async () =>
-      !hasUnsavedInput() ||
-      askConfirm({
-        title: initial?.id ? 'Discard your changes?' : 'Discard this wine?',
-        message: "What you've entered won't be saved.",
-        confirmLabel: 'Discard',
-        cancelLabel: 'Keep editing',
-        destructive: true,
-      }),
+      !sendingRef.current &&
+      (!hasUnsavedInput() ||
+        askConfirm({
+          title: initial?.id ? 'Discard your changes?' : 'Discard this wine?',
+          message: "What you've entered won't be saved.",
+          confirmLabel: 'Discard',
+          cancelLabel: 'Keep editing',
+          destructive: true,
+        })),
   })
 
   useEffect(() => {
@@ -448,7 +458,7 @@ export function WineForm({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || sendingRef.current) return
       dismissKeyboard()
       releaseKeyboardFrameSoon()
       onClose()
@@ -709,8 +719,18 @@ export function WineForm({
   }, [])
 
   async function send(wine: Wine) {
+    if (sendingRef.current) return
+    sendingRef.current = true
     setError('')
-    const problem = await onSave(wine, { labelScanned: scanState === 'done' })
+    const slow = window.setTimeout(() => setSaving(true), SHOW_SAVING_MS)
+    let problem: string | void
+    try {
+      problem = await onSave(wine, { labelScanned: scanState === 'done' })
+    } finally {
+      window.clearTimeout(slow)
+      sendingRef.current = false
+      setSaving(false)
+    }
     if (!problem) return
     // Closed while it was on its way: the form can't say it.
     if (mounted.current) setError(problem)
@@ -719,6 +739,8 @@ export function WineForm({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    // A second tap would meet its own wine as a duplicate, or send it twice.
+    if (sendingRef.current) return
     if (!name.trim()) {
       reportError('Give the wine a name.')
       return
@@ -883,7 +905,12 @@ export function WineForm({
               <p className="modal-destination-hint">{destinationHint}</p>
             )}
           </div>
-          <CloseButton onClick={() => void sheet.close(true)} />
+          <CloseButton
+            onClick={() => {
+              if (!sendingRef.current) void sheet.close(true)
+            }}
+            disabled={saving}
+          />
         </div>
 
         <div
@@ -1363,8 +1390,8 @@ export function WineForm({
             </p>
           )}
           <div className="modal-actions-buttons">
-            <button type="submit" className="btn primary wine-form-submit">
-              {submitLabel}
+            <button type="submit" className="btn primary wine-form-submit" disabled={saving}>
+              {saving ? 'Saving…' : submitLabel}
             </button>
           </div>
         </div>
