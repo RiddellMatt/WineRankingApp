@@ -65,14 +65,14 @@ const answers: Record<Call, (...args: never[]) => unknown> = {
     return { remove: async () => void phone.listeners.delete(listener) }
   },
 }
-const AdMob = Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, async (...args: never[]) => {
+const AdMob = Object.fromEntries(Object.keys(answers).map((name) => [name, async (...args: never[]) => {
   phone.calls.push(name)
   if (name === 'requestConsentInfo') {
     phone.checked = true
     phone.checkOptions.push(args[0])
   }
   await phone.held.get(name as Call)?.shift()
-  return answer(...args)
+  return answers[name as Call](...args)
 }]))
 
 /** Holds back the next answer to `name` until it is let go or fails. */
@@ -87,6 +87,9 @@ function hold(name: Call) {
 }
 
 const classes = new Set<string>()
+/** What the person taps in the app: the page hears it only when nothing of Google's covers it. */
+const taps = new EventTarget()
+const tap = () => void taps.dispatchEvent(new Event('click'))
 const element = () => ({ style: {}, remove() {}, getBoundingClientRect: () => ({ height: 83 }) })
 class HTMLElement {
   querySelector() { return null }
@@ -98,6 +101,8 @@ Object.assign(globalThis, {
   HTMLElement,
   innerHeight: 667,
   window: globalThis,
+  addEventListener: taps.addEventListener.bind(taps),
+  removeEventListener: taps.removeEventListener.bind(taps),
   getComputedStyle: () => ({ getPropertyValue: () => `${phone.bottom}px` }),
   document: {
     createElement: element,
@@ -142,7 +147,8 @@ const serve = (env: Record<string, string>) => createServer({
 // Real ad units, as in a release, with the QA switch left on by mistake.
 const vite = await serve({ VITE_ADMOB_TEST_MODE: 'false', ...QA_ENV })
 const testAds = await serve({ VITE_ADMOB_TEST_MODE: 'true', ...QA_ENV })
-after(() => Promise.all([vite.close(), testAds.close()]))
+const screenshots = await serve({ VITE_ADMOB_TEST_MODE: 'true', VITE_SCREENSHOT_MODE: '1' })
+after(() => Promise.all([vite.close(), testAds.close(), screenshots.close()]))
 
 const setOnline = (onLine: boolean) => Object.defineProperty(globalThis, 'navigator', { value: { onLine }, configurable: true })
 
@@ -167,7 +173,9 @@ async function install(t: TestContext, platform: typeof phone.platform = 'ios', 
   const toasts: string[] = []
   feedback.setFeedbackListener({ toast: ({ message }) => void toasts.push(message), confirm() {}, dismiss() {} })
   setOnline(true)
+  const leaveMore = ads.showAdPrivacyRow()
   return {
+    leaveMore,
     ...ads,
     ...consent,
     toasts,
@@ -710,6 +718,263 @@ for (const [name, consent, asked] of [
     void app.startBannerAds()
     await app.wait(3_000)
     assert.deepEqual(app.asked(), ['requestConsentInfo', ...(asked ? FULL_START.slice(2, 5) : []), 'initialize', 'showBanner'])
+  })
+}
+
+for (const platform of ['ios', 'android'] as const) {
+  const FAILED = "Couldn't open privacy choices. Try again."
+  /** The last session allowed ads, and this launch's check takes over 12 seconds, so a banner is up. */
+  async function lateCheck(t: TestContext) {
+    const app = await install(t, platform)
+    Object.assign(phone, { stored: OBTAINED, tracking: 'authorized' })
+    const check = hold('requestConsentInfo')
+    void app.startBannerAds()
+    await app.wait(16_000)
+    app.say('size', { height: 62 })
+    assert.deepEqual([app.asked().at(-1), app.slot()], ['showBanner', true])
+    return { app, check }
+  }
+
+  test(`${platform}: a late answer that no longer allows ads takes the banner down, and nothing more is asked for (#558)`, async (t) => {
+    const { app, check } = await lateCheck(t)
+    phone.consent = REQUIRED
+    check.release()
+    await app.wait(0)
+    assert.deepEqual([app.asked(), app.slot(), app.phase(), phone.listeners.size], [['removeBanner'], false, 'blocked', 0])
+    phone.bottom += 20
+    await refresh(app)
+    await app.wait(130_000)
+    assert.deepEqual([app.asked(), app.slot()], [[], false])
+    // Consenting through the row brings it back.
+    phone.privacyAnswer = OBTAINED
+    void app.reviewAdPrivacyChoices()
+    await app.wait(3_000)
+    assert.equal(app.asked().at(-1), 'showBanner')
+  })
+
+  test(`${platform}: a late answer that still allows ads leaves the banner alone (#558)`, async (t) => {
+    const { app, check } = await lateCheck(t)
+    phone.consent = OBTAINED
+    check.release()
+    await app.wait(3_000)
+    assert.deepEqual([app.asked(), app.slot(), app.phase()], [[], true, 'loaded'])
+  })
+
+  test(`${platform}: a check repeated by the row that no longer allows ads takes the banner down, even if they leave More (#558)`, async (t) => {
+    const { app } = await lateCheck(t)
+    phone.consent = REQUIRED
+    void app.reviewAdPrivacyChoices()
+    app.leaveMore()
+    await app.wait(3_000)
+    assert.deepEqual([app.asked(), app.slot()], [['requestConsentInfo', 'removeBanner'], false])
+  })
+
+  test(`${platform}: a late first answer doesn't end a start whose consent form is open (#558)`, async (t) => {
+    const app = await install(t, platform)
+    const first = hold('requestConsentInfo')
+    void app.updateAdConsent()
+    await app.wait(13_000)
+    const form = hold('showConsentForm')
+    void app.startBannerAds()
+    await app.wait(0)
+    first.release()
+    await app.wait(0)
+    form.release()
+    await app.wait(3_000)
+    assert.deepEqual(app.asked().filter((name) => name !== 'removeBanner').at(-1), 'showBanner')
+  })
+
+  test(`${platform}: a screenshot build never shows Google's consent form or Apple's prompt (#558)`, async (t) => {
+    for (const consent of [REQUIRED, NOT_REQUIRED]) {
+      const app = await install(t, platform, screenshots)
+      phone.consent = consent
+      void app.startBannerAds()
+      await app.wait(3_000)
+      assert.deepEqual(app.asked(), consent === REQUIRED ? ['requestConsentInfo'] : ['requestConsentInfo', 'initialize', 'showBanner'])
+      t.mock.timers.reset()
+      t.mock.restoreAll()
+    }
+  })
+
+  test(`${platform}: the row says it is opening from the tap until the form is closed (#558)`, async (t) => {
+    const app = await install(t, platform)
+    const [check, form] = [hold('requestConsentInfo'), hold('showPrivacyOptionsForm')]
+    assert.equal(app.adPrivacyChoicesOpening(), false)
+    void app.reviewAdPrivacyChoices()
+    assert.equal(app.adPrivacyChoicesOpening(), true)
+    check.release()
+    await app.wait(1_000)
+    assert.equal(app.adPrivacyChoicesOpening(), true)
+    form.release()
+    await app.wait(0)
+    assert.equal(app.adPrivacyChoicesOpening(), false)
+  })
+
+  test(`${platform}: leaving More before Google is asked means no form and no message, and the row works again (#558)`, async (t) => {
+    const app = await install(t, platform)
+    const check = hold('requestConsentInfo')
+    void app.reviewAdPrivacyChoices()
+    await app.wait(2_000)
+    app.leaveMore()
+    assert.equal(app.adPrivacyChoicesOpening(), false)
+    check.release()
+    await app.wait(40_000)
+    assert.deepEqual([app.asked(), app.toasts], [['requestConsentInfo'], []])
+    app.showAdPrivacyRow()
+    void app.reviewAdPrivacyChoices()
+    await app.wait(0)
+    assert.deepEqual(app.asked(), ['showPrivacyOptionsForm'])
+  })
+
+  test(`${platform}: a form that fails after they left More says nothing (#558)`, async (t) => {
+    const app = await install(t, platform)
+    const form = hold('showPrivacyOptionsForm')
+    void app.reviewAdPrivacyChoices()
+    await app.wait(1_000)
+    app.leaveMore()
+    form.fail('Form failed')
+    await app.wait(1_000)
+    assert.deepEqual([app.toasts, app.adPrivacyChoicesOpening()], [[], false])
+  })
+
+  test(`${platform}: a form that never opens ends at the first tap after 30 seconds, and banners go on (#558)`, async (t) => {
+    const app = await install(t, platform)
+    void app.startBannerAds()
+    await app.wait(3_000)
+    app.say('size', { height: 62 })
+    const form = hold('showPrivacyOptionsForm')
+    void app.reviewAdPrivacyChoices()
+    await app.wait(0)
+    phone.bottom += 20
+    await refresh(app)
+    tap()
+    await app.wait(26_000)
+    app.asked()
+    assert.deepEqual([app.adPrivacyChoicesOpening(), app.toasts], [true, []])
+    await app.wait(2_000)
+    tap()
+    await app.wait(3_000)
+    assert.deepEqual([app.adPrivacyChoicesOpening(), app.toasts, app.asked(), app.slot()], [false, [FAILED], ['removeBanner', 'showBanner'], true])
+    // One tap, one message.
+    tap()
+    await app.wait(1_000)
+    assert.equal(app.toasts.length, 1)
+    // If Google's form turns up and is answered after all, the choice still counts.
+    phone.privacyAnswer = BLOCKED
+    form.release()
+    await app.wait(3_000)
+    assert.deepEqual([app.asked(), app.slot()], [['removeBanner'], false])
+  })
+
+  test(`${platform}: a form that never opens ends without a message when they leave More after 30 seconds (#558)`, async (t) => {
+    const app = await install(t, platform)
+    hold('showPrivacyOptionsForm')
+    void app.reviewAdPrivacyChoices()
+    await app.wait(31_000)
+    app.leaveMore()
+    tap()
+    await app.wait(1_000)
+    assert.deepEqual([app.adPrivacyChoicesOpening(), app.toasts], [false, []])
+  })
+
+  test(`${platform}: a privacy form read for 5 minutes isn't given up, and no ad is asked for behind it (#558)`, async (t) => {
+    const app = await install(t, platform)
+    void app.startBannerAds()
+    await app.wait(3_000)
+    app.say('size', { height: 62 })
+    const form = hold('showPrivacyOptionsForm')
+    void app.reviewAdPrivacyChoices()
+    await app.wait(0)
+    app.asked()
+    phone.bottom += 20
+    await app.wait(300_000)
+    await refresh(app)
+    assert.deepEqual([app.toasts, app.adPrivacyChoicesOpening(), banners(app.asked())], [[], true, ['removeBanner']])
+    form.release()
+    await app.wait(3_000)
+    assert.deepEqual([app.toasts, app.asked().at(-1)], [[], 'showBanner'])
+  })
+}
+
+/** Random runs per platform. More: AD_RUNS=300 npx tsx --test scripts/ad-start.test.ts */
+const RUNS = Number(process.env.AD_RUNS ?? 25)
+for (const platform of ['ios', 'android'] as const) {
+  test(`${platform}: whatever happens in whatever order, no ad is asked for without consent, while ads are off or behind a form (#558)`, async (t) => {
+    let asked = 0
+    const wrong: string[] = []
+    for (let run = 1; run <= RUNS; run++) {
+      let seed = run * 7919
+      const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+      const pick = <T,>(from: readonly T[]) => from[Math.floor(random() * from.length)]
+      const app = await install(t, platform)
+      Object.assign(phone, { stored: pick([UNKNOWN, OBTAINED, REFUSED, NOT_REQUIRED]), consent: pick([REQUIRED, OBTAINED, NOT_REQUIRED]) })
+      const steps: string[] = [`${platform} run ${run}: ${phone.stored.status}, then ${phone.consent.status}`]
+      let on = false
+      let up = false
+      let taken = () => {}
+      /** A form of Google's is over the app, so no tap can reach it. */
+      let covered = false
+      const open = new Map<Call, ReturnType<typeof hold>>()
+      const { showBanner, removeBanner } = answers
+      answers.showBanner = (...args: never[]) => {
+        asked++
+        up = true
+        const { canRequestAds } = answers.getConsentState() as typeof REQUIRED
+        // Noted, not thrown: the app would catch it.
+        if (!canRequestAds || !on || covered || (args[0] as { npa: boolean }).npa) wrong.push([...steps, `asked for: allowed ${canRequestAds}, ads on ${on}, behind a form ${covered}`].join('\n'))
+        return showBanner(...args)
+      }
+      answers.removeBanner = () => { up = false }
+      const events: Record<string, () => unknown> = {
+        start: () => { on = true; void app.startBannerAds() },
+        stop: () => { on = false; void app.stopBannerAds() },
+        refresh: () => { phone.bottom += pick([0, 20]); void app.refreshBannerMargin(true) },
+        loaded: () => up && app.say('size', { height: 62 }),
+        hold: () => {
+          const at = pick(['requestConsentInfo', 'showConsentForm', 'showPrivacyOptionsForm', 'requestTrackingAuthorization', 'initialize'] as const)
+          if (!open.has(at)) open.set(at, hold(at))
+        },
+        answer: () => {
+          const at = pick([...open.keys()])
+          if (!at) return
+          phone.consent = pick([REQUIRED, OBTAINED, BLOCKED, NOT_REQUIRED])
+          phone.privacyAnswer = phone.formAnswer = pick([OBTAINED, REFUSED, BLOCKED])
+          if (at.includes('Form')) covered = false
+          if (random() < 0.7) open.get(at)!.release()
+          else open.get(at)!.fail()
+          open.delete(at)
+        },
+        row: () => !covered && void app.reviewAdPrivacyChoices(),
+        leave: () => !covered && taken(),
+        more: () => { taken = app.showAdPrivacyRow() },
+        tap: () => !covered && tap(),
+        shown: () => {
+          // A held form that was asked for is on screen, unless it is one that never comes.
+          const last = phone.calls.filter((name) => name.includes('Form')).at(-1) as Call | undefined
+          if (last && open.has(last) && !up && (last === 'showConsentForm' || app.adPrivacyChoicesOpening())) covered = true
+        },
+      }
+      for (let step = 0; step < 25; step++) {
+        const name = pick(Object.keys(events))
+        const ms = pick([0, 50, 1_000, 6_000, 13_000, 31_000])
+        steps.push(`${name}, ${ms} ms`)
+        events[name]()
+        await app.wait(ms)
+      }
+      // Everything answered: a banner is up only where one is allowed.
+      while (open.size) {
+        events.answer()
+        await app.wait(3_000)
+      }
+      await app.wait(40_000)
+      if (up && !((answers.getConsentState() as typeof REQUIRED).canRequestAds && on)) wrong.push([...steps, 'a banner stayed up'].join('\n'))
+      Object.assign(answers, { showBanner, removeBanner })
+      t.mock.timers.reset()
+      t.mock.restoreAll()
+    }
+    assert.equal(wrong.length, 0, `${wrong.length} wrong, such as\n${wrong[0]}`)
+    assert.ok(asked > RUNS / 5, `only ${asked} banners asked for`)
+    t.diagnostic(`${RUNS} runs, ${asked} banners asked for`)
   })
 }
 

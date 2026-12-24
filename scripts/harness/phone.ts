@@ -3,10 +3,12 @@
  * with `openApp({ phone: 'ios' })` or `'android'`: src/lib/platform.ts and the
  * two Capacitor plugins a browser sign-in needs. The browser opens nothing: it
  * notes the address, and index.mjs reports it closed or delivers the redirect.
- * It also answers for Google's consent (`privacyOptions`), but never shows an ad.
+ * It also answers for Google's consent (`privacyOptions`), but never shows an ad:
+ * with `ads` the app asks for them as on a phone, and the requests are only noted.
  * Everything else on the phone keeps its web version, and Apple's own sign-in
  * sheet is missing, as on Android and older iOS builds.
  */
+import { Capacitor } from '@capacitor/core'
 import { AdMob as WebAdMob } from '@capacitor-community/admob/dist/esm/index.js'
 
 export * from '@capacitor-community/admob/dist/esm/index.js'
@@ -26,6 +28,10 @@ interface HarnessPhone {
   /** How often its form was asked for, and the way to end the one that is up. */
   privacyForms: number
   endPrivacyForm?: (error?: string) => void
+  /** A fresh install that runs ads, inside or outside the EEA. Null: ads never start. */
+  ads: 'eea' | 'other' | null
+  /** What the app asked of AdMob that a person could see: forms, prompts and banners. */
+  adCalls: string[]
 }
 
 /** Set before the app loads, by `prepare` in index.mjs. */
@@ -84,4 +90,39 @@ const consent: Record<string, () => Promise<unknown>> = {
     })
   },
 }
-export const AdMob = new Proxy(WebAdMob, { get: (real, name) => consent[name as string] ?? Reflect.get(real, name) })
+
+/** The first run of ads: neither question answered yet. */
+let answered = phone.ads === 'other'
+let tracking = 'notDetermined'
+const adState = () => ({
+  status: phone.ads === 'other' ? 'NOT_REQUIRED' : answered ? 'OBTAINED' : 'REQUIRED',
+  isConsentFormAvailable: phone.ads === 'eea',
+  canRequestAds: answered,
+  privacyOptionsRequirementStatus: phone.ads === 'eea' ? 'REQUIRED' : 'NOT_REQUIRED',
+  gdprApplies: phone.ads === 'eea' ? 1 : 0,
+  purposeConsents: phone.ads === 'eea' && answered ? '1111111111' : '',
+})
+const seen = (name: string, then = () => {}) => async () => {
+  phone.adCalls.push(name)
+  then()
+}
+const ads: typeof consent = {
+  ...consent,
+  requestConsentInfo: async () => {
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    return adState()
+  },
+  getConsentState: async () => adState(),
+  showConsentForm: seen('showConsentForm', () => { answered = true }),
+  trackingAuthorizationStatus: async () => ({ status: tracking }),
+  requestTrackingAuthorization: seen('requestTrackingAuthorization', () => { tracking = 'authorized' }),
+  initialize: async () => undefined,
+  showBanner: seen('showBanner'),
+  removeBanner: async () => undefined,
+}
+if (phone.ads) {
+  const really = Capacitor.isPluginAvailable
+  Capacitor.isPluginAvailable = (name) => name === 'AdMob' || really(name)
+}
+const standIn = phone.ads ? ads : consent
+export const AdMob = new Proxy(WebAdMob, { get: (real, name) => standIn[name as string] ?? Reflect.get(real, name) })

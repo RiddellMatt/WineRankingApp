@@ -50,6 +50,13 @@ export async function readAdConsent(): Promise<AdConsentState | null> {
   }
 }
 
+let heard: (state: AdConsentState | null) => void = () => {}
+
+/** Hears what the SDK says after every check, late answers too, when a banner may already be up. */
+export function onAdConsentChecked(listener: typeof heard): void {
+  heard = listener
+}
+
 let updated = false
 let updating: Promise<boolean> | null = null
 
@@ -59,8 +66,8 @@ async function requestUpdate(): Promise<boolean> {
   answer.then(
     () => {
       updated = true
-      // Too late for the banner, but the row in More can still appear.
-      if (late) void readAdConsent()
+      // The row in More can still appear, and a banner that is no longer allowed has to go.
+      if (late) void readAdConsent().then(heard)
     },
     () => undefined,
   )
@@ -70,7 +77,7 @@ async function requestUpdate(): Promise<boolean> {
     late = true
     console.warn('Ad consent: the update failed, so the last session’s answer decides', err)
   }
-  await readAdConsent()
+  heard(await readAdConsent())
   return updated
 }
 

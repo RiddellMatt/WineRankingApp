@@ -1082,7 +1082,7 @@ textarea::placeholder {
   text-decoration: none;
 }
 
-.settings-menu-row:not(.settings-menu-row-static):active {
+.settings-menu-row:not(.settings-menu-row-static, [aria-busy='true']):active {
   background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
@@ -1111,6 +1111,18 @@ textarea::placeholder {
   font-size: var(--fs-13);
   line-height: 1.3;
   color: var(--text-dim);
+}
+
+.settings-menu-row-busy {
+  display: grid;
+}
+
+.settings-menu-row-busy > * {
+  grid-area: 1 / 1;
+}
+
+.settings-menu-row-busy > [aria-hidden] {
+  visibility: hidden;
 }
 
 .settings-menu-row-aside {

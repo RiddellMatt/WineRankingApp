@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { APP_NAME, APP_NAME_PRO } from '../brand'
 import { legalDocHref, onLegalDocClick, type LegalDoc } from '../lib/legalDocs'
 import { useAdPrivacyChoicesRequired } from '../lib/adConsent'
-import { reviewAdPrivacyChoices } from '../lib/bannerAds'
+import { reviewAdPrivacyChoices, showAdPrivacyRow, useAdPrivacyChoicesOpening } from '../lib/bannerAds'
 import { type ThemePreference } from '../lib/themes'
 import type { AccountSettingsSection } from './accountSettings'
 
@@ -33,6 +33,8 @@ interface ActionRow {
   label: string
   detail?: string
   icon: ReactNode
+  /** What it is doing since the tap, shown in place of the detail. Taps do nothing meanwhile. */
+  busy?: string
 }
 
 type MenuRow = NavRow | LinkRow | ActionRow
@@ -75,6 +77,9 @@ export function SettingsMenu({
   onImportHistory,
 }: Props) {
   const adPrivacyRequired = useAdPrivacyChoicesRequired()
+  const adPrivacyOpening = useAdPrivacyChoicesOpening()
+  // Leaving this menu calls off a privacy form that is still loading.
+  useEffect(() => showAdPrivacyRow(), [])
 
   const cellarRows: MenuRow[] = [
     ...(signedIn
@@ -226,6 +231,7 @@ export function SettingsMenu({
             label: 'Ad privacy choices',
             detail: 'Review or change your consent for ads',
             icon: <IconShieldCheck />,
+            busy: adPrivacyOpening ? 'Opening…' : undefined,
           },
         ]
       : []),
@@ -374,8 +380,15 @@ function RowList({
             </a>
           )}
           {row.kind === 'action' && (
-            <button type="button" className="settings-menu-row" onClick={() => onAction(row.id)}>
-              <RowBody icon={row.icon} label={row.label} detail={row.detail} />
+            <button
+              type="button"
+              className="settings-menu-row"
+              // Not `disabled`: that would drop the focus, and VoiceOver's place with it.
+              aria-busy={row.busy ? true : undefined}
+              aria-disabled={row.busy ? true : undefined}
+              onClick={() => !row.busy && onAction(row.id)}
+            >
+              <RowBody icon={row.icon} label={row.label} detail={row.detail} busy={row.busy} />
               <IconChevron className="settings-menu-row-chevron" />
             </button>
           )}
@@ -413,7 +426,7 @@ function NavButton({
   )
 }
 
-function RowBody({ icon, label, detail }: { icon: ReactNode; label: string; detail?: string }) {
+function RowBody({ icon, label, detail, busy }: { icon: ReactNode; label: string; detail?: string; busy?: string }) {
   return (
     <>
       <span className="settings-menu-row-icon" aria-hidden="true">
@@ -421,7 +434,14 @@ function RowBody({ icon, label, detail }: { icon: ReactNode; label: string; deta
       </span>
       <span className="settings-menu-row-copy">
         <span className="settings-menu-row-label">{label}</span>
-        {detail && <span className="settings-menu-row-detail">{detail}</span>}
+        {detail && !busy && <span className="settings-menu-row-detail">{detail}</span>}
+        {busy && (
+          <span className="settings-menu-row-detail settings-menu-row-busy">
+            {/* Keeps the detail's room, so nothing moves under the finger. */}
+            <span aria-hidden="true">{detail}</span>
+            <span>{busy}</span>
+          </span>
+        )}
       </span>
     </>
   )

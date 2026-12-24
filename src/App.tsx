@@ -461,6 +461,8 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileLoaded, setProfileLoaded] = useState(false)
   const [profileRetry, setProfileRetry] = useState(0)
+  /** The account the server calls free while the store hasn't answered in time: free enough for ads. */
+  const [freeUnlessStore, setFreeUnlessStore] = useState<string | null>(null)
   /** Keeps a slow profile read from undoing what came after it. */
   const [profileOrder] = useState(createProfileOrder)
   /** The latest launch load: whose profile, and how it went. Any read that answers counts. */
@@ -670,10 +672,12 @@ export default function App() {
     !authLoading && (offlineMode || !configured || Boolean(user))
   const authGateScreen = configured && !offlineMode && !user
 
+  // Right after signing in, `profileLoaded` and `profile` still speak for whoever was here before.
+  const ownProfile = accountId !== null && profile?.id === accountId ? profile : null
   const adsAllowed = adsEnabledForAccount({
     signedIn: Boolean(cloudUser),
-    profileLoaded,
-    profileIsPro: profile ? Boolean(profile.isPro) : undefined,
+    planRead: (profileLoaded && ownProfile !== null) || (accountId !== null && freeUnlessStore === accountId),
+    profileIsPro: Boolean(ownProfile?.isPro),
     localPro: pro,
   })
 
@@ -1282,6 +1286,7 @@ export default function App() {
       profileLoadRef.current = null
       profileOrder.forgetStore()
       setProfile(null)
+      setFreeUnlessStore(null)
       setProfileLoaded(true)
       return
     }
@@ -1305,6 +1310,7 @@ export default function App() {
     const quiet = window.setTimeout(() => {
       if (profileLoadRef.current?.state === 'loading') noteUnconfirmed(userId)
     }, PROFILE_QUIET_MS)
+    let storeWait: number | undefined
     /** The answer already on screen, which the end of the load must not apply again: a name may have been saved since. */
     let shown: UserProfile | null = null
     /**
@@ -1314,7 +1320,11 @@ export default function App() {
     const hear = (answer: UserProfile, ticket: number, built = false) => {
       if (answer.id !== userId) return
       const plan = planFromProfile(answer)
-      if (plan === 'free') profileOrder.heardFree(userId, ticket)
+      if (plan === 'free') {
+        profileOrder.heardFree(userId, ticket)
+        // A store that never answers can't keep a free account's ads away.
+        if (!cancelled) storeWait ??= window.setTimeout(() => setFreeUnlessStore(userId), PROFILE_QUIET_MS)
+      }
       if (plan === 'pro' && applyProfile(userId, answer, ticket, { planOnly: built || cancelled, built, launch: true })) {
         shown = answer
         setProfileLoaded(true)
@@ -1387,6 +1397,7 @@ export default function App() {
     return () => {
       cancelled = true
       window.clearTimeout(quiet)
+      window.clearTimeout(storeWait)
     }
     // Keyed on the account id: `cloudUser` is a new object on every token refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
