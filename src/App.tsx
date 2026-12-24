@@ -123,6 +123,7 @@ import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, qualif
 import { SAVE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
+  holdUpsert,
   type OutboxEntry,
   loadOutbox,
   outboxEntryId,
@@ -2244,7 +2245,7 @@ export default function App() {
       // Kept on the phone while it is on its way, in case the app is closed first (#525).
       // The queue passes over it meanwhile (`isSentDirectly`).
       const heldAt = Date.now()
-      saveOutbox(userId, queueUpsert(loadOutbox(userId), wine, rankingPreference, heldAt))
+      holdUpsert(userId, wine, rankingPreference, heldAt)
       /** A newer change to this wine has taken its place in the queue, and stays. */
       const letGo = () =>
         saveOutbox(userId, loadOutbox(userId).filter((e) => outboxEntryId(e) !== wine.id || e.queuedAt !== heldAt))
