@@ -122,6 +122,14 @@ record_launch() {
   xcrun simctl launch --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID"
   sleep 0.3
   xcrun simctl io "$UDID" screenshot "$OUT/$label-early.png" || true
+  # THROWAWAY (#495 check): stills at known times after the launch, since the
+  # recorder's times can't be trusted on a still screen.
+  t0=$(python3 -c 'import time; print(time.time())')
+  for at in 1 2 3 4 6 8 11 15; do
+    python3 -c "import time,sys; d=$t0+$at-time.time(); time.sleep(max(d,0))"
+    xcrun simctl io "$UDID" screenshot "$OUT/$label-t${at}s.png" || true
+    echo "$label t${at}s taken at +$(python3 -c "import time; print(round(time.time()-$t0,2))")s" >> "$OUT/crash-timing.log"
+  done
   if ! wait_for '^DECANTI_SCREEN opened=cellar$' "$OPEN_WAIT"; then
     WARNINGS+=("$NAME $1 $2: the app never logged that the cellar opened, so the video may end early.")
   fi
