@@ -1,0 +1,824 @@
+/** What the UI checks in scripts/harness/checks/ share. */
+import assert from 'node:assert/strict'
+import { APP_VERSION_FILE, BACKEND, createBackend, NOW, SECOND_USER_ID, USER_ID } from './backend.mjs'
+import { closeBrowser, expireSession, finishSignIn, isAccountData, openApp, openedInBrowser } from './index.mjs'
+
+export const text = (page) => page.evaluate(() => document.body.innerText)
+export const segments = (page) => page.locator('.cellar-segment-btn').allInnerTexts()
+
+/** The account's cellar as the app keeps it on the phone. */
+export const savedCopy = (page, userId = USER_ID) => page.evaluate((id) => localStorage.getItem(`decanti.cellar-cache.v1.${id}`), userId)
+
+/** Both counts, and every wine in Tried and Want to try, in order. */
+export async function shownCellar(page) {
+  const counts = await segments(page)
+  const tried = await page.locator('.wine-list .wine-name').allInnerTexts()
+  await page.locator('.cellar-segment-btn').nth(1).click()
+  const wishlist = await page.locator('.wishlist-list .wine-name').allInnerTexts()
+  await page.locator('.cellar-segment-btn').nth(0).click()
+  return { counts, tried, wishlist }
+}
+
+export const SETTINGS = 'GET /auth/v1/settings'
+export const SIGN_UP = 'POST /auth/v1/signup'
+export const TOKEN = 'POST /auth/v1/token'
+export const OFFLINE = 'You need a connection to sign in or try Decanti. Try again when you have signal.'
+export const SAVING = 'Saving your account needs a connection. Try again when you have signal.'
+/** For a guest whose account isn't back yet, and for anyone else. */
+export const RECONNECTING = "Your guest wines are still here. They'll open once we reconnect, which can take a minute."
+export const ACCOUNT_RECONNECTING = "You're still signed in. Your cellar will open once we reconnect, which can take a minute."
+export const LEFT = "You've left that account. Sign in or try Decanti."
+export const APP_ONLY = 'Google and Apple sign-in work in the Decanti app.'
+export const WAYS_IN = ['Continue with Apple', 'Continue with Google', 'Try it first, no account needed']
+export const TAKEN = 'That login already has a Decanti account. Sign in to it instead, and we will offer to bring your wines over.'
+export const notice = (page) => page.locator('.auth-notice').innerText()
+export const tap = (page, name) => page.getByRole('button', { name }).click()
+export const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Taps a way in, waits for the answer and checks the words, and that nothing raw or red shows. */
+export async function expectNotice(page, button, words) {
+  await tap(page, button)
+  await page.locator('.auth-notice p').waitFor({ timeout: 12_000 })
+  assert.equal(await notice(page), words)
+  assert.equal(await page.locator('.auth-notice').getAttribute('role'), 'status')
+  assert.equal(await page.locator('.auth-screen .form-error').count(), 0, 'no red error')
+  assert.doesNotMatch(await page.locator('.auth-screen').innerText(), /supabase|failed to fetch|load failed|HTTP \d/i)
+}
+
+/** Counts requests that make or enter an account. */
+export function countSignIns(page) {
+  const sent = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (request.method() === 'POST' && (url.pathname === '/auth/v1/signup' || url.search.includes('grant_type=password') || url.search.includes('grant_type=id_token'))) sent.push(url.pathname)
+  })
+  return sent
+}
+
+export const savedRefreshToken = (page) => page.evaluate(() => {
+  const key = Object.keys(localStorage).find((name) => name.endsWith('-auth-token'))
+  return key ? JSON.parse(localStorage.getItem(key)).refresh_token : null
+})
+
+/** Moves the page's clock on, so auth-js's minute between failed refreshes needn't be waited out. Then presses `press`, if given. */
+export const skipAhead = (page, ms, press = null) => page.evaluate(([ahead, button]) => {
+  const Before = window.Date
+  window.Date = new Proxy(Before, { get: (target, key) => (key === 'now' ? () => Before.now() + ahead : Reflect.get(target, key)) })
+  if (button) document.querySelector(button).click()
+}, [ms, press])
+
+/**
+ * The welcome screen with a saved account that ran out, without signal. No
+ * launch leads here any more: a saved account opens its cellar (the offline opening checks).
+ * These checks keep the screen's own way back safe, for a session that turns up
+ * while it is open, so this puts one in the storage of a phone that had none.
+ */
+export async function welcomeWithSaved(page) {
+  await expireSession(page)
+  const [key, saved] = await page.evaluate(() => {
+    const name = Object.keys(localStorage).find((stored) => stored.endsWith('-auth-token'))
+    const value = localStorage.getItem(name)
+    localStorage.removeItem(name)
+    return [name, value]
+  })
+  await page.context().setOffline(true)
+  await page.reload()
+  await page.locator('.auth-choices').waitFor()
+  await page.evaluate(([name, value]) => localStorage.setItem(name, value), [key, saved])
+}
+
+/** Signs out from Settings. */
+export async function signOut(page) {
+  await page.locator('.tabs-dock button').last().click()
+  const settings = page.getByRole('button', { name: /^(Account )?[Ss]ettings/ })
+  if (await settings.count()) await settings.first().click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+}
+
+export const GUEST_STAYS = 'Your guest wines are still here. To use another account, go to More, then Save your account.'
+export const ACCOUNT_STAYS = "You're still signed in. To use another account, sign out first."
+export const LEAVE = 'Use another account'
+/** "Use another account" waits for a minute of failed renewals: moves the clock on in steps until it shows. */
+export async function waitToLeave(page) {
+  const leave = page.getByRole('button', { name: LEAVE })
+  for (let i = 0; i < 20 && !(await leave.isVisible()); i++) {
+    await skipAhead(page, 30_000)
+    await later(3000)
+  }
+  await leave.waitFor({ timeout: 1000 })
+  return leave
+}
+/**
+ * As `waitToLeave`, when renewals get no answer: the minute before one is dropped
+ * passes on the page's clock too (`watchRenewals`), and each drop comes just
+ * after a connection check, which is what makes it count.
+ */
+export async function waitToLeaveUnanswered(page) {
+  const leave = page.getByRole('button', { name: LEAVE })
+  for (let i = 0; i < 20 && !(await leave.isVisible()); i++) {
+    const checked = page.waitForResponse((response) => response.url().endsWith('/auth/v1/settings'))
+    await skipAhead(page, 30_000)
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await checked
+    await later(500)
+    await page.evaluate(() => window.dropOverdue())
+    await later(500)
+  }
+  await leave.waitFor({ timeout: 1000 })
+  return leave
+}
+/**
+ * Call before the app loads. Notes each renewal sent since the server became
+ * reachable and, each time "Use another account" comes into view, what had been
+ * sent by then. `dropOverdue` runs the app's one-minute timers that are due.
+ */
+export const watchRenewals = (page) => page.addInitScript((label) => {
+  let reachable = false
+  let renewals = []
+  window.offers = []
+  const send = window.fetch.bind(window)
+  window.fetch = (input, init) => {
+    const url = String(input?.url ?? input)
+    if (url.includes('grant_type=refresh_token')) renewals.push(Date.now())
+    const reply = send(input, init)
+    if (url.endsWith('/auth/v1/settings')) {
+      reply.then(({ ok }) => {
+        if (ok && !reachable) renewals = []
+        reachable = ok
+      }, () => { reachable = false })
+    }
+    return reply
+  }
+  window.addEventListener('offline', () => { reachable = false })
+
+  const drops = new Map()
+  const set = window.setTimeout.bind(window)
+  const clear = window.clearTimeout.bind(window)
+  window.setTimeout = (run, ms, ...args) => {
+    if (ms !== 60_000) return set(run, ms, ...args)
+    const fire = () => {
+      if (!drops.delete(id)) return
+      clear(id)
+      run(...args)
+    }
+    const id = set(fire, ms)
+    drops.set(id, { due: Date.now() + ms, fire })
+    return id
+  }
+  window.clearTimeout = (id) => {
+    drops.delete(id)
+    clear(id)
+  }
+  window.dropOverdue = () => [...drops.values()].forEach(({ due, fire }) => due <= Date.now() && fire())
+
+  let shown = false
+  new MutationObserver(() => {
+    const now = [...document.querySelectorAll('button')].some((button) => button.textContent.trim() === label && button.checkVisibility({ visibilityProperty: true }))
+    if (now && !shown) window.offers.push({ at: Date.now(), renewals: [...renewals] })
+    shown = now
+  }).observe(document, { subtree: true, childList: true, attributes: true })
+}, LEAVE)
+/** Every time it was offered: at least two renewals had been sent, the first a minute or more before. */
+export async function assertOfferedInTime(page, name) {
+  const offers = await page.evaluate(() => window.offers)
+  assert.ok(offers.length, `${name}: never offered`)
+  for (const { at, renewals } of offers) {
+    assert.ok(renewals.length >= 2, `${name}: offered after ${renewals.length} renewal(s)`)
+    assert.ok(at - renewals[0] >= 60_000, `${name}: offered ${at - renewals[0]}ms after the first renewal`)
+  }
+}
+/** Where these buttons are, and which other control, if any, a tap there would now reach. */
+export const spots = (page, selector) => page.evaluate((query) => [...document.querySelectorAll(query)].map((button) => {
+  const { x, y, width, height } = button.getBoundingClientRect()
+  return { label: button.innerText, x, y, width, height }
+}), selector)
+export const strangersAt = (page, before) => page.evaluate((places) => places.flatMap(({ label, x, y, width, height }) => {
+  const found = new Set()
+  for (const across of [0.1, 0.3, 0.5, 0.7, 0.9]) for (let down = 0.05; down < 1; down += 0.1) {
+    const control = document.elementFromPoint(x + width * across, y + height * down)?.closest('button, a, input')
+    // The code form counts down on its button, and the button that was tapped says it is busy.
+    if (control && !/^(Please wait|Connecting)…$/.test(control.innerText) && control.innerText.replace(/\d+/, '') !== label.replace(/\d+/, '')) found.add(`${label} -> ${control.innerText || control.name}`)
+  }
+  return [...found]
+}), before)
+/** The email forms, by the button that sends each. */
+export const EMAIL_FORMS = ['Sign in', 'Create account', 'Send code']
+export const PASSWORD_SIGN_IN = '/auth/v1/token?grant_type=password'
+export const DEAD = { status: 400, body: { code: 'refresh_token_not_found', message: 'Invalid Refresh Token' } }
+
+/** Counts every email request: sign-in, sign-up, reset and reset code. */
+export function countEmail(page) {
+  const sent = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (request.method() !== 'POST') return
+    if (/\/auth\/v1\/(signup|recover|verify|otp)$/.test(url.pathname) || url.search.includes('grant_type=password')) sent.push(url.pathname + url.search)
+  })
+  return sent
+}
+
+/** Opens one of the email forms from the welcome choices and fills it in. */
+export async function fillEmail(page, button = 'Sign in') {
+  await tap(page, 'Continue with email')
+  if (button === 'Create account') {
+    await tap(page, 'Need an account? Sign up')
+    await page.locator('[name="displayName"]').fill('Sam Vale')
+  }
+  if (button === 'Send code') await tap(page, 'Forgot password?')
+  await page.locator('[name="email"]').fill('second@example.com')
+  if (button !== 'Send code') await page.locator('[name="password"]').fill('not-a-secret')
+}
+export const submit = (page) => page.locator('.auth-submit').click()
+export const typed = (page) => page.locator('.auth-form input').evaluateAll((inputs) => inputs.map((input) => input.value))
+export const savedUser = (page) => page.evaluate(() => {
+  const key = Object.keys(localStorage).find((name) => name.endsWith('-auth-token'))
+  return key ? JSON.parse(localStorage.getItem(key)).user.id : null
+})
+
+/** Routes that answer the first person's renewals with `refuse()`, while it gives an answer. */
+export const renewing = (refuse) => ({
+  [TOKEN]: ({ url, body }) => (url.searchParams.get('grant_type') === 'refresh_token' && body.refresh_token.startsWith('harness-1') ? refuse() : undefined),
+})
+
+/** Everything that shows a free plan (#462). */
+export const FREE_SIGNS = '.limit-banner, .cellar-summary-limit, .predicted-score.is-locked, .stats-teaser, .pro-paywall, [aria-label="Stats (Pro feature)"]'
+export const PROFILES = '/rest/v1/profiles'
+export const DOWN = { status: 500, body: { message: 'down' } }
+
+/** An account whose profile the check can change, or stop answering (`down` is the answer; null drops it). */
+export function planServer(account) {
+  const backend = createBackend({ account })
+  const server = {
+    down: undefined,
+    reads: 0,
+    set: (body) => backend.handle({ method: 'PATCH', url: `${BACKEND}${PROFILES}?id=eq.${USER_ID}`, body }),
+    routes: {
+      [PROFILES]: (request) => {
+        if (request.method !== 'GET') return backend.handle(request)
+        if (server.down !== undefined) return server.down
+        server.reads++
+        return backend.handle(request)
+      },
+    },
+  }
+  return server
+}
+
+/**
+ * Holds back one read of the whole profile from a `planServer`: `at(n)` picks the nth from now,
+ * `asked` settles when it is made and `release()` answers it with what it would
+ * have said then, or with `answer`; `release(true)` with what the server says now.
+ */
+export function holdReads(server) {
+  const route = server.routes[PROFILES]
+  const held = {
+    left: 0,
+    at(n, answer) {
+      held.left = n
+      held.answer = answer
+      held.asked = new Promise((resolve) => (held.made = resolve))
+    },
+  }
+  server.routes[PROFILES] = async (request) => {
+    // The table is also read for single columns (scan bonus, taste quiz, progress).
+    const whole = request.method === 'GET' && new URL(request.url).searchParams.get('select')?.includes('referral_code')
+    if (!whole || held.left === 0 || --held.left > 0) return route(request)
+    const answer = held.answer ?? structuredClone(await route(request))
+    return new Promise((resolve) => {
+      held.release = async (now) => resolve(now ? await route(request) : answer)
+      held.made()
+    })
+  }
+  return held
+}
+
+export const savedPlan = (page) => page.evaluate(() => ({ flag: localStorage.getItem('decanti.pro.v1'), plan: JSON.parse(localStorage.getItem('decanti.pro-plan.v1')) }))
+export const setPlan = (page, change) => page.evaluate((next) => localStorage.setItem('decanti.pro-plan.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('decanti.pro-plan.v1')), ...next })), change)
+
+/** Waits until this open has been counted as one that couldn't read the profile, and gives the start of the 7 days. */
+export async function clockStarted(page, opens = 1) {
+  await page.waitForFunction((n) => JSON.parse(localStorage.getItem('decanti.pro-plan.v1'))?.unconfirmedOpens === n, opens, { timeout: 15_000 })
+  return (await savedPlan(page)).plan.unconfirmedSince
+}
+
+/** From the next load on, notes every free-plan sign that is ever drawn, however briefly. */
+export const watchForFree = (page) => page.addInitScript((signs) => {
+  window.freeSeen = []
+  new MutationObserver(() => {
+    for (const sign of document.querySelectorAll(signs)) window.freeSeen.push(sign.className || sign.ariaLabel)
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-label'] })
+}, FREE_SIGNS)
+export const assertNeverFree = async (page) => assert.deepEqual(await page.evaluate(() => window.freeSeen), [], 'a free-plan sign was drawn')
+
+/** Every request for account data from now on, in order (`GET /rest/v1/wines`), with the body for a write. */
+export function recordData(page) {
+  const sent = []
+  page.on('request', (request) => {
+    if (request.method() !== 'OPTIONS' && isAccountData(request.url())) sent.push({ what: `${request.method()} ${new URL(request.url()).pathname}`, url: request.url(), body: request.postData() })
+  })
+  return sent
+}
+export const whatOf = (sent) => sent.map(({ what }) => what)
+
+/** From the next load on: when the first wine showed, and every welcome screen, example cellar, first-run sheet and offline line that was ever drawn. */
+export const watchLaunch = (page) => page.addInitScript(() => {
+  const began = performance.now()
+  window.launch = { wines: null, seen: [] }
+  const signs = ['.auth-welcome', '.auth-choices', '.cellar-example', '.user-guide', '.taste-quiz', '.taste-quiz-prompt:not(.guest-save-cellar)', '.ranking-onboarding', '[aria-labelledby="upload-local-title"]', '.cellar-load-error']
+  new MutationObserver(() => {
+    if (window.launch.wines === null && document.querySelector('.wine-list .wine-name')) window.launch.wines = performance.now() - began
+    for (const sign of signs) if (document.querySelector(sign) && !window.launch.seen.includes(sign)) window.launch.seen.push(sign)
+  }).observe(document, { childList: true, subtree: true })
+})
+export const launchOf = (page) => page.evaluate(() => window.launch)
+
+/** Opened an hour or more later: without signal, or with the server failing once `fail` has run. */
+export async function reopenLater(page, fail = null) {
+  await expireSession(page)
+  if (fail) fail()
+  else await page.context().setOffline(true)
+  await page.reload()
+  // A server that never answers is told apart from a slow one after about nine seconds.
+  await page.locator('.cellar-load-error').waitFor({ timeout: 13_000 })
+}
+export const UNREACHABLE_CELLAR = "Couldn't reach your account. Showing the wines saved on this phone."
+export const NO_COPY = "Your cellar will show when you're back online."
+export const NEEDS_CONNECTION = 'Connect to the internet to do this.'
+export const outbox = (page, userId = USER_ID) => page.evaluate((id) => JSON.parse(localStorage.getItem(`decanti.cellar-outbox.v1.${id}`) ?? '[]').map((entry) => `${entry.op} ${entry.wine?.name ?? entry.id}`), userId)
+/** What a finger gets on the cellar: each control above the list has to be 44px tall where
+ *  a tap lands on it (not its box, which a clipped or covered tap layer overstates). */
+export async function shortTaps(page) {
+  return page.evaluate(() => {
+    const parts = ['.load-error-retry', '.limit-banner .btn', '.cellar-segment-btn', '.cellar-search-input', '.cellar-sort-trigger--bar', '.cellar-chip', '.cellar-summary-item', '.cellar-summary-limit']
+    const small = parts.flatMap((part) => [...document.querySelectorAll(part)].flatMap((element) => {
+      const box = element.getBoundingClientRect()
+      const x = box.left + Math.min(box.width / 2, 30)
+      // Running off the side of the chip row, or a top wine the free counter has
+      // squeezed to no width at all (as on main).
+      if (box.right > innerWidth || box.width < 1) return []
+      const hit = (y) => element.contains(document.elementFromPoint(x, y))
+      let top = box.top + box.height / 2
+      let bottom = top
+      if (hit(top)) {
+        while (hit(top - 0.1)) top -= 0.1
+        while (hit(bottom + 0.1)) bottom += 0.1
+      }
+      // Hit testing snaps a box on a fraction of a pixel, so a 44px one can read 43.7.
+      return bottom - top < 43.5 ? [`${part} "${element.textContent}" is ${(bottom - top).toFixed(1)}px to tap`] : []
+    }))
+    // The tabs keep every point of their 44px: no tap area from the row below reaches in.
+    for (const tab of document.querySelectorAll('.cellar-segment-btn')) {
+      const box = tab.getBoundingClientRect()
+      const taken = []
+      // Clear of the seam between the two tabs, which snaps to either.
+      for (let x = box.left + 1.5; x <= box.right - 1.5; x += 1) {
+        for (const y of [box.top + 0.6, box.bottom - 1.4, box.bottom - 0.6]) {
+          const got = document.elementFromPoint(x, y)
+          // The segment behind a rounded corner does nothing when tapped.
+          if (!tab.contains(got) && got !== tab.parentElement) taken.push(got?.className || got?.tagName)
+        }
+      }
+      if (taken.length) small.push(`the tab "${tab.textContent}" loses ${taken.length} edge points to ${[...new Set(taken)].join(', ')}`)
+    }
+    // Aiming at the top wine and landing just low must not open a sales sheet.
+    const best = document.querySelector('.cellar-summary-best')
+    const upgrade = document.querySelector('.limit-banner .btn')
+    if (best && upgrade) {
+      const words = document.createRange()
+      words.selectNodeContents(best)
+      const text = words.getBoundingClientRect()
+      const box = best.getBoundingClientRect()
+      for (let x = box.left + 1; x < box.right; x += 3) {
+        if (upgrade.contains(document.elementFromPoint(x, text.bottom + 8))) {
+          small.push('a tap just under the top wine lands on Upgrade')
+          break
+        }
+      }
+    }
+    return small
+  })
+}
+
+export const looks = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => (size === '375x667' ? [100, 150] : [100]).map((textScale) => ({ size, theme, textScale }))))
+export const tab = (page, name) => page.locator('.tabs-dock button').filter({ hasText: name }).evaluate((button) => button.click())
+
+/** Opens the form to type a wine in, and types its name. */
+export async function typeWine(page, name) {
+  await page.locator('.tab-fab, .tabs-dock button').filter({ hasText: 'Add' }).first().evaluate((button) => button.click())
+  await page.getByRole('button', { name: 'Type it in' }).click()
+  await page.getByPlaceholder('e.g. Barolo Riserva').fill(name)
+  await page.locator('.wine-form-modal .type-chips').getByText('Red', { exact: true }).click()
+}
+export async function saveWine(page) {
+  await page.locator('.wine-form-submit').click()
+  await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
+  // The reveal of where it ranks.
+  const reveal = page.locator('.rank-reveal-panel')
+  if (await reveal.waitFor({ timeout: 700 }).then(() => true, () => false)) await reveal.getByRole('button').last().click()
+  await tab(page, 'Cellar')
+}
+export async function deleteWine(page, name) {
+  await page.locator('.wine-name').filter({ hasText: name }).first().click()
+  await page.getByRole('button', { name: new RegExp(`^Delete ${name}`) }).click()
+  await page.getByRole('alertdialog').getByRole('button').first().click()
+  await page.locator('.wine-detail-sheet').waitFor({ state: 'detached' })
+}
+
+/** The line about changes the account hasn't taken (#524). */
+export const UNSENT = /hasn't reached your account yet|haven't reached your account yet/
+export const unsentLine = (page) => page.locator('.cellar-load-error').filter({ hasText: UNSENT })
+export const unsentWords = (count) => (count === 1 ? "1 change hasn't reached your account yet. It's saved on this phone." : `${count} changes haven't reached your account yet. They're saved on this phone.`)
+export const expectUnsent = (page, count, timeout = 12_000) => page.locator('.cellar-load-error .load-error-message').getByText(unsentWords(count), { exact: true }).waitFor({ timeout })
+export const unsentGone = (page, timeout = 12_000) => unsentLine(page).waitFor({ state: 'detached', timeout })
+export const BUSY = { status: 503, body: { message: 'Service Unavailable' } }
+/** Notes which wine and photo requests the app cancelled, and each time it says points were earned. */
+export const watchSends = (page) => page.evaluate(() => {
+  window.cancelled = []
+  const send = window.fetch
+  window.fetch = (input, init) => {
+    const what = /\/(wine-photos|wines)(?=\/|\?|$)/.exec(String(input))?.[1]
+    if (what && init?.method === 'POST') init.signal?.addEventListener('abort', () => window.cancelled.push(what))
+    return send(input, init)
+  }
+  window.pointsSaid = []
+  const seen = new WeakSet()
+  new MutationObserver(() => {
+    for (const toast of document.querySelectorAll('.xp-toast')) {
+      if (seen.has(toast) || !/point/i.test(toast.textContent)) continue
+      seen.add(toast)
+      window.pointsSaid.push(toast.textContent)
+    }
+  }).observe(document, { childList: true, subtree: true })
+})
+/** From the next load on: whether the unsent line was ever drawn, and what the screen reader's status said. */
+export const watchUnsent = (page) => page.addInitScript(() => {
+  window.unsentSeen = false
+  window.saidUnsent = []
+  let last = ''
+  new MutationObserver(() => {
+    const now = [...document.querySelectorAll('.load-error-message')].some((line) => /reached your account yet/.test(line.textContent))
+    if (now) window.unsentSeen = true
+    const said = [...document.querySelectorAll('[role=status], [role=alert]')].map((region) => region.textContent).filter((words) => /reached your account yet/.test(words)).join('|')
+    if (said && said !== last) window.saidUnsent.push(said)
+    last = said
+  }).observe(document, { childList: true, subtree: true, characterData: true })
+})
+/** Writes to the wines table: `refuse(name or id)` answers a try, and undefined lets it through. `arrived` has each one that did. */
+export function wineWrites(refuse) {
+  const tries = []
+  const arrived = []
+  const take = (what, request) => {
+    tries.push({ what, at: Date.now(), who: JSON.parse(Buffer.from(request.headers.authorization.split('.')[1], 'base64url')).sub })
+    const settle = (answer) => {
+      if (answer === undefined) arrived.push(what)
+      return answer
+    }
+    const answer = refuse(what)
+    return answer instanceof Promise ? answer.then(settle) : settle(answer)
+  }
+  return {
+    tries,
+    arrived,
+    routes: {
+      'POST /rest/v1/wines': (request) => take([request.body].flat().map((row) => row.name).join(), request),
+      'DELETE /rest/v1/wines': (request) => take('removal', request),
+    },
+  }
+}
+/** Puts changes in the account's queue on the phone, as earlier failed saves left them. */
+export const fillOutbox = (page, names, photos = []) => page.evaluate(([key, cache, names, photos]) => {
+  const model = JSON.parse(localStorage.getItem(cache))[0]
+  localStorage.setItem(key, JSON.stringify(names.map((name, n) => ({ op: 'upsert', wine: { ...model, id: crypto.randomUUID(), name, photos }, queuedAt: n + 1 }))))
+}, [`decanti.cellar-outbox.v1.${USER_ID}`, `decanti.cellar-cache.v1.${USER_ID}`, names, photos])
+export const hide = (page, hidden) => page.evaluate((state) => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}, hidden ? 'hidden' : 'visible')
+export const TINY_PHOTO = 'data:image/png;base64,iVBORw0KGgo='
+
+export const OFFLINE_CELLAR = "You're offline. Showing the wines saved on this phone."
+export async function relaunch(page, message = OFFLINE_CELLAR) {
+  await page.reload()
+  await page.locator('.cellar-load-error').filter({ hasText: message }).waitFor()
+}
+export const isPro = (page) => page.getByRole('button', { name: 'Stats', exact: true }).waitFor({ timeout: 8000 })
+/** Free at its limits: the banner and the Stats lock. */
+export async function isFree(page) {
+  await page.getByRole('button', { name: 'Stats (Pro feature)' }).waitFor({ timeout: 8000 })
+  await page.locator('.limit-banner').first().waitFor()
+}
+
+/** Walks every place a free plan shows, for a Pro account with 24 tried wines that can't reach its profile. */
+export async function assertProEverywhere(page, savedNote) {
+  await isPro(page)
+  await page.locator('.cellar-segment-btn').nth(1).click()
+  await page.locator('.wishlist-list .predicted-score').first().waitFor()
+  await page.getByRole('button', { name: 'Mark as tried' }).first().click()
+  await page.locator('.wine-form-modal').waitFor()
+  assert.doesNotMatch(await page.locator('.wine-form-modal').innerText(), /free AI scan/)
+  await page.locator('.wine-form-modal').getByRole('button', { name: 'Close' }).click()
+  await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
+  // A tapped "How was it?" reminder for the first bottle to try.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('decanti:how-was-it', { detail: '33333333-0000-4000-8000-000000000001' })))
+  await page.locator('.wine-form-modal').waitFor()
+  await page.locator('.wine-form-modal').getByRole('button', { name: 'Close' }).click()
+  await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Stats', exact: true }).click()
+  await page.locator('.insights').waitFor()
+  await page.locator('.tab-fab').click()
+  await page.locator('.menu-scan').waitFor()
+  assert.doesNotMatch(await text(page), /free AI scan/)
+  await page.getByRole('button', { name: 'Type it in' }).click()
+  const form = page.locator('.wine-form-modal')
+  await form.waitFor()
+  assert.doesNotMatch(await form.innerText(), /free AI scan/)
+  await form.getByLabel('Wine name').fill('Offline Pro Wine')
+  await form.getByRole('radio', { name: 'Red', exact: true }).click()
+  await form.getByRole('button', { name: 'Add to cellar' }).click()
+  await page.locator('.toast').filter({ hasText: savedNote }).waitFor()
+  assert.equal(await page.locator('.pro-paywall').count(), 0)
+  await assertNeverFree(page)
+}
+
+/** A Pro account and, once `other` is set, a second one (B) on the same phone whose profile never loads. */
+export function twoAccounts() {
+  const OTHER = '99999999-9999-4999-8999-999999999999'
+  const server = planServer('pro')
+  const backend = createBackend({ account: 'pro' })
+  const sessionOfB = () => {
+    const session = backend.session()
+    const [head, claims, sig] = session.access_token.split('.')
+    const mine = { ...JSON.parse(Buffer.from(claims, 'base64url')), sub: OTHER }
+    return { ...session, access_token: [head, Buffer.from(JSON.stringify(mine)).toString('base64url'), sig].join('.'), user: { ...session.user, id: OTHER } }
+  }
+  const phone = {
+    other: false,
+    routes: {
+      [TOKEN]: () => ({ status: 200, body: phone.other ? sessionOfB() : backend.session() }),
+      'GET /auth/v1/user': () => ({ status: 200, body: phone.other ? sessionOfB().user : backend.session().user }),
+      [PROFILES]: (request) => (phone.other ? DOWN : server.routes[PROFILES](request)),
+    },
+  }
+  return phone
+}
+
+/** Signs in with an email, from the welcome screen. */
+export async function signIn(page) {
+  await tap(page, 'Continue with email')
+  const swap = page.getByRole('button', { name: /sign in/i })
+  if (!(await page.locator('input[autocomplete="current-password"]').count())) await swap.first().click()
+  await page.locator('input[type="email"]').fill('someone@example.com')
+  await page.locator('input[type="password"]').fill('correct horse 9')
+  await page.locator('form button[type="submit"]').click()
+  await page.locator('.tabs-dock').waitFor()
+}
+
+export const DAY = 86_400_000
+/** A clock that ran out: 8 days since the first open that couldn't read the profile. */
+export const RUN_OUT = { seenAt: NOW - DAY, unconfirmedSince: NOW - 8 * DAY, unconfirmedOpens: 3 }
+export const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+export const goOnline = (page) => page.evaluate(() => window.dispatchEvent(new Event('online')))
+/** The saved plan is Pro with no 7 days running. */
+export async function assertConfirmed(page, where) {
+  const { flag, plan } = await savedPlan(page)
+  assert.deepEqual([flag, plan?.accountId, plan?.unconfirmedSince, plan?.unconfirmedOpens], ['active', USER_ID, null, 0], where)
+}
+export const openEditProfile = async (page) => {
+  await page.locator('.tabs-dock button').last().click()
+  await page.getByRole('button', { name: /Edit profile|Account/ }).first().click()
+  return page.getByLabel('Display name')
+}
+
+/**
+ * Holds the launch's store checks of a `store: true` page: `asked(n)` settles when
+ * the nth is made, and `answer(n, answer)` answers it (`scripts/harness/store.ts`).
+ */
+export async function holdStoreChecks(page) {
+  const asked = []
+  const calls = []
+  const call = (n) => (calls[n] ??= Promise.withResolvers())
+  await page.exposeFunction('harnessReconcile', () => {
+    const answer = Promise.withResolvers()
+    asked.push(answer)
+    call(asked.length).resolve()
+    return answer.promise
+  })
+  // A store that is never asked fails the check instead of hanging the run.
+  const within = (n) => new Promise((resolve, reject) => {
+    const limit = setTimeout(() => reject(new Error(`the store was never asked a ${n}. time`)), 20_000)
+    void call(n).promise.then(() => resolve(clearTimeout(limit)))
+  })
+  return { asked: within, answer: (n, answer) => asked[n - 1].resolve(answer) }
+}
+
+/**
+ * A member whose purchase the server missed (#525): it says free, at every free
+ * limit, and this phone has the Pro plan saved from an earlier run. The page is
+ * closed after `run`; nothing is reloaded yet.
+ */
+export const missedMember = (options, run) => {
+  const server = planServer('free')
+  const route = server.routes[PROFILES]
+  // The second person's reads are answered by their own backend.
+  server.routes[PROFILES] = (request) => (Buffer.from(request.headers.authorization?.split('.')[1] ?? '', 'base64url').toString().includes(SECOND_USER_ID) ? undefined : route(request))
+  const { extraRoutes, ...rest } = options
+  return withApp({ account: 'free', emailAccount: 'free', store: true, routes: { ...server.routes, ...extraRoutes }, ...rest }, async (page) => {
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((name) => localStorage.getItem(name)?.includes('refresh_token'))
+      window.sessionStorage.setItem('harness.first', JSON.stringify([key, localStorage.getItem(key)]))
+    })
+    // The first launch is over: it must neither end the plan saved here nor count as the store being asked.
+    await page.waitForLoadState('networkidle')
+    const store = await holdStoreChecks(page)
+    await page.evaluate(([accountId, seenAt]) => {
+      localStorage.setItem('decanti.pro.v1', 'active')
+      localStorage.setItem('decanti.pro-plan.v1', JSON.stringify({ accountId, seenAt, paid: true, proUntil: null, unconfirmedSince: null, unconfirmedOpens: 0 }))
+    }, [USER_ID, NOW])
+    return run(page, store, server)
+  })
+}
+/**
+ * The app is handed the second person's session with no sign-out in between, as it
+ * would be by another tab of this browser.
+ */
+export const switchToSecondPerson = (page) => page.evaluate(async (backend) => {
+  const key = Object.keys(localStorage).find((name) => localStorage.getItem(name)?.includes('refresh_token'))
+  const session = await (await fetch(`${backend}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'someone@example.com', password: 'correct horse 9' }) })).json()
+  localStorage.setItem(key, JSON.stringify(session))
+  new BroadcastChannel(key).postMessage({ event: 'SIGNED_IN', session })
+}, BACKEND)
+
+/** And back: the session `missedMember` started with. */
+export const signInFirstPersonAgain = (page) => page.evaluate(() => {
+  const [key, saved] = JSON.parse(window.sessionStorage.getItem('harness.first'))
+  localStorage.setItem(key, saved)
+  new BroadcastChannel(key).postMessage({ event: 'SIGNED_IN', session: JSON.parse(saved) })
+})
+
+/** Saves a wine already in the cellar, after which the app reads the profile again. */
+export async function favorite(page) {
+  const read = page.waitForResponse((response) => response.request().method() === 'GET' && response.url().includes(PROFILES) && response.url().includes('referral_code'))
+  await page.locator('.wine-list').getByRole('button', { name: /^(Unf|F)avorite / }).first().click()
+  await read
+  await later(500)
+}
+
+/** Opens the app, runs the check on it and closes it. */
+export async function withApp(options, run) {
+  const page = await openApp(options)
+  try {
+    return await run(page)
+  } finally {
+    await page.close()
+  }
+}
+
+export const gate = (page) => page.getByRole('dialog', { name: 'Time to update' })
+export const APP_STORE = 'https://apps.apple.com/app/id6829230183'
+export const PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.northline.decanti'
+/** The file on our site, for the stand-in phone's build 100. `answer` can change while the app runs. */
+export function versionFile(answer) {
+  const server = { answer, asked: 0 }
+  const file = (minBuild, more) => ({ ios: { minBuild, ...more }, android: { minBuild, ...more } })
+  server.block = () => void (server.answer = file(101))
+  server.allow = () => void (server.answer = file(100))
+  server.routes = { [APP_VERSION_FILE]: async () => (server.asked++, typeof server.answer === 'function' ? server.answer() : { status: 200, headers: {}, body: server.answer }) }
+  if (!answer) server.block()
+  return server
+}
+export const sessions = new WeakMap()
+/** The buttons VoiceOver would find. Playwright's own roles don't leave out `inert`. */
+export async function readableButtons(page) {
+  // Kept open: detaching puts an offline page back online.
+  if (!sessions.has(page)) sessions.set(page, await page.context().newCDPSession(page))
+  const { nodes } = await sessions.get(page).send('Accessibility.getFullAXTree')
+  return nodes.filter((node) => !node.ignored && node.role?.value === 'button').map((node) => node.name?.value)
+}
+/** Checks that nothing but the update screen can be seen, tapped, focused or read out. */
+export async function expectOnlyGate(page, where) {
+  await gate(page).waitFor({ timeout: 5000 })
+  const found = await page.evaluate(() => {
+    const screen = document.querySelector('.update-gate')
+    const missed = []
+    for (let x = 1; x < innerWidth; x += 12) for (let y = 1; y < innerHeight; y += 12) if (!screen.contains(document.elementFromPoint(x, y))) missed.push([x, y])
+    const outside = [...document.body.children].filter((element) => !element.contains(screen) && !(element.inert && element.getAttribute('aria-hidden') === 'true') && element.getClientRects().length)
+    const { backgroundColor, opacity } = getComputedStyle(screen)
+    return { missed: missed.length, outside: outside.length, backgroundColor, opacity }
+  })
+  assert.deepEqual([found.missed, found.outside, found.opacity], [0, 0, '1'], where)
+  assert.match(found.backgroundColor, /^rgb\(/, `${where}: solid`)
+  assert.deepEqual(await readableButtons(page), ['Update Decanti'], where)
+  // Whatever is pressed, the screen stays, and focus never lands on something behind it.
+  for (const key of ['Escape', 'Tab', 'Enter', 'Tab', 'Shift+Tab']) {
+    if (key !== 'Enter') await page.keyboard.press(key)
+    assert.ok(await page.evaluate(() => document.activeElement === document.body || document.querySelector('.update-gate').contains(document.activeElement)), `${where}: ${key}`)
+  }
+  assert.ok(await gate(page).isVisible(), where)
+}
+
+export const GOOGLE = 'Continue with Google'
+export const APPLE = 'Continue with Apple'
+export const SAVED = 'Account saved. Your cellar is safe.'
+/** What the redirect says when that login already has an account; the sheet then says `TAKEN`. */
+export const LINKED = 'Identity is already linked to another user'
+export const saveSheet = (page) => page.getByRole('dialog', { name: 'Save your account' })
+/** A guest's way to the sheet: More, then Save your account. */
+export async function openSaveSheet(page) {
+  await page.locator('.tabs-dock button').last().click()
+  await page.getByRole('button', { name: /^Save your account/ }).click()
+  await saveSheet(page).waitFor()
+  // Risen all the way.
+  await saveSheet(page).locator('.auth-card').evaluate((card) => Promise.all(card.getAnimations().map((rise) => rise.finished)))
+}
+/** All a sign-in screen shows: its words, what is typed, and each button's place and whether it works. */
+export const authState = (page) => page.evaluate(() => {
+  const screen = document.querySelector('.auth-screen')
+  return {
+    words: screen.innerText,
+    typed: [...screen.querySelectorAll('input')].map((input) => input.value),
+    buttons: [...screen.querySelectorAll('button')].map((button) => [button.innerText || button.ariaLabel, button.disabled, Math.round(button.getBoundingClientRect().top)]),
+    messages: [...screen.querySelectorAll('.form-error, .auth-info')].map((message) => message.innerText),
+  }
+})
+/**
+ * Starts a browser sign-in with a double tap and a tap on the other provider:
+ * one address opens, and no button works until the browser is closed.
+ */
+export async function startSignIn(page, button) {
+  const before = (await openedInBrowser(page)).length
+  await page.evaluate(async (label) => {
+    const buttons = [...document.querySelectorAll('.auth-screen .btn')]
+    // At large text a title can take two lines.
+    const title = (shown) => shown.innerText.replace(/\s+/g, ' ')
+    const tapped = buttons.find((shown) => title(shown) === label)
+    // Two taps are never one event on a phone.
+    const nextTap = () => new Promise((resolve) => setTimeout(resolve))
+    tapped.click()
+    await nextTap()
+    tapped.click()
+    await nextTap()
+    buttons.find((shown) => /^(Continue|Sign in) with (Apple|Google)$/.test(title(shown)))?.click()
+  }, button)
+  await page.waitForFunction((count) => window.harnessPhone.opened.length > count, before)
+  await later(300)
+  const opened = (await openedInBrowser(page)).slice(before)
+  assert.equal(opened.length, 1, `${button}: opened ${opened.length}`)
+  assert.match(opened[0], new RegExp(`provider=${/Apple/.test(button) ? 'apple' : 'google'}`))
+  assert.equal(await page.getByRole('button', { name: 'Connecting…' }).count(), 1)
+  assert.equal(await page.locator('.auth-screen .oauth:enabled').count(), 0)
+  return opened[0]
+}
+/**
+ * Closes the browser without finishing: within 2 seconds the screen is as it was before the tap,
+ * with nothing said but the `messages` that were already there.
+ */
+export async function cancelSignIn(page, before, messages = []) {
+  await closeBrowser(page)
+  await page.locator('.auth-screen .oauth.google:enabled').waitFor({ timeout: 2000 })
+  assert.deepEqual(before.messages, messages)
+  assert.deepEqual(before.buttons.filter(([, disabled]) => disabled), [])
+  assert.deepEqual(await authState(page), before)
+  await later(1500)
+  assert.deepEqual(await authState(page), before, 'still so later')
+  assert.equal(await page.locator('.toast').count(), 0)
+}
+/** The redirect says that login has an account: its button now reads "Sign in with …", where it was. Returns that title. */
+export async function refuseLogin(page, button) {
+  const place = () => page.locator(`.auth-oauth .${/Apple/.test(button) ? 'apple' : 'google'}`).evaluate((shown) => shown.getBoundingClientRect().top)
+  const was = await place()
+  await finishSignIn(page, { error: LINKED })
+  const signInTitle = button.replace('Continue', 'Sign in')
+  await page.getByRole('button', { name: signInTitle, exact: true }).waitFor()
+  assert.ok(Math.abs(await place() - was) <= 1, `${signInTitle}: moved from ${was} to ${await place()}`)
+  assert.equal(await page.getByRole('button', { name: button }).count(), 0)
+  return signInTitle
+}
+/** Counts codes traded for a session. */
+export function countExchanges(page) {
+  const sent = []
+  page.on('request', (request) => { if (request.method() === 'POST' && request.url().includes('grant_type=pkce')) sent.push(request.postDataJSON().auth_code) })
+  return sent
+}
+/** From now on, notes each toast, and each time a sign-in button works while it is on screen. */
+export const watchSignIn = (page) => page.evaluate(() => {
+  window.toastsSeen = []
+  window.readySeen = 0
+  const toasts = new WeakSet()
+  new MutationObserver(() => {
+    if (document.querySelector('.auth-screen .oauth.google:enabled')) window.readySeen++
+    for (const toast of document.querySelectorAll('.toast')) {
+      if (toasts.has(toast)) continue
+      toasts.add(toast)
+      window.toastsSeen.push(toast.innerText.split('\n')[0])
+    }
+  }).observe(document, { childList: true, subtree: true, attributes: true })
+})
+/** The guest is saved: same person and wines, no sheet, and told once. */
+export async function assertSaved(page, cellar, name) {
+  await page.locator('.toast').filter({ hasText: SAVED }).waitFor({ timeout: 5000 })
+  await saveSheet(page).waitFor({ state: 'detached' })
+  await later(1500)
+  assert.deepEqual([await savedUser(page), await page.evaluate(() => window.toastsSeen)], [USER_ID, [SAVED]], name)
+  await page.locator('.tabs-dock button').first().click()
+  assert.deepEqual(await shownCellar(page), cellar, name)
+}

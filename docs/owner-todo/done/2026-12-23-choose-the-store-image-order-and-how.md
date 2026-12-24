@@ -1,0 +1,1 @@
+- [x] **Choose the store image order and how they get uploaded** (2026-12-23, issue #514). Matt left it to the Growth agent on 2026-12-24: cellar, menu scan, wine, passport, friends, dragged into App Store Connect by hand. Nothing is uploaded yet.

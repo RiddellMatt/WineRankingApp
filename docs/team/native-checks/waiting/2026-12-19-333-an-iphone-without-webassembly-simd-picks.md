@@ -1,0 +1,1 @@
+- [ ] iOS 15–16.3 (a phone or an old-runtime simulator) · #333 · an iPhone without WebAssembly SIMD picks the plain core and the basic scan works · if wrong: the basic scan fails on older iPhones · added 2026-12-19. The forced-plain check passed on current iOS only.

@@ -1,0 +1,1 @@
+- Optional or tidying: [Supabase deploy token](#deploys), [delete the retired function](#remove-a-retired-function-411), [old promo secret](#promo-codes), [Codemagic cap](#codemagic), [lower the App Store key](#app-store-connect-access-for-claude), [agent testers trial](#agent-testers-trial).

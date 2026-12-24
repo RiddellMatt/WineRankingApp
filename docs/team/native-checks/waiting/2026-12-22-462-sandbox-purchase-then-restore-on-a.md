@@ -1,0 +1,1 @@
+- [ ] iOS, then Android (a phone) · #462 · sandbox purchase, then Restore on a second install: Pro shows at once, and still does after a force-quit and an airplane-mode launch · if wrong: someone who just paid is shown the free plan · added 2026-12-22. Chromium has no store; only the promo-code path was run there. No run of its own: do it with the line below.

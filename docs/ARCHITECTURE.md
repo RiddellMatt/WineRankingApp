@@ -18,7 +18,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 | `src/config.ts` | Free limits, prices, scan quotas. |
 | `supabase/migrations/` | Schema history; the newest file wins for a function or trigger. |
 | `supabase/functions/` | Edge functions (below), shared code in `_shared/`. |
-| `docs/OWNER_TODO.md` | The user's running to-do list of things only they can do (see `CLAUDE.md`). |
+| `docs/OWNER_TODO.md` | The user's running to-do list of things only they can do. Built on `main` from `docs/owner-todo/` by `scripts/build-lists.mjs`, as `docs/team/NATIVE_CHECKS.md` is from `docs/team/native-checks/`; edit the folders (see `CLAUDE.md`). |
 | `scripts/` | Tests (`*.test.ts`) and build tools (icons, AdMob patches, deep links). `scripts/harness/` renders the app with a fake backend for UI checks (`docs/RENDER_HARNESS.md`). `store-screenshots.mjs` and `scripts/store/` make the store screenshots with it, committed in `docs/store/screenshots/` (`docs/store/SCREENSHOTS.md`). `fetch-apple-sign-in-logo.mjs` gets Apple's licensed logo, which is never committed; the app can't be built into `dist/` without it. `store-badges.ts` puts the official store badges on the website once a store's switch is on; they are never committed either, and the site can't be built without them then. |
 | `ios/App`, `android/` | Native projects. App-local iOS code is in `ios/App/App/`, with the app's privacy manifest (`PrivacyInfo.xcprivacy`; keep it matching the App Privacy answers in `docs/LAUNCH_READINESS.md`). |
 | `mobile/` | Setup guides: Apple sign-in, RevenueCat, AdMob, push, Codemagic, releases, raising the minimum version. |

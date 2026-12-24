@@ -1,0 +1,1 @@
+- [x] **Decide: does an offline "Use basic scan" use up a free AI scan?** (2026-12-21, issue #334, PR #391) Decided 2026-12-21: no. Matt approved it as built in chat, along with the `scan_fallback_basic` analytics event (its only property is `kind`).

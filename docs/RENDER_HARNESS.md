@@ -77,13 +77,13 @@ await page.close() // the script ends once every page is closed
 - **Pictures of only the app:** `tabBar: 'ios-empty'` lays the app out for the iOS tab bar but draws no stand-in, and `pixelRatio` sets the pixels per CSS px. The store screenshots use both, at their own sizes (`docs/store/SCREENSHOTS.md`). `pageErrors(page)` and `unansweredRequests()` say what has gone wrong so far.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
-`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- 31 33` runs just those, and `-- plan` the checks with "plan" in their name. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in, opening without a connection). It takes about 25 minutes.
+`npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- plan toast` runs just the checks with "plan" or "toast" in their file name or title. Each check is a file in `scripts/harness/checks/`; what they share is in `scripts/harness/check-helpers.mjs`. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in, opening without a connection). It takes about 25 minutes.
 
 When you add a check:
 
-- **Move the page's clock; don't wait in real time or set a tight time limit.** Check 32 first waited for real: it took 3.5 minutes and failed on a busy machine while the app was right (#470). Moving the clock cut it to 42 seconds.
+- **Move the page's clock; don't wait in real time or set a tight time limit.** `use-another-account-asks-first` first waited for real: it took 3.5 minutes and failed on a busy machine while the app was right (#470). Moving the clock cut it to 42 seconds.
 - **Break the code on purpose once** and see the check fail.
-- **Number it after the last one on `main`.** If another pull request merges first with the same numbers, renumber yours.
+- **Give it its own file** in `scripts/harness/checks/`, named for what it proves, exporting `name` and `check`. No numbers: two pull requests used to pick the same one and conflict. Put a helper in `check-helpers.mjs` only when a second check needs it.
 
 ## Known differences from a phone
 

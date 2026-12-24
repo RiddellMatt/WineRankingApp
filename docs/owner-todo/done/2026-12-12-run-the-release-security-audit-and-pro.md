@@ -1,0 +1,1 @@
+- [x] **Run the release, security audit and Pro code migrations, and deploy the edge functions** (2026-12-12) Claude applied the migrations and deployed all functions from `main`; `dispatch-notification-push` is version 20 and accepted a test call with the webhook secret.
