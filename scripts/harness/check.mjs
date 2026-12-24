@@ -372,6 +372,20 @@ async function shortTaps(page) {
       // Hit testing snaps a box on a fraction of a pixel, so a 44px one can read 43.7.
       return bottom - top < 43.5 ? [`${part} "${element.textContent}" is ${(bottom - top).toFixed(1)}px to tap`] : []
     }))
+    // The tabs keep every point of their 44px: no tap area from the row below reaches in.
+    for (const tab of document.querySelectorAll('.cellar-segment-btn')) {
+      const box = tab.getBoundingClientRect()
+      const taken = []
+      // Clear of the seam between the two tabs, which snaps to either.
+      for (let x = box.left + 1.5; x <= box.right - 1.5; x += 1) {
+        for (const y of [box.top + 0.6, box.bottom - 1.4, box.bottom - 0.6]) {
+          const got = document.elementFromPoint(x, y)
+          // The segment behind a rounded corner does nothing when tapped.
+          if (!tab.contains(got) && got !== tab.parentElement) taken.push(got?.className || got?.tagName)
+        }
+      }
+      if (taken.length) small.push(`the tab "${tab.textContent}" loses ${taken.length} edge points to ${[...new Set(taken)].join(', ')}`)
+    }
     // Aiming at the top wine and landing just low must not open a sales sheet.
     const best = document.querySelector('.cellar-summary-best')
     const upgrade = document.querySelector('.limit-banner .btn')
@@ -4717,7 +4731,7 @@ const checks = {
     // free account with room, whose counter is in the summary (19 of 20).
     ACCOUNTS.nearlyFull = { tried: FREE_WINE_LIMIT - 1, wishlist: 2, pro: false, scansUsed: 0 }
     try {
-      for (const [account, textScale] of [['pro', 115], ['pro', 125], ['pro', 135], ['nearlyFull', 110], ['nearlyFull', 120], ['nearlyFull', 150]]) {
+      for (const [account, textScale] of [['pro', 115], ['pro', 125], ['pro', 135], ['pro', 150], ['nearlyFull', 110], ['nearlyFull', 120], ['nearlyFull', 130], ['nearlyFull', 140], ['nearlyFull', 148], ['nearlyFull', 150]]) {
         await withApp({ account, tabBar: 'ios', size: '375x667', textScale }, async (page) => {
           wrong.push(...(await shortTaps(page)).map((what) => `${account} ${textScale}: ${what}`))
         })

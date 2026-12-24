@@ -1861,10 +1861,22 @@ a.icon-btn {
 
 .cellar-segment-btn {
   flex: 1;
+  /* The tabs win any overlap: the enlarged tap areas of the summary row below would
+     otherwise paint over their bottom edge (#542). .tour-target comes later and keeps
+     its own, higher z-index. */
+  position: relative;
+  z-index: 1;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
   font-size: var(--fs-15);
+}
+
+/* A square tap area: the rounded corners would let those taps through. */
+.cellar-segment-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
 }
 
 .cellar-segment-btn:hover {
