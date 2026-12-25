@@ -29,6 +29,7 @@ let upload: Answer = () => Response.json({ Key: 'k', Id: 'i' })
 /** What the wines table, and the photo store's other requests, answer. Null: as usual. */
 let table: Answer | null = null
 let photoList: Answer | null = null
+let rpc: Answer | null = null
 /** Every write to wines or photos, with whose token it carried. */
 let writes: string[] = []
 globalThis.fetch = async (input, init) => {
@@ -36,8 +37,10 @@ globalThis.fetch = async (input, init) => {
   const token = new Headers(init?.headers).get('authorization')?.split('.')[1]
   const who = token ? { [A]: 'A', [B]: 'B' }[(JSON.parse(Buffer.from(token, 'base64url').toString()) as { sub: string }).sub] : 'nobody'
   const photo = url.pathname.startsWith('/storage/v1/object/wine-photos/')
+  if (url.pathname === '/storage/v1/object/wine-photos' && init?.method === 'DELETE') writes.push(`${who} DELETE photos`)
   if (photo || (url.pathname === '/rest/v1/wines' && init?.method !== 'GET')) writes.push(`${who} ${init?.method} ${photo ? 'photo' : 'wines'}`)
   if (photo) return upload()
+  if (rpc && url.pathname.startsWith('/rest/v1/rpc/')) return rpc()
   if (table && url.pathname === '/rest/v1/wines') return table()
   if (photoList && url.pathname.startsWith('/storage/')) return photoList()
   if (url.pathname.startsWith('/storage/')) return Response.json([])
@@ -69,6 +72,7 @@ beforeEach(async () => {
   upload = () => Response.json({ Key: 'k', Id: 'i' })
   table = null
   photoList = null
+  rpc = null
   writes = []
   signedIn(A)
 })
@@ -179,7 +183,47 @@ test('from the queue, several photos that each arrive get through, however long 
   writes = []
   upload = never
   const stuck = send(photos)
-  await pass(t.mock.timers, SAVE_WAIT_MS + 1000)
+  await pass(t.mock.timers, 31_000)
   assert.ok(isTemporaryFailure((await stuck).error))
   assert.deepEqual(writes, ['A POST photo'], 'given up, it takes no further step')
+})
+
+test('a photo store that never lists its files costs a save 4 seconds, and a list that comes later removes nothing (#580)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const save = () => outcome(withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(A, wine(W1), undefined, { signal, waitAgain })))
+  const files = () => Response.json([{ name: 'left-over.jpg' }])
+  photoList = files
+  await save()
+  assert.deepEqual(writes, ['A DELETE photos', 'A POST wines'], 'as usual, a file no longer used goes')
+
+  writes = []
+  photoList = () => new Promise((resolve) => setTimeout(() => resolve(files()), 6000))
+  const saving = save()
+  await pass(t.mock.timers, 5000)
+  assert.equal((await saving).value?.id, W1)
+  await pass(t.mock.timers, 5000)
+  assert.deepEqual(writes, ['A POST wines'], 'by then a newer save may use what the list has')
+})
+
+test('nothing answers at all: a save still ends after 12 seconds, not after those and the clean-up (#580)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  photoList = never
+  rpc = never
+  const saving = outcome(withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(A, wine(W1), undefined, { signal, waitAgain })))
+  await pass(t.mock.timers, SAVE_WAIT_MS)
+  assert.ok(isTemporaryFailure((await saving).error))
+  assert.deepEqual(writes, [])
+})
+
+test('from the queue, a tiny photo answered after 14 seconds and 300 kB at 3 kB a second both get through (#580)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const [bytes, seconds] of [[300, 14], [300_000, 100]] as const) {
+    writes = []
+    upload = () => new Promise((resolve) => setTimeout(() => resolve(Response.json({ Key: 'k', Id: 'i' })), seconds * 1000))
+    const photo = `data:image/jpeg;base64,${Buffer.alloc(bytes).toString('base64')}`
+    const sending = outcome(withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(A, wine(W1, [photo]), undefined, { signal, waitAgain })))
+    await pass(t.mock.timers, (seconds + 1) * 1000)
+    assert.equal((await sending).value?.photos?.length, 1, `${bytes} bytes`)
+    assert.deepEqual(writes, ['A POST photo', 'A POST wines'])
+  }
 })

@@ -2414,8 +2414,9 @@ export default function App() {
   /**
    * Whether a change goes to the queue first: the account can't be reached, its
    * token is waiting for a renewal that may fail, the cellar on its way may be
-   * from before the change, the queue is being sent, or an older change to this
-   * wine waits in it or is on its way. One change per wine is sent at a time, so
+   * from before the change, the queue is being sent (but for a wine's photos,
+   * which can take minutes: #580), or an older change to this wine waits in it
+   * or is on its way. One change per wine is sent at a time, so
    * the last one made is the last to land, whatever becomes of the others.
    */
   function mustQueue(wineId: string): boolean {
@@ -2424,7 +2425,8 @@ export default function App() {
       cellarLoadingRef.current ||
       !tokenHolds(sessionRef.current?.access_token) ||
       (cloudUser !== null &&
-        (flushingOutboxRef.current.has(cloudUser.id) || isQueued(cloudUser.id, wineId) || isSentDirectly(cloudUser.id, wineId)))
+        ((flushingOutboxRef.current.has(cloudUser.id) && photosOutRef.current !== cloudUser.id) ||
+          isQueued(cloudUser.id, wineId) || isSentDirectly(cloudUser.id, wineId)))
     )
   }
   /** Saves and removals on their way outside the queue. A newer change to the same wine waits in the queue until its turn. */
@@ -2464,6 +2466,8 @@ export default function App() {
 
   /** Send queued changes; see `lib/cellarSync.ts`. */
   const flushingOutboxRef = useRef(new Map<string, Promise<boolean>>())
+  /** The account whose queue is at a wine with photos to upload, and at nothing else. */
+  const photosOutRef = useRef<string | null>(null)
   /** True when any change left the queue. */
   function flushCellarOutbox(byTimer = false): Promise<boolean> {
     const userId = cloudUser?.id
@@ -2540,8 +2544,12 @@ export default function App() {
       const queued = loadOutbox(userId).filter((entry) => !tried.has(keyOf(entry)) && !isSentDirectly(userId, outboxEntryId(entry)))
       if (queued.length === 0) return left
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return left
-      for (const entry of queued) tried.add(keyOf(entry))
-      const result = await flushOutbox(queued, {
+      // Photos last, a wine at a time: one that gets no answer takes minutes, and nothing else should wait that long (#580).
+      const quick = queued.filter((entry) => !hasUnsentPhotos(entry))
+      const batch = quick.length > 0 ? quick : queued.slice(0, 1)
+      for (const entry of batch) tried.add(keyOf(entry))
+      if (quick.length === 0) photosOutRef.current = userId
+      const result = await flushOutbox(batch, {
         // Without an answer it ends and is tried again later: nothing else is sent while it is out (#580).
         upsert: async (wine, pref) => {
           const saved = await still(() =>
@@ -2553,16 +2561,18 @@ export default function App() {
         remove: (id) => still(() => deleteWine(userId, id)),
         // A refusal nobody is there to be told about: asked again when the account is open.
         isTemporary: (error, entry) => !isOpen() || isTemporaryFailure(error) || hold(error, entry),
-        // A photo too big for this connection is one too, and mustn't hold back the rest.
+        // A photo too big for this connection is one too.
         mayBeThisChange: (error, entry) =>
           isOpen() &&
           (isNetworkError(error)
             ? error instanceof NoAnswerError && hasUnsentPhotos(entry)
             : mayBeThisChange(error) || hold(error, entry)),
+      }).finally(() => {
+        if (quick.length === 0 && photosOutRef.current === userId) photosOutRef.current = null
       })
       // Keep anything queued while this ran, and whatever didn't go through.
       const sent = new Set(
-        queued
+        batch
           .filter((e) => !result.remaining.includes(e))
           .map(keyOf),
       )

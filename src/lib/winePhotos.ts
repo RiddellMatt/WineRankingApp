@@ -1,6 +1,6 @@
 import { resizeImageFile } from './imageResize'
 import { cancelledBy, getSupabase } from './supabase'
-import { photoWaitMs, stopIfCancelled, type WaitAgain } from './timeLimit'
+import { photoWaitMs, stopIfCancelled, TIDY_WAIT_MS, withTimeLimit, type WaitAgain } from './timeLimit'
 import { MAX_WINE_PHOTOS, normalizeWinePhotos } from './wineMoments'
 import type { Wine } from '../types'
 
@@ -70,7 +70,7 @@ async function uploadDataUrl(userId: string, wineId: string, dataUrl: string, si
   return data.publicUrl
 }
 
-async function removeDroppedPhotos(userId: string, wineId: string, kept: string[], signal?: AbortSignal): Promise<void> {
+async function removeDroppedPhotos(userId: string, wineId: string, kept: string[], signals: (AbortSignal | undefined)[]): Promise<void> {
   const folder = `${userId}/${wineId}`
   const keptPaths = new Set(
     kept.map(storagePathFromPublicUrl).filter((path): path is string => path?.startsWith(`${folder}/`) ?? false),
@@ -81,8 +81,8 @@ async function removeDroppedPhotos(userId: string, wineId: string, kept: string[
     .filter((file) => file.name && !keptPaths.has(`${folder}/${file.name}`))
     .map((file) => `${folder}/${file.name}`)
   if (drop.length === 0) return
-  // A later send may have added photos since this list was asked for.
-  stopIfCancelled(signal)
+  // Once this is given up, a later send may have added photos since the list was asked for.
+  signals.forEach(stopIfCancelled)
   await getSupabase().storage.from(WINE_PHOTO_BUCKET).remove(drop)
 }
 
@@ -101,9 +101,10 @@ export async function persistWinePhotos(userId: string, wine: Wine, signal?: Abo
   }
   waitAgain?.()
   try {
-    await removeDroppedPhotos(userId, wine.id, next, signal)
+    await withTimeLimit(TIDY_WAIT_MS, (tidying) => removeDroppedPhotos(userId, wine.id, next, [signal, tidying]))
+    waitAgain?.()
   } catch {
-    // A leftover file should not block saving the bottle.
+    // A leftover file, or a photo store that says nothing, should not block saving the bottle.
   }
   return { ...wine, photos: next }
 }

@@ -4,15 +4,19 @@
  * one from the queue it is each request (#580).
  */
 export const SAVE_WAIT_MS = 12_000
-/** The slowest connection a photo still gets through on, in bytes per ms: 5 kB a second. */
-const SLOWEST_UPLOAD = 5
+/** The same for the removal of photos a wine no longer uses, which a save doesn't need: the next one tries again (#580). */
+export const TIDY_WAIT_MS = 4_000
+/** What any photo gets, however small: the time for a slow answer. */
+const PHOTO_WAIT_MS = 30_000
+/** The slowest connection a photo of any size gets through on, in bytes per ms: 3 kB a second. */
+const SLOWEST_UPLOAD = 3
 /**
  * How long one photo sent from the queue may take. `fetch` doesn't say how much
  * of an upload has left the phone, so a slow one looks like a dead one until it
  * is answered, and gets the time its size needs.
  */
 export function photoWaitMs(dataUrl: string): number {
-  return SAVE_WAIT_MS + Math.ceil((dataUrl.length * 3) / 4 / SLOWEST_UPLOAD)
+  return PHOTO_WAIT_MS + Math.ceil((dataUrl.length * 3) / 4 / SLOWEST_UPLOAD)
 }
 /**
  * How long the screen waits for the launch's store check (#564). It only stops the

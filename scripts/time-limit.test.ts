@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { NoAnswerError, photoWaitMs, SAVE_WAIT_MS, stopIfCancelled, withTimeLimit } from '../src/lib/timeLimit.ts'
+import { NoAnswerError, photoWaitMs, stopIfCancelled, withTimeLimit } from '../src/lib/timeLimit.ts'
 
 test('a send with no answer is cancelled and fails as a dropped connection does (#525)', async () => {
   let signal: AbortSignal | undefined
@@ -53,9 +53,7 @@ test('a send that got one answer and then none ends, and asking for more time af
   await wait(40)
 })
 
-test('a photo gets the time its size needs on a slow connection, and a small one little more than any request (#580)', () => {
+test('a photo gets 30 seconds, and the time its size needs at 3 kB a second (#580)', () => {
   const photo = (bytes: number) => `data:image/jpeg;base64,${'A'.repeat((bytes * 4) / 3)}`
-  assert.ok(photoWaitMs(photo(300)) < SAVE_WAIT_MS + 200)
-  // 300 kB at 5 kB a second is a minute.
-  assert.equal(Math.round(photoWaitMs(photo(300_000)) / 1000), 72)
+  assert.deepEqual([300, 90_000, 300_000].map((bytes) => Math.round(photoWaitMs(photo(bytes)) / 1000)), [30, 60, 130])
 })

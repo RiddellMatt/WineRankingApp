@@ -140,7 +140,6 @@ export async function upsertWine(
   const normalized = await persistWinePhotos(userId, ensureWineId(wine), signal, waitAgain)
   const resolved = pref ?? resolveRankingPreference()
   const row = wineToRow(userId, normalized, resolved)
-  waitAgain?.()
   await prepareReferralForSession()
   stopIfCancelled(signal)
   waitAgain?.()
