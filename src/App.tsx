@@ -168,7 +168,7 @@ import {
   updateRankingPreference,
   type UserProfile,
 } from './lib/profileDb'
-import { nameLoad, startedRead, unansweredRead, type ProfileRead } from './lib/nameLoad'
+import { answeredRead, nameLoad, startedRead, unansweredRead, type ProfileRead } from './lib/nameLoad'
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
 import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
@@ -1173,6 +1173,7 @@ export default function App() {
       profileLoadRef.current = { userId, state: 'failed' }
       if (unread) noteUnconfirmed(userId)
     }
+    nameRetryUnansweredRef.current = null
     setProfileRead({ userId, reading: false, failed: unread })
     setProfile((current) => (current?.id === userId ? current : null))
   }
@@ -1202,11 +1203,14 @@ export default function App() {
 
   /** Whose tap on Try again, by the name, is still being shown. */
   const [nameRetryFor, setNameRetryFor] = useState<string | null>(null)
+  /** Whose Try again no read has answered yet, so it can't stay on "Trying…" for good. */
+  const nameRetryUnansweredRef = useRef<string | null>(null)
   function retryName() {
     const userId = accountId
     if (!userId) return
     // Long enough to see that the tap did something, when the answer comes at once.
     setNameRetryFor(userId)
+    nameRetryUnansweredRef.current = userId
     window.setTimeout(() => setNameRetryFor((current) => (current === userId ? null : current)), TRYING_MS)
     retryProfile()
   }
@@ -1330,6 +1334,7 @@ export default function App() {
   // Load profile for signed-in users, and again (`profileRetry`) after a load that failed.
   useEffect(() => {
     if (!cloudUser) {
+      nameRetryUnansweredRef.current = null
       profileLoadRef.current = null
       launchCheckedRef.current = null
       setLaunchChecked(null)
@@ -1352,12 +1357,14 @@ export default function App() {
       }
       setProfile((current) => (current?.id === userId ? current : null))
       // The read made once it is back is a first one again: nothing to say while it runs.
+      nameRetryUnansweredRef.current = null
       setProfileRead(null)
       setProfileLoaded(true)
       return
     }
     // A retry keeps the screen as it is.
     if (profileLoadRef.current?.userId !== userId) {
+      nameRetryUnansweredRef.current = null
       setProfileLoaded(false)
       setPlanReadFor(null)
       launchCheckedRef.current = null
@@ -1371,11 +1378,15 @@ export default function App() {
     let early: UserProfile | null = null
     // A request that never answers (dead Wi-Fi) counts as unread too.
     const quiet = window.setTimeout(() => {
-      setProfileRead((current) => unansweredRead(current, userId))
       if (profileLoadRef.current?.state !== 'loading' || !noteUnconfirmed(userId) || !early) return
       // Shown as Pro on the saved plan, which has just run out.
       setProfile((current) => (current?.id === userId ? { ...current, isPro: false } : current))
     }, PROFILE_QUIET_MS)
+    // Only a tap on Try again is timed: a first load says nothing until it fails (#643).
+    const retryWait =
+      nameRetryUnansweredRef.current === userId
+        ? window.setTimeout(() => setProfileRead((current) => unansweredRead(current, userId)), PROFILE_QUIET_MS)
+        : undefined
     let storeWait: number | undefined
     let screenWait: number | undefined
     /** The answer already on screen, which the end of the load must not apply again: a name may have been saved since. */
@@ -1401,6 +1412,11 @@ export default function App() {
       try {
         let ticket = profileOrder.start()
         let p = await fetchMyProfile()
+        if (p && !cancelled) {
+          nameRetryUnansweredRef.current = null
+          window.clearTimeout(retryWait)
+          setProfileRead((current) => answeredRead(current, userId))
+        }
         if (p) hear(p, ticket)
         if (
           !cancelled &&
@@ -1484,6 +1500,7 @@ export default function App() {
       cancelled = true
       launchRunningRef.current = false
       window.clearTimeout(quiet)
+      window.clearTimeout(retryWait)
       window.clearTimeout(storeWait)
       window.clearTimeout(screenWait)
     }

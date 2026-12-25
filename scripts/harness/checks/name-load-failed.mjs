@@ -107,22 +107,31 @@ export const check = async () => {
     const again = card.getByRole('button', { name: 'Try again' })
     const field = page.getByLabel('Display name')
 
-    held.at(1)
+    // A first load that is slow says nothing, however long it takes, until it fails.
+    held.at(1, DOWN)
     await page.reload()
     await held.asked
-    const answerFirst = held.release
     await openEditProfile(page)
-    await again.waitFor({ timeout: 15_000 })
+    await later(12_000)
+    assert.equal(await card.count(), 0, 'a slow first load')
+    server.down = DOWN
+    await held.release()
+    await again.waitFor()
+    server.down = undefined
 
-    // Trying again is a fresh read, and that one going unanswered gives the button back too.
-    held.at(1)
-    await again.click()
-    await held.asked
-    assert.equal(await card.getByRole('button').innerText(), 'Trying…')
-    assert.ok(await card.getByRole('button').isDisabled())
-    const answerSecond = held.release
-    await again.waitFor({ timeout: 15_000 })
-    assert.ok(await again.isEnabled())
+    // A Try again that gets no answer gives the button back, and the next tap is a fresh read.
+    const abandoned = []
+    for (let tries = 0; tries < 2; tries++) {
+      held.at(1)
+      await again.click()
+      await held.asked
+      assert.equal(await card.getByRole('button').innerText(), 'Trying…')
+      assert.ok(await card.getByRole('button').isDisabled())
+      abandoned.push(held.release)
+      await again.waitFor({ timeout: 15_000 })
+      assert.ok(await again.isEnabled())
+    }
+    const [answerFirst, answerSecond] = abandoned
 
     await again.click()
     await page.waitForFunction(() => document.querySelector('.account-profile-form input').value === 'Harper Ness')
@@ -139,5 +148,28 @@ export const check = async () => {
     await answerSecond()
     await later(1000)
     assert.deepEqual([await field.inputValue(), await card.count()], ['Harper N', 0])
+  })
+
+  await slowFollowUp()
+}
+
+const slowFollowUp = async () => {
+  // A Try again whose first read answers: the name was read, so a held follow-up is no failure.
+  const server = planServer('free')
+  const held = holdReads(server)
+  await withApp({ account: 'free', routes: server.routes, ...looks[0] }, async (page) => {
+    const card = page.getByRole('alert').filter({ hasText: MESSAGE })
+    server.down = DOWN
+    await page.reload()
+    await openEditProfile(page)
+    await card.waitFor()
+    server.down = undefined
+    held.at(2)
+    await card.getByRole('button', { name: 'Try again' }).click()
+    await held.asked
+    await later(12_000)
+    assert.equal(await card.count(), 0, 'first read answered, follow-up held')
+    await held.release()
+    await page.waitForFunction(() => document.querySelector('.account-profile-form input').value !== '')
   })
 }
