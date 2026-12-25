@@ -1,4 +1,4 @@
-import { friendDisplayLabel, type FriendProfile } from './friendsDb'
+import { friendDisplayLabel, friendProfileFromRow, type FriendProfile } from './friendsDb'
 import type { EventReactions } from './activityReactions'
 import { fetchFriendMilestoneEvents, type ActivityEventRow } from './activityEventsDb'
 import { wineFromRow } from './wineDb'
@@ -91,7 +91,6 @@ async function fillTaggedFriendNames(
     profiles.set(id, {
       id,
       displayName: typeof displayName === 'string' ? displayName.trim() : '',
-      email: '',
     })
   }
 }
@@ -174,12 +173,7 @@ export async function fetchFriendActivity(
   if (profileIdSet.length > 0) {
     const profileRows = await fetchProfilesByIds(profileIdSet)
     for (const row of profileRows) {
-      profiles.set(row.id, {
-        id: row.id,
-        displayName: row.display_name,
-        email: row.email,
-        avatarUrl: row.avatar_url ?? undefined,
-      })
+      profiles.set(row.id, friendProfileFromRow(row))
     }
   }
   await fillTaggedFriendNames(profiles, taggedIds)
@@ -187,7 +181,7 @@ export async function fetchFriendActivity(
   function taggedProfiles(wine: Wine): FriendProfile[] | undefined {
     const ids = wine.withFriendIds ?? []
     if (ids.length === 0) return undefined
-    return ids.map((id) => profiles.get(id) ?? { id, displayName: '', email: '' })
+    return ids.map((id) => profiles.get(id) ?? { id, displayName: '' })
   }
 
   const events: ActivityEvent[] = []
@@ -225,7 +219,6 @@ export function ownActivityActor(
   return {
     id: userId,
     displayName: displayName.trim() || email.split('@')[0] || 'You',
-    email,
     avatarUrl,
   }
 }

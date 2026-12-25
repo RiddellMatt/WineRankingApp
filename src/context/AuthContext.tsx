@@ -41,6 +41,7 @@ import {
   type WayInResult,
 } from '../lib/authWayIn'
 import { askConfirm, dismissToast, LONG_TOAST_MS, showError, showToast } from '../lib/feedback'
+import { forgetFriendRequestAddresses } from '../lib/friendRequestAddresses'
 import { clearGuestCarryOver } from '../lib/guestCarryOver'
 import { NEEDS_CONNECTION, setAccountAway, type Away } from '../lib/accountAway'
 import { endedAccountText, forgetEndedAccount, loadEndedAccount, noteEndedAccount } from '../lib/endedAccount'
@@ -776,6 +777,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     close()
     setPasswordRecovery(false)
     void import('../lib/howWasIt').then((m) => m.cancelAllHowWasIt())
+    forgetFriendRequestAddresses()
     resetAnalyticsUser()
     await syncRevenueCatUser(null).catch(() => {})
   }

@@ -1,7 +1,7 @@
 import type { User } from '@supabase/supabase-js'
 import type { RankingPreference } from '../types'
 import { withSupabaseAuthRetry } from './supabaseAuthRetry'
-import { getSupabase, type ProfileRow } from './supabase'
+import { getSupabase, type FriendProfileRow, type ProfileRow } from './supabase'
 import {
   AVATAR_REJECTED_MESSAGE,
   isAvatarUrlRejected,
@@ -315,21 +315,23 @@ export async function removeAvatar(): Promise<UserProfile> {
   return mapProfileRow(result.data as ProfileRow)
 }
 
-export async function fetchProfilesByIds(ids: string[]): Promise<ProfileRow[]> {
+/** The database doesn't have friend_profiles() yet (20261226). Its own policy still lets friends' rows through then. */
+function isMissingFriendProfiles(error: { code?: string } | null): boolean {
+  return error?.code === 'PGRST202'
+}
+
+/** The profiles of people you may see: friends, pending requests and yourself. Anyone else is left out. */
+export async function fetchProfilesByIds(ids: string[]): Promise<FriendProfileRow[]> {
   if (ids.length === 0) return []
 
   const supabase = getSupabase()
-  const attempts = [PROFILE_COLUMNS_FULL, PROFILE_COLUMNS_NO_RANKING, PROFILE_COLUMNS_BASE]
-
-  for (const columns of attempts) {
-    const result = await supabase.from('profiles').select(columns).in('id', ids)
-    if (!result.error) return (result.data ?? []) as unknown as ProfileRow[]
-    if (!isMissingAvatarColumn(result.error) && !isMissingProColumn(result.error)) {
-      throw result.error
-    }
+  const columns = 'id, display_name, avatar_url'
+  let result = await supabase.rpc('friend_profiles', { ids }).select(columns)
+  if (isMissingFriendProfiles(result.error)) {
+    result = await supabase.from('profiles').select(columns).in('id', ids)
   }
-
-  return []
+  if (result.error) throw result.error
+  return (result.data ?? []) as FriendProfileRow[]
 }
 
 function isMissingTastePriorColumn(error: { code?: string; message: string } | null): boolean {
@@ -337,8 +339,8 @@ function isMissingTastePriorColumn(error: { code?: string; message: string } | n
 }
 
 /**
- * Someone's taste quiz result: their own, or a friend's for their profile.
- * Null when they haven't taken it, or the database doesn't have the column yet.
+ * The signed-in person's own taste quiz result. Null when they haven't taken
+ * it, or the database doesn't have the column yet.
  */
 export async function fetchTastePrior(userId: string): Promise<TastePrior | null> {
   const { data, error } = await getSupabase()
@@ -351,6 +353,16 @@ export async function fetchTastePrior(userId: string): Promise<TastePrior | null
     throw error
   }
   return parseTastePrior((data as { taste_prior?: unknown } | null)?.taste_prior)
+}
+
+/** A friend's taste quiz result, for their cellar page. Null when they haven't taken it or aren't a friend. */
+export async function fetchFriendTastePrior(friendId: string): Promise<TastePrior | null> {
+  const { data, error } = await getSupabase()
+    .rpc('friend_profiles', { ids: [friendId] })
+    .select('taste_prior')
+  if (isMissingFriendProfiles(error)) return fetchTastePrior(friendId)
+  if (error) throw error
+  return parseTastePrior((data as { taste_prior?: unknown }[] | null)?.[0]?.taste_prior)
 }
 
 /** Save the signed-in person's taste quiz result. Pass null to clear it. */

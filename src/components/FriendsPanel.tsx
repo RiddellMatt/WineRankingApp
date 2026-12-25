@@ -24,15 +24,21 @@ import {
   fetchFriendships,
   findProfileByEmail,
   friendDisplayLabel,
+  friendRequestFailureMessage,
   removeFriendship,
   respondToRequest,
   sendFriendRequest,
   type Friendship,
 } from '../lib/friendsDb'
+import {
+  forgetFriendRequestAddress,
+  friendRequestAddresses,
+  rememberFriendRequestAddress,
+} from '../lib/friendRequestAddresses'
 import { requestNotificationsRefresh } from '../lib/notificationsRefresh'
 import { referralInviteUrl, shareReferralInvite } from '../lib/referrals'
 import type { RankingPreference, Wine } from '../types'
-import { askConfirm, failureMessage } from '../lib/feedback'
+import { askConfirm, dismissToast, failureMessage, showError } from '../lib/feedback'
 import { LoadError } from './LoadError'
 
 interface Props {
@@ -71,13 +77,13 @@ function FriendIdentity({
   friendship,
   userId,
   fallbackLabel,
-  showEmail = false,
+  address,
 }: {
   friendship: Friendship
   userId: string
   fallbackLabel?: string
-  /** Only for requests you sent, where you typed the address yourself. */
-  showEmail?: boolean
+  /** Only for requests you sent: what you typed, kept on this phone. */
+  address?: string
 }) {
   const name = friendDisplayLabel(friendship.friend, fallbackLabel ?? 'Someone')
   const friend = friendship.friend
@@ -89,14 +95,13 @@ function FriendIdentity({
     <div className="friends-row-main">
       <Avatar
         displayName={name}
-        email={friend?.email}
         avatarUrl={friend?.avatarUrl}
         seed={otherId}
         size="sm"
       />
       <div className="friends-identity">
         <span className="friends-name">{name}</span>
-        {showEmail && friend?.email && <span className="friends-email">{friend.email}</span>}
+        {address && <span className="friends-email">{address}</span>}
       </div>
     </div>
   )
@@ -130,7 +135,9 @@ export function FriendsPanel({
   /** The feed couldn't load and there's nothing older to show. */
   const [feedLoadFailed, setFeedLoadFailed] = useState(false)
   const [feedRetry, setFeedRetry] = useState(0)
-  const [info, setInfo] = useState('')
+  /** `requestId` is set while the line is about a request just sent. */
+  const [info, setInfo] = useState<{ text: string; requestId?: string } | null>(null)
+  const cancelFailed = useRef(false)
   const [inviteMessage, setInviteMessage] = useState('')
   // Copy link turns into "Copied" for a moment, then goes back.
   const [linkCopied, setLinkCopied] = useState(false)
@@ -172,6 +179,12 @@ export function FriendsPanel({
     setTab(requestedTab)
     onRequestedTabHandled?.()
   }, [requestedTab, onRequestedTabHandled])
+
+  // A request answered since it was sent no longer needs its typed address.
+  useEffect(() => {
+    const answered = friendships.filter((f) => f.requesterId === userId && f.status !== 'pending')
+    if (answered.length > 0) forgetFriendRequestAddress(userId, answered.map((f) => f.id))
+  }, [friendships, userId])
 
   const friends = useMemo(
     () => friendships.filter((f) => f.status === 'accepted'),
@@ -261,6 +274,8 @@ export function FriendsPanel({
     (f) => f.status === 'pending' && f.requesterId === userId,
   )
 
+  const typedAddresses = outgoing.length > 0 ? friendRequestAddresses(userId) : {}
+
   const feedEmptyHint = !friendshipsLoaded
     ? 'Loading activity…'
     : friendIds.length === 0
@@ -295,7 +310,7 @@ export function FriendsPanel({
 
   async function handleAddFriend() {
     setError('')
-    setInfo('')
+    setInfo(null)
     setBusy(true)
     try {
       const profile = await findProfileByEmail(email)
@@ -312,13 +327,14 @@ export function FriendsPanel({
         setError('You already have a pending or active friendship with that person.')
         return
       }
-      await sendFriendRequest(profile.id)
+      const requestId = await sendFriendRequest(profile.id)
+      rememberFriendRequestAddress(userId, requestId, email, outgoing.map((f) => f.id))
       track({ name: 'friend_request_sent' })
       setEmail('')
-      setInfo(`Friend request sent to ${profile.displayName}.`)
+      setInfo({ text: `Friend request sent to ${profile.displayName}.`, requestId })
       await reload()
     } catch (e) {
-      setError(failureMessage("Couldn't send the request.", e))
+      setError(friendRequestFailureMessage(e))
       console.warn('Friends action failed', e)
     } finally {
       setBusy(false)
@@ -357,6 +373,32 @@ export function FriendsPanel({
     }
   }
 
+  async function handleCancelRequest(id: string, name: string) {
+    const ok = await askConfirm({
+      title: `Cancel your request to ${name}?`,
+      confirmLabel: 'Cancel request',
+      cancelLabel: 'Keep request',
+      destructive: true,
+    })
+    if (!ok) return
+    // The last try's failure is about to stop being true.
+    if (cancelFailed.current) dismissToast()
+    cancelFailed.current = false
+    try {
+      await removeFriendship(id)
+    } catch (e) {
+      // A toast: the row tapped can be far below "Add a friend".
+      cancelFailed.current = true
+      showError(failureMessage("Couldn't cancel the request.", e), e)
+      return
+    }
+    setFriendships((rows) => rows.filter((f) => f.id !== id))
+    forgetFriendRequestAddress(userId, [id])
+    setError('')
+    setInfo((line) => (line?.requestId === id ? null : line))
+    await reload().catch((e) => console.warn('Could not load friends', e))
+  }
+
   async function handleBlock(friendId: string, name: string) {
     const ok = await askConfirm({
       title: `Block ${name}?`,
@@ -366,12 +408,12 @@ export function FriendsPanel({
     })
     if (!ok) return
     setError('')
-    setInfo('')
+    setInfo(null)
     try {
       await blockUser(friendId)
       requestNotificationsRefresh()
       await reload()
-      setInfo(`${name} is blocked.`)
+      setInfo({ text: `${name} is blocked.` })
     } catch (e) {
       setError(failureMessage("Couldn't block this person.", e))
       console.warn('Friends action failed', e)
@@ -380,12 +422,12 @@ export function FriendsPanel({
 
   async function handleUnblock(person: BlockedPerson) {
     setError('')
-    setInfo('')
+    setInfo(null)
     try {
       await unblockUser(person.id)
       requestNotificationsRefresh()
       await reload()
-      setInfo(`${person.displayName} is unblocked.`)
+      setInfo({ text: `${person.displayName} is unblocked.` })
     } catch (e) {
       setError(failureMessage("Couldn't unblock this person.", e))
       console.warn('Friends action failed', e)
@@ -636,7 +678,7 @@ export function FriendsPanel({
                 Send request
               </button>
             </div>
-            {info && <p className="auth-info">{info}</p>}
+            {info && <p className="auth-info">{info.text}</p>}
             {error && <p className="form-error">{error}</p>}
           </section>
 
@@ -646,8 +688,11 @@ export function FriendsPanel({
               <ul className="friends-list">
                 {outgoing.map((f) => (
                   <li className="friends-row" key={f.id}>
-                    <FriendIdentity friendship={f} userId={userId} fallbackLabel="Pending" showEmail />
-                    <button className="btn ghost small" onClick={() => handleRemove(f.id)}>
+                    <FriendIdentity friendship={f} userId={userId} fallbackLabel="Pending" address={typedAddresses[f.id]} />
+                    <button
+                      className="btn ghost small"
+                      onClick={() => handleCancelRequest(f.id, friendDisplayLabel(f.friend, 'this person'))}
+                    >
                       Cancel
                     </button>
                   </li>

@@ -6465,12 +6465,11 @@ html.native-ios .google .oauth-logo {
   font-weight: 600;
 }
 
+/* Wraps, never cut short: it's there to be checked. */
 .friends-email {
   font-size: var(--fs-13);
   color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .friends-row-actions {

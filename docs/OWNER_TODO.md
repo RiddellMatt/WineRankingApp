@@ -12,17 +12,17 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#607](https://github.com/RiddellMatt/WineRankingApp/pull/607): Friends: share only the profile fields the app needs, and limit friend lookups (#593)
+- [ ] [#633](https://github.com/RiddellMatt/WineRankingApp/pull/633): To-do: first friends migration applied, find-friend deployed (#593)
 
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
-1. [Approve or change the proposed ranking of the new issues](#rank-the-new-issues-2026-12-25): shifts will soon run out of ranked work without it.
-2. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-3. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
-4. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
-5. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
+2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
+3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
+4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+5. OK the [first friends migration](#friends-see-only-what-the-app-needs-593): it limits friend lookup, and the next TestFlight build needs it. The second one waits for that build.
 
 **In your phone's browser or mail**
 
@@ -43,7 +43,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-3. [AI scan (Gemini) billing](#launch-plan-547-2026-12-23) (#597). You said you'll do it; the launch plan recommends turning it on with a monthly cap before release, because a busy day could stop scans.
+3. [Turn on AI scan (Gemini) billing with a monthly cap](#launch-plan-547-2026-12-23) (#597). You chose the paid tier so Decanti can be offered in Europe; the photo notice (#616) can't go live before it's on.
 4. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
 5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
@@ -71,14 +71,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   1. On Android the app reads the Play install referrer (which ad or link led to the install) and sends it to PostHog with the account identifier.
   2. In Play Console → App content → Data safety, see whether that needs an answer under "App activity" or "Device or other IDs", used for analytics. If you're unsure, ask Claude in chat for the planned answers; no report has checked this form yet.
   Why: Google compares the form with what the app sends, the same way Apple does with App Privacy.
-
-### Rank the new issues (2026-12-25)
-
-- [ ] **Approve or change the proposed ranking of the 17 issues the night shift filed** (2026-12-25, day shift; the table is in [the shift log](https://github.com/RiddellMatt/WineRankingApp/issues/457#issuecomment-8064718360)). Reply on #457 or in chat with "ranking OK", or with changes.
-  - Proposed p0, before the store submission: #616 (say scan photos go to Google), #615 (revoke the Apple token when an account is deleted), #610 (default display name).
-  - Proposed p1: #624, #608, #617, #622, #613, #621, #603, #619, #614. Proposed p2: #620, #618, #609, #626, #625.
-  - Not yet looked at: #630 (found 2026-12-25: a sign-up after a sign-out may not be counted) and 22 older issues with no priority, listed in the same comment.
-  Why: shifts may only start items ranked p0 or p1. After #538 the only one found free is #627 (the simulator checks), which needs a paid simulator run to finish and comes from the session doing that work, so shifts will soon run out of ranked work.
 
 ### Where installs come from (#538)
 
@@ -116,6 +108,14 @@ Added 2026-12-24 by the day shift (10:10am ET; log on #457).
   2. Sign out, then sign in the way you normally do. Your wines and their photos should load.
   3. Tap "Find a bottle" on a wine, then "Privacy policy" in Settings. Both should open and close as before.
   Why: if the update broke sign-in or launch, every iPhone user would hit it.
+
+### Friends see only what the app needs (#593)
+
+Added 2026-12-24 by the night shift, order changed the same night. Two database changes (migrations) with one server function between them. Claude applies each migration after your OK in chat, and deploys the function without asking.
+
+- [ ] **OK the first migration, `20261226_friend_profiles_and_lookup_limit.sql`** (2026-12-24, PR #607). Reply "apply the first friends migration" in chat, before or after the pull request is merged. Claude applies it and signs in as both test accounts to check lookup, its limit and the friend list. Once the pull request is merged too, Claude deploys the `find-friend` function and makes a real call. Builds already on phones keep working. Why: it limits friend lookup to 20 a day per account, and the next build can't add friends by email without it.
+- [ ] **Then put the merged change on phones** (2026-12-24, PR #607). Ask Claude for a TestFlight build whenever you next want one; it doesn't need its own. Claude checks first that the migration is in and `find-friend` is deployed: any build made from `main` after the merge needs both. On that build, signed in: open Social, check the feed and your friends show names and photos, open a friend's cellar, and send and cancel one friend request (the address you typed shows under the name). Why: the second migration must wait for this build.
+- [ ] **OK the second migration, `20261227_profiles_owner_only.sql`, once every tester has that build** (2026-12-24, PR #607). In App Store Connect, TestFlight, check that nobody still uses an older build (expire the older ones if unsure), and the same for any Android testers. Then reply "apply the second friends migration". Claude applies it and checks it with both test accounts; open Social once more afterwards. Someone on an older build would see friends without names and an empty friend feed, and couldn't add anyone by email, until they update; their own cellar, scans and purchases keep working. Why: this is the step that makes profiles private to their owner and the lookup limit complete, so it should be in before the public release.
 
 ### Launch stops waiting for a silent store (#564 gap 3, PR #587)
 
@@ -220,12 +220,12 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   2. Google shows a TXT record. Add it at GoDaddy, which hosts this domain's DNS (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify. (Corrected 2026-12-24: the domain's name servers are GoDaddy's, not Cloudflare's.)
   3. Tell Claude when it's verified, or comment on #598.
   Why: the website has no traffic measurement, and Search Console only collects data from the day it's set up.
-- [ ] **Decide on AI scan (Gemini) billing before release** (2026-12-12, to-do review; parked by you 2026-12-12; out of Parked 2026-12-24, when you said on #547 "I will do this". Tracked as [#597](https://github.com/RiddellMatt/WineRankingApp/issues/597)). About 15 minutes in Google AI Studio.
-  1. Under Usage & Billing, then Rate Limit, check the requests per day for the Flash and Flash-Lite models on the Free tier, and compare them with the app's daily cap of 400 free and guest scans plus Pro scans.
-  2. Read Google's Gemini API terms for the Free tier: Google may use free-tier prompts and images to improve its products, and a paid tier doesn't. Decanti sends users' label and menu photos.
-  3. If either is a problem, click Set up billing on the key, then under Spend set a monthly spend limit. The launch plan recommends this.
-  4. Tell Claude what you chose, or comment on #597, so the privacy policy can be checked against it.
-  Why: on the Free tier scans start failing for everyone once Google's daily limit is hit, and users' photos may be used by Google, which the privacy policy should match.
+- [ ] **Turn on billing for the AI scans (Gemini), with a monthly cap** (2026-12-12; you decided on the paid tier, with Europe included, in chat on 2026-12-25. Tracked as [#597](https://github.com/RiddellMatt/WineRankingApp/issues/597)). About 15 minutes, before the release build (planned 2027-01-15 to 01-18).
+  1. In Google AI Studio, click **Set up billing** on Decanti's key. If it asks you to prepay, the minimum is usually $5; credits expire after 12 months.
+  2. On the **Spend** page, set **Monthly spend cap**. $25 was suggested as a start, to revisit at release. It can lag by about 10 minutes, so you could go slightly over.
+  3. Run one real scan in the app.
+  4. Tell Claude it's on, and the cap you set, or comment on #597, so the privacy policy can be checked against it.
+  Why: Google's terms allow only the paid tier for apps offered in the EEA. On the free tier Google may also use people's photos, and scans fail for everyone once its daily limit is hit. The in-app photo notice (#616) can't go live before this.
 
 ### Menu scan wine types (#537)
 
@@ -587,6 +587,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 - [x] **Close #511** (whites named by place labelled red). Done 2026-12-25 by the day shift: fixed on `main` by #544, re-read in the code; closed with the evidence on the issue. Your own menu-scan test stays on #537.
 - [x] **#430, confirm the scheduled scan-photo clean-up ran.** Done 2026-12-25: four scheduled runs succeeded (12-22 to 12-25) and no scan photo older than 48 hours is left. Closed.
+- [x] **Approve or change the proposed ranking of the 17 issues the night shift filed.** Done 2026-12-25: Matt approved it in chat ("go ahead with the 17 as proposed"). They are labelled, and Product ranked the other 23 issues that had no priority ([the shift log](https://github.com/RiddellMatt/WineRankingApp/issues/457#issuecomment-8066607107)).
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
 - [x] (merged 2026-12-24 on your word) **Decide PR #577 (#557, `gate:board`).** A grape counts only for its own type on saved wines too, so a saved wine's likely score can change after the update with no notice. Recommended: yes. Why: the menu card and the saved wine disagreed for the same bottle.

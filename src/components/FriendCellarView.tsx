@@ -6,7 +6,7 @@ import { Avatar } from './Avatar'
 import { ReportControl } from './ReportSheet'
 import { ProfileLevelBar } from './ProfileLevelBar'
 import { TasteCard } from './TasteCard'
-import { fetchTastePrior } from '../lib/profileDb'
+import { fetchFriendTastePrior } from '../lib/profileDb'
 import type { TastePrior } from '../lib/tasteQuiz'
 import { WineCard } from './WineCard'
 import { computePlayerLevel } from '../lib/playerLevel'
@@ -118,7 +118,7 @@ export function FriendCellarView({
     if (tastePrior !== undefined) return
     let cancelled = false
     setLoadedPrior(null)
-    void fetchTastePrior(userId)
+    void fetchFriendTastePrior(userId)
       .then((prior) => {
         if (!cancelled) setLoadedPrior(prior)
       })

@@ -2,7 +2,7 @@ import type { PostgrestError } from '@supabase/supabase-js'
 import type { WineActivityEventType } from './activityFeed'
 import type { BadgeTier } from './badges'
 import { tierLabel } from './badges'
-import { friendDisplayLabel, type FriendProfile } from './friendsDb'
+import { friendDisplayLabel, friendProfileFromRow, type FriendProfile } from './friendsDb'
 import { fetchProfilesByIds } from './profileDb'
 import type { ReactionType } from './activityReactions'
 import { getSupabase } from './supabase'
@@ -163,12 +163,7 @@ export async function fetchNotifications(limit = 40): Promise<AppNotification[]>
   if (actorIds.length > 0) {
     const profileRows = await fetchProfilesByIds(actorIds)
     for (const row of profileRows) {
-      profiles.set(row.id, {
-        id: row.id,
-        displayName: row.display_name,
-        email: row.email,
-        avatarUrl: row.avatar_url ?? undefined,
-      })
+      profiles.set(row.id, friendProfileFromRow(row))
     }
   }
 
