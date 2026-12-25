@@ -10,6 +10,10 @@ Newest first under To do. Each item says where it came from and why it matters. 
 
 Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a link for the full steps.
 
+### Pull requests waiting for your decision
+
+- [ ] [#605](https://github.com/RiddellMatt/WineRankingApp/pull/605): Lists workflow: use pull_request, because GitHub refuses pull_request_target
+
 ### Do now, on your phone
 
 **Reply to Claude in chat**
@@ -43,7 +47,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
 7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
-8. [Decide PR #585](#a-wine-added-offline-by-a-member-the-server-missed-564-gap-1-pr-585): a paying member the server missed keeps a wine added offline.
+8. [Decide PR #601](#ai-scan-card-for-a-member-the-server-missed-564-gap-2-pr-601): a paying member whose AI scan is refused is told Pro isn't linked yet, not offered Pro.
 
 ### Waiting for the next TestFlight build
 
@@ -61,8 +65,13 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 Added 2026-12-24 by the day shift (10:10am ET; log on #457).
 
-- [ ] **Decide PR #585.** A paying member whose purchase the server has missed no longer loses a 21st wine added offline: it stays on the phone with the unsent line and is sent once the purchase is linked. Read the gate's comment on the pull request for its label and the choices you'd be accepting; QA's one list of them is in its round 3 report there. Why: today the wine, its notes and its photo are thrown away after the app has already given points for it.
 - [ ] **Say how a phone check should make the server miss a Sandbox purchase** (open since #525; also asked under the night shift's #564 item below). Until then the phone check for this change, queued in `docs/team/NATIVE_CHECKS.md`, can't be run, and it ships tested in Chromium only.
+
+### Launch stops waiting for a silent store (#564 gap 3, PR #587)
+
+Added 2026-12-24 by the day shift (10:10am ET; log on #457).
+
+- [ ] **Say whether a failed name load should get its own message.** After a failed profile read while online, Edit profile fades the name field and says nothing. The UX tester suggests "Couldn't load your name." with Try again. That is new wording, so it waits for you; it would be a small follow-up pull request.
 
 ### Night shift, 2026-12-24 (log on #457)
 
@@ -73,6 +82,12 @@ Added 2026-12-24 by the night shift. Three pull requests and one spec are waitin
 - [ ] **Close #511** if you agree: it was already fixed on `main` by #544 (Product's note is on the issue).
 - [ ] **Rank #574** (saving a scanned wine keeps no grape or region, so the saved wine's likely score differs from the card's). Found tonight; not ranked.
 - [ ] **Delete the branch `claude/throwaway-launch-crash-495`** or tell Claude to. It crashes the app on purpose for the simulator check and must never be merged; it has no pull request.
+
+### AI scan card for a member the server missed (#564 gap 2, PR #601)
+
+Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
+
+- [ ] **Decide PR #601.** A paying member whose purchase the server has missed no longer sees "No free AI scans left" and an offer of Pro when a menu or shelf scan is refused. The card says your wording A, "Pro isn't linked yet", with Try again, and Use basic scan for a menu. Read "What this makes worse than today" in the pull request: someone whose Pro really has ended, but whose app still shows Pro, sees the same card. Why: today the app tells someone who has paid to pay.
 
 ### Shift tasks: answers on GitHub
 
@@ -500,6 +515,10 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
 - [x] (merged 2026-12-24 on your word) **Decide PR #577 (#557, `gate:board`).** A grape counts only for its own type on saved wines too, so a saved wine's likely score can change after the update with no notice. Recommended: yes. Why: the menu card and the saved wine disagreed for the same bottle.
 - [x] (merged 2026-12-24 on your word) **Look at PR #578 (#542 part A).** A full free cellar with an unsent change still shows a wine at large text. It restyles the free-limit banner on short screens, which is why it comes to you. Read the gate comment on the pull request for its label and reason.
+Ticked 2026-12-24 by the day shift (10:10am ET): Matt merged both pull requests.
+
+- [x] **Decide PR #585.** Merged by Matt 2026-12-24. A paying member whose purchase the server has missed no longer loses a 21st wine added offline: it stays on the phone with the unsent line and is sent once the purchase is linked. Read the gate's comment on the pull request for its label and the choices you'd be accepting; QA's one list of them is in its round 3 report there. Why: today the wine, its notes and its photo are thrown away after the app has already given points for it.
+- [x] **Decide PR #587, after #585.** Merged by Matt 2026-12-24. When the store is slow or silent at launch, Profile, the quiz card and the ranking question stop waiting after 5 seconds. The limit never changes anyone's plan. It also stops a guest's "Guest" being saved over a real account's name. It is built on #585, so merge that one first. Read the gate's comment on the pull request for its label and what you'd be accepting. Why: on weak signal Profile sat on "Loading profile…" and Edit profile could save the email's first part over a real name.
 - [x] **Answer the launch plan** (2026-12-23, issue #547). Matt answered in chat on 2026-12-24: move the release date if the Apple organisation account isn't ready on 2027-01-15, and release iPhone without waiting for Android.
 - [x] **Choose the store image order and how they get uploaded** (2026-12-23, issue #514). Matt left it to the Growth agent on 2026-12-24: cellar, menu scan, wine, passport, friends, dragged into App Store Connect by hand. Nothing is uploaded yet.
 - [x] **Decide three things about the store screenshots** (2026-12-23, issue #514). Matt answered in chat on 2026-12-23: direction B, Terracotta Label; the fifth caption is "Your wine passport, stamped as you taste.", the other four stay; the iPhone shots go without the tab bar, on Claude's recommendation, with no fake bar and no simulator run. The set is built from those answers (`docs/store/SCREENSHOTS.md`).

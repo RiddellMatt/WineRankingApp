@@ -637,6 +637,18 @@ export const missedMember = (options, run) => {
     return run(page, store, server)
   })
 }
+/** When the nth store check was made. */
+export const askedAt = async (store, n) => {
+  await store.asked(n)
+  return Date.now()
+}
+/** A `free` account with nothing saved, or a `member` the server missed; the page's store checks are held either way. */
+export const withSilentStore = (who, options, run) => missedMember(options, async (page, store, server) => {
+  if (who === 'free') await page.evaluate(() => ['decanti.pro.v1', 'decanti.pro-plan.v1'].forEach((key) => localStorage.removeItem(key)))
+  return run(page, store, server)
+})
+export const openProfile = (page) => page.getByRole('button', { name: 'Profile', exact: true }).evaluate((button) => button.click())
+export const rankingQuestion = (page) => page.getByRole('dialog', { name: 'Personalize your rankings' })
 /**
  * The app is handed the second person's session with no sign-out in between, as it
  * would be by another tab of this browser.
@@ -864,4 +876,22 @@ export async function startMissed(page, store) {
   store.answer(1, 'unconfirmed')
   await later(1500)
   await isPro(page)
+}
+
+export const scanCard = (page) => page.locator('.menu-scan .scan-failed-card')
+/** Opens Add and scans a photo of a short printed wine list as a menu or a shelf. */
+export async function scanMenuPhoto(page, mode) {
+  await page.locator('.tab-fab, .tabs-dock button, [aria-label="Tab bar"] button').filter({ hasText: 'Add' }).first().evaluate((button) => button.click())
+  await page.locator('.menu-scan').waitFor()
+  const photo = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 700 })
+    const draw = canvas.getContext('2d')
+    draw.fillStyle = '#fff'
+    draw.fillRect(0, 0, 1200, 700)
+    draw.fillStyle = '#000'
+    draw.font = '40px serif'
+    ;['RED WINES', '2019 Both Ridge Cabernet Sauvignon, Napa Valley 64', '2021 Plain Creek Pinot Noir, Oregon 48', '2020 Orchard Bend Merlot, Washington 52'].forEach((line, n) => draw.fillText(line, 60, 120 + n * 130))
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  await page.locator('.menu-scan input[type=file]').nth(mode === 'shelf' ? 1 : 0).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
 }

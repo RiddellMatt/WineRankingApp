@@ -129,3 +129,40 @@ test('a failed on-device menu scan shows the device failure, online or not', () 
   assert.doesNotMatch(`${device.title} ${device.detail}`, /offline|connection/i)
   assert.equal(device.retrySame, false)
 })
+
+// #564 gap 2: the app shows Pro, the server has missed the purchase.
+test('a member the server missed is told Pro isn\'t linked, never that free scans ran out', () => {
+  const server = { message: "You've used your free AI scans. Decanti Pro includes 30 menu and shelf scans a month.", code: 'pro_required' }
+  for (const mode of ['menu', 'shelf']) {
+    const failure = f.scanRequestFailure(mode, server, true, true)
+    // Matt's wording A, character for character.
+    assert.equal(failure.title, "Pro isn't linked yet")
+    assert.equal(failure.detail, 'AI scans start once your account has it. Close Decanti, open it again, then try the scan.')
+    assert.equal(failure.retrySame, true, mode)
+    assert.equal(failure.anotherPhoto, false, mode)
+    assert.equal(failure.scanKept, false, mode)
+    assert.equal(failure.basicFallback, mode === 'menu', mode)
+    assert.equal(failure.reason, 'pro_required')
+    // Free and guest accounts keep today's card.
+    assert.deepEqual(f.scanRequestFailure(mode, server, true, false), {
+      title: 'No free AI scans left', detail: server.message, anotherPhoto: false, retrySame: false, scanKept: false, reason: 'pro_required',
+    })
+    // Every other answer, and no connection, reads the same with or without Pro.
+    for (const code of [undefined, 'quota_exceeded', 'rate_limited', 'auth_required', 'network_error', 'upstream_error', 'bad_image']) {
+      assert.deepEqual(f.scanRequestFailure(mode, { message: 'x', code }, true, true), f.scanRequestFailure(mode, { message: 'x', code }, true, false), String(code))
+    }
+    assert.equal(f.scanRequestFailure(mode, server, false, true).title, "You're offline")
+  }
+})
+
+// Mounting the screen needs a browser (scripts/harness/checks/scan-pro-not-linked.mjs);
+// `onUpgrade` is the only way it opens Pro, and App.tsx sends paywall_viewed there.
+test('a refused scan opens Pro only for someone not shown as Pro when the answer lands', () => {
+  const src = readFileSync('src/components/MenuScan.tsx', 'utf8')
+  const start = src.indexOf('const failure = scanRequestFailure(')
+  const block = src.slice(start, src.indexOf('} finally {', start))
+  assert.match(src.slice(start - 60, start), /const proNow = proRef\.current/)
+  assert.match(block, /online,\s*proNow,\s*\)/)
+  assert.equal((block.match(/onUpgrade\(/g) ?? []).length, 1)
+  assert.match(block, /if \(scanError\?\.code === 'pro_required' && !proNow\) onUpgrade\(/)
+})

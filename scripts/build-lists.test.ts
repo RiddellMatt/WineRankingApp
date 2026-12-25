@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 // @ts-expect-error plain JavaScript, no types
-import { dated, deadLinks, NATIVE, nativeChecks, ownerTodo, TODO } from './build-lists.mjs'
+import { dated, deadLinks, NATIVE, nativeChecks, ownerTodo, TODO, waiting } from './build-lists.mjs'
 
 type Entry = { path: string; name: string; text: string }
 const root = new URL('..', import.meta.url).pathname
@@ -55,6 +55,29 @@ test('a link to a topic that was finished meanwhile becomes plain text, and an e
   } finally {
     rmSync(copy, { recursive: true, force: true })
   }
+})
+
+test('the to-do list names the open pull requests labelled gate:board, and only those', () => {
+  const pull = (number: number, labels: string[], state = 'open', title = `Change ${number}`) =>
+    ({ number, state, title, html_url: `https://github.com/o/r/pull/${number}`, labels: labels.map((name) => ({ name })) })
+  const pulls = [pull(7, ['gate:board']), pull(3, ['bug', 'gate:board']), pull(4, ['gate:auto']), pull(5, []), pull(6, ['gate:board'], 'closed')]
+  assert.deepEqual(waiting(pulls), ['### Pull requests waiting for your decision',
+    '- [ ] [#3](https://github.com/o/r/pull/3): Change 3\n- [ ] [#7](https://github.com/o/r/pull/7): Change 7'])
+  assert.deepEqual(waiting([pull(4, ['gate:auto'])]), [])
+  assert.deepEqual(waiting(), [])
+  // GitHub's pages (gh api --paginate --slurp) read the same as one list.
+  assert.deepEqual(waiting([[pull(7, ['gate:board'])], [pull(3, ['gate:board'])]]), waiting([pull(3, ['gate:board']), pull(7, ['gate:board'])]))
+  // A title is someone else's text: its brackets and tags stay text, and it stays on one line.
+  assert.deepEqual(waiting([pull(9, ['gate:board'], 'open', 'Fix [x](http://e.vil) <Sheet>\n cellar[0] a\\[b')])[1],
+    '- [ ] [#9](https://github.com/o/r/pull/9): Fix \\[x\\](http://e.vil) \\<Sheet\\> cellar\\[0\\] a\\\\\\[b')
+  const list: string = ownerTodo(root, pulls)
+  // After the line that says how Start here is ranked, before its first group.
+  const block = list.indexOf('### Pull requests waiting for your decision')
+  const intro = readFileSync(join(root, TODO.source, 'start/_intro.md'), 'utf8').trim()
+  assert.ok(block > list.indexOf(intro) && list.indexOf(intro) > list.indexOf('## Start here'))
+  assert.equal(list.slice(list.indexOf(intro) + intro.length, block).trim(), '', 'nothing sits between the intro and the block')
+  assert.deepEqual(deadLinks(list), [])
+  assert.equal(ownerTodo(root, []), ownerTodo(root), 'with none waiting the list is as it was')
 })
 
 test('each UI check is a file with its own title, and a check function', () => {

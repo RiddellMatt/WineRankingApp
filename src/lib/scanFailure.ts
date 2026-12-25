@@ -15,8 +15,9 @@ export interface ScanFailure {
   /** The analytics reason. */
   reason: string
   /**
-   * Offer "Use basic scan": the AI request failed for lack of a connection,
-   * and the on-device reader can read the same photo with no network.
+   * Offer "Use basic scan": the AI request failed for lack of a connection (or
+   * the server has missed the person's Pro, #564), and the on-device reader can
+   * read the same photo without either.
    * Never run automatically (#334): the person chooses the lower-quality read.
    */
   basicFallback?: boolean
@@ -73,15 +74,30 @@ export function offlineFailure(mode: ScanFailureMode, hasPhoto: boolean, request
 
 /**
  * A scan request that failed. `online` is the phone's view of the connection
- * when it failed; offline wins over whatever the error says.
+ * when it failed; offline wins over whatever the error says. `pro` is whether
+ * the app shows this person as Pro.
  */
 export function scanRequestFailure(
   mode: ScanFailureMode,
   error: { message: string; code?: string } | null,
   online: boolean,
+  pro = false,
 ): ScanFailure {
   if (!online) return offlineFailure(mode, true, true)
   const code = error?.code
+  // The app shows Pro but the server refused for want of it: it has missed the
+  // purchase (#564). Offering Pro would be wrong. Matt's wording, 2026-12-24.
+  if (code === 'pro_required' && pro) {
+    return {
+      title: "Pro isn't linked yet",
+      detail: 'AI scans start once your account has it. Close Decanti, open it again, then try the scan.',
+      anotherPhoto: false,
+      retrySame: true,
+      scanKept: false,
+      reason: 'pro_required',
+      basicFallback: mode === 'menu',
+    }
+  }
   if (code && LIMIT_CODES.has(code)) {
     return {
       title: limitTitle(code),

@@ -6889,6 +6889,12 @@ html.show-banner-ad .account-panel {
   color: var(--text-dim);
 }
 
+/* No name read yet (#564): faded like any unavailable control, even where a tap still says why. */
+.account-profile-form input:read-only,
+.account-profile-form .btn[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
 .account-delete p {
   margin: 0;
   color: var(--text-dim);

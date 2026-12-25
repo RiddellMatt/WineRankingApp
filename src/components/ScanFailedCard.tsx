@@ -10,7 +10,7 @@ interface Props {
   showScanKept: boolean
   onAnotherPhoto: () => void
   onRetrySame?: () => void
-  /** Read the same photo on this phone instead (offline or network failures only). */
+  /** Read the same photo on this phone instead (offline, network and missed-purchase failures only). */
   onBasicScan?: () => void
   /** Keep "Try another photo" next to the basic scan (the label form, where another photo can still help). */
   anotherPhotoWithBasic?: boolean
@@ -19,7 +19,7 @@ interface Props {
 /** A failed menu, shelf or label scan: what went wrong, and the next step. */
 export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onRetrySame, onBasicScan, anotherPhotoWithBasic }: Props) {
   const retry = failure.retrySame && onRetrySame
-  // With no connection, the basic scan is the step that works now, so it leads.
+  // With no connection, or Pro not linked yet, the basic scan is the step that works now, so it leads.
   const basic = failure.basicFallback && onBasicScan
   const showAnother = basic ? anotherPhotoWithBasic : failure.anotherPhoto
   return (
