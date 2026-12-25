@@ -490,6 +490,17 @@ export const fillOutbox = (page, names, photos = []) => page.evaluate(([key, cac
   const model = JSON.parse(localStorage.getItem(cache))[0]
   localStorage.setItem(key, JSON.stringify(names.map((name, n) => ({ op: 'upsert', wine: { ...model, id: crypto.randomUUID(), name, photos }, queuedAt: n + 1 }))))
 }, [`decanti.cellar-outbox.v1.${USER_ID}`, `decanti.cellar-cache.v1.${USER_ID}`, names, photos])
+/** A force-quit: the app gets no say in it, so the next load finds the storage as it is now. */
+export async function forceQuit(page) {
+  const kept = await page.evaluate(() => ({ ...localStorage }))
+  const id = String(Math.random())
+  await page.addInitScript(([stored, quit]) => {
+    if (sessionStorage.getItem('harness.quit') === quit) return
+    sessionStorage.setItem('harness.quit', quit)
+    localStorage.clear()
+    for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value)
+  }, [kept, id])
+}
 export const hide = (page, hidden) => page.evaluate((state) => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
   document.dispatchEvent(new Event('visibilitychange'))
