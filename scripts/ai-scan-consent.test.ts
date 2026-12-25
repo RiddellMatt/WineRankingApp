@@ -221,5 +221,5 @@ test('the event is typed and documented, and the policy says what the sheet says
   assert.match(policy, /does not use these photos to improve its products/)
   assert.match(policy, /More → Edit profile → Privacy/)
   assert.match(COPY.body, /Google \(Gemini\)/)
-  for (const words of [policy, COPY.body, COPY.settingDetail]) assert.match(words, /for abuse and safety checks/)
+  for (const words of [policy, COPY.body, COPY.settingDetail]) assert.match(words, /for abuse and safety checks, and for legal requirements\./)
 })
