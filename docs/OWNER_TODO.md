@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
-- [ ] [#645](https://github.com/RiddellMatt/WineRankingApp/pull/645): Match the privacy words to what the app does (#642)
 
 ### Do now, on your phone
 
@@ -164,10 +163,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   8. App Store Connect → Decanti → App Privacy: what is filled in today, and under Pricing and Availability, which countries.
   The AI scan tier has its own item (issue #597), and the ad consent messages are in [Google's ad consent messages](#googles-ad-consent-messages-558).
   Why: the security pages say "not checked" for each of these.
-- [ ] **Decide the 13 privacy mismatches** (2026-12-24, issue #594 pull request). Open https://github.com/RiddellMatt/WineRankingApp/blob/main/docs/security/6-privacy-mismatches.md#mismatches-for-matt and tell Claude "fix them all", or which to leave.
-  1. Claude then changes the privacy policy, the delete-account page, the iPhone privacy manifest and the planned answers in their own pull request.
-  2. When you fill in App Privacy in App Store Connect, use the corrected answers ([Privacy manifest](#privacy-manifest)).
-  Why: Apple compares the answers with what the app does, and the policy is a public promise.
 
 ### Wake a shift when you comment on GitHub (2026-12-24)
 
@@ -391,7 +386,7 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 - [ ] **Check the privacy manifest after the next TestFlight upload** (2026-12-19, issue #323, privacy manifest PR)
   1. After the next upload, look for an App Store Connect email with "ITMS-91053" or "Missing API declaration" (it may go to your Yahoo address). If one comes, paste its list of APIs to Claude.
-  2. When you fill in App Privacy in App Store Connect, use the answers in `docs/LAUNCH_READINESS.md` section 2. The manifest declares the same things, so keep them matching. If you answer differently (for example, label photos linked to the user), tell Claude so the manifest can be changed to match.
+  2. When you fill in App Privacy in App Store Connect, use the answers in `docs/LAUNCH_READINESS.md` section 2. The manifest declares the same things, so keep them matching. If you answer differently (for example, location as coarse), tell Claude so the manifest can be changed to match.
   Why: Apple checks the app's own manifest at upload and can reject a build if it's missing an API reason or disagrees with the App Privacy answers.
 
 ### Promo codes
@@ -604,6 +599,7 @@ Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
 - [x] **OK one simulator run for #570** (2026-12-24, night shift). Answer: wait until Jan 1, when the free Mac minutes reset. Recorded on #570.
 - [x] **Rank #574** (2026-12-24, night shift). Ranked `p2` by Product.
 - [x] **OK the first migration, `20261226_friend_profiles_and_lookup_limit.sql`** (2026-12-24, PR #607). Matt gave the OK in the launcher's chat on 2026-12-25. Applied the same morning and checked through the live API as the Pro test account: lookup returns only id, name and photo; the 21st try in a day answers 429; signed-out and direct calls are refused. PR #607 merged (`3de297a`) and `find-friend` deployed, version 1, with real calls and a clean log.
+- [x] **Decide the 13 privacy mismatches** (2026-12-24, issue #594 pull request) You said to draft fixes for all 13 in chat on 2026-12-25 and approved the wording by merging the pull request for #642. The Gemini one stays with #616 and #597. When you fill in App Privacy, use the corrected answers ([Privacy manifest](#privacy-manifest)).
 - [x] **Approve or change the proposed ranking of the 17 issues the night shift filed.** Done 2026-12-25: Matt approved it in chat ("go ahead with the 17 as proposed"). They are labelled, and Product ranked the other 23 issues that had no priority ([the shift log](https://github.com/RiddellMatt/WineRankingApp/issues/457#issuecomment-8066607107)).
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
