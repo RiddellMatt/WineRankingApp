@@ -44,6 +44,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
 7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
 8. [Decide PR #585](#a-wine-added-offline-by-a-member-the-server-missed-564-gap-1-pr-585): a paying member the server missed keeps a wine added offline.
+9. [Decide PR #587](#launch-stops-waiting-for-a-silent-store-564-gap-3-pr-587), after #585: the app stops waiting on a silent store after 5 seconds.
 
 ### Waiting for the next TestFlight build
 
@@ -63,6 +64,13 @@ Added 2026-12-24 by the day shift (10:10am ET; log on #457).
 
 - [ ] **Decide PR #585.** A paying member whose purchase the server has missed no longer loses a 21st wine added offline: it stays on the phone with the unsent line and is sent once the purchase is linked. Read the gate's comment on the pull request for its label and the choices you'd be accepting; QA's one list of them is in its round 3 report there. Why: today the wine, its notes and its photo are thrown away after the app has already given points for it.
 - [ ] **Say how a phone check should make the server miss a Sandbox purchase** (open since #525; also asked under the night shift's #564 item below). Until then the phone check for this change, queued in `docs/team/NATIVE_CHECKS.md`, can't be run, and it ships tested in Chromium only.
+
+### Launch stops waiting for a silent store (#564 gap 3, PR #587)
+
+Added 2026-12-24 by the day shift (10:10am ET; log on #457).
+
+- [ ] **Decide PR #587, after #585.** When the store is slow or silent at launch, Profile, the quiz card and the ranking question stop waiting after 5 seconds. The limit never changes anyone's plan. It also stops a guest's "Guest" being saved over a real account's name. It is built on #585, so merge that one first. Read the gate's comment on the pull request for its label and what you'd be accepting. Why: on weak signal Profile sat on "Loading profile…" and Edit profile could save the email's first part over a real name.
+- [ ] **Say whether a failed name load should get its own message.** After a failed profile read while online, Edit profile fades the name field and says nothing. The UX tester suggests "Couldn't load your name." with Try again. That is new wording, so it waits for you; it would be a small follow-up pull request.
 
 ### Night shift, 2026-12-24 (log on #457)
 
