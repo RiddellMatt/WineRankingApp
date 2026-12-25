@@ -41,10 +41,10 @@ The same terms say only Paid Services may be used when making an app available t
 
 ## What deleting an account removes
 
-- The sign-in, every table row tied to it, and its files in all four photo stores. Code: [`delete-account`](../../supabase/functions/delete-account/index.ts). Live: the deployed copy matches, and the table links delete with the account.
+- The sign-in, every table row tied to it, and its files in all four photo stores. Code: [`delete-account`](../../supabase/functions/delete-account/index.ts). Live on 2026-12-24, before #615: the deployed copy matched, and the table links delete with the account.
 - The copies on the phone. Code: [`clearLocalAccount.ts`](../../src/lib/clearLocalAccount.ts).
-- **It leaves:** the wine name in notices friends already got, the bare account ID in friends' wines that tagged the person (Live: table links), PostHog events (removed on request), entries in Supabase's sign-in log (#621; Live: `auth.audit_log_entries`), and purchase records at RevenueCat, Apple and Google. Code: nothing in `delete-account` contacts them. A full deletion wasn't run for this page.
-- Sign in with Apple: open in #615.
+- **It leaves:** the wine name in notices friends already got, the bare account ID in friends' wines that tagged the person (Live: table links), PostHog events (removed on request), entries in Supabase's sign-in log (#621; Live: `auth.audit_log_entries`), and purchase records at RevenueCat, Apple and Google. Code: nothing in `delete-account` contacts them, except Apple about Sign in with Apple (next line). A full deletion wasn't run for this page.
+- **Sign in with Apple** (#615): on iPhone, Apple's sheet confirms the deletion and the server asks Apple to revoke Decanti's access. No Apple token is stored. If that can't be confirmed (Android, a closed sheet, an error), the account is still deleted and the app says how to remove Decanti from the Apple Account. Code: [`appleRevoke.ts`](../../supabase/functions/_shared/appleRevoke.ts), `delete-account-apple.test.ts`, with Apple faked. Not checked: the real Apple, on an iPhone. Not live until the secrets, the function and a new build are out.
 
 ## Where this and the public promises differ
 

@@ -12,6 +12,7 @@ import {
   track,
 } from '../lib/analytics'
 import { saveAnalyticsOptOutToAccount } from '../lib/analyticsOptOutSync'
+import { confirmDeletionWithApple, hasNativeAppleSignIn } from '../lib/appleSignIn'
 import { deleteMyAccount } from '../lib/deleteAccount'
 import { useProCheckout } from './useProCheckout'
 import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
@@ -57,7 +58,10 @@ interface Props {
   onProfileSaved: (profile: UserProfile) => void
   /** After StoreKit/RevenueCat unlock; keeps Pro in UI when Supabase sync is still catching up. */
   onProUnlocked: (opts?: { fromNativeIap?: boolean }) => void
-  onSignOut: () => void
+  /** `notice`: what the welcome screen says once, after a deletion. */
+  onSignOut: (notice?: string) => void
+  /** The account has an Apple login, alone or beside another. */
+  appleLogin?: boolean
   /** Guest account: offer saving it instead of signing out. */
   guest?: boolean
   onSaveAccount?: () => void
@@ -77,6 +81,9 @@ interface Props {
   onDeleteArmedChange?: (armed: boolean) => void
 }
 
+/** Long enough to read the line that says Apple's sheet is coming. */
+const APPLE_NOTICE_MS = 900
+
 export function AccountPanel({
   profile,
   email,
@@ -92,6 +99,7 @@ export function AccountPanel({
   onProfileSaved,
   onProUnlocked,
   onSignOut,
+  appleLogin = false,
   guest = false,
   onSaveAccount,
   onSignIn,
@@ -124,6 +132,9 @@ export function AccountPanel({
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
+  /** Apple's part of a deletion: its sheet is up or about to be, or it didn't confirm (#615). */
+  const [appleStep, setAppleStep] = useState<'asking' | 'unconfirmed' | null>(null)
+  const deleteActionsRef = useRef<HTMLDivElement>(null)
   const online = useOnline()
   /** No profile read, so no name to save. */
   const noName = !profile
@@ -379,16 +390,33 @@ export function AccountPanel({
     setDeleteArmed(false)
     setDeleteConfirm('')
     setDeleteError('')
+    setAppleStep(null)
   }
 
-  async function handleDeleteAccount(e: FormEvent) {
-    e.preventDefault()
+  // Its message pushes the choices down, which can put them under the tab bar.
+  useEffect(() => {
+    if (appleStep === 'unconfirmed') deleteActionsRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [appleStep])
+
+  /** `withoutApple`: Apple didn't confirm, and the person wants the account gone anyway. */
+  async function handleDeleteAccount(withoutApple = false) {
     if (deleteConfirm !== 'DELETE' || deleteBusy || refuseWithoutConnection()) return
     setDeleteError('')
     setDeleteBusy(true)
     try {
-      await deleteMyAccount()
-      await onSignOut()
+      let code: string | undefined
+      if (appleLogin && !withoutApple && hasNativeAppleSignIn()) {
+        setAppleStep('asking')
+        await new Promise((resolve) => setTimeout(resolve, APPLE_NOTICE_MS))
+        code = (await confirmDeletionWithApple()) ?? undefined
+        if (!code) {
+          setAppleStep('unconfirmed')
+          setDeleteBusy(false)
+          return
+        }
+      }
+      setAppleStep(null)
+      await onSignOut(await deleteMyAccount({ login: appleLogin, code }))
     } catch (err) {
       setDeleteError(String((err as Error).message ?? err))
       setDeleteBusy(false)
@@ -455,7 +483,7 @@ export function AccountPanel({
           onSelect={(section) => onSettingsSectionChange(section)}
           onSeePlans={signedIn && path !== 'unavailable' ? onUpgrade : undefined}
           onThemeChange={applyMenuTheme}
-          onSignOut={signedIn ? onSignOut : undefined}
+          onSignOut={signedIn ? () => onSignOut() : undefined}
           onSignIn={guest ? onSaveAccount : !signedIn && cloudConfigured ? onSignIn : undefined}
           guest={guest}
           onReplayGuide={onReplayGuide}
@@ -589,7 +617,7 @@ export function AccountPanel({
               </button>
             ) : null}
             {deleteArmed ? (
-              <form className="account-delete-form" onSubmit={handleDeleteAccount}>
+              <form className="account-delete-form" onSubmit={(e) => { e.preventDefault(); void handleDeleteAccount() }}>
                 <label className="field">
                   <span>Type DELETE to confirm</span>
                   <input
@@ -602,14 +630,34 @@ export function AccountPanel({
                     disabled={deleteBusy}
                   />
                 </label>
-                <div className="account-delete-actions">
+                {/* Always on the page, so a screen reader announces what appears in it. */}
+                <div className="account-delete-status" role="status">
+                  {appleStep === 'asking' && <p>Apple will ask you to confirm.</p>}
+                  {appleStep === 'unconfirmed' && (
+                    <p>
+                      Apple couldn’t confirm, so nothing was deleted. Try again, or delete without
+                      Apple’s confirmation and remove Decanti from your Apple Account yourself.
+                    </p>
+                  )}
+                </div>
+                <div className="account-delete-actions" ref={deleteActionsRef}>
                   <button
                     type="submit"
                     className="btn danger"
                     disabled={deleteConfirm !== 'DELETE' || deleteBusy}
                   >
-                    {deleteBusy ? 'Deleting…' : 'Delete account'}
+                    {deleteBusy ? 'Deleting…' : appleStep === 'unconfirmed' ? 'Try again' : 'Delete account'}
                   </button>
+                  {appleStep === 'unconfirmed' && (
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      disabled={deleteConfirm !== 'DELETE'}
+                      onClick={() => void handleDeleteAccount(true)}
+                    >
+                      Delete without it
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn ghost"

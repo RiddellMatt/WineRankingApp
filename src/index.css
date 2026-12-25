@@ -6907,10 +6907,19 @@ html.show-banner-ad .account-panel {
   width: 100%;
 }
 
+.account-delete-status:empty {
+  display: none;
+}
+
 .account-delete-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  scroll-margin-bottom: 0.75rem;
+}
+
+.account-delete-actions .btn {
+  min-height: 44px;
 }
 
 .account-hint {

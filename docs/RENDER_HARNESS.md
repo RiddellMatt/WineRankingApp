@@ -63,7 +63,7 @@ await page.close() // the script ends once every page is closed
 
   `ads: 'eea'` or `'other'` makes the phone a fresh install that runs ads, in or outside the EEA. None are drawn: `window.harnessPhone.adCalls` lists the consent forms, tracking prompts and banners the app asked for. Google's consent check takes 400 ms (#558).
 
-  Saving a guest keeps their id; any other sign-in opens the `emailAccount` person, so pass one. Apple always takes the browser way, as on Android and older iOS builds: its native sheet isn't here. The rest of the phone stays the browser's: no ads, push or native tab bar, and a "Keyboard plugin is not implemented" page error on each load. It proves what the app does with these events, not when a real phone sends them.
+  Saving a guest keeps their id; any other sign-in opens the `emailAccount` person, so pass one. Apple takes the browser way, as on Android and older iOS builds, unless you pass `appleSheet: true`: then `window.harnessPhone.appleSheets` lists what each sheet was asked for, and `endAppleSheet(answer)` ends the one that is up, or closes it without an answer (#615). `appleLogin: true` gives the account an Apple login. The rest of the phone stays the browser's: no ads, push or native tab bar, and a "Keyboard plugin is not implemented" page error on each load. It proves what the app does with these events, not when a real phone sends them.
 - **Your own data:** `routes` answers single requests. A scan has no default answer, so give it one:
 
   ```js

@@ -171,6 +171,7 @@ import {
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
 import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
+import { hasAppleLogin } from './lib/deleteAccount'
 import { unsentChangesQuestion } from './lib/endedAccount'
 import { useOnline } from './lib/useOnline'
 import { NeedsConnection } from './components/NeedsConnection'
@@ -2977,10 +2978,10 @@ export default function App() {
   }
 
   // Signing out keeps unsent changes on the phone, for when this account signs in again (#452).
-  async function askToSignOut() {
+  async function askToSignOut(notice?: string) {
     const unsent = cloudUser ? loadOutbox(cloudUser.id).length : 0
     if (unsent > 0 && !(await askConfirm(unsentChangesQuestion(unsent)))) return
-    await signOut()
+    await signOut(notice)
   }
 
   const [retrying, setRetrying] = useState(false)
@@ -3128,7 +3129,8 @@ export default function App() {
             onRankingPreferenceSaved={(preference) => applyRankingPreference(preference, 'settings')}
             onProUnlocked={handleProUnlocked}
             away={away !== null}
-            onSignOut={() => askToSignOut()}
+            onSignOut={(notice) => askToSignOut(notice)}
+            appleLogin={hasAppleLogin(cloudUser)}
             onSignIn={() => exitOffline()}
             guest={isGuest}
             onSaveAccount={() => openSaveAccount('Add a login so your cellar is safe if you lose or replace this phone.')}

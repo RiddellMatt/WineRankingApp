@@ -120,8 +120,8 @@ function releaseBrowser() {
 }
 
 /** Runs before the app's own code on every load. */
-function prepare({ now, startedAt, storage, phone, build, privacyOptions, ads }) {
-  if (phone) window.harnessPhone = { platform: phone, build, opened: [], browserOpen: false, privacyOptions, privacyForms: 0, ads, adCalls: [] }
+function prepare({ now, startedAt, storage, phone, build, privacyOptions, ads, appleSheet }) {
+  if (phone) window.harnessPhone = { platform: phone, build, opened: [], browserOpen: false, privacyOptions, privacyForms: 0, ads, adCalls: [], appleSheets: appleSheet ? [] : null }
   // Only once: a relaunch finds what the app left, such as nothing after a sign-out.
   if (sessionStorage.getItem('harness.load') === null) {
     for (const [key, value] of Object.entries(storage)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
@@ -224,8 +224,11 @@ function choose(name, value, allowed) {
  *   'NOT_REQUIRED', 'REQUIRED' or 'UNKNOWN'
  * - `ads`: that phone runs ads, as a fresh install in the 'eea' or somewhere 'other'.
  *   `window.harnessPhone.adCalls` lists the consent forms, tracking prompts and banners asked for
+ * - `appleLogin`: the account signs in with Apple
+ * - `appleSheet`: that phone has Apple's own sheet. `window.harnessPhone.appleSheets` lists what
+ *   each was asked for, and `endAppleSheet(answer)` ends the one that is up; no answer closes it
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null, appleLogin = false, appleSheet = false } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, STORE_SIZES.includes(size) ? STORE_SIZES : SIZES)
@@ -233,11 +236,12 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   choose('phone', phone, [null, 'ios', 'android'])
   choose('privacyOptions', privacyOptions, ['NOT_REQUIRED', 'REQUIRED', 'UNKNOWN'])
   choose('ads', ads, [null, 'eea', 'other'])
+  if (appleSheet && !phone) throw badOption('phone', "'ios' with appleSheet", phone)
   if (ads && !phone) throw badOption('phone', "'ios' or 'android' with ads", phone)
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
   const files = loadBundle({ store, phone })
-  const backend = createBackend({ account, routes, emailAccount })
+  const backend = createBackend({ account, routes, emailAccount, appleLogin })
   const [width, height] = size.split('x').map(Number)
 
   openPages++
@@ -344,6 +348,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
     build,
     privacyOptions,
     ads,
+    appleSheet,
     storage: {
       ...(signedOut ? {} : { [phone ? PHONE_SESSION_KEY : SESSION_KEY]: JSON.stringify(backend.session()) }),
       'decanti.theme': THEMES[theme],

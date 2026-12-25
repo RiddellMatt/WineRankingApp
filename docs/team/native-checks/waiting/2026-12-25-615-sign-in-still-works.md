@@ -1,0 +1,1 @@
+- [ ] iOS (a phone) · #615 · the changed Apple plugin compiles in the build, and Continue with Apple still signs in on a new throwaway account: Apple's sheet offers to share name and email, and the name shows in the profile · if wrong: nobody can sign in with Apple, or new accounts lose their name · added 2026-12-25. Nothing here can compile Swift.

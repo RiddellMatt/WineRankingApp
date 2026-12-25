@@ -1,10 +1,13 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { requireUser } from '../_shared/auth.ts'
+import { appleIdsOf, revokeAppleAccess, type AppleFailure } from '../_shared/appleRevoke.ts'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import { captureServerError } from '../_shared/posthog.ts'
 
 /** Folders are `{userId}/{file}`. Postgres rows cascade from auth.users; these objects do not. */
 const BUCKETS = ['avatars', 'wine-photos', 'ai-scan-uploads', 'share-cards']
+/** How long a finished deletion may wait for the failure report to be sent. */
+const REPORT_MS = 2000
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -23,6 +26,15 @@ Deno.serve(async (req) => {
     if (body?.confirm !== 'DELETE') {
       return jsonResponse({ error: 'Type DELETE to confirm.' }, 400)
     }
+
+    // Before anything is deleted, so a deletion that fails can be tried again (#615).
+    const appleIds = appleIdsOf(user)
+    const appleFailure = appleIds && (await revokeAppleAccess(body.appleCode, appleIds, {
+      keyId: Deno.env.get('APPLE_SIWA_KEY_ID')?.trim(),
+      teamId: Deno.env.get('APPLE_SIWA_TEAM_ID')?.trim(),
+      keyP8: Deno.env.get('APPLE_SIWA_KEY_P8')?.trim(),
+    }))
+    const reported = appleFailure ? reportAppleFailure(appleFailure) : null
 
     for (const bucket of BUCKETS) {
       await removeUserFolder(admin, bucket, user.id)
@@ -46,13 +58,27 @@ Deno.serve(async (req) => {
       )
     }
 
-    return jsonResponse({ ok: true })
+    if (reported) await Promise.race([reported, new Promise((resolve) => setTimeout(resolve, REPORT_MS))])
+    // Older builds ignore appleAccess. Without an Apple login it isn't there.
+    return jsonResponse(appleIds ? { ok: true, appleAccess: appleFailure ? 'not_removed' : 'removed' } : { ok: true })
   } catch (err) {
     console.error('delete-account:', err)
     await captureServerError('delete-account', err)
     return jsonResponse({ error: 'Could not delete the account.' }, 500)
   }
 })
+
+/** Only what AppleFailure holds: the step, the HTTP status and Apple's error name. */
+async function reportAppleFailure({ step, status, error }: AppleFailure): Promise<void> {
+  console.warn('delete-account: Apple access not removed', step, status ?? '', error ?? '')
+  // No code (Android, or "Delete without it") and another person's Apple Account are not faults.
+  if (step === 'no_code' || step === 'different_account') return
+  await captureServerError('delete-account', new Error(`Apple access not removed: ${step}`), {
+    step: `apple_${step}`,
+    ...(status !== undefined && { status }),
+    ...(error !== undefined && { apple_error: error }),
+  })
+}
 
 /**
  * Removes everything under `{userId}/`, including sub-folders: wine photos
