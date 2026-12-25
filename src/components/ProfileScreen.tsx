@@ -3,7 +3,7 @@ import { NeedsConnection } from './NeedsConnection'
 import { ProfilePanel } from './ProfilePanel'
 import type { AccountSettingsSection } from './accountSettings'
 import type { RankingPreference, Wine } from '../types'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import type { TastePrior } from '../lib/tasteQuiz'
 
 type AccountPanelProps = ComponentProps<typeof AccountPanel>
@@ -28,6 +28,8 @@ interface Props extends AccountPanelProps {
   onTakeTasteQuiz?: () => void
   yearRecap?: { year: number; soFar: boolean } | null
   onOpenYearRecap?: () => void
+  /** The card that asks for a name, while it is due. */
+  namePrompt?: ReactNode
 }
 
 export function ProfileScreen({
@@ -52,6 +54,7 @@ export function ProfileScreen({
   onTakeTasteQuiz,
   yearRecap,
   onOpenYearRecap,
+  namePrompt,
   ...accountProps
 }: Props) {
   if (surface === 'profile') {
@@ -74,6 +77,7 @@ export function ProfileScreen({
           onTakeTasteQuiz={onTakeTasteQuiz}
           yearRecap={yearRecap}
           onOpenYearRecap={onOpenYearRecap}
+          namePrompt={namePrompt}
         />
       )
     }

@@ -18,6 +18,8 @@ import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
 import { trialEndLabel } from '../lib/proTrial'
 import { trialIsActive } from '../../supabase/functions/_shared/proTrial'
 import { redeemProOnServer } from '../lib/proApi'
+import { ownDisplayName } from '../lib/displayName'
+import { noteNameSaved } from '../lib/namePrompt'
 import { avatarFailureMessage, updateDisplayName, uploadAvatar, removeAvatar, type UserProfile } from '../lib/profileDb'
 import type { RankingPreference } from '../types'
 import { applyAppIcon, loadStoredAppIcon, type AppIconVariant } from '../lib/appIcon'
@@ -187,8 +189,7 @@ export function AccountPanel({
   savedThemeRef.current = savedTheme
   savedIconRef.current = savedIcon
   const resolvedEmail = profile?.email || email || ''
-  const resolvedName =
-    profile?.displayName || email?.split('@')[0] || 'Wine lover'
+  const resolvedName = ownDisplayName(profile?.displayName)
 
   useEffect(() => {
     setDisplayName(profile?.displayName ?? '')
@@ -336,6 +337,7 @@ export function AccountPanel({
     setProfileBusy(true)
     try {
       const next = await updateDisplayName(displayName)
+      noteNameSaved(next, email)
       onProfileSaved(next)
       setProfileInfo('Display name saved.')
     } catch (err) {
