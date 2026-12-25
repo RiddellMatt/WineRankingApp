@@ -33,12 +33,12 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #610 | Default display name for new accounts | Not started |
 | #582 | Ad privacy choices | Not started |
 | #603 | A paying member the server has missed | Not started |
-| #613 | Blocking someone: badge tiers should follow the block like the rest of the profile | Not started |
-| #614 | Limit repeated friend requests, tags and reactions that each send a push | Not started |
+| #613 | Blocks: see the issue | Not started |
+| #614 | Limits: see the issue | Not started |
 | #615 | Account deletion: revoke Sign in with Apple tokens | Not started |
 | #616 | Say in the app that AI scan photos go to Google, and ask before the first one | Not started |
 | #617 | User reports: an alert and a written review process | Not started |
-| #619 | Push tokens saved by older builds: bring them under the current protection before release | Not started |
+| #619 | Push: see the issue | Not started |
 | #620 | iPhone: see the issue | Not started |
 | #621 | Account deletion: the sign-in log keeps entries after the account is gone | Not started |
 | #618 | [Security audit](../SECURITY_AUDIT.md) finding 8 | Optional; not started |

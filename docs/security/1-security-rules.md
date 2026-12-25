@@ -42,7 +42,7 @@ Audit finding 8: open in #618. See the [audit](../SECURITY_AUDIT.md).
 | New guest accounts | 10 per internet address per hour, in Supabase's own limit | Record: Matt set it 2026-12-12. The hour is from [Supabase's rate limit docs](https://supabase.com/docs/guides/auth/rate-limits), read 2026-12-25 |
 | Sign-in, sign-up and reset tries | Set in Supabase | Not checked: dashboard only |
 | Friend lookups | Changes with #593 | Live: that migration isn't applied yet |
-| Actions that send someone else a notice | Open in #614 | See the issue |
+| Other limits under review | Open in #614 | See the issue |
 
 ## Keeping parts up to date
 
