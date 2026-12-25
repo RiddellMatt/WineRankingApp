@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { GOOGLE, NEEDS_CONNECTION, PROFILES, holdReads, later, looks, openEditProfile, openSaveSheet, planServer, skipAhead, startSignIn, tab, withApp } from '../check-helpers.mjs'
+import { GOOGLE, NEEDS_CONNECTION, PROFILES, holdReads, later, looks, openSaveSheet, planServer, skipAhead, startSignIn, tab, withApp } from '../check-helpers.mjs'
 import { assertClearOfTabBar, finishSignIn } from '../index.mjs'
 
 export const name = 'name card: asks on Profile and Friends while nobody chose the name, saves without a relaunch, stays after a failed save, waits 7 days after "Not now" (#610)'
@@ -15,13 +15,20 @@ function called(displayName, account = 'free') {
   return server
 }
 
-async function fits(page, where) {
+/** `openEditProfile`, with the tab bar drawn over the page's own tabs. */
+async function editFromMore(page) {
+  await tab(page, 'More')
+  await page.getByRole('button', { name: /Edit profile|Account/ }).first().click()
+  return page.getByLabel('Display name')
+}
+
+async function fits(page, where, line = 'Friends see “Wine lover” right now.') {
   const box = await card(page).evaluate((element) => ({
     words: element.innerText.split('\n').filter(Boolean),
     spills: [element, ...element.querySelectorAll('*')].some((part) => part.scrollWidth > part.clientWidth + 1 || part.getBoundingClientRect().right > innerWidth),
     small: [...element.querySelectorAll('button')].some((button) => button.getBoundingClientRect().height < 44),
   }))
-  assert.deepEqual(box, { words: ['Choose the name friends see', 'Choose name', 'Not now'], spills: false, small: false }, where)
+  assert.deepEqual(box, { words: ['Choose the name friends see', line, 'Choose name', 'Not now'], spills: false, small: false }, where)
   for (const label of ['Choose name', 'Not now']) await assertClearOfTabBar(page.getByRole('button', { name: label }))
 }
 
@@ -52,15 +59,19 @@ export const check = async () => {
 
   // Each name nobody chose; the person's own screens call a blank one Wine lover.
   for (const blank of ['', 'harness']) {
-    await withApp({ account: 'free', routes: called(blank).routes }, async (page) => {
+    await withApp({ account: 'free', tabBar: 'ios', routes: called(blank).routes }, async (page) => {
       await openProfile(page)
       await card(page).waitFor()
       const shown = blank || 'Wine lover'
       assert.equal(await page.locator('.profile-panel-name').innerText(), shown)
       assert.equal(await page.locator('.header-profile .avatar').getAttribute('title'), shown)
-      const field = await openEditProfile(page)
+      await fits(page, shown, blank ? `Friends see “${blank}” right now.` : 'Friends see no name for you right now.')
+      // Through More the field is as it was: only the card starts it empty.
+      const field = await editFromMore(page)
       assert.equal(await page.locator('.account-hero-name').innerText(), shown)
       assert.equal(await field.inputValue(), blank)
+      assert.equal(await field.evaluate((input) => input === document.activeElement), false)
+      assert.equal(await page.locator('.nav-back').innerText(), 'More')
     })
   }
 
@@ -72,51 +83,99 @@ export const check = async () => {
       assert.equal(await card(page).count(), 0, where)
     }
   }
-  await withApp({ account: 'free', tabBar: 'ios' }, (page) => none(page, 'a real name'))
+  await withApp({ account: 'free', tabBar: 'ios' }, async (page) => {
+    await none(page, 'a real name')
+    const field = await editFromMore(page)
+    assert.equal(await field.inputValue(), 'Harper Ness')
+    assert.equal(await field.evaluate((input) => input === document.activeElement), false)
+    assert.equal(await page.locator('.nav-back').innerText(), 'More')
+  })
   await withApp({ account: 'guest', tabBar: 'ios', routes: called('Wine lover', 'guest').routes }, (page) => none(page, 'guest'))
-  await withApp({ account: 'free', tabBar: 'ios', offline: true, routes: called('Wine lover').routes }, (page) => none(page, 'offline start'))
+  // Unread, someone whose sign-in carries no name isn't called Wine lover in the header.
+  const unnamed = async (page, where) => {
+    assert.equal(await page.locator('.header-profile .avatar').getAttribute('title'), 'You', where)
+    await none(page, where)
+  }
+  await withApp({ account: 'free', tabBar: 'ios', offline: true }, (page) => unnamed(page, 'offline start'))
   const down = called('Wine lover')
   down.down = { status: 500, body: { message: 'down' } }
-  await withApp({ account: 'free', tabBar: 'ios', routes: down.routes }, (page) => none(page, 'unread'))
+  await withApp({ account: 'free', tabBar: 'ios', routes: down.routes }, (page) => unnamed(page, 'unread'))
 
-  // Choose name: Edit profile, a refused save and an offline one keep the card, a good one ends it.
-  const server = called('Wine lover')
-  let refuse = false
-  const route = server.routes[PROFILES]
-  const routes = { ...server.routes, [PROFILES]: (request) => (refuse && request.method === 'PATCH' ? { status: 500, body: { message: 'Could not save.' } } : route(request)) }
-  await withApp({ account: 'free', tabBar: 'ios', routes }, async (page) => {
-    await tab(page, 'Social')
-    await page.getByRole('button', { name: 'Choose name' }).click()
-    const field = page.getByLabel('Display name')
-    await field.waitFor()
-    assert.equal(await page.locator('.header-page-title').innerText(), 'Edit profile')
-    await assertClearOfTabBar(field)
-    await shot(page, 'edit profile')
-    const save = page.getByRole('button', { name: 'Save name' })
+  // Choose name: an empty field, ready to type. A refused save and an offline one keep the card, a good
+  // one ends it, and Back returns to the tab the card was on.
+  for (const from of ['Social', 'Profile']) {
+    const server = called('Wine lover')
+    let refuse = false
+    const route = server.routes[PROFILES]
+    const routes = { ...server.routes, [PROFILES]: (request) => (refuse && request.method === 'PATCH' ? { status: 500, body: { message: 'Could not save.' } } : route(request)) }
+    await withApp({ account: 'free', tabBar: 'ios', routes }, async (page) => {
+      const field = page.getByLabel('Display name')
+      const save = page.getByRole('button', { name: 'Save name' })
+      const title = () => page.locator('.header-page-title').innerText()
+      const choose = async () => {
+        await page.getByRole('button', { name: 'Choose name' }).click()
+        await field.waitFor()
+        assert.equal(await title(), 'Edit profile', from)
+        assert.equal(await field.inputValue(), '', from)
+        assert.equal(await field.evaluate((input) => input === document.activeElement), true, `${from}: ready to type`)
+        assert.equal(await page.locator('.nav-back').innerText(), from)
+      }
+      const back = async () => {
+        await page.locator('.nav-back').click()
+        await page.locator('.header-profile').waitFor()
+        await later(400)
+        assert.equal(await title(), from)
+      }
+      if (from === 'Social') await tab(page, 'Social')
+      else await openProfile(page)
+      await choose()
+      await assertClearOfTabBar(field)
+      await shot(page, `edit profile from ${from}`)
 
-    refuse = true
-    await field.fill('Ada Vale')
-    await save.click()
-    await page.locator('.account-flash .form-error').waitFor()
-    await openAgain(page)
-    refuse = false
+      refuse = true
+      await page.keyboard.type('Ada Vale')
+      await save.click()
+      await page.locator('.account-flash .form-error').waitFor()
+      assert.equal(await field.inputValue(), 'Ada Vale', 'what was typed stays')
+      await back()
+      await card(page).waitFor()
+      refuse = false
 
-    await page.getByRole('button', { name: 'Choose name' }).click()
-    await field.fill('Ada Vale')
-    await page.context().setOffline(true)
-    await save.click()
-    await page.getByText(NEEDS_CONNECTION).first().waitFor()
-    await page.context().setOffline(false)
-    await openAgain(page)
+      await choose()
+      await field.fill('Ada Vale')
+      await page.context().setOffline(true)
+      await save.click()
+      await page.getByText(NEEDS_CONNECTION).first().waitFor()
+      await page.context().setOffline(false)
+      await back()
+      await card(page).waitFor()
 
-    await page.getByRole('button', { name: 'Choose name' }).click()
-    await field.fill('Ada Vale')
-    await save.click()
-    await page.getByText('Display name saved.').waitFor()
-    await tab(page, 'Social')
-    await none(page, 'saved')
+      await choose()
+      await field.fill('Ada Vale')
+      await save.click()
+      await page.getByText('Display name saved.').waitFor()
+      assert.equal(await field.inputValue(), 'Ada Vale', 'the saved name shows')
+      await back()
+      assert.equal(await card(page).count(), 0, 'saved')
+      assert.equal(await page.getByText('Display name saved.').count(), 0, `${from}: the message stays behind`)
+      await none(page, 'saved')
+      await openProfile(page)
+      assert.equal(await page.locator('.profile-panel-name').innerText(), 'Ada Vale')
+      // Edit profile reached through More afterwards is as before.
+      await editFromMore(page)
+      assert.equal(await field.inputValue(), 'Ada Vale')
+      assert.equal(await page.locator('.nav-back').innerText(), 'More')
+    })
+  }
+
+  // Left by the tab bar instead, the card's visit is over.
+  await withApp({ account: 'free', tabBar: 'ios', routes: called('Wine lover').routes }, async (page) => {
     await openProfile(page)
-    assert.equal(await page.locator('.profile-panel-name').innerText(), 'Ada Vale')
+    await page.getByRole('button', { name: 'Choose name' }).click()
+    await tab(page, 'Social')
+    const field = await editFromMore(page)
+    assert.equal(await field.inputValue(), 'Wine lover')
+    assert.equal(await page.locator('.nav-back').innerText(), 'More')
   })
 
   // Not now: gone from both tabs and after a relaunch, back after 7 days.
@@ -134,7 +193,7 @@ export const check = async () => {
 
   // Saving the name as it is says it is wanted, after a relaunch too.
   await withApp({ account: 'free', routes: called('harness').routes }, async (page) => {
-    await openEditProfile(page)
+    await editFromMore(page)
     await page.getByRole('button', { name: 'Save name' }).click()
     await page.getByText('Display name saved.').waitFor()
     await tab(page, 'Social')
@@ -173,10 +232,4 @@ export const check = async () => {
     held.release()
     await card(page).waitFor()
   })
-}
-
-/** Edit profile has Back where the avatar was, so by the tab bar. */
-async function openAgain(page) {
-  await tab(page, 'Social')
-  await card(page).waitFor()
 }

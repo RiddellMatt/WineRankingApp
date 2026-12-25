@@ -62,7 +62,7 @@ import { UnsentChanges, UnsentStatus } from './components/UnsentChanges'
 import { showsUnsent } from './lib/unsentChanges'
 import { useUnsentChanges } from './lib/useUnsentChanges'
 import { ViewLoading } from './components/ViewLoading'
-import { ownDisplayName } from './lib/displayName'
+import { headerName } from './lib/displayName'
 import { namePromptShouldShow, snoozeNamePrompt } from './lib/namePrompt'
 import { TOP_LIST_MIN, TOP_LIST_SIZE, topListEntries, topListTitle } from './lib/topList'
 import { shareTopList } from './lib/topListShare'
@@ -605,9 +605,29 @@ export default function App() {
     }
   }
 
+  // Edit profile opened from the card that asks for a name: Back returns to where the card was.
+  const [nameEdit, setNameEdit] = useState<{ from: View; tab: NativeTabId; scrollTop: number } | null>(null)
+  useEffect(() => {
+    if (view !== 'more' || profileSettingsSection !== 'profile') setNameEdit(null)
+  }, [view, profileSettingsSection])
+
+  function leaveNameEdit({ from, tab, scrollTop }: NonNullable<typeof nameEdit>) {
+    void popPage(() => {
+      tabScrollRef.current[from] = scrollTop
+      restoreTabScrollRef.current = from
+      // Profile isn't a tab, so the tab bar goes back to the one it showed.
+      lastNativeTabRef.current = tab
+      if (from === 'profile') void selectNativeTab(tab)
+      setProfileSettingsSection('menu')
+      setView(from)
+    })
+  }
+
   // A pushed page puts Back in the nav bar's left slot, in place of the avatar.
   const friendPushed = view === 'friends' && Boolean(cloudUser && friendView)
-  const navBack = settingsPushed
+  const navBack = settingsPushed && nameEdit
+    ? { label: VIEW_PAGE_TITLES[nameEdit.from], onClick: () => leaveNameEdit(nameEdit) }
+    : settingsPushed
     ? {
         label: 'More',
         // Clear the "See plans" highlight too, or AccountPanel pushes Subscription straight back.
@@ -658,14 +678,9 @@ export default function App() {
   const selectTabRef = useRef(selectTab)
   selectTabRef.current = selectTab
 
-  // Before the profile is read, the name the sign-in carries stands in for it.
   const signInNames = cloudUser?.user_metadata
   const headerProfileLabel = cloudUser
-    ? ownDisplayName(
-        profile
-          ? profile.displayName
-          : ((signInNames?.display_name ?? signInNames?.full_name ?? signInNames?.name) as string | undefined),
-      )
+    ? headerName(profile, (signInNames?.display_name ?? signInNames?.full_name ?? signInNames?.name) as string | undefined)
     : 'You'
 
   // Each tab keeps its place, as in iOS: switching tabs puts the list back
@@ -1727,7 +1742,9 @@ export default function App() {
   })
   const namePrompt = namePromptDue && accountId ? (
     <NamePromptCard
+      name={ownProfile?.displayName.trim() ?? ''}
       onChoose={() => {
+        setNameEdit({ from: view, tab: lastNativeTabRef.current, scrollTop: contentRef.current?.scrollTop ?? 0 })
         setFriendView(null)
         setAccountHighlight(false)
         setProfileSettingsSection('profile')
@@ -3196,6 +3213,7 @@ export default function App() {
             yearRecap={yearRecapReady ? { year: recapYear, soFar: isYearSoFar(recapYear) } : null}
             onOpenYearRecap={() => openYearRecap('profile')}
             namePrompt={namePrompt}
+            choosingName={nameEdit !== null}
             onExport={handleExport}
             onImport={handleImportClick}
             onImportHistory={() => openHistoryImport('settings')}

@@ -82,6 +82,8 @@ interface Props {
   onUpgrade?: () => void
   /** Told while "Type DELETE to confirm" is on screen, so that nothing opens over it. */
   onDeleteArmedChange?: (armed: boolean) => void
+  /** Opened from the card that asks for a name: the field starts empty, ready to type. */
+  choosingName?: boolean
 }
 
 export function AccountPanel({
@@ -115,10 +117,14 @@ export function AccountPanel({
   onImportHistory,
   onUpgrade,
   onDeleteArmedChange,
+  choosingName = false,
 }: Props) {
   const subscriptionRef = useRef<HTMLElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
-  const [displayName, setDisplayName] = useState(profile?.displayName ?? '')
+  const [nameSaved, setNameSaved] = useState(false)
+  // The name they haven't chosen isn't put in the field, to be deleted by hand.
+  const startEmpty = choosingName && !nameSaved
+  const [displayName, setDisplayName] = useState(startEmpty ? '' : (profile?.displayName ?? ''))
   const [profileError, setProfileError] = useState('')
   const profileErrorRef = useRef<HTMLParagraphElement>(null)
   const [profileBusy, setProfileBusy] = useState(false)
@@ -192,8 +198,8 @@ export function AccountPanel({
   const resolvedName = ownDisplayName(profile?.displayName)
 
   useEffect(() => {
-    setDisplayName(profile?.displayName ?? '')
-  }, [profile?.displayName])
+    setDisplayName(startEmpty ? '' : (profile?.displayName ?? ''))
+  }, [profile?.displayName, startEmpty])
 
   // It shows at the top, which can be scrolled away from the buttons at large text.
   useEffect(() => {
@@ -339,6 +345,7 @@ export function AccountPanel({
       const next = await updateDisplayName(displayName)
       noteNameSaved(next, email)
       onProfileSaved(next)
+      setNameSaved(true)
       setProfileInfo('Display name saved.')
     } catch (err) {
       setProfileError(String((err as Error).message ?? err))
@@ -537,6 +544,7 @@ export function AccountPanel({
                   required
                   enterKeyHint="done"
                   autoComplete="nickname"
+                  autoFocus={choosingName}
                   // Until the name is read there is none to edit, and the read would replace what was typed (#564).
                   readOnly={noName}
                 />

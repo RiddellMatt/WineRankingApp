@@ -101,3 +101,11 @@ test("the app's own screens say Wine lover for a blank name, and own rows say Yo
   assert.equal(feed.actorLabel(actor, 'me'), 'You')
   assert.equal(avatar.avatarInitial(''), '?')
 })
+
+test("an unread profile isn't called Wine lover in the header (#610)", () => {
+  assert.equal(names.headerName(null), 'You')
+  assert.equal(names.headerName(null, '  '), 'You')
+  assert.equal(names.headerName(null, ' Ada '), 'Ada')
+  assert.equal(names.headerName({ displayName: 'Plum' }, 'Ada'), 'Plum')
+  assert.equal(names.headerName({ displayName: ' ' }, 'Ada'), 'Wine lover')
+})
