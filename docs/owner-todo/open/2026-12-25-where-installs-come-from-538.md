@@ -1,7 +1,7 @@
 ### Where installs come from (#538)
 
 - [ ] **Read the new privacy policy wording** (2026-12-25, issue #538, pull request #629). About 2 minutes. It went live when that pull request merged.
-  1. Open decantiwine.com/privacy.html and read **How you found the app**. It says the app asks Apple or Google Play when it first opens, before anyone can turn usage data off, and that turning it off stops this from the next launch.
+  1. Open decantiwine.com/privacy.html and read **How you found the app**. It says the app asks Apple or Google Play when it first opens, before anyone can turn usage data off, that PostHog, our analytics provider, receives the answer, and that turning usage data off stops this from the next launch.
   2. If you'd rather nothing is asked before the person can choose, tell Claude in chat, before the build with #538 goes to review. The app would then have to ask permission or wait, and some ad installs would go uncounted.
   Why: it is new public text about people's data, and it promises what the app does.
 - [ ] **Match the App Privacy answer to the new data** (2026-12-25, issue #538). About 3 minutes, at a computer, before the build with #538 goes to review.

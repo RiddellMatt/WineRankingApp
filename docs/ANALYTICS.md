@@ -91,6 +91,7 @@ Asked for at the first launch, before anyone could turn usage sharing off, then 
 - **An iPhone install from one of our own links is `organic_or_unknown` here.** Apple doesn't tell the app; it reports those links in App Store Connect (below).
 - **The first install wins.** That is the one that sends the account's `signed_up`. A second phone or a reinstall doesn't change it. If it has no answer yet (no signal, say), the account is `organic_or_unknown` until a later launch of that install gets one, for up to 10 launches. It stays `organic_or_unknown` if the person signs out or reinstalls before then.
 - **Accounts whose `signed_up` didn't come from an app install with this feature** (older accounts, or a sign-up on the website) get the first answer any of their phones has, if Apple or Google still has one (Google keeps it for 90 days). Until then `install_source` is empty.
+- **It is also empty** for an account made with usage sharing off (turned on again, a later launch fills it once the store has answered), and while the account's sign-up claim is still undecided (offline, or no profile row yet).
 - With usage sharing off when the app opens, nothing is read or sent, to RevenueCat either. Turned off later, PostHog gets nothing more at once; Apple's and RevenueCat's part stops at the next launch.
 - No tracking prompt is involved. Apple's token doesn't need one ([RevenueCat](https://www.revenuecat.com/docs/integrations/attribution/apple-search-ads), "does not require user consent"), and Apple says the answer "does not provide information that identifies a user or device" ([Apple Ads](https://ads.apple.com/app-store/help/reporting/0028-apple-ads-attribution-api)).
 
@@ -153,7 +154,7 @@ The **Decanti launch** dashboard has *Filter out internal and test users* on for
 13. **Pushes that bring people back:** `push_opened` by `kind`, per week.
 14. **How wines get added:** `wine_added` by `method`.
 15. **Retention by kind of user:** PostHog's retention insight on `app_opened`, broken down by the person property `user_intent`. Do the same with the activation funnel and with `free_limit_reached` → `purchase_completed` to see which kind of user hits the wall and which pays. People who skipped the quiz have no `user_intent`: compare them too.
-16. **What an ad or link brings:** `signed_up` → `trial_started` → `trial_converted`, broken down by the person property `install_source`, then by `install_campaign`. Leave out `apple_ads_test`.
+16. **What an ad or link brings:** `signed_up` → `trial_started` → `trial_converted`, broken down by the person property `install_source`, then by `install_campaign`. Leave out `apple_ads_test`. **The ad and link numbers in this funnel are a minimum:** a funnel takes its breakdown from its first step by default, and `signed_up` says `organic_or_unknown` when someone signed up before the store answered, so they show as that through the whole funnel. To count sign-ups by the source known today, use the SQL query under [Where an install came from](#where-an-install-came-from).
 
 The first ten are on the **Decanti launch** dashboard in PostHog. Add 11–16 once the events arrive.
 
