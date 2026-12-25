@@ -1,5 +1,9 @@
 ### Where installs come from (#538)
 
+- [ ] **Read the new privacy policy wording** (2026-12-25, issue #538, pull request #629). About 2 minutes. It went live when that pull request merged.
+  1. Open decantiwine.com/privacy.html and read **How you found the app**. It says the app asks Apple or Google Play when it first opens, before anyone can turn usage data off, and that turning it off stops this from the next launch.
+  2. If you'd rather nothing is asked before the person can choose, tell Claude in chat, before the build with #538 goes to review. The app would then have to ask permission or wait, and some ad installs would go uncounted.
+  Why: it is new public text about people's data, and it promises what the app does.
 - [ ] **Match the App Privacy answer to the new data** (2026-12-25, issue #538). About 3 minutes, at a computer, before the build with #538 goes to review.
   1. App Store Connect → Decanti → App Privacy → **Usage Data → Advertising Data**. If you haven't filled in App Privacy yet, use `docs/LAUNCH_READINESS.md` section 2, which includes this.
   2. Under what it's used for, keep **Third-Party Advertising** and add **Analytics**. It stays linked to the user. Leave the tracking answer as it is.

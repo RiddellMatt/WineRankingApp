@@ -76,21 +76,22 @@ People are identified by their Supabase user id. No email, wine text, photos, au
 
 ## Where an install came from
 
-Read once on the first launch, kept on the phone, and saved as **person properties** (`src/lib/installSource.ts`, #538). To see any funnel or event by source, break it down by the person property `install_source`. That covers `signed_up` and `purchase_completed`, and the server's `trial_started`, because the project copies person properties onto each event as it arrives. `signed_up` waits for the answer: usually none at all, at most about 25 seconds after launch.
+Asked for at the first launch, before anyone could turn usage sharing off, then kept on the phone and saved as **person properties** (`src/lib/installSource.ts`, #538). To see any funnel or event by source, break it down by the person property `install_source`. That covers `signed_up` and `purchase_completed`, and the server's `trial_started`, because the project copies person properties onto each event as it arrives. `signed_up` never waits for the answer. If the store hasn't answered by then, the event says `organic_or_unknown`, and the person (so every later event) gets the real source when it arrives. To count sign-ups by the source known today, use `pdi.person.properties.install_source` in SQL.
 
 | Property | What it holds |
 |---|---|
-| `install_source` | `apple_search_ads` · `google_ads` · `campaign_link` (a Play link with a campaign name, below) · `organic_or_unknown` (everything else; never empty for an app install) · `apple_ads_test` (Apple's made-up answer on a phone in Developer Mode: leave it out) |
+| `install_source` | `apple_search_ads` · `google_ads` · `campaign_link` (a Play link with a campaign name, below) · `organic_or_unknown` (everything else, and the first install while there is no answer yet) · `apple_ads_test` (Apple's made-up answer on a phone in Developer Mode: leave it out) |
 | `install_campaign` | Apple: the campaign's number, as in Apple Ads. Android: the campaign name |
 | `install_ad_group` | Apple: the ad group's number. Android: `utm_content` |
-| `install_keyword` | Apple: the keyword's number, missing when Search Match chose the ad. Android: `utm_term` |
+| `install_keyword` | Apple: the keyword's number, `none` when Search Match chose the ad. Android: `utm_term` |
 
+- **All four are always written together,** with `none` for a detail the store didn't give. PostHog applies `$set_once` to each property on its own, so a gap could otherwise be filled by another install's answer.
 - **Apple gives numbers, not names.** RevenueCat's charts show the names, once its Apple Ads integration is on.
 - **Don't target Apple ads by age or gender.** Apple then answers "no ad" for every install from that ad group, and they count as `organic_or_unknown` ([Apple](https://developer.apple.com/documentation/adservices/aaattribution/attributiontoken())).
 - **An iPhone install from one of our own links is `organic_or_unknown` here.** Apple doesn't tell the app; it reports those links in App Store Connect (below).
-- **The first install wins.** A second phone doesn't change where someone came from. If the first launch gets no answer (no signal, say), the account is `organic_or_unknown` until a later launch gets one, for up to 10 launches.
-- People who had the app before this was added get a source on their next launch, if Apple or Google still has one (Google keeps it for 90 days).
-- With usage sharing off, nothing is read or sent, to RevenueCat either.
+- **The first install wins.** That is the one that sends the account's `signed_up`. A second phone or a reinstall doesn't change it. If it has no answer yet (no signal, say), the account is `organic_or_unknown` until a later launch of that install gets one, for up to 10 launches. It stays `organic_or_unknown` if the person signs out or reinstalls before then.
+- **Accounts whose `signed_up` didn't come from an app install with this feature** (older accounts, or a sign-up on the website) get the first answer any of their phones has, if Apple or Google still has one (Google keeps it for 90 days). Until then `install_source` is empty.
+- With usage sharing off when the app opens, nothing is read or sent, to RevenueCat either. Turned off later, PostHog gets nothing more at once; Apple's and RevenueCat's part stops at the next launch.
 - No tracking prompt is involved. Apple's token doesn't need one ([RevenueCat](https://www.revenuecat.com/docs/integrations/attribution/apple-search-ads), "does not require user consent"), and Apple says the answer "does not provide information that identifies a user or device" ([Apple Ads](https://ads.apple.com/app-store/help/reporting/0028-apple-ads-attribution-api)).
 
 ### Names for campaign links

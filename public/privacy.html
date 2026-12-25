@@ -56,10 +56,15 @@
           recordings. You can turn this off in Settings → Edit profile → Privacy.
         </li>
         <li>
-          <strong>How you found the app.</strong> When you first open the app, we ask Apple or
-          Google Play whether an ad or a link led to the install, and which campaign it was. We
-          keep that with your account identifier, so we know which ads and links work. It doesn’t
-          tell us who you are or what you do in other apps. It follows the same usage data switch.
+          <strong>How you found the app.</strong> When the app first opens, before you can change
+          any setting, we ask Apple or Google Play what led to the install. If there is no answer,
+          we ask again when you next open it, up to ten times in all. On iPhone, the answer says whether it was an
+          App Store ad. On Android, it says whether it was an ad or a link. It can include the
+          campaign, the ad group, and the keyword the ad was shown for. On iPhone, RevenueCat, which
+          runs our subscriptions, gets Apple’s answer too. We keep it with your account identifier, so
+          we know which ads and links work. It doesn’t tell us who you are or what you do in other
+          apps. If you turn usage data off, this stops the next time you open the app. That doesn’t
+          delete what was already sent.
         </li>
         <li>
           <strong>Push notification tokens.</strong> If you enable notifications, we store a device

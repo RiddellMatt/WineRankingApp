@@ -34,8 +34,6 @@ const APPLE_ATTRIBUTION_URL = 'https://api-adservices.apple.com/api/v1/'
 const APPLE_TRIES = 3
 const APPLE_RETRY_MS = 5_000
 const REQUEST_TIMEOUT_MS = 4_000
-/** Longer than every Apple try together; only a native call that never answers gets here. */
-export const LOOKUP_DEADLINE_MS = 25_000
 /** Launches that may ask before "unknown" becomes the final answer. */
 export const MAX_LAUNCHES = 10
 /** The campaign Apple's test answer always names. */
@@ -75,17 +73,28 @@ const GOOGLE_CLICK_IDS = ['gclid', 'gbraid', 'wbraid', 'gad_source']
 
 /** The Play Store's referrer (`utm_source=…&utm_campaign=…`) as person properties. */
 export function fromPlayReferrer(referrer: string): InstallProperties {
-  const params = new URLSearchParams(referrer)
+  const params = new URLSearchParams(decodedReferrer(referrer))
   const campaign = linkValue(params.get('utm_campaign'))
   const adGroup = linkValue(params.get('utm_content'))
   const keyword = linkValue(params.get('utm_term'))
   if (GOOGLE_CLICK_IDS.some((name) => params.has(name))) {
     return withDetails('google_ads', campaign, adGroup, keyword)
   }
+  // Play's word for an install no link led to, whatever source it names.
+  if (params.get('utm_medium')?.trim().toLowerCase() === 'organic') return UNKNOWN_INSTALL
   const from = params.get('utm_source')
-  // Play's own words for an install without a link: google-play / organic.
   const named = campaign ?? (from === 'google-play' ? undefined : linkValue(from))
   return named ? withDetails('campaign_link', named, adGroup, keyword) : UNKNOWN_INSTALL
+}
+
+/** A referrer still encoded as a whole (`utm_source%3Dqr`), as it is written in the link. */
+function decodedReferrer(referrer: string): string {
+  if (referrer.includes('=')) return referrer
+  try {
+    return decodeURIComponent(referrer)
+  } catch {
+    return referrer
+  }
 }
 
 /**
@@ -166,20 +175,24 @@ type StoredInstall = {
   /** The answer; missing while no launch has had one. */
   answer?: InstallProperties
   launches: number
-  /** Accounts told "unknown" before there was an answer, so a late one may replace it. */
-  guessedFor?: string[]
+  /** Accounts whose first install this is: it sent their `signed_up`. Gone at sign-out. */
+  firstFor?: string[]
 }
 
-export type PersonUpdate = {
-  set?: InstallProperties
-  setOnce?: InstallProperties
+/** All four, always: PostHog applies `$set_once` to each property on its own. */
+export type InstallRecord = Required<InstallProperties>
+
+export type PersonUpdate = { set: InstallRecord } | { setOnce: InstallRecord }
+
+/** A property left out could be filled in later by another install's answer. */
+function asRecord(install: InstallProperties): InstallRecord {
+  return { install_campaign: 'none', install_ad_group: 'none', install_keyword: 'none', ...install }
 }
 
 export type InstallSourceDeps = {
   /** False on the web, which isn't an install. */
   isApp: () => boolean
   lookUp: () => Promise<InstallProperties | null>
-  wait: (ms: number) => Promise<void>
 }
 
 export function createInstallSource(deps: InstallSourceDeps) {
@@ -209,37 +222,42 @@ export function createInstallSource(deps: InstallSourceDeps) {
   async function read(): Promise<void> {
     if (load().answer) return
     save({ ...load(), launches: load().launches + 1 })
-    const lookup = deps
-      .lookUp()
-      .catch(() => null)
-      .then((found) => {
-        const answer = found ?? (load().launches >= MAX_LAUNCHES ? UNKNOWN_INSTALL : null)
-        if (answer) save({ ...load(), answer })
-      })
-    await Promise.race([lookup, deps.wait(LOOKUP_DEADLINE_MS)])
+    const found = await deps.lookUp().catch(() => null)
+    const answer = found ?? (load().launches >= MAX_LAUNCHES ? UNKNOWN_INSTALL : null)
+    if (answer) save({ ...load(), answer })
   }
 
   return {
-    /** Reads it once per run; resolves when there is an answer or no more hope of one. */
+    /** Reads it once per run. Can take many seconds, so nothing may wait for it but the source itself. */
     ready(): Promise<void> {
       if (!deps.isApp()) return Promise.resolve()
       return (reading ??= read())
     },
 
+    /** This phone sends the account's `signed_up`, so its install is the account's first. */
+    markFirstInstall(userId: string): void {
+      if (!deps.isApp()) return
+      const { firstFor = [] } = load()
+      if (!firstFor.includes(userId)) save({ ...load(), firstFor: [...firstFor, userId] })
+    },
+
+    /** Drops the account ids. The answer stays: it is about the phone, not an account. */
+    forgetAccounts(): void {
+      if (!load().firstFor) return
+      const { answer, launches } = load()
+      save({ launches, ...(answer ? { answer } : {}) })
+    },
+
     /**
-     * What to record on an account, once `ready`. The first install wins
-     * (`setOnce`), so a second phone doesn't rewrite where someone came from.
-     * Only a guess of "unknown" made here is replaced when the answer arrives.
+     * What to record on an account now. Its first install may write over
+     * anything, even "unknown" while there is no answer yet. Any other install
+     * only fills a gap, and says nothing until it has an answer.
      */
     personUpdate(userId: string): PersonUpdate | null {
       if (!deps.isApp()) return null
-      const { answer, guessedFor = [] } = load()
-      if (!answer) {
-        if (!guessedFor.includes(userId)) save({ ...load(), guessedFor: [...guessedFor, userId] })
-        return { setOnce: UNKNOWN_INSTALL }
-      }
-      const known = answer.install_source !== 'organic_or_unknown'
-      return known && guessedFor.includes(userId) ? { set: answer } : { setOnce: answer }
+      const { answer, firstFor = [] } = load()
+      if (firstFor.includes(userId)) return { set: asRecord(answer ?? UNKNOWN_INSTALL) }
+      return answer ? { setOnce: asRecord(answer) } : null
     },
   }
 }
@@ -247,5 +265,4 @@ export function createInstallSource(deps: InstallSourceDeps) {
 export const installSource = createInstallSource({
   isApp: () => nativePlatform() !== 'web',
   lookUp: lookUpNative,
-  wait: waitFor,
 })
