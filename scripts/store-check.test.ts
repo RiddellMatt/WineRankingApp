@@ -19,6 +19,7 @@ const fake = {
   live: new Map<string, Info>(),
   cached: new Map<string, Info>(),
   storeDown: false,
+  optedOut: false,
   /** Runs before a call is answered. */
   before: {} as Record<string, (() => unknown) | undefined>,
   sync: (async () => ({ synced: true, isPro: true })) as () => Promise<unknown>,
@@ -46,7 +47,7 @@ Object.assign(globalThis, { storeCheckFake: fake, storeCheckSdk: sdk })
 const stubs: Record<string, string> = {
   '@revenuecat/purchases-capacitor': 'export const Purchases = globalThis.storeCheckSdk; export const LOG_LEVEL = {}; export const INTRO_ELIGIBILITY_STATUS = {}',
   './iapApi': 'export const syncRevenueCatEntitlement = () => { globalThis.storeCheckFake.calls.push("sync"); return globalThis.storeCheckFake.sync() }',
-  './analytics': 'export const captureError = (error, context) => void globalThis.storeCheckFake.reported.push({ error, context })',
+  './analytics': 'export const captureError = (error, context) => void globalThis.storeCheckFake.reported.push({ error, context }); export const isAnalyticsOptedOut = () => globalThis.storeCheckFake.optedOut',
   './platform': 'export const nativePlatform = () => globalThis.storeCheckFake.platform; export const isNativeApp = () => true',
   './openUrl': 'export const openExternalUrl = async () => {}',
 }
@@ -81,10 +82,12 @@ function hold(name: string) {
   }
   return { asked: asked.promise, go: () => answer.resolve() }
 }
+/** Apple's search-ad token goes to RevenueCat (#538). */
+const AD_TOKEN = 'enableAdServicesAttributionTokenCollection'
 const syncs = () => fake.calls.filter((call) => call === 'sync').length
 
 beforeEach(() => {
-  Object.assign(fake, { platform: 'ios', calls: [], user: '$anon', live: new Map(), cached: new Map(), storeDown: false, before: {}, sync: async () => ({ synced: true, isPro: true }), reported: [] })
+  Object.assign(fake, { platform: 'ios', calls: [], user: '$anon', live: new Map(), cached: new Map(), storeDown: false, optedOut: false, before: {}, sync: async () => ({ synced: true, isPro: true }), reported: [] })
 })
 
 test('subscribed: confirmed once the server has it, unconfirmed when the sync fails or still says no', async () => {
@@ -116,7 +119,7 @@ test('the cached record is dropped before the store is asked, after the sign-in'
   fake.cached.set(A, SUBSCRIBED)
   const { askStoreForPro } = await start()
   assert.equal(await askStoreForPro(A), 'inactive', 'the old record says subscribed')
-  assert.deepEqual(fake.calls.filter((call) => !['setLogLevel', 'configure'].includes(call)), [`logIn ${A}`, 'invalidateCustomerInfoCache', 'getCustomerInfo', 'getAppUserID'])
+  assert.deepEqual(fake.calls.filter((call) => !['setLogLevel', 'configure', AD_TOKEN].includes(call)), [`logIn ${A}`, 'invalidateCustomerInfoCache', 'getCustomerInfo', 'getAppUserID'])
 })
 
 test('the store can\'t be asked: unknown, even if the old record said subscribed', async () => {
@@ -203,8 +206,31 @@ test('the check never restores, buys or moves a subscription', async () => {
     fake.live.set(A, info)
     await (await start()).askStoreForPro(A)
   }
-  const allowed = new Set(['setLogLevel', 'configure', `logIn ${A}`, 'invalidateCustomerInfoCache', 'getCustomerInfo', 'getAppUserID', 'sync'])
+  const allowed = new Set(['setLogLevel', 'configure', AD_TOKEN, `logIn ${A}`, 'invalidateCustomerInfoCache', 'getCustomerInfo', 'getAppUserID', 'sync'])
   assert.deepEqual(fake.calls.filter((call) => !allowed.has(call)), [])
+})
+
+test('RevenueCat gets the Apple ads token once per run, after it is set up, on an iPhone that shares usage (#538)', async () => {
+  const asked = () => fake.calls.filter((call) => call === AD_TOKEN).length
+  const store = await start()
+  await store.syncRevenueCatUser(A)
+  await store.askStoreForPro(A)
+  assert.equal(asked(), 1)
+  assert.ok(fake.calls.indexOf(AD_TOKEN) > fake.calls.indexOf('configure'))
+  fake.calls = []
+  fake.optedOut = true
+  await (await start()).syncRevenueCatUser(A)
+  Object.assign(fake, { optedOut: false, platform: 'android' })
+  await (await start()).syncRevenueCatUser(A)
+  assert.equal(asked(), 0)
+})
+
+test('an ads token that fails or never comes back holds nothing up', async () => {
+  fake.live.set(A, SUBSCRIBED)
+  fake.before = { [AD_TOKEN]: DOWN }
+  assert.equal(await (await start()).askStoreForPro(A), 'confirmed')
+  fake.before = { [AD_TOKEN]: () => new Promise(() => {}) }
+  assert.equal(await (await start()).askStoreForPro(A), 'confirmed')
 })
 
 test('a launch\'s "nobody is signed in" that comes late doesn\'t sign the saved account out of the store', async () => {

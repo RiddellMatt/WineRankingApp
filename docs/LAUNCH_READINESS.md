@@ -57,7 +57,7 @@ Ranked by launch risk. Each is a checklist to run on the build you will submit.
   - Contact Info (email): App Functionality, linked to the user
   - User Content (photos): App Functionality
   - Purchases: App Functionality
-  - Identifiers and Usage Data (advertising): Third-Party Advertising, **used for tracking**
+  - Identifiers and Usage Data (advertising): Third-Party Advertising, **used for tracking**. *Advertising Data* also gets the purpose **Analytics** (which ad or link led to an install, #538)
   - Product Interaction and Crash Data (PostHog): Analytics, linked to the user, not tracking
   - **Location**: "Use current location" sends the phone's position to Photon (OpenStreetMap) to find the place name. Declare *Coarse Location → App Functionality, not linked to the user*. The current checklist leaves this out
   - Tracking: **Yes** (AdMob, after the ATT prompt)
