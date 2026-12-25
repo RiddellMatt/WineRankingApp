@@ -1,0 +1,102 @@
+# Saves a wine at each price: the button changes to "Saved to try" and nothing
+# else on the card moves (#405). Only for an iPhone SE at the default text size.
+# screen: menu
+# fresh: yes
+# needs: menu-cards menu-prices menu-saved:$185 menu-saved:$48 menu-saved:$18/$72 menu-saved:$64
+# resize: accessibility-extra-extra-extra-large
+# needs resized: menu-cards
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+# Short, slow swipes until it is high enough. Each moves less than the
+# screen holds, so momentum can't carry it past. The list ends above the note
+# "Your cellar is saved on this phone only." (builds with no server), so one
+# more short swipe takes the target clear of that edge and the tab bar.
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Save to try"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Save to try"
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 15000
+- tapOn: "Allow"
+- extendedWaitUntil:
+    visible: "Saved to try"
+    timeout: 15000
+- takeScreenshot: saved-1
+# The button just tapped says "Saved to try", so this is the next wine's.
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Save to try"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Save to try"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: saved-2
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Save to try"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Save to try"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: saved-3
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Save to try"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Save to try"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: saved-4
+# The script now changes the text size with these results still open.
+- assertVisible: "Saved to try"

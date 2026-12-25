@@ -1,6 +1,8 @@
-# Scrolls the ranking question to its last choice and picks it (#381). Only for
-# an iPhone SE at the largest text size: where less has to scroll, it fails.
+# Scrolls the ranking question to its last choice, by momentum and by hand, then
+# says "Not now" (#381). Only for an iPhone SE at the largest text size: where
+# less has to scroll, it fails. The app measures the choices and the fade.
 # screen: ranking
+# needs: ranking-open ranking-momentum ranking-end
 appId: com.northline.decanti
 ---
 # The script has already launched the app. This only brings it forward: an empty
@@ -11,33 +13,54 @@ appId: com.northline.decanti
 - extendedWaitUntil:
     visible: "Not now"
     timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: top
-# Maestro calls text visible while the scrolling box hides it, so "visible" says
-# nothing about the last choice (#627). Three things do: the heading, which
-# scrolls with the choices, has to leave the top of the phone's screen, so the
-# list moved; the last choice has to start higher than the note pinned under the
-# list; and a tap on its middle has to pick it, which closes the question. If the
-# note still covered it, the tap would do nothing.
+# Short flicks: the finger covers a small part of the way and the list glides on.
+# A second round, from the top again, in case the first ended under the finger.
 - repeat:
-    times: 10
-    while:
-      visible: "Personalize your rankings"
+    times: 2
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,55%"
+          duration: 60
+      - waitForAnimationToEnd:
+          timeout: 2000
+- swipe:
+    start: "50%,40%"
+    end: "50%,65%"
+    duration: 1000
+- swipe:
+    start: "50%,40%"
+    end: "50%,65%"
+    duration: 1000
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,52%"
+          duration: 60
+      - waitForAnimationToEnd:
+          timeout: 2000
+# To the end of the list, however far the flicks went.
+- repeat:
+    times: 3
     commands:
       - swipe:
           start: "50%,60%"
           end: "50%,40%"
-          duration: 1500
-# To the end of the list, however far the swipes above went.
-- swipe:
-    start: "50%,60%"
-    end: "50%,40%"
-    duration: 1500
+          duration: 1000
+# Maestro calls text visible while the scrolling box hides it (#627), so what
+# counts is the app's measurement. The heading, though, has to have left the top
+# of the phone's screen: the list moved.
 - assertNotVisible: "Personalize your rankings"
 - assertVisible:
     text: ".*Value counts most\\."
     above: "Skip it and both count equally\\..*"
 - takeScreenshot: bottom
-- tapOn: ".*Value counts most\\."
+- tapOn: "Not now"
 - extendedWaitUntil:
     notVisible: "Not now"
     timeout: 10000
