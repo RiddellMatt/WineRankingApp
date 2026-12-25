@@ -47,7 +47,7 @@ Record the build number. Walk this on that install.
 
 - [ ] Paid Apps agreement is Active
 - [ ] Privacy policy URL is `https://decantiwine.com/privacy.html`. The description includes working links to that page and `https://decantiwine.com/terms.html`
-- [ ] App Privacy: account info, photos you supply, purchases, and advertising data. **Tracking = Yes** (Device ID and Advertising Data, Third-Party Advertising)
+- [ ] App Privacy: the answers in `docs/LAUNCH_READINESS.md`, section (b) 2. **Tracking = Yes** (Device ID and Advertising Data, Third-Party Advertising)
 - [ ] Age rating includes alcohol references (expect 17+). Screenshots are 6.7-inch iPhone only
 - [ ] Review notes name a demo Decanti account and say Pro is Sandbox In-App Purchase, products `decanti_pro_annual` and `decanti_pro_monthly`
 

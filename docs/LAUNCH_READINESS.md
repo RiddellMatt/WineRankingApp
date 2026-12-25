@@ -54,12 +54,16 @@ Ranked by launch risk. Each is a checklist to run on the build you will submit.
 ### 2. App Store Connect listing (blocks submission)
 - [ ] Privacy policy URL: `https://decantiwine.com/privacy.html`. Support URL and **developer website**: `https://decantiwine.com`. The website is what AdMob checks for `app-ads.txt`
 - [ ] **App Privacy** answers:
-  - Contact Info (email): App Functionality, linked to the user
-  - User Content (photos): App Functionality
-  - Purchases: App Functionality
-  - Identifiers and Usage Data (advertising): Third-Party Advertising, **used for tracking**. *Advertising Data* also gets the purpose **Analytics** (which ad or link led to an install, #538)
-  - Product Interaction and Crash Data (PostHog): Analytics, linked to the user, not tracking
-  - **Location**: "Use current location" sends the phone's position to Photon (OpenStreetMap) to find the place name. Declare *Coarse Location → App Functionality, not linked to the user*. The current checklist leaves this out
+  - Contact Info (*Email Address*, *Name*): App Functionality, linked to the user, not tracking
+  - Contacts (*Contacts*: who your friends in the app are, which Apple calls a social graph; the phone's address book is never read): App Functionality, linked to the user, not tracking
+  - User Content (*Photos or Videos*): App Functionality, linked to the user, not tracking. Wine and profile photos are kept with the account
+  - User Content (*Other User Content*: notes, ratings, place names): App Functionality, linked to the user, not tracking
+  - Purchases (*Purchase History*): App Functionality, linked to the user, not tracking
+  - Identifiers (*User ID*, the account ID): App Functionality and Analytics, linked to the user, not tracking
+  - Identifiers (*Device ID*): Third-Party Advertising, App Functionality (the push token and the install ID) and Analytics (the random ID PostHog keeps for each install), linked to the user, **used for tracking** (the ads part)
+  - Usage Data (*Advertising Data*): Third-Party Advertising and Analytics (which ad or link led to an install, #538), linked to the user, **used for tracking**
+  - Usage Data (*Product Interaction*) and Diagnostics (*Crash Data*), both PostHog: Analytics, linked to the user, not tracking
+  - **Location**: "Use current location" sends the phone's position to Photon (OpenStreetMap) to find the place name. Declare *Precise Location*: App Functionality, not linked to the user, not tracking. The position is sent unrounded, which Apple counts as precise at three or more decimals
   - Tracking: **Yes** (AdMob, after the ATT prompt)
 - [ ] Age rating questionnaire answered with frequent alcohol references (expect 17+)
 - [ ] 6.7-inch iPhone screenshots only. Lead with the menu scan results, then the ranked cellar, then the friend feed

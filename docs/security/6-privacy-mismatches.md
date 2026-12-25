@@ -4,7 +4,7 @@ Checked 2026-12-24 and 2026-12-25. What the proof words mean: [README](README.md
 
 ## Mismatches for Matt
 
-Between the app and the policy, the [privacy manifest](../../ios/App/App/PrivacyInfo.xcprivacy) or the App Privacy answers planned in [launch readiness](../LAUNCH_READINESS.md) (section b.2). Nothing was changed. What is entered in App Store Connect: Not checked, no record of it here.
+Between the app and the policy, the [privacy manifest](../../ios/App/App/PrivacyInfo.xcprivacy) or the App Privacy answers planned in [launch readiness](../LAUNCH_READINESS.md) (section b.2). The list is as found; [where each stands](#where-each-stands) says what was done. What is entered in App Store Connect: Not checked, no record of it here.
 
 1. **Photos.** The manifest says they aren't linked to the person. Wine and profile photos are stored under the account.
 2. **Location.** The manifest and answers say coarse. "Use current location" sends the position unrounded, which Apple counts as precise at three or more decimals.
@@ -21,3 +21,27 @@ Between the app and the policy, the [privacy manifest](../../ios/App/App/Privacy
 13. **iPhone camera and photo permissions** mention scanning only, not wine and profile photos (Code: [`Info.plist`](../../ios/App/App/Info.plist), [`WinePhotoField.tsx`](../../src/components/WinePhotoField.tsx)).
 
 Also compared: email, purchases, usage, crashes, ad data and tracking. No other mismatch was found in those.
+
+## Where each stands
+
+Issue #642, 2026-12-25. Words and declarations only: what the app collects, stores and sends is the same.
+
+| # | State | Changed in |
+|---|---|---|
+| 1 | Fixed: linked to the person | Manifest, planned answers |
+| 2 | Fixed: Precise Location. The policy says the position is sent as precisely as the phone gives it | Manifest, planned answers, policy |
+| 3 | Fixed: Other User Content added | Manifest, planned answers |
+| 4 | Fixed: Name and User ID added | Manifest, planned answers, policy |
+| 5 | Fixed: App Functionality added to Device ID | Manifest, planned answers, policy |
+| 6 | Fixed in the policy. The share sheet's own notice is still #550 | Policy |
+| 7 | Fixed | Policy |
+| 8 | Fixed: Resend, GitHub Pages, install ID, time zone, blocks and reports | Policy |
+| 9 | Fixed in words: a "What stays" list. Clearing the sign-in log is still #621 | Delete-account page, policy |
+| 10 | Not changed here: #616 has the words, and they wait for billing (#597) | None |
+| 11 | Fixed: "Share usage stats". Phones show it from the next build | App, policy |
+| 12 | Fixed for what could be checked. Not stated: how long backups, the sign-in log and PostHog events are kept (Not checked, dashboards only) | Policy |
+| 13 | Fixed. Phones show it from the next build | `Info.plist` |
+
+Two more answers, not among the 13, went into the manifest and the planned answers on 2026-12-25 ([#645](https://github.com/RiddellMatt/WineRankingApp/pull/645)): **Contacts** for the friends list (App Functionality, linked, not tracking), and the **Analytics** purpose for **Device ID**, because PostHog keeps a random ID for each install.
+
+App Store Connect was not touched. Matt enters the answers from launch readiness when he fills in App Privacy ([to-do list](../OWNER_TODO.md), "Privacy manifest").

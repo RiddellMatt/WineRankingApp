@@ -37,7 +37,9 @@ import type { AccountSettingsSection } from './accountSettings'
 import { BackButton } from './BackButton'
 import { askConfirm } from '../lib/feedback'
 import { cantReachAccount, refuseWithoutConnection } from '../lib/accountAway'
+import { LoadError } from './LoadError'
 import { NeedsConnection } from './NeedsConnection'
+import type { NameLoad } from '../lib/nameLoad'
 import { useOnline } from '../lib/useOnline'
 
 interface Props {
@@ -55,6 +57,9 @@ interface Props {
   onRankingPreferenceSaved: (preference: RankingPreference) => Promise<void>
   highlightSubscription?: boolean
   onProfileSaved: (profile: UserProfile) => void
+  /** How the read of the name went, while it hasn't come (#643). */
+  nameLoad?: NameLoad
+  onRetryName?: () => void
   /** After StoreKit/RevenueCat unlock; keeps Pro in UI when Supabase sync is still catching up. */
   onProUnlocked: (opts?: { fromNativeIap?: boolean }) => void
   onSignOut: () => void
@@ -90,6 +95,8 @@ export function AccountPanel({
   onRankingPreferenceSaved,
   highlightSubscription = false,
   onProfileSaved,
+  nameLoad = 'waiting',
+  onRetryName,
   onProUnlocked,
   onSignOut,
   guest = false,
@@ -532,6 +539,15 @@ export function AccountPanel({
                   readOnly={noName}
                 />
               </label>
+              {/* Without a connection, a tap on Save name says why instead. */}
+              {noName && !nameRefuses && nameLoad !== 'waiting' && (
+                <LoadError
+                  message="Couldn't load your name."
+                  onRetry={onRetryName}
+                  retryLabel={nameLoad === 'retrying' ? 'Trying…' : undefined}
+                  busy={nameLoad === 'retrying'}
+                />
+              )}
               <button
                 type="submit"
                 className="btn primary small"
@@ -565,7 +581,7 @@ export function AccountPanel({
                         if (!cantReachAccount()) void saveAnalyticsOptOutToAccount(!e.target.checked)
                       }}
                     />
-                    <span>Share anonymous usage stats to help improve Decanti</span>
+                    <span>Share usage stats to help improve Decanti</span>
                   </label>
                 </li>
               </ul>
