@@ -5,6 +5,8 @@
 # Tests and scripts stay out: the deploy workflow runs them before it publishes the site.
 
 docs/owner-todo/*.md      todo
+docs/*CLAUDE.md           matt
 docs/team/APP.md          matt
+docs/team/agent-testers/* matt
 docs/SPEND_OVERRIDE.md    matt
 docs/*.md                 docs
