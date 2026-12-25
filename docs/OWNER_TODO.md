@@ -19,24 +19,25 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 **Reply to Claude in chat**
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
-3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
-4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+2. [Shift tasks](#shift-tasks-merging-and-ending): paste one line into the launcher chat, so shifts can merge their own to-do and docs updates.
+3. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
+4. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
+5. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
 **In your phone's browser or mail**
 
-5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-6. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
-7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+6. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+7. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+8. [Search the app name for trademarks](#app-store-listing-421).
+9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-9. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-10. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+10. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+11. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+12. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+13. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+14. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -47,7 +48,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
 7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
-8. [Security checklist](#security-documents-594): read it and sign before the release build, with four short decisions and settings.
+8. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
 9. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
 ### Waiting for the next TestFlight build
@@ -70,6 +71,15 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   1. On Android the app reads the Play install referrer (which ad or link led to the install) and sends it to PostHog with the account identifier.
   2. In Play Console → App content → Data safety, see whether that needs an answer under "App activity" or "Device or other IDs", used for analytics. If you're unsure, ask Claude in chat for the planned answers; no report has checked this form yet.
   Why: Google compares the form with what the app sends, the same way Apple does with App Privacy.
+
+### Shift tasks: merging and ending
+
+- [ ] **Paste one line into the "Decanti shift launcher (Haiku)" chat** (2026-12-25, Decisions chat). You approved the wording there, but the app only lets the chat the tasks belong to change them.
+  1. Open the "Decanti shift launcher (Haiku)" session in the Claude app.
+  2. Paste: `Make the two edits in this comment to both scheduled tasks, Decanti day shift and Decanti night shift, and change nothing else: https://github.com/RiddellMatt/claude-roles/issues/52#issuecomment-8070131332. I approve this change.`
+  3. If it is refused there too, open https://claude.ai/code/routines and make the same two edits in each task.
+  4. Tell the Decisions chat. It reads both tasks back and removes the "Never merge" line from claude-roles #52.
+  Why: until then shifts can't merge their own to-do and docs updates, so those keep waiting for you.
 
 ### Where installs come from (#538)
 
@@ -125,9 +135,7 @@ Added 2026-12-24 by the day shift (10:10am ET; log on #457).
 
 Added 2026-12-24 by the night shift. Updated 2026-12-24 by the next night shift: #576 and the #564 pull requests have merged since.
 
-- [ ] **OK one simulator run for #570.** PR #576 is merged (2026-12-24): it adds timed stills to the launch check so the #570 question (did the crash page take 15 to 20 seconds, or was the build machine slow?) can be answered. The run is about 11 to 13 Mac minutes; the month's 250 free minutes are nearly used (248), so it would cost about $1.20. Until then #495's launch-crash check is unproven, not failed.
 - [ ] **#564: say how to test it on a phone.** The wording is settled (your choice A, merged in #601), and all three gaps are merged. Still yours: how should the phone check make the server miss a Sandbox purchase, or is that accepted as untested? Three phone checks wait on it.
-- [ ] **Rank #574** (saving a scanned wine keeps no grape or region, so the saved wine's likely score differs from the card's). Found tonight; not ranked.
 - [ ] **Delete the branch `claude/throwaway-launch-crash-495`** or tell Claude to. It crashes the app on purpose for the simulator check and must never be merged; it has no pull request.
 
 ### Security documents (#594)
@@ -138,8 +146,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   1. Open https://github.com/RiddellMatt/WineRankingApp/blob/main/docs/security/5-launch-checklist.md and read it, then any of the other four pages you want.
   2. Tell Claude in chat "signed", with the open items you accept for launch. Claude fills in the sign-off line with your name and the date.
   Why: it records what you knew was open when Decanti went public.
-- [ ] **Decide on an outside penetration test** (2026-12-24, issue #594 pull request). Reply in chat: "after launch" (recommended, once there are real users and revenue), "before launch", or "no".
-  Why: every check so far is our own. An independent company costs money and finds more when the app is settled and has something to protect.
 - [ ] **Read the settings Claude can't see** (2026-12-24, issue #594 pull request). About 15 minutes. Change nothing; send Claude the values or screenshots, never a secret itself.
   1. Supabase → Authentication → Sign In / Providers → Email: shortest password, "Confirm email", and how long the email code works.
   2. Supabase → Authentication → Rate Limits: every number. Then Sessions: time limits. Then Multi-Factor. Then Attack Protection: CAPTCHA.
@@ -585,6 +591,11 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 - [x] **Close #511** (whites named by place labelled red). Done 2026-12-25 by the day shift: fixed on `main` by #544, re-read in the code; closed with the evidence on the issue. Your own menu-scan test stays on #537.
 - [x] **#430, confirm the scheduled scan-photo clean-up ran.** Done 2026-12-25: four scheduled runs succeeded (12-22 to 12-25) and no scan photo older than 48 hours is left. Closed.
+Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
+
+- [x] **Decide on an outside penetration test** (2026-12-24, issue #594 pull request). Answer: after launch.
+- [x] **OK one simulator run for #570** (2026-12-24, night shift). Answer: wait until Jan 1, when the free Mac minutes reset. Recorded on #570.
+- [x] **Rank #574** (2026-12-24, night shift). Ranked `p2` by Product.
 - [x] **OK the first migration, `20261226_friend_profiles_and_lookup_limit.sql`** (2026-12-24, PR #607). Matt gave the OK in the launcher's chat on 2026-12-25. Applied the same morning and checked through the live API as the Pro test account: lookup returns only id, name and photo; the 21st try in a day answers 429; signed-out and direct calls are refused. PR #607 merged (`3de297a`) and `find-friend` deployed, version 1, with real calls and a clean log.
 - [x] **Approve or change the proposed ranking of the 17 issues the night shift filed.** Done 2026-12-25: Matt approved it in chat ("go ahead with the 17 as proposed"). They are labelled, and Product ranked the other 23 issues that had no priority ([the shift log](https://github.com/RiddellMatt/WineRankingApp/issues/457#issuecomment-8066607107)).
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
