@@ -14,31 +14,31 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#607](https://github.com/RiddellMatt/WineRankingApp/pull/607): Friends: share only the profile fields the app needs, and limit friend lookups (#593)
 - [ ] [#629](https://github.com/RiddellMatt/WineRankingApp/pull/629): Record where each install came from (#538)
-- [ ] [#631](https://github.com/RiddellMatt/WineRankingApp/pull/631): To-do list upkeep, 2026-12-25 day shift
 
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
-1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
-3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
-4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+1. [Approve or change the proposed ranking of the new issues](#rank-the-new-issues-2026-12-25): shifts will soon run out of ranked work without it.
+2. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
+3. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
+4. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
+5. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
 **In your phone's browser or mail**
 
-5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-6. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
-7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+6. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+7. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+8. [Search the app name for trademarks](#app-store-listing-421).
+9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-9. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-10. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+10. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+11. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+12. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+13. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+14. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -63,6 +63,21 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Google Play Data safety form and install sources (#538)
+
+- [ ] **When you fill in or next edit the Play Console's Data safety form, check it against the install-source change** (2026-12-25, the gate on PR #629). Only matters once #629 is merged and before the Play release.
+  1. On Android the app reads the Play install referrer (which ad or link led to the install) and sends it to PostHog with the account identifier.
+  2. In Play Console → App content → Data safety, see whether that needs an answer under "App activity" or "Device or other IDs", used for analytics. If you're unsure, ask Claude in chat for the planned answers; no report has checked this form yet.
+  Why: Google compares the form with what the app sends, the same way Apple does with App Privacy.
+
+### Rank the new issues (2026-12-25)
+
+- [ ] **Approve or change the proposed ranking of the 17 issues the night shift filed** (2026-12-25, day shift; the table is in [the shift log](https://github.com/RiddellMatt/WineRankingApp/issues/457#issuecomment-8064718360)). Reply on #457 or in chat with "ranking OK", or with changes.
+  - Proposed p0, before the store submission: #616 (say scan photos go to Google), #615 (revoke the Apple token when an account is deleted), #610 (default display name).
+  - Proposed p1: #624, #608, #617, #622, #613, #621, #603, #619, #614. Proposed p2: #620, #618, #609, #626, #625.
+  - Not yet looked at: #630 (found 2026-12-25: a sign-up after a sign-out may not be counted) and 22 older issues with no priority, listed in the same comment.
+  Why: shifts may only start items ranked p0 or p1. After #538 the only one found free is #627 (the simulator checks), which needs a paid simulator run to finish and comes from the session doing that work, so shifts will soon run out of ranked work.
 
 ### A wine added offline by a member the server missed (#564 gap 1, PR #585)
 
@@ -90,7 +105,6 @@ Added 2026-12-24 by the night shift. Updated 2026-12-24 by the next night shift:
 
 - [ ] **OK one simulator run for #570.** PR #576 is merged (2026-12-24): it adds timed stills to the launch check so the #570 question (did the crash page take 15 to 20 seconds, or was the build machine slow?) can be answered. The run is about 11 to 13 Mac minutes; the month's 250 free minutes are nearly used (248), so it would cost about $1.20. Until then #495's launch-crash check is unproven, not failed.
 - [ ] **#564: say how to test it on a phone.** The wording is settled (your choice A, merged in #601), and all three gaps are merged. Still yours: how should the phone check make the server miss a Sandbox purchase, or is that accepted as untested? Three phone checks wait on it.
-- [ ] **Close #511** if you agree: it was already fixed on `main` by #544 (Product's note is on the issue).
 - [ ] **Rank #574** (saving a scanned wine keeps no grape or region, so the saved wine's likely score differs from the card's). Found tonight; not ranked.
 - [ ] **Delete the branch `claude/throwaway-launch-crash-495`** or tell Claude to. It crashes the app on purpose for the simulator check and must never be merged; it has no pull request.
 
@@ -122,8 +136,8 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 ### Wake a shift when you comment on GitHub (2026-12-24)
 
-- [ ] **Merge [#599](https://github.com/RiddellMatt/WineRankingApp/pull/599) if you want this, then do the one-time setup** (2026-12-24, from your "draft fixes 3 and 4" in the launcher's chat). About 10 minutes at a computer. Nothing fires until both secrets exist.
-  1. First, say "merge #599" in a chat. GitHub runs comment workflows only from the default branch, so nothing below works until it is merged.
+- [ ] **Do the one-time setup** (2026-12-24, from your "draft fixes 3 and 4" in the launcher's chat; [#599](https://github.com/RiddellMatt/WineRankingApp/pull/599) merged 2026-12-25, so step 1 is done). About 10 minutes at a computer. Nothing fires until both secrets exist.
+  1. Done: #599 is merged, so the workflow is on the default branch.
   2. Open https://claude.ai/code/routines and edit the scheduled task **Decanti day shift (Haiku launcher)**. If the task has been renamed or replaced again, use whichever enabled Decanti day-shift task is in the list.
   3. Under Trigger, press **+**, choose **API**, then **Generate token**. Copy the token (it is shown once) and the fire URL shown beside it (`https://api.anthropic.com/v1/claude_code/routines/trig_.../fire`).
   4. In GitHub, open WineRankingApp, Settings, Secrets and variables, Actions, and add two repository secrets: `SHIFT_FIRE_URL` (the URL) and `SHIFT_FIRE_TOKEN` (the token). Never paste the token into a chat or an issue.
@@ -547,6 +561,8 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Close #511** (whites named by place labelled red). Done 2026-12-25 by the day shift: fixed on `main` by #544, re-read in the code; closed with the evidence on the issue. Your own menu-scan test stays on #537.
+- [x] **#430, confirm the scheduled scan-photo clean-up ran.** Done 2026-12-25: four scheduled runs succeeded (12-22 to 12-25) and no scan photo older than 48 hours is left. Closed.
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
 - [x] (merged 2026-12-24 on your word) **Decide PR #577 (#557, `gate:board`).** A grape counts only for its own type on saved wines too, so a saved wine's likely score can change after the update with no notice. Recommended: yes. Why: the menu card and the saved wine disagreed for the same bottle.
