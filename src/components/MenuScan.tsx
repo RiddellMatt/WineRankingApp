@@ -18,6 +18,7 @@ import {
   readMenuText,
   unrankedNotice,
   type MenuMatch,
+  type ParsedMenuWine,
 } from '../menuMatch'
 import {
   cardKeys,
@@ -46,6 +47,7 @@ import { ScanFailedCard } from './ScanFailedCard'
 import { menuMatchShareInput } from '../lib/menuShare'
 import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
+import { SCREENSHOT_MENU_EVENT } from '../lib/screenshotMode'
 import { SAVED_LABEL, useTightCards } from '../lib/tightCards'
 import { MENU_SCAN_CONFIG } from '../config'
 import type { RankingPreference, Wine, WineDraft } from '../types'
@@ -199,6 +201,15 @@ export function MenuScan({
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     resultsRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
   }
+
+  // Screenshot builds only: shows a sample menu as if it had just been scanned.
+  useEffect(() => {
+    if (import.meta.env.VITE_SCREENSHOT_MODE !== '1') return
+    const onMenu = (event: Event) =>
+      setState({ phase: 'results', ...withPhoto(null, (event as CustomEvent<ParsedMenuWine[]>).detail, basisRef.current), source: 'menu' })
+    window.addEventListener(SCREENSHOT_MENU_EVENT, onMenu)
+    return () => window.removeEventListener(SCREENSHOT_MENU_EVENT, onMenu)
+  }, [])
 
   function cancelScan() {
     scanAbortRef.current?.abort()
