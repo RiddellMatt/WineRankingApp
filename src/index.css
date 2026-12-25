@@ -6894,6 +6894,16 @@ html.show-banner-ad .account-panel {
   opacity: 0.5;
 }
 
+/* The name didn't load (#643): already in a card, so it is a plain row of it.
+   The margin keeps Try again's 44px clear of Save name's. */
+.account-profile-form .load-error {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
 .account-delete p {
   margin: 0;
   color: var(--text-dim);
