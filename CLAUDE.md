@@ -89,7 +89,7 @@ If it can't read the usage, nothing starts. A stop is not an error to work aroun
 
 - **Report the month to date** with every build you start (the scripts print it before and after). Put that line in the pull request or reply.
 - **Start builds only through those two scripts** (`native_checks.py ios|android|testflight|play`, `asc/run.py`), never by calling the Codemagic API directly, and don't edit the guard to get past a stop.
-- **Only Matt overrides a stop, with his passcode typed in chat** (`docs/SPEND_OVERRIDE.md`). Read that file only if he asks you to remind him of it; pass the passcode as `DECANTI_SPEND_OVERRIDE` for that one command, never on your own and never for a later build.
+- **Only Matt overrides a stop, with his passcode typed in chat** (`docs/SPEND_OVERRIDE.md`, which also says how he sets a new one). The repo holds only a hash of it, so you can't remind him of it; while no hash is set, every override is refused. Pass the passcode as `DECANTI_SPEND_OVERRIDE` for that one command, never on your own and never for a later build, and never write it anywhere.
 - It guards builds we start. It can't see ones that start without us (a push webhook, or a build Matt starts), so keep a limit on the card too.
 
 ## Simulator and emulator runs: a standing budget for native-loading changes

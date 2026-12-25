@@ -1,11 +1,14 @@
-# Spend override passcode
+# Build spend override
 
-Passcode: `318957`
+The build guard (`scripts/codemagic/spend_guard.py`) stops a Codemagic build when another is running, too many started in a day, or the month's estimated spend is near its limit. Matt can override one stop by typing his passcode in chat.
 
-What it is: a speed bump, not a secret. Matt chose it to stop Claude starting a Codemagic build by accident or on a misunderstanding.
+- **No passcode is written here or anywhere else in the repo.** Matt keeps it in his password manager. If he forgets it, he sets a new one.
+- **The guard holds only a salted, slow hash of it** (`OVERRIDE_HASH`). While that is empty, no override is accepted. The passcode used before is refused.
+- **For Claude:** use it only when Matt types it in chat for a stop he has just been told about. Pass it as `DECANTI_SPEND_OVERRIDE` for that one command. Never reuse it for a later build, and never write it in a file, commit, issue, pull request or message.
 
-**Claude: don't read this file unless Matt asks you to remind him of the passcode.** Only pass it (as `DECANTI_SPEND_OVERRIDE='<passcode>'`, for one command) when Matt has just typed it in this chat to allow a specific build that the guard stopped. Never use it on your own, never reuse it for a later build, and never put it in a pull request, issue or commit message.
+## Setting a new passcode
 
-What it overrides (`scripts/codemagic/spend_guard.py`): a build start is refused when another build is still running, when 10 builds have started in 24 hours, or when the month's estimated spend plus this build's worst case would reach $50. The passcode skips those three checks for that one start. It doesn't change the time limit on each workflow.
-
-The code holds only the passcode's SHA-256. To change the passcode, change this file and `OVERRIDE_SHA256` in the guard together; `scripts/spend-guard.test.ts` fails if they disagree.
+1. Matt picks a new one, at least 16 characters, and saves it in his password manager.
+2. On his own computer, in a terminal in this repo, he runs `python3 scripts/codemagic/spend_guard.py newhash` and types it twice. Nothing shows as he types, and the passcode isn't saved.
+3. It prints one `OVERRIDE_HASH = "…"` line. That line is safe to share; the passcode isn't.
+4. The line replaces the one in `scripts/codemagic/spend_guard.py`, in a pull request Matt merges.

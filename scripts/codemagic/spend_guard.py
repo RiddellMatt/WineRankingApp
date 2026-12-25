@@ -21,10 +21,13 @@ If the build list can't be read in full, nothing starts.
 
 Override: Matt types the passcode in chat; it's passed as DECANTI_SPEND_OVERRIDE
 for that one command (see docs/SPEND_OVERRIDE.md). Without it, nothing above is
-skipped.
+skipped. This file holds only a salted, slow hash of it (OVERRIDE_HASH). While
+that is empty, no override is accepted.
 
     python3 scripts/codemagic/spend_guard.py report     month-to-date line
     python3 scripts/codemagic/spend_guard.py selftest   the checks in this file
+    python3 scripts/codemagic/spend_guard.py newhash    type a new passcode (nothing shows),
+                                                        get the line to put in OVERRIDE_HASH
 
 This is a guard on the normal way builds start (native_checks.py and
 scripts/asc/run.py both call it, and scripts/spend-guard.test.ts keeps them
@@ -32,13 +35,17 @@ honest). It stops accidents and loops. It can't stop someone who deliberately
 calls the Codemagic API another way, or builds that start without us (a push
 webhook, or Matt starting one); the limit on the card is the backstop for those.
 """
+import getpass
 import hashlib
+import hmac
 import json
 import math
 import os
 import re
+import secrets
 import sys
 import urllib.request
+import warnings
 from datetime import datetime, timedelta, timezone
 
 API = "https://api.codemagic.io"
@@ -50,8 +57,11 @@ MAX_STARTS_PER_DAY = 10   # builds started in any 24 hours, ours or not
 MAX_PAGES = 40            # the list comes 30 builds a page
 DEFAULT_CAP = 120         # minutes assumed for a workflow we can't find
 DONE = {"finished", "failed", "canceled", "timeout", "skipped"}
-# SHA-256 of the override passcode Matt gave (docs/SPEND_OVERRIDE.md).
-OVERRIDE_SHA256 = "abf6857df13363091b12f0a65fc3a5b9f21e9443a316b7e973fc06d0a3e135f1"
+# The override passcode as "<salt>$<scrypt hash>", made by `newhash`. Empty: every override is refused.
+OVERRIDE_HASH = ""
+# The passcode used before, hashed the same way. It is refused even if it is set again by mistake.
+RETIRED_HASH = "75ce000d9863ebfa10c8e07f58aadb26$03c4b05a810807340a75cf471a5f6ee08469e8b461f7e3747b91f6aed768cdfe"
+MIN_PASSCODE = 16         # characters
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
@@ -167,9 +177,30 @@ def line(est):
             f"of ${THRESHOLD:.0f}")
 
 
+def slow_hash(text, salt=None):
+    """"<salt>$<hash>" with scrypt: about 128 MB and a good part of a second for every guess."""
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.scrypt(text.encode(), salt=bytes.fromhex(salt), n=2 ** 17, r=8, p=1, maxmem=2 ** 28, dklen=32)
+    return f"{salt}${digest.hex()}"
+
+
+def _matches(text, stored):
+    return hmac.compare_digest(slow_hash(text, stored.split("$")[0]), stored)
+
+
+def _retired(phrase):
+    # RETIRED_HASH was made from the old passcode's SHA-256, so the passcode itself wasn't needed.
+    return _matches(hashlib.sha256(phrase.encode()).hexdigest(), RETIRED_HASH)
+
+
 def override_ok(env=os.environ):
     phrase = env.get("DECANTI_SPEND_OVERRIDE", "").strip()
-    return bool(phrase) and hashlib.sha256(phrase.encode()).hexdigest() == OVERRIDE_SHA256
+    if not phrase or not OVERRIDE_HASH:
+        return False
+    try:
+        return _matches(phrase, OVERRIDE_HASH) and not _retired(phrase)
+    except Exception:  # a damaged hash, or a Python without scrypt: refuse
+        return False
 
 
 def check_start(workflow_id, get=_get, env=os.environ, codemagic_yaml=None, now=None):
@@ -212,7 +243,9 @@ def check_start(workflow_id, get=_get, env=os.environ, codemagic_yaml=None, now=
         print(f"!! OVERRIDE ACCEPTED, starting {workflow_id} anyway: " + "; ".join(reasons), flush=True)
         return est
     raise GuardError(f"Stopped, not starting {workflow_id}: " + "; ".join(reasons) +
-                     ". Tell Matt. Only his passcode, typed in chat, overrides this (docs/SPEND_OVERRIDE.md).")
+                     (". Tell Matt. Only his passcode, typed in chat, overrides this (docs/SPEND_OVERRIDE.md)."
+                      if OVERRIDE_HASH else
+                      ". Tell Matt. No override passcode is set, so nothing overrides this (docs/SPEND_OVERRIDE.md)."))
 
 
 def report():
@@ -224,7 +257,44 @@ def report():
         return 1
 
 
+def passcode_problem(phrase):
+    """Why a new passcode can't be used, or None."""
+    if len(phrase) < MIN_PASSCODE:
+        return f"Use at least {MIN_PASSCODE} characters."
+    if not (phrase.isascii() and phrase.isprintable()):
+        return "Use plain letters, digits, spaces and punctuation, so every keyboard types it the same way."
+    if _retired(phrase):
+        return "That passcode was used before. Choose a new one."
+    return None
+
+
+def newhash():
+    """Turn a typed passcode into the OVERRIDE_HASH line. Never prints or saves the passcode."""
+    if not hasattr(hashlib, "scrypt"):
+        print("This Python has no scrypt. Use one from python.org or Homebrew.", file=sys.stderr)
+        return 1
+    if not sys.stdin.isatty():
+        print("Run this in a terminal and type the passcode there; it can't be piped in.", file=sys.stderr)
+        return 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)  # never fall back to showing what is typed
+        try:
+            phrase = getpass.getpass("New passcode (nothing shows as you type): ").strip()
+            again = getpass.getpass("The same passcode again: ").strip()
+        except getpass.GetPassWarning:
+            print("This terminal can't hide what you type. Use another one.", file=sys.stderr)
+            return 1
+    problem = "The two don't match." if phrase != again else passcode_problem(phrase)
+    if problem:
+        print(f"{problem} Nothing was made; run it again.", file=sys.stderr)
+        return 1
+    print("Safe to share. Put this line in scripts/codemagic/spend_guard.py:")
+    print(f'OVERRIDE_HASH = "{slow_hash(phrase)}"')
+    return 0
+
+
 def selftest():
+    global OVERRIDE_HASH, RETIRED_HASH
     now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
 
     def b(start, mins, inst, status="finished", wf="w", created=None):
@@ -298,12 +368,31 @@ def selftest():
     assert "limit" in refused(heavy, wf="big-mac")
     check_start("small-linux", heavy, {}, yml, now)                         # +20 Linux min: still under
 
-    # override: only the right passcode, only exactly
-    for env in ({}, {"DECANTI_SPEND_OVERRIDE": "x"}, {"DECANTI_SPEND_OVERRIDE": ""}, {"DECANTI_SPEND_OVERRIDE": "318958"}):
-        assert refused(heavy, env, "big-mac"), env
-    assert override_ok({"DECANTI_SPEND_OVERRIDE": " 318957 "}) and override_ok({"DECANTI_SPEND_OVERRIDE": "318957"})
-    check_start("big-mac", heavy, {"DECANTI_SPEND_OVERRIDE": "318957"}, yml, now)
-    check_start("small-linux", pages([[queued]]), {"DECANTI_SPEND_OVERRIDE": "318957"}, yml, now)
+    # override, with a throwaway passcode: only the right one, only exactly
+    code = "throwaway passcode for tests"
+    right = {"DECANTI_SPEND_OVERRIDE": code}
+    shipped = OVERRIDE_HASH, RETIRED_HASH
+    try:
+        OVERRIDE_HASH = ""                                                  # none set: every override is refused
+        for env in ({}, {"DECANTI_SPEND_OVERRIDE": ""}, right):
+            assert not override_ok(env) and "No override passcode is set" in refused(heavy, env, "big-mac"), env
+        OVERRIDE_HASH = slow_hash(code)
+        assert code not in OVERRIDE_HASH and OVERRIDE_HASH != slow_hash(code), "not salted"
+        for wrong in ("", "x", code[:-1], code + "x", code.upper(), hashlib.sha256(code.encode()).hexdigest(), OVERRIDE_HASH):
+            assert refused(heavy, {"DECANTI_SPEND_OVERRIDE": wrong}, "big-mac"), wrong
+        assert override_ok({"DECANTI_SPEND_OVERRIDE": f" {code} "})
+        check_start("big-mac", heavy, right, yml, now)
+        check_start("small-linux", pages([[queued]]), right, yml, now)
+        assert refused(lambda u: {"applications": []}, right), "an override never replaces reading the usage"
+        assert passcode_problem(code) is None and passcode_problem("short") and passcode_problem("é" * MIN_PASSCODE)
+        RETIRED_HASH = slow_hash(hashlib.sha256(code.encode()).hexdigest())  # retired: refused even when it is set
+        assert not override_ok(right) and "before" in passcode_problem(code)
+        RETIRED_HASH = shipped[1]
+        for damaged in ("x", "$", "zz$00", code):
+            OVERRIDE_HASH = damaged
+            assert not override_ok(right), damaged
+    finally:
+        OVERRIDE_HASH, RETIRED_HASH = shipped
 
     # fail closed when the list can't be read
     def broken(url):
@@ -324,4 +413,4 @@ def selftest():
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "report"
-    sys.exit({"report": report, "selftest": selftest}.get(cmd, lambda: print(__doc__) or 2)())
+    sys.exit({"report": report, "selftest": selftest, "newhash": newhash}.get(cmd, lambda: print(__doc__) or 2)())
