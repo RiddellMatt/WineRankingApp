@@ -1,0 +1,39 @@
+# Opens and closes the "Typical ..." sliders on a menu result (#327).
+# screen: menu
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+# Short, slow swipes until it is high enough. Each moves less than the
+# screen holds, so momentum can't carry it past. The list ends above the note
+# "Your cellar is saved on this phone only." (builds with no server), so one
+# more short swipe takes the target clear of that edge and the tab bar.
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Typical .*Cabernet Sauvignon:.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- assertNotVisible: "Smooth"
+- tapOn: "Typical .*Cabernet Sauvignon:.*"
+# "Smooth" and "Tannic" are the ends of one slider, hidden while it is closed.
+- extendedWaitUntil:
+    visible: "Smooth"
+    timeout: 10000
+- takeScreenshot: open
+- tapOn: "Typical .*Cabernet Sauvignon:.*"
+- extendedWaitUntil:
+    notVisible: "Smooth"
+    timeout: 10000

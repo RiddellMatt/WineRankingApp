@@ -1,0 +1,65 @@
+# Saves two wines from a menu. iOS asks about notifications once, on the first (#348).
+# screen: menu
+# fresh: yes
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+# Short, slow swipes until it is high enough. Each moves less than the
+# screen holds, so momentum can't carry it past. The list ends above the note
+# "Your cellar is saved on this phone only." (builds with no server), so one
+# more short swipe takes the target clear of that edge and the tab bar.
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Save to try"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Save to try"
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 15000
+- takeScreenshot: prompt
+- tapOn: "Allow"
+- extendedWaitUntil:
+    visible: "Saved to try"
+    timeout: 15000
+# The first button now says "Saved to try", so the next "Save to try" is
+# another wine's. No name is needed: it may be far from its button.
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Save to try"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Save to try"
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: ".*Would Like to Send You Notifications.*"
+# Two wines on the list, which started empty, so both saves landed.
+- tapOn: "Cellar"
+- extendedWaitUntil:
+    visible: "Want to try ?\\(2\\)"
+    timeout: 15000
+- takeScreenshot: saved

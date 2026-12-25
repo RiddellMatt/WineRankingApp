@@ -250,6 +250,8 @@ const OcrCheckScreen =
   import.meta.env.VITE_SCREENSHOT_MODE === '1' ? lazy(() => import('./screenshot/OcrCheckScreen')) : null
 const loadScreenshotEvidence =
   import.meta.env.VITE_SCREENSHOT_MODE === '1' ? () => import('./lib/screenshotEvidence') : null
+const loadSampleScreens =
+  import.meta.env.VITE_SCREENSHOT_MODE === '1' ? () => import('./screenshot/sampleScreens') : null
 
 /** Rated wines before we ask whether taste or value matters more. */
 const RANKING_QUESTION_AFTER = 3
@@ -885,7 +887,8 @@ export default function App() {
   // for the simulator to capture (see src/lib/screenshotMode.ts). Release
   // builds skip this.
   useEffect(() => {
-    if (!SCREENSHOT_MODE || !loadScreenshotEvidence) return
+    if (!SCREENSHOT_MODE || !loadScreenshotEvidence || !loadSampleScreens) return
+    const samples = loadSampleScreens()
     const evidence = loadScreenshotEvidence()
     // As early as possible, so a script can tell the start logic ran at all.
     console.log('DECANTI_SCREEN boot')
@@ -894,8 +897,10 @@ export default function App() {
       const screen = (event as CustomEvent<ScreenshotScreen>).detail
       const cores = ocrCoresFor(screen)
       setOcrCheck(cores ? { cores, run: Date.now() } : null)
-      // Once React has drawn it, say so for the simulator script.
-      timers.push(window.setTimeout(() => void evidence.then((m) => m.logEvidence(`${SCREENSHOT_OPENED_TAG}${screen}`)), 300))
+      const opened = () => void evidence.then((m) => {
+        void m.logTextSize()
+        void m.logEvidence(`${SCREENSHOT_OPENED_TAG}${screen}`)
+      })
       setFormOpen(false)
       setYearRecapOpen(false)
       setBadgeToastItems([])
@@ -903,6 +908,16 @@ export default function App() {
       setFriendView(null)
       setView('cellar')
       setCellarSegment('tried')
+      setPaywallSource(null)
+      setTopShare(null)
+      setRankReveal(null)
+      // The screens with sample data say so themselves, once they are really showing.
+      void samples.then(async (m) => {
+        if (!m.isSampleScreen(screen)) timers.push(window.setTimeout(opened, 300)) // Once React has drawn it.
+        else if (await m.openSampleScreen(screen, {
+          setView, setPlan, setPaywallSource, setTopShare, setRankReveal, setRankingSetupOpen, openMenuWishlistDraft,
+        })) opened()
+      })
       if (screen === 'add') {
         setFormMode('tried')
         setEditing(null)
