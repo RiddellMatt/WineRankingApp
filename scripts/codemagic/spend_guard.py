@@ -261,6 +261,8 @@ def passcode_problem(phrase):
     """Why a new passcode can't be used, or None."""
     if len(phrase) < MIN_PASSCODE:
         return f"Use at least {MIN_PASSCODE} characters."
+    if phrase.isdigit() or len(set(phrase.lower())) < 8:
+        return "Too easy to guess. Let your password manager make one."
     if not (phrase.isascii() and phrase.isprintable()):
         return "Use plain letters, digits, spaces and punctuation, so every keyboard types it the same way."
     if _retired(phrase):
@@ -283,6 +285,9 @@ def newhash():
             again = getpass.getpass("The same passcode again: ").strip()
         except getpass.GetPassWarning:
             print("This terminal can't hide what you type. Use another one.", file=sys.stderr)
+            return 1
+        except (KeyboardInterrupt, EOFError):
+            print("\nStopped. Nothing was made.", file=sys.stderr)
             return 1
     problem = "The two don't match." if phrase != again else passcode_problem(phrase)
     if problem:
@@ -384,7 +389,9 @@ def selftest():
         check_start("big-mac", heavy, right, yml, now)
         check_start("small-linux", pages([[queued]]), right, yml, now)
         assert refused(lambda u: {"applications": []}, right), "an override never replaces reading the usage"
-        assert passcode_problem(code) is None and passcode_problem("short") and passcode_problem("é" * MIN_PASSCODE)
+        assert passcode_problem(code) is None and passcode_problem("short") and passcode_problem("contraseña muy larga")
+        for weak in ("a" * 16, "1234567890123456", "passwordpassword"):
+            assert "easy to guess" in passcode_problem(weak), weak
         RETIRED_HASH = slow_hash(hashlib.sha256(code.encode()).hexdigest())  # retired: refused even when it is set
         assert not override_ok(right) and "before" in passcode_problem(code)
         RETIRED_HASH = shipped[1]

@@ -8,7 +8,7 @@ The build guard (`scripts/codemagic/spend_guard.py`) stops a Codemagic build whe
 
 ## Setting a new passcode
 
-1. Matt picks a new one, at least 16 characters, and saves it in his password manager.
+1. Matt has his password manager make and save a new one, at least 16 characters. The hash is public, so an easy passcode could be guessed from it.
 2. On his own computer, in a terminal in this repo, he runs `python3 scripts/codemagic/spend_guard.py newhash` and types it twice. Nothing shows as he types, and the passcode isn't saved.
 3. It prints one `OVERRIDE_HASH = "…"` line. That line is safe to share; the passcode isn't.
 4. The line replaces the one in `scripts/codemagic/spend_guard.py`, in a pull request Matt merges.

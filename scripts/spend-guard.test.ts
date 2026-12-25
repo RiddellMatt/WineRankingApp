@@ -86,12 +86,12 @@ test('newhash turns a typed passcode into a hash the guard accepts, and never sh
   assert.equal(out.trim(), '[True, False]')
 })
 
-test('newhash refuses a short passcode, two that differ, and one that is piped in', () => {
-  for (const [answers, why] of [[['short', 'short'], /at least 16/], [['one long passcode', 'another long passcode'], /don't match/]] as const) {
+test('newhash refuses a short passcode, two that differ, a Ctrl-C, and one that is piped in', () => {
+  for (const [answers, why] of [[['short', 'short'], /at least 16/], [['one long passcode', 'another long passcode'], /don't match/], [['\x03'], /Stopped\. Nothing was made/]] as const) {
     const made = typeIt(...answers)
     assert.equal(made.status, 1)
     assert.match(made.stdout, why)
-    assert.doesNotMatch(made.stdout, /OVERRIDE_HASH/)
+    assert.doesNotMatch(made.stdout, /OVERRIDE_HASH|Traceback/)
   }
   const piped = spawnSync('python3', ['-I', 'scripts/codemagic/spend_guard.py', 'newhash'], { encoding: 'utf8', input: 'throwaway passcode for tests\n' })
   assert.equal(piped.status, 1)
