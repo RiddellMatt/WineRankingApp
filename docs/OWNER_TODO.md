@@ -13,6 +13,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#607](https://github.com/RiddellMatt/WineRankingApp/pull/607): Friends: share only the profile fields the app needs, and limit friend lookups (#593)
+- [ ] [#629](https://github.com/RiddellMatt/WineRankingApp/pull/629): Record where each install came from (#538)
 - [ ] [#631](https://github.com/RiddellMatt/WineRankingApp/pull/631): To-do list upkeep, 2026-12-25 day shift
 
 ### Do now, on your phone
