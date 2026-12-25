@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   androidChangeOptions,
@@ -92,16 +92,70 @@ test('Settings on Android always applies the pick', async () => {
   ])
 })
 
-test('iOS is unchanged: launch and Settings apply the icon without querying it', async () => {
-  for (const apply of [syncNativeIconAtLaunch, applyNativeIcon]) {
-    const plugin = fakePlugin(async () => ({ value: null }))
-    await apply('ios', 'red', plugin)
-    await apply('ios', 'white', plugin)
-    assert.deepEqual(plugin.calls, [
-      { method: 'change', options: { name: 'AppIconNavy' } },
-      { method: 'reset', options: {} },
-    ])
+/** Every reply that means the white icon: nil sent as null, or a reply with no value. */
+const IOS_WHITE = [{ value: null }, { value: undefined }, {}] as { value: string | null }[]
+const IOS_RED = { value: 'AppIconNavy' }
+
+test('iOS launch: the icon already matches the stored choice, so nothing is changed (#640)', async () => {
+  const same = [...IOS_WHITE.map((reply) => ['white', reply] as const), ['red', IOS_RED] as const]
+  for (const [variant, reply] of same) {
+    const plugin = fakePlugin(async () => reply)
+    assert.equal(await syncNativeIconAtLaunch('ios', variant, plugin), false)
+    assert.deepEqual(plugin.calls, [{ method: 'getName' }], `${variant} ${JSON.stringify(reply)}`)
   }
+})
+
+test('iOS launch: stored red but the white icon installed switches to red (#640)', async () => {
+  for (const reply of IOS_WHITE) {
+    const plugin = fakePlugin(async () => reply)
+    assert.equal(await syncNativeIconAtLaunch('ios', 'red', plugin), true)
+    assert.deepEqual(plugin.calls, [{ method: 'getName' }, { method: 'change', options: { name: 'AppIconNavy' } }])
+  }
+})
+
+test('iOS launch: stored white but the red icon installed switches back to white (#640)', async () => {
+  const plugin = fakePlugin(async () => IOS_RED)
+  assert.equal(await syncNativeIconAtLaunch('ios', 'white', plugin), true)
+  assert.deepEqual(plugin.calls, [{ method: 'getName' }, { method: 'reset', options: {} }])
+})
+
+test('iOS launch: a failing icon query leaves the icon alone and does not throw (#640)', async () => {
+  for (const variant of ['white', 'red'] as const) {
+    const plugin = fakePlugin(async () => {
+      throw new Error('not implemented')
+    })
+    assert.equal(await syncNativeIconAtLaunch('ios', variant, plugin), false)
+    assert.deepEqual(changes(plugin.calls), [])
+  }
+})
+
+test('iOS launch: no reply, or an unknown name, leaves the icon alone (#640)', async () => {
+  const odd = [undefined, null, 'AppIconNavy', 42, { value: '' }, { value: 'AppIcon' }, { value: 'navy' }, { value: 42 }, { value: {} }]
+  for (const variant of ['white', 'red'] as const) {
+    for (const reply of odd) {
+      const plugin = fakePlugin(async () => reply as { value: string | null })
+      assert.equal(await syncNativeIconAtLaunch('ios', variant, plugin), false)
+      assert.deepEqual(changes(plugin.calls), [], `${variant} ${JSON.stringify(reply)}`)
+    }
+  }
+})
+
+test('Settings on iOS always applies the pick, without a query', async () => {
+  const plugin = fakePlugin(async () => IOS_RED)
+  await applyNativeIcon('ios', 'red', plugin)
+  await applyNativeIcon('ios', 'white', plugin)
+  assert.deepEqual(plugin.calls, [
+    { method: 'change', options: { name: 'AppIconNavy' } },
+    { method: 'reset', options: {} },
+  ])
+})
+
+test('launch checks the icon once, from main.tsx only (#640)', () => {
+  // Two checks at once could both see the old icon and both change it: two alerts.
+  const callers = readdirSync('src', { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/.test(file))
+    .flatMap((file) => [...readFileSync(`src/${file}`, 'utf8').matchAll(/(?<!function )\binitAppIcon\(/g)].map(() => file))
+  assert.deepEqual(callers, ['main.tsx'])
 })
 
 test('the web makes no native calls', async () => {
