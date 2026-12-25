@@ -197,7 +197,7 @@ DECANTI_FLOW PASS name=menu-taste size=accessibility-extra-extra-extra-large dev
 **The runs that settle waiting checks**, on a real iPhone SE. Each fits the 20 minutes after which the workflow stops and may lose its files:
 
 ```
-# 1. First, as the cheapest proof that the measuring works on a simulator. Largest text: #537. About 8 minutes.
+# 1. First, as the cheapest proof that the measuring works on a simulator. Largest text: #537. About 10 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-no-type --var FLOW_WAIT=330 --out <scratchpad>/run-1
 # 2. Largest text: #381, #388, #406/#414/#419. About 14 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS="badge-tiers quiz" --var SIM_FLOWS="ranking-dialog menu-cards share-sheet" --var FLOW_WAIT=330 --out <scratchpad>/run-2
