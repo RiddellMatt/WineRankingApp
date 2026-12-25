@@ -10,10 +10,6 @@ Newest first under To do. Each item says where it came from and why it matters. 
 
 Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a link for the full steps.
 
-### Pull requests waiting for your decision
-
-- [ ] [#607](https://github.com/RiddellMatt/WineRankingApp/pull/607): Friends: share only the profile fields the app needs, and limit friend lookups (#593)
-
 ### Do now, on your phone
 
 **Reply to Claude in chat**
@@ -23,21 +19,22 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 3. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
 4. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 5. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+6. OK the [first friends migration](#friends-see-only-what-the-app-needs-593): it limits friend lookup, and the next TestFlight build needs it. The second one waits for that build.
 
 **In your phone's browser or mail**
 
-6. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-7. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
-8. [Search the app name for trademarks](#app-store-listing-421).
-9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+7. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+8. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+9. [Search the app name for trademarks](#app-store-listing-421).
+10. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-10. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-11. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-12. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-13. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-14. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+11. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+12. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+13. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+14. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+15. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -116,6 +113,14 @@ Added 2026-12-24 by the day shift (10:10am ET; log on #457).
   2. Sign out, then sign in the way you normally do. Your wines and their photos should load.
   3. Tap "Find a bottle" on a wine, then "Privacy policy" in Settings. Both should open and close as before.
   Why: if the update broke sign-in or launch, every iPhone user would hit it.
+
+### Friends see only what the app needs (#593)
+
+Added 2026-12-24 by the night shift, order changed the same night. Two database changes (migrations) with one server function between them. Claude applies each migration after your OK in chat, and deploys the function without asking.
+
+- [ ] **OK the first migration, `20261226_friend_profiles_and_lookup_limit.sql`** (2026-12-24, PR #607). Reply "apply the first friends migration" in chat, before or after the pull request is merged. Claude applies it and signs in as both test accounts to check lookup, its limit and the friend list. Once the pull request is merged too, Claude deploys the `find-friend` function and makes a real call. Builds already on phones keep working. Why: it limits friend lookup to 20 a day per account, and the next build can't add friends by email without it.
+- [ ] **Then put the merged change on phones** (2026-12-24, PR #607). Ask Claude for a TestFlight build whenever you next want one; it doesn't need its own. Claude checks first that the migration is in and `find-friend` is deployed: any build made from `main` after the merge needs both. On that build, signed in: open Social, check the feed and your friends show names and photos, open a friend's cellar, and send and cancel one friend request (the address you typed shows under the name). Why: the second migration must wait for this build.
+- [ ] **OK the second migration, `20261227_profiles_owner_only.sql`, once every tester has that build** (2026-12-24, PR #607). In App Store Connect, TestFlight, check that nobody still uses an older build (expire the older ones if unsure), and the same for any Android testers. Then reply "apply the second friends migration". Claude applies it and checks it with both test accounts; open Social once more afterwards. Someone on an older build would see friends without names and an empty friend feed, and couldn't add anyone by email, until they update; their own cellar, scans and purchases keep working. Why: this is the step that makes profiles private to their owner and the lookup limit complete, so it should be in before the public release.
 
 ### Launch stops waiting for a silent store (#564 gap 3, PR #587)
 
