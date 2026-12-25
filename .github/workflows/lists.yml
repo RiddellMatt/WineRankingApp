@@ -3,6 +3,18 @@ name: Build the lists
 # Rebuilds docs/OWNER_TODO.md and docs/team/NATIVE_CHECKS.md on main from their
 # folders (scripts/build-lists.mjs). Only this job commits them, so pull requests
 # never conflict in them. Its commit starts no other workflow.
+#
+# The to-do list also names the open pull requests labelled gate:board, read
+# from GitHub, so it is rebuilt when that label changes or such a pull request
+# closes, reopens, is renamed or gets a new push. GitHub refuses
+# pull_request_target on a public repository unless a policy allows it, so this
+# uses pull_request. That runs the pull request's own copy of this file, which
+# as written checks out and runs main only. A fork's pull request gets a
+# read-only token, so it is skipped.
+#
+# GitHub starts no pull_request run while a pull request has a merge conflict,
+# and an older pull request keeps the copy of this file it was last merged
+# with, so a daily run catches what those miss.
 
 on:
   push:
@@ -13,16 +25,39 @@ on:
       - docs/OWNER_TODO.md
       - docs/team/NATIVE_CHECKS.md
       - scripts/build-lists.mjs
+  pull_request:
+    types: [labeled, unlabeled, closed, reopened, edited, synchronize]
+  schedule:
+    - cron: '17 9 * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: read
 
+# One rebuild at a time, and GitHub keeps only the newest waiting run of a
+# group. A run that will skip its job (a label that isn't gate:board, a pull
+# request Matt wasn't asked about) takes a group of its own, so it can never
+# push a waiting rebuild out of the queue. Keep this test the same as the job's.
 concurrency:
-  group: lists
+  group: >-
+    ${{ (github.event_name != 'pull_request'
+      || (github.event.pull_request.head.repo.full_name == github.repository
+        && (github.event.label.name == 'gate:board'
+          || (github.event.action != 'labeled' && github.event.action != 'unlabeled'
+            && contains(github.event.pull_request.labels.*.name, 'gate:board')))))
+      && 'lists' || format('lists-skipped-{0}', github.run_id) }}
 
 jobs:
   build:
+    name: Build the lists
+    # Of a pull request's events, only the ones that change who waits for Matt.
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.pull_request.head.repo.full_name == github.repository
+        && (github.event.label.name == 'gate:board'
+          || (github.event.action != 'labeled' && github.event.action != 'unlabeled'
+            && contains(github.event.pull_request.labels.*.name, 'gate:board'))))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -33,6 +68,8 @@ jobs:
         with:
           node-version: 22
       - name: Build and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
@@ -41,7 +78,9 @@ jobs:
           for attempt in 1 2 3; do
             git fetch -q origin main
             git reset -q --hard origin/main
-            node scripts/build-lists.mjs --write
+            # If GitHub can't be read the job fails, and the list stays as it was.
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" > "$RUNNER_TEMP/pulls.json"
+            node scripts/build-lists.mjs --write --pulls "$RUNNER_TEMP/pulls.json"
             git add docs/OWNER_TODO.md docs/team/NATIVE_CHECKS.md
             if git diff --cached --quiet; then echo "Already up to date."; exit 0; fi
             git commit -q -m "Rebuild the to-do and native check lists"
