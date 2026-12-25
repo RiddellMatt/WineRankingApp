@@ -56,6 +56,13 @@
 # screenshots/flows.log, "DECANTI_FLOW PASS|FAIL name=<flow> size=<size>
 # device=<iPhone>", and
 # the run fails on a FAIL or a missing line. A screenshot never counts as a pass.
+# A flow can ask for more, in the comments at its top:
+#   # needs: <check> ...          PASS lines the app has to log (src/screenshot/evidenceWatch.ts)
+#   # resize: <text size>         once the taps are done, change the text size with the app open
+#   # needs resized: <check> ...  the same, measured again at that size
+#   # relaunches: <n>             the flow itself restarts the app exactly n times
+# Any DECANTI_LAYOUT or DECANTI_NATIVE FAIL fails a flow or a screen. A sample
+# screen with a measurement of its own also has to log its PASS.
 # SIM_RUNTIME: run on this iOS version (16.2) and no other.
 # SIM_CONFIGURATION: Debug by default. Release is the store's configuration: a
 # Debug build keeps the app's code in App.debug.dylib, which can link to other
@@ -263,14 +270,85 @@ check_text() {
   fi
 }
 
+# Fails, adding to PROBLEM, unless the app logged a PASS for each of the checks
+# $1 (at the root font size $2, if given) and no measurement failed.
+measured() {
+  local check missing="" failed
+  for check in $1; do
+    wait_for "^DECANTI_[A-Z]+ PASS check=$(sed 's/[$|.]/\\&/g' <<< "$check")${2:+ root=$2}( |\$)" "${MEASURE_WAIT:-10}" || missing="$missing $check"
+  done
+  failed=$(evidence | grep -E '^DECANTI_(LAYOUT|NATIVE) FAIL ' | tr '\n' ' ' || true)
+  [ -z "$missing" ] || PROBLEM="${PROBLEM:+$PROBLEM; }the app never logged a PASS${2:+ at root $2} for:$missing"
+  [ -z "$failed" ] || PROBLEM="${PROBLEM:+$PROBLEM; }$failed"
+  [ -z "$missing$failed" ]
+}
+
+# What the sample screen $1 has to have measured.
+screen_needs() {
+  case "$1" in
+    menu) echo menu-cards ;;
+    share) echo share-open ;;
+    after-save | rank) echo saved-buttons ;;
+    wine) echo wine-details ;;
+    shop) echo shop-age ;;
+    badge-tiers) echo badge-tiers ;;
+    quiz) echo quiz-grapes ;;
+  esac
+}
+
+flow_header() {
+  sed -n "s/^# $1: //p" "$2"
+}
+
+# Changes the text size to $1 the way a person does, in another app, and comes
+# back. The app reads the size again when it returns. $2 is the size to restore,
+# $3 the checks to repeat. Sets PROBLEM.
+resize_open_app() {
+  local old root code=0
+  old=$(evidence | sed -n 's/^DECANTI_TEXT root=//p' | tail -1)
+  xcrun simctl launch "$UDID" com.apple.Preferences > /dev/null || true
+  sleep 2
+  xcrun simctl ui "$UDID" content_size "$1"
+  sleep 2
+  xcrun simctl launch "$UDID" "$BUNDLE_ID" > /dev/null || true
+  for _ in $(seq 15); do
+    root=$(evidence | sed -n 's/^DECANTI_TEXT root=//p' | tail -1)
+    [ "$root" = "$old" ] || break
+    sleep 1
+  done
+  check_text "$1" && measured "$3" "$root" || code=1
+  xcrun simctl ui "$UDID" content_size "$([ "$2" = default ] && echo large || echo "$2")"
+  return "$code"
+}
+
+# For a flow that restarts the app itself, in place of still_running: it opened
+# exactly $2 more times, never crashed, and is running now. $1 names the report.
+relaunched() {
+  local opened first="$APP_PID" said=""
+  opened=$(grep -c '^DECANTI_SCREEN opened=' "${EVIDENCE_LOG:-/dev/null}" || true)
+  APP_PID=""  # a crash of any of its processes counts
+  if CRASH_WAIT=5 crash_report "$OUT/$1-crash.log" > /dev/null; then
+    said="the app crashed during the flow ($1-crash.log)"
+  elif [ -z "$first" ] || [ "$opened" -ne "$(($2 + 1))" ]; then
+    said="the app opened $opened times, not once and then $2 more"
+  elif ! pgrep -f "$UDID.*/App\.app/App" > /dev/null; then
+    said="the app wasn't running at the end of the flow"
+  fi
+  [ -n "$said" ] || return 0
+  PROBLEM="${PROBLEM:+$PROBLEM; }$said"
+  return 1
+}
+
 # One Maestro flow, $1, at text size $2. Ends in one DECANTI_FLOW line.
 STUCK=0
 run_flow() {
-  local flow="$1" size="$2" file="$FLOWS_DIR/$1.yaml" screen label dir log code=0 verdict=FAIL png
+  local flow="$1" size="$2" file="$FLOWS_DIR/$1.yaml" screen label dir log code=0 verdict=FAIL png resize relaunches
   label="$NAME$(size_suffix "$size")-flow-$flow"
   dir="$PWD/build/flows/$label"
   log="$OUT/$label.log"
-  screen=$(sed -n 's/^# screen: //p' "$file")
+  screen=$(flow_header screen "$file")
+  resize=$(flow_header resize "$file")
+  relaunches=$(flow_header relaunches "$file")
   PROBLEM=""
   echo "== Flow $flow, text size $size, on $NAME"
   if [ "$STUCK" -ge 2 ]; then
@@ -305,9 +383,19 @@ run_flow() {
         PROBLEM="Maestro stopped with exit code $code; its log is $label.log"
       fi
       # Each flow's launchApp only brings the running app forward, but it would
-      # start one that had quit, and the flow could then pass. No flow restarts
-      # the app itself; one that did would need its own rule here.
-      still_running "$label" "while Maestro ran the flow" || verdict=FAIL
+      # start one that had quit, and the flow could then pass. Only a flow that
+      # says how often it restarts the app itself has another rule.
+      if [ -n "$relaunches" ]; then
+        relaunched "$label" "$relaunches" || verdict=FAIL
+      else
+        still_running "$label" "while Maestro ran the flow" || verdict=FAIL
+      fi
+      measured "$(flow_header needs "$file")" || verdict=FAIL
+      if [ -n "$resize" ] && [ "$verdict" = PASS ]; then
+        resize_open_app "$resize" "$size" "$(flow_header 'needs resized' "$file")" || verdict=FAIL
+        still_running "$label" "while the text size changed" || verdict=FAIL
+      fi
+      evidence | tee "$OUT/$label-evidence.log"
     fi
     xcrun simctl io "$UDID" screenshot "$OUT/$label.png" || true
     keep_console "$label"
@@ -556,6 +644,8 @@ for want in "${WANTED[@]}"; do
             # Long enough for sheets and the toasts to finish arriving.
             sleep 4
             xcrun simctl io "$UDID" screenshot "$shot"
+            [ -z "$opened" ] || measured "$(screen_needs "$screen")" || true
+            evidence | grep -E '^DECANTI_(LAYOUT|NATIVE) ' | sed "s/^/$NAME $appearance $size $screen: /" | tee -a "$OUT/measured.log" || true
             ;;
         esac
         [ -z "$opened" ] || still_running "$(basename "$shot" .png)" "$when" || true

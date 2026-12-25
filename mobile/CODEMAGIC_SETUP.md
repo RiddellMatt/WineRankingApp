@@ -148,6 +148,31 @@ The app's own screens with sample data (`src/screenshot/sampleScreens.ts`, left 
 | `rank` | What follows saving a rated wine: its place in the cellar |
 | `wine` | A wine's details |
 | `ranking` | The ranking-preference question, unanswered |
+| `shop` | The 21+ question before Wine-Searcher opens |
+| `badge-tiers` | The badge tiers, without the profile they open from, which needs an account |
+| `quiz` | The taste quiz, answered as far as the grape question |
+
+### Measurements (`DECANTI_LAYOUT`, `DECANTI_NATIVE`)
+
+A picture needs eyes, and Maestro calls covered text visible. So in these builds the app measures its own screens (`src/screenshot/evidenceWatch.ts`, left out of normal builds) and logs the answer, once a screen holds still:
+
+```
+DECANTI_LAYOUT PASS check=share-open root=24 bar=583
+DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under the tab bar
+```
+
+`bar` is the top edge of Apple's real tab bar. A control passes when it is between the status bar and that edge, and a touch at its top, middle and bottom would land on it. Any FAIL fails the flow or the screen. `menu`, `share`, `after-save`, `rank`, `wine`, `shop`, `badge-tiers` and `quiz` also fail without their own PASS. The lines are in `measured.log` for screens and `<flow>-evidence.log` for flows.
+
+| Checks | Measured |
+| --- | --- |
+| `ranking-open`, `ranking-middle`, `ranking-end`, `ranking-momentum` | The fade is there while choices are below, leaves the first choice clear, and is gone at the last one, also when the list glided there by itself; "Not now" can be tapped |
+| `menu-cards`, `menu-prices`, `menu-last` | Score and price on the top row, whole prices and labels, buttons apart; which prices stack (375 wide, default text); the last card's buttons at the end of the list |
+| `menu-saved:<price>` | Nothing on the card moved by over half a pixel when the button turned to "Saved to try", and that label is whole |
+| `type-form:<wishlist or cellar>:<opened or asked>` | All seven types and the line under them, above the button |
+| `share-open`, `share-scrolled`, `share-closed-by-<title or grabber>` | Title and Cancel; the same with the middle scrolled; what the finger was on when the sheet closed |
+| `saved-buttons`, `shop-age`, `wine-details`, `badge-tiers`, `quiz-grapes` | Each sheet's title or name, and its buttons |
+| `reminders-set:<n>`, `reminders-cancelled:<n>` | The reminders iOS itself holds: each is for the next 10:00 and for a wine on Want to try |
+| `icon:<launch>:<white or red>` | The icon iOS says the app has at each launch, against the one picked |
 
 ### Larger text (`SIM_TEXT_SIZES`, iOS)
 
@@ -157,7 +182,7 @@ On every screen the app logs `DECANTI_TEXT root=<px>`, the size it is really dra
 
 ### Real taps (`SIM_FLOWS`, iOS)
 
-[Maestro](https://docs.maestro.dev) taps through the running app, by the text and labels VoiceOver would read. The flows are `mobile/flows/*.yaml`; the comment at the top of each names the screen it starts on, and `fresh: yes` reinstalls the app first. They run in the first appearance only, at each text size. `scripts/sim-prepare.sh`, the workflow's first step, downloads the pinned Maestro, stops if its checksum isn't the publisher's, and starts it once (it needs Java 17).
+[Maestro](https://docs.maestro.dev) taps through the running app, by the text and labels VoiceOver would read. The flows are `mobile/flows/*.yaml`; the comment at the top of each names the screen it starts on, and `fresh: yes` reinstalls the app first. They run in the first appearance only, at each text size. Its other lines: `needs:` lists the measurements that have to pass, `resize:` changes the text size with the app open once the taps are done (`needs resized:` is then measured again), and `relaunches:` is for `app-icon` alone, which restarts the app itself. Every other flow fails if the app restarts. `scripts/sim-prepare.sh`, the workflow's first step, downloads the pinned Maestro, stops if its checksum isn't the publisher's, and starts it once (it needs Java 17).
 
 A flow that needs to scroll makes short, slow swipes until its target is above the note "Your cellar is saved on this phone only.", which ends the list in a build with no server, then one more. That way momentum can't carry the target past. The proof is the tap that follows and what it does, never "visible" (see the limits below).
 
@@ -169,31 +194,38 @@ DECANTI_FLOW PASS name=menu-taste size=accessibility-extra-extra-extra-large dev
 
 `size=default` means `SIM_TEXT_SIZES` wasn't set. The build fails on a FAIL or a missing line, with the cause above it, and `native_checks.py` prints `NO EVIDENCE`. The screenshots beside it help to see why; they never count as a pass.
 
-**The default batch**, a real iPhone SE at the largest text size, in two runs:
+**The runs that settle waiting checks**, on a real iPhone SE. Each fits the 20 minutes after which the workflow stops and may lose its files:
 
 ```
-python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_SCREENS=none --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_FLOWS="menu-taste menu-reminder tab-bar ranking-skip" --out <scratchpad>/flows-1
-python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_SCREENS=none --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_FLOWS="share-sheet after-save wine-details ranking-dialog menu-no-type" --out <scratchpad>/flows-2
+# 1. Largest text: #381, #388, #406/#414/#419. About 14 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS="after-save badge-tiers quiz" --var SIM_FLOWS="ranking-dialog menu-cards share-sheet" --var FLOW_WAIT=330 --out <scratchpad>/run-1
+# 2. Default text: #405, #348, and the pictures of #406's sheets. About 13 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=large --var SIM_SCREENS="rank after-save share wine shop badge-tiers quiz" --var SIM_FLOWS="menu-prices menu-reminder" --var FLOW_WAIT=330 --out <scratchpad>/run-2
+# 3. Largest text: #537. About 8 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-no-type --var FLOW_WAIT=330 --out <scratchpad>/run-3
+# 4. iOS 16.2: #640. About 13 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.2 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=app-icon --var FLOW_WAIT=420 --out <scratchpad>/run-4
 ```
 
-Expect about 11 and 15 Mac minutes: the first took 9.5 without `ranking-skip` (build 6b2e104ac76bd38c6c9eca39), the second 15.1 (6b2e469dde917bfa14402e50), both as Debug builds. Together they can pass a batch's 25-minute budget, so ask first or run them in separate batches. The workflow stops at 20 minutes and may then lose its files. To run one slow part alone, name only that flow or screen.
+The minutes are estimates: a build has cost about 4 to 5 before its first screen, and a flow about 2 (five flows took 15.1, build 6b2e469dde917bfa14402e50; a 16.2 run 12.5, 6b2e8fa5). These flows are longer. Together they pass a batch's 25 minutes, so ask first or run them in separate batches. To run one slow part alone, name only that flow or screen.
 
 What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`. "Partly" means the rest of the line still needs eyes on the pictures, a phone or an account:
 
 | Flow | Check | Settles | Still open |
 | --- | --- | --- | --- |
 | `menu-taste` | #327 | Partly: the line opens the sliders and a second tap closes them, at the size run | The smooth unfold, and the colour after a tap |
-| `share-sheet` | #406, #414 | Partly: "Share it" and Cancel can be tapped | Swiping the sheet, the Shop age question, badge tiers, the quiz |
-| `after-save` | #406 | Partly: Done can be tapped | "Log another" clear of the tab bar (look at the `open` picture) |
-| `wine-details` | #419 | Partly: the details open and close | The layout (look at the picture) |
-| `ranking-dialog` (iPhone SE, largest text only) | #381 | Partly: the list scrolls and the last choice can then be picked. Not run since it was fixed: its PASS in build 6b2e469dde917bfa14402e50 is void, because the list never moved (#627) | The fade (the `top` and `bottom` pictures), a momentum scroll |
+| `share-sheet` (largest text), with the `after-save`, `badge-tiers` and `quiz` screens there and run 2's pictures | #406, #414, #419 | In full, once someone has looked at run 2's pictures: "the same sheets look as before" is a judgement | Badge tiers are opened by themselves, not from a profile |
+| `after-save` | #406 | Nothing more than `share-sheet` with the `after-save` screen | |
+| `ranking-dialog` (iPhone SE, largest text only) | #381 | In full. Its PASS in build 6b2e469dde917bfa14402e50 is void, because the list never moved (#627) | |
 | `ranking-skip` | #381 | Partly: "Not now" can be tapped | As above |
 | `tab-bar` | #335, #390 | Nothing: those checks are about being offline. It shows that Cellar, Add, Stats and More of the real bar open their pages (there is no Social tab without an account) | All of both checks |
-| `menu-reminder` | #348 | Partly: iOS asks once, on the first save, and not on the second | The reminder at 10:00 and its cancelling |
-| `menu-no-type` | #537 (largest text) | Partly: saving with no type asks for one, and picking the last type saves | All seven types, and the message under them, in view (the `opened` and `asked` pictures), and "Add to cellar" |
+| `menu-reminder` | #348 | The iOS half: iOS asks once, holds a reminder for the next 10:00, and drops it when the wine leaves Want to try | The notification really arriving; Android |
+| `menu-no-type` (largest text) | #537 (largest text) | In full, on the sample menu rather than a scanned one | |
+| `menu-cards` (largest text) | #388 | In full | |
+| `menu-prices` (`large`, iPhone SE only) | #405 | In full | |
+| `app-icon` on `ios-sim-old` (iOS 16.2) | #640 | In full, for iOS 16.2 | |
 | `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | A real first run and guest account, a basic scan of a menu, iOS 15. |
 | `ocr-plain` on `ios-sim-old` | #333 | Partly: on iOS 16.2 the app picks the plain core (`simd=false`, or the run fails) and it reads the sample label | iOS 15.0 to 16.1 and 16.3 |
-| the `menu` screen (`large` and the largest size) | #388, #405 | Partly, by looking: prices and buttons | Changing the size with results open, "Saved to try" on each price |
 | the `pro` screen | #416 | Partly, by looking: the top of the sheet | Prices, plans, trial and Restore |
 
 Limits:
@@ -201,6 +233,7 @@ Limits:
 - Maestro sees an element as visible even when the tab bar or a pinned footer covers it, and even when the scrolling box it sits in hides it (#627), so a flow taps things and waits for what the tap should do. "Visible" alone says nothing about overlap, or about having scrolled. `above:` compares only the top edges.
 - `ranking-dialog` fails by design where the list hardly scrolls: it needs the heading to leave the top of the screen, which only an iPhone SE at the largest text size gives. Use `ranking-skip` elsewhere.
 - The app is a web page inside the app shell, and Maestro's documentation doesn't cover that on iOS. The labels do work there: seven of the flows have passed on an iPhone SE with iOS 26.5 (#623).
+- `menu-reminder` runs as if someone were signed in, because without an account the app never cancels a reminder.
 - The app runs on the phone alone here: no account, purchases, ads, camera or airplane mode.
 
 ### The on-device OCR check (`ocr`, `ocr-plain`)

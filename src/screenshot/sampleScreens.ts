@@ -1,5 +1,7 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { createElement, type Dispatch, type SetStateAction } from 'react'
+import { createRoot } from 'react-dom/client'
 import { STORAGE_PREFIX } from '../brand'
+import { BadgeTiersModal } from '../components/BadgeTiersModal'
 import type { PaywallSource } from '../lib/analytics'
 import { compositeScore, rankingPromptSnoozeKey } from '../lib/ranking'
 import { rankPlacement, type RankPlacement } from '../lib/rankReveal'
@@ -9,6 +11,8 @@ import { menuMatchToWishlist } from '../lib/wishlist'
 import { matchParsedMenuWines, type ParsedMenuWine } from '../menuMatch'
 import { loadWines } from '../storage'
 import type { Wine, WineDraft } from '../types'
+
+export { watchEvidence } from './evidenceWatch'
 
 /**
  * Screenshot builds only (loaded behind VITE_SCREENSHOT_MODE in App.tsx, so
@@ -37,6 +41,9 @@ const SCREENS = {
   rank: '#rank-reveal-title',
   wine: '.wine-detail-name',
   ranking: '#ranking-onboarding-title',
+  shop: '#shop-age-title',
+  'badge-tiers': '#badge-tiers-title',
+  quiz: '.taste-quiz-grape-name',
 } as const
 type SampleScreen = keyof typeof SCREENS
 
@@ -52,6 +59,7 @@ interface AppControls {
   setTopShare: (input: ShareWineCardInput | null) => void
   setRankReveal: Dispatch<SetStateAction<{ wine: Wine; placement: RankPlacement } | null>>
   setRankingSetupOpen: (open: boolean) => void
+  setTasteQuiz: (quiz: { retake: boolean }) => void
   openMenuWishlistDraft: (wine: WineDraft) => void
 }
 
@@ -89,6 +97,9 @@ export async function openSampleScreen(screen: SampleScreen, app: AppControls): 
       window.dispatchEvent(new CustomEvent(SCREENSHOT_MENU_EVENT, { detail: SAMPLE_MENU }))
       break
     case 'menu-save':
+      // Nobody gets here while the app is still starting. Opened that early, before the page has
+      // its final height, the form scrolls to the wrong place (#628).
+      await new Promise((done) => setTimeout(done, 3000))
       app.setView('scan')
       app.openMenuWishlistDraft(menuMatchToWishlist(matchParsedMenuWines([NO_TYPE], cellar)[0]))
       break
@@ -105,8 +116,31 @@ export async function openSampleScreen(screen: SampleScreen, app: AppControls): 
       reveal(top)
       break
     case 'wine':
+    case 'shop':
       await until(() => document.querySelector(`#wine-card-${top.id} .wine-main`) !== null, 10)
       document.querySelector<HTMLElement>(`#wine-card-${top.id} .wine-main`)?.click()
+      if (screen === 'wine') break
+      await until(() => document.querySelector('.wine-detail-tools') !== null, 10)
+      document.querySelector<HTMLElement>('.wine-detail-tools [aria-label^="Find "]')?.click()
+      break
+    case 'badge-tiers': {
+      // The profile it opens from needs an account, so it gets the same place on the page by itself.
+      const host = document.createElement('div')
+      document.querySelector('.content')?.append(host)
+      const root = createRoot(host)
+      root.render(createElement(BadgeTiersModal, { onClose: () => root.unmount() }))
+      break
+    }
+    case 'quiz':
+      // Answers its way to the grape question, the longest one.
+      app.setTasteQuiz({ retake: true })
+      await until(() => {
+        if (document.querySelector(SCREENS.quiz)) return true
+        const next = document.querySelector<HTMLButtonElement>('.taste-quiz-footer .btn.primary')
+        if (next && !next.disabled) next.click()
+        else if (!document.querySelector('.taste-quiz-option.active')) document.querySelector<HTMLElement>('.taste-quiz-option')?.click()
+        return false
+      }, 20)
       break
     case 'ranking':
       // main.tsx answered the question at launch; here it has to be open.
