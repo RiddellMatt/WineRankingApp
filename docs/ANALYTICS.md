@@ -74,6 +74,56 @@ Server events carry `platform = server`. They follow the same opt-out: the app c
 
 People are identified by their Supabase user id. No email, wine text, photos, autocapture, or session recordings are sent. The one thing derived from an email is a boolean: Decanti's test accounts get `$internal_or_test_user = true` (see below); the email stays on the device.
 
+## Where an install came from
+
+Read once on the first launch, kept on the phone, and saved as **person properties** (`src/lib/installSource.ts`, #538). To see any funnel or event by source, break it down by the person property `install_source`. That covers `signed_up` and `purchase_completed`, and the server's `trial_started`, because the project copies person properties onto each event as it arrives. `signed_up` waits for the answer: usually none at all, at most about 25 seconds after launch.
+
+| Property | What it holds |
+|---|---|
+| `install_source` | `apple_search_ads` · `google_ads` · `campaign_link` (a Play link with a campaign name, below) · `organic_or_unknown` (everything else; never empty for an app install) · `apple_ads_test` (Apple's made-up answer on a phone in Developer Mode: leave it out) |
+| `install_campaign` | Apple: the campaign's number, as in Apple Ads. Android: the campaign name |
+| `install_ad_group` | Apple: the ad group's number. Android: `utm_content` |
+| `install_keyword` | Apple: the keyword's number, missing when Search Match chose the ad. Android: `utm_term` |
+
+- **Apple gives numbers, not names.** RevenueCat's charts show the names, once its Apple Ads integration is on.
+- **Don't target Apple ads by age or gender.** Apple then answers "no ad" for every install from that ad group, and they count as `organic_or_unknown` ([Apple](https://developer.apple.com/documentation/adservices/aaattribution/attributiontoken())).
+- **An iPhone install from one of our own links is `organic_or_unknown` here.** Apple doesn't tell the app; it reports those links in App Store Connect (below).
+- **The first install wins.** A second phone doesn't change where someone came from. If the first launch gets no answer (no signal, say), the account is `organic_or_unknown` until a later launch gets one, for up to 10 launches.
+- People who had the app before this was added get a source on their next launch, if Apple or Google still has one (Google keeps it for 90 days).
+- With usage sharing off, nothing is read or sent, to RevenueCat either.
+- No tracking prompt is involved. Apple's token doesn't need one ([RevenueCat](https://www.revenuecat.com/docs/integrations/attribution/apple-search-ads), "does not require user consent"), and Apple says the answer "does not provide information that identifies a user or device" ([Apple Ads](https://ads.apple.com/app-store/help/reporting/0028-apple-ads-attribution-api)).
+
+### Names for campaign links
+
+Every link we put somewhere (website, press, QR code, Instagram bio) gets a name: **`channel_place`**, or `channel_place_detail` when there is more than one.
+
+- Lowercase letters, digits and underscores, 30 characters at most (Apple's limit).
+- Channels: `web`, `instagram`, `tiktok`, `reddit`, `press`, `email`, `qr`. Add one here before using it.
+- One name per place, the same on both stores. Never reuse a name for something else, and never put a person's name in one.
+- Examples: `instagram_bio`, `web_home`, `web_shared_wine`, `press_garden_gun`, `qr_tasting_jan27`.
+
+| Store | Link |
+|---|---|
+| App Store | `https://apps.apple.com/app/apple-store/id6829230183?pt=<provider>&ct=instagram_bio&mt=8` |
+| Google Play | `https://play.google.com/store/apps/details?id=com.northline.decanti&referrer=utm_source%3Dinstagram%26utm_campaign%3Dinstagram_bio` |
+
+`pt` is our provider number, the same in every link. App Store Connect shows it the first time a campaign link is made (Analytics → Acquisition → Campaigns), which works only once the app has downloads.
+
+### Installs by link and by source, from App Store Connect
+
+For the weekly brief. It costs about a minute of Mac build time, so put it in the same file as that week's other `asc-ops` requests:
+
+```json
+[{"report": "installs", "app": "6829230183", "days": 7}]
+```
+
+`python3 scripts/asc/run.py <file>` prints first-time downloads and redownloads, without updates:
+
+- **By source type** (App Store search, browse, web referrer, app referrer): the last 7 finished days. Apple finishes a day two days later, and search ads count as search.
+- **By campaign link:** the newest finished week, which Apple publishes the Friday after it ends. Apple leaves out rows under 5 people and shifts the others by a few, so a small campaign can be missing. That is not zero.
+
+It needs a one-time request to Apple first, which is a write and needs Matt's approval; until then the read says so and shows it. Apple stops making the files if nobody reads them for a long time.
+
 ## Keep your own testing out
 
 The **Decanti launch** dashboard has *Filter out internal and test users* on for every tile. It drops:
@@ -102,9 +152,10 @@ The **Decanti launch** dashboard has *Filter out internal and test users* on for
 13. **Pushes that bring people back:** `push_opened` by `kind`, per week.
 14. **How wines get added:** `wine_added` by `method`.
 15. **Retention by kind of user:** PostHog's retention insight on `app_opened`, broken down by the person property `user_intent`. Do the same with the activation funnel and with `free_limit_reached` → `purchase_completed` to see which kind of user hits the wall and which pays. People who skipped the quiz have no `user_intent`: compare them too.
+16. **What an ad or link brings:** `signed_up` → `trial_started` → `trial_converted`, broken down by the person property `install_source`, then by `install_campaign`. Leave out `apple_ads_test`.
 
-The first ten are on the **Decanti launch** dashboard in PostHog. Add 11–15 once the events arrive.
+The first ten are on the **Decanti launch** dashboard in PostHog. Add 11–16 once the events arrive.
 
 ## Store privacy labels
 
-When analytics are on, declare in **App Store Connect → App Privacy**: *Usage Data → Product Interaction* and *Diagnostics → Crash Data*, linked to the user, used for *Analytics* and *App Functionality*, **not** used for tracking. In **Google Play → Data safety**: *App activity → App interactions* and *App info and performance → Crash logs*, collected, not shared, used for *Analytics*, optional (users can turn it off).
+When analytics are on, declare in **App Store Connect → App Privacy**: *Usage Data → Product Interaction* and *Diagnostics → Crash Data*, linked to the user, used for *Analytics* and *App Functionality*, **not** used for tracking. For the install source, *Identifiers and Usage Data → Advertising Data* also gets the purpose *Analytics* (#538). In **Google Play → Data safety**: *App activity → App interactions* and *App info and performance → Crash logs*, collected, not shared, used for *Analytics*, optional (users can turn it off).

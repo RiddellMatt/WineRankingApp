@@ -8,8 +8,10 @@
  * in Settings; that stops every event on this device.
  * Test accounts (testdecanti addresses) are tagged `$internal_or_test_user`
  * on the device; the email itself is never sent (#397).
+ * Where the install came from (ad campaign or link) is a person property (#538).
  */
 import type { PostHog } from 'posthog-js'
+import { installSource } from './installSource'
 import { isNativeApp, nativePlatform } from './platform'
 
 export type PaywallSource =
@@ -247,6 +249,8 @@ function withClient(call: QueuedCall): void {
 export function initAnalytics(): void {
   if (!enabled()) return
   track({ name: 'app_opened' })
+  // Early, so the answer is usually in before anyone signs up.
+  void installSource.ready()
 }
 
 let currentPaywallSource: PaywallSource | undefined
@@ -293,20 +297,40 @@ export function identifyUser(
     // `signed_up` is captured (the project uses person-on-events).
     ph.identify(userId, props)
   })
+  const sourceRecorded = recordInstallSource(userId)
   // Nothing could be sent without PostHog, so leave the claim for a build that can.
   if (!isAnalyticsConfigured() || !info.claimSignup) return
   if (readKey(CLAIMED_KEY) === userId) {
     // This device already settled the claim for this account: a session restore.
     return
   }
+  const { claimSignup } = info
   void recordAccountEvent({
     userId,
     method: info.method || 'email',
     referred: Boolean(info.referred),
-    claimSignup: info.claimSignup,
+    // The wait comes before the claim, not after: an app closed meanwhile has
+    // spent nothing, and the next launch sends `signed_up` instead.
+    claimSignup: async () => {
+      await sourceRecorded
+      return activeUserId === userId ? claimSignup() : null
+    },
     send: track,
     isCurrent: () => activeUserId === userId,
   })
+}
+
+/**
+ * Puts `install_source` on the person. PostHog copies person properties onto
+ * each event as it arrives, so this must be sent before `signed_up`, and then
+ * covers `purchase_completed` and the server's `trial_started` too.
+ */
+async function recordInstallSource(userId: string): Promise<void> {
+  if (!enabled()) return
+  await installSource.ready()
+  if (activeUserId !== userId || !enabled()) return
+  const update = installSource.personUpdate(userId)
+  if (update) withClient((ph) => ph.setPersonProperties(update.set, update.setOnce))
 }
 
 /**

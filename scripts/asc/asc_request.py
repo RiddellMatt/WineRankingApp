@@ -9,6 +9,8 @@ Inputs (environment variables, set when the build is started):
                     path is relative to https://api.appstoreconnect.apple.com,
                     e.g. "/v1/apps/6829230183/appStoreVersions".
                     pages (GET only): follow links.next up to this many pages.
+                    {"report": "installs", "app", "days"?} instead reads installs by
+                    source type and campaign link (install_report.py; reads only).
   ASC_ALLOW_WRITES  Must be "yes" for any method other than GET. Claude sets it
                     only after the owner approves the exact write in chat.
 
@@ -25,6 +27,8 @@ import urllib.error
 import urllib.request
 
 import jwt  # PyJWT, installed by the workflow
+
+import install_report
 
 BASE = "https://api.appstoreconnect.apple.com"
 WRITE_METHODS = {"POST", "PATCH", "DELETE"}
@@ -88,6 +92,28 @@ def call(method: str, url: str, body, auth: str):
             return err.code, raw
 
 
+def run_report(entry: dict, auth: str) -> int:
+    def get(path: str):
+        status, payload = call("GET", path if path.startswith(BASE) else BASE + path, None, auth)
+        if status >= 400:
+            raise install_report.ReportError(f"status {status} for {path.split('?')[0]}\n{json.dumps(payload)}")
+        return payload
+
+    def download(url: str) -> bytes:
+        # Apple's file link is signed by itself: no key goes to that host, and it isn't printed.
+        with urllib.request.urlopen(url, timeout=60) as res:
+            return res.read()
+
+    try:
+        result = install_report.InstallReport(get, download, str(entry["app"])).read(int(entry.get("days", 7)))
+    except install_report.ReportError as err:
+        print(err)
+        return 1
+    print(install_report.as_text(result))
+    print(json.dumps(result, separators=(",", ":")))
+    return 0
+
+
 def main() -> int:
     try:
         requests = json.loads(os.environ.get("ASC_REQUESTS", ""))
@@ -100,6 +126,11 @@ def main() -> int:
 
     allow_writes = os.environ.get("ASC_ALLOW_WRITES") == "yes"
     for i, r in enumerate(requests):
+        if "report" in r:
+            if r["report"] != "installs" or not str(r.get("app", "")).isdigit() or int(r.get("days", 7)) < 1:
+                print(f"Request {i}: a report needs \"installs\", the app's number and at least 1 day", file=sys.stderr)
+                return 2
+            continue
         method = str(r.get("method", "GET")).upper()
         path = str(r.get("path", ""))
         if not path.startswith("/v"):
@@ -125,6 +156,12 @@ def main() -> int:
                "is_file": os.path.isfile(raw.strip())}, file=sys.stderr)
         return 1
     for i, r in enumerate(requests):
+        if "report" in r:
+            print(f"=== ASC {i} report {r['report']}")
+            if run_report(r, auth):
+                print(f"=== ASC stopped at request {i}")
+                return 1
+            continue
         method = str(r.get("method", "GET")).upper()
         url = BASE + r["path"]
         pages = max(1, int(r.get("pages", 1))) if method == "GET" else 1

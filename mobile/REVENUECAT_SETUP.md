@@ -236,6 +236,10 @@ You will paste the **same** authorization header value into Supabase in Part 3.
 
 After first deploy, RevenueCat may show delivery logs; failed 401 means Supabase secret mismatch.
 
+### 2G. Apple Ads (which ad led to a purchase)
+
+**Where:** RevenueCat project → **Integrations** → **Apple AdServices** → **Add Apple Search Ads integration**. The app already sends the token. Use the **Advanced** section (**Sign in with Apple**, read-only access) if the ads run in Apple Ads Advanced: with the wrong one, campaign names are missing. What we record ourselves: `docs/ANALYTICS.md`, "Where an install came from".
+
 ---
 
 ## Part 3 — Supabase
