@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { TINY_PHOTO, deleteWine, expectUnsent, fillOutbox, later, outbox, saveWine, segments, tap, typeWine, unsentGone, wineCard, wineWrites, withApp } from '../check-helpers.mjs'
 
-export const name = 'a send from the queue that is never answered ends and is tried again, and holds back nothing behind it; photos that take long but arrive get through (#580)'
+export const name = 'a send from the queue that is never answered ends and is tried again, and what is behind it then goes; photos that take long but arrive get through (#580)'
 
 /** Answers each photo upload with `answer(number)`: undefined never answers. */
 async function photoStore(page, answer) {
@@ -70,7 +70,7 @@ export const check = async () => {
         assert.deepEqual([store.uploads, writes.arrived], [2, ['Slow Photos']], 'the photos, each once, then the wine')
       })
     })(),
-    // A photo that never gets through waits, with its photo. Nothing waits for it: not what was queued after it, nor what is done meanwhile.
+    // A photo that never gets through waits, with its photo. What is behind it goes in the same run, in order: what was queued already, and what is done meanwhile.
     (async () => {
       const writes = wineWrites(() => undefined)
       await withApp({ account: 'pro', routes: writes.routes }, async (page) => {
@@ -84,15 +84,12 @@ export const check = async () => {
         })
         await page.reload()
         await page.locator('.wine-list .wine-name').first().waitFor()
-        await later(3000)
-        assert.deepEqual([writes.arrived, store.uploads], [['Queued Behind'], 1])
         await typeWine(page, 'Added Meanwhile')
         await saveWine(page)
         await deleteWine(page, 'Whispering Angel')
-        await later(1500)
+        assert.deepEqual([writes.arrived, store.uploads], [[], 1], 'the photo is still out')
+        await expectUnsent(page, 1, 34_000)
         assert.deepEqual(writes.arrived, ['Queued Behind', 'Added Meanwhile', 'removal'])
-        assert.equal(store.uploads, 1, 'the photo was still out')
-        await expectUnsent(page, 1, 32_000)
         assert.deepEqual(await outbox(page), ['upsert Stuck Photo'])
       })
     })(),
