@@ -16,9 +16,11 @@
 # SIM_DEVICES: which iPhones, matched by name. Defaults to the small one only;
 # set "iPhone SE|Pro Max" to add the large one (a few more minutes). When no
 # simulator matches (Codemagic's latest Xcode image ships without an SE), one
-# is created from a matching device type on the newest iOS runtime; failing
-# that, "iPhone SE" falls back to the smallest iPhone there is (for example
-# iPhone 16e). The log says which device was used.
+# is created from a matching device type on the newest iOS runtime. Failing
+# that, a run of only the older screens, "ocr" or "launch" falls back from
+# "iPhone SE" to the smallest iPhone there is (for example iPhone 16e) and says
+# so. Flows, text sizes and the sample screens stop instead. screenshots/
+# devices.log and every DECANTI_FLOW line name the device.
 # SIM_SCREENS: which screens. "ocr" runs only the on-device OCR check
 # (src/lib/ocrCheck.ts): the SIMD core, then the plain one, on one screen
 # ("ocr-plain" runs the plain core alone). Its lines go to
@@ -43,18 +45,18 @@
 # Off unless asked for (scripts/sim-options.sh reads them, and
 # scripts/sim-prepare.sh, an earlier step, installs what they need):
 # SIM_TEXT_SIZES: the phone's text size, as simctl names it; several take turns.
-# The app logs "DECANTI_TEXT root=<px>", and the run fails if a size above the
-# default left the text no larger.
+# The app logs "DECANTI_TEXT root=<px>", and the run fails unless it is above
+# 16 for a size above the default, 16 for "large", and below 16 for a smaller one.
 # SIM_FLOWS: real taps, by Maestro (mobile/flows/*.yaml), in the first
 # appearance, at each text size. Each flow ends in exactly one line here and in
-# screenshots/flows.log, "DECANTI_FLOW PASS|FAIL name=<flow> size=<size>", and
+# screenshots/flows.log, "DECANTI_FLOW PASS|FAIL name=<flow> size=<size>
+# device=<iPhone>", and
 # the run fails on a FAIL or a missing line. A screenshot never counts as a pass.
 # SIM_RUNTIME: run on this iOS version (16.2) and no other.
 set -euo pipefail
 
 BUNDLE_ID="com.northline.decanti"
 SCHEME="com.northline.decanti"
-DEVICES="${SIM_DEVICES:-iPhone SE}"
 APPEARANCES="${SIM_APPEARANCES:-light dark}"
 STILLS="${SIM_STILLS:-}"
 OCR_WAIT="${OCR_WAIT:-120}"
@@ -138,18 +140,20 @@ open_app() {
   xcrun simctl launch --terminate-running-process --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID"
 }
 
-# Whether the app's text really is larger, when size $1 asks for that. Sets PROBLEM.
+# Whether the app's text is the size $1 asks for. Sets PROBLEM.
 check_text() {
-  local root
+  local root want
   [ "$1" = default ] && return 0
   wait_for '^DECANTI_TEXT root=' 5 || true
   root=$(evidence | sed -n 's/^DECANTI_TEXT root=//p' | tail -1)
   echo "$NAME text size $1: root font size ${root:-unknown} px (16 is the default)" | tee -a "$OUT/text-size.log"
   case "$1" in
-    extra-small | small | medium | large) return 0 ;;
+    extra-small | small | medium) want='root < 16' ;;
+    large) want='root == 16' ;;
+    *) want='root > 16' ;;
   esac
-  if ! awk -v root="${root:-0}" 'BEGIN { exit !(root > 16) }'; then
-    PROBLEM="text size $1 was asked for, but the app's text did not grow (root ${root:-unknown} px)"
+  if ! awk -v root="${root:-0}" "BEGIN { exit !(root > 0 && $want) }"; then
+    PROBLEM="text size $1 was asked for, but the app's text is not that size (root ${root:-unknown} px, expected $want)"
     return 1
   fi
 }
@@ -198,7 +202,7 @@ run_flow() {
     keep_console "$label"
   fi
   [ -n "$PROBLEM" ] && echo "$NAME: flow $flow at text size $size: $PROBLEM." >&2
-  echo "DECANTI_FLOW $verdict name=$flow size=$size" | tee -a "$FLOW_LOG"
+  echo "DECANTI_FLOW $verdict name=$flow size=$size device=$NAME" | tee -a "$FLOW_LOG"
 }
 
 run_maestro() {
@@ -246,9 +250,10 @@ take_stills() {
 
 # A cold launch in the appearance $1, recorded from the home screen until the
 # first screen has replaced the launch overlay. $2 names it: "launch" reinstalls
-# the app first, "launch-again" opens the same install a second time.
+# the app first, "launch-again" opens the same install a second time. $3 is the
+# text size.
 record_launch() {
-  local label="$NAME-$1-$2" recorder began system launched timeline=""
+  local label="$NAME-$1$(size_suffix "$3")-$2" recorder began system launched timeline=""
   local log="$OUT/$label-recorder.log"
   system="$OUT/$label-system.log"
   began=$(date '+%Y-%m-%d %H:%M:%S')
@@ -288,6 +293,7 @@ record_launch() {
   if ! wait_for '^DECANTI_SCREEN opened=cellar$' "$OPEN_WAIT"; then
     WARNINGS+=("$NAME $1 $2: the app never logged that the cellar opened, so the video may end early.")
   fi
+  check_text "$3" || PROBLEMS+=("$NAME $1 $2: $PROBLEM.")
   # The overlay stays up at least 3.5 s after the page loads, then fades.
   sleep 6
   kill -INT "$recorder" 2>/dev/null || true
@@ -342,89 +348,29 @@ echo "== Available iPhone device types and iOS runtimes"
 xcrun simctl list devicetypes | grep -i 'iphone' || true
 xcrun simctl list runtimes | grep -i 'ios' || true
 
-# Prints the UDID of a simulator for the wanted name, creating one if needed;
-# notes go to stderr. Empty output: nothing usable.
-pick_device() {
-  python3 - "$1" "$RUNTIME" <<'PY'
-import json, re, subprocess, sys
-
-want, only = sys.argv[1:]  # only: SIM_RUNTIME, the one iOS version to use
-def simctl(*args):
-    return json.loads(subprocess.run(["xcrun", "simctl", "list", *args, "-j"],
-                                     check=True, capture_output=True, text=True).stdout)
-def note(msg):
-    print(msg, file=sys.stderr)
-
-devices = simctl("devices", "available")["devices"]
-def version(runtime_id):
-    return [int(n) for n in re.findall(r"\d+", runtime_id.split("iOS")[-1])]
-def wanted(numbers):
-    asked = [int(n) for n in only.split(".") if n]
-    return numbers[:len(asked)] == asked
-ios = sorted((r for r in devices if "iOS" in r and wanted(version(r))), key=version)
-found = [d for r in ios for d in devices[r] if want in d["name"]]
-if found:
-    print(found[-1]["udid"])
-    sys.exit()
-
-runtimes = [r for r in simctl("runtimes")["runtimes"]
-            if r.get("platform", "iOS") == "iOS" and "iOS" in r.get("name", "")
-            and r.get("isAvailable", True)
-            and wanted([int(n) for n in re.findall(r"\d+", r.get("version", "0"))])]
-runtimes.sort(key=lambda r: [int(n) for n in re.findall(r"\d+", r.get("version", "0"))])
-types = [t for t in simctl("devicetypes")["devicetypes"] if t["name"].startswith("iPhone")]
-if not runtimes:
-    note(f"No available iOS {only} runtime")
-    sys.exit()
-runtime = runtimes[-1]
-supported = {t["identifier"] for t in runtime.get("supportedDeviceTypes", [])}
-usable = [t for t in types if not supported or t["identifier"] in supported]
-
-def create(t):
-    note(f"No simulator matching '{want}'; creating {t['name']} on {runtime['name']}")
-    out = subprocess.run(["xcrun", "simctl", "create", t["name"], t["identifier"], runtime["identifier"]],
-                         capture_output=True, text=True)
-    if out.returncode == 0 and out.stdout.strip():
-        print(out.stdout.strip())
-        sys.exit()
-    note(f"simctl create failed: {out.stderr.strip()}")
-
-matching = [t for t in usable if want in t["name"]]
-if matching:
-    create(matching[-1])  # the newest generation, listed last
-
-if "SE" in want:
-    # The smallest iPhone instead: the "e" models and minis share the SE's
-    # narrow width more closely than anything else.
-    small = [r"iPhone \d+e$", r"mini", r"^iPhone \d+$"]
-    for pattern in small:
-        cands = [d for r in ios for d in devices[r] if re.search(pattern, d["name"])]
-        if cands:
-            note(f"No usable '{want}'; falling back to {cands[-1]['name']}")
-            print(cands[-1]["udid"])
-            sys.exit()
-        cands = [t for t in usable if re.search(pattern, t["name"])]
-        if cands:
-            create(cands[-1])
-note(f"No simulator or device type for '{want}'")
-PY
-}
-
 RAN=0
 FAILED=0
 LAUNCH_FAILED=0
 PROBLEMS=()
 WARNINGS=()
+NAMES=()
+ENGINE_WRONG=0
+: > "$OUT/devices.log"
 IFS='|' read -ra WANTED <<< "$DEVICES"
 for want in "${WANTED[@]}"; do
   UDID=$(pick_device "$want")
   if [ -z "$UDID" ]; then
+    exact_device && no_exact_device "$want"
     [ -z "$RUNTIME" ] || stop "No simulator for '$want' on iOS $RUNTIME, so nothing was checked. No other iOS version is used in its place."
     echo "No simulator for '$want'; skipping" >&2
     continue
   fi
   NAME=$(xcrun simctl list devices | grep "$UDID" | sed -E 's/^ *(.*) \(.*\) \(.*$/\1/' | tr ' ' '-' | tr -cd '[:alnum:]-')
   echo "== $NAME ($UDID), for '$want'"
+  note="$NAME, for '$want'"
+  [[ "$NAME" == *"$(tr ' ' '-' <<< "$want" | tr -cd '[:alnum:]-')"* ]] || note="$note: a SUBSTITUTE, not the iPhone asked for"
+  echo "$note" >> "$OUT/devices.log"
+  NAMES+=("$NAME")
   RAN=$((RAN + 1))
 
   xcrun simctl boot "$UDID" || true
@@ -440,8 +386,8 @@ for want in "${WANTED[@]}"; do
       [ "$size" = default ] || xcrun simctl ui "$UDID" content_size "$size"
       for screen in $SCREENS; do
         if [ "$screen" = launch ]; then
-          record_launch "$appearance" launch
-          record_launch "$appearance" launch-again
+          record_launch "$appearance" launch "$size"
+          record_launch "$appearance" launch-again "$size"
           continue
         fi
         open_app "$screen"
@@ -462,6 +408,16 @@ for want in "${WANTED[@]}"; do
             sleep 1
             xcrun simctl io "$UDID" screenshot "$shot"
             evidence | grep '^DECANTI_OCR_' | sed "s/^/$NAME $appearance $screen: /" >> "$OCR_LOG" || true
+            # iOS before 16.4 has no WebAssembly SIMD, and the app has to see
+            # that by itself (#333): "ocr-plain" forces the plain core.
+            case "$RUNTIME" in
+              1[0-5].* | 16.[0-3] | 16.[0-3].*)
+                if ! grep -qx 'DECANTI_OCR_ENGINE simd=false' <<< "$(evidence)"; then
+                  echo "$NAME $appearance $screen: no 'DECANTI_OCR_ENGINE simd=false' on iOS $RUNTIME, so the app would not pick the plain core by itself." >&2
+                  ENGINE_WRONG=1
+                fi
+                ;;
+            esac
             for core in $cores; do
               if ! grep -q "^DECANTI_OCR_CHECK PASS core=$core " <<< "$(evidence)"; then
                 echo "$NAME $appearance $screen: no DECANTI_OCR_CHECK PASS for the $core core." >&2
@@ -514,12 +470,15 @@ fi
 if [ -n "$FLOWS" ]; then
   echo "== Flows"
   grep '^DECANTI_FLOW ' "$FLOW_LOG" || true
-  for size in $TEXT_SIZES; do
-    for flow in $FLOWS; do
-      if ! grep -qx "DECANTI_FLOW PASS name=$flow size=$size" "$FLOW_LOG" || grep -qx "DECANTI_FLOW FAIL name=$flow size=$size" "$FLOW_LOG"; then
-        echo "No clean DECANTI_FLOW PASS for $flow at text size $size (the cause is above)." >&2
-        FLOW_FAILED=1
-      fi
+  for NAME in "${NAMES[@]}"; do
+    for size in $TEXT_SIZES; do
+      for flow in $FLOWS; do
+        line="name=$flow size=$size device=$NAME"
+        if ! grep -qx "DECANTI_FLOW PASS $line" "$FLOW_LOG" || grep -qx "DECANTI_FLOW FAIL $line" "$FLOW_LOG"; then
+          echo "No clean DECANTI_FLOW PASS for $flow at text size $size on $NAME (the cause is above)." >&2
+          FLOW_FAILED=1
+        fi
+      done
     done
   done
   [ -z "${FLOW_FAILED:-}" ] || exit 1
@@ -535,6 +494,10 @@ case " $SCREENS " in
     cat "$OCR_LOG"
     if grep -q 'DECANTI_OCR_CHECK FAIL' "$OCR_LOG"; then
       echo "The OCR check failed." >&2
+      exit 1
+    fi
+    if [ "$ENGINE_WRONG" -ne 0 ]; then
+      echo "The app didn't pick the plain OCR core by itself (above)." >&2
       exit 1
     fi
     if [ "$FAILED" -ne 0 ]; then

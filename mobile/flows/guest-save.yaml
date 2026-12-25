@@ -9,14 +9,25 @@ appId: com.northline.decanti
     stopApp: false
     permissions: {}
 - tapOn: "Add"
-- scrollUntilVisible:
-    element: "Type it in"
-    centerElement: true
-# Clear of the tab bar: on a small iPhone "centered" can still be under it.
+# Short, slow swipes until it is high enough. Each moves less than the
+# screen holds, so momentum can't carry it past. The list ends above the note
+# "Your cellar is saved on this phone only." (builds with no server), so one
+# more short swipe takes the target clear of that edge and the tab bar.
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Type it in"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
 - swipe:
-    start: "50%,50%"
-    end: "50%,35%"
-    duration: 600
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
 - tapOn: "Type it in"
 - tapOn: "e\\.g\\. Barolo Riserva"
 - inputText: "Simulator Red"

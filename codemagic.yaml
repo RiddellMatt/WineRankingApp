@@ -217,7 +217,8 @@ workflows:
   # The same run on an old iPhone's iOS (#333, #519): downloads that simulator,
   # then runs the OCR check and adds a wine on a fresh install. Its own workflow
   # because Xcode 27 only runs iOS 17 and later; Xcode 26 still runs iOS 15 and 16.
-  # native_checks.py picks it when SIM_RUNTIME is set.
+  # native_checks.py picks it when SIM_RUNTIME is set. SIM_RUNTIME=26.5, which
+  # this image has, is also the way to a real iPhone SE: iOS 27 has none.
   ios-sim-old:
     name: iOS simulator, older iOS
     max_build_duration: 20

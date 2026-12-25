@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # First step of the iOS simulator workflows: checks the options, then installs
-# what they need, so a typo or a failed download costs seconds, not a build.
-# With no SIM_FLOWS and no SIM_RUNTIME it installs nothing.
+# what they need, so a typo, a failed download or a missing iPhone costs
+# seconds, not a build. With no SIM_FLOWS and no SIM_RUNTIME it installs nothing.
 set -euo pipefail
 . "$(dirname "$0")/sim-options.sh"
 
@@ -26,6 +26,9 @@ if [ -n "$FLOWS" ]; then
   unzip -q -o "$zip" -d "$MAESTRO_DIR" || stop "Maestro's download couldn't be unzipped."
   rm -f "$zip"
   [ -x "$MAESTRO_DIR/maestro/bin/maestro" ] || stop "Maestro's download has no maestro/bin/maestro."
+  # Start it once: an older Java, or a broken download, shows here.
+  MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DISABLE_UPDATE_CHECK=true \
+    "$MAESTRO_DIR/maestro/bin/maestro" --version || stop "Maestro doesn't start (above). It needs Java 17 or later."
 fi
 
 if [ -n "$RUNTIME" ]; then
@@ -43,4 +46,12 @@ if [ -n "$RUNTIME" ]; then
     done
     has_runtime || stop "iOS $RUNTIME couldn't be installed, so nothing was checked. No other iOS version is used in its place."
   fi
+fi
+
+# Now, before the app is built: the iPhone itself, when no other will do.
+if exact_device; then
+  IFS='|' read -ra WANTED <<< "$DEVICES"
+  for want in "${WANTED[@]}"; do
+    [ -n "$(pick_device "$want")" ] || no_exact_device "$want"
+  done
 fi

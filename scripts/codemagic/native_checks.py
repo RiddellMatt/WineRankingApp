@@ -19,9 +19,11 @@ lines, or an OCR run without a PASS line for each core it ran (`ocr`: simd and
 plain; `ocr-plain`: plain). Screenshots alone don't count for OCR. The OCR
 screens come from --var (also accepted by `fetch`) or, failing that, from the
 screenshot names. The same goes for real taps (SIM_FLOWS): each flow needs a
-DECANTI_FLOW PASS line, and no FAIL, at each text size (SIM_TEXT_SIZES).
+DECANTI_FLOW PASS line, and no FAIL, at each text size (SIM_TEXT_SIZES). And an
+OCR run with SIM_RUNTIME before 16.4 needs "DECANTI_OCR_ENGINE simd=false".
 
-`ios` with --var SIM_RUNTIME=16.2 runs ios-sim-old, an older iOS, instead.
+`ios` with --var SIM_RUNTIME=16.2 runs ios-sim-old, an older iOS, instead; with
+26.5, the same workflow has a real iPhone SE, which iOS 27 doesn't.
 
 Needs the Codemagic API (the cloud session's proxy adds the token; elsewhere
 set CODEMAGIC_API_TOKEN). Starts paid build minutes: follow CLAUDE.md first.
@@ -113,12 +115,20 @@ def step_log(build_id: str, action: dict) -> str:
 
 def flows_of(variables: dict, old_ios=False) -> set:
     """The (flow, text size) pairs a run asked for. ios-sim-old has a flow of its own by default (codemagic.yaml)."""
-    flows = (variables.get("SIM_FLOWS") or ("guest-save" if old_ios else "")).split()
+    # Set but empty (or "none") turns the workflow's own flow off.
+    flows = variables.get("SIM_FLOWS", "guest-save" if old_ios else "").split()
+    flows = [] if flows == ["none"] else flows
     sizes = (variables.get("SIM_TEXT_SIZES") or "default").split()
     return {(flow, size) for flow in flows for size in sizes}
 
 
-def fetch(build_id: str, out: str, screens=None, build=None, flows=frozenset()) -> int:
+def before_simd(runtime: str) -> bool:
+    """Whether this iOS (SIM_RUNTIME) is older than 16.4, the first with WebAssembly SIMD."""
+    numbers = [int(n) for n in re.findall(r"\d+", runtime or "")]
+    return bool(numbers) and numbers[:2] < [16, 4]
+
+
+def fetch(build_id: str, out: str, screens=None, build=None, flows=frozenset(), no_simd=False) -> int:
     build = build or get_build(build_id)
     print(f"Build {build_id}: {build['status']} ({build.get('fileWorkflowId')}, {minutes(build)} min)")
     actions = build.get("buildActions", [])
@@ -128,7 +138,7 @@ def fetch(build_id: str, out: str, screens=None, build=None, flows=frozenset()) 
             print(step_log(build_id, action)[-6000:])
     os.makedirs(out, exist_ok=True)
     screenshots, check_lines, shot_screens = 0, [], set()
-    flow_lines, asked = [], set(flows)
+    flow_lines, asked, engines = [], set(flows), []
     for art in build.get("artefacts", []):
         path = os.path.join(out, os.path.basename(art["name"]))
         data = cm("GET", art["url"], raw=True)
@@ -148,9 +158,14 @@ def fetch(build_id: str, out: str, screens=None, build=None, flows=frozenset()) 
                 # <device>-<appearance>-<screen>.png
                 shot_screens |= {s for s in OCR_CORES if name.endswith(f"-{s}.png")}
             if name.endswith("ocr-check.log"):
-                lines = [l for l in content.decode(errors="replace").splitlines() if "DECANTI_OCR_CHECK" in l]
+                logged = content.decode(errors="replace").splitlines()
+                lines = [l for l in logged if "DECANTI_OCR_CHECK" in l]
                 check_lines += lines
-                print("\n".join(lines) or "(no DECANTI_OCR_CHECK lines)")
+                found = [l for l in logged if "DECANTI_OCR_ENGINE" in l]
+                engines += found
+                print("\n".join(found + lines) or "(no DECANTI_OCR_CHECK lines)")
+            if os.path.basename(name) == "devices.log":
+                print(content.decode(errors="replace").rstrip())
             if os.path.basename(name) == "flows.log":
                 lines = content.decode(errors="replace").splitlines()
                 asked |= set(re.findall(r"^requested name=(\S+) size=(\S+)$", "\n".join(lines), re.M))
@@ -160,13 +175,15 @@ def fetch(build_id: str, out: str, screens=None, build=None, flows=frozenset()) 
     want = required_cores(screens if screens is not None else shot_screens)
     passed = {c for c in ("simd", "plain") if any(f"DECANTI_OCR_CHECK PASS core={c} " in l for l in check_lines)}
     missing = sorted(want - passed)
+    results = {m.groups() for m in (re.match(r"DECANTI_FLOW (PASS|FAIL) name=(\S+) size=(\S+)", l) for l in flow_lines) if m}
     unproven = sorted(f"{flow} at text size {size}" for flow, size in asked
-                      if f"DECANTI_FLOW PASS name={flow} size={size}" not in flow_lines
-                      or f"DECANTI_FLOW FAIL name={flow} size={size}" in flow_lines)
+                      if ("PASS", flow, size) not in results or ("FAIL", flow, size) in results)
     no_evidence = None
     if build["status"] in DONE and missing:
         no_evidence = (f"no DECANTI_OCR_CHECK PASS line for the {' and '.join(missing)} core{'s' if len(missing) > 1 else ''}; "
                        "screenshots alone don't show the OCR check ran.")
+    elif build["status"] in DONE and no_simd and want and not any(l.endswith("DECANTI_OCR_ENGINE simd=false") for l in engines):
+        no_evidence = "no DECANTI_OCR_ENGINE simd=false line, so nothing shows the app picks the plain core on this iOS by itself."
     elif build["status"] in DONE and unproven:
         no_evidence = f"no clean DECANTI_FLOW PASS line for {', '.join(unproven)}; screenshots alone don't show a flow worked."
     elif build["status"] in DONE and not screenshots and not check_lines:
@@ -207,7 +224,8 @@ def main() -> int:
     if args.target == "fetch":
         if not args.build_id:
             p.error("fetch needs a build id")
-        return fetch(args.build_id, args.out, screens_of(variables), flows=flows_of(variables))
+        return fetch(args.build_id, args.out, screens_of(variables), flows=flows_of(variables),
+                     no_simd=before_simd(variables.get("SIM_RUNTIME")))
     if not args.branch:
         p.error("--branch is required")
 
@@ -243,7 +261,8 @@ def main() -> int:
         code = 0 if build["status"] == "finished" else 1
         print(f"Build {build_id}: {build['status']} ({workflow}, {minutes(build)})", flush=True)
     else:
-        code = fetch(build_id, args.out, screens_of(variables), build, flows_of(variables, old_ios))
+        runtime = variables.get("SIM_RUNTIME")
+        code = fetch(build_id, args.out, screens_of(variables), build, flows_of(variables, old_ios), before_simd(runtime))
     print_usage()
     return code
 

@@ -6,10 +6,12 @@
 FLOWS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../mobile/flows" && pwd)"
 MAESTRO_DIR="${MAESTRO_DIR:-${CM_BUILD_DIR:-$PWD}/build/maestro}"
 FLOWS="${SIM_FLOWS:-}"
+[ "$FLOWS" = none ] && FLOWS=""
 TEXT_SIZES="${SIM_TEXT_SIZES:-default}"  # "default" leaves the simulator's size alone
 RUNTIME="${SIM_RUNTIME:-}"
 SCREENS="${SIM_SCREENS:-cellar add recap toasts}"
 [ "$SCREENS" = none ] && SCREENS=""
+DEVICES="${SIM_DEVICES:-iPhone SE}"
 
 KNOWN_SIZES="extra-small small medium large extra-large extra-extra-large extra-extra-extra-large
 accessibility-medium accessibility-large accessibility-extra-large accessibility-extra-extra-large
@@ -27,6 +29,11 @@ for size in $TEXT_SIZES; do
   [ "$size" = default ] || grep -qx -- "$size" <<< "$(tr ' ' '\n' <<< "$KNOWN_SIZES")" \
     || stop "SIM_TEXT_SIZES: '$size' isn't a simulator text size. They are: $(tr '\n' ' ' <<< "$KNOWN_SIZES")"
 done
+# "default" leaves the size alone, so beside other sizes it would keep the one
+# before it and be labelled "default".
+if [[ " $(echo $TEXT_SIZES) " == *" default "* ]] && [ "$(wc -w <<< "$TEXT_SIZES")" -gt 1 ]; then
+  stop "SIM_TEXT_SIZES: 'default' can't be listed beside other sizes. Use 'large', the iPhone's default."
+fi
 if [ -n "$RUNTIME" ] && ! [[ "$RUNTIME" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
   stop "SIM_RUNTIME takes an iOS version, such as 16.2, not '$RUNTIME'."
 fi
@@ -40,4 +47,110 @@ want = sys.argv[1]
 sys.exit(not any(r.get("isAvailable", True) and r.get("name", "").startswith("iOS")
                  and (r.get("version", "") + ".").startswith(want + ".")
                  for r in json.load(sys.stdin)["runtimes"]))' "$RUNTIME"
+}
+
+# Whether only the iPhone asked for will do: flows, text sizes and the sample
+# screens are read as results for that phone, so no other one stands in. The
+# older screens, "ocr" and "launch" may run on a substitute, which is named.
+exact_device() {
+  local screen
+  [ -n "$FLOWS" ] && return 0
+  [ "$TEXT_SIZES" != default ] && return 0
+  for screen in $SCREENS; do
+    case "$screen" in
+      cellar | add | recap | toasts | ocr | ocr-plain | launch) ;;
+      *) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# Why a run that needs exactly the iPhone $1 stops without it.
+no_exact_device() {
+  local why="No simulator for '$1'${RUNTIME:+ on iOS $RUNTIME}, so nothing was checked. No other iPhone or iOS is used in its place for flows, text sizes or sample screens."
+  [[ "$1" == *SE* ]] && [ -z "$RUNTIME" ] && why="$why iOS 27 has no iPhone SE simulator: add SIM_RUNTIME=26.5, which runs ios-sim-old."
+  stop "$why"
+}
+
+# Prints the UDID of a simulator for the wanted name, creating one if needed;
+# notes go to stderr. Empty output: nothing usable.
+pick_device() {
+  local exact=""
+  exact_device && exact=1
+  python3 - "$1" "$RUNTIME" "$exact" <<'PY'
+import json, re, subprocess, sys
+
+want, only, exact = sys.argv[1:]  # only: SIM_RUNTIME, the one iOS version to use
+def simctl(*args):
+    return json.loads(subprocess.run(["xcrun", "simctl", "list", *args, "-j"],
+                                     check=True, capture_output=True, text=True).stdout)
+def note(msg):
+    print(msg, file=sys.stderr)
+
+devices = simctl("devices", "available")["devices"]
+def version(runtime_id):
+    return [int(n) for n in re.findall(r"\d+", runtime_id.split("iOS")[-1])]
+def wanted(numbers):
+    asked = [int(n) for n in only.split(".") if n]
+    return numbers[:len(asked)] == asked
+ios = sorted((r for r in devices if "iOS" in r and wanted(version(r))), key=version)
+def matches(name):
+    # The first iPhone SE is narrower (320 points) than the two that followed.
+    return want in name and ("SE" not in want or "1st" in want or ("1st generation" not in name and name != "iPhone SE"))
+def generation(d):
+    number = re.search(r"\((\d+)\w\w generation\)", d["name"])
+    return int(number.group(1)) if number else 0
+
+found = [d for r in ios for d in sorted(devices[r], key=generation) if matches(d["name"])]
+if found:
+    print(found[-1]["udid"])
+    sys.exit()
+
+runtimes = [r for r in simctl("runtimes")["runtimes"]
+            if r.get("platform", "iOS") == "iOS" and "iOS" in r.get("name", "")
+            and r.get("isAvailable", True)
+            and wanted([int(n) for n in re.findall(r"\d+", r.get("version", "0"))])]
+runtimes.sort(key=lambda r: [int(n) for n in re.findall(r"\d+", r.get("version", "0"))])
+types = [t for t in simctl("devicetypes")["devicetypes"] if t["name"].startswith("iPhone")]
+if not runtimes:
+    note(f"No available iOS {only} runtime")
+    sys.exit()
+runtime = runtimes[-1]
+supported = {t["identifier"] for t in runtime.get("supportedDeviceTypes", [])}
+usable = [t for t in types if not supported or t["identifier"] in supported]
+
+def create(t):
+    note(f"No simulator matching '{want}'; creating {t['name']} on {runtime['name']}")
+    out = subprocess.run(["xcrun", "simctl", "create", t["name"], t["identifier"], runtime["identifier"]],
+                         capture_output=True, text=True)
+    if out.returncode == 0 and out.stdout.strip():
+        print(out.stdout.strip())
+        sys.exit()
+    note(f"simctl create failed: {out.stderr.strip()}")
+
+matching = [t for t in usable if matches(t["name"])]
+if matching:
+    # simctl doesn't list the types in order of age; the highest SE generation,
+    # else the one listed last.
+    create(sorted(matching, key=generation)[-1])
+
+if exact:
+    note(f"No simulator or usable device type for '{want}'")
+    sys.exit()
+
+if "SE" in want:
+    # The smallest iPhone instead: the "e" models and minis share the SE's
+    # narrow width more closely than anything else.
+    small = [r"iPhone \d+e$", r"mini", r"^iPhone \d+$"]
+    for pattern in small:
+        cands = [d for r in ios for d in devices[r] if re.search(pattern, d["name"])]
+        if cands:
+            note(f"No usable '{want}'; falling back to {cands[-1]['name']}")
+            print(cands[-1]["udid"])
+            sys.exit()
+        cands = [t for t in usable if re.search(pattern, t["name"])]
+        if cands:
+            create(cands[-1])
+note(f"No simulator or device type for '{want}'")
+PY
 }
