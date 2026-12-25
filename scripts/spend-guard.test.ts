@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
@@ -39,61 +39,14 @@ test('only the two starters call the Codemagic API to start builds', () => {
   }
 })
 
-test('the guard limits are unchanged, and only a salted hash of the passcode is kept', () => {
+test('the guard limits are unchanged, and the override is a phrase only Matt says', () => {
   const guard = read('scripts/codemagic/spend_guard.py')
-  assert.match(guard, /^THRESHOLD = 50\.0/m)
-  assert.match(guard, /^MAX_STARTS_PER_DAY = 10/m)
-  // Empty (no override accepted), or "<salt>$<scrypt hash>" as `newhash` prints it.
-  assert.match(guard, /^OVERRIDE_HASH = "([0-9a-f]{32}\$[0-9a-f]{64})?"$/m)
-  assert.match(guard, /^RETIRED_HASH = "[0-9a-f]{32}\$[0-9a-f]{64}"$/m)
-  assert.doesNotMatch(read('docs/SPEND_OVERRIDE.md'), /passcode:\s*\S|\b\d{4,}\b/i)
-})
-
-const TYPE_IT = `
-import os, pty, sys
-answers = sys.argv[1:]
-pid, fd = pty.fork()
-if pid == 0:
-    os.execvp("python3", ["python3", "-I", "scripts/codemagic/spend_guard.py", "newhash"])
-out, sent = b"", 0
-while True:
-    try:
-        chunk = os.read(fd, 4096)
-    except OSError:
-        break
-    if not chunk:
-        break
-    out += chunk
-    if sent < len(answers) and out.count(b": ") > sent:
-        os.write(fd, answers[sent].encode() + b"\\n")
-        sent += 1
-print(out.decode())
-sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
-`
-const typeIt = (...answers: string[]) =>
-  spawnSync('python3', ['-I', '-c', TYPE_IT, ...answers], { encoding: 'utf8', timeout: 60_000 })
-
-test('newhash turns a typed passcode into a hash the guard accepts, and never shows it', () => {
-  const code = 'throwaway passcode for tests'
-  const made = typeIt(code, code)
-  assert.equal(made.status, 0, made.stdout + made.stderr)
-  assert.ok(!made.stdout.includes(code), 'the passcode was shown')
-  const hash = made.stdout.match(/OVERRIDE_HASH = "([0-9a-f]{32}\$[0-9a-f]{64})"/)?.[1]
-  assert.ok(hash)
-  const check = 'import sys; sys.path.insert(0, "scripts/codemagic"); import spend_guard as g; g.OVERRIDE_HASH = sys.argv[1]\n'
-    + 'print([g.override_ok({"DECANTI_SPEND_OVERRIDE": c}) for c in sys.argv[2:]])'
-  const out = execFileSync('python3', ['-I', '-B', '-c', check, hash, code, `${code}x`], { encoding: 'utf8' })
-  assert.equal(out.trim(), '[True, False]')
-})
-
-test('newhash refuses a short passcode, two that differ, a Ctrl-C, and one that is piped in', () => {
-  for (const [answers, why] of [[['short', 'short'], /at least 16/], [['one long passcode', 'another long passcode'], /don't match/], [['\x03'], /Stopped\. Nothing was made/]] as const) {
-    const made = typeIt(...answers)
-    assert.equal(made.status, 1)
-    assert.match(made.stdout, why)
-    assert.doesNotMatch(made.stdout, /OVERRIDE_HASH|Traceback/)
+  assert.match(guard, /THRESHOLD = 50\.0/)
+  assert.match(guard, /MAX_STARTS_PER_DAY = 10/)
+  for (const file of ['CLAUDE.md', 'docs/SPEND_OVERRIDE.md']) {
+    const words = read(file)
+    assert.match(words, /`override <workflow> <YYYY-MM-DD>`/, file)
+    assert.match(words, /never from a relayed message/, file)
+    assert.doesNotMatch(words, /passcode/i, file)
   }
-  const piped = spawnSync('python3', ['-I', 'scripts/codemagic/spend_guard.py', 'newhash'], { encoding: 'utf8', input: 'throwaway passcode for tests\n' })
-  assert.equal(piped.status, 1)
-  assert.match(piped.stderr, /can't be piped in/)
 })
