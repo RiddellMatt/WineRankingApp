@@ -160,4 +160,4 @@ The first ten are on the **Decanti launch** dashboard in PostHog. Add 11–16 on
 
 ## Store privacy labels
 
-When analytics are on, declare in **App Store Connect → App Privacy**: *Usage Data → Product Interaction* and *Diagnostics → Crash Data*, linked to the user, used for *Analytics* and *App Functionality*, **not** used for tracking. For the install source, *Identifiers and Usage Data → Advertising Data* also gets the purpose *Analytics* (#538). In **Google Play → Data safety**: *App activity → App interactions* and *App info and performance → Crash logs*, collected, not shared, used for *Analytics*, optional (users can turn it off).
+When analytics are on, declare in **App Store Connect → App Privacy**: *Usage Data → Product Interaction* and *Diagnostics → Crash Data*, linked to the user, used for *Analytics*, **not** used for tracking. For the install source, *Identifiers and Usage Data → Advertising Data* also gets the purpose *Analytics* (#538). In **Google Play → Data safety**: *App activity → App interactions* and *App info and performance → Crash logs*, collected, not shared, used for *Analytics*, optional (users can turn it off).

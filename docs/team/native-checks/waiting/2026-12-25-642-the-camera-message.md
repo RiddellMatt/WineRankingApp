@@ -1,0 +1,1 @@
+- [ ] iOS (a phone; a simulator has no camera; no run of its own) · #642 · on a fresh install, tap "Take photo" on a wine and allow the camera: the message says photos of menus, shelves and labels to scan, or to add to your wines and profile. The build uploads with no email about `PrivacyInfo.xcprivacy`
