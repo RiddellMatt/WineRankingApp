@@ -14,7 +14,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#645](https://github.com/RiddellMatt/WineRankingApp/pull/645): Match the privacy words to what the app does (#642)
-- [ ] [#650](https://github.com/RiddellMatt/WineRankingApp/pull/650): Edit profile: say when the name didn't load, with Try again
 
 ### Do now, on your phone
 
@@ -127,12 +126,6 @@ Added 2026-12-24 by the night shift, order changed the same night. Two database 
 
 - [ ] **Then put the merged change on phones** (2026-12-24, PR #607). Ask Claude for a TestFlight build whenever you next want one; it doesn't need its own. Claude checks first that the migration is in and `find-friend` is deployed: any build made from `main` after the merge needs both. On that build, signed in: open Social, check the feed and your friends show names and photos, open a friend's cellar, and send and cancel one friend request (the address you typed shows under the name). Why: the second migration must wait for this build.
 - [ ] **OK the second migration, `20261227_profiles_owner_only.sql`, once every tester has that build** (2026-12-24, PR #607). In App Store Connect, TestFlight, check that nobody still uses an older build (expire the older ones if unsure), and the same for any Android testers. Then reply "apply the second friends migration". Claude applies it and checks it with both test accounts; open Social once more afterwards. Someone on an older build would see friends without names and an empty friend feed, and couldn't add anyone by email, until they update; their own cellar, scans and purchases keep working. Why: this is the step that makes profiles private to their owner and the lookup limit complete, so it should be in before the public release.
-
-### Launch stops waiting for a silent store (#564 gap 3, PR #587)
-
-Added 2026-12-24 by the day shift (10:10am ET; log on #457).
-
-- [ ] **Say whether a failed name load should get its own message.** After a failed profile read while online, Edit profile fades the name field and says nothing. The UX tester suggests "Couldn't load your name." with Try again. That is new wording, so it waits for you; it would be a small follow-up pull request.
 
 ### Move the website to Cloudflare, then make the repo private
 
@@ -614,6 +607,9 @@ Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
 - [x] **Approve or change the proposed ranking of the 17 issues the night shift filed.** Done 2026-12-25: Matt approved it in chat ("go ahead with the 17 as proposed"). They are labelled, and Product ranked the other 23 issues that had no priority ([the shift log](https://github.com/RiddellMatt/WineRankingApp/issues/457#issuecomment-8066607107)).
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
+Added 2026-12-24 by the day shift (10:10am ET; log on #457).
+
+- [x] **Say whether a failed name load should get its own message.** After a failed profile read while online, Edit profile fades the name field and says nothing. The UX tester suggests "Couldn't load your name." with Try again. That is new wording, so it waits for you; it would be a small follow-up pull request. Answered by Matt in chat, 2026-12-25: yes, with that wording (#643).
 - [x] (merged 2026-12-24 on your word) **Decide PR #577 (#557, `gate:board`).** A grape counts only for its own type on saved wines too, so a saved wine's likely score can change after the update with no notice. Recommended: yes. Why: the menu card and the saved wine disagreed for the same bottle.
 - [x] (merged 2026-12-24 on your word) **Look at PR #578 (#542 part A).** A full free cellar with an unsent change still shows a wine at large text. It restyles the free-limit banner on short screens, which is why it comes to you. Read the gate comment on the pull request for its label and reason.
 Ticked 2026-12-24 by the day shift (10:10am ET): Matt merged both pull requests.
