@@ -95,7 +95,7 @@ const EMPTY_TABLES = new Set([
 ])
 
 const RPC = {
-  attach_referral_code: null, claim_signup_event: false, find_profile_by_email: [], list_my_blocks: [],
+  attach_referral_code: null, claim_signup_event: false, find_profile_by_email: [], friend_profiles: [], list_my_blocks: [],
   register_my_device: null, retry_referral_qualification: null, tagged_friend_names: [],
 }
 

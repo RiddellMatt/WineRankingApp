@@ -18,10 +18,10 @@ test.after(async () => {
   await server.close()
 })
 
-const alex = { id: 'alex', displayName: 'Alex', email: 'alex@example.com' }
-const jordan = { id: 'jordan', displayName: 'Jordan', email: 'jordan@example.com' }
-const sam = { id: 'sam', displayName: 'Sam', email: 'sam@example.com' }
-const unnamed = { id: 'hidden', displayName: '', email: '' }
+const alex = { id: 'alex', displayName: 'Alex' }
+const jordan = { id: 'jordan', displayName: 'Jordan' }
+const sam = { id: 'sam', displayName: 'Sam' }
+const unnamed = { id: 'hidden', displayName: '' }
 
 test('a friend post names the person they drank with', () => {
   assert.equal(feed.activityEventLabel('logged'), 'tried')
@@ -105,7 +105,7 @@ test('social activity stays a friend feed and leaves out your own logs', () => {
     id: 'mine',
     type: 'logged',
     at: Date.now(),
-    actor: { id: 'viewer', displayName: 'You', email: 'me@example.com' },
+    actor: { id: 'viewer', displayName: 'You' },
     wine: { id: 'w', name: 'Mine', winery: '', vintage: null, addedAt: Date.now() },
   }
   const theirs = { ...own, id: 'theirs', actor: alex, wine: { ...own.wine, id: 'w2', name: 'Theirs' } }

@@ -50,7 +50,6 @@ export function WithFriendsPicker({ friends, selected, onChange, disabled, cantC
               >
                 <Avatar
                   displayName={name}
-                  email={friend.email}
                   avatarUrl={friend.avatarUrl}
                   seed={friend.id}
                   size="sm"

@@ -24,6 +24,7 @@ import {
   fetchFriendships,
   findProfileByEmail,
   friendDisplayLabel,
+  friendRequestFailureMessage,
   removeFriendship,
   respondToRequest,
   sendFriendRequest,
@@ -71,13 +72,10 @@ function FriendIdentity({
   friendship,
   userId,
   fallbackLabel,
-  showEmail = false,
 }: {
   friendship: Friendship
   userId: string
   fallbackLabel?: string
-  /** Only for requests you sent, where you typed the address yourself. */
-  showEmail?: boolean
 }) {
   const name = friendDisplayLabel(friendship.friend, fallbackLabel ?? 'Someone')
   const friend = friendship.friend
@@ -89,14 +87,12 @@ function FriendIdentity({
     <div className="friends-row-main">
       <Avatar
         displayName={name}
-        email={friend?.email}
         avatarUrl={friend?.avatarUrl}
         seed={otherId}
         size="sm"
       />
       <div className="friends-identity">
         <span className="friends-name">{name}</span>
-        {showEmail && friend?.email && <span className="friends-email">{friend.email}</span>}
       </div>
     </div>
   )
@@ -318,7 +314,7 @@ export function FriendsPanel({
       setInfo(`Friend request sent to ${profile.displayName}.`)
       await reload()
     } catch (e) {
-      setError(failureMessage("Couldn't send the request.", e))
+      setError(friendRequestFailureMessage(e))
       console.warn('Friends action failed', e)
     } finally {
       setBusy(false)
@@ -646,7 +642,7 @@ export function FriendsPanel({
               <ul className="friends-list">
                 {outgoing.map((f) => (
                   <li className="friends-row" key={f.id}>
-                    <FriendIdentity friendship={f} userId={userId} fallbackLabel="Pending" showEmail />
+                    <FriendIdentity friendship={f} userId={userId} fallbackLabel="Pending" />
                     <button className="btn ghost small" onClick={() => handleRemove(f.id)}>
                       Cancel
                     </button>

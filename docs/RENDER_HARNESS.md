@@ -95,7 +95,7 @@ A pass here isn't a pass on a phone. Say so in reports.
 - **Motion:** runs with reduced motion on.
 - **Clock and ids:** every run starts at noon in New York on 17 June 2026, then ticks. The December recap doesn't show.
 - **Offline cold start:** the app is opened once online, then again without signal, so the cellar shows the copy saved on the phone. With `--offline` the sign-in token is fresh; call `expireSession` for one that ran out, as on a phone an hour later.
-- **Account:** the ranking question is answered and the taste quiz card skipped, so neither covers the cellar. There are no friends or activity.
+- **Account:** the ranking question is answered and the taste quiz card skipped, so neither covers the cellar. There are no friends or activity; `checks/friend-lookup-limit.mjs` shows how to add some through `routes`.
 - **Server rules:** the fake backend accepts any save. It doesn't enforce the free cap, row-level security or scan quotas.
 
 ## The switch in the Pro sheet

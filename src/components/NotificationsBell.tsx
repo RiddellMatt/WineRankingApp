@@ -248,7 +248,6 @@ export function NotificationsBell({ enabled, cantConnect = false, userId, onNavi
                       {item.actor && (
                         <Avatar
                           displayName={name}
-                          email={item.actor.email}
                           avatarUrl={item.actor.avatarUrl}
                           seed={item.actor.id}
                           size="sm"
