@@ -8,17 +8,19 @@ appId: com.northline.decanti
     stopApp: false
     permissions: {}
 - extendedWaitUntil:
-    visible: "Fortified"
+    visible: "Add to wishlist"
     timeout: 15000
 - takeScreenshot: opened
 - tapOn: "Add to wishlist"
 - extendedWaitUntil:
     visible: "Pick a type\\..*"
     timeout: 10000
-- assertVisible: "Red"
-- assertVisible: "Fortified"
+# The types and the message sit in a scrolling box, where Maestro calls hidden
+# text visible, so only the pictures show whether they are in view. Tapping the
+# last type and then saving proves that one can be reached: with no type picked,
+# the form would ask again and stay open.
 - takeScreenshot: asked
-- tapOn: "Red"
+- tapOn: "Fortified"
 - tapOn: "Add to wishlist"
 - extendedWaitUntil:
     notVisible: "Add to wishlist"
