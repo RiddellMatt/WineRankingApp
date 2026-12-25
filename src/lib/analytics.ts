@@ -8,8 +8,10 @@
  * in Settings; that stops every event on this device.
  * Test accounts (testdecanti addresses) are tagged `$internal_or_test_user`
  * on the device; the email itself is never sent (#397).
+ * Where the install came from (ad campaign or link) is a person property (#538).
  */
 import type { PostHog } from 'posthog-js'
+import { installSource } from './installSource'
 import { isNativeApp, nativePlatform } from './platform'
 
 export type PaywallSource =
@@ -247,6 +249,8 @@ function withClient(call: QueuedCall): void {
 export function initAnalytics(): void {
   if (!enabled()) return
   track({ name: 'app_opened' })
+  // Early, so the answer is usually in before anyone signs up.
+  void installSource.ready()
 }
 
 let currentPaywallSource: PaywallSource | undefined
@@ -297,6 +301,7 @@ export function identifyUser(
   if (!isAnalyticsConfigured() || !info.claimSignup) return
   if (readKey(CLAIMED_KEY) === userId) {
     // This device already settled the claim for this account: a session restore.
+    void recordInstallSource(userId)
     return
   }
   void recordAccountEvent({
@@ -304,9 +309,45 @@ export function identifyUser(
     method: info.method || 'email',
     referred: Boolean(info.referred),
     claimSignup: info.claimSignup,
-    send: track,
+    send: (event) => {
+      if (event.name === 'signed_up') noteFirstInstall(userId)
+      track(event)
+    },
     isCurrent: () => activeUserId === userId,
+  }).then(() => {
+    // An undecided claim may still be won here or on another phone: say nothing yet.
+    if (readKey(CLAIMED_KEY) === userId) return recordInstallSource(userId)
   })
+}
+
+/**
+ * Just before `signed_up`, with whatever is known by now, so the event never
+ * goes out without an `install_source` and never waits for one.
+ */
+function noteFirstInstall(userId: string): void {
+  if (!enabled()) return
+  installSource.markFirstInstall(userId)
+  sendInstallSource(userId)
+}
+
+/**
+ * Puts the store's answer on the person once there is one. PostHog copies person
+ * properties onto each event as it arrives, so later events carry it, including
+ * `purchase_completed` and the server's `trial_started`.
+ */
+async function recordInstallSource(userId: string): Promise<void> {
+  if (!enabled()) return
+  await installSource.ready()
+  if (activeUserId === userId) sendInstallSource(userId)
+}
+
+/** posthog-js drops an update that repeats the last one. */
+function sendInstallSource(userId: string): void {
+  const update = installSource.personUpdate(userId)
+  if (!update) return
+  withClient((ph) =>
+    'set' in update ? ph.setPersonProperties(update.set) : ph.setPersonProperties(undefined, update.setOnce),
+  )
 }
 
 /**
@@ -435,6 +476,7 @@ export function setUserProperties(props: Record<string, string | number | boolea
 
 export function resetAnalyticsUser(): void {
   activeUserId = null
+  installSource.forgetAccounts()
   try {
     localStorage.removeItem(LAST_USER_KEY)
     localStorage.removeItem(CLAIMED_KEY)

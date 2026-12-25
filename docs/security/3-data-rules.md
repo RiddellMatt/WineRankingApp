@@ -28,8 +28,8 @@ Photos are redrawn before upload, which drops hidden details such as where they 
 | Supabase | Everything above | Live |
 | Apple's push service (iPhone), Firebase Cloud Messaging (Android) | The push token and the notice's text, which can include a friend's name and a wine name | Code: [`pushSend.ts`](../../supabase/functions/_shared/pushSend.ts), [`pushMessage.ts`](../../supabase/functions/_shared/pushMessage.ts) |
 | Google Gemini | The scan photo and our question, without name, email or account ID | Code: [`geminiVision.ts`](../../supabase/functions/_shared/geminiVision.ts) |
-| PostHog (US) | What was used, app version, crashes, account ID. No email, notes or photos. Internet addresses are dropped and screen recording is off | Code: [`analytics.ts`](../../src/lib/analytics.ts). Live: project settings |
-| RevenueCat, Apple, Google | Purchases, with the account ID | Code: [`revenueCat.ts`](../../src/lib/revenueCat.ts) |
+| PostHog (US) | What was used, app version, crashes, account ID, and which ad or link led to the install. No email, notes or photos. Internet addresses are dropped and screen recording is off | Code: [`analytics.ts`](../../src/lib/analytics.ts), [`installSource.ts`](../../src/lib/installSource.ts). Live: project settings |
+| RevenueCat, Apple, Google | Purchases, with the account ID. On iPhone, Apple's token for which App Store ad led to the install (it doesn't name the person) | Code: [`revenueCat.ts`](../../src/lib/revenueCat.ts) |
 | Google AdMob (free accounts) | Device ID and ad data, after consent and tracking choices | Code: [`bannerAds.ts`](../../src/lib/bannerAds.ts), `ad-start.test.ts` |
 | Photon, run by Komoot | Place searches; the phone's position only after "Use current location" | Code: [`placeSearch.ts`](../../src/lib/placeSearch.ts) |
 | Resend | Email address, for account emails | Record: 2026-12-12 |

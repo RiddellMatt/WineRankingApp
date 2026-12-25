@@ -4,7 +4,7 @@ import type {
   PurchasesPackage,
   PurchasesStoreProduct,
 } from '@revenuecat/purchases-capacitor'
-import { captureError } from './analytics'
+import { captureError, isAnalyticsOptedOut } from './analytics'
 import { syncRevenueCatEntitlement } from './iapApi'
 import type { ProPlan } from '../config'
 import {
@@ -43,6 +43,7 @@ async function ensureConfigured(): Promise<void> {
     await Purchases.setLogLevel({ level: import.meta.env.DEV ? LOG_LEVEL.DEBUG : LOG_LEVEL.INFO })
     await Purchases.configure({ apiKey })
     configured = true
+    shareAppleAdToken()
   })()
 
   try {
@@ -51,6 +52,18 @@ async function ensureConfigured(): Promise<void> {
     configurePromise = null
     throw err
   }
+}
+
+/**
+ * Lets RevenueCat ask Apple which search ad led to this install, for its revenue
+ * charts (#538). Needs no tracking prompt: without one Apple leaves out only the
+ * time of the tap. Nothing waits for it, least of all a purchase.
+ */
+function shareAppleAdToken(): void {
+  if (storePlatform() !== 'ios' || isAnalyticsOptedOut()) return
+  void Purchases.enableAdServicesAttributionTokenCollection().catch((err) => {
+    console.warn('Apple ad attribution is off for this run:', err)
+  })
 }
 
 /** Who the store should have signed in, and how often that changed. */

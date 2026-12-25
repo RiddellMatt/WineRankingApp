@@ -1,4 +1,5 @@
 import UIKit
+import AdServices
 import Capacitor
 import AuthenticationServices
 
@@ -15,6 +16,7 @@ final class DecantiBridgeViewController: CAPBridgeViewController {
         // App-local plugins are registered here; they are not npm packages.
         bridge?.registerPluginInstance(DecantiAppleSignInPlugin())
         bridge?.registerPluginInstance(DecantiAppearancePlugin())
+        bridge?.registerPluginInstance(DecantiInstallSourcePlugin())
         DecantiAppearancePlugin.bridgeController = self
         applyScrollChromeIfNeeded()
         showLaunchScreenInFirstFrame()
@@ -236,5 +238,28 @@ public class DecantiAppleSignInPlugin: CAPPlugin, CAPBridgedPlugin,
         pendingCall = nil
         activeController = nil
         return call
+    }
+}
+
+/// Apple's token for "which App Store ad led to this install" (#538). It needs no
+/// tracking permission and says nothing about the person. The web layer trades it
+/// for the campaign (src/lib/installSource.ts).
+@objc(DecantiInstallSourcePlugin)
+public class DecantiInstallSourcePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "DecantiInstallSourcePlugin"
+    public let jsName = "DecantiInstallSource"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "attributionToken", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func attributionToken(_ call: CAPPluginCall) {
+        // Can take a moment, and every plugin's calls share one queue.
+        DispatchQueue.global(qos: .utility).async {
+            do {
+                call.resolve(["token": try AAAttribution.attributionToken()])
+            } catch {
+                call.reject(error.localizedDescription, "UNAVAILABLE")
+            }
+        }
     }
 }
