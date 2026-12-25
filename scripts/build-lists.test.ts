@@ -68,8 +68,8 @@ test('the to-do list names the open pull requests labelled gate:board, and only 
   // GitHub's pages (gh api --paginate --slurp) read the same as one list.
   assert.deepEqual(waiting([[pull(7, ['gate:board'])], [pull(3, ['gate:board'])]]), waiting([pull(3, ['gate:board']), pull(7, ['gate:board'])]))
   // A title is someone else's text: its brackets and tags stay text, and it stays on one line.
-  assert.deepEqual(waiting([pull(9, ['gate:board'], 'open', 'Fix [x](http://e.vil) <Sheet>\n cellar[0]')])[1],
-    '- [ ] [#9](https://github.com/o/r/pull/9): Fix \\[x\\](http://e.vil) \\<Sheet\\> cellar\\[0\\]')
+  assert.deepEqual(waiting([pull(9, ['gate:board'], 'open', 'Fix [x](http://e.vil) <Sheet>\n cellar[0] a\\[b')])[1],
+    '- [ ] [#9](https://github.com/o/r/pull/9): Fix \\[x\\](http://e.vil) \\<Sheet\\> cellar\\[0\\] a\\\\\\[b')
   const list: string = ownerTodo(root, pulls)
   // After the line that says how Start here is ranked, before its first group.
   const block = list.indexOf('### Pull requests waiting for your decision')
