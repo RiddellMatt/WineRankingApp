@@ -22,7 +22,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 
 | Issue | About | State |
 |---|---|---|
-| #592 | Capacitor update | Built as PR #606, not merged; no store build yet |
+| #592 | Capacitor update | Merged as PR #606 on 2026-12-25; no store build yet, and its native check has not run |
 | #593 | Friends' profile fields and lookup limit | Built as PR #607, not merged; two migrations not applied |
 | #608 | Wine photo addresses | Not started |
 | #597 | AI scan billing tier; Google's terms also bear on countries ([Data rules](3-data-rules.md#who-receives-it)) | Matt's decision |
