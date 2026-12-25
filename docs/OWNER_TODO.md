@@ -39,7 +39,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-3. [AI scan (Gemini) billing](#launch-plan-547-2026-12-23) (#597). You said you'll do it; the launch plan recommends turning it on with a monthly cap before release, because a busy day could stop scans.
+3. [Turn on AI scan (Gemini) billing with a monthly cap](#launch-plan-547-2026-12-23) (#597). You chose the paid tier so Decanti can be offered in Europe; the photo notice (#616) can't go live before it's on.
 4. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
 5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
@@ -216,12 +216,12 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   2. Google shows a TXT record. Add it at GoDaddy, which hosts this domain's DNS (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify. (Corrected 2026-12-24: the domain's name servers are GoDaddy's, not Cloudflare's.)
   3. Tell Claude when it's verified, or comment on #598.
   Why: the website has no traffic measurement, and Search Console only collects data from the day it's set up.
-- [ ] **Decide on AI scan (Gemini) billing before release** (2026-12-12, to-do review; parked by you 2026-12-12; out of Parked 2026-12-24, when you said on #547 "I will do this". Tracked as [#597](https://github.com/RiddellMatt/WineRankingApp/issues/597)). About 15 minutes in Google AI Studio.
-  1. Under Usage & Billing, then Rate Limit, check the requests per day for the Flash and Flash-Lite models on the Free tier, and compare them with the app's daily cap of 400 free and guest scans plus Pro scans.
-  2. Read Google's Gemini API terms for the Free tier: Google may use free-tier prompts and images to improve its products, and a paid tier doesn't. Decanti sends users' label and menu photos.
-  3. If either is a problem, click Set up billing on the key, then under Spend set a monthly spend limit. The launch plan recommends this.
-  4. Tell Claude what you chose, or comment on #597, so the privacy policy can be checked against it.
-  Why: on the Free tier scans start failing for everyone once Google's daily limit is hit, and users' photos may be used by Google, which the privacy policy should match.
+- [ ] **Turn on billing for the AI scans (Gemini), with a monthly cap** (2026-12-12; you decided on the paid tier, with Europe included, in chat on 2026-12-25. Tracked as [#597](https://github.com/RiddellMatt/WineRankingApp/issues/597)). About 15 minutes, before the release build (planned 2027-01-15 to 01-18).
+  1. In Google AI Studio, click **Set up billing** on Decanti's key. If it asks you to prepay, the minimum is usually $5; credits expire after 12 months.
+  2. On the **Spend** page, set **Monthly spend cap**. $25 was suggested as a start, to revisit at release. It can lag by about 10 minutes, so you could go slightly over.
+  3. Run one real scan in the app.
+  4. Tell Claude it's on, and the cap you set, or comment on #597, so the privacy policy can be checked against it.
+  Why: Google's terms allow only the paid tier for apps offered in the EEA. On the free tier Google may also use people's photos, and scans fail for everyone once its daily limit is hit. The in-app photo notice (#616) can't go live before this.
 
 ### Menu scan wine types (#537)
 
