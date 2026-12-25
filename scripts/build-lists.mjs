@@ -6,6 +6,7 @@
  *
  *   node scripts/build-lists.mjs            prints both lists
  *   node scripts/build-lists.mjs --write    writes them
+ *   --pulls <file>                          GitHub's open pull requests, as JSON
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -58,11 +59,21 @@ function startHere(folder) {
   return parts.join('\n\n')
 }
 
-export function ownerTodo(root = ROOT) {
+/**
+ * Pull requests waiting for Matt come from GitHub, not from a file: a file on
+ * the pull request's own branch reaches main only once he has merged it.
+ */
+export function waiting(pulls = []) {
+  const lines = pulls.filter((pull) => pull.state === 'open' && pull.labels.some(({ name }) => name === 'gate:board'))
+    .sort((a, b) => a.number - b.number).map((pull) => `- [ ] [#${pull.number}](${pull.html_url}): ${pull.title.replace(/[\[\]<>]/g, '').replace(/\s+/g, ' ').trim()}`)
+  return lines.length ? ['### Pull requests waiting for your decision', lines.join('\n')] : []
+}
+
+export function ownerTodo(root = ROOT, pulls = []) {
   const at = (...path) => join(root, TODO.source, ...path)
   return withoutDeadLinks([
     notice(TODO.source), read(at('_intro.md')),
-    '## Start here', startHere(at('start')),
+    '## Start here', ...waiting(pulls), startHere(at('start')),
     '## To do', ...dated(at('open')).map(({ text }) => text),
     '## Parked', ...dated(at('parked')).map(({ text }) => withoutHeading(text)),
     '## Done', dated(at('done')).map(({ text }) => withoutHeading(text)).join('\n'),
@@ -80,7 +91,9 @@ export function nativeChecks(root = ROOT) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  for (const [{ list }, text] of [[TODO, ownerTodo()], [NATIVE, nativeChecks()]]) {
+  const at = process.argv.indexOf('--pulls')
+  const pulls = at > 0 ? JSON.parse(readFileSync(process.argv[at + 1], 'utf8')) : []
+  for (const [{ list }, text] of [[TODO, ownerTodo(ROOT, pulls)], [NATIVE, nativeChecks()]]) {
     if (process.argv.includes('--write')) writeFileSync(join(ROOT, list), text)
     else console.log(text)
   }
