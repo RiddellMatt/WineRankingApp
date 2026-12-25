@@ -61,6 +61,9 @@ src/lib/nativeSplash.ts          onboarding
 site/*                           public-deploy
 public/*                         public-deploy
 .github/*                        public-deploy
+# What escalates, and what may merge without Matt
+docs/team/gate-paths             gate-rules
+docs/team/auto-merge-paths       gate-rules
 codemagic.yaml                   release
 capacitor.config.ts              release
 ios/*                            release
