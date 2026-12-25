@@ -19,7 +19,3 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   8. App Store Connect → Decanti → App Privacy: what is filled in today, and under Pricing and Availability, which countries.
   The AI scan tier has its own item (issue #597), and the ad consent messages are in [Google's ad consent messages](#googles-ad-consent-messages-558).
   Why: the security pages say "not checked" for each of these.
-- [ ] **Decide the 13 privacy mismatches** (2026-12-24, issue #594 pull request). Open https://github.com/RiddellMatt/WineRankingApp/blob/main/docs/security/6-privacy-mismatches.md#mismatches-for-matt and tell Claude "fix them all", or which to leave.
-  1. Claude then changes the privacy policy, the delete-account page, the iPhone privacy manifest and the planned answers in their own pull request.
-  2. When you fill in App Privacy in App Store Connect, use the corrected answers ([Privacy manifest](#privacy-manifest)).
-  Why: Apple compares the answers with what the app does, and the policy is a public promise.

@@ -565,7 +565,7 @@ export function AccountPanel({
                         if (!cantReachAccount()) void saveAnalyticsOptOutToAccount(!e.target.checked)
                       }}
                     />
-                    <span>Share anonymous usage stats to help improve Decanti</span>
+                    <span>Share usage stats to help improve Decanti</span>
                   </label>
                 </li>
               </ul>

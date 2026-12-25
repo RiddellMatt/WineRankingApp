@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+
+// Issue #642: the privacy manifest, the planned App Privacy answers, the policy, the
+// delete-account page and the app say the same thing. Apple compares the first two.
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+
+/** Data type -> [linked to the person, used for tracking, purposes], as the manifest declares it. */
+function manifest(): Record<string, [boolean, boolean, string[]]> {
+  const xml = read('ios/App/App/PrivacyInfo.xcprivacy').split('NSPrivacyCollectedDataTypes</key>')[1]
+  return Object.fromEntries(
+    [...xml.matchAll(/<dict>([\s\S]*?)<\/dict>/g)].map(([, entry]) => {
+      const flag = (name: string) => new RegExp(`<key>NSPrivacyCollectedDataType${name}</key>\\s*<true/>`).test(entry)
+      const type = entry.match(/<string>NSPrivacyCollectedDataType(\w+)<\/string>/)?.[1] ?? ''
+      const purposes = [...entry.matchAll(/DataTypePurpose([A-Z]\w+)<\/string>/g)].map((m) => m[1]).sort()
+      return [type, [flag('Linked'), flag('Tracking'), purposes]]
+    }),
+  )
+}
+
+/** Apple's name for each type, as the planned answers write it. */
+const NAMES: Record<string, string> = {
+  EmailAddress: 'Email Address',
+  Name: 'Name',
+  UserID: 'User ID',
+  PhotosorVideos: 'Photos or Videos',
+  OtherUserContent: 'Other User Content',
+  PurchaseHistory: 'Purchase History',
+  PreciseLocation: 'Precise Location',
+  ProductInteraction: 'Product Interaction',
+  CrashData: 'Crash Data',
+  DeviceID: 'Device ID',
+  AdvertisingData: 'Advertising Data',
+}
+
+const PURPOSES = { AppFunctionality: 'App Functionality', Analytics: 'Analytics', ThirdPartyAdvertising: 'Third-Party Advertising' }
+
+test('the privacy manifest and the planned App Privacy answers match', () => {
+  const declared = manifest()
+  assert.deepEqual(Object.keys(declared).sort(), Object.keys(NAMES).sort())
+
+  const answers = read('docs/LAUNCH_READINESS.md').match(/\*\*App Privacy\*\* answers:\n([\s\S]*?)\n- \[/)?.[1].split('\n') ?? []
+  for (const [type, [linked, tracking, purposes]] of Object.entries(declared)) {
+    const lines = answers.filter((line) => line.includes(`*${NAMES[type]}*`) || line.includes(`*${NAMES[type]}:`))
+    assert.equal(lines.length, 1, `one planned answer for ${NAMES[type]}`)
+    const [line] = lines
+    assert.equal(/(?<!not )linked to the user/.test(line), linked, `${NAMES[type]}: linked`)
+    assert.equal(/used for tracking/.test(line), tracking, `${NAMES[type]}: tracking`)
+    const planned = Object.entries(PURPOSES).filter(([, words]) => line.includes(words)).map(([key]) => key).sort()
+    assert.deepEqual(planned, purposes, `${NAMES[type]}: purposes`)
+  }
+})
+
+test('the policy names the usage switch as the app does', () => {
+  const label = read('src/components/AccountPanel.tsx').match(/<span>(Share [^<]*usage stats)[^<]*<\/span>/)?.[1]
+  assert.ok(label)
+  // The events carry the account ID.
+  assert.doesNotMatch(label, /anonymous/i)
+  assert.ok(read('public/privacy.html').includes(`“${label}”`))
+})
+
+test('the delete-account page says what stays, and the policy links to it', () => {
+  const page = read('public/delete-account.html')
+  assert.match(page, /<h2 id="what-stays">/)
+  assert.doesNotMatch(page, /None of it stays/)
+  assert.match(read('public/privacy.html'), /href="\.\/delete-account\.html#what-stays"/)
+})
