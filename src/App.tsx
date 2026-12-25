@@ -903,6 +903,7 @@ export default function App() {
       const opened = () => void evidence.then((m) => {
         void m.logTextSize()
         void m.logEvidence(`${SCREENSHOT_OPENED_TAG}${screen}`)
+        void samples.then((s) => s.watchEvidence())
       })
       setFormOpen(false)
       setYearRecapOpen(false)
@@ -918,7 +919,7 @@ export default function App() {
       void samples.then(async (m) => {
         if (!m.isSampleScreen(screen)) timers.push(window.setTimeout(opened, 300)) // Once React has drawn it.
         else if (await m.openSampleScreen(screen, {
-          setView, setPlan, setPaywallSource, setTopShare, setRankReveal, setRankingSetupOpen, openMenuWishlistDraft,
+          setView, setPlan, setPaywallSource, setTopShare, setRankReveal, setRankingSetupOpen, setTasteQuiz, openMenuWishlistDraft,
         })) opened()
       })
       if (screen === 'add') {
@@ -1965,7 +1966,8 @@ export default function App() {
   }, [])
 
   useHowWasIt({
-    userId: cloudUser?.id ?? null,
+    // Screenshot builds have no account, and without one nothing cancels a reminder.
+    userId: cloudUser?.id ?? (SCREENSHOT_MODE ? 'screenshot' : null),
     ready: cellarReady,
     wines,
     // Opens the form to log and rate that wine.

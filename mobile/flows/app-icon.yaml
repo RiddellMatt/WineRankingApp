@@ -1,0 +1,170 @@
+# Picks the red app icon and opens the app twice more, then the same for white:
+# iOS says "You have changed the icon" only when a person changed it (#640). For
+# iOS 16.2, where that alert came back at every launch.
+# screen: cellar
+# fresh: yes
+# relaunches: 4
+# needs: icon:1:white icon:2:red icon:3:red icon:4:white icon:5:white
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- tapOn: "More"
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Home screen icon.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Home screen icon.*"
+- extendedWaitUntil:
+    visible: "Save changes"
+    timeout: 15000
+# The two icons are the last thing on the page, and both fit on the screen there.
+- repeat:
+    times: 6
+    commands:
+      - swipe:
+          start: "50%,70%"
+          end: "50%,30%"
+          duration: 300
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: ".*Burgundy home screen icon.*"
+# Back to the top of the page, where the button is.
+- repeat:
+    times: 5
+    commands:
+      - swipe:
+          start: "50%,35%"
+          end: "50%,75%"
+          duration: 300
+- tapOn: "Save changes"
+# iOS says so when a person changes the icon, which also shows that this alert
+# can be seen from here.
+- extendedWaitUntil:
+    visible: "You have changed the icon.*"
+    timeout: 15000
+- takeScreenshot: changed-red
+- tapOn: "OK"
+- extendedWaitUntil:
+    notVisible: "You have changed the icon.*"
+    timeout: 10000
+- launchApp:
+    stopApp: true
+    permissions: {}
+- extendedWaitUntil:
+    visible: ".*, show details"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: "You have changed the icon.*"
+# An alert would swallow these taps.
+- tapOn: "More"
+- extendedWaitUntil:
+    visible: "Ranking preference.*"
+    timeout: 15000
+- launchApp:
+    stopApp: true
+    permissions: {}
+- extendedWaitUntil:
+    visible: ".*, show details"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: "You have changed the icon.*"
+# An alert would swallow these taps.
+- tapOn: "More"
+- extendedWaitUntil:
+    visible: "Ranking preference.*"
+    timeout: 15000
+- tapOn: "More"
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Home screen icon.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Home screen icon.*"
+- extendedWaitUntil:
+    visible: "Save changes"
+    timeout: 15000
+# The two icons are the last thing on the page, and both fit on the screen there.
+- repeat:
+    times: 6
+    commands:
+      - swipe:
+          start: "50%,70%"
+          end: "50%,30%"
+          duration: 300
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: ".*Light home screen icon.*"
+# Back to the top of the page, where the button is.
+- repeat:
+    times: 5
+    commands:
+      - swipe:
+          start: "50%,35%"
+          end: "50%,75%"
+          duration: 300
+- tapOn: "Save changes"
+# iOS says so when a person changes the icon, which also shows that this alert
+# can be seen from here.
+- extendedWaitUntil:
+    visible: "You have changed the icon.*"
+    timeout: 15000
+- takeScreenshot: changed-white
+- tapOn: "OK"
+- extendedWaitUntil:
+    notVisible: "You have changed the icon.*"
+    timeout: 10000
+- launchApp:
+    stopApp: true
+    permissions: {}
+- extendedWaitUntil:
+    visible: ".*, show details"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: "You have changed the icon.*"
+# An alert would swallow these taps.
+- tapOn: "More"
+- extendedWaitUntil:
+    visible: "Ranking preference.*"
+    timeout: 15000
+- launchApp:
+    stopApp: true
+    permissions: {}
+- extendedWaitUntil:
+    visible: ".*, show details"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: "You have changed the icon.*"
+# An alert would swallow these taps.
+- tapOn: "More"
+- extendedWaitUntil:
+    visible: "Ranking preference.*"
+    timeout: 15000

@@ -37,6 +37,15 @@ elif a[0] == "ui" and a[2] == "content_size":
     open(root + "/size", "w").write(a[3])
 elif a[0] == "get_app_container":
     print(root + "/data")
+elif a[0] == "launch" and not any(x.startswith("--stdout=") for x in a):
+    # Another app, or Decanti brought back by the text-size step.
+    print(a[-1] + ": 1", flush=True)
+    if a[-1].startswith("com.northline"):
+        px = 16 if open(root + "/size").read() == "large" or env("FAKE_RESIZE_STUCK") else 24
+        with open(root + "/data/Documents/screenshot-log.txt", "a") as f:
+            f.write("DECANTI_TEXT root=%s\\n" % px)
+            for check in open(root + "/resized").read().split():
+                if check != env("FAKE_NOT_RESIZED"): f.write("DECANTI_LAYOUT PASS check=%s root=%s bar=583\\n" % (check, px))
 elif a[0] == "launch":
     out, err = (next(x.split("=", 1)[1] for x in a if x.startswith(o)) for o in ("--stdout=", "--stderr="))
     crash = env("FAKE_CRASH")
@@ -61,6 +70,10 @@ elif a[0] == "launch":
     with open(out, "a") as f:
         f.write("DECANTI_TEXT root=%s\\n" % px)
         if screen != env("FAKE_NEVER_OPENS"): f.write("DECANTI_SCREEN opened=" + screen + "\\n")
+        needs = {"menu": "menu-cards", "share": "share-open", "rank": "saved-buttons", "after-save": "saved-buttons", "wine": "wine-details"}
+        if env("FAKE_LATE_BAR"): subprocess.Popen(["/bin/sh", "-c", "/bin/sleep 0.1; echo 'DECANTI_LAYOUT PASS check=%s root=%s bar=583' >> '%s'; touch '%s/measured'" % (needs[screen], px, out, root)], stdin=-3, stdout=-3, stderr=-3)
+        elif screen in needs and env("FAKE_MISSING") != needs[screen]: f.write("DECANTI_LAYOUT PASS check=%s root=%s bar=583\\n" % (needs[screen], px))
+        if env("FAKE_LAYOUT_FAIL"): f.write("DECANTI_LAYOUT FAIL check=x root=%s bar=583: \\"Cancel\\" is 4.0px under the tab bar\\n" % px)
         if screen == "ocr-plain":
             f.write("DECANTI_OCR_ENGINE simd=%s\\n" % env("FAKE_SIMD", "false"))
             if crash != "ocr": f.write("DECANTI_OCR_CHECK PASS core=plain ms=1 text=x\\n")
@@ -73,10 +86,21 @@ echo "maestro $*" >> "$FAKE_ROOT/calls.log"
 [ "$1" = --version ] && exit "\${FAKE_MAESTRO_BROKEN:-0}"
 for last; do :; done
 name=$(basename "$last" .yaml)
+[ -z "$FAKE_LATE_BAR" ] || [ -f "$FAKE_ROOT/measured" ] || exit 1
 [ -f "$FAKE_ROOT/app-pid" ] && kill "$(cat "$FAKE_ROOT/app-pid")"
 mkdir -p takeScreenshot && echo png > takeScreenshot/open.png
 [ "$name" = "$FAKE_FLOW_HANGS" ] && exec /bin/sleep 30
 [ "$FAKE_FLOW_HANGS" = all ] && exec /bin/sleep 30
+# The app's own lines: its measurements, and one "opened" for each restart.
+sed -n 's/^# needs resized: //p' "$last" > "$FAKE_ROOT/resized"
+log="$FAKE_ROOT/data/Documents/screenshot-log.txt"
+[ -f "$log" ] || { [ -n "$(sed -n 's/^# relaunches: //p' "$last")" ] && echo "DECANTI_SCREEN opened=cellar" >> "$log"; }
+for check in $(sed -n 's/^# needs: //p' "$last"); do
+  [ "$check" = "$FAKE_MISSING" ] || echo "DECANTI_LAYOUT PASS check=$check root=24 bar=583" >> "$log"
+done
+n=\${FAKE_RELAUNCHES:-$(sed -n 's/^# relaunches: //p' "$last")}
+while [ "\${n:-0}" -gt 0 ]; do echo "DECANTI_SCREEN opened=cellar" >> "$log"; n=$((n - 1)); done
+[ -z "$FAKE_RELAUNCH_CRASH" ] || printf '{}\\n{"pid": 4242, "termination": {"reasons": ["boom"]}}' > "$FAKE_ROOT/App-late.ips"
 [ "$name" != "$FAKE_FLOW_FAILS" ]
 `
 
@@ -88,6 +112,7 @@ function run(script: string, env: Record<string, string>, bins: Record<string, s
     for (const path of ['bin', 'data', 'build/maestro/maestro/bin', `build/sim/${env.FAKE_BUILT ?? env.SIM_CONFIGURATION ?? 'Debug'}-iphonesimulator/App.app`]) mkdirSync(join(dir, path), { recursive: true })
     const files: Record<string, string> = {
       'bin/xcrun': XCRUN, 'bin/sleep': '#!/bin/sh\nexec /bin/sleep 0.05\n', 'bin/codesign': '#!/bin/sh\n', 'bin/xattr': '#!/bin/sh\n',
+      'bin/pgrep': '#!/bin/sh\n[ -z "$FAKE_NOT_RUNNING" ]\n',
       'build/maestro/maestro/bin/maestro': MAESTRO,
       ...Object.fromEntries(Object.entries(bins).map(([name, body]) => [`bin/${name}`, `#!/bin/sh\necho "${name} $*" >> "$FAKE_ROOT/calls.log"\n${body}\n`])),
     }
@@ -97,7 +122,7 @@ function run(script: string, env: Record<string, string>, bins: Record<string, s
     }
     const done = spawnSync('bash', [join(ROOT, 'scripts', script)], {
       cwd: dir, encoding: 'utf8', timeout: 60_000,
-      env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, CM_BUILD_DIR: dir, FAKE_ROOT: dir, OPEN_WAIT: '3', FLOW_WAIT: '10', BOOT_WAIT: '10', CRASH_DIR: dir, CRASH_WAIT: '1', ...env },
+      env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, CM_BUILD_DIR: dir, FAKE_ROOT: dir, OPEN_WAIT: '3', FLOW_WAIT: '10', BOOT_WAIT: '10', CRASH_DIR: dir, CRASH_WAIT: '1', MEASURE_WAIT: '2', ...env },
     })
     const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '')
     return {
@@ -400,8 +425,71 @@ test('a flow that passes in a restarted app fails', () => {
   // The check rests on this: Maestro only brings the running app forward.
   for (const flow of FLOWS) {
     const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
-    assert.equal(body.match(/launchApp/g)?.length, 1, flow)
-    assert.ok(!/stopApp: true|- (stopApp|killApp|clearState|openLink)/.test(body), flow)
+    // Only a flow that says so restarts the app, and as often as it says.
+    const restarts = Number(body.match(/^# relaunches: (\d+)$/m)?.[1] ?? 0)
+    assert.equal(restarts, flow === 'app-icon' ? 4 : 0, flow)
+    assert.equal(body.match(/stopApp: true/g)?.length ?? 0, restarts, flow)
+    assert.equal(body.match(/launchApp/g)?.length, 1 + restarts, flow)
+    assert.ok(!/- (stopApp|killApp|clearState|openLink)/.test(body), flow)
+  }
+})
+
+const quick = (flow: string, env: Record<string, string> = {}) => shoot({ SIM_SCREENS: 'none', SIM_FLOWS: flow, SIM_TEXT_SIZES: LARGEST, ...env })
+
+test('a flow fails on a measurement that is missing or failed, whatever Maestro says', () => {
+  const good = quick('share-sheet')
+  assert.equal(good.status, 0, good.output)
+  assert.ok(good.logs.includes(`${SE}-${LARGEST}-flow-share-sheet-evidence.log`), good.logs.join(' '))
+  const missing = quick('share-sheet', { FAKE_MISSING: 'share-closed-by-title' })
+  assert.equal(missing.status, 1)
+  assert.match(missing.output, /the app never logged a PASS for: share-closed-by-title\./)
+  const failed = quick('tab-bar', { FAKE_LAYOUT_FAIL: '1' })
+  assert.equal(failed.status, 1)
+  assert.match(failed.output, /DECANTI_LAYOUT FAIL check=x .*"Cancel" is 4\.0px under the tab bar/)
+  // The start screen is measured before the first tap can leave it.
+  const early = quick('share-sheet', { FAKE_LATE_BAR: '1' })
+  assert.equal(early.status, 0, early.output)
+  // Prices hold characters that a regular expression would read differently.
+  assert.match(quick('menu-prices', { FAKE_MISSING: 'menu-saved:$18/$72' }).output, /never logged a PASS for: menu-saved:\$18\/\$72\./)
+})
+
+test('a sample screen fails on its own measurement', () => {
+  assert.equal(shoot({ SIM_SCREENS: 'menu wine' }).status, 0)
+  for (const env of [{ FAKE_MISSING: 'wine-details' }, { FAKE_LAYOUT_FAIL: '1' }]) {
+    const out = shoot({ SIM_SCREENS: 'wine', ...env })
+    assert.equal(out.status, 1, out.output)
+    assert.match(out.output, /light wine: (the app never logged a PASS for: wine-details|DECANTI_LAYOUT FAIL)/)
+  }
+})
+
+test('a flow can change the text size with the app open, and is measured again', () => {
+  const good = quick('menu-cards')
+  assert.equal(good.status, 0, good.output)
+  const from = good.calls.findIndex((call) => call.startsWith('maestro --device'))
+  assert.deepEqual(good.calls.slice(from + 1, from + 5), ['launch U-27.2 com.apple.Preferences', 'ui U-27.2 content_size large', 'launch U-27.2 com.northline.decanti', `ui U-27.2 content_size ${LARGEST}`])
+  assert.match(quick('menu-cards', { FAKE_NOT_RESIZED: 'menu-cards' }).output, /never logged a PASS at root 16 for: menu-cards/)
+  // The app didn't follow the phone, or the run already had the size to change to.
+  for (const [flow, env] of [['menu-prices', { FAKE_RESIZE_STUCK: '1' }], ['menu-cards', {}]] as const) {
+    const same = quick(flow, { SIM_TEXT_SIZES: 'large', ...env })
+    assert.equal(same.status, 1, same.output)
+    assert.match(same.output, /the text was to change to \S+ with the app open, but stayed at root 16 px/)
+  }
+})
+
+test('app-icon passes only with exactly its own four restarts and no crash', () => {
+  const env = { SIM_RUNTIME: '16.2', FAKE_RUNTIMES: '16.2', SIM_CONFIGURATION: 'Release', SIM_TEXT_SIZES: '' }
+  const good = quick('app-icon', env)
+  assert.equal(good.status, 0, good.output)
+  for (const [bad, why] of [
+    [{ FAKE_RELAUNCHES: '3' }, /the app opened 4 times, not once and then 4 more/],
+    [{ FAKE_RELAUNCHES: '5' }, /the app opened 6 times/],
+    [{ FAKE_RELAUNCH_CRASH: '1' }, /the app crashed during the flow/],
+    [{ FAKE_NOT_RUNNING: '1' }, /the app wasn't running at the end/],
+    [{ FAKE_MISSING: 'icon:3:red' }, /never logged a PASS for: icon:3:red/],
+  ] as const) {
+    const out = quick('app-icon', { ...env, ...bad })
+    assert.equal(out.status, 1, out.output)
+    assert.match(out.output, why)
   }
 })
 
@@ -466,20 +554,24 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
   const app = ['src/App.tsx', 'src/components/RankingPreferenceModal.tsx'].map((file) => readFileSync(join(ROOT, file), 'utf8')).join('\n')
   for (const flow of FLOWS) {
     const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
-    assert.ok(!/centerElement|below:/.test(body), flow)
+    assert.ok(!/centerElement/.test(body), flow)
+    // Under a name only where the flow has already brought that name on screen.
+    for (const [, anchor] of body.matchAll(/below: "(.*)"/g)) assert.ok(['Not enough to score this one', 'Fortified'].includes(anchor), `${flow}: ${anchor}`)
     for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
+    // Maestro takes the match nearest to the anchor. A menu card behind the form has this button too, and can be nearer (run 1 of #648).
+    assert.ok(!/text: "Add to cellar"\n +below: "Fortified"/.test(body), `${flow}: may tap a card behind the form`)
   }
   assert.match(readFileSync(join(ROOT, 'mobile/flows/menu-reminder.yaml'), 'utf8'), /visible: "Want to try \?\\\\\(2\\\\\)"/)
 })
 
 // Maestro calls text visible while a scrolling box hides it, so the first
 // version of this flow passed without scrolling (#627).
-test('ranking-dialog proves the list moved and the last choice can be tapped', () => {
+test('ranking-dialog proves the list moved, and that "Not now" still works at its end', () => {
   const body = readFileSync(join(ROOT, 'mobile/flows/ranking-dialog.yaml'), 'utf8')
   const modal = readFileSync(join(ROOT, 'src/components/RankingPreferenceModal.tsx'), 'utf8')
   const steps = [
-    '      visible: "Personalize your rankings"\n', '- assertNotVisible: "Personalize your rankings"\n',
-    '    above: "Skip it and both count equally\\\\..*"\n', '- takeScreenshot: bottom\n', '- tapOn: ".*Value counts most\\\\."\n', '    notVisible: "Not now"\n',
+    '- takeScreenshot: top\n', '          duration: 60\n', '- assertNotVisible: "Personalize your rankings"\n',
+    '    above: "Skip it and both count equally\\\\..*"\n', '- takeScreenshot: bottom\n', '- tapOn: "Not now"\n', '    notVisible: "Not now"\n',
   ].map((step) => body.indexOf(step))
   assert.ok(!steps.includes(-1) && steps.every((at, i) => i === 0 || at > steps[i - 1]), steps.join(' '))
   // The heading has to be inside the box that scrolls, and the note outside it.
@@ -504,7 +596,7 @@ test('the sample screens are in a screenshot bundle and never in a release one',
   }
   try {
     // A wine on the sample menu, MenuScan's way in, the evidence lines and the module itself.
-    const marks = ['Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens']
+    const marks = ['Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch']
     const release = bundle('release', {})
     for (const mark of marks) assert.ok(!release.includes(mark), `${mark} is in a release bundle`)
     const screenshots = bundle('screenshots', { VITE_SCREENSHOT_MODE: '1' })
