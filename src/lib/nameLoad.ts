@@ -14,6 +14,11 @@ export function startedRead(before: ProfileRead | null, userId: string): Profile
   return { userId, reading: true, failed: before?.userId === userId && before.failed }
 }
 
+/** A load with no answer after the limit counts as failed, so Try again can start another. */
+export function unansweredRead(read: ProfileRead | null, userId: string): ProfileRead | null {
+  return read?.userId === userId && read.reading ? { userId, reading: false, failed: true } : read
+}
+
 /** `tapped`: Try again was tapped a moment ago, so it shows as working even if the answer was instant. */
 export function nameLoad(read: ProfileRead | null, accountId: string | null, tapped = false): NameLoad {
   if (!read || read.userId !== accountId || !read.failed) return 'waiting'

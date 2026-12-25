@@ -1,7 +1,7 @@
 // What Edit profile says when the name didn't load (#643). The screen itself: scripts/harness/checks/name-load-failed.mjs.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { nameLoad, startedRead } from '../src/lib/nameLoad.ts'
+import { nameLoad, startedRead, unansweredRead } from '../src/lib/nameLoad.ts'
 
 test('a first load says nothing while it runs, or when it succeeds', () => {
   assert.equal(nameLoad(null, 'a'), 'waiting')
@@ -22,4 +22,18 @@ test('one account’s failure is never said of the next', () => {
   assert.equal(nameLoad(failed, 'b'), 'waiting')
   assert.equal(nameLoad(startedRead(failed, 'b'), 'b'), 'waiting')
   assert.equal(nameLoad(failed, null), 'waiting')
+})
+
+test('a load that never answers counts as failed, and can be tried again', () => {
+  const held = unansweredRead(startedRead(null, 'a'), 'a')
+  assert.equal(nameLoad(held, 'a'), 'failed')
+  const again = startedRead(held, 'a')
+  assert.equal(nameLoad(again, 'a'), 'retrying')
+  assert.equal(nameLoad(unansweredRead(again, 'a'), 'a'), 'failed')
+  // Not for a load that has ended, another account’s, or none.
+  const ended = { userId: 'a', reading: false, failed: false }
+  assert.equal(unansweredRead(ended, 'a'), ended)
+  const other = startedRead(null, 'b')
+  assert.equal(unansweredRead(other, 'a'), other)
+  assert.equal(unansweredRead(null, 'a'), null)
 })

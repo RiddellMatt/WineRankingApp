@@ -98,4 +98,46 @@ export const check = async () => {
       assert.deepEqual([await field.inputValue(), await card.count()], ['Harper N', 0], where)
     })
   }))
+
+  // A read that never gets an answer (the app's limit is 10 seconds).
+  const server = planServer('pro')
+  const held = holdReads(server)
+  await withApp({ account: 'pro', routes: server.routes, ...looks[0] }, async (page) => {
+    const card = page.getByRole('alert').filter({ hasText: MESSAGE })
+    const again = card.getByRole('button', { name: 'Try again' })
+    const field = page.getByLabel('Display name')
+
+    held.at(1)
+    await page.reload()
+    await held.asked
+    const answerFirst = held.release
+    await openEditProfile(page)
+    await again.waitFor({ timeout: 15_000 })
+
+    // Trying again is a fresh read, and that one going unanswered gives the button back too.
+    held.at(1)
+    await again.click()
+    await held.asked
+    assert.equal(await card.getByRole('button').innerText(), 'Trying…')
+    assert.ok(await card.getByRole('button').isDisabled())
+    const answerSecond = held.release
+    await again.waitFor({ timeout: 15_000 })
+    assert.ok(await again.isEnabled())
+
+    await again.click()
+    await page.waitForFunction(() => document.querySelector('.account-profile-form input').value === 'Harper Ness')
+    assert.equal(await card.count(), 0, 'loaded by a third read')
+
+    // The abandoned reads answer late, with the name as it was: neither what is typed nor what is saved changes.
+    await field.fill('Harper typing')
+    await answerFirst()
+    await later(1000)
+    assert.equal(await field.inputValue(), 'Harper typing')
+    await field.fill('Harper N')
+    await page.getByRole('button', { name: 'Save name' }).click()
+    await page.getByText('Display name saved.').waitFor()
+    await answerSecond()
+    await later(1000)
+    assert.deepEqual([await field.inputValue(), await card.count()], ['Harper N', 0])
+  })
 }

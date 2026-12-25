@@ -168,7 +168,7 @@ import {
   updateRankingPreference,
   type UserProfile,
 } from './lib/profileDb'
-import { nameLoad, startedRead, type ProfileRead } from './lib/nameLoad'
+import { nameLoad, startedRead, unansweredRead, type ProfileRead } from './lib/nameLoad'
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
 import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
@@ -1371,6 +1371,7 @@ export default function App() {
     let early: UserProfile | null = null
     // A request that never answers (dead Wi-Fi) counts as unread too.
     const quiet = window.setTimeout(() => {
+      setProfileRead((current) => unansweredRead(current, userId))
       if (profileLoadRef.current?.state !== 'loading' || !noteUnconfirmed(userId) || !early) return
       // Shown as Pro on the saved plan, which has just run out.
       setProfile((current) => (current?.id === userId ? { ...current, isPro: false } : current))
