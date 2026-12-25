@@ -12,6 +12,7 @@ appId: com.northline.decanti
     timeout: 15000
 - assertVisible: "Rate it now"
 - assertVisible: "Log another"
+- takeScreenshot: open
 - tapOn: "Done"
 - extendedWaitUntil:
     notVisible: "Saved to your cellar"

@@ -12,6 +12,8 @@
 # check, one DECANTI_OCR_CHECK line per core, to its stdout (captured with
 # simctl launch --stdout) and to Documents/screenshot-log.txt. A screen that
 # never says it opened fails the run ("launch" only warns, for the crash check).
+# If the app quit instead, the reason is given, from its stderr or, failing
+# that, from the crash report (kept as "-crash.log").
 #
 # SIM_DEVICES: which iPhones, matched by name. Defaults to the small one only;
 # set "iPhone SE|Pro Max" to add the large one (a few more minutes). When no
@@ -53,6 +55,10 @@
 # device=<iPhone>", and
 # the run fails on a FAIL or a missing line. A screenshot never counts as a pass.
 # SIM_RUNTIME: run on this iOS version (16.2) and no other.
+# SIM_CONFIGURATION: Debug by default. Release is the store's configuration: a
+# Debug build keeps the app's code in App.debug.dylib, which can link to other
+# libraries than the store build (#627). Capacitor prints nothing to stdout in
+# Release, so the evidence comes from Documents/screenshot-log.txt alone.
 set -euo pipefail
 
 BUNDLE_ID="com.northline.decanti"
@@ -83,8 +89,8 @@ if [ -n "$STILLS" ]; then
   [[ " $SCREENS " == *" launch "* ]] || { echo "SIM_STILLS only works with SIM_SCREENS=launch." >&2; exit 1; }
 fi
 
-# The app's console output: Capacitor prints JS console lines to stdout in
-# Debug builds; NSUnbufferedIO stops them sitting in a buffer.
+# The app's console output: Capacitor prints JS console lines to stdout, in
+# Debug builds only; NSUnbufferedIO stops them sitting in a buffer.
 export SIMCTL_CHILD_NSUnbufferedIO=YES
 APP_STDOUT="$OUT/app-stdout.txt"
 APP_STDERR="$OUT/app-stderr.txt"
@@ -99,13 +105,70 @@ evidence() {
   cat "$APP_STDOUT" "$APP_STDERR" ${EVIDENCE_LOG:+"$EVIDENCE_LOG"} 2>/dev/null \
     | grep -o 'DECANTI_[A-Z_]* .*' | tr -d '\r' | awk '!seen[$0]++' || true
 }
-# Waits up to $2 seconds for an evidence line matching the regex $1.
+# Waits up to $2 seconds for an evidence line matching the regex $1, or until
+# the app has quit.
 wait_for() {
+  local quit=0
   for _ in $(seq "$2"); do
     grep -qE "$1" <<< "$(evidence)" && return 0
+    # Two looks in a row, so a line written just before the end still counts.
+    if app_quit; then quit=$((quit + 1)); else quit=0; fi
+    [ "$quit" -lt 2 ] || return 1
     sleep 1
   done
   return 1
+}
+
+# Whether the app has quit since open_app. A simulator's apps are ordinary
+# processes of this Mac. With no process id, only the loader's message counts.
+APP_PID=""
+app_quit() {
+  grep -q '^dyld\[' "$APP_STDERR" 2>/dev/null && return 0
+  [ -n "$APP_PID" ] && ! ps -p "$APP_PID" > /dev/null 2>&1
+}
+
+# Why the screen $1 never opened, in words. $2 names the crash report's copy.
+why_not_opened() {
+  local said
+  if ! app_quit; then
+    echo "the screen '$1' never opened within $OPEN_WAIT seconds"
+    return
+  fi
+  # "dyld[1]: Library not loaded: ...", then "Referenced from: ...".
+  said=$(awk '/^dyld\[/ { found = 1 } found && lines++ < 2' "$APP_STDERR" | tr -s ' \n' ' ' || true)
+  [ -n "$said" ] || said=$(crash_report "$OUT/$2-crash.log" || true)
+  echo "the app quit before the screen '$1' opened: ${said:-no reason in its stderr, and no crash report}"
+}
+
+# iOS's crash report for the last launch, which can take a few seconds to
+# appear: prints its reason and copies it to $1.
+crash_report() {
+  python3 - "$1" "$APP_PID" "$LAUNCHED" "${CRASH_DIR:-$HOME/Library/Logs/DiagnosticReports}" "${CRASH_WAIT:-15}" <<'PY'
+import glob, json, os, shutil, sys, time
+
+copy, pid, launched, folder, wait = sys.argv[1:]
+end = time.time() + float(wait)
+while True:
+    for path in glob.glob(os.path.join(folder, "App-*.ips")):
+        try:
+            if os.path.getmtime(path) < float(launched):
+                continue
+            # One line about the report, then the report.
+            report = json.loads(open(path, encoding="utf-8").read().split("\n", 1)[1])
+        except (OSError, ValueError, IndexError):
+            continue  # Still being written.
+        if pid and str(report.get("pid")) != pid:
+            continue
+        shutil.copy(path, copy)
+        ended, error = report.get("termination") or {}, report.get("exception") or {}
+        said = ended.get("reasons") or [ended.get("indicator") or "", error.get("type") or "", error.get("signal") or ""]
+        said += [line for lines in (report.get("asi") or {}).values() if isinstance(lines, list) for line in lines]
+        print(" ".join(" ".join(str(s) for s in said if s).split())[:600])
+        sys.exit()
+    if time.time() >= end:
+        sys.exit(1)
+    time.sleep(1)
+PY
 }
 
 # Runs a command for at most $1 seconds: 124 if it had to be stopped. macOS has
@@ -133,11 +196,16 @@ run_limited() {
 
 # Opens the app on the screen $1, from cold.
 open_app() {
+  local said code=0
   [ -n "$DATA" ] && printf '%s' "$1" > "$DATA/Documents/screenshot-start.txt"
   [ -n "$EVIDENCE_LOG" ] && rm -f "$EVIDENCE_LOG"
   : > "$APP_STDOUT"
   : > "$APP_STDERR"
-  xcrun simctl launch --terminate-running-process --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID"
+  LAUNCHED=$(date +%s)
+  said=$(xcrun simctl launch --terminate-running-process --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID") || code=$?
+  echo "$said"
+  APP_PID=$(sed -n "s/^$BUNDLE_ID: \([0-9][0-9]*\)\$/\1/p" <<< "$said")
+  return "$code"
 }
 
 # Whether the app's text is the size $1 asks for. Sets PROBLEM.
@@ -179,7 +247,7 @@ run_flow() {
     if ! open_app "$screen"; then
       PROBLEM="the app didn't launch"
     elif ! wait_for "^DECANTI_SCREEN opened=$screen\$" "$OPEN_WAIT"; then
-      PROBLEM="the screen '$screen' never opened within $OPEN_WAIT seconds"
+      PROBLEM=$(why_not_opened "$screen" "$label")
     elif check_text "$size"; then
       mkdir -p "$dir"
       run_limited "$FLOW_WAIT" run_maestro "$dir" "$file" > "$log" 2>&1 || code=$?
@@ -222,6 +290,8 @@ find_container() {
   if [ -n "$DATA" ]; then
     mkdir -p "$DATA/Documents"
     EVIDENCE_LOG="$DATA/Documents/screenshot-log.txt"
+  elif [ "$CONFIGURATION" = Release ]; then
+    stop "No data container for $BUNDLE_ID. A Release build leaves its evidence only there, so nothing could be checked."
   else
     echo "No data container for $BUNDLE_ID; screens fall back to VITE_SCREENSHOT_START and stdout only." >&2
     EVIDENCE_LOG=""
@@ -268,6 +338,7 @@ record_launch() {
   [ -n "$DATA" ] && printf 'cellar' > "$DATA/Documents/screenshot-start.txt"
   : > "$APP_STDOUT"
   : > "$APP_STDERR"
+  APP_PID=""  # Another launch's.
   sleep 3  # the home screen settles after the appearance change and the install
 
   # Job control on, or bash starts the recorder deaf to the SIGINT that ends it.
@@ -330,10 +401,16 @@ record_launch() {
   fi
 }
 
-APP_PATH=$(find build/sim -type d -name 'App.app' -path '*iphonesimulator*' | head -1)
+APP_PATH=$(find build/sim -type d -name 'App.app' -path "*/$CONFIGURATION-iphonesimulator/*" | head -1)
 if [ -z "$APP_PATH" ]; then
-  echo "No simulator build of App.app found under build/sim" >&2
+  echo "No $CONFIGURATION simulator build of App.app found under build/sim" >&2
   exit 1
+fi
+if [ "$CONFIGURATION" = Release ]; then
+  [ ! -e "$APP_PATH/App.debug.dylib" ] || stop "$APP_PATH has an App.debug.dylib, so it isn't built the way the store build is."
+  # The store build's own check, on this one. Only a note: the launch is the test.
+  echo "== What the app links to (a FAIL here doesn't stop the run)"
+  python3 "$SCRIPTS/codemagic/check_ios_links.py" "$APP_PATH" 2>&1 | tee "$OUT/links.log" || true
 fi
 
 # The simulator build skips code signing, which leaves the bundle's resources
@@ -390,10 +467,11 @@ for want in "${WANTED[@]}"; do
           record_launch "$appearance" launch-again "$size"
           continue
         fi
-        open_app "$screen"
         shot="$OUT/$NAME-$appearance$(size_suffix "$size")-$screen.png"
-        if ! wait_for "^DECANTI_SCREEN opened=$screen\$" "$OPEN_WAIT"; then
-          PROBLEMS+=("$NAME $appearance $screen: the app never logged that the screen opened, so $(basename "$shot") may show another screen.")
+        if ! open_app "$screen"; then
+          PROBLEMS+=("$NAME $appearance $screen: the app didn't launch.")
+        elif ! wait_for "^DECANTI_SCREEN opened=$screen\$" "$OPEN_WAIT"; then
+          PROBLEMS+=("$NAME $appearance $screen: $(why_not_opened "$screen" "$(basename "$shot" .png)"), so $(basename "$shot") may show another screen.")
         elif ! check_text "$size"; then
           PROBLEMS+=("$NAME $appearance $screen: $PROBLEM.")
         fi

@@ -127,7 +127,9 @@ test('the build script runs the commands of the ios-sim-screens workflow, in ord
     ...stepLines("Fetch Apple's sign-in logo"),
     ...stepLines('Install npm dependencies'),
     ...afterCase,
-    xcodebuild.replace('$CM_BUILD_DIR/', '').replace(/ \| tail -40$/, ''),
+    // Two variables that only ios-sim-old sets; without them this is the same Debug build.
+    xcodebuild.replace('$CM_BUILD_DIR/', '').replace(/ \| tail -40$/, '')
+      .replace('"${SIM_CONFIGURATION:-Debug}"', 'Debug').replace('${SIM_ARCHS:+ARCHS=$SIM_ARCHS} ', ''),
   ].map(words)
   const run = build()
   assert.equal(run.status, 0, run.output)

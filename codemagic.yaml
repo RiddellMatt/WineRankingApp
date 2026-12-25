@@ -71,6 +71,15 @@ workflows:
           xcode-project build-ipa \
             --project "$CM_BUILD_DIR/$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME"
+      # A library that the oldest iOS doesn't have stops the app at launch there
+      # (#627). The .ipa is moved away as well, in case publishing still runs.
+      - name: Check the app can load on the oldest iOS it is offered to
+        script: |
+          python3 scripts/codemagic/check_ios_links.py build/ios/ipa/*.ipa || {
+            mkdir -p build/blocked
+            mv build/ios/ipa/*.ipa build/blocked/
+            exit 1
+          }
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
@@ -167,7 +176,8 @@ workflows:
         # Override per build: SIM_SCREENS (default "cellar add recap toasts";
         # "ocr" for the OCR check, "launch" for a video of a cold launch),
         # SIM_APPEARANCES (default "light dark"). Off unless set: SIM_TEXT_SIZES
-        # (larger text) and SIM_FLOWS (real taps, mobile/flows/).
+        # (larger text), SIM_FLOWS (real taps, mobile/flows/) and
+        # SIM_CONFIGURATION (Debug; Release prints no console lines).
       node: v22
       xcode: latest
     cache: &sim_cache
@@ -201,11 +211,11 @@ workflows:
           xcodebuild \
             -project "$CM_BUILD_DIR/ios/App/App.xcodeproj" \
             -scheme App \
-            -configuration Debug \
+            -configuration "${SIM_CONFIGURATION:-Debug}" \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/sim \
-            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_ALLOWED=NO ${SIM_ARCHS:+ARCHS=$SIM_ARCHS} \
             build | tail -40
       - name: Take screenshots
         script: scripts/sim-screenshots.sh
@@ -227,6 +237,11 @@ workflows:
       vars:
         VITE_SCREENSHOT_MODE: "1"
         SIM_RUNTIME: "16.2"
+        # The store's configuration. A Debug build crashed at launch here on a
+        # library that the store build doesn't link to (#627).
+        SIM_CONFIGURATION: Release
+        # The phone's processor only, as in the store build. It is this Mac's too.
+        SIM_ARCHS: arm64
         SIM_DEVICES: iPhone SE
         SIM_SCREENS: ocr-plain  # These phones have no SIMD, so the SIMD core can't run.
         SIM_APPEARANCES: light
