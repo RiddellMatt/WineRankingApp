@@ -6,8 +6,10 @@ name: Build the lists
 #
 # The to-do list also names the open pull requests labelled gate:board, read
 # from GitHub, so it is rebuilt when that label changes or such a pull request
-# closes, reopens or is renamed. pull_request_target runs this file from main, and the job checks out
-# and runs main only: it never runs a pull request's code.
+# closes, reopens or is renamed. GitHub refuses pull_request_target on a public
+# repository unless a policy allows it, so this uses pull_request: the job still
+# checks out and runs main only. A fork's pull request gets a read-only token,
+# so it is skipped.
 
 on:
   push:
@@ -18,7 +20,7 @@ on:
       - docs/OWNER_TODO.md
       - docs/team/NATIVE_CHECKS.md
       - scripts/build-lists.mjs
-  pull_request_target:
+  pull_request:
     types: [labeled, unlabeled, closed, reopened, edited]
   workflow_dispatch:
 
@@ -32,20 +34,22 @@ permissions:
 # push a waiting rebuild out of the queue. Keep this test the same as the job's.
 concurrency:
   group: >-
-    ${{ (github.event_name != 'pull_request_target'
-      || github.event.label.name == 'gate:board'
-      || (github.event.action != 'labeled' && github.event.action != 'unlabeled'
-          && contains(github.event.pull_request.labels.*.name, 'gate:board')))
+    ${{ (github.event_name != 'pull_request'
+      || (github.event.pull_request.head.repo.full_name == github.repository
+        && (github.event.label.name == 'gate:board'
+          || (github.event.action != 'labeled' && github.event.action != 'unlabeled'
+            && contains(github.event.pull_request.labels.*.name, 'gate:board')))))
       && 'lists' || format('lists-skipped-{0}', github.run_id) }}
 
 jobs:
   build:
     # Of a pull request's events, only the ones that change who waits for Matt.
     if: >-
-      github.event_name != 'pull_request_target'
-      || github.event.label.name == 'gate:board'
-      || (github.event.action != 'labeled' && github.event.action != 'unlabeled'
-          && contains(github.event.pull_request.labels.*.name, 'gate:board'))
+      github.event_name != 'pull_request'
+      || (github.event.pull_request.head.repo.full_name == github.repository
+        && (github.event.label.name == 'gate:board'
+          || (github.event.action != 'labeled' && github.event.action != 'unlabeled'
+            && contains(github.event.pull_request.labels.*.name, 'gate:board'))))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
