@@ -1,6 +1,9 @@
-# Saves two wines from a menu. iOS asks about notifications once, on the first (#348).
+# Saves two wines from a menu, then removes one. iOS asks about notifications
+# once, on the first (#348). The app logs the reminders iOS holds: each is for
+# the next 10:00, and removing the wine cancels its own.
 # screen: menu
 # fresh: yes
+# needs: reminders-set:1 reminders-set:2 reminders-cancelled:1
 appId: com.northline.decanti
 ---
 # The script has already launched the app. This only brings it forward: an empty
@@ -63,3 +66,39 @@ appId: com.northline.decanti
     visible: "Want to try ?\\(2\\)"
     timeout: 15000
 - takeScreenshot: saved
+- tapOn: "Want to try ?\\(2\\)"
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Remove .*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Remove .*"
+- extendedWaitUntil:
+    visible: "Remove “.*"
+    timeout: 15000
+- tapOn: "Remove"
+- extendedWaitUntil:
+    notVisible: "Remove “.*"
+    timeout: 15000
+# At larger text the count is above the wines, so back up to it.
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: "50%,35%"
+          end: "50%,75%"
+          duration: 300
+- extendedWaitUntil:
+    visible: "Want to try ?\\(1\\)"
+    timeout: 15000
+- takeScreenshot: removed

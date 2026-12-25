@@ -1,5 +1,8 @@
-# Saves a menu wine whose type nobody could read: the form asks for it (#537).
-# screen: menu-save
+# Saves a menu wine whose type nobody could read, from both of its buttons: the
+# form asks for the type (#537). The app measures whether all seven types and the
+# line under them are in view, before and after the button is tapped.
+# screen: menu
+# needs: type-form:wishlist:opened type-form:wishlist:asked type-form:cellar:opened type-form:cellar:asked
 appId: com.northline.decanti
 ---
 # The script has already launched the app. This only brings it forward: an empty
@@ -7,21 +10,85 @@ appId: com.northline.decanti
 - launchApp:
     stopApp: false
     permissions: {}
+# Short, slow swipes until it is high enough. Each moves less than the
+# screen holds, so momentum can't carry it past. The list ends above the note
+# "Your cellar is saved on this phone only." (builds with no server), so one
+# more short swipe takes the target clear of that edge and the tab bar.
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Not enough to score this one"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+# To the end of the list, however far the swipes above went.
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1000
+- tapOn:
+    text: "Save to try"
+    below: "Not enough to score this one"
 - extendedWaitUntil:
     visible: "Add to wishlist"
     timeout: 15000
-- takeScreenshot: opened
-- tapOn: "Add to wishlist"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: opened-wishlist
+- tapOn:
+    text: "Add to wishlist"
+    below: "Fortified"
 - extendedWaitUntil:
     visible: "Pick a type\\..*"
     timeout: 10000
-# The types and the message sit in a scrolling box, where Maestro calls hidden
-# text visible, so only the pictures show whether they are in view. Tapping the
-# last type and then saving proves that one can be reached: with no type picked,
-# the form would ask again and stay open.
-- takeScreenshot: asked
-- tapOn: "Fortified"
-- tapOn: "Add to wishlist"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: asked-wishlist
+- tapOn: "Close"
 - extendedWaitUntil:
     notVisible: "Add to wishlist"
+    timeout: 10000
+- tapOn:
+    text: "Add to cellar"
+    below: "Not enough to score this one"
+- extendedWaitUntil:
+    visible: "Fortified"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: opened-cellar
+# The cards behind the form have a button with the same words, and Maestro takes
+# the match nearest to its anchor. The last card's own is above its "Save to
+# try", so only the form's is below that.
+- tapOn:
+    text: "Add to cellar"
+    below:
+      text: "Save to try"
+      below: "Not enough to score this one"
+- extendedWaitUntil:
+    visible: "Pick a type\\..*"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: asked-cellar
+# With no type picked, the form would ask again and stay open.
+- tapOn: "Fortified"
+- tapOn:
+    text: "Add to cellar"
+    below:
+      text: "Save to try"
+      below: "Not enough to score this one"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
     timeout: 15000
