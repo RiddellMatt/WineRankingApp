@@ -1,0 +1,20 @@
+# Scrolls the ranking question to its last choice, then says "Not now" (#381).
+# screen: ranking
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Not now"
+    timeout: 15000
+- takeScreenshot: top
+- scrollUntilVisible:
+    element: ".*Value counts most\\."
+- takeScreenshot: bottom
+- tapOn: "Not now"
+- extendedWaitUntil:
+    notVisible: "Not now"
+    timeout: 10000

@@ -166,13 +166,16 @@ workflows:
         SIM_DEVICES: iPhone SE
         # Override per build: SIM_SCREENS (default "cellar add recap toasts";
         # "ocr" for the OCR check, "launch" for a video of a cold launch),
-        # SIM_APPEARANCES (default "light dark").
+        # SIM_APPEARANCES (default "light dark"). Off unless set: SIM_TEXT_SIZES
+        # (larger text) and SIM_FLOWS (real taps, mobile/flows/).
       node: v22
       xcode: latest
-    cache:
+    cache: &sim_cache
       cache_paths:
         - $HOME/.npm
-    scripts:
+    scripts: &sim_scripts
+      - name: Check the options and install what they need
+        script: scripts/sim-prepare.sh
       # Licensed, so not in this public repo. First, so a failed download costs seconds.
       - name: Fetch Apple's sign-in logo
         script: node scripts/fetch-apple-sign-in-logo.mjs
@@ -206,10 +209,33 @@ workflows:
             build | tail -40
       - name: Take screenshots
         script: scripts/sim-screenshots.sh
-    artifacts:
+    artifacts: &sim_artifacts
       - screenshots/*.png
       - screenshots/*.mp4
       - screenshots/*.log
+
+  # The same run on an old iPhone's iOS (#333, #519): downloads that simulator,
+  # then runs the OCR check and adds a wine on a fresh install. Its own workflow
+  # because Xcode 27 only runs iOS 17 and later; Xcode 26 still runs iOS 15 and 16.
+  # native_checks.py picks it when SIM_RUNTIME is set. SIM_RUNTIME=26.5, which
+  # this image has, is also the way to a real iPhone SE: iOS 27 has none.
+  ios-sim-old:
+    name: iOS simulator, older iOS
+    max_build_duration: 20
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        VITE_SCREENSHOT_MODE: "1"
+        SIM_RUNTIME: "16.2"
+        SIM_DEVICES: iPhone SE
+        SIM_SCREENS: ocr-plain  # These phones have no SIMD, so the SIMD core can't run.
+        SIM_APPEARANCES: light
+        SIM_FLOWS: guest-save
+      node: v22
+      xcode: "26.6"
+    cache: *sim_cache
+    scripts: *sim_scripts
+    artifacts: *sim_artifacts
 
   # The same screenshot-mode checks in the Android emulator: a debug APK (no
   # signing, no upload) on a Linux machine, which can run the emulator.

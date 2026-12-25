@@ -74,7 +74,9 @@ test('a scan is scored by the cellar that is there when it ends, not when it beg
   assert.match(src, /basisRef\.current = \{ wines, rankingPreference, tastePrior, cellar: cellarSource \}/)
   assert.match(src, /await ocrImage\([^\n]*\n\s*const results = withPhoto\(null, readMenuText\(text\), basisRef\.current\)/)
   assert.match(src, /const results = withPhoto\(append, parsed, basisRef\.current\)/)
-  assert.equal(src.match(/withPhoto\(/g)?.length, 2)
+  // The third is a screenshot build's sample menu, scored the same way (#611).
+  assert.equal(src.match(/withPhoto\(/g)?.length, 3)
+  assert.equal(src.match(/withPhoto\([^\n]*, basisRef\.current\)/g)?.length, 3)
 })
 
 test('the person’s own edits never move a ranked list, or offer to', () => {

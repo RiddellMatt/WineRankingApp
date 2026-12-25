@@ -1,0 +1,25 @@
+# Saves a menu wine whose type nobody could read: the form asks for it (#537).
+# screen: menu-save
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Fortified"
+    timeout: 15000
+- takeScreenshot: opened
+- tapOn: "Add to wishlist"
+- extendedWaitUntil:
+    visible: "Pick a type\\..*"
+    timeout: 10000
+- assertVisible: "Red"
+- assertVisible: "Fortified"
+- takeScreenshot: asked
+- tapOn: "Red"
+- tapOn: "Add to wishlist"
+- extendedWaitUntil:
+    notVisible: "Add to wishlist"
+    timeout: 15000
