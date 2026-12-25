@@ -7,11 +7,11 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). Tests are in
 | Rule | Proof |
 |---|---|
 | Every table has row-level security on, so the database itself decides who can read or change a row. | Live: 24 of 24 `public` tables |
-| People can add, change and delete only their own wines, badges, reactions, blocks, reports and shares. | Live: every insert, update and delete policy is tied to the signed-in account |
+| People can add, change and delete only their own wines and reactions, add and change only their own badge levels, and add and remove only their own blocks. They can add their own reports and shared links, but no rule lets them change or delete those. | Live: every insert, update and delete policy on these tables is tied to the signed-in account; reports and shared links have an insert policy only |
 | The app can't change Pro status, invite rewards, free scan bonuses or the account's email in a profile. 15 fields go back to their old value. | Live: `protect_profile_entitlements`. Code: `profiles-update-policy.test.ts` covers four of them |
 | A friend request can be answered only by the person who got it. Guests can't send one. | Live: `guard_friendship_update`, policy `friendships_insert_not_guest` |
 | Badge and journey news is rebuilt by the server from its own list, so its text can't be made up. | Live: `guard_activity_event`. Code: `activity-event-guard.test.ts` (the lists match) |
-| The free limit of 20 wines is enforced by the server. | Live: `enforce_free_cellar_cap`. Code: `free-cellar-cap.test.ts` |
+| The free limit of 20 tasted wines is enforced by the server. The wishlist isn't limited. | Live: `enforce_free_cellar_cap`. Code: `free-cellar-cap.test.ts` |
 | Uploads must be images. The limit is 5 MB for profile photos, scans and share cards, and 10 MB for wine photos. Share cards must be PNG. | Live: storage bucket settings |
 | People can upload only into their own folder. | Live: storage policies |
 | A profile photo's address must be the owner's own file in our storage. | Live: `profiles_avatar_url_own_storage`. Code: `profiles-avatar-url.test.ts` |
@@ -30,7 +30,7 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). Tests are in
 | Which secrets are set on Supabase and Codemagic, and whether each is still needed. | Not checked: the values and names are only in Matt's dashboards |
 | GitHub looks for leaked keys by itself. | Live: off. Open in #595 |
 
-Audit finding 8, about how one server setting stores its secrets, is still open. See the [audit](../SECURITY_AUDIT.md).
+Audit finding 8: open in #618. See the [audit](../SECURITY_AUDIT.md).
 
 ## Limits on repeated tries
 
@@ -39,9 +39,10 @@ Audit finding 8, about how one server setting stores its secrets, is still open.
 | Wrong promo codes | 5 per account in 24 hours | Code: `server-guards.test.ts`. Record: tried on the live function 2026-12-19 ([to-do](../owner-todo/open/2026-12-19-promo-codes.md)) |
 | AI scans, per account | 40 tries in 24 hours, plus the plan's own allowance | Code: [`scanQuota.ts`](../../supabase/functions/_shared/scanQuota.ts), `scan-reservation.test.ts` |
 | AI scans, all free accounts together | 400 in 24 hours by default | Code: [`scanPreflight.ts`](../../supabase/functions/_shared/scanPreflight.ts). Whether a secret changes the number: not checked |
-| New guest accounts | 10 per internet address, in Supabase's own limit | Record: Matt set it 2026-12-12 |
+| New guest accounts | 10 per internet address per hour, in Supabase's own limit | Record: Matt set it 2026-12-12. The hour is from [Supabase's rate limit docs](https://supabase.com/docs/guides/auth/rate-limits), read 2026-12-25 |
 | Sign-in, sign-up and reset tries | Set in Supabase | Not checked: dashboard only |
 | Friend lookups | Changes with #593 | Live: that migration isn't applied yet |
+| Actions that send someone else a notice | Open in #614 | See the issue |
 
 ## Keeping parts up to date
 

@@ -35,7 +35,7 @@ Tested against a local Postgres 16 with stub tables. The migration runs cleanly 
 | 5 | Closed 2026-12-12 | The `wine_shares` table and `share-cards` bucket are live, and the migration is in the live list |
 | 6 | Open | Tracked in #593, built as PR #607 (not merged, migrations not applied) |
 | 7 | Closed 2026-12-12 | The Supabase security advisor no longer lists it (read again 2026-12-24) |
-| 8 | Open, optional | Read on the live database 2026-12-24. No issue yet |
+| 8 | Open, optional | Read on the live database 2026-12-24. Tracked in #618 |
 | 9 | Closed in the code | `allowMixedContent: false` in `capacitor.config.ts`. Not checked on an Android device |
 | 10 | Closed 2026-12-12 | The table is live; the limit was tried on the live function 2026-12-19 |
 

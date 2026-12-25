@@ -26,9 +26,9 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). How sign-in 
 | How long each pass lasts before it renews, and any limit on idle time. | Not checked: Supabase dashboard only |
 | Signing out ends the session on every device. If the phone is offline it leaves the phone at once and the server is told later. | Code: `endSession(everywhere = true)` in `AuthContext.tsx`, `savedSession.ts`, `auth-sign-out.test.ts` |
 | Android doesn't put the session in backups. | Code: `allowBackup="false"` in [`AndroidManifest.xml`](../../android/app/src/main/AndroidManifest.xml) |
-| Deleting the account ends all its sessions. | Code and live: `delete-account` signs out everywhere first; the deployed copy matches |
+| Deleting the account ends all its sessions. | Code and live: `delete-account` signs out everywhere before it removes the account; the deployed copy matches |
 
-Open around signing in and out: #463, #589, #590.
+Open around signing in and out: #463, #589, #590, #615.
 
 ## Who can see what
 
@@ -36,16 +36,19 @@ From the live access rules on 2026-12-24. "Friend" means an accepted request. A 
 
 | | Owner | Friend | Pending request | Stranger | Blocked, either way | Signed out |
 |---|---|---|---|---|---|---|
-| Profile | Yes | More than the friends screens need; see #593 | More than the friends screens need; see #593 | No, except by friend lookup; see #593 | No | No |
+| Profile | Yes | See #593 | See #593 | See #593 | No | No |
 | Wines: ratings, notes, places, prices | Yes | Yes, view only | No | No | No | No |
 | Journeys and activity | Yes | Yes | No | No | No | No |
-| Reactions | Yes | Yes | No | No | No | No |
+| Reactions on someone's wines or milestones | No, see below | Yes | No | No | No | No |
+| Badge levels | See #613 | See #613 | See #613 | See #613 | See #613 | See #613 |
 | Notifications, scan counts, trial, push tokens, blocks, reports sent | Own only | No | No | No | No | No |
 | A shared wine or top 10 | Yes | With the link | With the link | With the link | With the link | With the link |
 | A profile or wine photo file | Yes | With its address | With its address | With its address | With its address | With its address |
 
-Proof for the table: Live, policies on `profiles`, `wines`, `activity_events`, `activity_reactions`, `activity_milestone_reactions`, `user_journey_completions`, `notifications`, `label_scan_usage`, `menu_scan_usage`, `pro_trials`, `push_device_tokens`, `user_blocks` and `user_reports`, with the functions `can_view_profile`, `are_friends` and `users_are_blocked`; storage bucket settings. The rules were read, not tried with six accounts.
+Proof for the table: Live, policies on `profiles`, `wines`, `activity_events`, `activity_reactions`, `activity_milestone_reactions`, `user_journey_completions`, `user_badge_tiers`, `notifications`, `label_scan_usage`, `menu_scan_usage`, `pro_trials`, `push_device_tokens`, `user_blocks` and `user_reports`, with the functions `can_view_profile`, `are_friends` and `users_are_blocked`; storage bucket settings. The rules were read, not tried with six accounts.
 
-**Changes with #593** (PR #607, two migrations not applied): friends and pending requests get only the fields the app shows, a profile row is readable by its owner alone, and lookups are limited. Its test checks owner, friend, pending request, stranger, blocked and guest.
+In the reactions row, "Owner" is the person whose wine or milestone it is, and "Friend" is that person's friend. The owner can't read the reaction itself; a wine's owner gets a notice instead. Whoever left a reaction can always read their own, unless one of the two has blocked the other (Live: the `SELECT` policies on both reaction tables; trigger `activity_reactions_notify`).
+
+Changes with #593 (PR #607).
 
 When a friend tags someone in a wine, that friend's other friends can see the tagged person's name (Live: `tagged_friend_names`).

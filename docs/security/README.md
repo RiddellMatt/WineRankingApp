@@ -1,18 +1,19 @@
 # Security documents
 
-Five short pages for launch (issue #594). Each says what is true today, with proof. They link to the longer documents instead of repeating them.
+Five short pages for launch (issue #594), plus the list of privacy mismatches. Each says what is true today, with proof. They link to the longer documents instead of repeating them.
 
 | Page | What it answers |
 |---|---|
 | [1. Security rules](1-security-rules.md) | What the app accepts and refuses, where secrets live, limits on repeated tries, updates |
 | [2. Login rules](2-login-rules.md) | Ways to sign in, guests, sessions, and who can see what |
-| [3. Data rules](3-data-rules.md) | What is kept, for how long, who receives it, what deletion removes, and mismatches for Matt |
+| [3. Data rules](3-data-rules.md) | What is kept, for how long, who receives it, what deletion removes, and privacy laws |
 | [4. Threat map](4-threat-map.md) | Every way in, its risk, its protection and how that was tested |
 | [5. Launch checklist](5-launch-checklist.md) | Each protection with its proof, what is open, and Matt's sign-off |
+| [6. Privacy mismatches](6-privacy-mismatches.md) | Where the app and its public promises differ, for Matt to decide |
 
 ## How to read the proof
 
-Everything was checked on the night of 2026-12-24 against `main` at `ddd8587`. Each proof starts with one of these words:
+Everything was checked on the night of 2026-12-24 against `main` at `ddd8587`; corrections after review were checked on 2026-12-25. Each proof starts with one of these words:
 
 - **Code:** read in the named file, or shown by the named test.
 - **Live:** read that night from the running service, without changing anything: the Supabase project, the PostHog project settings or GitHub.
