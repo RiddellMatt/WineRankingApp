@@ -26,6 +26,9 @@ Object.assign(globalThis, { localStorage, document: page, BroadcastChannel: unde
 
 type Answer = () => Response | Promise<Response>
 let upload: Answer = () => Response.json({ Key: 'k', Id: 'i' })
+/** What the wines table, and the photo store's other requests, answer. Null: as usual. */
+let table: Answer | null = null
+let photoList: Answer | null = null
 /** Every write to wines or photos, with whose token it carried. */
 let writes: string[] = []
 globalThis.fetch = async (input, init) => {
@@ -35,6 +38,8 @@ globalThis.fetch = async (input, init) => {
   const photo = url.pathname.startsWith('/storage/v1/object/wine-photos/')
   if (photo || (url.pathname === '/rest/v1/wines' && init?.method !== 'GET')) writes.push(`${who} ${init?.method} ${photo ? 'photo' : 'wines'}`)
   if (photo) return upload()
+  if (table && url.pathname === '/rest/v1/wines') return table()
+  if (photoList && url.pathname.startsWith('/storage/')) return photoList()
   if (url.pathname.startsWith('/storage/')) return Response.json([])
   if (url.pathname === '/auth/v1/token') return Response.json(session(B))
   return Response.json(url.pathname === '/rest/v1/wines' && init?.method === 'POST' ? null : [], { status: 200 })
@@ -49,6 +54,7 @@ const { upsertWine, deleteWine } = await load<typeof import('../src/lib/wineDb.t
 const { getSupabase } = await load<typeof import('../src/lib/supabase.ts')>('/src/lib/supabase.ts')
 const { isTemporaryFailure } = await load<typeof import('../src/lib/feedback.ts')>('/src/lib/feedback.ts')
 const { flushOutbox, queueDelete, queueUpsert } = await load<typeof import('../src/lib/cellarSync.ts')>('/src/lib/cellarSync.ts')
+const { SAVE_WAIT_MS, withTimeLimit } = await load<typeof import('../src/lib/timeLimit.ts')>('/src/lib/timeLimit.ts')
 const { normalizeWine } = await load<typeof import('../src/lib/ranking.ts')>('/src/lib/ranking.ts')
 
 const wine = (id: string, photos: string[] = []) => normalizeWine({ id, name: id, status: 'tried', photos })
@@ -61,6 +67,8 @@ beforeEach(async () => {
   await getSupabase().auth.initialize()
   store.clear()
   upload = () => Response.json({ Key: 'k', Id: 'i' })
+  table = null
+  photoList = null
   writes = []
   signedIn(A)
 })
@@ -122,4 +130,56 @@ test("someone else signing in while a photo is on its way: nothing of A's goes o
   const back = await sendAs(A, outbox)
   assert.deepEqual([back.remaining.length, back.rejected.length, back.saved.length], [0, 0, 1])
   assert.deepEqual(writes.slice(-3), ['A POST photo', 'A POST wines', 'A DELETE wines'])
+})
+
+const never: Answer = () => new Promise(() => {})
+/** Lets the requests under way settle, then moves the clock, a second at a time. */
+async function pass(timers: { tick: (ms: number) => void }, ms: number) {
+  for (let gone = 0; gone < ms; gone += 1000) {
+    for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
+    timers.tick(1000)
+  }
+  for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
+}
+const outcome = async <T>(sending: Promise<T>) => {
+  const seen: { value?: T; error?: unknown } = {}
+  await sending.then((value) => (seen.value = value), (error) => (seen.error = error))
+  return seen
+}
+
+test('a removal nobody answers fails as a dropped connection after 12 seconds, so it is kept and sent again (#658)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  table = never
+  const removing = outcome(deleteWine(A, W1))
+  await pass(t.mock.timers, SAVE_WAIT_MS)
+  const { error } = await removing
+  assert.ok(isTemporaryFailure(error), String(error))
+  assert.deepEqual(writes, ['A DELETE wines'])
+})
+
+test("a removal the account has taken is over, though its photos' clean-up is never answered (#658)", async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  photoList = never
+  const removing = outcome(deleteWine(A, W1))
+  await pass(t.mock.timers, SAVE_WAIT_MS)
+  assert.deepEqual(await removing, { value: undefined })
+})
+
+test('from the queue, several photos that each arrive get through, however long they take together, and one that never does ends (#580)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const send = (photos: string[]) =>
+    outcome(withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(A, wine(W1, photos), undefined, { signal, waitAgain })))
+  const photos = ['Cgo=', 'CgoA', 'CgoB'].map((end) => PHOTO.replace('Cgo=', end))
+  upload = () => new Promise((resolve) => setTimeout(() => resolve(Response.json({ Key: 'k', Id: 'i' })), 10_000))
+  const slow = send(photos)
+  await pass(t.mock.timers, 31_000)
+  assert.equal((await slow).value?.photos?.length, 3)
+  assert.deepEqual(writes, ['A POST photo', 'A POST photo', 'A POST photo', 'A POST wines'])
+
+  writes = []
+  upload = never
+  const stuck = send(photos)
+  await pass(t.mock.timers, SAVE_WAIT_MS + 1000)
+  assert.ok(isTemporaryFailure((await stuck).error))
+  assert.deepEqual(writes, ['A POST photo'], 'given up, it takes no further step')
 })

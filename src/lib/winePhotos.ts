@@ -1,6 +1,6 @@
 import { resizeImageFile } from './imageResize'
 import { cancelledBy, getSupabase } from './supabase'
-import { stopIfCancelled } from './timeLimit'
+import { photoWaitMs, stopIfCancelled, type WaitAgain } from './timeLimit'
 import { MAX_WINE_PHOTOS, normalizeWinePhotos } from './wineMoments'
 import type { Wine } from '../types'
 
@@ -87,17 +87,19 @@ async function removeDroppedPhotos(userId: string, wineId: string, kept: string[
 }
 
 /** Upload new data-URL photos and drop storage files the card no longer uses. */
-export async function persistWinePhotos(userId: string, wine: Wine, signal?: AbortSignal): Promise<Wine> {
+export async function persistWinePhotos(userId: string, wine: Wine, signal?: AbortSignal, waitAgain?: WaitAgain): Promise<Wine> {
   const photos = normalizeWinePhotos(wine.photos).slice(0, MAX_WINE_PHOTOS)
   const next: string[] = []
   for (const photo of photos) {
     if (photo.startsWith('data:')) {
       stopIfCancelled(signal)
+      waitAgain?.(photoWaitMs(photo))
       next.push(await uploadDataUrl(userId, wine.id, photo, signal))
     } else {
       next.push(photo)
     }
   }
+  waitAgain?.()
   try {
     await removeDroppedPhotos(userId, wine.id, next, signal)
   } catch {
@@ -106,11 +108,13 @@ export async function persistWinePhotos(userId: string, wine: Wine, signal?: Abo
   return { ...wine, photos: next }
 }
 
-export async function removeWinePhotoFolder(userId: string, wineId: string): Promise<void> {
+export async function removeWinePhotoFolder(userId: string, wineId: string, signal?: AbortSignal): Promise<void> {
   const folder = `${userId}/${wineId}`
   const { data, error } = await getSupabase().storage.from(WINE_PHOTO_BUCKET).list(folder)
   if (error || !data?.length) return
   const paths = data.filter((file) => file.name).map((file) => `${folder}/${file.name}`)
   if (paths.length === 0) return
+  // The wine may have been added again since this list was asked for, with its photos.
+  stopIfCancelled(signal)
   await getSupabase().storage.from(WINE_PHOTO_BUCKET).remove(paths)
 }
