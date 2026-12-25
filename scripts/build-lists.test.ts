@@ -65,12 +65,17 @@ test('the to-do list names the open pull requests labelled gate:board, and only 
     '- [ ] [#3](https://github.com/o/r/pull/3): Change 3\n- [ ] [#7](https://github.com/o/r/pull/7): Change 7'])
   assert.deepEqual(waiting([pull(4, ['gate:auto'])]), [])
   assert.deepEqual(waiting(), [])
-  // A title is someone else's text: it can't open a link or a tag in the list.
-  assert.deepEqual(waiting([pull(9, ['gate:board'], 'open', 'Fix [x](http://e.vil) <b>now</b>\n here')])[1],
-    '- [ ] [#9](https://github.com/o/r/pull/9): Fix x(http://e.vil) bnow/b here')
+  // GitHub's pages (gh api --paginate --slurp) read the same as one list.
+  assert.deepEqual(waiting([[pull(7, ['gate:board'])], [pull(3, ['gate:board'])]]), waiting([pull(3, ['gate:board']), pull(7, ['gate:board'])]))
+  // A title is someone else's text: its brackets and tags stay text, and it stays on one line.
+  assert.deepEqual(waiting([pull(9, ['gate:board'], 'open', 'Fix [x](http://e.vil) <Sheet>\n cellar[0]')])[1],
+    '- [ ] [#9](https://github.com/o/r/pull/9): Fix \\[x\\](http://e.vil) \\<Sheet\\> cellar\\[0\\]')
   const list: string = ownerTodo(root, pulls)
-  assert.ok(list.indexOf('### Pull requests waiting for your decision') > list.indexOf('## Start here'))
-  assert.ok(list.indexOf('### Pull requests waiting for your decision') < list.indexOf('## To do'))
+  // After the line that says how Start here is ranked, before its first group.
+  const block = list.indexOf('### Pull requests waiting for your decision')
+  const intro = readFileSync(join(root, TODO.source, 'start/_intro.md'), 'utf8').trim()
+  assert.ok(block > list.indexOf(intro) && list.indexOf(intro) > list.indexOf('## Start here'))
+  assert.equal(list.slice(list.indexOf(intro) + intro.length, block).trim(), '', 'nothing sits between the intro and the block')
   assert.deepEqual(deadLinks(list), [])
   assert.equal(ownerTodo(root, []), ownerTodo(root), 'with none waiting the list is as it was')
 })
