@@ -31,6 +31,8 @@ interface Props {
   profile: UserProfile
   email?: string
   pro?: boolean
+  /** False leaves the level bar out, rather than show a level lower than the person's. */
+  levelKnown?: boolean
   wines: Wine[]
   completedJourneys: Set<string>
   rankingPreference: RankingPreference
@@ -46,6 +48,7 @@ export function ProfilePanel({
   profile,
   email,
   pro = false,
+  levelKnown = true,
   wines,
   completedJourneys,
   rankingPreference,
@@ -162,7 +165,7 @@ export function ProfilePanel({
             <h2 className="profile-panel-name">{displayName}</h2>
             {pro && <span className="pro-badge">PRO</span>}
           </div>
-          <ProfileLevelBar level={playerLevel} seenKey={`${STORAGE_PREFIX}.level-seen.${profile.id}`} />
+          {levelKnown && <ProfileLevelBar level={playerLevel} seenKey={`${STORAGE_PREFIX}.level-seen.${profile.id}`} />}
           <TastingRhythmRow wines={wines} />
         </div>
       </header>

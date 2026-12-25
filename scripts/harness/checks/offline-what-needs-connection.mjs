@@ -72,12 +72,16 @@ export const check = async () => {
       await later(300)
       if (account !== 'guest') {
         await page.locator('.content button').filter({ hasText: 'Edit profile' }).click()
-        await page.locator('.account-panel input[type=text], .content input:not([type=file])').first().fill('Someone Else')
-        await refused(page, () => tap(page, 'Save name'))
+        // Started without the account, the name was never read: nothing to edit or save (#564). Read first, then offline: launch-limit-no-made-up-name.
+        assert.equal(await page.getByLabel('Display name').inputValue(), '', name)
+        assert.equal(await page.locator('.account-hero-name').count(), 0, `${name}: no made-up name`)
+        // Faded, and a tap still says why: Playwright won't click what reads as disabled unless forced.
+        const save = page.getByRole('button', { name: 'Save name' })
+        assert.ok(await save.isDisabled(), name)
+        await refused(page, () => save.click({ force: true }))
         await refused(page, () => tap(page, 'Add photo'))
         await refused(page, () => tap(page, 'Delete account'))
         assert.equal(await page.getByRole('button', { name: 'Delete forever' }).count(), 0, `${name}: nothing to confirm yet`)
-        assert.equal(await page.locator('.content input:not([type=file])').first().inputValue(), 'Someone Else', `${name}: what was typed stays`)
         await tab(page, 'Cellar')
         await tab(page, 'More')
         await later(300)

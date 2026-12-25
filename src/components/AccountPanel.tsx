@@ -38,6 +38,7 @@ import { BackButton } from './BackButton'
 import { askConfirm } from '../lib/feedback'
 import { cantReachAccount, refuseWithoutConnection } from '../lib/accountAway'
 import { NeedsConnection } from './NeedsConnection'
+import { useOnline } from '../lib/useOnline'
 
 interface Props {
   profile: UserProfile | null
@@ -72,6 +73,8 @@ interface Props {
   onImportHistory?: () => void
   /** Opens the Pro plans sheet, the one place Pro is bought. */
   onUpgrade?: () => void
+  /** Told while "Type DELETE to confirm" is on screen, so that nothing opens over it. */
+  onDeleteArmedChange?: (armed: boolean) => void
 }
 
 export function AccountPanel({
@@ -102,6 +105,7 @@ export function AccountPanel({
   onImport,
   onImportHistory,
   onUpgrade,
+  onDeleteArmedChange,
 }: Props) {
   const subscriptionRef = useRef<HTMLElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
@@ -120,6 +124,11 @@ export function AccountPanel({
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const online = useOnline()
+  /** No profile read, so no name to save. */
+  const noName = !profile
+  /** Then, without a connection, a tap on Save name still says why (`DESIGN.md`, Offline). */
+  const nameRefuses = noName && (away || !online)
   const [shareUsage, setShareUsage] = useState(() => !isAnalyticsOptedOut())
   const checkout = useProCheckout({
     signedIn,
@@ -175,8 +184,8 @@ export function AccountPanel({
     profile?.displayName || email?.split('@')[0] || 'Wine lover'
 
   useEffect(() => {
-    setDisplayName(profile?.displayName ?? email?.split('@')[0] ?? '')
-  }, [profile?.displayName, email])
+    setDisplayName(profile?.displayName ?? '')
+  }, [profile?.displayName])
 
   // It shows at the top, which can be scrolled away from the buttons at large text.
   useEffect(() => {
@@ -198,6 +207,12 @@ export function AccountPanel({
       cancelled = true
     }
   }, [signedIn, pro, profile?.id])
+
+  const deleteOnScreen = deleteArmed && settingsSection === 'profile'
+  useEffect(() => {
+    onDeleteArmedChange?.(deleteOnScreen)
+    return () => onDeleteArmedChange?.(false)
+  }, [deleteOnScreen, onDeleteArmedChange])
 
   useEffect(() => {
     if (highlightSubscription) onSettingsSectionChange('subscription')
@@ -308,7 +323,7 @@ export function AccountPanel({
 
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault()
-    if (!signedIn || refuseWithoutConnection()) return
+    if (!signedIn || refuseWithoutConnection() || !profile) return
     setProfileError('')
     setProfileInfo('')
     setProfileBusy(true)
@@ -455,14 +470,14 @@ export function AccountPanel({
         <>
           <section className="account-hero">
             <Avatar
-              displayName={resolvedName}
+              displayName={noName ? '' : resolvedName}
               email={resolvedEmail}
               avatarUrl={profile?.avatarUrl}
               seed={profile?.id}
               size="md"
             />
             <div className="account-hero-text">
-              <h2 className="account-hero-name">{resolvedName}</h2>
+              {!noName && <h2 className="account-hero-name">{resolvedName}</h2>}
               <p className="account-hero-email">{resolvedEmail}</p>
               <div className="account-hero-actions">
                 <button
@@ -507,15 +522,22 @@ export function AccountPanel({
                 <input
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="How friends see you"
+                  placeholder={noName ? undefined : 'How friends see you'}
                   minLength={2}
                   maxLength={40}
                   required
                   enterKeyHint="done"
                   autoComplete="nickname"
+                  // Until the name is read there is none to edit, and the read would replace what was typed (#564).
+                  readOnly={noName}
                 />
               </label>
-              <button type="submit" className="btn primary small" disabled={profileBusy}>
+              <button
+                type="submit"
+                className="btn primary small"
+                disabled={profileBusy || (noName && !nameRefuses)}
+                aria-disabled={noName || undefined}
+              >
                 {profileBusy ? 'Saving…' : 'Save name'}
               </button>
             </form>

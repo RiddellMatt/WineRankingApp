@@ -16,6 +16,11 @@ export const check = async () => {
     await clockStarted(page)
     server.down = undefined
     const input = await openEditProfile(page)
+    // A photo save brings the profile; until then there is no name to edit (#564).
+    await page.context().route('**/storage/v1/object/public/**', (route) => route.fulfill({ status: 204 }))
+    const png = await page.screenshot({ clip: { x: 0, y: 0, width: 8, height: 8 } })
+    await page.locator('.account-panel input[type="file"]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png })
+    await page.getByText('Profile photo updated.').waitFor()
     await input.fill('Harper New')
     await page.locator('.account-profile-form button[type="submit"]').click()
     await page.getByText('Display name saved.').waitFor()

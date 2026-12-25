@@ -637,6 +637,18 @@ export const missedMember = (options, run) => {
     return run(page, store, server)
   })
 }
+/** When the nth store check was made. */
+export const askedAt = async (store, n) => {
+  await store.asked(n)
+  return Date.now()
+}
+/** A `free` account with nothing saved, or a `member` the server missed; the page's store checks are held either way. */
+export const withSilentStore = (who, options, run) => missedMember(options, async (page, store, server) => {
+  if (who === 'free') await page.evaluate(() => ['decanti.pro.v1', 'decanti.pro-plan.v1'].forEach((key) => localStorage.removeItem(key)))
+  return run(page, store, server)
+})
+export const openProfile = (page) => page.getByRole('button', { name: 'Profile', exact: true }).evaluate((button) => button.click())
+export const rankingQuestion = (page) => page.getByRole('dialog', { name: 'Personalize your rankings' })
 /**
  * The app is handed the second person's session with no sign-out in between, as it
  * would be by another tab of this browser.

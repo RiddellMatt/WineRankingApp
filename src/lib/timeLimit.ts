@@ -1,5 +1,10 @@
 /** How long a save may wait for the server before it is left to the phone's queue (#525). */
 export const SAVE_WAIT_MS = 12_000
+/**
+ * How long the screen waits for the launch's store check (#564). It only stops the
+ * waiting: the check goes on, and passing this is no answer about anybody's Pro.
+ */
+export const STORE_WAIT_MS = 5_000
 
 /**
  * Runs `send`, and gives it up after `ms`: the signal cancels its requests, and
