@@ -54,6 +54,8 @@ The scale is at most 1 of the file's own pixels: a detail shown larger needs a h
 
 ## To know before upload
 
+- **Open each screen as a brand-new guest first,** for a listing line as well as a picture. Shot 1 shows 96% matches with reasons; a new guest's first scan has nothing to rank by (#514, #530).
+- **Look at the last rows of every finished image** even when the script passes. A hairline or sliced border got through three times (#521, #529; the gap left is #531).
 - **The scan is real.** On 2026-12-23 the fixture's wine list was drawn as a menu and scanned once with the live `scan-menu` function on the Pro test account. All six wines came back with the same fields and text; a wine without a year comes back as "NV", which the fixture now says too.
 - **Shot 1's reasons and save buttons** show only while the free account has scans left (true for scans 1 to 4 of 5).
 - **The clinking-glasses reaction** is on shot 3 as the app's small unused button. No friend in the picture used it, because the stores want images fit for ages 4 and up.
