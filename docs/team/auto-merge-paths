@@ -1,0 +1,12 @@
+# What may merge without Matt once it is labelled gate:auto. One "<glob> <kind>" per line,
+# first match wins. Kinds: todo, docs, matt. Every changed file must be todo or docs.
+# In a glob, * also matches across folders. gate-paths always wins over this file.
+# Used by scripts/gate-check (lowcountry plugin), which reads it from main.
+# Tests and scripts stay out: the deploy workflow runs them before it publishes the site.
+
+docs/owner-todo/*.md      todo
+docs/*CLAUDE.md           matt
+docs/team/APP.md          matt
+docs/team/agent-testers/* matt
+docs/SPEND_OVERRIDE.md    matt
+docs/*.md                 docs
