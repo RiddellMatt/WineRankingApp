@@ -1,0 +1,46 @@
+# Saves two wines from a menu. iOS asks about notifications once, on the first (#348).
+# screen: menu
+# fresh: yes
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- scrollUntilVisible:
+    element: "Save to try"
+    centerElement: true
+# Clear of the tab bar: on a small iPhone "centered" can still be under it.
+- swipe:
+    start: "50%,50%"
+    end: "50%,35%"
+    duration: 600
+- tapOn: "Save to try"
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 15000
+- takeScreenshot: prompt
+- tapOn: "Allow"
+- extendedWaitUntil:
+    visible: "Saved to try"
+    timeout: 15000
+# The second wine by name, so the first one's "Saved to try" can't stand in for it.
+- scrollUntilVisible:
+    element:
+      text: "Save to try"
+      below: "2022 Juniper Flat Sauvignon Blanc"
+    centerElement: true
+- swipe:
+    start: "50%,50%"
+    end: "50%,35%"
+    duration: 600
+- tapOn:
+    text: "Save to try"
+    below: "2022 Juniper Flat Sauvignon Blanc"
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: ".*Would Like to Send You Notifications.*"
+- assertVisible:
+    text: "Saved to try"
+    below: "2022 Juniper Flat Sauvignon Blanc"

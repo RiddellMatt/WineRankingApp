@@ -1,0 +1,28 @@
+# Opens and closes the "Typical ..." sliders on a menu result (#327).
+# screen: menu
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- scrollUntilVisible:
+    element: "Typical .*Cabernet Sauvignon:.*"
+    centerElement: true
+# Clear of the tab bar: on a small iPhone "centered" can still be under it.
+- swipe:
+    start: "50%,50%"
+    end: "50%,35%"
+    duration: 600
+- assertNotVisible: "Smooth"
+- tapOn: "Typical .*Cabernet Sauvignon:.*"
+# "Smooth" and "Tannic" are the ends of one slider, hidden while it is closed.
+- extendedWaitUntil:
+    visible: "Smooth"
+    timeout: 10000
+- takeScreenshot: open
+- tapOn: "Typical .*Cabernet Sauvignon:.*"
+- extendedWaitUntil:
+    notVisible: "Smooth"
+    timeout: 10000

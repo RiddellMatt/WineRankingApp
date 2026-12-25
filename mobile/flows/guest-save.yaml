@@ -1,0 +1,34 @@
+# A fresh install, with no account: adds a wine by hand (#519).
+# screen: cellar
+# fresh: yes
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- tapOn: "Add"
+- scrollUntilVisible:
+    element: "Type it in"
+    centerElement: true
+# Clear of the tab bar: on a small iPhone "centered" can still be under it.
+- swipe:
+    start: "50%,50%"
+    end: "50%,35%"
+    duration: 600
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Simulator Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- takeScreenshot: saved
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Simulator Red, show details"
+    timeout: 15000

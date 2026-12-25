@@ -1,0 +1,22 @@
+# From the rank reveal to the share sheet and out again (#406, #414).
+# screen: rank
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Your new #1"
+    timeout: 15000
+- tapOn: "Share it"
+- extendedWaitUntil:
+    visible: "Share your .*"
+    timeout: 15000
+- assertVisible: "Save image .*"
+- takeScreenshot: open
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "Share your .*"
+    timeout: 10000

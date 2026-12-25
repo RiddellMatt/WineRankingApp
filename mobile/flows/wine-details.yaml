@@ -1,0 +1,28 @@
+# Opens a wine from the cellar and closes its details (#419).
+# screen: cellar
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- scrollUntilVisible:
+    element: "Barolo Riserva, show details"
+    centerElement: true
+# Clear of the tab bar: on a small iPhone "centered" can still be under it.
+- swipe:
+    start: "50%,50%"
+    end: "50%,35%"
+    duration: 600
+- tapOn: "Barolo Riserva, show details"
+- extendedWaitUntil:
+    visible: "Edit"
+    timeout: 15000
+- assertVisible: "Share Barolo Riserva"
+- assertVisible: "Delete Barolo Riserva"
+- takeScreenshot: open
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Delete Barolo Riserva"
+    timeout: 10000

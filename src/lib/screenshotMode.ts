@@ -13,8 +13,12 @@ export const SCREENSHOT_EVENT = 'decanti:screenshot'
 
 // `ocr` opens the on-device OCR check (src/lib/ocrCheck.ts) and runs the SIMD
 // core, then the plain one; `ocr-plain` runs the plain core only.
-export const SCREENSHOT_SCREENS = ['cellar', 'add', 'recap', 'toasts', 'ocr', 'ocr-plain'] as const
+// `menu` to `ranking` show real screens with sample data (src/screenshot/sampleScreens.ts).
+export const SCREENSHOT_SCREENS = ['cellar', 'add', 'recap', 'toasts', 'menu', 'menu-save', 'pro', 'share', 'after-save', 'rank', 'wine', 'ranking', 'ocr', 'ocr-plain'] as const
 export type ScreenshotScreen = (typeof SCREENSHOT_SCREENS)[number]
+
+/** Carries the sample menu to MenuScan, which shows it as scan results. */
+export const SCREENSHOT_MENU_EVENT = 'decanti:screenshot-menu'
 
 export function asScreenshotScreen(name: string | null | undefined): ScreenshotScreen | null {
   const trimmed = (name ?? '').trim()
