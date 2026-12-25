@@ -65,7 +65,7 @@ function startHere(folder) {
  */
 export function waiting(pulls = []) {
   const lines = pulls.filter((pull) => pull.state === 'open' && pull.labels.some(({ name }) => name === 'gate:board'))
-    .sort((a, b) => a.number - b.number).map((pull) => `- [ ] [#${pull.number}](${pull.html_url}): ${pull.title.replace(/[\[\]<>]/g, '').replace(/\s+/g, ' ').trim()}`)
+    .sort((a, b) => a.number - b.number).map((pull) => `- [ ] [#${pull.number}](${pull.html_url}): ${pull.title.replace(/[[\]<>]/g, '').replace(/\s+/g, ' ').trim()}`)
   return lines.length ? ['### Pull requests waiting for your decision', lines.join('\n')] : []
 }
 
