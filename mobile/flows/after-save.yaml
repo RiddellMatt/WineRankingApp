@@ -1,0 +1,18 @@
+# Reads and closes the screen after a wine is saved without a rating (#406).
+# screen: after-save
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- assertVisible: "Rate it now"
+- assertVisible: "Log another"
+- tapOn: "Done"
+- extendedWaitUntil:
+    notVisible: "Saved to your cellar"
+    timeout: 10000

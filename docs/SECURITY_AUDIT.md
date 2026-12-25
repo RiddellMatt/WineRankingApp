@@ -1,5 +1,7 @@
 # Security audit: 2026-12-13
 
+**Brought up to date 2026-12-24 (#594).** The findings below are kept as written on 2026-12-13; the status table under "Still open" says where each one stands. The current state is in [`docs/security/`](security/README.md). This is our own review, not an outside penetration test.
+
 Prompted by a reel on mass assignment (a server saving whatever fields a request sends). Checked against the live Supabase project, not only the migrations in the repo.
 
 **Scope:** RLS policies and grants on every `public` table, triggers, functions the app can call, storage buckets and their policies, all 11 edge functions (code and deployed `verify_jwt`), the client's Supabase calls, the share page, committed secrets and git history, and the Capacitor config.
@@ -26,12 +28,27 @@ Tested against a local Postgres 16 with stub tables. The migration runs cleanly 
 
 ## Still open: owner action or a decision
 
+**Status on 2026-12-24.** Findings 6 and 8 are still open; the other four are closed.
+
+| # | Status | Proof |
+|---|---|---|
+| 5 | Closed 2026-12-12 | The `wine_shares` table and `share-cards` bucket are live, and the migration is in the live list |
+| 6 | Open | Tracked in #593, built as PR #607 (not merged, migrations not applied) |
+| 7 | Closed 2026-12-12 | The Supabase security advisor no longer lists it (read again 2026-12-24) |
+| 8 | Open, optional | Read on the live database 2026-12-24. Tracked in #618 |
+| 9 | Closed in the code | `allowMixedContent: false` in `capacitor.config.ts`. Not checked on an Android device |
+| 10 | Closed 2026-12-12 | The table is live; the limit was tried on the live function 2026-12-19 |
+
+Finding 3 has a follow-up for wine photos: #608. Later findings are in the [launch checklist](security/5-launch-checklist.md#still-open).
+
+**As found on 2026-12-13:**
+
 | # | Severity | Finding | Recommendation |
 |---|---|---|---|
 | 5 | Medium | **Share links are broken.** `20261127_organic_shares.sql` was never applied: the live database has no `wine_shares` table and no `share-cards` bucket, but `wine-share` is deployed. | Apply the migration (listed in `OWNER_TODO.md`). |
 | 6 | Medium | **Friends' profiles and friend lookup shared more than the app needs.** | **Fixed in code (#593), pending the migrations.** Friends and pending requests get only id, name and photo (accepted friends also the taste quiz result, shown on their cellar page), and a profile row is readable only by its owner. Lookup returns no email and allows 20 tries per account a day, each counted before it is answered (the `find-friend` edge function). Complete only when `20261227_profiles_owner_only.sql` is in; until then installed builds keep the access they need. The order of the two migrations, the function and the app build is in `docs/owner-todo/`. Checked by `scripts/friend-profile-access.test.ts` (who can read what) and `scripts/friend-lookup-http.test.ts` (the limit). |
 | 7 | Low | **Leaked-password protection is off** (Supabase security advisor). | Already in `OWNER_TODO.md`. |
-| 8 | Low | **The push webhook stores the service-role key and the push secret in plain text** in its trigger definition. This is how Supabase's dashboard webhooks work, and the app can't read it, but anyone with database access or a schema dump can. | Optional: call the function through `pg_net` with the secret read from Supabase Vault. |
+| 8 | Low | **How the push webhook is set up.** Open in #618. | See #618. |
 | 9 | Low | **Android sets `allowMixedContent: true`** in `capacitor.config.ts`, which lets the WebView load `http://` content inside the app. | Turn it off and check AdMob and images on an Android device. |
 | 10 | Low | **`pro_code_attempts` isn't applied yet,** so the Pro code guessing limit is off. | Already in `OWNER_TODO.md`. |
 
@@ -39,17 +56,17 @@ Tested against a local Postgres 16 with stub tables. The migration runs cleanly 
 
 - **RLS is on for every `public` table.** Every insert and update policy ties rows to `auth.uid()`. `profiles`, `notifications`, `pro_trials`, the scan-usage tables and `gemini_model_samples` can't be inserted from the app.
 - **Entitlements:**
-  - `protect_profile_entitlements` resets 12 Pro, referral and progress fields on any update from the app;
-  - the free 8-wine limit checks Pro on the server;
+  - `protect_profile_entitlements` resets 15 Pro, referral, progress and account fields (12 on 2026-12-13) on any update from the app;
+  - the free 20-wine limit (8 on 2026-12-13) checks Pro on the server;
   - badge tiers can't get ahead of the cellar (`reject_restored_badge_tier`);
   - friend requests can only be answered by the person who received them (`guard_friendship_update`).
-- **Functions the app can call:** all 5 SECURITY DEFINER RPCs check `auth.uid()`, set `search_path`, and can't be called signed out. `reward_referrer_on_payment` is server-only.
+- **Functions the app can call:** all 6 SECURITY DEFINER RPCs (`claim_signup_event` was added since) check `auth.uid()`, set `search_path`, and can't be called signed out. `reward_referrer_on_payment` is server-only.
 - **Edge functions:**
   - each signed-in one takes the user from the JWT (`_shared/auth.ts`), never from the body;
   - `revenuecat-webhook` and `send-trial-reminders` fail closed on their secrets;
   - the `verify_jwt` settings deployed match `config.toml`;
   - AI scans reserve quota on the server before calling Gemini.
-- **Share pages:** `share.html` and `top.html` write every value as text, never as HTML, and load their share by its random id, so a copied address stops working with the share (within 5 minutes, the cache). The sharer's account id is in neither the address nor the data: `wine-share` passes the card image on from the public `share-cards` bucket, whose own paths contain it (`scripts/share-links.test.ts`, `scripts/site-render.test.ts`).
+- **Share pages:** `share.html` and `top.html` write every value as text, never as HTML, and load their share by its random id, so a copied address stops working with the share (within 5 minutes, the cache). A share goes only when its account is deleted; taking one back is #552. The sharer's account id is in neither the address nor the data: `wine-share` passes the card image on from the public `share-cards` bucket, whose own paths contain it (`scripts/share-links.test.ts`, `scripts/site-render.test.ts`).
 - **Client:** no `dangerouslySetInnerHTML`, `innerHTML` or `eval`. The bundle contains only publishable keys: Supabase anon, PostHog, RevenueCat public and AdMob ids.
-- **Secrets:** none committed and none in git history. The repository is private.
+- **Secrets:** none committed and none in git history. This repository is public, so a secret must never be committed; GitHub's own secret scanning is off (#595).
 - **Storage:** writes to every bucket are limited to the user's own `{uid}/` folder. AI scan uploads are private and capped at 5 MB of images.

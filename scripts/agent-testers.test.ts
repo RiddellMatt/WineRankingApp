@@ -18,7 +18,7 @@ const personas: { id: string; platform: string; device: { simulator: string; tex
 )
 
 const yaml = readFileSync('codemagic.yaml', 'utf8')
-const workflow = yaml.slice(yaml.indexOf('\n  ios-sim-screens:'), yaml.indexOf('\n  android-emu-screens:'))
+const workflow = yaml.slice(yaml.indexOf('\n  ios-sim-screens:'), yaml.indexOf('\n  ios-sim-old:'))
 const nodeMajor = Number(workflow.match(/^ {6}node: v(\d+)/m)?.[1])
 
 /** The command lines of one step of the ios-sim-screens workflow, continuations joined. */
@@ -107,6 +107,7 @@ test('the ios-sim-screens workflow has the steps this script was copied from', (
   assert.deepEqual(
     [...workflow.matchAll(/^ {6}- name: (.+)$/gm)].map((m) => m[1]),
     [
+      'Check the options and install what they need', // Installs nothing by default, so it isn't copied.
       "Fetch Apple's sign-in logo",
       'Install npm dependencies',
       'Build the web bundle in screenshot mode and sync iOS',
