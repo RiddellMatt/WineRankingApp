@@ -13,6 +13,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#633](https://github.com/RiddellMatt/WineRankingApp/pull/633): To-do: first friends migration applied, find-friend deployed (#593)
+- [ ] [#638](https://github.com/RiddellMatt/WineRankingApp/pull/638): Test the store's build on old iOS, and stop one that can't start there
 
 ### Do now, on your phone
 
