@@ -1,0 +1,55 @@
+# 5. Launch checklist: security and privacy
+
+State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS.md) and are not repeated here.
+
+## In place
+
+| Protection | Proof |
+|---|---|
+| The database decides who sees and changes each row | [Security rules](1-security-rules.md#what-the-server-accepts-and-refuses) |
+| Pro, invites and limits can't be changed from the app | [Security rules](1-security-rules.md#what-the-server-accepts-and-refuses) |
+| Uploads are limited by type, size and folder | [Security rules](1-security-rules.md#what-the-server-accepts-and-refuses) |
+| Tries are limited for promo codes, AI scans and new guests | [Security rules](1-security-rules.md#limits-on-repeated-tries) |
+| No secrets in the code | [Security rules](1-security-rules.md#keys-and-secrets) |
+| Leaked passwords are refused | [Login rules](2-login-rules.md#signing-in) |
+| Signing out ends every session | [Login rules](2-login-rules.md#sessions) |
+| Strangers and blocked people can't see a cellar | [Login rules](2-login-rules.md#who-can-see-what) |
+| Scan photos are deleted after the scan | [Data rules](3-data-rules.md#what-is-kept-and-for-how-long) |
+| People can delete their account in the app | [Data rules](3-data-rules.md#what-deleting-an-account-removes) |
+| Purchase, push and timed functions refuse calls without their secret | [Threat map](4-threat-map.md) |
+
+## Still open
+
+| Issue | About | State |
+|---|---|---|
+| #592 | Capacitor update | Built as PR #606, not merged; no store build yet |
+| #593 | Friends' profile fields and lookup limit | Built as PR #607, not merged; two migrations not applied |
+| #608 | Wine photo addresses | Not started |
+| #597 | AI scan billing tier | Matt's decision |
+| #595 | Secret scanning and dependency alerts | Not started |
+| #609 | Development tools' audit findings | Not started |
+| #463, #589, #590 | Signing in and out | Not started |
+| #552, #550 | Shared links: taking one back, saying it is public | Not started |
+| #610 | Default display name for new accounts | Not started |
+| #582 | Ad privacy choices | Not started |
+| #603 | A paying member the server has missed | Not started |
+| Finding 8 | [Security audit](../SECURITY_AUDIT.md) | Optional; no issue yet |
+| Privacy mismatches | [Data rules](3-data-rules.md#mismatches-for-matt), 13 items | Matt's decision |
+| Dashboard settings nobody could read | [To-do list](../OWNER_TODO.md), "Security documents" | Matt's check |
+
+Recommended before the public release: #592, both steps of #593, a decision on #597, and the privacy mismatches, because the App Privacy answers are given at submission.
+
+## Outside penetration test
+
+None has been done. The [2026-12-13 audit](../SECURITY_AUDIT.md) and these pages are our own review, done by Claude. They don't replace a test by an independent company.
+
+- **Decision:** Matt's.
+- **Recommendation:** after launch, once there are real users and revenue. Do it sooner if the app starts to hold more sensitive data or a partner asks for one.
+
+## Sign-off
+
+I have read these five pages and accept what is still open for launch.
+
+Name: ______________________  Date: ______________
+
+Open items accepted: ______________________________

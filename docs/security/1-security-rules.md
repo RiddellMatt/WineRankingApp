@@ -1,0 +1,54 @@
+# 1. Security rules
+
+Checked 2026-12-24. What the proof words mean: [README](README.md). Tests are in `scripts/`.
+
+## What the server accepts and refuses
+
+| Rule | Proof |
+|---|---|
+| Every table has row-level security on, so the database itself decides who can read or change a row. | Live: 24 of 24 `public` tables |
+| People can add, change and delete only their own wines, badges, reactions, blocks, reports and shares. | Live: every insert, update and delete policy is tied to the signed-in account |
+| The app can't change Pro status, invite rewards, free scan bonuses or the account's email in a profile. 15 fields go back to their old value. | Live: `protect_profile_entitlements`. Code: `profiles-update-policy.test.ts` covers four of them |
+| A friend request can be answered only by the person who got it. Guests can't send one. | Live: `guard_friendship_update`, policy `friendships_insert_not_guest` |
+| Badge and journey news is rebuilt by the server from its own list, so its text can't be made up. | Live: `guard_activity_event`. Code: `activity-event-guard.test.ts` (the lists match) |
+| The free limit of 20 wines is enforced by the server. | Live: `enforce_free_cellar_cap`. Code: `free-cellar-cap.test.ts` |
+| Uploads must be images. The limit is 5 MB for profile photos, scans and share cards, and 10 MB for wine photos. Share cards must be PNG. | Live: storage bucket settings |
+| People can upload only into their own folder. | Live: storage policies |
+| A profile photo's address must be the owner's own file in our storage. | Live: `profiles_avatar_url_own_storage`. Code: `profiles-avatar-url.test.ts` |
+| A short list of slurs and swear words is refused in tasting notes and changed display names. | Live: `reject_blocked_phrase` |
+| The Android app loads no `http://` content, and neither app opens outside sites inside itself. | Code: [`capacitor.config.ts`](../../capacitor.config.ts) (`allowMixedContent: false`, no `allowNavigation`) |
+| The app doesn't insert raw HTML or run text as code. | Code: search of `src/`, `public/` and `site/` for `innerHTML`, `dangerouslySetInnerHTML` and `eval` finds nothing |
+
+## Keys and secrets
+
+| Rule | Proof |
+|---|---|
+| The app holds only keys that are meant to be public (Supabase, PostHog, RevenueCat, AdMob). | Record: [security audit](../SECURITY_AUDIT.md), 2026-12-13 |
+| Server keys (Gemini, RevenueCat, push, Supabase service role) are read from Supabase function secrets, never from the code. | Code: `Deno.env.get` in [`supabase/functions/`](../../supabase/functions/) |
+| No secret is in the files of this repository. | Code: pattern search of all tracked files, 2026-12-24 |
+| No secret is in its history. | Record: security audit, 2026-12-13. Not searched again |
+| Which secrets are set on Supabase and Codemagic, and whether each is still needed. | Not checked: the values and names are only in Matt's dashboards |
+| GitHub looks for leaked keys by itself. | Live: off. Open in #595 |
+
+Audit finding 8, about how one server setting stores its secrets, is still open. See the [audit](../SECURITY_AUDIT.md).
+
+## Limits on repeated tries
+
+| What | Limit | Proof |
+|---|---|---|
+| Wrong promo codes | 5 per account in 24 hours | Code: `server-guards.test.ts`. Record: tried on the live function 2026-12-19 ([to-do](../owner-todo/open/2026-12-19-promo-codes.md)) |
+| AI scans, per account | 40 tries in 24 hours, plus the plan's own allowance | Code: [`scanQuota.ts`](../../supabase/functions/_shared/scanQuota.ts), `scan-reservation.test.ts` |
+| AI scans, all free accounts together | 400 in 24 hours by default | Code: [`scanPreflight.ts`](../../supabase/functions/_shared/scanPreflight.ts). Whether a secret changes the number: not checked |
+| New guest accounts | 10 per internet address, in Supabase's own limit | Record: Matt set it 2026-12-12 |
+| Sign-in, sign-up and reset tries | Set in Supabase | Not checked: dashboard only |
+| Friend lookups | Changes with #593 | Live: that migration isn't applied yet |
+
+## Keeping parts up to date
+
+| Rule | Proof |
+|---|---|
+| Builds install the exact versions in `package-lock.json`. | Code: `npm ci` in [`.github/workflows/`](../../.github/workflows/) |
+| Types, tests and lint run on every pull request. | Code: [`pr-checks.yml`](../../.github/workflows/pr-checks.yml) |
+| Known problems in the parts used by the app are found with `npm audit --omit=dev`. | Code: run 2026-12-24, 12 findings on `main`. Open in #592 (built as PR #606, not merged, no store build yet) |
+| Problems in tools that run only on the build machine | Open in #609 |
+| Nothing warns us when a part gets a new advisory. | Live: Dependabot security updates are off. Open in #595 |
