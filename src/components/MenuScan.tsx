@@ -33,6 +33,7 @@ import type { CellarSource } from '../lib/useAccountCellar'
 import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
 import {
+  aiScanOffFailure,
   deviceFailure,
   freeScansAfter,
   freeScansAfterBasicFallback,
@@ -42,6 +43,11 @@ import {
   scanRequestFailure,
   type ScanFailure,
 } from '../lib/scanFailure'
+import { aiScanConsent, useAiScanConsent } from '../lib/aiScanConsent'
+import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
+import { chooseAiScan } from '../lib/aiScanConsentSync'
+import { showToast } from '../lib/feedback'
+import { AiScanConsentSheet, AiScanOffLine, type AiScanAnswer } from './AiScanConsentSheet'
 import { MenuUpdateOffer } from './MenuUpdateOffer'
 import { ScanFailedCard } from './ScanFailedCard'
 import { menuMatchShareInput } from '../lib/menuShare'
@@ -67,6 +73,8 @@ interface Props {
   rankingPreference: RankingPreference
   pro: boolean
   signedIn: boolean
+  /** Whose answer about AI scan photos counts (#616). */
+  userId?: string
   cloudConfigured: boolean
   /** Open the paywall; shelf scans say so. */
   onUpgrade: (source?: 'menu_scan' | 'shelf_scan') => void
@@ -87,6 +95,15 @@ type State =
   | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean; proNotLinked?: boolean } & MenuResults)
   | { phase: 'failed'; failure: ScanFailure; mode: MenuScanMode; retry?: File; viaAi: boolean }
 
+/** The consent sheet is open: for this photo, or for none when it came from "Turn on". */
+interface Asking {
+  userId?: string
+  mode: MenuScanMode
+  file?: File
+  /** The photo adds to the shelf results on screen. */
+  append?: boolean
+}
+
 /** The phone's view of the connection, read when a scan fails. */
 function isOnline(): boolean {
   return typeof navigator === 'undefined' || navigator.onLine !== false
@@ -105,6 +122,7 @@ export function MenuScan({
   rankingPreference,
   pro,
   signedIn,
+  userId,
   cloudConfigured,
   onUpgrade,
   onScanBottle,
@@ -128,6 +146,9 @@ export function MenuScan({
   const freeRemaining = useFreeScansLeft()
   const [shareInput, setShareInput] = useState<ShareWineCardInput | null>(null)
   const aiAvailable = signedIn && cloudConfigured && (pro || freeRemaining > 0)
+  // They could use AI scans but turned them down: no photo leaves the phone (#616).
+  const aiOff = useAiScanConsent(userId) === 'off' && aiAvailable
+  const [asking, setAsking] = useState<Asking | null>(null)
   // The AI request in flight, so Cancel can stop it, and what to go back to.
   const scanAbortRef = useRef<AbortController | null>(null)
   const beforeScanRef = useRef<State>({ phase: 'idle' })
@@ -334,11 +355,17 @@ export function MenuScan({
         ? state
         : null
     appendShelfRef.current = false
+    const consent = aiScanConsent(userId)
     try {
-      if (aiAvailable && !isOnline()) {
+      if (aiAvailable && consent === 'off' && mode === 'menu') {
+        await runBasicScan(file)
+      } else if (aiAvailable && !isOnline()) {
         // No connection: say so now. The photo never leaves the phone, so no scan is held.
         setState({ phase: 'failed', failure: offlineFailure(mode, true, false), mode, retry: file, viaAi: true })
         track({ name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed', props: { reason: 'offline' } })
+      } else if (aiAvailable && consent !== 'allowed') {
+        // Nothing is sent before a yes. The photo waits here for the answer.
+        setAsking({ userId, mode, file, append: append !== null })
       } else if (aiAvailable) {
         await runAiScan(file, mode, append)
       } else if (mode === 'shelf') {
@@ -360,6 +387,22 @@ export function MenuScan({
       // The on-device reader ships with the app and never needs a connection,
       // so a failure here is about the photo, online or not.
       setState({ phase: 'failed', failure: deviceFailure(), mode, viaAi: false })
+    }
+  }
+
+  function answerAiScan(answer: AiScanAnswer | null) {
+    setAsking(null)
+    // Closed without an answer, or someone else is signed in now: as if it was never asked.
+    if (!asking || !answer || !userId || asking.userId !== userId) return
+    const { file, mode, append = false } = asking
+    chooseAiScan(userId, answer === 'allow', { from: 'sheet', kind: mode })
+    if (!file) {
+      if (answer === 'allow') showToast(AI_SCAN_CONSENT_COPY.turnedOn)
+    } else if (answer === 'decline' && mode === 'shelf') {
+      setState({ phase: 'failed', failure: aiScanOffFailure(), mode, retry: file, viaAi: false })
+    } else {
+      appendShelfRef.current = append
+      void handleFile(file, mode)
     }
   }
 
@@ -386,12 +429,18 @@ export function MenuScan({
     state.phase === 'results' ? unrankedNotice(state.matches, scoredBy, rankingPreference, tastePrior) : null
   // Unranked results have their own line under the header.
   const showRateFirst = scoredBy.length === 0 && !tastePrior && !unranked
-  const showQuota = aiAvailable && state.phase === 'results' && state.remaining != null
-  const showFreeNote = aiAvailable && !pro && !showQuota
+  const showQuota = aiAvailable && !aiOff && state.phase === 'results' && state.remaining != null
+  const showFreeNote = aiAvailable && !aiOff && !pro && !showQuota
   const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining <= 0
   const showSignIn = !signedIn && cloudConfigured
   const showOcrNote = !aiAvailable && pro && signedIn
+  // Under a menu read on this phone; the shelf's own card says it.
+  const showAiOff =
+    aiOff &&
+    ((state.phase === 'results' && state.source === 'menu' && state.remaining == null) ||
+      (state.phase === 'failed' && state.mode === 'menu' && !state.viaAi))
   const showStatus =
+    showAiOff ||
     showFreeNote ||
     showUpgrade ||
     showSignIn ||
@@ -442,6 +491,7 @@ export function MenuScan({
         progress={state.phase === 'scanning' && state.mode === 'ai' ? state.pct : undefined}
         onCancel={cancelScan}
       />
+      {asking && <AiScanConsentSheet kind={asking.mode} onAnswer={answerAiScan} />}
       <section className="scan-hub-scan" aria-labelledby="scan-hub-choose-title">
         <h2 className="scan-hub-section-title" id="scan-hub-choose-title">
           Choosing a wine
@@ -534,7 +584,10 @@ export function MenuScan({
             {showRateFirst && (
               <p className="menu-scan-warning">Rate a few wines first for picks tailored to you.</p>
             )}
-            {state.phase === 'results' && state.basicFallback && (
+            {showAiOff && (
+              <AiScanOffLine className="menu-scan-note" onTurnOn={() => setAsking({ userId, mode: 'menu' })} />
+            )}
+            {!showAiOff && state.phase === 'results' && state.basicFallback && (
               <p className="menu-scan-note">
                 Basic scan, read on this phone.{!state.proNotLinked && ' Scan again with AI once you’re connected.'}
               </p>
@@ -561,6 +614,14 @@ export function MenuScan({
                     ? () => {
                         const file = state.retry!
                         void runBasicFallback(file)
+                      }
+                    : undefined
+                }
+                onTurnOnAi={
+                  state.retry
+                    ? () => {
+                        const file = state.retry!
+                        void handleFile(file, state.mode)
                       }
                     : undefined
                 }

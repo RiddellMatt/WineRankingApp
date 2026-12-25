@@ -15,7 +15,7 @@ Between the app and the policy, the [privacy manifest](../../ios/App/App/Privacy
 7. **Stored photos.** The policy mentions scan photos, not that wine and profile photos are kept, or that anyone with a photo's address can open it.
 8. **Left out of the policy:** Resend and GitHub Pages (companies); the install ID, time zone, blocks and reports (data).
 9. **Deletion.** The [delete-account page](../../public/delete-account.html) says nothing stays in the database. Some does, including entries in Supabase's sign-in log (#621): see [what deletion leaves](3-data-rules.md#what-deleting-an-account-removes).
-10. **Gemini.** The policy doesn't say what Google may do with photos on the Free tier (#597). The app's own notice: #616.
+10. **Gemini.** Settled by #616: the policy and the app both say that scan photos go to Google and what Google does with them, and the app asks first. Both describe the paid tier, so they hold only once billing is on (#597).
 11. **"Anonymous usage stats"** is the switch's name in the app. The events carry the account ID, as the policy says.
 12. **How long and where.** The policy gives no storage times or countries (Canada and the US).
 13. **iPhone camera and photo permissions** mention scanning only, not wine and profile photos (Code: [`Info.plist`](../../ios/App/App/Info.plist), [`WinePhotoField.tsx`](../../src/components/WinePhotoField.tsx)).

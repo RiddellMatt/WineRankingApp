@@ -9,6 +9,7 @@ import {
 import type { Provider, Session, User } from '@supabase/supabase-js'
 import { syncRevenueCatUser } from '../lib/revenueCat'
 import { identifyUser, resetAnalyticsUser, track } from '../lib/analytics'
+import { syncAiScanConsent } from '../lib/aiScanConsentSync'
 import { syncAnalyticsOptOut } from '../lib/analyticsOptOutSync'
 import { startNativeOAuth } from '../lib/mobileOAuth'
 import { hasNativeAppleSignIn, signInWithAppleNative } from '../lib/appleSignIn'
@@ -573,6 +574,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       claimSignup: claimSignupEvent,
     })
     syncAnalyticsOptOut(user)
+  }, [session?.user, away])
+
+  // A choice the account didn't take is sent again at launch, when the account is back and on reconnecting.
+  useEffect(() => {
+    const user = session?.user
+    if (!user || away) return
+    const sync = () => syncAiScanConsent(user)
+    sync()
+    window.addEventListener('online', sync)
+    return () => window.removeEventListener('online', sync)
   }, [session?.user, away])
 
   /** Whether the open account can be used now, after one more look if it couldn't. */

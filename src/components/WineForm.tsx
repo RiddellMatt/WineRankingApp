@@ -8,7 +8,7 @@ import {
   type LabelScanField,
 } from '../lib/labelScanApi'
 import { isRetryableScanError, scanErrorMessage } from '../lib/functionError'
-import { showError } from '../lib/feedback'
+import { showError, showToast } from '../lib/feedback'
 import { LoadError } from './LoadError'
 import {
   freeScansAfterBasicFallback,
@@ -17,6 +17,10 @@ import {
   basicReadFailure,
   type ScanFailure,
 } from '../lib/scanFailure'
+import { aiScanConsent, useAiScanConsent } from '../lib/aiScanConsent'
+import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
+import { chooseAiScan } from '../lib/aiScanConsentSync'
+import { AiScanConsentSheet, AiScanOffLine, type AiScanAnswer } from './AiScanConsentSheet'
 import { ScanFailedCard } from './ScanFailedCard'
 import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
 import {
@@ -226,6 +230,10 @@ export function WineForm({
   const freeScans = useFreeScansLeft()
   // Free accounts use their shared free AI scans; then the on-device reader takes over.
   const aiAvailable = signedIn && cloudConfigured && (pro || freeScans > 0)
+  // They could use AI scans but turned them down: no photo leaves the phone (#616).
+  const aiOff = useAiScanConsent(userId) === 'off' && aiAvailable
+  /** The consent sheet is open: for this photo, or for none when it came from "Turn on". */
+  const [asking, setAsking] = useState<{ userId?: string; file?: File } | null>(null)
   const triedCellar = useMemo(() => triedWines(cellarWines), [cellarWines])
 
   useEffect(() => {
@@ -659,10 +667,17 @@ export function WineForm({
   }
 
   async function handleScanFile(file: File) {
+    const consent = aiScanConsent(userId)
     try {
-      if (aiAvailable && !isOnline()) {
+      if (aiAvailable && consent === 'off') {
+        setScanRetryFile(null)
+        await runBasicScan(file)
+      } else if (aiAvailable && !isOnline()) {
         // No connection: say so now. The photo never leaves the phone.
         showNetworkFailure(file, false)
+      } else if (aiAvailable && consent !== 'allowed') {
+        // Nothing is sent before a yes. The photo waits here for the answer.
+        setAsking({ userId, file })
       } else if (aiAvailable) {
         await runAiScan(file)
       } else {
@@ -672,6 +687,15 @@ export function WineForm({
       setScanState('failed')
       setScanSummary('Scanning failed on this device. You can still enter the wine manually.')
     }
+  }
+
+  function answerAiScan(answer: AiScanAnswer | null) {
+    setAsking(null)
+    // Closed without an answer, or someone else is signed in now: as if it was never asked.
+    if (!asking || !answer || !userId || asking.userId !== userId) return
+    chooseAiScan(userId, answer === 'allow', { from: 'sheet', kind: 'label' })
+    if (asking.file) void handleScanFile(asking.file)
+    else if (answer === 'allow') showToast(AI_SCAN_CONSENT_COPY.turnedOn)
   }
 
   /** Scroll just enough that every type, and the line under them, is in view above the pinned button. */
@@ -891,6 +915,7 @@ export function WineForm({
           setScanSummary('')
         }}
       />
+      {asking && <AiScanConsentSheet kind="label" onAnswer={answerAiScan} />}
       <form
         ref={sheet.sheetRef}
         className="modal wine-form-modal"
@@ -943,7 +968,7 @@ export function WineForm({
                   : `Reading label… ${scanPct}%`
                 : (
                   <>
-                    <IconCamera size={18} /> {aiAvailable ? 'Scan the label (AI)' : 'Scan the label'}
+                    <IconCamera size={18} /> {aiAvailable && !aiOff ? 'Scan the label (AI)' : 'Scan the label'}
                   </>
                 )}
             </button>
@@ -989,7 +1014,10 @@ export function WineForm({
                 {scanSummary}
               </p>
             )}
-            {!pro && signedIn && cloudConfigured && onUpgrade && scanMode === 'basic' && !scanFallback && !scanNetworkFailure &&
+            {aiOff && scanMode === 'basic' && (scanState === 'done' || scanState === 'failed') && (
+              <AiScanOffLine className="scan-summary" onTurnOn={() => setAsking({ userId })} />
+            )}
+            {!pro && signedIn && cloudConfigured && onUpgrade && !aiOff && scanMode === 'basic' && !scanFallback && !scanNetworkFailure &&
               (scanState === 'done' || scanState === 'failed') && (
                 <p className="scan-summary">
                   <button type="button" className="link-btn" onClick={() => onUpgrade('label_scan')}>
@@ -998,7 +1026,7 @@ export function WineForm({
                   for more accurate details.
                 </p>
               )}
-            {!pro && signedIn && cloudConfigured && aiAvailable && scanState === 'idle' && (
+            {!pro && signedIn && cloudConfigured && aiAvailable && !aiOff && scanState === 'idle' && (
               <p className="scan-summary">
                 {freeScans} free AI scan{freeScans === 1 ? '' : 's'} left, for labels, menus and shelves.
               </p>

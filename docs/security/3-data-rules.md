@@ -27,7 +27,7 @@ Photos are redrawn before upload, which drops hidden details such as where they 
 |---|---|---|
 | Supabase | Everything above | Live |
 | Apple's push service (iPhone), Firebase Cloud Messaging (Android) | The push token and the notice's text, which can include a friend's name and a wine name | Code: [`pushSend.ts`](../../supabase/functions/_shared/pushSend.ts), [`pushMessage.ts`](../../supabase/functions/_shared/pushMessage.ts) |
-| Google Gemini | The scan photo and our question, without name, email or account ID | Code: [`geminiVision.ts`](../../supabase/functions/_shared/geminiVision.ts) |
+| Google Gemini | The menu, shelf or label photo and our question, without name, email or account ID, and only after the person allows it in the app. The server doesn't check that; builds from before #616 don't ask | Code: [`geminiVision.ts`](../../supabase/functions/_shared/geminiVision.ts), [`aiScanConsent.ts`](../../src/lib/aiScanConsent.ts), `ai-scan-consent.test.ts` |
 | PostHog (US) | What was used, app version, crashes, account ID, and which ad or link led to the install. No email, notes or photos. Internet addresses are dropped and screen recording is off | Code: [`analytics.ts`](../../src/lib/analytics.ts), [`installSource.ts`](../../src/lib/installSource.ts). Live: project settings |
 | RevenueCat, Apple, Google | Purchases, with the account ID. On iPhone, Apple's token for which App Store ad led to the install (it doesn't name the person) | Code: [`revenueCat.ts`](../../src/lib/revenueCat.ts) |
 | Google AdMob (free accounts) | Device ID and ad data, after consent and tracking choices | Code: [`bannerAds.ts`](../../src/lib/bannerAds.ts), `ad-start.test.ts` |
@@ -37,7 +37,7 @@ Photos are redrawn before upload, which drops hidden details such as where they 
 
 **Gemini tier.** The key was on Google's Free tier with no billing on 2026-12-12 (Record), and #597 says the same on 2026-12-24. On that tier Google may use photos to improve its products, and people may review them; on a paid tier it doesn't use them that way ([Google's terms](https://aistudio.google.com/docs/terms), read 2026-12-24). The tier itself: Not checked, AI Studio only.
 
-The same terms say only Paid Services may be used when making an app available to users in the European Economic Area, Switzerland or the UK, and not to send personal information to the unpaid services (read 2026-12-25; our reading, not legal advice). This bears on #597, on which countries the app is released in, and on the law table below. Telling people in the app that scan photos go to Google: open in #616.
+The same terms say only Paid Services may be used when making an app available to users in the European Economic Area, Switzerland or the UK, and not to send personal information to the unpaid services (read 2026-12-25; our reading, not legal advice). This bears on #597, on which countries the app is released in, and on the law table below. The app says that scan photos go to Google and asks before the first one (#616); a no is kept, and menus and labels are then read on the phone. Its words, and the privacy policy's, describe the paid tier: they are true only once billing is on (#597).
 
 ## What deleting an account removes
 

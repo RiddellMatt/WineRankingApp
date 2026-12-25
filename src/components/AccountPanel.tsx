@@ -12,6 +12,9 @@ import {
   track,
 } from '../lib/analytics'
 import { saveAnalyticsOptOutToAccount } from '../lib/analyticsOptOutSync'
+import { useAiScanConsent } from '../lib/aiScanConsent'
+import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
+import { chooseAiScan } from '../lib/aiScanConsentSync'
 import { deleteMyAccount } from '../lib/deleteAccount'
 import { useProCheckout } from './useProCheckout'
 import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
@@ -43,6 +46,7 @@ import { useOnline } from '../lib/useOnline'
 interface Props {
   profile: UserProfile | null
   email?: string
+  userId?: string
   signedIn: boolean
   offlineMode: boolean
   /** The account can't be reached now (#452). */
@@ -80,6 +84,7 @@ interface Props {
 export function AccountPanel({
   profile,
   email,
+  userId,
   signedIn,
   offlineMode,
   away = false,
@@ -107,6 +112,7 @@ export function AccountPanel({
   onUpgrade,
   onDeleteArmedChange,
 }: Props) {
+  const aiScan = useAiScanConsent(userId)
   const subscriptionRef = useRef<HTMLElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '')
@@ -547,10 +553,29 @@ export function AccountPanel({
             </label>
           </section>
 
-          {isAnalyticsConfigured() && (
-            <section className="account-section" id="privacy">
-              <h3>Privacy</h3>
-              <ul className="push-settings-list">
+          <section className="account-section" id="privacy">
+            <h3>Privacy</h3>
+            <ul className="push-settings-list">
+              {userId && (
+                <li>
+                  <label className="push-settings-row">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="settings-switch"
+                      aria-describedby="ai-scan-setting-detail"
+                      checked={aiScan === 'allowed'}
+                      // The disclosure is right here, so switching on is a yes (#616).
+                      onChange={(e) => chooseAiScan(userId, e.target.checked, { from: 'settings' })}
+                    />
+                    <span>{AI_SCAN_CONSENT_COPY.settingLabel}</span>
+                  </label>
+                  <p id="ai-scan-setting-detail" className="push-settings-detail">
+                    {AI_SCAN_CONSENT_COPY.settingDetail}
+                  </p>
+                </li>
+              )}
+              {isAnalyticsConfigured() && (
                 <li>
                   <label className="push-settings-row">
                     <input
@@ -568,9 +593,9 @@ export function AccountPanel({
                     <span>Share anonymous usage stats to help improve Decanti</span>
                   </label>
                 </li>
-              </ul>
-            </section>
-          )}
+              )}
+            </ul>
+          </section>
 
           <section className="account-section account-delete" id="delete-account">
             <h3>Delete account</h3>

@@ -7,6 +7,7 @@
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from '../../src/config.ts'
 import { FREE_AI_SCANS } from '../../supabase/functions/_shared/scanQuota.ts'
 import { SITE_URL } from '../../src/brand.ts'
+import { AI_SCAN_CONSENT_VERSION } from '../../src/lib/aiScanConsentCopy.ts'
 import { HARNESS_ENV } from './env.ts'
 
 export const BACKEND = HARNESS_ENV.VITE_SUPABASE_URL
@@ -115,10 +116,13 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  *
  * `emailAccount` adds a second person, with that account's wines and plan: a
  * password or browser sign-in opens theirs, and each request is answered for whoever sent it.
+ *
+ * `aiScan` is what the first account said about scan photos going to Google (#616):
+ * 'allowed', so scans run as before, 'off', or 'unset', which asks. The second person has said nothing.
  */
-export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID }) {
+export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, aiScan = 'allowed' }) {
   const state = ACCOUNTS[account]
-  const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID })
+  const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID, aiScan: 'unset' })
   const guest = userId === USER_ID && (account === 'guest' || account === 'signed-out')
   const wines = new Map()
   for (let n = 0; n < state.tried; n++) wines.set(uuid(2, n + 1), wineRow(n, 'tried', userId))
@@ -127,7 +131,7 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
   const email = guest ? '' : userId === USER_ID ? 'harness@example.com' : 'second@example.com'
   const user = {
     id: userId, aud: 'authenticated', role: 'authenticated', email, is_anonymous: guest,
-    app_metadata: guest ? {} : { provider: 'email', providers: ['email'] }, user_metadata: {}, identities: [], created_at: '2026-01-05T15:00:00Z',
+    app_metadata: guest ? {} : { provider: 'email', providers: ['email'] }, user_metadata: aiScan === 'unset' ? {} : { ai_scan_consent: { allowed: aiScan === 'allowed', version: AI_SCAN_CONSENT_VERSION, at: NOW - DAY, account: userId } }, identities: [], created_at: '2026-01-05T15:00:00Z',
   }
   const profile = {
     id: userId, display_name: guest ? 'Guest' : userId === USER_ID ? 'Harper Ness' : 'Sam Vale', email, avatar_url: null, is_pro: state.pro, pro_until: null, bonus_pro_days: 0,

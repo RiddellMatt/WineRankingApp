@@ -13630,3 +13630,89 @@ html.vt-grow::view-transition-new(root) {
     transition: none;
   }
 }
+
+/* ── Consent before the first AI scan (AiScanConsentSheet, #616) ──
+   A share sheet panel: the text scrolls, the title and both answers stay put. */
+p.push-settings-detail {
+  margin-bottom: 0;
+  line-height: 1.4;
+}
+
+.ai-consent-sheet {
+  position: relative;
+  padding-top: 0;
+  padding-bottom: max(1.1rem, calc(var(--safe-bottom) + 0.5rem));
+}
+
+.ai-consent-title {
+  flex-shrink: 0;
+  margin: 0.35rem 2.75rem 0.6rem 0;
+  font-family: var(--font-display);
+  /* Capped by the screen height, as on the share sheet, so large text leaves room for the words below. */
+  font-size: min(var(--fs-22), max(22px, 3.9dvh));
+  line-height: 1.2;
+  outline: none;
+}
+
+.ai-consent-body > p {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-16);
+  line-height: 1.45;
+}
+
+.ai-consent-body > .ai-consent-policy {
+  margin-top: 0.25rem;
+  font-size: var(--fs-15);
+}
+
+.ai-consent-policy a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-dim);
+  text-underline-offset: 3px;
+}
+
+.ai-consent-footer.has-more-above::before {
+  content: '';
+  position: absolute;
+  inset: -2.5rem 0 100%;
+  background: linear-gradient(to bottom, transparent, var(--surface));
+  pointer-events: none;
+}
+
+.ai-consent-footer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  flex-shrink: 0;
+  padding-top: calc(0.75rem - var(--text-growth) * 0.5);
+}
+
+/* The two answers are the same size and equally easy to read. */
+.ai-consent-footer .btn {
+  width: 100%;
+  min-height: 3rem;
+  font-size: var(--fs-17);
+}
+
+.ai-consent-footer .btn.ghost {
+  color: var(--text);
+  border-color: var(--selected-border);
+}
+
+.ai-consent-hint {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  text-align: center;
+}
+
+.ai-consent-close {
+  position: absolute;
+  top: 1.35rem;
+  right: 1.15rem;
+}

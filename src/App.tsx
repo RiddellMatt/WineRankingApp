@@ -3115,6 +3115,7 @@ export default function App() {
             profile={ownProfile}
             email={cloudUser?.email}
             signedIn={Boolean(cloudUser)}
+            userId={cloudUser?.id}
             offlineMode={offlineMode}
             cloudConfigured={configured}
             pro={pro}
@@ -3210,6 +3211,7 @@ export default function App() {
             rankingPreference={rankingPreference}
             pro={pro}
             signedIn={Boolean(cloudUser)}
+            userId={cloudUser?.id}
             cloudConfigured={configured}
             onUpgrade={(source) => openPaywall(source ?? 'menu_scan')}
             onScanBottle={() => startAddWine('wishlist', true)}

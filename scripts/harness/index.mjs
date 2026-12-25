@@ -216,6 +216,8 @@ function choose(name, value, allowed) {
  *   out the same way but draws nothing there, for pictures that must show only the app
  * - `routes`: answers for single requests (see createBackend)
  * - `emailAccount`: a second person with that account's wines, opened by signing in with email
+ * - `aiScan`: the account's answer about scan photos going to Google: 'allowed', 'off' or
+ *   'unset', which asks before the first AI scan (#616)
  * - `store`: a stand-in app store whose link to the account fails (store.ts)
  * - `phone`: 'ios' or 'android' makes the app think it runs there, with a stand-in
  *   sign-in browser (phone.ts); see `openedInBrowser`, `closeBrowser` and `finishSignIn`
@@ -225,19 +227,20 @@ function choose(name, value, allowed) {
  * - `ads`: that phone runs ads, as a fresh install in the 'eea' or somewhere 'other'.
  *   `window.harnessPhone.adCalls` lists the consent forms, tracking prompts and banners asked for
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, aiScan = 'allowed', store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, STORE_SIZES.includes(size) ? STORE_SIZES : SIZES)
   choose('tabBar', tabBar, [null, 'ios', 'ios-empty'])
   choose('phone', phone, [null, 'ios', 'android'])
+  choose('aiScan', aiScan, ['allowed', 'off', 'unset'])
   choose('privacyOptions', privacyOptions, ['NOT_REQUIRED', 'REQUIRED', 'UNKNOWN'])
   choose('ads', ads, [null, 'eea', 'other'])
   if (ads && !phone) throw badOption('phone', "'ios' or 'android' with ads", phone)
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
   const files = loadBundle({ store, phone })
-  const backend = createBackend({ account, routes, emailAccount })
+  const backend = createBackend({ account, routes, emailAccount, aiScan })
   const [width, height] = size.split('x').map(Number)
 
   openPages++

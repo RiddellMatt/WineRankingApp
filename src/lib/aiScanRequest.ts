@@ -1,5 +1,6 @@
 import { prepareImageForAiScan } from './aiScanImage'
 import { accountAway } from './accountAway'
+import { aiScanConsent } from './aiScanConsent'
 import { getSupabase } from './supabase'
 
 const SCAN_BUCKET = 'ai-scan-uploads'
@@ -23,6 +24,10 @@ export async function buildAiScanInvokeBody(file: File): Promise<AiScanInvokeBod
   if (!user) {
     return { mimeType, imageBase64: base64 }
   }
+
+  // The screens ask first. This is the last stop before a photo leaves the phone,
+  // for whoever is signed in by now (#616).
+  if (aiScanConsent(user.id) !== 'allowed') throw new Error('AI scan is not allowed for this account.')
 
   const storagePath = `${user.id}/${crypto.randomUUID()}.jpg`
   const { error: uploadError } = await supabase.storage.from(SCAN_BUCKET).upload(storagePath, blob, {

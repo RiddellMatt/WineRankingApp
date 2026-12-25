@@ -6,6 +6,7 @@ import {
   STORAGE_PREFIX,
   WINE_STORAGE_KEY,
 } from '../brand'
+import { forgetAiScanChoices } from './aiScanConsent'
 import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
 import { forgetFriendRequestAddresses } from './friendRequestAddresses'
 import { heldBackWinesKey } from './heldBackWines'
@@ -89,6 +90,7 @@ export function clearLocalAccountData(): void {
   removeKeys(LOCAL_ACCOUNT_KEYS)
   forgetFriendRequestAddresses()
   installSource.forgetAccounts()
+  forgetAiScanChoices()
   removeCellarCopies()
   try {
     sessionStorage.removeItem(PROFILE_PROMPT_KEY)
