@@ -82,7 +82,7 @@ interface Props {
 type State =
   | { phase: 'idle' }
   | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic' }
-  | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean } & MenuResults)
+  | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean; proNotLinked?: boolean } & MenuResults)
   | { phase: 'failed'; failure: ScanFailure; mode: MenuScanMode; retry?: File; viaAi: boolean }
 
 /** The phone's view of the connection, read when a scan fails. */
@@ -139,6 +139,10 @@ export function MenuScan({
   // A scan takes seconds, and the cellar can load meanwhile: score by what is here when it ends.
   const basisRef = useRef<ScoreBasis>({ wines, rankingPreference, tastePrior, cellar: cellarSource })
   basisRef.current = { wines, rankingPreference, tastePrior, cellar: cellarSource }
+
+  // The plan can also change while a scan runs; a refusal is read by the plan on screen when it lands.
+  const proRef = useRef(pro)
+  proRef.current = pro
 
   // New results open at their header, not wherever the page was scrolled.
   const resultsKey = state.phase === 'results' ? state.matches.length : -1
@@ -211,11 +215,13 @@ export function MenuScan({
       setState({ phase: 'failed', failure: noWinesFailure('menu', false), mode: 'menu', viaAi: false })
     } else {
       setOpenTaste(new Set())
-      setState({ phase: 'results', ...results, source: 'menu', basicFallback })
+      // Started from the card for a missed purchase: the connection is fine, so the note doesn't blame it.
+      const proNotLinked = state.phase === 'failed' && state.failure.reason === 'pro_required'
+      setState({ phase: 'results', ...results, source: 'menu', basicFallback, proNotLinked })
     }
   }
 
-  /** "Use basic scan" on an offline or network failure: the person chose it (#334). */
+  /** "Use basic scan" on an offline or network failure, or a missed purchase: the person chose it (#334). */
   async function runBasicFallback(file: File) {
     track({ name: 'scan_fallback_basic', props: { kind: 'menu' } })
     try {
@@ -289,18 +295,20 @@ export function MenuScan({
         return
       }
       if (!scanError) console.warn('Menu scan failed', err)
+      const proNow = proRef.current
       const failure = scanRequestFailure(
         mode,
         scanError ? { message: scanError.message, code: scanError.code } : null,
         online,
+        proNow,
       )
       track({
         name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed',
         props: { reason: failure.reason },
       })
-      const freeLeft = freeScansAfter({ kind: 'failed', code: scanError?.code }, pro)
+      const freeLeft = freeScansAfter({ kind: 'failed', code: scanError?.code }, proNow)
       if (freeLeft != null) setFreeScansLeft(freeLeft)
-      if (scanError?.code === 'pro_required') onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
+      if (scanError?.code === 'pro_required' && !proNow) onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
       setState({ phase: 'failed', failure, mode, retry: failure.retrySame ? file : undefined, viaAi: true })
     } finally {
       if (scanAbortRef.current === controller) scanAbortRef.current = null
@@ -516,7 +524,9 @@ export function MenuScan({
               <p className="menu-scan-warning">Rate a few wines first for picks tailored to you.</p>
             )}
             {state.phase === 'results' && state.basicFallback && (
-              <p className="menu-scan-note">Basic scan, read on this phone. Scan again with AI once you’re connected.</p>
+              <p className="menu-scan-note">
+                Basic scan, read on this phone.{!state.proNotLinked && ' Scan again with AI once you’re connected.'}
+              </p>
             )}
             {showOcrNote && (
               <p className="menu-scan-note">Reading the menu on this phone. AI menu scan isn’t available right now.</p>
