@@ -6907,6 +6907,10 @@ html.show-banner-ad .account-panel {
   width: 100%;
 }
 
+.account-delete-status {
+  scroll-margin-top: 0.75rem;
+}
+
 .account-delete-status:empty {
   display: none;
 }

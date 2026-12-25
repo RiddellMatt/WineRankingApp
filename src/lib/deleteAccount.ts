@@ -32,7 +32,7 @@ export function hasAppleLogin(user: Pick<User, 'identities' | 'app_metadata'> | 
 
 /** For the welcome screen, once: the account is gone, but Apple wasn't told. */
 export const APPLE_ACCESS_LEFT =
-  'Your account was deleted. Your Apple Account may still list Decanti. To remove it, open Settings on an iPhone or iPad, tap your name, then Sign in with Apple.'
+  'Your account was deleted. Your Apple Account may still list Decanti. To remove it, open Settings on an iPhone or iPad and tap your name, or sign in at account.apple.com and go to Sign-In & Security. Then choose Sign in with Apple and remove Decanti.'
 
 /**
  * Deletes the signed-in account on the server, then drops the on-device cellar

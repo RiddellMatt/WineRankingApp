@@ -4,7 +4,7 @@ import { NEEDS_CONNECTION, later, openEditProfile, withApp } from '../check-help
 export const name = "deleting an account with an Apple login asks Apple first, and never depends on it (#615)"
 
 const ASKING = 'Apple will ask you to confirm.'
-const UNCONFIRMED = /Apple couldn’t confirm, so nothing was deleted\./
+const UNCONFIRMED = /Not confirmed with Apple, so nothing was deleted\./
 const LEFT = /Your account was deleted\. Your Apple Account may still list Decanti\./
 const DELETE = 'POST /functions/v1/delete-account'
 
@@ -19,12 +19,32 @@ const run = (options, answer, check) => {
   const sent = []
   const routes = { [DELETE]: ({ body }) => (sent.push(body), typeof answer === 'function' ? answer(sent.length) : { status: 200, body: answer }) }
   return withApp({ account: 'free', phone: 'ios', appleLogin: true, appleSheet: true, routes, ...options }, async (page) => {
-    await openEditProfile(page)
+    // Under the iPhone's own tab bar the web dock is hidden, so it is pressed from the page.
+    if (options.tabBar) {
+      // The ad's place arrives a few seconds after launch.
+      await page.waitForFunction(() => document.documentElement.classList.contains('show-banner-ad'))
+      await page.locator('.tabs-dock button').last().evaluate((tab) => tab.click())
+      await page.getByRole('button', { name: /Edit profile/ }).click()
+    } else await openEditProfile(page)
     await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
     await page.getByLabel('Type DELETE to confirm').fill('DELETE')
     await check(page, sent)
   })
 }
+/**
+ * Their words and the two ways to delete are on screen together: below the nav
+ * bar, and above the dock, or above the ad's place over the iPhone's own tab bar.
+ */
+const inView = (page) => page.evaluate(() => {
+  const box = (element) => element.getBoundingClientRect()
+  const find = (selector) => box(document.querySelector(selector))
+  const ad = getComputedStyle(document.documentElement, '::after')
+  const floor = document.documentElement.classList.contains('native-ios-tab-bar')
+    ? innerHeight - parseFloat(ad.bottom) - parseFloat(ad.height)
+    : find('.tabs-dock').top
+  const choices = [...document.querySelectorAll('.account-delete-actions button')].slice(0, 2)
+  return find('.account-delete-status').top >= find('.content').top && choices.every((choice) => box(choice).bottom <= floor)
+})
 const welcome = async (page) => {
   await page.locator('.auth-welcome').waitFor()
   await later(300)
@@ -82,6 +102,58 @@ export const check = async () => {
       await page.getByText(NEEDS_CONNECTION).waitFor()
       await later(1200)
       assert.deepEqual([await sheets(page), sent], [[], []])
+    }),
+    // The smallest phone at large text: "nothing was deleted" stays with the choices.
+    // Both without and with the iPhone's own tab bar, where a free account also has the ad.
+    ...[125, 150].flatMap((textScale) => [null, 'ios'].map((tabBar) => run({ textScale, tabBar }, { ok: true }, async (page) => {
+      await button(page, 'Delete account').click()
+      await sheetUp(page, 1)
+      await endSheet(page)
+      await button(page, 'Delete without it').waitFor()
+      await later(300)
+      assert.equal(await inView(page), true, `at ${textScale}% text, ${tabBar ?? 'web'} tab bar`)
+    }))),
+    // "Delete without it", then a server that fails: the retry doesn't ask Apple. Cancel forgets the choice.
+    run({}, (n) => (n < 3 ? { status: 500, body: { error: 'Could not delete the account.' } } : { status: 200, body: { ok: true, appleAccess: 'not_removed' } }), async (page, sent) => {
+      await button(page, 'Delete account').click()
+      await sheetUp(page, 1)
+      await endSheet(page)
+      await button(page, 'Delete without it').click()
+      await page.getByText('Could not delete the account.').waitFor()
+      await button(page, 'Delete account').click()
+      await page.getByText('Could not delete the account.').waitFor()
+      await later(1200)
+      assert.deepEqual([(await sheets(page)).length, sent], [1, [{ confirm: 'DELETE' }, { confirm: 'DELETE' }]])
+      await button(page, 'Cancel').click()
+      await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
+      await page.getByLabel('Type DELETE to confirm').fill('DELETE')
+      await button(page, 'Delete account').click()
+      await sheetUp(page, 2)
+    }),
+    // Leaving while the line shows: no sheet, by Back, by another tab, or by going back and returning.
+    ...['back', 'tab', 'return'].map((way) => run({}, { ok: true }, async (page, sent) => {
+      await button(page, 'Delete account').click()
+      await page.getByText(ASKING).waitFor()
+      if (way === 'tab') await page.locator('.tabs-dock button').first().click()
+      else await page.locator('.nav-back').click()
+      if (way === 'return') await page.getByRole('button', { name: /Edit profile/ }).click()
+      await later(1500)
+      assert.deepEqual([await sheets(page), sent], [[], []], way)
+      // And it can be started again.
+      if (way === 'return') {
+        await button(page, 'Delete account').click()
+        await sheetUp(page, 1)
+      }
+    })),
+    // Taken off the form while the sheet is up: its answer deletes nothing.
+    run({}, { ok: true }, async (page, sent) => {
+      await button(page, 'Delete account').click()
+      await sheetUp(page, 1)
+      await page.locator('.nav-back').evaluate((back) => back.click())
+      await form(page).waitFor({ state: 'detached' })
+      await endSheet(page, { authorizationCode: 'the-code' })
+      await later(1000)
+      assert.deepEqual(sent, [])
     }),
     // Without an Apple login: no line, no sheet, no note.
     run({ appleLogin: false }, { ok: true }, async (page, sent) => {

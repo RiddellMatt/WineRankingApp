@@ -134,6 +134,11 @@ export function AccountPanel({
   const [deleteBusy, setDeleteBusy] = useState(false)
   /** Apple's part of a deletion: its sheet is up or about to be, or it didn't confirm (#615). */
   const [appleStep, setAppleStep] = useState<'asking' | 'unconfirmed' | null>(null)
+  /** They chose "Delete without it": a retry doesn't go back through Apple's sheet. */
+  const [skipApple, setSkipApple] = useState(false)
+  /** Goes up each time the delete form leaves the screen. */
+  const deleteLeft = useRef(0)
+  const deleteStatusRef = useRef<HTMLDivElement>(null)
   const deleteActionsRef = useRef<HTMLDivElement>(null)
   const online = useOnline()
   /** No profile read, so no name to save. */
@@ -224,6 +229,14 @@ export function AccountPanel({
     onDeleteArmedChange?.(deleteOnScreen)
     return () => onDeleteArmedChange?.(false)
   }, [deleteOnScreen, onDeleteArmedChange])
+
+  // Apple's sheet must not open over another screen, nor delete from one (#615).
+  useEffect(() => {
+    if (!deleteOnScreen) return
+    return () => {
+      deleteLeft.current += 1
+    }
+  }, [deleteOnScreen])
 
   useEffect(() => {
     if (highlightSubscription) onSettingsSectionChange('subscription')
@@ -391,11 +404,17 @@ export function AccountPanel({
     setDeleteConfirm('')
     setDeleteError('')
     setAppleStep(null)
+    setSkipApple(false)
   }
 
   // Its message pushes the choices down, which can put them under the tab bar.
+  // At large text that would cut off the message: then it goes to the top instead.
   useEffect(() => {
-    if (appleStep === 'unconfirmed') deleteActionsRef.current?.scrollIntoView({ block: 'nearest' })
+    const status = deleteStatusRef.current
+    if (appleStep !== 'unconfirmed' || !status) return
+    deleteActionsRef.current?.scrollIntoView({ block: 'nearest' })
+    const top = status.closest('.content')?.getBoundingClientRect().top ?? 0
+    if (status.getBoundingClientRect().top < top) status.scrollIntoView({ block: 'start' })
   }, [appleStep])
 
   /** `withoutApple`: Apple didn't confirm, and the person wants the account gone anyway. */
@@ -403,12 +422,21 @@ export function AccountPanel({
     if (deleteConfirm !== 'DELETE' || deleteBusy || refuseWithoutConnection()) return
     setDeleteError('')
     setDeleteBusy(true)
+    if (withoutApple) setSkipApple(true)
     try {
       let code: string | undefined
-      if (appleLogin && !withoutApple && hasNativeAppleSignIn()) {
+      if (appleLogin && !withoutApple && !skipApple && hasNativeAppleSignIn()) {
+        const leftBefore = deleteLeft.current
+        const left = () => deleteLeft.current !== leftBefore
         setAppleStep('asking')
         await new Promise((resolve) => setTimeout(resolve, APPLE_NOTICE_MS))
-        code = (await confirmDeletionWithApple()) ?? undefined
+        if (!left()) code = (await confirmDeletionWithApple()) ?? undefined
+        // Gone from the form: no sheet, or nothing deleted on its answer.
+        if (left()) {
+          setAppleStep(null)
+          setDeleteBusy(false)
+          return
+        }
         if (!code) {
           setAppleStep('unconfirmed')
           setDeleteBusy(false)
@@ -631,11 +659,11 @@ export function AccountPanel({
                   />
                 </label>
                 {/* Always on the page, so a screen reader announces what appears in it. */}
-                <div className="account-delete-status" role="status">
+                <div className="account-delete-status" role="status" ref={deleteStatusRef}>
                   {appleStep === 'asking' && <p>Apple will ask you to confirm.</p>}
                   {appleStep === 'unconfirmed' && (
                     <p>
-                      Apple couldn’t confirm, so nothing was deleted. Try again, or delete without
+                      Not confirmed with Apple, so nothing was deleted. Try again, or delete without
                       Apple’s confirmation and remove Decanti from your Apple Account yourself.
                     </p>
                   )}
