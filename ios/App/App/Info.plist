@@ -82,9 +82,9 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save wine rating cards to your photo library so you can post or keep them.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose menu and wine label photos for scanning.</string>
+	<string>Choose photos of menus, shelves and wine labels to scan, or photos to add to your wines and profile.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take photos of wine labels and menus to scan into your cellar.</string>
+	<string>Take photos of menus, shelves and wine labels to scan, or photos to add to your wines and profile.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Decanti uses your location when you tap Use current location, to tag where you drank a wine.</string>
 	<key>GADApplicationIdentifier</key>
