@@ -176,7 +176,6 @@ export function ActivityFeed({
               )}
               <Avatar
                 displayName={name}
-                email={event.actor.email}
                 avatarUrl={event.actor.avatarUrl}
                 seed={event.actor.id}
                 size="sm"
@@ -277,7 +276,6 @@ export function ActivityFeed({
           >
             <Avatar
               displayName={name}
-              email={event.actor.email}
               avatarUrl={event.actor.avatarUrl}
               seed={event.actor.id}
               size="sm"

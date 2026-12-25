@@ -41,7 +41,7 @@ export function enrichActivityWithFriends(
     const ids = event.wine?.withFriendIds ?? []
     if (ids.length === 0) return event
     const withFriends = ids.map(
-      (id) => profiles.get(id) ?? { id, displayName: '', email: '' },
+      (id) => profiles.get(id) ?? { id, displayName: '' },
     )
     return { ...event, withFriends }
   })

@@ -1,14 +1,12 @@
-import { getSupabase, type FriendshipRow, type ProfileRow } from './supabase'
-import {
-  AVATAR_SETUP_MESSAGE,
-  fetchProfilesByIds,
-} from './profileDb'
-import { isMissingAvatarColumn } from './profileColumns'
+import { FunctionsFetchError } from '@supabase/supabase-js'
+import { failureMessage } from './feedback'
+import { readFunctionError } from './functionError'
+import { getSupabase, type FriendProfileRow, type FriendshipRow } from './supabase'
+import { fetchProfilesByIds } from './profileDb'
 
 export interface FriendProfile {
   id: string
   displayName: string
-  email: string
   avatarUrl?: string
 }
 
@@ -22,38 +20,44 @@ export interface Friendship {
   friend?: FriendProfile
 }
 
-function mapProfile(row: ProfileRow): FriendProfile {
+export function friendProfileFromRow(row: FriendProfileRow): FriendProfile {
   return {
     id: row.id,
     displayName: row.display_name,
-    email: row.email,
     avatarUrl: row.avatar_url ?? undefined,
   }
 }
 
-/** Label shown in friends UI — prefers display name, never exposes raw email to addressee of pending requests unless needed. */
+/** The name shown for someone in friends screens. */
 export function friendDisplayLabel(
   friend: FriendProfile | undefined,
   fallback = 'Someone',
 ): string {
-  if (!friend) return fallback
-  const name = friend.displayName.trim()
-  if (name) return name
-  return friend.email || fallback
+  return friend?.displayName.trim() || fallback
 }
 
+/** Past the daily number of lookups the find-friend function allows an account. */
+export const FRIEND_LOOKUP_LIMIT_MESSAGE = 'Too many tries. Try again tomorrow.'
+
+/** What to show when a friend request couldn't be sent. */
+export function friendRequestFailureMessage(error: unknown): string {
+  return (error as { code?: unknown } | null | undefined)?.code === 'rate_limited'
+    ? FRIEND_LOOKUP_LIMIT_MESSAGE
+    : failureMessage("Couldn't send the request.", error)
+}
+
+/** Counted and limited on the server (supabase/functions/find-friend). */
 export async function findProfileByEmail(email: string): Promise<FriendProfile | null> {
-  const { data, error } = await getSupabase().rpc('find_profile_by_email', {
-    lookup_email: email.trim(),
+  const { data, error } = await getSupabase().functions.invoke<{ profile: FriendProfileRow | null }>('find-friend', {
+    body: { email: email.trim() },
   })
   if (error) {
-    if (isMissingAvatarColumn(error)) {
-      throw new Error(AVATAR_SETUP_MESSAGE)
-    }
-    throw error
+    // The dropped request itself, so the message can say it's the connection.
+    if (error instanceof FunctionsFetchError) throw error.context ?? error
+    const { message, code } = await readFunctionError(error, data)
+    throw Object.assign(new Error(message), { code })
   }
-  const row = (data as ProfileRow[] | null)?.[0]
-  return row ? mapProfile(row) : null
+  return data?.profile ? friendProfileFromRow(data.profile) : null
 }
 
 export async function fetchFriendships(userId: string): Promise<Friendship[]> {
@@ -73,7 +77,7 @@ export async function fetchFriendships(userId: string): Promise<Friendship[]> {
   if (otherIds.length > 0) {
     const profileRows = await fetchProfilesByIds(otherIds)
     for (const p of profileRows) {
-      profiles.set(p.id, mapProfile(p))
+      profiles.set(p.id, friendProfileFromRow(p))
     }
   }
 
@@ -90,15 +94,17 @@ export async function fetchFriendships(userId: string): Promise<Friendship[]> {
   })
 }
 
-export async function sendFriendRequest(addresseeId: string): Promise<void> {
+/** Returns the request's id. */
+export async function sendFriendRequest(addresseeId: string): Promise<string> {
   const { data: { user } } = await getSupabase().auth.getUser()
   if (!user) throw new Error('Not signed in')
-  const { error } = await getSupabase().from('friendships').insert({
-    requester_id: user.id,
-    addressee_id: addresseeId,
-    status: 'pending',
-  })
+  const { data, error } = await getSupabase()
+    .from('friendships')
+    .insert({ requester_id: user.id, addressee_id: addresseeId, status: 'pending' })
+    .select('id')
+    .single()
   if (error) throw error
+  return (data as { id: string }).id
 }
 
 export async function respondToRequest(
@@ -119,7 +125,7 @@ export async function removeFriendship(friendshipId: string): Promise<void> {
 
 export async function fetchProfile(userId: string): Promise<FriendProfile | null> {
   const rows = await fetchProfilesByIds([userId])
-  return rows[0] ? mapProfile(rows[0]) : null
+  return rows[0] ? friendProfileFromRow(rows[0]) : null
 }
 
 /** Current status of each friendship, for requests shown outside the Friends tab. */

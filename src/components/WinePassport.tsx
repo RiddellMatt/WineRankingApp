@@ -159,7 +159,7 @@ export function WinePassport({
         accepted.map(async (f) => {
           const friendId =
             f.friend?.id ?? (f.requesterId === userId ? f.addresseeId : f.requesterId)
-          const profile = f.friend ?? { id: friendId, displayName: '', email: '' }
+          const profile = f.friend ?? { id: friendId, displayName: '' }
           const friendWines = await fetchWines(friendId)
           return friendSnapshotFromWines(profile, friendWines)
         }),

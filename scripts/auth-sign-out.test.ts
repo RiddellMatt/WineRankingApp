@@ -169,7 +169,9 @@ test('a refresh already on its way cannot bring the account back (#428)', async 
   assert.deepEqual(sent, ['token'])
   const auth = openAuth()
   const answerOld = answer
+  store.set('decanti.friend-request-addresses.v1', '{"userId":"old","addresses":{"f1":"sam@example.com"}}')
   await auth.signOut()
+  assert.equal(store.has('decanti.friend-request-addresses.v1'), false, 'addresses typed for friend requests go too (#593)')
   answerOld(Response.json(session(3600, 'renewed')))
   assert.equal((await refreshing).data.session, null)
   await later(20)
