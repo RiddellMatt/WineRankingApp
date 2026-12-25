@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#607](https://github.com/RiddellMatt/WineRankingApp/pull/607): Friends: share only the profile fields the app needs, and limit friend lookups (#593)
-- [ ] [#629](https://github.com/RiddellMatt/WineRankingApp/pull/629): Record where each install came from (#538)
 
 ### Do now, on your phone
 
@@ -50,6 +49,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
 7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
 8. [Security checklist](#security-documents-594): read it and sign before the release build, with four short decisions and settings.
+9. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
 ### Waiting for the next TestFlight build
 
@@ -60,6 +60,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Can wait
 
 - Optional or tidying: [Supabase deploy token](#deploys), [delete the retired function](#remove-a-retired-function-411), [old promo secret](#promo-codes), [Codemagic cap](#codemagic), [lower the App Store key](#app-store-connect-access-for-claude), [agent testers trial](#agent-testers-trial).
+- After release, before any paid ad: [start the installs report, make the first campaign link, and turn on Apple Ads in RevenueCat](#where-installs-come-from-538).
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
@@ -78,6 +79,29 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   - Proposed p1: #624, #608, #617, #622, #613, #621, #603, #619, #614. Proposed p2: #620, #618, #609, #626, #625.
   - Not yet looked at: #630 (found 2026-12-25: a sign-up after a sign-out may not be counted) and 22 older issues with no priority, listed in the same comment.
   Why: shifts may only start items ranked p0 or p1. After #538 the only one found free is #627 (the simulator checks), which needs a paid simulator run to finish and comes from the session doing that work, so shifts will soon run out of ranked work.
+
+### Where installs come from (#538)
+
+- [ ] **Read the new privacy policy wording** (2026-12-25, issue #538, pull request #629). About 2 minutes. It went live when that pull request merged.
+  1. Open decantiwine.com/privacy.html and read **How you found the app**. It says the app asks Apple or Google Play when it first opens, before anyone can turn usage data off, that PostHog, our analytics provider, receives the answer, and that turning usage data off stops this from the next launch.
+  2. If you'd rather nothing is asked before the person can choose, tell Claude in chat, before the build with #538 goes to review. The app would then have to ask permission or wait, and some ad installs would go uncounted.
+  Why: it is new public text about people's data, and it promises what the app does.
+- [ ] **Match the App Privacy answer to the new data** (2026-12-25, issue #538). About 3 minutes, at a computer, before the build with #538 goes to review.
+  1. App Store Connect → Decanti → App Privacy → **Usage Data → Advertising Data**. If you haven't filled in App Privacy yet, use `docs/LAUNCH_READINESS.md` section 2, which includes this.
+  2. Under what it's used for, keep **Third-Party Advertising** and add **Analytics**. It stays linked to the user. Leave the tracking answer as it is.
+  Why: the app now records which ad or link led to an install, next to the account. Apple can reject a build whose answers leave data out.
+- [ ] **Say OK in chat to start Apple's installs report** (2026-12-25, issue #538). Once the app is on the App Store. It is one write to App Store Connect, so Claude shows you the exact request first.
+  1. Reply "start the installs report". Claude sends it once; the first files come 1 to 2 days later.
+  Why: installs from the website, QR codes and the Instagram bio show up only there, and Apple has nothing for the weekly brief until someone asks.
+- [ ] **Turn on Apple Ads in RevenueCat** (2026-12-25, issue #538). About 5 minutes, at a computer, before the first paid ad.
+  1. RevenueCat → your project → Integrations → **Apple AdServices** → Add Apple Search Ads integration.
+  2. With an Apple Ads Advanced account, use the Advanced section: **Sign in with Apple**, read-only access. With Basic, step 1 is all.
+  3. When you set up the ads, leave age and gender targeting off. Apple hides where those installs came from.
+  Why: RevenueCat then shows revenue by campaign and keyword name. Without it, PostHog still shows the campaign, but only as a number.
+- [ ] **Make the first campaign link** (2026-12-25, issue #538). About 3 minutes, at a computer, a day after the first App Store downloads.
+  1. App Store Connect → Decanti → Analytics → Acquisition → Campaigns → **+**, and name it `instagram_bio`.
+  2. Put the link in the Instagram bio, and send it to Claude: the number after `pt=` goes in every other link.
+  Why: Apple counts installs only from links with that number. The names to use are in `docs/ANALYTICS.md`.
 
 ### A wine added offline by a member the server missed (#564 gap 1, PR #585)
 
@@ -416,7 +440,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 - [ ] **Optional: lower the asc-ops key from Admin to App Manager** (2026-12-14, App Store Connect access task; updated 2026-12-19)
   1. ~~Merge the `asc-ops` PR~~ Done: Claude ran `asc-ops` from `main` on 2026-12-19.
   2. ~~Find the key's role~~ Probed 2026-12-19 (Codemagic build 6b26c682, reads only): the key could list apps, bundle IDs, subscription groups, the app's price schedule and **Users and Access**. Apple lets only Admin keys read users, so the key is almost certainly **Admin**. It can therefore make any change you approve.
-  3. If you want least access: App Store Connect → Users and Access → Integrations → App Store Connect API, find the key Codemagic uses (`decanti_asc` in Codemagic → Team settings → Developer Portal). Keys can't change role, so you'd generate a new **App Manager** key, swap it into `decanti_asc` in Codemagic, then revoke the old one. App Manager still covers prices, offers, TestFlight and releases.
+  3. If you want least access: App Store Connect → Users and Access → Integrations → App Store Connect API, find the key Codemagic uses (`decanti_asc` in Codemagic → Team settings → Developer Portal). Keys can't change role, so you'd generate a new **App Manager** key, swap it into `decanti_asc` in Codemagic, then revoke the old one. App Manager still covers prices, offers, TestFlight and releases, but not the weekly installs report (#538): Apple gives that only to Admin, Finance, or Sales and Reports keys. Start the [installs report](#where-installs-come-from-538) before swapping, and tell Claude, so it can keep a way to read it.
   Why: an Admin key on a build machine can also manage users and their access; App Manager is enough for everything Claude asks to do.
 
 ### Apple Developer, Xcode and Codemagic
