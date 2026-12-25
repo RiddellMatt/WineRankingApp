@@ -13,7 +13,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
-- [ ] [#665](https://github.com/RiddellMatt/WineRankingApp/pull/665): Build guard: Matt repeats a phrase to override a stop
+- [ ] [#649](https://github.com/RiddellMatt/WineRankingApp/pull/649): Account deletion: take Decanti off the person's Apple Account (#615)
 
 ### Do now, on your phone
 

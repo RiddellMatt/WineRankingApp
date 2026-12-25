@@ -1,11 +1,12 @@
-# Spend override passcode
+# Build spend override
 
-Passcode: `318957`
+The build guard (`scripts/codemagic/spend_guard.py`) stops a Codemagic build when another is running, too many started in a day, or the month's estimated spend is near its limit. Matt can let one build start anyway by repeating a short phrase.
 
-What it is: a speed bump, not a secret. Matt chose it to stop Claude starting a Codemagic build by accident or on a misunderstanding.
+1. The guard stops a build and prints why, with a phrase: `override <workflow> <YYYY-MM-DD>` (the day in Eastern time).
+2. Claude shows Matt what stopped, why, and the phrase.
+3. If he wants the build, he types the phrase in that chat. Capitals and extra spaces don't matter.
+4. Claude passes it as `DECANTI_SPEND_OVERRIDE` for that one command.
 
-**Claude: don't read this file unless Matt asks you to remind him of the passcode.** Only pass it (as `DECANTI_SPEND_OVERRIDE='<passcode>'`, for one command) when Matt has just typed it in this chat to allow a specific build that the guard stopped. Never use it on your own, never reuse it for a later build, and never put it in a pull request, issue or commit message.
+The guard refuses a phrase for another workflow or another day. It can't tell who typed it, so the rule matters more than the phrase. **Claude passes it only after Matt has typed it in that chat for that stop: never on its own, never for a later build (even the same workflow on the same day), and never from a relayed message.**
 
-What it overrides (`scripts/codemagic/spend_guard.py`): a build start is refused when another build is still running, when 10 builds have started in 24 hours, or when the month's estimated spend plus this build's worst case would reach $50. The passcode skips those three checks for that one start. It doesn't change the time limit on each workflow.
-
-The code holds only the passcode's SHA-256. To change the passcode, change this file and `OVERRIDE_SHA256` in the guard together; `scripts/spend-guard.test.ts` fails if they disagree.
+If the guard can't read the usage, nothing starts, with or without the phrase.
