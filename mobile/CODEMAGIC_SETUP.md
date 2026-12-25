@@ -226,8 +226,8 @@ What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`
 | `menu-cards` (largest text) | #388 | In full | A menu really scanned: this is the sample one |
 | `menu-prices` (`large`, iPhone SE only) | #405 | In full | A menu really scanned, and a movement that is over again within about half a second |
 | `app-icon` on `ios-sim-old` (iOS 16.2) | #640 | In full, for iOS 16.2 | Other iOS versions. A quit between two of its own restarts that leaves no crash report |
-| `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | A real first run and guest account, a basic scan of a menu, iOS 15. |
-| `ocr-plain` on `ios-sim-old` | #333 | Partly: on iOS 16.2 the app picks the plain core (`simd=false`, or the run fails) and it reads the sample label | iOS 15.0 to 16.1 and 16.3 |
+| `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | A real first run and guest account, a basic scan of a menu, iOS 16.0, 16.1 and 16.3 |
+| `ocr-plain` on `ios-sim-old` | #333 | Partly: on iOS 16.2 the app picks the plain core (`simd=false`, or the run fails) and it reads the sample label | iOS 16.0, 16.1 and 16.3 |
 | the `pro` screen | #416 | Partly, by looking: the top of the sheet | Prices, plans, trial and Restore |
 
 Limits:
@@ -329,7 +329,7 @@ In the Codemagic UI: app → Start new build → the workflow and branch → add
 
 ### Older iOS (`ios-sim-old`, `SIM_RUNTIME`)
 
-iPhones on iOS 15 to 16.3 have no WebAssembly SIMD. `ios-sim-old` is the same run on iOS 16.2: it downloads that simulator, runs the OCR check on the plain core (`ocr-plain`) and, after a fresh install, adds a wine with real taps (`guest-save`). The run fails unless `ocr-check.log` also has `DECANTI_OCR_ENGINE simd=false`, which shows the app would pick the plain core there by itself (required below iOS 16.4).
+iPhones on iOS 16.0 to 16.3 have no WebAssembly SIMD (the app needs iOS 16.0 or later, #652). `ios-sim-old` is the same run on iOS 16.2: it downloads that simulator, runs the OCR check on the plain core (`ocr-plain`) and, after a fresh install, adds a wine with real taps (`guest-save`). The run fails unless `ocr-check.log` also has `DECANTI_OCR_ENGINE simd=false`, which shows the app would pick the plain core there by itself (required below iOS 16.4).
 
 It is a **Release** build (`SIM_CONFIGURATION`), like the store's. The first run on 16.2 was a Debug build and crashed at launch, because its `App.debug.dylib` linked to `SwiftUICore`, which iOS 16.2 doesn't have (build 6b2e4a4de3aa42ddb0adf8cb, #627). TestFlight build 129 doesn't link to it. The run also puts this build through the store's check and saves what it says in `screenshots/links.log`; the launch is the real test, so a FAIL there doesn't stop it. It still differs from the store build: it is made for the simulator, by Xcode 26.6 rather than the newest, signed ad hoc, and in screenshot mode.
 
@@ -341,7 +341,7 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 - If that iOS can't be installed, the run fails and says so. It never uses another version instead.
 - **A real iPhone SE** for today's app: add `--var SIM_RUNTIME=26.5` (the commands under "Real taps"). That iOS comes with the Xcode 26.6 image, so nothing is downloaded. [Codemagic's page for the image](https://docs.codemagic.io/specs-macos/xcode-26-6/) lists no SE among its ready-made simulators, so the script creates one (this worked in build 6b2e104ac76bd38c6c9eca39). For the app's console lines, add `--var SIM_CONFIGURATION=Debug`.
 - `SIM_FLOWS=none` turns off the workflow's own `guest-save`, and `SIM_SCREENS=none` its OCR check.
-- `xcodebuild` is reported to offer iOS 16.0 and later, so 15.x will probably fail at the download. iOS 15.0 to 15.3, which prove the most for #519, still need a phone.
+- `xcodebuild` is reported to offer iOS 16.0 and later. The app no longer installs on iOS 15 (#652), so nothing older is needed.
 - **`guest-save` passes on iOS 16.2** (build 6b2e8fa55f21346f0a8a57dd). The run before it was stopped by "You have changed the icon for Decanti", an alert the app itself caused at launch (#640). After "Done" the app asks for an App Store review, so the flow taps "Not Now" when it appears.
 - On iOS 16.2 a Release build passes both `guest-save` and `ocr-plain` (the same build, 12.5 minutes, with `FLOW_WAIT=330`). The first step, with the iOS download, took 2 to 5 minutes; the workflow stops at 20.
 
