@@ -606,10 +606,12 @@ export default function App() {
   }
 
   // Edit profile opened from the card that asks for a name: Back returns to where the card was.
-  const [nameEdit, setNameEdit] = useState<{ from: View; tab: NativeTabId; scrollTop: number } | null>(null)
+  const [heldNameEdit, setNameEdit] = useState<{ accountId: string | null; from: View; tab: NativeTabId; scrollTop: number } | null>(null)
+  // It ends with the sign-in it began in: nobody else who signs in on this phone gets it.
+  const nameEdit = heldNameEdit?.accountId === accountId ? heldNameEdit : null
   useEffect(() => {
-    if (view !== 'more' || profileSettingsSection !== 'profile') setNameEdit(null)
-  }, [view, profileSettingsSection])
+    if (view !== 'more' || profileSettingsSection !== 'profile' || !nameEdit) setNameEdit(null)
+  }, [view, profileSettingsSection, nameEdit])
 
   function leaveNameEdit({ from, tab, scrollTop }: NonNullable<typeof nameEdit>) {
     void popPage(() => {
@@ -1744,7 +1746,7 @@ export default function App() {
     <NamePromptCard
       name={ownProfile?.displayName.trim() ?? ''}
       onChoose={() => {
-        setNameEdit({ from: view, tab: lastNativeTabRef.current, scrollTop: contentRef.current?.scrollTop ?? 0 })
+        setNameEdit({ accountId, from: view, tab: lastNativeTabRef.current, scrollTop: contentRef.current?.scrollTop ?? 0 })
         setFriendView(null)
         setAccountHighlight(false)
         setProfileSettingsSection('profile')

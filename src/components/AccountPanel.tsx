@@ -123,8 +123,12 @@ export function AccountPanel({
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const [nameSaved, setNameSaved] = useState(false)
   // The name they haven't chosen isn't put in the field, to be deleted by hand.
-  const startEmpty = choosingName && !nameSaved
+  // Once the stored name is another one, the field shows it.
+  const [unchosenName] = useState(profile?.displayName ?? '')
+  const startEmpty = choosingName && !nameSaved && (profile?.displayName ?? '') === unchosenName
   const [displayName, setDisplayName] = useState(startEmpty ? '' : (profile?.displayName ?? ''))
+  /** What was typed and isn't saved, and in whose field: a save that lands late leaves it there. */
+  const typedRef = useRef<{ id?: string; name: string } | null>(null)
   const [profileError, setProfileError] = useState('')
   const profileErrorRef = useRef<HTMLParagraphElement>(null)
   const [profileBusy, setProfileBusy] = useState(false)
@@ -198,8 +202,12 @@ export function AccountPanel({
   const resolvedName = ownDisplayName(profile?.displayName)
 
   useEffect(() => {
-    setDisplayName(startEmpty ? '' : (profile?.displayName ?? ''))
-  }, [profile?.displayName, startEmpty])
+    const stored = profile?.displayName ?? ''
+    const typed = typedRef.current && typedRef.current.id === profile?.id ? typedRef.current.name : null
+    setDisplayName(typed ?? (startEmpty ? '' : stored))
+    // The field keeps what was typed, so say what the account has.
+    if (typed !== null && stored && typed.trim() !== stored) setProfileInfo(`Saved as “${stored}”.`)
+  }, [profile?.id, profile?.displayName, startEmpty])
 
   // It shows at the top, which can be scrolled away from the buttons at large text.
   useEffect(() => {
@@ -344,6 +352,8 @@ export function AccountPanel({
     try {
       const next = await updateDisplayName(displayName)
       noteNameSaved(next, email)
+      // Anything typed since the tap is still unsaved.
+      if (typedRef.current?.name === displayName) typedRef.current = null
       onProfileSaved(next)
       setNameSaved(true)
       setProfileInfo('Display name saved.')
@@ -537,7 +547,10 @@ export function AccountPanel({
                 <span>Display name</span>
                 <input
                   value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
+                  onChange={(e) => {
+                    typedRef.current = { id: profile?.id, name: e.target.value }
+                    setDisplayName(e.target.value)
+                  }}
                   placeholder={noName ? undefined : 'How friends see you'}
                   minLength={2}
                   maxLength={40}

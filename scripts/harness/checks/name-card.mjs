@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { GOOGLE, NEEDS_CONNECTION, PROFILES, holdReads, later, looks, openSaveSheet, planServer, skipAhead, startSignIn, tab, withApp } from '../check-helpers.mjs'
+import { DEAD, GOOGLE, NEEDS_CONNECTION, PROFILES, TOKEN, fillEmail, holdReads, later, looks, openSaveSheet, planServer, renewing, skipAhead, startSignIn, submit, tab, withApp } from '../check-helpers.mjs'
+import { SECOND_USER_ID, createBackend } from '../backend.mjs'
 import { assertClearOfTabBar, finishSignIn } from '../index.mjs'
 
 export const name = 'name card: asks on Profile and Friends while nobody chose the name, saves without a relaunch, stays after a failed save, waits 7 days after "Not now" (#610)'
@@ -177,6 +178,89 @@ export const check = async () => {
     assert.equal(await field.inputValue(), 'Wine lover')
     assert.equal(await page.locator('.nav-back').innerText(), 'More')
   })
+
+  // The visit ends with the sign-in: deleting the account or a session that runs out on that page, then
+  // another account, or the same one again, finds its name in the field and More behind it.
+  for (const [ends, who] of [['delete', 'another'], ['runs out', 'another'], ['runs out', 'the same']]) {
+    const where = `${ends}, then ${who} account`
+    const server = called('Wine lover')
+    const route = server.routes[PROFILES]
+    let dead = false
+    const routes = {
+      [PROFILES]: (request) => (String(request.url).includes(SECOND_USER_ID) ? undefined : route(request)),
+      'POST /functions/v1/delete-account': { ok: true },
+      ...renewing(() => (dead ? DEAD : undefined)),
+    }
+    if (who === 'the same') {
+      const { session } = createBackend({ account: 'free' })
+      routes[TOKEN] = ({ url, body }) => (url.searchParams.get('grant_type') === 'password' ? { status: 200, headers: {}, body: session() } : dead && body.refresh_token.startsWith('harness-1') ? DEAD : undefined)
+    }
+    await withApp({ account: 'free', emailAccount: who === 'another' ? 'free' : null, tabBar: 'ios', routes }, async (page) => {
+      await openProfile(page)
+      await page.getByRole('button', { name: 'Choose name' }).click()
+      await page.getByLabel('Display name').waitFor()
+      if (ends === 'delete') {
+        await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
+        await page.getByLabel('Type DELETE to confirm').fill('DELETE')
+        await page.locator('.account-delete-form button[type=submit]').click()
+      } else {
+        dead = true
+        await skipAhead(page, 25 * 3_600_000)
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      }
+      await page.locator('.auth-choices').waitFor({ timeout: 60_000 })
+      dead = false
+      await fillEmail(page)
+      await submit(page)
+      await page.locator('.tabs-dock').waitFor({ state: 'attached', timeout: 15_000 })
+      const field = page.getByLabel('Display name')
+      await field.waitFor()
+      await later(1500)
+      assert.equal(await field.inputValue(), who === 'another' ? 'Sam Vale' : 'Wine lover', where)
+      assert.equal(await page.locator('.nav-back').innerText(), 'More', where)
+    })
+  }
+
+  // A save that lands after Back and a second visit leaves what is being typed, and says what was saved.
+  // A field nobody has typed in shows the saved name.
+  for (const [from, again] of [['Profile', 'Adele'], ['Social', ''], ['More', 'Adele']]) {
+    const where = `late save, from ${from}, ${again ? 'typing' : 'untouched'}`
+    const server = called('Wine lover')
+    const route = server.routes[PROFILES]
+    let land
+    const routes = { [PROFILES]: (request) => (request.method === 'PATCH' && !land ? new Promise((resolve) => (land = () => resolve(route(request)))) : route(request)) }
+    await withApp({ account: 'free', tabBar: 'ios', routes }, async (page) => {
+      const field = page.getByLabel('Display name')
+      const visit = async () => {
+        if (from === 'More') return void (await editFromMore(page))
+        await page.getByRole('button', { name: 'Choose name' }).click()
+        await field.waitFor()
+      }
+      if (from === 'Social') await tab(page, 'Social')
+      else if (from === 'Profile') await openProfile(page)
+      await visit()
+      await field.fill('Ada Vale')
+      await page.getByRole('button', { name: 'Save name' }).click()
+      await page.getByRole('button', { name: 'Saving…' }).waitFor()
+      await page.locator('.nav-back').click()
+      await later(600)
+      await visit()
+      if (again) await field.fill(again)
+      land()
+      await later(800)
+      assert.equal(await field.inputValue(), again || 'Ada Vale', where)
+      assert.equal(await page.locator('.account-hero-name').innerText(), 'Ada Vale', where)
+      // Through More the page stays mounted, and its own "Saved" message gives way to the name.
+      if (again) assert.equal(await page.locator('.account-flash').innerText(), 'Saved as “Ada Vale”.', where)
+      await shot(page, where)
+      // What they typed can still be saved.
+      if (again) {
+        await page.getByRole('button', { name: 'Save name' }).click()
+        await page.getByText('Display name saved.').waitFor()
+        assert.equal(await field.inputValue(), again, where)
+      }
+    })
+  }
 
   // Not now: gone from both tabs and after a relaunch, back after 7 days.
   await withApp({ account: 'free', tabBar: 'ios', routes: called('Wine lover').routes }, async (page) => {
