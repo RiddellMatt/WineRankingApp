@@ -1,5 +1,8 @@
-# Scrolls the ranking question to its last choice, then says "Not now" (#381).
+# Scrolls the ranking question to its last choice, by momentum and by hand, then
+# says "Not now" (#381). Only for an iPhone SE at the largest text size: where
+# less has to scroll, it fails. The app measures the choices and the fade.
 # screen: ranking
+# needs: ranking-open ranking-momentum ranking-end
 appId: com.northline.decanti
 ---
 # The script has already launched the app. This only brings it forward: an empty
@@ -10,9 +13,52 @@ appId: com.northline.decanti
 - extendedWaitUntil:
     visible: "Not now"
     timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: top
-- scrollUntilVisible:
-    element: ".*Value counts most\\."
+# Short flicks: the finger covers a small part of the way and the list glides on.
+# A second round, from the top again, in case the first ended under the finger.
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,55%"
+          duration: 60
+      - waitForAnimationToEnd:
+          timeout: 2000
+- swipe:
+    start: "50%,40%"
+    end: "50%,65%"
+    duration: 1000
+- swipe:
+    start: "50%,40%"
+    end: "50%,65%"
+    duration: 1000
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,52%"
+          duration: 60
+      - waitForAnimationToEnd:
+          timeout: 2000
+# To the end of the list, however far the flicks went.
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1000
+# Maestro calls text visible while the scrolling box hides it (#627), so what
+# counts is the app's measurement. The heading, though, has to have left the top
+# of the phone's screen: the list moved.
+- assertNotVisible: "Personalize your rankings"
+- assertVisible:
+    text: ".*Value counts most\\."
+    above: "Skip it and both count equally\\..*"
 - takeScreenshot: bottom
 - tapOn: "Not now"
 - extendedWaitUntil:

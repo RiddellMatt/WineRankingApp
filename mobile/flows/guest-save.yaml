@@ -40,6 +40,11 @@ appId: com.northline.decanti
     timeout: 15000
 - takeScreenshot: saved
 - tapOn: "Done"
+# The app then asks for an App Store review (3 or more wines, never asked), and
+# Apple's prompt would cover the cellar. It doesn't show everywhere: optional.
+- tapOn:
+    text: "Not Now"
+    optional: true
 - extendedWaitUntil:
     visible: "Simulator Red, show details"
     timeout: 15000

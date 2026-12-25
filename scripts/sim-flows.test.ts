@@ -14,7 +14,7 @@ const LARGEST = 'accessibility-extra-extra-extra-large'
 const SE = 'iPhone-SE-3rd-generation'
 
 const XCRUN = `#!/usr/bin/env python3
-import json, os, sys, time
+import json, os, subprocess, sys, time
 a = sys.argv[2:]
 root, env = os.environ["FAKE_ROOT"], os.environ.get
 open(root + "/calls.log", "a").write(" ".join(a) + "\\n")
@@ -37,17 +37,46 @@ elif a[0] == "ui" and a[2] == "content_size":
     open(root + "/size", "w").write(a[3])
 elif a[0] == "get_app_container":
     print(root + "/data")
+elif a[0] == "launch" and not any(x.startswith("--stdout=") for x in a):
+    # Another app, or Decanti brought back by the text-size step.
+    print(a[-1] + ": 1", flush=True)
+    if a[-1].startswith("com.northline"):
+        px = 16 if open(root + "/size").read() == "large" or env("FAKE_RESIZE_STUCK") else 24
+        with open(root + "/data/Documents/screenshot-log.txt", "a") as f:
+            f.write("DECANTI_TEXT root=%s\\n" % px)
+            for check in open(root + "/resized").read().split():
+                if check != env("FAKE_NOT_RESIZED"): f.write("DECANTI_LAYOUT PASS check=%s root=%s bar=583\\n" % (check, px))
 elif a[0] == "launch":
-    out = next(x.split("=", 1)[1] for x in a if x.startswith("--stdout="))
+    out, err = (next(x.split("=", 1)[1] for x in a if x.startswith(o)) for o in ("--stdout=", "--stderr="))
+    crash = env("FAKE_CRASH")
+    screen = open(root + "/data/Documents/screenshot-start.txt").read()
+    # Process 1 is always running; there is no process 99999999. An app that
+    # dies in the flow is a real process, which the stand-in Maestro stops.
+    pid = "99999999" if crash and crash != "flow" else "1"
+    if crash == "flow" and screen == "cellar":
+        pid = str(subprocess.Popen(["/bin/sleep", "60"], stdin=-3, stdout=-3, stderr=-3, start_new_session=True).pid)
+        open(root + "/app-pid", "w").write(pid)
+    if not env("FAKE_NO_PID"): print(a[-1] + ": " + pid, flush=True)
+    if crash == "dyld":
+        open(err, "a").write("dyld[99999999]: Library not loaded: /System/Library/Frameworks/SwiftUICore.framework/SwiftUICore\\n  Referenced from: <X> /App.app/App\\n  Reason: tried: nothing\\n")
+    for pid in ("7", pid) if crash in ("report", "after", "ocr", "flow") else ():
+        report = {"pid": int(pid), "termination": {"namespace": "DYLD", "indicator": "Library missing", "reasons": ["Library not loaded: for " + pid]}}
+        open(root + "/App-" + pid + ".ips", "w").write('{"app_name":"App"}\\n' + json.dumps(report))
+    if crash in ("dyld", "report", "silent"): sys.exit()
+    # Capacitor prints nothing in Release: only the app's own file has the lines.
+    if env("SIM_CONFIGURATION") == "Release": out = root + "/data/Documents/screenshot-log.txt"
     size = open(root + "/size").read() if os.path.exists(root + "/size") else "large"
     px = env("FAKE_ROOT_PX") or (16 if size == "large" or env("FAKE_TEXT_STUCK") else 24)
-    screen = open(root + "/data/Documents/screenshot-start.txt").read()
     with open(out, "a") as f:
         f.write("DECANTI_TEXT root=%s\\n" % px)
         if screen != env("FAKE_NEVER_OPENS"): f.write("DECANTI_SCREEN opened=" + screen + "\\n")
+        needs = {"menu": "menu-cards", "share": "share-open", "rank": "saved-buttons", "after-save": "saved-buttons", "wine": "wine-details"}
+        if env("FAKE_LATE_BAR"): subprocess.Popen(["/bin/sh", "-c", "/bin/sleep 0.1; echo 'DECANTI_LAYOUT PASS check=%s root=%s bar=583' >> '%s'; touch '%s/measured'" % (needs[screen], px, out, root)], stdin=-3, stdout=-3, stderr=-3)
+        elif screen in needs and env("FAKE_MISSING") != needs[screen]: f.write("DECANTI_LAYOUT PASS check=%s root=%s bar=583\\n" % (needs[screen], px))
+        if env("FAKE_LAYOUT_FAIL"): f.write("DECANTI_LAYOUT FAIL check=x root=%s bar=583: \\"Cancel\\" is 4.0px under the tab bar\\n" % px)
         if screen == "ocr-plain":
             f.write("DECANTI_OCR_ENGINE simd=%s\\n" % env("FAKE_SIMD", "false"))
-            f.write("DECANTI_OCR_CHECK PASS core=plain ms=1 text=x\\n")
+            if crash != "ocr": f.write("DECANTI_OCR_CHECK PASS core=plain ms=1 text=x\\n")
 elif a[0] == "io":
     if a[2] == "recordVideo": print("Recording started", flush=True)
     open(a[-1], "w").write("png")
@@ -57,9 +86,21 @@ echo "maestro $*" >> "$FAKE_ROOT/calls.log"
 [ "$1" = --version ] && exit "\${FAKE_MAESTRO_BROKEN:-0}"
 for last; do :; done
 name=$(basename "$last" .yaml)
+[ -z "$FAKE_LATE_BAR" ] || [ -f "$FAKE_ROOT/measured" ] || exit 1
+[ -f "$FAKE_ROOT/app-pid" ] && kill "$(cat "$FAKE_ROOT/app-pid")"
 mkdir -p takeScreenshot && echo png > takeScreenshot/open.png
 [ "$name" = "$FAKE_FLOW_HANGS" ] && exec /bin/sleep 30
 [ "$FAKE_FLOW_HANGS" = all ] && exec /bin/sleep 30
+# The app's own lines: its measurements, and one "opened" for each restart.
+sed -n 's/^# needs resized: //p' "$last" > "$FAKE_ROOT/resized"
+log="$FAKE_ROOT/data/Documents/screenshot-log.txt"
+[ -f "$log" ] || { [ -n "$(sed -n 's/^# relaunches: //p' "$last")" ] && echo "DECANTI_SCREEN opened=cellar" >> "$log"; }
+for check in $(sed -n 's/^# needs: //p' "$last"); do
+  [ "$check" = "$FAKE_MISSING" ] || echo "DECANTI_LAYOUT PASS check=$check root=24 bar=583" >> "$log"
+done
+n=\${FAKE_RELAUNCHES:-$(sed -n 's/^# relaunches: //p' "$last")}
+while [ "\${n:-0}" -gt 0 ]; do echo "DECANTI_SCREEN opened=cellar" >> "$log"; n=$((n - 1)); done
+[ -z "$FAKE_RELAUNCH_CRASH" ] || printf '{}\\n{"pid": 4242, "termination": {"reasons": ["boom"]}}' > "$FAKE_ROOT/App-late.ips"
 [ "$name" != "$FAKE_FLOW_FAILS" ]
 `
 
@@ -68,9 +109,10 @@ const pinnedChecksum = () => readFileSync(join(ROOT, 'scripts/sim-prepare.sh'), 
 function run(script: string, env: Record<string, string>, bins: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'sim-flows-'))
   try {
-    for (const path of ['bin', 'data', 'build/maestro/maestro/bin', 'build/sim/Debug-iphonesimulator/App.app']) mkdirSync(join(dir, path), { recursive: true })
+    for (const path of ['bin', 'data', 'build/maestro/maestro/bin', `build/sim/${env.FAKE_BUILT ?? env.SIM_CONFIGURATION ?? 'Debug'}-iphonesimulator/App.app`]) mkdirSync(join(dir, path), { recursive: true })
     const files: Record<string, string> = {
       'bin/xcrun': XCRUN, 'bin/sleep': '#!/bin/sh\nexec /bin/sleep 0.05\n', 'bin/codesign': '#!/bin/sh\n', 'bin/xattr': '#!/bin/sh\n',
+      'bin/pgrep': '#!/bin/sh\n[ -z "$FAKE_NOT_RUNNING" ]\n',
       'build/maestro/maestro/bin/maestro': MAESTRO,
       ...Object.fromEntries(Object.entries(bins).map(([name, body]) => [`bin/${name}`, `#!/bin/sh\necho "${name} $*" >> "$FAKE_ROOT/calls.log"\n${body}\n`])),
     }
@@ -80,12 +122,13 @@ function run(script: string, env: Record<string, string>, bins: Record<string, s
     }
     const done = spawnSync('bash', [join(ROOT, 'scripts', script)], {
       cwd: dir, encoding: 'utf8', timeout: 60_000,
-      env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, CM_BUILD_DIR: dir, FAKE_ROOT: dir, OPEN_WAIT: '3', FLOW_WAIT: '10', BOOT_WAIT: '10', ...env },
+      env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, CM_BUILD_DIR: dir, FAKE_ROOT: dir, OPEN_WAIT: '3', FLOW_WAIT: '10', BOOT_WAIT: '10', CRASH_DIR: dir, CRASH_WAIT: '1', MEASURE_WAIT: '2', ...env },
     })
     const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '')
     return {
       status: done.status, output: done.stdout + done.stderr, calls: read('calls.log').split('\n').filter(Boolean),
       flows: read('screenshots/flows.log').split('\n').filter((line) => line.startsWith('DECANTI_FLOW')),
+      console: read('screenshots/app-console.log'), logs: existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).filter((file) => file.endsWith('.log')) : [],
       flowLog: read('screenshots/flows.log'), textLog: read('screenshots/text-size.log'), devices: read('screenshots/devices.log'),
       shots: existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).filter((file) => file.endsWith('.png')) : [],
     }
@@ -157,7 +200,7 @@ test('a screen that never opens, and a simulator that never boots, are named', (
   assert.match(flow.output, /the screen 'cellar' never opened within 3 seconds/)
   const shot = shoot({ SIM_SCREENS: 'menu', FAKE_NEVER_OPENS: 'menu' })
   assert.equal(shot.status, 1)
-  assert.match(shot.output, /light menu: the app never logged that the screen opened/)
+  assert.match(shot.output, /light menu: the screen 'menu' never opened within 3 seconds, so \S+-light-menu\.png may show another screen/)
   const boot = shoot({ SIM_SCREENS: 'menu', FAKE_NO_BOOT: '1' })
   assert.equal(boot.status, 1)
   assert.match(boot.output, /The simulator iPhone-SE-3rd-generation didn't boot within 10 seconds/)
@@ -248,6 +291,10 @@ test('the older iOS workflow is the same run, on an Xcode that still has it', ()
   const old = yaml.slice(yaml.indexOf('\n  ios-sim-old:'), yaml.indexOf('\n  android-emu-screens:'))
   assert.match(old, /max_build_duration: 20\n/)
   assert.match(old, /xcode: "26\./)
+  assert.match(old, /SIM_CONFIGURATION: Release\n/)
+  assert.match(old, /SIM_ARCHS: arm64\n/)
+  assert.ok(!/^ {8}SIM_(CONFIGURATION|ARCHS):/m.test(yaml.replace(old, '')), 'another workflow sets them')
+  assert.match(yaml, /-configuration "\$\{SIM_CONFIGURATION:-Debug\}"/)
   for (const part of ['cache', 'scripts', 'artifacts']) assert.match(old, new RegExp(`${part}: \\*sim_${part}\\n`))
 })
 
@@ -310,6 +357,148 @@ test('a recorded launch checks the text size too, and keeps each size apart', ()
   assert.match(stuck.output, /light launch: text size accessibility-extra-extra-extra-large was asked for/)
 })
 
+const OLD = { SIM_RUNTIME: '16.2', SIM_SCREENS: 'ocr-plain', SIM_FLOWS: 'guest-save', FAKE_RUNTIMES: '16.2', SIM_CONFIGURATION: 'Release' }
+
+test('a Release run finds every evidence line without the console', () => {
+  const good = shoot({ ...OLD, SIM_TEXT_SIZES: LARGEST })
+  assert.equal(good.status, 0, good.output)
+  assert.ok(!good.console.includes('DECANTI_'), 'the stand-in printed evidence to stdout')
+  assert.match(good.output, /ocr-plain: DECANTI_OCR_ENGINE simd=false\n.*ocr-plain: DECANTI_OCR_CHECK PASS core=plain/)
+  assert.match(good.textLog, /root font size 24 px/)
+  assert.deepEqual(good.flows, [`DECANTI_FLOW PASS name=guest-save size=${LARGEST} device=${SE}`])
+  assert.match(shoot({ ...OLD, FAKE_SIMD: 'true' }).output, /didn't pick the plain OCR core by itself/)
+})
+
+test('a Release run refuses a Debug build, and what only a Debug build can show', () => {
+  const debug = shoot({ ...OLD, FAKE_BUILT: 'Debug' })
+  assert.equal(debug.status, 1)
+  assert.match(debug.output, /No Release simulator build of App\.app/)
+  assert.match(run('sim-prepare.sh', { SIM_CONFIGURATION: 'release' }).output, /SIM_CONFIGURATION is Debug or Release, not 'release'/)
+  const stills = run('sim-prepare.sh', { SIM_SCREENS: 'launch', SIM_STILLS: '3', SIM_CONFIGURATION: 'Release' })
+  assert.equal(stills.status, 1)
+  assert.match(stills.output, /Add SIM_CONFIGURATION=Debug/)
+})
+
+test('an app that quits at launch fails the run with the reason', () => {
+  const loader = shoot({ ...OLD, FAKE_CRASH: 'dyld', OPEN_WAIT: '60' })
+  assert.equal(loader.status, 1)
+  assert.match(loader.output, /light ocr-plain: the app quit before the screen 'ocr-plain' opened: dyld\[\d+\]: Library not loaded: \S+SwiftUICore Referenced from: <X> \/App\.app\/App/)
+  assert.match(loader.output, /flow guest-save at text size default: the app quit before the screen 'cellar' opened: dyld/)
+  assert.ok(!loader.calls.some((call) => call.startsWith('maestro --device')))
+  // Nothing on stderr: iOS's own report, for this launch and not another's.
+  const report = shoot({ ...OLD, FAKE_CRASH: 'report' })
+  assert.match(report.output, /the app quit before the screen 'ocr-plain' opened: Library not loaded: for 99999999/)
+  assert.ok(report.logs.includes(`${SE}-light-ocr-plain-crash.log`), report.logs.join(' '))
+  assert.match(shoot({ ...OLD, FAKE_CRASH: 'silent' }).output, /opened: no reason in its stderr, and no crash report/)
+  // Still running: it is only slow.
+  assert.match(shoot({ ...OLD, FAKE_NEVER_OPENS: 'cellar' }).output, /the screen 'cellar' never opened within 3 seconds/)
+})
+
+// Each of these leaves its evidence first, so only the process tells (#627).
+test('an app that quits after its evidence fails the run with the reason', () => {
+  const after = shoot({ ...OLD, FAKE_CRASH: 'after' })
+  assert.equal(after.status, 1, after.output)
+  assert.match(after.output, /light ocr-plain: the app quit after the screen 'ocr-plain' opened: Library not loaded: for 99999999/)
+  assert.match(after.output, /flow guest-save at text size default: the app quit after the screen 'cellar' opened, before Maestro started: Library not loaded/)
+  assert.deepEqual(after.flows, [`DECANTI_FLOW FAIL name=guest-save size=default device=${SE}`])
+  assert.ok(!after.calls.some((call) => call.startsWith('maestro --device')))
+  for (const name of ['light-ocr-plain', 'flow-guest-save']) assert.ok(after.logs.includes(`${SE}-${name}-crash.log`), after.logs.join(' '))
+  const launch = shoot({ SIM_SCREENS: 'launch', FAKE_CRASH: 'after' })
+  assert.equal(launch.status, 1, launch.output)
+  assert.match(launch.output, /light launch: the app quit after the launch: Library not loaded/)
+})
+
+test('an app that quits during the OCR check says why and keeps the crash report', () => {
+  const out = shoot({ ...OLD, SIM_FLOWS: 'none', FAKE_CRASH: 'ocr' })
+  assert.equal(out.status, 1, out.output)
+  assert.match(out.output, /light ocr-plain: the app quit during the OCR check: Library not loaded: for 99999999/)
+  assert.ok(out.logs.includes(`${SE}-light-ocr-plain-crash.log`), out.logs.join(' '))
+})
+
+test('a flow that passes in a restarted app fails', () => {
+  const out = shoot({ ...OLD, FAKE_CRASH: 'flow' })
+  assert.equal(out.status, 1, out.output)
+  assert.ok(out.calls.some((call) => call.startsWith('maestro --device')), 'the app was already dead when Maestro started')
+  assert.match(out.output, /flow guest-save at text size default: the app quit while Maestro ran the flow: Library not loaded: for \d+/)
+  assert.deepEqual(out.flows, [`DECANTI_FLOW FAIL name=guest-save size=default device=${SE}`])
+  assert.ok(out.logs.includes(`${SE}-flow-guest-save-crash.log`), out.logs.join(' '))
+  // The check rests on this: Maestro only brings the running app forward.
+  for (const flow of FLOWS) {
+    const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
+    // Only a flow that says so restarts the app, and as often as it says.
+    const restarts = Number(body.match(/^# relaunches: (\d+)$/m)?.[1] ?? 0)
+    assert.equal(restarts, flow === 'app-icon' ? 4 : 0, flow)
+    assert.equal(body.match(/stopApp: true/g)?.length ?? 0, restarts, flow)
+    assert.equal(body.match(/launchApp/g)?.length, 1 + restarts, flow)
+    assert.ok(!/- (stopApp|killApp|clearState|openLink)/.test(body), flow)
+  }
+})
+
+const quick = (flow: string, env: Record<string, string> = {}) => shoot({ SIM_SCREENS: 'none', SIM_FLOWS: flow, SIM_TEXT_SIZES: LARGEST, ...env })
+
+test('a flow fails on a measurement that is missing or failed, whatever Maestro says', () => {
+  const good = quick('share-sheet')
+  assert.equal(good.status, 0, good.output)
+  assert.ok(good.logs.includes(`${SE}-${LARGEST}-flow-share-sheet-evidence.log`), good.logs.join(' '))
+  const missing = quick('share-sheet', { FAKE_MISSING: 'share-closed-by-title' })
+  assert.equal(missing.status, 1)
+  assert.match(missing.output, /the app never logged a PASS for: share-closed-by-title\./)
+  const failed = quick('tab-bar', { FAKE_LAYOUT_FAIL: '1' })
+  assert.equal(failed.status, 1)
+  assert.match(failed.output, /DECANTI_LAYOUT FAIL check=x .*"Cancel" is 4\.0px under the tab bar/)
+  // The start screen is measured before the first tap can leave it.
+  const early = quick('share-sheet', { FAKE_LATE_BAR: '1' })
+  assert.equal(early.status, 0, early.output)
+  // Prices hold characters that a regular expression would read differently.
+  assert.match(quick('menu-prices', { FAKE_MISSING: 'menu-saved:$18/$72' }).output, /never logged a PASS for: menu-saved:\$18\/\$72\./)
+})
+
+test('a sample screen fails on its own measurement', () => {
+  assert.equal(shoot({ SIM_SCREENS: 'menu wine' }).status, 0)
+  for (const env of [{ FAKE_MISSING: 'wine-details' }, { FAKE_LAYOUT_FAIL: '1' }]) {
+    const out = shoot({ SIM_SCREENS: 'wine', ...env })
+    assert.equal(out.status, 1, out.output)
+    assert.match(out.output, /light wine: (the app never logged a PASS for: wine-details|DECANTI_LAYOUT FAIL)/)
+  }
+})
+
+test('a flow can change the text size with the app open, and is measured again', () => {
+  const good = quick('menu-cards')
+  assert.equal(good.status, 0, good.output)
+  const from = good.calls.findIndex((call) => call.startsWith('maestro --device'))
+  assert.deepEqual(good.calls.slice(from + 1, from + 5), ['launch U-27.2 com.apple.Preferences', 'ui U-27.2 content_size large', 'launch U-27.2 com.northline.decanti', `ui U-27.2 content_size ${LARGEST}`])
+  assert.match(quick('menu-cards', { FAKE_NOT_RESIZED: 'menu-cards' }).output, /never logged a PASS at root 16 for: menu-cards/)
+  // The app didn't follow the phone, or the run already had the size to change to.
+  for (const [flow, env] of [['menu-prices', { FAKE_RESIZE_STUCK: '1' }], ['menu-cards', {}]] as const) {
+    const same = quick(flow, { SIM_TEXT_SIZES: 'large', ...env })
+    assert.equal(same.status, 1, same.output)
+    assert.match(same.output, /the text was to change to \S+ with the app open, but stayed at root 16 px/)
+  }
+})
+
+test('app-icon passes only with exactly its own four restarts and no crash', () => {
+  const env = { SIM_RUNTIME: '16.2', FAKE_RUNTIMES: '16.2', SIM_CONFIGURATION: 'Release', SIM_TEXT_SIZES: '' }
+  const good = quick('app-icon', env)
+  assert.equal(good.status, 0, good.output)
+  for (const [bad, why] of [
+    [{ FAKE_RELAUNCHES: '3' }, /the app opened 4 times, not once and then 4 more/],
+    [{ FAKE_RELAUNCHES: '5' }, /the app opened 6 times/],
+    [{ FAKE_RELAUNCH_CRASH: '1' }, /the app crashed during the flow/],
+    [{ FAKE_NOT_RUNNING: '1' }, /the app wasn't running at the end/],
+    [{ FAKE_MISSING: 'icon:3:red' }, /never logged a PASS for: icon:3:red/],
+  ] as const) {
+    const out = quick('app-icon', { ...env, ...bad })
+    assert.equal(out.status, 1, out.output)
+    assert.match(out.output, why)
+  }
+})
+
+test('a launch with no process id is not taken for a running app', () => {
+  const out = shoot({ ...OLD, FAKE_NO_PID: '1' })
+  assert.equal(out.status, 1, out.output)
+  assert.match(out.output, /simctl gave no process id/)
+})
+
 test('an older iOS run fails when the app would not pick the plain core', () => {
   const env = { SIM_RUNTIME: '16.2', SIM_SCREENS: 'ocr-plain', FAKE_RUNTIMES: '16.2' }
   const good = shoot(env)
@@ -362,13 +551,38 @@ print(run('flows.log', flow, flows={('tab-bar', 'large')})[0], wrong[0], 'simd=t
 })
 
 test('the scrolling flows rely on neither one blind swipe nor a name off screen', () => {
-  const app = readFileSync(join(ROOT, 'src/App.tsx'), 'utf8')
+  const app = ['src/App.tsx', 'src/components/RankingPreferenceModal.tsx'].map((file) => readFileSync(join(ROOT, file), 'utf8')).join('\n')
   for (const flow of FLOWS) {
     const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
-    assert.ok(!/centerElement|below:/.test(body), flow)
-    for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) assert.ok(app.includes(anchor.replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
+    assert.ok(!/centerElement/.test(body), flow)
+    // Under a name only where the flow has already brought that name on screen.
+    for (const [, anchor] of body.matchAll(/below: "(.*)"/g)) assert.ok(['Not enough to score this one', 'Fortified'].includes(anchor), `${flow}: ${anchor}`)
+    for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
+    // Maestro takes the match nearest to the anchor. A menu card behind the form has this button too, and can be nearer (run 1 of #648).
+    assert.ok(!/text: "Add to cellar"\n +below: "Fortified"/.test(body), `${flow}: may tap a card behind the form`)
   }
   assert.match(readFileSync(join(ROOT, 'mobile/flows/menu-reminder.yaml'), 'utf8'), /visible: "Want to try \?\\\\\(2\\\\\)"/)
+})
+
+// Maestro calls text visible while a scrolling box hides it, so the first
+// version of this flow passed without scrolling (#627).
+test('ranking-dialog proves the list moved, and that "Not now" still works at its end', () => {
+  const body = readFileSync(join(ROOT, 'mobile/flows/ranking-dialog.yaml'), 'utf8')
+  const modal = readFileSync(join(ROOT, 'src/components/RankingPreferenceModal.tsx'), 'utf8')
+  const steps = [
+    '- takeScreenshot: top\n', '          duration: 60\n', '- assertNotVisible: "Personalize your rankings"\n',
+    '    above: "Skip it and both count equally\\\\..*"\n', '- takeScreenshot: bottom\n', '- tapOn: "Not now"\n', '    notVisible: "Not now"\n',
+  ].map((step) => body.indexOf(step))
+  assert.ok(!steps.includes(-1) && steps.every((at, i) => i === 0 || at > steps[i - 1]), steps.join(' '))
+  // The heading has to be inside the box that scrolls, and the note outside it.
+  const box = modal.slice(modal.indexOf('ref={bodyRef}>'), modal.indexOf('ranking-onboarding-footer'))
+  assert.ok(box.includes('Personalize your rankings') && !box.includes('Skip it and both count equally'))
+  assert.ok(modal.includes('Skip it and both count equally.'))
+})
+
+test('no flow trusts scrollUntilVisible, and after-save photographs its own screen', () => {
+  for (const flow of FLOWS) assert.ok(!/^\s*- scrollUntilVisible/m.test(readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')), flow)
+  assert.match(readFileSync(join(ROOT, 'mobile/flows/after-save.yaml'), 'utf8'), /- takeScreenshot: open\n- tapOn: "Done"/)
 })
 
 test('the sample screens are in a screenshot bundle and never in a release one', () => {
@@ -382,7 +596,7 @@ test('the sample screens are in a screenshot bundle and never in a release one',
   }
   try {
     // A wine on the sample menu, MenuScan's way in, the evidence lines and the module itself.
-    const marks = ['Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens']
+    const marks = ['Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch']
     const release = bundle('release', {})
     for (const mark of marks) assert.ok(!release.includes(mark), `${mark} is in a release bundle`)
     const screenshots = bundle('screenshots', { VITE_SCREENSHOT_MODE: '1' })

@@ -1,5 +1,8 @@
-# From the rank reveal to the share sheet and out again (#406, #414).
+# Every sheet around sharing a wine: what follows saving it, the share sheet, the
+# wine's details and the 21+ question (#406, #414, #419). The app measures each
+# against the real tab bar, and logs what the finger was on when a sheet closed.
 # screen: rank
+# needs: saved-buttons share-open share-scrolled share-closed-by-title wine-details shop-age share-closed-by-grabber
 appId: com.northline.decanti
 ---
 # The script has already launched the app. This only brings it forward: an empty
@@ -10,13 +13,71 @@ appId: com.northline.decanti
 - extendedWaitUntil:
     visible: "Your new #1"
     timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
 - tapOn: "Share it"
 - extendedWaitUntil:
     visible: "Share your .*"
     timeout: 15000
-- assertVisible: "Save image .*"
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: open
-- tapOn: "Cancel"
+# The middle scrolls up and back down, and the sheet stays.
+- swipe:
+    start: "50%,50%"
+    end: "50%,25%"
+    duration: 800
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: scrolled
+- swipe:
+    start: "50%,30%"
+    end: "50%,65%"
+    duration: 800
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible: "Cancel"
+- swipe:
+    from:
+      text: "Share your .*"
+    direction: DOWN
+    duration: 600
 - extendedWaitUntil:
     notVisible: "Share your .*"
+    timeout: 10000
+- tapOn: "Barolo Riserva, show details"
+- extendedWaitUntil:
+    visible: "Edit"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: details
+- tapOn: "Find Barolo Riserva on .*"
+- extendedWaitUntil:
+    visible: "Are you 21 or older\\?"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: shop
+- tapOn: "Not now"
+- extendedWaitUntil:
+    notVisible: "Are you 21 or older\\?"
+    timeout: 10000
+- tapOn: "Share Barolo Riserva"
+- extendedWaitUntil:
+    visible: "Save image .*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+# The grabber has no text. The app logs what the finger was really on.
+- swipe:
+    start: "50%,8%"
+    end: "50%,60%"
+    duration: 600
+- extendedWaitUntil:
+    notVisible: "Save image .*"
+    timeout: 10000
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Delete Barolo Riserva"
     timeout: 10000

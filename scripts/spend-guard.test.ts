@@ -39,13 +39,14 @@ test('only the two starters call the Codemagic API to start builds', () => {
   }
 })
 
-test('the guard limits and the override passcode file match the code', () => {
+test('the guard limits are unchanged, and the override is a phrase only Matt says', () => {
   const guard = read('scripts/codemagic/spend_guard.py')
   assert.match(guard, /THRESHOLD = 50\.0/)
   assert.match(guard, /MAX_STARTS_PER_DAY = 10/)
-  const docs = read('docs/SPEND_OVERRIDE.md')
-  const passcode = docs.match(/Passcode: `(\d+)`/)?.[1]
-  assert.ok(passcode, 'docs/SPEND_OVERRIDE.md should state the passcode')
-  const hash = execFileSync('python3', ['-I', '-c', `import hashlib;print(hashlib.sha256(b"${passcode}").hexdigest())`], { encoding: 'utf8' }).trim()
-  assert.ok(guard.includes(hash), 'the guard accepts a different passcode than docs/SPEND_OVERRIDE.md')
+  for (const file of ['CLAUDE.md', 'docs/SPEND_OVERRIDE.md']) {
+    const words = read(file)
+    assert.match(words, /`override <workflow> <YYYY-MM-DD>`/, file)
+    assert.match(words, /never from a relayed message/, file)
+    assert.doesNotMatch(words, /passcode/i, file)
+  }
 })

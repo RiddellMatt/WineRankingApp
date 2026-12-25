@@ -82,6 +82,7 @@ import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
 import { normalizeWithFriendIds } from '../lib/wineWithFriends'
 import { CloseButton } from './CloseButton'
 import { askConfirm } from '../lib/feedback'
+import { showInScrollBox, showWhileOpening } from '../lib/showInScrollBox'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
@@ -702,20 +703,12 @@ export function WineForm({
 
   /** Scroll just enough that every type, and the line under them, is in view above the pinned button. */
   function showTypeChoices(behavior: ScrollBehavior) {
-    const body = formBodyRef.current
-    const field = typeFieldRef.current
-    if (!body || !field) return
-    const [shown, wanted] = [body.getBoundingClientRect(), field.getBoundingClientRect()]
-    const below = wanted.bottom - shown.bottom
-    const above = wanted.top - shown.top
-    // The first choices stay in view when there isn't room for all of it.
-    if (below > 0) body.scrollBy({ top: Math.min(below, above), behavior })
-    else if (above < 0) body.scrollBy({ top: above, behavior })
+    if (formBodyRef.current && typeFieldRef.current) showInScrollBox(formBodyRef.current, typeFieldRef.current, behavior)
   }
 
   // A menu wine of unknown type opens this form to be asked, so the choices can't start out cut off.
   useLayoutEffect(() => {
-    if (askType) showTypeChoices('auto')
+    if (askType && formBodyRef.current && typeFieldRef.current) return showWhileOpening(formBodyRef.current, typeFieldRef.current)
   }, [askType])
 
   function reportError(message: string) {

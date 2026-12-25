@@ -87,7 +87,7 @@ Every workflow that builds the app starts with `node scripts/fetch-apple-sign-in
 
 1. Merge `codemagic.yaml` to `main`. Builds never start on push: neither store workflow has a `triggering` block.
 2. Ask Claude for a build (it runs `python3 scripts/codemagic/native_checks.py testflight --branch main`, which passes the spend guard first), or open the **iOS TestFlight** workflow → **Start new build**.
-3. On success, the IPA uploads to App Store Connect → **TestFlight**.
+3. On success, the IPA uploads to App Store Connect → **TestFlight**. Before that, `scripts/codemagic/check_ios_links.py` fails the build if the app, or anything inside it, strongly links to a library that the oldest iOS it is offered to doesn't have, such as `SwiftUICore`: iOS would stop it at launch there (#627). It also fails if it can't read the app. The step's log names the library (`native_checks.py fetch <build-id>`). Its list is short on purpose, so a PASS doesn't show that the app starts on an old iPhone.
 4. Add yourself as an internal tester in App Store Connect → install via the TestFlight app on iPhone.
 
 Test **Continue with Google** on the TestFlight build (uses the native deep link).
@@ -109,7 +109,8 @@ Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE
 
 - **`ios-sim-screens`** (Mac, iOS simulator, `scripts/sim-screenshots.sh`): about 8–12 build minutes on one iPhone (iPhone SE by default); stops at 20 minutes. Codemagic's `xcode: latest` image has only iOS 27 runtimes, which have **no iPhone SE** (build 6b2e05ee33f0fcfcefc6441b fell back to an iPhone 17e, 390×844). Runs of the older screens (`cellar add recap toasts`), `ocr`, `ocr-plain` and `launch` still fall back, and name the device in `screenshots/devices.log` as a `SUBSTITUTE`. Flows, `SIM_TEXT_SIZES` and the sample screens never do: they stop before the app is built. For a real SE add `SIM_RUNTIME=26.5` ("Older iOS", below). The run fails if no device ran or no screenshots were taken.
   - **No deep links on iOS.** On current iOS, `xcrun simctl openurl` with the app's scheme stops at an **"Open in "Decanti"?"** alert, so the link never reaches the app (build 6b25ba8ed60a4609ca48efb5 captured that alert over the cellar instead of the check). Each screen gets its own launch instead: the script writes the screen's name to `Documents/screenshot-start.txt` in the app's data container (`simctl get_app_container`), launches with `simctl launch --terminate-running-process`, and the app opens that screen itself (`src/lib/screenshotEvidence.ts`). A build for an OCR run also bakes in `VITE_SCREENSHOT_START=ocr`, so the check opens even without the file.
-  - **Evidence, not just screenshots.** The app logs `DECANTI_SCREEN opened=<screen>` and the `DECANTI_OCR_CHECK` lines to its stdout (captured with `simctl launch --stdout/--stderr`, `NSUnbufferedIO=YES`) and to `Documents/screenshot-log.txt`; the script reads both. A screen that never logs that it opened fails the run, since its screenshot may show another screen (`launch` only warns).
+  - **Evidence, not just screenshots.** The app logs `DECANTI_SCREEN opened=<screen>` and the `DECANTI_OCR_CHECK` lines to its stdout (captured with `simctl launch --stdout/--stderr`, `NSUnbufferedIO=YES`) and to `Documents/screenshot-log.txt`; the script reads both. Don't count on a Release build (`SIM_CONFIGURATION`) printing to stdout: the first one did (build 6b2e74ddf93469881271b7e0), but Capacitor is meant to log only in debug builds, so there the file is the source that counts. A screen that never logs that it opened fails the run, since its screenshot may show another screen (`launch` only warns).
+  - **A crash fails the run and says why.** The app's process must still be running after each screen, and must be the same one before and after each flow, since Maestro would start a dead app again and the flow could pass. If it quit, the run gives the reason: the loader's own words from stderr (`dyld: Library not loaded: ...`) or, failing that, iOS's crash report, kept as `screenshots/<name>-crash.log`. An app behind a system prompt or another app is still running, so that is no failure. No flow restarts the app; one that did would need its own rule in `run_flow`. This doesn't see the web page's own process ending while the app stays up.
 - **`android-emu-screens`** (Linux `linux_x2`, Android emulator, `scripts/emu-screenshots.sh`): builds a debug APK, boots the preinstalled `emulator` AVD (also `emulator-35`, `emulator-36`) and sends the same deep links straight to `MainActivity`. Gives up if the emulator hasn't booted within 5 minutes (`BOOT_TIMEOUT`, printing the end of the emulator log); the build stops at 20 minutes. Codemagic offers Linux machines only to teams with billing enabled.
 - **Never on push.** No workflow in `codemagic.yaml` has a trigger, the store builds included. When Claude may start them without asking (the per-feature minute budget) is in `CLAUDE.md`.
 
@@ -121,6 +122,7 @@ Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE
 | `SIM_TEXT_SIZES` | iOS | off | The phone's text size, by its `simctl` name; several take turns ("Larger text", below). |
 | `SIM_FLOWS` | iOS | off | Real taps, by name ("Real taps", below). |
 | `SIM_RUNTIME` | iOS | newest | An older iOS, such as `16.2` ("Older iOS", below). |
+| `SIM_CONFIGURATION` | iOS | `Debug` (`Release` on `ios-sim-old`) | How the app is built. `Release` is the store's configuration, with no console lines in `app-console.log`; `Debug` has them, and `SIM_STILLS` needs it. |
 | `BOOT_WAIT`, `FLOW_WAIT` | iOS | `300`, `240` | Seconds before a simulator that won't boot, or a stuck flow, is stopped. |
 | `SIM_STILLS` | iOS | off | With `launch` only: stills this many seconds after each launch (`"3 6 9"`; each launch lasts at least until the last one) and a timeline of the app's console ("A crash at launch", below). |
 | `OPEN_WAIT` | iOS | `45` | Seconds to wait for a screen to say it opened. A crashed app never does, so lower it for that check. |
@@ -146,6 +148,31 @@ The app's own screens with sample data (`src/screenshot/sampleScreens.ts`, left 
 | `rank` | What follows saving a rated wine: its place in the cellar |
 | `wine` | A wine's details |
 | `ranking` | The ranking-preference question, unanswered |
+| `shop` | The 21+ question before Wine-Searcher opens |
+| `badge-tiers` | The badge tiers, without the profile they open from, which needs an account |
+| `quiz` | The taste quiz, answered as far as the grape question |
+
+### Measurements (`DECANTI_LAYOUT`, `DECANTI_NATIVE`)
+
+A picture needs eyes, and Maestro calls covered text visible. So in these builds the app measures its own screens (`src/screenshot/evidenceWatch.ts`, left out of normal builds) and logs the answer, once a screen holds still:
+
+```
+DECANTI_LAYOUT PASS check=share-open root=24 bar=583
+DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under the tab bar
+```
+
+`bar` is the top edge of Apple's real tab bar. Nothing is logged before that bar has arrived; if it never does, the missing PASS fails the run. A control passes when it is between the status bar and that edge, a touch at its middle and near each edge would land on it, and nothing is painted over it there. Any FAIL fails the flow or the screen. `menu`, `share`, `after-save`, `rank`, `wine`, `shop`, `badge-tiers` and `quiz` also fail without their own PASS. The lines are in `measured.log` for screens and `<flow>-evidence.log` for flows.
+
+| Checks | Measured |
+| --- | --- |
+| `ranking-open`, `ranking-middle`, `ranking-end`, `ranking-momentum` | The fade is there while choices are below, leaves the first choice clear, and is gone at the last one; it isn't see-through or behind the choices. `ranking-momentum` needs the list to glide at least 20px further than the finger moved, over at least 50 ms, up to the last choice: a run where it never does fails. "Not now" can be tapped |
+| `menu-cards`, `menu-prices`, `menu-last` | A score and a price on four of the five sample wines, on the top row; whole prices and labels, buttons apart; which prices stack (375 wide, default text); the last card's buttons at the end of the list |
+| `menu-saved:<price>` | Neither the card, on the page and on the screen, nor anything in it moved by over half a pixel when the button turned to "Saved to try", and that label is whole |
+| `type-form:<wishlist or cellar>:<opened or asked>` | All seven types and the line under them, above the button |
+| `share-open`, `share-scrolled`, `share-closed-by-<title or grabber>` | Title and Cancel; the same with the middle scrolled; what the finger was on when the sheet closed |
+| `saved-buttons`, `shop-age`, `wine-details`, `badge-tiers`, `quiz-grapes` | Each sheet's title or name, and its buttons |
+| `reminders-set:<n>`, `reminders-cancelled:<n>` | The reminders iOS lists as pending: each is for a wine on Want to try, and for the next 10:00 (the day after when that is under 5 hours away), worked out apart from the app's own code. The time is the one the app sent: on iOS `getPending` hands back the app's own schedule, not iOS's trigger |
+| `icon:<launch>:<white or red>` | The icon iOS says the app has at each launch, against the one picked |
 
 ### Larger text (`SIM_TEXT_SIZES`, iOS)
 
@@ -155,9 +182,9 @@ On every screen the app logs `DECANTI_TEXT root=<px>`, the size it is really dra
 
 ### Real taps (`SIM_FLOWS`, iOS)
 
-[Maestro](https://docs.maestro.dev) taps through the running app, by the text and labels VoiceOver would read. The flows are `mobile/flows/*.yaml`; the comment at the top of each names the screen it starts on, and `fresh: yes` reinstalls the app first. They run in the first appearance only, at each text size. `scripts/sim-prepare.sh`, the workflow's first step, downloads the pinned Maestro, stops if its checksum isn't the publisher's, and starts it once (it needs Java 17).
+[Maestro](https://docs.maestro.dev) taps through the running app, by the text and labels VoiceOver would read. The flows are `mobile/flows/*.yaml`; the comment at the top of each names the screen it starts on, and `fresh: yes` reinstalls the app first. They run in the first appearance only, at each text size. Its other lines: `needs:` lists the measurements that have to pass, `resize:` changes the text size with the app open once the taps are done (`needs resized:` is then measured again, and a run already at that size fails), and `relaunches:` is for `app-icon` alone, which restarts the app itself. Every other flow fails if the app restarts. `scripts/sim-prepare.sh`, the workflow's first step, downloads the pinned Maestro, stops if its checksum isn't the publisher's, and starts it once (it needs Java 17).
 
-A flow that needs to scroll makes short, slow swipes until its target is above the note "Your cellar is saved on this phone only.", which ends the list in a build with no server, then one more. That way momentum can't carry the target past.
+A flow that needs to scroll makes short, slow swipes until its target is above the note "Your cellar is saved on this phone only.", which ends the list in a build with no server, then one more. That way momentum can't carry the target past. The proof is the tap that follows and what it does, never "visible" (see the limits below).
 
 Each flow ends in exactly one line, in the step log and `screenshots/flows.log`:
 
@@ -167,36 +194,50 @@ DECANTI_FLOW PASS name=menu-taste size=accessibility-extra-extra-extra-large dev
 
 `size=default` means `SIM_TEXT_SIZES` wasn't set. The build fails on a FAIL or a missing line, with the cause above it, and `native_checks.py` prints `NO EVIDENCE`. The screenshots beside it help to see why; they never count as a pass.
 
-**The default batch**, a real iPhone SE at the largest text size, in two runs:
+**The runs that settle waiting checks**, on a real iPhone SE. Each fits the 20 minutes after which the workflow stops and may lose its files:
 
 ```
-python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_SCREENS=none --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_FLOWS="menu-taste menu-reminder tab-bar" --out <scratchpad>/flows-1
-python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_SCREENS=none --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_FLOWS="share-sheet after-save wine-details ranking-dialog menu-no-type" --out <scratchpad>/flows-2
+# 1. First, as the cheapest proof that the measuring works on a simulator. Largest text: #537. 14.5 minutes (passed, build 6b2ec916cb6e10cd7a61d734).
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-no-type --var FLOW_WAIT=330 --out <scratchpad>/run-1
+# 2. Largest text: #381, #406/#414/#419. 14.5 minutes (passed, build 6b2eccc0ca25389141c2f737).
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS="badge-tiers quiz" --var SIM_FLOWS="ranking-dialog share-sheet" --var FLOW_WAIT=330 --out <scratchpad>/run-2
+# 3. Default text: #405, #348, and the pictures of #406's sheets. About 13 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=large --var SIM_SCREENS="rank after-save share wine shop badge-tiers quiz" --var SIM_FLOWS="menu-prices menu-reminder" --var FLOW_WAIT=330 --out <scratchpad>/run-3
+# 4. iOS 16.2: #640. About 13 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.2 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=app-icon --var FLOW_WAIT=420 --out <scratchpad>/run-4
+# 5. Largest text: #388, alone because run 2 had no room for it. About 13 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-cards --var FLOW_WAIT=330 --out <scratchpad>/run-5
 ```
 
-Expect about 12 Mac minutes for each (an estimate from build 6b2e05ee33f0fcfcefc6441b: 9.9 minutes for two flows, of which about 3 to build). Together they are about the whole 25-minute budget of a batch, so nothing else fits beside them. The workflow stops at 20 minutes and may then lose its files. To run one slow part alone, name only that flow or screen.
+The other minutes are estimates: a build has cost about 4 to 5 before its first screen, and once 10 on a slow machine (6b2ec916), and a flow about 2 (five flows took 15.1, build 6b2e469dde917bfa14402e50; a 16.2 run 12.5, 6b2e8fa5). These flows are longer. Together they pass a batch's 25 minutes, so ask first or run them in separate batches. To run one slow part alone, name only that flow or screen.
 
 What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`. "Partly" means the rest of the line still needs eyes on the pictures, a phone or an account:
 
 | Flow | Check | Settles | Still open |
 | --- | --- | --- | --- |
 | `menu-taste` | #327 | Partly: the line opens the sliders and a second tap closes them, at the size run | The smooth unfold, and the colour after a tap |
-| `share-sheet` | #406, #414 | Partly: "Share it" and Cancel can be tapped | Swiping the sheet, the Shop age question, badge tiers, the quiz |
-| `after-save` | #406 | Partly: Done can be tapped | "Log another" clear of the tab bar (look at the picture) |
-| `wine-details` | #419 | Partly: the details open and close | The layout (look at the picture) |
-| `ranking-dialog` | #381 | Partly: the last choice scrolls in and "Not now" works | The fade (the `top` and `bottom` pictures), a momentum scroll |
+| `share-sheet`, with the `badge-tiers` and `quiz` screens (largest text) | #406, #414, #419 | All but "look as before at the default size" | That clause stays open until someone compares run 3's pictures with the same sheets drawn in Chromium, at 375x667 and the default size, from commit `bf7cab31`, the last one before #445 changed them. The iPhone's own text drawing will differ a little; look for moved or resized parts. The saved wine is a sample, not a real save. Badge tiers open by themselves, not from a profile |
+| `after-save` | #406 | Nothing more than `share-sheet` does | |
+| `ranking-dialog` (iPhone SE, largest text only) | #381 | In full, once someone has seen the fade in the `top` picture | How the fade looks: it is measured as solid and in front of the choices, not judged. Text sizes past 150%, where the app stops growing. An earlier PASS, in build 6b2e469dde917bfa14402e50, is void: the list never moved (#627) |
+| `ranking-skip` | #381 | Partly: "Not now" can be tapped | As above |
 | `tab-bar` | #335, #390 | Nothing: those checks are about being offline. It shows that Cellar, Add, Stats and More of the real bar open their pages (there is no Social tab without an account) | All of both checks |
-| `menu-reminder` | #348 | Partly: iOS asks once, on the first save, and not on the second | The reminder at 10:00 and its cancelling |
-| `menu-no-type` | #537 (largest text) | Partly: saving with no type asks for one, then saves | All seven types in view (the `opened` and `asked` pictures), and "Add to cellar" |
-| `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | A real first run and guest account, a basic scan of a menu, iOS 15 |
+| `menu-reminder` | #348 | The iOS half: iOS asks once, lists a reminder with the right time, and drops it when the wine leaves Want to try | The notification arriving at 10:00: iOS only repeats the time the app sent. Android |
+| `menu-no-type` (largest text) | #537 (largest text) | In full | A menu really scanned: this is the sample one |
+| `menu-cards` (largest text) | #388 | In full | A menu really scanned: this is the sample one |
+| `menu-prices` (`large`, iPhone SE only) | #405 | In full | A menu really scanned, and a movement that is over again within about half a second |
+| `app-icon` on `ios-sim-old` (iOS 16.2) | #640 | In full, for iOS 16.2 | Other iOS versions. A quit between two of its own restarts that leaves no crash report |
+| `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | A real first run and guest account, a basic scan of a menu, iOS 15. |
 | `ocr-plain` on `ios-sim-old` | #333 | Partly: on iOS 16.2 the app picks the plain core (`simd=false`, or the run fails) and it reads the sample label | iOS 15.0 to 16.1 and 16.3 |
-| the `menu` screen (`large` and the largest size) | #388, #405 | Partly, by looking: prices and buttons | Changing the size with results open, "Saved to try" on each price |
 | the `pro` screen | #416 | Partly, by looking: the top of the sheet | Prices, plans, trial and Restore |
 
 Limits:
 
-- Maestro sees an element as visible even when the tab bar or a pinned footer covers it, so a flow taps things and waits for what the tap should do. "Visible" alone says nothing about overlap.
-- The app is a web page inside the app shell, and Maestro's documentation doesn't cover that on iOS. The labels are matched against the app's code and Chromium only until the first run.
+- Maestro sees an element as visible even when the tab bar or a pinned footer covers it, and even when the scrolling box it sits in hides it (#627), so a flow taps things and waits for what the tap should do. "Visible" alone says nothing about overlap, or about having scrolled. `above:` compares only the top edges.
+- With several matches, Maestro takes the one nearest to its `above:` or `below:` anchor, even one hidden behind a sheet. In run 1 (build 6b2eb60fb7d2079cc5050512) it tapped a menu card's "Add to cellar" behind the form. Give a tap an anchor that only the right button can be past.
+- Chromium scrolls and draws a little differently from iOS. It missed #628, where iOS 26.5 opened the wine form scrolled past its first types, so only a simulator run settles a check.
+- `ranking-dialog` fails by design where the list hardly scrolls: it needs the heading to leave the top of the screen, which only an iPhone SE at the largest text size gives. Use `ranking-skip` elsewhere.
+- The app is a web page inside the app shell, and Maestro's documentation doesn't cover that on iOS. The labels do work there: seven of the flows have passed on an iPhone SE with iOS 26.5 (#623).
+- `menu-reminder` runs as if someone were signed in, because without an account the app never cancels a reminder.
 - The app runs on the phone alone here: no account, purchases, ads, camera or airplane mode.
 
 ### The on-device OCR check (`ocr`, `ocr-plain`)
@@ -290,16 +331,19 @@ In the Codemagic UI: app → Start new build → the workflow and branch → add
 
 iPhones on iOS 15 to 16.3 have no WebAssembly SIMD. `ios-sim-old` is the same run on iOS 16.2: it downloads that simulator, runs the OCR check on the plain core (`ocr-plain`) and, after a fresh install, adds a wine with real taps (`guest-save`). The run fails unless `ocr-check.log` also has `DECANTI_OCR_ENGINE simd=false`, which shows the app would pick the plain core there by itself (required below iOS 16.4).
 
+It is a **Release** build (`SIM_CONFIGURATION`), like the store's. The first run on 16.2 was a Debug build and crashed at launch, because its `App.debug.dylib` linked to `SwiftUICore`, which iOS 16.2 doesn't have (build 6b2e4a4de3aa42ddb0adf8cb, #627). TestFlight build 129 doesn't link to it. The run also puts this build through the store's check and saves what it says in `screenshots/links.log`; the launch is the real test, so a FAIL there doesn't stop it. It still differs from the store build: it is made for the simulator, by Xcode 26.6 rather than the newest, signed ad hoc, and in screenshot mode.
+
 ```
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.2 --out <scratchpad>/old-ios
 ```
 
 - `SIM_RUNTIME` sends `native_checks.py` to `ios-sim-old`, which stays on Xcode 26.6: [Apple's table](https://developer.apple.com/support/xcode/) gives Xcode 27 simulators for iOS 17 and later only, and Xcode 26 for iOS 15 and later. Setting it on `ios-sim-screens` works only for the versions its Xcode has.
 - If that iOS can't be installed, the run fails and says so. It never uses another version instead.
-- **A real iPhone SE** for today's app: add `--var SIM_RUNTIME=26.5` (the commands under "Real taps"). That iOS comes with the Xcode 26.6 image, so nothing is downloaded. [Codemagic's page for the image](https://docs.codemagic.io/specs-macos/xcode-26-6/) lists no SE among its ready-made simulators, so the script creates one; iOS 26 supports the SE, but that the creation works there is not confirmed until a run.
+- **A real iPhone SE** for today's app: add `--var SIM_RUNTIME=26.5` (the commands under "Real taps"). That iOS comes with the Xcode 26.6 image, so nothing is downloaded. [Codemagic's page for the image](https://docs.codemagic.io/specs-macos/xcode-26-6/) lists no SE among its ready-made simulators, so the script creates one (this worked in build 6b2e104ac76bd38c6c9eca39). For the app's console lines, add `--var SIM_CONFIGURATION=Debug`.
 - `SIM_FLOWS=none` turns off the workflow's own `guest-save`, and `SIM_SCREENS=none` its OCR check.
 - `xcodebuild` is reported to offer iOS 16.0 and later, so 15.x will probably fail at the download. iOS 15.0 to 15.3, which prove the most for #519, still need a phone.
-- Not run yet. Expect 13 to 20 minutes, most of it the download; the workflow stops at 20.
+- **`guest-save` passes on iOS 16.2** (build 6b2e8fa55f21346f0a8a57dd). The run before it was stopped by "You have changed the icon for Decanti", an alert the app itself caused at launch (#640). After "Done" the app asks for an App Store review, so the flow taps "Not Now" when it appears.
+- On iOS 16.2 a Release build passes both `guest-save` and `ocr-plain` (the same build, 12.5 minutes, with `FLOW_WAIT=330`). The first step, with the iOS download, took 2 to 5 minutes; the workflow stops at 20.
 
 ## 8. Recommended release order
 

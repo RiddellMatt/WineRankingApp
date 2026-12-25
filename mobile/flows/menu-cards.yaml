@@ -1,5 +1,9 @@
-# Opens a wine from the cellar and closes its details (#419).
-# screen: cellar
+# Menu results at the largest text size: each card's layout, and the last card's
+# button clear of the tab bar (#388).
+# screen: menu
+# needs: menu-cards menu-last
+# resize: large
+# needs resized: menu-cards
 appId: com.northline.decanti
 ---
 # The script has already launched the app. This only brings it forward: an empty
@@ -15,7 +19,7 @@ appId: com.northline.decanti
     times: 25
     while:
       notVisible:
-        text: "Barolo Riserva, show details"
+        text: "Not enough to score this one"
         above: "Your cellar is saved on this phone only\\."
     commands:
       - swipe:
@@ -26,14 +30,27 @@ appId: com.northline.decanti
     start: "50%,60%"
     end: "50%,47%"
     duration: 1500
-- tapOn: "Barolo Riserva, show details"
+# To the end of the list, however far the swipes above went.
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1000
+- takeScreenshot: end
+# Near the bottom edge of the last button. Under the tab bar, this would change
+# tabs. "below" compares top edges, and the text it names is on screen here.
+- tapOn:
+    text: "Save to try"
+    below: "Not enough to score this one"
+    point: "50%,90%"
 - extendedWaitUntil:
-    visible: "Edit"
+    visible: "Add to wishlist"
     timeout: 15000
-- assertVisible: "Share Barolo Riserva"
-- assertVisible: "Delete Barolo Riserva"
-- takeScreenshot: open
 - tapOn: "Close"
 - extendedWaitUntil:
-    notVisible: "Delete Barolo Riserva"
+    notVisible: "Add to wishlist"
     timeout: 10000
+# The script now changes the text size with these results still open.
+- assertVisible: "Not enough to score this one"

@@ -1,0 +1,1 @@
+- [x] **Decide the 13 privacy mismatches** (2026-12-24, issue #594 pull request) You said to draft fixes for all 13 in chat on 2026-12-25 and approved the wording by merging the pull request for #642. The Gemini one stays with #616 and #597. When you fill in App Privacy, use the corrected answers ([Privacy manifest](#privacy-manifest)).

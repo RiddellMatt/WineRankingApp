@@ -168,6 +168,7 @@ import {
   updateRankingPreference,
   type UserProfile,
 } from './lib/profileDb'
+import { answeredRead, nameLoad, startedRead, unansweredRead, type ProfileRead } from './lib/nameLoad'
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
 import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
@@ -477,6 +478,8 @@ export default function App() {
   const [profileOrder] = useState(createProfileOrder)
   /** The latest launch load: whose profile, and how it went. Any read that answers counts. */
   const profileLoadRef = useRef<{ userId: string; state: 'loading' | 'loaded' | 'failed' } | null>(null)
+  /** The same load as the screen shows it, so that Edit profile can say the name didn't come (#643). */
+  const [profileRead, setProfileRead] = useState<ProfileRead | null>(null)
   /** Whose launch check has had its answer this sign-in, store included. An edit's own profile read isn't one (#564). */
   const launchCheckedRef = useRef<string | null>(null)
   const launchRunningRef = useRef(false)
@@ -900,6 +903,7 @@ export default function App() {
       const opened = () => void evidence.then((m) => {
         void m.logTextSize()
         void m.logEvidence(`${SCREENSHOT_OPENED_TAG}${screen}`)
+        void samples.then((s) => s.watchEvidence())
       })
       setFormOpen(false)
       setYearRecapOpen(false)
@@ -915,7 +919,7 @@ export default function App() {
       void samples.then(async (m) => {
         if (!m.isSampleScreen(screen)) timers.push(window.setTimeout(opened, 300)) // Once React has drawn it.
         else if (await m.openSampleScreen(screen, {
-          setView, setPlan, setPaywallSource, setTopShare, setRankReveal, setRankingSetupOpen, openMenuWishlistDraft,
+          setView, setPlan, setPaywallSource, setTopShare, setRankReveal, setRankingSetupOpen, setTasteQuiz, openMenuWishlistDraft,
         })) opened()
       })
       if (screen === 'add') {
@@ -1170,6 +1174,8 @@ export default function App() {
       profileLoadRef.current = { userId, state: 'failed' }
       if (unread) noteUnconfirmed(userId)
     }
+    nameRetryUnansweredRef.current = null
+    setProfileRead({ userId, reading: false, failed: unread })
     setProfile((current) => (current?.id === userId ? current : null))
   }
 
@@ -1194,6 +1200,20 @@ export default function App() {
   /** Loads the profile again unless it already came. Starts over when a load is still waiting. */
   function retryProfile() {
     if (profileLoadRef.current && profileLoadRef.current.state !== 'loaded') setProfileRetry((n) => n + 1)
+  }
+
+  /** Whose tap on Try again, by the name, is still being shown. */
+  const [nameRetryFor, setNameRetryFor] = useState<string | null>(null)
+  /** Whose Try again no read has answered yet, so it can't stay on "Trying…" for good. */
+  const nameRetryUnansweredRef = useRef<string | null>(null)
+  function retryName() {
+    const userId = accountId
+    if (!userId) return
+    // Long enough to see that the tap did something, when the answer comes at once.
+    setNameRetryFor(userId)
+    nameRetryUnansweredRef.current = userId
+    window.setTimeout(() => setNameRetryFor((current) => (current === userId ? null : current)), TRYING_MS)
+    retryProfile()
   }
 
   /** Upload the wines saved on this device. A free account takes what fits. */
@@ -1315,11 +1335,13 @@ export default function App() {
   // Load profile for signed-in users, and again (`profileRetry`) after a load that failed.
   useEffect(() => {
     if (!cloudUser) {
+      nameRetryUnansweredRef.current = null
       profileLoadRef.current = null
       launchCheckedRef.current = null
       setLaunchChecked(null)
       profileOrder.forgetStore()
       setProfile(null)
+      setProfileRead(null)
       setFreeUnlessStore(null)
       setShownBeforeStore(null)
       setPlanReadFor(null)
@@ -1335,17 +1357,22 @@ export default function App() {
         noteUnconfirmed(userId)
       }
       setProfile((current) => (current?.id === userId ? current : null))
+      // The read made once it is back is a first one again: nothing to say while it runs.
+      nameRetryUnansweredRef.current = null
+      setProfileRead(null)
       setProfileLoaded(true)
       return
     }
     // A retry keeps the screen as it is.
     if (profileLoadRef.current?.userId !== userId) {
+      nameRetryUnansweredRef.current = null
       setProfileLoaded(false)
       setPlanReadFor(null)
       launchCheckedRef.current = null
       setLaunchChecked(null)
     }
     profileLoadRef.current = { userId, state: 'loading' }
+    setProfileRead((current) => startedRead(current, userId))
     launchRunningRef.current = true
     let cancelled = false
     /** The read the screen was given while the store was still being asked. */
@@ -1356,6 +1383,11 @@ export default function App() {
       // Shown as Pro on the saved plan, which has just run out.
       setProfile((current) => (current?.id === userId ? { ...current, isPro: false } : current))
     }, PROFILE_QUIET_MS)
+    // Only a tap on Try again is timed: a first load says nothing until it fails (#643).
+    const retryWait =
+      nameRetryUnansweredRef.current === userId
+        ? window.setTimeout(() => setProfileRead((current) => unansweredRead(current, userId)), PROFILE_QUIET_MS)
+        : undefined
     let storeWait: number | undefined
     let screenWait: number | undefined
     /** The answer already on screen, which the end of the load must not apply again: a name may have been saved since. */
@@ -1381,6 +1413,11 @@ export default function App() {
       try {
         let ticket = profileOrder.start()
         let p = await fetchMyProfile()
+        if (p && !cancelled) {
+          nameRetryUnansweredRef.current = null
+          window.clearTimeout(retryWait)
+          setProfileRead((current) => answeredRead(current, userId))
+        }
         if (p) hear(p, ticket)
         if (
           !cancelled &&
@@ -1464,6 +1501,7 @@ export default function App() {
       cancelled = true
       launchRunningRef.current = false
       window.clearTimeout(quiet)
+      window.clearTimeout(retryWait)
       window.clearTimeout(storeWait)
       window.clearTimeout(screenWait)
     }
@@ -1928,7 +1966,8 @@ export default function App() {
   }, [])
 
   useHowWasIt({
-    userId: cloudUser?.id ?? null,
+    // Screenshot builds have no account, and without one nothing cancels a reminder.
+    userId: cloudUser?.id ?? (SCREENSHOT_MODE ? 'screenshot' : null),
     ready: cellarReady,
     wines,
     // Opens the form to log and rate that wine.
@@ -3126,6 +3165,8 @@ export default function App() {
             rankingPreference={rankingPreference}
             highlightSubscription={accountHighlight}
             onProfileSaved={handleProfileSaved}
+            nameLoad={nameLoad(profileRead, accountId, nameRetryFor === accountId)}
+            onRetryName={retryName}
             onRankingPreferenceSaved={(preference) => applyRankingPreference(preference, 'settings')}
             onProUnlocked={handleProUnlocked}
             away={away !== null}

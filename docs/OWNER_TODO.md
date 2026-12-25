@@ -10,15 +10,21 @@ Newest first under To do. Each item says where it came from and why it matters. 
 
 Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a link for the full steps.
 
+### Pull requests waiting for your decision
+
+- [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
+- [ ] [#649](https://github.com/RiddellMatt/WineRankingApp/pull/649): Account deletion: take Decanti off the person's Apple Account (#615)
+- [ ] [#667](https://github.com/RiddellMatt/WineRankingApp/pull/667): A neutral default display name for accounts created without one
+
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
-3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
-4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
-5. OK the [first friends migration](#friends-see-only-what-the-app-needs-593): it limits friend lookup, and the next TestFlight build needs it. The second one waits for that build.
+2. [Shift tasks](#shift-tasks-merging-and-ending): paste one line into the launcher chat, so shifts can merge their own to-do and docs updates.
+3. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
+4. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
+5. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
 **In your phone's browser or mail**
 
@@ -39,18 +45,19 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-3. [Turn on AI scan (Gemini) billing with a monthly cap](#launch-plan-547-2026-12-23) (#597). You chose the paid tier so Decanti can be offered in Europe; the photo notice (#616) can't go live before it's on.
-4. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
-5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
-6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
-7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
-8. [Security checklist](#security-documents-594): read it and sign before the release build, with four short decisions and settings.
-9. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+3. [Move decantiwine.com to Cloudflare](#move-the-website-to-cloudflare-then-make-the-repo-private), so the repo can go private. About 15 minutes.
+4. [Turn on AI scan (Gemini) billing with a monthly cap](#launch-plan-547-2026-12-23) (#597). You chose the paid tier so Decanti can be offered in Europe; the photo notice (#616) can't go live before it's on.
+5. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
+6. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
+7. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
+8. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
+9. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
+10. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
 ### Waiting for the next TestFlight build
 
 - [Open and sign in on the Capacitor security update](#capacitor-security-update-one-look-on-your-iphone): two minutes, first thing on that build.
-- [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495), and an [iPhone on iOS 15 or 16](#old-iphones-519) (release blocker).
+- [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495), and an [iPhone on iOS 15](#old-iphones-519) (release blocker).
 - Watch for Apple's [privacy manifest email](#privacy-manifest) after the upload.
 
 ### Can wait
@@ -67,6 +74,15 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   1. On Android the app reads the Play install referrer (which ad or link led to the install) and sends it to PostHog with the account identifier.
   2. In Play Console → App content → Data safety, see whether that needs an answer under "App activity" or "Device or other IDs", used for analytics. If you're unsure, ask Claude in chat for the planned answers; no report has checked this form yet.
   Why: Google compares the form with what the app sends, the same way Apple does with App Privacy.
+
+### Shift tasks: merging and ending
+
+- [ ] **Paste one line into the "Decanti shift launcher (Haiku)" chat** (2026-12-25, Decisions chat). You approved the wording there, but the app only lets the chat the tasks belong to change them.
+  1. Open the "Decanti shift launcher (Haiku)" session in the Claude app.
+  2. Paste: `Make the two edits in this comment to both scheduled tasks, Decanti day shift and Decanti night shift, and change nothing else: https://github.com/RiddellMatt/claude-roles/issues/52#issuecomment-8070131332. I approve this change.`
+  3. If it is refused there too, open https://claude.ai/code/routines and make the same two edits in each task.
+  4. Tell the Decisions chat. It reads both tasks back and removes the "Never merge" line from claude-roles #52.
+  Why: until then shifts can't merge their own to-do and docs updates, so those keep waiting for you.
 
 ### Where installs come from (#538)
 
@@ -107,25 +123,27 @@ Added 2026-12-24 by the day shift (10:10am ET; log on #457).
 
 ### Friends see only what the app needs (#593)
 
-Added 2026-12-24 by the night shift, order changed the same night. Two database changes (migrations) with one server function between them. Claude applies each migration after your OK in chat, and deploys the function without asking.
+Added 2026-12-24 by the night shift, order changed the same night. Two database changes (migrations) with one server function between them. The first migration is applied and the `find-friend` function is deployed (2026-12-25). Claude applies the second after your OK in chat.
 
-- [ ] **OK the first migration, `20261226_friend_profiles_and_lookup_limit.sql`** (2026-12-24, PR #607). Reply "apply the first friends migration" in chat, before or after the pull request is merged. Claude applies it and signs in as both test accounts to check lookup, its limit and the friend list. Once the pull request is merged too, Claude deploys the `find-friend` function and makes a real call. Builds already on phones keep working. Why: it limits friend lookup to 20 a day per account, and the next build can't add friends by email without it.
 - [ ] **Then put the merged change on phones** (2026-12-24, PR #607). Ask Claude for a TestFlight build whenever you next want one; it doesn't need its own. Claude checks first that the migration is in and `find-friend` is deployed: any build made from `main` after the merge needs both. On that build, signed in: open Social, check the feed and your friends show names and photos, open a friend's cellar, and send and cancel one friend request (the address you typed shows under the name). Why: the second migration must wait for this build.
 - [ ] **OK the second migration, `20261227_profiles_owner_only.sql`, once every tester has that build** (2026-12-24, PR #607). In App Store Connect, TestFlight, check that nobody still uses an older build (expire the older ones if unsure), and the same for any Android testers. Then reply "apply the second friends migration". Claude applies it and checks it with both test accounts; open Social once more afterwards. Someone on an older build would see friends without names and an empty friend feed, and couldn't add anyone by email, until they update; their own cellar, scans and purchases keep working. Why: this is the step that makes profiles private to their owner and the lookup limit complete, so it should be in before the public release.
 
-### Launch stops waiting for a silent store (#564 gap 3, PR #587)
+### Move the website to Cloudflare, then make the repo private
 
-Added 2026-12-24 by the day shift (10:10am ET; log on #457).
-
-- [ ] **Say whether a failed name load should get its own message.** After a failed profile read while online, Edit profile fades the name field and says nothing. The UX tester suggests "Couldn't load your name." with Try again. That is new wording, so it waits for you; it would be a small follow-up pull request.
+- [ ] **Move decantiwine.com's DNS to Cloudflare** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3), open since 2026-12-18). About 15 minutes at a computer.
+  1. In Cloudflare, add `decantiwine.com` as a site. It copies the domain's existing DNS records.
+  2. Before switching, compare Cloudflare's list with GoDaddy's DNS page. Every record must be there, above all the email ones (MX and TXT): info@decantiwine.com runs on them. If one is missing, add it, or send Claude a screenshot of both lists.
+  3. At GoDaddy, change the domain's nameservers to the two Cloudflare gives you. The domain stays registered at GoDaddy. If you set up [Google Search Console](#launch-plan-547-2026-12-23) after this, add its TXT record in Cloudflare instead.
+  4. Send a test email to info@decantiwine.com and check that it arrives.
+  5. In Cloudflare, make an API token with **Cloudflare Pages: Edit**, and save it in this repo under Settings → Secrets and variables → Actions as `CLOUDFLARE_API_TOKEN`. Never paste it in chat.
+  6. Tell Claude in chat. Claude moves the website's deploy and checks that the site loads, then goes through switching the repo to private with you.
+  Why: this repo is public, and the website can't stay on GitHub's free hosting once it's private.
 
 ### Night shift, 2026-12-24 (log on #457)
 
 Added 2026-12-24 by the night shift. Updated 2026-12-24 by the next night shift: #576 and the #564 pull requests have merged since.
 
-- [ ] **OK one simulator run for #570.** PR #576 is merged (2026-12-24): it adds timed stills to the launch check so the #570 question (did the crash page take 15 to 20 seconds, or was the build machine slow?) can be answered. The run is about 11 to 13 Mac minutes; the month's 250 free minutes are nearly used (248), so it would cost about $1.20. Until then #495's launch-crash check is unproven, not failed.
 - [ ] **#564: say how to test it on a phone.** The wording is settled (your choice A, merged in #601), and all three gaps are merged. Still yours: how should the phone check make the server miss a Sandbox purchase, or is that accepted as untested? Three phone checks wait on it.
-- [ ] **Rank #574** (saving a scanned wine keeps no grape or region, so the saved wine's likely score differs from the card's). Found tonight; not ranked.
 - [ ] **Delete the branch `claude/throwaway-launch-crash-495`** or tell Claude to. It crashes the app on purpose for the simulator check and must never be merged; it has no pull request.
 
 ### Security documents (#594)
@@ -136,8 +154,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   1. Open https://github.com/RiddellMatt/WineRankingApp/blob/main/docs/security/5-launch-checklist.md and read it, then any of the other four pages you want.
   2. Tell Claude in chat "signed", with the open items you accept for launch. Claude fills in the sign-off line with your name and the date.
   Why: it records what you knew was open when Decanti went public.
-- [ ] **Decide on an outside penetration test** (2026-12-24, issue #594 pull request). Reply in chat: "after launch" (recommended, once there are real users and revenue), "before launch", or "no".
-  Why: every check so far is our own. An independent company costs money and finds more when the app is settled and has something to protect.
 - [ ] **Read the settings Claude can't see** (2026-12-24, issue #594 pull request). About 15 minutes. Change nothing; send Claude the values or screenshots, never a secret itself.
   1. Supabase → Authentication → Sign In / Providers → Email: shortest password, "Confirm email", and how long the email code works.
   2. Supabase → Authentication → Rate Limits: every number. Then Sessions: time limits. Then Multi-Factor. Then Attack Protection: CAPTCHA.
@@ -149,10 +165,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   8. App Store Connect → Decanti → App Privacy: what is filled in today, and under Pricing and Availability, which countries.
   The AI scan tier has its own item (issue #597), and the ad consent messages are in [Google's ad consent messages](#googles-ad-consent-messages-558).
   Why: the security pages say "not checked" for each of these.
-- [ ] **Decide the 13 privacy mismatches** (2026-12-24, issue #594 pull request). Open https://github.com/RiddellMatt/WineRankingApp/blob/main/docs/security/6-privacy-mismatches.md#mismatches-for-matt and tell Claude "fix them all", or which to leave.
-  1. Claude then changes the privacy policy, the delete-account page, the iPhone privacy manifest and the planned answers in their own pull request.
-  2. When you fill in App Privacy in App Store Connect, use the corrected answers ([Privacy manifest](#privacy-manifest)).
-  Why: Apple compares the answers with what the app does, and the policy is a public promise.
 
 ### Wake a shift when you comment on GitHub (2026-12-24)
 
@@ -233,12 +245,12 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 ### Old iPhones (#519)
 
-- [ ] **Before release: find an iPhone on iOS 15.0 to 16.3** (2026-12-23, issue #519). Only if Claude can't get an old iOS simulator on Codemagic, which isn't known yet.
-  1. On your own or a borrowed iPhone, open Settings → General → About and read "iOS Version". An iPhone 6s, 7 or first-generation SE can't go past iOS 15, so it is the likeliest. Don't update it. 15.0 to 15.3 is best, then 15.4 to 15.8, then 16.0 to 16.3.
+- [ ] **Before release: find an iPhone on iOS 15** (2026-12-23, updated 2026-12-25, issue #519). iOS 16.2 now passes in the simulator: the app opens, a wine saves and the basic label scan works. A simulator for iOS 15 probably can't be installed, so iOS 15 needs a real phone.
+  1. On your own or a borrowed iPhone, open Settings → General → About and read "iOS Version". An iPhone 6s, 7 or first-generation SE can't go past iOS 15, so it is the likeliest. Don't update it. 15.0 to 15.3 is best, then 15.4 to 15.8.
   2. Tell Claude the model and version, or that you can't find one. If you can't, say whether you accept releasing on the automated checks alone.
   3. On the first TestFlight build with this fix, install Decanti on that phone and open it. It should get past the launch screen.
   4. Tap "Try it first", save a wine, open Add, then scan a wine list with the basic scan. Tell Claude what you saw. Claude ticks the #519 and #333 lines in `docs/team/NATIVE_CHECKS.md`.
-  Why: before this fix the app could not start on these versions, which the App Store would still offer it to, and Claude can only test on newer ones.
+  Why: before this fix the app could not start on these versions, which the App Store would still offer it to, and Claude has only been able to test iOS 16.2 and newer.
 
 ### Store screenshots (#514)
 
@@ -376,7 +388,7 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 - [ ] **Check the privacy manifest after the next TestFlight upload** (2026-12-19, issue #323, privacy manifest PR)
   1. After the next upload, look for an App Store Connect email with "ITMS-91053" or "Missing API declaration" (it may go to your Yahoo address). If one comes, paste its list of APIs to Claude.
-  2. When you fill in App Privacy in App Store Connect, use the answers in `docs/LAUNCH_READINESS.md` section 2. The manifest declares the same things, so keep them matching. If you answer differently (for example, label photos linked to the user), tell Claude so the manifest can be changed to match.
+  2. When you fill in App Privacy in App Store Connect, use the answers in `docs/LAUNCH_READINESS.md` section 2. The manifest declares the same things, so keep them matching. If you answer differently (for example, location as coarse), tell Claude so the manifest can be changed to match.
   Why: Apple checks the app's own manifest at upload and can reject a build if it's missing an API reason or disagrees with the App Privacy answers.
 
 ### Promo codes
@@ -583,9 +595,19 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 - [x] **Close #511** (whites named by place labelled red). Done 2026-12-25 by the day shift: fixed on `main` by #544, re-read in the code; closed with the evidence on the issue. Your own menu-scan test stays on #537.
 - [x] **#430, confirm the scheduled scan-photo clean-up ran.** Done 2026-12-25: four scheduled runs succeeded (12-22 to 12-25) and no scan photo older than 48 hours is left. Closed.
+Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
+
+- [x] **Decide on an outside penetration test** (2026-12-24, issue #594 pull request). Answer: after launch.
+- [x] **OK one simulator run for #570** (2026-12-24, night shift). Answer: wait until Jan 1, when the free Mac minutes reset. Recorded on #570.
+- [x] **Rank #574** (2026-12-24, night shift). Ranked `p2` by Product.
+- [x] **OK the first migration, `20261226_friend_profiles_and_lookup_limit.sql`** (2026-12-24, PR #607). Matt gave the OK in the launcher's chat on 2026-12-25. Applied the same morning and checked through the live API as the Pro test account: lookup returns only id, name and photo; the 21st try in a day answers 429; signed-out and direct calls are refused. PR #607 merged (`3de297a`) and `find-friend` deployed, version 1, with real calls and a clean log.
+- [x] **Decide the 13 privacy mismatches** (2026-12-24, issue #594 pull request) You said to draft fixes for all 13 in chat on 2026-12-25 and approved the wording by merging the pull request for #642. The Gemini one stays with #616 and #597. When you fill in App Privacy, use the corrected answers ([Privacy manifest](#privacy-manifest)).
 - [x] **Approve or change the proposed ranking of the 17 issues the night shift filed.** Done 2026-12-25: Matt approved it in chat ("go ahead with the 17 as proposed"). They are labelled, and Product ranked the other 23 issues that had no priority ([the shift log](https://github.com/RiddellMatt/WineRankingApp/issues/457#issuecomment-8066607107)).
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
+Added 2026-12-24 by the day shift (10:10am ET; log on #457).
+
+- [x] **Say whether a failed name load should get its own message.** After a failed profile read while online, Edit profile fades the name field and says nothing. The UX tester suggests "Couldn't load your name." with Try again. That is new wording, so it waits for you; it would be a small follow-up pull request. Answered by Matt in chat, 2026-12-25: yes, with that wording (#643).
 - [x] (merged 2026-12-24 on your word) **Decide PR #577 (#557, `gate:board`).** A grape counts only for its own type on saved wines too, so a saved wine's likely score can change after the update with no notice. Recommended: yes. Why: the menu card and the saved wine disagreed for the same bottle.
 - [x] (merged 2026-12-24 on your word) **Look at PR #578 (#542 part A).** A full free cellar with an unsent change still shows a wine at large text. It restyles the free-limit banner on short screens, which is why it comes to you. Read the gate comment on the pull request for its label and reason.
 Ticked 2026-12-24 by the day shift (10:10am ET): Matt merged both pull requests.

@@ -14,7 +14,7 @@ The database and photos are in Supabase's Canada (Central) region (Live). "Accou
 | Shared wines, their cards, and top 10 lists | Account; can't be taken back earlier (#552) | Live: no delete rule |
 | Photos sent for an AI scan | Deleted when the scan ends; leftovers within about two days | Code: `scan-photo-cleanup.test.ts`. Live: the daily job ran 12-22, 12-23 and 12-24, and the bucket was empty |
 | Scan counts and timings, and which label fields were corrected (no photo, no wine text) | Account | Live: `ai_scan_events`, `ai_scan_corrections` |
-| Push token, phone's time zone, a random ID for the install (used for invites) | Account; the token goes sooner when push is turned off | Live: `push_device_tokens`, `profile_devices`. Code: `register-push-token` |
+| Push token, phone's time zone, a random ID for the install (used for invites) | Account; the token and time zone go sooner if Apple or Google says the token no longer works | Live: `push_device_tokens`, `profile_devices`. Code: `register-push-token`, `dispatch-notification-push` |
 | Trial dates, Pro status, promo code used | Account | Live: `pro_trials`, `promo_code_redemptions` |
 | Guest accounts nobody comes back to | No clean-up | Live: job list |
 | Database backups | Unknown | Not checked: Supabase dashboard only |
@@ -43,12 +43,12 @@ The same terms say only Paid Services may be used when making an app available t
 
 - The sign-in, every table row tied to it, and its files in all four photo stores. Code: [`delete-account`](../../supabase/functions/delete-account/index.ts). Live: the deployed copy matches, and the table links delete with the account.
 - The copies on the phone. Code: [`clearLocalAccount.ts`](../../src/lib/clearLocalAccount.ts).
-- **It leaves:** the wine name in notices friends already got, the bare account ID in friends' wines that tagged the person (Live: table links), PostHog events (removed on request), entries in Supabase's sign-in log (#621; Live: `auth.audit_log_entries`), and purchase records at RevenueCat, Apple and Google. Code: nothing in `delete-account` contacts them. A full deletion wasn't run for this page.
+- **It leaves:** the wine, badge or journey name in notices friends already got, wines friends saved from the person's cellar (their note can carry the person's name; Code: [`wishlist.ts`](../../src/lib/wishlist.ts)) and cards friends shared of those wines (Code: [`ActivityFeed.tsx`](../../src/components/ActivityFeed.tsx), [`wineShare.ts`](../../src/lib/wineShare.ts)), the bare account ID in friends' wines that tagged the person (Live: table links), PostHog events (removed on request), entries in Supabase's sign-in log (#621; Live: `auth.audit_log_entries`), and purchase records at RevenueCat, Apple and Google. Code: nothing in `delete-account` contacts them. A full deletion wasn't run for this page.
 - Sign in with Apple: open in #615.
 
 ## Where this and the public promises differ
 
-13 items for Matt: [privacy mismatches](6-privacy-mismatches.md).
+13 were found: [privacy mismatches](6-privacy-mismatches.md) says where each stands.
 
 ## Privacy laws that may apply
 
