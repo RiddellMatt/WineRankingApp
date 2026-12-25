@@ -50,6 +50,6 @@ Audit finding 8: open in #618. See the [audit](../SECURITY_AUDIT.md).
 |---|---|
 | Builds install the exact versions in `package-lock.json`. | Code: `npm ci` in [`.github/workflows/`](../../.github/workflows/) |
 | Types, tests and lint run on every pull request. | Code: [`pr-checks.yml`](../../.github/workflows/pr-checks.yml) |
-| Known problems in the parts used by the app are found with `npm audit --omit=dev`. | Code: run 2026-12-25 on `main` after PR #606 (#592) merged: 2 findings, both moderate (#609). No store build has the update yet |
+| Known problems in the parts used by the app are found with `npm audit --omit=dev`. | Code: run 2026-12-25 on `main` after PR #606 (#592) merged: 2 findings, both moderate, not yet tracked in an issue. No store build has the update yet |
 | Problems in tools that run only on the build machine | Open in #609 |
 | Nothing warns us when a part gets a new advisory. | Live: Dependabot security updates are off. Open in #595 |
