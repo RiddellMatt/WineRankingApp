@@ -1,15 +1,10 @@
 # What may merge without Matt once it is labelled gate:auto. One "<glob> <kind>" per line,
-# first match wins. Kinds: todo, docs, tooling. Every changed file must match, or Matt merges.
+# first match wins. Kinds: todo, docs, matt. Every changed file must be todo or docs.
 # In a glob, * also matches across folders. gate-paths always wins over this file.
 # Used by scripts/gate-check (lowcountry plugin), which reads it from main.
+# Tests and scripts stay out: the deploy workflow runs them before it publishes the site.
 
-docs/owner-todo/*.md               todo
-docs/*.md                          docs
-
-# Nothing the app, the site or a store build is made from. vite.config.ts imports
-# scripts/harness/env.ts, apple-sign-in-logo.ts and store-badges.ts, so those stay out.
-scripts/*.test.*                   tooling
-scripts/fixtures/*                 tooling
-scripts/harness/!(env.ts)          tooling
-scripts/build-lists.mjs            tooling
-.github/workflows/pr-checks.yml    tooling
+docs/owner-todo/*.md      todo
+docs/team/APP.md          matt
+docs/SPEND_OVERRIDE.md    matt
+docs/*.md                 docs

@@ -60,9 +60,7 @@ src/lib/nativeSplash.ts          onboarding
 # Deploys on merge, builds and native config
 site/*                           public-deploy
 public/*                         public-deploy
-# Everything under .github/ except the pull request checks, which can only read the repo.
-# lists.yml can write to main and wake-on-matt-comment.yml uses secrets, so they stay.
-.github/!(workflows/pr-checks.yml)  public-deploy
+.github/*                        public-deploy
 # What escalates, and what may merge without Matt
 docs/team/gate-paths             gate-rules
 docs/team/auto-merge-paths       gate-rules
