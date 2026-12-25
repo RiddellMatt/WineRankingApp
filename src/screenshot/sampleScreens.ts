@@ -97,8 +97,7 @@ export async function openSampleScreen(screen: SampleScreen, app: AppControls): 
       window.dispatchEvent(new CustomEvent(SCREENSHOT_MENU_EVENT, { detail: SAMPLE_MENU }))
       break
     case 'menu-save':
-      // Nobody gets here while the app is still starting. Opened that early, before the page has
-      // its final height, the form scrolls to the wrong place (#628).
+      // Nobody gets here while the app is still starting: the native tab bar is up first.
       await new Promise((done) => setTimeout(done, 3000))
       app.setView('scan')
       app.openMenuWishlistDraft(menuMatchToWishlist(matchParsedMenuWines([NO_TYPE], cellar)[0]))

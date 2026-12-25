@@ -165,7 +165,7 @@ DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under 
 
 | Checks | Measured |
 | --- | --- |
-| `ranking-open`, `ranking-middle`, `ranking-end`, `ranking-momentum` | The fade is there while choices are below, leaves the first choice clear, and is gone at the last one; it isn't see-through or behind the choices. `ranking-momentum` needs the list to glide at least 20px further than the finger moved, up to the last choice: a run where it never does fails. "Not now" can be tapped |
+| `ranking-open`, `ranking-middle`, `ranking-end`, `ranking-momentum` | The fade is there while choices are below, leaves the first choice clear, and is gone at the last one; it isn't see-through or behind the choices. `ranking-momentum` needs the list to glide at least 20px further than the finger moved, over at least 50 ms, up to the last choice: a run where it never does fails. "Not now" can be tapped |
 | `menu-cards`, `menu-prices`, `menu-last` | A score and a price on four of the five sample wines, on the top row; whole prices and labels, buttons apart; which prices stack (375 wide, default text); the last card's buttons at the end of the list |
 | `menu-saved:<price>` | Neither the card, on the page and on the screen, nor anything in it moved by over half a pixel when the button turned to "Saved to try", and that label is whole |
 | `type-form:<wishlist or cellar>:<opened or asked>` | All seven types and the line under them, above the button |
@@ -231,6 +231,8 @@ What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`
 Limits:
 
 - Maestro sees an element as visible even when the tab bar or a pinned footer covers it, and even when the scrolling box it sits in hides it (#627), so a flow taps things and waits for what the tap should do. "Visible" alone says nothing about overlap, or about having scrolled. `above:` compares only the top edges.
+- With several matches, Maestro takes the one nearest to its `above:` or `below:` anchor, even one hidden behind a sheet. In run 1 (build 6b2eb60fb7d2079cc5050512) it tapped a menu card's "Add to cellar" behind the form. Give a tap an anchor that only the right button can be past.
+- Chromium scrolls and draws a little differently from iOS. It missed #628, where iOS 26.5 opened the wine form scrolled past its first types, so only a simulator run settles a check.
 - `ranking-dialog` fails by design where the list hardly scrolls: it needs the heading to leave the top of the screen, which only an iPhone SE at the largest text size gives. Use `ranking-skip` elsewhere.
 - The app is a web page inside the app shell, and Maestro's documentation doesn't cover that on iOS. The labels do work there: seven of the flows have passed on an iPhone SE with iOS 26.5 (#623).
 - `menu-reminder` runs as if someone were signed in, because without an account the app never cancels a reminder.

@@ -68,9 +68,14 @@ appId: com.northline.decanti
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: opened-cellar
+# The cards behind the form have a button with the same words, and Maestro takes
+# the match nearest to its anchor. The last card's own is above its "Save to
+# try", so only the form's is below that.
 - tapOn:
     text: "Add to cellar"
-    below: "Fortified"
+    below:
+      text: "Save to try"
+      below: "Not enough to score this one"
 - extendedWaitUntil:
     visible: "Pick a type\\..*"
     timeout: 10000
@@ -81,7 +86,9 @@ appId: com.northline.decanti
 - tapOn: "Fortified"
 - tapOn:
     text: "Add to cellar"
-    below: "Fortified"
+    below:
+      text: "Save to try"
+      below: "Not enough to score this one"
 - extendedWaitUntil:
     visible: "Saved to your cellar"
     timeout: 15000

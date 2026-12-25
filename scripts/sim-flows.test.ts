@@ -558,6 +558,8 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
     // Under a name only where the flow has already brought that name on screen.
     for (const [, anchor] of body.matchAll(/below: "(.*)"/g)) assert.ok(['Not enough to score this one', 'Fortified'].includes(anchor), `${flow}: ${anchor}`)
     for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
+    // Maestro takes the match nearest to the anchor. A menu card behind the form has this button too, and can be nearer (run 1 of #648).
+    assert.ok(!/text: "Add to cellar"\n +below: "Fortified"/.test(body), `${flow}: may tap a card behind the form`)
   }
   assert.match(readFileSync(join(ROOT, 'mobile/flows/menu-reminder.yaml'), 'utf8'), /visible: "Want to try \?\\\\\(2\\\\\)"/)
 })

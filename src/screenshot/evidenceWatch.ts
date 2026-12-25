@@ -111,6 +111,9 @@ function unreachable(el: HTMLElement | null, name: string): string | null {
   return null
 }
 
+/** Where a measurement left a box it had scrolled, so that the scroll event that follows isn't taken for movement. */
+const putBack = new WeakMap<EventTarget, number>()
+
 /** The same, once the box it scrolls in is at its end. Scrolls and puts it back before anything is drawn. */
 function unreachableAtEnd(el: HTMLElement | undefined, name: string): string | null {
   const box = scrollerOf(el ?? null)
@@ -119,6 +122,7 @@ function unreachableAtEnd(el: HTMLElement | undefined, name: string): string | n
   box.scrollTop = box.scrollHeight
   const said = unreachable(el, name)
   box.scrollTop = was
+  putBack.set(box, box.scrollTop)
   return said
 }
 
@@ -168,7 +172,7 @@ function fadeHidden(body: HTMLElement, fade: DOMRect): string | null {
 /** One finger, from where it touched the list to where it left it. */
 let finger: { y: number; top: number } | null = null
 /** After the finger left: where the list would stand had it only followed the finger. */
-let lifted: { top: number; at: number; lastScroll: number } | null = null
+let lifted: { top: number; firstScroll: number; lastScroll: number } | null = null
 
 function ranking(): Reading[] {
   const body = one('.ranking-onboarding-body')
@@ -184,8 +188,10 @@ function ranking(): Reading[] {
     const readings: Reading[] = [{ check: 'ranking-end', problems }]
     const glide = lifted ? body.scrollTop - lifted.top : 0
     // The list went on by itself, further than the finger had moved, and that took it to the end.
-    if (lifted && glide >= 20) {
-      readings.push({ check: 'ranking-momentum', problems, facts: `glide=${glide.toFixed(0)}px for=${(lifted.lastScroll - lifted.at).toFixed(0)}ms` })
+    // A jump there takes no time, so it isn't a glide.
+    const took = lifted ? lifted.lastScroll - lifted.firstScroll : 0
+    if (glide >= 20 && took >= 50) {
+      readings.push({ check: 'ranking-momentum', problems, facts: `glide=${glide.toFixed(0)}px for=${took.toFixed(0)}ms` })
     }
     return readings
   }
@@ -476,12 +482,18 @@ export function watchEvidence(): void {
   window.addEventListener('touchmove', () => void (drags += 1), { capture: true, passive: true })
   window.addEventListener('touchend', (event) => {
     // From the finger's own path, as the list's position can lag behind it.
-    lifted = finger && { top: finger.top + Math.max(0, finger.y - event.changedTouches[0].clientY), at: performance.now(), lastScroll: 0 }
+    lifted = finger && { top: finger.top + Math.max(0, finger.y - event.changedTouches[0].clientY), firstScroll: 0, lastScroll: 0 }
   }, { capture: true, passive: true })
   let scrolled = 0
-  window.addEventListener('scroll', () => {
+  window.addEventListener('scroll', (event) => {
+    const box = event.target as HTMLElement
+    if (putBack.get(box) === box.scrollTop) return
+    putBack.delete(box)
     scrolled = performance.now()
-    if (lifted) lifted.lastScroll = scrolled
+    // Timed only once the list is past where the finger left it.
+    if (!lifted || !box.matches?.('.ranking-onboarding-body') || box.scrollTop <= lifted.top + 1) return
+    lifted.firstScroll ||= scrolled
+    lifted.lastScroll = scrolled
   }, { capture: true, passive: true })
 
   let size = rootPx()
