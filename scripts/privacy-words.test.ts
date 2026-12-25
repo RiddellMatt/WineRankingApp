@@ -67,3 +67,17 @@ test('the delete-account page says what stays, and the policy links to it', () =
   assert.doesNotMatch(page, /None of it stays/)
   assert.match(read('public/privacy.html'), /href="\.\/delete-account\.html#what-stays"/)
 })
+
+test('the analytics doc gives usage events and crash reports the manifest’s purposes', () => {
+  const labels = read('docs/ANALYTICS.md').split('## Store privacy labels')[1]?.split('**Google Play')[0] ?? ''
+  const sentence = labels.match(/\*Usage Data → Product Interaction\*[^.]*\./)?.[0] ?? ''
+  assert.match(sentence, /\*Diagnostics → Crash Data\*/)
+  const declared = manifest()
+  for (const type of ['ProductInteraction', 'CrashData']) {
+    const [linked, tracking, purposes] = declared[type]
+    assert.equal(/(?<!not )linked to the user/.test(sentence), linked, `${type}: linked`)
+    assert.equal(!/\*\*not\*\* used for tracking/.test(sentence), tracking, `${type}: tracking`)
+    const said = Object.entries(PURPOSES).filter(([, words]) => sentence.includes(`*${words}*`)).map(([key]) => key).sort()
+    assert.deepEqual(said, purposes, `${type}: purposes`)
+  }
+})
