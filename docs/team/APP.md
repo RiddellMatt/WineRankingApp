@@ -61,5 +61,5 @@ Roles, the skeptic included, have raised each of these as a missing feature. The
 ## Things only Matt can do
 
 - **Owner to-do list:** `docs/OWNER_TODO.md`, built from `docs/owner-todo/`. Rules for keeping it are in `CLAUDE.md`.
-- **Always needs his approval, beyond the gate:** App Store Connect writes, submissions and price changes; TestFlight and Play builds; simulator or emulator batches beyond 25 build minutes (or not for a native-loading or engine question); resetting the Pro test account; applying migrations or deploying edge functions to production.
+- **Always needs his approval, beyond the gate:** App Store Connect writes, submissions and price changes; TestFlight and Play builds; simulator or emulator batches beyond 25 build minutes (or not for a native-loading or engine question); resetting the Pro test account; applying migrations to production. Edge-function deploys don't (Matt, 2026-12-24; rules in `CLAUDE.md`).
 - **Merges don't start builds.** Confirmed 2026-12-19 (no `ios-testflight` or `android-play-internal` check on any merge from #320 to #355), and `codemagic.yaml` has no `triggering` block on any workflow since the 2026-12-19 environment session, so a webhook added later can't start one either.
