@@ -43,6 +43,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
 7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
+8. [Decide PR #601](#ai-scan-card-for-a-member-the-server-missed-564-gap-2-pr-601): a paying member whose AI scan is refused is told Pro isn't linked yet, not offered Pro.
 
 ### Waiting for the next TestFlight build
 
@@ -77,6 +78,12 @@ Added 2026-12-24 by the night shift. Three pull requests and one spec are waitin
 - [ ] **Close #511** if you agree: it was already fixed on `main` by #544 (Product's note is on the issue).
 - [ ] **Rank #574** (saving a scanned wine keeps no grape or region, so the saved wine's likely score differs from the card's). Found tonight; not ranked.
 - [ ] **Delete the branch `claude/throwaway-launch-crash-495`** or tell Claude to. It crashes the app on purpose for the simulator check and must never be merged; it has no pull request.
+
+### AI scan card for a member the server missed (#564 gap 2, PR #601)
+
+Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
+
+- [ ] **Decide PR #601.** A paying member whose purchase the server has missed no longer sees "No free AI scans left" and an offer of Pro when a menu or shelf scan is refused. The card says your wording A, "Pro isn't linked yet", with Try again, and Use basic scan for a menu. Read "What this makes worse than today" in the pull request: someone whose Pro really has ended, but whose app still shows Pro, sees the same card. Why: today the app tells someone who has paid to pay.
 
 ### Shift tasks: answers on GitHub
 
