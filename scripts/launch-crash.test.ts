@@ -85,7 +85,6 @@ const FAKES: Record<string, string> = {
   '@capacitor/status-bar': "export const StatusBar = { setStyle: async () => {}, setBackgroundColor: async () => {} }; export const Style = { Light: 'LIGHT', Dark: 'DARK' }",
   platform: "export const isNativeApp = () => phone.platform !== 'web'; export const nativePlatform = () => phone.platform",
   analytics: 'export const captureError = (error, context) => phone.reported.push({ message: error.message, source: context.source })',
-  appIcon: 'export const initAppIcon = async () => {}',
   dynamicType: 'export const applyDynamicType = () => {}',
   mobileOAuth: 'export const completeOAuthFromUrl = async () => false; export const listenForOAuthBrowserDismiss = () => {}',
   passwordRecovery: 'export const completePasswordResetFromUrl = async () => false',

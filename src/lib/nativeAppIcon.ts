@@ -13,6 +13,13 @@
  *   the activity. On a fresh install `.MainActivity` is still enabled, so any
  *   `change` call closes the app once (issue #343). At launch we therefore only
  *   call `change` when the installed icon really differs from the stored choice.
+ *
+ * iOS notes (same plugin, AppIconPlugin.swift):
+ * - `change` and `reset` always call `setAlternateIconName`, even for the icon
+ *   already in use, and iOS 16.2 then shows "You have changed the icon" (#640).
+ * - `getName()` is `{ value: 'AppIconNavy' }` for red. For white, Swift's nil goes
+ *   out as JSON null: `{ value: null }`. If Capacitor couldn't turn a reply into
+ *   JSON it would send `{}`, so a missing value counts as white too.
  */
 
 export type NativeIconVariant = 'white' | 'red'
@@ -47,6 +54,18 @@ export function shouldChangeAndroidIconAtLaunch(variant: NativeIconVariant, curr
   return current !== androidIconName(variant)
 }
 
+/**
+ * Whether launch should switch the iOS icon, given the plugin's whole reply. Only
+ * when it reports white (null or no value) or our red icon, and that isn't the
+ * wanted one. No reply, or a name we don't know, leaves the icon alone.
+ */
+export function shouldChangeIosIconAtLaunch(variant: NativeIconVariant, reply: unknown): boolean {
+  if (typeof reply !== 'object' || reply === null) return false
+  const name = (reply as { value?: unknown }).value ?? null
+  if (name !== null && name !== IOS_ALTERNATE_RED) return false
+  return name !== (variant === 'red' ? IOS_ALTERNATE_RED : null)
+}
+
 /** The user picked an icon in Settings: always apply it. */
 export async function applyNativeIcon(
   platform: string,
@@ -67,8 +86,8 @@ export async function applyNativeIcon(
 }
 
 /**
- * App launch: iOS applies the stored icon as before; Android only changes it
- * when the installed icon differs, and skips if the query fails.
+ * App launch: change the icon only when the installed one differs from the stored
+ * choice, and leave it alone if the query fails.
  * Returns whether a native change or reset was called.
  */
 export async function syncNativeIconAtLaunch(
@@ -76,18 +95,18 @@ export async function syncNativeIconAtLaunch(
   variant: NativeIconVariant,
   plugin: AppIconPluginLike,
 ): Promise<boolean> {
-  if (platform === 'ios') {
-    await applyNativeIcon(platform, variant, plugin)
-    return true
-  }
-  if (platform !== 'android') return false
-  let current: unknown
+  if (platform !== 'ios' && platform !== 'android') return false
+  let reply: { value: string | null } | undefined
   try {
-    current = (await plugin.getName())?.value
+    reply = await plugin.getName()
   } catch {
     return false
   }
-  if (!shouldChangeAndroidIconAtLaunch(variant, current)) return false
-  await plugin.change(androidChangeOptions(variant))
+  const differs =
+    platform === 'ios'
+      ? shouldChangeIosIconAtLaunch(variant, reply)
+      : shouldChangeAndroidIconAtLaunch(variant, reply?.value)
+  if (!differs) return false
+  await applyNativeIcon(platform, variant, plugin)
   return true
 }
