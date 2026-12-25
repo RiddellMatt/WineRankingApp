@@ -168,6 +168,7 @@ import {
   updateRankingPreference,
   type UserProfile,
 } from './lib/profileDb'
+import { nameLoad, startedRead, type ProfileRead } from './lib/nameLoad'
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
 import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
@@ -477,6 +478,8 @@ export default function App() {
   const [profileOrder] = useState(createProfileOrder)
   /** The latest launch load: whose profile, and how it went. Any read that answers counts. */
   const profileLoadRef = useRef<{ userId: string; state: 'loading' | 'loaded' | 'failed' } | null>(null)
+  /** The same load as the screen shows it, so that Edit profile can say the name didn't come (#643). */
+  const [profileRead, setProfileRead] = useState<ProfileRead | null>(null)
   /** Whose launch check has had its answer this sign-in, store included. An edit's own profile read isn't one (#564). */
   const launchCheckedRef = useRef<string | null>(null)
   const launchRunningRef = useRef(false)
@@ -1170,6 +1173,7 @@ export default function App() {
       profileLoadRef.current = { userId, state: 'failed' }
       if (unread) noteUnconfirmed(userId)
     }
+    setProfileRead({ userId, reading: false, failed: unread })
     setProfile((current) => (current?.id === userId ? current : null))
   }
 
@@ -1194,6 +1198,17 @@ export default function App() {
   /** Loads the profile again unless it already came. Starts over when a load is still waiting. */
   function retryProfile() {
     if (profileLoadRef.current && profileLoadRef.current.state !== 'loaded') setProfileRetry((n) => n + 1)
+  }
+
+  /** Whose tap on Try again, by the name, is still being shown. */
+  const [nameRetryFor, setNameRetryFor] = useState<string | null>(null)
+  function retryName() {
+    const userId = accountId
+    if (!userId) return
+    // Long enough to see that the tap did something, when the answer comes at once.
+    setNameRetryFor(userId)
+    window.setTimeout(() => setNameRetryFor((current) => (current === userId ? null : current)), TRYING_MS)
+    retryProfile()
   }
 
   /** Upload the wines saved on this device. A free account takes what fits. */
@@ -1320,6 +1335,7 @@ export default function App() {
       setLaunchChecked(null)
       profileOrder.forgetStore()
       setProfile(null)
+      setProfileRead(null)
       setFreeUnlessStore(null)
       setShownBeforeStore(null)
       setPlanReadFor(null)
@@ -1335,6 +1351,8 @@ export default function App() {
         noteUnconfirmed(userId)
       }
       setProfile((current) => (current?.id === userId ? current : null))
+      // The read made once it is back is a first one again: nothing to say while it runs.
+      setProfileRead(null)
       setProfileLoaded(true)
       return
     }
@@ -1346,6 +1364,7 @@ export default function App() {
       setLaunchChecked(null)
     }
     profileLoadRef.current = { userId, state: 'loading' }
+    setProfileRead((current) => startedRead(current, userId))
     launchRunningRef.current = true
     let cancelled = false
     /** The read the screen was given while the store was still being asked. */
@@ -3125,6 +3144,8 @@ export default function App() {
             rankingPreference={rankingPreference}
             highlightSubscription={accountHighlight}
             onProfileSaved={handleProfileSaved}
+            nameLoad={nameLoad(profileRead, accountId, nameRetryFor === accountId)}
+            onRetryName={retryName}
             onRankingPreferenceSaved={(preference) => applyRankingPreference(preference, 'settings')}
             onProUnlocked={handleProUnlocked}
             away={away !== null}
