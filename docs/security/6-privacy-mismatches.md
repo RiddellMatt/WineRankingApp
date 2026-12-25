@@ -42,4 +42,6 @@ Issue #642, 2026-12-25. Words and declarations only: what the app collects, stor
 | 12 | Fixed for what could be checked. Not stated: how long backups, the sign-in log and PostHog events are kept (Not checked, dashboards only) | Policy |
 | 13 | Fixed. Phones show it from the next build | `Info.plist` |
 
+Two more answers, not among the 13, went into the manifest and the planned answers on 2026-12-25 ([#645](https://github.com/RiddellMatt/WineRankingApp/pull/645)): **Contacts** for the friends list (App Functionality, linked, not tracking), and the **Analytics** purpose for **Device ID**, because PostHog keeps a random ID for each install.
+
 App Store Connect was not touched. Matt enters the answers from launch readiness when he fills in App Privacy ([to-do list](../OWNER_TODO.md), "Privacy manifest").

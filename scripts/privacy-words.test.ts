@@ -25,6 +25,7 @@ const NAMES: Record<string, string> = {
   EmailAddress: 'Email Address',
   Name: 'Name',
   UserID: 'User ID',
+  Contacts: 'Contacts',
   PhotosorVideos: 'Photos or Videos',
   OtherUserContent: 'Other User Content',
   PurchaseHistory: 'Purchase History',
