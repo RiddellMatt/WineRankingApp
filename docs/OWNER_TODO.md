@@ -16,6 +16,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#606](https://github.com/RiddellMatt/WineRankingApp/pull/606): Update Capacitor to 8.7.2 (critical advisories in 8.5.0)
 - [ ] [#607](https://github.com/RiddellMatt/WineRankingApp/pull/607): Friends: share only the profile fields the app needs, and limit friend lookups (#593)
 - [ ] [#612](https://github.com/RiddellMatt/WineRankingApp/pull/612): Security documents: five short pages before launch (#594)
+- [ ] [#623](https://github.com/RiddellMatt/WineRankingApp/pull/623): Simulator runs: larger text, more screens, real taps and older iOS (#611)
 
 ### Do now, on your phone
 
