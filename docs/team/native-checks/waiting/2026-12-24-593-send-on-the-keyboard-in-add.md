@@ -1,0 +1,1 @@
+- [ ] iOS, iPhone SE · #593 · signed in, Social > Friends, Add a friend: type an address nobody uses and press Send on the keyboard; the reply under Send request ("No account found with that email.") is visible above the keyboard and the tab bar · if wrong: people think nothing happened and retry until they hit the daily limit · added 2026-12-24.

@@ -2,6 +2,10 @@
 [functions.delete-account]
 verify_jwt = true
 
+# The same: only signed-in accounts can look up a friend.
+[functions.find-friend]
+verify_jwt = true
+
 # Public wine-card previews. Recipients are not signed in, and link crawlers send no JWT.
 [functions.wine-share]
 verify_jwt = false

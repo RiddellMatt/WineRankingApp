@@ -95,7 +95,7 @@ const EMPTY_TABLES = new Set([
 ])
 
 const RPC = {
-  attach_referral_code: null, claim_signup_event: false, find_profile_by_email: [], friend_profiles: [], list_my_blocks: [],
+  attach_referral_code: null, claim_signup_event: false, friend_profiles: [], list_my_blocks: [],
   register_my_device: null, retry_referral_qualification: null, tagged_friend_names: [],
 }
 
@@ -215,6 +215,7 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
     }
     if (area === 'rest' && rest[0] === 'rpc') return Object.hasOwn(RPC, rest[1]) ? reply(RPC[rest[1]]) : undefined
     if (area === 'rest') return table(path, request)
+    if (area === 'functions' && path === 'find-friend') return reply({ profile: null })
     if (area === 'functions' && FUNCTIONS.has(path)) return reply({})
     if (area === 'storage' && rest[0] === 'object') {
       if (method === 'GET' && rest[1] === 'public') return reply(PIXEL, 200, { 'content-type': 'image/png' })

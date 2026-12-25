@@ -30,6 +30,7 @@ import {
   sendFriendRequest,
   type Friendship,
 } from '../lib/friendsDb'
+import { friendRequestAddresses, rememberFriendRequestAddress } from '../lib/friendRequestAddresses'
 import { requestNotificationsRefresh } from '../lib/notificationsRefresh'
 import { referralInviteUrl, shareReferralInvite } from '../lib/referrals'
 import type { RankingPreference, Wine } from '../types'
@@ -72,10 +73,13 @@ function FriendIdentity({
   friendship,
   userId,
   fallbackLabel,
+  address,
 }: {
   friendship: Friendship
   userId: string
   fallbackLabel?: string
+  /** Only for requests you sent: what you typed, kept on this phone. */
+  address?: string
 }) {
   const name = friendDisplayLabel(friendship.friend, fallbackLabel ?? 'Someone')
   const friend = friendship.friend
@@ -93,6 +97,7 @@ function FriendIdentity({
       />
       <div className="friends-identity">
         <span className="friends-name">{name}</span>
+        {address && <span className="friends-email">{address}</span>}
       </div>
     </div>
   )
@@ -257,6 +262,8 @@ export function FriendsPanel({
     (f) => f.status === 'pending' && f.requesterId === userId,
   )
 
+  const typedAddresses = outgoing.length > 0 ? friendRequestAddresses(userId) : {}
+
   const feedEmptyHint = !friendshipsLoaded
     ? 'Loading activity…'
     : friendIds.length === 0
@@ -308,7 +315,8 @@ export function FriendsPanel({
         setError('You already have a pending or active friendship with that person.')
         return
       }
-      await sendFriendRequest(profile.id)
+      const requestId = await sendFriendRequest(profile.id)
+      rememberFriendRequestAddress(userId, requestId, email, outgoing.map((f) => f.id))
       track({ name: 'friend_request_sent' })
       setEmail('')
       setInfo(`Friend request sent to ${profile.displayName}.`)
@@ -349,6 +357,23 @@ export function FriendsPanel({
       await reload()
     } catch (e) {
       setError(failureMessage("Couldn't remove this friend.", e))
+      console.warn('Friends action failed', e)
+    }
+  }
+
+  async function handleCancelRequest(id: string, name: string) {
+    const ok = await askConfirm({
+      title: `Cancel your request to ${name}?`,
+      confirmLabel: 'Cancel request',
+      cancelLabel: 'Keep request',
+      destructive: true,
+    })
+    if (!ok) return
+    try {
+      await removeFriendship(id)
+      await reload()
+    } catch (e) {
+      setError(failureMessage("Couldn't cancel the request.", e))
       console.warn('Friends action failed', e)
     }
   }
@@ -642,8 +667,11 @@ export function FriendsPanel({
               <ul className="friends-list">
                 {outgoing.map((f) => (
                   <li className="friends-row" key={f.id}>
-                    <FriendIdentity friendship={f} userId={userId} fallbackLabel="Pending" />
-                    <button className="btn ghost small" onClick={() => handleRemove(f.id)}>
+                    <FriendIdentity friendship={f} userId={userId} fallbackLabel="Pending" address={typedAddresses[f.id]} />
+                    <button
+                      className="btn ghost small"
+                      onClick={() => handleCancelRequest(f.id, friendDisplayLabel(f.friend, 'this person'))}
+                    >
                       Cancel
                     </button>
                   </li>

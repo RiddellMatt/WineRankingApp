@@ -13,7 +13,7 @@ create table public.profiles (
     ranking_preference is null
     or ranking_preference in ('taste_first', 'balanced', 'value_first')
   ),
-  -- Taste quiz result (TastePrior in src/lib/tasteQuiz.ts). Friends can read it.
+  -- Taste quiz result (TastePrior in src/lib/tasteQuiz.ts). Friends get it from friend_profiles().
   taste_prior jsonb check (
     taste_prior is null
     or (jsonb_typeof(taste_prior) = 'object' and pg_column_size(taste_prior) <= 4096)
@@ -120,22 +120,8 @@ as $$
   );
 $$;
 
--- Look up a user by email to send a friend request (does not expose all profiles).
-create or replace function public.find_profile_by_email(lookup_email text)
-returns table (id uuid, display_name text, email text, avatar_url text)
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select p.id, p.display_name, p.email, p.avatar_url
-  from public.profiles p
-  where lower(p.email) = lower(trim(lookup_email))
-    and p.id <> auth.uid()
-  limit 1;
-$$;
-
-grant execute on function public.find_profile_by_email(text) to authenticated;
+-- What friends see of a profile (friend_profiles) and the friend lookup with its
+-- daily limit are in supabase/migrations/20261226_friend_profiles_and_lookup_limit.sql.
 
 -- ── Row Level Security ────────────────────────────────────────────────────
 
@@ -143,7 +129,8 @@ alter table public.profiles enable row level security;
 alter table public.wines enable row level security;
 alter table public.friendships enable row level security;
 
--- Profiles: read self, accepted friends, and pending friend-request parties
+-- Whose shared profile fields someone may see: their own, accepted friends', and
+-- pending friend requests' either way
 create or replace function public.can_view_profile(viewer uuid, profile_id uuid)
 returns boolean
 language sql
@@ -164,9 +151,10 @@ as $$
     );
 $$;
 
+-- A profile row is for its owner. Friends read friend_profiles() instead (#593).
 create policy profiles_select on public.profiles
   for select to authenticated
-  using (public.can_view_profile(auth.uid(), id));
+  using ((select auth.uid()) = id);
 
 -- Owners may update their own row. The paid and earned columns (is_pro,
 -- pro_until, bonus days and scans, referral and progress columns) are kept

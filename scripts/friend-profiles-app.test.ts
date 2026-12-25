@@ -17,12 +17,14 @@ let asked: Asked[] = []
 let answers: Record<string, () => Response> = {}
 
 const g = globalThis as Record<string, unknown>
+const stored = new Map<string, string>()
+g.localStorage = { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k), key: (n: number) => [...stored.keys()][n] ?? null, get length() { return stored.size } }
 g.__supabase = createClient('https://example.test', 'public-key', {
   auth: { persistSession: false, autoRefreshToken: false },
   global: {
     fetch: async (input, init) => {
       const url = new URL(String(input))
-      const path = url.pathname.replace('/rest/v1/', '')
+      const path = url.pathname.replace('/rest/v1/', '').replace('/auth/v1/', '')
       asked.push({ path, select: url.searchParams.get('select'), body: init?.body ? JSON.parse(String(init.body)) : null })
       const answer = answers[path]
       if (!answer) throw new Error(`Nothing answers ${path}`)
@@ -49,11 +51,14 @@ const server = await createServer({
 const friendsDb = await server.ssrLoadModule('/src/lib/friendsDb.ts')
 const profileDb = await server.ssrLoadModule('/src/lib/profileDb.ts')
 const notificationsDb = await server.ssrLoadModule('/src/lib/notificationsDb.ts')
+const addresses = await server.ssrLoadModule('/src/lib/friendRequestAddresses.ts')
+const clearLocal = await server.ssrLoadModule('/src/lib/clearLocalAccount.ts')
 const activityFeed = await server.ssrLoadModule('/src/lib/activityFeed.ts')
 test.after(() => server.close())
 test.beforeEach(() => {
   asked = []
   answers = {}
+  stored.clear()
 })
 
 const alexRow = { id: ALEX, display_name: 'Alex', avatar_url: null }
@@ -107,19 +112,55 @@ test('any other failure is not hidden behind the old read', async () => {
   assert.deepEqual(asked.map(({ path }) => path), ['rpc/friend_profiles'])
 })
 
-test('a lookup drops an email the database might still send', async () => {
-  answers = { 'rpc/find_profile_by_email': () => Response.json([{ ...alexRow, email: 'alex@example.com' }]) }
-  assert.deepEqual(await friendsDb.findProfileByEmail(' alex@example.com '), alex)
-  assert.deepEqual(asked[0].body, { lookup_email: 'alex@example.com' })
+const LOOKUP = '/functions/v1/find-friend'
+const lookup = () => friendsDb.findProfileByEmail('alex@example.com').then(() => null, (error: unknown) => error)
+
+test('a lookup goes to the find-friend function, never straight to the database', async () => {
+  answers = { [LOOKUP]: () => Response.json({ profile: { ...alexRow, email: 'alex@example.com' } }) }
+  assert.deepEqual(await friendsDb.findProfileByEmail(' alex@example.com '), alex, 'and drops anything but the shared fields')
+  assert.deepEqual(asked, [{ path: LOOKUP, select: null, body: { email: 'alex@example.com' } }])
+  answers = { [LOOKUP]: () => Response.json({ profile: null }) }
+  assert.equal(await friendsDb.findProfileByEmail('nobody@example.com'), null)
 })
 
 test('past the limit the message says when to try again; other failures keep theirs', async () => {
-  answers = { 'rpc/find_profile_by_email': () => Response.json({ code: 'PT429', message: 'server words', details: null, hint: null }, { status: 429 }) }
-  const refused = await friendsDb.findProfileByEmail('alex@example.com').then(() => null, (error: unknown) => error)
+  answers = { [LOOKUP]: () => Response.json({ error: 'server words', code: 'rate_limited' }, { status: 429 }) }
+  const refused = await lookup()
   assert.equal(asked.length, 1, 'not sent again')
   assert.equal(friendsDb.friendRequestFailureMessage(refused), 'Too many tries. Try again tomorrow.')
-  assert.equal(friendsDb.friendRequestFailureMessage(new Error('x')), "Couldn't send the request. Please try again.")
-  assert.match(friendsDb.friendRequestFailureMessage({ message: 'Failed to fetch' }), /offline or the connection dropped/)
+  for (const failed of [Response.json({ error: 'raw' }, { status: 500 }), new Response('Not Found', { status: 404 })]) {
+    answers = { [LOOKUP]: () => failed }
+    assert.equal(friendsDb.friendRequestFailureMessage(await lookup()), "Couldn't send the request. Please try again.")
+  }
+  answers = { [LOOKUP]: () => { throw new TypeError('Failed to fetch') } }
+  assert.match(friendsDb.friendRequestFailureMessage(await lookup()), /offline or the connection dropped/)
+})
+
+test('a sent request returns its id, to keep the typed address by', async () => {
+  const client = g.__supabase as { auth: { getUser: () => Promise<unknown> } }
+  client.auth.getUser = async () => ({ data: { user: { id: ME } } })
+  answers = { friendships: () => Response.json({ id: 'f9' }, { status: 201 }) }
+  assert.equal(await friendsDb.sendFriendRequest(ALEX), 'f9')
+  assert.deepEqual(asked, [{ path: 'friendships', select: 'id', body: { requester_id: ME, addressee_id: ALEX, status: 'pending' } }])
+})
+
+test('typed addresses stay on this phone, for one account, while the request waits', () => {
+  addresses.rememberFriendRequestAddress(ME, 'f1', ' sam@example.com ', [])
+  addresses.rememberFriendRequestAddress(ME, 'f2', 'sam.b@example.com', ['f1'])
+  assert.deepEqual(addresses.friendRequestAddresses(ME), { f1: 'sam@example.com', f2: 'sam.b@example.com' })
+  addresses.rememberFriendRequestAddress(ME, 'f3', 'kim@example.com', ['f2'])
+  assert.deepEqual(addresses.friendRequestAddresses(ME), { f2: 'sam.b@example.com', f3: 'kim@example.com' }, 'f1 was answered or cancelled')
+  assert.deepEqual(asked, [], 'nothing is sent')
+
+  assert.deepEqual(addresses.friendRequestAddresses(ALEX), {}, 'someone else signed in')
+  assert.deepEqual(addresses.friendRequestAddresses(ME), {}, 'and the first account\'s are gone')
+
+  addresses.rememberFriendRequestAddress(ME, 'f1', 'sam@example.com', [])
+  clearLocal.clearLocalAccountData()
+  assert.equal(stored.size, 0, 'cleared with the account')
+
+  stored.set('decanti.friend-request-addresses.v1', '{broken')
+  assert.deepEqual(addresses.friendRequestAddresses(ME), {})
 })
 
 test('someone without a name is never shown by their email', () => {

@@ -170,7 +170,7 @@ export interface ProfileRow {
   ranking_preference?: string | null
 }
 
-/** What friends and pending requests can see of someone's profile: friend_profiles() and find_profile_by_email(). */
+/** What friends and pending requests can see of someone's profile: friend_profiles() and the find-friend function. */
 export type FriendProfileRow = Pick<ProfileRow, 'id' | 'display_name' | 'avatar_url'>
 
 export interface WineRow {

@@ -12,56 +12,17 @@
 --       a local clone of this repo on branch cursor/supabase-auth-friends-29b9).
 --
 -- If you have NOT run any setup yet, run supabase/schema.sql first, then this.
--- Safe to run more than once (uses IF NOT EXISTS / OR REPLACE).
+-- Safe to run more than once, whole or one section at a time, before or after
+-- the files in supabase/migrations: scripts/friend-profile-access.test.ts pastes
+-- it after them and checks that no rule changes.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 
--- ── 1) Friend request names + signup display names ───────────────────────
-
-create or replace function public.can_view_profile(viewer uuid, profile_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select viewer = profile_id
-    or public.are_friends(viewer, profile_id)
-    or exists (
-      select 1
-      from public.friendships f
-      where f.status = 'pending'
-        and (
-          (f.requester_id = viewer and f.addressee_id = profile_id)
-          or (f.requester_id = profile_id and f.addressee_id = viewer)
-        )
-    );
-$$;
-
-drop policy if exists profiles_select on public.profiles;
-create policy profiles_select on public.profiles
-  for select to authenticated
-  using (public.can_view_profile(auth.uid(), id));
-
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  meta_name text := nullif(trim(new.raw_user_meta_data->>'display_name'), '');
-  email_name text := nullif(split_part(new.email, '@', 1), '');
-begin
-  insert into public.profiles (id, display_name, email)
-  values (
-    new.id,
-    coalesce(meta_name, email_name, 'Wine lover'),
-    coalesce(new.email, '')
-  );
-  return new;
-end;
-$$;
+-- ── 1) Profiles, sign-up names and friend lookup ─────────────────────────
+--
+-- Nothing to paste. Who can read a profile, and how a friend is found, are in
+-- supabase/migrations only: 20261226_friend_profiles_and_lookup_limit.sql and
+-- 20261227_profiles_owner_only.sql (issue #593). Keep them out of this file.
 
 
 -- ── 2) Profile photos (avatar_url + storage bucket) ──────────────────────
@@ -76,7 +37,10 @@ on conflict (id) do update set public = true;
 drop policy if exists avatars_select on storage.objects;
 create policy avatars_select on storage.objects
   for select
-  using (bucket_id = 'avatars');
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
 
 drop policy if exists avatars_insert on storage.objects;
 create policy avatars_insert on storage.objects
@@ -88,8 +52,12 @@ create policy avatars_insert on storage.objects
 
 drop policy if exists avatars_update on storage.objects;
 create policy avatars_update on storage.objects
-  for update to authenticated
+  for update
   using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
     bucket_id = 'avatars'
     and (storage.foldername(name))[1] = auth.uid()::text
   );
@@ -101,24 +69,6 @@ create policy avatars_delete on storage.objects
     bucket_id = 'avatars'
     and (storage.foldername(name))[1] = auth.uid()::text
   );
-
-drop function if exists public.find_profile_by_email(text);
-
-create function public.find_profile_by_email(lookup_email text)
-returns table (id uuid, display_name text, email text, avatar_url text)
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select p.id, p.display_name, p.email, p.avatar_url
-  from public.profiles p
-  where lower(p.email) = lower(trim(lookup_email))
-    and p.id <> auth.uid()
-  limit 1;
-$$;
-
-grant execute on function public.find_profile_by_email(text) to authenticated;
 
 
 -- ── 3) AI menu scan (Pro flag + usage tracking) ──────────────────────────
@@ -152,7 +102,7 @@ alter table public.menu_scan_usage enable row level security;
 drop policy if exists menu_scan_usage_select on public.menu_scan_usage;
 create policy menu_scan_usage_select on public.menu_scan_usage
   for select to authenticated
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 
 -- ── 3b) AI label scan usage tracking ─────────────────────────────────────
@@ -171,7 +121,7 @@ alter table public.label_scan_usage enable row level security;
 drop policy if exists label_scan_usage_select on public.label_scan_usage;
 create policy label_scan_usage_select on public.label_scan_usage
   for select to authenticated
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 
 -- ── 3b-ii) AI scan photo uploads (Storage → Edge Function) ───────────────
@@ -206,6 +156,7 @@ create policy ai_scan_uploads_select_own on storage.objects
 
 drop policy if exists ai_scan_uploads_delete_own on storage.objects;
 create policy ai_scan_uploads_delete_own on storage.objects
+  for delete to authenticated
   using (
     bucket_id = 'ai-scan-uploads'
     and (storage.foldername(name))[1] = auth.uid()::text
@@ -241,32 +192,3 @@ alter table public.profiles
 alter table public.wines
   add column if not exists status text not null default 'tried'
   check (status in ('tried', 'wishlist'));
-
-
--- ── 5) OAuth profile metadata (Google / Apple) ───────────────────────────
-
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  meta_name text := coalesce(
-    nullif(trim(new.raw_user_meta_data->>'display_name'), ''),
-    nullif(trim(new.raw_user_meta_data->>'full_name'), ''),
-    nullif(trim(new.raw_user_meta_data->>'name'), '')
-  );
-  email_name text := nullif(split_part(coalesce(new.email, ''), '@', 1), '');
-begin
-  -- No avatar from metadata: it is user-writable, and production only allows
-  -- photos in our own avatars bucket (#366). New profiles start with initials.
-  insert into public.profiles (id, display_name, email)
-  values (
-    new.id,
-    coalesce(meta_name, email_name, 'Wine lover'),
-    coalesce(new.email, '')
-  );
-  return new;
-end;
-$$;

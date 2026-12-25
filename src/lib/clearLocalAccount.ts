@@ -7,6 +7,7 @@ import {
   WINE_STORAGE_KEY,
 } from '../brand'
 import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
+import { forgetFriendRequestAddresses } from './friendRequestAddresses'
 import { heldBackWinesKey } from './heldBackWines'
 import { RANKING_PROMPT_SNOOZE_PREFIX, rankingPromptSnoozeKey } from './ranking'
 import { badgeTiersStorageKey, journeyCompletionsStorageKey } from './progressStorage'
@@ -85,6 +86,7 @@ function removeCellarCopies(): void {
 
 export function clearLocalAccountData(): void {
   removeKeys(LOCAL_ACCOUNT_KEYS)
+  forgetFriendRequestAddresses()
   removeCellarCopies()
   try {
     sessionStorage.removeItem(PROFILE_PROMPT_KEY)
