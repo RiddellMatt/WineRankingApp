@@ -14,6 +14,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#645](https://github.com/RiddellMatt/WineRankingApp/pull/645): Match the privacy words to what the app does (#642)
+- [ ] [#650](https://github.com/RiddellMatt/WineRankingApp/pull/650): Edit profile: say when the name didn't load, with Try again
 
 ### Do now, on your phone
 
