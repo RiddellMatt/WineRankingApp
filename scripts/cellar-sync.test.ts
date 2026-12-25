@@ -121,6 +121,31 @@ test('a change the server keeps failing on waits, and never blocks the ones behi
   assert.deepEqual(result.remaining.map((e: { queuedAt: number }) => e.queuedAt), [1])
 })
 
+test('a wine the full free cellar refuses can wait by who made it, and never holds up the changes behind it (#564)', async () => {
+  let box = sync.queueUpsert([], wine('member'), undefined, 1, true)
+  box = sync.queueUpsert(box, wine('free'), undefined, 2)
+  box = sync.queueUpsert(box, wine('edit'), undefined, 3, true)
+  box = sync.queueDelete(box, 'gone', 4)
+  // An edit made once the screen says free is still a change to a wine added under Pro.
+  box = sync.queueUpsert(box, wine('member', { rating: 9 }), undefined, 5)
+  assert.deepEqual(box.filter((e: { pro?: true }) => e.pro).map(sync.outboxEntryId).sort(), ['edit', 'member'])
+  assert.equal('pro' in box.find((e: { wine?: { id: string } }) => e.wine?.id === 'free'), false)
+  const removed: string[] = []
+  const held = (_: unknown, entry: { pro?: true }) => entry.pro === true
+  const result = await sync.flushOutbox(box, {
+    upsert: async (w: { id: string }) => {
+      if (w.id !== 'edit') throw { message: 'Free cellar is full.', code: 'P0001', status: 400 }
+      return w
+    },
+    remove: async (id: string) => { removed.push(id) },
+    isTemporary: held,
+    mayBeThisChange: held,
+  })
+  assert.deepEqual(result.remaining.map((e: { wine: { id: string; rating: number } }) => [e.wine.id, e.wine.rating]), [['member', 9]])
+  assert.deepEqual(result.rejected.map((r: { entry: { wine: { id: string } } }) => r.entry.wine.id), ['free'])
+  assert.deepEqual([result.saved.map((s: { queuedId: string }) => s.queuedId), removed, result.stopped], [['edit'], ['gone'], false])
+})
+
 test('holding a save on a full phone never costs a waiting change its photo (#525)', (t) => {
   const kept = new Map<string, string>()
   let room = Infinity
@@ -141,4 +166,16 @@ test('holding a save on a full phone never costs a waiting change its photo (#52
   room = 900
   sync.holdUpsert('me', wine('sending', { photos: [photo] }), 'enjoyment', 2)
   assert.deepEqual(sync.loadOutbox('me').map((e: { wine: { photos: string[] } }) => e.wine.photos.length), [1, 0])
+})
+
+test('a change held while it is sent directly keeps the Pro mark (#564)', (t) => {
+  const store = new Map<string, string>()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
+  })
+  t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'))
+  sync.holdUpsert('me', wine('pro'), 'enjoyment', 1, true)
+  sync.holdUpsert('me', wine('free'), 'enjoyment', 2)
+  assert.deepEqual(sync.loadOutbox('me').map((e: { pro?: true }) => e.pro), [true, undefined])
 })

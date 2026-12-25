@@ -7,7 +7,7 @@ import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
 import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
 import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
-import { applyProfilePlan, createProfileOrder, loadSavedPro, noteUnconfirmedOpen, planFromProfile, saveUnlockedPro } from './pro'
+import { applyProfilePlan, createProfileOrder, hasSavedPlan, loadSavedPro, noteUnconfirmedOpen, planFromProfile, saveUnlockedPro } from './pro'
 import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT, SCAN_EVENT, takePendingScan } from './lib/mobileDeepLinks'
 import {
   PUSH_NAV_EVENT,
@@ -125,6 +125,7 @@ import {
   flushOutbox,
   holdUpsert,
   type OutboxEntry,
+  applyOutbox,
   loadOutbox,
   outboxEntryId,
   queueDelete,
@@ -470,6 +471,10 @@ export default function App() {
   const [profileOrder] = useState(createProfileOrder)
   /** The latest launch load: whose profile, and how it went. Any read that answers counts. */
   const profileLoadRef = useRef<{ userId: string; state: 'loading' | 'loaded' | 'failed' } | null>(null)
+  /** Whose launch check has had its answer this sign-in, store included. An edit's own profile read isn't one (#564). */
+  const launchCheckedRef = useRef<string | null>(null)
+  const launchRunningRef = useRef(false)
+  const [launchChecked, setLaunchChecked] = useState<string | null>(null)
   /** The account this open has already been counted for, as one that couldn't read the profile. */
   const unconfirmedOpenRef = useRef<string | null>(null)
   const [tastePrior, setTastePrior] = useState<TastePrior | null>(null)
@@ -1290,6 +1295,8 @@ export default function App() {
   useEffect(() => {
     if (!cloudUser) {
       profileLoadRef.current = null
+      launchCheckedRef.current = null
+      setLaunchChecked(null)
       profileOrder.forgetStore()
       setProfile(null)
       setFreeUnlessStore(null)
@@ -1313,8 +1320,11 @@ export default function App() {
     if (profileLoadRef.current?.userId !== userId) {
       setProfileLoaded(false)
       setPlanReadFor(null)
+      launchCheckedRef.current = null
+      setLaunchChecked(null)
     }
     profileLoadRef.current = { userId, state: 'loading' }
+    launchRunningRef.current = true
     let cancelled = false
     // A request that never answers (dead Wi-Fi) counts as unread too.
     const quiet = window.setTimeout(() => {
@@ -1359,6 +1369,7 @@ export default function App() {
           const unlinked =
             store === 'unconfirmed' && accountRef.current === userId && profileOrder.storeSaysPro(userId, asked)
           const active = store === 'confirmed' || unlinked
+          if (store === 'confirmed') void sendQueueAgain(userId)
           if (active) {
             // The store or the server just confirmed Pro, so a failed second read doesn't undo it.
             // Confirmed by the server but started over since: a read made meanwhile may know more.
@@ -1394,6 +1405,10 @@ export default function App() {
           const outOfDate = p !== null && p !== shown && !applyProfile(userId, p, ticket, { launch: true })
           // No answer isn't "free": the saved plan stands.
           settleProfileLoad(userId, p === null)
+          if (p !== null) {
+            launchCheckedRef.current = userId
+            setLaunchChecked(userId)
+          }
           // Pro was unlocked while this was on its way and nothing has been read since.
           if (outOfDate && profileLoadRef.current?.state === 'failed') void refreshProfile()
         }
@@ -1401,11 +1416,15 @@ export default function App() {
         if (!cancelled) settleProfileLoad(userId, true)
       }
       finally {
-        if (!cancelled) setProfileLoaded(true)
+        if (!cancelled) {
+          launchRunningRef.current = false
+          setProfileLoaded(true)
+        }
       }
     })()
     return () => {
       cancelled = true
+      launchRunningRef.current = false
       window.clearTimeout(quiet)
       window.clearTimeout(storeWait)
     }
@@ -2266,7 +2285,7 @@ export default function App() {
       // Kept on the phone while it is on its way, in case the app is closed first (#525).
       // The queue passes over it meanwhile (`isSentDirectly`).
       const heldAt = Date.now()
-      holdUpsert(userId, wine, rankingPreference, heldAt)
+      holdUpsert(userId, wine, rankingPreference, heldAt, proRef.current)
       /** A newer change to this wine has taken its place in the queue, and stays. */
       const letGo = () =>
         saveOutbox(userId, loadOutbox(userId).filter((e) => outboxEntryId(e) !== wine.id || e.queuedAt !== heldAt))
@@ -2392,7 +2411,7 @@ export default function App() {
   }
   /** Waits on this phone until the account can be reached. */
   function queueChange(userId: string, ...changed: Wine[]) {
-    saveOutbox(userId, changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference), loadOutbox(userId)))
+    saveOutbox(userId, changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference, Date.now(), proRef.current), loadOutbox(userId)))
   }
 
   /** Without a connection it wasn't a try: the reconnect is the first. */
@@ -2421,6 +2440,43 @@ export default function App() {
     sending.set(userId, next)
     return next
   }
+  /** The account whose queue has a wine the free cap refused, kept because the server may have missed a purchase (#564). */
+  const heldForProRef = useRef<string | null>(null)
+  /** Which wines those are, as `account:wine`. One is held only while it is still queued. */
+  const heldWineKeysRef = useRef(new Set<string>())
+  function heldEntries(userId: string): OutboxEntry[] {
+    return loadOutbox(userId).filter((e) => e.op === 'upsert' && heldWineKeysRef.current.has(`${userId}:${e.wine.id}`))
+  }
+  /**
+   * A full free cellar is no final answer while the screen says Pro, nor for a change
+   * made under Pro until the launch check has had its answer: someone else signing in
+   * here removes the saved plan, and a read that failed says nothing. `alongside`: this send already
+   * holds one, and the send that follows answers them together, with one toast.
+   */
+  function holdForPro(userId: string, error: unknown, entry: OutboxEntry, alongside: boolean): boolean {
+    if (accountRef.current !== userId || !isFreeCellarFullError(error)) return false
+    const loaded = profileLoadRef.current?.userId === userId && profileLoadRef.current.state === 'loaded'
+    const checked = launchCheckedRef.current === userId
+    const undecided = entry.op === 'upsert' && entry.pro === true && !(loaded && checked) && !hasSavedPlan(userId)
+    if (!proRef.current && !undecided && !alongside) return false
+    // The launch check ended unanswered and only a later read came: run it again, so the store is asked.
+    if (!proRef.current && undecided && loaded && !launchRunningRef.current) setProfileRetry((n) => n + 1)
+    heldForProRef.current = userId
+    heldWineKeysRef.current.add(`${userId}:${outboxEntryId(entry)}`)
+    return true
+  }
+  /** The plan was just settled: a send already running may have been answered before that, so another follows it. */
+  async function sendQueueAgain(userId: string) {
+    await flushingOutboxRef.current.get(userId)
+    if (accountRef.current === userId) sendSoon()
+  }
+  // Not Pro after all: what was held gets the answer any free account gets.
+  useEffect(() => {
+    if (!cloudUser || pro || !profileLoaded || heldForProRef.current !== cloudUser.id) return
+    heldForProRef.current = null
+    void sendQueueAgain(cloudUser.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudUser?.id, pro, profileLoaded, planReadFor, launchChecked])
   /** Whose "Try again" is running. */
   const [resendingFor, setResendingFor] = useState<string | null>(null)
   async function resendUnsent() {
@@ -2439,6 +2495,12 @@ export default function App() {
     const keyOf = (entry: OutboxEntry) => `${outboxEntryId(entry)}:${entry.queuedAt}`
     const tried = new Set<string>()
     let left = false
+    let holding = false
+    const hold = (error: unknown, entry: OutboxEntry) => {
+      const held = holdForPro(userId, error, entry, holding)
+      holding ||= held
+      return held
+    }
     // Again for what was queued while this ran.
     for (;;) {
       const queued = loadOutbox(userId).filter((entry) => !tried.has(keyOf(entry)) && !isSentDirectly(userId, outboxEntryId(entry)))
@@ -2449,8 +2511,9 @@ export default function App() {
         upsert: (wine, pref) => still(() => upsertWine(userId, wine, pref ?? rankingPreference)),
         remove: (id) => still(() => deleteWine(userId, id)),
         // A refusal nobody is there to be told about: asked again when the account is open.
-        isTemporary: (error) => !isOpen() || isTemporaryFailure(error),
-        mayBeThisChange: (error) => isOpen() && !isNetworkError(error) && mayBeThisChange(error),
+        isTemporary: (error, entry) => !isOpen() || isTemporaryFailure(error) || hold(error, entry),
+        mayBeThisChange: (error, entry) =>
+          isOpen() && !isNetworkError(error) && (mayBeThisChange(error) || hold(error, entry)),
       })
       // Keep anything queued while this ran, and whatever didn't go through.
       const sent = new Set(
@@ -2832,10 +2895,14 @@ export default function App() {
       if (cloudUser && awayRef.current) {
         queueChange(cloudUser.id, ...next.filter((w) => brought.has(w.id)))
       } else if (cloudUser) {
-        const synced = await bulkUpsertWines(cloudUser.id, next, rankingPreference)
+        // A wine the free cap refused still waits in the queue. Sent here it would have the whole import refused (#564).
+        const held = new Set(heldEntries(cloudUser.id).map(outboxEntryId))
+        queueChange(cloudUser.id, ...next.filter((w) => held.has(w.id) && brought.has(w.id)))
+        const synced = await bulkUpsertWines(cloudUser.id, next.filter((w) => !held.has(w.id)), rankingPreference)
         if (accountRef.current !== cloudUser.id) return
-        setWines(synced)
-        winesRef.current = synced
+        const shown = applyOutbox(synced, heldEntries(cloudUser.id))
+        setWines(shown)
+        winesRef.current = shown
         sendSoon()
       }
     } catch {

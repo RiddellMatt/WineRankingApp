@@ -8,7 +8,8 @@ import { normalizeWine } from './ranking'
  * change: the latest edit, or its removal.
  */
 export type OutboxEntry =
-  | { op: 'upsert'; wine: Wine; pref?: RankingPreference; queuedAt: number }
+  /** `pro`: made while the screen said Pro, which the server may not know yet (#564). */
+  | { op: 'upsert'; wine: Wine; pref?: RankingPreference; queuedAt: number; pro?: true }
   | { op: 'delete'; id: string; queuedAt: number }
 
 export function cellarCacheKey(userId: string): string {
@@ -23,9 +24,13 @@ export function outboxEntryId(entry: OutboxEntry): string {
   return entry.op === 'upsert' ? entry.wine.id : entry.id
 }
 
-/** Replace any queued change for the same wine. */
-export function queueUpsert(outbox: OutboxEntry[], wine: Wine, pref?: RankingPreference, now = Date.now()): OutboxEntry[] {
-  return [...outbox.filter((e) => outboxEntryId(e) !== wine.id), { op: 'upsert', wine, pref, queuedAt: now }]
+/** Replace any queued change for the same wine. `pro` stays once a change to it was made under Pro. */
+export function queueUpsert(outbox: OutboxEntry[], wine: Wine, pref?: RankingPreference, now = Date.now(), pro = false): OutboxEntry[] {
+  const wasPro = outbox.some((e) => e.op === 'upsert' && e.wine.id === wine.id && e.pro)
+  return [
+    ...outbox.filter((e) => outboxEntryId(e) !== wine.id),
+    { op: 'upsert', wine, pref, queuedAt: now, ...(pro || wasPro ? { pro: true as const } : {}) },
+  ]
 }
 
 export function queueDelete(outbox: OutboxEntry[], id: string, now = Date.now()): OutboxEntry[] {
@@ -110,8 +115,8 @@ export function saveOutbox(userId: string, outbox: OutboxEntry[]): void {
  * Holds a change that is being sent directly, so it survives the app closing.
  * Short of room, only its own unsent photos are left out, never a waiting change's.
  */
-export function holdUpsert(userId: string, wine: Wine, pref: RankingPreference, queuedAt: number): void {
-  const hold = (held: Wine) => write(cellarOutboxKey(userId), queueUpsert(loadOutbox(userId), held, pref, queuedAt))
+export function holdUpsert(userId: string, wine: Wine, pref: RankingPreference, queuedAt: number, pro = false): void {
+  const hold = (held: Wine) => write(cellarOutboxKey(userId), queueUpsert(loadOutbox(userId), held, pref, queuedAt, pro))
   if (!hold(wine)) hold(withoutLocalPhotos(wine))
 }
 
@@ -126,9 +131,9 @@ export function clearCellarCache(userId: string): void {
 export interface FlushDeps {
   upsert: (wine: Wine, pref?: RankingPreference) => Promise<Wine>
   remove: (id: string) => Promise<void>
-  isTemporary: (error: unknown) => boolean
+  isTemporary: (error: unknown, entry: OutboxEntry) => boolean
   /** Of those, one that may be about this change alone: it waits, and the rest are still sent. */
-  mayBeThisChange?: (error: unknown) => boolean
+  mayBeThisChange?: (error: unknown, entry: OutboxEntry) => boolean
 }
 
 export interface FlushResult {
@@ -160,8 +165,8 @@ export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promi
         await deps.remove(entry.id)
       }
     } catch (error) {
-      if (deps.isTemporary(error)) {
-        if (deps.mayBeThisChange?.(error)) {
+      if (deps.isTemporary(error, entry)) {
+        if (deps.mayBeThisChange?.(error, entry)) {
           result.remaining.push(entry)
           continue
         }

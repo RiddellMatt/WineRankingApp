@@ -822,3 +822,46 @@ export async function assertSaved(page, cellar, name) {
   await page.locator('.tabs-dock button').first().click()
   assert.deepEqual(await shownCellar(page), cellar, name)
 }
+
+/** The free cap as the database keeps it (#564): the 20 wines it has can change, one more is refused. `busy` answers the next saves 503. */
+export function fullCellar() {
+  const cap = { full: true, busy: 0, reject: null, refused: 0 }
+  const writes = wineWrites(() => undefined)
+  cap.arrived = writes.arrived
+  cap.routes = {
+    ...writes.routes,
+    'POST /rest/v1/wines': (request) => {
+      if (cap.busy > 0 && cap.busy--) return BUSY
+      const rows = [request.body].flat()
+      if (rows.some((row) => row.name === cap.reject)) return { status: 400, body: { code: '23514', message: 'new row violates check constraint' } }
+      if (cap.full && rows.some((row) => row.status === 'tried' && !row.id.startsWith('22222222-0000'))) {
+        cap.refused++
+        return { status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } }
+      }
+      return writes.routes['POST /rest/v1/wines'](request)
+    },
+  }
+  return cap
+}
+export const NAME_21 = 'Twenty First'
+export const wineCard = (page, name) => page.locator('.wine-list .wine-card').filter({ has: page.locator('.wine-name', { hasText: name }) })
+/** Opens a `missedMember` page as Pro on the store's word. `window.said` has every toast from each load on. */
+export async function startMissed(page, store) {
+  await watchForFree(page)
+  await page.addInitScript(() => {
+    window.said = []
+    const seen = new WeakSet()
+    new MutationObserver(() => {
+      for (const toast of document.querySelectorAll('.toast, .xp-toast, .badge-toast')) {
+        if (seen.has(toast)) continue
+        seen.add(toast)
+        window.said.push(toast.textContent)
+      }
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await page.reload()
+  await store.asked(1)
+  store.answer(1, 'unconfirmed')
+  await later(1500)
+  await isPro(page)
+}
