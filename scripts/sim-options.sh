@@ -12,6 +12,7 @@ RUNTIME="${SIM_RUNTIME:-}"
 SCREENS="${SIM_SCREENS:-cellar add recap toasts}"
 [ "$SCREENS" = none ] && SCREENS=""
 DEVICES="${SIM_DEVICES:-iPhone SE}"
+CONFIGURATION="${SIM_CONFIGURATION:-Debug}"  # codemagic.yaml builds the app with the same value
 
 KNOWN_SIZES="extra-small small medium large extra-large extra-extra-large extra-extra-extra-large
 accessibility-medium accessibility-large accessibility-extra-large accessibility-extra-extra-large
@@ -36,6 +37,13 @@ if [[ " $(echo $TEXT_SIZES) " == *" default "* ]] && [ "$(wc -w <<< "$TEXT_SIZES
 fi
 if [ -n "$RUNTIME" ] && ! [[ "$RUNTIME" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
   stop "SIM_RUNTIME takes an iOS version, such as 16.2, not '$RUNTIME'."
+fi
+case "$CONFIGURATION" in
+  Debug | Release) ;;
+  *) stop "SIM_CONFIGURATION is Debug or Release, not '$CONFIGURATION'." ;;
+esac
+if [ "$CONFIGURATION" = Release ] && [ -n "${SIM_STILLS:-}" ]; then
+  stop "SIM_STILLS times the app's console lines, which a Release build doesn't print. Add SIM_CONFIGURATION=Debug."
 fi
 [ -n "$SCREENS$FLOWS" ] || stop "SIM_SCREENS=none needs SIM_FLOWS: there is nothing to check."
 
