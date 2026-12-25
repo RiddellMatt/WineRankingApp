@@ -163,6 +163,16 @@ test('typed addresses stay on this phone, for one account, while the request wai
   assert.deepEqual(addresses.friendRequestAddresses(ME), {})
 })
 
+test('a cancelled or answered request forgets its address at once', () => {
+  const key = 'decanti.friend-request-addresses.v1'
+  addresses.rememberFriendRequestAddress(ME, 'f1', 'sam@example.com', [])
+  addresses.rememberFriendRequestAddress(ME, 'f2', 'kim@example.com', ['f1'])
+  addresses.forgetFriendRequestAddress(ME, ['f1', 'never-sent-here'])
+  assert.deepEqual(JSON.parse(stored.get(key) ?? 'null'), { userId: ME, addresses: { f2: 'kim@example.com' } })
+  addresses.forgetFriendRequestAddress(ME, ['f2'])
+  assert.equal(stored.size, 0, 'nothing is left behind')
+})
+
 test('someone without a name is never shown by their email', () => {
   assert.equal(friendsDb.friendDisplayLabel({ id: ALEX, displayName: ' ', email: 'alex@example.com' }), 'Someone')
 })

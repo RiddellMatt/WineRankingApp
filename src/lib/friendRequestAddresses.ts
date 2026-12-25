@@ -37,6 +37,23 @@ export function rememberFriendRequestAddress(userId: string, friendshipId: strin
   }
 }
 
+/** Drops the addresses of requests that no longer wait: cancelled or answered. */
+export function forgetFriendRequestAddress(userId: string, friendshipIds: string[]): void {
+  const addresses = friendRequestAddresses(userId)
+  const kept = Object.entries(addresses).filter(([id]) => !friendshipIds.includes(id))
+  if (kept.length === Object.keys(addresses).length) return
+  if (kept.length === 0) {
+    forgetFriendRequestAddresses()
+    return
+  }
+  const saved: Saved = { userId, addresses: Object.fromEntries(kept) }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(saved))
+  } catch {
+    // Private mode or a full store: the next request sent drops them.
+  }
+}
+
 export function forgetFriendRequestAddresses(): void {
   try {
     localStorage.removeItem(KEY)

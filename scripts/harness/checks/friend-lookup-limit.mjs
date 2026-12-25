@@ -29,15 +29,18 @@ export const check = async () => {
     const othersRead = []
     let lookups = 0
     let friendships = FRIENDSHIPS
+    let cancelFails = false
+    let reloadFails = false
     let answer = { status: 200, body: { profile: null } }
     const routes = {
-      'GET /rest/v1/friendships': () => ({ status: 200, body: friendships }),
+      'GET /rest/v1/friendships': () => (reloadFails ? { status: 500, body: { message: 'down' } } : { status: 200, body: friendships }),
       'POST /rest/v1/friendships': ({ body }) => {
         const sent = friendship(4, body.requester_id, body.addressee_id, 'pending')
         friendships = [...friendships, sent]
         return { status: 201, body: { id: sent.id } }
       },
       'DELETE /rest/v1/friendships': ({ url }) => {
+        if (cancelFails) return { status: 500, body: { message: 'down' } }
         friendships = friendships.filter(({ id }) => url.searchParams.get('id') !== `eq.${id}`)
         return { status: 204, body: '' }
       },
@@ -105,11 +108,58 @@ export const check = async () => {
       await dialog.getByRole('button', { name: 'Keep request' }).click()
       await dialog.waitFor({ state: 'detached' })
       assert.equal(friendships.length, 4, where)
+      // A cancel that fails on the lowest row says so where it can be seen.
+      const stored = () => page.evaluate(() => localStorage.getItem('decanti.friend-request-addresses.v1'))
+      const sentLine = page.getByText('Friend request sent to Sam Okafor.')
+      const failure = page.getByRole('alert').filter({ hasText: "Couldn't cancel the request." })
+      cancelFails = true
+      await second.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+      await cancel.click()
+      await dialog.getByRole('button', { name: 'Cancel request' }).click()
+      await failure.waitFor()
+      await dialog.waitFor({ state: 'detached' })
+      // Past its way in.
+      await page.waitForTimeout(400)
+      const seen = await failure.evaluate((element) => {
+        const box = element.getBoundingClientRect()
+        return box.top >= 0 && box.bottom <= innerHeight && element.contains(document.elementFromPoint(box.left + 8, box.top + box.height / 2))
+      })
+      assert.equal(seen, true, `${where}: the failure is out of sight`)
+      await assertClearOfTabBar(failure)
+      assert.equal(await second.count(), 1, `${where}: the row stays`)
+      assert.equal(await sentLine.count(), 1, `${where}: still sent`)
+      assert.ok((await stored()).includes(TYPED), `${where}: still remembered`)
+      if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/cancel-failed-${where.replaceAll(' ', '-')}.png` })
+
+      // The retry works: neither old line stays, nor the address, even if the list can't be read again.
+      cancelFails = false
+      reloadFails = true
       await cancel.click()
       await dialog.getByRole('button', { name: 'Cancel request' }).click()
       await second.waitFor({ state: 'detached' })
       await dialog.waitFor({ state: 'detached' })
+      await failure.waitFor({ state: 'detached', timeout: 1500 })
+      await sentLine.waitFor({ state: 'detached' })
+      assert.equal(await stored(), null, `${where}: the address is forgotten`)
       assert.deepEqual(friendships, FRIENDSHIPS, `${where}: only that request`)
+      reloadFails = false
+
+      // Accepted on their side: forgotten when the list is next read.
+      await box.fill(TYPED)
+      await send.click()
+      await second.waitFor()
+      assert.ok((await stored()).includes(TYPED), where)
+      friendships = friendships.map((row) => (row.addressee_id === OTHER_SAM ? { ...row, status: 'accepted' } : row))
+      await tab(page, 'Cellar')
+      await tab(page, 'Social')
+      await page.getByRole('button', { name: /^Friends/ }).first().click()
+      await page.getByRole('button', { name: 'View cellar' }).nth(1).waitFor()
+      await page.waitForFunction(() => localStorage.getItem('decanti.friend-request-addresses.v1') === null)
+      friendships = FRIENDSHIPS
+      await tab(page, 'Cellar')
+      await tab(page, 'Social')
+      await page.getByRole('button', { name: /^Friends/ }).first().click()
+      await page.getByRole('button', { name: 'View cellar' }).nth(1).waitFor({ state: 'detached' })
 
       // A friend is still removed with the words for a friend.
       await page.getByRole('button', { name: 'Remove' }).click()
