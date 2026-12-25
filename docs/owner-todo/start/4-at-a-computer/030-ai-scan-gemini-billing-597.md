@@ -1,1 +1,1 @@
-[AI scan (Gemini) billing](#launch-plan-547-2026-12-23) (#597). You said you'll do it; the launch plan recommends turning it on with a monthly cap before release, because a busy day could stop scans.
+[Turn on AI scan (Gemini) billing with a monthly cap](#launch-plan-547-2026-12-23) (#597). You chose the paid tier so Decanti can be offered in Europe; the photo notice (#616) can't go live before it's on.
