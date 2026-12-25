@@ -161,17 +161,17 @@ DECANTI_LAYOUT PASS check=share-open root=24 bar=583
 DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under the tab bar
 ```
 
-`bar` is the top edge of Apple's real tab bar. A control passes when it is between the status bar and that edge, and a touch at its top, middle and bottom would land on it. Any FAIL fails the flow or the screen. `menu`, `share`, `after-save`, `rank`, `wine`, `shop`, `badge-tiers` and `quiz` also fail without their own PASS. The lines are in `measured.log` for screens and `<flow>-evidence.log` for flows.
+`bar` is the top edge of Apple's real tab bar. Nothing is logged before that bar has arrived; if it never does, the missing PASS fails the run. A control passes when it is between the status bar and that edge, a touch at its middle and near each edge would land on it, and nothing is painted over it there. Any FAIL fails the flow or the screen. `menu`, `share`, `after-save`, `rank`, `wine`, `shop`, `badge-tiers` and `quiz` also fail without their own PASS. The lines are in `measured.log` for screens and `<flow>-evidence.log` for flows.
 
 | Checks | Measured |
 | --- | --- |
-| `ranking-open`, `ranking-middle`, `ranking-end`, `ranking-momentum` | The fade is there while choices are below, leaves the first choice clear, and is gone at the last one, also when the list glided there by itself; "Not now" can be tapped |
-| `menu-cards`, `menu-prices`, `menu-last` | Score and price on the top row, whole prices and labels, buttons apart; which prices stack (375 wide, default text); the last card's buttons at the end of the list |
-| `menu-saved:<price>` | Nothing on the card moved by over half a pixel when the button turned to "Saved to try", and that label is whole |
+| `ranking-open`, `ranking-middle`, `ranking-end`, `ranking-momentum` | The fade is there while choices are below, leaves the first choice clear, and is gone at the last one; it isn't see-through or behind the choices. `ranking-momentum` needs the list to glide at least 20px further than the finger moved, up to the last choice: a run where it never does fails. "Not now" can be tapped |
+| `menu-cards`, `menu-prices`, `menu-last` | A score and a price on four of the five sample wines, on the top row; whole prices and labels, buttons apart; which prices stack (375 wide, default text); the last card's buttons at the end of the list |
+| `menu-saved:<price>` | Neither the card, on the page and on the screen, nor anything in it moved by over half a pixel when the button turned to "Saved to try", and that label is whole |
 | `type-form:<wishlist or cellar>:<opened or asked>` | All seven types and the line under them, above the button |
 | `share-open`, `share-scrolled`, `share-closed-by-<title or grabber>` | Title and Cancel; the same with the middle scrolled; what the finger was on when the sheet closed |
 | `saved-buttons`, `shop-age`, `wine-details`, `badge-tiers`, `quiz-grapes` | Each sheet's title or name, and its buttons |
-| `reminders-set:<n>`, `reminders-cancelled:<n>` | The reminders iOS itself holds: each is for the next 10:00 and for a wine on Want to try |
+| `reminders-set:<n>`, `reminders-cancelled:<n>` | The reminders iOS lists as pending: each is for a wine on Want to try, and for the next 10:00 (the day after when that is under 5 hours away), worked out apart from the app's own code. The time is the one the app sent: on iOS `getPending` hands back the app's own schedule, not iOS's trigger |
 | `icon:<launch>:<white or red>` | The icon iOS says the app has at each launch, against the one picked |
 
 ### Larger text (`SIM_TEXT_SIZES`, iOS)
@@ -182,7 +182,7 @@ On every screen the app logs `DECANTI_TEXT root=<px>`, the size it is really dra
 
 ### Real taps (`SIM_FLOWS`, iOS)
 
-[Maestro](https://docs.maestro.dev) taps through the running app, by the text and labels VoiceOver would read. The flows are `mobile/flows/*.yaml`; the comment at the top of each names the screen it starts on, and `fresh: yes` reinstalls the app first. They run in the first appearance only, at each text size. Its other lines: `needs:` lists the measurements that have to pass, `resize:` changes the text size with the app open once the taps are done (`needs resized:` is then measured again), and `relaunches:` is for `app-icon` alone, which restarts the app itself. Every other flow fails if the app restarts. `scripts/sim-prepare.sh`, the workflow's first step, downloads the pinned Maestro, stops if its checksum isn't the publisher's, and starts it once (it needs Java 17).
+[Maestro](https://docs.maestro.dev) taps through the running app, by the text and labels VoiceOver would read. The flows are `mobile/flows/*.yaml`; the comment at the top of each names the screen it starts on, and `fresh: yes` reinstalls the app first. They run in the first appearance only, at each text size. Its other lines: `needs:` lists the measurements that have to pass, `resize:` changes the text size with the app open once the taps are done (`needs resized:` is then measured again, and a run already at that size fails), and `relaunches:` is for `app-icon` alone, which restarts the app itself. Every other flow fails if the app restarts. `scripts/sim-prepare.sh`, the workflow's first step, downloads the pinned Maestro, stops if its checksum isn't the publisher's, and starts it once (it needs Java 17).
 
 A flow that needs to scroll makes short, slow swipes until its target is above the note "Your cellar is saved on this phone only.", which ends the list in a build with no server, then one more. That way momentum can't carry the target past. The proof is the tap that follows and what it does, never "visible" (see the limits below).
 
@@ -197,12 +197,12 @@ DECANTI_FLOW PASS name=menu-taste size=accessibility-extra-extra-extra-large dev
 **The runs that settle waiting checks**, on a real iPhone SE. Each fits the 20 minutes after which the workflow stops and may lose its files:
 
 ```
-# 1. Largest text: #381, #388, #406/#414/#419. About 14 minutes.
-python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS="after-save badge-tiers quiz" --var SIM_FLOWS="ranking-dialog menu-cards share-sheet" --var FLOW_WAIT=330 --out <scratchpad>/run-1
-# 2. Default text: #405, #348, and the pictures of #406's sheets. About 13 minutes.
-python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=large --var SIM_SCREENS="rank after-save share wine shop badge-tiers quiz" --var SIM_FLOWS="menu-prices menu-reminder" --var FLOW_WAIT=330 --out <scratchpad>/run-2
-# 3. Largest text: #537. About 8 minutes.
-python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-no-type --var FLOW_WAIT=330 --out <scratchpad>/run-3
+# 1. First, as the cheapest proof that the measuring works on a simulator. Largest text: #537. About 8 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-no-type --var FLOW_WAIT=330 --out <scratchpad>/run-1
+# 2. Largest text: #381, #388, #406/#414/#419. About 14 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS="badge-tiers quiz" --var SIM_FLOWS="ranking-dialog menu-cards share-sheet" --var FLOW_WAIT=330 --out <scratchpad>/run-2
+# 3. Default text: #405, #348, and the pictures of #406's sheets. About 13 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=large --var SIM_SCREENS="rank after-save share wine shop badge-tiers quiz" --var SIM_FLOWS="menu-prices menu-reminder" --var FLOW_WAIT=330 --out <scratchpad>/run-3
 # 4. iOS 16.2: #640. About 13 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.2 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=app-icon --var FLOW_WAIT=420 --out <scratchpad>/run-4
 ```
@@ -214,16 +214,16 @@ What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`
 | Flow | Check | Settles | Still open |
 | --- | --- | --- | --- |
 | `menu-taste` | #327 | Partly: the line opens the sliders and a second tap closes them, at the size run | The smooth unfold, and the colour after a tap |
-| `share-sheet` (largest text), with the `after-save`, `badge-tiers` and `quiz` screens there and run 2's pictures | #406, #414, #419 | In full, once someone has looked at run 2's pictures: "the same sheets look as before" is a judgement | Badge tiers are opened by themselves, not from a profile |
-| `after-save` | #406 | Nothing more than `share-sheet` with the `after-save` screen | |
-| `ranking-dialog` (iPhone SE, largest text only) | #381 | In full. Its PASS in build 6b2e469dde917bfa14402e50 is void, because the list never moved (#627) | |
+| `share-sheet`, with the `badge-tiers` and `quiz` screens (largest text) | #406, #414, #419 | All but "look as before at the default size" | That clause stays open until someone compares run 3's pictures with the same sheets drawn in Chromium, at 375x667 and the default size, from commit `bf7cab31`, the last one before #445 changed them. The iPhone's own text drawing will differ a little; look for moved or resized parts. The saved wine is a sample, not a real save. Badge tiers open by themselves, not from a profile |
+| `after-save` | #406 | Nothing more than `share-sheet` does | |
+| `ranking-dialog` (iPhone SE, largest text only) | #381 | In full, once someone has seen the fade in the `top` picture | How the fade looks: it is measured as solid and in front of the choices, not judged. Text sizes past 150%, where the app stops growing. An earlier PASS, in build 6b2e469dde917bfa14402e50, is void: the list never moved (#627) |
 | `ranking-skip` | #381 | Partly: "Not now" can be tapped | As above |
 | `tab-bar` | #335, #390 | Nothing: those checks are about being offline. It shows that Cellar, Add, Stats and More of the real bar open their pages (there is no Social tab without an account) | All of both checks |
-| `menu-reminder` | #348 | The iOS half: iOS asks once, holds a reminder for the next 10:00, and drops it when the wine leaves Want to try | The notification really arriving; Android |
-| `menu-no-type` (largest text) | #537 (largest text) | In full, on the sample menu rather than a scanned one | |
-| `menu-cards` (largest text) | #388 | In full | |
-| `menu-prices` (`large`, iPhone SE only) | #405 | In full | |
-| `app-icon` on `ios-sim-old` (iOS 16.2) | #640 | In full, for iOS 16.2 | |
+| `menu-reminder` | #348 | The iOS half: iOS asks once, lists a reminder with the right time, and drops it when the wine leaves Want to try | The notification arriving at 10:00: iOS only repeats the time the app sent. Android |
+| `menu-no-type` (largest text) | #537 (largest text) | In full | A menu really scanned: this is the sample one |
+| `menu-cards` (largest text) | #388 | In full | A menu really scanned: this is the sample one |
+| `menu-prices` (`large`, iPhone SE only) | #405 | In full | A menu really scanned, and a movement that is over again within about half a second |
+| `app-icon` on `ios-sim-old` (iOS 16.2) | #640 | In full, for iOS 16.2 | Other iOS versions. A quit between two of its own restarts that leaves no crash report |
 | `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | A real first run and guest account, a basic scan of a menu, iOS 15. |
 | `ocr-plain` on `ios-sim-old` | #333 | Partly: on iOS 16.2 the app picks the plain core (`simd=false`, or the run fails) and it reads the sample label | iOS 15.0 to 16.1 and 16.3 |
 | the `pro` screen | #416 | Partly, by looking: the top of the sheet | Prices, plans, trial and Restore |

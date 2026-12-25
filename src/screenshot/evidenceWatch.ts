@@ -1,4 +1,3 @@
-import { howWasItFireAt } from '../lib/howWasIt'
 import { IOS_ALTERNATE_RED } from '../lib/nativeAppIcon'
 import { loadStoredAppIcon } from '../lib/appIcon'
 import { nativePlatform } from '../lib/platform'
@@ -14,8 +13,8 @@ import { loadWines } from '../storage'
  *   DECANTI_LAYOUT PASS|FAIL check=<name> root=<px> bar=<top of the tab bar> ...
  *   DECANTI_NATIVE PASS|FAIL check=<name> ...
  *
- * A check is logged once its screen holds still, and again only if the answer
- * changes. scripts/sim-screenshots.sh fails on any FAIL, and on a PASS it was
+ * A check is logged once its screen holds still and the tab bar is there, and
+ * again only if the answer changes. scripts/sim-screenshots.sh fails on any FAIL, and on a PASS it was
  * told to expect and didn't get. Every check: mobile/CODEMAGIC_SETUP.md, section 7.
  */
 
@@ -44,19 +43,65 @@ function clearArea(): { top: number; bottom: number } {
   return { top: parseFloat(paddingTop), bottom: innerHeight - parseFloat(paddingBottom) }
 }
 
-/** Why the control can't be seen and tapped from its top edge to its bottom one, or null. */
+/**
+ * Apple's bar arrives after the first screen does. Until then nothing can be
+ * measured, so nothing is logged: a bar that never comes leaves the PASS out.
+ */
+const barIsThere = () => innerHeight - clearArea().bottom >= 44
+
+// Each settled screen is read twice: as a finger finds it, then with every
+// element open to touch, so a cover that lets touches through is found too.
+let seeing = false
+const seeThrough = document.createElement('style')
+seeThrough.textContent = '*,*::before,*::after{pointer-events:auto!important}'
+
+const isClear = (color: string) => color === 'transparent' || /^rgba\(.*, ?0\)$|\/ ?0\)$/.test(color)
+const paints = (style: CSSStyleDeclaration) =>
+  style.visibility === 'visible' && Number(style.opacity) > 0.05 && (!isClear(style.backgroundColor) || style.backgroundImage !== 'none')
+
+function opacityOf(el: Element | null): number {
+  let all = 1
+  for (; el; el = el.parentElement) all *= Number(getComputedStyle(el).opacity)
+  return all
+}
+
+/** What is painted over the control at this point, or null. */
+function coverOf(el: HTMLElement, x: number, y: number): string | null {
+  for (const hit of document.elementsFromPoint(x, y)) {
+    if (el.contains(hit)) return null
+    if (opacityOf(hit) <= 0.05) continue
+    const box = hit.getBoundingClientRect()
+    const around = hit.contains(el)
+    const inside = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+    // Something around the control, or a neighbour that ends before this point, is only here through its ::before or ::after.
+    const painted = around || !inside
+      ? ['::before', '::after'].some((part) => { const style = getComputedStyle(hit, part); return style.content !== 'none' && paints(style) })
+      : paints(getComputedStyle(hit)) || Boolean(hit.closest('svg, img, canvas, video'))
+    if (painted) return hit.getAttribute('class')?.split(' ')[0] ?? hit.tagName.toLowerCase()
+  }
+  return null
+}
+
+/** Why the control can't be seen and tapped, at its middle and near each edge, or null. */
 function unreachable(el: HTMLElement | null, name: string): string | null {
   if (!el) return `no ${name}`
   const box = el.getBoundingClientRect()
   const area = clearArea()
-  if (innerHeight - area.bottom < 44) return 'the tab bar left no inset, so nothing can be measured against it'
   if (box.bottom > area.bottom + 0.5) return `${name} is ${(box.bottom - area.bottom).toFixed(1)}px under the tab bar`
   if (box.top < area.top - 0.5) return `${name} is ${(area.top - box.top).toFixed(1)}px under the status bar`
   if (box.left < -0.5 || box.right > innerWidth + 0.5) return `${name} runs off the side`
+  if (opacityOf(el) < 0.1) return `${name} is invisible`
+  const [midX, midY] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2]
+  const points = [[midX, midY], [midX, box.top + 3], [midX, box.bottom - 3], [box.left + 3, midY], [box.right - 3, midY]]
   // A grabber's tap area may reach over the top of the title under it.
-  const top = el.matches('h2') ? [] : [box.top + 3]
-  for (const y of [...top, (box.top + box.bottom) / 2, box.bottom - 3]) {
-    const hit = document.elementFromPoint((box.left + box.right) / 2, y)
+  if (el.matches('h2')) points.splice(1, 1)
+  for (const [x, y] of points) {
+    if (seeing) {
+      const cover = coverOf(el, x, y)
+      if (cover) return `${name} has "${cover}" painted over it at ${x.toFixed(0)},${y.toFixed(0)}`
+      continue
+    }
+    const hit = document.elementFromPoint(x, y)
     if (hit && el.contains(hit)) continue
     // A small control next to it may reach over its edge with an invisible, larger tap area.
     const other = hit?.getBoundingClientRect()
@@ -104,7 +149,26 @@ function fadeOf(body: HTMLElement): DOMRect | null {
   return box
 }
 
-let lifted: { top: number; atEnd: boolean; at: number; lastScroll: number } | null = null
+/** Why the fade can't be seen over the choices, or null. */
+function fadeHidden(body: HTMLElement, fade: DOMRect): string | null {
+  const style = getComputedStyle(body, '::after')
+  if (style.visibility !== 'visible' || Number(style.opacity) * opacityOf(body) < 0.9) return 'the fade is invisible'
+  // It has to end in a solid colour: "linear-gradient(rgba(0, 0, 0, 0), rgb(255, 255, 255))".
+  const end = style.backgroundImage.match(/[a-z]+\([^()]*\)|transparent/g)?.pop()
+  if (!end || isClear(end)) return 'the fade ends in no colour'
+  if (!seeing) return null
+  // A hit on the fade is a hit on the box it belongs to. On a choice, the fade is behind it.
+  const x = (fade.left + fade.right) / 2
+  for (let y = fade.top + 2; y < fade.bottom - 1; y += 4) {
+    if (document.elementFromPoint(x, y) !== body) return 'the fade is behind the choices'
+  }
+  return null
+}
+
+/** One finger, from where it touched the list to where it left it. */
+let finger: { y: number; top: number } | null = null
+/** After the finger left: where the list would stand had it only followed the finger. */
+let lifted: { top: number; at: number; lastScroll: number } | null = null
 
 function ranking(): Reading[] {
   const body = one('.ranking-onboarding-body')
@@ -119,13 +183,13 @@ function ranking(): Reading[] {
     const problems = [skip, fade && 'the fade is still there with the last choice in view', unreachable(last, 'the last choice')]
     const readings: Reading[] = [{ check: 'ranking-end', problems }]
     const glide = lifted ? body.scrollTop - lifted.top : 0
-    // The list went on by itself after the finger left it, and that took it to the end.
-    if (lifted && !lifted.atEnd && glide >= 20 && lifted.lastScroll - lifted.at >= 100) {
+    // The list went on by itself, further than the finger had moved, and that took it to the end.
+    if (lifted && glide >= 20) {
       readings.push({ check: 'ranking-momentum', problems, facts: `glide=${glide.toFixed(0)}px for=${(lifted.lastScroll - lifted.at).toFixed(0)}ms` })
     }
     return readings
   }
-  const faded = !fade ? 'no fade with more choices below' : Math.abs(fade.bottom - box.bottom) > 1.5 ? `the fade is ${(fade.bottom - box.bottom).toFixed(1)}px off the bottom edge` : fade.height < 16 ? 'the fade has no height' : null
+  const faded = !fade ? 'no fade with more choices below' : Math.abs(fade.bottom - box.bottom) > 1.5 ? `the fade is ${(fade.bottom - box.bottom).toFixed(1)}px off the bottom edge` : fade.height < 16 ? 'the fade has no height' : fadeHidden(body, fade)
   if (body.scrollTop > 1) return [{ check: 'ranking-middle', problems: [skip, faded] }]
   const card = first.getBoundingClientRect()
   return [{
@@ -162,7 +226,9 @@ function labelProblems(button: HTMLElement): string[] {
 const priceOf = (card: Element) => (card.querySelector('.menu-price-value')?.textContent ?? 'none').replace(/\s/g, '')
 
 /** Each card as it last was with "Save to try", to compare once it says "Saved to try". */
-const beforeSave = new Map<string, { size: string; boxes: number[][] }>()
+const beforeSave = new Map<string, { size: string; boxes: number[][]; page: number; top: number; drags: number }>()
+/** Counts finger movements: between two looks with none, nothing on the screen may move. */
+let drags = 0
 
 function boxesOf(card: HTMLElement): number[][] {
   const from = card.getBoundingClientRect()
@@ -179,6 +245,8 @@ function menu(): Reading[] {
   const problems: string[] = []
   const facts: string[] = []
   const saved: Reading[] = []
+  const scroller = scrollerOf(list)
+  let scored = 0
   if (list.scrollWidth > list.clientWidth || document.documentElement.scrollWidth > innerWidth) problems.push('it scrolls sideways')
   for (const card of cards) {
     const price = priceOf(card)
@@ -186,6 +254,11 @@ function menu(): Reading[] {
     const box = card.getBoundingClientRect()
     const line = one('.menu-line', card)!.getBoundingClientRect()
     const [score, cost, value] = ['.menu-score', '.menu-price', '.menu-price-value'].map((s) => one(s, card)?.getBoundingClientRect())
+    if (!card.matches('.is-unranked')) {
+      scored += 1
+      if (!score?.width) bad('no score')
+      if (!cost?.width || !value?.width) bad('no price')
+    }
     if (score && cost && value) {
       const shared = Math.min(score.bottom, cost.bottom) - Math.max(score.top, cost.top)
       if (shared < Math.min(score.height, cost.height) / 2 || score.right > cost.left) bad('the score and price are not side by side')
@@ -207,23 +280,31 @@ function menu(): Reading[] {
 
     const name = one('.menu-line', card)!.textContent ?? ''
     const size = `${rootPx()} ${box.width}`
-    if (buttons[1]?.textContent !== SAVED_LABEL) beforeSave.set(name, { size, boxes: boxesOf(card) })
+    // How far down the list's page the card is, wherever that is scrolled to.
+    const page = box.top + (scroller?.scrollTop ?? 0)
+    if (buttons[1]?.textContent !== SAVED_LABEL) beforeSave.set(name, { size, boxes: boxesOf(card), page, top: box.top, drags })
     else {
       const before = beforeSave.get(name)
       if (before?.size !== size) continue
       const after = boxesOf(card)
       const moved = after.length !== before.boxes.length ? Infinity : Math.max(...after.flatMap((r, i) => r.map((n, j) => Math.abs(n - before.boxes[i][j]))))
-      saved.push({ check: `menu-saved:${price}`, problems: [...labelProblems(buttons[1]), moved > 0.5 && `the card moved ${moved.toFixed(1)}px on Save`] })
+      saved.push({ check: `menu-saved:${price}`, problems: [
+        ...labelProblems(buttons[1]),
+        moved > 0.5 && `the card moved ${moved.toFixed(1)}px on Save`,
+        Math.abs(page - before.page) > 0.5 && `the page moved the card ${(page - before.page).toFixed(1)}px on Save`,
+        drags === before.drags && Math.abs(box.top - before.top) > 0.5 && `the card is ${(box.top - before.top).toFixed(1)}px from where it was on the screen`,
+      ] })
     }
   }
+  // The sample menu: four wines with a score and a price, and one with neither.
+  if (scored !== 4 || cards.length !== 5) problems.push(`${scored} of ${cards.length} wines have a score, not 4 of 5`)
   const readings: Reading[] = [{ check: 'menu-cards', problems, facts: facts.join(' ') }, ...saved]
   // Which prices stack is only settled for a 375 wide phone at the default text size.
   if (rootPx() === 16 && innerWidth === 375) {
     const want: Record<string, string> = { '$18/$72': 'stacked/beside', $48: 'one-row/beside', $64: 'one-row/beside', $185: 'stacked/beside' }
     readings.push({ check: 'menu-prices', problems: Object.entries(want).map(([price, how]) => !facts.includes(`${price}=${how}`) && `${price} is not ${how}`), facts: facts.join(' ') })
   }
-  const box = scrollerOf(list)
-  if (box && atEnd(box)) {
+  if (scroller && atEnd(scroller)) {
     readings.push({ check: 'menu-last', problems: all('.menu-save-btn', cards[cards.length - 1]).map((button) => unreachable(button, `the last "${button.textContent}"`)) })
   }
   return readings
@@ -305,7 +386,17 @@ function sheets(): Reading[] {
 
 let pendingIds: string[] = []
 
-/** The "How was it?" reminders iOS itself holds, against the wishlist. */
+/**
+ * When a reminder set now should come, worked out here and not by the app's own
+ * code: the next 10:00, but never within 5 hours, so an evening's wine saved
+ * after midnight is asked about that morning, and a morning's the day after.
+ */
+function nextTen(now: Date): Date {
+  const days = [0, 1].map((day) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, 10))
+  return days.find((day) => day.getTime() - now.getTime() > 5 * 3_600_000) ?? days[1]
+}
+
+/** The "How was it?" reminders iOS lists as pending, with the time the app sent for each, against the wishlist. */
 async function reminders(): Promise<Reading[]> {
   const { LocalNotifications } = await import('@capacitor/local-notifications')
   const { notifications } = await LocalNotifications.getPending()
@@ -314,12 +405,12 @@ async function reminders(): Promise<Reading[]> {
   if (ids.join() === had.join()) return []
   pendingIds = ids
   const wishlist = new Map(loadWines().filter((wine) => wine.status === 'wishlist').map((wine) => [wine.id, wine.name]))
-  const next = howWasItFireAt(now)
+  const next = nextTen(now)
   const problems = notifications.flatMap((n) => {
     const at = new Date(n.schedule?.at ?? 0)
     return [
       n.title !== 'How was it?' && `titled "${n.title}"`,
-      (at.getTime() !== next.getTime() || at.getHours() !== 10 || at.getMinutes() !== 0 || at <= now) && `set for ${at.toString()}, not the next 10:00`,
+      at.getTime() !== next.getTime() && `set for ${at.toString()}, not the next 10:00`,
     ]
   })
   problems.push(...ids.map((id) => !wishlist.has(id) && 'one is for a wine that is not on Want to try'))
@@ -356,21 +447,41 @@ function log(tag: 'LAYOUT' | 'NATIVE', { check, problems, facts }: Reading): voi
 const moving = () =>
   document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number))
 
+const read = () => [...ranking(), ...menu(), ...sheets()]
+
+/** Both ways of reading the screen, as one. */
+function readTwice(): Reading[] {
+  const touch = read()
+  document.head.append(seeThrough)
+  seeing = true
+  const seen = read()
+  seeing = false
+  seeThrough.remove()
+  return touch.map((reading) => ({ ...reading, problems: [...new Set([reading, ...seen.filter((other) => other.check === reading.check)].flatMap((r) => r.problems.filter(Boolean)))] }))
+}
+
 let watching = false
 export function watchEvidence(): void {
   if (watching) return
   watching = true
   window.addEventListener('touchstart', (event) => {
+    // Whatever moves from here on is this finger's doing.
+    lifted = null
+    const list = one('.ranking-onboarding-body')
+    finger = list && { y: event.touches[0].clientY, top: list.scrollTop }
     const el = event.target as Element
     if (!el.closest('.share-sheet-panel')) return
     touched = el.closest('.share-sheet-grab') ? 'grabber' : el.closest('.share-sheet-title') ? 'title' : el.closest('.share-sheet-body') ? 'middle' : null
   }, { capture: true, passive: true })
-  window.addEventListener('touchend', () => {
-    const body = one('.ranking-onboarding-body')
-    lifted = body && { top: body.scrollTop, atEnd: atEnd(body), at: performance.now(), lastScroll: 0 }
+  window.addEventListener('touchmove', () => void (drags += 1), { capture: true, passive: true })
+  window.addEventListener('touchend', (event) => {
+    // From the finger's own path, as the list's position can lag behind it.
+    lifted = finger && { top: finger.top + Math.max(0, finger.y - event.changedTouches[0].clientY), at: performance.now(), lastScroll: 0 }
   }, { capture: true, passive: true })
+  let scrolled = 0
   window.addEventListener('scroll', () => {
-    if (lifted) lifted.lastScroll = performance.now()
+    scrolled = performance.now()
+    if (lifted) lifted.lastScroll = scrolled
   }, { capture: true, passive: true })
 
   let size = rootPx()
@@ -380,10 +491,10 @@ export function watchEvidence(): void {
       size = rootPx()
       void logTextSize()
     }
-    const readings = moving() ? [] : [...ranking(), ...menu(), ...sheets()]
+    const readings = !barIsThere() || moving() || performance.now() - scrolled < 200 ? [] : read()
     // Two looks in a row have to agree, positions included.
     const now = JSON.stringify([readings, all('[role="dialog"], .menu-result').map((el) => el.getBoundingClientRect().top)])
-    if (now === last) readings.forEach((reading) => log('LAYOUT', reading))
+    if (now === last && readings.length > 0) readTwice().forEach((reading) => log('LAYOUT', reading))
     last = now
     window.setTimeout(look, 250)
   }

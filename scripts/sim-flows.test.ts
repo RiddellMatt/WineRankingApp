@@ -71,7 +71,8 @@ elif a[0] == "launch":
         f.write("DECANTI_TEXT root=%s\\n" % px)
         if screen != env("FAKE_NEVER_OPENS"): f.write("DECANTI_SCREEN opened=" + screen + "\\n")
         needs = {"menu": "menu-cards", "share": "share-open", "rank": "saved-buttons", "after-save": "saved-buttons", "wine": "wine-details"}
-        if screen in needs and env("FAKE_MISSING") != needs[screen]: f.write("DECANTI_LAYOUT PASS check=%s root=%s bar=583\\n" % (needs[screen], px))
+        if env("FAKE_LATE_BAR"): subprocess.Popen(["/bin/sh", "-c", "/bin/sleep 0.1; echo 'DECANTI_LAYOUT PASS check=%s root=%s bar=583' >> '%s'; touch '%s/measured'" % (needs[screen], px, out, root)], stdin=-3, stdout=-3, stderr=-3)
+        elif screen in needs and env("FAKE_MISSING") != needs[screen]: f.write("DECANTI_LAYOUT PASS check=%s root=%s bar=583\\n" % (needs[screen], px))
         if env("FAKE_LAYOUT_FAIL"): f.write("DECANTI_LAYOUT FAIL check=x root=%s bar=583: \\"Cancel\\" is 4.0px under the tab bar\\n" % px)
         if screen == "ocr-plain":
             f.write("DECANTI_OCR_ENGINE simd=%s\\n" % env("FAKE_SIMD", "false"))
@@ -85,6 +86,7 @@ echo "maestro $*" >> "$FAKE_ROOT/calls.log"
 [ "$1" = --version ] && exit "\${FAKE_MAESTRO_BROKEN:-0}"
 for last; do :; done
 name=$(basename "$last" .yaml)
+[ -z "$FAKE_LATE_BAR" ] || [ -f "$FAKE_ROOT/measured" ] || exit 1
 [ -f "$FAKE_ROOT/app-pid" ] && kill "$(cat "$FAKE_ROOT/app-pid")"
 mkdir -p takeScreenshot && echo png > takeScreenshot/open.png
 [ "$name" = "$FAKE_FLOW_HANGS" ] && exec /bin/sleep 30
@@ -444,6 +446,9 @@ test('a flow fails on a measurement that is missing or failed, whatever Maestro 
   const failed = quick('tab-bar', { FAKE_LAYOUT_FAIL: '1' })
   assert.equal(failed.status, 1)
   assert.match(failed.output, /DECANTI_LAYOUT FAIL check=x .*"Cancel" is 4\.0px under the tab bar/)
+  // The start screen is measured before the first tap can leave it.
+  const early = quick('share-sheet', { FAKE_LATE_BAR: '1' })
+  assert.equal(early.status, 0, early.output)
   // Prices hold characters that a regular expression would read differently.
   assert.match(quick('menu-prices', { FAKE_MISSING: 'menu-saved:$18/$72' }).output, /never logged a PASS for: menu-saved:\$18\/\$72\./)
 })
@@ -463,9 +468,12 @@ test('a flow can change the text size with the app open, and is measured again',
   const from = good.calls.findIndex((call) => call.startsWith('maestro --device'))
   assert.deepEqual(good.calls.slice(from + 1, from + 5), ['launch U-27.2 com.apple.Preferences', 'ui U-27.2 content_size large', 'launch U-27.2 com.northline.decanti', `ui U-27.2 content_size ${LARGEST}`])
   assert.match(quick('menu-cards', { FAKE_NOT_RESIZED: 'menu-cards' }).output, /never logged a PASS at root 16 for: menu-cards/)
-  const stuck = quick('menu-cards', { FAKE_RESIZE_STUCK: '1', SIM_TEXT_SIZES: 'large' })
-  assert.equal(stuck.status, 0, 'large to large is no change')
-  assert.match(shoot({ SIM_SCREENS: 'none', SIM_FLOWS: 'menu-prices', SIM_TEXT_SIZES: 'large', FAKE_RESIZE_STUCK: '1' }).output, /was asked for, but the app's text is not that size/)
+  // The app didn't follow the phone, or the run already had the size to change to.
+  for (const [flow, env] of [['menu-prices', { FAKE_RESIZE_STUCK: '1' }], ['menu-cards', {}]] as const) {
+    const same = quick(flow, { SIM_TEXT_SIZES: 'large', ...env })
+    assert.equal(same.status, 1, same.output)
+    assert.match(same.output, /the text was to change to \S+ with the app open, but stayed at root 16 px/)
+  }
 })
 
 test('app-icon passes only with exactly its own four restarts and no crash', () => {

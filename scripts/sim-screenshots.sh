@@ -316,7 +316,12 @@ resize_open_app() {
     [ "$root" = "$old" ] || break
     sleep 1
   done
-  check_text "$1" && measured "$3" "$root" || code=1
+  if [ "$root" = "$old" ]; then
+    PROBLEM="${PROBLEM:+$PROBLEM; }the text was to change to $1 with the app open, but stayed at root ${old:-unknown} px"
+    code=1
+  else
+    check_text "$1" && measured "$3" "$root" || code=1
+  fi
   xcrun simctl ui "$UDID" content_size "$([ "$2" = default ] && echo large || echo "$2")"
   return "$code"
 }
@@ -367,6 +372,11 @@ run_flow() {
       still_running "$label" "after the screen '$screen' opened" || true
     elif still_running "$label" "after the screen '$screen' opened, before Maestro started"; then
       mkdir -p "$dir"
+      # The tab bar can come late, and the first tap may leave the start screen:
+      # let it be measured first. If it never is, the flow's own needs say so.
+      if [ -n "$(screen_needs "$screen")" ]; then
+        wait_for "^DECANTI_LAYOUT [A-Z]+ check=$(screen_needs "$screen") " "${MEASURE_WAIT:-10}" || true
+      fi
       run_limited "$FLOW_WAIT" run_maestro "$dir" "$file" > "$log" 2>&1 || code=$?
       tail -40 "$log"
       # takeScreenshot saves in a folder of its own under $dir.
