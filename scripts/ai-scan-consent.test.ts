@@ -58,7 +58,7 @@ const userOf = (id: string) => ({ id, user_metadata: accounts.get(id) ?? {} }) a
 Object.assign(globalThis, {
   fakeSupabase: {
     auth: {
-      getSession: async () => ({ data: { session: { user: userOf(signedIn) } } }),
+      getSession: async () => ({ data: { session: signedIn ? { user: userOf(signedIn) } : null } }),
       getUser: async () => ({ data: { user: userOf(signedIn) } }),
       updateUser: async ({ data }: { data: Record<string, unknown> }) => {
         if (refuse) return { error: new Error('down') }
@@ -121,6 +121,19 @@ test('the last stop: nothing is uploaded unless the account signed in said yes',
   signedIn = 'bob'
   await assert.rejects(app.buildAiScanInvokeBody(photo))
   assert.equal(uploads.length, 1)
+})
+
+test('the last stop fails closed when who is signed in is not known', async () => {
+  const app = await open()
+  const photo = {} as File
+  app.chooseAiScan('ann', true, SHEET)
+  signedIn = ''
+  await assert.rejects(app.buildAiScanInvokeBody(photo))
+  // The account can't be reached: the request is refused later, and carries no photo.
+  app.setAccountAway('offline')
+  assert.deepEqual(await app.buildAiScanInvokeBody(photo), { mimeType: 'image/jpeg' })
+  app.setAccountAway(null)
+  assert.deepEqual(uploads, [])
 })
 
 test('the answer follows the account to a reinstalled app, and to nobody else', async () => {
@@ -208,4 +221,5 @@ test('the event is typed and documented, and the policy says what the sheet says
   assert.match(policy, /does not use these photos to improve its products/)
   assert.match(policy, /More → Edit profile → Privacy/)
   assert.match(COPY.body, /Google \(Gemini\)/)
+  for (const words of [policy, COPY.body, COPY.settingDetail]) assert.match(words, /for abuse and safety checks/)
 })

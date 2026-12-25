@@ -45,6 +45,21 @@ async function pickLabel(page) {
   await page.locator('.scan-box input[type=file]').setInputFiles({ name: 'label.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
 }
 
+/** The "AI scan is off" line is on screen, clear of the app's header, once the page has settled. */
+async function offLineInView(page, within, shot) {
+  const line = within.getByText('AI scan is off.')
+  await line.waitFor()
+  await later(1200)
+  if (shot && process.env.AI_OFF_SHOTS) await page.screenshot({ path: `${process.env.AI_OFF_SHOTS}/${shot}.png` })
+  const seen = await line.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    // Whatever is drawn at the middle of its first line is the line itself, not a header or tab bar over it.
+    const top = document.elementFromPoint(box.left + 8, box.top + 8)
+    return Boolean(top && element.contains(top))
+  })
+  assert.equal(seen, true, `${shot ?? ''} the "AI scan is off" line is in view`)
+}
+
 async function openPrivacy(page) {
   await page.locator('.tabs-dock button').filter({ hasText: 'More' }).click()
   await page.getByRole('button', { name: /Edit profile/ }).click()
@@ -84,7 +99,7 @@ export const check = async () => {
       await answer(page, 'Not now')
       await results(page)
       assert.match(await page.locator('.menu-results').innerText(), /Cabernet Sauvignon/i)
-      assert.match(await page.locator('.menu-scan-status').innerText(), /^AI scan is off\. Turn on$/m)
+      await offLineInView(page, page.locator('.menu-scan'))
       assert.doesNotMatch(await page.locator('.menu-scan').innerText(), /free AI scan/)
       assert.equal(await page.locator('.pro-paywall').count(), 0)
       // Later scans don't ask, with no signal either.
@@ -99,10 +114,10 @@ export const check = async () => {
       await scanMenuPhoto(page, 'menu')
       await results(page)
       assert.deepEqual([sent, await accountHas(page)], [[], false])
-      await page.locator('.menu-scan-status').getByRole('button', { name: 'Turn on' }).click()
+      await page.locator('.menu-scan').getByRole('button', { name: 'Turn on' }).click()
       await answer(page, 'Allow AI scan')
       await page.getByText('AI scan is on.').waitFor()
-      assert.equal(await page.locator('.menu-scan-status').getByText('AI scan is off.').count(), 0)
+      assert.equal(await page.getByText('AI scan is off.').count(), 0)
       assert.deepEqual(sent, [], 'turning it on sends nothing by itself')
     }),
     // Criteria 7, 10: label, declined.
@@ -113,9 +128,43 @@ export const check = async () => {
       await page.locator('.scan-box').getByText('AI scan is off.').waitFor({ timeout: 60_000 })
       const box = await page.locator('.scan-box').innerText()
       assert.doesNotMatch(box, /\(AI\)|free AI|with Pro/)
+      await offLineInView(page, page.locator('.scan-box'))
       await pickLabel(page)
       await page.locator('.scan-box').getByText('AI scan is off.').waitFor({ timeout: 60_000 })
       assert.deepEqual([sent, await sheet(page).count()], [[], 0])
+      // Turned on with free scans left: told how many, not offered Pro.
+      await page.locator('.scan-box').getByRole('button', { name: 'Turn on' }).click()
+      await answer(page, 'Allow AI scan')
+      await page.getByText('AI scan is on.').waitFor()
+      const after = await page.locator('.scan-box').innerText()
+      assert.match(after, /free AI scans? left/)
+      assert.doesNotMatch(after, /with Pro/)
+    }),
+    // The line that turns it back on is in view with the results, at both sizes and themes.
+    ...['red', 'white'].flatMap((theme) => ['375x667', '430x932'].map((size) => () => withApp({ ...unset, account: 'guest', theme, size, tabBar: 'ios' }, async (page) => {
+      await scanMenuPhoto(page, 'menu')
+      await answer(page, 'Not now')
+      await results(page)
+      await offLineInView(page, page.locator('.menu-scan'), `menu-${theme}-${size}`)
+      await scanLabelPhoto(page)
+      await page.locator('.scan-box').getByText('AI scan is off.').waitFor({ timeout: 60_000 })
+      await offLineInView(page, page.locator('.scan-box'), `label-${theme}-${size}`)
+    }))),
+    // Criterion 5 on the label form: Escape closes the question only, wherever focus is.
+    () => withApp({ ...unset, account: 'guest' }, async (page) => {
+      await page.locator('.tab-fab, .tabs-dock button').filter({ hasText: 'Add' }).first().evaluate((button) => button.click())
+      await page.getByRole('button', { name: 'Type it in' }).click()
+      const name = page.getByPlaceholder('e.g. Barolo Riserva')
+      await name.fill('Typed By Hand')
+      for (const blur of [false, true]) {
+        await pickLabel(page)
+        await sheet(page).waitFor()
+        if (blur) await page.evaluate(() => document.activeElement.blur())
+        await page.keyboard.press('Escape')
+        await sheet(page).waitFor({ state: 'detached' })
+        await later(300)
+        assert.equal(await name.inputValue(), 'Typed By Hand')
+      }
     }),
     // Criterion 9: shelf.
     () => withApp({ ...unset, account: 'pro' }, async (page) => {

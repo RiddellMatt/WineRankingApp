@@ -14,22 +14,20 @@ export type AiScanInvokeBody = {
 /** Prefer Storage upload (tiny JSON body); fall back to inline base64 when bucket is unavailable. */
 export async function buildAiScanInvokeBody(file: File): Promise<AiScanInvokeBody> {
   const { base64, mimeType, blob } = await prepareImageForAiScan(file)
-  // Nothing can be sent; the function call after this says so.
-  if (accountAway()) return { mimeType, imageBase64: base64 }
+  // Nothing can be sent; the function call after this says so. No photo goes with it.
+  if (accountAway()) return { mimeType }
   const supabase = getSupabase()
+  // The session on this phone: its account is the one the scan request is sent as.
   const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    return { mimeType, imageBase64: base64 }
-  }
+    data: { session },
+  } = await supabase.auth.getSession()
+  const userId = session?.user?.id
 
   // The screens ask first. This is the last stop before a photo leaves the phone,
-  // for whoever is signed in by now (#616).
-  if (aiScanConsent(user.id) !== 'allowed') throw new Error('AI scan is not allowed for this account.')
+  // for whoever is signed in by now. Nobody known to have said yes: nothing goes (#616).
+  if (!userId || aiScanConsent(userId) !== 'allowed') throw new Error('AI scan is not allowed for this account.')
 
-  const storagePath = `${user.id}/${crypto.randomUUID()}.jpg`
+  const storagePath = `${userId}/${crypto.randomUUID()}.jpg`
   const { error: uploadError } = await supabase.storage.from(SCAN_BUCKET).upload(storagePath, blob, {
     contentType: mimeType,
     upsert: false,

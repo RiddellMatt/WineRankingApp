@@ -551,7 +551,9 @@ export function WineForm({
       setScanState('done')
       // Nothing to double-check: take the person to the one thing left to do.
       // After a basic fallback, stay at the top so the note and name stay in view.
-      if (unsure.length === 0 && mode !== 'fallback') revealRating()
+      // With AI scan off, stay at the top too: the line that says so, and turns it on, is there (#616).
+      const offLineAbove = aiAvailable && aiScanConsent(userId) === 'off'
+      if (unsure.length === 0 && !offLineAbove && mode !== 'fallback') revealRating()
       setScanSummary(
         mode === 'ai'
           ? labelScanSummary(found, unsure)
@@ -1017,7 +1019,7 @@ export function WineForm({
             {aiOff && scanMode === 'basic' && (scanState === 'done' || scanState === 'failed') && (
               <AiScanOffLine className="scan-summary" onTurnOn={() => setAsking({ userId })} />
             )}
-            {!pro && signedIn && cloudConfigured && onUpgrade && !aiOff && scanMode === 'basic' && !scanFallback && !scanNetworkFailure &&
+            {!pro && signedIn && cloudConfigured && onUpgrade && !aiAvailable && scanMode === 'basic' && !scanFallback && !scanNetworkFailure &&
               (scanState === 'done' || scanState === 'failed') && (
                 <p className="scan-summary">
                   <button type="button" className="link-btn" onClick={() => onUpgrade('label_scan')}>
@@ -1026,7 +1028,9 @@ export function WineForm({
                   for more accurate details.
                 </p>
               )}
-            {!pro && signedIn && cloudConfigured && aiAvailable && !aiOff && scanState === 'idle' && (
+            {!pro && signedIn && cloudConfigured && aiAvailable && !aiOff && (scanState === 'idle' ||
+              // After a basic read, someone with free scans is told so, not offered Pro.
+              (scanMode === 'basic' && !scanFallback && !scanNetworkFailure && scanState !== 'scanning')) && (
               <p className="scan-summary">
                 {freeScans} free AI scan{freeScans === 1 ? '' : 's'} left, for labels, menus and shelves.
               </p>

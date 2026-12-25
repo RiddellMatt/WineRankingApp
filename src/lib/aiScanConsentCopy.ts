@@ -8,7 +8,7 @@
 export const AI_SCAN_CONSENT_VERSION = 1
 
 const DISCLOSURE =
-  "AI scan sends your photo to Google (Gemini) to read the wine list, shelf or label. Google doesn't use it to improve its products, and keeps a log for a limited time for safety checks."
+  "AI scan sends your photo to Google (Gemini) to read the wine list, shelf or label. Google doesn't use it to improve its products, and keeps a log for a limited time for abuse and safety checks."
 
 export const AI_SCAN_CONSENT_COPY = {
   /** The sheet before the first AI scan. */

@@ -440,7 +440,6 @@ export function MenuScan({
     ((state.phase === 'results' && state.source === 'menu' && state.remaining == null) ||
       (state.phase === 'failed' && state.mode === 'menu' && !state.viaAi))
   const showStatus =
-    showAiOff ||
     showFreeNote ||
     showUpgrade ||
     showSignIn ||
@@ -584,7 +583,7 @@ export function MenuScan({
             {showRateFirst && (
               <p className="menu-scan-warning">Rate a few wines first for picks tailored to you.</p>
             )}
-            {showAiOff && (
+            {showAiOff && state.phase === 'failed' && (
               <AiScanOffLine className="menu-scan-note" onTurnOn={() => setAsking({ userId, mode: 'menu' })} />
             )}
             {!showAiOff && state.phase === 'results' && state.basicFallback && (
@@ -645,6 +644,11 @@ export function MenuScan({
             <IconCamera size={16} /> Scan again
           </button>
         </div>
+      )}
+
+      {/* Under the header the page scrolls to, so it is seen with the results (#616). */}
+      {showAiOff && state.phase === 'results' && (
+        <AiScanOffLine className="menu-results-note" onTurnOn={() => setAsking({ userId, mode: 'menu' })} />
       )}
 
       {notice === 'quiz' && onTakeTasteQuiz && (

@@ -56,8 +56,21 @@ export function AiScanConsentSheet({ kind, onAnswer }: Props) {
     void sheet.close(true)
   }
 
+  // Escape closes this sheet only, not the wine form behind it, which listens on
+  // the window too. Caught on the way down, wherever focus is.
+  const closeRef = useRef(sheet.close)
+  closeRef.current = sheet.close
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      void closeRef.current()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape') void sheet.close()
     if (event.key !== 'Tab') return
     // Focus stays in the sheet.
     const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('button, a[href]')]
