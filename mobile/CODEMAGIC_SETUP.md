@@ -191,7 +191,7 @@ What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`
 | `tab-bar` | #335, #390 | Nothing: those checks are about being offline. It shows that Cellar, Add, Stats and More of the real bar open their pages (there is no Social tab without an account) | All of both checks |
 | `menu-reminder` | #348 | Partly: iOS asks once, on the first save, and not on the second | The reminder at 10:00 and its cancelling |
 | `menu-no-type` | #537 (largest text) | Partly: saving with no type asks for one, and picking the last type saves | All seven types, and the message under them, in view (the `opened` and `asked` pictures), and "Add to cellar" |
-| `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | A real first run and guest account, a basic scan of a menu, iOS 15. **It has never passed on any iPhone simulator** ("Older iOS", below) |
+| `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | A real first run and guest account, a basic scan of a menu, iOS 15. |
 | `ocr-plain` on `ios-sim-old` | #333 | Partly: on iOS 16.2 the app picks the plain core (`simd=false`, or the run fails) and it reads the sample label | iOS 15.0 to 16.1 and 16.3 |
 | the `menu` screen (`large` and the largest size) | #388, #405 | Partly, by looking: prices and buttons | Changing the size with results open, "Saved to try" on each price |
 | the `pro` screen | #416 | Partly, by looking: the top of the sheet | Prices, plans, trial and Restore |
@@ -305,8 +305,8 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 - **A real iPhone SE** for today's app: add `--var SIM_RUNTIME=26.5` (the commands under "Real taps"). That iOS comes with the Xcode 26.6 image, so nothing is downloaded. [Codemagic's page for the image](https://docs.codemagic.io/specs-macos/xcode-26-6/) lists no SE among its ready-made simulators, so the script creates one (this worked in build 6b2e104ac76bd38c6c9eca39). For the app's console lines, add `--var SIM_CONFIGURATION=Debug`.
 - `SIM_FLOWS=none` turns off the workflow's own `guest-save`, and `SIM_SCREENS=none` its OCR check.
 - `xcodebuild` is reported to offer iOS 16.0 and later, so 15.x will probably fail at the download. iOS 15.0 to 15.3, which prove the most for #519, still need a phone.
-- **`guest-save` has never passed on any iPhone simulator.** Its first run crashed at launch. In its second (build 6b2e74ddf93469881271b7e0) the app started, but an alert from iOS, "You have changed the icon for Decanti", covered the screen before the first tap: that is the app's fault (#640), not the flow's. A line saying that the app quit is a crash, not the flow.
-- On iOS 16.2 a Release build starts and `ocr-plain` passes (build 6b2e74ddf93469881271b7e0, 13.2 minutes); `guest-save` doesn't yet. The first step, with the iOS download, took 2 to 5 minutes; the workflow stops at 20.
+- **`guest-save` passes on iOS 16.2** (build 6b2e8fa55f21346f0a8a57dd). The run before it was stopped by "You have changed the icon for Decanti", an alert the app itself caused at launch (#640). After "Done" the app asks for an App Store review, so the flow taps "Not Now" when it appears.
+- On iOS 16.2 a Release build passes both `guest-save` and `ocr-plain` (the same build, 12.5 minutes, with `FLOW_WAIT=330`). The first step, with the iOS download, took 2 to 5 minutes; the workflow stops at 20.
 
 ## 8. Recommended release order
 
