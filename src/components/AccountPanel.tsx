@@ -36,6 +36,7 @@ import { SettingsMenu } from './SettingsMenu'
 import { LegalDocLink } from './LegalDocLink'
 import type { AccountSettingsSection } from './accountSettings'
 import { BackButton } from './BackButton'
+import { leaveCount } from '../lib/navMotion'
 import { askConfirm } from '../lib/feedback'
 import { cantReachAccount, refuseWithoutConnection } from '../lib/accountAway'
 import { NeedsConnection } from './NeedsConnection'
@@ -427,12 +428,15 @@ export function AccountPanel({
       let code: string | undefined
       if (appleLogin && !withoutApple && !skipApple && hasNativeAppleSignIn()) {
         const leftBefore = deleteLeft.current
+        const leavesBefore = leaveCount()
         const left = () => deleteLeft.current !== leftBefore
         setAppleStep('asking')
         await new Promise((resolve) => setTimeout(resolve, APPLE_NOTICE_MS))
-        if (!left()) code = (await confirmDeletionWithApple()) ?? undefined
-        // Gone from the form: no sheet, or nothing deleted on its answer.
-        if (left()) {
+        // Back or a swipe moves the page before the form hears it has gone.
+        const leaving = leaveCount() !== leavesBefore
+        if (!leaving && !left()) code = (await confirmDeletionWithApple()) ?? undefined
+        // Gone, or going, from the form: no sheet, or nothing deleted on its answer.
+        if (leaving || left()) {
           setAppleStep(null)
           setDeleteBusy(false)
           return

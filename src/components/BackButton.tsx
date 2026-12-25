@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { startPageDrag, type PageDrag } from '../lib/navMotion'
+import { noteLeaving, startPageDrag, type PageDrag } from '../lib/navMotion'
 import { IconChevron } from './icons/UiIcons'
 
 interface Props {
@@ -61,6 +61,7 @@ export function BackButton({ label, onClick, dragTarget }: Props) {
       const dy = touch.clientY - start.y
       if (!decided && Math.hypot(dx, dy) > 10) {
         decided = Math.abs(dx) > Math.abs(dy) && dx > 0 ? 'horizontal' : 'vertical'
+        if (decided === 'horizontal') noteLeaving()
         if (decided === 'horizontal' && target.current) drag = startPageDrag(target.current())
       }
       if (decided !== 'horizontal' || !drag) return

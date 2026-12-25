@@ -45,6 +45,24 @@ const inView = (page) => page.evaluate(() => {
   const choices = [...document.querySelectorAll('.account-delete-actions button')].slice(0, 2)
   return find('.account-delete-status').top >= find('.content').top && choices.every((choice) => box(choice).bottom <= floor)
 })
+/** With motion on. Without View Transitions is the path iOS 15 to 17 takes. */
+const withMotion = async (page, transitions) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  if (!transitions) await page.evaluate(() => { document.startViewTransition = undefined })
+}
+/** Taps and holds the page where its animation starts, so it is still leaving when the wait ends. */
+const tapAndHoldPage = (tap) => tap.evaluate((element) => {
+  element.click()
+  const held = document.querySelector('.content').getAnimations()
+  held.forEach((animation) => animation.pause())
+  window.finishLeaving = () => held.forEach((animation) => animation.play())
+  return held.length
+})
+/** One finger from the left edge, as BackButton hears it. */
+const finger = (page, type, x) => page.evaluate(([event, clientX]) => {
+  const touch = new Touch({ identifier: 1, target: document.body, clientX, clientY: 300 })
+  window.dispatchEvent(new TouchEvent(event, { bubbles: true, cancelable: true, touches: event === 'touchend' ? [] : [touch], changedTouches: [touch] }))
+}, [type, x])
 const welcome = async (page) => {
   await page.locator('.auth-welcome').waitFor()
   await later(300)
@@ -145,6 +163,40 @@ export const check = async () => {
         await sheetUp(page, 1)
       }
     })),
+    // With motion on, the page is still on its way out when the wait ends: no sheet.
+    ...['back', 'tab'].map((way) => run({}, { ok: true }, async (page, sent) => {
+      await withMotion(page, false)
+      await button(page, 'Delete account').click()
+      await page.getByText(ASKING).waitFor()
+      const tap = way === 'back' ? page.locator('.nav-back') : page.locator('.tabs-dock button').last()
+      assert.equal(await tapAndHoldPage(tap), 1, `${way}: the page is animating out`)
+      await later(1500)
+      assert.equal(await form(page).count(), 1, `${way}: still leaving`)
+      assert.deepEqual([await sheets(page), sent], [[], []], way)
+      await page.evaluate(() => window.finishLeaving())
+      await form(page).waitFor({ state: 'detached' })
+      assert.deepEqual([await sheets(page), sent], [[], []], way)
+    })),
+    // A swipe from the edge: held past the wait, then finished or let spring back.
+    ...[true, false].flatMap((transitions) => [300, 20].map((end) => run({}, { ok: true }, async (page, sent) => {
+      const way = `swipe to ${end}, ${transitions ? 'with' : 'without'} View Transitions`
+      await withMotion(page, transitions)
+      await button(page, 'Delete account').click()
+      await page.getByText(ASKING).waitFor()
+      await finger(page, 'touchstart', 10)
+      await finger(page, 'touchmove', 80)
+      await later(1500)
+      assert.deepEqual([await sheets(page), sent], [[], []], way)
+      // Slowly enough not to count as a flick.
+      await finger(page, 'touchmove', end)
+      await later(200)
+      await finger(page, 'touchmove', end)
+      await finger(page, 'touchend', end)
+      if (end === 300) return form(page).waitFor({ state: 'detached' })
+      // Stayed after all: it can be started again.
+      await button(page, 'Delete account').click()
+      await sheetUp(page, 1)
+    }))),
     // Taken off the form while the sheet is up: its answer deletes nothing.
     run({}, { ok: true }, async (page, sent) => {
       await button(page, 'Delete account').click()

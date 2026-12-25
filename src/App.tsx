@@ -71,7 +71,7 @@ import { fetchPushNotificationPrefs } from './lib/pushPrefs'
 import { CellarSkeleton } from './components/CellarSkeleton'
 import { ProPaywallSheet } from './components/ProPaywallSheet'
 import { BackButton } from './components/BackButton'
-import { playPopIn, playPopOut, playPushIn, playTitleIn, startPageTransition } from './lib/navMotion'
+import { playPopIn, playPopOut, playPushIn, playTitleIn, startPageTransition, noteLeaving } from './lib/navMotion'
 import { SETTINGS_SECTION_TITLES, type AccountSettingsSection } from './components/accountSettings'
 import {
   BadgeUnlockToasts,
@@ -589,6 +589,7 @@ export default function App() {
 
   const popLock = useRef(false)
   async function popPage(go: () => void) {
+    noteLeaving()
     if (popLock.current) return
     if (startPageTransition('pop', () => flushSync(go))) return
     popLock.current = true
