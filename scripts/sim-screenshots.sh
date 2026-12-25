@@ -12,8 +12,10 @@
 # check, one DECANTI_OCR_CHECK line per core, to its stdout (captured with
 # simctl launch --stdout) and to Documents/screenshot-log.txt. A screen that
 # never says it opened fails the run ("launch" only warns, for the crash check).
-# If the app quit instead, the reason is given, from its stderr or, failing
-# that, from the crash report (kept as "-crash.log").
+# The app also has to be still running after each screen, and the same process
+# before and after each flow, or the run fails. If it quit, at any point, the
+# reason is given, from its stderr or, failing that, from iOS's crash report
+# (kept as "-crash.log").
 #
 # SIM_DEVICES: which iPhones, matched by name. Defaults to the small one only;
 # set "iPhone SE|Pro Max" to add the large one (a few more minutes). When no
@@ -119,25 +121,55 @@ wait_for() {
   return 1
 }
 
-# Whether the app has quit since open_app. A simulator's apps are ordinary
-# processes of this Mac. With no process id, only the loader's message counts.
+# Whether the app has quit since launch_app. A simulator's apps are ordinary
+# processes of this Mac, and one behind another app or a system prompt is still
+# running. With no process id, only the loader's message counts.
 APP_PID=""
 app_quit() {
-  grep -q '^dyld\[' "$APP_STDERR" 2>/dev/null && return 0
-  [ -n "$APP_PID" ] && ! ps -p "$APP_PID" > /dev/null 2>&1
+  if [ -z "$APP_PID" ]; then
+    grep -q '^dyld\[' "$APP_STDERR" 2>/dev/null
+    return
+  fi
+  case "$(ps -o stat= -p "$APP_PID" 2>/dev/null || true)" in
+    "" | Z*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Why the app quit, in words. Keeps iOS's crash report as "$1-crash.log".
+why_quit() {
+  local said report
+  report=$(crash_report "$OUT/$1-crash.log" || true)
+  # "dyld[1]: Library not loaded: ...", then "Referenced from: ...".
+  said=$(awk '/^dyld\[/ { found = 1 } found && lines++ < 2' "$APP_STDERR" | tr -s ' \n' ' ' || true)
+  [ -n "$said" ] || said="$report"
+  if [ -z "$said" ] && [ -s "$OUT/$1-crash.log" ]; then said="the crash report gives no reason"; fi
+  echo "${said:-no reason in its stderr, and no crash report}"
 }
 
 # Why the screen $1 never opened, in words. $2 names the crash report's copy.
 why_not_opened() {
-  local said
-  if ! app_quit; then
+  if app_quit; then
+    echo "the app quit before the screen '$1' opened: $(why_quit "$2")"
+  else
     echo "the screen '$1' never opened within $OPEN_WAIT seconds"
-    return
   fi
-  # "dyld[1]: Library not loaded: ...", then "Referenced from: ...".
-  said=$(awk '/^dyld\[/ { found = 1 } found && lines++ < 2' "$APP_STDERR" | tr -s ' \n' ' ' || true)
-  [ -n "$said" ] || said=$(crash_report "$OUT/$2-crash.log" || true)
-  echo "the app quit before the screen '$1' opened: ${said:-no reason in its stderr, and no crash report}"
+}
+
+# Fails, adding the reason to PROBLEM, unless the process launch_app started is
+# still running. An app that was started again has another process id, so a
+# restart can't hide a crash. $1 names the crash report's copy, $2 says when.
+still_running() {
+  local said
+  if [ -z "$APP_PID" ]; then
+    said="simctl gave no process id, so nothing shows that the app kept running"
+  elif app_quit; then
+    said="the app quit $2: $(why_quit "$1")"
+  else
+    return 0
+  fi
+  PROBLEM="${PROBLEM:+$PROBLEM; }$said"
+  return 1
 }
 
 # iOS's crash report for the last launch, which can take a few seconds to
@@ -194,18 +226,23 @@ run_limited() {
   wait "$pid"
 }
 
-# Opens the app on the screen $1, from cold.
-open_app() {
+# Launches the app, with any extra simctl options, and notes its process id.
+launch_app() {
   local said code=0
-  [ -n "$DATA" ] && printf '%s' "$1" > "$DATA/Documents/screenshot-start.txt"
-  [ -n "$EVIDENCE_LOG" ] && rm -f "$EVIDENCE_LOG"
   : > "$APP_STDOUT"
   : > "$APP_STDERR"
   LAUNCHED=$(date +%s)
-  said=$(xcrun simctl launch --terminate-running-process --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID") || code=$?
+  said=$(xcrun simctl launch "$@" --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID") || code=$?
   echo "$said"
   APP_PID=$(sed -n "s/^$BUNDLE_ID: \([0-9][0-9]*\)\$/\1/p" <<< "$said")
   return "$code"
+}
+
+# Opens the app on the screen $1, from cold.
+open_app() {
+  [ -n "$DATA" ] && printf '%s' "$1" > "$DATA/Documents/screenshot-start.txt"
+  [ -n "$EVIDENCE_LOG" ] && rm -f "$EVIDENCE_LOG"
+  launch_app --terminate-running-process
 }
 
 # Whether the app's text is the size $1 asks for. Sets PROBLEM.
@@ -248,7 +285,9 @@ run_flow() {
       PROBLEM="the app didn't launch"
     elif ! wait_for "^DECANTI_SCREEN opened=$screen\$" "$OPEN_WAIT"; then
       PROBLEM=$(why_not_opened "$screen" "$label")
-    elif check_text "$size"; then
+    elif ! check_text "$size"; then
+      still_running "$label" "after the screen '$screen' opened" || true
+    elif still_running "$label" "after the screen '$screen' opened, before Maestro started"; then
       mkdir -p "$dir"
       run_limited "$FLOW_WAIT" run_maestro "$dir" "$file" > "$log" 2>&1 || code=$?
       tail -40 "$log"
@@ -265,6 +304,10 @@ run_flow() {
       else
         PROBLEM="Maestro stopped with exit code $code; its log is $label.log"
       fi
+      # Each flow's launchApp only brings the running app forward, but it would
+      # start one that had quit, and the flow could then pass. No flow restarts
+      # the app itself; one that did would need its own rule here.
+      still_running "$label" "while Maestro ran the flow" || verdict=FAIL
     fi
     xcrun simctl io "$UDID" screenshot "$OUT/$label.png" || true
     keep_console "$label"
@@ -336,9 +379,7 @@ record_launch() {
   fi
   [ -n "$EVIDENCE_LOG" ] && rm -f "$EVIDENCE_LOG"
   [ -n "$DATA" ] && printf 'cellar' > "$DATA/Documents/screenshot-start.txt"
-  : > "$APP_STDOUT"
-  : > "$APP_STDERR"
-  APP_PID=""  # Another launch's.
+  : > "$APP_STDOUT"  # the timeline starts reading before the launch
   sleep 3  # the home screen settles after the appearance change and the install
 
   # Job control on, or bash starts the recorder deaf to the SIGINT that ends it.
@@ -357,19 +398,22 @@ record_launch() {
     python3 "$SCRIPTS/launch_timeline.py" "$APP_STDOUT" "$launched" >> "$OUT/$label-timeline.log" 2>&1 &
     timeline=$!
   fi
-  xcrun simctl launch --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UDID" "$BUNDLE_ID"
+  launch_app
   sleep 0.3
   xcrun simctl io "$UDID" screenshot "$OUT/$label-early.png" || true
   [ -n "$STILLS" ] && take_stills "$label" "$launched"
   if ! wait_for '^DECANTI_SCREEN opened=cellar$' "$OPEN_WAIT"; then
     WARNINGS+=("$NAME $1 $2: the app never logged that the cellar opened, so the video may end early.")
   fi
-  check_text "$3" || PROBLEMS+=("$NAME $1 $2: $PROBLEM.")
+  PROBLEM=""
+  check_text "$3" || true
   # The overlay stays up at least 3.5 s after the page loads, then fades.
   sleep 6
   kill -INT "$recorder" 2>/dev/null || true
   wait "$recorder" || true
   xcrun simctl io "$UDID" screenshot "$OUT/$label.png"
+  still_running "$label" "after the launch" || true
+  [ -z "$PROBLEM" ] || PROBLEMS+=("$NAME $1 $2: $PROBLEM.")
   keep_console "$NAME $1 $2"
   if [ -n "$timeline" ]; then
     kill "$timeline" 2>/dev/null || true
@@ -468,12 +512,16 @@ for want in "${WANTED[@]}"; do
           continue
         fi
         shot="$OUT/$NAME-$appearance$(size_suffix "$size")-$screen.png"
+        PROBLEM=""
+        opened=""
+        when="after the screen '$screen' opened"
         if ! open_app "$screen"; then
-          PROBLEMS+=("$NAME $appearance $screen: the app didn't launch.")
+          PROBLEM="the app didn't launch"
         elif ! wait_for "^DECANTI_SCREEN opened=$screen\$" "$OPEN_WAIT"; then
-          PROBLEMS+=("$NAME $appearance $screen: $(why_not_opened "$screen" "$(basename "$shot" .png)"), so $(basename "$shot") may show another screen.")
-        elif ! check_text "$size"; then
-          PROBLEMS+=("$NAME $appearance $screen: $PROBLEM.")
+          PROBLEM="$(why_not_opened "$screen" "$(basename "$shot" .png)"), so $(basename "$shot") may show another screen"
+        else
+          opened=1
+          check_text "$size" || true
         fi
         case "$screen" in
           ocr | ocr-plain)
@@ -500,6 +548,7 @@ for want in "${WANTED[@]}"; do
               if ! grep -q "^DECANTI_OCR_CHECK PASS core=$core " <<< "$(evidence)"; then
                 echo "$NAME $appearance $screen: no DECANTI_OCR_CHECK PASS for the $core core." >&2
                 FAILED=1
+                when="during the OCR check"
               fi
             done
             ;;
@@ -509,6 +558,8 @@ for want in "${WANTED[@]}"; do
             xcrun simctl io "$UDID" screenshot "$shot"
             ;;
         esac
+        [ -z "$opened" ] || still_running "$(basename "$shot" .png)" "$when" || true
+        [ -z "$PROBLEM" ] || PROBLEMS+=("$NAME $appearance $screen: $PROBLEM.")
         keep_console "$NAME $appearance $screen"
       done
       if [ "$appearance" = "${APPEARANCES%% *}" ]; then

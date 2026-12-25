@@ -14,7 +14,7 @@ const LARGEST = 'accessibility-extra-extra-extra-large'
 const SE = 'iPhone-SE-3rd-generation'
 
 const XCRUN = `#!/usr/bin/env python3
-import json, os, sys, time
+import json, os, subprocess, sys, time
 a = sys.argv[2:]
 root, env = os.environ["FAKE_ROOT"], os.environ.get
 open(root + "/calls.log", "a").write(" ".join(a) + "\\n")
@@ -40,25 +40,30 @@ elif a[0] == "get_app_container":
 elif a[0] == "launch":
     out, err = (next(x.split("=", 1)[1] for x in a if x.startswith(o)) for o in ("--stdout=", "--stderr="))
     crash = env("FAKE_CRASH")
-    # Process 1 is always running; there is no process 99999999.
-    print(a[-1] + ": " + ("99999999" if crash else "1"), flush=True)
+    screen = open(root + "/data/Documents/screenshot-start.txt").read()
+    # Process 1 is always running; there is no process 99999999. An app that
+    # dies in the flow is a real process, which the stand-in Maestro stops.
+    pid = "99999999" if crash and crash != "flow" else "1"
+    if crash == "flow" and screen == "cellar":
+        pid = str(subprocess.Popen(["/bin/sleep", "60"], stdin=-3, stdout=-3, stderr=-3, start_new_session=True).pid)
+        open(root + "/app-pid", "w").write(pid)
+    if not env("FAKE_NO_PID"): print(a[-1] + ": " + pid, flush=True)
     if crash == "dyld":
         open(err, "a").write("dyld[99999999]: Library not loaded: /System/Library/Frameworks/SwiftUICore.framework/SwiftUICore\\n  Referenced from: <X> /App.app/App\\n  Reason: tried: nothing\\n")
-    for pid in ("7", "99999999") if crash == "report" else ():
+    for pid in ("7", pid) if crash in ("report", "after", "ocr", "flow") else ():
         report = {"pid": int(pid), "termination": {"namespace": "DYLD", "indicator": "Library missing", "reasons": ["Library not loaded: for " + pid]}}
         open(root + "/App-" + pid + ".ips", "w").write('{"app_name":"App"}\\n' + json.dumps(report))
-    if crash: sys.exit()
+    if crash in ("dyld", "report", "silent"): sys.exit()
     # Capacitor prints nothing in Release: only the app's own file has the lines.
     if env("SIM_CONFIGURATION") == "Release": out = root + "/data/Documents/screenshot-log.txt"
     size = open(root + "/size").read() if os.path.exists(root + "/size") else "large"
     px = env("FAKE_ROOT_PX") or (16 if size == "large" or env("FAKE_TEXT_STUCK") else 24)
-    screen = open(root + "/data/Documents/screenshot-start.txt").read()
     with open(out, "a") as f:
         f.write("DECANTI_TEXT root=%s\\n" % px)
         if screen != env("FAKE_NEVER_OPENS"): f.write("DECANTI_SCREEN opened=" + screen + "\\n")
         if screen == "ocr-plain":
             f.write("DECANTI_OCR_ENGINE simd=%s\\n" % env("FAKE_SIMD", "false"))
-            f.write("DECANTI_OCR_CHECK PASS core=plain ms=1 text=x\\n")
+            if crash != "ocr": f.write("DECANTI_OCR_CHECK PASS core=plain ms=1 text=x\\n")
 elif a[0] == "io":
     if a[2] == "recordVideo": print("Recording started", flush=True)
     open(a[-1], "w").write("png")
@@ -68,6 +73,7 @@ echo "maestro $*" >> "$FAKE_ROOT/calls.log"
 [ "$1" = --version ] && exit "\${FAKE_MAESTRO_BROKEN:-0}"
 for last; do :; done
 name=$(basename "$last" .yaml)
+[ -f "$FAKE_ROOT/app-pid" ] && kill "$(cat "$FAKE_ROOT/app-pid")"
 mkdir -p takeScreenshot && echo png > takeScreenshot/open.png
 [ "$name" = "$FAKE_FLOW_HANGS" ] && exec /bin/sleep 30
 [ "$FAKE_FLOW_HANGS" = all ] && exec /bin/sleep 30
@@ -361,6 +367,48 @@ test('an app that quits at launch fails the run with the reason', () => {
   assert.match(shoot({ ...OLD, FAKE_CRASH: 'silent' }).output, /opened: no reason in its stderr, and no crash report/)
   // Still running: it is only slow.
   assert.match(shoot({ ...OLD, FAKE_NEVER_OPENS: 'cellar' }).output, /the screen 'cellar' never opened within 3 seconds/)
+})
+
+// Each of these leaves its evidence first, so only the process tells (#627).
+test('an app that quits after its evidence fails the run with the reason', () => {
+  const after = shoot({ ...OLD, FAKE_CRASH: 'after' })
+  assert.equal(after.status, 1, after.output)
+  assert.match(after.output, /light ocr-plain: the app quit after the screen 'ocr-plain' opened: Library not loaded: for 99999999/)
+  assert.match(after.output, /flow guest-save at text size default: the app quit after the screen 'cellar' opened, before Maestro started: Library not loaded/)
+  assert.deepEqual(after.flows, [`DECANTI_FLOW FAIL name=guest-save size=default device=${SE}`])
+  assert.ok(!after.calls.some((call) => call.startsWith('maestro --device')))
+  for (const name of ['light-ocr-plain', 'flow-guest-save']) assert.ok(after.logs.includes(`${SE}-${name}-crash.log`), after.logs.join(' '))
+  const launch = shoot({ SIM_SCREENS: 'launch', FAKE_CRASH: 'after' })
+  assert.equal(launch.status, 1, launch.output)
+  assert.match(launch.output, /light launch: the app quit after the launch: Library not loaded/)
+})
+
+test('an app that quits during the OCR check says why and keeps the crash report', () => {
+  const out = shoot({ ...OLD, SIM_FLOWS: 'none', FAKE_CRASH: 'ocr' })
+  assert.equal(out.status, 1, out.output)
+  assert.match(out.output, /light ocr-plain: the app quit during the OCR check: Library not loaded: for 99999999/)
+  assert.ok(out.logs.includes(`${SE}-light-ocr-plain-crash.log`), out.logs.join(' '))
+})
+
+test('a flow that passes in a restarted app fails', () => {
+  const out = shoot({ ...OLD, FAKE_CRASH: 'flow' })
+  assert.equal(out.status, 1, out.output)
+  assert.ok(out.calls.some((call) => call.startsWith('maestro --device')), 'the app was already dead when Maestro started')
+  assert.match(out.output, /flow guest-save at text size default: the app quit while Maestro ran the flow: Library not loaded: for \d+/)
+  assert.deepEqual(out.flows, [`DECANTI_FLOW FAIL name=guest-save size=default device=${SE}`])
+  assert.ok(out.logs.includes(`${SE}-flow-guest-save-crash.log`), out.logs.join(' '))
+  // The check rests on this: Maestro only brings the running app forward.
+  for (const flow of FLOWS) {
+    const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
+    assert.equal(body.match(/launchApp/g)?.length, 1, flow)
+    assert.ok(!/stopApp: true|- (stopApp|killApp|clearState|openLink)/.test(body), flow)
+  }
+})
+
+test('a launch with no process id is not taken for a running app', () => {
+  const out = shoot({ ...OLD, FAKE_NO_PID: '1' })
+  assert.equal(out.status, 1, out.output)
+  assert.match(out.output, /simctl gave no process id/)
 })
 
 test('an older iOS run fails when the app would not pick the plain core', () => {

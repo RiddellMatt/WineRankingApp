@@ -110,6 +110,7 @@ elif a[0] == "get_app_container":
 elif a[0] == "spawn":
     print(os.environ.get("FAKE_SYSTEM_LOG", ""))
 elif a[0] == "launch":
+    print(a[-1] + ": 1", flush=True)  # as simctl does; process 1 is always running
     out = next(x.split("=", 1)[1] for x in a if x.startswith("--stdout="))
     if os.environ.get("FAKE_CONSOLE"): open(out, "a").write(os.environ["FAKE_CONSOLE"] + "\\n")
     if not os.environ.get("FAKE_SILENT"):
