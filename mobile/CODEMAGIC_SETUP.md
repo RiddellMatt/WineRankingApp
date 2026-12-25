@@ -197,17 +197,19 @@ DECANTI_FLOW PASS name=menu-taste size=accessibility-extra-extra-extra-large dev
 **The runs that settle waiting checks**, on a real iPhone SE. Each fits the 20 minutes after which the workflow stops and may lose its files:
 
 ```
-# 1. First, as the cheapest proof that the measuring works on a simulator. Largest text: #537. About 10 minutes.
+# 1. First, as the cheapest proof that the measuring works on a simulator. Largest text: #537. 14.5 minutes (passed, build 6b2ec916cb6e10cd7a61d734).
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-no-type --var FLOW_WAIT=330 --out <scratchpad>/run-1
-# 2. Largest text: #381, #388, #406/#414/#419. About 14 minutes.
-python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS="badge-tiers quiz" --var SIM_FLOWS="ranking-dialog menu-cards share-sheet" --var FLOW_WAIT=330 --out <scratchpad>/run-2
+# 2. Largest text: #381, #406/#414/#419. 14.5 minutes (passed, build 6b2eccc0ca25389141c2f737).
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS="badge-tiers quiz" --var SIM_FLOWS="ranking-dialog share-sheet" --var FLOW_WAIT=330 --out <scratchpad>/run-2
 # 3. Default text: #405, #348, and the pictures of #406's sheets. About 13 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=large --var SIM_SCREENS="rank after-save share wine shop badge-tiers quiz" --var SIM_FLOWS="menu-prices menu-reminder" --var FLOW_WAIT=330 --out <scratchpad>/run-3
 # 4. iOS 16.2: #640. About 13 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.2 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=app-icon --var FLOW_WAIT=420 --out <scratchpad>/run-4
+# 5. Largest text: #388, alone because run 2 had no room for it. About 13 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-cards --var FLOW_WAIT=330 --out <scratchpad>/run-5
 ```
 
-The minutes are estimates: a build has cost about 4 to 5 before its first screen, and a flow about 2 (five flows took 15.1, build 6b2e469dde917bfa14402e50; a 16.2 run 12.5, 6b2e8fa5). These flows are longer. Together they pass a batch's 25 minutes, so ask first or run them in separate batches. To run one slow part alone, name only that flow or screen.
+The other minutes are estimates: a build has cost about 4 to 5 before its first screen, and once 10 on a slow machine (6b2ec916), and a flow about 2 (five flows took 15.1, build 6b2e469dde917bfa14402e50; a 16.2 run 12.5, 6b2e8fa5). These flows are longer. Together they pass a batch's 25 minutes, so ask first or run them in separate batches. To run one slow part alone, name only that flow or screen.
 
 What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`. "Partly" means the rest of the line still needs eyes on the pictures, a phone or an account:
 
