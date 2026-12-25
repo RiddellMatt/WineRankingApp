@@ -38,6 +38,9 @@ export default function OcrCheckScreen({ cores }: { cores: OcrCore[] }) {
   useEffect(() => {
     let cancelled = false
     void (async () => {
+      // Which core the app would pick for itself on this iOS (#333).
+      const { hasWasmSimd } = await import('../scanner')
+      void logEvidence(`DECANTI_OCR_ENGINE simd=${hasWasmSimd()}`)
       for (const core of coresKey.split(',') as OcrCore[]) {
         setPct(0)
         const result = await runCheck(core, (p) => !cancelled && setPct(p))

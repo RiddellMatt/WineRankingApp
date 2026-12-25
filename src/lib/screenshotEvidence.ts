@@ -32,6 +32,15 @@ export function logEvidence(line: string): Promise<void> {
   return writes
 }
 
+/**
+ * The root font size the app is really drawn at, for runs that change the
+ * phone's text size (SIM_TEXT_SIZES). 16 is the default size, 24 the largest
+ * the app grows to (src/lib/dynamicType.ts).
+ */
+export function logTextSize(): Promise<void> {
+  return logEvidence(`DECANTI_TEXT root=${parseFloat(getComputedStyle(document.documentElement).fontSize)}`)
+}
+
 /** The launch screen: Documents/screenshot-start.txt in the native app, else VITE_SCREENSHOT_START. */
 export async function readStartScreen(): Promise<ScreenshotScreen | null> {
   if (isNativeApp()) {

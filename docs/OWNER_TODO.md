@@ -12,7 +12,9 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#605](https://github.com/RiddellMatt/WineRankingApp/pull/605): Lists workflow: use pull_request, because GitHub refuses pull_request_target
+- [ ] [#599](https://github.com/RiddellMatt/WineRankingApp/pull/599): Wake a shift when Matt comments on GitHub (draft, fix 4)
+- [ ] [#607](https://github.com/RiddellMatt/WineRankingApp/pull/607): Friends: share only the profile fields the app needs, and limit friend lookups (#593)
+- [ ] [#612](https://github.com/RiddellMatt/WineRankingApp/pull/612): Security documents: five short pages before launch (#594)
 
 ### Do now, on your phone
 
@@ -42,15 +44,15 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-3. [Gemini billing](#parked). Parked by you; the launch plan recommends turning it on with a monthly cap before release, because a busy day could stop scans.
-4. [Google Search Console](#launch-plan-547-2026-12-23). It only collects data from the day it's set up.
+3. [AI scan (Gemini) billing](#launch-plan-547-2026-12-23) (#597). You said you'll do it; the launch plan recommends turning it on with a monthly cap before release, because a busy day could stop scans.
+4. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
 5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
 7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
-8. [Decide PR #601](#ai-scan-card-for-a-member-the-server-missed-564-gap-2-pr-601): a paying member whose AI scan is refused is told Pro isn't linked yet, not offered Pro.
 
 ### Waiting for the next TestFlight build
 
+- [Open and sign in on the Capacitor security update](#capacitor-security-update-one-look-on-your-iphone): two minutes, first thing on that build.
 - [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495), and an [iPhone on iOS 15 or 16](#old-iphones-519) (release blocker).
 - Watch for Apple's [privacy manifest email](#privacy-manifest) after the upload.
 
@@ -67,6 +69,14 @@ Added 2026-12-24 by the day shift (10:10am ET; log on #457).
 
 - [ ] **Say how a phone check should make the server miss a Sandbox purchase** (open since #525; also asked under the night shift's #564 item below). Until then the phone check for this change, queued in `docs/team/NATIVE_CHECKS.md`, can't be run, and it ships tested in Chromium only.
 
+### Capacitor security update: one look on your iPhone
+
+- [ ] **On the first TestFlight build that has the Capacitor update, open the app and sign in** (2026-12-24, issue #592). The update changes the native layer every screen runs on, and a browser can't show that.
+  1. Open the build from TestFlight. It should reach the welcome screen or your cellar as fast as before.
+  2. Sign out, then sign in the way you normally do. Your wines and their photos should load.
+  3. Tap "Find a bottle" on a wine, then "Privacy policy" in Settings. Both should open and close as before.
+  Why: if the update broke sign-in or launch, every iPhone user would hit it.
+
 ### Launch stops waiting for a silent store (#564 gap 3, PR #587)
 
 Added 2026-12-24 by the day shift (10:10am ET; log on #457).
@@ -75,26 +85,13 @@ Added 2026-12-24 by the day shift (10:10am ET; log on #457).
 
 ### Night shift, 2026-12-24 (log on #457)
 
-Added 2026-12-24 by the night shift. Three pull requests and one spec are waiting; nothing was merged, built for TestFlight, deployed or migrated.
+Added 2026-12-24 by the night shift. Updated 2026-12-24 by the next night shift: #576 and the #564 pull requests have merged since.
 
-- [ ] **Merge PR #576 (`gate:auto`), then OK one simulator run.** It adds timed stills to the launch check so the #570 question (did the crash page take 15 to 20 seconds, or was the build machine slow?) can be answered. The run is about 11 to 13 Mac minutes; the month's 250 free minutes are nearly used (248), so it would cost about $1.20. Until then #495's launch-crash check is unproven, not failed.
-- [ ] **#564: pick the AI-scan wording and say how to test it.** Product recommends "Pro isn't linked yet" / "AI scans start once your account has it. Close Decanti, open it again, then try the scan." Also: how should the phone check make the server miss a Sandbox purchase, or is that accepted as untested? The spec is on the issue; the build waits for #575, #578 and #579 to merge, because it changes the same files.
+- [ ] **OK one simulator run for #570.** PR #576 is merged (2026-12-24): it adds timed stills to the launch check so the #570 question (did the crash page take 15 to 20 seconds, or was the build machine slow?) can be answered. The run is about 11 to 13 Mac minutes; the month's 250 free minutes are nearly used (248), so it would cost about $1.20. Until then #495's launch-crash check is unproven, not failed.
+- [ ] **#564: say how to test it on a phone.** The wording is settled (your choice A, merged in #601), and all three gaps are merged. Still yours: how should the phone check make the server miss a Sandbox purchase, or is that accepted as untested? Three phone checks wait on it.
 - [ ] **Close #511** if you agree: it was already fixed on `main` by #544 (Product's note is on the issue).
 - [ ] **Rank #574** (saving a scanned wine keeps no grape or region, so the saved wine's likely score differs from the card's). Found tonight; not ranked.
 - [ ] **Delete the branch `claude/throwaway-launch-crash-495`** or tell Claude to. It crashes the app on purpose for the simulator check and must never be merged; it has no pull request.
-
-### AI scan card for a member the server missed (#564 gap 2, PR #601)
-
-Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
-
-- [ ] **Decide PR #601.** A paying member whose purchase the server has missed no longer sees "No free AI scans left" and an offer of Pro when a menu or shelf scan is refused. The card says your wording A, "Pro isn't linked yet", with Try again, and Use basic scan for a menu. Read "What this makes worse than today" in the pull request: someone whose Pro really has ended, but whose app still shows Pro, sees the same card. Why: today the app tells someone who has paid to pay.
-
-### Shift tasks: answers on GitHub
-
-- [ ] **Paste one line into the "Decanti shift launcher" chat** (2026-12-24, your chat about answering on pull requests). Only that chat can change the two scheduled tasks' instructions.
-  1. Open the "Decanti shift launcher" session in the Claude app.
-  2. Paste: `Update your two scheduled tasks, Decanti day shift and Decanti night shift, with the wording in this comment: https://github.com/RiddellMatt/claude-roles/issues/52#issuecomment-8050809015. Keep the schedules. I approve this change.`
-  Why: until then a new comment from you doesn't make the hourly launcher start a shift, and the tasks still tell shifts not to deploy functions. Shifts that do start already look for your comments, from claude-roles #52.
 
 ### An outside group on TestFlight (strategy session, 2026-12-23)
 
@@ -141,11 +138,17 @@ Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
 
 ### Launch plan (#547, 2026-12-23)
 
-- [ ] **Set up Google Search Console for decantiwine.com** (2026-12-23, issue #547). Free, about 10 minutes, before release.
+- [ ] **Set up Google Search Console for decantiwine.com** (2026-12-23, issue #547; click-by-click directions are in [#598](https://github.com/RiddellMatt/WineRankingApp/issues/598), as you asked on 2026-12-24). Free, about 10 minutes, before release.
   1. Go to https://search.google.com/search-console and add a property of type **Domain**: `decantiwine.com`.
   2. Google shows a TXT record. Add it at GoDaddy, which hosts this domain's DNS (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify. (Corrected 2026-12-24: the domain's name servers are GoDaddy's, not Cloudflare's.)
-  3. Tell Claude when it's verified.
+  3. Tell Claude when it's verified, or comment on #598.
   Why: the website has no traffic measurement, and Search Console only collects data from the day it's set up.
+- [ ] **Decide on AI scan (Gemini) billing before release** (2026-12-12, to-do review; parked by you 2026-12-12; out of Parked 2026-12-24, when you said on #547 "I will do this". Tracked as [#597](https://github.com/RiddellMatt/WineRankingApp/issues/597)). About 15 minutes in Google AI Studio.
+  1. Under Usage & Billing, then Rate Limit, check the requests per day for the Flash and Flash-Lite models on the Free tier, and compare them with the app's daily cap of 400 free and guest scans plus Pro scans.
+  2. Read Google's Gemini API terms for the Free tier: Google may use free-tier prompts and images to improve its products, and a paid tier doesn't. Decanti sends users' label and menu photos.
+  3. If either is a problem, click Set up billing on the key, then under Spend set a monthly spend limit. The launch plan recommends this.
+  4. Tell Claude what you chose, or comment on #597, so the privacy policy can be checked against it.
+  Why: on the Free tier scans start failing for everyone once Google's daily limit is hit, and users' photos may be used by Google, which the privacy policy should match.
 
 ### Menu scan wine types (#537)
 
@@ -503,12 +506,6 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Parked
 
-- [ ] **Decide on Gemini billing before launch** (2026-12-12, to-do review; parked by you 2026-12-12)
-  1. In AI Studio, under Usage & Billing, then Rate Limit, check the requests per day for the Flash and Flash-Lite models on the Free tier, and compare them with the app's daily cap of 400 free and guest scans plus Pro scans.
-  2. Read Google's Gemini API terms for the Free tier: Google may use free-tier prompts and images to improve its products, and a paid tier doesn't. Decanti sends users' label and menu photos.
-  3. If either is a problem, click Set up billing on the key, then under Spend set a monthly spend limit.
-  Why: on the Free tier scans start failing once Google's daily limit is hit, and users' photos may be used by Google, which the privacy policy should match.
-
 ## Done
 
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
@@ -519,6 +516,14 @@ Ticked 2026-12-24 by the day shift (10:10am ET): Matt merged both pull requests.
 
 - [x] **Decide PR #585.** Merged by Matt 2026-12-24. A paying member whose purchase the server has missed no longer loses a 21st wine added offline: it stays on the phone with the unsent line and is sent once the purchase is linked. Read the gate's comment on the pull request for its label and the choices you'd be accepting; QA's one list of them is in its round 3 report there. Why: today the wine, its notes and its photo are thrown away after the app has already given points for it.
 - [x] **Decide PR #587, after #585.** Merged by Matt 2026-12-24. When the store is slow or silent at launch, Profile, the quiz card and the ranking question stop waiting after 5 seconds. The limit never changes anyone's plan. It also stops a guest's "Guest" being saved over a real account's name. It is built on #585, so merge that one first. Read the gate's comment on the pull request for its label and what you'd be accepting. Why: on weak signal Profile sat on "Loading profile…" and Edit profile could save the email's first part over a real name.
+Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
+
+- [x] **Decide PR #601.** Merged by Matt 2026-12-24. A paying member whose purchase the server has missed no longer sees "No free AI scans left" and an offer of Pro when a menu or shelf scan is refused. The card says your wording A, "Pro isn't linked yet", with Try again, and Use basic scan for a menu. Read "What this makes worse than today" in the pull request: someone whose Pro really has ended, but whose app still shows Pro, sees the same card. Why: today the app tells someone who has paid to pay.
+- [x] **Paste one line into the "Decanti shift launcher" chat** (2026-12-24, your chat about answering on pull requests). Only that chat can change the two scheduled tasks' instructions.
+  1. Open the "Decanti shift launcher" session in the Claude app.
+  2. Paste: `Update your two scheduled tasks, Decanti day shift and Decanti night shift, with the wording in this comment: https://github.com/RiddellMatt/claude-roles/issues/52#issuecomment-8050809015. Keep the schedules. I approve this change.`
+  Why: until then a new comment from you doesn't make the hourly launcher start a shift, and the tasks still tell shifts not to deploy functions. Shifts that do start already look for your comments, from claude-roles #52.
+  Done 2026-12-24: the two scheduled tasks (now "Decanti day shift (Haiku launcher)" and "Decanti night shift (Haiku launcher)") carry the new wording; read from the task list by the night shift.
 - [x] **Answer the launch plan** (2026-12-23, issue #547). Matt answered in chat on 2026-12-24: move the release date if the Apple organisation account isn't ready on 2027-01-15, and release iPhone without waiting for Android.
 - [x] **Choose the store image order and how they get uploaded** (2026-12-23, issue #514). Matt left it to the Growth agent on 2026-12-24: cellar, menu scan, wine, passport, friends, dragged into App Store Connect by hand. Nothing is uploaded yet.
 - [x] **Decide three things about the store screenshots** (2026-12-23, issue #514). Matt answered in chat on 2026-12-23: direction B, Terracotta Label; the fifth caption is "Your wine passport, stamped as you taste.", the other four stay; the iPhone shots go without the tab bar, on Claude's recommendation, with no fake bar and no simulator run. The set is built from those answers (`docs/store/SCREENSHOTS.md`).
