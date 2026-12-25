@@ -10,6 +10,10 @@ Newest first under To do. Each item says where it came from and why it matters. 
 
 Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a link for the full steps.
 
+### Pull requests waiting for your decision
+
+- [ ] [#605](https://github.com/RiddellMatt/WineRankingApp/pull/605): Lists workflow: use pull_request, because GitHub refuses pull_request_target
+
 ### Do now, on your phone
 
 **Reply to Claude in chat**
