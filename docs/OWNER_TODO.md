@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
-- [ ] [#641](https://github.com/RiddellMatt/WineRankingApp/pull/641): Don't change the iPhone app icon at launch when it's already right (#640)
 
 ### Do now, on your phone
 
