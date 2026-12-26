@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
-- [ ] [#689](https://github.com/RiddellMatt/WineRankingApp/pull/689): Limit wine photo addresses to our own storage (#608)
 
 ### Do now, on your phone
 
@@ -21,25 +20,26 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
 2. [Free accounts and full cellars](#free-accounts-can-edit-a-full-cellar-581): OK one small database change, so a free account with 21 or more wines can edit them on builds already installed.
-3. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
-4. [Notices for reactions to badges and journeys](#reactions-to-badges-and-journeys-send-a-notice-622): OK one small database change, so a friend hears about a reaction to their badge or journey.
-5. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
-6. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+3. [Wine photo storage rule](#wine-photos-get-the-same-storage-rule-as-profile-photos-608): OK one small database change, so wine photos follow the same rule as profile photos.
+4. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
+5. [Notices for reactions to badges and journeys](#reactions-to-badges-and-journeys-send-a-notice-622): OK one small database change, so a friend hears about a reaction to their badge or journey.
+6. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
+7. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
 **In your phone's browser or mail**
 
-7. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-8. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
-9. [Search the app name for trademarks](#app-store-listing-421).
-10. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+8. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+9. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+10. [Search the app name for trademarks](#app-store-listing-421).
+11. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-11. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-12. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-13. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-14. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-15. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+12. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+13. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+14. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+15. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+16. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -130,6 +130,12 @@ Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (
   1. App Store Connect → Decanti → Analytics → Acquisition → Campaigns → **+**, and name it `instagram_bio`.
   2. Put the link in the Instagram bio, and send it to Claude: the number after `pt=` goes in every other link.
   Why: Apple counts installs only from links with that number. The names to use are in `docs/ANALYTICS.md`.
+
+### Wine photos get the same storage rule as profile photos (#608)
+
+Added 2026-12-25 by the night shift, from the pull request for #608. It is one database change (a migration), which isn't applied. It needs no app build.
+
+- [ ] **OK the migration `20261230_wine_photo_urls_own_storage.sql`** (2026-12-25, #608). Once the pull request is merged, reply "apply the wine photo migration" and stay in the chat. Claude first counts, read-only, the wines that don't meet the rule (0 on 2026-12-26). If it is still 0, Claude applies the migration and counts again; if not, nothing is applied and Claude tells you the number. Then, on `testdecanti@gmail.com`, Claude adds a photo to a wine, saves, reloads, removes it, and checks that existing wine photos still show. Why: wine photos should follow the same privacy rule as profile photos before the store listings are public.
 
 ### A wine added offline by a member the server missed (#564 gap 1, PR #585)
 
