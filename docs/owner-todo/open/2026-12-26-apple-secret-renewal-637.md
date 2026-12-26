@@ -11,7 +11,7 @@ Added 2026-12-26 by the day shift. Supabase's docs say the browser sign-in with 
   Why: if the secret expires, Continue with Apple stops working on Android and in the browser, with nothing to warn us. The native iPhone sheet isn't affected.
 - [ ] **Test sign-in with Apple in the browser** (2026-12-26, issue #637). On a computer, open `https://wqkllahjpusemdpznxfb.supabase.co/auth/v1/authorize?provider=apple` and sign in. This is the flow Android uses. You should end up on decantiwine.com. Go by the message on that page, not the address (the page clears it):
   - **"Your email is confirmed"**: it works. The wording is about email because the page is shared with sign-up emails.
-  - **"That link didn't work"**, or an error on Apple's own page: it failed. Check the Account ID, the Service ID and that the `.p8` is your Sign in with Apple key, generate again, paste again and retest. If it fails again, tell Claude. The iPhone's native sign-in sheet keeps working meanwhile.
+  - **"That link didn't work"**, or an error on Apple's own page: it failed. Check the Account ID, the Service ID, the Key ID if you typed it, and that the `.p8` is your Sign in with Apple key, generate again, paste again and retest. If it fails again, tell Claude. The iPhone's native sign-in sheet keeps working meanwhile.
 
   This may create a Decanti account for your Apple ID.
 - [ ] **Tell Claude the "Valid until" date** (2026-12-26, issue #637). Claude writes it in `mobile/APPLE_SIGN_IN.md` and files the dated reminder.
