@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname } from 'node:path'
+import { after, test } from 'node:test'
+import { createWorker } from 'tesseract.js'
+import { createServer } from 'vite'
+import { matchMenu } from '../src/menuMatch.ts'
+import { SCANNED_MENU, scanProblems } from '../src/screenshot/scannedMenu.ts'
+
+// The simulator's `first-run` and `menu-scan` flows (#519): what a launch starts
+// with, and the picture the scan reads.
+
+const WINES = 'decanti.wines.v1'
+const RANKING = 'decanti.ranking-preference'
+
+const stored = new Map<string, string>()
+globalThis.localStorage = {
+  getItem: (key: string) => stored.get(key) ?? null,
+  setItem: (key: string, value: string) => void stored.set(key, value),
+  removeItem: (key: string) => void stored.delete(key),
+  key: (i: number) => [...stored.keys()][i] ?? null,
+  clear: () => stored.clear(),
+  get length() { return stored.size },
+} as Storage
+
+const servers: { close(): Promise<void> }[] = []
+after(() => Promise.all(servers.map((server) => server.close())))
+
+/** Runs a launch on the start screen `start`, with what is stored: what it logged. */
+async function launch(start: string): Promise<{ lines: string[]; firstRun: boolean }> {
+  const server = await createServer({
+    configFile: false, logLevel: 'error', appType: 'custom', optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, ws: false, watch: null },
+    define: { 'import.meta.env.VITE_SCREENSHOT_MODE': '"1"', 'import.meta.env.VITE_SCREENSHOT_START': JSON.stringify(start) },
+  })
+  servers.push(server)
+  const start_ = (await server.ssrLoadModule('/src/screenshot/startCellar.ts')) as typeof import('../src/screenshot/startCellar.ts')
+  const lines: string[] = []
+  const { log } = console
+  console.log = (line: string) => void lines.push(line)
+  try {
+    await start_.prepareStart()
+  } finally {
+    console.log = log
+  }
+  return { lines, firstRun: start_.isFirstRun() }
+}
+
+test('first-run seeds and answers nothing; every other start still gets the sample cellar and an answer', async () => {
+  stored.clear()
+  assert.deepEqual(await launch('first-run'), { lines: ['DECANTI_DATA PASS check=start-empty wines=0'], firstRun: true })
+  assert.equal(stored.size, 0)
+
+  for (const start of ['cellar', 'ocr', '']) {
+    stored.clear()
+    assert.deepEqual(await launch(start), { lines: [], firstRun: false })
+    assert.equal((JSON.parse(stored.get(WINES)!) as unknown[]).length, 6, start)
+    assert.ok(stored.get(RANKING), start)
+  }
+
+  // What those left behind: not a first run, and nothing is wiped to make it one.
+  const { lines } = await launch('first-run')
+  assert.deepEqual(lines, ['DECANTI_DATA FAIL check=start-empty wines=6: 6 wines are here already; the ranking question is answered already'])
+  assert.equal((JSON.parse(stored.get(WINES)!) as unknown[]).length, 6)
+})
+
+test('the results have to name the wines on the menu, each once, and no others', () => {
+  assert.deepEqual(scanProblems([...SCANNED_MENU].reverse()), [])
+  assert.deepEqual(scanProblems(SCANNED_MENU.slice(1)), [`"${SCANNED_MENU[0]}" is not in the results`])
+  assert.deepEqual(scanProblems([...SCANNED_MENU, 'Wine List']), ['"Wine List" is not on the menu'])
+  assert.deepEqual(scanProblems([...SCANNED_MENU, SCANNED_MENU[0]]), ['a wine is listed twice'])
+  assert.equal(scanProblems([]).length, SCANNED_MENU.length)
+})
+
+test('the app’s own reader finds exactly those wines on the sample menu, which stays small', async () => {
+  const picture = readFileSync(new URL('./fixtures/sample-menu.jpg', import.meta.url))
+  assert.ok(picture.length < 60_000, `${picture.length} bytes`)
+  const data = createRequire(import.meta.url).resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz')
+  const worker = await createWorker('eng', 1, { langPath: dirname(data), cacheMethod: 'none' })
+  try {
+    const { data: read } = await worker.recognize(picture)
+    assert.deepEqual(scanProblems(matchMenu(read.text, []).map((match) => match.line)), [])
+  } finally {
+    await worker.terminate()
+  }
+})

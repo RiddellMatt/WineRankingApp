@@ -1,0 +1,65 @@
+# A new person's basic (on-device) scan of a menu: the app's own button, then the
+# iPhone's photo picker, then the wines by name (#519). For iOS 16.4 and an iPhone SE.
+# screen: first-run
+# fresh: yes
+# photo: sample-menu.jpg
+# needs: start-empty empty-cellar photo-picked basic-scan menu-read
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- tapOn: "Add"
+# Short, slow swipes until it is high enough. Each moves less than the
+# screen holds, so momentum can't carry it past. The list ends above the note
+# "Your cellar is saved on this phone only." (builds with no server), so one
+# more short swipe takes the target clear of that edge and the tab bar.
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Scan a menu.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Scan a menu.*"
+# WebKit's own menu: Photo Library, Take Photo, Choose File.
+- extendedWaitUntil:
+    visible: "Photo Library"
+    timeout: 15000
+- takeScreenshot: source
+- tapOn: "Photo Library"
+# The picker names a photo by its date. The simulator's own should be from 2018 or
+# earlier, so the one from the 2020s is the menu the script has just added. A wrong
+# photo can't pass: the results wouldn't name its wines.
+- extendedWaitUntil:
+    visible: "Photo, .*202[0-9].*"
+    timeout: 45000
+- takeScreenshot: picker
+- tapOn: "Photo, .*202[0-9].*"
+- waitForAnimationToEnd:
+    timeout: 3000
+# One tap should do. If the picker stays up, it wants its own button, at the top.
+- runFlow:
+    when:
+      visible: "Photo, .*202[0-9].*"
+    commands:
+      - tapOn:
+          text: "Add|Choose|Done"
+          above: "Photo, .*202[0-9].*"
+# Only results have this button. Which wines they name is the app's own evidence.
+- extendedWaitUntil:
+    visible: "Scan again"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: results
