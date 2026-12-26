@@ -14,6 +14,8 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
+- [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
+- [ ] [#743](https://github.com/RiddellMatt/WineRankingApp/pull/743): Docs: what was finished on 2026-12-26, and steps for the importer test exports
 
 ### Do now, on your phone
 
@@ -60,7 +62,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Can wait
 
 - [Renew the Apple sign-in secret by 2027-05-26](#apple-sign-in-secret-for-android-and-web-637), or Continue with Apple stops on Android and the web in late June.
-- [Make the repo private](#make-the-repo-private), once GitHub's test runs are trimmed or paid for.
+- [Make the repo private](#make-the-repo-private), just before Decanti's release: about $40 a month on GitHub.
 - Optional or tidying: [Supabase deploy token](#deploys), [delete the retired function](#remove-a-retired-function-411), [old promo secret](#promo-codes), [Codemagic cap](#codemagic), [lower the App Store key](#app-store-connect-access-for-claude), [agent testers trial](#agent-testers-trial).
 - After release, before any paid ad: [start the installs report, make the first campaign link, and turn on Apple Ads in RevenueCat](#where-installs-come-from-538).
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
@@ -152,8 +154,9 @@ Added 2026-12-24 by the night shift, order changed the same night. Two database 
 
 ### Make the repo private
 
-- [ ] **Make the repo private** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Go through it with Claude, not before the test runs are trimmed or paid for.
-  - GitHub's test runs are free only while the repo is public. The week of 2026-12-19 used roughly 2,300 minutes; a private repo on the free plan gets about 2,000 a month, then about $0.006 a minute. With no card on file the runs stop, and so do website updates.
+- [ ] **Make the repo private** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Do it with Claude just before Decanti's release, not sooner (Matt, 2026-12-26): it costs money each month, and matters more once real customers' data is in the app.
+  - GitHub's test runs are free only while the repo is public. Private repos get machines half the size, so each run costs more. At the pace of the week of 2026-12-19, with the runs trimmed (PR #741), expect roughly $40 a month beyond the $12 GitHub includes; without the trim, roughly $100.
+  - It needs a card on GitHub, and a $50 monthly budget there as a cap. Without a card, or once the budget is used up, the runs stop, and so do website updates.
   - Codemagic and Claude's GitHub app need to keep their access.
   Why: anyone can read the database layout and server functions while it's public.
 

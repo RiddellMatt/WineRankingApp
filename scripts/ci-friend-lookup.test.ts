@@ -14,6 +14,10 @@ const HTTP_TEST = 'scripts/friend-lookup-http.test.ts'
 const workflow = readFileSync('.github/workflows/pr-checks.yml', 'utf8').replace(/^\s*#.*\n/gm, '')
 /** The steps of the `checks` job, each as its own text. */
 const steps = workflow.slice(workflow.indexOf('    steps:\n')).split(/^ {6}- /m).slice(1)
+const runsTests = (step: string) => /^ *run: npm test$/m.test(step)
+/** The one condition a code step may have: the pull request changes more than Markdown. */
+const CODE_ONLY = "if: steps.changed.outputs.markdown != 'true'"
+const conditions = (step: string) => step.match(/^ *if: .*$/gm)?.map((line) => line.trim()) ?? []
 
 /** The HTTP test in its own process, with the programs where `env` says. */
 function runHttpTest(env: Record<string, string>) {
@@ -40,11 +44,11 @@ test('pull requests install a pinned, verified PostgREST and Postgres 17 before 
   const [download, verify, unpack, run] = ['curl ', '| sha256sum --check --strict\n', 'tar -xJf', './postgrest --version'].map((text) => install.indexOf(text))
   assert.ok(0 < download && download < verify && verify < unpack && unpack < run, 'verified before it is unpacked or run')
   assert.match(install, /apt-get install .*\bpostgresql-17\n/)
-  assert.ok(at < steps.findIndex((step) => step.startsWith('run: npm test')), 'installed before the tests')
+  assert.ok(at < steps.findIndex(runsTests), 'installed before the tests')
 })
 
 test('pull requests require the HTTP test, with no way round it (#624)', () => {
-  const tests = steps.find((step) => step.startsWith('run: npm test')) ?? ''
+  const tests = steps.find(runsTests) ?? ''
   assert.match(tests, /REQUIRE_HTTP_TESTS: '1'\n/)
   assert.match(tests, /POSTGRES_BIN_DIR: \/usr\/lib\/postgresql\/17\/bin\n/)
   assert.match(tests, /POSTGREST_BIN: \$\{\{ runner\.temp \}\}\/postgrest\n/)
@@ -52,7 +56,13 @@ test('pull requests require the HTTP test, with no way round it (#624)', () => {
 
   assert.match(workflow, /^jobs:\n {2}checks:\n/m)
   assert.match(workflow, /^permissions:\n {2}contents: read\n\n/m)
-  assert.doesNotMatch(workflow, /paths(-ignore)?:|continue-on-error|secrets\.|^\s+(- )?if:/m)
+  assert.doesNotMatch(workflow, /paths(-ignore)?:|continue-on-error|secrets\./)
+  // Skipped only when nothing but Markdown changed, along with the other code tests.
+  const install = steps.find((step) => step.includes('POSTGREST_URL:')) ?? ''
+  for (const [line] of workflow.matchAll(/^ +(- )?if:.*$/gm)) assert.match(line, /if: steps\.changed\.outputs\.markdown [!=]= 'true'$/)
+  assert.deepEqual(conditions(install), [CODE_ONLY])
+  assert.deepEqual(conditions(tests), [CODE_ONLY])
+  assert.ok(workflow.includes(`if [[ -n "$files" ]] && ! grep -qv '\\.md$' <<< "$files"; then only=true; fi\n`), 'only Markdown skips them')
   for (const [, action] of workflow.matchAll(/uses: (\S+)/g)) assert.match(action, /^actions\//)
 })
 

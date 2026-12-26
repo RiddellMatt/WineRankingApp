@@ -3,6 +3,8 @@ name: Pull request checks
 # Runs the same checks a pull request needs before review: types, tests and lint.
 # Before this, the only check on a pull request was the gate label check, and
 # `npm test` ran only after a merge, in the deploy workflow.
+#
+# When only Markdown changed, it runs just the tests whose code mentions a .md file or docs/ (npm run test:docs).
 
 on:
   pull_request:
@@ -41,10 +43,26 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx tsc -b
+      - name: What changed
+        id: changed
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          files=$(git diff --name-only --no-renames "origin/$BASE_REF"...HEAD)
+          only=false
+          if [[ -n "$files" ]] && ! grep -qv '\.md$' <<< "$files"; then only=true; fi
+          echo "Only Markdown: $only"
+          echo "markdown=$only" >> "$GITHUB_OUTPUT"
+      - name: Tests that read the docs
+        if: steps.changed.outputs.markdown == 'true'
+        run: npm run test:docs
+      - if: steps.changed.outputs.markdown != 'true'
+        run: npx tsc -b
       # For scripts/friend-lookup-http.test.ts: the versions production runs. The
       # runner has a different Postgres, hence POSTGRES_BIN_DIR below.
       - name: Install Postgres 17 and PostgREST 14.5
+        if: steps.changed.outputs.markdown != 'true'
         env:
           POSTGREST_URL: https://github.com/PostgREST/postgrest/releases/download/v14.5/postgrest-v14.5-linux-static-x86-64.tar.xz
           POSTGREST_SHA256: ab5cc7e974d4940447991804588cfb8b3f7b2c57b691f0905df04d51ede69470
@@ -61,10 +79,12 @@ jobs:
           sudo apt-get update -q
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends postgresql-17
           /usr/lib/postgresql/17/bin/postgres --version
-      - run: npm test
+      - if: steps.changed.outputs.markdown != 'true'
+        run: npm test
         env:
           # Without these programs the test fails here, instead of skipping.
           REQUIRE_HTTP_TESTS: '1'
           POSTGRES_BIN_DIR: /usr/lib/postgresql/17/bin
           POSTGREST_BIN: ${{ runner.temp }}/postgrest
-      - run: npm run lint
+      - if: steps.changed.outputs.markdown != 'true'
+        run: npm run lint
