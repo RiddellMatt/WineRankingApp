@@ -1,6 +1,6 @@
 /** First letter shown in avatar circles when no photo is set. */
-export function avatarInitial(displayName: string, email?: string): string {
-  const source = displayName.trim() || email?.split('@')[0] || '?'
+export function avatarInitial(displayName: string): string {
+  const source = displayName.trim() || '?'
   return source.charAt(0).toUpperCase()
 }
 

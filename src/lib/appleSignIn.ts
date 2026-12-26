@@ -20,6 +20,8 @@ interface AppleAuthorization {
 
 interface DecantiAppleSignInPlugin {
   authorize(options: { nonce: string }): Promise<AppleAuthorization>
+  /** The same sheet for someone deleting their account: only the code to revoke Decanti's access. */
+  authorize(options: { nonce: string; forDeletion: true }): Promise<{ authorizationCode: string }>
 }
 
 const PLUGIN_NAME = 'DecantiAppleSignIn'
@@ -64,6 +66,21 @@ export function isPlaceholderDisplayName(displayName: string, email: string): bo
 /** Supabase's answer when the token's audience (the bundle ID) isn't an allowed client ID. */
 export function isAudienceRejection(message: string): boolean {
   return /audience|\baud\b/i.test(message)
+}
+
+/**
+ * Apple's sheet for someone deleting their account (#615). Resolves with the
+ * one-time code the server needs to take Decanti off their Apple Account, or
+ * null when the sheet was closed or failed.
+ */
+export async function confirmDeletionWithApple(): Promise<string | null> {
+  try {
+    const { authorizationCode } = await AppleSignIn.authorize({ nonce: await sha256Hex(createRawNonce()), forDeletion: true })
+    return authorizationCode || null
+  } catch (err) {
+    console.warn('Apple did not confirm the deletion:', errorCode(err) ?? 'unknown')
+    return null
+  }
 }
 
 function errorCode(err: unknown): string | undefined {

@@ -1,0 +1,1 @@
+- [ ] iOS (a phone) · #615 · the directions "open Settings and tap your name ... then choose Sign in with Apple and remove Decanti" (welcome screen after "Delete without it", and decantiwine.com/delete-account.html) match what the current iOS shows · if wrong: people can't find where to remove Decanti · added 2026-12-25.

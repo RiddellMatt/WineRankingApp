@@ -1,5 +1,9 @@
 # Decanti: paths that always escalate to Matt. One "<glob> <category>" per line.
 # In a glob, * also matches across folders. Used by scripts/gate-check (lowcountry plugin).
+# fixes-until:<date> opens a line to bug fixes through that day, on the terms in the approval gate's
+# "Bug fixes on protected paths"; anything else on it still goes to Matt. Remove the dates before the
+# first store release if it comes sooner. Prices, limits, trials, consent, privacy and account
+# deletion never get one.
 
 # Database and server
 supabase/*                       database-or-server
@@ -9,57 +13,75 @@ src/lib/supabaseConfig.ts        server
 # Money: prices, limits, paywall, purchases, trials, ads
 src/config.ts                    money
 src/pro.ts                       money
-src/components/ProPaywallSheet.tsx  money
-src/components/useProCheckout.ts money
-src/lib/revenueCat*              money
-src/lib/iap*                     money
-src/lib/proApi.ts                money
+src/components/ProPaywallSheet.tsx  money  fixes-until:2027-01-31
+src/components/useProCheckout.ts money  fixes-until:2027-01-31
+src/lib/revenueCat*              money  fixes-until:2027-01-31
+src/lib/iap*                     money  fixes-until:2027-01-31
+src/lib/proApi.ts                money  fixes-until:2027-01-31
 src/lib/proTrial.ts              money
 src/lib/trialDb.ts               money
 src/lib/paywallCopy.ts           money
-src/lib/menuPaywall.ts           money
-src/lib/purchasePath.ts          money
+src/lib/menuPaywall.ts           money  fixes-until:2027-01-31
+src/lib/purchasePath.ts          money  fixes-until:2027-01-31
 src/lib/cellarLimits.ts          money
 src/lib/freeScans.ts             money
-src/lib/scanFailure.ts           money
+src/lib/scanFailure.ts           money  fixes-until:2027-01-31
 src/lib/referrals.ts             money
 src/lib/adConfig.ts              money
+src/lib/shopLink.ts              money
 src/lib/bannerAd*                money
 
 # Sign-in and accounts
-src/components/AuthScreen.tsx    sign-in
-src/components/ProviderButton.tsx  sign-in
+src/components/AuthScreen.tsx    sign-in  fixes-until:2027-01-31
+src/components/ProviderButton.tsx  sign-in  fixes-until:2027-01-31
 src/assets/sign-in/*             sign-in
 scripts/apple-sign-in-logo*      sign-in
 scripts/fetch-apple-sign-in-logo.mjs  sign-in
 scripts/apple-logo-traces.ts     sign-in
 scripts/sign-in-buttons.test.ts  sign-in
 vite.config.ts                   sign-in
-src/components/NewPasswordScreen.tsx  sign-in
-src/lib/auth*                    sign-in
+src/components/NewPasswordScreen.tsx  sign-in  fixes-until:2027-01-31
+src/lib/auth*                    sign-in  fixes-until:2027-01-31
 src/lib/appleSignIn.ts           sign-in
-src/lib/mobileOAuth.ts           sign-in
-src/lib/password*                sign-in
-src/lib/supabaseAuthRetry.ts     sign-in
-src/lib/capacitorAuthStorage.ts  sign-in
+src/lib/mobileOAuth.ts           sign-in  fixes-until:2027-01-31
+src/lib/password*                sign-in  fixes-until:2027-01-31
+src/lib/supabaseAuthRetry.ts     sign-in  fixes-until:2027-01-31
+src/lib/capacitorAuthStorage.ts  sign-in  fixes-until:2027-01-31
+src/context/AuthContext.tsx      sign-in
+src/lib/supabase.ts              sign-in
+src/lib/savedSession.ts          sign-in
+src/lib/accountGate.ts           sign-in
+src/components/AccountPanel.tsx  account-deletion
+src/lib/progressReset.ts         account-deletion
 src/lib/deleteAccount.ts         account-deletion
 src/lib/clearLocalAccount.ts     account-deletion
 
 # Privacy and data sent to third parties
 src/lib/analytics*               privacy
 src/lib/legalDocs.ts             privacy
+src/lib/adConsent.ts             privacy
+src/lib/installSource.ts         privacy
+src/lib/aiScanRequest.ts         privacy
+src/lib/placeSearch.ts           privacy
+src/lib/invokeEdgeFunction.ts    privacy
+src/lib/scanCorrectionLog.ts     privacy
+src/lib/wineShare.ts             privacy
+src/lib/topListShare.ts          privacy
 src/components/LegalDocLink.tsx  privacy
 
 # First launch and onboarding
-src/components/AppLaunchOverlay.tsx  onboarding
-src/components/TasteQuiz*        onboarding
-src/components/PickLovedWines.tsx    onboarding
-src/lib/tasteQuiz.ts             onboarding
-src/lib/nativeSplash.ts          onboarding
+src/components/AppLaunchOverlay.tsx  onboarding  fixes-until:2027-01-31
+src/components/TasteQuiz*        onboarding  fixes-until:2027-01-31
+src/components/PickLovedWines.tsx    onboarding  fixes-until:2027-01-31
+src/lib/tasteQuiz.ts             onboarding  fixes-until:2027-01-31
+src/lib/nativeSplash.ts          onboarding  fixes-until:2027-01-31
 
 # Deploys on merge, builds and native config
 site/*                           public-deploy
 public/*                         public-deploy
+# vite.config.ts loads these two when it builds the site.
+src/brand.ts                     public-deploy
+src/ocrAssets.ts                 public-deploy
 .github/*                        public-deploy
 # What escalates, and what may merge without Matt
 docs/team/gate-paths             gate-rules

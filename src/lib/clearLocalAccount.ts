@@ -8,6 +8,7 @@ import {
 } from '../brand'
 import { forgetAiScanChoices } from './aiScanConsent'
 import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
+import { NAME_PROMPT_PREFIX } from './displayName'
 import { forgetFriendRequestAddresses } from './friendRequestAddresses'
 import { heldBackWinesKey } from './heldBackWines'
 import { installSource } from './installSource'
@@ -31,8 +32,6 @@ export const LOCAL_ACCOUNT_KEYS = [
   'cellar-rank.ranking-preference',
   'cellar-rank.ranking-preference-setup-done',
 ] as const
-
-const PROFILE_PROMPT_KEY = `${STORAGE_PREFIX}.profile-name-prompt`
 
 /** Progress cache only. Pro stays, with the record of whose it is. */
 const LOCAL_PROGRESS_KEYS = LOCAL_ACCOUNT_KEYS.filter(
@@ -66,7 +65,7 @@ export function clearLocalProgressData(userId?: string | null): void {
 
 /**
  * Signed-in cellar copies and unsent changes (`cellarSync.ts`), and the ranking
- * question's snoozes (`ranking.ts`), for every account on this phone.
+ * question's snoozes (`ranking.ts`) and the name card's (`namePrompt.ts`), for every account on this phone.
  */
 function removeCellarCopies(): void {
   try {
@@ -74,6 +73,7 @@ function removeCellarCopies(): void {
       `${STORAGE_PREFIX}.cellar-cache.v1.`,
       `${STORAGE_PREFIX}.cellar-outbox.v1.`,
       RANKING_PROMPT_SNOOZE_PREFIX,
+      NAME_PROMPT_PREFIX,
     ]
     const keys: string[] = []
     for (let i = 0; i < localStorage.length; i++) {
@@ -92,9 +92,4 @@ export function clearLocalAccountData(): void {
   installSource.forgetAccounts()
   forgetAiScanChoices()
   removeCellarCopies()
-  try {
-    sessionStorage.removeItem(PROFILE_PROMPT_KEY)
-  } catch {
-    // ignore
-  }
 }

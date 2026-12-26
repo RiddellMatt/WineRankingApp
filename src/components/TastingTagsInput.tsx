@@ -6,6 +6,7 @@ import {
   tastingTagLabel,
   type TastingTagDef,
 } from '../lib/tastingTags'
+import { useTypedDraft } from '../lib/tabTap'
 import type { Wine } from '../types'
 
 interface Props {
@@ -14,6 +15,8 @@ interface Props {
   pro: boolean
   cellarWines: Wine[]
   onUpgrade?: () => void
+  /** A tag is typed but not added yet. */
+  onDraft?: (typed: boolean) => void
 }
 
 export function TastingTagsInput({
@@ -22,8 +25,10 @@ export function TastingTagsInput({
   pro,
   cellarWines,
   onUpgrade,
+  onDraft,
 }: Props) {
   const [customDraft, setCustomDraft] = useState('')
+  useTypedDraft(customDraft.trim() !== '', onDraft)
 
   const catalog = useMemo(() => catalogTags(pro), [pro])
   const ordered = useMemo(

@@ -13,33 +13,31 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
-- [ ] [#649](https://github.com/RiddellMatt/WineRankingApp/pull/649): Account deletion: take Decanti off the person's Apple Account (#615)
-- [ ] [#667](https://github.com/RiddellMatt/WineRankingApp/pull/667): A neutral default display name for accounts created without one
+- [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
 
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-2. [Shift tasks](#shift-tasks-merging-and-ending): paste one line into the launcher chat, so shifts can merge their own to-do and docs updates.
-3. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
-4. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
-5. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
+3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
+4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
 **In your phone's browser or mail**
 
-6. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-7. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
-8. [Search the app name for trademarks](#app-store-listing-421).
-9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+6. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+7. [Search the app name for trademarks](#app-store-listing-421).
+8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-10. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-11. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-12. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-13. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-14. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+9. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+10. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -53,11 +51,12 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 8. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
 9. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
 10. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+11. [Three Apple secrets in Supabase](#apple-sign-in-and-account-deletion-615), before the next iPhone build. A possible App Review rejection without them.
 
 ### Waiting for the next TestFlight build
 
 - [Open and sign in on the Capacitor security update](#capacitor-security-update-one-look-on-your-iphone): two minutes, first thing on that build.
-- [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495), and an [iPhone on iOS 15](#old-iphones-519) (release blocker).
+- [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495).
 - Watch for Apple's [privacy manifest email](#privacy-manifest) after the upload.
 
 ### Can wait
@@ -68,21 +67,30 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ## To do
 
+### Apple sign-in and account deletion (#615)
+
+Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). Do these in order.
+
+- [ ] **Add three secrets in Supabase** (2026-12-25, issue #615). Supabase → Edge Functions → Secrets. Never paste them in chat.
+  1. `APPLE_SIWA_KEY_ID`: the Key ID of the Sign in with Apple key (Apple Developer → Keys; `mobile/APPLE_SIGN_IN.md`, 1C).
+  2. `APPLE_SIWA_TEAM_ID`: your Team ID (Apple Developer → Membership details).
+  3. `APPLE_SIWA_KEY_P8`: the full text of that key's `.p8` file. If you no longer have the file, create a new key with Sign in with Apple enabled. Don't use the push key unless it also has Sign in with Apple enabled.
+  Why: without them the account is still deleted, but Apple isn't told, and App Review can reject an app for that.
+- [ ] **Tell Claude the secrets are in** (2026-12-25, issue #615). Claude then deploys the `delete-account` function and checks it. It is safe for the builds people have now.
+- [ ] **Ask for an iPhone build after that** (2026-12-25, issue #615). Apple's confirmation sheet at deletion is new native code, so it needs a new TestFlight build.
+- [ ] **Check it once on your iPhone, before the App Store submission** (2026-12-25, issue #615). Use a throwaway account made with Continue with Apple, never your own:
+  1. More → Edit profile → Delete account, type DELETE, tap Delete account. Apple's sheet opens. Close it: nothing is deleted.
+  2. Tap Try again and confirm. The welcome screen opens and says nothing about Apple.
+  3. iPhone Settings → your name → Sign in with Apple: Decanti is no longer listed.
+  4. Continue with Apple again: it offers to share your name and email, as the first time.
+  Why: every test so far used a stand-in for Apple; only a phone shows that Apple really removes it.
+
 ### Google Play Data safety form and install sources (#538)
 
 - [ ] **When you fill in or next edit the Play Console's Data safety form, check it against the install-source change** (2026-12-25, the gate on PR #629). Only matters once #629 is merged and before the Play release.
   1. On Android the app reads the Play install referrer (which ad or link led to the install) and sends it to PostHog with the account identifier.
   2. In Play Console → App content → Data safety, see whether that needs an answer under "App activity" or "Device or other IDs", used for analytics. If you're unsure, ask Claude in chat for the planned answers; no report has checked this form yet.
   Why: Google compares the form with what the app sends, the same way Apple does with App Privacy.
-
-### Shift tasks: merging and ending
-
-- [ ] **Paste one line into the "Decanti shift launcher (Haiku)" chat** (2026-12-25, Decisions chat). You approved the wording there, but the app only lets the chat the tasks belong to change them.
-  1. Open the "Decanti shift launcher (Haiku)" session in the Claude app.
-  2. Paste: `Make the two edits in this comment to both scheduled tasks, Decanti day shift and Decanti night shift, and change nothing else: https://github.com/RiddellMatt/claude-roles/issues/52#issuecomment-8070131332. I approve this change.`
-  3. If it is refused there too, open https://claude.ai/code/routines and make the same two edits in each task.
-  4. Tell the Decisions chat. It reads both tasks back and removes the "Never merge" line from claude-roles #52.
-  Why: until then shifts can't merge their own to-do and docs updates, so those keep waiting for you.
 
 ### Where installs come from (#538)
 
@@ -170,7 +178,7 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 - [ ] **Do the one-time setup** (2026-12-24, from your "draft fixes 3 and 4" in the launcher's chat; [#599](https://github.com/RiddellMatt/WineRankingApp/pull/599) merged 2026-12-25, so step 1 is done). About 10 minutes at a computer. Nothing fires until both secrets exist.
   1. Done: #599 is merged, so the workflow is on the default branch.
-  2. Open https://claude.ai/code/routines and edit the scheduled task **Decanti day shift (Haiku launcher)**. If the task has been renamed or replaced again, use whichever enabled Decanti day-shift task is in the list.
+  2. Open https://claude.ai/code/routines and edit the scheduled task **Decanti day shift (Haiku launcher, merges per #52)**. If the task has been renamed or replaced again, use whichever enabled Decanti day-shift task is in the list.
   3. Under Trigger, press **+**, choose **API**, then **Generate token**. Copy the token (it is shown once) and the fire URL shown beside it (`https://api.anthropic.com/v1/claude_code/routines/trig_.../fire`).
   4. In GitHub, open WineRankingApp, Settings, Secrets and variables, Actions, and add two repository secrets: `SHIFT_FIRE_URL` (the URL) and `SHIFT_FIRE_TOKEN` (the token). Never paste the token into a chat or an issue.
   5. Test once: type a short comment on any issue, wait about four minutes, and check that the launcher woke and a shift answered the comment. Tell Claude what happened.
@@ -242,15 +250,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   2. Save one of them and check its type. If the app can't tell, it opens the save form and asks.
   3. Send Claude the photos and any wine with the wrong type.
   Why: this was tested on text from real lists and made-up AI answers, never on a photo through the live AI scan.
-
-### Old iPhones (#519)
-
-- [ ] **Before release: find an iPhone on iOS 15** (2026-12-23, updated 2026-12-25, issue #519). iOS 16.2 now passes in the simulator: the app opens, a wine saves and the basic label scan works. A simulator for iOS 15 probably can't be installed, so iOS 15 needs a real phone.
-  1. On your own or a borrowed iPhone, open Settings → General → About and read "iOS Version". An iPhone 6s, 7 or first-generation SE can't go past iOS 15, so it is the likeliest. Don't update it. 15.0 to 15.3 is best, then 15.4 to 15.8.
-  2. Tell Claude the model and version, or that you can't find one. If you can't, say whether you accept releasing on the automated checks alone.
-  3. On the first TestFlight build with this fix, install Decanti on that phone and open it. It should get past the launch screen.
-  4. Tap "Try it first", save a wine, open Add, then scan a wine list with the basic scan. Tell Claude what you saw. Claude ticks the #519 and #333 lines in `docs/team/NATIVE_CHECKS.md`.
-  Why: before this fix the app could not start on these versions, which the App Store would still offer it to, and Claude has only been able to test iOS 16.2 and newer.
 
 ### Store screenshots (#514)
 
@@ -593,8 +592,15 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.
+- [x] **Let Claude deploy `dispatch-notification-push`** (2026-12-25, issue #610). Deployed 2026-12-26 UTC as version 22, after pull request #667 merged. A real call answered 200, and the log shows no errors.
+- [x] **Change the profiles that still have the old default, once** (2026-12-25, issue #610). Done 2026-12-26 UTC, after Matt's yes in the Decisions chat: 4 profiles are now "Wine lover", and no other name changed.
 - [x] **Close #511** (whites named by place labelled red). Done 2026-12-25 by the day shift: fixed on `main` by #544, re-read in the code; closed with the evidence on the issue. Your own menu-scan test stays on #537.
 - [x] **#430, confirm the scheduled scan-photo clean-up ran.** Done 2026-12-25: four scheduled runs succeeded (12-22 to 12-25) and no scan photo older than 48 hours is left. Closed.
+- [x] **OK the migration `20261229_free_cellar_edit_stored.sql`** (2026-12-25, #581). Done 2026-12-26, after Matt's approval in the night shift's chat: applied before #682 merged. The live function has the new clause and still stops at 20 wines.
+- [x] **OK a live check on the free test account** (2026-12-25, #581, criterion 12). Done 2026-12-26 on `testdecanti+free@gmail.com`, inside a transaction that was rolled back: with 21 tried wines and no Pro, an edit saved, a new tried wine was refused ("Free cellar is full."), and a wishlist bottle could not be moved in. The account is as it was: free, no wines.
+- [x] **OK the migration `20261231_milestone_reaction_notifications.sql`** (2026-12-25, #622). Done 2026-12-26, after Matt's approval in the night shift's chat: applied before #693 merged. One trigger calls the private function; nothing is left in `public`.
+- [x] **OK a live check between the two test accounts** (2026-12-25, #622). Done 2026-12-26: Freetester reacted to a test badge event on Testuser, Testuser got exactly one notice, and the push function (version 23, with #691's wording) answered 200 and sent to Testuser's Android token. The reaction, both notices, the test event and the friendship were removed afterwards. Not seen: the push arriving on a phone.
 Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
 
 - [x] **Decide on an outside penetration test** (2026-12-24, issue #594 pull request). Answer: after launch.
@@ -603,6 +609,14 @@ Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
 - [x] **OK the first migration, `20261226_friend_profiles_and_lookup_limit.sql`** (2026-12-24, PR #607). Matt gave the OK in the launcher's chat on 2026-12-25. Applied the same morning and checked through the live API as the Pro test account: lookup returns only id, name and photo; the 21st try in a day answers 429; signed-out and direct calls are refused. PR #607 merged (`3de297a`) and `find-friend` deployed, version 1, with real calls and a clean log.
 - [x] **Decide the 13 privacy mismatches** (2026-12-24, issue #594 pull request) You said to draft fixes for all 13 in chat on 2026-12-25 and approved the wording by merging the pull request for #642. The Gemini one stays with #616 and #597. When you fill in App Privacy, use the corrected answers ([Privacy manifest](#privacy-manifest)).
 - [x] **Approve or change the proposed ranking of the 17 issues the night shift filed.** Done 2026-12-25: Matt approved it in chat ("go ahead with the 17 as proposed"). They are labelled, and Product ranked the other 23 issues that had no priority ([the shift log](https://github.com/RiddellMatt/WineRankingApp/issues/457#issuecomment-8066607107)).
+- [x] **Paste one line into the "Decanti shift launcher (Haiku)" chat** (2026-12-25, Decisions chat). You approved the wording there, but the app only lets the chat the tasks belong to change them.
+  1. Open the "Decanti shift launcher (Haiku)" session in the Claude app.
+  2. Paste: `Make the two edits in this comment to both scheduled tasks, Decanti day shift and Decanti night shift, and change nothing else: https://github.com/RiddellMatt/claude-roles/issues/52#issuecomment-8070131332. I approve this change.`
+  3. If it is refused there too, open https://claude.ai/code/routines and make the same two edits in each task.
+  4. Tell the Decisions chat. It reads both tasks back and removes the "Never merge" line from claude-roles #52.
+  Why: until then shifts can't merge their own to-do and docs updates, so those keep waiting for you.
+  Done 2026-12-26: the edit was refused from other chats, so both tasks were remade with the two approved edits and the old ones turned off (Matt, in chat: "remake it if needed").
+- [x] **OK the migration `20261230_wine_photo_urls_own_storage.sql`** (2026-12-25, #608). Done 2026-12-26, after Matt's approval in the night shift's chat: 0 of 54 wines failed the rule before, the rule is on and validated, and 54 wines remain. Checked on a Testuser wine inside a transaction that was rolled back: an outside address and an empty entry were refused, an address in our own storage was accepted. Not done: adding a photo through the app itself.
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
 Added 2026-12-24 by the day shift (10:10am ET; log on #457).
@@ -626,6 +640,7 @@ Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
 - [x] **Choose the store image order and how they get uploaded** (2026-12-23, issue #514). Matt left it to the Growth agent on 2026-12-24: cellar, menu scan, wine, passport, friends, dragged into App Store Connect by hand. Nothing is uploaded yet.
 - [x] **Decide three things about the store screenshots** (2026-12-23, issue #514). Matt answered in chat on 2026-12-23: direction B, Terracotta Label; the fifth caption is "Your wine passport, stamped as you taste.", the other four stay; the iPhone shots go without the tab bar, on Claude's recommendation, with no fake bar and no simulator run. The set is built from those answers (`docs/store/SCREENSHOTS.md`).
 - [x] **Merge the shared-link pages, then OK the function deploy, in that order** (2026-12-23, issue #516). Done 2026-12-23 on Matt's word in chat: PR #549 merged, `top.html` and `share.html` went live, then Claude deployed `top-list` (version 2) and `wine-share` (version 7) with the sign-in check off. Checked live: a stored share's link opens the page with the wine, score and card image, and its data holds no account id. Not checked: a found top-10 list (none exists yet) and a phone.
+- [x] **Find an iPhone on iOS 15** (2026-12-23, closed 2026-12-25, issue #519). Not needed any more: you couldn't get one, and chose a newer minimum instead: iOS 16 on 2026-12-25, then iOS 16.4 on 2026-12-26, because older versions ignore some of the app's layout rules (#704).
 - [x] **Say OK in chat to deploy the `scan-menu` function** (2026-12-23, issue #537). Done 2026-12-23 on Matt's OK in chat: Claude deployed version 47 from `main`. Three scans on the test account, from rendered pages of real lists: a contents page gave 0 wines; a page of about 84 reds gave 86 wines, all Red, in 10.8 seconds; a mixed page gave 20 wines, all typed (one Malvasia among the reds came back Red). Not checked: camera photos or a phone, which the TestFlight item under To do covers.
 - [x] **Turn on Enforce HTTPS for decantiwine.com** (2026-12-23, found by QA on PR #549). Matt turned it on 2026-12-24. Checked: http://decantiwine.com and http://decantiwine.com/share.html answer 301 to https.
 - [x] **Approve the featuring nomination and the description fix** (2026-12-22, issue #455). Matt approved the exact before → after in chat. Claude sent both in one `asc-ops` run on 2026-12-22: the description no longer names other apps, and the nomination is `SUBMITTED` (id `449e5031-2fe6-45dd-b40c-98178f1e30af`, App Launch, 2027-01-26 to 01-31, United States, iPhone). If the release date moves, ask Claude to update the nomination's dates; that needs a new approval.

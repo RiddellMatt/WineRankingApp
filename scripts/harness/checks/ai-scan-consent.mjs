@@ -166,6 +166,49 @@ export const check = async () => {
         assert.equal(await name.inputValue(), 'Typed By Hand')
       }
     }),
+    // A tab tap closes the question without an answer (DESIGN.md, Navigation): nothing sent or kept.
+    ...['red', 'white'].flatMap((theme) => ['375x667', '430x932'].map((size) => () => withApp({ ...unset, account: 'pro', theme, size, tabBar: 'ios', nativeTabs: true }, async (page) => {
+      const where = `${size} ${theme}`
+      const sent = photosSent(page)
+      const tap = (tab) => page.getByRole('navigation', { name: 'Tab bar' }).getByRole('button', { name: tab, exact: true }).click()
+      const shot = async (what) => process.env.AI_TAB_SHOTS && page.screenshot({ path: `${process.env.AI_TAB_SHOTS}/${what}-${theme}-${size}.png` })
+      const closed = async (tab) => {
+        await sheet(page).waitFor({ state: 'detached' })
+        await later(400)
+        assert.equal(await page.getByRole('navigation', { name: 'Tab bar' }).locator('[aria-current]').innerText(), tab, where)
+        assert.deepEqual([sent, await accountHas(page), await page.locator('[role="dialog"], .modal-backdrop').count()], [[], undefined, 0], where)
+      }
+      // On the menu scan page: another tab, then the tab already showing.
+      for (const tab of ['Stats', 'Add']) {
+        await scanMenuPhoto(page, 'menu')
+        await sheet(page).waitFor()
+        await later(400)
+        await shot(`asking-${tab}`)
+        await tap(tab)
+        await closed(tab)
+        await shot(`after-${tab}`)
+      }
+      // Over a wine form with typed text: it asks first, and the question is on top.
+      await tap('Add')
+      await page.getByRole('button', { name: 'Type it in' }).click()
+      const name = page.getByPlaceholder('e.g. Barolo Riserva')
+      await name.fill('Typed By Hand')
+      await pickLabel(page)
+      await sheet(page).waitFor()
+      await later(400)
+      await tap('Stats')
+      const question = page.getByRole('alertdialog')
+      await question.waitFor()
+      await later(400)
+      await shot('discard-question')
+      await question.getByRole('button', { name: 'Keep editing' }).click()
+      await question.waitFor({ state: 'detached' })
+      assert.deepEqual([await sheet(page).count(), await name.inputValue()], [1, 'Typed By Hand'], `${where}: kept`)
+      await tap('Stats')
+      await question.getByRole('button', { name: 'Discard' }).click()
+      await question.waitFor({ state: 'detached' })
+      await closed('Stats')
+    }))),
     // Criterion 9: shelf.
     () => withApp({ ...unset, account: 'pro' }, async (page) => {
       const sent = photosSent(page)

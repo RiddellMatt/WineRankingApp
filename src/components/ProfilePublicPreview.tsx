@@ -5,6 +5,7 @@ import {
   fetchFriendMilestoneSummaries,
   type FriendMilestoneSummary,
 } from '../lib/friendMilestones'
+import { ownDisplayName } from '../lib/displayName'
 import type { UserProfile } from '../lib/profileDb'
 import type { RankingPreference, Wine } from '../types'
 
@@ -21,8 +22,7 @@ export function ProfilePublicPreview({
   rankingPreference,
   onEditProfile,
 }: Props) {
-  const displayName =
-    profile.displayName?.trim() || profile.email?.split('@')[0] || 'Wine lover'
+  const displayName = ownDisplayName(profile.displayName)
 
   const [milestoneSummary, setMilestoneSummary] = useState<FriendMilestoneSummary | null>(
     null,

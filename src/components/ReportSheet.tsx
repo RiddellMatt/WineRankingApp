@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { REPORT_REASONS, submitReport, type ReportReason } from '../lib/reportsDb'
@@ -58,6 +59,12 @@ function ReportSheet({ targetUserId, targetName, wineId, onClose }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
+  useTabTap({
+    close: onClose,
+    slideClose: exit.close,
+    busy: () => busy,
+    unsaved: () => !exit.closingClass && !sent && note.trim() !== '',
+  })
 
   useEffect(() => lockAppScroll(), [])
 

@@ -81,8 +81,9 @@ import { WithFriendsPicker } from './WithFriendsPicker'
 import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
 import { normalizeWithFriendIds } from '../lib/wineWithFriends'
 import { CloseButton } from './CloseButton'
-import { askConfirm } from '../lib/feedback'
 import { showInScrollBox, showWhileOpening } from '../lib/showInScrollBox'
+import { askDiscard, DISCARD_CHANGES, useTabTap } from '../lib/tabTap'
+import { hasUnsavedWine, type WineFormInput } from '../lib/unsavedWine'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
@@ -121,6 +122,8 @@ interface Props {
   onViewExisting?: (wine: Wine) => void
   /** initial is a prefill for a new bottle, not an edit of that id. */
   createNew?: boolean
+  /** A menu scan filled in this prefill: losing it takes another scan, so it asks before closing. */
+  fromScan?: boolean
 }
 
 /** The phone's view of the connection, read when a label scan starts or fails. */
@@ -147,6 +150,7 @@ export function WineForm({
   friendWines = [],
   onViewExisting,
   createNew = false,
+  fromScan = false,
 }: Props) {
   const wishlistForm = formMode === 'wishlist'
   const editingExisting = Boolean(initial) && !createNew
@@ -253,14 +257,23 @@ export function WineForm({
     onClose()
   }
 
-  // Something typed or rated that closing would throw away.
-  const hasUnsavedInput = () =>
-    name !== (initial?.name ?? '') ||
-    winery !== (initial?.winery ?? '') ||
-    vintage !== (initial?.vintage?.toString() ?? '') ||
-    notes !== (initial?.notes ?? '') ||
-    ratingEnjoyment !== (initial?.ratingEnjoyment ?? initial?.rating ?? 0) ||
-    ratingValue !== (initial?.ratingValue ?? 0)
+  /** Fields holding text the form can't see yet: a place or region not chosen, a tag not added. */
+  const draftsRef = useRef(new Set<string>())
+  const noteDraft = (field: string) => (typed: boolean) => {
+    if (typed) draftsRef.current.add(field)
+    else draftsRef.current.delete(field)
+  }
+
+  const input: WineFormInput = {
+    name, winery, vintage, type, varietal, region, glassPrice, bottlePrice, purchasedAt, notes, tastingTags, ratingEnjoyment, ratingValue,
+    triedOn, pours, photos, withFriendIds,
+    taste: tasteTouched ? taste : null,
+    comparedWithIds: Object.keys(nightPicks),
+  }
+  const [opened] = useState(input)
+  // Something closing would throw away: any change since it opened, or a scanned wine not saved yet.
+  const hasUnsavedInput = () => fromScan || draftsRef.current.size > 0 || hasUnsavedWine(opened, input)
+  const discardTitle = editingExisting ? DISCARD_CHANGES : 'Discard this wine?'
 
   // A save is out: one at a time, and the form stays put so a refusal can be said on it.
   const sendingRef = useRef(false)
@@ -272,14 +285,15 @@ export function WineForm({
     locked: saving,
     canClose: async () =>
       !sendingRef.current &&
-      (!hasUnsavedInput() ||
-        askConfirm({
-          title: initial?.id ? 'Discard your changes?' : 'Discard this wine?',
-          message: "What you've entered won't be saved.",
-          confirmLabel: 'Discard',
-          cancelLabel: 'Keep editing',
-          destructive: true,
-        })),
+      (!hasUnsavedInput() || askDiscard(discardTitle)),
+  })
+  useTabTap({
+    close: finishClose,
+    slideClose: () => void sheet.close(true),
+    // A scan on its way would be lost, and may have used a free one.
+    busy: () => sendingRef.current || scanState === 'scanning',
+    unsaved: () => !sheet.closing && hasUnsavedInput(),
+    discardTitle,
   })
 
   useEffect(() => {
@@ -1218,6 +1232,7 @@ export function WineForm({
                 setRegion(value)
                 clearUnsure('region')
               }}
+              onDraft={noteDraft('region')}
               suggestionChips={regionSuggestions.length > 0 && !region.trim() ? regionSuggestions : []}
             />
             {journeyHints.length > 0 && (
@@ -1269,6 +1284,7 @@ export function WineForm({
               onChange={setPurchasedAt}
               labelledBy="drink-place-label"
               recentPlaces={recentDrinkPlaces}
+              onDraft={noteDraft('place')}
             />
           </div>
         </div>
@@ -1375,6 +1391,7 @@ export function WineForm({
             pro={pro}
             cellarWines={triedCellar}
             onUpgrade={onUpgrade ? () => onUpgrade('tasting_tags') : undefined}
+            onDraft={noteDraft('tag')}
           />
         )}
 

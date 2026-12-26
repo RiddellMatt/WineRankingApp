@@ -4,6 +4,7 @@ import { AI_SCAN_CONSENT_COPY as COPY } from '../lib/aiScanConsentCopy'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { scrollEdgeOf } from '../lib/scrollEdge'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
+import { useTabTap } from '../lib/tabTap'
 import { CloseButton } from './CloseButton'
 import { LegalDocLink } from './LegalDocLink'
 
@@ -22,6 +23,14 @@ export function AiScanConsentSheet({ kind, onAnswer }: Props) {
   const sheet = useSheetDismiss<HTMLDivElement>({ onClose: () => onAnswer(answer.current) })
 
   useEffect(() => lockAppScroll(), [])
+
+  // A tab tap closes it without an answer (DESIGN.md, Navigation): there is
+  // nothing typed to lose. An answer already tapped is on its way, so it is left to land.
+  useTabTap({
+    close: () => onAnswer(null),
+    slideClose: () => void sheet.close(true),
+    busy: () => answer.current !== null,
+  })
 
   // At large text the words scroll above the buttons: a fade says there is more to read.
   const bodyRef = useRef<HTMLDivElement>(null)

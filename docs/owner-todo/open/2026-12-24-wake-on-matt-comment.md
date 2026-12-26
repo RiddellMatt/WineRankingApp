@@ -2,7 +2,7 @@
 
 - [ ] **Do the one-time setup** (2026-12-24, from your "draft fixes 3 and 4" in the launcher's chat; [#599](https://github.com/RiddellMatt/WineRankingApp/pull/599) merged 2026-12-25, so step 1 is done). About 10 minutes at a computer. Nothing fires until both secrets exist.
   1. Done: #599 is merged, so the workflow is on the default branch.
-  2. Open https://claude.ai/code/routines and edit the scheduled task **Decanti day shift (Haiku launcher)**. If the task has been renamed or replaced again, use whichever enabled Decanti day-shift task is in the list.
+  2. Open https://claude.ai/code/routines and edit the scheduled task **Decanti day shift (Haiku launcher, merges per #52)**. If the task has been renamed or replaced again, use whichever enabled Decanti day-shift task is in the list.
   3. Under Trigger, press **+**, choose **API**, then **Generate token**. Copy the token (it is shown once) and the fire URL shown beside it (`https://api.anthropic.com/v1/claude_code/routines/trig_.../fire`).
   4. In GitHub, open WineRankingApp, Settings, Secrets and variables, Actions, and add two repository secrets: `SHIFT_FIRE_URL` (the URL) and `SHIFT_FIRE_TOKEN` (the token). Never paste the token into a chat or an issue.
   5. Test once: type a short comment on any issue, wait about four minutes, and check that the launcher woke and a shift answered the comment. Tell Claude what happened.

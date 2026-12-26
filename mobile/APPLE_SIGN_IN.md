@@ -36,6 +36,8 @@ If the app shows **“Apple provider sign in not set up”** (or similar), the *
 3. **Register** → **Download** the `.p8` (once only).
 4. Note **Key ID** and your **Team ID** (Membership details).
 
+The same key signs the request that removes Decanti from someone's Apple Account when they delete their account: see section 2B.
+
 ---
 
 ## 2. Supabase Dashboard
@@ -59,6 +61,20 @@ com.northline.decanti://login-callback
 ```
 
 **Site URL** stays `https://decantiwine.com/`. Sign-up confirmation emails land there, and the page tells people to open the app. Sign-in itself returns through the custom scheme above.
+
+### 2B. Secrets for deleting an account (#615)
+
+When someone with an Apple login deletes their account on iPhone, Apple's sheet confirms it and the `delete-account` function asks Apple to revoke Decanti's access. That needs three secrets, in **Supabase → Edge Functions → Secrets**. Never put them in the repo, the app or a chat.
+
+| Secret | Value |
+|--------|--------|
+| `APPLE_SIWA_KEY_ID` | The Key ID of the Sign in with Apple key (1C) |
+| `APPLE_SIWA_TEAM_ID` | Your Team ID |
+| `APPLE_SIWA_KEY_P8` | The full text of that key's `.p8` file |
+
+- If the `.p8` file is lost, create a new key as in 1C. The key saved under Authentication → Providers can stay.
+- Don't use the push key (`APNS_KEY_P8`) unless Sign in with Apple is also enabled on it.
+- Without the secrets, or if Apple refuses, the account is still deleted and the app says how to remove Decanti by hand. The reason is in the function's log ("Apple access not removed") and in PostHog error tracking (`step`: `apple_no_secrets`, `apple_client_secret`, `apple_exchange` or `apple_revoke`).
 
 ---
 
@@ -87,6 +103,7 @@ After entitlements + Apple portal + Supabase:
 | iOS shows Apple's sheet, then a web page | Supabase rejected the native token: add `com.northline.decanti` to the Apple provider's Client IDs |
 | Redirect fails | Add `com.northline.decanti://login-callback` in Supabase Redirect URLs |
 | Apple rejects domain | Services ID → domain = `xxx.supabase.co`, return URL = `https://xxx.supabase.co/auth/v1/callback` |
+| After deleting an account, the app says Apple may still list Decanti | On Android, or after "Delete without it", that is expected. Otherwise check the three secrets in 2B and the function's log: `invalid_client` means the key, Key ID or Team ID is wrong |
 | Works on web, not TestFlight | Same Supabase project; confirm new build has updated entitlements / profile |
 
 ---

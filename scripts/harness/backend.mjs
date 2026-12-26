@@ -120,7 +120,7 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  * `aiScan` is what the first account said about scan photos going to Google (#616):
  * 'allowed', so scans run as before, 'off', or 'unset', which asks. The second person has said nothing.
  */
-export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, aiScan = 'allowed' }) {
+export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false, aiScan = 'allowed' }) {
   const state = ACCOUNTS[account]
   const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID, aiScan: 'unset' })
   const guest = userId === USER_ID && (account === 'guest' || account === 'signed-out')
@@ -133,6 +133,7 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
     id: userId, aud: 'authenticated', role: 'authenticated', email, is_anonymous: guest,
     app_metadata: guest ? {} : { provider: 'email', providers: ['email'] }, user_metadata: aiScan === 'unset' ? {} : { ai_scan_consent: { allowed: aiScan === 'allowed', version: AI_SCAN_CONSENT_VERSION, at: NOW - DAY, account: userId } }, identities: [], created_at: '2026-01-05T15:00:00Z',
   }
+  if (appleLogin) Object.assign(user, { app_metadata: { provider: 'apple', providers: ['apple'] }, identities: [{ provider: 'apple', id: 'harness-apple' }] })
   const profile = {
     id: userId, display_name: guest ? 'Guest' : userId === USER_ID ? 'Harper Ness' : 'Sam Vale', email, avatar_url: null, is_pro: state.pro, pro_until: null, bonus_pro_days: 0,
     // Answered, so the ranking question doesn't cover every screen.
@@ -189,6 +190,10 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
       if (method === 'POST') {
         for (const row of [body].flat()) wines.set(row.id, { ...wines.get(row.id), ...row })
         return reply('', 201)
+      }
+      if (method === 'PATCH') {
+        const stored = filter('user_id') === `eq.${userId}` && wines.get(filter('id')?.replace(/^eq\./, ''))
+        return rows(request, stored ? [Object.assign(stored, body)] : [])
       }
       if (method === 'DELETE') {
         wines.delete(filter('id')?.replace(/^eq\./, ''))

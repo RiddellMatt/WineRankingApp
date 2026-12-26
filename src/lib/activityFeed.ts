@@ -213,12 +213,11 @@ export async function fetchFriendActivity(
 export function ownActivityActor(
   userId: string,
   displayName: string,
-  email: string,
   avatarUrl: string | undefined,
 ): FriendProfile {
   return {
     id: userId,
-    displayName: displayName.trim() || email.split('@')[0] || 'You',
+    displayName: displayName.trim() || 'You',
     avatarUrl,
   }
 }
@@ -244,13 +243,12 @@ function wineEventsFromCellar(
 export function mergeOwnActivity(
   userId: string,
   displayName: string,
-  email: string,
   avatarUrl: string | undefined,
   wines: Wine[],
   milestoneRows: ActivityEventRow[],
   limit = 40,
 ): ActivityEvent[] {
-  const actor = ownActivityActor(userId, displayName, email, avatarUrl)
+  const actor = ownActivityActor(userId, displayName, avatarUrl)
   const wineEvents = wineEventsFromCellar(userId, actor, wines)
   const milestones = milestoneRows.map((row) => milestoneEventFromRow(row, actor))
   return [...wineEvents, ...milestones].sort((a, b) => b.at - a.at).slice(0, limit)

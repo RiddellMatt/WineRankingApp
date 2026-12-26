@@ -3,6 +3,7 @@ import { normalizeWithFriendIds } from './wineWithFriends'
 import { mergeComparedWithIds } from './wineComparisons'
 import { withSupabaseAuthRetry } from './supabaseAuthRetry'
 import { getSupabase, type WineRow } from './supabase'
+import { isFreeCellarFullError } from './cellarLimits'
 import { assertCleanText } from './contentFilter'
 import { applyCompositeRating, resolveRankingPreference, wineEnjoyment } from './ranking'
 import { toTenPoint } from './scoreScale'
@@ -11,7 +12,7 @@ import { normalizePours } from './winePours'
 import { resolveWinePrices } from './winePrice'
 import { persistWinePhotos, removeWinePhotoFolder } from './winePhotos'
 import { prepareReferralForSession, retryReferralQualification } from './referrals'
-import { stopIfCancelled } from './timeLimit'
+import { SAVE_WAIT_MS, stopIfCancelled, withTimeLimit, type WaitAgain } from './timeLimit'
 
 function wineStatusFromRow(raw: string | null | undefined): WineStatus {
   return raw === 'wishlist' ? 'wishlist' : 'tried'
@@ -119,43 +120,63 @@ export async function fetchWines(userId: string): Promise<Wine[]> {
   })
 }
 
-/** A rated bottle may be what an invite waits for. */
+/** A rated bottle may be what an invite waits for. Asked once the wine is saved, and never holds up the next one for long. */
 export async function qualifyInvite(wine: Wine): Promise<void> {
   if (wine.status === 'wishlist' || !(Number(wine.rating) > 0)) return
   try {
-    await retryReferralQualification()
+    await withTimeLimit(SAVE_WAIT_MS, retryReferralQualification)
   } catch {
     // The wine is saved. The invite qualifies on the next rated bottle.
   }
 }
 
-/** `signal` gives the save up. `qualify: false` leaves `qualifyInvite` to the caller, who then needn't wait for it. */
+/** `signal` gives the save up, and `waitAgain` hears before each request. `qualifyInvite` is the caller's, once this is through. */
 export async function upsertWine(
   userId: string,
   wine: Wine,
   pref?: RankingPreference,
-  { signal, qualify = true }: { signal?: AbortSignal; qualify?: boolean } = {},
+  { signal, waitAgain }: { signal?: AbortSignal; waitAgain?: WaitAgain } = {},
 ): Promise<Wine> {
   assertCleanText(wine.notes)
-  const normalized = await persistWinePhotos(userId, ensureWineId(wine), signal)
+  const normalized = await persistWinePhotos(userId, ensureWineId(wine), signal, waitAgain)
   const resolved = pref ?? resolveRankingPreference()
   const row = wineToRow(userId, normalized, resolved)
   await prepareReferralForSession()
   stopIfCancelled(signal)
+  waitAgain?.()
   const write = getSupabase().from('wines').upsert(row)
   const { error, status } = await (signal ? write.abortSignal(signal) : write)
-  if (error) throw Object.assign(error, { status })
-  const saved = applyCompositeRating(normalized, resolved)
-  if (qualify) await qualifyInvite(saved)
-  return saved
+  if (error) {
+    const refused = Object.assign(error, { status })
+    if (!isFreeCellarFullError(refused)) throw refused
+    stopIfCancelled(signal)
+    waitAgain?.()
+    if (!(await updateStoredWine(userId, row, signal))) throw refused
+  }
+  return applyCompositeRating(normalized, resolved)
 }
 
+/**
+ * A full free cellar refuses an upsert of a wine it already holds, because the
+ * database checks it as a new one first (#581). A plain update can't add a wine,
+ * and still can't move a wishlist bottle into a full cellar. False: not stored.
+ */
+async function updateStoredWine(userId: string, row: ReturnType<typeof wineToRow>, signal?: AbortSignal): Promise<boolean> {
+  const write = getSupabase().from('wines').update(row).eq('id', row.id).eq('user_id', userId).select('id')
+  const { data, error, status } = await (signal ? write.abortSignal(signal) : write)
+  if (error) throw Object.assign(error, { status })
+  return data.length > 0
+}
+
+/** Fails as a dropped connection does when the server doesn't answer in time (#658). */
 export async function deleteWine(userId: string, wineId: string): Promise<void> {
   // Naming the owner lets the account gate refuse it under anyone else's sign-in, where it would "succeed" on nothing.
-  const { error, status } = await getSupabase().from('wines').delete().eq('id', wineId).eq('user_id', userId)
+  const { error, status } = await withTimeLimit(SAVE_WAIT_MS, async (signal) =>
+    getSupabase().from('wines').delete().eq('id', wineId).eq('user_id', userId).abortSignal(signal),
+  )
   if (error) throw Object.assign(error, { status })
   try {
-    await removeWinePhotoFolder(userId, wineId)
+    await withTimeLimit(SAVE_WAIT_MS, (signal) => removeWinePhotoFolder(userId, wineId, signal))
   } catch {
     // The bottle is already gone. A leftover file can be cleaned up later.
   }

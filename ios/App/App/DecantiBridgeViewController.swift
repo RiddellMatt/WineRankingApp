@@ -179,6 +179,8 @@ public class DecantiAppleSignInPlugin: CAPPlugin, CAPBridgedPlugin,
     private var activeController: ASAuthorizationController?
 
     /// `nonce` is the SHA-256 (hex) of the raw nonce the web layer keeps for Supabase.
+    /// `forDeletion`: the person is deleting their account (#615). Apple is asked for no
+    /// name or email, and the answer has the one-time code that lets the server revoke access.
     @objc func authorize(_ call: CAPPluginCall) {
         guard let hashedNonce = call.getString("nonce"), !hashedNonce.isEmpty else {
             call.reject("Missing nonce.", "INVALID")
@@ -189,7 +191,7 @@ public class DecantiAppleSignInPlugin: CAPPlugin, CAPBridgedPlugin,
                 previous.reject("Sign in with Apple was cancelled.", "CANCELED")
             }
             let request = ASAuthorizationAppleIDProvider().createRequest()
-            request.requestedScopes = [.fullName, .email]
+            request.requestedScopes = call.getBool("forDeletion", false) ? [] : [.fullName, .email]
             request.nonce = hashedNonce
 
             let controller = ASAuthorizationController(authorizationRequests: [request])
@@ -214,6 +216,15 @@ public class DecantiAppleSignInPlugin: CAPPlugin, CAPBridgedPlugin,
               let tokenData = credential.identityToken,
               let token = String(data: tokenData, encoding: .utf8) else {
             call.reject("Apple did not return a sign-in token.", "NO_TOKEN")
+            return
+        }
+        if call.getBool("forDeletion", false) {
+            guard let codeData = credential.authorizationCode,
+                  let code = String(data: codeData, encoding: .utf8) else {
+                call.reject("Apple did not return a code.", "NO_CODE")
+                return
+            }
+            call.resolve(["authorizationCode": code])
             return
         }
         // Apple sends the name only the first time someone signs in to the app.

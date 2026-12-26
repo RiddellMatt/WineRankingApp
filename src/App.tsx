@@ -62,6 +62,8 @@ import { UnsentChanges, UnsentStatus } from './components/UnsentChanges'
 import { showsUnsent } from './lib/unsentChanges'
 import { useUnsentChanges } from './lib/useUnsentChanges'
 import { ViewLoading } from './components/ViewLoading'
+import { headerName } from './lib/displayName'
+import { namePromptShouldShow, snoozeNamePrompt } from './lib/namePrompt'
 import { TOP_LIST_MIN, TOP_LIST_SIZE, topListEntries, topListTitle } from './lib/topList'
 import { shareTopList } from './lib/topListShare'
 import { scheduleHowWasIt } from './lib/howWasIt'
@@ -71,7 +73,7 @@ import { fetchPushNotificationPrefs } from './lib/pushPrefs'
 import { CellarSkeleton } from './components/CellarSkeleton'
 import { ProPaywallSheet } from './components/ProPaywallSheet'
 import { BackButton } from './components/BackButton'
-import { playPopIn, playPopOut, playPushIn, playTitleIn, startPageTransition } from './lib/navMotion'
+import { playPopIn, playPopOut, playPushIn, playTitleIn, startPageTransition, noteLeaving } from './lib/navMotion'
 import { SETTINGS_SECTION_TITLES, type AccountSettingsSection } from './components/accountSettings'
 import {
   BadgeUnlockToasts,
@@ -91,6 +93,7 @@ import { hapticSuccess, hapticTap } from './lib/haptics'
 import { TasteQuiz } from './components/TasteQuiz'
 import { TasteQuizPrompt } from './components/TasteQuizPrompt'
 import { formatAverageNumber } from './lib/scoreScale'
+import { handleTabTap, SheetLoading } from './lib/tabTap'
 import { askConfirm, failureMessage, isNetworkError, isTemporaryFailure, mayBeThisChange, showError, showToast } from './lib/feedback'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
@@ -118,12 +121,14 @@ import {
   shouldOpenUserGuide,
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
-import { STORAGE_PREFIX } from './brand'
 import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, qualifyInvite, upsertWine } from './lib/wineDb'
-import { SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
+import { NoAnswerError, SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
+  hasUnsentPhotos,
+  holdDelete,
   holdUpsert,
+  letGo,
   type OutboxEntry,
   applyOutbox,
   loadOutbox,
@@ -172,9 +177,11 @@ import { answeredRead, nameLoad, startedRead, unansweredRead, type ProfileRead }
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
 import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
+import { hasAppleLogin } from './lib/deleteAccount'
 import { unsentChangesQuestion } from './lib/endedAccount'
 import { useOnline } from './lib/useOnline'
 import { NeedsConnection } from './components/NeedsConnection'
+import { NamePromptCard } from './components/NamePromptCard'
 import { GuestSaveCard } from './components/GuestSaveCard'
 import { dismissGuestNudge, guestNudgeDue } from './lib/guestNudge'
 import { becameTopWine } from './lib/sharePrompt'
@@ -463,6 +470,8 @@ export default function App() {
   const [autoOpenScan, setAutoOpenScan] = useState(false)
   const [editing, setEditing] = useState<WineDraft | null>(null)
   const [formCreate, setFormCreate] = useState(false)
+  /** The prefill in the form came from a menu scan. */
+  const [formFromScan, setFormFromScan] = useState(false)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileLoaded, setProfileLoaded] = useState(false)
   /** The account whose whole plan has been read. A save answers without the invite end date, so it doesn't count. */
@@ -591,6 +600,7 @@ export default function App() {
 
   const popLock = useRef(false)
   async function popPage(go: () => void) {
+    noteLeaving()
     if (popLock.current) return
     if (startPageTransition('pop', () => flushSync(go))) return
     popLock.current = true
@@ -603,9 +613,31 @@ export default function App() {
     }
   }
 
+  // Edit profile opened from the card that asks for a name: Back returns to where the card was.
+  const [heldNameEdit, setNameEdit] = useState<{ accountId: string | null; from: View; tab: NativeTabId; scrollTop: number } | null>(null)
+  // It ends with the sign-in it began in: nobody else who signs in on this phone gets it.
+  const nameEdit = heldNameEdit?.accountId === accountId ? heldNameEdit : null
+  useEffect(() => {
+    if (view !== 'more' || profileSettingsSection !== 'profile' || !nameEdit) setNameEdit(null)
+  }, [view, profileSettingsSection, nameEdit])
+
+  function leaveNameEdit({ from, tab, scrollTop }: NonNullable<typeof nameEdit>) {
+    void popPage(() => {
+      tabScrollRef.current[from] = scrollTop
+      restoreTabScrollRef.current = from
+      // Profile isn't a tab, so the tab bar goes back to the one it showed.
+      lastNativeTabRef.current = tab
+      if (from === 'profile') void selectNativeTab(tab)
+      setProfileSettingsSection('menu')
+      setView(from)
+    })
+  }
+
   // A pushed page puts Back in the nav bar's left slot, in place of the avatar.
   const friendPushed = view === 'friends' && Boolean(cloudUser && friendView)
-  const navBack = settingsPushed
+  const navBack = settingsPushed && nameEdit
+    ? { label: VIEW_PAGE_TITLES[nameEdit.from], onClick: () => leaveNameEdit(nameEdit) }
+    : settingsPushed
     ? {
         label: 'More',
         // Clear the "See plans" highlight too, or AccountPanel pushes Subscription straight back.
@@ -653,15 +685,25 @@ export default function App() {
     }
     setView(id)
   }
+  /** A tap on the tab bar: open sheets come first (DESIGN.md, Navigation; #657). */
+  function tapTab(id: NativeTabId) {
+    handleTabTap({
+      isCurrent: () => viewRef.current === id,
+      go: () => selectTabRef.current(id),
+      stay: () => void selectNativeTab(lastNativeTabRef.current),
+    })
+  }
+  const viewRef = useRef(view)
+  viewRef.current = view
   const selectTabRef = useRef(selectTab)
   selectTabRef.current = selectTab
+  const tapTabRef = useRef(tapTab)
+  tapTabRef.current = tapTab
 
-  const headerProfileLabel =
-    profile?.displayName?.trim() ||
-    profile?.email?.split('@')[0] ||
-    (away && (cloudUser?.user_metadata?.display_name as string | undefined)) ||
-    cloudUser?.email?.split('@')[0] ||
-    'You'
+  const signInNames = cloudUser?.user_metadata
+  const headerProfileLabel = cloudUser
+    ? headerName(profile, (signInNames?.display_name ?? signInNames?.full_name ?? signInNames?.name) as string | undefined)
+    : 'You'
 
   // Each tab keeps its place, as in iOS: switching tabs puts the list back
   // where it was. A pushed page (settings, a friend's cellar) opens at its top.
@@ -709,7 +751,7 @@ export default function App() {
     if (!isNativeIosTabBar()) return
     setNativeTabBarSelectHandler((id) => {
       if (guideOpenRef.current) return
-      selectTabRef.current(id)
+      tapTabRef.current(id)
     })
     return () => setNativeTabBarSelectHandler(null)
   }, [])
@@ -1710,17 +1752,33 @@ export default function App() {
     pushXpFeedback,
   ])
 
-  // Nudge existing accounts that still use the auto-generated email prefix as their name.
-  useEffect(() => {
-    if (!cloudUser?.email || !profile?.displayName) return
-    const emailPrefix = cloudUser.email.split('@')[0]?.toLowerCase()
-    if (!emailPrefix || profile.displayName.toLowerCase() !== emailPrefix) return
-    const key = `${STORAGE_PREFIX}.profile-name-prompt`
-    if (sessionStorage.getItem(key) || guideOpen) return
-    sessionStorage.setItem(key, '1')
-    setFriendView(null)
-    setView('profile')
-  }, [cloudUser?.email, profile?.displayName, guideOpen])
+  // Asks for a name while the person's is one nobody chose (#610).
+  // A guest's profile says nothing about the name they saved their account with: wait for the next read.
+  const guestProfileRef = useRef<UserProfile | null>(null)
+  if (isGuest) guestProfileRef.current = ownProfile
+  const [, setNamePromptTick] = useState(0)
+  const namePromptDue = namePromptShouldShow({
+    profile: profileReady && ownProfile !== guestProfileRef.current ? ownProfile : null,
+    signInEmail: cloudUser?.email,
+    guest: isGuest,
+    guideOpen,
+  })
+  const namePrompt = namePromptDue && accountId ? (
+    <NamePromptCard
+      name={ownProfile?.displayName.trim() ?? ''}
+      onChoose={() => {
+        setNameEdit({ accountId, from: view, tab: lastNativeTabRef.current, scrollTop: contentRef.current?.scrollTop ?? 0 })
+        setFriendView(null)
+        setAccountHighlight(false)
+        setProfileSettingsSection('profile')
+        setView('more')
+      }}
+      onDismiss={() => {
+        snoozeNamePrompt(accountId)
+        setNamePromptTick((n) => n + 1)
+      }}
+    />
+  ) : null
 
   // A profile that didn't load may hold an answer. Asking anyway would cover the
   // saved wines on an offline launch.
@@ -2163,6 +2221,13 @@ export default function App() {
     setView('insights')
   }
 
+  function closeForm() {
+    setFormOpen(false)
+    setEditing(null)
+    setFormCreate(false)
+    setAutoOpenScan(false)
+  }
+
   function showExistingWine(wine: Wine) {
     setFormOpen(false)
     setEditing(null)
@@ -2229,6 +2294,7 @@ export default function App() {
     setFormMode('wishlist')
     setEditing(wine)
     setFormCreate(true)
+    setFormFromScan(true)
     setAutoOpenScan(false)
     setFormOpen(true)
   }
@@ -2242,6 +2308,7 @@ export default function App() {
     setFormMode('tried')
     setEditing(wine)
     setFormCreate(true)
+    setFormFromScan(method === 'menu')
     setAutoOpenScan(false)
     setFormOpen(true)
   }
@@ -2365,16 +2432,13 @@ export default function App() {
       // The queue passes over it meanwhile (`isSentDirectly`).
       const heldAt = Date.now()
       holdUpsert(userId, wine, rankingPreference, heldAt, proRef.current)
-      /** A newer change to this wine has taken its place in the queue, and stays. */
-      const letGo = () =>
-        saveOutbox(userId, loadOutbox(userId).filter((e) => outboxEntryId(e) !== wine.id || e.queuedAt !== heldAt))
       try {
         const wasQualified = profile?.referralStatus === 'qualified'
         // No answer in time is a dropped connection: the form doesn't wait for ever.
         const synced = await sendDirect(userId, wine.id, () =>
           withTimeLimit(SAVE_WAIT_MS, async (signal) => {
-            const saved = await upsertWine(userId, wine, rankingPreference, { signal, qualify: false })
-            letGo()
+            const saved = await upsertWine(userId, wine, rankingPreference, { signal })
+            letGo(userId, wine.id, heldAt)
             return saved
           }),
         )
@@ -2410,7 +2474,7 @@ export default function App() {
           })().catch((e: unknown) => console.error(e))
         }
       } catch (e) {
-        letGo()
+        letGo(userId, wine.id, heldAt)
         // Changed or removed again while this was on its way: that one counts, whatever became of this.
         if (isQueued(cloudUser.id, wine.id)) {
           announceKept()
@@ -2521,11 +2585,6 @@ export default function App() {
   }
   /** The account whose queue has a wine the free cap refused, kept because the server may have missed a purchase (#564). */
   const heldForProRef = useRef<string | null>(null)
-  /** Which wines those are, as `account:wine`. One is held only while it is still queued. */
-  const heldWineKeysRef = useRef(new Set<string>())
-  function heldEntries(userId: string): OutboxEntry[] {
-    return loadOutbox(userId).filter((e) => e.op === 'upsert' && heldWineKeysRef.current.has(`${userId}:${e.wine.id}`))
-  }
   /**
    * A full free cellar is no final answer while the screen says Pro, nor for a change
    * made under Pro until the launch check has had its answer: someone else signing in
@@ -2541,7 +2600,6 @@ export default function App() {
     // The launch check ended unanswered and only a later read came: run it again, so the store is asked.
     if (!proRef.current && undecided && loaded && !launchRunningRef.current) setProfileRetry((n) => n + 1)
     heldForProRef.current = userId
-    heldWineKeysRef.current.add(`${userId}:${outboxEntryId(entry)}`)
     return true
   }
   /** The plan was just settled: a send already running may have been answered before that, so another follows it. */
@@ -2587,12 +2645,23 @@ export default function App() {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return left
       for (const entry of queued) tried.add(keyOf(entry))
       const result = await flushOutbox(queued, {
-        upsert: (wine, pref) => still(() => upsertWine(userId, wine, pref ?? rankingPreference)),
+        // Without an answer it ends and is tried again later: nothing else is sent while it is out (#580).
+        upsert: async (wine, pref) => {
+          const saved = await still(() =>
+            withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(userId, wine, pref ?? rankingPreference, { signal, waitAgain })),
+          )
+          await qualifyInvite(saved)
+          return saved
+        },
         remove: (id) => still(() => deleteWine(userId, id)),
         // A refusal nobody is there to be told about: asked again when the account is open.
         isTemporary: (error, entry) => !isOpen() || isTemporaryFailure(error) || hold(error, entry),
+        // A photo too big for this connection is one too, and mustn't hold back the rest.
         mayBeThisChange: (error, entry) =>
-          isOpen() && !isNetworkError(error) && (mayBeThisChange(error) || hold(error, entry)),
+          isOpen() &&
+          (isNetworkError(error)
+            ? error instanceof NoAnswerError && hasUnsentPhotos(entry)
+            : mayBeThisChange(error) || hold(error, entry)),
       })
       // Keep anything queued while this ran, and whatever didn't go through.
       const sent = new Set(
@@ -2839,10 +2908,17 @@ export default function App() {
       if (awayRef.current) showToast(REMOVED_ON_PHONE)
       else sendSoon()
     } else if (cloudUser) {
+      // Kept on the phone while it is on its way, as a save is (#658).
+      const heldAt = Date.now()
+      holdDelete(cloudUser.id, wine.id, heldAt)
       try {
-        await sendDirect(cloudUser.id, wine.id, () => deleteWine(cloudUser.id, wine.id))
+        await sendDirect(cloudUser.id, wine.id, async () => {
+          await deleteWine(cloudUser.id, wine.id)
+          letGo(cloudUser.id, wine.id, heldAt)
+        })
         sendSoon()
       } catch (e) {
+        letGo(cloudUser.id, wine.id, heldAt)
         // Added again while this was on its way: that one counts.
         if (isQueued(cloudUser.id, wine.id)) return sendSoon()
         saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
@@ -2974,12 +3050,14 @@ export default function App() {
       if (cloudUser && awayRef.current) {
         queueChange(cloudUser.id, ...next.filter((w) => brought.has(w.id)))
       } else if (cloudUser) {
-        // A wine the free cap refused still waits in the queue. Sent here it would have the whole import refused (#564).
-        const held = new Set(heldEntries(cloudUser.id).map(outboxEntryId))
-        queueChange(cloudUser.id, ...next.filter((w) => held.has(w.id) && brought.has(w.id)))
-        const synced = await bulkUpsertWines(cloudUser.id, next.filter((w) => !held.has(w.id)), rankingPreference)
+        // A wine whose last change is queued or on its way takes its turn there: a removal that lands later would
+        // take what the file brought (#658), and one the free cap refused would have the whole import refused (#564).
+        const queued = new Set(loadOutbox(cloudUser.id).map(outboxEntryId))
+        const waits = next.filter((w) => queued.has(w.id) || isSentDirectly(cloudUser.id, w.id))
+        queueChange(cloudUser.id, ...waits.filter((w) => brought.has(w.id)))
+        const synced = await bulkUpsertWines(cloudUser.id, next.filter((w) => !waits.includes(w)), rankingPreference)
         if (accountRef.current !== cloudUser.id) return
-        const shown = applyOutbox(synced, heldEntries(cloudUser.id))
+        const shown = applyOutbox([...synced, ...waits], loadOutbox(cloudUser.id))
         setWines(shown)
         winesRef.current = shown
         sendSoon()
@@ -3016,10 +3094,10 @@ export default function App() {
   }
 
   // Signing out keeps unsent changes on the phone, for when this account signs in again (#452).
-  async function askToSignOut() {
+  async function askToSignOut(notice?: string) {
     const unsent = cloudUser ? loadOutbox(cloudUser.id).length : 0
     if (unsent > 0 && !(await askConfirm(unsentChangesQuestion(unsent)))) return
-    await signOut()
+    await signOut(notice)
   }
 
   const [retrying, setRetrying] = useState(false)
@@ -3170,7 +3248,8 @@ export default function App() {
             onRankingPreferenceSaved={(preference) => applyRankingPreference(preference, 'settings')}
             onProUnlocked={handleProUnlocked}
             away={away !== null}
-            onSignOut={() => askToSignOut()}
+            onSignOut={(notice) => askToSignOut(notice)}
+            appleLogin={hasAppleLogin(cloudUser)}
             onSignIn={() => exitOffline()}
             guest={isGuest}
             onSaveAccount={() => openSaveAccount('Add a login so your cellar is safe if you lose or replace this phone.')}
@@ -3179,6 +3258,8 @@ export default function App() {
             onTakeTasteQuiz={openTasteQuiz}
             yearRecap={yearRecapReady ? { year: recapYear, soFar: isYearSoFar(recapYear) } : null}
             onOpenYearRecap={() => openYearRecap('profile')}
+            namePrompt={namePrompt}
+            choosingName={nameEdit !== null}
             onExport={handleExport}
             onImport={handleImportClick}
             onImportHistory={() => openHistoryImport('settings')}
@@ -3218,6 +3299,7 @@ export default function App() {
             {socialHidden && <NeedsConnection title="Social" message="Connect to the internet to see your friends and what they're drinking." onRetry={() => void retryLoad()} />}
             {/* Already open, it stays behind the message, with whatever was being typed. */}
             {(!socialHidden || socialSeenRef.current === cloudUser.id) && <div hidden={socialHidden}>
+            {namePrompt}
             <FriendsPanel
               userId={cloudUser.id}
               refreshToken={friendsRefreshToken}
@@ -3615,7 +3697,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'cellar' ? 'active' : ''}${activeGuide?.tab === 'cellar' ? ' tour-target' : ''}`}
           aria-label="Cellar"
           aria-current={view === 'cellar' ? 'page' : undefined}
-          onClick={() => selectTab('cellar')}
+          onClick={() => tapTab('cellar')}
         >
           <IconCellarList className="tab-icon-svg" size={22} />
           <span className="tab-dock-label">Cellar</span>
@@ -3626,7 +3708,7 @@ export default function App() {
             className={`tab tab-icon ${view === 'friends' ? 'active' : ''}${activeGuide?.tab === 'friends' ? ' tour-target' : ''}`}
             aria-label="Social"
             aria-current={view === 'friends' ? 'page' : undefined}
-            onClick={() => selectTab('friends')}
+            onClick={() => tapTab('friends')}
           >
             <IconChatBubble className="tab-icon-svg" size={22} />
             <span className="tab-dock-label">Social</span>
@@ -3637,7 +3719,7 @@ export default function App() {
           className={`tab tab-icon tab-fab ${view === 'scan' ? 'active' : ''}${activeGuide?.tab === 'scan' ? ' tour-target' : ''}`}
           aria-label="Add"
           aria-current={view === 'scan' ? 'page' : undefined}
-          onClick={() => selectTab('scan')}
+          onClick={() => tapTab('scan')}
         >
           <span className="tab-fab-bubble" aria-hidden="true">
             <IconPlus className="tab-fab-icon" size={28} />
@@ -3649,7 +3731,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'insights' ? 'active' : ''}`}
           aria-label={pro ? 'Stats' : 'Stats (Pro feature)'}
           aria-current={view === 'insights' ? 'page' : undefined}
-          onClick={() => selectTab('insights')}
+          onClick={() => tapTab('insights')}
         >
           <span className="tab-icon-anchor">
             <IconBarChart className="tab-icon-svg" size={22} />
@@ -3666,7 +3748,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'more' ? 'active' : ''}${activeGuide?.tab === 'more' ? ' tour-target' : ''}`}
           aria-label="More"
           aria-current={view === 'more' ? 'page' : undefined}
-          onClick={() => selectTab('more')}
+          onClick={() => tapTab('more')}
         >
           <IconEllipsis className="tab-icon-svg tab-icon-more" size={22} />
           <span className="tab-dock-label">More</span>
@@ -3676,7 +3758,7 @@ export default function App() {
 
 
       {formOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<SheetLoading onTabTap={closeForm} />}>
         <WineForm
           initial={editing}
           formMode={formMode}
@@ -3685,13 +3767,9 @@ export default function App() {
           completedJourneys={completedJourneys}
           onSave={handleSave}
           onViewExisting={showExistingWine}
-          onClose={() => {
-            setFormOpen(false)
-            setEditing(null)
-            setFormCreate(false)
-            setAutoOpenScan(false)
-          }}
+          onClose={closeForm}
           createNew={formCreate}
+          fromScan={formCreate && formFromScan}
           rankingPreference={rankingPreference}
           pro={pro}
           signedIn={Boolean(cloudUser)}
@@ -3776,6 +3854,11 @@ export default function App() {
         <RankingPreferenceModal
           onChoose={handleRankingPreferenceChoose}
           onSkip={handleRankingPreferenceSkip}
+          onLater={() => {
+            // Not an answer, so nothing is stored: asked again on the next launch, not after the next sheet.
+            setRankingSkippedBy(rankingPromptAccount(cloudUser?.id))
+            setRankingSetupOpen(false)
+          }}
           busy={rankingSetupBusy}
         />
       )}
@@ -3803,7 +3886,7 @@ export default function App() {
       />
 
       {lovedWinesOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<SheetLoading onTabTap={() => setLovedWinesOpen(false)} />}>
           <PickLovedWines
             onSave={handleLovedWines}
             onAddOther={() => {
@@ -3854,6 +3937,7 @@ export default function App() {
             if (cloudUser) answerGuestCarryOver(cloudUser.id)
             setUploadOffer(null)
           }}
+          onLater={() => setUploadOffer(null)}
         />
       )}
       {rankReveal && (
