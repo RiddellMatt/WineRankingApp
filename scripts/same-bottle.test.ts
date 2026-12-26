@@ -510,3 +510,108 @@ test("a maker's own style wine is still found when the menu adds its appellation
     assert.ok(scan([wine('Zonin', name, { type: 'White', region })], 'Zonin', listed).cellarWine, listed)
   }
 })
+
+/* The remaining false matches (#432, part 1). */
+
+const SAVED_LUMINA: Partial<Wine> = { type: 'White', varietal: 'Pinot Grigio' }
+
+/** The spec's table: saved wine, menu line, one wine or not, and what else was saved. Rows 1-9 are the look-alike makers. */
+const ISSUE_432: [mine: string, theirs: string, same: boolean, saved?: Partial<Wine>][] = [
+  ["Stags' Leap Winery | Cabernet Sauvignon", "Stag's Leap Wine Cellars | Cabernet Sauvignon", false],
+  ["Stags' Leap Winery | Merlot", "— | Stag's Leap Wine Cellars Merlot", false],
+  ['Ridge | Zinfandel', 'Iron Ridge | Zinfandel', false],
+  ['Ridge | Zinfandel', '— | Iron Ridge Zinfandel', false],
+  ['Domaine Drouhin | Pinot Noir', 'Joseph Drouhin | Pinot Noir', false],
+  ['Columbia Winery | Merlot', 'Columbia Crest | Merlot', false],
+  ['Chandon | Brut', 'Moët & Chandon | Brut', false, { type: 'Sparkling' }],
+  ['Merlin | Pinot Noir', 'Berlin | Pinot Noir', false],
+  ['Miller | Chardonnay', 'Muller | Chardonnay', false, WHITE],
+  ['Ruffino | Lumina', 'Ruffino | Lumina Prosecco', false, SAVED_LUMINA],
+  ['Ruffino | Lumina', '— | Lumina Prosecco', false, SAVED_LUMINA],
+  ['— | Manzanilla', '— | Manzanilla', false],
+  ['— | Oloroso', '— | Oloroso', false],
+  ['— | Blue Label', 'Johnnie Walker | Blue Label', false],
+  ['— | Red Label', '— | Red Label', false],
+  ["— | Winemaker's Selection", "— | Winemaker's Selection", false],
+  ['— | Signature Blend', '— | Signature Blend', false],
+  ['— | Classic White', '— | Classic White', false],
+  ['— | Family Reserve Chardonnay', 'Kendall-Jackson | Family Reserve Chardonnay', false],
+  ['— | Proprietary Red', '— | Proprietary Red', false],
+  ['— | Cream Sherry', '— | Cream Sherry', false],
+  ['— | No. 1', '— | No. 1', false],
+  ['— | No. 7 Red', '— | No. 7 Red', false],
+  ['— | Lot 21', '— | Lot 21', false],
+  ['— | Family Reserve', '— | Family Reserve', false],
+  ['— | Classic', '— | Classic', false],
+  ['Silver Oak | Cabernet Sauvignon', 'Silver Oak | Napa Valley Cabernet Sauvignon', false, { region: 'Alexander Valley' }],
+  ["Stags' Leap Winery | Merlot", "Stags' Leap | Merlot", true],
+  ["Stag's Leap Wine Cellars | Cabernet Sauvignon", 'Stags Leap Wine Cellars | Cabernet Sauvignon', true],
+  ['Ridge | Zinfandel', 'Ridge Vineyards | Zinfandel', true],
+  ['Iron Ridge | Zinfandel', 'Iron Ridge | Zinfandel', true],
+  ['Ridge | Geyserville', '— | Ridge Geyserville Zinfandel', true],
+  ['Domaine Drouhin | Pinot Noir', 'Drouhin | Pinot Noir', true],
+  ['Columbia Crest | Merlot', 'Columbia Crest | Columbia Valley Merlot', true],
+  ['Moët & Chandon | Brut Impérial', 'Moet et Chandon | Brut Imperial', true, { type: 'Sparkling' }],
+  ['Veuve Clicquot | Brut', 'Veuve Clicquot | Brut Champagne', true, WHITE],
+  ['Ruffino | Lumina', 'Ruffino | Lumina Pinot Grigio', true, SAVED_LUMINA],
+  ['Ruffino | Lumina Prosecco', 'Ruffino | Lumina Prosecco', true, { type: 'Sparkling' }],
+  ['Silver Oak | Cabernet Sauvignon', 'Silver Oak | Napa Valley Cabernet Sauvignon', true, { region: 'Napa Valley' }],
+  ['Jordan | Cabernet Sauvignon', 'Jordan | Cabernet Sauvignon Alexander Valley', true, { region: 'Sonoma County' }],
+  ['— | Caymus Cabernet Sauvignon', 'Caymus | Cabernet Sauvignon', true],
+  ['— | Tignanello', 'Antinori | Tignanello', true],
+  ['— | The Prisoner', 'The Prisoner Wine Company | Red Blend', true],
+]
+
+ISSUE_432.forEach(([mine, theirs, same, saved], i) => {
+  test(`#432 row ${i + 1}, ${same ? 'same' : 'different'} wine: ${mine} → ${theirs}`, () => {
+    const says = (from: string, to: string) => {
+      const [winery, name] = pair(to)
+      const cellar = [wine(...pair(from), saved)]
+      assert.equal(scan(cellar, winery, name).cellarWine != null, same)
+      // Nothing else on the card calls it theirs either.
+      const shown = card([...cellar, ...others()], winery, name)
+      assert.equal(/^In your cellar/.test(shown.reason!), same)
+      assert.equal(shown.score, same ? 9 : null)
+      assert.equal(shown.label, same ? 'In your cellar' : 'Add to cellar')
+    }
+    says(mine, theirs)
+    if (i < 9) says(theirs, mine)
+  })
+})
+
+/** Next to the table: what the four rules leave alone, and the other way round. */
+const BESIDE_432: typeof ISSUE_432 = [
+  // A maker's name that holds both halves, or a grape that looks like one.
+  ['Domaine Joseph Drouhin | Chablis', 'Joseph Drouhin | Chablis', true, WHITE],
+  ['Columbia Crest Winery | Merlot', 'Columbia Crest | Merlot', true],
+  ['Domaine Chandon | Brut', 'Chandon | Brut', true, { type: 'Sparkling' }],
+  ['Ridge | Iron Ridge Zinfandel', 'Ridge | Iron Ridge Zinfandel', true],
+  ['Abbazia di Novacella | Müller-Thurgau', 'Abbazia di Novacella | Miller-Thurgau', true, WHITE],
+  // Sparkling: proof is the type, that region, or Brut.
+  ['Ruffino | Lumina', 'Ruffino | Lumina Prosecco', true, { type: 'Sparkling' }],
+  ['Ruffino | Lumina', 'Ruffino | Lumina Prosecco', true, { type: 'White', region: 'Prosecco, Italy' }],
+  ['Ruffino | Lumina', 'Ruffino | Lumina Prosecco', false, { type: 'White', region: 'Champagne, France' }],
+  ['Champagne Bollinger | Special Cuvée', '— | Champagne Bollinger Special Cuvée', true, WHITE],
+  // Napa and Alexander Valley, the other way round, and with a place in the saved name.
+  ['Silver Oak | Cabernet Sauvignon', 'Silver Oak | Alexander Valley Cabernet Sauvignon', false, { region: 'Napa Valley, USA' }],
+  ['Silver Oak | Napa Valley Cabernet Sauvignon', 'Silver Oak | Napa Valley Cabernet Sauvignon', true, { region: 'Alexander Valley' }],
+  ['Silver Oak | Cabernet Sauvignon', 'Silver Oak | Cabernet Sauvignon', true, { region: 'Alexander Valley' }],
+]
+
+test('#432: the new rules stop where they should', () => {
+  for (const [mine, theirs, same, saved] of BESIDE_432) {
+    assert.equal(scan([wine(...pair(mine), saved)], ...pair(theirs)).cellarWine != null, same, `${mine} → ${theirs}`)
+  }
+})
+
+test('#432: a new style name still finds its own wine when both sides give the maker', () => {
+  for (const name of [
+    'Manzanilla', 'Oloroso', 'Blue Label', 'Red Label', "Winemaker's Selection", 'Signature Blend', 'Classic', 'Family Reserve',
+    'Proprietary Red', 'Cream Sherry', 'No. 1', 'Lot 21', 'Batch 12', 'Number 5',
+  ]) {
+    assert.ok(scan([wine('Zonin', name)], 'Zonin', name).cellarWine, name)
+    assert.ok(scan([wine('Zonin', name)], '', `Zonin ${name}`).cellarWine, `Zonin ${name}`)
+    assert.equal(scan([wine('Zonin', name)], '', name).cellarWine, undefined, `${name} with no maker`)
+    assert.equal(scan([wine('', name)], '', name).cellarWine, undefined, `${name} with no maker on either side`)
+  }
+})

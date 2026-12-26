@@ -224,7 +224,7 @@ workflows:
       - screenshots/*.mp4
       - screenshots/*.log
 
-  # The same run on an old iPhone's iOS (#333, #519): downloads that simulator,
+  # The same run on the oldest iOS the app installs on (#333, #519, #704): downloads that simulator,
   # then runs the OCR check and adds a wine on a fresh install. Its own workflow
   # because Xcode 27 only runs iOS 17 and later; Xcode 26 still runs iOS 15 and 16.
   # native_checks.py picks it when SIM_RUNTIME is set. SIM_RUNTIME=26.5, which
@@ -236,14 +236,14 @@ workflows:
     environment:
       vars:
         VITE_SCREENSHOT_MODE: "1"
-        SIM_RUNTIME: "16.2"
+        SIM_RUNTIME: "16.4"
         # The store's configuration. A Debug build crashed at launch here on a
         # library that the store build doesn't link to (#627).
         SIM_CONFIGURATION: Release
         # The phone's processor only, as in the store build. It is this Mac's too.
         SIM_ARCHS: arm64
         SIM_DEVICES: iPhone SE
-        SIM_SCREENS: ocr-plain  # These phones have no SIMD, so the SIMD core can't run.
+        SIM_SCREENS: ocr  # Both cores. For an iOS below 16.4, which has no SIMD: ocr-plain.
         SIM_APPEARANCES: light
         SIM_FLOWS: guest-save
       node: v22

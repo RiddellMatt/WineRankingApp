@@ -8,7 +8,7 @@ The app layer for the Lowcountry Labs agent roles (the `lowcountry` plugin from 
 - **Platforms and stack:** iPhone first, Android second. React, Vite and TypeScript in a Capacitor native shell; Supabase for data, sign-in and edge functions; RevenueCat for Pro; AdMob for ads on free accounts. Map of the code: `docs/ARCHITECTURE.md`.
 - **Targets:** released on the App Store and Google Play by 2027-01-31; 500 new users by 2027-03-18 (`company/VISION.md` in `claude-roles`). Tracked without a target: paying subscribers and trial-to-paid rate.
 - **Business model:** free with limits (cellar and wishlist caps, a few AI scans) and ads; Pro at $59.99/year (14-day trial) or $6.99/month. Before writing a price, trial or plan into any copy, read it from App Store Connect (`asc-ops`), not `src/config.ts`, which only holds fallbacks (#421, #439).
-- **Website:** decantiwine.com is GitHub Pages from this public repo (`.github/workflows/deploy.yml`). Making the repo private takes the site down until claude-roles #3 has moved it.
+- **Website:** decantiwine.com is the Cloudflare Pages project `decanti-site`, deployed from this repo (`.github/workflows/deploy.yml`). The domain has been served by Cloudflare since 2026-12-26. The repo stays public until just before release (claude-roles #3).
 
 ## Personas
 

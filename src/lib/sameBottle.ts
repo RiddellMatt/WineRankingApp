@@ -38,6 +38,24 @@ interface Words {
   telling: string[]
 }
 
+/** A maker's name. Inside one of the `notIn` names it isn't that maker: "Ridge" in "Iron Ridge". */
+interface MakerName {
+  words: readonly string[]
+  notIn?: readonly string[]
+}
+
+/** Different makers whose names read as one, by a shared word or one letter (#432). */
+const LOOKALIKE_MAKERS: readonly (readonly [MakerName, MakerName])[] = [
+  [{ words: ['stags', 'leap', 'winery'] }, { words: ['stags', 'leap', 'wine', 'cellars'] }],
+  [{ words: ['ridge'], notIn: ['iron', 'ridge'] }, { words: ['iron', 'ridge'] }],
+  [{ words: ['domaine', 'drouhin'] }, { words: ['joseph', 'drouhin'] }],
+  [{ words: ['columbia', 'winery'] }, { words: ['columbia', 'crest'] }],
+  [{ words: ['chandon'], notIn: ['moet', 'chandon'] }, { words: ['moet', 'chandon'] }],
+  [{ words: ['merlin'] }, { words: ['berlin'] }],
+  // Müller-Thurgau with a misread letter is a grape, not Miller.
+  [{ words: ['miller'], notIn: ['miller', 'thurgau'] }, { words: ['muller'] }],
+]
+
 interface Bottle {
   /** No words when there is no producer. */
   producer: Words
@@ -51,11 +69,25 @@ interface Bottle {
   namesPlace: boolean
   /** The wine is called what its maker is: Opus One, Château Talbot. */
   namedAfterMaker: boolean
+  /** Which maker of each look-alike pair the winery and name give: 0 or 1, null for neither or both. */
+  lookalikes: (0 | 1 | null)[]
 }
 
 function readWords(text: string): Words {
   const all = wineWords(text)
   return { all, telling: withoutFiller(all) }
+}
+
+/** How many times the words hold a phrase, spelled exactly. */
+const countExact = (words: readonly string[], phrase: readonly string[]) =>
+  words.filter((_, at) => phrase.every((word, i) => words[at + i] === word)).length
+
+function readLookalikes(words: readonly string[]): Bottle['lookalikes'] {
+  const gives = ({ words: maker, notIn }: MakerName) => countExact(words, maker) > (notIn ? countExact(words, notIn) : 0)
+  return LOOKALIKE_MAKERS.map(([first, second]) => {
+    const isFirst = gives(first)
+    return isFirst === gives(second) ? null : isFirst ? 0 : 1
+  })
 }
 
 const without = (pieces: Piece[], producer: readonly string[]) =>
@@ -80,6 +112,7 @@ function readBottle({ winery = '', name }: BottleText, places: readonly string[]
     parts: sumUp(pieces),
     namesPlace: all.some((piece) => piece.kind === 'region'),
     namedAfterMaker: producer.all.length > 0 && hasPhrase(words.all, producer.all),
+    lookalikes: readLookalikes([...producer.all, ...words.all]),
   }
 }
 
@@ -88,6 +121,7 @@ const isNamedIn = (bottle: Bottle, text: Words) =>
 
 /** True or false when both names give the maker, null when one leaves it out. */
 function sameProducer(a: Bottle, b: Bottle): boolean | null {
+  if (a.lookalikes.some((maker, i) => maker != null && b.lookalikes[i] != null && maker !== b.lookalikes[i])) return false
   const aKnown = a.producer.telling.length > 0
   const bKnown = b.producer.telling.length > 0
   if (aKnown && bKnown) return isNamedIn(a, b.producer) || isNamedIn(b, a.producer)
@@ -135,10 +169,29 @@ interface CellarBottle extends Bottle {
 /** Places that say a wine sparkles, so Lumina Prosecco isn't Lumina Pinot Grigio. */
 const SPARKLING_STYLES = ['prosecco', 'champagne', 'cava', 'cremant', 'franciacorta']
 
+const fizz = (parts: NameParts) => SPARKLING_STYLES.filter((style) => parts.regions.has(style))
+
 /** One name gives a grape, the other only a sparkling style. */
 function grapeAgainstFizz(a: NameParts, b: NameParts): boolean {
-  const fizz = (parts: NameParts) => SPARKLING_STYLES.some((style) => parts.regions.has(style))
-  return realGrapes(a).length > 0 && !fizz(a) && realGrapes(b).length === 0 && fizz(b)
+  return realGrapes(a).length > 0 && fizz(a).length === 0 && realGrapes(b).length === 0 && fizz(b).length > 0
+}
+
+/** The menu says Prosecco and the saved name doesn't: was a sparkling wine saved? A grape doesn't say. */
+function savedAsFizz(mine: CellarBottle, a: NameParts, b: NameParts): boolean {
+  const styles = fizz(b)
+  if (styles.length === 0 || fizz(a).length > 0) return true
+  return mine.wine.type === 'Sparkling' || a.sweetness.includes('brut') || styles.some((style) => mine.savedRegions.has(style))
+}
+
+/** One maker's bottles from these two valleys are different wines: Silver Oak sells a Cabernet from each. */
+const NAPA = 'napa valley'
+const ALEXANDER = 'alexander valley'
+
+/** The saved name gives no place, and the region saved is the other of the two valleys. */
+function savedElsewhere(mine: CellarBottle, b: NameParts): boolean {
+  if (mine.namesPlace) return false
+  const only = (place: string, other: string) => mine.savedRegions.has(place) && !mine.savedRegions.has(other) && b.regions.has(other)
+  return only(NAPA, ALEXANDER) || only(ALEXANDER, NAPA)
 }
 
 /** A word only one maker's wine would use, so not from a style name ("Black Label"). */
@@ -182,6 +235,7 @@ function isSameBottle(mine: CellarBottle, theirs: Bottle): boolean {
   if (a.regions.size > 0 && b.regions.size > 0 && !overlap(a.regions, b.regions)) return false
   if (!sweetnessAgrees(a.sweetness, b.sweetness) || !coloursAgree(a, b, mine.wine.type)) return false
   if (grapeAgainstFizz(a, b) || grapeAgainstFizz(b, a)) return false
+  if (!savedAsFizz(mine, a, b) || savedElsewhere(mine, b)) return false
 
   // A grape only the menu gives has to be one of those saved, even beside a cuvée name.
   const menuGrapes = realGrapes(b)
@@ -200,10 +254,8 @@ export interface CellarMatch {
   hasVintage: boolean
 }
 
-/** Finds the tried wine a menu line is. Reads each bottle and each line once. */
-export function sameBottleFinder(
-  cellar: readonly Wine[],
-): (menu: BottleText & { vintage?: number | null }) => CellarMatch | undefined {
+/** Every tried wine a menu line is, newest first. Reads each bottle once, and each line once. */
+export function sameBottleMatcher(cellar: readonly Wine[]): (menu: BottleText) => Wine[] {
   // Many bottles share a grape or a region.
   const read = new Map<string, NameParts>()
   const saved = (text = '') => {
@@ -225,16 +277,26 @@ export function sameBottleFinder(
       return { bottle, places, placesKey: places.join('|') }
     })
   return (menu) => {
-    if (!menu.name.trim()) return undefined
+    if (!menu.name.trim()) return []
     // Read again only for a saved region the word lists don't know.
     const readings = new Map<string, Bottle>()
-    const same = bottles
+    return bottles
       .filter(({ bottle, places, placesKey }) => {
         let theirs = readings.get(placesKey)
         if (!theirs) readings.set(placesKey, (theirs = readBottle(menu, places)))
         return isSameBottle(bottle, theirs)
       })
       .map(({ bottle }) => bottle.wine)
+  }
+}
+
+/** Finds the tried wine a menu line is. */
+export function sameBottleFinder(
+  cellar: readonly Wine[],
+): (menu: BottleText & { vintage?: number | null }) => CellarMatch | undefined {
+  const match = sameBottleMatcher(cellar)
+  return (menu) => {
+    const same = match(menu)
     if (same.length === 0) return undefined
     const rated = same.filter((wine) => wineEnjoyment(wine) > 0)
     const pick = rated.length > 0 ? rated : same

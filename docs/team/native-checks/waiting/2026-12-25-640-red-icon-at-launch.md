@@ -1,1 +1,0 @@
-- [ ] iOS (a phone, iOS 16 if there is one; no run of its own) · #640 · pick the red app icon in Settings, close the app fully and open it again twice: no "You have changed the icon" alert at launch, and the red icon stays. Then switch back to white and repeat · if wrong: people with the red icon get the alert at every launch, or lose their icon · added 2026-12-25

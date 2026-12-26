@@ -4,6 +4,8 @@ import { nativePlatform } from '../lib/platform'
 import { logEvidence, logTextSize } from '../lib/screenshotEvidence'
 import { SAVED_LABEL } from '../lib/tightCards'
 import { loadWines } from '../storage'
+import { scanProblems } from './scannedMenu'
+import { isFirstRun } from './startCellar'
 
 /**
  * Screenshot builds only, like sampleScreens.ts. Watches the screens the
@@ -12,6 +14,7 @@ import { loadWines } from '../storage'
  *
  *   DECANTI_LAYOUT PASS|FAIL check=<name> root=<px> bar=<top of the tab bar> ...
  *   DECANTI_NATIVE PASS|FAIL check=<name> ...
+ *   DECANTI_DATA PASS|FAIL check=<name> ...      (a first run only)
  *
  * A check is logged once its screen holds still and the tab bar is there, and
  * again only if the answer changes. scripts/sim-screenshots.sh fails on any FAIL, and on a PASS it was
@@ -80,6 +83,18 @@ function coverOf(el: HTMLElement, x: number, y: number): string | null {
     if (painted) return hit.getAttribute('class')?.split(' ')[0] ?? hit.tagName.toLowerCase()
   }
   return null
+}
+
+/**
+ * Whether the person has left this page, titled `title`, for one that is still
+ * loading. React keeps the old page until then, hidden and with no size, and shows
+ * .view-loading: for about 0.3 s even when the code is there already. That is no
+ * fault of the page's. The title changes in the same moment, so a page that
+ * vanishes under its own title still fails, whatever shows in its place.
+ */
+function leaving(page: HTMLElement, title: string): boolean {
+  const now = one('.header-page-title')?.textContent
+  return page.getClientRects().length === 0 && one('.content .view-loading') !== null && Boolean(now) && now !== title
 }
 
 /** Why the control can't be seen and tapped, at its middle and near each edge, or null. */
@@ -246,7 +261,8 @@ function boxesOf(card: HTMLElement): number[][] {
 
 function menu(): Reading[] {
   const list = one('.menu-results')
-  if (!list || one('.wine-form-modal')) return []
+  if (!list || leaving(list, 'Add') || one('.wine-form-modal')) return []
+  if (isFirstRun()) return scanned(list)
   const cards = all('.menu-result', list)
   const problems: string[] = []
   const facts: string[] = []
@@ -314,6 +330,68 @@ function menu(): Reading[] {
     readings.push({ check: 'menu-last', problems: all('.menu-save-btn', cards[cards.length - 1]).map((button) => unreachable(button, `the last "${button.textContent}"`)) })
   }
   return readings
+}
+
+// --------------------------------------------------------------- #519
+
+/** A new person's cellar, before their first wine. */
+function emptyCellar(): Reading[] {
+  const example = one('.cellar-example')
+  if (!isFirstRun() || !example || leaving(example, 'Cellar') || one('[role="dialog"]')) return []
+  const counts = all('.cellar-segment-btn').map((button) => button.textContent?.trim())
+  return [{
+    check: 'empty-cellar',
+    problems: [
+      counts.join() !== 'Tried (0),Want to try (0)' && `the lists say ${counts.join(', ')}`,
+      unreachable(one('#cellar-example-title', example), 'the example'),
+      ...all('.cellar-example-actions .btn', example).map((button) => unreachable(button, `"${button.textContent}"`)),
+    ],
+  }]
+}
+
+/** Whether a wine's card isn't drawn at all, wherever the list is scrolled to. */
+function undrawn(line: HTMLElement): boolean {
+  const boxes = [line, line.closest('.menu-result') ?? line].map((el) => el.getBoundingClientRect())
+  return boxes.some((box) => box.width < 1 || box.height < 1) || opacityOf(line) < 0.1 || getComputedStyle(line).visibility !== 'visible'
+}
+
+/** The results of a photo really scanned, against what is printed on it. */
+function scanned(list: HTMLElement): Reading[] {
+  const lines = all('.menu-line', list)
+  const named = lines.map((line) => [...line.childNodes].filter((node) => !(node as Element).matches?.('.best-pick')).map((node) => node.textContent).join('').trim())
+  const problems = [...scanProblems(named), unreachable(lines[0], 'the first wine'), ...lines.map((line, i) => undrawn(line) && `"${named[i]}" is hidden`)]
+  return [{ check: 'menu-read', problems, facts: `wines=${named.join('|')}` }]
+}
+
+/** The cellar on the screen, by name, once it holds a wine. What the phone has saved has to match. */
+function cellarList(): Reading[] {
+  const shown = all('.wine-list .wine-name').map((name) => name.textContent?.trim() ?? '')
+  if (shown.length === 0) return []
+  const saved = loadWines().map((wine) => wine.name)
+  return [{
+    check: `cellar:${shown.length}:${shown.join('+').replace(/\s+/g, '-')}`,
+    problems: [[...saved].sort().join('|') !== [...shown].sort().join('|') && `the phone has saved ${saved.join(', ') || 'nothing'}`],
+  }]
+}
+
+/** What the taps of a first run did. Not measurements, so they don't wait for the screen to hold still. */
+function watchFirstRun(): void {
+  // Before the app's own handler, which empties the field.
+  window.addEventListener('change', (event) => {
+    const file = (event.target as HTMLInputElement).files?.[0]
+    if (!file) return
+    void createImageBitmap(file).then((image) => `${image.width}x${image.height}`, () => 'unreadable')
+      .then((pixels) => log('DATA', { check: 'photo-picked', problems: [pixels === 'unreadable' && 'it is not a picture'], facts: `type=${file.type} bytes=${file.size} pixels=${pixels}` }))
+  }, { capture: true })
+  let was = ''
+  window.setInterval(() => {
+    // Only the on-device reader says this; the AI scan has a screen of its own.
+    if (/^Reading menu… \d+%$/.test(one('.scan-hub-row-detail')?.textContent ?? '')) log('DATA', { check: 'basic-scan', problems: [] })
+    const readings = cellarList()
+    // Twice in a row, so a save caught halfway isn't taken for a fault.
+    if (JSON.stringify(readings) === was) readings.forEach((reading) => log('DATA', reading))
+    was = JSON.stringify(readings)
+  }, 100)
 }
 
 // ------------------------------------------- #406, #414, #419 and #537
@@ -440,7 +518,7 @@ async function icon(): Promise<Reading[]> {
 // --------------------------------------------------------------------
 
 const logged = new Map<string, string>()
-function log(tag: 'LAYOUT' | 'NATIVE', { check, problems, facts }: Reading): void {
+function log(tag: 'LAYOUT' | 'NATIVE' | 'DATA', { check, problems, facts }: Reading): void {
   const wrong = problems.filter(Boolean)
   const where = tag === 'LAYOUT' ? ` root=${rootPx()} bar=${clearArea().bottom.toFixed(0)}` : ''
   const line = `DECANTI_${tag} ${wrong.length ? 'FAIL' : 'PASS'} check=${check}${where}${facts ? ` ${facts}` : ''}${wrong.length ? `: ${wrong.join('; ')}` : ''}`
@@ -453,7 +531,7 @@ function log(tag: 'LAYOUT' | 'NATIVE', { check, problems, facts }: Reading): voi
 const moving = () =>
   document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number))
 
-const read = () => [...ranking(), ...menu(), ...sheets()]
+const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets()]
 
 /** Both ways of reading the screen, as one. */
 function readTwice(): Reading[] {
@@ -470,6 +548,7 @@ let watching = false
 export function watchEvidence(): void {
   if (watching) return
   watching = true
+  if (isFirstRun()) watchFirstRun()
   window.addEventListener('touchstart', (event) => {
     // Whatever moves from here on is this finger's doing.
     lifted = null

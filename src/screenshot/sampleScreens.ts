@@ -44,6 +44,7 @@ const SCREENS = {
   shop: '#shop-age-title',
   'badge-tiers': '#badge-tiers-title',
   quiz: '.taste-quiz-grape-name',
+  'first-run': '#cellar-example-title',
 } as const
 type SampleScreen = keyof typeof SCREENS
 
@@ -83,6 +84,8 @@ async function until(done: () => boolean, seconds: number): Promise<boolean> {
 
 /** Opens the screen; true once it is really showing, false if it never was. */
 export async function openSampleScreen(screen: SampleScreen, app: AppControls): Promise<boolean> {
+  // The app as it opened by itself. Its empty cellar has no wine to sample below.
+  if (screen === 'first-run') return until(() => isShowing(SCREENS[screen]), 30)
   const cellar = loadWines()
   const top = cellar.reduce((best, wine) => (compositeScore(wine, 'balanced') > compositeScore(best, 'balanced') ? wine : best))
   const reveal = (wine: Wine) =>
@@ -93,8 +96,12 @@ export async function openSampleScreen(screen: SampleScreen, app: AppControls): 
       // Saving from a menu is a Pro feature, and this build has no account to be Pro with.
       app.setPlan({ accountId: null, pro: true })
       app.setView('scan')
-      await until(() => document.querySelector('.menu-scan') !== null, 10)
-      window.dispatchEvent(new CustomEvent(SCREENSHOT_MENU_EVENT, { detail: SAMPLE_MENU }))
+      // Sent until the results show: the scan screen is on the page a moment before it listens.
+      await until(() => {
+        if (document.querySelector(SCREENS.menu)) return true
+        window.dispatchEvent(new CustomEvent(SCREENSHOT_MENU_EVENT, { detail: SAMPLE_MENU }))
+        return false
+      }, 10)
       break
     case 'menu-save':
       // Nobody gets here while the app is still starting: the native tab bar is up first.

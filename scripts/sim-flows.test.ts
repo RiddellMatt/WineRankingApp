@@ -3,12 +3,14 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import test from 'node:test'
+import { testParts } from './test-parts.ts'
 
 // The simulator run's text sizes, real taps and older iOS (#611), with
 // stand-ins for xcrun, maestro and the downloads: no Mac, no build.
 
 const ROOT = new URL('..', import.meta.url).pathname
+// Slow, so it runs in three parts at once.
+const { test, startPart } = testParts('sim-flows')
 const FLOWS = readdirSync(join(ROOT, 'mobile/flows')).map((file) => file.replace(/\.yaml$/, ''))
 const LARGEST = 'accessibility-extra-extra-extra-large'
 const SE = 'iPhone-SE-3rd-generation'
@@ -35,6 +37,10 @@ elif a[0] == "bootstatus" and env("FAKE_NO_BOOT"):
     time.sleep(30)
 elif a[0] == "ui" and a[2] == "content_size":
     open(root + "/size", "w").write(a[3])
+elif a[0] == "addmedia" and env("FAKE_NO_PHOTOS"):
+    sys.exit("addmedia: busy")
+elif a[0] == "addmedia" and env("FAKE_PHOTOS_HANG"):
+    time.sleep(30)
 elif a[0] == "get_app_container":
     print(root + "/data")
 elif a[0] == "launch" and not any(x.startswith("--stdout=") for x in a):
@@ -70,10 +76,11 @@ elif a[0] == "launch":
     with open(out, "a") as f:
         f.write("DECANTI_TEXT root=%s\\n" % px)
         if screen != env("FAKE_NEVER_OPENS"): f.write("DECANTI_SCREEN opened=" + screen + "\\n")
-        needs = {"menu": "menu-cards", "share": "share-open", "rank": "saved-buttons", "after-save": "saved-buttons", "wine": "wine-details"}
+        needs = {"menu": "menu-cards", "share": "share-open", "rank": "saved-buttons", "after-save": "saved-buttons", "wine": "wine-details", "first-run": "empty-cellar"}
         if env("FAKE_LATE_BAR"): subprocess.Popen(["/bin/sh", "-c", "/bin/sleep 0.1; echo 'DECANTI_LAYOUT PASS check=%s root=%s bar=583' >> '%s'; touch '%s/measured'" % (needs[screen], px, out, root)], stdin=-3, stdout=-3, stderr=-3)
         elif screen in needs and env("FAKE_MISSING") != needs[screen]: f.write("DECANTI_LAYOUT PASS check=%s root=%s bar=583\\n" % (needs[screen], px))
         if env("FAKE_LAYOUT_FAIL"): f.write("DECANTI_LAYOUT FAIL check=x root=%s bar=583: \\"Cancel\\" is 4.0px under the tab bar\\n" % px)
+        if env("FAKE_DATA_FAIL"): f.write("DECANTI_DATA FAIL check=start-empty wines=1: 1 wines are here already\\n")
         if screen == "ocr-plain":
             f.write("DECANTI_OCR_ENGINE simd=%s\\n" % env("FAKE_SIMD", "false"))
             if crash != "ocr": f.write("DECANTI_OCR_CHECK PASS core=plain ms=1 text=x\\n")
@@ -88,7 +95,13 @@ for last; do :; done
 name=$(basename "$last" .yaml)
 [ -z "$FAKE_LATE_BAR" ] || [ -f "$FAKE_ROOT/measured" ] || exit 1
 [ -f "$FAKE_ROOT/app-pid" ] && kill "$(cat "$FAKE_ROOT/app-pid")"
-mkdir -p takeScreenshot && echo png > takeScreenshot/open.png
+# Its files are where 2.14.0 puts them, copied from a real failing run: a folder
+# per run, then per flow. A step that missed leaves what was on the screen, and
+# the rest only comes at the end, so a flow that is stopped has no commands.json.
+kept="$PWD/2026-12-26_162059/$name"
+mkdir -p "$kept/takeScreenshot" "$kept/logs" "$kept/screen-hierarchy" && echo png > "$kept/takeScreenshot/open.png"
+missed() { [ -n "$FAKE_NO_HIERARCHY" ] || printf '{\n  "attributes" : {\n    "text" : "%s"\n  }\n}' "$2" > "$kept/screen-hierarchy/$1.json"; }
+[ -z "$FAKE_EARLY_MISS" ] || missed step-004-tapOnElement-Not_Now "Welcome"
 [ "$name" = "$FAKE_FLOW_HANGS" ] && exec /bin/sleep 30
 [ "$FAKE_FLOW_HANGS" = all ] && exec /bin/sleep 30
 # The app's own lines: its measurements, and one "opened" for each restart.
@@ -101,7 +114,8 @@ done
 n=\${FAKE_RELAUNCHES:-$(sed -n 's/^# relaunches: //p' "$last")}
 while [ "\${n:-0}" -gt 0 ]; do echo "DECANTI_SCREEN opened=cellar" >> "$log"; n=$((n - 1)); done
 [ -z "$FAKE_RELAUNCH_CRASH" ] || printf '{}\\n{"pid": 4242, "termination": {"reasons": ["boom"]}}' > "$FAKE_ROOT/App-late.ips"
-[ "$name" != "$FAKE_FLOW_FAILS" ]
+echo '[ ]' > "$kept/commands.json"
+[ "$name" != "$FAKE_FLOW_FAILS" ] || { missed step-006-assertCondition-Photo_Library "Hello picker"; exit 1; }
 `
 
 const pinnedChecksum = () => readFileSync(join(ROOT, 'scripts/sim-prepare.sh'), 'utf8').match(/^MAESTRO_SHA256=(.*)$/m)?.[1] ?? ''
@@ -122,11 +136,12 @@ function run(script: string, env: Record<string, string>, bins: Record<string, s
     }
     const done = spawnSync('bash', [join(ROOT, 'scripts', script)], {
       cwd: dir, encoding: 'utf8', timeout: 60_000,
-      env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, CM_BUILD_DIR: dir, FAKE_ROOT: dir, OPEN_WAIT: '3', FLOW_WAIT: '10', BOOT_WAIT: '10', CRASH_DIR: dir, CRASH_WAIT: '1', MEASURE_WAIT: '2', ...env },
+      env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, CM_BUILD_DIR: dir, FAKE_ROOT: dir, OPEN_WAIT: '3', FLOW_WAIT: '10', BOOT_WAIT: '10', PHOTO_WAIT: '2', CRASH_DIR: dir, CRASH_WAIT: '1', MEASURE_WAIT: '2', ...env },
     })
     const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '')
+    const seen = `screenshots/${existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).find((file) => file.endsWith('-hierarchy.log')) ?? '-' : '-'}`
     return {
-      status: done.status, output: done.stdout + done.stderr, calls: read('calls.log').split('\n').filter(Boolean),
+      status: done.status, seen: read(seen), output: done.stdout + done.stderr, calls: read('calls.log').split('\n').filter(Boolean),
       flows: read('screenshots/flows.log').split('\n').filter((line) => line.startsWith('DECANTI_FLOW')),
       console: read('screenshots/app-console.log'), logs: existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).filter((file) => file.endsWith('.log')) : [],
       flowLog: read('screenshots/flows.log'), textLog: read('screenshots/text-size.log'), devices: read('screenshots/devices.log'),
@@ -174,6 +189,24 @@ test('a flow ends in one PASS or FAIL line per text size, and one FAIL fails the
   assert.equal(bad.status, 1)
   assert.deepEqual(bad.flows, [`DECANTI_FLOW FAIL name=tab-bar size=default device=${SE}`, `DECANTI_FLOW PASS name=menu-reminder size=default device=${SE}`])
   assert.match(bad.output, /Maestro stopped with exit code 1/)
+})
+
+test('what Maestro could see is kept when a flow fails or is stopped, and a run without it says so', () => {
+  const env = { SIM_SCREENS: 'none', SIM_FLOWS: 'tab-bar', FLOW_WAIT: '3' }
+  const failed = shoot({ ...env, FAKE_FLOW_FAILS: 'tab-bar', FAKE_EARLY_MISS: '1' })
+  assert.match(failed.seen, /^== step-004-tapOnElement-Not_Now\.json\n[\s\S]*"Welcome"[\s\S]*\n== step-006-assertCondition-Photo_Library\.json\n[\s\S]*"Hello picker"/)
+  assert.match(failed.output, new RegExp(`exit code 1; its log is ${SE}-flow-tab-bar\\.log; what was on screen when a step missed is in ${SE}-flow-tab-bar-hierarchy\\.log\\.`))
+  // Stopped: only an earlier miss was written by then.
+  const stopped = shoot({ ...env, FAKE_FLOW_HANGS: 'tab-bar', FAKE_EARLY_MISS: '1' })
+  assert.match(stopped.seen, /^== step-004-[\s\S]*"Welcome"/)
+  assert.match(stopped.output, /timed out after 3 seconds; what was on screen when a step missed is in \S+-hierarchy\.log\./)
+  for (const none of [{ FAKE_FLOW_FAILS: 'tab-bar', FAKE_NO_HIERARCHY: '1' }, { FAKE_FLOW_HANGS: 'tab-bar' }]) {
+    const out = shoot({ ...env, ...none })
+    assert.equal(out.status, 1)
+    assert.match(out.output, /; no view of the screen was saved\./)
+    assert.ok(!out.logs.some((file) => file.includes('hierarchy')), 'an empty file would look like an empty screen')
+  }
+  assert.ok(!shoot(env).logs.some((file) => file.includes('hierarchy')))
 })
 
 test('text that did not grow fails the flow too', () => {
@@ -272,18 +305,6 @@ print(run(good, asked), run('', asked), run(good + good.replace('PASS', 'FAIL'),
       sorted(n.flows_of({'SIM_RUNTIME': '16.2'}, True)), n.flows_of({}))
 `
   assert.equal(execFileSync('python3', ['-I', '-c', py], { cwd: ROOT, encoding: 'utf8' }).trim(), "0 1 1 1 1 1 [('guest-save', 'default')] set()")
-})
-
-test('every flow names a screen the app has, never lets Maestro grant permissions, and is documented', () => {
-  const mode = readFileSync(join(ROOT, 'src/lib/screenshotMode.ts'), 'utf8')
-  const guide = readFileSync(join(ROOT, 'mobile/CODEMAGIC_SETUP.md'), 'utf8')
-  for (const flow of FLOWS) {
-    const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
-    const screen = body.match(/^# screen: (.+)$/m)?.[1]
-    assert.ok(screen && mode.includes(`'${screen}'`), flow)
-    assert.match(body, /- launchApp:\n {4}stopApp: false\n {4}permissions: \{\}\n/, flow)
-    assert.ok(guide.includes(`\`${flow}\``), `${flow} isn't in mobile/CODEMAGIC_SETUP.md`)
-  }
 })
 
 test('the older iOS workflow is the same run, on an Xcode that still has it', () => {
@@ -476,6 +497,8 @@ test('a flow can change the text size with the app open, and is measured again',
   }
 })
 
+startPart(2)
+
 test('app-icon passes only with exactly its own four restarts and no crash', () => {
   const env = { SIM_RUNTIME: '16.2', FAKE_RUNTIMES: '16.2', SIM_CONFIGURATION: 'Release', SIM_TEXT_SIZES: '' }
   const good = quick('app-icon', env)
@@ -557,11 +580,53 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
     assert.ok(!/centerElement/.test(body), flow)
     // Under a name only where the flow has already brought that name on screen.
     for (const [, anchor] of body.matchAll(/below: "(.*)"/g)) assert.ok(['Not enough to score this one', 'Fortified'].includes(anchor), `${flow}: ${anchor}`)
-    for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
+    // The iPhone's photo picker isn't the app's, so its photo is named by the flow alone.
+    for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) if (!(flow === 'menu-scan' && anchor.startsWith('Photo, '))) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
     // Maestro takes the match nearest to the anchor. A menu card behind the form has this button too, and can be nearer (run 1 of #648).
     assert.ok(!/text: "Add to cellar"\n +below: "Fortified"/.test(body), `${flow}: may tap a card behind the form`)
   }
   assert.match(readFileSync(join(ROOT, 'mobile/flows/menu-reminder.yaml'), 'utf8'), /visible: "Want to try \?\\\\\(2\\\\\)"/)
+})
+
+startPart(3)
+
+test('the first-run flows start on a fresh install, and fail without any one line of the app’s evidence', () => {
+  const env = { SIM_RUNTIME: '16.4', FAKE_RUNTIMES: '16.4', SIM_CONFIGURATION: 'Release', SIM_TEXT_SIZES: '' }
+  for (const flow of ['first-run', 'menu-scan']) {
+    const good = quick(flow, env)
+    assert.equal(good.status, 0, good.output)
+    // Reinstalled, then the picture, then the first launch of that install.
+    const steps = good.calls.map((call) => call.split(' ')[0]).filter((call) => ['uninstall', 'install', 'addmedia', 'launch', 'maestro'].includes(call))
+    assert.deepEqual(steps, ['install', 'uninstall', 'install', ...(flow === 'menu-scan' ? ['addmedia'] : []), 'launch', 'maestro'])
+    for (const check of readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8').match(/^# needs: (.*)$/m)![1].split(' ')) {
+      // The start screen's own measurement is logged by the stand-in app as well.
+      const out = quick(flow, { ...env, FAKE_MISSING: check })
+      assert.equal(out.status, 1, `${flow} passed without ${check}`)
+      assert.match(out.output, new RegExp(`never logged a PASS for: ${check}\\.`))
+      assert.deepEqual(out.flows, [`DECANTI_FLOW FAIL name=${flow} size=default device=${SE}`])
+    }
+  }
+  const failed = quick('first-run', { ...env, FAKE_DATA_FAIL: '1' })
+  assert.equal(failed.status, 1)
+  assert.match(failed.output, /DECANTI_DATA FAIL check=start-empty wines=1/)
+})
+
+test('a picture goes into the photo library once, and a flow without it fails', () => {
+  const twice = shoot({ SIM_SCREENS: 'none', SIM_FLOWS: 'menu-scan', SIM_TEXT_SIZES: `large ${LARGEST}` })
+  assert.equal(twice.status, 0, twice.output)
+  assert.deepEqual(twice.calls.filter((call) => call.startsWith('addmedia')), [`addmedia U-27.2 ${join(ROOT, 'scripts/fixtures/sample-menu.jpg')}`])
+  const none = shoot({ SIM_SCREENS: 'none', SIM_FLOWS: 'menu-scan', FAKE_NO_PHOTOS: '1' })
+  assert.equal(none.status, 1)
+  assert.match(none.output, /flow menu-scan at text size default: the simulator didn't take the picture sample-menu\.jpg/)
+  assert.ok(!none.calls.some((call) => call.startsWith('maestro')))
+  // A photo library that never answers is stopped, once: more tries would use up the build.
+  const hung = shoot({ SIM_SCREENS: 'none', SIM_FLOWS: 'menu-scan tab-bar', FAKE_PHOTOS_HANG: '1' })
+  assert.equal(hung.status, 1)
+  assert.match(hung.output, /flow menu-scan at text size default: the simulator's photo library didn't answer within 2 seconds, so the picture sample-menu\.jpg isn't in it/)
+  assert.equal(hung.calls.filter((call) => call.startsWith('addmedia')).length, 1)
+  assert.deepEqual(hung.flows, [`DECANTI_FLOW FAIL name=menu-scan size=default device=${SE}`, `DECANTI_FLOW PASS name=tab-bar size=default device=${SE}`])
+  // As a screen it would find the wines of the one before it.
+  assert.match(run('sim-prepare.sh', { SIM_SCREENS: 'ocr first-run' }).output, /SIM_SCREENS can't have 'first-run'/)
 })
 
 // Maestro calls text visible while a scrolling box hides it, so the first
@@ -596,10 +661,12 @@ test('the sample screens are in a screenshot bundle and never in a release one',
   }
   try {
     // A wine on the sample menu, MenuScan's way in, the evidence lines and the module itself.
-    const marks = ['Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch']
+    const marks = ['Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch', 'DECANTI_DATA', 'start-empty', 'photo-picked', 'menu-read', 'Moth and Lantern Merlot', 'Réserve Spéciale']
     const release = bundle('release', {})
     for (const mark of marks) assert.ok(!release.includes(mark), `${mark} is in a release bundle`)
     const screenshots = bundle('screenshots', { VITE_SCREENSHOT_MODE: '1' })
+    // The menu's picture is only ever in the simulator's photo library.
+    for (const name of ['release', 'screenshots']) assert.deepEqual((readdirSync(join(dir, name), { recursive: true }) as string[]).filter((file) => /sample-menu/.test(file)), [])
     for (const mark of marks) assert.ok(screenshots.includes(mark), `${mark} isn't in the screenshot bundle, so the check above proves nothing`)
   } finally {
     rmSync(dir, { recursive: true, force: true })

@@ -17,7 +17,7 @@ DEVELOPMENT_PLAN #31. The widget shows your current #1 wine, its score and your 
    - File → New → Target → Widget Extension. Name it `DecantiWidget`, untick "Include Configuration App Intent" and "Include Live Activity".
    - Delete the Swift file Xcode generates and add `ios/DecantiWidget/DecantiWidget.swift` to the new target instead.
    - In Signing & Capabilities, add **App Groups** with `group.com.northline.decanti` to both the App target and the DecantiWidget target.
-   - Set the widget's iOS deployment target to 15.0, like the app.
+   - Set the widget's iOS deployment target to 16.4, like the app.
 3. **Codemagic**: add a provisioning profile for `com.northline.decanti.widget` (App Store distribution) next to the app's, so `xcode-project use-profiles` signs both. Then run a TestFlight build.
 4. Tell Claude when this is done: the last piece is a few lines of native code that write the widget's keys (below) and reload it, which can then be built and checked.
 
