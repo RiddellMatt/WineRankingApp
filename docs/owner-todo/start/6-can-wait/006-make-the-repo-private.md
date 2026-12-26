@@ -1,0 +1,1 @@
+- [Make the repo private](#make-the-repo-private), once GitHub's test runs are trimmed or paid for.
