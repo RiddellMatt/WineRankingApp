@@ -1,1 +1,1 @@
-Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+[Vivino export: attach the zip when it arrives](#vivino-and-cellartracker-exports-for-the-importer-test-231). Release blocker; started 2026-12-26.
