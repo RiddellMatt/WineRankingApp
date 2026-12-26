@@ -12,6 +12,7 @@ import test from 'node:test'
 
 /** Files that draw sheets wired to `useTabTap`, and how many each draws. */
 const WIRED: Record<string, number> = {
+  'components/AiScanConsentSheet.tsx': 1,
   'components/AuthScreen.tsx': 1,
   'components/BadgeTiersModal.tsx': 1,
   'components/DuplicateWineDialog.tsx': 1,

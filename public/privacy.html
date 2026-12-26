@@ -40,8 +40,13 @@
           quiz answers, and related content you choose to save in the app.
         </li>
         <li>
-          <strong>Photos you provide.</strong> If you scan labels or menus, images may be processed to
-          extract wine information. You control when the camera or photo library is used.
+          <strong>Photos you provide.</strong> When you use AI scan, the menu, shelf, or label photo
+          you pick is sent to Google (Gemini) to read the wines in it. The app asks before the first
+          one. Google does not use these photos to improve its products. It logs them for a limited
+          time for abuse and safety checks, and for legal requirements. You can turn AI scan off any
+          time in More → Edit profile
+          → Privacy. Menus and labels are then read by a basic scan on your phone, which sends no
+          photo. You control when the camera or photo library is used.
         </li>
         <li>
           <strong>Place you drank a wine.</strong> If you tag where you drank it, we save the place
@@ -165,7 +170,7 @@
         <li>RevenueCat, Apple, and Google (subscriptions, depending on platform, and whether an App Store ad led to an install)</li>
         <li>Apple Push Notification service / Firebase Cloud Messaging (push delivery)</li>
         <li>OpenStreetMap via Photon / Komoot (place search for where you drank a wine)</li>
-        <li>Google Gemini (reading label and menu photos you choose to scan)</li>
+        <li>Google Gemini (reading menu, shelf, and label photos when AI scan is on)</li>
         <li>PostHog (usage analytics, including how you found the app, and crash reports, which you can turn off)</li>
         <li>Resend (account emails, such as a password reset)</li>
         <li>Cloudflare (hosting the decantiwine<wbr />.com website, including a log of visitors’ internet addresses)</li>
