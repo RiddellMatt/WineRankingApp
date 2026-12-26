@@ -13,7 +13,7 @@ import {
 } from '../lib/analytics'
 import { saveAnalyticsOptOutToAccount } from '../lib/analyticsOptOutSync'
 import { confirmDeletionWithApple, hasNativeAppleSignIn } from '../lib/appleSignIn'
-import { deleteFailureMessage, deleteMyAccount } from '../lib/deleteAccount'
+import { DELETE_UNCONFIRMED, deleteFailureMessage, deleteMyAccount, mayBeDeleted } from '../lib/deleteAccount'
 import { useProCheckout } from './useProCheckout'
 import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
 import { trialEndLabel } from '../lib/proTrial'
@@ -67,7 +67,8 @@ interface Props {
   /** After StoreKit/RevenueCat unlock; keeps Pro in UI when Supabase sync is still catching up. */
   onProUnlocked: (opts?: { fromNativeIap?: boolean }) => void
   /** `notice`: what the welcome screen says once, after a deletion. */
-  onSignOut: (notice?: string) => void
+  /** `accountDeleted`: the server said the account is gone, so this phone leaves it whatever else fails. */
+  onSignOut: (notice?: string, accountDeleted?: boolean) => void
   /** The account has an Apple login, alone or beside another. */
   appleLogin?: boolean
   /** Guest account: offer saving it instead of signing out. */
@@ -155,6 +156,8 @@ export function AccountPanel({
   const [deleteError, setDeleteError] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteSlow, setDeleteSlow] = useState(false)
+  /** A try in this visit ended without saying whether it worked: it may have (#662). */
+  const [deleteUnsure, setDeleteUnsure] = useState(false)
   /** Apple's part of a deletion: its sheet is up or about to be, or it didn't confirm (#615). */
   const [appleStep, setAppleStep] = useState<'asking' | 'unconfirmed' | null>(null)
   /** They chose "Delete without it": a retry doesn't go back through Apple's sheet. */
@@ -462,6 +465,7 @@ export function AccountPanel({
     setDeleteError('')
     setDeleteBusy(true)
     if (withoutApple) setSkipApple(true)
+    let deleted: { notice?: string } | undefined
     try {
       let code: string | undefined
       if (appleLogin && !withoutApple && !skipApple && hasNativeAppleSignIn()) {
@@ -480,6 +484,8 @@ export function AccountPanel({
           return
         }
         if (!code) {
+          // "Nothing was deleted" may be false after that: repeat what is known.
+          if (deleteUnsure) setDeleteError(DELETE_UNCONFIRMED)
           setAppleStep('unconfirmed')
           setDeleteBusy(false)
           return
@@ -491,11 +497,15 @@ export function AccountPanel({
         clearTimeout(slow)
         setDeleteSlow(false)
       })
-      await onSignOut(notice)
+      deleted = { notice }
     } catch (err) {
-      setDeleteError(deleteFailureMessage(err))
+      const message = deleteFailureMessage(err)
+      if (mayBeDeleted(message)) setDeleteUnsure(true)
+      setDeleteError(message)
       setDeleteBusy(false)
     }
+    // Outside the try: the account is gone, so nothing from here on may say it failed (#662).
+    if (deleted) await onSignOut(deleted.notice, true)
   }
 
   async function handleAvatarFile(file: File) {
@@ -722,7 +732,7 @@ export function AccountPanel({
                 <div className="account-delete-status" role="status" ref={deleteStatusRef}>
                   {appleStep === 'asking' && <p>Apple will ask you to confirm.</p>}
                   {deleteSlow && <p>Still deleting your account. Keep Decanti open.</p>}
-                  {appleStep === 'unconfirmed' && (
+                  {appleStep === 'unconfirmed' && !deleteUnsure && (
                     <p>
                       Not confirmed with Apple, so nothing was deleted. Try again, or delete without
                       Apple’s confirmation and remove Decanti from your Apple Account yourself.

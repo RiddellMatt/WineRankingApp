@@ -124,10 +124,55 @@ export const check = async () => {
       assert.equal(await error(page).innerText(), SIGNED_OUT)
       await assertReadable(error(page), 'signed out')
       await assertCanRetry(page)
+      // The error is in the error colour, not the explanation's grey.
+      const colour = (locator) => locator.evaluate((element) => getComputedStyle(element).color)
+      assert.notEqual(await colour(error(page)), await colour(page.locator('#delete-account-help')))
+      // Confirmed gone, then the saved session won't come off the phone: the welcome screen, not a failure.
       await start()
+      await page.evaluate(() => {
+        const remove = Storage.prototype.removeItem
+        Storage.prototype.removeItem = function (key) {
+          if (key.endsWith('-auth-token')) throw new Error('storage failed')
+          remove.call(this, key)
+        }
+      })
       answer({ status: 200, body: { ok: true } })
       await page.locator('.auth-welcome').waitFor()
     }),
+    // A lost answer, then Apple's sheet closed on the retry: that try may have deleted the account.
+    ...[null, { status: 401, body: { error: 'Invalid session.' } }].map((lost) =>
+      run({ appleLogin: true, appleSheet: true }, async (page, { start, answer, asked }) => {
+        const sheetUp = (n) => page.waitForFunction((count) => window.harnessPhone.appleSheets.length === count, n)
+        const endSheet = (given) => page.evaluate((value) => window.harnessPhone.endAppleSheet(value), given)
+        await button(page, 'Delete account').click()
+        await sheetUp(1)
+        await endSheet({ authorizationCode: 'c' })
+        while (asked() === 0) await later(20)
+        answer(lost)
+        await error(page).waitFor()
+        await button(page, 'Delete account').click()
+        await sheetUp(2)
+        await endSheet()
+        await button(page, 'Delete without it').waitFor()
+        await error(page).waitFor()
+        assert.equal(await error(page).innerText(), UNCONFIRMED)
+        assert.equal(await status(page).innerText(), '', 'no "nothing was deleted"')
+        assert.equal(await button(page, 'Try again').isEnabled(), true)
+        assert.equal(asked(), 1)
+        // Cancelling the form doesn't make the first try any more certain.
+        await button(page, 'Cancel').click()
+        await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
+        await page.getByLabel('Type DELETE to confirm').fill('DELETE')
+        await button(page, 'Delete account').click()
+        await sheetUp(3)
+        await endSheet()
+        await error(page).waitFor()
+        assert.equal(await status(page).innerText(), '')
+        await start('Delete without it')
+        answer({ status: 200, body: { ok: true } })
+        await page.locator('.auth-welcome').waitFor()
+      }),
+    ),
     // The 10 s start once Apple's sheet has closed, also for "Delete without it".
     run({ appleLogin: true, appleSheet: true }, async (page, { start, answer, asked }) => {
       const endSheet = (given) => page.evaluate((value) => window.harnessPhone.endAppleSheet(value), given)

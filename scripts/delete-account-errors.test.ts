@@ -39,7 +39,7 @@ const server = await createServer({
     load: (id) => FAKES[id.slice(1)],
   }],
 })
-const { deleteMyAccount, deleteFailureMessage } = (await server.ssrLoadModule('/src/lib/deleteAccount.ts')) as typeof import('../src/lib/deleteAccount.ts')
+const { deleteMyAccount, deleteFailureMessage, mayBeDeleted } = (await server.ssrLoadModule('/src/lib/deleteAccount.ts')) as typeof import('../src/lib/deleteAccount.ts')
 test.after(() => server.close())
 
 const realError = console.error
@@ -126,4 +126,8 @@ test('every other failure is one plain sentence', async () => {
   assert.equal(await said(), FAILED, 'thrown')
   Object.assign(app, { savedSession: false, getSession: async () => ({ data: { session: null }, error: null }) })
   assert.equal(await said(), FAILED, 'no session')
+})
+
+test('only a lost answer and a 401 leave it unknown whether the account is gone', () => {
+  assert.deepEqual([UNCONFIRMED, SIGNED_OUT, FAILED, 'Account deletion did not finish. Sign in and try again.'].map(mayBeDeleted), [true, true, false, false])
 })

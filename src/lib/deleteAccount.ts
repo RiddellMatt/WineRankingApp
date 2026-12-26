@@ -15,6 +15,9 @@ export const DELETE_UNCONFIRMED = "We couldn't confirm your account was deleted.
 export const DELETE_SIGNED_OUT = "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in again to check."
 export const DELETE_FAILED = "Couldn't delete your account. Please try again."
 
+/** After either of these, nobody knows whether the account is gone. */
+export const mayBeDeleted = (message: string) => message === DELETE_UNCONFIRMED || message === DELETE_SIGNED_OUT
+
 /** Its message is written for the person deleting. Anything else thrown isn't. */
 class DeleteAccountError extends Error {}
 

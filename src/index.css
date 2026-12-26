@@ -6942,8 +6942,10 @@ html.show-banner-ad .account-panel {
   min-height: 44px;
 }
 
+/* Over `.account-delete p`, which would grey it like the explanation. */
 .account-delete > .form-error {
   margin-top: 0.75rem;
+  color: var(--danger);
 }
 
 .account-hint {

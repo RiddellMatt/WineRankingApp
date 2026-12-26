@@ -3094,10 +3094,10 @@ export default function App() {
   }
 
   // Signing out keeps unsent changes on the phone, for when this account signs in again (#452).
-  async function askToSignOut(notice?: string) {
+  async function askToSignOut(notice?: string, accountDeleted?: boolean) {
     const unsent = cloudUser ? loadOutbox(cloudUser.id).length : 0
     if (unsent > 0 && !(await askConfirm(unsentChangesQuestion(unsent)))) return
-    await signOut(notice)
+    await signOut(notice, accountDeleted)
   }
 
   const [retrying, setRetrying] = useState(false)
@@ -3247,7 +3247,7 @@ export default function App() {
             onRankingPreferenceSaved={(preference) => applyRankingPreference(preference, 'settings')}
             onProUnlocked={handleProUnlocked}
             away={away !== null}
-            onSignOut={(notice) => askToSignOut(notice)}
+            onSignOut={(notice, accountDeleted) => askToSignOut(notice, accountDeleted)}
             appleLogin={hasAppleLogin(cloudUser)}
             onSignIn={() => exitOffline()}
             guest={isGuest}
