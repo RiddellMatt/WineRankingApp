@@ -59,7 +59,7 @@ The Team ID and Key ID aren't fields here: they go into the secret when you gene
 
 The browser flow (Android, and the iPhone fallback) sends Apple a client secret: a token (JWT) signed with the `.p8` key. Apple accepts an expiry of at most 6 months (15,777,000 seconds) ahead. After it expires, Continue with Apple in the browser fails. The native iPhone sheet doesn't use it.
 
-**Current secret expires:** not recorded yet (#637).
+**Current secret expires:** about 2027-06-24. Matt generated it on 2026-12-26 and it lasts 180 days; he didn't note the exact "Valid until" date. Renew by 2027-05-26 (#637).
 
 To generate and renew it:
 
