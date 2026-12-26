@@ -35,7 +35,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #603 | A paying member the server has missed | Not started |
 | #613 | Blocks: see the issue | Not started |
 | #614 | Limits: see the issue | Not started |
-| #615 | Account deletion: revoke Sign in with Apple tokens | Not started |
+| #615 | Account deletion: revoke Sign in with Apple tokens | Built; needs three secrets, the function deployed, an iPhone build and one check on an iPhone ([to-do list](../OWNER_TODO.md)) |
 | #616 | Say in the app that AI scan photos go to Google, and ask before the first one | Not started |
 | #617 | User reports: an alert and a written review process | Not started |
 | #619 | Push: see the issue | Not started |
