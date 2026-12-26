@@ -30,7 +30,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #609 | Development tools' audit findings | Not started |
 | #463, #589, #590 | Signing in and out | Not started |
 | #552, #550 | Shared links: taking one back, saying it is public | Not started |
-| #610 | Default display name for new accounts | Not started |
+| #610 | Default display name for new accounts | Built, not merged; its migration is not applied and the push function is not deployed |
 | #582 | Ad privacy choices | Not started |
 | #603 | A paying member the server has missed | Not started |
 | #613 | Blocks: see the issue | Not started |

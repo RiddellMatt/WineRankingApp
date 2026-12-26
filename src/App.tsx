@@ -62,6 +62,8 @@ import { UnsentChanges, UnsentStatus } from './components/UnsentChanges'
 import { showsUnsent } from './lib/unsentChanges'
 import { useUnsentChanges } from './lib/useUnsentChanges'
 import { ViewLoading } from './components/ViewLoading'
+import { headerName } from './lib/displayName'
+import { namePromptShouldShow, snoozeNamePrompt } from './lib/namePrompt'
 import { TOP_LIST_MIN, TOP_LIST_SIZE, topListEntries, topListTitle } from './lib/topList'
 import { shareTopList } from './lib/topListShare'
 import { scheduleHowWasIt } from './lib/howWasIt'
@@ -118,7 +120,6 @@ import {
   shouldOpenUserGuide,
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
-import { STORAGE_PREFIX } from './brand'
 import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, qualifyInvite, upsertWine } from './lib/wineDb'
 import { NoAnswerError, SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
@@ -178,6 +179,7 @@ import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
 import { unsentChangesQuestion } from './lib/endedAccount'
 import { useOnline } from './lib/useOnline'
 import { NeedsConnection } from './components/NeedsConnection'
+import { NamePromptCard } from './components/NamePromptCard'
 import { GuestSaveCard } from './components/GuestSaveCard'
 import { dismissGuestNudge, guestNudgeDue } from './lib/guestNudge'
 import { becameTopWine } from './lib/sharePrompt'
@@ -606,9 +608,31 @@ export default function App() {
     }
   }
 
+  // Edit profile opened from the card that asks for a name: Back returns to where the card was.
+  const [heldNameEdit, setNameEdit] = useState<{ accountId: string | null; from: View; tab: NativeTabId; scrollTop: number } | null>(null)
+  // It ends with the sign-in it began in: nobody else who signs in on this phone gets it.
+  const nameEdit = heldNameEdit?.accountId === accountId ? heldNameEdit : null
+  useEffect(() => {
+    if (view !== 'more' || profileSettingsSection !== 'profile' || !nameEdit) setNameEdit(null)
+  }, [view, profileSettingsSection, nameEdit])
+
+  function leaveNameEdit({ from, tab, scrollTop }: NonNullable<typeof nameEdit>) {
+    void popPage(() => {
+      tabScrollRef.current[from] = scrollTop
+      restoreTabScrollRef.current = from
+      // Profile isn't a tab, so the tab bar goes back to the one it showed.
+      lastNativeTabRef.current = tab
+      if (from === 'profile') void selectNativeTab(tab)
+      setProfileSettingsSection('menu')
+      setView(from)
+    })
+  }
+
   // A pushed page puts Back in the nav bar's left slot, in place of the avatar.
   const friendPushed = view === 'friends' && Boolean(cloudUser && friendView)
-  const navBack = settingsPushed
+  const navBack = settingsPushed && nameEdit
+    ? { label: VIEW_PAGE_TITLES[nameEdit.from], onClick: () => leaveNameEdit(nameEdit) }
+    : settingsPushed
     ? {
         label: 'More',
         // Clear the "See plans" highlight too, or AccountPanel pushes Subscription straight back.
@@ -659,12 +683,10 @@ export default function App() {
   const selectTabRef = useRef(selectTab)
   selectTabRef.current = selectTab
 
-  const headerProfileLabel =
-    profile?.displayName?.trim() ||
-    profile?.email?.split('@')[0] ||
-    (away && (cloudUser?.user_metadata?.display_name as string | undefined)) ||
-    cloudUser?.email?.split('@')[0] ||
-    'You'
+  const signInNames = cloudUser?.user_metadata
+  const headerProfileLabel = cloudUser
+    ? headerName(profile, (signInNames?.display_name ?? signInNames?.full_name ?? signInNames?.name) as string | undefined)
+    : 'You'
 
   // Each tab keeps its place, as in iOS: switching tabs puts the list back
   // where it was. A pushed page (settings, a friend's cellar) opens at its top.
@@ -1713,17 +1735,33 @@ export default function App() {
     pushXpFeedback,
   ])
 
-  // Nudge existing accounts that still use the auto-generated email prefix as their name.
-  useEffect(() => {
-    if (!cloudUser?.email || !profile?.displayName) return
-    const emailPrefix = cloudUser.email.split('@')[0]?.toLowerCase()
-    if (!emailPrefix || profile.displayName.toLowerCase() !== emailPrefix) return
-    const key = `${STORAGE_PREFIX}.profile-name-prompt`
-    if (sessionStorage.getItem(key) || guideOpen) return
-    sessionStorage.setItem(key, '1')
-    setFriendView(null)
-    setView('profile')
-  }, [cloudUser?.email, profile?.displayName, guideOpen])
+  // Asks for a name while the person's is one nobody chose (#610).
+  // A guest's profile says nothing about the name they saved their account with: wait for the next read.
+  const guestProfileRef = useRef<UserProfile | null>(null)
+  if (isGuest) guestProfileRef.current = ownProfile
+  const [, setNamePromptTick] = useState(0)
+  const namePromptDue = namePromptShouldShow({
+    profile: profileReady && ownProfile !== guestProfileRef.current ? ownProfile : null,
+    signInEmail: cloudUser?.email,
+    guest: isGuest,
+    guideOpen,
+  })
+  const namePrompt = namePromptDue && accountId ? (
+    <NamePromptCard
+      name={ownProfile?.displayName.trim() ?? ''}
+      onChoose={() => {
+        setNameEdit({ accountId, from: view, tab: lastNativeTabRef.current, scrollTop: contentRef.current?.scrollTop ?? 0 })
+        setFriendView(null)
+        setAccountHighlight(false)
+        setProfileSettingsSection('profile')
+        setView('more')
+      }}
+      onDismiss={() => {
+        snoozeNamePrompt(accountId)
+        setNamePromptTick((n) => n + 1)
+      }}
+    />
+  ) : null
 
   // A profile that didn't load may hold an answer. Asking anyway would cover the
   // saved wines on an offline launch.
@@ -3192,6 +3230,8 @@ export default function App() {
             onTakeTasteQuiz={openTasteQuiz}
             yearRecap={yearRecapReady ? { year: recapYear, soFar: isYearSoFar(recapYear) } : null}
             onOpenYearRecap={() => openYearRecap('profile')}
+            namePrompt={namePrompt}
+            choosingName={nameEdit !== null}
             onExport={handleExport}
             onImport={handleImportClick}
             onImportHistory={() => openHistoryImport('settings')}
@@ -3231,6 +3271,7 @@ export default function App() {
             {socialHidden && <NeedsConnection title="Social" message="Connect to the internet to see your friends and what they're drinking." onRetry={() => void retryLoad()} />}
             {/* Already open, it stays behind the message, with whatever was being typed. */}
             {(!socialHidden || socialSeenRef.current === cloudUser.id) && <div hidden={socialHidden}>
+            {namePrompt}
             <FriendsPanel
               userId={cloudUser.id}
               refreshToken={friendsRefreshToken}

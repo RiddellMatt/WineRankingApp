@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Avatar } from './Avatar'
 import { BadgeGrid } from './BadgeGrid'
 import { BadgeTiersModal } from './BadgeTiersModal'
@@ -14,6 +14,7 @@ import {
   resetEarnedBadgeProgressForTesting,
 } from '../lib/badgeUnlocks'
 import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
+import { ownDisplayName } from '../lib/displayName'
 import { computePlayerLevel } from '../lib/playerLevel'
 import { STORAGE_PREFIX } from '../brand'
 import { ProfileLevelBar } from './ProfileLevelBar'
@@ -42,6 +43,8 @@ interface Props {
   /** Set when there's a year worth recapping. */
   yearRecap?: { year: number; soFar: boolean } | null
   onOpenYearRecap?: () => void
+  /** Asks for a name, while it is due. */
+  namePrompt?: ReactNode
 }
 
 export function ProfilePanel({
@@ -57,6 +60,7 @@ export function ProfilePanel({
   onTakeTasteQuiz,
   yearRecap = null,
   onOpenYearRecap,
+  namePrompt = null,
 }: Props) {
   const [tab, setTab] = useState<ProfileTab>('activity')
   const [friendCount, setFriendCount] = useState(0)
@@ -64,8 +68,7 @@ export function ProfilePanel({
   const [milestoneRows, setMilestoneRows] = useState<ActivityEventRow[]>([])
   const [tiersOpen, setTiersOpen] = useState(false)
 
-  const displayName =
-    profile.displayName?.trim() || profile.email?.split('@')[0] || email?.split('@')[0] || 'Wine lover'
+  const displayName = ownDisplayName(profile.displayName)
 
   useEffect(() => {
     fetchFriendships(profile.id)
@@ -116,7 +119,6 @@ export function ProfilePanel({
         mergeOwnActivity(
           profile.id,
           displayName,
-          profile.email ?? email ?? '',
           profile.avatarUrl,
           wines,
           milestoneRows,
@@ -127,9 +129,7 @@ export function ProfilePanel({
     [
       profile.id,
       displayName,
-      profile.email,
       profile.avatarUrl,
-      email,
       wines,
       milestoneRows,
       friendProfiles,
@@ -170,11 +170,14 @@ export function ProfilePanel({
         </div>
       </header>
 
+      {namePrompt}
+
       {yearRecap && onOpenYearRecap && (
         <YearRecapEntry year={yearRecap.year} soFar={yearRecap.soFar} onOpen={onOpenYearRecap} />
       )}
 
-      <TasteCard prior={tastePrior} onTakeQuiz={onTakeTasteQuiz} />
+      {/* One offer at a time (DESIGN.md, Screen layout): the quiz waits for the name, and is in More meanwhile. */}
+      {(tastePrior || !namePrompt) && <TasteCard prior={tastePrior} onTakeQuiz={onTakeTasteQuiz} />}
 
       <section className="profile-tabs friends-tabs" aria-label="Profile views">
         <button

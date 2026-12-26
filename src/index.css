@@ -11694,6 +11694,11 @@ button.predicted-score.is-locked {
   min-height: 44px;
 }
 
+/* A name can be one long word. */
+.name-prompt .taste-quiz-prompt-lead {
+  overflow-wrap: anywhere;
+}
+
 .cellar-empty + .taste-quiz-prompt {
   margin-top: 0.9rem;
 }
