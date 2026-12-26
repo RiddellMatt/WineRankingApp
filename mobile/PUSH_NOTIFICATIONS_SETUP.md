@@ -18,8 +18,8 @@ Push plumbing in the app is already merged. Until you finish the steps below, th
 |------|--------|---------|
 | **A** | Supabase SQL Editor | Tables + prefs column |
 | **B** | Terminal | Deploy 2 Edge Functions |
-| **C** | Supabase Edge secrets | FCM + APNs + webhook secret |
-| **D** | Supabase Database Webhook | Each new `notifications` row triggers push |
+| **C** | Supabase Edge secrets | FCM + APNs + push secret |
+| **D** | Supabase Vault + SQL Editor | Each new `notifications` row triggers push |
 | **E** | Firebase Console | Android FCM + `google-services.json` in repo |
 | **F** | Apple Developer + Xcode | APNs key + Push capability |
 | **G** | Codemagic / device | Rebuild native apps, test on real phones |
@@ -76,11 +76,11 @@ npx supabase functions deploy dispatch-notification-push --project-ref wqkllahjp
 
 Add each secret **by exact name** (case-sensitive):
 
-### C1. Webhook auth (do this first)
+### C1. Push secret (do this first)
 
 | Secret name | What to put |
 |-------------|-------------|
-| `PUSH_DISPATCH_SECRET` | Long random string you invent (e.g. `openssl rand -hex 32`). **Same value** goes on the Database Webhook header in Part D. |
+| `PUSH_DISPATCH_SECRET` | Long random string you invent (e.g. `openssl rand -hex 32`). **Same value** goes in Supabase Vault as `push_dispatch_secret`, in Part D (in the repo, not yet live, #694). |
 
 ### C2. Android — Firebase Cloud Messaging
 
@@ -113,38 +113,32 @@ After saving secrets, **redeploy** `dispatch-notification-push` if Supabase prom
 
 ---
 
-## Part D — Database webhook (notifications → push)
+## Part D — Vault secret and migration (notifications → push)
 
-This calls `dispatch-notification-push` whenever a row is inserted into `notifications` (friend request, reaction, etc.).
+**In the repo, not yet live (#694).** The steps for the live project, in order, are in the to-do list (`docs/OWNER_TODO.md`, "Push secret from Vault"). Until they are done, the live project still has its earlier set-up.
 
-**Where:** Dashboard → **Database** → **Webhooks**  
-If you do not see Webhooks under Database, try **Integrations** → **Database Webhooks** or **Project Settings** → **Integrations**.
+A trigger on `notifications` calls `dispatch-notification-push` for each new row (friend request, reaction, etc.). It reads the secret from Supabase Vault on each call, so the value is never typed into a trigger or a job.
 
-1. **Create a new hook**
-2. **Name:** `notifications-push-dispatch` (any name)
-3. **Table:** `notifications` (schema `public`)
-4. **Events:** enable **Insert** only
-5. **Type:** HTTP Request (Supabase Edge Function URL or HTTPS URL)
-6. **URL:**
-
-   ```
-   https://wqkllahjpusemdpznxfb.supabase.co/functions/v1/dispatch-notification-push
-   ```
-
-7. **HTTP method:** `POST`
-8. **HTTP headers** (add one header):
-
-   | Header name | Header value |
-   |-------------|--------------|
-   | `x-push-dispatch-secret` | (same string as `PUSH_DISPATCH_SECRET`) |
-   | `Content-Type` | `application/json` |
-
-9. **Payload:** use the default webhook payload (must include the new row as `record`).
+1. **Save the secret in Vault.** Dashboard → **Integrations** → **Vault** → **Add new secret**. Name: exactly `push_dispatch_secret`. Value: the same as `PUSH_DISPATCH_SECRET` (C1).
+2. **Deploy `dispatch-notification-push`** (B2) with `verify_jwt` off, as `supabase/config.toml` has it. The function checks the `x-push-dispatch-secret` header itself.
+3. **Apply the migration** `supabase/migrations/20270101_push_secret_from_vault.sql`. It makes the trigger `notifications-push-dispatch` (replacing a dashboard webhook of that name) and changes the timed jobs that already exist. Don't create a webhook in the dashboard.
 
 **Verify:** After setup, send a friend request between two test accounts. Then:
 
 - Dashboard → **Edge Functions** → `dispatch-notification-push` → **Logs**
 - You should see invocations; if tokens exist, `sent: true` or FCM/APNs errors explaining missing config.
+
+To check the set-up, list names only. Never print the trigger's definition or a job's command into a chat or a log; the migration's header has queries that don't.
+
+### Change the value
+
+The value is in two places, and they must match:
+
+1. Make a new one: `openssl rand -hex 32`.
+2. **Vault:** edit `push_dispatch_secret`. The trigger and the jobs use it from the next call.
+3. **Edge Functions secrets:** set `PUSH_DISPATCH_SECRET` to the same value, right away. All four functions that check it use it (`dispatch-notification-push`, `send-trial-reminders`, `send-dinner-nudges`, `clean-scan-uploads`). Redeploy them if they still see the old value.
+
+Between 2 and 3, pushes fail and are not sent again (the notice in the app stays). Avoid the times a job runs: 08:30 and 17:00 UTC, and five past each hour on Fridays and Saturdays (UTC).
 
 ---
 
@@ -154,11 +148,17 @@ If you do not see Webhooks under Database, try **Integrations** → **Database W
 
 1. Apply the migration `supabase/migrations/20261206_pro_trials.sql` (`supabase db push`).
 2. Deploy: `npx supabase functions deploy send-trial-reminders --project-ref wqkllahjpusemdpznxfb`
-3. **Dashboard → Integrations → Cron → Create job**
-   - **Name:** `trial-reminders`
-   - **Schedule:** `0 17 * * *` (daily, 17:00 UTC, midday in the US)
-   - **Type:** Supabase Edge Function → `send-trial-reminders`, method `POST`
-   - **Header:** `x-push-dispatch-secret` = your `PUSH_DISPATCH_SECRET`
+3. Create the job in the **SQL Editor**, after Part D. It reads the secret from Vault, so there is no header to type (in the repo, not yet live, #694):
+
+   ```sql
+   select cron.schedule(
+     'trial-reminders',
+     '0 17 * * *', -- daily, 17:00 UTC, midday in the US
+     $$select private.call_push_function('send-trial-reminders', '{}'::jsonb, 10000)$$
+   );
+   ```
+
+   A job of that name that already exists is changed by the Part D migration, as are `dinner-nudges` and `clean-scan-uploads`.
 4. **Verify:** run the job once by hand; the function logs `{ ok: true, reminded: 0, … }` when nobody is due.
 
 ---
@@ -298,7 +298,9 @@ Tap push → app opens **Social** (manage tab for requests).
 
 | Symptom | Check |
 |---------|--------|
-| No webhook log | Part D webhook on `notifications` INSERT |
+| No call in the function's log, and a warning in the database log (`No push call to …`) | "missing or empty": save `push_dispatch_secret` in Vault (Part D). "error …": Vault or `pg_net` failed; the code says how. The notice itself is saved either way |
+| No call and no warning | The trigger `notifications-push-dispatch` on `notifications` (Part D migration) |
+| 401 from the function | The Vault secret and `PUSH_DISPATCH_SECRET` differ: set both again (Part D, "Change the value") |
 | `skipped: prefs` | Profile → push toggles; `enabled` and category for that type |
 | `skipped: no tokens` | Part G2 |
 | `FCM not configured` | Part C2 + E4 |
@@ -338,4 +340,4 @@ These stay **in-app bell only** until you add notification types later:
 - Friend logged / rated a wine  
 - Your level-up / streak / monthly challenge  
 
-Same webhook pattern applies when you emit new `notifications` rows.
+The Part D trigger covers any new `notifications` rows you emit.

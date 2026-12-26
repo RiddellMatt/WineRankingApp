@@ -41,7 +41,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #619 | Push: see the issue | Not started |
 | #620 | iPhone: see the issue | Not started |
 | #621 | Account deletion: the sign-in log keeps entries after the account is gone | Not started |
-| #618 | [Security audit](../SECURITY_AUDIT.md) finding 8 | Optional; not started |
+| #618, #694 | [Security audit](../SECURITY_AUDIT.md) finding 8 | Built, not yet live; the steps are on the [to-do list](../OWNER_TODO.md) |
 | Privacy mismatches | [The list](6-privacy-mismatches.md#mismatches-for-matt), 13 items | 12 fixed in words (#642); the Gemini one waits for #616 and #597. Matt still enters the App Privacy answers |
 | Dashboard settings nobody could read | [To-do list](../OWNER_TODO.md), "Security documents" | Matt's check |
 

@@ -1,0 +1,1 @@
+Save the [push secret in Supabase Vault](#push-secret-from-vault-694), then reply "apply the push secret migration" and stay in the chat for about 15 minutes. It closes a finding of the security audit before the release.
