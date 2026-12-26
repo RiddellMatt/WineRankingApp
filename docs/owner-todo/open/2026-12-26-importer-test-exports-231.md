@@ -1,6 +1,6 @@
 ### Vivino and CellarTracker exports for the importer test (#231)
 
-Release blocker: the import has only been tested with made-up files. Matt has no account on either service, so both start from new accounts with about 5 wines each. Use wines Claude lists in chat, with ratings, notes and dates.
+Release blocker: the import has only been tested with made-up files. Matt has no account on either service, so both start from new accounts with about 5 wines each. Use wines you have really had, because reviews on both are public. Include one with an accent in its name, one with no vintage, and one half-star rating.
 
 - [ ] **Make a Vivino account, rate 5 wines and request the export** (2026-12-26, issue #231). First, because the export can take a while.
   1. Sign up at https://www.vivino.com, then rate 5 wines with a short note each.
