@@ -158,6 +158,22 @@ test('signing out sticks whatever the server says, and each way in then starts a
   }
 })
 
+test("after a deletion, a saved session that can't be removed still doesn't keep the account open (#662)", async (t) => {
+  answers = { settings, token: () => Response.json(session(3600, 'deleted')), logout: () => new Response(null, { status: 204 }) }
+  store.set(KEY, JSON.stringify(session(3600, 'deleted')))
+  const app = mountAuth()
+  await later(50)
+  assert.equal(app.auth().user?.id, 'deleted')
+  t.mock.method(localStorage, 'removeItem', () => { throw new Error('storage failed') })
+  t.mock.method(console, 'error', () => {})
+  // An ordinary sign-out still reports it, and stays.
+  await assert.rejects(app.auth().signOut(), /storage failed/)
+  await app.auth().signOut(undefined, true)
+  await later(20)
+  assert.deepEqual([app.auth().user, app.auth().session], [null, null])
+  app.unmount()
+})
+
 test('a refresh already on its way cannot bring the account back (#428)', async () => {
   let answer = (_: Response) => {}
   answers = { token: () => new Promise((resolve) => { answer = resolve }), logout: () => new Response(null, { status: 204 }) }
