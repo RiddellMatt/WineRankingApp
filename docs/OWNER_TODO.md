@@ -14,11 +14,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
-- [ ] [#708](https://github.com/RiddellMatt/WineRankingApp/pull/708): Account deletion: plain words when the connection drops, and during a slow delete (#662)
-- [ ] [#715](https://github.com/RiddellMatt/WineRankingApp/pull/715): Turn off notifications on a phone that signs out
-- [ ] [#719](https://github.com/RiddellMatt/WineRankingApp/pull/719): Reactions: one write rule in line with what the app does (#692)
-- [ ] [#724](https://github.com/RiddellMatt/WineRankingApp/pull/724): Docs: the Apple sign-in secret for Android and web expires every 6 months (#637)
-- [ ] [#728](https://github.com/RiddellMatt/WineRankingApp/pull/728): Combined: reaction rule, deletion wording, sign-out notifications, Apple secret notes (#719, #708, #715, #724)
 
 ### Do now, on your phone
 
@@ -28,21 +23,22 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
 3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+5. Once the #692 pull request is merged, reply "apply the reaction rules migration, and test it with the test accounts" to finish the [reaction rules](#reaction-rules-692). It takes about 10 minutes and needs no app build.
 
 **In your phone's browser or mail**
 
-5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-6. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
-7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+6. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+7. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+8. [Search the app name for trademarks](#app-store-listing-421).
+9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-9. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-10. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+10. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+11. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+12. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+13. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+14. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -57,6 +53,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 9. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
 10. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 11. [Three Apple secrets in Supabase](#apple-sign-in-and-account-deletion-615), before the next iPhone build. A possible App Review rejection without them.
+12. [New Apple sign-in secret in Supabase](#apple-sign-in-secret-for-android-and-web-637). Continue with Apple on Android and web stops when it expires, at most 6 months after it was made.
 
 ### Waiting for the next TestFlight build
 
@@ -71,6 +68,45 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Apple sign-in secret for Android and web (#637)
+
+Added 2026-12-26 by the day shift. Supabase's docs say the browser sign-in with Apple needs a generated secret that lasts at most 6 months. Claude can't read the live one or its age, so replace it. Do these in order, at a computer.
+
+- [ ] **Check the bundle ID is second in Supabase's Client IDs** (2026-12-26, issue #637). Supabase dashboard → Authentication → Sign In / Providers → Apple → **Client IDs** should read `com.northline.decanti.auth,com.northline.decanti`. You don't need to check that the first one is right: on 2026-12-26 (17:29 UTC) Claude loaded the public sign-in address, and it sent Apple `com.northline.decanti.auth`. What comes after it can't be seen from outside. If `com.northline.decanti` is missing, add it after the first one, with a comma, and save. If anything else differs, leave it and tell Claude.
+- [ ] **Generate a new secret and paste it** (2026-12-26, issue #637). Don't put the secret or the `.p8` file in the repo or a chat.
+  1. In Firefox or Chrome (not Safari), open [Supabase's Apple guide](https://supabase.com/docs/guides/auth/social-login/auth-apple) and find its secret generator.
+  2. Fill it in: **Account ID** is your Team ID (Apple Developer → Membership details), **Service ID** is `com.northline.decanti.auth`, and the key is the `.p8` file of your Sign in with Apple key (its Key ID is under Apple Developer → Keys, if asked). If you no longer have the file, create a new key (`mobile/APPLE_SIGN_IN.md`, 1C). **Don't revoke the old key** until the new secret passes the test below: other secrets, including the account-deletion ones (#615), may use it.
+  3. Note the **Valid until** date the generator shows (180 days ahead).
+  4. Paste the result into **Secret Key (for OAuth)** and save. This overwrites the old secret.
+  Why: if the secret expires, Continue with Apple stops working on Android and in the browser, with nothing to warn us. The native iPhone sheet isn't affected.
+- [ ] **Test sign-in with Apple in the browser** (2026-12-26, issue #637). On a computer, open `https://wqkllahjpusemdpznxfb.supabase.co/auth/v1/authorize?provider=apple` and sign in. This is the flow Android uses. You should end up on decantiwine.com. Go by the message on that page, not the address (the page clears it):
+  - **"Your email is confirmed"**: it works. The wording is about email because the page is shared with sign-up emails.
+  - **"That link didn't work"**, or an error on Apple's own page: it failed. Check the Account ID, the Service ID, the Key ID if you typed it, and that the `.p8` is your Sign in with Apple key, generate again, paste again and retest. If it fails again, tell Claude. The iPhone's native sign-in sheet keeps working meanwhile.
+
+  This may create a Decanti account for your Apple ID.
+- [ ] **Tell Claude the "Valid until" date** (2026-12-26, issue #637). Claude writes it in `mobile/APPLE_SIGN_IN.md` and files the dated reminder.
+- [ ] **Renew the secret 5 months after the date you generated it** (2026-12-26, issue #637). Same steps as above (`mobile/APPLE_SIGN_IN.md`, 2A). A session swaps this line for a dated one once you report the date.
+
+### Reaction rules (#692)
+
+Added 2026-12-26 by the day shift (issue #692). Changing a reaction and making one follow one database rule. No app build is needed, and it doesn't wait for the push secret migration.
+
+- [ ] **1. After the pull request is merged, reply "apply the reaction rules migration", and stay in the chat** (2026-12-26, #692). Claude applies `20270102_reaction_write_rules.sql` from `main`, then runs the read-only check written at the top of that file: 4 rows, all true. If anything else comes back, Claude runs the undo at the end of the file and tells you. Once it is applied, Claude also updates the line in `docs/security/2-login-rules.md` that says this rule is "not yet live". Why: the repo is public, so apply it soon after the merge, and before the release.
+- [ ] **2. In the same reply, OK one live test between the two test accounts** (2026-12-26, #692). It adds a test badge event and a friendship, has Freetester react to Testuser, and removes all of it. Testuser's phone may get up to 4 pushes. Why: it shows that reactions still work on the live database, which the tests in the repo can't. Claude follows these steps and touches only `testdecanti@gmail.com` (Testuser) and `testdecanti+free@gmail.com` (Freetester):
+  1. Note the two accounts' ids and the start time. Check that no `friendships` row (any status) names either account, that neither has blocked the other, and that Testuser has at least one wine. If any of that is not so, stop and tell you: nothing is added.
+  2. First add the badge event, while the two are not yet friends: a row in `activity_events` through SQL with id `00000000-0000-4000-8000-000000000692`, `user_id` Testuser, `event_type` `badge_unlock` and payload `{"badge_id":"test_692","badge_title":"Test 692","tier":"bronze","previous_tier":"locked"}`.
+  3. Then add the friendship: a row in `friendships` through SQL from Freetester to Testuser, with status `accepted` from the start. By the repo's triggers, neither this nor step 2 sends a notice (the badge has no friends to tell yet, and a friendship added as accepted sends none). If a notice appears anyway, report it and delete it with the rest.
+  4. Sign in as Freetester (set its password as `CLAUDE.md`, "Test account", says) and send the app's own requests: react to one of Testuser's wines, change the reaction, remove it; then the same for the test badge.
+  5. Check each step, and count Testuser's notices from Freetester since the start time with type `reaction`: exactly 4 (two for the wine, two for the badge, none for the removals).
+  6. Delete, in this order: any reaction left from Freetester to Testuser in `activity_reactions` and `activity_milestone_reactions`; every `notifications` row created since the start time between the two accounts (either one as recipient, the other as actor); the friendship from step 3; the badge event from step 2.
+  7. Read back: no friendship between the two, no event with that id, no reaction from Freetester to Testuser, and no notice between them since the start time.
+
+### Signing out turns off notifications (#646)
+
+Nothing to deploy or apply: the change is only in the app, so it needs a build from `main` after it merges.
+
+- [ ] **Check it on your iPhone, on the next TestFlight build** (2026-12-26, #646). You need a second account to send friend requests from. Use a test account on the phone, with notifications allowed. (1) Sign out, send that account a friend request from the other one: nothing should arrive. (2) Sign in again and send another: it should arrive, and the phone shouldn't ask about notifications again. (3) Turn on Airplane Mode, sign out, close the app, turn Airplane Mode off and send one more: nothing should arrive. (4) Sign in to a different account on the phone, and send a request to each account: only the one signed in now should arrive. (5) If you have an iPhone that still has the older build: sign out there, install the new build, open the app once on the welcome screen, then send that account a request: nothing should arrive. Tell Claude what you saw. Why: a shared, lent or sold phone must not go on showing someone's notifications, and only a real iPhone can prove it.
 
 ### Apple sign-in and account deletion (#615)
 
