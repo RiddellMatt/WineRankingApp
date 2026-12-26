@@ -143,7 +143,7 @@ test('criterion 4: with no title, or a blank one, the notice says "a badge" or "
   }
 })
 
-test('criterion 5: the bell and the push as they are today read the row, and open the Friends feed', async (t) => {
+test('criterion 5: the bell and the push read the row, and open the Friends feed', async (t) => {
   await react(latest, 'cheers')
   const [row] = await notices(latest)
   assert.ok(row, 'there is a notice')
@@ -169,7 +169,7 @@ test('criterion 5: the bell and the push as they are today read the row, and ope
     readAt: row.read_at,
     createdAt: '2026-12-25T00:00:00Z',
   }
-  const line = 'Sam reacted 🥂 to your wine log — Globetrotter badge'
+  const line = 'Sam reacted 🥂 to your Globetrotter badge'
   assert.equal(notificationMessage(shown), line)
   assert.equal(notificationFriendsTab(shown), 'feed')
 
