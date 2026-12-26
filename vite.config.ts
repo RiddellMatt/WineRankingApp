@@ -137,11 +137,12 @@ function useHarnessEnv(): void {
   Object.assign(process.env, HARNESS_ENV)
 }
 
-/** What a check can ask for and a browser can't do: a store that sells, and a phone with a sign-in browser. */
+/** What a check can ask for and a browser can't do: a store that sells, the phone's own tab bar, and a phone with a sign-in browser. */
 function harnessStandIns() {
   const standIn = (find: RegExp, file: string) => ({ find, replacement: fileURLToPath(new URL(`./scripts/harness/${file}`, import.meta.url)) })
   return [
     ...(process.env.HARNESS_STORE === '1' ? [standIn(/^\.\.?\/(lib\/)?revenueCat$/, 'store.ts')] : []),
+    ...(process.env.HARNESS_TAB_BAR === '1' ? [standIn(/^\.\.?\/(lib\/)?nativeTabBar$/, 'tabBar.ts')] : []),
     ...(process.env.HARNESS_PHONE === '1' ? [standIn(/^(\.\.?\/(lib\/)?platform|@capacitor\/(app|browser)|@capacitor-community\/admob)$/, 'phone.ts')] : []),
   ]
 }

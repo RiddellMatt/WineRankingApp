@@ -13,31 +13,36 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
+- [ ] [#682](https://github.com/RiddellMatt/WineRankingApp/pull/682): Let a free account past the cap edit the wines it has (#581)
+- [ ] [#686](https://github.com/RiddellMatt/WineRankingApp/pull/686): Empty cellar: the example wine's name breaks only between words at large text
+- [ ] [#688](https://github.com/RiddellMatt/WineRankingApp/pull/688): Close the open sheet when a tab is tapped
+- [ ] [#689](https://github.com/RiddellMatt/WineRankingApp/pull/689): Limit wine photo addresses to our own storage (#608)
+- [ ] [#693](https://github.com/RiddellMatt/WineRankingApp/pull/693): A reaction to a friend's badge or journey sends a notice (#622)
+- [ ] [#701](https://github.com/RiddellMatt/WineRankingApp/pull/701): Name the badge or journey in a reaction notice
 
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-2. [Shift tasks](#shift-tasks-merging-and-ending): paste one line into the launcher chat, so shifts can merge their own to-do and docs updates.
-3. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
-4. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
-5. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
+3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
+4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
 **In your phone's browser or mail**
 
-6. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-7. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
-8. [Search the app name for trademarks](#app-store-listing-421).
-9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+6. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+7. [Search the app name for trademarks](#app-store-listing-421).
+8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-10. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-11. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-12. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-13. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-14. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+9. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+10. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -91,15 +96,6 @@ Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (
   1. On Android the app reads the Play install referrer (which ad or link led to the install) and sends it to PostHog with the account identifier.
   2. In Play Console → App content → Data safety, see whether that needs an answer under "App activity" or "Device or other IDs", used for analytics. If you're unsure, ask Claude in chat for the planned answers; no report has checked this form yet.
   Why: Google compares the form with what the app sends, the same way Apple does with App Privacy.
-
-### Shift tasks: merging and ending
-
-- [ ] **Paste one line into the "Decanti shift launcher (Haiku)" chat** (2026-12-25, Decisions chat). You approved the wording there, but the app only lets the chat the tasks belong to change them.
-  1. Open the "Decanti shift launcher (Haiku)" session in the Claude app.
-  2. Paste: `Make the two edits in this comment to both scheduled tasks, Decanti day shift and Decanti night shift, and change nothing else: https://github.com/RiddellMatt/claude-roles/issues/52#issuecomment-8070131332. I approve this change.`
-  3. If it is refused there too, open https://claude.ai/code/routines and make the same two edits in each task.
-  4. Tell the Decisions chat. It reads both tasks back and removes the "Never merge" line from claude-roles #52.
-  Why: until then shifts can't merge their own to-do and docs updates, so those keep waiting for you.
 
 ### Where installs come from (#538)
 
@@ -187,7 +183,7 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 - [ ] **Do the one-time setup** (2026-12-24, from your "draft fixes 3 and 4" in the launcher's chat; [#599](https://github.com/RiddellMatt/WineRankingApp/pull/599) merged 2026-12-25, so step 1 is done). About 10 minutes at a computer. Nothing fires until both secrets exist.
   1. Done: #599 is merged, so the workflow is on the default branch.
-  2. Open https://claude.ai/code/routines and edit the scheduled task **Decanti day shift (Haiku launcher)**. If the task has been renamed or replaced again, use whichever enabled Decanti day-shift task is in the list.
+  2. Open https://claude.ai/code/routines and edit the scheduled task **Decanti day shift (Haiku launcher, merges per #52)**. If the task has been renamed or replaced again, use whichever enabled Decanti day-shift task is in the list.
   3. Under Trigger, press **+**, choose **API**, then **Generate token**. Copy the token (it is shown once) and the fire URL shown beside it (`https://api.anthropic.com/v1/claude_code/routines/trig_.../fire`).
   4. In GitHub, open WineRankingApp, Settings, Secrets and variables, Actions, and add two repository secrets: `SHIFT_FIRE_URL` (the URL) and `SHIFT_FIRE_TOKEN` (the token). Never paste the token into a chat or an issue.
   5. Test once: type a short comment on any issue, wait about four minutes, and check that the launcher woke and a shift answered the comment. Tell Claude what happened.
@@ -623,6 +619,13 @@ Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
 - [x] **OK the first migration, `20261226_friend_profiles_and_lookup_limit.sql`** (2026-12-24, PR #607). Matt gave the OK in the launcher's chat on 2026-12-25. Applied the same morning and checked through the live API as the Pro test account: lookup returns only id, name and photo; the 21st try in a day answers 429; signed-out and direct calls are refused. PR #607 merged (`3de297a`) and `find-friend` deployed, version 1, with real calls and a clean log.
 - [x] **Decide the 13 privacy mismatches** (2026-12-24, issue #594 pull request) You said to draft fixes for all 13 in chat on 2026-12-25 and approved the wording by merging the pull request for #642. The Gemini one stays with #616 and #597. When you fill in App Privacy, use the corrected answers ([Privacy manifest](#privacy-manifest)).
 - [x] **Approve or change the proposed ranking of the 17 issues the night shift filed.** Done 2026-12-25: Matt approved it in chat ("go ahead with the 17 as proposed"). They are labelled, and Product ranked the other 23 issues that had no priority ([the shift log](https://github.com/RiddellMatt/WineRankingApp/issues/457#issuecomment-8066607107)).
+- [x] **Paste one line into the "Decanti shift launcher (Haiku)" chat** (2026-12-25, Decisions chat). You approved the wording there, but the app only lets the chat the tasks belong to change them.
+  1. Open the "Decanti shift launcher (Haiku)" session in the Claude app.
+  2. Paste: `Make the two edits in this comment to both scheduled tasks, Decanti day shift and Decanti night shift, and change nothing else: https://github.com/RiddellMatt/claude-roles/issues/52#issuecomment-8070131332. I approve this change.`
+  3. If it is refused there too, open https://claude.ai/code/routines and make the same two edits in each task.
+  4. Tell the Decisions chat. It reads both tasks back and removes the "Never merge" line from claude-roles #52.
+  Why: until then shifts can't merge their own to-do and docs updates, so those keep waiting for you.
+  Done 2026-12-26: the edit was refused from other chats, so both tasks were remade with the two approved edits and the old ones turned off (Matt, in chat: "remake it if needed").
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
 Added 2026-12-24 by the day shift (10:10am ET; log on #457).

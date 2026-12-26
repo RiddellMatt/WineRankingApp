@@ -8,6 +8,7 @@ import {
   type OfflineSheet,
 } from '../lib/offlineSheetSpace'
 import { useOfflineSaid } from '../lib/offlineSaid'
+import { useTabTap } from '../lib/tabTap'
 import { toastLiftOverSheet } from '../lib/toastLift'
 import { useOnline } from '../lib/useOnline'
 
@@ -247,6 +248,8 @@ export function FeedbackHost() {
       return null
     })
   }
+
+  useTabTap(confirm && { question: true, close: () => answer(false) })
 
   const shownConfirm = confirm ?? leaving
 
