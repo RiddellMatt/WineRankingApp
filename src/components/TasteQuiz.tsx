@@ -18,6 +18,7 @@ import {
   type TastePrior,
   type TasteQuizAnswers,
 } from '../lib/tasteQuiz'
+import { useTabTap } from '../lib/tabTap'
 import type { RankingPreference } from '../types'
 import { CloseButton } from './CloseButton'
 import { IconChevron } from './icons/UiIcons'
@@ -31,7 +32,7 @@ interface Props {
   onComplete: (prior: TastePrior) => void | Promise<void>
   /** Closed before the end. */
   onSkip: () => void
-  /** Closed from the result screen. */
+  /** Closed from the result screen, or by a tab tap: nothing is marked as skipped. */
   onClose: () => void
   onScanMenu?: () => void
   onAddWine?: () => void
@@ -103,6 +104,8 @@ export function TasteQuiz({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const advanceTimer = useRef<number | null>(null)
+  // Not `skip`: the quiz is still offered afterwards.
+  useTabTap({ close: onClose, busy: () => saving })
 
   useEffect(() => {
     track({ name: 'taste_quiz_started', props: { retake } })

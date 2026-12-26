@@ -18,6 +18,7 @@ import { CloseButton } from './CloseButton'
 import { ProviderButton, type SignInProvider } from './ProviderButton'
 import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
 import { RESET_CODE_LENGTH } from '../lib/passwordReset'
+import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import {
   clearRememberedReferralCode,
@@ -550,6 +551,16 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   // The save sheet slides down when closed by hand, and drags down to close.
   const saveSheet = useSheetDismiss({ onClose: () => save?.onClose(), locked: busy || codeStatus === 'checking' })
+  useTabTap(
+    save
+      ? {
+          close: save.onClose,
+          slideClose: () => void saveSheet.close(true),
+          busy: () => busy || resending || codeStatus === 'checking',
+          unsaved: () => !saveSheet.closing && [displayName, email, password, code].some((text) => text !== ''),
+        }
+      : null,
+  )
 
   function backToChoices() {
     setEmailOpen(false)

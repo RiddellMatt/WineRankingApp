@@ -77,8 +77,9 @@ import { WithFriendsPicker } from './WithFriendsPicker'
 import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
 import { normalizeWithFriendIds } from '../lib/wineWithFriends'
 import { CloseButton } from './CloseButton'
-import { askConfirm } from '../lib/feedback'
 import { showInScrollBox, showWhileOpening } from '../lib/showInScrollBox'
+import { askDiscard, DISCARD_CHANGES, useTabTap } from '../lib/tabTap'
+import { hasUnsavedWine } from '../lib/unsavedWine'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
@@ -245,14 +246,20 @@ export function WineForm({
     onClose()
   }
 
+  /** Fields holding text the form can't see yet: a place or region not chosen, a tag not added. */
+  const draftsRef = useRef(new Set<string>())
+  const noteDraft = (field: string) => (typed: boolean) => {
+    if (typed) draftsRef.current.add(field)
+    else draftsRef.current.delete(field)
+  }
+
   // Something typed or rated that closing would throw away.
   const hasUnsavedInput = () =>
-    name !== (initial?.name ?? '') ||
-    winery !== (initial?.winery ?? '') ||
-    vintage !== (initial?.vintage?.toString() ?? '') ||
-    notes !== (initial?.notes ?? '') ||
-    ratingEnjoyment !== (initial?.ratingEnjoyment ?? initial?.rating ?? 0) ||
-    ratingValue !== (initial?.ratingValue ?? 0)
+    draftsRef.current.size > 0 ||
+    hasUnsavedWine(initial, {
+      name, winery, vintage, varietal, region, glassPrice, bottlePrice, purchasedAt, notes, tastingTags, ratingEnjoyment, ratingValue,
+    })
+  const discardTitle = initial?.id ? DISCARD_CHANGES : 'Discard this wine?'
 
   // A save is out: one at a time, and the form stays put so a refusal can be said on it.
   const sendingRef = useRef(false)
@@ -264,14 +271,18 @@ export function WineForm({
     locked: saving,
     canClose: async () =>
       !sendingRef.current &&
-      (!hasUnsavedInput() ||
-        askConfirm({
-          title: initial?.id ? 'Discard your changes?' : 'Discard this wine?',
-          message: "What you've entered won't be saved.",
-          confirmLabel: 'Discard',
-          cancelLabel: 'Keep editing',
-          destructive: true,
-        })),
+      (!hasUnsavedInput() || askDiscard(discardTitle)),
+  })
+  useTabTap({
+    close: () => {
+      // A scan on its way has no form to fill any more.
+      scanAbortRef.current?.abort()
+      finishClose()
+    },
+    slideClose: () => void sheet.close(true),
+    busy: () => sendingRef.current,
+    unsaved: () => !sheet.closing && hasUnsavedInput(),
+    discardTitle,
   })
 
   useEffect(() => {
@@ -1186,6 +1197,7 @@ export function WineForm({
                 setRegion(value)
                 clearUnsure('region')
               }}
+              onDraft={noteDraft('region')}
               suggestionChips={regionSuggestions.length > 0 && !region.trim() ? regionSuggestions : []}
             />
             {journeyHints.length > 0 && (
@@ -1237,6 +1249,7 @@ export function WineForm({
               onChange={setPurchasedAt}
               labelledBy="drink-place-label"
               recentPlaces={recentDrinkPlaces}
+              onDraft={noteDraft('place')}
             />
           </div>
         </div>
@@ -1343,6 +1356,7 @@ export function WineForm({
             pro={pro}
             cellarWines={triedCellar}
             onUpgrade={onUpgrade ? () => onUpgrade('tasting_tags') : undefined}
+            onDraft={noteDraft('tag')}
           />
         )}
 
