@@ -52,7 +52,12 @@ let stuckSession = false
 let permission: 'granted' | 'prompt' = 'granted'
 /** The phone hands over its token by itself; off to do it by hand with `giveToken`. */
 let tokenComes = true
-let removal: (signal?: AbortSignal | null) => Promise<Response> = async () => Response.json({ ok: true })
+let removal: () => Promise<Response> = async () => Response.json({ ok: true })
+let registration: () => Promise<Response> = async () => Response.json({ ok: true })
+/** Whose the server thinks this phone is. */
+let owner: string | null = null
+/** Who the next password sign-in is. */
+let signsIn = 'ben'
 let refresh: () => Promise<Response> = async () => Response.json(session('ann'))
 
 /** The phone's side of Capacitor's bridge, for this one plugin. */
@@ -95,10 +100,14 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname.endsWith('/register-push-token')) {
     const body = JSON.parse(String(init?.body)) as { token: string; remove?: boolean }
     assert.equal(body.token, TOKEN)
-    log.push(`server ${body.remove ? 'forgets' : 'knows'} ${whose(init)}`)
-    return body.remove ? removal(init?.signal) : Response.json({ ok: true })
+    const who = whose(init)
+    log.push(`server ${body.remove ? 'forgets' : 'knows'} ${who}`)
+    const response = await (body.remove ? removal() : registration())
+    if (response.ok && !body.remove) owner = who
+    else if (response.ok && owner === who) owner = null
+    return response
   }
-  if (url.pathname.endsWith('/token')) return url.searchParams.get('grant_type') === 'password' ? Response.json(session('ben')) : refresh()
+  if (url.pathname.endsWith('/token')) return url.searchParams.get('grant_type') === 'password' ? Response.json(session(signsIn)) : refresh()
   if (url.pathname.endsWith('/settings')) return Response.json({})
   if (url.pathname.endsWith('/logout')) return new Response(null, { status: 204 })
   return Response.json([])
@@ -146,6 +155,9 @@ beforeEach(async () => {
   tokenComes = true
   phone.name = 'ios'
   removal = async () => Response.json({ ok: true })
+  registration = async () => Response.json({ ok: true })
+  owner = null
+  signsIn = 'ben'
   refresh = async () => Response.json(session('ann'))
   await getSupabase().auth.initialize()
   store.clear()
@@ -174,7 +186,7 @@ test('signing out offline asks the server nothing, waits for nothing, and the ph
   assert.equal(log.some((line) => line.startsWith('server')), false)
 })
 
-test('a server that never answers holds a sign-out 2 seconds at most and is then cancelled; an error or a refusal does not stop it', async () => {
+test('a server that never answers holds a sign-out 2 seconds at most and is then left behind; an error or a refusal does not stop it', async () => {
   const answers: Record<string, typeof removal> = {
     500: async () => new Response('{}', { status: 500 }),
     401: async () => Response.json({ error: 'no' }, { status: 401 }),
@@ -183,15 +195,12 @@ test('a server that never answers holds a sign-out 2 seconds at most and is then
   }
   for (const [name, answer] of Object.entries(answers)) {
     const app = await signedIn()
-    let signal: AbortSignal | null | undefined
-    removal = (given) => ((signal = given), answer())
+    removal = answer
     const start = Date.now()
     await app.signOut()
     const took = Date.now() - start
-    if (name === 'no answer') {
-      assert.ok(took >= 1900 && took < 2500, `${name}: ${took} ms`)
-      assert.equal(signal?.aborted, true)
-    } else assert.ok(took < 500, `${name}: ${took} ms`)
+    if (name === 'no answer') assert.ok(took >= 1900 && took < 2500, `${name}: ${took} ms`)
+    else assert.ok(took < 500, `${name}: ${took} ms`)
     await until(`${name}: phone off`, () => log.includes('phone off'))
     close()
     await later(20)
@@ -288,4 +297,77 @@ test('a sign-out that fails leaves the phone registered', async () => {
   stuckSession = false
   await until('Ann registered again', () => log.includes('server knows ann'))
   assert.equal(log.includes('phone off'), false)
+})
+
+const fails = async () => new Response('{}', { status: 500 })
+const phoneState = () => log.filter((line) => line.startsWith('phone')).at(-1)
+
+test('a new account whose registration is not saved is not left on for push, and gets it saved on reconnect or resume', async () => {
+  const comesBack = {
+    reconnect: () => window.dispatchEvent(new Event('online')),
+    resume: () => page.dispatchEvent(new Event('visibilitychange')),
+  }
+  for (const [name, back] of Object.entries(comesBack)) {
+    registration = async () => Response.json({ ok: true })
+    removal = async () => Response.json({ ok: true })
+    const app = await signedIn()
+    removal = fails
+    await app.signOut()
+    await until('phone off', () => log.includes('phone off'))
+    log = []
+    registration = fails
+    await app.auth().signIn('ben@example.com', 'secret')
+    await until('turned off again', () => phoneState() === 'phone off')
+    await later(100)
+    assert.deepEqual(log, ['phone on', 'server knows ben', 'phone off'], `${name}: once, with no loop`)
+    assert.equal(owner, 'ann', name)
+    registration = async () => Response.json({ ok: true })
+    log = []
+    back()
+    await until(`${name}: Ben saved`, () => owner === 'ben')
+    await later(50)
+    assert.deepEqual(log, ['phone on', 'server knows ben'], name)
+    // Saved: coming back again sends nothing.
+    back()
+    await later(50)
+    assert.deepEqual(log, ['phone on', 'server knows ben'], name)
+    close()
+    await later(20)
+    store.clear()
+    log = []
+  }
+})
+
+test('a failed renewal of a registration the server already saved for this account turns nothing off, and is tried again', async () => {
+  await signedIn()
+  close()
+  await later(20)
+  registration = fails
+  launch()
+  await until('asked again', () => log.includes('server knows ann'))
+  await later(100)
+  assert.equal(log.includes('phone off'), false)
+  log = []
+  page.dispatchEvent(new Event('visibilitychange'))
+  await until('tried again', () => log.includes('server knows ann'))
+})
+
+test('a removal carried out after signing in again does not undo the new registration', async () => {
+  const app = await signedIn()
+  let carryOut = () => {}
+  removal = () => new Promise((resolve) => (carryOut = () => resolve(Response.json({ ok: true }))))
+  await app.signOut()
+  await until('phone off', () => log.includes('phone off'))
+  log = []
+  signsIn = 'ann'
+  await app.auth().signIn('ann@example.com', 'secret')
+  await until('Ann registered', () => log.includes('server knows ann'))
+  await later(50)
+  log = []
+  // The server only now carries the removal out, undoing the registration above.
+  carryOut()
+  await until('saved once more', () => log.includes('server knows ann'))
+  await later(50)
+  assert.equal(owner, 'ann')
+  assert.deepEqual(log, ['server knows ann'])
 })

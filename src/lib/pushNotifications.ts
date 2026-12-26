@@ -25,6 +25,10 @@ let turn = 0
 const SIGN_OUT_WAIT_MS = 2000
 /** A sign-out is waiting for that. */
 let removing = false
+/** The server didn't save this start's registration: the next start tries again. */
+let unsaved = false
+/** A removal the server hasn't answered yet. It can still be carried out after a sign-out stopped waiting. */
+let unanswered: Promise<void> | null = null
 
 /**
  * A random secret for this install, kept across sign-outs (it is not in
@@ -55,20 +59,57 @@ function deviceTimeZone(): string | undefined {
   }
 }
 
-async function registerTokenWithServer(token: string, platform: PlatformToken): Promise<void> {
-  lastToken = token
-  const { error } = await getSupabase().functions.invoke('register-push-token', {
-    body: { token, platform, installSecret: pushInstallSecret(), timeZone: deviceTimeZone() },
-  })
-  if (error) {
-    console.warn('register-push-token failed', error)
+/** The account and token the server last saved from this phone, while nothing has undone it. */
+const PUSH_SAVED_KEY = `${STORAGE_PREFIX}.push-saved.v1`
+
+function savedRegistration(): string | null {
+  try {
+    return localStorage.getItem(PUSH_SAVED_KEY)
+  } catch {
+    return null
   }
 }
 
-async function removeTokenFromServer(token: string, signal: AbortSignal): Promise<void> {
+function noteRegistration(saved: string | null): void {
+  try {
+    if (saved) localStorage.setItem(PUSH_SAVED_KEY, saved)
+    else localStorage.removeItem(PUSH_SAVED_KEY)
+  } catch {
+    /* Without storage, the next failure turns the phone off, and it is tried again. */
+  }
+}
+
+/**
+ * Tells the server that this phone is `userId`'s. When the server doesn't save
+ * that, and hasn't before for the same account and token, the phone is turned
+ * off until a later start gets it saved (#646).
+ */
+async function registerTokenWithServer(token: string, platform: PlatformToken, userId: string, over: () => boolean): Promise<void> {
+  lastToken = token
+  const registration = `${userId} ${token}`
+  if (savedRegistration() !== registration) noteRegistration(null)
+  const removal = unanswered
+  const { error } = await getSupabase().functions.invoke('register-push-token', {
+    body: { token, platform, installSecret: pushInstallSecret(), timeZone: deviceTimeZone() },
+  })
+  // Signed out or started again meanwhile: whatever did that decides about the phone.
+  if (over()) return
+  if (error) {
+    console.warn('register-push-token failed', error)
+    unsaved = true
+    if (savedRegistration() !== registration) await PushNotifications.unregister().catch((err) => console.warn('Push not turned off', err))
+    return
+  }
+  noteRegistration(registration)
+  // An earlier removal may be carried out after this was saved, so it is saved once more.
+  void removal?.then(() => {
+    if (!over()) return registerTokenWithServer(token, platform, userId, over)
+  })
+}
+
+async function removeTokenFromServer(token: string): Promise<void> {
   const { error } = await getSupabase().functions.invoke('register-push-token', {
     body: { token, remove: true },
-    signal,
   })
   if (error) throw error
 }
@@ -106,7 +147,7 @@ export function pushKind(data: Record<string, unknown> | undefined): string {
  */
 export async function startPushNotifications(userId: string): Promise<void> {
   if (!isNativeApp() || !Capacitor.isNativePlatform()) return
-  if (startedForUser === userId) return
+  if (startedForUser === userId && !unsaved) return
 
   const stopped = stopPushNotifications()
   const mine = ++turn
@@ -130,7 +171,7 @@ export async function startPushNotifications(userId: string): Promise<void> {
   const added = await Promise.all([
     PushNotifications.addListener('registration', (ev) => {
       // Signed out since: the token must not go back to the server.
-      if (!over()) void registerTokenWithServer(ev.value, platform)
+      if (!over()) void registerTokenWithServer(ev.value, platform, userId, over)
     }),
     PushNotifications.addListener('registrationError', (err) => {
       console.warn('Push registration error', err)
@@ -160,6 +201,7 @@ export async function stopPushNotifications(): Promise<void> {
   turn++
   lastToken = null
   startedForUser = null
+  unsaved = false
   const old = handles
   handles = []
   for (const h of old) await h.remove()
@@ -179,10 +221,19 @@ export async function signOutOfPush(signOut: () => Promise<void>): Promise<void>
   // From here a token that arrives late is not registered again.
   turn++
   lastToken = null
+  noteRegistration(null)
   if (token && !cantReachAccount()) {
     removing = true
+    // Not cancelled when the wait ends: the server may carry it out anyway, and `unanswered` says when it has answered.
+    const removal = removeTokenFromServer(token)
+    const answered: Promise<void> = removal
+      .catch(() => {})
+      .then(() => {
+        if (unanswered === answered) unanswered = null
+      })
+    unanswered = answered
     try {
-      await withTimeLimit(SIGN_OUT_WAIT_MS, (signal) => removeTokenFromServer(token, signal))
+      await withTimeLimit(SIGN_OUT_WAIT_MS, () => removal)
     } catch (err) {
       console.warn('Push token not removed on sign-out', err)
     } finally {
@@ -215,6 +266,7 @@ export async function turnOffPushNotifications(): Promise<void> {
     const mine = turn
     // Looked at afresh: an account that is only slow to load must not lose its notifications.
     if ((await hasSavedSession()) || mine !== turn) return
+    noteRegistration(null)
     await PushNotifications.unregister()
   } catch (err) {
     console.warn('Push not turned off', err)
