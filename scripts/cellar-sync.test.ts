@@ -179,3 +179,37 @@ test('a change held while it is sent directly keeps the Pro mark (#564)', (t) =>
   sync.holdUpsert('me', wine('free'), 'enjoyment', 2)
   assert.deepEqual(sync.loadOutbox('me').map((e: { pro?: true }) => e.pro), [true, undefined])
 })
+
+test('a removal is held while it is sent, let go by its own time only, and never costs a waiting photo on a full phone (#658)', () => {
+  const store = new Map<string, string>()
+  let room = Infinity
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => store.get(key) ?? null,
+    removeItem: (key: string) => void store.delete(key),
+    setItem: (key: string, value: string) => {
+      if (value.length > room) throw new Error('full')
+      store.set(key, value)
+    },
+  } })
+  try {
+    const waiting = wine('photo', { photos: ['data:image/jpeg;base64,AAAA'] })
+    sync.saveOutbox('u', sync.queueUpsert([], waiting, undefined, 1))
+    sync.holdDelete('u', 'gone', 2)
+    assert.deepEqual(sync.loadOutbox('u').map(sync.outboxEntryId), ['photo', 'gone'])
+    // Added again: that one is newer, and stays.
+    sync.saveOutbox('u', sync.queueUpsert(sync.loadOutbox('u'), wine('gone'), undefined, 3))
+    sync.letGo('u', 'gone', 2)
+    assert.deepEqual(sync.loadOutbox('u').map((e: { op: string }) => e.op), ['upsert', 'upsert'])
+    sync.letGo('u', 'gone', 3)
+    assert.deepEqual(sync.loadOutbox('u').map(sync.outboxEntryId), ['photo'])
+    room = store.get(sync.cellarOutboxKey('u'))!.length
+    sync.holdDelete('u', 'gone', 4)
+    assert.deepEqual(sync.loadOutbox('u')[0].wine.photos, waiting.photos)
+    assert.equal(sync.hasUnsentPhotos(sync.loadOutbox('u')[0]), true)
+    assert.equal(sync.hasUnsentPhotos({ op: 'delete', id: 'gone', queuedAt: 4 }), false)
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'localStorage', before)
+    else delete (globalThis as { localStorage?: unknown }).localStorage
+  }
+})

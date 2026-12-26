@@ -120,6 +120,21 @@ export function holdUpsert(userId: string, wine: Wine, pref: RankingPreference, 
   if (!hold(wine)) hold(withoutLocalPhotos(wine))
 }
 
+/** The same for a removal (#658). Without room for it, nothing in the queue changes. */
+export function holdDelete(userId: string, id: string, queuedAt: number): void {
+  write(cellarOutboxKey(userId), queueDelete(loadOutbox(userId), id, queuedAt))
+}
+
+/** The direct send is over. A newer change to this wine has taken its place in the queue, and stays. */
+export function letGo(userId: string, id: string, queuedAt: number): void {
+  saveOutbox(userId, loadOutbox(userId).filter((e) => outboxEntryId(e) !== id || e.queuedAt !== queuedAt))
+}
+
+/** A change that sends photos of its own, which a slow connection may never get through. */
+export function hasUnsentPhotos(entry: OutboxEntry): boolean {
+  return entry.op === 'upsert' && withoutLocalPhotos(entry.wine) !== entry.wine
+}
+
 export function clearCellarCache(userId: string): void {
   try {
     localStorage.removeItem(cellarCacheKey(userId))
