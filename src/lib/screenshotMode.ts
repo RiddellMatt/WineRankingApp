@@ -3,7 +3,8 @@ import { MOBILE_APP_SCHEME } from './mobileDeepLinks'
 /**
  * Screenshot mode, for the "iOS simulator screenshots" workflow in
  * codemagic.yaml only. That build sets VITE_SCREENSHOT_MODE=1 and leaves out
- * the Supabase keys, so the app runs on the phone alone with a sample cellar,
+ * the Supabase keys, so the app runs on the phone alone, with a sample cellar
+ * unless the start screen is `first-run`,
  * and a deep link such as com.northline.decanti://screenshot/recap opens a
  * screen to capture. Release builds never set the flag, so none of it runs.
  */
@@ -13,8 +14,9 @@ export const SCREENSHOT_EVENT = 'decanti:screenshot'
 
 // `ocr` opens the on-device OCR check (src/lib/ocrCheck.ts) and runs the SIMD
 // core, then the plain one; `ocr-plain` runs the plain core only.
+// `first-run` opens the app with nothing seeded or answered (src/screenshot/startCellar.ts).
 // `menu` to `quiz` show real screens with sample data (src/screenshot/sampleScreens.ts).
-export const SCREENSHOT_SCREENS = ['cellar', 'add', 'recap', 'toasts', 'menu', 'menu-save', 'pro', 'share', 'after-save', 'rank', 'wine', 'ranking', 'shop', 'badge-tiers', 'quiz', 'ocr', 'ocr-plain'] as const
+export const SCREENSHOT_SCREENS = ['cellar', 'add', 'recap', 'toasts', 'menu', 'menu-save', 'pro', 'share', 'after-save', 'rank', 'wine', 'ranking', 'shop', 'badge-tiers', 'quiz', 'first-run', 'ocr', 'ocr-plain'] as const
 export type ScreenshotScreen = (typeof SCREENSHOT_SCREENS)[number]
 
 /** Carries the sample menu to MenuScan, which shows it as scan results. */
