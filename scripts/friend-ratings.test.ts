@@ -206,17 +206,28 @@ test("each friend's wine is read once, not once per menu line", () => {
   assert.ok(once > 0)
   for (let line = 0; line < 100; line++) lib.isSameWine({ winery: 'Penfolds', name: `Bin ${line}` }, w)
   assert.equal(reads, once)
+  // The same for a whole list, matching lines and others. The style layer looks at the region
+  // again, so every line here is the wine or its winery's.
+  const list = [sam(w)]
+  lib.findFriendRatings({ winery: 'Penfolds', name: 'Bin 389' }, list)
+  const listed = reads
+  for (let line = 0; line < 100; line++) lib.findFriendRatings({ winery: 'Penfolds', name: line % 2 ? 'Bin 389' : `Bin ${line}` }, list)
+  assert.equal(reads, listed)
 })
 
-test('500 friend wines and 100 menu lines are matched in under a second', () => {
+// Most lines matching, with long names, is the slow case: every match used to read its line
+// again for each of the 500 wines (over 2 s on the build machine). Reading it once takes about 0.1 s,
+// so the bound is the spec's one second: room for a loaded machine, under half what it did.
+test('500 friend wines and 100 menu lines, 75 of them matching, take under a second', () => {
+  const name = (n: number) => `Cuvee ${n} Malbec Reserve`
+  const winery = (i: number) => `Maker${i} Family Cellars`
   const list = Array.from({ length: 500 }, (_, i) =>
-    sam(wine(`Cuvee ${1000 + i} Merlot`, 8, { winery: `Maker${i}`, varietal: 'Merlot', region: 'Napa Valley' })))
+    sam(wine(name(1000 + i), 8, { winery: winery(i), varietal: 'Malbec', region: 'Napa Valley' })))
   const start = performance.now()
   const levels = Array.from({ length: 100 }, (_, i) =>
-    // Every tenth line is a wine a friend has.
-    lib.findFriendRatings({ winery: `Maker${i}`, name: `Cuvee ${i % 10 ? 5000 + i : 1000 + i} Merlot` }, list).level)
+    lib.findFriendRatings({ winery: winery(i), name: name(i < 75 ? 1000 + i : 5000 + i) }, list).level)
   const ms = performance.now() - start
-  assert.equal(levels.filter((level) => level === 'wine').length, 10)
-  assert.equal(levels.filter((level) => level === 'winery').length, 90)
+  assert.equal(levels.filter((level) => level === 'wine').length, 75)
+  assert.equal(levels.filter((level) => level === 'winery').length, 25)
   assert.ok(ms < 1000, `took ${Math.round(ms)} ms`)
 })

@@ -2,7 +2,7 @@ import { REGIONS, VARIETALS } from '../scanner'
 import { findPhrase, findRegion } from '../textMatch'
 import type { Wine } from '../types'
 import { wineEnjoyment } from './ranking'
-import { sameBottleFinder } from './sameBottle'
+import { sameBottleMatcher } from './sameBottle'
 import { formatScoreAverage, formatScoreOutOf } from './scoreScale'
 import { canonicalGrape } from './tasteQuiz'
 
@@ -84,17 +84,18 @@ function containsAll(haystack: Set<string>, words: string[]): boolean {
   return words.length > 0 && words.every((w) => haystack.has(w))
 }
 
-type Finder = ReturnType<typeof sameBottleFinder>
+type Matcher = ReturnType<typeof sameBottleMatcher>
 
 /** Each friend's wine is read once, however many menu lines it is compared with. */
-const finders = new WeakMap<Wine, Finder>()
-/** And one finder for a whole list, which says quickly that a line is none of them. */
-const listFinders = new WeakMap<readonly FriendWine[], Finder>()
+const matchers = new WeakMap<Wine, Matcher>()
+/** A friends' list is read once, however many menu lines it is compared with. */
+const listMatchers = new WeakMap<readonly FriendWine[], Matcher>()
 
-function anySameWine(query: WineQuery, friendWines: readonly FriendWine[]): boolean {
-  let find = listFinders.get(friendWines)
-  if (!find) listFinders.set(friendWines, (find = sameBottleFinder(friendWines.map((f) => f.wine))))
-  return find({ winery: query.winery ?? '', name: query.name }) !== undefined
+/** The list's wines a line is. The line is read once, not once for each wine. */
+function sameWines(query: WineQuery, friendWines: readonly FriendWine[]): Set<Wine> {
+  let match = listMatchers.get(friendWines)
+  if (!match) listMatchers.set(friendWines, (match = sameBottleMatcher(friendWines.map((f) => f.wine))))
+  return new Set(match({ winery: query.winery ?? '', name: query.name }))
 }
 
 /**
@@ -102,9 +103,9 @@ function anySameWine(query: WineQuery, friendWines: readonly FriendWine[]): bool
  * winery and name count: a menu line's other text can hold another wine's words.
  */
 export function isSameWine(query: WineQuery, wine: Wine): boolean {
-  let find = finders.get(wine)
-  if (!find) finders.set(wine, (find = sameBottleFinder([wine])))
-  return find({ winery: query.winery ?? '', name: query.name }) !== undefined
+  let match = matchers.get(wine)
+  if (!match) matchers.set(wine, (match = sameBottleMatcher([wine])))
+  return match({ winery: query.winery ?? '', name: query.name }).length > 0
 }
 
 /** Same producer: every word of the friend's winery appears in what we know. */
@@ -157,7 +158,8 @@ export function findFriendRatings(query: WineQuery, friendWines: readonly Friend
   const rated = friendWines.filter((f) => f.wine.status !== 'wishlist' && wineEnjoyment(f.wine) > 0)
   if (rated.length === 0 || !query.name.trim()) return null
 
-  const same = anySameWine(query, friendWines) ? rated.filter((f) => isSameWine(query, f.wine)) : []
+  const matched = sameWines(query, friendWines)
+  const same = rated.filter((f) => matched.has(f.wine))
   if (same.length > 0) return summarize('wine', query.name.trim(), same)
 
   const winery = rated.filter((f) => isSameWinery(query, f.wine))
