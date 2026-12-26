@@ -50,7 +50,13 @@ appId: com.northline.decanti
 - tapOn: "Photo, (June 15|.*202[0-9]).*"
 - waitForAnimationToEnd:
     timeout: 3000
-# One tap should do. If the picker stays up, it wants its own button, at the top.
+# One tap should do, as it did on iOS 16.4. The picker takes a moment to close, so
+# wait for that: only one that stays up wants its own button, at the top. Neither
+# step can fail the flow. "Scan again" and the app's evidence decide.
+- extendedWaitUntil:
+    notVisible: "Photo, (June 15|.*202[0-9]).*"
+    timeout: 15000
+    optional: true
 - runFlow:
     when:
       visible: "Photo, (June 15|.*202[0-9]).*"
@@ -58,6 +64,7 @@ appId: com.northline.decanti
       - tapOn:
           text: "Add|Choose|Done"
           above: "Photo, (June 15|.*202[0-9]).*"
+          optional: true
 # Only results have this button. Which wines they name is the app's own evidence.
 - extendedWaitUntil:
     visible: "Scan again"
