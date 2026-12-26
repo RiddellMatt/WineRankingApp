@@ -3,6 +3,7 @@ import { normalizeWithFriendIds } from './wineWithFriends'
 import { mergeComparedWithIds } from './wineComparisons'
 import { withSupabaseAuthRetry } from './supabaseAuthRetry'
 import { getSupabase, type WineRow } from './supabase'
+import { isFreeCellarFullError } from './cellarLimits'
 import { assertCleanText } from './contentFilter'
 import { applyCompositeRating, resolveRankingPreference, wineEnjoyment } from './ranking'
 import { toTenPoint } from './scoreScale'
@@ -145,8 +146,26 @@ export async function upsertWine(
   waitAgain?.()
   const write = getSupabase().from('wines').upsert(row)
   const { error, status } = await (signal ? write.abortSignal(signal) : write)
-  if (error) throw Object.assign(error, { status })
+  if (error) {
+    const refused = Object.assign(error, { status })
+    if (!isFreeCellarFullError(refused)) throw refused
+    stopIfCancelled(signal)
+    waitAgain?.()
+    if (!(await updateStoredWine(userId, row, signal))) throw refused
+  }
   return applyCompositeRating(normalized, resolved)
+}
+
+/**
+ * A full free cellar refuses an upsert of a wine it already holds, because the
+ * database checks it as a new one first (#581). A plain update can't add a wine,
+ * and still can't move a wishlist bottle into a full cellar. False: not stored.
+ */
+async function updateStoredWine(userId: string, row: ReturnType<typeof wineToRow>, signal?: AbortSignal): Promise<boolean> {
+  const write = getSupabase().from('wines').update(row).eq('id', row.id).eq('user_id', userId).select('id')
+  const { data, error, status } = await (signal ? write.abortSignal(signal) : write)
+  if (error) throw Object.assign(error, { status })
+  return data.length > 0
 }
 
 /** Fails as a dropped connection does when the server doesn't answer in time (#658). */
