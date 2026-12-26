@@ -120,10 +120,13 @@ import {
 } from './lib/userGuide'
 import { STORAGE_PREFIX } from './brand'
 import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, qualifyInvite, upsertWine } from './lib/wineDb'
-import { SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
+import { NoAnswerError, SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
+  hasUnsentPhotos,
+  holdDelete,
   holdUpsert,
+  letGo,
   type OutboxEntry,
   applyOutbox,
   loadOutbox,
@@ -2365,16 +2368,13 @@ export default function App() {
       // The queue passes over it meanwhile (`isSentDirectly`).
       const heldAt = Date.now()
       holdUpsert(userId, wine, rankingPreference, heldAt, proRef.current)
-      /** A newer change to this wine has taken its place in the queue, and stays. */
-      const letGo = () =>
-        saveOutbox(userId, loadOutbox(userId).filter((e) => outboxEntryId(e) !== wine.id || e.queuedAt !== heldAt))
       try {
         const wasQualified = profile?.referralStatus === 'qualified'
         // No answer in time is a dropped connection: the form doesn't wait for ever.
         const synced = await sendDirect(userId, wine.id, () =>
           withTimeLimit(SAVE_WAIT_MS, async (signal) => {
-            const saved = await upsertWine(userId, wine, rankingPreference, { signal, qualify: false })
-            letGo()
+            const saved = await upsertWine(userId, wine, rankingPreference, { signal })
+            letGo(userId, wine.id, heldAt)
             return saved
           }),
         )
@@ -2410,7 +2410,7 @@ export default function App() {
           })().catch((e: unknown) => console.error(e))
         }
       } catch (e) {
-        letGo()
+        letGo(userId, wine.id, heldAt)
         // Changed or removed again while this was on its way: that one counts, whatever became of this.
         if (isQueued(cloudUser.id, wine.id)) {
           announceKept()
@@ -2521,11 +2521,6 @@ export default function App() {
   }
   /** The account whose queue has a wine the free cap refused, kept because the server may have missed a purchase (#564). */
   const heldForProRef = useRef<string | null>(null)
-  /** Which wines those are, as `account:wine`. One is held only while it is still queued. */
-  const heldWineKeysRef = useRef(new Set<string>())
-  function heldEntries(userId: string): OutboxEntry[] {
-    return loadOutbox(userId).filter((e) => e.op === 'upsert' && heldWineKeysRef.current.has(`${userId}:${e.wine.id}`))
-  }
   /**
    * A full free cellar is no final answer while the screen says Pro, nor for a change
    * made under Pro until the launch check has had its answer: someone else signing in
@@ -2541,7 +2536,6 @@ export default function App() {
     // The launch check ended unanswered and only a later read came: run it again, so the store is asked.
     if (!proRef.current && undecided && loaded && !launchRunningRef.current) setProfileRetry((n) => n + 1)
     heldForProRef.current = userId
-    heldWineKeysRef.current.add(`${userId}:${outboxEntryId(entry)}`)
     return true
   }
   /** The plan was just settled: a send already running may have been answered before that, so another follows it. */
@@ -2587,12 +2581,23 @@ export default function App() {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return left
       for (const entry of queued) tried.add(keyOf(entry))
       const result = await flushOutbox(queued, {
-        upsert: (wine, pref) => still(() => upsertWine(userId, wine, pref ?? rankingPreference)),
+        // Without an answer it ends and is tried again later: nothing else is sent while it is out (#580).
+        upsert: async (wine, pref) => {
+          const saved = await still(() =>
+            withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(userId, wine, pref ?? rankingPreference, { signal, waitAgain })),
+          )
+          await qualifyInvite(saved)
+          return saved
+        },
         remove: (id) => still(() => deleteWine(userId, id)),
         // A refusal nobody is there to be told about: asked again when the account is open.
         isTemporary: (error, entry) => !isOpen() || isTemporaryFailure(error) || hold(error, entry),
+        // A photo too big for this connection is one too, and mustn't hold back the rest.
         mayBeThisChange: (error, entry) =>
-          isOpen() && !isNetworkError(error) && (mayBeThisChange(error) || hold(error, entry)),
+          isOpen() &&
+          (isNetworkError(error)
+            ? error instanceof NoAnswerError && hasUnsentPhotos(entry)
+            : mayBeThisChange(error) || hold(error, entry)),
       })
       // Keep anything queued while this ran, and whatever didn't go through.
       const sent = new Set(
@@ -2839,10 +2844,17 @@ export default function App() {
       if (awayRef.current) showToast(REMOVED_ON_PHONE)
       else sendSoon()
     } else if (cloudUser) {
+      // Kept on the phone while it is on its way, as a save is (#658).
+      const heldAt = Date.now()
+      holdDelete(cloudUser.id, wine.id, heldAt)
       try {
-        await sendDirect(cloudUser.id, wine.id, () => deleteWine(cloudUser.id, wine.id))
+        await sendDirect(cloudUser.id, wine.id, async () => {
+          await deleteWine(cloudUser.id, wine.id)
+          letGo(cloudUser.id, wine.id, heldAt)
+        })
         sendSoon()
       } catch (e) {
+        letGo(cloudUser.id, wine.id, heldAt)
         // Added again while this was on its way: that one counts.
         if (isQueued(cloudUser.id, wine.id)) return sendSoon()
         saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
@@ -2974,12 +2986,14 @@ export default function App() {
       if (cloudUser && awayRef.current) {
         queueChange(cloudUser.id, ...next.filter((w) => brought.has(w.id)))
       } else if (cloudUser) {
-        // A wine the free cap refused still waits in the queue. Sent here it would have the whole import refused (#564).
-        const held = new Set(heldEntries(cloudUser.id).map(outboxEntryId))
-        queueChange(cloudUser.id, ...next.filter((w) => held.has(w.id) && brought.has(w.id)))
-        const synced = await bulkUpsertWines(cloudUser.id, next.filter((w) => !held.has(w.id)), rankingPreference)
+        // A wine whose last change is queued or on its way takes its turn there: a removal that lands later would
+        // take what the file brought (#658), and one the free cap refused would have the whole import refused (#564).
+        const queued = new Set(loadOutbox(cloudUser.id).map(outboxEntryId))
+        const waits = next.filter((w) => queued.has(w.id) || isSentDirectly(cloudUser.id, w.id))
+        queueChange(cloudUser.id, ...waits.filter((w) => brought.has(w.id)))
+        const synced = await bulkUpsertWines(cloudUser.id, next.filter((w) => !waits.includes(w)), rankingPreference)
         if (accountRef.current !== cloudUser.id) return
-        const shown = applyOutbox(synced, heldEntries(cloudUser.id))
+        const shown = applyOutbox([...synced, ...waits], loadOutbox(cloudUser.id))
         setWines(shown)
         winesRef.current = shown
         sendSoon()
