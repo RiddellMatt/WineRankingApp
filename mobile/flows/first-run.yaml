@@ -1,0 +1,50 @@
+# A new person's first launch, with no server: an empty cellar, then a first wine typed in (#519).
+# The welcome screen and "Try it first" need a server, so they aren't in it.
+# screen: first-run
+# fresh: yes
+# needs: start-empty empty-cellar cellar:1:Simulator-Red
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- assertVisible: "Tried ?\\(0\\)"
+- takeScreenshot: empty
+- tapOn: "Add"
+# Short, slow swipes until it is high enough. Each moves less than the
+# screen holds, so momentum can't carry it past. The list ends above the note
+# "Your cellar is saved on this phone only." (builds with no server), so one
+# more short swipe takes the target clear of that edge and the tab bar.
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Type it in"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Simulator Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- takeScreenshot: saved
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Simulator Red, show details"
+    timeout: 15000
+- takeScreenshot: first-wine
