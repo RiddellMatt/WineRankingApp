@@ -93,8 +93,12 @@ export async function openSampleScreen(screen: SampleScreen, app: AppControls): 
       // Saving from a menu is a Pro feature, and this build has no account to be Pro with.
       app.setPlan({ accountId: null, pro: true })
       app.setView('scan')
-      await until(() => document.querySelector('.menu-scan') !== null, 10)
-      window.dispatchEvent(new CustomEvent(SCREENSHOT_MENU_EVENT, { detail: SAMPLE_MENU }))
+      // Sent until the results show: the scan screen is on the page a moment before it listens.
+      await until(() => {
+        if (document.querySelector(SCREENS.menu)) return true
+        window.dispatchEvent(new CustomEvent(SCREENSHOT_MENU_EVENT, { detail: SAMPLE_MENU }))
+        return false
+      }, 10)
       break
     case 'menu-save':
       // Nobody gets here while the app is still starting: the native tab bar is up first.
