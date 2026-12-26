@@ -200,10 +200,8 @@ export interface CellarMatch {
   hasVintage: boolean
 }
 
-/** Finds the tried wine a menu line is. Reads each bottle and each line once. */
-export function sameBottleFinder(
-  cellar: readonly Wine[],
-): (menu: BottleText & { vintage?: number | null }) => CellarMatch | undefined {
+/** Every tried wine a menu line is, newest first. Reads each bottle once, and each line once. */
+export function sameBottleMatcher(cellar: readonly Wine[]): (menu: BottleText) => Wine[] {
   // Many bottles share a grape or a region.
   const read = new Map<string, NameParts>()
   const saved = (text = '') => {
@@ -225,16 +223,26 @@ export function sameBottleFinder(
       return { bottle, places, placesKey: places.join('|') }
     })
   return (menu) => {
-    if (!menu.name.trim()) return undefined
+    if (!menu.name.trim()) return []
     // Read again only for a saved region the word lists don't know.
     const readings = new Map<string, Bottle>()
-    const same = bottles
+    return bottles
       .filter(({ bottle, places, placesKey }) => {
         let theirs = readings.get(placesKey)
         if (!theirs) readings.set(placesKey, (theirs = readBottle(menu, places)))
         return isSameBottle(bottle, theirs)
       })
       .map(({ bottle }) => bottle.wine)
+  }
+}
+
+/** Finds the tried wine a menu line is. */
+export function sameBottleFinder(
+  cellar: readonly Wine[],
+): (menu: BottleText & { vintage?: number | null }) => CellarMatch | undefined {
+  const match = sameBottleMatcher(cellar)
+  return (menu) => {
+    const same = match(menu)
     if (same.length === 0) return undefined
     const rated = same.filter((wine) => wineEnjoyment(wine) > 0)
     const pick = rated.length > 0 ? rated : same

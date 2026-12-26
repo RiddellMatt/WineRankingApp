@@ -53,7 +53,7 @@ const STYLE_WORDS = new Set([
   'old', 'vine', 'vines', 'vieilles', 'vignes', 'single', 'barrel', 'vintage', 'crianza', 'joven', 'vin', 'vino',
   'kabinett', 'spatlese', 'auslese', 'beerenauslese', 'trockenbeerenauslese', 'trocken', 'late', 'harvest', 'ice',
   'dessert', 'sparkling', 'tawny', 'ruby', 'lbv', 'year', 'years', 'bin', 'noir', 'gris', 'pinot',
-  'oaked', 'unoaked', 'chilled', 'orange', 'nouveau', 'sangria', 'vermouth', 'pet', 'nat',
+  'oaked', 'unoaked', 'chilled', 'orange', 'nouveau', 'sangria', 'vermouth', 'pet', 'nat', 'argentino',
   'valley', 'county', 'coast', 'hills', 'river', 'mountain', 'district', 'north', 'south',
 ])
 
@@ -66,6 +66,9 @@ export const STYLE_NAMES: readonly (readonly string[])[] = [
   ['appassimento'], ['vin', 'santo'], ['black', 'label'], ['signature', 'red'], ['classic', 'red'],
   ['founders', 'reserve'], ['winemakers', 'blend'],
 ]
+
+/** One letter from a place, but a word of its own: Catena's Malbec Argentino isn't their Malbec. */
+const NOT_MISREAD = new Set(['argentino'])
 
 /** How dry it is. */
 const SWEETNESS_WORDS = new Set(['brut', 'extra', 'dry', 'sec', 'demi', 'doux'])
@@ -292,7 +295,8 @@ export function readPieces(words: readonly string[], places: readonly string[] =
   take(words)
   if (!exact && left.some((word) => word != null)) {
     const known = [...places.flatMap((place) => place.split(' ')), ...PHRASE_WORDS]
-    take(left.map((word) => (word == null ? '' : (known.find((w) => w === word) ?? known.find((w) => sameWord(w, word)) ?? word))))
+    const spell = (word: string) => known.find((w) => w === word) ?? known.find((w) => sameWord(w, word)) ?? word
+    take(left.map((word) => (word == null ? '' : NOT_MISREAD.has(word) ? word : spell(word))))
   }
 
   left.forEach((word, i) => {
@@ -332,10 +336,10 @@ export function isIdentifyingWord(word: string): boolean {
   return !STYLE_WORDS.has(word) && !SWEETNESS_WORDS.has(word) && !/^\d{1,2}$/.test(word)
 }
 
-/** Nothing but grapes, places and colours: "Cabernet Sauvignon", "Chianti Classico", "Rosé". */
+/** Nothing but grapes, places and colours: "Cabernet Sauvignon", "Chianti Classico", "Rosé", "Malbec Argentino". */
 export function isGrapeOrRegionOnly(name: string, ownRegion?: string): boolean {
   return !readPieces(tellingWords(name), unknownPlaces(ownRegion ?? '')).some(
-    (piece) => piece.kind === 'rest' || piece.kind === 'sweetness',
+    (piece) => (piece.kind === 'rest' && !NOT_MISREAD.has(piece.id)) || piece.kind === 'sweetness',
   )
 }
 
