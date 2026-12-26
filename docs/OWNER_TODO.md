@@ -20,7 +20,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 **Reply to Claude in chat**
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
+2. Approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
 3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
@@ -43,7 +43,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-3. [Move decantiwine.com to Cloudflare](#move-the-website-to-cloudflare-then-make-the-repo-private), so the repo can go private. About 15 minutes.
+3. [Point decantiwine.com at the Cloudflare copy](#move-the-website-to-cloudflare-then-make-the-repo-private), so the repo can go private. About 10 minutes.
 4. [Confirm the AI scan billing project](#ai-scan-billing-one-thing-to-confirm-597) (#597), 1 minute. The photo question (#639) waits on it.
 5. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
 6. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
@@ -152,13 +152,10 @@ Added 2026-12-24 by the night shift, order changed the same night. Two database 
 
 ### Move the website to Cloudflare, then make the repo private
 
-- [ ] **Move decantiwine.com's DNS to Cloudflare** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3), open since 2026-12-18). About 15 minutes at a computer.
-  1. In Cloudflare, add `decantiwine.com` as a site. It copies the domain's existing DNS records.
-  2. Before switching, compare Cloudflare's list with GoDaddy's DNS page. Every record must be there, above all the email ones (MX and TXT): info@decantiwine.com runs on them. If one is missing, add it, or send Claude a screenshot of both lists.
-  3. At GoDaddy, change the domain's nameservers to the two Cloudflare gives you. The domain stays registered at GoDaddy. If you set up [Google Search Console](#launch-plan-547-2026-12-23) after this, add its TXT record in Cloudflare instead.
-  4. Send a test email to info@decantiwine.com and check that it arrives.
-  5. In Cloudflare, make an API token with **Cloudflare Pages: Edit**, and save it in this repo under Settings → Secrets and variables → Actions as `CLOUDFLARE_API_TOKEN`. Never paste it in chat.
-  6. Tell Claude in chat. Claude moves the website's deploy and checks that the site loads, then goes through switching the repo to private with you.
+- [ ] **Point decantiwine.com at the Cloudflare copy, then make the repo private** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). About 10 minutes at a computer, after Claude says the Cloudflare copy works.
+  1. In Cloudflare, open Workers & Pages → `decanti-site` → Custom domains. Add `decantiwine.com`, then `www.decantiwine.com`, and accept the DNS change it offers. Leave every other DNS record alone.
+  2. Tell Claude in chat. Claude checks the site, the sign-in pages and email records.
+  3. Go through switching the repo to private with Claude. Codemagic and Claude's GitHub app need to keep their access.
   Why: this repo is public, and the website can't stay on GitHub's free hosting once it's private.
 
 ### Night shift, 2026-12-24 (log on #457)
@@ -247,7 +244,7 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 - [ ] **Set up Google Search Console for decantiwine.com** (2026-12-23, issue #547; click-by-click directions are in [#598](https://github.com/RiddellMatt/WineRankingApp/issues/598), as you asked on 2026-12-24). Free, about 10 minutes, before release.
   1. Go to https://search.google.com/search-console and add a property of type **Domain**: `decantiwine.com`.
-  2. Google shows a TXT record. Add it at GoDaddy, which hosts this domain's DNS (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify. (Corrected 2026-12-24: the domain's name servers are GoDaddy's, not Cloudflare's.)
+  2. Google shows a TXT record. Add it in Cloudflare, which hosts this domain's DNS since 2026-12-26 (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify.
   3. Tell Claude when it's verified, or comment on #598.
   Why: the website has no traffic measurement, and Search Console only collects data from the day it's set up.
 
@@ -335,7 +332,7 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 ### Support page (#440)
 
 - [ ] **Point the store listings' support link at the new support page** (2026-12-22, issue #440). Do this after the pull request merges and `https://decantiwine.com/support.html` opens.
-  1. ~~Send one test message to info@decantiwine.com from another address~~ (sent 2026-12-24). Left: confirm it reached an inbox someone reads.
+  1. ~~Send one test message to info@decantiwine.com from another address~~ (done 2026-12-26: Matt sent one and saw it arrive).
   2. App Store: tell Claude in chat to change the support link to `https://decantiwine.com/support.html`. Claude shows the before → after, and once you approve, sends it with `scripts/asc/run.py --write`.
   3. Google Play: when the listing exists, put the same address in Play Console → Store settings → Store listing contact details → Website.
   Why: Apple requires a support link that gets people help. The listing points at the homepage today, and the new page sends everyone to that inbox.
@@ -355,7 +352,7 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   Both links are already in the code (`src/brand.ts`): App Store `https://apps.apple.com/app/id6829230183` and Google Play `https://play.google.com/store/apps/details?id=com.northline.decanti`. Until a store is switched on, the website and share pages say "Coming soon" and show no button for it.
   1. When the App Store version is released (not just approved), open `https://apps.apple.com/app/id6829230183` on your phone and check it shows Decanti. Do the same for the Google Play link when Android is live. Each store goes live on its own; switch on only the ones that load.
   2. Tell Claude "the App Store (and/or Play) listing is live". Claude sets `APP_STORE_LIVE` / `PLAY_STORE_LIVE` to `true` in `src/brand.ts`, copies the URL into `data-app-store` / `data-play-store` on the six site pages, adds the store's official badge (accept the badge terms under "Website badges and icon (#515)" first: the site won't build without it), changes the home page's "Where can I get it?" answer from "coming soon" to "is on the App Store and Google Play" once both are live (the tests fail until all of this matches) and opens a pull request. Merge it.
-  3. Redeploy the website: merging to `main` runs "Deploy to GitHub Pages" (GitHub → Actions). Check that run finished green, or start it by hand there with Run workflow. This also turns on the iPhone Smart App Banner.
+  3. Redeploy the website: merging to `main` runs "Deploy to Cloudflare Pages" (GitHub → Actions). Check that run finished green, or start it by hand there with Run workflow. This also turns on the iPhone Smart App Banner.
   4. Nothing to redeploy for shared links: since #516 they open `share.html` and `top.html` on the website, so step 3 covers them. (The one-time function deploy that needed is done.)
   5. Check: open `https://decantiwine.com/` and a shared wine link on an iPhone. You should see the App Store badge on both (and no "Coming soon"), and tapping it should open the listing.
   Why: share pages and invites are how friends find Decanti; until this is done they have nowhere to send people, and switching on early would send them to a dead listing.
@@ -602,6 +599,8 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 - [x] **Add three secrets in Supabase** (2026-12-25, issue #615). Done 2026-12-26: Matt said in chat that all three are set. Claude can't read them, so whether Apple accepts them shows only in the iPhone check, under [Apple sign-in and account deletion](#apple-sign-in-and-account-deletion-615).
 - [x] **Tell Claude the secrets are in** (2026-12-25, issue #615). Done 2026-12-26: `delete-account` version 11 is live from `main`, sign-in still required. Checked with a throwaway guest account: no session is refused, no confirmation is refused, and a confirmed delete removed it.
 - [x] **Check Client IDs, generate a new secret, paste it and test it** (2026-12-26, issue #637). Done 2026-12-26: Client IDs are right, the new secret is saved, and Matt's test sign-in ended on "Your email is confirmed". The sign-in log shows the Apple login at 19:03 UTC.
+- [x] **Move the DNS to Cloudflare** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Done 2026-12-26: all 24 records were copied, and the public registry lists Cloudflare's nameservers. A test email to info@decantiwine.com arrived. The domain stays registered at GoDaddy.
+- [x] **Save the `CLOUDFLARE_API_TOKEN` secret in this repo** (2026-12-24). Matt said in chat on 2026-12-26 that it's in. The first deploy shows whether it works.
 - [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). Cap: $25 a month, prepaid. The project is still open, under [AI scan billing: one thing to confirm](#ai-scan-billing-one-thing-to-confirm-597).
 - [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.
 - [x] **Let Claude deploy `dispatch-notification-push`** (2026-12-25, issue #610). Deployed 2026-12-26 UTC as version 22, after pull request #667 merged. A real call answered 200, and the log shows no errors.
