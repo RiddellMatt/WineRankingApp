@@ -17,6 +17,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#686](https://github.com/RiddellMatt/WineRankingApp/pull/686): Empty cellar: the example wine's name breaks only between words at large text
 - [ ] [#689](https://github.com/RiddellMatt/WineRankingApp/pull/689): Limit wine photo addresses to our own storage (#608)
 - [ ] [#693](https://github.com/RiddellMatt/WineRankingApp/pull/693): A reaction to a friend's badge or journey sends a notice (#622)
+- [ ] [#701](https://github.com/RiddellMatt/WineRankingApp/pull/701): Name the badge or journey in a reaction notice
 
 ### Do now, on your phone
 

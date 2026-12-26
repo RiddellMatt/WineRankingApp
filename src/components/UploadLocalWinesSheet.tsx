@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 
 interface Props {
@@ -9,17 +11,30 @@ interface Props {
   busy?: boolean
   onUpload: () => void
   onUpgrade: () => void
+  /** "Not now": the wines aren't offered again. */
   onDismiss: () => void
+  /** Closed without an answer, by a tab tap: they are offered again. */
+  onLater: () => void
 }
 
 /**
  * Offered once someone signs in to an empty account while wines are saved on
  * this device. Says up front when a free account holds fewer than they have.
  */
-export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUpload, onUpgrade, onDismiss }: Props) {
+export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUpload, onUpgrade, onDismiss, onLater }: Props) {
   const overCap = !pro && fitsFree < total
   const plural = (n: number) => `${n} wine${n === 1 ? '' : 's'}`
-  const sheet = useSheetDismiss({ onClose: onDismiss, locked: busy })
+  const later = useRef(false)
+  const sheet = useSheetDismiss({ onClose: () => (later.current ? onLater() : onDismiss()), locked: busy })
+  useTabTap({
+    // Already sliding away after "Not now": that answer counts.
+    close: () => (sheet.closing ? onDismiss() : onLater()),
+    slideClose: () => {
+      later.current = !sheet.closing
+      void sheet.close(true)
+    },
+    busy: () => busy,
+  })
 
   return (
     <div

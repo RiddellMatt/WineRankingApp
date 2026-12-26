@@ -13,6 +13,7 @@ import {
   type ImportPreview,
 } from '../lib/wineImport'
 import { readImportFile } from '../lib/importFile'
+import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 
 /** Every format the importer reads by itself, so people pick their export as it came. */
@@ -141,6 +142,7 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
 
   const busy = step === 'saving'
   const sheet = useSheetDismiss({ onClose, locked: busy })
+  useTabTap({ close: onClose, slideClose: () => void sheet.close(true), busy: () => busy })
   const closeSheet = () => void sheet.close()
   const sourceLabel = preview ? IMPORT_SOURCE_LABELS[preview.source] : ''
 

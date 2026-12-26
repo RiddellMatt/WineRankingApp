@@ -30,7 +30,7 @@ React + Vite web app in a Capacitor shell (iOS first, Android second). Supabase 
 
 - No router. `App.tsx` holds `view: 'cellar' | 'scan' | 'insights' | 'friends' | 'more' | 'profile'` and renders one of: the cellar list (inline), `ScanHub` (Add), `Insights` or `StatsTeaser` (Stats), `FriendsPanel` or `FriendCellarView` (Social), `ProfileScreen` (More).
 - Pushed pages are state in `App.tsx` (settings sections, a friend's cellar), animated by `lib/navMotion.ts`: View Transitions where the WebView has them (iOS 18+, CSS at the end of `index.css`), Web Animations otherwise. Swipe-back follows the finger (`startPageDrag`, wired through `BackButton`'s `dragTarget`), and a wine card grows into its detail sheet (`startGrowTransition`). Each tab keeps its scroll position (`selectTab`).
-- Sheets are rendered from `App.tsx` (WineForm, ProPaywallSheet, share, import, rank reveal, taste quiz). Drag-to-close is `lib/useSheetDismiss.ts`.
+- Sheets are rendered from `App.tsx` (WineForm, ProPaywallSheet, share, import, rank reveal, taste quiz). Drag-to-close is `lib/useSheetDismiss.ts`. What a tab tap does to a sheet is `lib/tabTap.ts`: every sheet calls `useTabTap`, and `scripts/tab-tap-sheets.test.ts` fails for one that doesn't.
 - On iOS the tab bar is native (`lib/nativeTabBar.ts`, `@capawesome/capacitor-tab-bar`); on the web it's HTML in `App.tsx`.
 
 ## Data

@@ -4,6 +4,9 @@
  * so the fake backend keeps saying what it said. The launch's store check can't be
  * asked, unless a check gives the page a `harnessReconcile` that answers `confirmed`
  * (or true), `unconfirmed` or `inactive`, as `askStoreForPro` does.
+ *
+ * `window.harnessStoreHold = true` keeps a purchase or restore waiting, as while
+ * Apple's sheet is up, until `window.harnessStoreEnd()`, or `(message)` to fail it.
  */
 type Answer = 'confirmed' | 'unconfirmed' | 'inactive' | 'unknown'
 export const isStoreBillingConfigured = () => true
@@ -12,8 +15,19 @@ export const askStoreForPro = async (): Promise<Answer> => {
   if (answer === true) return 'confirmed'
   return answer || 'unknown'
 }
-export const restoreDecantiPro = async () => ({ restored: true, syncNote: 'Pro is restored on this phone.' })
-export const purchaseDecantiPro = async () => ({ status: 'purchased' as const, syncNote: 'Pro is active on this phone.' })
+const page = globalThis as { harnessStoreHold?: boolean; harnessStoreEnd?: (failure?: string) => void }
+const held = () => new Promise<void>((resolve, reject) => {
+  if (!page.harnessStoreHold) resolve()
+  else page.harnessStoreEnd = (failure) => (failure ? reject(new Error(failure)) : resolve())
+})
+export const restoreDecantiPro = async () => {
+  await held()
+  return { restored: true, syncNote: 'Pro is restored on this phone.' }
+}
+export const purchaseDecantiPro = async () => {
+  await held()
+  return { status: 'purchased' as const, syncNote: 'Pro is active on this phone.' }
+}
 export const loadDecantiProSubscriptionPreview = async () => ({
   annualPriceLabel: null,
   monthlyPriceLabel: null,

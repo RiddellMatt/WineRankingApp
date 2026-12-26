@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import type { Wine } from '../types'
 import { formatTriedOn, isoDateFromLocal } from '../lib/wineMoments'
@@ -14,6 +15,7 @@ interface Props {
 
 export function DuplicateWineDialog({ existing, onView, onLogAnyway, onHadAgain, onDismiss }: Props) {
   const exit = useDialogExit(onDismiss)
+  useTabTap({ close: onDismiss, slideClose: exit.close })
   const today = isoDateFromLocal(new Date())
   const [triedOn, setTriedOn] = useState(today)
   const times = timesTried(existing)
