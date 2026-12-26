@@ -33,7 +33,7 @@ Photos are redrawn before upload, which drops hidden details such as where they 
 | Google AdMob (free accounts) | Device ID and ad data, after consent and tracking choices | Code: [`bannerAds.ts`](../../src/lib/bannerAds.ts), `ad-start.test.ts` |
 | Photon, run by Komoot | Place searches; the phone's position only after "Use current location" | Code: [`placeSearch.ts`](../../src/lib/placeSearch.ts) |
 | Resend | Email address, for account emails | Record: 2026-12-12 |
-| GitHub Pages | Visits to decantiwine.com | Code: [`deploy.yml`](../../.github/workflows/deploy.yml) |
+| Cloudflare Pages | Visits to decantiwine.com | Code: [`deploy.yml`](../../.github/workflows/deploy.yml) |
 
 **Gemini tier.** The key was on Google's Free tier with no billing on 2026-12-12 (Record), and #597 says the same on 2026-12-24. On that tier Google may use photos to improve its products, and people may review them; on a paid tier it doesn't use them that way ([Google's terms](https://aistudio.google.com/docs/terms), read 2026-12-24). The tier itself: Not checked, AI Studio only.
 
