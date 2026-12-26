@@ -54,8 +54,8 @@ const MILESTONES_SQL = [
   'delete from public.notifications;',
 ].join('\n')
 
-/** `production`: everything before this migration, less what production lacks. `local`: with it. `latest`: production, then this migration and whatever came later. */
-async function database(state: 'production' | 'local' | 'latest'): Promise<PGlite> {
+/** `production`: everything before this migration, less what production lacks. `local`: with it. `applied`: production, then this migration alone. `latest`: production, then this migration and whatever came later. */
+async function database(state: 'production' | 'local' | 'applied' | 'latest'): Promise<PGlite> {
   const db = await PGlite.create()
   const run = async (files: { name: string; sql: string }[]) => {
     for (const { name, sql } of files) {
@@ -68,6 +68,7 @@ async function database(state: 'production' | 'local' | 'latest'): Promise<PGlit
   const isLater = ({ name }: { name: string }) => /^\d/.test(name) && name >= MIGRATION
   await run(files.filter((file) => !isLater(file)))
   if (state !== 'local') await db.exec(MATCH_PRODUCTION)
+  if (state === 'applied') await run(files.filter(({ name }) => name === MIGRATION))
   if (state === 'latest') await run(files.filter(isLater))
   await db.exec(PEOPLE_SQL)
   await db.exec(MILESTONES_SQL)
@@ -246,7 +247,8 @@ test('criteria 7 and 8: after a block or an ended friendship, changing an earlie
   const unfriend = `delete from public.friendships where requester_id = '${OWNER}' and addressee_id = '${FRIEND}'`
   for (const [what, sql] of [['block', block], ['ended friendship', unfriend]]) {
     const outcomes = []
-    for (const state of ['production', 'latest'] as const) {
+    // Without later files: 20270102_reaction_write_rules.sql changes what a plain update may do (#692).
+    for (const state of ['production', 'applied'] as const) {
       const db = await database(state)
       t.after(() => db.close())
       await react(db, 'cheers')

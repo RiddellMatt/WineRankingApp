@@ -1,0 +1,6 @@
+### Reaction rules (#692)
+
+Added 2026-12-26 by the day shift (issue #692). Changing a reaction gets the same database rule as making one. No app build is needed, and it doesn't wait for the push secret migration.
+
+- [ ] **1. After the pull request is merged, reply "apply the reaction rules migration", and stay in the chat** (2026-12-26, #692). Claude applies `20270102_reaction_write_rules.sql` from `main`, then runs the read-only check written at the top of that file: 4 rows, all true. If anything else comes back, Claude runs the undo at the end of the file and tells you. Why: the repo is public, so apply it soon after the merge, and before the release.
+- [ ] **2. In the same reply, OK one live test between the two test accounts** (2026-12-26, #692). Freetester reacts to one of Testuser's wines and to one badge, changes each reaction, then removes it. Claude checks that each step works and that Testuser gets one notice for each new and each changed reaction (4 in all), then removes the notices and anything it had to add for the test, such as the friendship or a test badge event. Testuser's phone may get the pushes. Why: it shows that reactions still work on the live database, which the tests in the repo can't.
