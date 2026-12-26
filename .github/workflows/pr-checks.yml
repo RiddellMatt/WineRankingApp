@@ -59,7 +59,32 @@ jobs:
         run: npm run test:docs
       - if: steps.changed.outputs.markdown != 'true'
         run: npx tsc -b
+      # For scripts/friend-lookup-http.test.ts: the versions production runs. The
+      # runner has a different Postgres, hence POSTGRES_BIN_DIR below.
+      - name: Install Postgres 17 and PostgREST 14.5
+        if: steps.changed.outputs.markdown != 'true'
+        env:
+          POSTGREST_URL: https://github.com/PostgREST/postgrest/releases/download/v14.5/postgrest-v14.5-linux-static-x86-64.tar.xz
+          POSTGREST_SHA256: ab5cc7e974d4940447991804588cfb8b3f7b2c57b691f0905df04d51ede69470
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 --retry-all-errors --max-time 120 -o postgrest.tar.xz "$POSTGREST_URL"
+          echo "$POSTGREST_SHA256  postgrest.tar.xz" | sha256sum --check --strict
+          tar -xJf postgrest.tar.xz postgrest
+          ./postgrest --version
+
+          # PostgreSQL's own apt archive; its key comes with Ubuntu's postgresql-common.
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends postgresql-17
+          /usr/lib/postgresql/17/bin/postgres --version
       - if: steps.changed.outputs.markdown != 'true'
         run: npm test
+        env:
+          # Without these programs the test fails here, instead of skipping.
+          REQUIRE_HTTP_TESTS: '1'
+          POSTGRES_BIN_DIR: /usr/lib/postgresql/17/bin
+          POSTGREST_BIN: ${{ runner.temp }}/postgrest
       - if: steps.changed.outputs.markdown != 'true'
         run: npm run lint
