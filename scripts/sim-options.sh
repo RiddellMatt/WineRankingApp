@@ -4,6 +4,7 @@
 # Runs on macOS's bash 3.2.
 
 FLOWS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../mobile/flows" && pwd)"
+PHOTOS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fixtures"  # What "# photo:" in a flow names
 MAESTRO_DIR="${MAESTRO_DIR:-${CM_BUILD_DIR:-$PWD}/build/maestro}"
 FLOWS="${SIM_FLOWS:-}"
 [ "$FLOWS" = none ] && FLOWS=""
@@ -25,7 +26,11 @@ stop() {
 
 for flow in $FLOWS; do
   [ -f "$FLOWS_DIR/$flow.yaml" ] || stop "SIM_FLOWS: there is no flow '$flow'. The flows are: $(cd "$FLOWS_DIR" && ls -- *.yaml | sed 's/\.yaml$//' | tr '\n' ' ')"
+  photo=$(sed -n 's/^# photo: //p' "$FLOWS_DIR/$flow.yaml")
+  [ -z "$photo" ] || [ -f "$PHOTOS_DIR/$photo" ] || stop "The flow '$flow' needs $PHOTOS_DIR/$photo, which isn't there."
 done
+# Only a flow reinstalls the app, and the screen before this one leaves its wines behind.
+[[ " $SCREENS " != *" first-run "* ]] || stop "SIM_SCREENS can't have 'first-run'. Use SIM_FLOWS=first-run, which installs the app afresh."
 for size in $TEXT_SIZES; do
   [ "$size" = default ] || grep -qx -- "$size" <<< "$(tr ' ' '\n' <<< "$KNOWN_SIZES")" \
     || stop "SIM_TEXT_SIZES: '$size' isn't a simulator text size. They are: $(tr '\n' ' ' <<< "$KNOWN_SIZES")"
