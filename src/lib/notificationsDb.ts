@@ -1,5 +1,5 @@
 import type { PostgrestError } from '@supabase/supabase-js'
-import type { WineActivityEventType } from './activityFeed'
+import type { MilestoneActivityEventType, WineActivityEventType } from './activityFeed'
 import type { BadgeTier } from './badges'
 import { tierLabel } from './badges'
 import { friendDisplayLabel, friendProfileFromRow, type FriendProfile } from './friendsDb'
@@ -17,12 +17,23 @@ export type NotificationType =
   | 'referral_qualified'
   | 'referral_joined'
 
-export interface ReactionNotificationPayload {
+export interface WineReactionPayload {
   reaction_type: ReactionType
   wine_id: string
   wine_name: string
   event_type: WineActivityEventType
 }
+
+/** A reaction to a badge or journey. `wine_name` is only for app versions that don't know milestones. */
+export interface MilestoneReactionPayload {
+  reaction_type: ReactionType
+  event_type: MilestoneActivityEventType
+  milestone_event_id: string
+  milestone_title?: string | null
+  wine_name: string
+}
+
+export type ReactionNotificationPayload = WineReactionPayload | MilestoneReactionPayload
 
 export interface FriendshipNotificationPayload {
   friendship_id: string
@@ -95,6 +106,11 @@ export function notificationMessage(n: AppNotification): string {
     case 'reaction': {
       const p = n.payload as ReactionNotificationPayload
       const emoji = REACTION_EMOJI[p.reaction_type] ?? '✨'
+      if (p.event_type === 'badge_unlock' || p.event_type === 'journey_complete') {
+        const noun = p.event_type === 'badge_unlock' ? 'badge' : 'journey'
+        const title = typeof p.milestone_title === 'string' ? p.milestone_title.trim() : ''
+        return `${name} reacted ${emoji} to your ${title ? `${title} ` : ''}${noun}`
+      }
       const verb = p.event_type === 'saved_to_try' ? 'want-to-try save' : 'wine log'
       return `${name} reacted ${emoji} to your ${verb} — ${p.wine_name}`
     }
