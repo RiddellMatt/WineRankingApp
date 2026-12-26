@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
-- [ ] [#758](https://github.com/RiddellMatt/WineRankingApp/pull/758): Block TestFlight build 129 to try the update screen (#454)
 
 ### Do now, on your phone
 
