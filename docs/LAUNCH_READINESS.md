@@ -49,7 +49,7 @@ Ranked by launch risk. Each is a checklist to run on the build you will submit.
 - [ ] RevenueCat: both products attached to the `pro` entitlement, in the **current** offering
 - [ ] RevenueCat webhook points at the `revenuecat-webhook` function, and its secret is set in Supabase Edge Function secrets (`mobile/REVENUECAT_SETUP.md` 2F and 3A)
 - [ ] Codemagic `decanti_env`: `VITE_REVENUECAT_IOS_API_KEY` is set (`appl_…`)
-- [ ] On a TestFlight build signed in with a Sandbox tester: buy Yearly, see the trial in the Apple sheet, force-quit, and confirm Pro is still on. In Supabase, `profiles.is_pro` is `true`. Restore works on a second install. Cancel the Sandbox subscription afterwards
+- [ ] On a TestFlight build signed in with a Sandbox tester: buy Yearly, see the trial in the Apple sheet, force-quit, and confirm Pro is still on. In Supabase, `profiles.is_pro` is `true`. Restore works on a second install. Cancel the Sandbox subscription afterwards The trial part is an accepted risk, not a blocker (Matt, 2026-12-26, #393)
 
 ### 2. App Store Connect listing (blocks submission)
 - [ ] Privacy policy URL: `https://decantiwine.com/privacy.html`. Support URL and **developer website**: `https://decantiwine.com`. The website is what AdMob checks for `app-ads.txt`
