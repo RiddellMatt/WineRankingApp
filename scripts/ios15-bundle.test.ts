@@ -8,10 +8,10 @@ import vm from 'node:vm'
 import { parseAst } from 'vite'
 
 /**
- * The app runs from iOS 16.0 (#652). Up to 16.3, Safari can't parse some newer
- * syntax, such as a lookbehind, and one line of it stops the whole app from
- * opening. The build doesn't rewrite all of it, so this reads what actually
- * ships. The list is still the one for iOS 15.0, the old minimum (#519).
+ * The app runs from iOS 16.4 (#652, #704). A WebView that can't parse one line
+ * of newer syntax, such as a lookbehind before 16.4, never opens the app. The
+ * build doesn't rewrite all of it, so this reads what actually ships. The list
+ * of script features is still the one for iOS 15.0, the old minimum (#519).
  */
 
 const root = new URL('..', import.meta.url).pathname
@@ -116,8 +116,17 @@ test('the guard lets lookalikes through', () => {
   for (const code of fine) assert.deepEqual(tooNewFor15(code), [], code)
 })
 
+/** The `@media` conditions Safari before 16.4 can't read; it drops every rule inside one (#704). */
+const rangeQueries = (css: string) => [...css.matchAll(/@media([^{;]*[<>][^{;]*)\{/g)].map((match) => match[1].trim())
+
+test('the style guard finds range queries, and only in @media', () => {
+  assert.deepEqual(rangeQueries('@media (width<=719px){a{b:c}}@media screen and (400px <= width < 720px){a{b:c}}'), ['(width<=719px)', 'screen and (400px <= width < 720px)'])
+  // Safari 16.0 has container queries, ranges included.
+  assert.deepEqual(rangeQueries('@media (max-width:719px){a>b{c:d}}@container (width<=320px){a{b:c}}@media print{a{b:c}}'), [])
+})
+
 // execFileSync throws when the build fails, which fails this test.
-test('every script in the mobile app runs on iOS 15.0', () => {
+test('every script in the mobile app runs on iOS 15.0, and its screen-size styles work before 16.4', () => {
   const out = mkdtempSync(join(tmpdir(), 'decanti-ios15-'))
   try {
     execFileSync(process.execPath, [join(root, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'mobile', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], {
@@ -126,6 +135,10 @@ test('every script in the mobile app runs on iOS 15.0', () => {
     const files = (readdirSync(out, { recursive: true }) as string[]).filter((name) => /\.m?js$/.test(name))
     assert.ok(files.some((name) => /^assets\/index-.*\.js$/.test(name)), 'the app is in the build')
     for (const name of ['ocr/worker.min.js', 'ocr/tesseract-core-lstm.wasm.js']) assert.ok(files.includes(name), `${name} is in the build`)
+
+    const styles = (readdirSync(out, { recursive: true }) as string[]).filter((name) => name.endsWith('.css')).map((name) => readFileSync(join(out, name), 'utf8')).join('\n')
+    assert.match(styles, /@media \(max-width:719px\)/, 'the phone rules are in the build')
+    assert.deepEqual(rangeQueries(styles), [], 'Safari before 16.4 drops these')
 
     const page = readFileSync(join(out, 'index.html'), 'utf8')
     const scripts = [

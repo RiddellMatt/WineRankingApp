@@ -160,7 +160,11 @@ export default defineConfig(({ command, mode }) => {
     // Compile-time only: no env var, URL or stored setting can turn it on.
     define: { __HARNESS__: JSON.stringify(isHarness) },
     // `envDir: false` also skips .env files, so .env.local is never read.
-    ...(isHarness ? { envDir: false as const, build: { outDir: 'dist-harness' } } : {}),
+    ...(isHarness ? { envDir: false as const } : {}),
+    // The default target writes `max-width: 719px` as `width<=719px`, which Safari
+    // before 16.4 drops with every rule inside it (#704). The app needs iOS 16.4,
+    // so this is a second guard; it also covers an old Android WebView.
+    build: { cssTarget: 'ios16.0', ...(isHarness ? { outDir: 'dist-harness' } : {}) },
     ...(isHarness ? { resolve: { alias: harnessStandIns() } } : {}),
     plugins: [
       react(),

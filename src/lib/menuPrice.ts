@@ -1,7 +1,7 @@
 /**
  * Prices as wine lists print them: "$18", "18 €", "£14.00", "17,50", "1,200".
  * One spelling, shared by the on-device menu reader and by saving a result.
- * No lookbehind in these patterns: the app installs on iOS 16.0 to 16.3, whose WebKit has none.
+ * No lookbehind in these patterns: iOS before 16.4 has none, and one stops the whole app from opening (#519).
  */
 
 /** Joins the parts of a number printed with a space ("1 200"), once `joinThousands` has decided it is one number. */
