@@ -1,0 +1,35 @@
+name: Main checks
+
+# Tests main after a merge, in case two pull requests that passed alone break together.
+# Markdown was checked on its pull request, and deploy.yml tests changes to the site.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**'
+      - '!**/*.md'
+      - '!site/**'
+      - '!public/**'
+
+permissions:
+  contents: read
+
+# A newer push includes this one.
+concurrency:
+  group: main-checks
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npm test
