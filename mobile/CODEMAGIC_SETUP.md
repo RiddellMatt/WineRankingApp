@@ -175,7 +175,7 @@ The real first run of someone new (#519, #648): the welcome screen, "Try it firs
 DECANTI_SERVER_CHECK PASS name=guest-first-run origin=capacitor://localhost requests=25 preflights=20 guests=1 wines=1 unknown=0 sockets-refused=0
 ```
 
-One guest made, one wine received once and theirs, no request the server doesn't know, and nothing asked for without the guest's token. It waits 2 more seconds for a second copy. The same question is asked before the first tap and has to fail then ("Before the first tap" in the step log), so each run also shows the verdict failing on the simulator. The flow fails without that line, and `native_checks.py` prints `NO EVIDENCE`. Every request is in `screenshots/server.log`. A request it doesn't know is new in the app: teach it to `scripts/harness/backend.mjs`.
+One guest made, one wine received once, with its type, and theirs, no request the server doesn't know, nothing asked for without the guest's token, and nobody else's wines read or profile changed. It waits 2 more seconds for a second copy. The same question is asked before the first tap and has to fail then ("Before the first tap" in the step log), so each run also shows the verdict failing on the simulator. The flow fails without that line, and `native_checks.py` prints `NO EVIDENCE`. Every request is in `screenshots/server.log`. A request it doesn't know is new in the app: teach it to `scripts/harness/backend.mjs`.
 
 ### Measurements (`DECANTI_LAYOUT`, `DECANTI_NATIVE`, `DECANTI_DATA`)
 

@@ -37,25 +37,36 @@ export const CHECKS = {
     return [preflights > 0 ? "only the web view's permission request (OPTIONS) arrived, never the request itself" : 'no request from the app arrived']
   },
   /** One guest was made, and their first wine arrived once. */
-  'guest-first-run'({ guests, wines, unknown, strays }) {
+  'guest-first-run'({ guests, wines, unknown, strays, others }) {
     const problems = []
     if (guests.length !== 1) problems.push(`${guests.length} guest accounts were made, not 1`)
     if (wines.length !== 1) problems.push(`a wine arrived ${wines.length} times, not once`)
     for (const { method, row, from } of wines) {
       if (method !== 'POST') problems.push(`a wine was changed by ${method}`)
+      if (row?.type !== 'Red') problems.push(`the wine's type is ${row?.type ?? null}, not Red`)
       if (row?.name !== FIRST_WINE || row?.status !== 'tried') problems.push(`the wine is "${row?.name}" (${row?.status}), not "${FIRST_WINE}" (tried)`)
       if (!from || row?.user_id !== from) problems.push("the wine isn't the guest's own")
     }
     if (unknown.length) problems.push(`requests this server doesn't know: ${[...new Set(unknown)].join(', ')}`)
     if (strays.length) problems.push(`account data asked for without the guest's token: ${[...new Set(strays)].join(', ')}`)
+    if (others.length) problems.push(`rows asked for or changed that are not the guest's own: ${[...new Set(others)].join(', ')}`)
     return problems
   },
 }
 
+/** Whether a request names a person's rows other than `from`'s: any wines read, and any profile changed. */
+function reachesOthers({ method, path, search, from }) {
+  const column = { 'GET /rest/v1/wines': 'user_id', 'HEAD /rest/v1/wines': 'user_id', 'PATCH /rest/v1/profiles': 'id' }[`${method} ${path}`]
+  return column !== undefined && new URLSearchParams(search).get(column) !== `eq.${from}`
+}
+
+/** The address of a request, or null when it makes no sense, such as `//`. */
+const addressOf = (req) => (URL.canParse(req.url, `http://${HOST}`) ? new URL(req.url, `http://${HOST}`) : null)
+
 export function createStandIn({ log = console.log, clock = Date.now, settleMs = SETTLE_MS } = {}) {
   const backend = createBackend({ account: 'signed-out', clock, newProfile: true })
   /** What was received. `guests` by id; `wines` one entry per write, each with the guest whose token it had. */
-  const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], sockets: 0 }
+  const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], others: [], sockets: 0 }
   /** Every token given out: whose it is and when it ends. */
   const tokens = new Map()
 
@@ -78,6 +89,7 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
       record.strays.push(what)
       return { status: 401, body: { code: 'PGRST301', message: 'No suitable key or wrong key type' } }
     }
+    if (reachesOthers({ method, path, search, from })) record.others.push(`${what}${search}`)
     const answer = await backend.handle({ method, url: `${BACKEND}${path}${search}`, headers, body })
     if (!answer) {
       record.unknown.push(what)
@@ -109,11 +121,17 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
   }
 
   const server = createServer(async (req, res) => {
-    const { pathname: path, search, searchParams } = new URL(req.url, `http://${HOST}`)
     const send = (status, headers, body = '') => {
       res.writeHead(status, headers)
       res.end(req.method === 'HEAD' ? undefined : body)
     }
+    const address = addressOf(req)
+    if (!address) {
+      record.unknown.push(`${req.method} ${req.url}`)
+      log(`DECANTI_SERVER ${req.method} ${req.url} 501`)
+      return send(501, CORS)
+    }
+    const { pathname: path, search, searchParams } = address
     try {
       if (path === '/stand-in/check') return send(200, { 'content-type': 'text/plain' }, `${await check(searchParams.get('name'), Number(searchParams.get('wait') ?? 0))}\n`)
       if (req.method === 'OPTIONS') {
@@ -142,9 +160,9 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
   })
   // The notifications socket. The app also asks every 30 seconds, so without it nothing is lost, and nothing about it is tested here.
   server.on('upgrade', (req, socket) => {
-    const { pathname } = new URL(req.url, `http://${HOST}`)
-    if (pathname === '/realtime/v1/websocket') record.sockets += 1
-    else record.unknown.push(`WebSocket ${pathname}`)
+    const path = addressOf(req)?.pathname ?? req.url
+    if (path === '/realtime/v1/websocket') record.sockets += 1
+    else record.unknown.push(`WebSocket ${path}`)
     socket.on('error', () => {})
     socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
   })

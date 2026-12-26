@@ -34,7 +34,7 @@ def opened():
     ask("GET", "/auth/v1/settings")
 def first_run():
     session = ask("POST", "/auth/v1/signup", {})
-    wine = {"id": "w1", "user_id": session["user"]["id"], "name": "Simulator Red", "status": "tried"}
+    wine = {"id": "w1", "user_id": session["user"]["id"], "name": "Simulator Red", "type": "Red", "status": "tried"}
     for _ in range(int(env("FAKE_WINES", "1"))): ask("POST", "/rest/v1/wines", wine, session["access_token"])
 if __name__ == "__main__": first_run()
 `
@@ -66,7 +66,15 @@ elif a[0] == "addmedia" and env("FAKE_NO_PHOTOS"):
 elif a[0] == "addmedia" and env("FAKE_PHOTOS_HANG"):
     time.sleep(30)
 elif a[0] == "install":
+    if env("FAKE_NO_SERVER_INSTALL") and "stand-in" in a[2]: sys.exit("An error was encountered processing the command: install")
     open(root + "/installed", "w").write(a[2])
+elif a[0] == "uninstall":
+    # Not known whether a real simctl minds an app that was never there: the strict case.
+    if not os.path.exists(root + "/installed") or env("FAKE_UNINSTALL_STUCK"): sys.exit("An error was encountered processing the command: uninstall")
+    os.remove(root + "/installed")
+elif a[0] == "get_app_container" and a[-1] == "app":
+    if not os.path.exists(root + "/installed"): sys.exit("No such file or directory")
+    print(open(root + "/installed").read())
 elif a[0] == "get_app_container":
     print(root + "/data")
 elif a[0] == "launch" and not any(x.startswith("--stdout=") for x in a):
@@ -686,7 +694,11 @@ test('guest-first-run has an app of its own, shows first that it reaches the ser
   assert.match(out.server[2], /^DECANTI_SERVER_CHECK PASS name=guest-first-run .*guests=1 wines=1 unknown=0/)
   // The proof, the guest's flow, then the app without a server for the rest.
   const steps = out.calls.filter((call) => /^(install|launch|maestro) /.test(call)).map((call) => (call.startsWith('install') ? (call.includes('stand-in') ? 'server app' : 'plain app') : call.split(' ')[0]))
-  assert.deepEqual(steps, ['server app', 'launch', 'plain app', 'server app', 'launch', 'maestro', 'plain app', 'launch', 'maestro'])
+  assert.deepEqual(steps, ['server app', 'launch', 'server app', 'launch', 'maestro', 'plain app', 'launch', 'maestro'])
+  // A screen gets the app without a server, put back after the proof.
+  const mixed = withServer({ SIM_SCREENS: 'menu' }, 'guest-first-run')
+  assert.equal(mixed.status, 0, mixed.output)
+  assert.deepEqual(mixed.calls.filter((call) => call.startsWith('install ')).map((call) => call.includes('stand-in')), [true, false, true])
   assert.deepEqual(out.serverApp.files, ['assets', 'cordova.js', 'index.html'], 'its web part is the other bundle, whole')
   for (const plist of [out.ios, out.serverApp.plist]) assert.ok(!plist.includes('NSAppTransportSecurity'))
 })
@@ -704,6 +716,23 @@ test('a phone that may not reach the server is found out first, by name, and onl
   assert.equal(later.status, 0, later.output)
   assert.match(later.flowLog, /DECANTI_SERVER_REACH FAIL exception=none[\s\S]*DECANTI_SERVER_REACH PASS exception=NSAllowsLocalNetworking/)
   assert.ok(later.serverApp.plist.includes('NSAllowsLocalNetworking') && !later.ios.includes('NSAppTransportSecurity'))
+})
+
+test('a simulator that never had the app is fine, but an old app that stays, or a new one that is refused, fails by name', () => {
+  // Nothing is installed when the proof starts, and the stand-in simctl minds that.
+  const first = withServer({}, 'guest-first-run')
+  assert.equal(first.calls.find((call) => /^(un)?install /.test(call))?.split(' ')[0], 'uninstall')
+  assert.equal(first.status, 0, first.output)
+  // Were it let through, "fresh" would be the old app with its data.
+  const stuck = withServer({ FAKE_UNINSTALL_STUCK: '1' })
+  assert.equal(stuck.status, 1)
+  assert.deepEqual(stuck.flows, verdicts('FAIL', 'FAIL'))
+  assert.match(stuck.output, /flow first-run at text size default: the app that was on the simulator couldn't be removed, so this wouldn't be a fresh install/)
+  assert.ok(!stuck.calls.some((call) => call.startsWith('maestro')))
+  const refused = withServer({ FAKE_NO_SERVER_INSTALL: '1' })
+  assert.equal(refused.status, 1)
+  assert.deepEqual(refused.flows, verdicts('FAIL'))
+  assert.match(refused.output, /DECANTI_SERVER_REACH FAIL exception=none .*: the simulator didn't install App\.app/)
 })
 
 test('guest-first-run fails on what the server saw, whatever the app says, and on any line the app leaves out', () => {

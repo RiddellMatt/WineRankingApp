@@ -355,11 +355,21 @@ relaunched() {
   return 1
 }
 
-# Puts the app $1 on the phone, as a fresh install.
+# Puts the app $1 on the phone, as a fresh install. Sets PROBLEM if it can't.
 INSTALLED=""
 install_fresh() {
-  xcrun simctl uninstall "$UDID" "$BUNDLE_ID"
-  xcrun simctl install "$UDID" "$1"
+  INSTALLED=""
+  # simctl may call an app that was never there an error. What counts is that
+  # none is left, with its data: asked of the simulator, not read from the error.
+  xcrun simctl uninstall "$UDID" "$BUNDLE_ID" || true
+  if xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" app > /dev/null 2>&1; then
+    PROBLEM="the app that was on the simulator couldn't be removed, so this wouldn't be a fresh install"
+    return 1
+  fi
+  if ! xcrun simctl install "$UDID" "$1"; then
+    PROBLEM="the simulator didn't install $(basename "$1")"
+    return 1
+  fi
   INSTALLED="$1"
   find_container
 }
@@ -444,8 +454,9 @@ prove_server() {
     began=$(date '+%Y-%m-%d %H:%M:%S')
     echo "== Can the app reach the stand-in server? App Transport Security exception: $exception"
     make_server_app "$exception"
-    install_fresh "$SERVER_APP"
-    if ! start_server "server-reached, exception $exception"; then
+    if ! install_fresh "$SERVER_APP"; then
+      :  # PROBLEM says why
+    elif ! start_server "server-reached, exception $exception"; then
       :  # PROBLEM says why
     elif ! open_app welcome; then
       PROBLEM="the app didn't launch"
@@ -538,8 +549,9 @@ run_flow() {
   elif [ -n "$server" ] && [ -n "$SERVER_BLOCKED" ]; then
     PROBLEM="not run, because the app can't reach the stand-in server: $SERVER_BLOCKED"
   else
-    if grep -q '^# fresh: yes' "$file" || [ "$INSTALLED" != "$app" ]; then install_fresh "$app"; fi
-    if [ -n "$server" ] && ! start_server "$label"; then
+    if { grep -q '^# fresh: yes' "$file" || [ "$INSTALLED" != "$app" ]; } && ! install_fresh "$app"; then
+      :  # PROBLEM says why
+    elif [ -n "$server" ] && ! start_server "$label"; then
       :  # PROBLEM says why
     elif [ -n "$photo" ] && ! add_photo "$photo"; then
       :  # PROBLEM says why
@@ -791,9 +803,8 @@ for want in "${WANTED[@]}"; do
   xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
   INSTALLED=""
   # First of all, as it costs least and decides the most.
-  [ -z "$SERVER_FLOWS" ] || prove_server
-  if [ -n "$INSTALLED" ]; then
-    install_fresh "$APP_PATH"
+  if [ -n "$SERVER_FLOWS" ]; then
+    prove_server  # Each screen or flow below then installs the app it needs.
   else
     xcrun simctl install "$UDID" "$APP_PATH"
     INSTALLED="$APP_PATH"
@@ -805,7 +816,7 @@ for want in "${WANTED[@]}"; do
     for size in $TEXT_SIZES; do
       [ "$size" = default ] || xcrun simctl ui "$UDID" content_size "$size"
       for screen in $SCREENS; do
-        [ "$INSTALLED" = "$APP_PATH" ] || install_fresh "$APP_PATH"
+        [ "$INSTALLED" = "$APP_PATH" ] || install_fresh "$APP_PATH" || stop "$NAME $appearance $screen: $PROBLEM."
         if [ "$screen" = launch ]; then
           record_launch "$appearance" launch "$size"
           record_launch "$appearance" launch-again "$size"

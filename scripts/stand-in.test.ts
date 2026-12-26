@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { connect } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { after, test } from 'node:test'
 import { createServer } from 'vite'
@@ -32,7 +33,7 @@ async function standIn(options: { clock?: () => number } = {}) {
     return { token, id: user.id, anonymous: user.is_anonymous, ends }
   }
   const save = (from: { token: string; id: string }, change: Record<string, unknown> = {}, ask_: Ask = {}) =>
-    ask('/rest/v1/wines', { method: 'POST', token: from.token, body: { id: 'w1', user_id: from.id, name: 'Simulator Red', status: 'tried', ...change }, ...ask_ })
+    ask('/rest/v1/wines', { method: 'POST', token: from.token, body: { id: 'w1', user_id: from.id, name: 'Simulator Red', type: 'Red', status: 'tried', ...change }, ...ask_ })
   return { ...made, at, port, lines, ask, verdict, guest, save }
 }
 
@@ -58,6 +59,10 @@ test('each thing that can be wrong fails by name', async () => {
     ['two guests', (server, guest) => server.guest().then(() => server.save(guest)), /2 guest accounts were made/],
     ['another wine', (server, guest) => server.save(guest, { name: 'Another' }), /the wine is "Another"/],
     ['a wishlist wine', (server, guest) => server.save(guest, { status: 'wishlist' }), /\(wishlist\), not/],
+    ['a wine with no type', (server, guest) => server.save(guest, { type: null }), /the wine's type is null, not Red/],
+    ['someone else’s profile changed', (server, guest) => server.save(guest).then(() => server.ask('/rest/v1/profiles?id=eq.someone', { method: 'PATCH', token: guest.token, body: { display_name: 'x' } })), /not the guest's own: PATCH \/rest\/v1\/profiles\?id=eq\.someone/],
+    ['every profile changed', (server, guest) => server.save(guest).then(() => server.ask('/rest/v1/profiles', { method: 'PATCH', token: guest.token, body: {} })), /not the guest's own: PATCH \/rest\/v1\/profiles$/],
+    ['someone else’s wines read', (server, guest) => server.save(guest).then(() => server.ask('/rest/v1/wines?user_id=eq.someone', { token: guest.token })), /not the guest's own: GET \/rest\/v1\/wines\?user_id=eq\.someone/],
     ['someone else’s wine', (server, guest) => server.save(guest, { user_id: 'x' }), /isn't the guest's own/],
     ['no token', (server, guest) => server.save({ ...guest, token: TEST_SERVER_KEY }), /without the guest's token: POST \/rest\/v1\/wines/],
     ['another key', (server, guest) => server.save(guest).then(() => server.ask('/auth/v1/settings', { key: 'x' })), /GET \/auth\/v1\/settings \(another key\)/],
@@ -83,6 +88,25 @@ test('a second copy just after the first still counts, and the check waits no lo
   const began = Date.now()
   assert.match(await (await standIn()).verdict('guest-first-run', 1), /FAIL/)
   assert.ok(Date.now() - began < 2500)
+})
+
+/** One request exactly as written: fetch would tidy the path. */
+const raw = (port: number, request: string) => new Promise<string>((done, failed) => {
+  let answer = ''
+  const socket = connect(port, '127.0.0.1', () => socket.write(request))
+  socket.on('data', (data) => (answer += String(data))).on('close', () => done(answer)).on('error', failed)
+})
+
+test('a path that makes no sense is an unknown request, and the server keeps running', async () => {
+  for (const [request, status, says] of [
+    ['GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n', 501, /doesn't know: GET \/\/$/],
+    ['GET // HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n', 503, /doesn't know: WebSocket \/\/$/],
+  ] as const) {
+    const server = await standIn()
+    assert.match(await raw(server.port, request), new RegExp(`^HTTP/1\\.1 ${status} `))
+    await server.save(await server.guest())
+    assert.match(await server.verdict(), says)
+  }
 })
 
 test('it uses real time, and a token that has ended is refused', async () => {
