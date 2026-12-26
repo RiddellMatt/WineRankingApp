@@ -13,6 +13,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
+- [ ] [#676](https://github.com/RiddellMatt/WineRankingApp/pull/676): Make iOS 16.4 the minimum version, and keep screen-size styles readable (#652, #704)
 - [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
 
 ### Do now, on your phone
