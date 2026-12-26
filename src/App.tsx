@@ -9,11 +9,8 @@ import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
 import { applyProfilePlan, createProfileOrder, hasSavedPlan, loadSavedPro, noteUnconfirmedOpen, planFromProfile, saveUnlockedPro } from './pro'
 import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT, SCAN_EVENT, takePendingScan } from './lib/mobileDeepLinks'
-import {
-  PUSH_NAV_EVENT,
-  startPushNotifications,
-  stopPushNotifications,
-} from './lib/pushNotifications'
+import { PUSH_NAV_EVENT, signOutOfPush } from './lib/pushNotifications'
+import { usePushNotifications } from './lib/usePushNotifications'
 import { hideNativeSplashOnce, onLaunchComplete } from './lib/nativeSplash'
 import {
   hideNativeTabBar,
@@ -321,7 +318,7 @@ export default function App() {
     loading: authLoading,
     user,
     offlineMode,
-    signOut,
+    signOut: endAccount,
     exitOffline,
     configured,
     passwordRecovery,
@@ -336,6 +333,8 @@ export default function App() {
     resetLinkError,
     clearResetLinkError,
   } = useAuth()
+  /** Signing out also turns this phone's notifications off (#646). */
+  const signOut = (...given: Parameters<typeof endAccount>) => signOutOfPush(() => endAccount(...given))
   const cloudUser = user && !offlineMode ? user : null
   setActiveProgressUser(cloudUser?.id ?? null)
 
@@ -1963,15 +1962,11 @@ export default function App() {
     setTasteQuiz({ retake: Boolean(tastePrior) })
   }
 
-  useEffect(() => {
-    if (!configured || !cloudUser?.id) {
-      void stopPushNotifications()
-      return
-    }
-    // Already on for this account, it stays on while the account is away.
-    if (accountOnline) void startPushNotifications(cloudUser.id)
-  }, [configured, cloudUser?.id, accountOnline])
-  useEffect(() => () => void stopPushNotifications(), [cloudUser?.id])
+  usePushNotifications({
+    userId: (configured && cloudUser?.id) || null,
+    online: accountOnline,
+    signedOut: configured && !authLoading && !user,
+  })
 
   useEffect(() => {
     function onFriendsPush(e: Event) {
