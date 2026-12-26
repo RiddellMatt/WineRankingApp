@@ -21,17 +21,8 @@ import { AppErrorBoundary } from './components/AppErrorBoundary.tsx'
 import { FeedbackHost } from './components/FeedbackHost.tsx'
 import { UpdateGate } from './components/UpdateGate.tsx'
 import { startUpdateCheck } from './lib/minVersion.ts'
-import { hasCompletedRankingPreferenceSetup, saveLocalRankingPreference } from './lib/ranking.ts'
-import { SCREENSHOT_MODE } from './lib/screenshotMode.ts'
-import { loadWines, SAMPLE_WINES, saveWines } from './storage.ts'
 
 migrateLegacyStorageKeys()
-// Screenshot builds start on the sample cellar instead of an empty one.
-if (SCREENSHOT_MODE) {
-  if (loadWines().length === 0) saveWines(SAMPLE_WINES)
-  // Answer the one-time ranking question so it doesn't cover every screen.
-  if (!hasCompletedRankingPreferenceSetup()) saveLocalRankingPreference('balanced')
-}
 captureReferralFromLocation()
 initTheme()
 void initAppIcon()
@@ -41,7 +32,7 @@ initAnalytics()
 // Everyone, every launch, whatever their plan; it shows nothing (#558).
 void updateAdConsent()
 
-createRoot(document.getElementById('root')!).render(
+const render = () => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>
       <AuthProvider>
@@ -52,6 +43,11 @@ createRoot(document.getElementById('root')!).render(
     </AppErrorBoundary>
   </StrictMode>,
 )
+// Screenshot builds first put their sample cellar in place, unless this launch is
+// a new person's (src/screenshot/startCellar.ts). Inline, so other builds leave it out.
+if (import.meta.env.VITE_SCREENSHOT_MODE === '1') {
+  void import('./screenshot/startCellar.ts').then((m) => m.prepareStart()).catch((err) => console.warn('screenshot start failed', err)).then(render)
+} else render()
 
 // Its own root, beside the app's: it still shows when an old build crashes, and
 // everything else on the page can be held back behind it.
