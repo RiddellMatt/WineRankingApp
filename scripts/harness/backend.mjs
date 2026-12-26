@@ -187,6 +187,10 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
         for (const row of [body].flat()) wines.set(row.id, { ...wines.get(row.id), ...row })
         return reply('', 201)
       }
+      if (method === 'PATCH') {
+        const stored = filter('user_id') === `eq.${userId}` && wines.get(filter('id')?.replace(/^eq\./, ''))
+        return rows(request, stored ? [Object.assign(stored, body)] : [])
+      }
       if (method === 'DELETE') {
         wines.delete(filter('id')?.replace(/^eq\./, ''))
         return reply('', 204)

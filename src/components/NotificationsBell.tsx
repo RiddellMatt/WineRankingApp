@@ -13,6 +13,7 @@ import {
   type AppNotification,
 } from '../lib/notificationsDb'
 import { NOTIFICATIONS_REFRESH_EVENT, requestNotificationsRefresh } from '../lib/notificationsRefresh'
+import { useTabTap } from '../lib/tabTap'
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase'
 
 interface Props {
@@ -36,6 +37,7 @@ function friendshipIdOf(item: AppNotification): string | null {
 export function NotificationsBell({ enabled, cantConnect = false, userId, onNavigateFriends, onFriendshipsChanged }: Props) {
   const live = enabled && !cantConnect
   const [open, setOpen] = useState(false)
+  useTabTap(open ? { close: () => setOpen(false) } : null)
   const [items, setItems] = useState<AppNotification[]>([])
   const [unread, setUnread] = useState(0)
   const [loading, setLoading] = useState(false)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from '../../../src/config.ts'
-import { assertNeverFree, isPro, later, looks, missedMember, outbox, savedCopy, segments, tab, typeWine, watchForFree } from '../check-helpers.mjs'
+import { assertNeverFree, isPro, later, looks, missedMember, outbox, refusedUpdate, savedCopy, segments, tab, typeWine, watchForFree } from '../check-helpers.mjs'
 
 export const name = 'plan: a wine the server refuses while the screen says Pro stays on the form, with no points and no upgrade sheet (#525)'
 
@@ -9,7 +9,7 @@ export const check = async () => {
   const keptOnPhone = async (page) => JSON.parse(await savedCopy(page)).filter((wine) => wine.status === 'tried').length
   await Promise.all(sizes.map(async (look) => {
     const wines = { full: true }
-    const refuse = (request) => (wines.full && request.method === 'POST' ? { status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } } : undefined)
+    const refuse = (request) => (!wines.full ? undefined : request.method === 'POST' ? { status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } } : refusedUpdate(request))
     await missedMember({ ...look, extraRoutes: { '/rest/v1/wines': refuse } }, async (page, store) => {
       await watchForFree(page)
       await page.reload()

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RANKING_PREFERENCE_OPTIONS } from '../lib/ranking'
 import { scrollEdgeOf, type ScrollEdge } from '../lib/scrollEdge'
+import { useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import type { RankingPreference } from '../types'
 
@@ -8,12 +9,24 @@ interface Props {
   onChoose: (preference: RankingPreference) => void
   /** "Not now": saves nothing; the caller snoozes the question. */
   onSkip: () => void
+  /** Closed without an answer, by a tab tap: asked again on the next launch. */
+  onLater: () => void
   busy?: boolean
 }
 
-export function RankingPreferenceModal({ onChoose, onSkip, busy = false }: Props) {
-  const exit = useDialogExit(onSkip)
+export function RankingPreferenceModal({ onChoose, onSkip, onLater, busy = false }: Props) {
+  const later = useRef(false)
+  const exit = useDialogExit(() => (later.current ? onLater() : onSkip()))
   const closeDialog = exit.close
+  useTabTap({
+    // Already fading after "Not now": that answer counts.
+    close: () => (exit.closingClass ? onSkip() : onLater()),
+    slideClose: () => {
+      later.current = !exit.closingClass
+      closeDialog()
+    },
+    busy: () => busy,
+  })
   const bodyRef = useRef<HTMLDivElement>(null)
   // At large text sizes the choices scroll above the pinned footer; a divider
   // then shows there is more above "Not now", and a fade at the bottom edge

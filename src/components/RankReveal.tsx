@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { compositeScore } from '../lib/ranking'
 import { rankHeadline, type RankPlacement } from '../lib/rankReveal'
 import { formatScore, scoreTextStyle } from '../lib/scoreScale'
+import { useTabTap } from '../lib/tabTap'
 import type { RankingPreference, Wine } from '../types'
 import { WineTypePill } from './WineTypePill'
 import { IconShare } from './icons/UiIcons'
@@ -55,6 +56,7 @@ export function RankReveal({
   onRate,
   onClose,
 }: Props) {
+  useTabTap({ close: onClose })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
