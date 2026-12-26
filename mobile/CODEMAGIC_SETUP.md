@@ -123,7 +123,7 @@ Two hand-started workflows run the app in screenshot mode (`VITE_SCREENSHOT_MODE
 | `SIM_FLOWS` | iOS | off | Real taps, by name ("Real taps", below). |
 | `SIM_RUNTIME` | iOS | newest | An older iOS, such as `16.4` ("Older iOS", below). |
 | `SIM_CONFIGURATION` | iOS | `Debug` (`Release` on `ios-sim-old`) | How the app is built. `Release` is the store's configuration, with no console lines in `app-console.log`; `Debug` has them, and `SIM_STILLS` needs it. |
-| `BOOT_WAIT`, `FLOW_WAIT` | iOS | `300`, `240` | Seconds before a simulator that won't boot, or a stuck flow, is stopped. |
+| `BOOT_WAIT`, `FLOW_WAIT`, `PHOTO_WAIT` | iOS | `300`, `240`, `90` | Seconds before a simulator that won't boot, a stuck flow, or a photo library that doesn't take a flow's picture, is stopped. |
 | `SIM_STILLS` | iOS | off | With `launch` only: stills this many seconds after each launch (`"3 6 9"`; each launch lasts at least until the last one) and a timeline of the app's console ("A crash at launch", below). |
 | `OPEN_WAIT` | iOS | `45` | Seconds to wait for a screen to say it opened. A crashed app never does, so lower it for that check. |
 | `SIM_APPEARANCES` | iOS | `light dark` | `light` halves an OCR-only run. |
@@ -171,7 +171,7 @@ DECANTI_LAYOUT PASS check=share-open root=24 bar=583
 DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under the tab bar
 ```
 
-`bar` is the top edge of Apple's real tab bar. Nothing is logged before that bar has arrived; if it never does, the missing PASS fails the run. A control passes when it is between the status bar and that edge, a touch at its middle and near each edge would land on it, and nothing is painted over it there. Any FAIL fails the flow or the screen. `menu`, `share`, `after-save`, `rank`, `wine`, `shop`, `badge-tiers` and `quiz` also fail without their own PASS. The lines are in `measured.log` for screens and `<flow>-evidence.log` for flows.
+`bar` is the top edge of Apple's real tab bar. Nothing is logged before that bar has arrived; if it never does, the missing PASS fails the run. A control passes when it is between the status bar and that edge, a touch at its middle and near each edge would land on it, and nothing is painted over it there. The cellar and the menu's results are not measured once the person has left them for a page that is still loading: React keeps them, hidden, until then. The page title tells: hidden under their own title, they fail. Any FAIL fails the flow or the screen. `menu`, `share`, `after-save`, `rank`, `wine`, `shop`, `badge-tiers` and `quiz` also fail without their own PASS. The lines are in `measured.log` for screens and `<flow>-evidence.log` for flows.
 
 | Checks | Measured |
 | --- | --- |
@@ -183,11 +183,11 @@ DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under 
 | `saved-buttons`, `shop-age`, `wine-details`, `badge-tiers`, `quiz-grapes` | Each sheet's title or name, and its buttons |
 | `reminders-set:<n>`, `reminders-cancelled:<n>` | The reminders iOS lists as pending: each is for a wine on Want to try, and for the next 10:00 (the day after when that is under 5 hours away), worked out apart from the app's own code. The time is the one the app sent: on iOS `getPending` hands back the app's own schedule, not iOS's trigger |
 | `start-empty` | First run only, before the app draws anything: no wines on the phone, and the ranking question unanswered. Nothing is cleared to make it so |
-| `empty-cellar` | First run only: "Tried (0)" and "Want to try (0)", the example, and its buttons clear of the tab bar |
+| `empty-cellar` | First run only: "Tried (0)" and "Want to try (0)", the example, and its two main buttons clear of the tab bar |
 | `cellar:<n>:<names>` | First run only: the wines the cellar lists, by name, are the ones saved on the phone |
 | `photo-picked` | First run only: the app was handed a picture, with its type and size in pixels |
 | `basic-scan` | First run only: "Reading menu… n%" showed, which only the on-device reader says |
-| `menu-read` | First run only: the results name the five wines printed on the sample menu (`src/screenshot/scannedMenu.ts`), whole, and no others; the first can be seen |
+| `menu-read` | First run only: the results name the five wines printed on the sample menu (`src/screenshot/scannedMenu.ts`), whole, and no others; the first can be seen, and none is hidden (the later ones may be further down the list) |
 | `icon:<launch>:<white or red>` | The icon iOS says the app has at each launch, against the one picked |
 
 ### Larger text (`SIM_TEXT_SIZES`, iOS)
@@ -223,7 +223,7 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS="ocr wine share" --var SIM_FLOWS=app-icon --var FLOW_WAIT=420 --out <scratchpad>/run-4
 # 5. Largest text: #388, alone because run 2 had no room for it. About 13 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-cards --var FLOW_WAIT=330 --out <scratchpad>/run-5
-# 6. iOS 16.4: the rest of #519. An estimate: 15 to 18 minutes.
+# 6. iOS 16.4: the rest of #519. 11.6 minutes. `menu-scan` passed; `first-run` failed on a fault in its own check, since fixed, and has yet to pass on 16.4.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="first-run menu-scan" --var FLOW_WAIT=300 --out <scratchpad>/run-6
 ```
 
@@ -257,8 +257,9 @@ Limits:
 - Chromium scrolls and draws a little differently from iOS. It missed #628, where iOS 26.5 opened the wine form scrolled past its first types, so only a simulator run settles a check.
 - `ranking-dialog` fails by design where the list hardly scrolls: it needs the heading to leave the top of the screen, which only an iPhone SE at the largest text size gives. Use `ranking-skip` elsewhere.
 - The app is a web page inside the app shell, and Maestro's documentation doesn't cover that on iOS. The labels do work there: seven of the flows have passed on an iPhone SE with iOS 26.5 (#623).
-- `menu-scan` picks the photo by its year (the simulator's own should be from 2018 or earlier), and has only been replayed in Chromium, which has no iOS picker. If it stops there, `<flow>-hierarchy.log` has what Maestro could see, and the `source` and `picker` pictures show how far it got.
-- `node scripts/render-first-run.mjs` replays both first-run flows in Chromium with the real reader, then breaks each piece of evidence once and shows the flow failing for it. `node scripts/generate-sample-menu.mjs` redraws the menu.
+- `menu-scan` picks the photo by its date. The picture says June 15, 2021, which finds it with or without a year in the label; the simulator's own should be from March, August and October of 2018 or earlier. That iOS goes by the date in the picture is an assumption; if it goes by the day of the run, a label with the year still matches. It passed on iOS 16.4, picker included. The `source` and `picker` pictures show how far it got.
+- When a flow's step misses, `<device>-flow-<flow>-hierarchy.log` has everything Maestro could see then, one part per missed step, optional steps included. A flow stopped by `FLOW_WAIT` has only the steps that missed before: Maestro 2.14.0 writes nothing for the one it was stuck on. For that there is the picture taken after the stop, `<device>-flow-<flow>.png`. The cause printed above the `DECANTI_FLOW` line says whether the file is there.
+- `node scripts/render-first-run.mjs` replays both first-run flows in Chromium with the real reader, then breaks each piece of evidence once and shows the flow failing for it. It also has both flows leave a page for one that is slow to load, and saves a wine from the sample menu, which must pass. `node scripts/generate-sample-menu.mjs` redraws the menu.
 - `menu-reminder` runs as if someone were signed in, because without an account the app never cancels a reminder.
 - The app runs on the phone alone here: no account, purchases, ads, camera or airplane mode.
 

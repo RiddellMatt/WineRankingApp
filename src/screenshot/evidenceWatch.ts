@@ -85,6 +85,18 @@ function coverOf(el: HTMLElement, x: number, y: number): string | null {
   return null
 }
 
+/**
+ * Whether the person has left this page, titled `title`, for one that is still
+ * loading. React keeps the old page until then, hidden and with no size, and shows
+ * .view-loading: for about 0.3 s even when the code is there already. That is no
+ * fault of the page's. The title changes in the same moment, so a page that
+ * vanishes under its own title still fails, whatever shows in its place.
+ */
+function leaving(page: HTMLElement, title: string): boolean {
+  const now = one('.header-page-title')?.textContent
+  return page.getClientRects().length === 0 && one('.content .view-loading') !== null && Boolean(now) && now !== title
+}
+
 /** Why the control can't be seen and tapped, at its middle and near each edge, or null. */
 function unreachable(el: HTMLElement | null, name: string): string | null {
   if (!el) return `no ${name}`
@@ -249,7 +261,7 @@ function boxesOf(card: HTMLElement): number[][] {
 
 function menu(): Reading[] {
   const list = one('.menu-results')
-  if (!list || one('.wine-form-modal')) return []
+  if (!list || leaving(list, 'Add') || one('.wine-form-modal')) return []
   if (isFirstRun()) return scanned(list)
   const cards = all('.menu-result', list)
   const problems: string[] = []
@@ -325,7 +337,7 @@ function menu(): Reading[] {
 /** A new person's cellar, before their first wine. */
 function emptyCellar(): Reading[] {
   const example = one('.cellar-example')
-  if (!isFirstRun() || !example || one('[role="dialog"]')) return []
+  if (!isFirstRun() || !example || leaving(example, 'Cellar') || one('[role="dialog"]')) return []
   const counts = all('.cellar-segment-btn').map((button) => button.textContent?.trim())
   return [{
     check: 'empty-cellar',
@@ -337,11 +349,18 @@ function emptyCellar(): Reading[] {
   }]
 }
 
+/** Whether a wine's card isn't drawn at all, wherever the list is scrolled to. */
+function undrawn(line: HTMLElement): boolean {
+  const boxes = [line, line.closest('.menu-result') ?? line].map((el) => el.getBoundingClientRect())
+  return boxes.some((box) => box.width < 1 || box.height < 1) || opacityOf(line) < 0.1 || getComputedStyle(line).visibility !== 'visible'
+}
+
 /** The results of a photo really scanned, against what is printed on it. */
 function scanned(list: HTMLElement): Reading[] {
   const lines = all('.menu-line', list)
   const named = lines.map((line) => [...line.childNodes].filter((node) => !(node as Element).matches?.('.best-pick')).map((node) => node.textContent).join('').trim())
-  return [{ check: 'menu-read', problems: [...scanProblems(named), unreachable(lines[0], 'the first wine')], facts: `wines=${named.join('|')}` }]
+  const problems = [...scanProblems(named), unreachable(lines[0], 'the first wine'), ...lines.map((line, i) => undrawn(line) && `"${named[i]}" is hidden`)]
+  return [{ check: 'menu-read', problems, facts: `wines=${named.join('|')}` }]
 }
 
 /** The cellar on the screen, by name, once it holds a wine. What the phone has saved has to match. */

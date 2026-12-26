@@ -18,6 +18,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#715](https://github.com/RiddellMatt/WineRankingApp/pull/715): Turn off notifications on a phone that signs out
 - [ ] [#719](https://github.com/RiddellMatt/WineRankingApp/pull/719): Reactions: one write rule in line with what the app does (#692)
 - [ ] [#724](https://github.com/RiddellMatt/WineRankingApp/pull/724): Docs: the Apple sign-in secret for Android and web expires every 6 months (#637)
+- [ ] [#728](https://github.com/RiddellMatt/WineRankingApp/pull/728): Combined: reaction rule, deletion wording, sign-out notifications, Apple secret notes (#719, #708, #715, #724)
 
 ### Do now, on your phone
 
