@@ -138,6 +138,23 @@ test('imports the columns of a real CellarTracker tasting-notes export', () => {
   assert.equal(wine.notes, 'Good color, "nutty"')
 })
 
+test('reads names CellarTracker writes as codes, and keeps them apart', () => {
+  assert.equal(lib.decodeTextCodes('&#1042;&#1080;&#1085;&#1086; Roz&#xE9; &amp; Co'), 'Вино Rozé & Co')
+  assert.equal(lib.decodeTextCodes('&#0; &#99999999; AT&T; Smith & Sons'), '&#0; &#99999999; AT&T; Smith & Sons')
+  const file = [
+    'iWine,Wine,Producer,Vintage,Rating,TastingNotes',
+    // Вино, Дом and Сад: made-up producers.
+    '1,&#1042;&#1080;&#1085;&#1086;,,2020,80,fine',
+    '2,&#1044;&#1086;&#1084;,,2020,85,better',
+    '3,&#1057;&#1072;&#1076; Roze,&#1057;&#1072;&#1076; Roze,2020,65,good rose',
+  ].join('\n')
+  const { preview } = lib.parseWineImport(file, [], opts)
+  assert.deepEqual(preview.wines.map((w: { name: string }) => w.name), ['Вино', 'Дом', 'Сад Roze'])
+  const again = lib.parseWineImport(file, preview.wines, opts)
+  assert.equal(again.preview.wines.length, 0)
+  assert.equal(again.preview.duplicates, 3)
+})
+
 test('a spreadsheet with a Comments column keeps it as the note', () => {
   const result = lib.parseWineImport('Wine,Score,Comments\nSample Shiraz,8,Lovely', [], opts)
   assert.equal(result.preview.wines[0].notes, 'Lovely')
