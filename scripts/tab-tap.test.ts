@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setFeedbackListener, type ConfirmRequest } from '../src/lib/feedback.ts'
 import { handleTabTap, registerSheet, type TabTapRule } from '../src/lib/tabTap.ts'
-import { hasUnsavedWine, openingWineInput, type WineFormInput } from '../src/lib/unsavedWine.ts'
-import type { WineDraft } from '../src/types.ts'
+import { hasUnsavedWine, type WineFormInput } from '../src/lib/unsavedWine.ts'
 
 /** Opens these sheets, the first at the bottom, and taps a tab. */
 async function tapOver(sheets: Record<string, Partial<TabTapRule>>, { current = false, answer = null as boolean | null, during = () => {} } = {}) {
@@ -71,22 +70,21 @@ test('a waiting question takes the tap as its Cancel, and the tab stays (#657)',
   assert.deepEqual([log, asked], [['close confirm', 'stay'], []])
 })
 
-test('every typed field of the wine form counts as unsaved, on a new wine and an edit (#657)', () => {
-  const saved = {
-    name: 'Barolo', winery: 'Vietti', vintage: 2019, varietal: 'Nebbiolo', region: 'Piedmont', glassPrice: 18, bottlePrice: 60,
+test('any change to the wine form since it opened counts as unsaved (#657)', () => {
+  const opened: WineFormInput = {
+    name: 'Barolo', winery: 'Vietti', vintage: '2019', type: 'Red', varietal: 'Nebbiolo', region: 'Piedmont', glassPrice: '18', bottlePrice: '60',
     purchasedAt: 'FIG', notes: 'Tar', tastingTags: ['oak', 'cherry'], ratingEnjoyment: 8, ratingValue: 7,
-  } as unknown as WineDraft
-  const typed: WineFormInput = {
-    name: 'a', winery: 'a', vintage: '2020', varietal: 'a', region: 'a', glassPrice: '1', bottlePrice: '1',
-    purchasedAt: 'a', notes: 'a', tastingTags: ['a'], ratingEnjoyment: 1, ratingValue: 1,
+    triedOn: '2026-06-15', pours: [{ triedOn: '2026-07-01' }], photos: ['one', 'two'], withFriendIds: ['a', 'b'], taste: null, comparedWithIds: [],
   }
-  for (const initial of [null, saved]) {
-    const untouched = openingWineInput(initial)
-    assert.equal(hasUnsavedWine(initial, untouched), false, 'untouched')
-    for (const field of Object.keys(typed) as (keyof WineFormInput)[]) {
-      assert.equal(hasUnsavedWine(initial, { ...untouched, [field]: typed[field] }), true, field)
-    }
+  const changes: { [Field in keyof WineFormInput]: WineFormInput[Field][] } = {
+    name: ['a'], winery: ['a'], vintage: ['2020'], type: ['White', null], varietal: ['a'], region: ['a'], glassPrice: ['1'], bottlePrice: ['1'],
+    purchasedAt: ['a'], notes: ['a'], tastingTags: [['oak']], ratingEnjoyment: [1], ratingValue: [1],
+    triedOn: ['2026-06-16', null], pours: [[], [{ triedOn: '2026-07-02' }], [{ triedOn: '2026-07-01' }, { triedOn: null }]],
+    photos: [['one'], ['one', 'two', 'three']], withFriendIds: [['a']], taste: [{ body: 3 }], comparedWithIds: [['a']],
   }
-  assert.equal(hasUnsavedWine(saved, { ...openingWineInput(saved), tastingTags: ['cherry', 'oak'] }), false, 'a tag tapped off and on')
-  assert.equal(hasUnsavedWine({ ...saved, glassPrice: null, bottlePrice: null, price: 40 }, { ...openingWineInput(null), ...openingWineInput({ ...saved, glassPrice: null, bottlePrice: null, price: 40 }) }), false, 'an old single price')
+  assert.equal(hasUnsavedWine(opened, { ...opened }), false, 'untouched')
+  for (const [field, values] of Object.entries(changes)) {
+    for (const value of values) assert.equal(hasUnsavedWine(opened, { ...opened, [field]: value }), true, `${field}: ${JSON.stringify(value)}`)
+  }
+  assert.equal(hasUnsavedWine(opened, { ...opened, tastingTags: ['cherry', 'oak'], withFriendIds: ['b', 'a'] }), false, 'tapped off and on')
 })

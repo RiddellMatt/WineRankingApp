@@ -115,6 +115,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthField, string>>>({})
   const [info, setInfo] = useState('')
+  /** What "Save your account" sent for a confirmation link: none of it is left to lose. */
+  const [sent, setSent] = useState('')
   const [busy, setBusy] = useState(false)
   // Which button `busy` belongs to; null when it is the email form.
   const [tapped, setTapped] = useState<WayInButton | null>(null)
@@ -449,6 +451,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
         return
       }
       if (needsConfirmation) {
+        setSent(JSON.stringify([displayName, email, password]))
         setInfo(`Open the link we sent to ${email.trim()} to finish saving your account.`)
       }
       return
@@ -557,7 +560,10 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           close: save.onClose,
           slideClose: () => void saveSheet.close(true),
           busy: () => busy || resending || codeStatus === 'checking',
-          unsaved: () => !saveSheet.closing && [displayName, email, password, code].some((text) => text !== ''),
+          unsaved: () =>
+            !saveSheet.closing &&
+            [displayName, email, password, code].some((text) => text !== '') &&
+            JSON.stringify([displayName, email, password]) !== sent,
         }
       : null,
   )

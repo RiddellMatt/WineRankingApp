@@ -470,6 +470,8 @@ export default function App() {
   const [autoOpenScan, setAutoOpenScan] = useState(false)
   const [editing, setEditing] = useState<WineDraft | null>(null)
   const [formCreate, setFormCreate] = useState(false)
+  /** The prefill in the form came from a menu scan. */
+  const [formFromScan, setFormFromScan] = useState(false)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileLoaded, setProfileLoaded] = useState(false)
   /** The account whose whole plan has been read. A save answers without the invite end date, so it doesn't count. */
@@ -2292,6 +2294,7 @@ export default function App() {
     setFormMode('wishlist')
     setEditing(wine)
     setFormCreate(true)
+    setFormFromScan(true)
     setAutoOpenScan(false)
     setFormOpen(true)
   }
@@ -2305,6 +2308,7 @@ export default function App() {
     setFormMode('tried')
     setEditing(wine)
     setFormCreate(true)
+    setFormFromScan(method === 'menu')
     setAutoOpenScan(false)
     setFormOpen(true)
   }
@@ -3763,6 +3767,7 @@ export default function App() {
           onViewExisting={showExistingWine}
           onClose={closeForm}
           createNew={formCreate}
+          fromScan={formCreate && formFromScan}
           rankingPreference={rankingPreference}
           pro={pro}
           signedIn={Boolean(cloudUser)}
@@ -3847,7 +3852,11 @@ export default function App() {
         <RankingPreferenceModal
           onChoose={handleRankingPreferenceChoose}
           onSkip={handleRankingPreferenceSkip}
-          onLater={() => setRankingSetupOpen(false)}
+          onLater={() => {
+            // Not an answer, so nothing is stored: asked again on the next launch, not after the next sheet.
+            setRankingSkippedBy(rankingPromptAccount(cloudUser?.id))
+            setRankingSetupOpen(false)
+          }}
           busy={rankingSetupBusy}
         />
       )}

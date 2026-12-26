@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { NOW, SECOND_USER_ID, USER_ID } from '../backend.mjs'
-import { later, looks, planServer, rankingQuestion, savedCopy, withApp } from '../check-helpers.mjs'
+import { later, looks, planServer, rankingQuestion, savedCopy, scanMenuPhoto, withApp } from '../check-helpers.mjs'
 
 export const name = 'a tab tap closes the open sheet, asks first when text was typed, and does nothing during a purchase or restore (#657)'
 
@@ -249,6 +249,35 @@ async function wineForm(options, where) {
       } else await closes(page, 'Stats', `${where}: an untouched edit`)
     }
 
+    // What isn't typed counts too, on an edit that is otherwise untouched.
+    const calendarDay = async () => {
+      await form.locator('.tried-on-trigger').click()
+      await form.getByRole('button', { name: 'Previous month' }).click()
+      await form.locator('.tried-on-day').first().click()
+    }
+    const changes = {
+      '"Tried on"': calendarDay,
+      'a "Had it again" date': () => form.getByRole('button', { name: 'Add a date' }).click(),
+      'a taste slider': () => form.locator('.taste-section').getByRole('slider').first().press('End'),
+      'an added photo': async () => {
+        await form.locator('.wine-photo-field input[type=file]').nth(1).setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PHOTO.split(',')[1], 'base64') })
+        await form.locator('.wine-photo-editor-item').waitFor()
+      },
+      'the wine type': () => form.locator('.type-chips').getByText('White', { exact: true }).click(),
+    }
+    for (const [what, change] of Object.entries(changes)) {
+      await tapTab(page, 'Cellar')
+      await button(page, 'Barolo Riserva, show details').click()
+      await page.locator('.wine-detail-edit').click()
+      await form.waitFor()
+      await fields.notes().waitFor({ timeout: 1000 }).catch(() => moreDetails(page))
+      await change()
+      await tapTab(page, 'Stats')
+      await question(page).waitFor({ timeout: 4000 }).catch(() => assert.fail(`${where}: ${what} was lost unasked`))
+      await question(page).getByRole('button', { name: 'Discard' }).click()
+      await expectAt(page, 'Stats', `${where}: ${what}`)
+    }
+
     // Saved: its place in the ranking, then the share card from there.
     for (const share of [false, true]) {
       await openWineForm(page)
@@ -267,9 +296,62 @@ async function wineForm(options, where) {
   })
 }
 
+/** A photo removed and a friend picked; a wine from a menu scan; a label scan on its way. */
+async function formScans(options, where) {
+  const app = { ...options, tabBar: 'ios', nativeTabs: true }
+  const friend = '33333333-0000-4000-8000-000000000001'
+  let release = null
+  const routes = {
+    'GET /rest/v1/wines': ({ url }) => (url.searchParams.get('user_id') === `eq.${USER_ID}` ? { status: 200, body: [wine(1, USER_ID, 'Photo One', [PHOTO, PHOTO])] } : undefined),
+    'GET /rest/v1/friendships': [{ id: friend, requester_id: USER_ID, addressee_id: friend, status: 'accepted', created_at: new Date(NOW).toISOString() }],
+    'POST /rest/v1/rpc/friend_profiles': [{ id: friend, display_name: 'Alex Moreau', avatar_url: null, taste_prior: null }],
+    'POST /functions/v1/scan-label': () => new Promise((resolve) => (release = () => resolve({ status: 500, body: { error: 'down' } }))),
+  }
+  await withApp({ ...app, account: 'pro', routes }, async (page) => {
+    const form = page.locator('.wine-form-modal')
+    for (const [what, change] of Object.entries({
+      'a removed photo': () => form.getByRole('button', { name: 'Remove photo 1' }).click(),
+      '"Drank with"': () => form.getByRole('button', { name: /Alex/ }).click(),
+    })) {
+      await tapTab(page, 'Cellar')
+      await button(page, 'Photo One, show details').click()
+      await page.locator('.wine-detail-edit').click()
+      await form.waitFor()
+      await form.locator('textarea').first().waitFor({ timeout: 1000 }).catch(() => moreDetails(page))
+      await change()
+      await tapTab(page, 'Stats')
+      await question(page).waitFor({ timeout: 4000 }).catch(() => assert.fail(`${where}: ${what} was lost unasked`))
+      await question(page).getByRole('button', { name: 'Discard' }).click()
+      await expectAt(page, 'Stats', `${where}: ${what}`)
+    }
+
+    // A label scan on its way: the tap does nothing, and works again after.
+    await openWineForm(page)
+    await form.locator('.scan-box input[type=file]').setInputFiles({ name: 'label.png', mimeType: 'image/png', buffer: Buffer.from(PHOTO.split(',')[1], 'base64') })
+    await page.locator('.scan-pour-overlay').waitFor()
+    for (let waited = 0; !release && waited < 100; waited++) await later(50)
+    assert.ok(release, `${where}: the scan is on its way`)
+    for (const tab of ['Stats', 'Add']) await ignores(page, tab, `${where}: a label scan, tapping ${tab}`)
+    assert.equal(await page.locator('.scan-pour-overlay').count(), 1, `${where}: still scanning`)
+    await shot(page, 'label-scan-held', where)
+    release()
+    await page.locator('.scan-pour-overlay').waitFor({ state: 'detached' })
+    await closes(page, 'Stats', `${where}: after the scan`)
+  })
+
+  const menu = { 'POST /functions/v1/scan-menu': { wines: [{ name: 'Plain Creek Pinot Noir', vintage: '2021', price: '$48' }], remaining: 29 } }
+  await withApp({ ...app, account: 'pro', routes: menu }, async (page) => {
+    await scanMenuPhoto(page, 'menu')
+    await button(page, /^Add to cellar/).click()
+    await page.locator('.wine-form-modal').waitFor()
+    await asks(page, 'Cellar', 'Discard this wine?', values(page, '.wine-form-modal'), `${where}: a wine from a menu scan`)
+  })
+}
+
 /** Save your account, and Pro under it. */
 async function saveAccount(options, where) {
-  await withApp({ ...options, tabBar: 'ios', nativeTabs: true, account: 'guest', phone: 'ios' }, async (page) => {
+  const unconfirmed = { 'PUT /auth/v1/user': () => ({ status: 200, body: { id: USER_ID, email: '', new_email: 'someone@example.com', is_anonymous: true } }) }
+  await withApp({ ...options, tabBar: 'ios', nativeTabs: true, account: 'guest', phone: 'ios', routes: unconfirmed }, async (page) => {
     const sheet = page.getByRole('dialog', { name: 'Save your account' })
     const open = async () => {
       await tapTab(page, 'More')
@@ -284,6 +366,17 @@ async function saveAccount(options, where) {
       await sheet.locator(`input[name=${input}]`).fill('someone@example.com')
       await asks(page, 'Stats', 'Discard your changes?', values(page, '.auth-form'), `${where}: save your account, ${input}`)
     }
+
+    // Sent, waiting on the link: nothing unsent is left.
+    await open()
+    if (!(await sheet.locator('.auth-form').count())) await sheet.getByRole('button', { name: /email/i }).first().click()
+    await sheet.locator('input[name=displayName]').fill('Someone')
+    await sheet.locator('input[name=email]').fill('someone@example.com')
+    await sheet.locator('input[name=password]').fill('a-long-password-1')
+    await sheet.locator('.auth-form [type=submit]').click()
+    await sheet.getByText(/Open the link we sent/).waitFor()
+    await shot(page, 'link-sent', where)
+    await closes(page, 'Stats', `${where}: save your account, sent`)
   })
 }
 
@@ -438,6 +531,13 @@ async function plainSheets(options, where) {
     const before = await kept(page)
     await closes(page, 'Stats', `${where}: the ranking question`)
     assert.deepEqual(await kept(page), before, `${where}: the ranking question isn't answered`)
+    // It doesn't come back over the new tab once the next sheet closes.
+    await tapTab(page, 'More')
+    await button(page, /^Export cellar/).click()
+    await page.locator('#pro-paywall-title').waitFor()
+    await tapTab(page, 'Cellar')
+    await later(600)
+    await expectAt(page, 'Cellar', `${where}: the ranking question stays closed`)
     await page.reload()
     await rankingQuestion(page).waitFor()
     await closes(page, 'Cellar', `${where}: the ranking question, asked again, on the same tab`)
@@ -489,6 +589,6 @@ async function plainSheets(options, where) {
 export const check = async () => {
   for (const look of looks) {
     const where = Object.values(look).join(' ')
-    await Promise.all([proSheet, wineForm, saveAccount, saveOverPro, plainSheets].map((run) => run(look, where)))
+    await Promise.all([proSheet, wineForm, formScans, saveAccount, saveOverPro, plainSheets].map((run) => run(look, where)))
   }
 }

@@ -9,7 +9,7 @@ interface Props {
   onChoose: (preference: RankingPreference) => void
   /** "Not now": saves nothing; the caller snoozes the question. */
   onSkip: () => void
-  /** Closed without an answer, by a tab tap: it can be asked again. */
+  /** Closed without an answer, by a tab tap: asked again on the next launch. */
   onLater: () => void
   busy?: boolean
 }

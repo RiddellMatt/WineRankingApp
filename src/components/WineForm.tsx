@@ -79,7 +79,7 @@ import { normalizeWithFriendIds } from '../lib/wineWithFriends'
 import { CloseButton } from './CloseButton'
 import { showInScrollBox, showWhileOpening } from '../lib/showInScrollBox'
 import { askDiscard, DISCARD_CHANGES, useTabTap } from '../lib/tabTap'
-import { hasUnsavedWine } from '../lib/unsavedWine'
+import { hasUnsavedWine, type WineFormInput } from '../lib/unsavedWine'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
@@ -118,6 +118,8 @@ interface Props {
   onViewExisting?: (wine: Wine) => void
   /** initial is a prefill for a new bottle, not an edit of that id. */
   createNew?: boolean
+  /** A menu scan filled in this prefill: losing it takes another scan, so it asks before closing. */
+  fromScan?: boolean
 }
 
 /** The phone's view of the connection, read when a label scan starts or fails. */
@@ -144,6 +146,7 @@ export function WineForm({
   friendWines = [],
   onViewExisting,
   createNew = false,
+  fromScan = false,
 }: Props) {
   const wishlistForm = formMode === 'wishlist'
   const editingExisting = Boolean(initial) && !createNew
@@ -253,13 +256,16 @@ export function WineForm({
     else draftsRef.current.delete(field)
   }
 
-  // Something typed or rated that closing would throw away.
-  const hasUnsavedInput = () =>
-    draftsRef.current.size > 0 ||
-    hasUnsavedWine(initial, {
-      name, winery, vintage, varietal, region, glassPrice, bottlePrice, purchasedAt, notes, tastingTags, ratingEnjoyment, ratingValue,
-    })
-  const discardTitle = initial?.id ? DISCARD_CHANGES : 'Discard this wine?'
+  const input: WineFormInput = {
+    name, winery, vintage, type, varietal, region, glassPrice, bottlePrice, purchasedAt, notes, tastingTags, ratingEnjoyment, ratingValue,
+    triedOn, pours, photos, withFriendIds,
+    taste: tasteTouched ? taste : null,
+    comparedWithIds: Object.keys(nightPicks),
+  }
+  const [opened] = useState(input)
+  // Something closing would throw away: any change since it opened, or a scanned wine not saved yet.
+  const hasUnsavedInput = () => fromScan || draftsRef.current.size > 0 || hasUnsavedWine(opened, input)
+  const discardTitle = editingExisting ? DISCARD_CHANGES : 'Discard this wine?'
 
   // A save is out: one at a time, and the form stays put so a refusal can be said on it.
   const sendingRef = useRef(false)
@@ -274,13 +280,10 @@ export function WineForm({
       (!hasUnsavedInput() || askDiscard(discardTitle)),
   })
   useTabTap({
-    close: () => {
-      // A scan on its way has no form to fill any more.
-      scanAbortRef.current?.abort()
-      finishClose()
-    },
+    close: finishClose,
     slideClose: () => void sheet.close(true),
-    busy: () => sendingRef.current,
+    // A scan on its way would be lost, and may have used a free one.
+    busy: () => sendingRef.current || scanState === 'scanning',
     unsaved: () => !sheet.closing && hasUnsavedInput(),
     discardTitle,
   })
