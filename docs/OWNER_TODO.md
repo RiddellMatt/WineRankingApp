@@ -17,6 +17,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#708](https://github.com/RiddellMatt/WineRankingApp/pull/708): Account deletion: plain words when the connection drops, and during a slow delete (#662)
 - [ ] [#715](https://github.com/RiddellMatt/WineRankingApp/pull/715): Turn off notifications on a phone that signs out
 - [ ] [#719](https://github.com/RiddellMatt/WineRankingApp/pull/719): Reactions: one write rule in line with what the app does (#692)
+- [ ] [#724](https://github.com/RiddellMatt/WineRankingApp/pull/724): Docs: the Apple sign-in secret for Android and web expires every 6 months (#637)
 
 ### Do now, on your phone
 
