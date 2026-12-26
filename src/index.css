@@ -6942,6 +6942,10 @@ html.show-banner-ad .account-panel {
   min-height: 44px;
 }
 
+.account-delete > .form-error {
+  margin-top: 0.75rem;
+}
+
 .account-hint {
   margin: 0.35rem 0 0;
   font-size: var(--fs-13);

@@ -13,7 +13,7 @@ import {
 } from '../lib/analytics'
 import { saveAnalyticsOptOutToAccount } from '../lib/analyticsOptOutSync'
 import { confirmDeletionWithApple, hasNativeAppleSignIn } from '../lib/appleSignIn'
-import { deleteMyAccount } from '../lib/deleteAccount'
+import { deleteFailureMessage, deleteMyAccount } from '../lib/deleteAccount'
 import { useProCheckout } from './useProCheckout'
 import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
 import { trialEndLabel } from '../lib/proTrial'
@@ -93,6 +93,8 @@ interface Props {
 
 /** Long enough to read the line that says Apple's sheet is coming. */
 const APPLE_NOTICE_MS = 900
+/** A deletion still running after this says so (#662). */
+const DELETE_SLOW_MS = 10_000
 
 export function AccountPanel({
   profile,
@@ -152,6 +154,7 @@ export function AccountPanel({
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteSlow, setDeleteSlow] = useState(false)
   /** Apple's part of a deletion: its sheet is up or about to be, or it didn't confirm (#615). */
   const [appleStep, setAppleStep] = useState<'asking' | 'unconfirmed' | null>(null)
   /** They chose "Delete without it": a retry doesn't go back through Apple's sheet. */
@@ -160,6 +163,7 @@ export function AccountPanel({
   const deleteLeft = useRef(0)
   const deleteStatusRef = useRef<HTMLDivElement>(null)
   const deleteActionsRef = useRef<HTMLDivElement>(null)
+  const deleteErrorRef = useRef<HTMLParagraphElement>(null)
   const online = useOnline()
   /** No profile read, so no name to save. */
   const noName = !profile
@@ -444,6 +448,14 @@ export function AccountPanel({
     if (status.getBoundingClientRect().top < top) status.scrollIntoView({ block: 'start' })
   }, [appleStep])
 
+  // Both can arrive below the fold, or under the tab bar (#662).
+  useEffect(() => {
+    if (deleteSlow) deleteStatusRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [deleteSlow])
+  useEffect(() => {
+    if (deleteError) deleteErrorRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [deleteError])
+
   /** `withoutApple`: Apple didn't confirm, and the person wants the account gone anyway. */
   async function handleDeleteAccount(withoutApple = false) {
     if (deleteConfirm !== 'DELETE' || deleteBusy || refuseWithoutConnection()) return
@@ -474,9 +486,14 @@ export function AccountPanel({
         }
       }
       setAppleStep(null)
-      await onSignOut(await deleteMyAccount({ login: appleLogin, code }))
+      const slow = setTimeout(() => setDeleteSlow(true), DELETE_SLOW_MS)
+      const notice = await deleteMyAccount({ login: appleLogin, code }).finally(() => {
+        clearTimeout(slow)
+        setDeleteSlow(false)
+      })
+      await onSignOut(notice)
     } catch (err) {
-      setDeleteError(String((err as Error).message ?? err))
+      setDeleteError(deleteFailureMessage(err))
       setDeleteBusy(false)
     }
   }
@@ -704,6 +721,7 @@ export function AccountPanel({
                 {/* Always on the page, so a screen reader announces what appears in it. */}
                 <div className="account-delete-status" role="status" ref={deleteStatusRef}>
                   {appleStep === 'asking' && <p>Apple will ask you to confirm.</p>}
+                  {deleteSlow && <p>Still deleting your account. Keep Decanti open.</p>}
                   {appleStep === 'unconfirmed' && (
                     <p>
                       Not confirmed with Apple, so nothing was deleted. Try again, or delete without
@@ -751,7 +769,7 @@ export function AccountPanel({
                 Delete account
               </button>
             )}
-            {deleteError && <p className="form-error">{deleteError}</p>}
+            {deleteError && <p ref={deleteErrorRef} className="form-error" role="alert">{deleteError}</p>}
           </section>
         </>
       )}
