@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
-- [ ] [#757](https://github.com/RiddellMatt/WineRankingApp/pull/757): Test the RevenueCat webhook with a free trial (#393)
 
 ### Do now, on your phone
 
@@ -32,11 +31,10 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-8. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-9. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-10. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-11. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-12. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+8. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+9. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+10. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+11. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -50,6 +48,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Waiting for the next TestFlight build
 
+1. [Make one new account right after signing out](#launch-funnel-events-393), about 2 minutes. It checks that every sign-up counts toward the 500-user target.
 - [Open and sign in on the Capacitor security update](#capacitor-security-update-one-look-on-your-iphone): two minutes, first thing on that build.
 - [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495).
 - Watch for Apple's [privacy manifest email](#privacy-manifest) after the upload.
@@ -336,18 +335,18 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 ### Launch funnel events (#393)
 
-- [ ] **Check the funnel events from a TestFlight build and a Sandbox purchase** (2026-12-21, issue #393, launch funnel PR). On a dev build Claude saw `signed_up`, `user_intent_set` (and the `user_intent` person property), `free_limit_reached` and `paywall_viewed` (`source = wishlist_full`) arrive in PostHog, and confirmed the `POSTHOG_KEY` edge-function secret works. What's left needs a phone and the store:
-  1. On the next TestFlight build, create a brand-new account (use a `testdecanti+<suffix>@gmail.com` address, for example `testdecanti+tf1@gmail.com`, so it doesn't count toward the 500-user target) and take the quiz's first question. Tell Claude the address afterwards; it marks that person as a test user in PostHog (`$internal_or_test_user`) and excludes it. Then Claude will look for `signed_up` with `app_env = release` and `platform = ios`, and `user_intent_set`, from that account.
-  2. With that free account, open Pro and tap the yearly plan: `checkout_started` should arrive (`plan`, `store = app_store`, `source`, `trial`).
-  3. Finish the purchase with a Sandbox account (your step in #235). `purchase_completed` comes from the app (`plan`, `store`, `source`, `trial`); `trial_started` comes from the RevenueCat webhook (`platform = server`, `store = app_store`). Check that RevenueCat → Integrations → Webhooks points at `revenuecat-webhook` and its last delivery got 200.
-  4. Tell Claude when done; it ticks the matching lines in `docs/team/NATIVE_CHECKS.md` and reports PASS or FAIL on #393.
-  Why: `signed_up` with `app_env = release` counts toward the 500-user target, and the revenue and trial funnels in the weekly brief come from the rest. Update 2026-12-23: `paywall_viewed`, `checkout_started` and `purchase_completed` arrived from a release build on 2026-12-22 (one purchase, no trial). That was Matt testing on his own account, now marked as a test user in PostHog. Still missing: `signed_up`, `user_intent_set` and `trial_started`, so buy the **yearly** plan, the one with the trial.
-  Update 2026-12-26 (TestFlight, account `testdecanti+tf1@gmail.com`, tagged as a test user by itself): `user_intent_set`, `paywall_viewed` and `checkout_started` (`trial = true`) arrived. `signed_up` arrived without `app_env`, because signing out cleared it; the fix is in the next build, so check `signed_up` again there. The trial is set up at Apple: 14 days, yearly plan. Nothing is bought yet, so `purchase_completed` and `trial_started` are still open.
-  To buy with the Sandbox tester on an iPhone:
-  1. TestFlight uses your normal Apple login until you sign out under Settings > your name > Media & Purchases. If that login has bought the yearly plan before, no trial shows.
-  2. The tester signs in under Settings > Developer > Sandbox Apple Account. That menu needs Developer Mode (Settings > Privacy & Security), which stays hidden until the iPhone has been connected to a Mac with Xcode. Settings > Apps > Developer is a different thing: Apple's Developer app.
-  3. Typing the tester's login into the purchase pop-up without that menu failed with "iTunes account creation not allowed".
-  4. Sign back in under Media & Purchases afterwards.
+- [ ] **On the next TestFlight build, make one new account right after signing out** (2026-12-21, updated 2026-12-26, #393). About 2 minutes; no purchase needed.
+  1. In Decanti, go to More > Sign out. Don't close the app.
+  2. Create an account by email with a new `testdecanti+<suffix>@gmail.com` address, such as `testdecanti+tf2@gmail.com`. It's tagged as a test user by itself, so it doesn't count toward the 500.
+  3. Tell Claude the address. It checks that `signed_up` arrived with `app_env = release`.
+  Why: on 2026-12-26 a sign-up made right after a sign-out had no release label and didn't count toward the 500-user target. #750 fixes it and needs one look on a phone.
+
+**The trial purchase no longer blocks the release** (Matt, 2026-12-26). It is an accepted risk: Claude checks the first real trial instead, which may be Apple's reviewer (`trial_started` in PostHog, a row in `pro_trials`, and the webhook's log).
+- Seen on TestFlight, 2026-12-26: `user_intent_set`, `paywall_viewed`, `checkout_started` with `trial = true`, and the 14-day trial on the button. A yearly Sandbox purchase without a trial reached the live webhook the same day and got 200.
+- Tested without a phone: the real `revenuecat-webhook` code for a trial starting, being cancelled, converting and ending (`scripts/revenuecat-webhook.test.ts`). The live database accepted the same writes for a test account, then they were undone.
+- Never seen: Apple and RevenueCat sending a real trial.
+
+If a Mac is ever at hand, the full test is: connect the iPhone to a Mac with Xcode once, so Settings > Privacy & Security shows Developer Mode, and turn it on. Sign out under Settings > your name > Media & Purchases (TestFlight uses that login until you do). Sign in with the Sandbox tester under Settings > Developer > Sandbox Apple Account, buy Yearly, then sign back in under Media & Purchases. Typing the tester's login into the purchase pop-up instead failed with "iTunes account creation not allowed".
 
 ### Launch day
 
