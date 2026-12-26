@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Deploy to Cloudflare Pages
 
 on:
   push:
@@ -7,12 +7,12 @@ on:
   workflow_dispatch:
 
 # Tests and the build run code that may have merged without Matt (docs/team/auto-merge-paths), so
-# they get read access only. Only the publish job can write, and it runs nothing from the repo.
+# they get read access only. Only the deploy job sees the Cloudflare token, and it runs nothing from the repo.
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: deploy
   cancel-in-progress: true
 
 jobs:
@@ -49,20 +49,14 @@ jobs:
   deploy:
     needs: [test, build]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      # The publish action pushes to gh-pages from a git checkout.
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: site
           path: dist
-      # Publishes dist/ to the gh-pages branch; GitHub serves it via Pages.
-      - uses: peaceiris/actions-gh-pages@v4
+      # Cloudflare Pages project decanti-site, served at decantiwine.com (attached in Cloudflare).
+      - uses: cloudflare/wrangler-action@v3
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./dist
-          # Attaches decantiwine.com. Pages already has Enforce HTTPS on, so
-          # GitHub provisions the certificate once this domain is published.
-          cname: decantiwine.com
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 407e5c80c55fe9a020a0f270bbf8d96a
+          command: pages deploy dist --project-name=decanti-site --branch=main
