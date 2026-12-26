@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail a build that can't start on the oldest iPhones it is offered to (#627).
+"""Fail a build that can't start on the oldest iPhones it is offered to (#627), or that has parts of a test build (#648).
 
 Usage: python3 scripts/codemagic/check_ios_links.py <App.ipa or App.app>
 
@@ -10,8 +10,13 @@ of every library, framework and extension inside it, and fails if one strongly
 links to a library in NEWER_THAN that came after the app's minimum iOS. A weak
 link is fine: iOS leaves a missing one out.
 
-It fails, too, when it can't read a program it expects to find. Exit codes:
-0 fine, 1 a bad link, 2 couldn't check.
+It fails, too, on what only a simulator build may have: the address of the
+stand-in server (http://127.0.0.1, src/lib/testServer.ts) or its made-up key in
+any file that isn't a program, or an App Transport Security exception, which
+nothing in ios/ asks for.
+
+And when it can't read a program it expects to find. Exit codes: 0 fine, 1 a
+bad link or a part of a test build, 2 couldn't check.
 
 It proves only that none of the libraries in NEWER_THAN is strongly linked, not
 that the app starts on an old iPhone.
@@ -40,6 +45,9 @@ NEWER_THAN = {
     "/usr/lib/swift/libswift_StringProcessing.dylib": (16, 0),  # Swift's Regex
     "/usr/lib/swift/libswiftObservation.dylib": (17, 0),
 }
+
+# Never in a release: src/lib/testServer.ts and scripts/sim-screenshots.sh.
+TEST_ONLY = {b"http://127.0.0.1": "the stand-in server's address", b"decanti-stand-in": "the stand-in server's key"}
 
 # Load commands that name a library (mach-o/loader.h). Only the weak one lets
 # the app start without it. An older iOS goes by the command alone, whatever
@@ -168,20 +176,38 @@ def check(files):
     return bad
 
 
+def test_parts(files):
+    """What this app has that only a test build may have, in words."""
+    found = []
+    for name in sorted(files):
+        data = files[name]()
+        if data[:4] in MACH_O or data[:4] in FAT:
+            continue
+        found += ["%s has %s" % (name, what) for text, what in TEST_ONLY.items() if text in data]
+    security = info(files, "").get("NSAppTransportSecurity")
+    if security:
+        found.append("Info.plist has an App Transport Security exception: %s" % security)
+    return found
+
+
 def main(paths):
     if len(paths) != 1:
         print("IOS_LINKS FAIL: expected one .ipa or .app, got %d." % len(paths), file=sys.stderr)
         return 2
     try:
-        bad = check(open_app(paths[0]))
+        files = open_app(paths[0])
+        bad = check(files)
+        parts = test_parts(files)
     except (Unreadable, OSError, zipfile.BadZipFile) as error:
         print("IOS_LINKS FAIL: couldn't check the app, so it isn't safe to ship. %s" % error, file=sys.stderr)
         return 2
     for line in bad:
         print("IOS_LINKS FAIL: %s. It would crash at launch there." % line, file=sys.stderr)
-    if not bad:
+    for line in parts:
+        print("IOS_LINKS FAIL: %s. Only a test build may have that." % line, file=sys.stderr)
+    if not bad and not parts:
         print("IOS_LINKS PASS")
-    return 1 if bad else 0
+    return 1 if bad or parts else 0
 
 
 if __name__ == "__main__":

@@ -1,7 +1,10 @@
 import { IOS_ALTERNATE_RED } from '../lib/nativeAppIcon'
 import { loadStoredAppIcon } from '../lib/appIcon'
+import { loadCellarCache, loadOutbox } from '../lib/cellarSync'
 import { nativePlatform } from '../lib/platform'
 import { logEvidence, logTextSize } from '../lib/screenshotEvidence'
+import { getSupabase } from '../lib/supabase'
+import { testServer } from '../lib/testServer'
 import { SAVED_LABEL } from '../lib/tightCards'
 import { loadWines } from '../storage'
 import { scanProblems } from './scannedMenu'
@@ -367,11 +370,35 @@ function scanned(list: HTMLElement): Reading[] {
 function cellarList(): Reading[] {
   const shown = all('.wine-list .wine-name').map((name) => name.textContent?.trim() ?? '')
   if (shown.length === 0) return []
-  const saved = loadWines().map((wine) => wine.name)
+  // A guest's wines are kept as their account's copy. What hasn't reached it waits beside that: nothing to say yet.
+  if (guest && loadOutbox(guest).length > 0) return []
+  const wines = guest ? loadCellarCache(guest) ?? [] : loadWines()
+  const saved = wines.map((wine) => wine.name)
   return [{
     check: `cellar:${shown.length}:${shown.join('+').replace(/\s+/g, '-')}`,
     problems: [[...saved].sort().join('|') !== [...shown].sort().join('|') && `the phone has saved ${saved.join(', ') || 'nothing'}`],
   }]
+}
+
+/** With a stand-in server: the welcome screen, with every way in clear to tap. There is no tab bar yet, so this isn't one of `read`'s. */
+function welcome(): Reading[] {
+  const screen = one('.auth-welcome')
+  if (!screen || !testServer() || one('.app-launch-overlay') || moving() || opacityOf(screen) < 1) return []
+  const ways = [...all('.btn.oauth', screen), ...all('.auth-guest', screen)]
+  const said = ways.map((button) => button.textContent?.trim())
+  if (!ways.every((button) => button.matches(':enabled'))) return []
+  return [{ check: 'welcome', problems: [ways.length !== 4 && `${ways.length} ways in, not 4`, ...ways.map((button, i) => unreachable(button, `"${said[i]}"`))], facts: `ways=${said.join('|')}` }]
+}
+
+/** Whose cellar this is, with a stand-in server. */
+let guest: string | null = null
+async function lookForGuest(): Promise<void> {
+  if (guest || !testServer() || !one('.content')) return
+  const { data } = await getSupabase().auth.getSession()
+  const user = data.session?.user
+  if (!user || guest) return
+  guest = user.id
+  log('DATA', { check: 'guest', problems: [!user.is_anonymous && 'the account is not a guest’s'], facts: `id=${user.id}` })
 }
 
 /** What the taps of a first run did. Not measurements, so they don't wait for the screen to hold still. */
@@ -387,7 +414,8 @@ function watchFirstRun(): void {
   window.setInterval(() => {
     // Only the on-device reader says this; the AI scan has a screen of its own.
     if (/^Reading menu… \d+%$/.test(one('.scan-hub-row-detail')?.textContent ?? '')) log('DATA', { check: 'basic-scan', problems: [] })
-    const readings = cellarList()
+    void lookForGuest()
+    const readings = [...welcome(), ...cellarList()]
     // Twice in a row, so a save caught halfway isn't taken for a fault.
     if (JSON.stringify(readings) === was) readings.forEach((reading) => log('DATA', reading))
     was = JSON.stringify(readings)
