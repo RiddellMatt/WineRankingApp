@@ -2,7 +2,8 @@
  * Replays the `first-run`, `menu-scan` and `guest-first-run` simulator flows (#519) in Chromium at
  * the iPhone SE's size: a real screenshot build, a stand-in for the phone's file
  * plugin and tab bar, and the app's real OCR on the real sample picture. The
- * evidence each flow needs is read from its .yaml. Chromium is not a phone: it
+ * evidence each flow needs is read from its .yaml, except for a save on the sample
+ * menu, a part of `menu-prices`. Chromium is not a phone: it
  * can't show the iOS photo picker or WebKit. Run by hand (needs Playwright):
  *
  *   node scripts/render-first-run.mjs [--out <folder>] [--flow <flow>]
@@ -150,6 +151,25 @@ const firstRunAsGuest = async (page) => {
 }
 const GUEST = { flow: 'guest-first-run', screen: 'welcome', steps: firstRunAsGuest }
 
+/** The page `selector` goes blank behind the loading placeholder for `ms`, though nobody left it. */
+const blank = (page, selector, ms) => page.evaluate(async ([selector, ms]) => {
+  const style = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: `${selector}{display:none!important}` }))
+  const loader = document.querySelector('.content').appendChild(Object.assign(document.createElement('div'), { className: 'view-loading' }))
+  await new Promise((done) => setTimeout(done, ms))
+  style.remove()
+  loader.remove()
+}, [selector, ms])
+
+/** Saves the sample menu's first wine. Scrolled to first, and left to settle, as a tap can't scroll the list but Playwright's click does. */
+const save = async (page) => {
+  const button = page.getByRole('button', { name: 'Save to try' }).first()
+  await button.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(1000)
+  await button.click()
+  await page.getByRole('button', { name: 'Saved to try' }).waitFor()
+}
+const SAVED = { flow: 'menu-prices', screen: 'menu', needs: ['menu-cards', 'menu-saved:$185'] }
+
 /** `server` breaks the stand-in server, `app` what the app sends it. `says` is what the server's own verdict then has to say.
  * `late` is the page whose code takes 5.5 s: until then React keeps the page before it, hidden, as a phone does for about 0.3 s. `fails` is the check that has to be missing or FAIL. Without it, the flow has to pass. */
 const CASES = [
@@ -159,6 +179,10 @@ const CASES = [
   { flow: 'first-run', name: 'the cellar is blank', steps: async () => {}, css: '.cellar-example{display:none}', fails: 'empty-cellar' },
   { flow: 'first-run', name: 'the cellar is blank, and still loading', steps: async () => {}, css: '.cellar-example{display:none}', loading: true, fails: 'empty-cellar' },
   { flow: 'first-run', name: 'the cellar goes blank later, with nothing loading', steps: (page) => page.addStyleTag({ content: '.cellar-example{display:none}' }), fails: 'empty-cellar', logsFail: true },
+  { flow: 'first-run', name: 'the cellar goes blank for 2 s behind the placeholder', steps: async (page) => { await blank(page, '.cellar-example', 2000); await addAWine(page) }, fails: 'empty-cellar', logsFail: true },
+  { flow: 'menu-scan', name: 'the results go blank behind the placeholder', steps: async (page) => { await scan(MENU)(page); await page.waitForTimeout(1500); await blank(page, '.menu-results', 3000) }, fails: 'menu-read', logsFail: true },
+  { ...SAVED, name: 'a wine saved from the sample menu', steps: save },
+  { ...SAVED, name: 'the sample menu goes blank for 1 s after Save', steps: async (page) => { await save(page); await blank(page, '.menu-results', 1000) }, fails: 'menu-cards', logsFail: true },
   { flow: 'first-run', name: 'the cellar is see-through', steps: async () => {}, css: '.cellar-example{opacity:0}', fails: 'empty-cellar' },
   { flow: 'first-run', name: 'something covers the cellar', steps: async () => {}, css: '.content::before{content:"";position:fixed;inset:0;z-index:9;background:#fff;pointer-events:none}', fails: 'empty-cellar' },
   { flow: 'first-run', name: 'a wine is there already', steps: async () => {}, seeded: true, fails: 'start-empty' },
@@ -247,7 +271,7 @@ try {
     files = await serve(build(`http://127.0.0.1:${port}`))
   }
   browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] })
-  for (const { flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', server, says, asks = flow, ...phone } of cases) {
+  for (const { flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', needs = needsOf(flow), server, says, asks = flow, ...phone } of cases) {
     const own = flow === GUEST.flow
     const standIn = own && server !== 'off' ? createStandIn({ log: () => {} }) : null
     if (standIn) {
@@ -286,7 +310,7 @@ try {
     if (!fails && !says) await page.screenshot({ path: join(out, `${flow}-end.png`) })
     const lines = await log()
     // As scripts/sim-screenshots.sh decides it.
-    const missing = needsOf(flow).filter((check) => !has(lines, check))
+    const missing = needs.filter((check) => !has(lines, check))
     const failed = lines.filter((line) => /^DECANTI_(LAYOUT|NATIVE|DATA) FAIL /.test(line))
     const heard = standIn ? await (await fetch(`http://127.0.0.1:${port}/stand-in/check?name=${asks}&wait=${says || fails ? 0 : 10}`)).text() : own ? 'the server never ran' : ''
     const refused = own && !heard.startsWith(`DECANTI_SERVER_CHECK PASS name=${asks} `)

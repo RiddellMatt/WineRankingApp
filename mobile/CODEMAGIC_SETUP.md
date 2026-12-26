@@ -186,7 +186,7 @@ DECANTI_LAYOUT PASS check=share-open root=24 bar=583
 DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under the tab bar
 ```
 
-`bar` is the top edge of Apple's real tab bar. Nothing is logged before that bar has arrived; if it never does, the missing PASS fails the run. A control passes when it is between the status bar and that edge, a touch at its middle and near each edge would land on it, and nothing is painted over it there. A page the person has left while the next one loads is not measured: React keeps it, hidden, until then. A page that is hidden with nothing loading still fails. Any FAIL fails the flow or the screen. `menu`, `share`, `after-save`, `rank`, `wine`, `shop`, `badge-tiers` and `quiz` also fail without their own PASS. The lines are in `measured.log` for screens and `<flow>-evidence.log` for flows.
+`bar` is the top edge of Apple's real tab bar. Nothing is logged before that bar has arrived; if it never does, the missing PASS fails the run. A control passes when it is between the status bar and that edge, a touch at its middle and near each edge would land on it, and nothing is painted over it there. The cellar and the menu's results are not measured once the person has left them for a page that is still loading: React keeps them, hidden, until then. The page title tells: hidden under their own title, they fail. Any FAIL fails the flow or the screen. `menu`, `share`, `after-save`, `rank`, `wine`, `shop`, `badge-tiers` and `quiz` also fail without their own PASS. The lines are in `measured.log` for screens and `<flow>-evidence.log` for flows.
 
 | Checks | Measured |
 | --- | --- |
@@ -238,7 +238,7 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS="ocr wine share" --var SIM_FLOWS=app-icon --var FLOW_WAIT=420 --out <scratchpad>/run-4
 # 5. Largest text: #388, alone because run 2 had no room for it. About 13 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-cards --var FLOW_WAIT=330 --out <scratchpad>/run-5
-# 6. iOS 16.4: the rest of #519. An estimate: 15 to 18 minutes.
+# 6. iOS 16.4: the rest of #519. 11.6 minutes. `menu-scan` passed; `first-run` failed on a fault in its own check, since fixed, and has yet to pass on 16.4.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="first-run menu-scan" --var FLOW_WAIT=300 --out <scratchpad>/run-6
 # 7. iOS 16.4: a guest's first run with the stand-in server, and first-run again. An estimate: 12 to 16 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="guest-first-run first-run" --var FLOW_WAIT=300 --out <scratchpad>/run-7
@@ -277,7 +277,7 @@ Limits:
 - The app is a web page inside the app shell, and Maestro's documentation doesn't cover that on iOS. The labels do work there: seven of the flows have passed on an iPhone SE with iOS 26.5 (#623).
 - `menu-scan` picks the photo by its date. The picture says June 15, 2021, which finds it with or without a year in the label; the simulator's own should be from March, August and October of 2018 or earlier. That iOS goes by the date in the picture is an assumption; if it goes by the day of the run, a label with the year still matches. It passed on iOS 16.4, picker included. The `source` and `picker` pictures show how far it got.
 - When a flow's step misses, `<device>-flow-<flow>-hierarchy.log` has everything Maestro could see then, one part per missed step, optional steps included. A flow stopped by `FLOW_WAIT` has only the steps that missed before: Maestro 2.14.0 writes nothing for the one it was stuck on. For that there is the picture taken after the stop, `<device>-flow-<flow>.png`. The cause printed above the `DECANTI_FLOW` line says whether the file is there.
-- `node scripts/render-first-run.mjs` replays the three first-run flows in Chromium (`--flow <name>` for one) with the real reader and the same stand-in server, then breaks each piece of evidence once and shows the flow failing for it. It also has `first-run` and `menu-scan` leave a page for one that is slow to load, which must pass. `node scripts/generate-sample-menu.mjs` redraws the menu.
+- `node scripts/render-first-run.mjs` replays the three first-run flows in Chromium (`--flow <name>` for one) with the real reader and the same stand-in server, then breaks each piece of evidence once and shows the flow failing for it. It also has `first-run` and `menu-scan` leave a page for one that is slow to load, and saves a wine from the sample menu, which must pass. `node scripts/generate-sample-menu.mjs` redraws the menu.
 - `menu-reminder` runs as if someone were signed in, because without an account the app never cancels a reminder.
 - The app runs on the phone alone here, except in `guest-first-run`: no account, purchases, ads, camera or airplane mode.
 
