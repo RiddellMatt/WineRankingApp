@@ -73,14 +73,14 @@ function whyStray(request, now) {
 
 const bundles = new Map()
 /** Builds the app fresh once per process, so a run never shows old code, and keeps it in memory. */
-function loadBundle({ store, phone }) {
-  const kind = `${store ? 'store' : ''} ${phone ? 'phone' : ''}`
+function loadBundle({ store, phone, nativeTabs }) {
+  const kind = `${store ? 'store' : ''} ${phone ? 'phone' : ''} ${nativeTabs ? 'tabs' : ''}`
   if (bundles.has(kind)) return bundles.get(kind)
   // A folder per process: QA and the UX tester can run at the same time.
   const out = join(ROOT, 'dist-harness', String(process.pid))
   mkdirSync(out, { recursive: true })
   try {
-    execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'harness', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, HARNESS_STORE: store ? '1' : '', HARNESS_PHONE: phone ? '1' : '' }, stdio: ['ignore', 'ignore', 'inherit'] })
+    execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'harness', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, HARNESS_STORE: store ? '1' : '', HARNESS_PHONE: phone ? '1' : '', HARNESS_TAB_BAR: nativeTabs ? '1' : '' }, stdio: ['ignore', 'ignore', 'inherit'] })
     const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
     bundles.set(kind, new Map(files.map((entry) => {
       const path = join(entry.parentPath, entry.name)
@@ -166,21 +166,27 @@ function drawTabBar(height) {
   let drawn = ''
   const sync = () => {
     // The app's own dock, hidden by the native-ios-tab-bar class, knows the tabs and the selected one.
-    const tabs = [...document.querySelectorAll('.tabs-dock button')]
+    // With `nativeTabs` there is no dock: the stand-in bar knows them (tabBar.ts).
+    const native = window.harnessNativeTabs
+    const tabs = native
+      ? native.tabs.filter(() => native.shown).map(({ id, label }) => ({ label, current: id === native.selected, tap: () => native.tap(id) }))
+      : [...document.querySelectorAll('.tabs-dock button')].map((tab) => ({ label: tab.querySelector('.tab-dock-label').textContent, current: tab.ariaCurrent === 'page', tap: () => tab.click() }))
     bar.style.display = tabs.length ? 'flex' : 'none'
-    const next = JSON.stringify(tabs.map((tab) => [tab.innerText || tab.textContent, tab.ariaCurrent]))
+    const next = JSON.stringify(tabs.map(({ label, current }) => [label, current]))
     if (next === drawn) return
     drawn = next
     bar.replaceChildren(...tabs.map((tab) => {
       const button = document.createElement('button')
       button.type = 'button'
-      button.style.cssText = `flex:1;border:0;padding:24px 0 0;background:none;font:inherit;color:${tab.ariaCurrent === 'page' ? 'var(--accent)' : 'inherit'}`
-      button.textContent = tab.querySelector('.tab-dock-label').textContent
-      button.onclick = () => tab.click()
+      button.style.cssText = `flex:1;border:0;padding:24px 0 0;background:none;font:inherit;color:${tab.current ? 'var(--accent)' : 'inherit'}`
+      if (tab.current) button.setAttribute('aria-current', 'page')
+      button.textContent = tab.label
+      button.onclick = tab.tap
       return button
     }))
   }
   new MutationObserver(sync).observe(document.getElementById('root'), { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current'] })
+  if (window.harnessNativeTabs) window.harnessNativeTabs.redraw = sync
   sync()
 }
 
@@ -214,6 +220,8 @@ function choose(name, value, allowed) {
  *   `page.context().setOffline(false)` brings the connection back.
  * - `tabBar`: 'ios' draws the native tab bar and sets its inset; 'ios-empty' lays the app
  *   out the same way but draws nothing there, for pictures that must show only the app
+ * - `nativeTabs`: with `tabBar: 'ios'`, the app treats that bar as the phone's own (tabBar.ts):
+ *   it highlights the tapped tab itself, and the app has to put it back
  * - `routes`: answers for single requests (see createBackend)
  * - `emailAccount`: a second person with that account's wines, opened by signing in with email
  * - `store`: a stand-in app store whose link to the account fails (store.ts)
@@ -228,19 +236,20 @@ function choose(name, value, allowed) {
  * - `appleSheet`: that phone has Apple's own sheet. `window.harnessPhone.appleSheets` lists what
  *   each was asked for, and `endAppleSheet(answer)` ends the one that is up; no answer closes it
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, routes = {}, emailAccount = null, store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null, appleLogin = false, appleSheet = false } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, nativeTabs = false, routes = {}, emailAccount = null, store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null, appleLogin = false, appleSheet = false } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, STORE_SIZES.includes(size) ? STORE_SIZES : SIZES)
   choose('tabBar', tabBar, [null, 'ios', 'ios-empty'])
   choose('phone', phone, [null, 'ios', 'android'])
+  if (nativeTabs && tabBar !== 'ios') throw badOption('tabBar', "'ios' with nativeTabs", tabBar)
   choose('privacyOptions', privacyOptions, ['NOT_REQUIRED', 'REQUIRED', 'UNKNOWN'])
   choose('ads', ads, [null, 'eea', 'other'])
   if (appleSheet && !phone) throw badOption('phone', "'ios' with appleSheet", phone)
   if (ads && !phone) throw badOption('phone', "'ios' or 'android' with ads", phone)
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
-  const files = loadBundle({ store, phone })
+  const files = loadBundle({ store, phone, nativeTabs })
   const backend = createBackend({ account, routes, emailAccount, appleLogin })
   const [width, height] = size.split('x').map(Number)
 
@@ -364,7 +373,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   page.once('close', () => void context.close().catch(() => {}))
   /** Waits until the cellar or welcome screen has loaded (offline: given up) and requests have stopped. */
   const settle = async () => {
-    await page.locator(signedOut ? '.auth-welcome' : '.tabs-dock').waitFor({ state: 'attached' })
+    await page.locator(signedOut ? '.auth-welcome' : nativeTabs ? '.content' : '.tabs-dock').waitFor({ state: 'attached' })
     const loading = page.getByRole('status').filter({ hasText: 'Loading your cellar' })
     const deadline = Date.now() + 30_000
     do {

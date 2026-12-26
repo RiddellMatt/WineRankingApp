@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { formatScoreOutOf, scoreColor } from '../lib/scoreScale'
 import { isYearSoFar, type YearInWine as Recap } from '../lib/yearInWine'
 import { hasYearProgress, type YearProgress } from '../lib/yearProgress'
+import { useTabTap } from '../lib/tabTap'
 import { tierLabel } from '../lib/badges'
 import { preloadYearInWineCard, shareYearInWine, yearCardStats, type YearCardFormat } from '../lib/yearInWineCard'
 import { IconClose } from './icons/UiIcons'
@@ -227,6 +228,7 @@ export function YearInWine({ recap, progress, onClose }: Props) {
   const [index, setIndex] = useState(0)
   const [sharing, setSharing] = useState<YearCardFormat | null>(null)
   const [error, setError] = useState('')
+  useTabTap({ close: onClose, busy: () => sharing !== null })
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

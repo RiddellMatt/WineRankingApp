@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { CloseButton } from './CloseButton'
@@ -12,6 +13,7 @@ interface Props {
 
 export function ShopAgeGate({ wineName, retailerName, onConfirm, onClose }: Props) {
   const exit = useDialogExit(onClose)
+  useTabTap({ close: onClose, slideClose: exit.close })
   useEffect(() => lockAppScroll(), [])
 
   return (

@@ -6,6 +6,7 @@ import {
   type MapPlace,
 } from '../lib/placeSearch'
 import { buildPlaceMenu, type PlaceMenuItem } from '../lib/placePickerMenu'
+import { useTypedDraft } from '../lib/tabTap'
 import { IconMapPin } from './icons/UiIcons'
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
   onChange: (value: string) => void
   labelledBy: string
   recentPlaces?: string[]
+  /** Text is typed that hasn't been chosen or left yet, so `value` doesn't have it. */
+  onDraft?: (typed: boolean) => void
 }
 
 function isAbort(err: unknown): boolean {
@@ -21,7 +24,7 @@ function isAbort(err: unknown): boolean {
     : err instanceof Error && err.name === 'AbortError'
 }
 
-export function PlacePicker({ value, onChange, labelledBy, recentPlaces = [] }: Props) {
+export function PlacePicker({ value, onChange, labelledBy, recentPlaces = [], onDraft }: Props) {
   const listId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const textRef = useRef(value)
@@ -39,6 +42,8 @@ export function PlacePicker({ value, onChange, labelledBy, recentPlaces = [] }: 
   const locateGen = useRef(0)
   const locatingRef = useRef(false)
   const pickingRef = useRef(false)
+
+  useTypedDraft(dirty && text.trim() !== value.trim(), onDraft)
 
   function setTyped(next: string) {
     textRef.current = next
