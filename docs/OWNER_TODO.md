@@ -12,7 +12,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
 - [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
 
 ### Do now, on your phone
@@ -22,21 +21,22 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
 2. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 3. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+4. Save the [push secret in Supabase Vault](#push-secret-from-vault-694), then reply "apply the push secret migration" and stay in the chat for about 15 minutes. It closes a finding of the security audit before the release.
 
 **In your phone's browser or mail**
 
-4. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-5. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
-6. [Search the app name for trademarks](#app-store-listing-421).
-7. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+6. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+7. [Search the app name for trademarks](#app-store-listing-421).
+8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-8. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-9. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-10. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-11. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-12. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+9. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+10. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -80,6 +80,15 @@ Release blocker: the import has never been tested with a real Vivino file. Cella
   1. Attach the zip to the chat without unzipping it. Never commit it or attach it to an issue: the repo is public.
   2. If nothing has come in a few days, ask through https://www.vivino.com/contact.
   Why: Vivino doesn't document its columns, so only a real file shows whether the import reads them.
+
+### Push secret from Vault (#694)
+
+Added 2026-12-26 by the night shift (issues #694 and #618). The database will read the push secret from Supabase Vault instead of keeping it in its own set-up. Allow about 15 minutes in one sitting for steps 2 to 4. Don't start near 3:30am or noon Eastern, or near five past any hour from Thursday 7pm to Saturday 7pm Eastern: a timed job runs then.
+
+- [ ] **1. Save a new secret in Vault** (2026-12-26, #694). On your computer, run `openssl rand -hex 32` and keep the result somewhere private until step 3. In the Supabase dashboard: Integrations > Vault > Add new secret, name exactly `push_dispatch_secret`, value the result. Never paste it into a chat. Nothing changes yet. Why: without it, no push is sent after step 2.
+- [ ] **2. Reply "apply the push secret migration", and stay in the chat** (2026-12-26, #694). Claude checks that the Vault secret exists, by name only, and compares the live push function with `main`. Then it deploys `dispatch-notification-push` with `verify_jwt` off, reads back that the setting is off, checks that a call without the secret gets the function's own refusal (`{"error":"Unauthorized"}`, not the gateway's), and only then applies `20270101_push_secret_from_vault.sql`. Why: this closes finding 8 of the security audit before the release.
+- [ ] **3. Right away, set the same value for the functions** (2026-12-26, #694). In the Supabase dashboard: Edge Functions > Secrets, change `PUSH_DISPATCH_SECRET` to the value from step 1, then reply "done". Why: pushes fail between steps 2 and 3 and are not sent again; the notice in the app stays. A minute or two is fine.
+- [ ] **4. OK one live test** (2026-12-26, #694). Claude sends one notice between the two test accounts and runs the scan photo clean-up once, and checks that both answer 200 and that the three timed jobs kept their times. If either answers 401, Claude deploys the function again first, because a running function may still hold the old value; if it still answers 401, the two values differ, and you set both again. Why: the tests can't show that the two values match.
 
 ### Signing out turns off notifications (#646)
 
