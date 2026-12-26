@@ -1,1 +1,1 @@
-CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
+[One CellarTracker file with an accented wine](#vivino-and-cellartracker-exports-for-the-importer-test-231), release blocker, 3 minutes; [old image links](#website-badges-and-icon-515) in the emails and listings.
