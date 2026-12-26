@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -12,6 +14,30 @@ const ROOT = new URL('..', import.meta.url).pathname
 const FLOWS = readdirSync(join(ROOT, 'mobile/flows')).map((file) => file.replace(/\.yaml$/, ''))
 const LARGEST = 'accessibility-extra-extra-extra-large'
 const SE = 'iPhone-SE-3rd-generation'
+
+// The app with a stand-in server, as far as that server can tell: real requests to
+// the real one (scripts/harness/standIn.mjs), at the address in the installed app.
+const APP = `
+import glob, json, os, plistlib, re, sys, urllib.request
+root, env = os.environ["FAKE_ROOT"], os.environ.get
+app = open(root + "/installed").read()
+found = re.search(r"http://127[.]0[.]0[.]1:[0-9]+", open(app + "/public/index.html").read())
+def blocked():
+    with open(app + "/Info.plist", "rb") as f: allowed = plistlib.load(f).get("NSAppTransportSecurity", {}).get("NSAllowsLocalNetworking")
+    return env("FAKE_BLOCKED") == "always" or (env("FAKE_BLOCKED") == "ats" and not allowed)
+def ask(method, path, body=None, token="sb_publishable_decanti-stand-in"):
+    headers = {"Origin": "capacitor://localhost", "apikey": "sb_publishable_decanti-stand-in", "Authorization": "Bearer " + token}
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    data = None if body is None else json.dumps(body).encode()
+    with opener.open(urllib.request.Request(found.group() + path, data, headers, method=method), timeout=5) as r: return json.loads(r.read() or "null")
+def opened():
+    ask("GET", "/auth/v1/settings")
+def first_run():
+    session = ask("POST", "/auth/v1/signup", {})
+    wine = {"id": "w1", "user_id": session["user"]["id"], "name": "Simulator Red", "type": "Red", "status": "tried"}
+    for _ in range(int(env("FAKE_WINES", "1"))): ask("POST", "/rest/v1/wines", wine, session["access_token"])
+if __name__ == "__main__": first_run()
+`
 
 const XCRUN = `#!/usr/bin/env python3
 import json, os, subprocess, sys, time
@@ -39,6 +65,16 @@ elif a[0] == "addmedia" and env("FAKE_NO_PHOTOS"):
     sys.exit("addmedia: busy")
 elif a[0] == "addmedia" and env("FAKE_PHOTOS_HANG"):
     time.sleep(30)
+elif a[0] == "install":
+    if env("FAKE_NO_SERVER_INSTALL") and "stand-in" in a[2]: sys.exit("An error was encountered processing the command: install")
+    open(root + "/installed", "w").write(a[2])
+elif a[0] == "uninstall":
+    # Not known whether a real simctl minds an app that was never there: the strict case.
+    if not os.path.exists(root + "/installed") or env("FAKE_UNINSTALL_STUCK"): sys.exit("An error was encountered processing the command: uninstall")
+    os.remove(root + "/installed")
+elif a[0] == "get_app_container" and a[-1] == "app":
+    if not os.path.exists(root + "/installed"): sys.exit("No such file or directory")
+    print(open(root + "/installed").read())
 elif a[0] == "get_app_container":
     print(root + "/data")
 elif a[0] == "launch" and not any(x.startswith("--stdout=") for x in a):
@@ -77,6 +113,15 @@ elif a[0] == "launch":
         needs = {"menu": "menu-cards", "share": "share-open", "rank": "saved-buttons", "after-save": "saved-buttons", "wine": "wine-details", "first-run": "empty-cellar"}
         if env("FAKE_LATE_BAR"): subprocess.Popen(["/bin/sh", "-c", "/bin/sleep 0.1; echo 'DECANTI_LAYOUT PASS check=%s root=%s bar=583' >> '%s'; touch '%s/measured'" % (needs[screen], px, out, root)], stdin=-3, stdout=-3, stderr=-3)
         elif screen in needs and env("FAKE_MISSING") != needs[screen]: f.write("DECANTI_LAYOUT PASS check=%s root=%s bar=583\\n" % (needs[screen], px))
+        if screen == "welcome":
+            import app
+            if app.found is None or app.blocked(): f.write("DECANTI_DATA FAIL check=server-reached page=capacitor://localhost: no answer\\n")
+            else:
+                app.opened()
+                if env("FAKE_EARLY"): app.first_run()
+                if env("FAKE_MISSING") != "server-reached": f.write("DECANTI_DATA PASS check=server-reached page=capacitor://localhost\\n")
+            for check in ("start-empty", "welcome"):
+                if env("FAKE_MISSING") != check: f.write("DECANTI_DATA PASS check=%s\\n" % check)
         if env("FAKE_LAYOUT_FAIL"): f.write("DECANTI_LAYOUT FAIL check=x root=%s bar=583: \\"Cancel\\" is 4.0px under the tab bar\\n" % px)
         if env("FAKE_DATA_FAIL"): f.write("DECANTI_DATA FAIL check=start-empty wines=1: 1 wines are here already\\n")
         if screen == "ocr-plain":
@@ -109,6 +154,7 @@ log="$FAKE_ROOT/data/Documents/screenshot-log.txt"
 for check in $(sed -n 's/^# needs: //p' "$last"); do
   [ "$check" = "$FAKE_MISSING" ] || echo "DECANTI_LAYOUT PASS check=$check root=24 bar=583" >> "$log"
 done
+[ "$name" != guest-first-run ] || python3 "$FAKE_ROOT/bin/app.py" || exit 1
 n=\${FAKE_RELAUNCHES:-$(sed -n 's/^# relaunches: //p' "$last")}
 while [ "\${n:-0}" -gt 0 ]; do echo "DECANTI_SCREEN opened=cellar" >> "$log"; n=$((n - 1)); done
 [ -z "$FAKE_RELAUNCH_CRASH" ] || printf '{}\\n{"pid": 4242, "termination": {"reasons": ["boom"]}}' > "$FAKE_ROOT/App-late.ips"
@@ -122,8 +168,15 @@ function run(script: string, env: Record<string, string>, bins: Record<string, s
   const dir = mkdtempSync(join(tmpdir(), 'sim-flows-'))
   try {
     for (const path of ['bin', 'data', 'build/maestro/maestro/bin', `build/sim/${env.FAKE_BUILT ?? env.SIM_CONFIGURATION ?? 'Debug'}-iphonesimulator/App.app`]) mkdirSync(join(dir, path), { recursive: true })
+    // The two web parts: the ordinary one, and the one scripts/stand-in-bundle.sh makes.
+    const built = `build/sim/${env.FAKE_BUILT ?? env.SIM_CONFIGURATION ?? 'Debug'}-iphonesimulator/App.app`
+    mkdirSync(join(dir, `${built}/public`), { recursive: true })
     const files: Record<string, string> = {
-      'bin/xcrun': XCRUN, 'bin/sleep': '#!/bin/sh\nexec /bin/sleep 0.05\n', 'bin/codesign': '#!/bin/sh\n', 'bin/xattr': '#!/bin/sh\n',
+      [`${built}/Info.plist`]: '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>App</string></dict></plist>',
+      [`${built}/public/index.html`]: env.FAKE_LEAK ? `http://127.0.0.1:${env.SERVER_PORT}` : 'no server', [`${built}/public/cordova.js`]: '', [`${built}/public/old.js`]: '',
+      // Vite, for the second web bundle only.
+      'bin/npx': '#!/bin/sh\necho "npx $*" >> "$FAKE_ROOT/calls.log"\n[ -n "$FAKE_NO_WEB" ] || { mkdir -p "$6/assets" && echo "$VITE_TEST_SERVER" | tee "$6/assets/x.js" > "$6/index.html"; }\n',
+      'bin/app.py': APP, 'bin/xcrun': XCRUN, 'bin/sleep': '#!/bin/sh\nexec /bin/sleep 0.05\n', 'bin/codesign': '#!/bin/sh\n', 'bin/xattr': '#!/bin/sh\n',
       'bin/pgrep': '#!/bin/sh\n[ -z "$FAKE_NOT_RUNNING" ]\n',
       'build/maestro/maestro/bin/maestro': MAESTRO,
       ...Object.fromEntries(Object.entries(bins).map(([name, body]) => [`bin/${name}`, `#!/bin/sh\necho "${name} $*" >> "$FAKE_ROOT/calls.log"\n${body}\n`])),
@@ -142,7 +195,9 @@ function run(script: string, env: Record<string, string>, bins: Record<string, s
       status: done.status, seen: read(seen), output: done.stdout + done.stderr, calls: read('calls.log').split('\n').filter(Boolean),
       flows: read('screenshots/flows.log').split('\n').filter((line) => line.startsWith('DECANTI_FLOW')),
       console: read('screenshots/app-console.log'), logs: existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).filter((file) => file.endsWith('.log')) : [],
-      flowLog: read('screenshots/flows.log'), textLog: read('screenshots/text-size.log'), devices: read('screenshots/devices.log'),
+      flowLog: read('screenshots/flows.log'), textLog: read('screenshots/text-size.log'), serverLog: read('screenshots/server.log'),
+      ios: read(`${built}/Info.plist`), serverApp: { plist: read('build/stand-in/App.app/Info.plist'), files: existsSync(join(dir, 'build/stand-in/App.app/public')) ? readdirSync(join(dir, 'build/stand-in/App.app/public')).sort() : [] },
+      devices: read('screenshots/devices.log'),
       shots: existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).filter((file) => file.endsWith('.png')) : [],
     }
   } finally {
@@ -597,7 +652,8 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
 })
 
 test('the first-run flows start on a fresh install, and fail without any one line of the app’s evidence', () => {
-  const env = { SIM_RUNTIME: '16.4', FAKE_RUNTIMES: '16.4', SIM_CONFIGURATION: 'Release', SIM_TEXT_SIZES: '' }
+  // Sleeps are cut short here, so 2 "seconds" for the picture were too few on a busy machine.
+  const env = { SIM_RUNTIME: '16.4', FAKE_RUNTIMES: '16.4', SIM_CONFIGURATION: 'Release', SIM_TEXT_SIZES: '', PHOTO_WAIT: '60' }
   for (const flow of ['first-run', 'menu-scan']) {
     const good = quick(flow, env)
     assert.equal(good.status, 0, good.output)
@@ -615,6 +671,114 @@ test('the first-run flows start on a fresh install, and fail without any one lin
   const failed = quick('first-run', { ...env, FAKE_DATA_FAIL: '1' })
   assert.equal(failed.status, 1)
   assert.match(failed.output, /DECANTI_DATA FAIL check=start-empty wines=1/)
+})
+
+/** `guest-first-run` with the real stand-in server on a port of its own. */
+function withServer(env: Record<string, string> = {}, flows = 'guest-first-run first-run') {
+  const port = execFileSync('python3', ['-c', 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'], { encoding: 'utf8' }).trim()
+  const out = shoot({ SIM_RUNTIME: '16.4', FAKE_RUNTIMES: '16.4', SIM_CONFIGURATION: 'Release', SIM_SCREENS: 'none', SIM_FLOWS: flows, SERVER_PORT: port, REACH_WAIT: '3', SERVER_WAIT: '1', ...env })
+  const listening = spawnSync('python3', ['-c', `import socket; socket.create_connection(("127.0.0.1", ${port}), 1)`]).status === 0
+  assert.ok(!listening, 'the stand-in server was left running')
+  return { ...out, server: out.flowLog.split('\n').filter((line) => line.startsWith('DECANTI_SERVER_')) }
+}
+const verdicts = (guest: string, plain = 'PASS') => [`DECANTI_FLOW ${guest} name=guest-first-run size=default device=${SE}`, `DECANTI_FLOW ${plain} name=first-run size=default device=${SE}`]
+
+test('guest-first-run has an app of its own, shows first that it reaches the server, and needs the server’s word', () => {
+  const out = withServer()
+  assert.equal(out.status, 0, out.output)
+  assert.deepEqual(out.flows, verdicts('PASS'))
+  assert.match(out.flowLog, /^needs-server name=guest-first-run$/m)
+  assert.equal(out.server.length, 3, out.flowLog)
+  assert.match(out.server[0], /^DECANTI_SERVER_CHECK PASS name=connection origin=capacitor:\/\/localhost requests=1 .*guests=0 wines=0/)
+  assert.equal(out.server[1], `DECANTI_SERVER_REACH PASS exception=none device=${SE}`)
+  assert.match(out.server[2], /^DECANTI_SERVER_CHECK PASS name=guest-first-run .*guests=1 wines=1 unknown=0/)
+  // The proof, the guest's flow, then the app without a server for the rest.
+  const steps = out.calls.filter((call) => /^(install|launch|maestro) /.test(call)).map((call) => (call.startsWith('install') ? (call.includes('stand-in') ? 'server app' : 'plain app') : call.split(' ')[0]))
+  assert.deepEqual(steps, ['server app', 'launch', 'server app', 'launch', 'maestro', 'plain app', 'launch', 'maestro'])
+  // A screen gets the app without a server, put back after the proof.
+  const mixed = withServer({ SIM_SCREENS: 'menu' }, 'guest-first-run')
+  assert.equal(mixed.status, 0, mixed.output)
+  assert.deepEqual(mixed.calls.filter((call) => call.startsWith('install ')).map((call) => call.includes('stand-in')), [true, false, true])
+  assert.deepEqual(out.serverApp.files, ['assets', 'cordova.js', 'index.html'], 'its web part is the other bundle, whole')
+  for (const plist of [out.ios, out.serverApp.plist]) assert.ok(!plist.includes('NSAppTransportSecurity'))
+})
+
+test('a phone that may not reach the server is found out first, by name, and only the flow that needs it fails', () => {
+  const out = withServer({ FAKE_BLOCKED: 'always' })
+  assert.equal(out.status, 1)
+  assert.deepEqual(out.flows, verdicts('FAIL'))
+  assert.match(out.output, /flow guest-first-run at text size default: not run, because the app can't reach the stand-in server: DECANTI_DATA FAIL check=server-reached .*; the server says: DECANTI_SERVER_CHECK FAIL name=connection .*: no request from the app arrived/)
+  assert.deepEqual(out.server.filter((line) => line.includes('_REACH')).map((line) => line.split(' ').slice(1, 3).join(' ')), ['FAIL exception=none', 'FAIL exception=NSAllowsLocalNetworking'])
+  assert.equal(out.calls.filter((call) => call.startsWith('maestro') && call.includes('guest-first-run')).length, 0)
+
+  // iOS 17 and later: the exception goes into this run's copy, never into the app that Xcode built.
+  const later = withServer({ FAKE_BLOCKED: 'ats' })
+  assert.equal(later.status, 0, later.output)
+  assert.match(later.flowLog, /DECANTI_SERVER_REACH FAIL exception=none[\s\S]*DECANTI_SERVER_REACH PASS exception=NSAllowsLocalNetworking/)
+  assert.ok(later.serverApp.plist.includes('NSAllowsLocalNetworking') && !later.ios.includes('NSAppTransportSecurity'))
+})
+
+test('a simulator that never had the app is fine, but an old app that stays, or a new one that is refused, fails by name', () => {
+  // Nothing is installed when the proof starts, and the stand-in simctl minds that.
+  const first = withServer({}, 'guest-first-run')
+  assert.equal(first.calls.find((call) => /^(un)?install /.test(call))?.split(' ')[0], 'uninstall')
+  assert.equal(first.status, 0, first.output)
+  // Were it let through, "fresh" would be the old app with its data.
+  const stuck = withServer({ FAKE_UNINSTALL_STUCK: '1' })
+  assert.equal(stuck.status, 1)
+  assert.deepEqual(stuck.flows, verdicts('FAIL', 'FAIL'))
+  assert.match(stuck.output, /flow first-run at text size default: the app that was on the simulator couldn't be removed, so this wouldn't be a fresh install/)
+  assert.ok(!stuck.calls.some((call) => call.startsWith('maestro')))
+  const refused = withServer({ FAKE_NO_SERVER_INSTALL: '1' })
+  assert.equal(refused.status, 1)
+  assert.deepEqual(refused.flows, verdicts('FAIL'))
+  assert.match(refused.output, /DECANTI_SERVER_REACH FAIL exception=none .*: the simulator didn't install App\.app/)
+})
+
+test('guest-first-run fails on what the server saw, whatever the app says, and on any line the app leaves out', () => {
+  for (const [wines, says] of [['2', /a wine arrived 2 times, not once/], ['0', /a wine arrived 0 times, not once/]] as const) {
+    const out = withServer({ FAKE_WINES: wines })
+    assert.equal(out.status, 1)
+    assert.deepEqual(out.flows, verdicts('FAIL'))
+    assert.match(out.output, says)
+  }
+  for (const check of ['start-empty', 'welcome', 'guest', 'empty-cellar', 'cellar:1:Simulator-Red']) {
+    const out = withServer({ FAKE_MISSING: check }, 'guest-first-run')
+    assert.equal(out.status, 1, `passed without ${check}`)
+    assert.match(out.output, new RegExp(`never logged a PASS for: ${check}\\.`))
+  }
+  // The run also sees the verdict fail on the real simulator, before the first tap. One that passes there proves nothing.
+  assert.match(withServer({}, 'guest-first-run').output, /Before the first tap: DECANTI_SERVER_CHECK FAIL name=guest-first-run .*0 guest accounts were made/)
+  const early = withServer({ FAKE_EARLY: '1', FAKE_WINES: '1' }, 'guest-first-run')
+  assert.equal(early.status, 1)
+  assert.match(early.output, /the server's verdict was no FAIL before the first tap: DECANTI_SERVER_CHECK PASS/)
+  // Without the app's own word, the proof itself fails.
+  assert.match(withServer({ FAKE_MISSING: 'server-reached' }, 'guest-first-run').output, /the app never said whether it reached the server/)
+})
+
+test('the two apps can’t be mixed up, and a port in use is named', async () => {
+  assert.match(withServer({ FAKE_LEAK: '1' }).output, /The ordinary simulator app has the stand-in server's address/)
+  assert.match(withServer({ FAKE_NO_WEB: '1' }).output, /The second web bundle doesn't have the stand-in server's address/)
+  assert.match(run('sim-prepare.sh', { SIM_SCREENS: 'ocr welcome' }).output, /SIM_SCREENS can't have 'welcome'/)
+  const taken = createServer().listen(0, '127.0.0.1')
+  await once(taken, 'listening')
+  const { port } = taken.address() as AddressInfo
+  const out = shoot({ SIM_SCREENS: 'none', SIM_FLOWS: 'guest-first-run', SERVER_PORT: String(port), REACH_WAIT: '3' })
+  taken.close()
+  assert.equal(out.status, 1)
+  assert.match(out.output, /the stand-in server didn't start on this Mac: .*EADDRINUSE/)
+  assert.equal(out.calls.filter((call) => call.startsWith('launch')).length, 0)
+})
+
+test('a run without such a flow builds no second web bundle and starts no server', () => {
+  const none = run('stand-in-bundle.sh', { SIM_FLOWS: 'first-run' })
+  assert.deepEqual([none.status, none.calls], [0, []])
+  const made = run('stand-in-bundle.sh', { SIM_FLOWS: 'guest-first-run' })
+  assert.equal(made.status, 0, made.output)
+  assert.match(made.calls[0], /^npx vite build --mode mobile --outDir \S+\/build\/stand-in\/web --emptyOutDir$/)
+  const plain = shoot({ SIM_SCREENS: 'none', SIM_FLOWS: 'first-run' })
+  assert.equal(plain.status, 0, plain.output)
+  assert.ok(!plain.logs.includes('server.log') && !plain.calls.some((call) => call.startsWith('npx')) && !plain.flowLog.includes('SERVER'))
 })
 
 test('a picture goes into the photo library once, and a flow without it fails', () => {
@@ -661,7 +825,7 @@ test('the sample screens are in a screenshot bundle and never in a release one',
   const bundle = (name: string, env: Record<string, string>) => {
     const out = join(dir, name)
     execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'mobile', '--outDir', out, '--logLevel', 'error'], {
-      cwd: ROOT, env: { ...process.env, VITE_SCREENSHOT_MODE: '', ...env }, stdio: 'pipe',
+      cwd: ROOT, env: { ...process.env, VITE_SCREENSHOT_MODE: '', VITE_TEST_SERVER: '', ...env }, stdio: 'pipe',
     })
     return readdirSync(join(out, 'assets')).filter((file) => file.endsWith('.js')).map((file) => `${file}\n${readFileSync(join(out, 'assets', file), 'utf8')}`).join('\n')
   }
@@ -671,6 +835,16 @@ test('the sample screens are in a screenshot bundle and never in a release one',
     const release = bundle('release', {})
     for (const mark of marks) assert.ok(!release.includes(mark), `${mark} is in a release bundle`)
     const screenshots = bundle('screenshots', { VITE_SCREENSHOT_MODE: '1' })
+    // The stand-in server (#648) is in neither, and takes both flags: its address, its key and what asks for it.
+    const ADDRESS = 'http://127.0.0.1:8787'
+    const stand = ['http://127.0.0.1', 'decanti-stand-in']
+    for (const mark of [...stand, 'server-reached']) assert.ok(!release.includes(mark), `${mark} is in a release bundle`)
+    assert.ok(!screenshots.includes(stand[0]), 'the ordinary screenshot bundle has the address')
+    const served = bundle('served', { VITE_SCREENSHOT_MODE: '1', VITE_TEST_SERVER: ADDRESS })
+    for (const mark of [ADDRESS, ...stand, 'server-reached']) assert.ok(served.includes(mark), `${mark} isn't in the bundle for the stand-in server, so the check above proves nothing`)
+    // Were the address set for a release by mistake, nothing would use it, and check_ios_links.py would stop the .ipa.
+    const mistake = bundle('mistake', { VITE_TEST_SERVER: ADDRESS })
+    for (const mark of [stand[1], 'server-reached']) assert.ok(!mistake.includes(mark), `${mark} is in a release bundle built with VITE_TEST_SERVER`)
     // The menu's picture is only ever in the simulator's photo library.
     for (const name of ['release', 'screenshots']) assert.deepEqual((readdirSync(join(dir, name), { recursive: true }) as string[]).filter((file) => /sample-menu/.test(file)), [])
     for (const mark of marks) assert.ok(screenshots.includes(mark), `${mark} isn't in the screenshot bundle, so the check above proves nothing`)

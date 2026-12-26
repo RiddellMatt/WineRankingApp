@@ -72,7 +72,7 @@ const WISHLIST_FROM = 24
 
 const uuid = (kind, n) => `${String(kind).repeat(8)}-0000-4000-8000-${String(n).padStart(12, '0')}`
 
-function wineRow(n, status, userId) {
+function wineRow(n, status, userId, now) {
   const tried = status === 'tried'
   const bottle = tried ? (n < WISHLIST_FROM ? WINES[n] : null) : WINES[WISHLIST_FROM + n]
   // The free limits come from src/config.ts, so they can outgrow the list.
@@ -83,8 +83,8 @@ function wineRow(n, status, userId) {
     id: uuid(tried ? 2 : 3, n + 1), user_id: userId, name, winery, vintage, type, varietal, region,
     price, glass_price: null, bottle_price: price, rating, rating_enjoyment: rating, rating_value: null, rating_buy_again: null, rating_scale: 10,
     notes: tried && n === 0 ? 'Rose, tar and dried cherry. Needs an hour open.' : '', tasting_tags: [], with_friend_ids: [], compared_with_ids: [],
-    purchased_at: '', tried_on: tried ? new Date(NOW - (n * 6 + 2) * DAY).toISOString().slice(0, 10) : null, pours: [], photo_urls: [],
-    taste: {}, taste_source: 'typical', status, added_at: NOW - (n * 6 + 2) * DAY - (tried ? 0 : DAY),
+    purchased_at: '', tried_on: tried ? new Date(now - (n * 6 + 2) * DAY).toISOString().slice(0, 10) : null, pours: [], photo_urls: [],
+    taste: {}, taste_source: 'typical', status, added_at: now - (n * 6 + 2) * DAY - (tried ? 0 : DAY),
   }
 }
 
@@ -115,14 +115,17 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  *
  * `emailAccount` adds a second person, with that account's wines and plan: a
  * password or browser sign-in opens theirs, and each request is answered for whoever sent it.
+ *
+ * `clock` is the server's time: the harness's own by default, `Date.now` for a real phone (standIn.mjs).
+ * `newProfile` leaves the profile as the database makes it for a new guest, with nothing answered.
  */
-export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false }) {
+export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false, clock = () => NOW, newProfile = false }) {
   const state = ACCOUNTS[account]
   const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID })
   const guest = userId === USER_ID && (account === 'guest' || account === 'signed-out')
   const wines = new Map()
-  for (let n = 0; n < state.tried; n++) wines.set(uuid(2, n + 1), wineRow(n, 'tried', userId))
-  for (let n = 0; n < state.wishlist; n++) wines.set(uuid(3, n + 1), wineRow(n, 'wishlist', userId))
+  for (let n = 0; n < state.tried; n++) wines.set(uuid(2, n + 1), wineRow(n, 'tried', userId, clock()))
+  for (let n = 0; n < state.wishlist; n++) wines.set(uuid(3, n + 1), wineRow(n, 'wishlist', userId, clock()))
 
   const email = guest ? '' : userId === USER_ID ? 'harness@example.com' : 'second@example.com'
   const user = {
@@ -135,12 +138,16 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
     // Answered, so the ranking question doesn't cover every screen.
     ranking_preference: 'balanced', referral_code: 'HARNESS1', referral_status: null, qualified_referral_count: 0, bonus_menu_scans: 0,
   }
+  // As private.handle_new_user() does.
+  if (newProfile) Object.assign(profile, { display_name: 'Wine lover', ranking_preference: null })
   const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
-  const exp = NOW / 1000 + 86_400
-  const session = () => ({
-    access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: userId, exp, role: 'authenticated', is_anonymous: user.is_anonymous })}.sig`,
-    refresh_token: `harness-${userId[0]}-${++sessionsGiven}`, token_type: 'bearer', expires_in: 86_400, expires_at: exp, user,
-  })
+  const session = () => {
+    const exp = Math.floor(clock() / 1000) + 86_400
+    return {
+      access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: userId, exp, role: 'authenticated', is_anonymous: user.is_anonymous })}.sig`,
+      refresh_token: `harness-${userId[0]}-${++sessionsGiven}`, token_type: 'bearer', expires_in: 86_400, expires_at: exp, user,
+    }
+  }
 
   /** Codes already traded for a session: Supabase takes each one once. */
   const spentCodes = new Set()
