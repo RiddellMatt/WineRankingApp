@@ -1,1 +1,1 @@
-[Confirm the AI scan billing cap and project](#ai-scan-billing-two-things-to-confirm-597) (#597), 2 minutes. The photo question (#639) waits on it.
+[Confirm the AI scan billing project](#ai-scan-billing-one-thing-to-confirm-597) (#597), 1 minute. The photo question (#639) waits on it.
