@@ -25,6 +25,7 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). Tests are in
 |---|---|
 | The app holds only keys that are meant to be public (Supabase, PostHog, RevenueCat, AdMob). | Record: [security audit](../SECURITY_AUDIT.md), 2026-12-13 |
 | Server keys (Gemini, RevenueCat, push, Supabase service role) are read from Supabase function secrets, never from the code. | Code: `Deno.env.get` in [`supabase/functions/`](../../supabase/functions/) |
+| The database reads the push secret from Supabase Vault each time it calls a function. In the repo, not yet live (#694). | Code: `push-secret-database` test |
 | No secret is in the files of this repository. | Code: pattern search of all tracked files, 2026-12-24 |
 | No secret is in its history. | Record: security audit, 2026-12-13. Not searched again |
 | Which secrets are set on Supabase and Codemagic, and whether each is still needed. | Not checked: the values and names are only in Matt's dashboards |
