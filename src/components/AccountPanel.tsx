@@ -19,6 +19,8 @@ import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
 import { trialEndLabel } from '../lib/proTrial'
 import { trialIsActive } from '../../supabase/functions/_shared/proTrial'
 import { redeemProOnServer } from '../lib/proApi'
+import { ownDisplayName } from '../lib/displayName'
+import { noteNameSaved } from '../lib/namePrompt'
 import { avatarFailureMessage, updateDisplayName, uploadAvatar, removeAvatar, type UserProfile } from '../lib/profileDb'
 import type { RankingPreference } from '../types'
 import { applyAppIcon, loadStoredAppIcon, type AppIconVariant } from '../lib/appIcon'
@@ -85,6 +87,8 @@ interface Props {
   onUpgrade?: () => void
   /** Told while "Type DELETE to confirm" is on screen, so that nothing opens over it. */
   onDeleteArmedChange?: (armed: boolean) => void
+  /** Opened from the card that asks for a name: the field starts empty, ready to type. */
+  choosingName?: boolean
 }
 
 /** Long enough to read the line that says Apple's sheet is coming. */
@@ -122,10 +126,18 @@ export function AccountPanel({
   onImportHistory,
   onUpgrade,
   onDeleteArmedChange,
+  choosingName = false,
 }: Props) {
   const subscriptionRef = useRef<HTMLElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
-  const [displayName, setDisplayName] = useState(profile?.displayName ?? '')
+  const [nameSaved, setNameSaved] = useState(false)
+  // The name they haven't chosen isn't put in the field, to be deleted by hand.
+  // Once the stored name is another one, the field shows it.
+  const [unchosenName] = useState(profile?.displayName ?? '')
+  const startEmpty = choosingName && !nameSaved && (profile?.displayName ?? '') === unchosenName
+  const [displayName, setDisplayName] = useState(startEmpty ? '' : (profile?.displayName ?? ''))
+  /** What was typed and isn't saved, and in whose field: a save that lands late leaves it there. */
+  const typedRef = useRef<{ id?: string; name: string } | null>(null)
   const [profileError, setProfileError] = useState('')
   const profileErrorRef = useRef<HTMLParagraphElement>(null)
   const [profileBusy, setProfileBusy] = useState(false)
@@ -204,12 +216,15 @@ export function AccountPanel({
   savedThemeRef.current = savedTheme
   savedIconRef.current = savedIcon
   const resolvedEmail = profile?.email || email || ''
-  const resolvedName =
-    profile?.displayName || email?.split('@')[0] || 'Wine lover'
+  const resolvedName = ownDisplayName(profile?.displayName)
 
   useEffect(() => {
-    setDisplayName(profile?.displayName ?? '')
-  }, [profile?.displayName])
+    const stored = profile?.displayName ?? ''
+    const typed = typedRef.current && typedRef.current.id === profile?.id ? typedRef.current.name : null
+    setDisplayName(typed ?? (startEmpty ? '' : stored))
+    // The field keeps what was typed, so say what the account has.
+    if (typed !== null && stored && typed.trim() !== stored) setProfileInfo(`Saved as “${stored}”.`)
+  }, [profile?.id, profile?.displayName, startEmpty])
 
   // It shows at the top, which can be scrolled away from the buttons at large text.
   useEffect(() => {
@@ -361,7 +376,11 @@ export function AccountPanel({
     setProfileBusy(true)
     try {
       const next = await updateDisplayName(displayName)
+      noteNameSaved(next, email)
+      // Anything typed since the tap is still unsaved.
+      if (typedRef.current?.name === displayName) typedRef.current = null
       onProfileSaved(next)
+      setNameSaved(true)
       setProfileInfo('Display name saved.')
     } catch (err) {
       setProfileError(String((err as Error).message ?? err))
@@ -588,13 +607,17 @@ export function AccountPanel({
                 <span>Display name</span>
                 <input
                   value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
+                  onChange={(e) => {
+                    typedRef.current = { id: profile?.id, name: e.target.value }
+                    setDisplayName(e.target.value)
+                  }}
                   placeholder={noName ? undefined : 'How friends see you'}
                   minLength={2}
                   maxLength={40}
                   required
                   enterKeyHint="done"
                   autoComplete="nickname"
+                  autoFocus={choosingName}
                   // Until the name is read there is none to edit, and the read would replace what was typed (#564).
                   readOnly={noName}
                 />

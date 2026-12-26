@@ -38,6 +38,7 @@ test('top list takes the ten best tried wines, without private fields', () => {
 test('titles use the first name only', () => {
   assert.equal(topListTitle('Matt Smith', 10), 'Matt’s top 10 wines')
   assert.equal(topListTitle('', 4), 'My top 4 wines')
+  assert.equal(topListTitle('Wine lover', 10), 'My top 10 wines', 'not “Wine’s” (#610)')
 })
 
 test('text fallback numbers the list', () => {

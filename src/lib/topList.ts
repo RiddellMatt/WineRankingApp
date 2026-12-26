@@ -1,4 +1,5 @@
 import { APP_NAME, SITE_URL } from '../brand'
+import { NEUTRAL_NAME } from './displayName'
 import { compositeScore } from './ranking'
 import { formatScoreOutOf } from './scoreScale'
 import type { RankingPreference, Wine } from '../types'
@@ -37,7 +38,8 @@ export function topListEntries(wines: Wine[], pref: RankingPreference): TopListE
 }
 
 export function topListTitle(displayName: string | null | undefined, count: number): string {
-  const name = displayName?.trim().split(/\s+/)[0]?.slice(0, 40)
+  const chosen = displayName?.trim()
+  const name = chosen === NEUTRAL_NAME ? '' : chosen?.split(/\s+/)[0]?.slice(0, 40)
   const top = count >= TOP_LIST_SIZE ? 'top 10' : `top ${count}`
   return name ? `${name}’s ${top} wines` : `My ${top} wines`
 }

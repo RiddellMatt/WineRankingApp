@@ -45,6 +45,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 ## Shipped
 
+- 2026-12-25: #610 a neutral default name: new accounts with no name become "Wine lover" (a prepared migration, not applied until Matt says so), a sender with no name shows as "Someone" in pushes, and a "Choose the name friends see" card on Profile and Friends replaces the silent tab jump (PR #667, in review; QA and UX pass after two fix rounds, three rare name-field faults left open as #673). Not checked on a phone or against the live database.
 - 2026-12-25: security and privacy before launch: Capacitor 8.7.2 (#592, PR #606), five security pages (#594, PR #612), the privacy words matched to what the app does (#642, PR #645, live on the site). #538 below has merged (PR #629). #643 Edit profile says when the name didn't load, with Try again (PR #650). The build guard is overridden by a phrase Matt repeats (PR #665).
 - 2026-12-25: #564 the three gaps for a paying member the server has missed: a 21st wine added offline is kept (PR #585), launch stops waiting for a silent store after 5 seconds (PR #587), and a refused AI scan says "Pro isn't linked yet" (PR #601). Leftovers: #586, #603 (p1), #591 (p2).
 - 2026-12-24: #525 a paying member the server has missed keeps Pro at launch while the store says the subscription is active; a store outage never grants it (PR #554). Leftovers: #580 (p2), #581 (p1).

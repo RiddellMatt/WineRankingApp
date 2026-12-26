@@ -82,14 +82,14 @@ declare
     nullif(trim(new.raw_user_meta_data->>'full_name'), ''),
     nullif(trim(new.raw_user_meta_data->>'name'), '')
   );
-  email_name text := nullif(split_part(coalesce(new.email, ''), '@', 1), '');
 begin
   -- No avatar from metadata: it is user-writable, and production only allows
   -- photos in our own avatars bucket (#366). New profiles start with initials.
   insert into public.profiles (id, display_name, email)
   values (
     new.id,
-    coalesce(meta_name, email_name, 'Wine lover'),
+    -- What people see until a name is chosen: always this neutral one (#610).
+    coalesce(meta_name, 'Wine lover'),
     coalesce(new.email, '')
   );
   return new;
