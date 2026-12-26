@@ -203,8 +203,8 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS="badge-tiers quiz" --var SIM_FLOWS="ranking-dialog share-sheet" --var FLOW_WAIT=330 --out <scratchpad>/run-2
 # 3. Default text: #405, #348, and the pictures of #406's sheets. About 13 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=large --var SIM_SCREENS="rank after-save share wine shop badge-tiers quiz" --var SIM_FLOWS="menu-prices menu-reminder" --var FLOW_WAIT=330 --out <scratchpad>/run-3
-# 4. iOS 16.4, the oldest the app installs on: #640, #519, #704. Up to 20 minutes.
-python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS="cellar wine rank share" --var SIM_FLOWS=app-icon --var FLOW_WAIT=420 --out <scratchpad>/run-4
+# 4. iOS 16.4, the oldest the app installs on: #640, #704, and #519's launch and basic scan. Up to 20 minutes.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS="ocr wine share" --var SIM_FLOWS=app-icon --var FLOW_WAIT=420 --out <scratchpad>/run-4
 # 5. Largest text: #388, alone because run 2 had no room for it. About 13 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-cards --var FLOW_WAIT=330 --out <scratchpad>/run-5
 ```
@@ -226,8 +226,8 @@ What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`
 | `menu-cards` (largest text) | #388 | In full | A menu really scanned: this is the sample one |
 | `menu-prices` (`large`, iPhone SE only) | #405 | In full | A menu really scanned, and a movement that is over again within about half a second |
 | `app-icon` on `ios-sim-old` (iOS 16.4) | #640, #704 | In full, for iOS 16.4 | Other iOS versions. A quit between two of its own restarts that leaves no crash report |
-| `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | A real first run and guest account, a basic scan of a menu, iOS 16.0, 16.1 and 16.3 |
-| `ocr-plain` on `ios-sim-old` | #333 | Partly: on iOS 16.2 the app picks the plain core (`simd=false`, or the run fails) and it reads the sample label | iOS 16.0, 16.1 and 16.3 |
+| `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | A real first run and guest account, a basic scan of a menu |
+| `ocr` on `ios-sim-old` (iOS 16.4) | #519 | Partly: both cores read the sample label | A menu |
 | the `pro` screen | #416 | Partly, by looking: the top of the sheet | Prices, plans, trial and Restore |
 
 Limits:
@@ -329,7 +329,7 @@ In the Codemagic UI: app → Start new build → the workflow and branch → add
 
 ### Older iOS (`ios-sim-old`, `SIM_RUNTIME`)
 
-The app needs iOS 16.4 or later (#652, #704), the first with WebAssembly SIMD. `ios-sim-old` is the same run on iOS 16.4: it downloads that simulator, runs the OCR check on the plain core (`ocr-plain`) and, after a fresh install, adds a wine with real taps (`guest-save`). On an iOS below 16.4 (the app no longer installs there) the run also needs `DECANTI_OCR_ENGINE simd=false` in `ocr-check.log`.
+The app needs iOS 16.4 or later (#652, #704), the first with WebAssembly SIMD. `ios-sim-old` is the same run on iOS 16.4: it downloads that simulator, runs the OCR check on both cores (`ocr`) and, after a fresh install, adds a wine with real taps (`guest-save`). On an iOS below 16.4 (the app no longer installs there) use `ocr-plain`; the run also needs `DECANTI_OCR_ENGINE simd=false` in `ocr-check.log`.
 
 It is a **Release** build (`SIM_CONFIGURATION`), like the store's. The first run on 16.2 was a Debug build and crashed at launch, because its `App.debug.dylib` linked to `SwiftUICore`, which iOS 16.2 doesn't have (build 6b2e4a4de3aa42ddb0adf8cb, #627). TestFlight build 129 doesn't link to it. The run also puts this build through the store's check and saves what it says in `screenshots/links.log`; the launch is the real test, so a FAIL there doesn't stop it. It still differs from the store build: it is made for the simulator, by Xcode 26.6 rather than the newest, signed ad hoc, and in screenshot mode.
 

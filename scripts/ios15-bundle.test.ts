@@ -139,6 +139,7 @@ test('every script in the mobile app runs on iOS 15.0, and its screen-size style
     const styles = (readdirSync(out, { recursive: true }) as string[]).filter((name) => name.endsWith('.css')).map((name) => readFileSync(join(out, name), 'utf8')).join('\n')
     assert.match(styles, /@media \(max-width:719px\)/, 'the phone rules are in the build')
     assert.deepEqual(rangeQueries(styles), [], 'Safari before 16.4 drops these')
+    for (const style of ['-webkit-mask:', '-webkit-mask-image:', '-webkit-background-clip:']) assert.ok(styles.includes(style), `an Android WebView before 120 needs ${style}`)
 
     const page = readFileSync(join(out, 'index.html'), 'utf8')
     const scripts = [

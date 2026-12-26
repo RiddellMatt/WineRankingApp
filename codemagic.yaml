@@ -243,7 +243,7 @@ workflows:
         # The phone's processor only, as in the store build. It is this Mac's too.
         SIM_ARCHS: arm64
         SIM_DEVICES: iPhone SE
-        SIM_SCREENS: ocr-plain  # These phones have no SIMD, so the SIMD core can't run.
+        SIM_SCREENS: ocr  # Both cores. For an iOS below 16.4, which has no SIMD: ocr-plain.
         SIM_APPEARANCES: light
         SIM_FLOWS: guest-save
       node: v22

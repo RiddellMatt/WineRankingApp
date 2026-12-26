@@ -161,10 +161,12 @@ export default defineConfig(({ command, mode }) => {
     define: { __HARNESS__: JSON.stringify(isHarness) },
     // `envDir: false` also skips .env files, so .env.local is never read.
     ...(isHarness ? { envDir: false as const } : {}),
-    // The default target writes `max-width: 719px` as `width<=719px`, which Safari
-    // before 16.4 drops with every rule inside it (#704). The app needs iOS 16.4,
-    // so this is a second guard; it also covers an old Android WebView.
-    build: { cssTarget: 'ios16.0', ...(isHarness ? { outDir: 'dist-harness' } : {}) },
+    // Vite's default targets, with Safari and iOS 16.0 for 16.4: at 16.4 the build
+    // writes `max-width: 719px` as `width<=719px`, which older ones drop with every
+    // rule inside it (#704). The app needs iOS 16.4, so that is a second guard.
+    // Without the others, the build drops the -webkit- styles an Android WebView
+    // before 120 needs.
+    build: { cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.0', 'ios16.0'], ...(isHarness ? { outDir: 'dist-harness' } : {}) },
     ...(isHarness ? { resolve: { alias: harnessStandIns() } } : {}),
     plugins: [
       react(),
