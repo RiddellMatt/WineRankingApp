@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
-- [ ] [#750](https://github.com/RiddellMatt/WineRankingApp/pull/750): Keep the build labels on analytics events after a sign-out (#393)
 
 ### Do now, on your phone
 
@@ -342,6 +341,12 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   3. Finish the purchase with a Sandbox account (your step in #235). `purchase_completed` comes from the app (`plan`, `store`, `source`, `trial`); `trial_started` comes from the RevenueCat webhook (`platform = server`, `store = app_store`). Check that RevenueCat → Integrations → Webhooks points at `revenuecat-webhook` and its last delivery got 200.
   4. Tell Claude when done; it ticks the matching lines in `docs/team/NATIVE_CHECKS.md` and reports PASS or FAIL on #393.
   Why: `signed_up` with `app_env = release` counts toward the 500-user target, and the revenue and trial funnels in the weekly brief come from the rest. Update 2026-12-23: `paywall_viewed`, `checkout_started` and `purchase_completed` arrived from a release build on 2026-12-22 (one purchase, no trial). That was Matt testing on his own account, now marked as a test user in PostHog. Still missing: `signed_up`, `user_intent_set` and `trial_started`, so buy the **yearly** plan, the one with the trial.
+  Update 2026-12-26 (TestFlight, account `testdecanti+tf1@gmail.com`, tagged as a test user by itself): `user_intent_set`, `paywall_viewed` and `checkout_started` (`trial = true`) arrived. `signed_up` arrived without `app_env`, because signing out cleared it; the fix is in the next build, so check `signed_up` again there. The trial is set up at Apple: 14 days, yearly plan. Nothing is bought yet, so `purchase_completed` and `trial_started` are still open.
+  To buy with the Sandbox tester on an iPhone:
+  1. TestFlight uses your normal Apple login until you sign out under Settings > your name > Media & Purchases. If that login has bought the yearly plan before, no trial shows.
+  2. The tester signs in under Settings > Developer > Sandbox Apple Account. That menu needs Developer Mode (Settings > Privacy & Security), which stays hidden until the iPhone has been connected to a Mac with Xcode. Settings > Apps > Developer is a different thing: Apple's Developer app.
+  3. Typing the tester's login into the purchase pop-up without that menu failed with "iTunes account creation not allowed".
+  4. Sign back in under Media & Purchases afterwards.
 
 ### Launch day
 
