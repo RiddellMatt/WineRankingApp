@@ -18,6 +18,7 @@ import { CloseButton } from './CloseButton'
 import { ProviderButton, type SignInProvider } from './ProviderButton'
 import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
 import { RESET_CODE_LENGTH } from '../lib/passwordReset'
+import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import {
   clearRememberedReferralCode,
@@ -114,6 +115,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthField, string>>>({})
   const [info, setInfo] = useState('')
+  /** What "Save your account" sent for a confirmation link: none of it is left to lose. */
+  const [sent, setSent] = useState('')
   const [busy, setBusy] = useState(false)
   // Which button `busy` belongs to; null when it is the email form.
   const [tapped, setTapped] = useState<WayInButton | null>(null)
@@ -448,6 +451,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
         return
       }
       if (needsConfirmation) {
+        setSent(JSON.stringify([displayName, email, password]))
         setInfo(`Open the link we sent to ${email.trim()} to finish saving your account.`)
       }
       return
@@ -550,6 +554,19 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   // The save sheet slides down when closed by hand, and drags down to close.
   const saveSheet = useSheetDismiss({ onClose: () => save?.onClose(), locked: busy || codeStatus === 'checking' })
+  useTabTap(
+    save
+      ? {
+          close: save.onClose,
+          slideClose: () => void saveSheet.close(true),
+          busy: () => busy || resending || codeStatus === 'checking',
+          unsaved: () =>
+            !saveSheet.closing &&
+            [displayName, email, password, code].some((text) => text !== '') &&
+            JSON.stringify([displayName, email, password]) !== sent,
+        }
+      : null,
+  )
 
   function backToChoices() {
     setEmailOpen(false)

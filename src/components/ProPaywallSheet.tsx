@@ -11,6 +11,7 @@ import { LegalDocLink } from './LegalDocLink'
 import { useProCheckout } from './useProCheckout'
 import { CloseButton } from './CloseButton'
 import { PlansCue } from './PlansCue'
+import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { UNPINNED } from '../lib/sheetFooterPin'
 import { useSheetFooterPin } from '../lib/useSheetFooterPin'
@@ -82,6 +83,7 @@ export function ProPaywallSheet({
   // Closing by hand slides the sheet down; closes that hand off to another
   // screen (sign in, promo code) stay instant.
   const sheet = useSheetDismiss({ onClose, locked: busy })
+  useTabTap({ close: onClose, slideClose: () => void sheet.close(true), busy: () => busy || checkout.restoreBusy })
   const trial = plan === 'annual' ? checkout.annualTrialLabel : null
   const trialDays = trial ? checkout.annualTrialDays : null
   const trialEnds = trialDays ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000) : null

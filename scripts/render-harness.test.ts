@@ -18,6 +18,8 @@ const PHONE_MARKER = 'harnessPhone'
 /** The stand-in store's switch (scripts/harness/store.ts), which can say an account paid. */
 const STORE_SWITCH = 'harnessReconcile'
 const root = new URL('..', import.meta.url).pathname
+/** Only in the stand-in tab bar (scripts/harness/tabBar.ts). */
+const TAB_BAR_MARKER = 'harnessNativeTabs'
 const FAKE_ENV = { VITE_SUPABASE_URL: 'https://fakeproj.supabase.co', VITE_SUPABASE_ANON_KEY: 'eyJfake.eyJmYWtl.sig' }
 
 function build(mode: string, outDir: string, env: Record<string, string> = FAKE_ENV): void {
@@ -62,17 +64,20 @@ test('the harness Pro footer is in the harness bundle and never in the mobile on
 test('the stand-in phone is only in a harness bundle that asks for it, never in the mobile or website one (#458)', () => {
   const out = mkdtempSync(join(tmpdir(), 'decanti-phone-'))
   try {
-    const asked = { ...FAKE_ENV, HARNESS_PHONE: '1', HARNESS_STORE: '1' }
+    const asked = { ...FAKE_ENV, HARNESS_PHONE: '1', HARNESS_STORE: '1', HARNESS_TAB_BAR: '1' }
     for (const mode of ['mobile', 'production']) {
       build(mode, join(out, mode), asked)
       const files = readdirSync(join(out, mode), { recursive: true, withFileTypes: true }).filter((file) => file.isFile() && /\.(js|html)$/.test(file.name))
       assert.ok(files.length > 0, mode)
       for (const file of files) assert.ok(!readFileSync(join(file.parentPath, file.name), 'utf8').includes(PHONE_MARKER), `${mode}: ${file.name}`)
+      for (const file of files) assert.ok(!readFileSync(join(file.parentPath, file.name), 'utf8').includes(TAB_BAR_MARKER), `the stand-in tab bar in ${mode}: ${file.name}`)
     }
     assert.ok(scripts(join(out, 'mobile')).includes('browserFinished'), 'the mobile bundle has the real sign-in')
     build('harness', join(out, 'plain'), { HARNESS_PHONE: '' })
     assert.ok(!scripts(join(out, 'plain')).includes(PHONE_MARKER), 'not unless asked for')
-    build('harness', join(out, 'phone'), { HARNESS_PHONE: '1' })
+    assert.ok(!scripts(join(out, 'plain')).includes(TAB_BAR_MARKER), 'nor the stand-in tab bar')
+    build('harness', join(out, 'phone'), { HARNESS_PHONE: '1', HARNESS_TAB_BAR: '1' })
+    assert.ok(scripts(join(out, 'phone')).includes(TAB_BAR_MARKER), 'the marker has another name')
     assert.ok(scripts(join(out, 'phone')).includes(PHONE_MARKER))
   } finally {
     rmSync(out, { recursive: true, force: true })

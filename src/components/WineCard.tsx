@@ -21,6 +21,7 @@ import { formatDollars, winePriceParts } from '../lib/winePrice'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
 import { CloseButton } from './CloseButton'
 import { lockAppScroll } from '../lib/lockAppScroll'
+import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 
 function WinePriceLines({ wine }: { wine: Wine }) {
@@ -364,6 +365,7 @@ function WineDetailSheet({
   children,
 }: DetailSheetProps) {
   const sheet = useSheetDismiss({ onClose })
+  useTabTap({ close: onClose, slideClose: () => void sheet.close(true) })
   const closeSheet = sheet.close
   const titleId = `wine-detail-title-${wine.id}`
 

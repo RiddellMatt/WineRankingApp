@@ -11,6 +11,7 @@ import { renderShareWineCard, type ShareWineCardInput } from '../lib/shareWineCa
 import { showError, showToast } from '../lib/feedback'
 import { refuseWithoutConnection } from '../lib/accountAway'
 import { isSupabaseConfigured } from '../lib/supabase'
+import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import { IconChatBubble, IconPortraitFrame, IconShare, IconStoryFrame, IconVideoFrame } from './icons/UiIcons'
 
@@ -48,6 +49,7 @@ function ShareWineCardPanel({ input, onClose }: { input: ShareWineCardInput; onC
   const [saveFormat, setSaveFormat] = useState<ShareCardFormatId>('instagram-post')
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const sheet = useSheetDismiss({ onClose, locked: busy })
+  useTabTap({ close: onClose, slideClose: () => void sheet.close(true), busy: () => busy })
 
   // Show the card people are about to post, so the sheet explains itself.
   useEffect(() => {

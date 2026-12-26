@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lockAppScroll } from '../lib/lockAppScroll'
+import { useTabTap } from '../lib/tabTap'
 
 const PREVIEW_COUNT = 3
 
 export function WinePhotoStrip({ photos }: { photos: string[] }) {
   const [expanded, setExpanded] = useState(false)
   const [openIndex, setOpenIndex] = useState<number | null>(null)
+  useTabTap(openIndex == null ? null : { close: () => setOpenIndex(null) })
   const hidden = Math.max(0, photos.length - PREVIEW_COUNT)
   const visible = expanded ? photos : photos.slice(0, PREVIEW_COUNT)
 

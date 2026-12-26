@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useTypedDraft } from '../lib/tabTap'
 import { regionComboboxOptions } from '../lib/wineRegionsCatalog'
 
 interface Props {
   value: string
   onChange: (value: string) => void
   suggestionChips?: string[]
+  /** Text is typed that hasn't been chosen or left yet, so `value` doesn't have it. */
+  onDraft?: (typed: boolean) => void
 }
 
-export function RegionPicker({ value, onChange, suggestionChips = [] }: Props) {
+export function RegionPicker({ value, onChange, suggestionChips = [], onDraft }: Props) {
   const listId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const textRef = useRef(value)
@@ -17,6 +20,8 @@ export function RegionPicker({ value, onChange, suggestionChips = [] }: Props) {
   const [dirty, setDirty] = useState(false)
   const [active, setActive] = useState(0)
   const [armed, setArmed] = useState(false)
+
+  useTypedDraft(dirty && text.trim() !== value.trim(), onDraft)
 
   function setTyped(next: string) {
     textRef.current = next

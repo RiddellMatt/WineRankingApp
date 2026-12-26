@@ -1,4 +1,5 @@
 import { formatActivityTime } from '../lib/activityFeed'
+import { useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import { compositeScore } from '../lib/ranking'
 import { formatScoreOutOf } from '../lib/scoreScale'
@@ -16,6 +17,7 @@ interface Props {
 
 export function StampWinesModal({ stamp, wines, rankingPreference, onClose }: Props) {
   const exit = useDialogExit(onClose)
+  useTabTap({ close: onClose, slideClose: exit.close })
   return (
     <div
       className={`modal-backdrop${exit.closingClass}`}
