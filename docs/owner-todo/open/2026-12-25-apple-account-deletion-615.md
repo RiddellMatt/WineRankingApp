@@ -1,6 +1,6 @@
 ### Apple sign-in and account deletion (#615)
 
-Added 2026-12-25 by the day shift. In this order, once the pull request for #615 is merged. Until then, deleting an account works as it does today.
+Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). Do these in order.
 
 - [ ] **Add three secrets in Supabase** (2026-12-25, issue #615). Supabase → Edge Functions → Secrets. Never paste them in chat.
   1. `APPLE_SIWA_KEY_ID`: the Key ID of the Sign in with Apple key (Apple Developer → Keys; `mobile/APPLE_SIGN_IN.md`, 1C).
