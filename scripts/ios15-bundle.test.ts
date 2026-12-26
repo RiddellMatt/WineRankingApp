@@ -8,9 +8,10 @@ import vm from 'node:vm'
 import { parseAst } from 'vite'
 
 /**
- * The app runs from iOS 15.0 (#519). Safari there can't parse some newer syntax,
- * and one line of it stops the whole app from opening. The build doesn't rewrite
- * all of it, so this reads what actually ships.
+ * The app runs from iOS 16.0 (#652). Up to 16.3, Safari can't parse some newer
+ * syntax, such as a lookbehind, and one line of it stops the whole app from
+ * opening. The build doesn't rewrite all of it, so this reads what actually
+ * ships. The list is still the one for iOS 15.0, the old minimum (#519).
  */
 
 const root = new URL('..', import.meta.url).pathname
