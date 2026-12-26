@@ -13,6 +13,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
+- [ ] [#757](https://github.com/RiddellMatt/WineRankingApp/pull/757): Test the RevenueCat webhook with a free trial (#393)
 
 ### Do now, on your phone
 
