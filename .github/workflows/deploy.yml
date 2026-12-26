@@ -6,15 +6,17 @@ on:
       - main
   workflow_dispatch:
 
+# Tests and the build run code that may have merged without Matt (docs/team/auto-merge-paths), so
+# they get read access only. Only the publish job can write, and it runs nothing from the repo.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,8 +26,38 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       # Builds the landing site (site/index.html plus public/). No app code or secrets.
       - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # The publish action pushes to gh-pages from a git checkout.
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: dist
       # Publishes dist/ to the gh-pages branch; GitHub serves it via Pages.
       - uses: peaceiris/actions-gh-pages@v4
         with:

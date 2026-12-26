@@ -27,29 +27,38 @@ jobs:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
         run: |
           set -euo pipefail
-          mapfile -t changed < <(git diff --name-only "origin/$BASE_REF"...HEAD)
+          mapfile -d '' -t changed < <(git diff -z --name-only --no-renames "origin/$BASE_REF"...HEAD)
           echo "Changed files: ${#changed[@]}"
           code=0
           for f in "${changed[@]}"; do
             [[ "$f" == docs/* || "$f" == *.md ]] || code=$((code + 1))
           done
+          # A line marked fixes-until:<date> on the base branch is open to bug fixes through that day,
+          # so a match there may carry gate:auto. The base branch's copy comes first and wins.
+          today=$(date -u +%F)
           hits=0
-          while read -r glob category _; do
-            [[ -z "${glob:-}" || "$glob" == \#* ]] && continue
+          fixes=0
+          rules=$({ git show "origin/$BASE_REF:docs/team/gate-paths" | sed 's/^/base /'; sed 's/^/head /' docs/team/gate-paths; } | awk 'NF > 1 && $2 !~ /^#/ && !seen[$2 " " $3]++')
+          while read -r from glob category flag _; do
+            [[ -z "${glob:-}" ]] && continue
+            open=""
+            if [[ "$from" == base && "${flag:-}" =~ ^fixes-until:([0-9]{4}-[0-9]{2}-[0-9]{2})$ && ! "$today" > "${BASH_REMATCH[1]}" ]]; then open=1; fi
             for f in "${changed[@]}"; do
               # shellcheck disable=SC2053
-              if [[ "$f" == $glob ]]; then echo "ESCALATE  $category  $f  (matches $glob)"; hits=$((hits + 1)); fi
+              [[ "$f" == $glob ]] || continue
+              if [[ -n "$open" ]]; then echo "FIXES ONLY  $category  $f  (matches $glob)"; fixes=$((fixes + 1))
+              else echo "ESCALATE  $category  $f  (matches $glob)"; hits=$((hits + 1)); fi
             done
-          done < docs/team/gate-paths
+          done <<< "$rules"
           label=""
           for l in $LABELS; do [[ "$l" == gate:* ]] && label="$l"; done
-          if (( code == 0 )); then echo "Docs only: no gate label needed."; exit 0; fi
+          if (( code == 0 && hits == 0 )); then echo "Docs only: no gate label needed."; exit 0; fi
           if [[ -z "$label" ]]; then
-            echo "::error::$code code or config file(s) changed and no gate: label. Run the approval gate, or Matt labels it."
+            echo "::error::$code code or config file(s) changed, $hits always-escalate match(es), and no gate: label. Run the approval gate, or Matt labels it."
             exit 1
           fi
           if (( hits )) && [[ "$label" != "gate:board" ]]; then
             echo "::error::$hits always-escalate match(es) but labelled $label. These need gate:board."
             exit 1
           fi
-          echo "OK: $label ($hits always-escalate match(es))."
+          echo "OK: $label ($hits always-escalate match(es), $fixes on paths open to bug fixes)."

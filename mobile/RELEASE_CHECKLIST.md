@@ -19,6 +19,7 @@ Production banner units default in `src/lib/adConfig.ts`. Info.plist app id is s
 
 ## Build
 
+0. Before the first store submission: remove the `fixes-until:` dates in `docs/team/gate-paths` and set the `code` lines in `docs/team/auto-merge-paths` to `matt`. The merge trial ends at release.
 1. Merge `main`, then start the **iOS TestFlight** workflow by hand (`python3 scripts/codemagic/native_checks.py testflight --branch main`; merging doesn't start it). Or the production workflow when you add one.
 2. Confirm Codemagic log includes `[configure-admob-ios] GADApplicationIdentifier → …` with the expected app id (sample for test mode, Decanti for prod).
 3. Install on a **free** account device: banner loads, scroll clears the ad, tab bar not covered.
