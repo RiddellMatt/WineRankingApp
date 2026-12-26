@@ -14,6 +14,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#682](https://github.com/RiddellMatt/WineRankingApp/pull/682): Let a free account past the cap edit the wines it has (#581)
+- [ ] [#686](https://github.com/RiddellMatt/WineRankingApp/pull/686): Empty cellar: the example wine's name breaks only between words at large text
 
 ### Do now, on your phone
 
