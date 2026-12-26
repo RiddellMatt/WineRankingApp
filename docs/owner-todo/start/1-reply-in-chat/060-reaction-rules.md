@@ -1,1 +1,0 @@
-Once the #692 pull request is merged, reply "apply the reaction rules migration, and test it with the test accounts" to finish the [reaction rules](#reaction-rules-692). It takes about 10 minutes and needs no app build.
