@@ -17,6 +17,7 @@
     "store:screenshots": "node scripts/store-screenshots.mjs",
     "harness:check": "node scripts/harness/check.mjs",
     "test": "tsx --test scripts/*.test.*",
+    "test:docs": "tsx --test $(grep -lE '^ *[^ /*].*(\\.md\\b|docs/)' scripts/*.test.*)",
     "profile:reset": "node scripts/reset-profile.mjs",
     "preview": "vite preview"
   },

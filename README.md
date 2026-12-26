@@ -124,6 +124,6 @@ supabase functions deploy <name>         # deploy an Edge Function
 
 ## Deployment
 
-- **Website:** every push to `main` runs the tests, builds the landing site, and publishes it to Cloudflare Pages (project `decanti-site`) at decantiwine.com (`.github/workflows/deploy.yml`). It needs one repository secret, `CLOUDFLARE_API_TOKEN`: **Account → Cloudflare Pages → Edit**.
+- **Website:** a push to `main` that changes the site runs the tests, builds the landing site, and publishes it to Cloudflare Pages (project `decanti-site`) at decantiwine.com (`.github/workflows/deploy.yml`). It needs one repository secret, `CLOUDFLARE_API_TOKEN`: **Account → Cloudflare Pages → Edit**.
 - **Mobile:** Codemagic builds the native apps; see `mobile/CODEMAGIC_SETUP.md`, `mobile/STORE_RELEASE.md`, and `mobile/RELEASE_CHECKLIST.md`.
 - **Store links:** once the listings are live, set `APP_STORE_URL` and `PLAY_STORE_URL` in `src/brand.ts` and the `data-app-store` / `data-play-store` attributes on the site pages (`npm test` checks they match). The landing page, guides, and share pages then show the store buttons instead of "Coming soon", and the iOS Smart App Banner turns on.

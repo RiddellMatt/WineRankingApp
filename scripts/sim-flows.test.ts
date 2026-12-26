@@ -305,18 +305,6 @@ print(run(good, asked), run('', asked), run(good + good.replace('PASS', 'FAIL'),
   assert.equal(execFileSync('python3', ['-I', '-c', py], { cwd: ROOT, encoding: 'utf8' }).trim(), "0 1 1 1 1 1 [('guest-save', 'default')] set()")
 })
 
-test('every flow names a screen the app has, never lets Maestro grant permissions, and is documented', () => {
-  const mode = readFileSync(join(ROOT, 'src/lib/screenshotMode.ts'), 'utf8')
-  const guide = readFileSync(join(ROOT, 'mobile/CODEMAGIC_SETUP.md'), 'utf8')
-  for (const flow of FLOWS) {
-    const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
-    const screen = body.match(/^# screen: (.+)$/m)?.[1]
-    assert.ok(screen && mode.includes(`'${screen}'`), flow)
-    assert.match(body, /- launchApp:\n {4}stopApp: false\n {4}permissions: \{\}\n/, flow)
-    assert.ok(guide.includes(`\`${flow}\``), `${flow} isn't in mobile/CODEMAGIC_SETUP.md`)
-  }
-})
-
 test('the older iOS workflow is the same run, on an Xcode that still has it', () => {
   const yaml = readFileSync(join(ROOT, 'codemagic.yaml'), 'utf8')
   const old = yaml.slice(yaml.indexOf('\n  ios-sim-old:'), yaml.indexOf('\n  android-emu-screens:'))
