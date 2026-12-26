@@ -14,7 +14,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#689](https://github.com/RiddellMatt/WineRankingApp/pull/689): Limit wine photo addresses to our own storage (#608)
-- [ ] [#701](https://github.com/RiddellMatt/WineRankingApp/pull/701): Name the badge or journey in a reaction notice
 
 ### Do now, on your phone
 
