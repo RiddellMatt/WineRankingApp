@@ -1,0 +1,1 @@
+- [Make the repo private](#make-the-repo-private), just before Decanti's release: about $40 a month on GitHub.

@@ -14,6 +14,8 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
+- [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
+- [ ] [#743](https://github.com/RiddellMatt/WineRankingApp/pull/743): Docs: what was finished on 2026-12-26, and steps for the importer test exports
 
 ### Do now, on your phone
 
@@ -43,14 +45,13 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-3. [Point decantiwine.com at the Cloudflare copy](#move-the-website-to-cloudflare-then-make-the-repo-private), so the repo can go private. About 10 minutes.
-4. [Confirm the AI scan billing project](#ai-scan-billing-one-thing-to-confirm-597) (#597), 1 minute. The photo question (#639) waits on it.
-5. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
-6. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
-7. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
-8. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
-9. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
-10. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+3. [Confirm the AI scan billing project](#ai-scan-billing-one-thing-to-confirm-597) (#597), 1 minute. The photo question (#639) waits on it.
+4. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
+5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
+6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
+7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
+8. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
+9. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
 ### Waiting for the next TestFlight build
 
@@ -61,6 +62,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Can wait
 
 - [Renew the Apple sign-in secret by 2027-05-26](#apple-sign-in-secret-for-android-and-web-637), or Continue with Apple stops on Android and the web in late June.
+- [Make the repo private](#make-the-repo-private), just before Decanti's release: about $40 a month on GitHub.
 - Optional or tidying: [Supabase deploy token](#deploys), [delete the retired function](#remove-a-retired-function-411), [old promo secret](#promo-codes), [Codemagic cap](#codemagic), [lower the App Store key](#app-store-connect-access-for-claude), [agent testers trial](#agent-testers-trial).
 - After release, before any paid ad: [start the installs report, make the first campaign link, and turn on Apple Ads in RevenueCat](#where-installs-come-from-538).
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
@@ -150,13 +152,13 @@ Added 2026-12-24 by the night shift, order changed the same night. Two database 
 - [ ] **Then put the merged change on phones** (2026-12-24, PR #607). Ask Claude for a TestFlight build whenever you next want one; it doesn't need its own. Claude checks first that the migration is in and `find-friend` is deployed: any build made from `main` after the merge needs both. On that build, signed in: open Social, check the feed and your friends show names and photos, open a friend's cellar, and send and cancel one friend request (the address you typed shows under the name). Why: the second migration must wait for this build.
 - [ ] **OK the second migration, `20261227_profiles_owner_only.sql`, once every tester has that build** (2026-12-24, PR #607). In App Store Connect, TestFlight, check that nobody still uses an older build (expire the older ones if unsure), and the same for any Android testers. Then reply "apply the second friends migration". Claude applies it and checks it with both test accounts; open Social once more afterwards. Someone on an older build would see friends without names and an empty friend feed, and couldn't add anyone by email, until they update; their own cellar, scans and purchases keep working. Why: this is the step that makes profiles private to their owner and the lookup limit complete, so it should be in before the public release.
 
-### Move the website to Cloudflare, then make the repo private
+### Make the repo private
 
-- [ ] **Point decantiwine.com at the Cloudflare copy, then make the repo private** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). About 10 minutes at a computer, after Claude says the Cloudflare copy works.
-  1. In Cloudflare, open Workers & Pages → `decanti-site` → Custom domains. Add `decantiwine.com`, then `www.decantiwine.com`, and accept the DNS change it offers. Leave every other DNS record alone.
-  2. Tell Claude in chat. Claude checks the site, the sign-in pages and email records.
-  3. Go through switching the repo to private with Claude. Codemagic and Claude's GitHub app need to keep their access.
-  Why: this repo is public, and the website can't stay on GitHub's free hosting once it's private.
+- [ ] **Make the repo private** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Do it with Claude just before Decanti's release, not sooner (Matt, 2026-12-26): it costs money each month, and matters more once real customers' data is in the app.
+  - GitHub's test runs are free only while the repo is public. Private repos get machines half the size, so each run costs more. At the pace of the week of 2026-12-19, with the runs trimmed (PR #741), expect roughly $40 a month beyond the $12 GitHub includes; without the trim, roughly $100.
+  - It needs a card on GitHub, and a $50 monthly budget there as a cap. Without a card, or once the budget is used up, the runs stop, and so do website updates.
+  - Codemagic and Claude's GitHub app need to keep their access.
+  Why: anyone can read the database layout and server functions while it's public.
 
 ### Night shift, 2026-12-24 (log on #457)
 
@@ -607,6 +609,8 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 - [x] **Change the profiles that still have the old default, once** (2026-12-25, issue #610). Done 2026-12-26 UTC, after Matt's yes in the Decisions chat: 4 profiles are now "Wine lover", and no other name changed.
 - [x] **Apply the reaction rules migration** (2026-12-26, #692, PR #719). Done 2026-12-26 with Matt's OK in chat ("Apply and test"): `20270102_reaction_write_rules.sql` is live, and the read-only check gave 4 rows, all true.
 - [x] **One live test between the two test accounts** (2026-12-26, #692). Done 2026-12-26: Freetester reacted, changed the reaction and removed it, on a wine and on a test badge. All 6 steps passed with exactly 4 notices, and everything the test added was removed.
+- [x] **Attach decantiwine.com and www to the Cloudflare copy** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Done 2026-12-26: Cloudflare shows both active, and Claude opened the live pages in a browser, including the page that returns people to the app after sign-in. The sign-in address and the email DNS records are unchanged.
+- [x] **Turn off Cloudflare Web Analytics for decantiwine.com** (2026-12-26, from the website move, #736). Done 2026-12-26: Matt disabled it, and Claude checked that the script is gone from the live pages, the sign-in one included.
 - [x] **Close #511** (whites named by place labelled red). Done 2026-12-25 by the day shift: fixed on `main` by #544, re-read in the code; closed with the evidence on the issue. Your own menu-scan test stays on #537.
 - [x] **#430, confirm the scheduled scan-photo clean-up ran.** Done 2026-12-25: four scheduled runs succeeded (12-22 to 12-25) and no scan photo older than 48 hours is left. Closed.
 - [x] **OK the migration `20261229_free_cellar_edit_stored.sql`** (2026-12-25, #581). Done 2026-12-26, after Matt's approval in the night shift's chat: applied before #682 merged. The live function has the new clause and still stops at 20 wines.

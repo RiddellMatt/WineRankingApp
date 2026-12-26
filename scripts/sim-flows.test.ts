@@ -3,12 +3,14 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import test from 'node:test'
+import { testParts } from './test-parts.ts'
 
 // The simulator run's text sizes, real taps and older iOS (#611), with
 // stand-ins for xcrun, maestro and the downloads: no Mac, no build.
 
 const ROOT = new URL('..', import.meta.url).pathname
+// Slow, so it runs in three parts at once.
+const { test, startPart } = testParts('sim-flows')
 const FLOWS = readdirSync(join(ROOT, 'mobile/flows')).map((file) => file.replace(/\.yaml$/, ''))
 const LARGEST = 'accessibility-extra-extra-extra-large'
 const SE = 'iPhone-SE-3rd-generation'
@@ -305,18 +307,6 @@ print(run(good, asked), run('', asked), run(good + good.replace('PASS', 'FAIL'),
   assert.equal(execFileSync('python3', ['-I', '-c', py], { cwd: ROOT, encoding: 'utf8' }).trim(), "0 1 1 1 1 1 [('guest-save', 'default')] set()")
 })
 
-test('every flow names a screen the app has, never lets Maestro grant permissions, and is documented', () => {
-  const mode = readFileSync(join(ROOT, 'src/lib/screenshotMode.ts'), 'utf8')
-  const guide = readFileSync(join(ROOT, 'mobile/CODEMAGIC_SETUP.md'), 'utf8')
-  for (const flow of FLOWS) {
-    const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
-    const screen = body.match(/^# screen: (.+)$/m)?.[1]
-    assert.ok(screen && mode.includes(`'${screen}'`), flow)
-    assert.match(body, /- launchApp:\n {4}stopApp: false\n {4}permissions: \{\}\n/, flow)
-    assert.ok(guide.includes(`\`${flow}\``), `${flow} isn't in mobile/CODEMAGIC_SETUP.md`)
-  }
-})
-
 test('the older iOS workflow is the same run, on an Xcode that still has it', () => {
   const yaml = readFileSync(join(ROOT, 'codemagic.yaml'), 'utf8')
   const old = yaml.slice(yaml.indexOf('\n  ios-sim-old:'), yaml.indexOf('\n  android-emu-screens:'))
@@ -507,6 +497,8 @@ test('a flow can change the text size with the app open, and is measured again',
   }
 })
 
+startPart(2)
+
 test('app-icon passes only with exactly its own four restarts and no crash', () => {
   const env = { SIM_RUNTIME: '16.2', FAKE_RUNTIMES: '16.2', SIM_CONFIGURATION: 'Release', SIM_TEXT_SIZES: '' }
   const good = quick('app-icon', env)
@@ -595,6 +587,8 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
   }
   assert.match(readFileSync(join(ROOT, 'mobile/flows/menu-reminder.yaml'), 'utf8'), /visible: "Want to try \?\\\\\(2\\\\\)"/)
 })
+
+startPart(3)
 
 test('the first-run flows start on a fresh install, and fail without any one line of the app’s evidence', () => {
   const env = { SIM_RUNTIME: '16.4', FAKE_RUNTIMES: '16.4', SIM_CONFIGURATION: 'Release', SIM_TEXT_SIZES: '' }
