@@ -846,6 +846,11 @@ export async function assertSaved(page, cellar, name) {
   assert.deepEqual(await shownCellar(page), cellar, name)
 }
 
+const CELLAR_FULL = { status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } }
+/** A refused save comes back as an update (#581). The database refuses that one only for a wishlist wine marked as tried. */
+export const refusedUpdate = ({ method, url, body }) =>
+  method === 'PATCH' && body.status === 'tried' && url.searchParams.get('id').startsWith('eq.33333333-0000') ? CELLAR_FULL : undefined
+
 /** The free cap as the database keeps it (#564): the 20 wines it has can change, one more is refused. `busy` answers the next saves 503. */
 export function fullCellar() {
   const cap = { full: true, busy: 0, reject: null, refused: 0 }
@@ -859,10 +864,11 @@ export function fullCellar() {
       if (rows.some((row) => row.name === cap.reject)) return { status: 400, body: { code: '23514', message: 'new row violates check constraint' } }
       if (cap.full && rows.some((row) => row.status === 'tried' && !row.id.startsWith('22222222-0000'))) {
         cap.refused++
-        return { status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } }
+        return CELLAR_FULL
       }
       return writes.routes['POST /rest/v1/wines'](request)
     },
+    'PATCH /rest/v1/wines': (request) => (cap.full ? refusedUpdate(request) : undefined),
   }
   return cap
 }
