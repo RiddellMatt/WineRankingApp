@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
-- [ ] [#676](https://github.com/RiddellMatt/WineRankingApp/pull/676): Make iOS 16.4 the minimum version, and keep screen-size styles readable (#652, #704)
 - [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
 
 ### Do now, on your phone
@@ -57,7 +56,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Waiting for the next TestFlight build
 
 - [Open and sign in on the Capacitor security update](#capacitor-security-update-one-look-on-your-iphone): two minutes, first thing on that build.
-- [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495), and an [iPhone on iOS 15](#old-iphones-519) (release blocker).
+- [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495).
 - Watch for Apple's [privacy manifest email](#privacy-manifest) after the upload.
 
 ### Can wait
@@ -251,15 +250,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   2. Save one of them and check its type. If the app can't tell, it opens the save form and asks.
   3. Send Claude the photos and any wine with the wrong type.
   Why: this was tested on text from real lists and made-up AI answers, never on a photo through the live AI scan.
-
-### Old iPhones (#519)
-
-- [ ] **Before release: find an iPhone on iOS 15** (2026-12-23, updated 2026-12-25, issue #519). iOS 16.2 now passes in the simulator: the app opens, a wine saves and the basic label scan works. A simulator for iOS 15 probably can't be installed, so iOS 15 needs a real phone.
-  1. On your own or a borrowed iPhone, open Settings → General → About and read "iOS Version". An iPhone 6s, 7 or first-generation SE can't go past iOS 15, so it is the likeliest. Don't update it. 15.0 to 15.3 is best, then 15.4 to 15.8.
-  2. Tell Claude the model and version, or that you can't find one. If you can't, say whether you accept releasing on the automated checks alone.
-  3. On the first TestFlight build with this fix, install Decanti on that phone and open it. It should get past the launch screen.
-  4. Tap "Try it first", save a wine, open Add, then scan a wine list with the basic scan. Tell Claude what you saw. Claude ticks the #519 and #333 lines in `docs/team/NATIVE_CHECKS.md`.
-  Why: before this fix the app could not start on these versions, which the App Store would still offer it to, and Claude has only been able to test iOS 16.2 and newer.
 
 ### Store screenshots (#514)
 
@@ -650,6 +640,7 @@ Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
 - [x] **Choose the store image order and how they get uploaded** (2026-12-23, issue #514). Matt left it to the Growth agent on 2026-12-24: cellar, menu scan, wine, passport, friends, dragged into App Store Connect by hand. Nothing is uploaded yet.
 - [x] **Decide three things about the store screenshots** (2026-12-23, issue #514). Matt answered in chat on 2026-12-23: direction B, Terracotta Label; the fifth caption is "Your wine passport, stamped as you taste.", the other four stay; the iPhone shots go without the tab bar, on Claude's recommendation, with no fake bar and no simulator run. The set is built from those answers (`docs/store/SCREENSHOTS.md`).
 - [x] **Merge the shared-link pages, then OK the function deploy, in that order** (2026-12-23, issue #516). Done 2026-12-23 on Matt's word in chat: PR #549 merged, `top.html` and `share.html` went live, then Claude deployed `top-list` (version 2) and `wine-share` (version 7) with the sign-in check off. Checked live: a stored share's link opens the page with the wine, score and card image, and its data holds no account id. Not checked: a found top-10 list (none exists yet) and a phone.
+- [x] **Find an iPhone on iOS 15** (2026-12-23, closed 2026-12-25, issue #519). Not needed any more: you couldn't get one, and chose a newer minimum instead: iOS 16 on 2026-12-25, then iOS 16.4 on 2026-12-26, because older versions ignore some of the app's layout rules (#704).
 - [x] **Say OK in chat to deploy the `scan-menu` function** (2026-12-23, issue #537). Done 2026-12-23 on Matt's OK in chat: Claude deployed version 47 from `main`. Three scans on the test account, from rendered pages of real lists: a contents page gave 0 wines; a page of about 84 reds gave 86 wines, all Red, in 10.8 seconds; a mixed page gave 20 wines, all typed (one Malvasia among the reds came back Red). Not checked: camera photos or a phone, which the TestFlight item under To do covers.
 - [x] **Turn on Enforce HTTPS for decantiwine.com** (2026-12-23, found by QA on PR #549). Matt turned it on 2026-12-24. Checked: http://decantiwine.com and http://decantiwine.com/share.html answer 301 to https.
 - [x] **Approve the featuring nomination and the description fix** (2026-12-22, issue #455). Matt approved the exact before → after in chat. Claude sent both in one `asc-ops` run on 2026-12-22: the description no longer names other apps, and the nomination is `SUBMITTED` (id `449e5031-2fe6-45dd-b40c-98178f1e30af`, App Launch, 2027-01-26 to 01-31, United States, iPhone). If the release date moves, ask Claude to update the nomination's dates; that needs a new approval.
