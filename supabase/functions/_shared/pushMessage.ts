@@ -90,6 +90,15 @@ export function buildPushMessage(input: {
   switch (type) {
     case 'reaction': {
       const emoji = REACTION_EMOJI[String(payload.reaction_type)] ?? '✨'
+      if (payload.event_type === 'badge_unlock' || payload.event_type === 'journey_complete') {
+        const noun = payload.event_type === 'badge_unlock' ? 'badge' : 'journey'
+        const milestone = typeof payload.milestone_title === 'string' ? payload.milestone_title.trim() : ''
+        return {
+          title,
+          body: `${actorName} reacted ${emoji} to your ${milestone ? `${milestone} ` : ''}${noun}`,
+          deepLink: pushDeepLink('feed'),
+        }
+      }
       const verb = payload.event_type === 'saved_to_try' ? 'want-to-try save' : 'wine log'
       const wine = String(payload.wine_name ?? 'a wine')
       return {

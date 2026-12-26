@@ -93,6 +93,7 @@ import { hapticSuccess, hapticTap } from './lib/haptics'
 import { TasteQuiz } from './components/TasteQuiz'
 import { TasteQuizPrompt } from './components/TasteQuizPrompt'
 import { formatAverageNumber } from './lib/scoreScale'
+import { handleTabTap, SheetLoading } from './lib/tabTap'
 import { askConfirm, failureMessage, isNetworkError, isTemporaryFailure, mayBeThisChange, showError, showToast } from './lib/feedback'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
@@ -469,6 +470,8 @@ export default function App() {
   const [autoOpenScan, setAutoOpenScan] = useState(false)
   const [editing, setEditing] = useState<WineDraft | null>(null)
   const [formCreate, setFormCreate] = useState(false)
+  /** The prefill in the form came from a menu scan. */
+  const [formFromScan, setFormFromScan] = useState(false)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileLoaded, setProfileLoaded] = useState(false)
   /** The account whose whole plan has been read. A save answers without the invite end date, so it doesn't count. */
@@ -682,8 +685,20 @@ export default function App() {
     }
     setView(id)
   }
+  /** A tap on the tab bar: open sheets come first (DESIGN.md, Navigation; #657). */
+  function tapTab(id: NativeTabId) {
+    handleTabTap({
+      isCurrent: () => viewRef.current === id,
+      go: () => selectTabRef.current(id),
+      stay: () => void selectNativeTab(lastNativeTabRef.current),
+    })
+  }
+  const viewRef = useRef(view)
+  viewRef.current = view
   const selectTabRef = useRef(selectTab)
   selectTabRef.current = selectTab
+  const tapTabRef = useRef(tapTab)
+  tapTabRef.current = tapTab
 
   const signInNames = cloudUser?.user_metadata
   const headerProfileLabel = cloudUser
@@ -736,7 +751,7 @@ export default function App() {
     if (!isNativeIosTabBar()) return
     setNativeTabBarSelectHandler((id) => {
       if (guideOpenRef.current) return
-      selectTabRef.current(id)
+      tapTabRef.current(id)
     })
     return () => setNativeTabBarSelectHandler(null)
   }, [])
@@ -2206,6 +2221,13 @@ export default function App() {
     setView('insights')
   }
 
+  function closeForm() {
+    setFormOpen(false)
+    setEditing(null)
+    setFormCreate(false)
+    setAutoOpenScan(false)
+  }
+
   function showExistingWine(wine: Wine) {
     setFormOpen(false)
     setEditing(null)
@@ -2272,6 +2294,7 @@ export default function App() {
     setFormMode('wishlist')
     setEditing(wine)
     setFormCreate(true)
+    setFormFromScan(true)
     setAutoOpenScan(false)
     setFormOpen(true)
   }
@@ -2285,6 +2308,7 @@ export default function App() {
     setFormMode('tried')
     setEditing(wine)
     setFormCreate(true)
+    setFormFromScan(method === 'menu')
     setAutoOpenScan(false)
     setFormOpen(true)
   }
@@ -3671,7 +3695,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'cellar' ? 'active' : ''}${activeGuide?.tab === 'cellar' ? ' tour-target' : ''}`}
           aria-label="Cellar"
           aria-current={view === 'cellar' ? 'page' : undefined}
-          onClick={() => selectTab('cellar')}
+          onClick={() => tapTab('cellar')}
         >
           <IconCellarList className="tab-icon-svg" size={22} />
           <span className="tab-dock-label">Cellar</span>
@@ -3682,7 +3706,7 @@ export default function App() {
             className={`tab tab-icon ${view === 'friends' ? 'active' : ''}${activeGuide?.tab === 'friends' ? ' tour-target' : ''}`}
             aria-label="Social"
             aria-current={view === 'friends' ? 'page' : undefined}
-            onClick={() => selectTab('friends')}
+            onClick={() => tapTab('friends')}
           >
             <IconChatBubble className="tab-icon-svg" size={22} />
             <span className="tab-dock-label">Social</span>
@@ -3693,7 +3717,7 @@ export default function App() {
           className={`tab tab-icon tab-fab ${view === 'scan' ? 'active' : ''}${activeGuide?.tab === 'scan' ? ' tour-target' : ''}`}
           aria-label="Add"
           aria-current={view === 'scan' ? 'page' : undefined}
-          onClick={() => selectTab('scan')}
+          onClick={() => tapTab('scan')}
         >
           <span className="tab-fab-bubble" aria-hidden="true">
             <IconPlus className="tab-fab-icon" size={28} />
@@ -3705,7 +3729,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'insights' ? 'active' : ''}`}
           aria-label={pro ? 'Stats' : 'Stats (Pro feature)'}
           aria-current={view === 'insights' ? 'page' : undefined}
-          onClick={() => selectTab('insights')}
+          onClick={() => tapTab('insights')}
         >
           <span className="tab-icon-anchor">
             <IconBarChart className="tab-icon-svg" size={22} />
@@ -3722,7 +3746,7 @@ export default function App() {
           className={`tab tab-icon ${view === 'more' ? 'active' : ''}${activeGuide?.tab === 'more' ? ' tour-target' : ''}`}
           aria-label="More"
           aria-current={view === 'more' ? 'page' : undefined}
-          onClick={() => selectTab('more')}
+          onClick={() => tapTab('more')}
         >
           <IconEllipsis className="tab-icon-svg tab-icon-more" size={22} />
           <span className="tab-dock-label">More</span>
@@ -3732,7 +3756,7 @@ export default function App() {
 
 
       {formOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<SheetLoading onTabTap={closeForm} />}>
         <WineForm
           initial={editing}
           formMode={formMode}
@@ -3741,13 +3765,9 @@ export default function App() {
           completedJourneys={completedJourneys}
           onSave={handleSave}
           onViewExisting={showExistingWine}
-          onClose={() => {
-            setFormOpen(false)
-            setEditing(null)
-            setFormCreate(false)
-            setAutoOpenScan(false)
-          }}
+          onClose={closeForm}
           createNew={formCreate}
+          fromScan={formCreate && formFromScan}
           rankingPreference={rankingPreference}
           pro={pro}
           signedIn={Boolean(cloudUser)}
@@ -3832,6 +3852,11 @@ export default function App() {
         <RankingPreferenceModal
           onChoose={handleRankingPreferenceChoose}
           onSkip={handleRankingPreferenceSkip}
+          onLater={() => {
+            // Not an answer, so nothing is stored: asked again on the next launch, not after the next sheet.
+            setRankingSkippedBy(rankingPromptAccount(cloudUser?.id))
+            setRankingSetupOpen(false)
+          }}
           busy={rankingSetupBusy}
         />
       )}
@@ -3859,7 +3884,7 @@ export default function App() {
       />
 
       {lovedWinesOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<SheetLoading onTabTap={() => setLovedWinesOpen(false)} />}>
           <PickLovedWines
             onSave={handleLovedWines}
             onAddOther={() => {
@@ -3910,6 +3935,7 @@ export default function App() {
             if (cloudUser) answerGuestCarryOver(cloudUser.id)
             setUploadOffer(null)
           }}
+          onLater={() => setUploadOffer(null)}
         />
       )}
       {rankReveal && (

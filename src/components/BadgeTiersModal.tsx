@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import { BADGE_DEFINITIONS, EARNED_TIERS, tierLabel } from '../lib/badges'
 import { lockAppScroll } from '../lib/lockAppScroll'
@@ -10,6 +11,7 @@ interface Props {
 
 export function BadgeTiersModal({ onClose }: Props) {
   const exit = useDialogExit(onClose)
+  useTabTap({ close: onClose, slideClose: exit.close })
   useEffect(() => lockAppScroll(), [])
 
   return (

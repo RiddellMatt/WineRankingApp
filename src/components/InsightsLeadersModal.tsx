@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import { formatActivityTime } from '../lib/activityFeed'
 import { lockAppScroll } from '../lib/lockAppScroll'
@@ -22,6 +23,7 @@ interface Props {
 
 export function InsightsLeadersModal({ kind, wines, rankingPreference, onClose }: Props) {
   const exit = useDialogExit(onClose)
+  useTabTap({ close: onClose, slideClose: exit.close })
   useEffect(() => lockAppScroll(), [])
 
   return (

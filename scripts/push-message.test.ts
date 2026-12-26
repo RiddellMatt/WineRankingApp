@@ -82,3 +82,43 @@ test('the push function takes the sender name only from there', () => {
   assert.match(source, /select\('display_name'\)/)
   assert.doesNotMatch(source, /email|'Someone'/)
 })
+
+// Reactions (#691). The bell says the same: notification-message.test.ts.
+const reactionBody = (payload: Record<string, unknown>, actorName = 'Sam') => {
+  const message = buildPushMessage({ type: 'reaction', payload, actorName })
+  assert.equal(message.title, 'Decanti')
+  assert.match(message.deepLink, /:\/\/friends\?tab=feed$/)
+  return message.body
+}
+const EMOJI = [['cheers', '🥂'], ['fire', '🔥'], ['nice', '👏'], ['new_kind', '✨']]
+/** What the trigger for a reaction to a badge or journey writes: no wine_id, and wine_name for older app versions. */
+const milestonePayload = (event_type: string, title: string, reaction_type = 'cheers') => ({
+  reaction_type, event_type, milestone_event_id: 'e1', milestone_title: title, wine_name: `${title} ${event_type === 'badge_unlock' ? 'badge' : 'journey'}`,
+})
+
+test('a reaction to a badge or journey names it, not a wine log', () => {
+  for (const [reaction, emoji] of EMOJI) {
+    assert.equal(reactionBody(milestonePayload('badge_unlock', 'Globetrotter', reaction)), `Sam reacted ${emoji} to your Globetrotter badge`)
+    assert.equal(reactionBody(milestonePayload('journey_complete', 'Tuscan Trail', reaction)), `Sam reacted ${emoji} to your Tuscan Trail journey`)
+  }
+  assert.equal(reactionBody(milestonePayload('badge_unlock', ' Globetrotter '), 'Someone'), 'Someone reacted 🥂 to your Globetrotter badge')
+})
+
+test('a badge or journey without a readable title is just "badge" or "journey"', () => {
+  for (const [reaction, emoji] of EMOJI) {
+    for (const [event_type, noun] of [['badge_unlock', 'badge'], ['journey_complete', 'journey']]) {
+      const untitled = { reaction_type: reaction, event_type, milestone_event_id: 'e1', wine_name: `a ${noun}` }
+      for (const payload of [untitled, ...[undefined, null, '', ' \n ', 7, {}].map((milestone_title) => ({ ...untitled, milestone_title }))]) {
+        assert.equal(reactionBody(payload), `Sam reacted ${emoji} to your ${noun}`)
+      }
+    }
+  }
+})
+
+test('a reaction to a wine reads as before', () => {
+  for (const [reaction_type, emoji] of EMOJI) {
+    const wine = { reaction_type, wine_id: 'w1', wine_name: 'Barolo' }
+    assert.equal(reactionBody({ ...wine, event_type: 'logged' }), `Sam reacted ${emoji} to your wine log — Barolo`)
+    assert.equal(reactionBody({ ...wine, event_type: 'saved_to_try' }), `Sam reacted ${emoji} to your want-to-try save — Barolo`)
+  }
+})

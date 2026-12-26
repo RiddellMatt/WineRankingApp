@@ -13,32 +13,34 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
-- [ ] [#682](https://github.com/RiddellMatt/WineRankingApp/pull/682): Let a free account past the cap edit the wines it has (#581)
-- [ ] [#686](https://github.com/RiddellMatt/WineRankingApp/pull/686): Empty cellar: the example wine's name breaks only between words at large text
+- [ ] [#689](https://github.com/RiddellMatt/WineRankingApp/pull/689): Limit wine photo addresses to our own storage (#608)
+- [ ] [#701](https://github.com/RiddellMatt/WineRankingApp/pull/701): Name the badge or journey in a reaction notice
 
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
-3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
-4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+2. [Free accounts and full cellars](#free-accounts-can-edit-a-full-cellar-581): OK one small database change, so a free account with 21 or more wines can edit them on builds already installed.
+3. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
+4. [Notices for reactions to badges and journeys](#reactions-to-badges-and-journeys-send-a-notice-622): OK one small database change, so a friend hears about a reaction to their badge or journey.
+5. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
+6. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
 **In your phone's browser or mail**
 
-5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-6. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
-7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+7. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+8. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+9. [Search the app name for trademarks](#app-store-listing-421).
+10. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-9. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-10. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+11. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+12. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+13. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+14. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+15. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -67,6 +69,20 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Free accounts can edit a full cellar (#581)
+
+Added 2026-12-25 by the day shift, from the pull request for #581. The app part needs nothing from you. The database part is a migration, which isn't applied.
+
+- [ ] **OK the migration `20261229_free_cellar_edit_stored.sql`** (2026-12-25, #581). Once the pull request is merged, reply "apply the free cellar migration" and stay in the chat. Claude applies it, then checks with a read-only query that the live function has the new clause and still stops at 20 wines. It can go in before or after the next app build. Why: without it, a free account with 21 or more tried wines (for example after Pro ends) can't edit any of them on builds already installed, and on any build its scores aren't rewritten when the ranking preference changes. (Importing a Decanti file is Pro-only, so a free account doesn't reach it; the change helps there only if the app shows Pro while the server says free.)
+- [ ] **OK a live check on the free test account** (2026-12-25, #581, criterion 12). In the same chat, reply "yes, use Freetester". Claude fills `testdecanti+free@gmail.com` to 21 tried wines, which means giving it Pro for a moment and then taking it back, edits one wine, checks that a new one is still refused, and removes the wines it added. Why: the tests run on a copy of the database, not the live one.
+
+### Reactions to badges and journeys send a notice (#622)
+
+Added 2026-12-25 by the night shift, from the pull request for #622. It is one database change (a migration), which isn't applied. It needs no app build.
+
+- [ ] **OK the migration `20261231_milestone_reaction_notifications.sql`** (2026-12-25, #622). Once the pull request is merged, reply "apply the milestone reaction migration" and stay in the chat. Claude applies it, then checks with read-only queries that the trigger and its function are there as written. Why: today, when a friend reacts to your badge or journey, you get no notice; reactions to wines do send one. Until #691 ships, the notice reads "Sam reacted 🥂 to your wine log — Globetrotter badge", so #691 should be in before the first store build.
+- [ ] **OK a live check between the two test accounts** (2026-12-25, #622). In the same chat, reply "yes, use Freetester". Claude makes `testdecanti+free@gmail.com` and `testdecanti@gmail.com` friends if they aren't, reacts from Freetester to one of Testuser's badges or journeys, checks that Testuser gets exactly one notice, then removes the reaction, every notice the check created and any friendship it added. Testuser has no badge or journey event on the live database yet (checked 2026-12-26), so the same OK covers adding one test event for Testuser first and removing it afterwards. To see the push too, sign in as Testuser on your iPhone with notifications on before you reply. Why: the tests run on a copy of the database, not the live one, and can't send a push.
 
 ### Apple sign-in and account deletion (#615)
 

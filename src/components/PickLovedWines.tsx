@@ -9,6 +9,7 @@ import {
   type LovedWine,
 } from '../lib/lovedWines'
 import { lockAppScroll } from '../lib/lockAppScroll'
+import { useTabTap } from '../lib/tabTap'
 import { CloseButton } from './CloseButton'
 import { ScoreSlider } from './ScoreSlider'
 import { IconCheck, IconChevron } from './icons/UiIcons'
@@ -37,6 +38,7 @@ export function PickLovedWines({ onSave, onAddOther, onClose }: Props) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  useTabTap({ close: onClose, busy: () => saving })
   useEffect(() => lockAppScroll(), [])
 
   const shown = useMemo(() => filterLovedWines(query, type), [query, type])

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { later, tab, typeWine, withApp } from '../check-helpers.mjs'
+import { later, typeWine, withApp } from '../check-helpers.mjs'
 
 export const name = "save: a new wine's badge is announced once, whatever else changes while it is on its way (#525)"
 
@@ -42,15 +42,21 @@ export const check = async () => {
         }).observe(document, { childList: true, subtree: true })
       })
       if (!sync) await page.waitForLoadState('networkidle')
-      await typeWine(page, 'Twenty Fifth')
+      if (sync) await typeWine(page, 'Twenty Fifth')
+      else {
+        // From Want to try, so the cellar is behind the form: no tab tap leaves a save (#657).
+        await page.locator('.cellar-segment-btn').nth(1).click()
+        await page.getByRole('button', { name: 'Mark as tried' }).first().click()
+        await page.locator('.wine-form-submit').waitFor()
+      }
       await page.locator('.wine-form-submit').click()
       if (sync) {
         assert.equal(asked, 2, 'the sync is waiting')
         sent.resolve()
       }
       if (!sync) {
-        // The form covers the app, so the tab and the card behind it are pressed from the page.
-        await tab(page, 'Cellar')
+        // The form covers the app, so the segment and the card behind it are pressed from the page.
+        await page.locator('.cellar-segment-btn').nth(0).evaluate((button) => button.click())
         await page.locator('.wine-list [aria-label*="avorite "]').first().evaluate((button) => button.click())
         await later(300)
         assert.equal(await page.locator('.wine-form-modal').count(), 1, 'pressed while the save was out')
