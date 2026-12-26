@@ -27,7 +27,7 @@ jobs:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
         run: |
           set -euo pipefail
-          mapfile -t changed < <(git diff --name-only "origin/$BASE_REF"...HEAD)
+          mapfile -d '' -t changed < <(git diff -z --name-only --no-renames "origin/$BASE_REF"...HEAD)
           echo "Changed files: ${#changed[@]}"
           code=0
           for f in "${changed[@]}"; do
@@ -52,9 +52,9 @@ jobs:
           done <<< "$rules"
           label=""
           for l in $LABELS; do [[ "$l" == gate:* ]] && label="$l"; done
-          if (( code == 0 )); then echo "Docs only: no gate label needed."; exit 0; fi
+          if (( code == 0 && hits == 0 )); then echo "Docs only: no gate label needed."; exit 0; fi
           if [[ -z "$label" ]]; then
-            echo "::error::$code code or config file(s) changed and no gate: label. Run the approval gate, or Matt labels it."
+            echo "::error::$code code or config file(s) changed, $hits always-escalate match(es), and no gate: label. Run the approval gate, or Matt labels it."
             exit 1
           fi
           if (( hits )) && [[ "$label" != "gate:board" ]]; then

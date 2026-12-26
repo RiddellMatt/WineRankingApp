@@ -12,7 +12,7 @@ src/lib/supabaseConfig.ts        server
 
 # Money: prices, limits, paywall, purchases, trials, ads
 src/config.ts                    money
-src/pro.ts                       money  fixes-until:2027-01-31
+src/pro.ts                       money
 src/components/ProPaywallSheet.tsx  money  fixes-until:2027-01-31
 src/components/useProCheckout.ts money  fixes-until:2027-01-31
 src/lib/revenueCat*              money  fixes-until:2027-01-31
@@ -28,7 +28,8 @@ src/lib/freeScans.ts             money
 src/lib/scanFailure.ts           money  fixes-until:2027-01-31
 src/lib/referrals.ts             money
 src/lib/adConfig.ts              money
-src/lib/bannerAd*                money  fixes-until:2027-01-31
+src/lib/shopLink.ts              money
+src/lib/bannerAd*                money
 
 # Sign-in and accounts
 src/components/AuthScreen.tsx    sign-in  fixes-until:2027-01-31
@@ -46,6 +47,12 @@ src/lib/mobileOAuth.ts           sign-in  fixes-until:2027-01-31
 src/lib/password*                sign-in  fixes-until:2027-01-31
 src/lib/supabaseAuthRetry.ts     sign-in  fixes-until:2027-01-31
 src/lib/capacitorAuthStorage.ts  sign-in  fixes-until:2027-01-31
+src/context/AuthContext.tsx      sign-in
+src/lib/supabase.ts              sign-in
+src/lib/savedSession.ts          sign-in
+src/lib/accountGate.ts           sign-in
+src/components/AccountPanel.tsx  account-deletion
+src/lib/progressReset.ts         account-deletion
 src/lib/deleteAccount.ts         account-deletion
 src/lib/clearLocalAccount.ts     account-deletion
 
@@ -55,6 +62,11 @@ src/lib/legalDocs.ts             privacy
 src/lib/adConsent.ts             privacy
 src/lib/installSource.ts         privacy
 src/lib/aiScanRequest.ts         privacy
+src/lib/placeSearch.ts           privacy
+src/lib/invokeEdgeFunction.ts    privacy
+src/lib/scanCorrectionLog.ts     privacy
+src/lib/wineShare.ts             privacy
+src/lib/topListShare.ts          privacy
 src/components/LegalDocLink.tsx  privacy
 
 # First launch and onboarding
