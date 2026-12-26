@@ -15,7 +15,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
 - [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
-- [ ] [#743](https://github.com/RiddellMatt/WineRankingApp/pull/743): Importer: read a real CellarTracker export correctly (#231), and docs for 2026-12-26
+- [ ] [#746](https://github.com/RiddellMatt/WineRankingApp/pull/746): Importer: read CellarTracker names written as codes (#231)
 
 ### Do now, on your phone
 
@@ -29,7 +29,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 **In your phone's browser or mail**
 
 5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-6. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+6. [Vivino export: attach the zip when it arrives](#vivino-and-cellartracker-exports-for-the-importer-test-231). Release blocker; started 2026-12-26.
 7. [Search the app name for trademarks](#app-store-listing-421).
 8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
@@ -49,7 +49,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 4. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
 5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
-7. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
+7. [One CellarTracker file with an accented wine](#vivino-and-cellartracker-exports-for-the-importer-test-231), release blocker, 3 minutes; [old image links](#website-badges-and-icon-515) in the emails and listings.
 8. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
 9. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
@@ -82,6 +82,18 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   1. In Google AI Studio, on the **API keys** page, check that Decanti's key belongs to the project billing is on, and that it shows a paid tier.
   2. Tell Claude in chat. Never paste the key.
   Why: the wording in #639 is only true if this key is on the paid tier. The cap is settled: $25 a month, prepaid (Matt, 2026-12-26).
+
+### Vivino and CellarTracker exports for the importer test (#231)
+
+Release blocker: until 2026-12-26 the import had only been tested with made-up files. Give Claude the files by attaching them to the chat, as they came. Never commit them or attach them to an issue: the repo is public.
+
+- [ ] **Attach the Vivino export when it arrives** (2026-12-26, issue #231). Matt rated 3 wines and started the export on 2026-12-26. Attach the zip without unzipping it. If nothing has come in a few days, ask through https://www.vivino.com/contact.
+  Why: Vivino doesn't document its columns, so only a real file shows whether the import reads them.
+- [ ] **Attach one CellarTracker file that has an accented wine** (2026-12-26, issue #231). About 3 minutes, at a computer.
+  1. On cellartracker.com: Quick Links → Add Tasting Notes, for a Rosé or a Château you've had, with a score.
+  2. While signed in, open https://www.cellartracker.com/xlquery.asp?Format=csv&Table=Notes and save the file. Never add your password to that address.
+  3. Attach the saved file itself, not its text. Don't open it in Excel or Numbers first.
+  Why: accents can break in the file's own encoding, and pasted text can't show that.
 
 ### Signing out turns off notifications (#646)
 
@@ -601,8 +613,9 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 - [x] **Add three secrets in Supabase** (2026-12-25, issue #615). Done 2026-12-26: Matt said in chat that all three are set. Claude can't read them, so whether Apple accepts them shows only in the iPhone check, under [Apple sign-in and account deletion](#apple-sign-in-and-account-deletion-615).
 - [x] **Tell Claude the secrets are in** (2026-12-25, issue #615). Done 2026-12-26: `delete-account` version 11 is live from `main`, sign-in still required. Checked with a throwaway guest account: no session is refused, no confirmation is refused, and a confirmed delete removed it.
 - [x] **Check Client IDs, generate a new secret, paste it and test it** (2026-12-26, issue #637). Done 2026-12-26: Client IDs are right, the new secret is saved, and Matt's test sign-in ended on "Your email is confirmed". The sign-in log shows the Apple login at 19:03 UTC.
+- [x] **Make a CellarTracker account, add tasting notes and export them** (2026-12-26, issue #231). Done 2026-12-26: Matt pasted a real export with 3 notes. The names, producers, dates, scores and types came in right. It showed that a count of comments was added to each note; that is fixed.
 - [x] **Move the DNS to Cloudflare** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Done 2026-12-26: all 24 records were copied, and the public registry lists Cloudflare's nameservers. A test email to info@decantiwine.com arrived. The domain stays registered at GoDaddy.
-- [x] **Save the `CLOUDFLARE_API_TOKEN` secret in this repo** (2026-12-24). Matt said in chat on 2026-12-26 that it's in. The first deploy shows whether it works.
+- [x] **Save the `CLOUDFLARE_API_TOKEN` secret in this repo** (2026-12-24). Matt said in chat on 2026-12-26 that it's in. It works: the first deploy with it succeeded the same day (#736).
 - [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). Cap: $25 a month, prepaid. The project is still open, under [AI scan billing: one thing to confirm](#ai-scan-billing-one-thing-to-confirm-597).
 - [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.
 - [x] **Let Claude deploy `dispatch-notification-push`** (2026-12-25, issue #610). Deployed 2026-12-26 UTC as version 22, after pull request #667 merged. A real call answered 200, and the log shows no errors.
