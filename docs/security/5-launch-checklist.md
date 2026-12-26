@@ -36,7 +36,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #613 | Blocks: see the issue | Not started |
 | #614 | Limits: see the issue | Not started |
 | #615 | Account deletion: revoke Sign in with Apple tokens | Built; needs three secrets, the function deployed, an iPhone build and one check on an iPhone ([to-do list](../OWNER_TODO.md)) |
-| #616 | Say in the app that AI scan photos go to Google, and ask before the first one | Not started |
+| #616 | Say in the app that AI scan photos go to Google, and ask before the first one | Built; goes live only after billing is on (#597) and Matt approves the wording |
 | #617 | User reports: an alert and a written review process | Not started |
 | #619 | Push: see the issue | Not started |
 | #620 | iPhone: see the issue | Not started |
@@ -45,7 +45,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | Privacy mismatches | [The list](6-privacy-mismatches.md#mismatches-for-matt), 13 items | 12 fixed in words (#642); the Gemini one waits for #616 and #597. Matt still enters the App Privacy answers |
 | Dashboard settings nobody could read | [To-do list](../OWNER_TODO.md), "Security documents" | Matt's check |
 
-Recommended before the public release: #592, both steps of #593, a decision on #597, and the privacy mismatches, because the App Privacy answers are given at submission. #615, #616 and #617 are possible App Review risks.
+Recommended before the public release: #592, both steps of #593, a decision on #597, and the privacy mismatches, because the App Privacy answers are given at submission. #615 and #617 are possible App Review risks, and so is #616 until it is in the submitted build.
 
 ## Outside penetration test
 
