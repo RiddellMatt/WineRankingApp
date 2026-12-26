@@ -44,15 +44,14 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
 3. [Move decantiwine.com to Cloudflare](#move-the-website-to-cloudflare-then-make-the-repo-private), so the repo can go private. About 15 minutes.
-4. [Confirm the AI scan billing cap and project](#ai-scan-billing-two-things-to-confirm-597) (#597), 2 minutes. The photo question (#639) waits on it.
+4. [Confirm the AI scan billing project](#ai-scan-billing-one-thing-to-confirm-597) (#597), 1 minute. The photo question (#639) waits on it.
 5. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
 6. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 7. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
 8. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
 9. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
 10. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
-11. [Three Apple secrets in Supabase](#apple-sign-in-and-account-deletion-615), before the next iPhone build. A possible App Review rejection without them.
-12. [New Apple sign-in secret in Supabase](#apple-sign-in-secret-for-android-and-web-637). Continue with Apple on Android and web stops when it expires, at most 6 months after it was made.
+11. [New Apple sign-in secret in Supabase](#apple-sign-in-secret-for-android-and-web-637). Continue with Apple on Android and web stops when it expires, at most 6 months after it was made.
 
 ### Waiting for the next TestFlight build
 
@@ -87,13 +86,12 @@ Added 2026-12-26 by the day shift. Supabase's docs say the browser sign-in with 
 - [ ] **Tell Claude the "Valid until" date** (2026-12-26, issue #637). Claude writes it in `mobile/APPLE_SIGN_IN.md` and files the dated reminder.
 - [ ] **Renew the secret 5 months after the date you generated it** (2026-12-26, issue #637). Same steps as above (`mobile/APPLE_SIGN_IN.md`, 2A). A session swaps this line for a dated one once you report the date.
 
-### AI scan billing: two things to confirm (#597)
+### AI scan billing: one thing to confirm (#597)
 
-- [ ] **Tell Claude the monthly cap, and that billing is on the right project** (2026-12-26, issue #597). About 2 minutes, at a computer, before the photo question (#639) merges.
-  1. In Google AI Studio, on the **Spend** page, read **Monthly spend cap**. If none is set, set one; $25 was suggested as a start.
-  2. On the **API keys** page, check that Decanti's key belongs to the project billing is on, and that it shows a paid tier.
-  3. Tell Claude both in chat. Never paste the key.
-  Why: without a cap a busy day has no limit, and the wording in #639 is only true if this key is on the paid tier.
+- [ ] **Check that billing is on the right project** (2026-12-26, issue #597). About 1 minute, at a computer, before the photo question (#639) merges.
+  1. In Google AI Studio, on the **API keys** page, check that Decanti's key belongs to the project billing is on, and that it shows a paid tier.
+  2. Tell Claude in chat. Never paste the key.
+  Why: the wording in #639 is only true if this key is on the paid tier. The cap is settled: $25 a month, prepaid (Matt, 2026-12-26).
 
 ### Signing out turns off notifications (#646)
 
@@ -103,15 +101,9 @@ Nothing to deploy or apply: the change is only in the app, so it needs a build f
 
 ### Apple sign-in and account deletion (#615)
 
-Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). Do these in order.
+Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). The three secrets are in and the server function is live since 2026-12-26 (version 11). Do these in order.
 
-- [ ] **Add three secrets in Supabase** (2026-12-25, issue #615). Supabase → Edge Functions → Secrets. Never paste them in chat.
-  1. `APPLE_SIWA_KEY_ID`: the Key ID of the Sign in with Apple key (Apple Developer → Keys; `mobile/APPLE_SIGN_IN.md`, 1C).
-  2. `APPLE_SIWA_TEAM_ID`: your Team ID (Apple Developer → Membership details).
-  3. `APPLE_SIWA_KEY_P8`: the full text of that key's `.p8` file. If you no longer have the file, create a new key with Sign in with Apple enabled. Don't use the push key unless it also has Sign in with Apple enabled.
-  Why: without them the account is still deleted, but Apple isn't told, and App Review can reject an app for that.
-- [ ] **Tell Claude the secrets are in** (2026-12-25, issue #615). Claude then deploys the `delete-account` function and checks it. It is safe for the builds people have now.
-- [ ] **Ask for an iPhone build after that** (2026-12-25, issue #615). Apple's confirmation sheet at deletion is new native code, so it needs a new TestFlight build.
+- [ ] **Ask for an iPhone build** (2026-12-25, issue #615). Apple's confirmation sheet at deletion is new native code, so it needs a new TestFlight build.
 - [ ] **Check it once on your iPhone, before the App Store submission** (2026-12-25, issue #615). Use a throwaway account made with Continue with Apple, never your own:
   1. More → Edit profile → Delete account, type DELETE, tap Delete account. Apple's sheet opens. Close it: nothing is deleted.
   2. Tap Try again and confirm. The welcome screen opens and says nothing about Apple.
@@ -619,7 +611,9 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
-- [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). The cap and the project are still open, under [AI scan billing: two things to confirm](#ai-scan-billing-two-things-to-confirm-597).
+- [x] **Add three secrets in Supabase** (2026-12-25, issue #615). Done 2026-12-26: Matt said in chat that all three are set. Claude can't read them, so whether Apple accepts them shows only in the iPhone check, under [Apple sign-in and account deletion](#apple-sign-in-and-account-deletion-615).
+- [x] **Tell Claude the secrets are in** (2026-12-25, issue #615). Done 2026-12-26: `delete-account` version 11 is live from `main`, sign-in still required. Checked with a throwaway guest account: no session is refused, no confirmation is refused, and a confirmed delete removed it.
+- [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). Cap: $25 a month, prepaid. The project is still open, under [AI scan billing: one thing to confirm](#ai-scan-billing-one-thing-to-confirm-597).
 - [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.
 - [x] **Let Claude deploy `dispatch-notification-push`** (2026-12-25, issue #610). Deployed 2026-12-26 UTC as version 22, after pull request #667 merged. A real call answered 200, and the log shows no errors.
 - [x] **Change the profiles that still have the old default, once** (2026-12-25, issue #610). Done 2026-12-26 UTC, after Matt's yes in the Decisions chat: 4 profiles are now "Wine lover", and no other name changed.
