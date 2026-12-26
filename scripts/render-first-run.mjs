@@ -30,7 +30,7 @@ const SHORT_MENU = await sharp(MENU).composite([{ input: { create: { width: 1200
 const NO_MENU = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#5a7d4f' } }).jpeg().toBuffer()
 
 /** Runs before the app: the phone's file plugin and its tab bar. */
-function pretendPhone({ screen, seeded, loseWines, cover }) {
+function pretendPhone({ screen, seeded, loseWines, css }) {
   const files = { 'screenshot-start.txt': screen }
   window.phoneFiles = files
   window.webkit = { messageHandlers: { bridge: { postMessage() {} } } }
@@ -54,9 +54,9 @@ function pretendPhone({ screen, seeded, loseWines, cover }) {
     const { setItem } = Storage.prototype
     Storage.prototype.setItem = function (key, value) { if (!/wines/.test(key)) setItem.call(this, key, value) }
   }
-  if (cover) addEventListener('DOMContentLoaded', () => {
+  if (css) addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
-    style.textContent = '.cellar-example-actions .btn{transform:translateY(400px)}'
+    style.textContent = css
     document.head.append(style)
   })
 }
@@ -87,12 +87,14 @@ const scan = (picture) => async (page) => {
 const CASES = [
   { flow: 'first-run', name: 'as it is', steps: addAWine },
   { flow: 'first-run', name: 'a wine is there already', steps: async () => {}, seeded: true, fails: 'start-empty' },
-  { flow: 'first-run', name: 'the first buttons are under the tab bar', steps: async () => {}, cover: true, fails: 'empty-cellar' },
+  { flow: 'first-run', name: 'the first buttons are under the tab bar', steps: async () => {}, css: '.cellar-example-actions .btn{transform:translateY(400px)}', fails: 'empty-cellar' },
   { flow: 'first-run', name: 'the phone keeps no wine', steps: addAWine, loseWines: true, fails: 'cellar:1:Simulator-Red' },
   { flow: 'menu-scan', name: 'as it is', steps: scan(MENU) },
   { flow: 'menu-scan', name: 'no photo picked', steps: scan(null), fails: 'photo-picked' },
   { flow: 'menu-scan', name: 'a wine is not on the photo', steps: scan(SHORT_MENU), fails: 'menu-read' },
   { flow: 'menu-scan', name: 'another photo', steps: scan(NO_MENU), fails: 'menu-read' },
+  { flow: 'menu-scan', name: 'the last wine is see-through', steps: scan(MENU), css: '.menu-result:last-child{opacity:0}', fails: 'menu-read' },
+  { flow: 'menu-scan', name: 'the last wine takes no room', steps: scan(MENU), css: '.menu-result:last-child{display:none}', fails: 'menu-read' },
   { flow: 'menu-scan', name: 'the reader does not load', steps: scan(MENU), noReader: true, fails: 'menu-read' },
   { flow: 'menu-scan', name: 'the on-device reader never says it is reading', steps: scan(MENU), silentReader: true, fails: 'basic-scan' },
 ]
