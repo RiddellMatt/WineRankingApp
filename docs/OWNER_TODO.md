@@ -20,7 +20,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
 2. [Shift tasks](#shift-tasks-merging-and-ending): paste one line into the launcher chat, so shifts can merge their own to-do and docs updates.
-3. Once its pull request is merged, OK the [neutral default name](#a-neutral-name-for-accounts-created-without-one-610) migration, then the one-time change to old names. Before public release.
+3. OK the one-time [change to the old default names](#change-the-old-default-names-once-610). Before public release.
 4. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
 5. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 6. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
@@ -52,7 +52,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 8. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
 9. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
 10. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
-11. [Three Apple secrets in Supabase](#apple-sign-in-and-account-deletion-615), after the pull request for #615 is merged and before the next iPhone build. A possible App Review rejection without them.
+11. [Three Apple secrets in Supabase](#apple-sign-in-and-account-deletion-615), before the next iPhone build. A possible App Review rejection without them.
 
 ### Waiting for the next TestFlight build
 
@@ -70,7 +70,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Apple sign-in and account deletion (#615)
 
-Added 2026-12-25 by the day shift. In this order, once the pull request for #615 is merged. Until then, deleting an account works as it does today.
+Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). Do these in order.
 
 - [ ] **Add three secrets in Supabase** (2026-12-25, issue #615). Supabase → Edge Functions → Secrets. Never paste them in chat.
   1. `APPLE_SIWA_KEY_ID`: the Key ID of the Sign in with Apple key (Apple Developer → Keys; `mobile/APPLE_SIGN_IN.md`, 1C).
@@ -86,13 +86,11 @@ Added 2026-12-25 by the day shift. In this order, once the pull request for #615
   4. Continue with Apple again: it offers to share your name and email, as the first time.
   Why: every test so far used a stand-in for Apple; only a phone shows that Apple really removes it.
 
-### A neutral name for accounts created without one (#610)
+### Change the old default names, once (#610)
 
-Three steps after the pull request for #610 is merged. Claude does each one; you say OK or stay in the chat. The app and the database can go in either order.
+New accounts without a name are already called "Wine lover" (live since 2026-12-26 UTC). This is the last step.
 
-- [ ] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Reply "apply the default name migration" and stay in the chat, about 2 minutes. Claude first checks that production still has the two sign-up functions this one replaces, then applies it and checks that no existing profile changed. Why: until it is applied, new accounts without a name still get the old default. Do it before public release.
-- [ ] **Let Claude deploy `dispatch-notification-push`** (2026-12-25, issue #610). Nothing for you to do: the session that merges the pull request deploys it, checks it and ticks this. Why: a push from someone without a name then says "Someone".
-- [ ] **Change the profiles that still have the old default, once** (2026-12-25, issue #610; you said yes in chat that day). After the migration, with you in the chat: reply "change the old default names". Claude counts them, shows you the exact change, runs it after your OK and counts again. Anyone who picked that same name on purpose is changed too, and can rename in Edit profile. Why: the card in the app only reaches people who update and open it.
+- [ ] **Change the profiles that still have the old default, once** (2026-12-25, issue #610; you said yes in chat that day). With you in the chat: reply "change the old default names". Claude counts them, shows you the exact change, runs it after your OK and counts again. Anyone who picked that same name on purpose is changed too, and can rename in Edit profile. Why: the card in the app only reaches people who update and open it.
 
 ### Google Play Data safety form and install sources (#538)
 
@@ -619,6 +617,8 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.
+- [x] **Let Claude deploy `dispatch-notification-push`** (2026-12-25, issue #610). Deployed 2026-12-26 UTC as version 22, after pull request #667 merged. A real call answered 200, and the log shows no errors.
 - [x] **Close #511** (whites named by place labelled red). Done 2026-12-25 by the day shift: fixed on `main` by #544, re-read in the code; closed with the evidence on the issue. Your own menu-scan test stays on #537.
 - [x] **#430, confirm the scheduled scan-photo clean-up ran.** Done 2026-12-25: four scheduled runs succeeded (12-22 to 12-25) and no scan photo older than 48 hours is left. Closed.
 Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
