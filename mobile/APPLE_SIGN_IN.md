@@ -25,9 +25,11 @@ If the app shows **“Apple provider sign in not set up”** (or similar), the *
 3. Identifier: e.g. `com.northline.decanti.auth` (use this as **Client ID** in Supabase).
 4. Enable **Sign in with Apple** → **Configure**:
    - **Primary App ID:** `com.northline.decanti`
-   - **Domains and Subdomains:** `YOUR_PROJECT_REF.supabase.co` (no `https://`)
-   - **Return URLs:** `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`
+   - **Domains and Subdomains** (no `https://`): `auth.decantiwine.com` and `YOUR_PROJECT_REF.supabase.co`
+   - **Return URLs:** `https://auth.decantiwine.com/auth/v1/callback` and `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`
 5. **Save** → **Continue** → **Register**.
+
+Why two addresses: the live Supabase project has a custom auth domain, `auth.decantiwine.com` (set in Supabase, not in this repo), so live sign-in gives Apple that return URL, even when it starts at the `supabase.co` address (seen 2026-12-26). The `supabase.co` address is still the project's own, and the app's `VITE_SUPABASE_URL` uses it, so keep it registered too.
 
 ### 1C. Sign in with Apple key (.p8)
 
@@ -62,10 +64,12 @@ The browser flow (Android, and the iPhone fallback) sends Apple a client secret:
 To generate and renew it:
 
 1. Open [Supabase's Apple guide](https://supabase.com/docs/guides/auth/social-login/auth-apple) in Firefox or a Chrome-based browser (its generator doesn't work in Safari).
-2. In the secret generator on that page, enter your Team ID, Key ID, the Services ID and the `.p8` file (1C). If the file is lost, create a new key as in 1C.
-3. Paste the result into **Secret Key (for OAuth)** and save. Don't put the secret or the `.p8` in the repo or a chat.
-4. Test it: open `https://YOUR_PROJECT_REF.supabase.co/auth/v1/authorize?provider=apple` and sign in. An address containing `access_token=` means it works; `error=` means it doesn't. Don't copy or share that address.
-5. Write the new expiry date on the line above, and set the next renewal for 5 months after you generated it.
+2. In the secret generator on that page, enter your Team ID as **Account ID**, the Services ID as **Service ID**, and the `.p8` file (1C; and its Key ID, if asked). Note the **Valid until** date it shows (180 days ahead). If the file is lost, create a new key as in 1C, and don't revoke the old one until the new secret passes step 4: other secrets (2B) may use it.
+3. Paste the result into **Secret Key (for OAuth)** and save. This overwrites the old secret. Don't put the secret or the `.p8` in the repo or a chat.
+4. Test it: open `https://YOUR_PROJECT_REF.supabase.co/auth/v1/authorize?provider=apple` and sign in. You should end up on decantiwine.com. Go by the message there, not the address, which `public/landing.js` clears as the page loads:
+   - **"Your email is confirmed"**: it works (the page is shared with sign-up emails).
+   - **"That link didn't work"**, or an error on Apple's own page: it failed. Check the IDs and the key, generate again, paste again and retest. The iPhone's native sign-in sheet keeps working meanwhile.
+5. Write the "Valid until" date on the line above, and set the next renewal for 5 months after you generated it.
 
 Sources: [Supabase: Login with Apple](https://supabase.com/docs/guides/auth/social-login/auth-apple) and [Apple: Creating a client secret](https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret), read 2026-12-26.
 
@@ -120,7 +124,7 @@ After entitlements + Apple portal + Supabase:
 | `invalid_client` (browser flow) | The **Services ID** must be first in Client IDs, and the secret current and made for that Services ID (2A) |
 | iOS shows Apple's sheet, then a web page | Supabase rejected the native token: add `com.northline.decanti` to the Apple provider's Client IDs |
 | Redirect fails | Add `com.northline.decanti://login-callback` in Supabase Redirect URLs |
-| Apple rejects domain | Services ID → domain = `xxx.supabase.co`, return URL = `https://xxx.supabase.co/auth/v1/callback` |
+| Apple rejects domain | Services ID → domains `auth.decantiwine.com` and `xxx.supabase.co`, return URL for each: `https://<domain>/auth/v1/callback`. Live sign-in uses the custom domain, `auth.decantiwine.com` (1B) |
 | After deleting an account, the app says Apple may still list Decanti | On Android, or after "Delete without it", that is expected. Otherwise check the three secrets in 2B and the function's log: `invalid_client` means the key, Key ID or Team ID is wrong |
 | Works on web, not TestFlight | Same Supabase project; confirm new build has updated entitlements / profile |
 
