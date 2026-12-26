@@ -1,0 +1,6 @@
+### Free accounts can edit a full cellar (#581)
+
+Added 2026-12-25 by the day shift, from the pull request for #581. The app part needs nothing from you. The database part is a migration, which isn't applied.
+
+- [ ] **OK the migration `20261229_free_cellar_edit_stored.sql`** (2026-12-25, #581). Once the pull request is merged, reply "apply the free cellar migration" and stay in the chat. Claude applies it, then checks with a read-only query that the live function has the new clause and still stops at 20 wines. It can go in before or after the next app build. Why: without it, a free account with 21 or more tried wines (for example after Pro ends) can't edit any of them on builds already installed, and on any build its scores aren't rewritten when the ranking preference changes and its own Decanti file is refused.
+- [ ] **OK a live check on the free test account** (2026-12-25, #581, criterion 12). In the same chat, reply "yes, use Freetester". Claude fills `testdecanti+free@gmail.com` to 21 tried wines, which means giving it Pro for a moment and then taking it back, edits one wine, checks that a new one is still refused, and removes the wines it added. Why: the tests run on a copy of the database, not the live one.
