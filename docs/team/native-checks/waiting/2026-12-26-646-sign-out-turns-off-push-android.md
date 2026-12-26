@@ -1,0 +1,1 @@
+- [ ] Android (a real phone, before the Android release; doesn't hold up iOS) · #646 · the same as (1) to (4) above; and a fresh install without `google-services.json` in the build stays open on the welcome screen · if wrong: the same, or the app closes at launch · added 2026-12-26
