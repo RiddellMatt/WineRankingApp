@@ -116,7 +116,8 @@ APP_STDERR="$OUT/app-stderr.txt"
 # console errors (for example a Capacitor plugin "is not implemented" error, #348).
 APP_CONSOLE="$OUT/app-console.log"
 : > "$APP_CONSOLE"
-EVIDENCE_LOG=""  # Documents/screenshot-log.txt, set once the app is installed
+DATA=""          # The app's data container, set once the app is installed
+EVIDENCE_LOG=""  # Documents/screenshot-log.txt in it
 
 # Every evidence line from this launch, from all channels, without repeats.
 evidence() {
@@ -382,7 +383,10 @@ stop_server() {
   wait "$SERVER_PID" 2>/dev/null || true
   SERVER_PID=""
 }
-trap stop_server EXIT
+# With an EXIT trap, macOS's bash 3.2 can end with exit code 0 after an error
+# such as an unset variable. Only the script's last line sets FINISHED.
+FINISHED=""
+trap 'stop_server; [ -n "$FINISHED" ] || exit 1' EXIT
 
 # A new stand-in server, with nobody in it, for $1. Sets PROBLEM.
 start_server() {
@@ -901,10 +905,6 @@ if [ "$RAN" -eq 0 ]; then
   echo "No simulator ran for SIM_DEVICES='$DEVICES'; nothing was checked." >&2
   exit 1
 fi
-if ! ls "$OUT"/*.png > /dev/null 2>&1; then
-  echo "The screens '$SCREENS' produced no screenshots." >&2
-  exit 1
-fi
 if [ "${#PROBLEMS[@]}" -gt 0 ]; then
   printf '%s\n' "${PROBLEMS[@]}" >&2
   exit 1
@@ -924,6 +924,11 @@ if [ -n "$FLOWS" ]; then
     done
   done
   [ -z "${FLOW_FAILED:-}" ] || exit 1
+fi
+# After the flows, as one that was never run has no picture, and its cause is in their summary.
+if ! ls "$OUT"/*.png > /dev/null 2>&1; then
+  echo "The screens '$SCREENS' produced no screenshots." >&2
+  exit 1
 fi
 if [ "$LAUNCH_FAILED" -ne 0 ]; then
   echo "A cold launch wasn't recorded (above)." >&2
@@ -948,3 +953,5 @@ case " $SCREENS " in
     fi
     ;;
 esac
+
+FINISHED=1

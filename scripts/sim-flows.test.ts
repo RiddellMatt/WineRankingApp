@@ -733,6 +733,16 @@ test('a simulator that never had the app is fine, but an old app that stays, or 
   assert.equal(refused.status, 1)
   assert.deepEqual(refused.flows, verdicts('FAIL'))
   assert.match(refused.output, /DECANTI_SERVER_REACH FAIL exception=none .*: the simulator didn't install App\.app/)
+  // Alone, so no app is ever installed. The Mac's bash 3.2 ended this with exit code 0, at a variable that was never set.
+  const alone = withServer({ FAKE_NO_SERVER_INSTALL: '1' }, 'guest-first-run')
+  assert.equal(alone.status, 1)
+  assert.doesNotMatch(alone.output, /unbound variable/)
+  assert.deepEqual(alone.flows, verdicts('FAIL').slice(0, 1))
+  assert.match(alone.output, /== Flows\n[\s\S]*No clean DECANTI_FLOW PASS for guest-first-run/)
+  // And whatever else stops the script early: bash 3.2 forgets the error once there is an EXIT trap.
+  const script = readFileSync(join(ROOT, 'scripts/sim-screenshots.sh'), 'utf8')
+  assert.match(script, /^trap 'stop_server; \[ -n "\$FINISHED" \] \|\| exit 1' EXIT$/m)
+  assert.match(script, /\nFINISHED=1\n$/)
 })
 
 test('guest-first-run fails on what the server saw, whatever the app says, and on any line the app leaves out', () => {
