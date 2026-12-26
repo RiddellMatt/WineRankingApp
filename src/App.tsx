@@ -318,7 +318,7 @@ export default function App() {
     loading: authLoading,
     user,
     offlineMode,
-    signOut,
+    signOut: endAccount,
     exitOffline,
     configured,
     passwordRecovery,
@@ -333,6 +333,8 @@ export default function App() {
     resetLinkError,
     clearResetLinkError,
   } = useAuth()
+  /** Signing out also turns this phone's notifications off (#646). */
+  const signOut = (...given: Parameters<typeof endAccount>) => signOutOfPush(() => endAccount(...given))
   const cloudUser = user && !offlineMode ? user : null
   setActiveProgressUser(cloudUser?.id ?? null)
 
@@ -3090,7 +3092,7 @@ export default function App() {
   async function askToSignOut(notice?: string) {
     const unsent = cloudUser ? loadOutbox(cloudUser.id).length : 0
     if (unsent > 0 && !(await askConfirm(unsentChangesQuestion(unsent)))) return
-    await signOutOfPush(() => signOut(notice))
+    await signOut(notice)
   }
 
   const [retrying, setRetrying] = useState(false)
