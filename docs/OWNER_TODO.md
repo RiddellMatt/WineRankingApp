@@ -12,7 +12,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
 - [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
 - [ ] [#746](https://github.com/RiddellMatt/WineRankingApp/pull/746): Importer: read CellarTracker names written as codes (#231)
@@ -100,6 +99,16 @@ Release blocker: until 2026-12-26 the import had only been tested with made-up f
 Nothing to deploy or apply: the change is only in the app, so it needs a build from `main` after it merges.
 
 - [ ] **Check it on your iPhone, on the next TestFlight build** (2026-12-26, #646). You need a second account to send friend requests from. Use a test account on the phone, with notifications allowed. (1) Sign out, send that account a friend request from the other one: nothing should arrive. (2) Sign in again and send another: it should arrive, and the phone shouldn't ask about notifications again. (3) Turn on Airplane Mode, sign out, close the app, turn Airplane Mode off and send one more: nothing should arrive. (4) Sign in to a different account on the phone, and send a request to each account: only the one signed in now should arrive. (5) If you have an iPhone that still has the older build: sign out there, install the new build, open the app once on the welcome screen, then send that account a request: nothing should arrive. Tell Claude what you saw. Why: a shared, lent or sold phone must not go on showing someone's notifications, and only a real iPhone can prove it.
+
+### The question before the first AI scan (#616)
+
+- [ ] **Before merging, check the wording against Google's paid Gemini API terms** (2026-12-25, issue #616; billing is #597). About 5 minutes.
+  1. Open https://aistudio.google.com/docs/terms and find the part on Paid Services.
+  2. Confirm two things: Google doesn't use paid content to improve its products, and it logs it only for a limited time, for abuse and safety checks and for legal or regulatory disclosures. If either differs, tell Claude in chat.
+  Why: the sheet, the switch and the privacy policy all promise both. Claude read the page on 2026-12-25 and added "and for legal requirements" to match it; your own read is still the check.
+- [ ] **Run one real AI scan on a phone** (2026-12-25, issue #616), after the pull request for #616 is merged and billing is on ([the billing steps](#launch-plan-547-2026-12-23), #597).
+  1. In the app, scan a menu, tap "Allow AI scan" and check that wines come back.
+  Why: tests use a stand-in for Google, so this is the first real scan through the new question.
 
 ### Apple sign-in and account deletion (#615)
 
