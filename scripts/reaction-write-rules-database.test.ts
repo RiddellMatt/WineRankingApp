@@ -143,13 +143,20 @@ const TABLES = [
       const names = Object.keys(set) as (keyof Row)[]
       return as(db, by, `update public.${table} set ${names.map((name, i) => `${name === 'thing' ? thing : name} = $${i + 2}`).join(', ')} where reactor_id = $1`, [FRIEND, ...names.map((name) => set[name])])
     },
+    /** An update with no filter: it takes in every row the person may write. */
+    changeAll: (db: PGlite, by: string, set: Partial<Row>) => {
+      const names = Object.keys(set) as (keyof Row)[]
+      return as(db, by, `update public.${table} set ${names.map((name, i) => `${name === 'thing' ? thing : name} = $${i + 1}`).join(', ')}`, names.map((name) => set[name]))
+    },
     remove: (db: PGlite, by: string) => as(db, by, `delete from public.${table} where reactor_id = $1 and ${thing} = $2`, [FRIEND, entry.of(OWNER)]),
     rows: async (db: PGlite) => (await db.query<Row>(`select reactor_id, target_user_id, ${thing} as thing, reaction_type from public.${table}`)).rows,
   }
 })
 
+/** Sorted by what they say: two made in the same instant have no order of their own. */
 const notices = async (db: PGlite) =>
-  (await db.query('select recipient_id, actor_id, type, payload from public.notifications order by created_at, id')).rows
+  (await db.query(`select recipient_id, actor_id, type, payload from public.notifications
+    order by payload ->> 'reaction_type', payload ->> 'wine_id', payload ->> 'milestone_event_id'`)).rows
 const noNotices = (db: PGlite) => db.exec('delete from public.notifications')
 const rules = async (db: PGlite) => (await db.query<{ kind: string; name: string; is: string }>(RULES_SQL)).rows
 
@@ -158,14 +165,34 @@ const REFUSED = '42501'
 const assertRefused = (answer: number | string, what: string) => assert.ok([REFUSED, '23514', 0].includes(answer), `${what} is refused, not ${answer}`)
 
 const db = await database('latest')
-test.after(() => db.close())
+/**
+ * A second copy where the other rules that say the same are set aside: who may
+ * read wines and milestones, and two of the tables' own checks. There, each
+ * condition of the rule for a change answers on its own.
+ */
+const alone = await database('latest')
+const OTHER_TYPE = id(500)
+await alone.exec(`
+  create policy test_reads_all_wines on public.wines for select to authenticated using (true);
+  create policy test_reads_all_events on public.activity_events for select to authenticated using (true);
+  alter table public.friendships drop constraint friendships_check;
+  ${befriend(FRIEND, FRIEND)}
+  alter table public.activity_events drop constraint activity_events_event_type_check;
+  alter table public.activity_events disable trigger user;
+  ${milestone(OTHER_TYPE, OWNER, 'something_else', {})}
+`)
+test.after(() => Promise.all([db.close(), alone.close()]))
 /** Each test starts with no reactions, no notices and the same ties. */
-test.afterEach(() => db.exec(`
-  delete from public.activity_reactions; delete from public.activity_milestone_reactions; delete from public.notifications;
-  delete from public.friendships where '${OWNER}' in (requester_id, addressee_id) and '${FRIEND}' in (requester_id, addressee_id);
-  delete from public.user_blocks where '${OWNER}' in (blocker_id, blocked_id) and '${FRIEND}' in (blocker_id, blocked_id);
-  ${befriend(OWNER, FRIEND)}
-`))
+test.afterEach(async () => {
+  for (const each of [db, alone]) {
+    await each.exec(`
+      delete from public.activity_reactions; delete from public.activity_milestone_reactions; delete from public.notifications;
+      delete from public.friendships where '${OWNER}' in (requester_id, addressee_id) and '${FRIEND}' in (requester_id, addressee_id);
+      delete from public.user_blocks where '${OWNER}' in (blocker_id, blocked_id) and '${FRIEND}' in (blocker_id, blocked_id);
+      ${befriend(OWNER, FRIEND)}
+    `)
+  }
+})
 
 /** Who else a reaction could be written for, and why the rule says no. */
 const NOT_ALLOWED: [string, string][] = [
@@ -177,7 +204,7 @@ const NOT_ALLOWED: [string, string][] = [
   ['the person themselves', FRIEND],
 ]
 
-for (const { table, what, of, notices: expected, insert, react, change, remove, rows } of TABLES) {
+for (const { table, what, of, notices: expected, insert, react, change, changeAll, remove, rows } of TABLES) {
   const reaction = (reaction_type: string): Row => ({ reactor_id: FRIEND, target_user_id: OWNER, thing: of(OWNER), reaction_type })
 
   for (const { thing, payload } of expected) {
@@ -273,6 +300,45 @@ for (const { table, what, of, notices: expected, insert, react, change, remove, 
       assert.deepEqual(await rows(db), removed ? [] : [reaction('cheers')])
       assert.deepEqual(await notices(db), [])
     })
+  }
+
+  /*
+   * An update with no filter reads no column, so the rule for reading reactions
+   * has no say in the answer. Then one test per condition of the rule for a
+   * change, each where nothing else says no.
+   */
+  test(`allowed, criterion 2: ${table}: a friend changes a reaction with an update with no filter`, async () => {
+    await react(db, 'cheers')
+    assert.equal(await changeAll(db, FRIEND, { reaction_type: 'fire' }), 1)
+    assert.deepEqual(await rows(db), [reaction('fire')])
+  })
+
+  const refusedForAll = async (on: PGlite, first: string | null, set: Partial<Row>) => {
+    await react(on, 'cheers')
+    if (first) await on.exec(first)
+    await noNotices(on)
+    assert.equal(await changeAll(on, FRIEND, set), REFUSED)
+    assert.deepEqual(await rows(on), [reaction('cheers')])
+    assert.deepEqual(await notices(on), [])
+  }
+
+  for (const [ending, sql] of endings) {
+    test(`refused, criterion 3: ${table}: after ${ending}, an update with no filter`, () => refusedForAll(db, sql, { reaction_type: 'fire' }))
+  }
+
+  const CONDITIONS: [string, string | null, Partial<Row>][] = [
+    ['the reaction is in the name of the person writing it', null, { reactor_id: OWNER, target_user_id: FRIEND, thing: of(FRIEND) }],
+    ['the reaction is to someone else', null, { target_user_id: FRIEND, thing: of(FRIEND) }],
+    ['the two are friends', unfriend, { reaction_type: 'fire' }],
+    ['the owner has not blocked the person', block(OWNER, FRIEND), { reaction_type: 'fire' }],
+    ['the person has not blocked the owner', block(FRIEND, OWNER), { reaction_type: 'fire' }],
+    [`${what} is the recipient's`, null, { thing: of(FRIEND) }],
+    ...(table === 'activity_milestone_reactions'
+      ? [['the milestone is a badge or a journey', null, { thing: OTHER_TYPE }] as [string, null, Partial<Row>]]
+      : []),
+  ]
+  for (const [condition, first, set] of CONDITIONS) {
+    test(`refused, criterion 1: ${table}: a change needs this on its own: ${condition}`, () => refusedForAll(alone, first, set))
   }
 
   test(`refused, criterion 4: ${table}: nobody changes or removes someone else's reaction`, async () => {

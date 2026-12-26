@@ -95,8 +95,10 @@ const REMOVE = 'delete from public.activity_milestone_reactions where reactor_id
 const react = (db: PGlite, reaction: string, eventId = BADGE, reactor = FRIEND, target = OWNER) => as(db, reactor, UPSERT, [reactor, target, eventId, reaction])
 
 type Notice = { recipient_id: string; actor_id: string; type: string; payload: Record<string, unknown>; read_at: string | null }
+/** Sorted by what they say: two made in the same instant have no order of their own. */
 const notices = async (db: PGlite) =>
-  (await db.query<Notice>('select recipient_id, actor_id, type, payload, read_at from public.notifications order by created_at, id')).rows
+  (await db.query<Notice>(`select recipient_id, actor_id, type, payload, read_at from public.notifications
+    order by payload ->> 'reaction_type', payload ->> 'milestone_event_id'`)).rows
 const reactions = async (db: PGlite) =>
   (await db.query<{ reactor_id: string; reaction_type: string }>('select reactor_id, reaction_type from public.activity_milestone_reactions order by reactor_id')).rows
 const rules = async (db: PGlite) => (await db.query<{ kind: string; name: string; is: string }>(RULES_SQL)).rows
@@ -247,7 +249,7 @@ test('criteria 7 and 8: after a block or an ended friendship, changing an earlie
   const unfriend = `delete from public.friendships where requester_id = '${OWNER}' and addressee_id = '${FRIEND}'`
   for (const [what, sql] of [['block', block], ['ended friendship', unfriend]]) {
     const outcomes = []
-    // Without later files: 20270102_reaction_write_rules.sql changes what a plain update may do (#692).
+    // Only this migration on top of production, so the comparison measures #622 alone.
     for (const state of ['production', 'applied'] as const) {
       const db = await database(state)
       t.after(() => db.close())
