@@ -35,7 +35,7 @@ Issue #642, 2026-12-25. Words and declarations only: what the app collects, stor
 | 5 | Fixed: App Functionality added to Device ID | Manifest, planned answers, policy |
 | 6 | Fixed in the policy. The share sheet's own notice is still #550 | Policy |
 | 7 | Fixed | Policy |
-| 8 | Fixed: Resend, GitHub Pages, install ID, time zone, blocks and reports | Policy |
+| 8 | Fixed: Resend, the website host (Cloudflare since 2026-12-26), install ID, time zone, blocks and reports | Policy |
 | 9 | Fixed in words: a "What stays" list. Clearing the sign-in log is still #621 | Delete-account page, policy |
 | 10 | Not changed here: #616 has the words, and they wait for billing (#597) | None |
 | 11 | Fixed: "Share usage stats". Phones show it from the next build | App, policy |
