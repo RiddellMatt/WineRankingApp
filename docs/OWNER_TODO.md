@@ -23,29 +23,28 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 2. Did the test email arrive in the info@decantiwine.com inbox? If so, approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
 3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
-5. Once the #692 pull request is merged, reply "apply the reaction rules migration, and test it with the test accounts" to finish the [reaction rules](#reaction-rules-692). It takes about 10 minutes and needs no app build.
 
 **In your phone's browser or mail**
 
-6. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-7. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
-8. [Search the app name for trademarks](#app-store-listing-421).
-9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+6. Request your Vivino data export (Vivino's privacy settings), because it arrives later by email. It is for the importer test, a release blocker ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)).
+7. [Search the app name for trademarks](#app-store-listing-421).
+8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-10. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-11. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-12. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-13. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-14. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+9. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+10. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
 3. [Move decantiwine.com to Cloudflare](#move-the-website-to-cloudflare-then-make-the-repo-private), so the repo can go private. About 15 minutes.
-4. [Turn on AI scan (Gemini) billing with a monthly cap](#launch-plan-547-2026-12-23) (#597). You chose the paid tier so Decanti can be offered in Europe; the photo notice (#616) can't go live before it's on.
+4. [Confirm the AI scan billing cap and project](#ai-scan-billing-two-things-to-confirm-597) (#597), 2 minutes. The photo question (#639) waits on it.
 5. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
 6. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 7. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
@@ -88,19 +87,13 @@ Added 2026-12-26 by the day shift. Supabase's docs say the browser sign-in with 
 - [ ] **Tell Claude the "Valid until" date** (2026-12-26, issue #637). Claude writes it in `mobile/APPLE_SIGN_IN.md` and files the dated reminder.
 - [ ] **Renew the secret 5 months after the date you generated it** (2026-12-26, issue #637). Same steps as above (`mobile/APPLE_SIGN_IN.md`, 2A). A session swaps this line for a dated one once you report the date.
 
-### Reaction rules (#692)
+### AI scan billing: two things to confirm (#597)
 
-Added 2026-12-26 by the day shift (issue #692). Changing a reaction and making one follow one database rule. No app build is needed, and it doesn't wait for the push secret migration.
-
-- [ ] **1. After the pull request is merged, reply "apply the reaction rules migration", and stay in the chat** (2026-12-26, #692). Claude applies `20270102_reaction_write_rules.sql` from `main`, then runs the read-only check written at the top of that file: 4 rows, all true. If anything else comes back, Claude runs the undo at the end of the file and tells you. Once it is applied, Claude also updates the line in `docs/security/2-login-rules.md` that says this rule is "not yet live". Why: the repo is public, so apply it soon after the merge, and before the release.
-- [ ] **2. In the same reply, OK one live test between the two test accounts** (2026-12-26, #692). It adds a test badge event and a friendship, has Freetester react to Testuser, and removes all of it. Testuser's phone may get up to 4 pushes. Why: it shows that reactions still work on the live database, which the tests in the repo can't. Claude follows these steps and touches only `testdecanti@gmail.com` (Testuser) and `testdecanti+free@gmail.com` (Freetester):
-  1. Note the two accounts' ids and the start time. Check that no `friendships` row (any status) names either account, that neither has blocked the other, and that Testuser has at least one wine. If any of that is not so, stop and tell you: nothing is added.
-  2. First add the badge event, while the two are not yet friends: a row in `activity_events` through SQL with id `00000000-0000-4000-8000-000000000692`, `user_id` Testuser, `event_type` `badge_unlock` and payload `{"badge_id":"test_692","badge_title":"Test 692","tier":"bronze","previous_tier":"locked"}`.
-  3. Then add the friendship: a row in `friendships` through SQL from Freetester to Testuser, with status `accepted` from the start. By the repo's triggers, neither this nor step 2 sends a notice (the badge has no friends to tell yet, and a friendship added as accepted sends none). If a notice appears anyway, report it and delete it with the rest.
-  4. Sign in as Freetester (set its password as `CLAUDE.md`, "Test account", says) and send the app's own requests: react to one of Testuser's wines, change the reaction, remove it; then the same for the test badge.
-  5. Check each step, and count Testuser's notices from Freetester since the start time with type `reaction`: exactly 4 (two for the wine, two for the badge, none for the removals).
-  6. Delete, in this order: any reaction left from Freetester to Testuser in `activity_reactions` and `activity_milestone_reactions`; every `notifications` row created since the start time between the two accounts (either one as recipient, the other as actor); the friendship from step 3; the badge event from step 2.
-  7. Read back: no friendship between the two, no event with that id, no reaction from Freetester to Testuser, and no notice between them since the start time.
+- [ ] **Tell Claude the monthly cap, and that billing is on the right project** (2026-12-26, issue #597). About 2 minutes, at a computer, before the photo question (#639) merges.
+  1. In Google AI Studio, on the **Spend** page, read **Monthly spend cap**. If none is set, set one; $25 was suggested as a start.
+  2. On the **API keys** page, check that Decanti's key belongs to the project billing is on, and that it shows a paid tier.
+  3. Tell Claude both in chat. Never paste the key.
+  Why: without a cap a busy day has no limit, and the wording in #639 is only true if this key is on the paid tier.
 
 ### Signing out turns off notifications (#646)
 
@@ -277,12 +270,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   2. Google shows a TXT record. Add it at GoDaddy, which hosts this domain's DNS (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify. (Corrected 2026-12-24: the domain's name servers are GoDaddy's, not Cloudflare's.)
   3. Tell Claude when it's verified, or comment on #598.
   Why: the website has no traffic measurement, and Search Console only collects data from the day it's set up.
-- [ ] **Turn on billing for the AI scans (Gemini), with a monthly cap** (2026-12-12; you decided on the paid tier, with Europe included, in chat on 2026-12-25. Tracked as [#597](https://github.com/RiddellMatt/WineRankingApp/issues/597)). About 15 minutes, before the release build (planned 2027-01-15 to 01-18).
-  1. In Google AI Studio, click **Set up billing** on Decanti's key. If it asks you to prepay, the minimum is usually $5; credits expire after 12 months.
-  2. On the **Spend** page, set **Monthly spend cap**. $25 was suggested as a start, to revisit at release. It can lag by about 10 minutes, so you could go slightly over.
-  3. Run one real scan in the app.
-  4. Tell Claude it's on, and the cap you set, or comment on #597, so the privacy policy can be checked against it.
-  Why: Google's terms allow only the paid tier for apps offered in the EEA. On the free tier Google may also use people's photos, and scans fail for everyone once its daily limit is hit. The in-app photo notice (#616) can't go live before this.
 
 ### Menu scan wine types (#537)
 
@@ -632,9 +619,12 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). The cap and the project are still open, under [AI scan billing: two things to confirm](#ai-scan-billing-two-things-to-confirm-597).
 - [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.
 - [x] **Let Claude deploy `dispatch-notification-push`** (2026-12-25, issue #610). Deployed 2026-12-26 UTC as version 22, after pull request #667 merged. A real call answered 200, and the log shows no errors.
 - [x] **Change the profiles that still have the old default, once** (2026-12-25, issue #610). Done 2026-12-26 UTC, after Matt's yes in the Decisions chat: 4 profiles are now "Wine lover", and no other name changed.
+- [x] **Apply the reaction rules migration** (2026-12-26, #692, PR #719). Done 2026-12-26 with Matt's OK in chat ("Apply and test"): `20270102_reaction_write_rules.sql` is live, and the read-only check gave 4 rows, all true.
+- [x] **One live test between the two test accounts** (2026-12-26, #692). Done 2026-12-26: Freetester reacted, changed the reaction and removed it, on a wine and on a test badge. All 6 steps passed with exactly 4 notices, and everything the test added was removed.
 - [x] **Close #511** (whites named by place labelled red). Done 2026-12-25 by the day shift: fixed on `main` by #544, re-read in the code; closed with the evidence on the issue. Your own menu-scan test stays on #537.
 - [x] **#430, confirm the scheduled scan-photo clean-up ran.** Done 2026-12-25: four scheduled runs succeeded (12-22 to 12-25) and no scan photo older than 48 hours is left. Closed.
 - [x] **OK the migration `20261229_free_cellar_edit_stored.sql`** (2026-12-25, #581). Done 2026-12-26, after Matt's approval in the night shift's chat: applied before #682 merged. The live function has the new clause and still stops at 20 wines.
