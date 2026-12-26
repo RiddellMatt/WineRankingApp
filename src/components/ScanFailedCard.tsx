@@ -1,4 +1,5 @@
-import type { ScanFailure } from '../lib/scanFailure'
+import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
+import { AI_SCAN_OFF, type ScanFailure } from '../lib/scanFailure'
 import { IconCamera } from './icons/UiIcons'
 
 import type { Ref } from 'react'
@@ -12,15 +13,18 @@ interface Props {
   onRetrySame?: () => void
   /** Read the same photo on this phone instead (offline, network and missed-purchase failures only). */
   onBasicScan?: () => void
+  /** AI scan is off and only it can read this: opens the consent sheet (#616). */
+  onTurnOnAi?: () => void
   /** Keep "Try another photo" next to the basic scan (the label form, where another photo can still help). */
   anotherPhotoWithBasic?: boolean
 }
 
 /** A failed menu, shelf or label scan: what went wrong, and the next step. */
-export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onRetrySame, onBasicScan, anotherPhotoWithBasic }: Props) {
+export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onRetrySame, onBasicScan, onTurnOnAi, anotherPhotoWithBasic }: Props) {
   const retry = failure.retrySame && onRetrySame
   // With no connection, or Pro not linked yet, the basic scan is the step that works now, so it leads.
   const basic = failure.basicFallback && onBasicScan
+  const turnOn = failure.reason === AI_SCAN_OFF && onTurnOnAi
   const showAnother = basic ? anotherPhotoWithBasic : failure.anotherPhoto
   return (
     <div
@@ -31,8 +35,13 @@ export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onR
       {showScanKept && failure.scanKept && (
         <p className="scan-failed-kept">This didn't use up a free scan.</p>
       )}
-      {(showAnother || retry || basic) && (
+      {(showAnother || retry || basic || turnOn) && (
         <div className="scan-failed-actions">
+          {turnOn && (
+            <button type="button" className="btn ghost small scan-failed-main" onClick={onTurnOnAi}>
+              {AI_SCAN_CONSENT_COPY.shelfOffButton}
+            </button>
+          )}
           {basic && (
             <button type="button" className="btn ghost small scan-failed-main" onClick={onBasicScan}>
               Use basic scan

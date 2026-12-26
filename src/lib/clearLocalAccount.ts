@@ -6,6 +6,7 @@ import {
   STORAGE_PREFIX,
   WINE_STORAGE_KEY,
 } from '../brand'
+import { forgetAiScanChoices } from './aiScanConsent'
 import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
 import { NAME_PROMPT_PREFIX } from './displayName'
 import { forgetFriendRequestAddresses } from './friendRequestAddresses'
@@ -89,5 +90,6 @@ export function clearLocalAccountData(): void {
   removeKeys(LOCAL_ACCOUNT_KEYS)
   forgetFriendRequestAddresses()
   installSource.forgetAccounts()
+  forgetAiScanChoices()
   removeCellarCopies()
 }

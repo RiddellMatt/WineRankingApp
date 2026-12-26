@@ -90,6 +90,10 @@ export type AnalyticsEvent =
   | { name: 'shelf_scan_failed'; props: { reason: string } }
   | { name: 'label_scan_completed'; props: { pro: boolean } }
   | { name: 'scan_fallback_basic'; props: { kind: 'menu' | 'label' } }
+  | {
+      name: 'ai_scan_consent'
+      props: { choice: 'allow' | 'decline'; from: 'sheet' | 'settings'; kind?: 'menu' | 'shelf' | 'label' }
+    }
   | { name: 'wine_shared'; props: { context: string } }
   | { name: 'invite_shared'; props?: Record<string, never> }
   | { name: 'friend_request_sent'; props?: Record<string, never> }
@@ -186,6 +190,22 @@ function enabled(): boolean {
   return isAnalyticsConfigured() && !isAnalyticsOptedOut()
 }
 
+/** Sent with every event: platform, dev or release, version and build. */
+let buildLabels: Record<string, string> = {}
+
+/**
+ * PostHog's reset() also clears the labels set with register(), so they are set
+ * again. Without them, an account created after a sign-out had no `app_env` and
+ * did not count as a release sign-up until the app was restarted (#393).
+ */
+export function resetKeepingLabels(
+  ph: Pick<PostHog, 'reset' | 'register'>,
+  labels: Record<string, string>,
+): void {
+  ph.reset()
+  ph.register(labels)
+}
+
 async function ensureLoaded(): Promise<PostHog | null> {
   if (client) return client
   if (!enabled()) return null
@@ -205,12 +225,13 @@ async function ensureLoaded(): Promise<PostHog | null> {
         // so crashes in the field show up before reviews do.
         capture_exceptions: true,
       })
-      posthog.register({
+      buildLabels = {
         platform: nativePlatform(),
         // Dev builds and the preview server; filtered out of launch numbers.
         app_env: import.meta.env.DEV ? 'dev' : 'release',
         ...(await appVersion()),
-      })
+      }
+      posthog.register(buildLabels)
       client = posthog
       for (const call of queue.splice(0)) call(posthog)
       return posthog
@@ -483,5 +504,5 @@ export function resetAnalyticsUser(): void {
   } catch {
     // Ignore.
   }
-  withClient((ph) => ph.reset())
+  withClient((ph) => resetKeepingLabels(ph, buildLabels))
 }

@@ -15,6 +15,11 @@ verify_jwt = false
 [functions.revenuecat-webhook]
 verify_jwt = false
 
+# Called by the database trigger on notifications, which sends no JWT. The
+# function checks x-push-dispatch-secret.
+[functions.dispatch-notification-push]
+verify_jwt = false
+
 # Called by the daily cron job. The function checks x-push-dispatch-secret.
 [functions.send-trial-reminders]
 verify_jwt = false
