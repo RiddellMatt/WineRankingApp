@@ -20,6 +20,7 @@ import {
   type WineActivityEventType,
 } from '../lib/activityFeed'
 import { blockUser, listMyBlocks, unblockUser, type BlockedPerson } from '../lib/blocksDb'
+import type { FriendsRead } from '../lib/friendCircle'
 import {
   fetchFriendships,
   findProfileByEmail,
@@ -50,7 +51,12 @@ interface Props {
   isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
   isWishlistSaved?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
   savingWishlistKey?: string | null
-  onFriendshipsChanged?: (friendCount: number) => void
+  /** A friend list was read: how many friends, the read it came from, and the list. */
+  onFriendshipsChanged: (friendCount: number, read: FriendsRead, rows: Friendship[]) => void
+  /** Called before each friend list read, so an older answer can't undo a block (#738). */
+  startFriendsRead: (userId: string) => FriendsRead
+  /** The server accepted a block or removal. */
+  onFriendGone: (userId: string, friendId: string) => void
   requestedTab?: FriendsTab | null
   onRequestedTabHandled?: () => void
   inviteCode?: string
@@ -117,6 +123,8 @@ export function FriendsPanel({
   isWishlistSaved,
   savingWishlistKey = null,
   onFriendshipsChanged,
+  startFriendsRead,
+  onFriendGone,
   requestedTab = null,
   onRequestedTabHandled,
   inviteCode,
@@ -155,14 +163,36 @@ export function FriendsPanel({
   const suppressActivityKey = useRef<string | null>(null)
   activityRef.current = activity
 
+  /** The start of the newest read shown, or of the last block or removal. */
+  const listAt = useRef(0)
+  /** False when something newer is already on screen. */
+  const takeLists = useCallback(
+    (read: FriendsRead, rows: Friendship[], blocks: BlockedPerson[]) => {
+      if (read.at < listAt.current) return false
+      listAt.current = read.at
+      setFriendships(rows)
+      setBlocked(blocks)
+      onFriendshipsChanged(acceptedFriendIds(rows, userId).length, read, rows)
+      setFriendshipsLoaded(true)
+      return true
+    },
+    [userId, onFriendshipsChanged],
+  )
+
   const reload = useCallback(async () => {
+    const read = startFriendsRead(userId)
     const [rows, blocks] = await Promise.all([fetchFriendships(userId), listMyBlocks()])
-    setFriendships(rows)
-    setBlocked(blocks)
-    const count = rows.filter((f) => f.status === 'accepted').length
-    onFriendshipsChanged?.(count)
-    setFriendshipsLoaded(true)
-  }, [userId, onFriendshipsChanged])
+    takeLists(read, rows, blocks)
+  }, [userId, startFriendsRead, takeLists])
+
+  /** Blocked or removed for good: they leave now, even if the reload after it fails. */
+  async function dropFriend(friendId: string, blockedPerson?: BlockedPerson) {
+    onFriendGone(userId, friendId)
+    listAt.current = startFriendsRead(userId).at
+    setFriendships((rows) => rows.filter((f) => f.requesterId !== friendId && f.addresseeId !== friendId))
+    if (blockedPerson) setBlocked((people) => [blockedPerson, ...people.filter((p) => p.id !== friendId)])
+    await reload().catch((e) => console.warn('Could not load friends', e))
+  }
 
   useEffect(() => {
     reload()
@@ -236,15 +266,15 @@ export function FriendsPanel({
   const refreshFeed = useCallback(async () => {
     const ticket = ++activityTicket.current
     setError('')
+    const read = startFriendsRead(userId)
     try {
       const [rows, blocks] = await Promise.all([fetchFriendships(userId), listMyBlocks()])
       if (ticket !== activityTicket.current) return
-      const ids = acceptedFriendIds(rows, userId)
-      suppressActivityKey.current = `${userId}:${[...ids].sort().join(',')}`
-      setFriendships(rows)
-      setBlocked(blocks)
-      onFriendshipsChanged?.(ids.length)
-      setFriendshipsLoaded(true)
+      let ids = friendIdsRef.current
+      if (takeLists(read, rows, blocks)) {
+        ids = acceptedFriendIds(rows, userId)
+        suppressActivityKey.current = `${userId}:${[...ids].sort().join(',')}`
+      }
       const events = ids.length === 0 ? [] : await fetchVisibleActivity(ids, userId)
       if (ticket !== activityTicket.current) return
       setActivity(postsAfterRefresh(activityRef.current, { ok: true, posts: events }))
@@ -260,7 +290,7 @@ export function FriendsPanel({
       setActivity(postsAfterRefresh(activityRef.current, { ok: false }))
       setActivityLoading(false)
     }
-  }, [onFriendshipsChanged, userId])
+  }, [startFriendsRead, takeLists, userId])
 
   const pull = usePullToRefresh({
     enabled: tab === 'feed',
@@ -356,7 +386,7 @@ export function FriendsPanel({
     }
   }
 
-  async function handleRemove(id: string) {
+  async function handleRemove(id: string, friendId: string) {
     const ok = await askConfirm({
       title: 'Remove this friend?',
       message: 'You stop seeing each other\'s activity. You can add them again later.',
@@ -366,7 +396,7 @@ export function FriendsPanel({
     if (!ok) return
     try {
       await removeFriendship(id)
-      await reload()
+      await dropFriend(friendId)
     } catch (e) {
       setError(failureMessage("Couldn't remove this friend.", e))
       console.warn('Friends action failed', e)
@@ -399,7 +429,7 @@ export function FriendsPanel({
     await reload().catch((e) => console.warn('Could not load friends', e))
   }
 
-  async function handleBlock(friendId: string, name: string) {
+  async function handleBlock(friendId: string, name: string, avatarUrl?: string) {
     const ok = await askConfirm({
       title: `Block ${name}?`,
       message: 'They disappear from your friends, feed, and notifications until you unblock them.',
@@ -412,7 +442,7 @@ export function FriendsPanel({
     try {
       await blockUser(friendId)
       requestNotificationsRefresh()
-      await reload()
+      await dropFriend(friendId, { id: friendId, displayName: name, avatarUrl, createdAt: new Date().toISOString() })
       setInfo({ text: `${name} is blocked.` })
     } catch (e) {
       setError(failureMessage("Couldn't block this person.", e))
@@ -721,10 +751,10 @@ export function FriendsPanel({
                         >
                           View cellar
                         </button>
-                        <button className="btn ghost small" onClick={() => handleBlock(friendId, name)}>
+                        <button className="btn ghost small" onClick={() => handleBlock(friendId, name, f.friend?.avatarUrl)}>
                           Block
                         </button>
-                        <button className="btn ghost small" onClick={() => handleRemove(f.id)}>
+                        <button className="btn ghost small" onClick={() => handleRemove(f.id, friendId)}>
                           Remove
                         </button>
                       </div>

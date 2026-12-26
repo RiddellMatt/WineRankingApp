@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { computeTastingRhythm } from './lib/tastingRhythm'
 import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineDraft, type WineType } from './types'
@@ -135,8 +135,9 @@ import {
   saveOutbox,
 } from './lib/cellarSync'
 import { isInCellar, normalizePours, timesTried } from './lib/winePours'
-import { fetchFriendships, type FriendProfile } from './lib/friendsDb'
-import { formatWithFriendsNames, friendNameMapFromProfiles } from './lib/wineWithFriends'
+import { createFriendCircle, friendIdsOf, type FriendsRead } from './lib/friendCircle'
+import { fetchFriendships, type Friendship } from './lib/friendsDb'
+import { formatWithFriendsNames } from './lib/wineWithFriends'
 import { fetchCompletedJourneysForUsers } from './lib/journeyDb'
 import {
   consumeCatchUpTestingFlag,
@@ -187,7 +188,6 @@ import type { ShareWineCardInput } from './lib/shareWineCard'
 import { ShareWineCardSheet } from './components/ShareWineCardSheet'
 import { RankReveal } from './components/RankReveal'
 import { predictScore } from './lib/predictScore'
-import type { FriendWine } from './lib/friendRatings'
 import {
   hasSkippedTasteQuiz,
   isUserIntent,
@@ -534,8 +534,11 @@ export default function App() {
   // How the open add-wine form was reached, for the wine_added event.
   const formMethodRef = useRef<WineAddMethod>('manual')
   const [friendCountLoaded, setFriendCountLoaded] = useState(false)
-  const [friendNameById, setFriendNameById] = useState(() => new Map<string, string>())
-  const [friendRatedWines, setFriendRatedWines] = useState<FriendWine[]>([])
+  /** Friends' names, and their rated bottles for "your friends rated this" on scans (#738). */
+  const [friendCircle] = useState(() => createFriendCircle({ fetchFriendships, fetchFriendsTriedWines }))
+  const { names: friendNameById, wines: friendRatedWines } = useSyncExternalStore(friendCircle.subscribe, friendCircle.current)
+  // Before any effect starts a read for this account.
+  useLayoutEffect(() => friendCircle.open(cloudUser?.id ?? null), [friendCircle, cloudUser?.id])
   const [friendsRequestedTab, setFriendsRequestedTab] = useState<'feed' | 'manage' | null>(null)
   /** Bumped when a friend request is answered outside the Friends tab. */
   const [friendsRefreshToken, setFriendsRefreshToken] = useState(0)
@@ -1073,7 +1076,9 @@ export default function App() {
   applyBadgeProgressChangeRef.current = applyBadgeProgressChange
 
   const handleFriendshipsChanged = useCallback(
-    (count: number) => {
+    (count: number, read: FriendsRead, rows: Friendship[]) => {
+      // Out of date, or another account's.
+      if (!friendCircle.takeList(read, rows)) return
       setFriendCount(count)
       if (!badgeReady) return
 
@@ -1086,7 +1091,7 @@ export default function App() {
       applyBadgeProgressChange(previousInput, nextInput)
       pushXpFeedback(previousInput, nextInput)
     },
-    [applyBadgeProgressChange, badgeReady, buildBadgeInput, ensureBadgeHydrated, pushXpFeedback],
+    [applyBadgeProgressChange, badgeReady, buildBadgeInput, ensureBadgeHydrated, friendCircle, pushXpFeedback],
   )
 
   useEffect(() => {
@@ -1561,7 +1566,6 @@ export default function App() {
   useEffect(() => {
     if (!cloudUser) {
       setFriendCount(0)
-      setFriendNameById(new Map())
       setFriendCountLoaded(true)
       return
     }
@@ -1569,50 +1573,28 @@ export default function App() {
       setFriendCountLoaded(true)
       return
     }
+    let cancelled = false
     setFriendCountLoaded(false)
+    const read = friendCircle.startRead(cloudUser.id)
     fetchFriendships(cloudUser.id)
       .then((rows) => {
-        const accepted = rows.filter((f) => f.status === 'accepted' && f.friend)
-        setFriendCount(accepted.length)
-        const profiles = accepted.map((f) => f.friend as FriendProfile)
-        const names = friendNameMapFromProfiles(profiles)
-        names.set(cloudUser.id, 'You')
-        setFriendNameById(names)
-      })
-      .catch(() => {
-        setFriendCount(0)
-        setFriendNameById(new Map())
-      })
-      .finally(() => setFriendCountLoaded(true))
-    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cloudUser?.id, accountOnline])
-
-  // Friends' rated bottles, for "your friends rated this" on scans. Loaded
-  // once the friend list is in, and again when it changes.
-  useEffect(() => {
-    if (cloudUser && !accountOnline) return
-    const ids = [...friendNameById.keys()].filter((id) => id !== cloudUser?.id)
-    if (!cloudUser || ids.length === 0) {
-      setFriendRatedWines([])
-      return
-    }
-    let cancelled = false
-    fetchFriendsTriedWines(ids)
-      .then((rows) => {
         if (cancelled) return
-        setFriendRatedWines(
-          rows.map(({ userId, wine }) => ({ friendId: userId, friendName: friendNameById.get(userId) ?? 'A friend', wine })),
-        )
+        friendCircle.takeList(read, rows, true)
+        setFriendCount(friendIdsOf(friendCircle.current()).length)
       })
       .catch(() => {
-        // Scans still work without it.
-        if (!cancelled) setFriendRatedWines([])
+        // The names and ratings already here stay.
+        if (!cancelled) setFriendCount(0)
+      })
+      .finally(() => {
+        if (!cancelled) setFriendCountLoaded(true)
       })
     return () => {
       cancelled = true
     }
-  }, [cloudUser, accountOnline, friendNameById])
+    // Keyed on the account id: `cloudUser` is a new object on every token refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudUser?.id, accountOnline])
 
   useEffect(() => {
     badgeHydratedRef.current = false
@@ -2042,6 +2024,7 @@ export default function App() {
   // and load the profile if that failed.
   useEffect(() => {
     if (!cloudUser?.id) return
+    const userId = cloudUser.id
     const flush = () => void flushCellarOutboxRef.current()
     const onOnline = () => {
       // Away, the account's return does all this, in order.
@@ -2053,6 +2036,8 @@ export default function App() {
       if (document.visibilityState !== 'visible' || awayRef.current) return
       flush()
       if (profileLoadRef.current?.state === 'failed') retryProfile()
+      // Someone may have blocked, removed or accepted this person meanwhile.
+      if (accountOnlineRef.current) void friendCircle.catchUp(userId)
     }
     window.addEventListener('online', onOnline)
     document.addEventListener('visibilitychange', onVisible)
@@ -2060,7 +2045,7 @@ export default function App() {
       window.removeEventListener('online', onOnline)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [cloudUser?.id])
+  }, [cloudUser?.id, friendCircle])
 
   const rankById = useMemo(() => {
     // A place among a few of the wines isn't the place in the cellar.
@@ -3280,6 +3265,7 @@ export default function App() {
               wishlistSavingKey={savingFriendWishlistKey}
               canModerate
               onBlocked={() => {
+                friendCircle.drop(cloudUser.id, friendView.id)
                 requestNotificationsRefresh()
                 setFriendView(null)
               }}
@@ -3308,6 +3294,8 @@ export default function App() {
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}
               savingWishlistKey={savingFriendWishlistKey}
               onFriendshipsChanged={handleFriendshipsChanged}
+              startFriendsRead={friendCircle.startRead}
+              onFriendGone={friendCircle.drop}
               requestedTab={friendsRequestedTab}
               onRequestedTabHandled={() => setFriendsRequestedTab(null)}
             />
