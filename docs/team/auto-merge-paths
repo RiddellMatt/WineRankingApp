@@ -1,12 +1,28 @@
 # What may merge without Matt once it is labelled gate:auto. One "<glob> <kind>" per line,
-# first match wins. Kinds: todo, docs, matt. Every changed file must be todo or docs.
+# first match wins. Kinds: todo, docs, code, matt. Every changed file must be todo, docs or code.
 # In a glob, * also matches across folders. gate-paths always wins over this file.
 # Used by scripts/gate-check (lowcountry plugin), which reads it from main.
-# Tests and scripts stay out: the deploy workflow runs them before it publishes the site.
+# until:<date> is the last day (UTC) a line counts; after it, matt.
+# code (trial, until the first store release or the date, whichever is sooner): app code and tests. It reaches phones only in a build
+# Matt approves. deploy.yml runs tests and builds the site with read access only; keep it that way
+# while code is listed here. Other scripts stay out: workflows and native builds run them.
+
+# Files that instruct agents, wherever they are
+*CLAUDE*.md               matt
+*AGENTS.md                matt
+*.claude/*                matt
 
 docs/owner-todo/*.md      todo
-docs/*CLAUDE.md           matt
 docs/team/APP.md          matt
 docs/team/agent-testers/* matt
 docs/SPEND_OVERRIDE.md    matt
 docs/*.md                 docs
+# Tests that hold spend, privacy and server rules in place
+scripts/spend-guard.test.ts    matt
+scripts/privacy-words.test.ts  matt
+scripts/server-guards.test.ts  matt
+scripts/harness/env.ts    matt
+src/*                     code  until:2027-01-31
+scripts/*.test.*          code  until:2027-01-31
+scripts/harness/*         code  until:2027-01-31
+scripts/render-*.mjs      code  until:2027-01-31

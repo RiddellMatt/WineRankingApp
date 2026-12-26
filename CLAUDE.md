@@ -71,6 +71,8 @@ Claude reaches App Store Connect through the Codemagic `asc-ops` workflow (`scri
 
 Merging to `main` doesn't start a Codemagic build, and the user wants it that way. When they ask for a build, start the `ios-testflight` workflow (and `android-play-internal` if they want Android) on `main` with `python3 scripts/codemagic/native_checks.py testflight --branch main` (and `play`), which waits and reports the minutes, then tell them when it's on TestFlight. Always start builds through that script or `scripts/asc/run.py`: both pass the spend limit below first.
 
+When you ask for or start a build, list the code that merged without Matt since the last one (`gate:auto` pull requests; What merges without Matt in the operating model): number, title and one line on what changed, protected-path fixes first.
+
 ## Codemagic runaway-build guard
 
 Codemagic has no spending cap, so a loop of builds could cost hundreds before anyone noticed. Every build start passes `scripts/codemagic/spend_guard.py` first (`native_checks.py` and `scripts/asc/run.py` both call it). It refuses to start a build when:
