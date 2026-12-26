@@ -79,6 +79,7 @@ OCR_WAIT="${OCR_WAIT:-120}"
 OPEN_WAIT="${OPEN_WAIT:-45}"
 BOOT_WAIT="${BOOT_WAIT:-300}"
 FLOW_WAIT="${FLOW_WAIT:-240}"  # Maestro may take 2 minutes just to start its driver
+PHOTO_WAIT="${PHOTO_WAIT:-90}"
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 . "$SCRIPTS/sim-options.sh"
 OUT="${CM_BUILD_DIR:-$PWD}/screenshots"
@@ -348,17 +349,44 @@ relaunched() {
 
 # Puts the picture $1 in the simulator's photo library, once however many flows
 # or text sizes use it. A simulator that has just booted can refuse at first.
+# One that doesn't answer at all is stopped, and not asked again. Sets PROBLEM.
 PHOTOS_ADDED=""
 add_photo() {
+  local code
   [[ " $PHOTOS_ADDED " != *" $UDID/$1 "* ]] || return 0
   for _ in 1 2 3 4 5; do
-    if xcrun simctl addmedia "$UDID" "$PHOTOS_DIR/$1"; then
+    code=0
+    run_limited "$PHOTO_WAIT" xcrun simctl addmedia "$UDID" "$PHOTOS_DIR/$1" || code=$?
+    if [ "$code" -eq 0 ]; then
       PHOTOS_ADDED="$PHOTOS_ADDED $UDID/$1"
       return 0
+    elif [ "$code" -eq 124 ]; then
+      PROBLEM="the simulator's photo library didn't answer within $PHOTO_WAIT seconds, so the picture $1 isn't in it"
+      return 1
     fi
     sleep 5
   done
+  PROBLEM="the simulator didn't take the picture $1 into its photo library"
   return 1
+}
+
+# Keeps what Maestro could see, from its folder $1, as $OUT/$2, and says so in
+# PROBLEM: another run costs more than this file. Maestro 2.14.0 writes
+# <run>/<flow>/screen-hierarchy/step-<n>-<step>.json at the moment a step misses,
+# so after a time-out only earlier misses are there, not the step it was stuck on.
+keep_hierarchy() {
+  local found path
+  found=$(find "$1" -path '*/screen-hierarchy/*.json' | sort)
+  if [ -z "$found" ]; then
+    PROBLEM="$PROBLEM; no view of the screen was saved"
+    return 0
+  fi
+  while IFS= read -r path; do
+    printf '== %s\n' "$(basename "$path")"
+    cat "$path"
+    echo
+  done <<< "$found" > "$OUT/$2"
+  PROBLEM="$PROBLEM; what was on screen when a step missed is in $2"
 }
 
 # One Maestro flow, $1, at text size $2. Ends in one DECANTI_FLOW line.
@@ -383,7 +411,7 @@ run_flow() {
       find_container
     fi
     if [ -n "$photo" ] && ! add_photo "$photo"; then
-      PROBLEM="the simulator didn't take the picture $photo into its photo library"
+      :  # PROBLEM says why
     elif ! open_app "$screen"; then
       PROBLEM="the app didn't launch"
     elif ! wait_for "^DECANTI_SCREEN opened=$screen\$" "$OPEN_WAIT"; then
@@ -411,9 +439,8 @@ run_flow() {
         PROBLEM="Maestro timed out after $FLOW_WAIT seconds"
       else
         PROBLEM="Maestro stopped with exit code $code; its log is $label.log"
-        # What Maestro could see when it stopped: another run costs more than this file.
-        find "$dir" -name 'commands-*.json' -exec cat {} + > "$OUT/$label-hierarchy.log" || true
       fi
+      [ "$code" -eq 0 ] || keep_hierarchy "$dir" "$label-hierarchy.log"
       # Each flow's launchApp only brings the running app forward, but it would
       # start one that had quit, and the flow could then pass. Only a flow that
       # says how often it restarts the app itself has another rule.

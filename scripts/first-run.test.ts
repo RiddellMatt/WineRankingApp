@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { after, test } from 'node:test'
 import { createWorker } from 'tesseract.js'
+import sharp from 'sharp'
 import { createServer } from 'vite'
 import { matchMenu } from '../src/menuMatch.ts'
 import { SCANNED_MENU, scanProblems } from '../src/screenshot/scannedMenu.ts'
@@ -83,4 +84,31 @@ test('the app’s own reader finds exactly those wines on the sample menu, which
   } finally {
     await worker.terminate()
   }
+})
+
+test('the flow picks the sample menu by the date in the picture, with or without a year, and never the simulator’s own photos', async () => {
+  const picture = new URL('./fixtures/sample-menu.jpg', import.meta.url)
+  const { exif } = await sharp(readFileSync(picture)).metadata()
+  const taken = [...(exif?.toString('latin1') ?? '').matchAll(/(\d{4}):(\d\d):(\d\d) (\d\d):\d\d:\d\d/g)]
+  assert.ok(taken.length > 0, 'the picture has no date, so it would get the day of the run')
+  // Every date in it is the same one, long past, and at noon: no time zone's morning or night.
+  assert.equal(new Set(taken.map(([date]) => date)).size, 1)
+  const [, year, month, day, hour] = taken[0].map(Number)
+  assert.ok(year < new Date().getFullYear() - 1 && hour === 12, taken[0][0])
+
+  const flow = readFileSync(new URL('../mobile/flows/menu-scan.yaml', import.meta.url), 'utf8')
+  const names = [...flow.matchAll(/"(Photo, .*)"/g)].map(([, name]) => name)
+  assert.equal(new Set(names).size, 1, names.join(' '))
+  // Maestro wants the whole label to match, whatever the case.
+  const picks = (label: string) => new RegExp(`^(?:${names[0]})$`, 'is').test(label)
+  const label = (date: Date, withYear: boolean) => `Photo, ${date.toLocaleDateString('en-US', { month: 'long', day: '2-digit', ...(withYear && { year: 'numeric' }) })}, 12:02 PM`
+  for (const withYear of [true, false]) {
+    assert.ok(picks(label(new Date(year, month - 1, day), withYear)), label(new Date(year, month - 1, day), withYear))
+    // Its own photos, and the days around them for another time zone.
+    for (const own of [[2009, 9, 9], [2012, 7, 8], [2018, 2, 30]]) for (const near of [-1, 0, 1]) {
+      const theirs = label(new Date(own[0], own[1], own[2] + near), withYear)
+      assert.ok(!picks(theirs), theirs)
+    }
+  }
+  assert.ok(!picks('Photo, March 31, 2018, 5:14 AM'))
 })
