@@ -60,8 +60,9 @@
 #   # needs: <check> ...          PASS lines the app has to log (src/screenshot/evidenceWatch.ts)
 #   # resize: <text size>         once the taps are done, change the text size with the app open
 #   # needs resized: <check> ...  the same, measured again at that size
+#   # photo: <file>               a picture from scripts/fixtures, put in the photo library first
 #   # relaunches: <n>             the flow itself restarts the app exactly n times
-# Any DECANTI_LAYOUT or DECANTI_NATIVE FAIL fails a flow or a screen. A sample
+# Any DECANTI_LAYOUT, DECANTI_NATIVE or DECANTI_DATA FAIL fails a flow or a screen. A sample
 # screen with a measurement of its own also has to log its PASS.
 # SIM_RUNTIME: run on this iOS version (16.2) and no other.
 # SIM_CONFIGURATION: Debug by default. Release is the store's configuration: a
@@ -277,7 +278,7 @@ measured() {
   for check in $1; do
     wait_for "^DECANTI_[A-Z]+ PASS check=$(sed 's/[$|.]/\\&/g' <<< "$check")${2:+ root=$2}( |\$)" "${MEASURE_WAIT:-10}" || missing="$missing $check"
   done
-  failed=$(evidence | grep -E '^DECANTI_(LAYOUT|NATIVE) FAIL ' | tr '\n' ' ' || true)
+  failed=$(evidence | grep -E '^DECANTI_(LAYOUT|NATIVE|DATA) FAIL ' | tr '\n' ' ' || true)
   [ -z "$missing" ] || PROBLEM="${PROBLEM:+$PROBLEM; }the app never logged a PASS${2:+ at root $2} for:$missing"
   [ -z "$failed" ] || PROBLEM="${PROBLEM:+$PROBLEM; }$failed"
   [ -z "$missing$failed" ]
@@ -293,6 +294,7 @@ screen_needs() {
     shop) echo shop-age ;;
     badge-tiers) echo badge-tiers ;;
     quiz) echo quiz-grapes ;;
+    first-run) echo empty-cellar ;;
   esac
 }
 
@@ -344,16 +346,32 @@ relaunched() {
   return 1
 }
 
+# Puts the picture $1 in the simulator's photo library, once however many flows
+# or text sizes use it. A simulator that has just booted can refuse at first.
+PHOTOS_ADDED=""
+add_photo() {
+  [[ " $PHOTOS_ADDED " != *" $UDID/$1 "* ]] || return 0
+  for _ in 1 2 3 4 5; do
+    if xcrun simctl addmedia "$UDID" "$PHOTOS_DIR/$1"; then
+      PHOTOS_ADDED="$PHOTOS_ADDED $UDID/$1"
+      return 0
+    fi
+    sleep 5
+  done
+  return 1
+}
+
 # One Maestro flow, $1, at text size $2. Ends in one DECANTI_FLOW line.
 STUCK=0
 run_flow() {
-  local flow="$1" size="$2" file="$FLOWS_DIR/$1.yaml" screen label dir log code=0 verdict=FAIL png resize relaunches
+  local flow="$1" size="$2" file="$FLOWS_DIR/$1.yaml" screen label dir log code=0 verdict=FAIL png resize relaunches photo
   label="$NAME$(size_suffix "$size")-flow-$flow"
   dir="$PWD/build/flows/$label"
   log="$OUT/$label.log"
   screen=$(flow_header screen "$file")
   resize=$(flow_header resize "$file")
   relaunches=$(flow_header relaunches "$file")
+  photo=$(flow_header photo "$file")
   PROBLEM=""
   echo "== Flow $flow, text size $size, on $NAME"
   if [ "$STUCK" -ge 2 ]; then
@@ -364,7 +382,9 @@ run_flow() {
       xcrun simctl install "$UDID" "$APP_PATH"
       find_container
     fi
-    if ! open_app "$screen"; then
+    if [ -n "$photo" ] && ! add_photo "$photo"; then
+      PROBLEM="the simulator didn't take the picture $photo into its photo library"
+    elif ! open_app "$screen"; then
       PROBLEM="the app didn't launch"
     elif ! wait_for "^DECANTI_SCREEN opened=$screen\$" "$OPEN_WAIT"; then
       PROBLEM=$(why_not_opened "$screen" "$label")
@@ -391,6 +411,8 @@ run_flow() {
         PROBLEM="Maestro timed out after $FLOW_WAIT seconds"
       else
         PROBLEM="Maestro stopped with exit code $code; its log is $label.log"
+        # What Maestro could see when it stopped: another run costs more than this file.
+        find "$dir" -name 'commands-*.json' -exec cat {} + > "$OUT/$label-hierarchy.log" || true
       fi
       # Each flow's launchApp only brings the running app forward, but it would
       # start one that had quit, and the flow could then pass. Only a flow that
