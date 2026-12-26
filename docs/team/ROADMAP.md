@@ -15,7 +15,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 - **Merged, not finished:**
   - #593 (p1) Friends share only the profile fields the app needs: first migration and `find-friend` are live (PR #607); the issue stays open until the second migration is applied.
   - #537 (p0) Menu scan wine types: all parts merged (PRs #544, #551, #553, #567, #577) and `scan-menu` deployed; Matt is testing it on real menus.
-  - #393 (p0) Launch funnel events: checked on a dev build (PR #394). A release `signed_up`, `checkout_started`, `purchase_completed` and `trial_started` wait on a TestFlight build and Matt's Sandbox purchase.
+  - #393 (p1) Launch funnel events: checked on a dev build (PR #394). `checkout_started` and `purchase_completed` arrived from release builds. `signed_up` needs one look on the next build (#750). A real `trial_started` is an accepted risk, not a release blocker (Matt, 2026-12-26): check the first real trial.
   - #570 (p2) The launch-crash check needs one more simulator run, not before 2027-01-01 (Matt, 2026-12-25).
   - #514 (p1) Store screenshots: the set of 16 is merged (PR #529). Left: a rebuild on the release commit in the agreed order (cellar, menu scan, wine, passport, friends), Matt's comparison with his iPhone, and the upload. The rest of the art-director audit (#479: items 7, 11, 15, 12) comes after release.
 - **Native checks:** 70 are waiting, the oldest from 2026-12-19, and no store build goes out until they are done or Matt accepts what is left. #648 is the plan for them.
