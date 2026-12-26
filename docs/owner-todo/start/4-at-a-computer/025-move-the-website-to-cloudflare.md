@@ -1,1 +1,1 @@
-[Point decantiwine.com at the Cloudflare copy](#move-the-website-to-cloudflare-then-make-the-repo-private), so the repo can go private. About 10 minutes.
+[Turn off Cloudflare's visitor stats](#turn-off-cloudflares-visitor-stats-then-make-the-repo-private), 2 minutes. Making the repo private comes after that.
