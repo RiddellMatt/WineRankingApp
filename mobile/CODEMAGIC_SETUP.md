@@ -171,7 +171,7 @@ DECANTI_LAYOUT PASS check=share-open root=24 bar=583
 DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under the tab bar
 ```
 
-`bar` is the top edge of Apple's real tab bar. Nothing is logged before that bar has arrived; if it never does, the missing PASS fails the run. A control passes when it is between the status bar and that edge, a touch at its middle and near each edge would land on it, and nothing is painted over it there. Any FAIL fails the flow or the screen. `menu`, `share`, `after-save`, `rank`, `wine`, `shop`, `badge-tiers` and `quiz` also fail without their own PASS. The lines are in `measured.log` for screens and `<flow>-evidence.log` for flows.
+`bar` is the top edge of Apple's real tab bar. Nothing is logged before that bar has arrived; if it never does, the missing PASS fails the run. A control passes when it is between the status bar and that edge, a touch at its middle and near each edge would land on it, and nothing is painted over it there. A page the person has left while the next one loads is not measured: React keeps it, hidden, until then. A page that is hidden with nothing loading still fails. Any FAIL fails the flow or the screen. `menu`, `share`, `after-save`, `rank`, `wine`, `shop`, `badge-tiers` and `quiz` also fail without their own PASS. The lines are in `measured.log` for screens and `<flow>-evidence.log` for flows.
 
 | Checks | Measured |
 | --- | --- |
@@ -257,9 +257,9 @@ Limits:
 - Chromium scrolls and draws a little differently from iOS. It missed #628, where iOS 26.5 opened the wine form scrolled past its first types, so only a simulator run settles a check.
 - `ranking-dialog` fails by design where the list hardly scrolls: it needs the heading to leave the top of the screen, which only an iPhone SE at the largest text size gives. Use `ranking-skip` elsewhere.
 - The app is a web page inside the app shell, and Maestro's documentation doesn't cover that on iOS. The labels do work there: seven of the flows have passed on an iPhone SE with iOS 26.5 (#623).
-- `menu-scan` picks the photo by its date. The picture says June 15, 2021, which finds it with or without a year in the label; the simulator's own should be from March, August and October of 2018 or earlier. That iOS goes by the date in the picture is an assumption; if it goes by the day of the run, a label with the year still matches. The flow has only been replayed in Chromium, which has no iOS picker. The `source` and `picker` pictures show how far it got.
+- `menu-scan` picks the photo by its date. The picture says June 15, 2021, which finds it with or without a year in the label; the simulator's own should be from March, August and October of 2018 or earlier. That iOS goes by the date in the picture is an assumption; if it goes by the day of the run, a label with the year still matches. It passed on iOS 16.4, picker included. The `source` and `picker` pictures show how far it got.
 - When a flow's step misses, `<device>-flow-<flow>-hierarchy.log` has everything Maestro could see then, one part per missed step, optional steps included. A flow stopped by `FLOW_WAIT` has only the steps that missed before: Maestro 2.14.0 writes nothing for the one it was stuck on. For that there is the picture taken after the stop, `<device>-flow-<flow>.png`. The cause printed above the `DECANTI_FLOW` line says whether the file is there.
-- `node scripts/render-first-run.mjs` replays both first-run flows in Chromium with the real reader, then breaks each piece of evidence once and shows the flow failing for it. `node scripts/generate-sample-menu.mjs` redraws the menu.
+- `node scripts/render-first-run.mjs` replays both first-run flows in Chromium with the real reader, then breaks each piece of evidence once and shows the flow failing for it. It also has both flows leave a page for one that is slow to load, which must pass. `node scripts/generate-sample-menu.mjs` redraws the menu.
 - `menu-reminder` runs as if someone were signed in, because without an account the app never cancels a reminder.
 - The app runs on the phone alone here: no account, purchases, ads, camera or airplane mode.
 

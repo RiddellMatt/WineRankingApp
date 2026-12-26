@@ -85,6 +85,14 @@ function coverOf(el: HTMLElement, x: number, y: number): string | null {
   return null
 }
 
+/**
+ * Whether the person has left this page for one that is still loading. React
+ * keeps the old page until then, hidden and with no size, and shows .view-loading:
+ * for about 0.3 s even when the code is there already. That is no fault of the
+ * page's. A page that vanishes with nothing loading in its place still fails.
+ */
+const leaving = (page: HTMLElement) => page.getClientRects().length === 0 && one('.content .view-loading') !== null
+
 /** Why the control can't be seen and tapped, at its middle and near each edge, or null. */
 function unreachable(el: HTMLElement | null, name: string): string | null {
   if (!el) return `no ${name}`
@@ -249,7 +257,7 @@ function boxesOf(card: HTMLElement): number[][] {
 
 function menu(): Reading[] {
   const list = one('.menu-results')
-  if (!list || one('.wine-form-modal')) return []
+  if (!list || leaving(list) || one('.wine-form-modal')) return []
   if (isFirstRun()) return scanned(list)
   const cards = all('.menu-result', list)
   const problems: string[] = []
@@ -325,7 +333,7 @@ function menu(): Reading[] {
 /** A new person's cellar, before their first wine. */
 function emptyCellar(): Reading[] {
   const example = one('.cellar-example')
-  if (!isFirstRun() || !example || one('[role="dialog"]')) return []
+  if (!isFirstRun() || !example || leaving(example) || one('[role="dialog"]')) return []
   const counts = all('.cellar-segment-btn').map((button) => button.textContent?.trim())
   return [{
     check: 'empty-cellar',

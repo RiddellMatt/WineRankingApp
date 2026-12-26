@@ -30,7 +30,7 @@ const SHORT_MENU = await sharp(MENU).composite([{ input: { create: { width: 1200
 const NO_MENU = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#5a7d4f' } }).jpeg().toBuffer()
 
 /** Runs before the app: the phone's file plugin and its tab bar. */
-function pretendPhone({ screen, seeded, loseWines, css }) {
+function pretendPhone({ screen, seeded, loseWines, css, loading }) {
   const files = { 'screenshot-start.txt': screen }
   window.phoneFiles = files
   window.webkit = { messageHandlers: { bridge: { postMessage() {} } } }
@@ -58,6 +58,12 @@ function pretendPhone({ screen, seeded, loseWines, css }) {
     const style = document.createElement('style')
     style.textContent = css
     document.head.append(style)
+    const timer = loading && setInterval(() => {
+      const content = document.querySelector('.content')
+      if (!content) return
+      clearInterval(timer)
+      content.append(Object.assign(document.createElement('div'), { className: 'view-loading' }))
+    }, 10)
   })
 }
 
@@ -83,9 +89,23 @@ const scan = (picture) => async (page) => {
   await page.locator('.menu-results, .scan-failed, .menu-scan-status [role=alert]').first().waitFor()
 }
 
-/** `fails` is the check that has to be missing or FAIL. Without it, the flow has to pass. */
+/** Leaves the results for a tab whose code is still coming. */
+const scanAndLeave = async (page) => {
+  await scan(MENU)(page)
+  await page.waitForTimeout(1500)
+  await page.evaluate(() => window.tapTab('more'))
+}
+
+/** `late` is the page whose code takes 5.5 s: until then React keeps the page before it, hidden, as a phone does for about 0.3 s. `fails` is the check that has to be missing or FAIL. Without it, the flow has to pass. */
 const CASES = [
   { flow: 'first-run', name: 'as it is', steps: addAWine },
+  { flow: 'first-run', name: 'the Add tab is slow to load', steps: addAWine, late: 'ScanHub' },
+  { flow: 'menu-scan', name: 'left for a tab that is slow to load', steps: scanAndLeave, late: 'ProfileScreen' },
+  { flow: 'first-run', name: 'the cellar is blank', steps: async () => {}, css: '.cellar-example{display:none}', fails: 'empty-cellar' },
+  { flow: 'first-run', name: 'the cellar is blank, and still loading', steps: async () => {}, css: '.cellar-example{display:none}', loading: true, fails: 'empty-cellar' },
+  { flow: 'first-run', name: 'the cellar goes blank later, with nothing loading', steps: (page) => page.addStyleTag({ content: '.cellar-example{display:none}' }), fails: 'empty-cellar', logsFail: true },
+  { flow: 'first-run', name: 'the cellar is see-through', steps: async () => {}, css: '.cellar-example{opacity:0}', fails: 'empty-cellar' },
+  { flow: 'first-run', name: 'something covers the cellar', steps: async () => {}, css: '.content::before{content:"";position:fixed;inset:0;z-index:9;background:#fff;pointer-events:none}', fails: 'empty-cellar' },
   { flow: 'first-run', name: 'a wine is there already', steps: async () => {}, seeded: true, fails: 'start-empty' },
   { flow: 'first-run', name: 'the first buttons are under the tab bar', steps: async () => {}, css: '.cellar-example-actions .btn{transform:translateY(400px)}', fails: 'empty-cellar' },
   { flow: 'first-run', name: 'the phone keeps no wine', steps: addAWine, loseWines: true, fails: 'cellar:1:Simulator-Red' },
@@ -107,7 +127,7 @@ try {
     cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, VITE_SCREENSHOT_MODE: '1', VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_POSTHOG_KEY: '' },
   })
   browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'] })
-  for (const { flow, name, steps, fails, noReader, silentReader, ...phone } of CASES) {
+  for (const { flow, name, steps, fails, noReader, silentReader, late, logsFail, ...phone } of CASES) {
     const context = await browser.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' })
     const page = await context.newPage()
     page.setDefaultTimeout(30_000)
@@ -116,6 +136,7 @@ try {
       const { pathname, host } = new URL(route.request().url())
       if (host !== 'localhost' || (noReader && pathname.startsWith('/ocr/'))) return route.abort()
       try {
+        if (late && pathname.includes(late)) await new Promise((done) => setTimeout(done, 5500))
         let body = readFileSync(join(dist, pathname === '/' ? 'index.html' : pathname))
         if (silentReader && pathname.includes('ScanHub')) body = body.toString().replace('Reading menu…', 'Working…')
         await route.fulfill({ body, contentType: TYPES[extname(pathname)] ?? (pathname === '/' ? 'text/html' : 'application/octet-stream') })
@@ -128,7 +149,7 @@ try {
     const log = async () => ((await page.evaluate(() => window.phoneFiles['screenshot-log.txt'])) ?? '').trim().split('\n')
     const has = (lines, check) => lines.some((line) => /^DECANTI_[A-Z]+ PASS /.test(line) && line.split(' ')[2] === `check=${check}`)
     let stopped = ''
-    const start = await page.waitForFunction(() => /opened=first-run/.test(window.phoneFiles['screenshot-log.txt'] ?? ''), null, { timeout: phone.seeded ? 6000 : 20_000 }).catch(() => null)
+    const start = await page.waitForFunction(() => /opened=first-run/.test(window.phoneFiles['screenshot-log.txt'] ?? ''), null, { timeout: phone.seeded || phone.css ? 10_000 : 20_000 }).catch(() => null)
     if (!start) stopped = "the screen 'first-run' never opened"
     else {
       await page.waitForTimeout(1500)
@@ -142,7 +163,7 @@ try {
     const missing = needsOf(flow).filter((check) => !has(lines, check))
     const failed = lines.filter((line) => /^DECANTI_(LAYOUT|NATIVE|DATA) FAIL /.test(line))
     const verdict = missing.length || failed.length || stopped ? 'FAIL' : 'PASS'
-    const right = fails ? verdict === 'FAIL' && (missing.includes(fails) || failed.some((line) => line.includes(`check=${fails} `))) : verdict === 'PASS'
+    const right = fails ? verdict === 'FAIL' && ((!logsFail && missing.includes(fails)) || failed.some((line) => line.includes(`check=${fails} `))) : verdict === 'PASS'
     wrong ||= !right
     console.log(`FIRST_RUN_REPLAY ${right ? 'PASS' : 'FAIL'} ${flow}, ${name}: the flow would ${verdict}${missing.length ? `; missing ${missing.join(' ')}` : ''}${failed.length ? `; ${failed.join('; ')}` : ''}${stopped ? `; ${stopped}` : ''}`)
     if (!fails || !right) console.log(lines.map((line) => `    ${line}`).join('\n'))
