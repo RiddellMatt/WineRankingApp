@@ -5,10 +5,11 @@
  * notes the address, and index.mjs reports it closed or delivers the redirect.
  * It also answers for Google's consent (`privacyOptions`), but never shows an ad:
  * with `ads` the app asks for them as on a phone, and the requests are only noted.
- * Everything else on the phone keeps its web version, and Apple's own sign-in
- * sheet is missing, as on Android and older iOS builds.
+ * Everything else on the phone keeps its web version, and Apple's own
+ * sheet is missing, as on Android and older iOS builds, unless asked for with
+ * `appleSheet` (then each one waits in `appleSheets` for a check to answer it).
  */
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { AdMob as WebAdMob } from '@capacitor-community/admob/dist/esm/index.js'
 
 export * from '@capacitor-community/admob/dist/esm/index.js'
@@ -32,6 +33,10 @@ interface HarnessPhone {
   ads: 'eea' | 'other' | null
   /** What the app asked of AdMob that a person could see: forms, prompts and banners. */
   adCalls: string[]
+  /** What each of Apple's sheets was asked for, oldest first. Null: a build without the sheet. */
+  appleSheets: unknown[] | null
+  /** Ends the one that is up: with what the plugin returns, or closed by the person. */
+  endAppleSheet?: (answer?: object) => void
 }
 
 /** Set before the app loads, by `prepare` in index.mjs. */
@@ -126,3 +131,15 @@ if (phone.ads) {
 }
 const standIn = phone.ads ? ads : consent
 export const AdMob = new Proxy(WebAdMob, { get: (real, name) => standIn[name as string] ?? Reflect.get(real, name) })
+
+// Before appleSignIn.ts registers it: the first one stays.
+if (phone.appleSheets) {
+  registerPlugin('DecantiAppleSignIn', {
+    web: {
+      authorize: (options: unknown) => new Promise((resolve, reject) => {
+        phone.appleSheets?.push(options)
+        phone.endAppleSheet = (answer) => (answer ? resolve(answer) : reject(Object.assign(new Error('Cancelled'), { code: 'CANCELED' })))
+      }),
+    },
+  })
+}

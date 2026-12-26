@@ -61,6 +61,25 @@ export function shouldSendPushForType(
   }
 }
 
+/** Who a push says it is from when the sender's name is blank or can't be read. */
+export const UNNAMED_SENDER = 'Someone'
+
+/** The sender's display name, or "Someone". Never anything else about them, and a failed lookup never stops the push. */
+export async function senderName(
+  actorId: string | null,
+  lookUp: (actorId: string) => PromiseLike<{ data: { display_name?: string | null } | null; error?: unknown }>,
+): Promise<string> {
+  if (!actorId) return UNNAMED_SENDER
+  try {
+    const { data, error } = await lookUp(actorId)
+    if (error) console.error('Sender lookup failed', error)
+    return data?.display_name?.trim() || UNNAMED_SENDER
+  } catch (error) {
+    console.error('Sender lookup failed', error)
+    return UNNAMED_SENDER
+  }
+}
+
 export function buildPushMessage(input: {
   type: PushNotificationType
   payload: Record<string, unknown>

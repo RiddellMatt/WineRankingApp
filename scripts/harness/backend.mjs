@@ -116,7 +116,7 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  * `emailAccount` adds a second person, with that account's wines and plan: a
  * password or browser sign-in opens theirs, and each request is answered for whoever sent it.
  */
-export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID }) {
+export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false }) {
   const state = ACCOUNTS[account]
   const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID })
   const guest = userId === USER_ID && (account === 'guest' || account === 'signed-out')
@@ -129,6 +129,7 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
     id: userId, aud: 'authenticated', role: 'authenticated', email, is_anonymous: guest,
     app_metadata: guest ? {} : { provider: 'email', providers: ['email'] }, user_metadata: {}, identities: [], created_at: '2026-01-05T15:00:00Z',
   }
+  if (appleLogin) Object.assign(user, { app_metadata: { provider: 'apple', providers: ['apple'] }, identities: [{ provider: 'apple', id: 'harness-apple' }] })
   const profile = {
     id: userId, display_name: guest ? 'Guest' : userId === USER_ID ? 'Harper Ness' : 'Sam Vale', email, avatar_url: null, is_pro: state.pro, pro_until: null, bonus_pro_days: 0,
     // Answered, so the ranking question doesn't cover every screen.

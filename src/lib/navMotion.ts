@@ -18,6 +18,21 @@ function canAnimate(el: HTMLElement | null): el is HTMLElement {
   return Boolean(el && typeof el.animate === 'function' && !reducedMotion())
 }
 
+/**
+ * Counts each time someone starts to leave a pushed page: Back, or a swipe
+ * from the edge, before the page has gone. Work that must not carry on over
+ * another screen compares two readings.
+ */
+let leaves = 0
+
+export function noteLeaving(): void {
+  leaves += 1
+}
+
+export function leaveCount(): number {
+  return leaves
+}
+
 /** The new page arrives from the right edge. */
 export function playPushIn(el: HTMLElement | null): void {
   if (!canAnimate(el)) return

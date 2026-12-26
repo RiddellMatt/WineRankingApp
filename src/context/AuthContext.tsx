@@ -120,7 +120,8 @@ interface AuthState {
   leaveSavedAccount: (onAnswer?: () => void) => Promise<boolean>
   /** Save a guest account with an email and password. */
   saveGuestWithEmail: (email: string, password: string, displayName?: string) => Promise<SignUpResult>
-  signOut: () => Promise<void>
+  /** `notice`: something the welcome screen says once, after the account was deleted. */
+  signOut: (notice?: string) => Promise<void>
   exitOffline: () => void
   configError: string | null
   /** Send the sign-up confirmation email again. */
@@ -767,7 +768,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null, needsConfirmation }
   }
 
-  async function signOut(everywhere = true): Promise<void> {
+  async function signOut(everywhere = true, notice?: string): Promise<void> {
     // First, so the sign-out event that follows isn't taken for the server's.
     now.current.user = null
     now.current.launched = null
@@ -775,6 +776,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     dismissToast()
     await endSession(everywhere)
     close()
+    if (notice) setEndedNotice(notice)
     setPasswordRecovery(false)
     void import('../lib/howWasIt').then((m) => m.cancelAllHowWasIt())
     forgetFriendRequestAddresses()
@@ -851,7 +853,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         canLeave,
         leaveSavedAccount,
         saveGuestWithEmail,
-        signOut: () => signOut(),
+        signOut: (notice) => signOut(true, notice),
         exitOffline,
         configError,
         sendPasswordReset,

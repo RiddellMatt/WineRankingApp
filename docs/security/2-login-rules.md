@@ -28,7 +28,7 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). How sign-in 
 | Android doesn't put the session in backups. | Code: `allowBackup="false"` in [`AndroidManifest.xml`](../../android/app/src/main/AndroidManifest.xml) |
 | Deleting the account ends all its sessions. | Code and live: `delete-account` signs out everywhere before it removes the account; the deployed copy matches |
 
-Open around signing in and out: #463, #589, #590, #615.
+Open around signing in and out: #463, #589, #590, and #615 until its secrets are set, the function is deployed and an iPhone has shown it working.
 
 ## Who can see what
 

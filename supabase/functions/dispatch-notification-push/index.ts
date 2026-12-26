@@ -3,6 +3,7 @@ import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import {
   buildPushMessage,
   type PushNotificationType,
+  senderName,
   shouldSendPushForType,
 } from '../_shared/pushMessage.ts'
 import { sendNativePush } from '../_shared/pushSend.ts'
@@ -82,16 +83,9 @@ Deno.serve(async (req) => {
       return jsonResponse({ skipped: true, reason: 'prefs' })
     }
 
-    let actorName = 'Someone'
-    if (record.actor_id) {
-      const { data: actor } = await admin
-        .from('profiles')
-        .select('display_name, email')
-        .eq('id', record.actor_id)
-        .maybeSingle()
-      if (actor?.display_name?.trim()) actorName = actor.display_name.trim()
-      else if (actor?.email) actorName = actor.email.split('@')[0] ?? actorName
-    }
+    const actorName = await senderName(record.actor_id, (actorId) =>
+      admin.from('profiles').select('display_name').eq('id', actorId).maybeSingle(),
+    )
 
     const message = buildPushMessage({
       type: record.type,

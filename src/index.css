@@ -6917,10 +6917,23 @@ html.show-banner-ad .account-panel {
   width: 100%;
 }
 
+.account-delete-status {
+  scroll-margin-top: 0.75rem;
+}
+
+.account-delete-status:empty {
+  display: none;
+}
+
 .account-delete-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  scroll-margin-bottom: 0.75rem;
+}
+
+.account-delete-actions .btn {
+  min-height: 44px;
 }
 
 .account-hint {
@@ -11692,6 +11705,11 @@ button.predicted-score.is-locked {
 .taste-quiz-prompt-actions .btn {
   flex: 1;
   min-height: 44px;
+}
+
+/* A name can be one long word. */
+.name-prompt .taste-quiz-prompt-lead {
+  overflow-wrap: anywhere;
 }
 
 .cellar-empty + .taste-quiz-prompt {
