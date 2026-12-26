@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
-- [ ] [#649](https://github.com/RiddellMatt/WineRankingApp/pull/649): Account deletion: take Decanti off the person's Apple Account (#615)
 
 ### Do now, on your phone
 
@@ -53,6 +52,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 8. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
 9. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
 10. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+11. [Three Apple secrets in Supabase](#apple-sign-in-and-account-deletion-615), after the pull request for #615 is merged and before the next iPhone build. A possible App Review rejection without them.
 
 ### Waiting for the next TestFlight build
 
@@ -67,6 +67,24 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Apple sign-in and account deletion (#615)
+
+Added 2026-12-25 by the day shift. In this order, once the pull request for #615 is merged. Until then, deleting an account works as it does today.
+
+- [ ] **Add three secrets in Supabase** (2026-12-25, issue #615). Supabase → Edge Functions → Secrets. Never paste them in chat.
+  1. `APPLE_SIWA_KEY_ID`: the Key ID of the Sign in with Apple key (Apple Developer → Keys; `mobile/APPLE_SIGN_IN.md`, 1C).
+  2. `APPLE_SIWA_TEAM_ID`: your Team ID (Apple Developer → Membership details).
+  3. `APPLE_SIWA_KEY_P8`: the full text of that key's `.p8` file. If you no longer have the file, create a new key with Sign in with Apple enabled. Don't use the push key unless it also has Sign in with Apple enabled.
+  Why: without them the account is still deleted, but Apple isn't told, and App Review can reject an app for that.
+- [ ] **Tell Claude the secrets are in** (2026-12-25, issue #615). Claude then deploys the `delete-account` function and checks it. It is safe for the builds people have now.
+- [ ] **Ask for an iPhone build after that** (2026-12-25, issue #615). Apple's confirmation sheet at deletion is new native code, so it needs a new TestFlight build.
+- [ ] **Check it once on your iPhone, before the App Store submission** (2026-12-25, issue #615). Use a throwaway account made with Continue with Apple, never your own:
+  1. More → Edit profile → Delete account, type DELETE, tap Delete account. Apple's sheet opens. Close it: nothing is deleted.
+  2. Tap Try again and confirm. The welcome screen opens and says nothing about Apple.
+  3. iPhone Settings → your name → Sign in with Apple: Decanti is no longer listed.
+  4. Continue with Apple again: it offers to share your name and email, as the first time.
+  Why: every test so far used a stand-in for Apple; only a phone shows that Apple really removes it.
 
 ### A neutral name for accounts created without one (#610)
 
