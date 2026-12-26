@@ -122,7 +122,8 @@ interface AuthState {
   /** Save a guest account with an email and password. */
   saveGuestWithEmail: (email: string, password: string, displayName?: string) => Promise<SignUpResult>
   /** `notice`: something the welcome screen says once, after the account was deleted. */
-  signOut: (notice?: string) => Promise<void>
+  /** `accountDeleted`: the account is gone, so a saved session that won't come off the phone doesn't stop this. */
+  signOut: (notice?: string, accountDeleted?: boolean) => Promise<void>
   exitOffline: () => void
   configError: string | null
   /** Send the sign-up confirmation email again. */
@@ -779,13 +780,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null, needsConfirmation }
   }
 
-  async function signOut(everywhere = true, notice?: string): Promise<void> {
+  async function signOut(everywhere = true, notice?: string, accountDeleted = false): Promise<void> {
     // First, so the sign-out event that follows isn't taken for the server's.
     now.current.user = null
     now.current.launched = null
     // It may promise something for the account that is closing.
     dismissToast()
-    await endSession(everywhere)
+    await endSession(everywhere).catch((err) => {
+      if (!accountDeleted) throw err
+      console.error('Removing the deleted account’s session failed:', err)
+    })
     close()
     if (notice) setEndedNotice(notice)
     setPasswordRecovery(false)
@@ -864,7 +868,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         canLeave,
         leaveSavedAccount,
         saveGuestWithEmail,
-        signOut: (notice) => signOut(true, notice),
+        signOut: (notice, accountDeleted) => signOut(true, notice, accountDeleted),
         exitOffline,
         configError,
         sendPasswordReset,

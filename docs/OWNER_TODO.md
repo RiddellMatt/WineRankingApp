@@ -14,9 +14,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
-- [ ] [#708](https://github.com/RiddellMatt/WineRankingApp/pull/708): Account deletion: plain words when the connection drops, and during a slow delete (#662)
-- [ ] [#715](https://github.com/RiddellMatt/WineRankingApp/pull/715): Turn off notifications on a phone that signs out
-- [ ] [#719](https://github.com/RiddellMatt/WineRankingApp/pull/719): Reactions: one write rule in line with what the app does (#692)
 
 ### Do now, on your phone
 
@@ -47,14 +44,14 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
 3. [Move decantiwine.com to Cloudflare](#move-the-website-to-cloudflare-then-make-the-repo-private), so the repo can go private. About 15 minutes.
-4. [Turn on AI scan (Gemini) billing with a monthly cap](#launch-plan-547-2026-12-23) (#597). You chose the paid tier so Decanti can be offered in Europe; the photo notice (#616) can't go live before it's on.
+4. [Confirm the AI scan billing project](#ai-scan-billing-one-thing-to-confirm-597) (#597), 1 minute. The photo question (#639) waits on it.
 5. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
 6. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
 7. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
 8. CellarTracker export for the importer test ([#231](https://github.com/RiddellMatt/WineRankingApp/issues/231)); [old image links](#website-badges-and-icon-515) in the emails and listings.
 9. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
 10. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
-11. [Three Apple secrets in Supabase](#apple-sign-in-and-account-deletion-615), before the next iPhone build. A possible App Review rejection without them.
+11. [New Apple sign-in secret in Supabase](#apple-sign-in-secret-for-android-and-web-637). Continue with Apple on Android and web stops when it expires, at most 6 months after it was made.
 
 ### Waiting for the next TestFlight build
 
@@ -70,17 +67,43 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ## To do
 
+### Apple sign-in secret for Android and web (#637)
+
+Added 2026-12-26 by the day shift. Supabase's docs say the browser sign-in with Apple needs a generated secret that lasts at most 6 months. Claude can't read the live one or its age, so replace it. Do these in order, at a computer.
+
+- [ ] **Check the bundle ID is second in Supabase's Client IDs** (2026-12-26, issue #637). Supabase dashboard → Authentication → Sign In / Providers → Apple → **Client IDs** should read `com.northline.decanti.auth,com.northline.decanti`. You don't need to check that the first one is right: on 2026-12-26 (17:29 UTC) Claude loaded the public sign-in address, and it sent Apple `com.northline.decanti.auth`. What comes after it can't be seen from outside. If `com.northline.decanti` is missing, add it after the first one, with a comma, and save. If anything else differs, leave it and tell Claude.
+- [ ] **Generate a new secret and paste it** (2026-12-26, issue #637). Don't put the secret or the `.p8` file in the repo or a chat.
+  1. In Firefox or Chrome (not Safari), open [Supabase's Apple guide](https://supabase.com/docs/guides/auth/social-login/auth-apple) and find its secret generator.
+  2. Fill it in: **Account ID** is your Team ID (Apple Developer → Membership details), **Service ID** is `com.northline.decanti.auth`, and the key is the `.p8` file of your Sign in with Apple key (its Key ID is under Apple Developer → Keys, if asked). If you no longer have the file, create a new key (`mobile/APPLE_SIGN_IN.md`, 1C). **Don't revoke the old key** until the new secret passes the test below: other secrets, including the account-deletion ones (#615), may use it.
+  3. Note the **Valid until** date the generator shows (180 days ahead).
+  4. Paste the result into **Secret Key (for OAuth)** and save. This overwrites the old secret.
+  Why: if the secret expires, Continue with Apple stops working on Android and in the browser, with nothing to warn us. The native iPhone sheet isn't affected.
+- [ ] **Test sign-in with Apple in the browser** (2026-12-26, issue #637). On a computer, open `https://wqkllahjpusemdpznxfb.supabase.co/auth/v1/authorize?provider=apple` and sign in. This is the flow Android uses. You should end up on decantiwine.com. Go by the message on that page, not the address (the page clears it):
+  - **"Your email is confirmed"**: it works. The wording is about email because the page is shared with sign-up emails.
+  - **"That link didn't work"**, or an error on Apple's own page: it failed. Check the Account ID, the Service ID, the Key ID if you typed it, and that the `.p8` is your Sign in with Apple key, generate again, paste again and retest. If it fails again, tell Claude. The iPhone's native sign-in sheet keeps working meanwhile.
+
+  This may create a Decanti account for your Apple ID.
+- [ ] **Tell Claude the "Valid until" date** (2026-12-26, issue #637). Claude writes it in `mobile/APPLE_SIGN_IN.md` and files the dated reminder.
+- [ ] **Renew the secret 5 months after the date you generated it** (2026-12-26, issue #637). Same steps as above (`mobile/APPLE_SIGN_IN.md`, 2A). A session swaps this line for a dated one once you report the date.
+
+### AI scan billing: one thing to confirm (#597)
+
+- [ ] **Check that billing is on the right project** (2026-12-26, issue #597). About 1 minute, at a computer, before the photo question (#639) merges.
+  1. In Google AI Studio, on the **API keys** page, check that Decanti's key belongs to the project billing is on, and that it shows a paid tier.
+  2. Tell Claude in chat. Never paste the key.
+  Why: the wording in #639 is only true if this key is on the paid tier. The cap is settled: $25 a month, prepaid (Matt, 2026-12-26).
+
+### Signing out turns off notifications (#646)
+
+Nothing to deploy or apply: the change is only in the app, so it needs a build from `main` after it merges.
+
+- [ ] **Check it on your iPhone, on the next TestFlight build** (2026-12-26, #646). You need a second account to send friend requests from. Use a test account on the phone, with notifications allowed. (1) Sign out, send that account a friend request from the other one: nothing should arrive. (2) Sign in again and send another: it should arrive, and the phone shouldn't ask about notifications again. (3) Turn on Airplane Mode, sign out, close the app, turn Airplane Mode off and send one more: nothing should arrive. (4) Sign in to a different account on the phone, and send a request to each account: only the one signed in now should arrive. (5) If you have an iPhone that still has the older build: sign out there, install the new build, open the app once on the welcome screen, then send that account a request: nothing should arrive. Tell Claude what you saw. Why: a shared, lent or sold phone must not go on showing someone's notifications, and only a real iPhone can prove it.
+
 ### Apple sign-in and account deletion (#615)
 
-Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). Do these in order.
+Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). The three secrets are in and the server function is live since 2026-12-26 (version 11). Do these in order.
 
-- [ ] **Add three secrets in Supabase** (2026-12-25, issue #615). Supabase → Edge Functions → Secrets. Never paste them in chat.
-  1. `APPLE_SIWA_KEY_ID`: the Key ID of the Sign in with Apple key (Apple Developer → Keys; `mobile/APPLE_SIGN_IN.md`, 1C).
-  2. `APPLE_SIWA_TEAM_ID`: your Team ID (Apple Developer → Membership details).
-  3. `APPLE_SIWA_KEY_P8`: the full text of that key's `.p8` file. If you no longer have the file, create a new key with Sign in with Apple enabled. Don't use the push key unless it also has Sign in with Apple enabled.
-  Why: without them the account is still deleted, but Apple isn't told, and App Review can reject an app for that.
-- [ ] **Tell Claude the secrets are in** (2026-12-25, issue #615). Claude then deploys the `delete-account` function and checks it. It is safe for the builds people have now.
-- [ ] **Ask for an iPhone build after that** (2026-12-25, issue #615). Apple's confirmation sheet at deletion is new native code, so it needs a new TestFlight build.
+- [ ] **Ask for an iPhone build** (2026-12-25, issue #615). Apple's confirmation sheet at deletion is new native code, so it needs a new TestFlight build.
 - [ ] **Check it once on your iPhone, before the App Store submission** (2026-12-25, issue #615). Use a throwaway account made with Continue with Apple, never your own:
   1. More → Edit profile → Delete account, type DELETE, tap Delete account. Apple's sheet opens. Close it: nothing is deleted.
   2. Tap Try again and confirm. The welcome screen opens and says nothing about Apple.
@@ -239,12 +262,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   2. Google shows a TXT record. Add it at GoDaddy, which hosts this domain's DNS (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify. (Corrected 2026-12-24: the domain's name servers are GoDaddy's, not Cloudflare's.)
   3. Tell Claude when it's verified, or comment on #598.
   Why: the website has no traffic measurement, and Search Console only collects data from the day it's set up.
-- [ ] **Turn on billing for the AI scans (Gemini), with a monthly cap** (2026-12-12; you decided on the paid tier, with Europe included, in chat on 2026-12-25. Tracked as [#597](https://github.com/RiddellMatt/WineRankingApp/issues/597)). About 15 minutes, before the release build (planned 2027-01-15 to 01-18).
-  1. In Google AI Studio, click **Set up billing** on Decanti's key. If it asks you to prepay, the minimum is usually $5; credits expire after 12 months.
-  2. On the **Spend** page, set **Monthly spend cap**. $25 was suggested as a start, to revisit at release. It can lag by about 10 minutes, so you could go slightly over.
-  3. Run one real scan in the app.
-  4. Tell Claude it's on, and the cap you set, or comment on #597, so the privacy policy can be checked against it.
-  Why: Google's terms allow only the paid tier for apps offered in the EEA. On the free tier Google may also use people's photos, and scans fail for everyone once its daily limit is hit. The in-app photo notice (#616) can't go live before this.
 
 ### Menu scan wine types (#537)
 
@@ -594,9 +611,14 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Add three secrets in Supabase** (2026-12-25, issue #615). Done 2026-12-26: Matt said in chat that all three are set. Claude can't read them, so whether Apple accepts them shows only in the iPhone check, under [Apple sign-in and account deletion](#apple-sign-in-and-account-deletion-615).
+- [x] **Tell Claude the secrets are in** (2026-12-25, issue #615). Done 2026-12-26: `delete-account` version 11 is live from `main`, sign-in still required. Checked with a throwaway guest account: no session is refused, no confirmation is refused, and a confirmed delete removed it.
+- [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). Cap: $25 a month, prepaid. The project is still open, under [AI scan billing: one thing to confirm](#ai-scan-billing-one-thing-to-confirm-597).
 - [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.
 - [x] **Let Claude deploy `dispatch-notification-push`** (2026-12-25, issue #610). Deployed 2026-12-26 UTC as version 22, after pull request #667 merged. A real call answered 200, and the log shows no errors.
 - [x] **Change the profiles that still have the old default, once** (2026-12-25, issue #610). Done 2026-12-26 UTC, after Matt's yes in the Decisions chat: 4 profiles are now "Wine lover", and no other name changed.
+- [x] **Apply the reaction rules migration** (2026-12-26, #692, PR #719). Done 2026-12-26 with Matt's OK in chat ("Apply and test"): `20270102_reaction_write_rules.sql` is live, and the read-only check gave 4 rows, all true.
+- [x] **One live test between the two test accounts** (2026-12-26, #692). Done 2026-12-26: Freetester reacted, changed the reaction and removed it, on a wine and on a test badge. All 6 steps passed with exactly 4 notices, and everything the test added was removed.
 - [x] **Close #511** (whites named by place labelled red). Done 2026-12-25 by the day shift: fixed on `main` by #544, re-read in the code; closed with the evidence on the issue. Your own menu-scan test stays on #537.
 - [x] **#430, confirm the scheduled scan-photo clean-up ran.** Done 2026-12-25: four scheduled runs succeeded (12-22 to 12-25) and no scan photo older than 48 hours is left. Closed.
 - [x] **OK the migration `20261229_free_cellar_edit_stored.sql`** (2026-12-25, #581). Done 2026-12-26, after Matt's approval in the night shift's chat: applied before #682 merged. The live function has the new clause and still stops at 20 wines.

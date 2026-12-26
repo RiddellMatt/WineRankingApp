@@ -38,24 +38,33 @@ appId: com.northline.decanti
     timeout: 15000
 - takeScreenshot: source
 - tapOn: "Photo Library"
-# The picker names a photo by its date. The simulator's own should be from 2018 or
-# earlier, so the one from the 2020s is the menu the script has just added. A wrong
-# photo can't pass: the results wouldn't name its wines.
+# The picker names a photo by its date, perhaps without the year. The menu says it
+# was taken on June 15, 2021; the simulator's own photos should be from March,
+# August and October of 2018 or earlier. Should iOS go by the day it was added
+# instead, a year in the 2020s finds it too. A wrong photo can't pass: the
+# results wouldn't name the menu's wines.
 - extendedWaitUntil:
-    visible: "Photo, .*202[0-9].*"
+    visible: "Photo, (June 15|.*202[0-9]).*"
     timeout: 45000
 - takeScreenshot: picker
-- tapOn: "Photo, .*202[0-9].*"
+- tapOn: "Photo, (June 15|.*202[0-9]).*"
 - waitForAnimationToEnd:
     timeout: 3000
-# One tap should do. If the picker stays up, it wants its own button, at the top.
+# One tap should do, as it did on iOS 16.4. The picker takes a moment to close, so
+# wait for that: only one that stays up wants its own button, at the top. Neither
+# step can fail the flow. "Scan again" and the app's evidence decide.
+- extendedWaitUntil:
+    notVisible: "Photo, (June 15|.*202[0-9]).*"
+    timeout: 15000
+    optional: true
 - runFlow:
     when:
-      visible: "Photo, .*202[0-9].*"
+      visible: "Photo, (June 15|.*202[0-9]).*"
     commands:
       - tapOn:
           text: "Add|Choose|Done"
-          above: "Photo, .*202[0-9].*"
+          above: "Photo, (June 15|.*202[0-9]).*"
+          optional: true
 # Only results have this button. Which wines they name is the app's own evidence.
 - extendedWaitUntil:
     visible: "Scan again"

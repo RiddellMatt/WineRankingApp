@@ -37,6 +37,8 @@ elif a[0] == "ui" and a[2] == "content_size":
     open(root + "/size", "w").write(a[3])
 elif a[0] == "addmedia" and env("FAKE_NO_PHOTOS"):
     sys.exit("addmedia: busy")
+elif a[0] == "addmedia" and env("FAKE_PHOTOS_HANG"):
+    time.sleep(30)
 elif a[0] == "get_app_container":
     print(root + "/data")
 elif a[0] == "launch" and not any(x.startswith("--stdout=") for x in a):
@@ -91,7 +93,13 @@ for last; do :; done
 name=$(basename "$last" .yaml)
 [ -z "$FAKE_LATE_BAR" ] || [ -f "$FAKE_ROOT/measured" ] || exit 1
 [ -f "$FAKE_ROOT/app-pid" ] && kill "$(cat "$FAKE_ROOT/app-pid")"
-mkdir -p takeScreenshot && echo png > takeScreenshot/open.png
+# Its files are where 2.14.0 puts them, copied from a real failing run: a folder
+# per run, then per flow. A step that missed leaves what was on the screen, and
+# the rest only comes at the end, so a flow that is stopped has no commands.json.
+kept="$PWD/2026-12-26_162059/$name"
+mkdir -p "$kept/takeScreenshot" "$kept/logs" "$kept/screen-hierarchy" && echo png > "$kept/takeScreenshot/open.png"
+missed() { [ -n "$FAKE_NO_HIERARCHY" ] || printf '{\n  "attributes" : {\n    "text" : "%s"\n  }\n}' "$2" > "$kept/screen-hierarchy/$1.json"; }
+[ -z "$FAKE_EARLY_MISS" ] || missed step-004-tapOnElement-Not_Now "Welcome"
 [ "$name" = "$FAKE_FLOW_HANGS" ] && exec /bin/sleep 30
 [ "$FAKE_FLOW_HANGS" = all ] && exec /bin/sleep 30
 # The app's own lines: its measurements, and one "opened" for each restart.
@@ -104,7 +112,8 @@ done
 n=\${FAKE_RELAUNCHES:-$(sed -n 's/^# relaunches: //p' "$last")}
 while [ "\${n:-0}" -gt 0 ]; do echo "DECANTI_SCREEN opened=cellar" >> "$log"; n=$((n - 1)); done
 [ -z "$FAKE_RELAUNCH_CRASH" ] || printf '{}\\n{"pid": 4242, "termination": {"reasons": ["boom"]}}' > "$FAKE_ROOT/App-late.ips"
-[ "$name" != "$FAKE_FLOW_FAILS" ]
+echo '[ ]' > "$kept/commands.json"
+[ "$name" != "$FAKE_FLOW_FAILS" ] || { missed step-006-assertCondition-Photo_Library "Hello picker"; exit 1; }
 `
 
 const pinnedChecksum = () => readFileSync(join(ROOT, 'scripts/sim-prepare.sh'), 'utf8').match(/^MAESTRO_SHA256=(.*)$/m)?.[1] ?? ''
@@ -125,11 +134,12 @@ function run(script: string, env: Record<string, string>, bins: Record<string, s
     }
     const done = spawnSync('bash', [join(ROOT, 'scripts', script)], {
       cwd: dir, encoding: 'utf8', timeout: 60_000,
-      env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, CM_BUILD_DIR: dir, FAKE_ROOT: dir, OPEN_WAIT: '3', FLOW_WAIT: '10', BOOT_WAIT: '10', CRASH_DIR: dir, CRASH_WAIT: '1', MEASURE_WAIT: '2', ...env },
+      env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, CM_BUILD_DIR: dir, FAKE_ROOT: dir, OPEN_WAIT: '3', FLOW_WAIT: '10', BOOT_WAIT: '10', PHOTO_WAIT: '2', CRASH_DIR: dir, CRASH_WAIT: '1', MEASURE_WAIT: '2', ...env },
     })
     const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '')
+    const seen = `screenshots/${existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).find((file) => file.endsWith('-hierarchy.log')) ?? '-' : '-'}`
     return {
-      status: done.status, output: done.stdout + done.stderr, calls: read('calls.log').split('\n').filter(Boolean),
+      status: done.status, seen: read(seen), output: done.stdout + done.stderr, calls: read('calls.log').split('\n').filter(Boolean),
       flows: read('screenshots/flows.log').split('\n').filter((line) => line.startsWith('DECANTI_FLOW')),
       console: read('screenshots/app-console.log'), logs: existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).filter((file) => file.endsWith('.log')) : [],
       flowLog: read('screenshots/flows.log'), textLog: read('screenshots/text-size.log'), devices: read('screenshots/devices.log'),
@@ -177,6 +187,24 @@ test('a flow ends in one PASS or FAIL line per text size, and one FAIL fails the
   assert.equal(bad.status, 1)
   assert.deepEqual(bad.flows, [`DECANTI_FLOW FAIL name=tab-bar size=default device=${SE}`, `DECANTI_FLOW PASS name=menu-reminder size=default device=${SE}`])
   assert.match(bad.output, /Maestro stopped with exit code 1/)
+})
+
+test('what Maestro could see is kept when a flow fails or is stopped, and a run without it says so', () => {
+  const env = { SIM_SCREENS: 'none', SIM_FLOWS: 'tab-bar', FLOW_WAIT: '3' }
+  const failed = shoot({ ...env, FAKE_FLOW_FAILS: 'tab-bar', FAKE_EARLY_MISS: '1' })
+  assert.match(failed.seen, /^== step-004-tapOnElement-Not_Now\.json\n[\s\S]*"Welcome"[\s\S]*\n== step-006-assertCondition-Photo_Library\.json\n[\s\S]*"Hello picker"/)
+  assert.match(failed.output, new RegExp(`exit code 1; its log is ${SE}-flow-tab-bar\\.log; what was on screen when a step missed is in ${SE}-flow-tab-bar-hierarchy\\.log\\.`))
+  // Stopped: only an earlier miss was written by then.
+  const stopped = shoot({ ...env, FAKE_FLOW_HANGS: 'tab-bar', FAKE_EARLY_MISS: '1' })
+  assert.match(stopped.seen, /^== step-004-[\s\S]*"Welcome"/)
+  assert.match(stopped.output, /timed out after 3 seconds; what was on screen when a step missed is in \S+-hierarchy\.log\./)
+  for (const none of [{ FAKE_FLOW_FAILS: 'tab-bar', FAKE_NO_HIERARCHY: '1' }, { FAKE_FLOW_HANGS: 'tab-bar' }]) {
+    const out = shoot({ ...env, ...none })
+    assert.equal(out.status, 1)
+    assert.match(out.output, /; no view of the screen was saved\./)
+    assert.ok(!out.logs.some((file) => file.includes('hierarchy')), 'an empty file would look like an empty screen')
+  }
+  assert.ok(!shoot(env).logs.some((file) => file.includes('hierarchy')))
 })
 
 test('text that did not grow fails the flow too', () => {
@@ -561,7 +589,7 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
     // Under a name only where the flow has already brought that name on screen.
     for (const [, anchor] of body.matchAll(/below: "(.*)"/g)) assert.ok(['Not enough to score this one', 'Fortified'].includes(anchor), `${flow}: ${anchor}`)
     // The iPhone's photo picker isn't the app's, so its photo is named by the flow alone.
-    for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) if (!(flow === 'menu-scan' && anchor === 'Photo, .*202[0-9].*')) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
+    for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) if (!(flow === 'menu-scan' && anchor.startsWith('Photo, '))) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
     // Maestro takes the match nearest to the anchor. A menu card behind the form has this button too, and can be nearer (run 1 of #648).
     assert.ok(!/text: "Add to cellar"\n +below: "Fortified"/.test(body), `${flow}: may tap a card behind the form`)
   }
@@ -597,6 +625,12 @@ test('a picture goes into the photo library once, and a flow without it fails', 
   assert.equal(none.status, 1)
   assert.match(none.output, /flow menu-scan at text size default: the simulator didn't take the picture sample-menu\.jpg/)
   assert.ok(!none.calls.some((call) => call.startsWith('maestro')))
+  // A photo library that never answers is stopped, once: more tries would use up the build.
+  const hung = shoot({ SIM_SCREENS: 'none', SIM_FLOWS: 'menu-scan tab-bar', FAKE_PHOTOS_HANG: '1' })
+  assert.equal(hung.status, 1)
+  assert.match(hung.output, /flow menu-scan at text size default: the simulator's photo library didn't answer within 2 seconds, so the picture sample-menu\.jpg isn't in it/)
+  assert.equal(hung.calls.filter((call) => call.startsWith('addmedia')).length, 1)
+  assert.deepEqual(hung.flows, [`DECANTI_FLOW FAIL name=menu-scan size=default device=${SE}`, `DECANTI_FLOW PASS name=tab-bar size=default device=${SE}`])
   // As a screen it would find the wines of the one before it.
   assert.match(run('sim-prepare.sh', { SIM_SCREENS: 'ocr first-run' }).output, /SIM_SCREENS can't have 'first-run'/)
 })

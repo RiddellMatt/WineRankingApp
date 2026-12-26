@@ -1,0 +1,1 @@
+- [ ] **#637 (Android, the first Android build):** after Matt has pasted the new Apple secret in Supabase, tap Continue with Apple signed out: the browser opens Apple, and signing in returns to the app signed in. If wrong, Android users cannot sign in with Apple. Queued 2026-12-26 by the day shift.
