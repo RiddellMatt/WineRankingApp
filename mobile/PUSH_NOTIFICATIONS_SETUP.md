@@ -80,7 +80,7 @@ Add each secret **by exact name** (case-sensitive):
 
 | Secret name | What to put |
 |-------------|-------------|
-| `PUSH_DISPATCH_SECRET` | Long random string you invent (e.g. `openssl rand -hex 32`). **Same value** goes in Supabase Vault as `push_dispatch_secret`, in Part D (in the repo, not yet live, #694). |
+| `PUSH_DISPATCH_SECRET` | Long random string you invent (e.g. `openssl rand -hex 32`). **Same value** goes in Supabase Vault as `push_dispatch_secret`, in Part D. |
 
 ### C2. Android — Firebase Cloud Messaging
 
@@ -115,7 +115,7 @@ After saving secrets, **redeploy** `dispatch-notification-push` if Supabase prom
 
 ## Part D — Vault secret and migration (notifications → push)
 
-**In the repo, not yet live (#694).** The steps for the live project, in order, are in the to-do list (`docs/OWNER_TODO.md`, "Push secret from Vault"). Until they are done, the live project still has its earlier set-up.
+**Live since 2026-12-26 (#694).** The steps below are for setting up another project, or for changing the secret.
 
 A trigger on `notifications` calls `dispatch-notification-push` for each new row (friend request, reaction, etc.). It reads the secret from Supabase Vault on each call, so the value is never typed into a trigger or a job.
 
@@ -148,7 +148,7 @@ Between 2 and 3, pushes fail and are not sent again (the notice in the app stays
 
 1. Apply the migration `supabase/migrations/20261206_pro_trials.sql` (`supabase db push`).
 2. Deploy: `npx supabase functions deploy send-trial-reminders --project-ref wqkllahjpusemdpznxfb`
-3. Create the job in the **SQL Editor**, after Part D. It reads the secret from Vault, so there is no header to type (in the repo, not yet live, #694):
+3. Create the job in the **SQL Editor**, after Part D. It reads the secret from Vault, so there is no header to type:
 
    ```sql
    select cron.schedule(
