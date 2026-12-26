@@ -3,12 +3,14 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import test from 'node:test'
+import { testParts } from './test-parts.ts'
 
 // The simulator run's text sizes, real taps and older iOS (#611), with
 // stand-ins for xcrun, maestro and the downloads: no Mac, no build.
 
 const ROOT = new URL('..', import.meta.url).pathname
+// Slow, so it runs in three parts at once.
+const { test, startPart } = testParts('sim-flows')
 const FLOWS = readdirSync(join(ROOT, 'mobile/flows')).map((file) => file.replace(/\.yaml$/, ''))
 const LARGEST = 'accessibility-extra-extra-extra-large'
 const SE = 'iPhone-SE-3rd-generation'
@@ -495,6 +497,8 @@ test('a flow can change the text size with the app open, and is measured again',
   }
 })
 
+startPart(2)
+
 test('app-icon passes only with exactly its own four restarts and no crash', () => {
   const env = { SIM_RUNTIME: '16.2', FAKE_RUNTIMES: '16.2', SIM_CONFIGURATION: 'Release', SIM_TEXT_SIZES: '' }
   const good = quick('app-icon', env)
@@ -583,6 +587,8 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
   }
   assert.match(readFileSync(join(ROOT, 'mobile/flows/menu-reminder.yaml'), 'utf8'), /visible: "Want to try \?\\\\\(2\\\\\)"/)
 })
+
+startPart(3)
 
 test('the first-run flows start on a fresh install, and fail without any one line of the app’s evidence', () => {
   const env = { SIM_RUNTIME: '16.4', FAKE_RUNTIMES: '16.4', SIM_CONFIGURATION: 'Release', SIM_TEXT_SIZES: '' }

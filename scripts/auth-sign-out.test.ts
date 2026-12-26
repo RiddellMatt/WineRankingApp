@@ -5,13 +5,11 @@
  * `mountAuth` runs the effects too, to see which account the app would open.
  *
  * Many tests wait out real seconds, one after another, so the file runs in three
- * parts at once: this file is part 1, and auth-sign-out-2 and -3 load it for the
- * others. `startPart` marks where each begins. A part keeps the tests' order,
- * because some rely on the ones before them to clear up a failed renewal.
+ * parts at once (test-parts.ts). Keep the order: some tests rely on the ones
+ * before them to clear up a failed renewal.
  */
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
-import nodeTest, { after, beforeEach, type TestContext } from 'node:test'
+import { after, beforeEach, type TestContext } from 'node:test'
 import { createClient } from '@supabase/supabase-js'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
@@ -19,16 +17,9 @@ import { createServer } from 'vite'
 import { createSavedSession } from '../src/lib/savedSession.ts'
 import { COULD_NOT_REACH, GUEST_FAILED } from '../src/lib/supabaseConfig.ts'
 import type { useAuth } from '../src/context/AuthContext.tsx'
+import { testParts } from './test-parts.ts'
 
-const PART = Number(process.env.AUTH_SIGN_OUT_PART ?? 1)
-let current = 1
-const startPart = (part: number) => {
-  assert.ok(existsSync(new URL(`./auth-sign-out-${part}.test.ts`, import.meta.url)), `part ${part} has no file to run it`)
-  current = part
-}
-const test = (name: string, run: (t: TestContext) => Promise<void>) => {
-  if (current === PART) void nodeTest(name, run)
-}
+const { test, startPart } = testParts('auth-sign-out')
 
 const KEY = 'sb-fakeproj-auth-token'
 const APP_ONLY = { status: 'error', message: 'Google and Apple sign-in work in the Decanti app.' }
