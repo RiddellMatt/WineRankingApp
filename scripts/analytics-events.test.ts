@@ -326,3 +326,18 @@ test('identifying a test account with analytics unconfigured sends nothing and d
   assert.doesNotThrow(() => analytics.identifyUser('u-test', { email: 'testdecanti+tf1@gmail.com' }))
   analytics.resetAnalyticsUser()
 })
+
+test('signing out keeps the build labels, so a sign-up right after it still counts as a release (#393)', () => {
+  let registered: Record<string, string> = { platform: 'ios', app_env: 'release', left_over: 'old account' }
+  const ph = {
+    // posthog-js clears everything set with register() here.
+    reset: () => {
+      registered = {}
+    },
+    register: (labels: Record<string, string>) => {
+      registered = { ...registered, ...labels }
+    },
+  }
+  analytics.resetKeepingLabels(ph as never, { platform: 'ios', app_env: 'release', app_version: '1.0' })
+  assert.deepEqual(registered, { platform: 'ios', app_env: 'release', app_version: '1.0' })
+})
