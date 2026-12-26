@@ -1,0 +1,49 @@
+# A new person's real first launch, with a stand-in server: the welcome screen, "Try it first",
+# an empty cellar, then a first wine that has to reach the server once (#519, #648).
+# screen: welcome
+# fresh: yes
+# server: yes
+# needs: server-reached start-empty welcome guest empty-cellar cellar:1:Simulator-Red
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- takeScreenshot: welcome
+- tapOn: "Try it first, no account needed"
+# A signed-in person is asked straight away, and the question covers the cellar.
+# Refused, so the simulator never asks Apple for a push address.
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 30000
+- takeScreenshot: prompt
+- tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible: "Tried ?\\(0\\)"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: empty
+- tapOn: "Add"
+# At the top of the page, so nothing to scroll (scripts/render-first-run.mjs checks that it's clear of the tab bar).
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Simulator Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- takeScreenshot: saved
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Simulator Red, show details"
+    timeout: 15000
+- takeScreenshot: first-wine

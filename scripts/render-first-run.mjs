@@ -1,11 +1,15 @@
 /**
- * Replays the `first-run` and `menu-scan` simulator flows (#519) in Chromium at
+ * Replays the `first-run`, `menu-scan` and `guest-first-run` simulator flows (#519) in Chromium at
  * the iPhone SE's size: a real screenshot build, a stand-in for the phone's file
  * plugin and tab bar, and the app's real OCR on the real sample picture. The
  * evidence each flow needs is read from its .yaml. Chromium is not a phone: it
  * can't show the iOS photo picker or WebKit. Run by hand (needs Playwright):
  *
- *   node scripts/render-first-run.mjs [--out <folder>]
+ *   node scripts/render-first-run.mjs [--out <folder>] [--flow <flow>]
+ *
+ * `guest-first-run` (#648) talks to the simulator's own stand-in server
+ * (harness/standIn.mjs) over real HTTP, permission requests included, and also
+ * needs that server's verdict.
  *
  * Each flow then runs again once per deliberate break, and has to fail for it.
  * Prints FIRST_RUN_REPLAY lines; exit code 1 when one isn't as it should be.
@@ -14,14 +18,17 @@ import { execFileSync, execSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
+import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import sharp from 'sharp'
+import { createStandIn } from './harness/standIn.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const { chromium } = createRequire(import.meta.url)(join(execSync('npm root -g').toString().trim(), 'playwright'))
-const out = parseArgs({ options: { out: { type: 'string' } } }).values.out ?? mkdtempSync(join(tmpdir(), 'first-run-'))
+const args = parseArgs({ options: { out: { type: 'string' }, flow: { type: 'string' } } }).values
+const out = args.out ?? mkdtempSync(join(tmpdir(), 'first-run-'))
 mkdirSync(out, { recursive: true })
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 const MENU = readFileSync(join(ROOT, 'scripts/fixtures/sample-menu.jpg'))
@@ -30,14 +37,20 @@ const SHORT_MENU = await sharp(MENU).composite([{ input: { create: { width: 1200
 const NO_MENU = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#5a7d4f' } }).jpeg().toBuffer()
 
 /** Runs before the app: the phone's file plugin and its tab bar. */
-function pretendPhone({ screen, seeded, loseWines, css, loading }) {
+function pretendPhone({ screen, seeded, loseWines, css, loading, app }) {
   const files = { 'screenshot-start.txt': screen }
+  const kept = new Map()
   window.phoneFiles = files
   window.webkit = { messageHandlers: { bridge: { postMessage() {} } } }
   const plugin = (name, ...methods) => ({ name, methods: methods.map((method) => ({ name: method, rtype: method === 'addListener' ? 'callback' : 'promise' })) })
   window.Capacitor = {
-    PluginHeaders: [plugin('Filesystem', 'readFile', 'writeFile', 'appendFile'), plugin('SplashScreen', 'hide'), plugin('TabBar', 'show', 'hide', 'setTabs', 'addListener', 'removeAllListeners')],
-    nativePromise: async (name, method, { path, data } = {}) => {
+    PluginHeaders: [plugin('Filesystem', 'readFile', 'writeFile', 'appendFile'), plugin('Preferences', 'get', 'set', 'remove'), plugin('PushNotifications', 'checkPermissions', 'requestPermissions'), plugin('SplashScreen', 'hide'), plugin('TabBar', 'show', 'hide', 'setTabs', 'addListener', 'removeAllListeners')],
+    nativePromise: async (name, method, { path, data, key, value } = {}) => {
+      if (name === 'PushNotifications') {
+        if (method === 'requestPermissions') window.notificationsAsked = (window.notificationsAsked ?? 0) + 1
+        return { receive: window.notificationsAsked ? 'denied' : 'prompt' }
+      }
+      if (name === 'Preferences') return method === 'get' ? { value: kept.get(key) ?? null } : void (method === 'set' ? kept.set(key, value) : kept.delete(key))
       if (name !== 'Filesystem') return {}
       if (method === 'readFile' || method === 'appendFile') if (!(path in files)) throw new Error('File does not exist.')
       if (method === 'readFile') return { data: files[path] }
@@ -49,10 +62,32 @@ function pretendPhone({ screen, seeded, loseWines, css, loading }) {
       return Promise.resolve('1')
     },
   }
+  // A fault in the app, as far as the server can tell: `change` sees each request to it.
+  if (app) {
+    const send = window.fetch.bind(window)
+    const faults = {
+      'sends the wine twice': (at, init, go) => (at === 'POST /rest/v1/wines' ? go().then(() => go()) : go()),
+      'never sends the wine': (at, init, go) => (at === 'POST /rest/v1/wines' ? Promise.resolve(new Response(null, { status: 201 })) : go()),
+      'sends another wine': (at, init, go) => go(at === 'POST /rest/v1/wines' ? { ...init, body: init.body.replace('Simulator Red', 'Simulator Rex') } : init),
+      'gives the wine to someone else': (at, init, go) => go(at === 'POST /rest/v1/wines' ? { ...init, body: init.body.replace(/"user_id":"1/, '"user_id":"2') } : init),
+      'makes two guests': (at, init, go) => (at === 'POST /auth/v1/signup' ? go().then(() => go()) : go()),
+      'asks for something new': (at, init, go) => (at === 'POST /rest/v1/wines' ? go(init, '/rest/v1/brand_new_table').then(() => go()) : go()),
+      'sends no token with the wine': (at, init, go) => {
+        if (at !== 'POST /rest/v1/wines') return go()
+        const headers = new Headers(init.headers)
+        headers.delete('authorization')
+        return go({ ...init, headers })
+      },
+    }
+    window.fetch = (input, init = {}) => {
+      const url = new URL(String(input))
+      return faults[app](`${init.method ?? 'GET'} ${url.pathname}`, init, (next, path) => send(path ? url.origin + path : input, next ?? init))
+    }
+  }
   if (seeded) localStorage.setItem('decanti.wines.v1', JSON.stringify([{ id: 'old', name: 'Left Behind', type: 'Red', rating: 4, ratingEnjoyment: 4, addedAt: 1 }]))
   if (loseWines) {
     const { setItem } = Storage.prototype
-    Storage.prototype.setItem = function (key, value) { if (!/wines/.test(key)) setItem.call(this, key, value) }
+    Storage.prototype.setItem = function (key, value) { if (!/wines|cellar/.test(key)) setItem.call(this, key, value) }
   }
   if (css) addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
@@ -96,7 +131,27 @@ const scanAndLeave = async (page) => {
   await page.evaluate(() => window.tapTab('more'))
 }
 
-/** `late` is the page whose code takes 5.5 s: until then React keeps the page before it, hidden, as a phone does for about 0.3 s. `fails` is the check that has to be missing or FAIL. Without it, the flow has to pass. */
+const tryItFirst = async (page) => {
+  await page.getByRole('button', { name: 'Try it first, no account needed' }).click()
+  // The flow waits for iOS's question about notifications, so the app has to ask it.
+  await page.waitForFunction(() => window.notificationsAsked === 1, null, { timeout: 15_000 })
+  await page.getByText('Tried (0)').waitFor()
+  // The flow takes a picture here.
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: join(out, 'guest-first-run-empty.png') })
+}
+const firstRunAsGuest = async (page) => {
+  await tryItFirst(page)
+  // The flow taps it without scrolling, and Playwright would scroll by itself.
+  await page.evaluate(() => window.tapTab('scan'))
+  const { y, height } = await page.getByText('Type it in').boundingBox()
+  if (y < 20 || y + height > 583) throw new Error(`"Type it in" is at ${y.toFixed(0)} to ${(y + height).toFixed(0)}, not between the status bar and the tab bar`)
+  await addAWine(page)
+}
+const GUEST = { flow: 'guest-first-run', screen: 'welcome', steps: firstRunAsGuest }
+
+/** `server` breaks the stand-in server, `app` what the app sends it. `says` is what the server's own verdict then has to say.
+ * `late` is the page whose code takes 5.5 s: until then React keeps the page before it, hidden, as a phone does for about 0.3 s. `fails` is the check that has to be missing or FAIL. Without it, the flow has to pass. */
 const CASES = [
   { flow: 'first-run', name: 'as it is', steps: addAWine },
   { flow: 'first-run', name: 'the Add tab is slow to load', steps: addAWine, late: 'ScanHub' },
@@ -117,22 +172,93 @@ const CASES = [
   { flow: 'menu-scan', name: 'the last wine takes no room', steps: scan(MENU), css: '.menu-result:last-child{display:none}', fails: 'menu-read' },
   { flow: 'menu-scan', name: 'the reader does not load', steps: scan(MENU), noReader: true, fails: 'menu-read' },
   { flow: 'menu-scan', name: 'the on-device reader never says it is reading', steps: scan(MENU), silentReader: true, fails: 'basic-scan' },
+  { ...GUEST, name: 'as it is' },
+  { ...GUEST, name: 'nothing is listening', steps: async () => {}, server: 'off', fails: 'server-reached' },
+  { ...GUEST, name: 'the web view may not read the answers', steps: async () => {}, server: 'no permission', fails: 'server-reached', says: /only the web view's permission request/, asks: 'connection' },
+  { ...GUEST, name: 'there is no way in without an account', steps: async () => {}, css: '.auth-guest{pointer-events:none}', fails: 'welcome' },
+  { ...GUEST, name: 'a wine is there already', steps: async () => {}, seeded: true, fails: 'start-empty' },
+  { ...GUEST, name: 'the account is not a guest’s', steps: tryItFirst, server: 'not a guest', fails: 'guest' },
+  { ...GUEST, name: 'the cellar is blank', steps: tryItFirst, css: '.cellar-example{display:none}', fails: 'empty-cellar' },
+  { ...GUEST, name: 'the phone keeps no wine', loseWines: true, fails: 'cellar:1:Simulator-Red' },
+  { ...GUEST, name: 'the wine is sent twice', app: 'sends the wine twice', says: /a wine arrived 2 times, not once/ },
+  { ...GUEST, name: 'the wine is never sent', app: 'never sends the wine', says: /a wine arrived 0 times, not once/ },
+  { ...GUEST, name: 'another wine is sent', app: 'sends another wine', says: /the wine is "Simulator Rex"/ },
+  { ...GUEST, name: 'the wine is someone else’s', app: 'gives the wine to someone else', says: /isn't the guest's own/ },
+  { ...GUEST, name: 'the wine comes without the guest’s token', app: 'sends no token with the wine', says: /without the guest's token: POST \/rest\/v1\/wines/ },
+  { ...GUEST, name: 'two guests are made', app: 'makes two guests', says: /2 guest accounts were made/ },
+  { ...GUEST, name: 'the app asks for something the server does not know', app: 'asks for something new', says: /doesn't know: POST \/rest\/v1\/brand_new_table/ },
 ]
 
-const dist = mkdtempSync(join(tmpdir(), 'first-run-dist-'))
-let browser
-let wrong = false
-try {
+/** Runs before the server is asked anything: what breaks it. */
+function breakServer(standIn, how) {
+  if (how === 'no permission') {
+    standIn.server.prependListener('request', (req, res) => {
+      const { writeHead } = res
+      res.writeHead = (status, headers) => writeHead.call(res, status, { ...headers, 'access-control-allow-headers': 'accept' })
+    })
+  }
+  if (how === 'not a guest') {
+    standIn.server.prependListener('request', (req, res) => {
+      const { end } = res
+      res.end = (body) => end.call(res, typeof body === 'string' ? body.replace('"is_anonymous":true', '"is_anonymous":false') : body)
+    })
+  }
+}
+
+const dists = []
+function build(server = '') {
+  const dist = mkdtempSync(join(tmpdir(), 'first-run-dist-'))
+  dists.push(dist)
   execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'mobile', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], {
-    cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, VITE_SCREENSHOT_MODE: '1', VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_POSTHOG_KEY: '' },
+    cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, VITE_SCREENSHOT_MODE: '1', VITE_TEST_SERVER: server, VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_POSTHOG_KEY: '' },
   })
-  browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'] })
-  for (const { flow, name, steps, fails, noReader, silentReader, late, logsFail, ...phone } of CASES) {
+  return dist
+}
+
+/** The app's files over real HTTP. Playwright answers permission requests itself once it handles a page's requests, so a flow with a server handles none. */
+async function serve(dist) {
+  const files = createServer((req, res) => {
+    const { pathname } = new URL(req.url, 'http://localhost')
+    try {
+      const body = readFileSync(join(dist, pathname === '/' ? 'index.html' : pathname))
+      res.writeHead(200, { 'content-type': TYPES[extname(pathname)] ?? (pathname === '/' ? 'text/html' : 'application/octet-stream') }).end(body)
+    } catch {
+      res.writeHead(404).end()
+    }
+  })
+  await new Promise((done) => files.listen(0, '127.0.0.1', done))
+  return files
+}
+
+let browser
+let files
+let wrong = false
+const cases = CASES.filter(({ flow }) => !args.flow || flow === args.flow)
+if (cases.length === 0) throw new Error(`There is no flow '${args.flow}'.`)
+try {
+  const guests = cases.some(({ flow }) => flow === GUEST.flow)
+  const dist = cases.some(({ flow }) => flow !== GUEST.flow) ? build() : ''
+  // Any free port, kept for every case: the address is in the bundle.
+  let port = 0
+  if (guests) {
+    const probe = createStandIn()
+    port = (await probe.listen(0)).port
+    await new Promise((done) => probe.server.close(done))
+    files = await serve(build(`http://127.0.0.1:${port}`))
+  }
+  browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] })
+  for (const { flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', server, says, asks = flow, ...phone } of cases) {
+    const own = flow === GUEST.flow
+    const standIn = own && server !== 'off' ? createStandIn({ log: () => {} }) : null
+    if (standIn) {
+      breakServer(standIn, server)
+      await standIn.listen(port)
+    }
     const context = await browser.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' })
     const page = await context.newPage()
     page.setDefaultTimeout(30_000)
     await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 20, bottom: 84 } })
-    await context.route('**/*', async (route) => {
+    if (!own) await context.route('**/*', async (route) => {
       const { pathname, host } = new URL(route.request().url())
       if (host !== 'localhost' || (noReader && pathname.startsWith('/ocr/'))) return route.abort()
       try {
@@ -144,34 +270,41 @@ try {
         await route.fulfill({ status: 404 })
       }
     })
-    await page.addInitScript(pretendPhone, { screen: 'first-run', ...phone })
-    await page.goto('http://localhost/')
+    await page.addInitScript(pretendPhone, { screen, ...phone })
+    await page.goto(own ? `http://localhost:${files.address().port}/` : 'http://localhost/')
     const log = async () => ((await page.evaluate(() => window.phoneFiles['screenshot-log.txt'])) ?? '').trim().split('\n')
     const has = (lines, check) => lines.some((line) => /^DECANTI_[A-Z]+ PASS /.test(line) && line.split(' ')[2] === `check=${check}`)
     let stopped = ''
-    const start = await page.waitForFunction(() => /opened=first-run/.test(window.phoneFiles['screenshot-log.txt'] ?? ''), null, { timeout: phone.seeded || phone.css ? 10_000 : 20_000 }).catch(() => null)
-    if (!start) stopped = "the screen 'first-run' never opened"
+    const start = await page.waitForFunction((opened) => window.phoneFiles['screenshot-log.txt']?.includes(opened), `opened=${screen}`, { timeout: phone.seeded || phone.css ? 10_000 : 20_000 }).catch(() => null)
+    if (!start) stopped = `the screen '${screen}' never opened`
     else {
       await page.waitForTimeout(1500)
       await page.screenshot({ path: join(out, `${flow}-start.png`) })
       await steps(page).catch((error) => (stopped = error.message.split('\n')[0]))
     }
     await page.waitForTimeout(2000)
-    if (!fails) await page.screenshot({ path: join(out, `${flow}-end.png`) })
+    if (!fails && !says) await page.screenshot({ path: join(out, `${flow}-end.png`) })
     const lines = await log()
     // As scripts/sim-screenshots.sh decides it.
     const missing = needsOf(flow).filter((check) => !has(lines, check))
     const failed = lines.filter((line) => /^DECANTI_(LAYOUT|NATIVE|DATA) FAIL /.test(line))
-    const verdict = missing.length || failed.length || stopped ? 'FAIL' : 'PASS'
-    const right = fails ? verdict === 'FAIL' && ((!logsFail && missing.includes(fails)) || failed.some((line) => line.includes(`check=${fails} `))) : verdict === 'PASS'
+    const heard = standIn ? await (await fetch(`http://127.0.0.1:${port}/stand-in/check?name=${asks}&wait=${says || fails ? 0 : 10}`)).text() : own ? 'the server never ran' : ''
+    const refused = own && !heard.startsWith(`DECANTI_SERVER_CHECK PASS name=${asks} `)
+    const verdict = missing.length || failed.length || stopped || refused ? 'FAIL' : 'PASS'
+    const right = says && !(refused && says.test(heard)) ? false : says && !fails ? verdict === 'FAIL' : fails ? verdict === 'FAIL' && ((!logsFail && missing.includes(fails)) || failed.some((line) => line.includes(`check=${fails} `))) : verdict === 'PASS'
     wrong ||= !right
-    console.log(`FIRST_RUN_REPLAY ${right ? 'PASS' : 'FAIL'} ${flow}, ${name}: the flow would ${verdict}${missing.length ? `; missing ${missing.join(' ')}` : ''}${failed.length ? `; ${failed.join('; ')}` : ''}${stopped ? `; ${stopped}` : ''}`)
-    if (!fails || !right) console.log(lines.map((line) => `    ${line}`).join('\n'))
+    console.log(`FIRST_RUN_REPLAY ${right ? 'PASS' : 'FAIL'} ${flow}, ${name}: the flow would ${verdict}${missing.length ? `; missing ${missing.join(' ')}` : ''}${failed.length ? `; ${failed.join('; ')}` : ''}${stopped ? `; ${stopped}` : ''}${refused ? `; ${heard.trim()}` : ''}`)
+    if ((!fails && !says) || !right) console.log([...lines, ...(own ? [heard.trim(), ...standIn?.record.asked.map(({ method, path }) => `  ${method} ${path}`) ?? []] : [])].map((line) => `    ${line}`).join('\n'))
     await context.close()
+    if (standIn) await new Promise((done) => {
+      standIn.server.close(done)
+      standIn.server.closeAllConnections()
+    })
   }
 } finally {
   await browser?.close()
-  rmSync(dist, { recursive: true, force: true })
+  files?.close()
+  for (const dist of dists) rmSync(dist, { recursive: true, force: true })
 }
 console.log(`Pictures: ${out}`)
 process.exitCode = wrong ? 1 : 0
