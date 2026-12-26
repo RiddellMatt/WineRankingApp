@@ -229,7 +229,7 @@ const ALIASES: Record<Field, string[]> = {
     'tasted',
     'when',
   ],
-  place: ['scan review location', 'location tasted', 'where', 'place'],
+  place: ['scan review location', 'location tasted', 'event location', 'where', 'place'],
   review: ['your review', 'tasting notes', 'tasting note', 'review', 'consumption note'],
   note: ['personal note', 'private note', 'notes', 'note', 'comments'],
   price: ['price', 'my price', 'bottle price', 'purchase price', 'cost'],
@@ -600,6 +600,10 @@ export function parseWineTable(
     columns = { ...columns, name: guess.name, rating: guess.rating }
   }
   const source = detectImportSource(header)
+  // In CellarTracker's export "Comments" counts other people's replies: it isn't a note.
+  if (source === 'cellartracker' && columns.note != null && headerKey(header[columns.note]) === 'comments') {
+    delete columns.note
+  }
 
   const cell = (row: string[], field: Field) => {
     const index = columns[field]

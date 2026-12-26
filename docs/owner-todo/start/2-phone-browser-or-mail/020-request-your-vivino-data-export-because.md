@@ -1,1 +1,1 @@
-[Vivino: make an account, rate 5 wines and request the export](#vivino-and-cellartracker-exports-for-the-importer-test-231). Release blocker, and best on a computer; first, because the file can take a while.
+[Vivino export: attach the zip when it arrives](#vivino-and-cellartracker-exports-for-the-importer-test-231). Release blocker; started 2026-12-26.
