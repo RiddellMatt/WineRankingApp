@@ -13,11 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
-- [ ] [#682](https://github.com/RiddellMatt/WineRankingApp/pull/682): Let a free account past the cap edit the wines it has (#581)
-- [ ] [#686](https://github.com/RiddellMatt/WineRankingApp/pull/686): Empty cellar: the example wine's name breaks only between words at large text
-- [ ] [#689](https://github.com/RiddellMatt/WineRankingApp/pull/689): Limit wine photo addresses to our own storage (#608)
-- [ ] [#693](https://github.com/RiddellMatt/WineRankingApp/pull/693): A reaction to a friend's badge or journey sends a notice (#622)
-- [ ] [#701](https://github.com/RiddellMatt/WineRankingApp/pull/701): Name the badge or journey in a reaction notice
 
 ### Do now, on your phone
 
@@ -610,6 +605,10 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 - [x] **Change the profiles that still have the old default, once** (2026-12-25, issue #610). Done 2026-12-26 UTC, after Matt's yes in the Decisions chat: 4 profiles are now "Wine lover", and no other name changed.
 - [x] **Close #511** (whites named by place labelled red). Done 2026-12-25 by the day shift: fixed on `main` by #544, re-read in the code; closed with the evidence on the issue. Your own menu-scan test stays on #537.
 - [x] **#430, confirm the scheduled scan-photo clean-up ran.** Done 2026-12-25: four scheduled runs succeeded (12-22 to 12-25) and no scan photo older than 48 hours is left. Closed.
+- [x] **OK the migration `20261229_free_cellar_edit_stored.sql`** (2026-12-25, #581). Done 2026-12-26, after Matt's approval in the night shift's chat: applied before #682 merged. The live function has the new clause and still stops at 20 wines.
+- [x] **OK a live check on the free test account** (2026-12-25, #581, criterion 12). Done 2026-12-26 on `testdecanti+free@gmail.com`, inside a transaction that was rolled back: with 21 tried wines and no Pro, an edit saved, a new tried wine was refused ("Free cellar is full."), and a wishlist bottle could not be moved in. The account is as it was: free, no wines.
+- [x] **OK the migration `20261231_milestone_reaction_notifications.sql`** (2026-12-25, #622). Done 2026-12-26, after Matt's approval in the night shift's chat: applied before #693 merged. One trigger calls the private function; nothing is left in `public`.
+- [x] **OK a live check between the two test accounts** (2026-12-25, #622). Done 2026-12-26: Freetester reacted to a test badge event on Testuser, Testuser got exactly one notice, and the push function (version 23, with #691's wording) answered 200 and sent to Testuser's Android token. The reaction, both notices, the test event and the friendship were removed afterwards. Not seen: the push arriving on a phone.
 Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
 
 - [x] **Decide on an outside penetration test** (2026-12-24, issue #594 pull request). Answer: after launch.
@@ -625,6 +624,7 @@ Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
   4. Tell the Decisions chat. It reads both tasks back and removes the "Never merge" line from claude-roles #52.
   Why: until then shifts can't merge their own to-do and docs updates, so those keep waiting for you.
   Done 2026-12-26: the edit was refused from other chats, so both tasks were remade with the two approved edits and the old ones turned off (Matt, in chat: "remake it if needed").
+- [x] **OK the migration `20261230_wine_photo_urls_own_storage.sql`** (2026-12-25, #608). Done 2026-12-26, after Matt's approval in the night shift's chat: 0 of 54 wines failed the rule before, the rule is on and validated, and 54 wines remain. Checked on a Testuser wine inside a transaction that was rolled back: an outside address and an empty entry were refused, an address in our own storage was accepted. Not done: adding a photo through the app itself.
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
 Added 2026-12-24 by the day shift (10:10am ET; log on #457).

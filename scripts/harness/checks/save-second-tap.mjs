@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { isPro, later, missedMember, outbox, tab, text, typeWine, withApp } from '../check-helpers.mjs'
+import { isPro, later, missedMember, outbox, refusedUpdate, tab, text, typeWine, withApp } from '../check-helpers.mjs'
 
 export const name = 'save: while one is out, a second tap does nothing, and the form says it is saving and stays put (#525)'
 
@@ -52,7 +52,7 @@ export const check = async () => {
   })
   // Refused after half a second: the double tap keeps what was typed (Add, then Mark as tried).
   const sent = []
-  const refuse = (request) => (request.method === 'POST' ? (sent.push(request.body), later(500).then(() => ({ status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } }))) : undefined)
+  const refuse = (request) => (request.method === 'POST' ? (sent.push(request.body), later(500).then(() => ({ status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } }))) : refusedUpdate(request))
   await missedMember({ extraRoutes: { '/rest/v1/wines': refuse } }, async (page, store) => {
     await page.reload()
     await store.asked(1)
