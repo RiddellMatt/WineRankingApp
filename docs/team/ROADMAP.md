@@ -8,8 +8,8 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 - **Store accounts and submission, #321 (p0, Matt).** The critical path: D-U-N-S requested 2026-12-23 (answer expected in early January), then the Apple and Google organisation accounts. If the Apple account isn't ready on 2027-01-15, the date moves, and iPhone releases without waiting for Android (Matt, 2026-12-24).
 - **Waiting for Matt's decision:**
-  - #615 (p0) Deleting an account asks Apple to revoke Sign in with Apple (PR #649, merged 2026-12-26 on Matt's OK). Still needs three secrets from Matt, a function deploy and a new iPhone build.
-  - #616 (p0) Ask before the first AI scan sends a photo to Google (PR #639, `gate:board`). Matt approved the wording, not the merge: it waits for Gemini billing (#597, p0, Matt) and one real scan on the paid key, and has to catch up with `main`.
+  - #615 (p0) Deleting an account asks Apple to revoke Sign in with Apple (PR #649, merged 2026-12-26 on Matt's OK). The three secrets are set and `delete-account` version 11 is live (2026-12-26). Whether Apple accepts them is not proven: that needs a new iPhone build and one check with a throwaway Apple-login account.
+  - #616 (p0) Ask before the first AI scan sends a photo to Google (PR #639, `gate:board`). Matt approved the wording, not the merge: Gemini billing is on since 2026-12-26 with a prepaid $25 cap, and two real scans worked; it still waits for Matt to confirm that Decanti's key is in the project with billing (#597, p0), and for his OK to merge.
 - **Building:** #648 (p1) simulator runs that settle waiting phone checks by measuring (PR #660 merged 2026-12-25 on Matt's OK, also fixing #628; #381, #388, #405, #406 and #640 settled, and #348's iOS half; next, a first run and a menu scan on iOS 16.4 for #519). #610 (p0) a neutral default display name is live on the server (PR #667 merged, migration applied, 2026-12-26); the app half goes out with the next build. #652 and #704 (p1) iOS 16.4 is the minimum version, and older Safari can read the screen-size styles (PR #676 merged 2026-12-26 on Matt's OK); they go out with the next build.
 - **Next to build (p1, specced):** #657 the Pro sheet stays open when you switch tabs; #581 a free account with 21 or more tried wines can't edit any of them.
 - **Merged, not finished:**
@@ -20,7 +20,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
   - #514 (p1) Store screenshots: the set of 16 is merged (PR #529). Left: a rebuild on the release commit in the agreed order (cellar, menu scan, wine, passport, friends), Matt's comparison with his iPhone, and the upload. The rest of the art-director audit (#479: items 7, 11, 15, 12) comes after release.
 - **Native checks:** 70 are waiting, the oldest from 2026-12-19, and no store build goes out until they are done or Matt accepts what is left. #648 is the plan for them.
 - **Other `p0`, waiting on Matt since 2026-12-18:** #235 pending launch tasks, #231 the importer against real Vivino and CellarTracker exports.
-- **Other `p1`, not specced:** account deletion #621, #662; sign-in and accounts #586, #589, #603, #637; notifications #614, #619, #622, #646; privacy and safety #550, #608, #613, #617; offline #658; large text #668; measurement #630; tests #624.
+- **Other `p1`, not specced:** account deletion #621, #662; sign-in and accounts #586, #589, #603; notifications #614, #619, #622, #646; privacy and safety #550, #608, #613, #617; offline #658; large text #668; measurement #630; tests #624.
 
 ## Next: the first 90 days after release (toward 500 new users)
 

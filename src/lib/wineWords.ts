@@ -65,6 +65,8 @@ export const STYLE_NAMES: readonly (readonly string[])[] = [
   ['fino'], ['amontillado'], ['secco'], ['frizzante'], ['dolce'], ['amabile'], ['selezione'], ['recioto'],
   ['appassimento'], ['vin', 'santo'], ['black', 'label'], ['signature', 'red'], ['classic', 'red'],
   ['founders', 'reserve'], ['winemakers', 'blend'],
+  ['manzanilla'], ['oloroso'], ['cream'], ['blue', 'label'], ['red', 'label'], ['winemakers', 'selection'],
+  ['signature', 'blend'], ['classic'], ['family', 'reserve'], ['proprietary'], ['no'], ['number'], ['lot'], ['batch'],
 ]
 
 /** One letter from a place, but a word of its own: Catena's Malbec Argentino isn't their Malbec. */
