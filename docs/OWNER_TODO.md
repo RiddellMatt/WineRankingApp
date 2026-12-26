@@ -15,6 +15,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#639](https://github.com/RiddellMatt/WineRankingApp/pull/639): Ask before the first AI scan sends a photo to Google
 - [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
 - [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
+- [ ] [#746](https://github.com/RiddellMatt/WineRankingApp/pull/746): Importer: read CellarTracker names written as codes (#231)
 
 ### Do now, on your phone
 
