@@ -12,45 +12,41 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#706](https://github.com/RiddellMatt/WineRankingApp/pull/706): Read the push secret from Vault in the trigger and the timed jobs (#694, #618)
 - [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
-- [ ] [#746](https://github.com/RiddellMatt/WineRankingApp/pull/746): Importer: read CellarTracker names written as codes (#231)
+- [ ] [#750](https://github.com/RiddellMatt/WineRankingApp/pull/750): Keep the build labels on analytics events after a sign-out (#393)
 
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-2. Approve the [support link change](#support-page-440). In the same update, approve one line of the App Store description, because it promises every wine a match score and #565 ends that. Before: "Each wine Decanti reads gets a match score based on what you have already rated, with reasons why." After: "Decanti scores the wines against what you have already rated, with reasons why."
-3. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
-4. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+2. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
+3. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
 **In your phone's browser or mail**
 
-5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-6. [Vivino export: attach the zip when it arrives](#vivino-and-cellartracker-exports-for-the-importer-test-231). Release blocker; started 2026-12-26.
-7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+4. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+5. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+6. [Search the app name for trademarks](#app-store-listing-421).
+7. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-9. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
-10. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+8. [New account, then a Sandbox purchase of the yearly plan](#launch-funnel-events-393). Release blocker: no sign-up or trial has been recorded from a release build yet.
+9. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
+10. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+11. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+12. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-3. [Confirm the AI scan billing project](#ai-scan-billing-one-thing-to-confirm-597) (#597), 1 minute. The photo question (#639) waits on it.
-4. [Google Search Console](#launch-plan-547-2026-12-23) (#598 has click-by-click directions). It only collects data from the day it's set up.
-5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
-6. Check the store text for any leftover ["8 wines"](#free-cellar-raised-to-20-wines), or ask Claude to read it.
-7. [One CellarTracker file with an accented wine](#vivino-and-cellartracker-exports-for-the-importer-test-231), release blocker, 3 minutes; [old image links](#website-badges-and-icon-515) in the emails and listings.
-8. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
-9. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+3. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
+4. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
+5. [Old image links](#website-badges-and-icon-515) in the emails and listings.
+6. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
+7. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
 ### Waiting for the next TestFlight build
 
@@ -75,24 +71,14 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   2. Tell Claude the new "Valid until" date.
   Why: when it expires, Continue with Apple stops working on Android and in the browser, with nothing to warn us. The iPhone app's own Apple sign-in isn't affected.
 
-### AI scan billing: one thing to confirm (#597)
+### Vivino export for the importer test (#231)
 
-- [ ] **Check that billing is on the right project** (2026-12-26, issue #597). About 1 minute, at a computer, before the photo question (#639) merges.
-  1. In Google AI Studio, on the **API keys** page, check that Decanti's key belongs to the project billing is on, and that it shows a paid tier.
-  2. Tell Claude in chat. Never paste the key.
-  Why: the wording in #639 is only true if this key is on the paid tier. The cap is settled: $25 a month, prepaid (Matt, 2026-12-26).
+Release blocker: the import has never been tested with a real Vivino file. CellarTracker's is done.
 
-### Vivino and CellarTracker exports for the importer test (#231)
-
-Release blocker: until 2026-12-26 the import had only been tested with made-up files. Give Claude the files by attaching them to the chat, as they came. Never commit them or attach them to an issue: the repo is public.
-
-- [ ] **Attach the Vivino export when it arrives** (2026-12-26, issue #231). Matt rated 3 wines and started the export on 2026-12-26. Attach the zip without unzipping it. If nothing has come in a few days, ask through https://www.vivino.com/contact.
+- [ ] **Attach the Vivino export when it arrives** (2026-12-26, issue #231). Matt rated 3 wines and started the export on 2026-12-26.
+  1. Attach the zip to the chat without unzipping it. Never commit it or attach it to an issue: the repo is public.
+  2. If nothing has come in a few days, ask through https://www.vivino.com/contact.
   Why: Vivino doesn't document its columns, so only a real file shows whether the import reads them.
-- [ ] **Attach one CellarTracker file that has an accented wine** (2026-12-26, issue #231). About 3 minutes, at a computer.
-  1. On cellartracker.com: Quick Links → Add Tasting Notes, for a Rosé or a Château you've had, with a score.
-  2. While signed in, open https://www.cellartracker.com/xlquery.asp?Format=csv&Table=Notes and save the file. Never add your password to that address.
-  3. Attach the saved file itself, not its text. Don't open it in Excel or Numbers first.
-  Why: accents can break in the file's own encoding, and pasted text can't show that.
 
 ### Signing out turns off notifications (#646)
 
@@ -102,11 +88,7 @@ Nothing to deploy or apply: the change is only in the app, so it needs a build f
 
 ### The question before the first AI scan (#616)
 
-- [ ] **Before merging, check the wording against Google's paid Gemini API terms** (2026-12-25, issue #616; billing is #597). About 5 minutes.
-  1. Open https://aistudio.google.com/docs/terms and find the part on Paid Services.
-  2. Confirm two things: Google doesn't use paid content to improve its products, and it logs it only for a limited time, for abuse and safety checks and for legal or regulatory disclosures. If either differs, tell Claude in chat.
-  Why: the sheet, the switch and the privacy policy all promise both. Claude read the page on 2026-12-25 and added "and for legal requirements" to match it; your own read is still the check.
-- [ ] **Run one real AI scan on a phone** (2026-12-25, issue #616), after the pull request for #616 is merged and billing is on ([the billing steps](#launch-plan-547-2026-12-23), #597).
+- [ ] **Run one real AI scan on a phone** (2026-12-25, issue #616), on the next TestFlight build. The question merged on 2026-12-26 (#639) and billing is on (#597).
   1. In the app, scan a menu, tap "Allow AI scan" and check that wines come back.
   Why: tests use a stand-in for Google, so this is the first real scan through the new question.
 
@@ -263,14 +245,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   4. Send Claude both answers, or screenshots. Don't publish anything new yet: the build with #558 should be out first.
   Why: if a European message is live, the shipped app is missing the link Google requires for changing or withdrawing consent. If none is live, European users get no consent form and the new row never shows. Refresh decides whether Google keeps requesting ads by itself while a banner is up, which matters when someone's refusal arrives late.
 
-### Launch plan (#547, 2026-12-23)
-
-- [ ] **Set up Google Search Console for decantiwine.com** (2026-12-23, issue #547; click-by-click directions are in [#598](https://github.com/RiddellMatt/WineRankingApp/issues/598), as you asked on 2026-12-24). Free, about 10 minutes, before release.
-  1. Go to https://search.google.com/search-console and add a property of type **Domain**: `decantiwine.com`.
-  2. Google shows a TXT record. Add it in Cloudflare, which hosts this domain's DNS since 2026-12-26 (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify.
-  3. Tell Claude when it's verified, or comment on #598.
-  Why: the website has no traffic measurement, and Search Console only collects data from the day it's set up.
-
 ### Menu scan wine types (#537)
 
 - [ ] **Scan three or four real menus on the next TestFlight build, including one that lists whites by place** (2026-12-23, issue #537). After the deploy above:
@@ -354,11 +328,11 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 ### Support page (#440)
 
-- [ ] **Point the store listings' support link at the new support page** (2026-12-22, issue #440). Do this after the pull request merges and `https://decantiwine.com/support.html` opens.
+- [ ] **Point the store listings' support link at the new support page** (2026-12-22, issue #440).
   1. ~~Send one test message to info@decantiwine.com from another address~~ (done 2026-12-26: Matt sent one and saw it arrive).
-  2. App Store: tell Claude in chat to change the support link to `https://decantiwine.com/support.html`. Claude shows the before → after, and once you approve, sends it with `scripts/asc/run.py --write`.
+  2. ~~App Store: change the support link~~ (done 2026-12-26: Matt approved it, and App Store Connect reads back `https://decantiwine.com/support.html`).
   3. Google Play: when the listing exists, put the same address in Play Console → Store settings → Store listing contact details → Website.
-  Why: Apple requires a support link that gets people help. The listing points at the homepage today, and the new page sends everyone to that inbox.
+  Why: Apple requires a support link that gets people help. Only Google Play is left.
 
 ### Launch funnel events (#393)
 
@@ -458,7 +432,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 - [ ] **Ship the 20-wine build and check the store text** (2026-12-15, free cellar 20 PR #310)
   1. ~~Apply `20261219_free_cellar_cap_20.sql` to production.~~ Done 2026-12-15: Claude applied it and confirmed the database cap is 20.
   2. ~~Ship the next TestFlight build so the app shows "x/20 free".~~ Done: the build started 2026-12-22 (`3e714a34`) includes #310.
-  3. App Store Connect → Decanti → the version's description, promotional text and screenshots: change any "8 wines" to 20 (Claude can read them first and send the change once you approve).
+  3. App Store Connect → Decanti → the version's screenshots: change any "8 wines" to 20. The description and promotional text are fine (Claude read them on 2026-12-26: they say 20).
   Why: builds already out still say 8 free wines, and the store page should match what the app offers.
 
 ### Taste quiz: "What brings you to Decanti?"
@@ -619,16 +593,28 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Approve the wording and merge #639** (2026-12-25, issue #616). Done 2026-12-26: Matt approved the question, the switch and the privacy policy text in chat ("Approve and merge 639"). Claude had Google's paid terms (effective 2026-03-23) read again the same day; they match.
+- [x] **Approve one line of the description** (2026-12-26). Done 2026-12-26: Matt approved it in chat, and App Store Connect reads back "Decanti scores the wines against what you have already rated, with reasons why." The old line promised every wine a score. Nothing else in the listing changed.
 - [x] **Add three secrets in Supabase** (2026-12-25, issue #615). Done 2026-12-26: Matt said in chat that all three are set. Claude can't read them, so whether Apple accepts them shows only in the iPhone check, under [Apple sign-in and account deletion](#apple-sign-in-and-account-deletion-615).
 - [x] **Tell Claude the secrets are in** (2026-12-25, issue #615). Done 2026-12-26: `delete-account` version 11 is live from `main`, sign-in still required. Checked with a throwaway guest account: no session is refused, no confirmation is refused, and a confirmed delete removed it.
 - [x] **Check Client IDs, generate a new secret, paste it and test it** (2026-12-26, issue #637). Done 2026-12-26: Client IDs are right, the new secret is saved, and Matt's test sign-in ended on "Your email is confirmed". The sign-in log shows the Apple login at 19:03 UTC.
 - [x] **Make a CellarTracker account, add tasting notes and export them** (2026-12-26, issue #231). Done 2026-12-26: Matt pasted a real export with 3 notes. The names, producers, dates, scores and types came in right. It showed that a count of comments was added to each note; that is fixed.
+- [x] **Export a wine with accents** (2026-12-26, issue #231). Done 2026-12-26: a Serbian rosé showed that CellarTracker writes Cyrillic letters as codes, which the import now reads. Matt pasted the text, so the saved file itself was tested only as a copy, in both encodings it could use.
 - [x] **Move the DNS to Cloudflare** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Done 2026-12-26: all 24 records were copied, and the public registry lists Cloudflare's nameservers. A test email to info@decantiwine.com arrived. The domain stays registered at GoDaddy.
 - [x] **Save the `CLOUDFLARE_API_TOKEN` secret in this repo** (2026-12-24). Matt said in chat on 2026-12-26 that it's in. It works: the first deploy with it succeeded the same day (#736).
-- [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). Cap: $25 a month, prepaid. The project is still open, under [AI scan billing: one thing to confirm](#ai-scan-billing-one-thing-to-confirm-597).
+- [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). Cap: $25 a month, prepaid. The project was confirmed the same day.
+- [x] **Check that billing is on the right project** (2026-12-26, issue #597). Done 2026-12-26: Matt read in AI Studio that Decanti's key is in the project WineRankingApp, on Tier 1 (paid).
 - [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.
 - [x] **Let Claude deploy `dispatch-notification-push`** (2026-12-25, issue #610). Deployed 2026-12-26 UTC as version 22, after pull request #667 merged. A real call answered 200, and the log shows no errors.
 - [x] **Change the profiles that still have the old default, once** (2026-12-25, issue #610). Done 2026-12-26 UTC, after Matt's yes in the Decisions chat: 4 profiles are now "Wine lover", and no other name changed.
+Added 2026-12-26 by the night shift (issues #694 and #618). The database will read the push secret from Supabase Vault instead of keeping it in its own set-up. Allow about 15 minutes in one sitting for steps 2 to 4. Don't start near 3:30am or noon Eastern, or near five past any hour from Thursday 7pm to Saturday 7pm Eastern: a timed job runs then.
+
+- [x] **1. Save a new secret in Vault** (2026-12-26, #694). On your computer, run `openssl rand -hex 32` and keep the result somewhere private until step 3. In the Supabase dashboard: Integrations > Vault > Add new secret, name exactly `push_dispatch_secret`, value the result. Never paste it into a chat. Nothing changes yet. Why: without it, no push is sent after step 2.
+- [x] **2. Reply "apply the push secret migration", and stay in the chat** (2026-12-26, #694). Claude checks that the Vault secret exists, by name only, and compares the live push function with `main`. Then it deploys `dispatch-notification-push` with `verify_jwt` off, reads back that the setting is off, checks that a call without the secret gets the function's own refusal (`{"error":"Unauthorized"}`, not the gateway's), and only then applies `20270101_push_secret_from_vault.sql`. Why: this closes finding 8 of the security audit before the release.
+- [x] **3. Right away, set the same value for the functions** (2026-12-26, #694). In the Supabase dashboard: Edge Functions > Secrets, change `PUSH_DISPATCH_SECRET` to the value from step 1, then reply "done". Why: pushes fail between steps 2 and 3 and are not sent again; the notice in the app stays. A minute or two is fine.
+- [x] **4. OK one live test** (2026-12-26, #694). Claude sends one notice between the two test accounts and runs the scan photo clean-up once, and checks that both answer 200 and that the three timed jobs kept their times. If either answers 401, Claude deploys the function again first, because a running function may still hold the old value; if it still answers 401, the two values differ, and you set both again. Why: the tests can't show that the two values match.
+
+Done 2026-12-26, with Matt in chat: #706 merged, `dispatch-notification-push` version 27 deployed with `verify_jwt` off, the migration applied and the matching function secret set. A notice from Freetester to Testuser was sent to an Android phone (200), the scan photo clean-up answered 200, and the three timed jobs kept their times. No notice was created while pushes were off.
 - [x] **Apply the reaction rules migration** (2026-12-26, #692, PR #719). Done 2026-12-26 with Matt's OK in chat ("Apply and test"): `20270102_reaction_write_rules.sql` is live, and the read-only check gave 4 rows, all true.
 - [x] **One live test between the two test accounts** (2026-12-26, #692). Done 2026-12-26: Freetester reacted, changed the reaction and removed it, on a wine and on a test badge. All 6 steps passed with exactly 4 notices, and everything the test added was removed.
 - [x] **Attach decantiwine.com and www to the Cloudflare copy** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Done 2026-12-26: Cloudflare shows both active, and Claude opened the live pages in a browser, including the page that returns people to the app after sign-in. The sign-in address and the email DNS records are unchanged.
@@ -677,6 +663,13 @@ Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
 - [x] **Answer the launch plan** (2026-12-23, issue #547). Matt answered in chat on 2026-12-24: move the release date if the Apple organisation account isn't ready on 2027-01-15, and release iPhone without waiting for Android.
 - [x] **Choose the store image order and how they get uploaded** (2026-12-23, issue #514). Matt left it to the Growth agent on 2026-12-24: cellar, menu scan, wine, passport, friends, dragged into App Store Connect by hand. Nothing is uploaded yet.
 - [x] **Decide three things about the store screenshots** (2026-12-23, issue #514). Matt answered in chat on 2026-12-23: direction B, Terracotta Label; the fifth caption is "Your wine passport, stamped as you taste.", the other four stay; the iPhone shots go without the tab bar, on Claude's recommendation, with no fake bar and no simulator run. The set is built from those answers (`docs/store/SCREENSHOTS.md`).
+- [x] **Set up Google Search Console for decantiwine.com** (2026-12-23, issue #547; click-by-click directions are in [#598](https://github.com/RiddellMatt/WineRankingApp/issues/598), as you asked on 2026-12-24). Free, about 10 minutes, before release.
+  1. Go to https://search.google.com/search-console and add a property of type **Domain**: `decantiwine.com`.
+  2. Google shows a TXT record. Add it in Cloudflare, which hosts this domain's DNS since 2026-12-26 (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify.
+  3. Tell Claude when it's verified, or comment on #598.
+  Why: the website has no traffic measurement, and Search Console only collects data from the day it's set up.
+
+  Done 2026-12-26: Matt verified the property, and Claude saw Google's TXT record in the public DNS, with the email records still in place. The sitemap (`https://decantiwine.com/sitemap.xml`) loads; whether it was submitted in Search Console isn't confirmed.
 - [x] **Merge the shared-link pages, then OK the function deploy, in that order** (2026-12-23, issue #516). Done 2026-12-23 on Matt's word in chat: PR #549 merged, `top.html` and `share.html` went live, then Claude deployed `top-list` (version 2) and `wine-share` (version 7) with the sign-in check off. Checked live: a stored share's link opens the page with the wine, score and card image, and its data holds no account id. Not checked: a found top-10 list (none exists yet) and a phone.
 - [x] **Find an iPhone on iOS 15** (2026-12-23, closed 2026-12-25, issue #519). Not needed any more: you couldn't get one, and chose a newer minimum instead: iOS 16 on 2026-12-25, then iOS 16.4 on 2026-12-26, because older versions ignore some of the app's layout rules (#704).
 - [x] **Say OK in chat to deploy the `scan-menu` function** (2026-12-23, issue #537). Done 2026-12-23 on Matt's OK in chat: Claude deployed version 47 from `main`. Three scans on the test account, from rendered pages of real lists: a contents page gave 0 wines; a page of about 84 reds gave 86 wines, all Red, in 10.8 seconds; a mixed page gave 20 wines, all typed (one Malvasia among the reds came back Red). Not checked: camera photos or a phone, which the TestFlight item under To do covers.
