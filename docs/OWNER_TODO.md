@@ -17,19 +17,19 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
 2. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 3. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
-4. OK the [push token clean-up](#push-token-clean-up-619), then start the app once. Any day but Friday.
 
 **In your phone's browser or mail**
 
-5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-6. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
-7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+4. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+5. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+6. [Search the app name for trademarks](#app-store-listing-421).
+7. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-9. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-10. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+8. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+9. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+10. Start the app once after the [push token clean-up](#push-token-clean-up-619), then tell Claude.
 11. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
@@ -72,10 +72,9 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Push token clean-up (#619)
 
-Added 2026-12-27 by the day shift (issue #619). Older builds saved push tokens without the install secret that protects them: 4 of 6 on 2026-12-27. One database migration deletes those rows, and each phone saves its own again. No app build is needed.
+Added 2026-12-27 by the day shift (issue #619). The clean-up migration was applied on 2026-12-27: the 4 push tokens saved without an install secret are gone, and each phone saves its own again. What is left is one start of the app.
 
-- [ ] **OK the clean-up migration** (2026-12-27, #619). Tell Claude in chat, "apply the push token clean-up", on any day but Friday: on a Friday a phone could get a second dinner notice. Claude counts the tokens, applies `20270104_push_tokens_without_install_secret.sql` and counts again. The deleted rows can't be restored, and a phone whose row is deleted gets no notices until its next start. Why: every saved token should be protected on release day.
-- [ ] **Then start the app once on your iPhone** (2026-12-27, #619). After Claude says it's applied: swipe Decanti away in the app switcher, open it again signed in, with notifications allowed, and tell Claude. Claude checks for a protected token saved after you opened the app. The count of protected tokens goes up only if your phone's old row was one of those deleted; if your phone already had a protected token, that row is just updated. Only bringing it back from the background may not be enough. Why: only a real phone can prove a phone saves its token again, and it brings your notices back if your row was deleted.
+- [ ] **Start the app once on your iPhone** (2026-12-27, #619). Swipe Decanti away in the app switcher, open it again signed in, with notifications allowed, and tell Claude. Claude checks for a protected token saved after you opened the app. The count of protected tokens goes up only if your phone's old row was one of those deleted; if your phone already had a protected token, that row is just updated. Only bringing it back from the background may not be enough. Why: only a real phone can prove a phone saves its token again, and it brings your notices back if your row was deleted.
 
 ### Apple sign-in secret for Android and web (#637)
 
@@ -611,6 +610,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **OK the clean-up migration** (2026-12-27, #619). Tell Claude in chat, "apply the push token clean-up", on any day but Friday: on a Friday a phone could get a second dinner notice. Claude counts the tokens, applies `20270104_push_tokens_without_install_secret.sql` and counts again. The deleted rows can't be restored, and a phone whose row is deleted gets no notices until its next start. Why: every saved token should be protected on release day. **Done 2026-12-27:** Matt said "apply 784 migration" in the day shift's chat; applied at 15:36 UTC as `push_tokens_without_install_secret`. Tokens without a secret: 4 before, 0 after; with a secret: 2, unchanged.
 - [x] **Approve the wording and merge #639** (2026-12-25, issue #616). Done 2026-12-26: Matt approved the question, the switch and the privacy policy text in chat ("Approve and merge 639"). Claude had Google's paid terms (effective 2026-03-23) read again the same day; they match.
 - [x] **Approve one line of the description** (2026-12-26). Done 2026-12-26: Matt approved it in chat, and App Store Connect reads back "Decanti scores the wines against what you have already rated, with reasons why." The old line promised every wine a score. Nothing else in the listing changed.
 - [x] **Add three secrets in Supabase** (2026-12-25, issue #615). Done 2026-12-26: Matt said in chat that all three are set. Claude can't read them, so whether Apple accepts them shows only in the iPhone check, under [Apple sign-in and account deletion](#apple-sign-in-and-account-deletion-615).
