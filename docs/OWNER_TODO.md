@@ -14,6 +14,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#763](https://github.com/RiddellMatt/WineRankingApp/pull/763): Share sheet: say a shared link is public and shows the tasting note (#550)
 - [ ] [#767](https://github.com/RiddellMatt/WineRankingApp/pull/767): Account deletion: a typed DELETE never carries over to another account (#589)
+- [ ] [#772](https://github.com/RiddellMatt/WineRankingApp/pull/772): Badge levels follow blocks (#613)
 
 ### Do now, on your phone
 
