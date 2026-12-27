@@ -19,7 +19,9 @@ lines, or an OCR run without a PASS line for each core it ran (`ocr`: simd and
 plain; `ocr-plain`: plain). Screenshots alone don't count for OCR. The OCR
 screens come from --var (also accepted by `fetch`) or, failing that, from the
 screenshot names. The same goes for real taps (SIM_FLOWS): each flow needs a
-DECANTI_FLOW PASS line, and no FAIL, at each text size (SIM_TEXT_SIZES). And an
+DECANTI_FLOW PASS line, and no FAIL, at each text size (SIM_TEXT_SIZES). A flow
+with the stand-in server ("# server: yes" in mobile/flows/) also needs the
+server's own DECANTI_SERVER_CHECK PASS line, and no FAIL. And an
 OCR run with SIM_RUNTIME before 16.4 needs "DECANTI_OCR_ENGINE simd=false".
 
 `ios` with --var SIM_RUNTIME=16.2 runs ios-sim-old, an older iOS, instead; with
@@ -122,6 +124,20 @@ def flows_of(variables: dict, old_ios=False) -> set:
     return {(flow, size) for flow in flows for size in sizes}
 
 
+def with_server(flows: set) -> set:
+    """The flows, by name, that only the stand-in server's own record can prove."""
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../mobile/flows")
+    found = set()
+    for flow in {name for name, _ in flows}:
+        try:
+            with open(os.path.join(folder, f"{flow}.yaml"), encoding="utf-8") as f:
+                if re.search(r"^# server: yes$", f.read(), re.M):
+                    found.add(flow)
+        except OSError:
+            pass  # From another branch: flows.log says it too.
+    return found
+
+
 def before_simd(runtime: str) -> bool:
     """Whether this iOS (SIM_RUNTIME) is older than 16.4, the first with WebAssembly SIMD."""
     numbers = [int(n) for n in re.findall(r"\d+", runtime or "")]
@@ -138,7 +154,7 @@ def fetch(build_id: str, out: str, screens=None, build=None, flows=frozenset(), 
             print(step_log(build_id, action)[-6000:])
     os.makedirs(out, exist_ok=True)
     screenshots, check_lines, shot_screens = 0, [], set()
-    flow_lines, asked, engines = [], set(flows), []
+    flow_lines, asked, engines, server_lines, served = [], set(flows), [], [], set()
     for art in build.get("artefacts", []):
         path = os.path.join(out, os.path.basename(art["name"]))
         data = cm("GET", art["url"], raw=True)
@@ -169,7 +185,11 @@ def fetch(build_id: str, out: str, screens=None, build=None, flows=frozenset(), 
             if os.path.basename(name) == "flows.log":
                 lines = content.decode(errors="replace").splitlines()
                 asked |= set(re.findall(r"^requested name=(\S+) size=(\S+)$", "\n".join(lines), re.M))
+                served |= set(re.findall(r"^needs-server name=(\S+)$", "\n".join(lines), re.M))
                 flow_lines += [l for l in lines if l.startswith("DECANTI_FLOW ")]
+                server_lines += [l for l in lines if l.startswith("DECANTI_SERVER_")]
+                if server_lines:
+                    print("\n".join(server_lines))
                 print("\n".join(flow_lines) or "(no DECANTI_FLOW lines)")
 
     want = required_cores(screens if screens is not None else shot_screens)
@@ -178,6 +198,8 @@ def fetch(build_id: str, out: str, screens=None, build=None, flows=frozenset(), 
     results = {m.groups() for m in (re.match(r"DECANTI_FLOW (PASS|FAIL) name=(\S+) size=(\S+)", l) for l in flow_lines) if m}
     unproven = sorted(f"{flow} at text size {size}" for flow, size in asked
                       if ("PASS", flow, size) not in results or ("FAIL", flow, size) in results)
+    said = {m.groups() for m in (re.match(r"DECANTI_SERVER_CHECK (PASS|FAIL) name=(\S+)", l) for l in server_lines) if m}
+    unheard = sorted(flow for flow in served | with_server(asked) if ("PASS", flow) not in said or ("FAIL", flow) in said)
     no_evidence = None
     if build["status"] in DONE and missing:
         no_evidence = (f"no DECANTI_OCR_CHECK PASS line for the {' and '.join(missing)} core{'s' if len(missing) > 1 else ''}; "
@@ -186,6 +208,8 @@ def fetch(build_id: str, out: str, screens=None, build=None, flows=frozenset(), 
         no_evidence = "no DECANTI_OCR_ENGINE simd=false line, so nothing shows the app picks the plain core on this iOS by itself."
     elif build["status"] in DONE and unproven:
         no_evidence = f"no clean DECANTI_FLOW PASS line for {', '.join(unproven)}; screenshots alone don't show a flow worked."
+    elif build["status"] in DONE and unheard:
+        no_evidence = f"no clean DECANTI_SERVER_CHECK PASS line for {', '.join(unheard)}; the app's own word doesn't show what reached the server."
     elif build["status"] in DONE and not screenshots and not check_lines:
         no_evidence = "no screenshots and no DECANTI_OCR_CHECK lines; the build checked nothing."
     if no_evidence:

@@ -15,6 +15,13 @@ SCREENS="${SIM_SCREENS:-cellar add recap toasts}"
 DEVICES="${SIM_DEVICES:-iPhone SE}"
 CONFIGURATION="${SIM_CONFIGURATION:-Debug}"  # codemagic.yaml builds the app with the same value
 
+# The flows that talk to the stand-in server ("# server: yes", scripts/harness/standIn.mjs). They get an app of
+# their own, and the only one with the server's address: scripts/stand-in-bundle.sh builds its web part.
+SERVER_PORT="${SERVER_PORT:-8787}"
+SERVER_URL="http://127.0.0.1:$SERVER_PORT"
+SERVER_WEB="${CM_BUILD_DIR:-$PWD}/build/stand-in/web"
+SERVER_FLOWS=""
+
 KNOWN_SIZES="extra-small small medium large extra-large extra-extra-large extra-extra-extra-large
 accessibility-medium accessibility-large accessibility-extra-large accessibility-extra-extra-large
 accessibility-extra-extra-extra-large"
@@ -28,9 +35,11 @@ for flow in $FLOWS; do
   [ -f "$FLOWS_DIR/$flow.yaml" ] || stop "SIM_FLOWS: there is no flow '$flow'. The flows are: $(cd "$FLOWS_DIR" && ls -- *.yaml | sed 's/\.yaml$//' | tr '\n' ' ')"
   photo=$(sed -n 's/^# photo: //p' "$FLOWS_DIR/$flow.yaml")
   [ -z "$photo" ] || [ -f "$PHOTOS_DIR/$photo" ] || stop "The flow '$flow' needs $PHOTOS_DIR/$photo, which isn't there."
+  if grep -q '^# server: yes$' "$FLOWS_DIR/$flow.yaml"; then SERVER_FLOWS="$SERVER_FLOWS $flow"; fi
 done
 # Only a flow reinstalls the app, and the screen before this one leaves its wines behind.
 [[ " $SCREENS " != *" first-run "* ]] || stop "SIM_SCREENS can't have 'first-run'. Use SIM_FLOWS=first-run, which installs the app afresh."
+[[ " $SCREENS " != *" welcome "* ]] || stop "SIM_SCREENS can't have 'welcome'. Use SIM_FLOWS=guest-first-run, which has the server it needs."
 for size in $TEXT_SIZES; do
   [ "$size" = default ] || grep -qx -- "$size" <<< "$(tr ' ' '\n' <<< "$KNOWN_SIZES")" \
     || stop "SIM_TEXT_SIZES: '$size' isn't a simulator text size. They are: $(tr '\n' ' ' <<< "$KNOWN_SIZES")"
