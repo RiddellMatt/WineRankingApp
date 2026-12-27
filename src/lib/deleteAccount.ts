@@ -11,12 +11,29 @@ interface DeleteAccountPayload {
 
 /** Nobody answered, so the account may be gone: this never says that nothing was deleted (#662). */
 export const DELETE_UNCONFIRMED = "We couldn't confirm your account was deleted. Check your connection and try again."
-/** A deletion that went through, but whose answer was lost, ends the session too. */
-export const DELETE_SIGNED_OUT = "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in again to check."
+
+/** How the person gets back in, which decides what they can do after a 401. */
+export type DeleteLogin = 'guest' | 'email' | 'apple' | 'google'
+
+const providerSignedOut = (provider: string) =>
+  `We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in with ${provider}. If you get in, delete your account again, even if your cellar is empty.`
+/**
+ * A 401. A deletion that went through, but whose answer was lost, ends the
+ * session too, so each says "may" and what to do next (#709). A guest has no
+ * Sign out. Apple and Google make a new, empty account if the old one is gone.
+ */
+export const DELETE_SIGNED_OUT: Record<DeleteLogin, string> = {
+  guest:
+    "We couldn't confirm your sign-in. Your account may already be deleted. Connect to the internet, close Decanti completely and open it again. If your cellar opens, delete your account again.",
+  email:
+    "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in again. If you get in, delete your account again. If your email and password don't match, it's probably already gone.",
+  apple: providerSignedOut('Apple'),
+  google: providerSignedOut('Google'),
+}
 export const DELETE_FAILED = "Couldn't delete your account. Please try again."
 
-/** After either of these, nobody knows whether the account is gone. */
-export const mayBeDeleted = (message: string) => message === DELETE_UNCONFIRMED || message === DELETE_SIGNED_OUT
+/** After any of these, nobody knows whether the account is gone. */
+export const mayBeDeleted = (message: string) => message === DELETE_UNCONFIRMED || Object.values(DELETE_SIGNED_OUT).includes(message)
 
 /** Its message is written for the person deleting. Anything else thrown isn't. */
 class DeleteAccountError extends Error {}
@@ -31,11 +48,11 @@ export function deleteFailureMessage(error: unknown): string {
 /** No whole answer came back: a dropped connection, the time limit, or a reply cut off partway. */
 const NO_ANSWER = ['FunctionsFetchError', 'FunctionsRelayError', 'AbortError', 'TimeoutError', 'TypeError', 'SyntaxError']
 
-async function messageFromFunctionError(error: Error): Promise<string> {
+async function messageFromFunctionError(error: Error, login: DeleteLogin): Promise<string> {
   if (!(error instanceof FunctionsHttpError)) return NO_ANSWER.includes(error.name) ? DELETE_UNCONFIRMED : DELETE_FAILED
   const response = error.context as Response
   const { status } = response
-  if (status === 401) return DELETE_SIGNED_OUT
+  if (status === 401) return DELETE_SIGNED_OUT[login]
   if (status === 404) return DELETE_FAILED
   // From the servers in front of the function, which may still be deleting.
   if (status >= 502 && status <= 504) return DELETE_UNCONFIRMED
@@ -48,11 +65,16 @@ async function messageFromFunctionError(error: Error): Promise<string> {
   return status >= 500 ? DELETE_UNCONFIRMED : DELETE_FAILED
 }
 
-/** Whether to show Apple's sheet before deleting. The server looks for itself. */
-export function hasAppleLogin(user: Pick<User, 'identities' | 'app_metadata'> | null): boolean {
-  return Boolean(
-    user?.identities?.some((identity) => identity.provider === 'apple') || user?.app_metadata?.providers?.includes('apple'),
-  )
+/**
+ * With more than one login: Apple, else Google, else email. Apple also means
+ * its sheet is shown before deleting; the server looks for itself.
+ */
+export function deleteLoginOf(user: Pick<User, 'identities' | 'app_metadata' | 'is_anonymous'> | null): DeleteLogin {
+  const has = (provider: string) =>
+    user?.identities?.some((identity) => identity.provider === provider) || user?.app_metadata?.providers?.includes(provider)
+  if (has('apple')) return 'apple'
+  if (has('google')) return 'google'
+  return user?.is_anonymous ? 'guest' : 'email'
 }
 
 /** For the welcome screen, once: the account is gone, but Apple wasn't told. */
@@ -64,15 +86,15 @@ export const APPLE_ACCESS_LEFT =
  * copy. `code` is Apple's, when the person confirmed. Resolves with what to say
  * afterwards, if anything. `deleteFailureMessage` words what it throws.
  */
-export async function deleteMyAccount(apple: { login: boolean; code?: string }): Promise<string | undefined> {
+export async function deleteMyAccount({ login, code }: { login: DeleteLogin; code?: string }): Promise<string | undefined> {
   const { data, error } = await invokeEdgeFunction<DeleteAccountPayload>('delete-account', {
     confirm: 'DELETE',
-    ...(apple.code && { appleCode: apple.code }),
+    ...(code && { appleCode: code }),
   })
 
   if (error) {
     console.error('Account deletion failed:', error)
-    throw new DeleteAccountError(await messageFromFunctionError(error))
+    throw new DeleteAccountError(await messageFromFunctionError(error, login))
   }
 
   if (data?.error && typeof data.error === 'string') throw new DeleteAccountError(data.error)
@@ -81,6 +103,6 @@ export async function deleteMyAccount(apple: { login: boolean; code?: string }):
   clearLocalAccountData()
   void import('./howWasIt').then((m) => m.cancelAllHowWasIt())
   // A server from before #615 doesn't say: then nothing was removed from Apple.
-  const left = data.appleAccess ? data.appleAccess !== 'removed' : apple.login
+  const left = data.appleAccess ? data.appleAccess !== 'removed' : login === 'apple'
   return left ? APPLE_ACCESS_LEFT : undefined
 }

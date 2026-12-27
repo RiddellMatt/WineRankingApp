@@ -1,12 +1,26 @@
 import assert from 'node:assert/strict'
-import { later, openEditProfile, withApp } from '../check-helpers.mjs'
+import { DEAD, later, openEditProfile, renewing, withApp } from '../check-helpers.mjs'
+import { expireSession } from '../index.mjs'
 
-export const name = 'a slow account deletion says so after 10 s, and a failed one says why in plain words (#662)'
+export const name = 'a slow account deletion says so after 10 s, and a failed one says why in plain words (#662) that this login can act on (#709, #718)'
 
 const DELETE = 'POST /functions/v1/delete-account'
 export const SLOW = 'Still deleting your account. Keep Decanti open.'
 export const UNCONFIRMED = "We couldn't confirm your account was deleted. Check your connection and try again."
-const SIGNED_OUT = "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in again to check."
+const MAY_BE_GONE = "We couldn't confirm your sign-in. Your account may already be deleted."
+const SIGNED_OUT = {
+  guest: `${MAY_BE_GONE} Connect to the internet, close Decanti completely and open it again. If your cellar opens, delete your account again.`,
+  email: `${MAY_BE_GONE} Sign out, then sign in again. If you get in, delete your account again. If your email and password don't match, it's probably already gone.`,
+  apple: `${MAY_BE_GONE} Sign out, then sign in with Apple. If you get in, delete your account again, even if your cellar is empty.`,
+  google: `${MAY_BE_GONE} Sign out, then sign in with Google. If you get in, delete your account again, even if your cellar is empty.`,
+}
+const APPLE_UNSURE = 'Not confirmed with Apple, and your account may already be deleted. Try again, or delete without Apple’s confirmation and remove Decanti from your Apple Account yourself.'
+const REFUSED = { status: 401, body: { error: 'Invalid session.' } }
+/** An account of that kind, on an iPhone with Apple's sheet. */
+const ACCOUNTS = {
+  guest: { account: 'guest' }, email: {}, apple: { appleLogin: true, appleSheet: true },
+  google: { googleLogin: true },
+}
 
 const form = (page) => page.locator('.account-delete-form')
 const button = (page, label) => form(page).getByRole('button', { name: label })
@@ -20,8 +34,8 @@ const tenSeconds = (page) => page.evaluate(() => { for (const run of window.harn
 export const run = (options, check) => {
   let answer
   let asked = 0
-  const routes = { [DELETE]: () => (asked++, new Promise((resolve) => { answer = resolve })) }
-  return withApp({ account: 'free', phone: 'ios', routes, ...options }, async (page) => {
+  const routes = { ...options.routes, [DELETE]: () => (asked++, new Promise((resolve) => { answer = resolve })) }
+  return withApp({ account: 'free', phone: 'ios', ...options, routes }, async (page) => {
     if (options.tabBar) {
       // The ad's place arrives a few seconds after launch.
       await page.waitForFunction(() => document.documentElement.classList.contains('show-banner-ad'))
@@ -63,6 +77,29 @@ export async function assertReadable(locator, what) {
     }))).filter(Boolean)
   })
   assert.deepEqual(covered, [], what)
+}
+
+const sheetUp = (page, n) => page.waitForFunction((count) => window.harnessPhone.appleSheets.length === count, n)
+const endSheet = (page, given) => page.evaluate((value) => window.harnessPhone.endAppleSheet(value), given)
+/** Deletes, through Apple's first sheet with an Apple login, and gets `lost` as the answer. */
+async function tryAndLose(page, { start, answer }, login, lost) {
+  const started = start()
+  if (login === 'apple') {
+    await sheetUp(page, 1)
+    await endSheet(page, { authorizationCode: 'c' })
+  }
+  await started
+  answer(lost)
+  await error(page).waitFor()
+  await later(200)
+}
+/** Apple's sheet closed after such a try: one message, and all three buttons. */
+async function assertAppleUnsure(page) {
+  await button(page, 'Delete without it').waitFor()
+  await later(200)
+  assert.equal(await status(page).innerText(), APPLE_UNSURE)
+  assert.equal(await error(page).count(), 0, 'no red error beside it')
+  for (const label of ['Try again', 'Delete without it', 'Cancel']) assert.equal(await button(page, label).isEnabled(), true, label)
 }
 
 /** After a failure: DELETE is still typed, both buttons work, and they are still signed in with their wines. */
@@ -114,16 +151,33 @@ export const check = async () => {
     })
   }
   for (let n = 0; n < LAYOUTS.length; n += 4) await Promise.all(LAYOUTS.slice(n, n + 4).map(readable))
+  // Each login's own words after a 401 (#709), and Apple's sheet closed after one (#718).
+  const refused = LAYOUTS.flatMap((layout) => Object.keys(ACCOUNTS).map((login) => ({ layout, login })))
+  for (let n = 0; n < refused.length; n += 4) await Promise.all(refused.slice(n, n + 4).map(({ layout, login }) => {
+    const what = `${login}, ${Object.values(layout).join(' ')}`
+    return run({ ...ACCOUNTS[login], ...layout }, async (page, attempt) => {
+      await tryAndLose(page, attempt, login, REFUSED)
+      assert.equal(await error(page).innerText(), SIGNED_OUT[login])
+      await assertReadable(error(page), what)
+      await assertCanRetry(page)
+      if (login !== 'apple') return
+      await button(page, 'Delete account').click()
+      await sheetUp(page, 2)
+      await endSheet(page)
+      await assertAppleUnsure(page)
+      await assertReadable(status(page).locator('p'), `Apple's sheet closed, ${what}`)
+      for (const label of ['Try again', 'Delete without it', 'Cancel']) {
+        await button(page, label).evaluate((element) => element.scrollIntoView({ block: 'center' }))
+        await assertReadable(button(page, label), `${label}, ${what}`)
+      }
+    })
+  }))
   await Promise.all([
-    // The longest message, at the largest text on the smallest phone. Then a deletion that works.
+    // A 401 in the error's colour, then a deletion that works.
     run({ textScale: 150, tabBar: 'ios' }, async (page, { start, answer }) => {
       await start()
-      answer({ status: 401, body: { error: 'Invalid session.' } })
+      answer(REFUSED)
       await error(page).waitFor()
-      await later(200)
-      assert.equal(await error(page).innerText(), SIGNED_OUT)
-      await assertReadable(error(page), 'signed out')
-      await assertCanRetry(page)
       // The error is in the error colour, not the explanation's grey.
       const colour = (locator) => locator.evaluate((element) => getComputedStyle(element).color)
       assert.notEqual(await colour(error(page)), await colour(page.locator('#delete-account-help')))
@@ -140,48 +194,52 @@ export const check = async () => {
       await page.locator('.auth-welcome').waitFor()
     }),
     // A lost answer, then Apple's sheet closed on the retry: that try may have deleted the account.
-    ...[null, { status: 401, body: { error: 'Invalid session.' } }].map((lost) =>
-      run({ appleLogin: true, appleSheet: true }, async (page, { start, answer, asked }) => {
-        const sheetUp = (n) => page.waitForFunction((count) => window.harnessPhone.appleSheets.length === count, n)
-        const endSheet = (given) => page.evaluate((value) => window.harnessPhone.endAppleSheet(value), given)
+    ...[null, REFUSED].map((lost) =>
+      run(ACCOUNTS.apple, async (page, attempt) => {
+        const { start, answer, asked } = attempt
+        await tryAndLose(page, attempt, 'apple', lost)
         await button(page, 'Delete account').click()
-        await sheetUp(1)
-        await endSheet({ authorizationCode: 'c' })
-        while (asked() === 0) await later(20)
-        answer(lost)
-        await error(page).waitFor()
-        await button(page, 'Delete account').click()
-        await sheetUp(2)
-        await endSheet()
-        await button(page, 'Delete without it').waitFor()
-        await error(page).waitFor()
-        assert.equal(await error(page).innerText(), UNCONFIRMED)
-        assert.equal(await status(page).innerText(), '', 'no "nothing was deleted"')
-        assert.equal(await button(page, 'Try again').isEnabled(), true)
+        await sheetUp(page, 2)
+        await endSheet(page)
+        await assertAppleUnsure(page)
         assert.equal(asked(), 1)
         // Cancelling the form doesn't make the first try any more certain.
         await button(page, 'Cancel').click()
         await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
         await page.getByLabel('Type DELETE to confirm').fill('DELETE')
         await button(page, 'Delete account').click()
-        await sheetUp(3)
-        await endSheet()
-        await error(page).waitFor()
-        assert.equal(await status(page).innerText(), '')
+        await sheetUp(page, 3)
+        await endSheet(page)
+        await assertAppleUnsure(page)
         await start('Delete without it')
         answer({ status: 200, body: { ok: true } })
         await page.locator('.auth-welcome').waitFor()
       }),
     ),
+    // What a guest is told to do works: gone, the welcome screen; still there, the cellar and Delete account.
+    ...[true, false].map((gone) => {
+      let refuse = false
+      const routes = renewing(() => (refuse ? DEAD : undefined))
+      return run({ account: 'guest', routes }, async (page, attempt) => {
+        await tryAndLose(page, attempt, 'guest', REFUSED)
+        assert.equal(await error(page).innerText(), SIGNED_OUT.guest)
+        refuse = gone
+        await expireSession(page)
+        await page.reload()
+        if (gone) return page.locator('.auth-welcome').waitFor()
+        await page.locator('.wine-list .wine-name').first().waitFor()
+        await openEditProfile(page)
+        await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
+        await page.getByLabel('Type DELETE to confirm').waitFor()
+      })
+    }),
     // The 10 s start once Apple's sheet has closed, also for "Delete without it".
-    run({ appleLogin: true, appleSheet: true }, async (page, { start, answer, asked }) => {
-      const endSheet = (given) => page.evaluate((value) => window.harnessPhone.endAppleSheet(value), given)
-      const sheetUp = (n) => page.waitForFunction((count) => window.harnessPhone.appleSheets.length === count, n)
+    run(ACCOUNTS.apple, async (page, { start, answer, asked }) => {
       await button(page, 'Delete account').click()
-      await sheetUp(1)
+      await sheetUp(page, 1)
       await later(500)
       assert.deepEqual([await waits(page), asked()], [0, 0], 'not while the sheet is up')
-      await endSheet()
+      await endSheet(page)
       await start('Delete without it')
       assert.equal(await waits(page), 1)
       await tenSeconds(page)

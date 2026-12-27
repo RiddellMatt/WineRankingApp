@@ -16,7 +16,7 @@ import { useAiScanConsent } from '../lib/aiScanConsent'
 import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
 import { chooseAiScan } from '../lib/aiScanConsentSync'
 import { confirmDeletionWithApple, hasNativeAppleSignIn } from '../lib/appleSignIn'
-import { DELETE_UNCONFIRMED, deleteFailureMessage, deleteMyAccount, mayBeDeleted } from '../lib/deleteAccount'
+import { deleteFailureMessage, deleteMyAccount, mayBeDeleted, type DeleteLogin } from '../lib/deleteAccount'
 import { useProCheckout } from './useProCheckout'
 import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
 import { trialEndLabel } from '../lib/proTrial'
@@ -74,8 +74,8 @@ interface Props {
   /** `notice`: what the welcome screen says once, after a deletion. */
   /** `accountDeleted`: the server said the account is gone, so this phone leaves it whatever else fails. */
   onSignOut: (notice?: string, accountDeleted?: boolean) => void
-  /** The account has an Apple login, alone or beside another. */
-  appleLogin?: boolean
+  /** 'apple' if the account has an Apple login, alone or beside another. */
+  deleteLogin?: DeleteLogin
   /** Guest account: offer saving it instead of signing out. */
   guest?: boolean
   onSaveAccount?: () => void
@@ -126,7 +126,7 @@ export function AccountPanel({
   onRetryName,
   onProUnlocked,
   onSignOut,
-  appleLogin = false,
+  deleteLogin = 'email',
   guest = false,
   onSaveAccount,
   onSignIn,
@@ -495,7 +495,7 @@ export function AccountPanel({
     let deleted: { notice?: string } | undefined
     try {
       let code: string | undefined
-      if (appleLogin && !withoutApple && !skipApple && hasNativeAppleSignIn()) {
+      if (deleteLogin === 'apple' && !withoutApple && !skipApple && hasNativeAppleSignIn()) {
         const leftBefore = deleteLeft.current
         const leavesBefore = leaveCount()
         const left = () => deleteLeft.current !== leftBefore || !sameAccount()
@@ -514,8 +514,6 @@ export function AccountPanel({
           return
         }
         if (!code) {
-          // "Nothing was deleted" may be false after that: repeat what is known.
-          if (deleteUnsure) setDeleteError(DELETE_UNCONFIRMED)
           setAppleStep('unconfirmed')
           setDeleteBusy(false)
           return
@@ -523,7 +521,7 @@ export function AccountPanel({
       }
       setAppleStep(null)
       const slow = setTimeout(() => sameAccount() && setDeleteSlow(true), DELETE_SLOW_MS)
-      const notice = await deleteMyAccount({ login: appleLogin, code }).finally(() => {
+      const notice = await deleteMyAccount({ login: deleteLogin, code }).finally(() => {
         clearTimeout(slow)
         if (sameAccount()) setDeleteSlow(false)
       })
@@ -783,10 +781,11 @@ export function AccountPanel({
                 <div className="account-delete-status" role="status" ref={deleteStatusRef}>
                   {appleStep === 'asking' && <p>Apple will ask you to confirm.</p>}
                   {deleteSlow && <p>Still deleting your account. Keep Decanti open.</p>}
-                  {appleStep === 'unconfirmed' && !deleteUnsure && (
+                  {appleStep === 'unconfirmed' && (
+                    // After a try nobody answered, "nothing was deleted" may be false (#718).
                     <p>
-                      Not confirmed with Apple, so nothing was deleted. Try again, or delete without
-                      Apple’s confirmation and remove Decanti from your Apple Account yourself.
+                      Not confirmed with Apple, {deleteUnsure ? 'and your account may already be deleted' : 'so nothing was deleted'}. Try
+                      again, or delete without Apple’s confirmation and remove Decanti from your Apple Account yourself.
                     </p>
                   )}
                 </div>
