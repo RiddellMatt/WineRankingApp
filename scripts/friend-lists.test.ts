@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createServer } from 'vite'
 import type { ActivityEvent } from '../src/lib/activityFeed'
@@ -124,32 +125,45 @@ test('a slow return answer does not restore someone blocked meanwhile', async ()
   assert.deepEqual(shown().friends, ['kim'])
 })
 
-test('a slow earlier action cannot write over a newer message: block, then unblock or remove', async () => {
+test('a late success gives way to a newer action', () => {
   const takeLine = messageLine()
-  let shown = ''
-  /** An action claims the line when taken, and writes once its own requests have finished. */
-  const act = (message: string) => {
-    const ownsLine = takeLine()
-    let finish = () => {}
-    const done = new Promise<void>((resolve) => (finish = resolve)).then(() => {
-      if (ownsLine()) shown = message
-    })
-    return { finish: () => (finish(), done) }
+  const block = takeLine()
+  const unblock = takeLine()
+  assert.equal(unblock('success'), true)
+  assert.equal(block('success'), false)
+})
+
+test('a failure is always said, late or not', () => {
+  const takeLine = messageLine()
+  const block = takeLine()
+  const accept = takeLine()
+  assert.equal(block('failure'), true)
+  assert.equal(accept('failure'), true)
+  const alone = takeLine()
+  assert.equal(alone('success'), true)
+})
+
+test('clearing an older message does not wipe a failure said since the action was taken', () => {
+  const takeLine = messageLine()
+  const block = takeLine()
+  const cancel = takeLine()
+  block('failure')
+  assert.equal(cancel('clear'), false)
+  const next = takeLine()
+  assert.equal(next('clear'), true)
+  takeLine()
+  assert.equal(next('clear'), false)
+})
+
+test('the panel writes each result through that rule', () => {
+  const panel = readFileSync(new URL('../src/components/FriendsPanel.tsx', import.meta.url), 'utf8')
+  const actions = panel.slice(panel.indexOf('async function handleAddFriend'), panel.indexOf('async function handleToggleReaction'))
+  /** Every write to the line after an action's requests, with what guards it. A bare clear or reset as the action starts is not one. */
+  const writes = actions.split('\n').filter((line) => /set(Error|Info)\((?!''\)$|null\)$|\(line\))/.test(line.trim()) || /if .*setError\(''\)/.test(line))
+  assert.ok(writes.length > 0)
+  for (const line of writes) {
+    const kind = line.includes("setError('')") ? 'clear' : line.includes('setInfo(') ? 'success' : 'failure'
+    assert.ok(line.includes(`if (may('${kind}')) set`), line.trim())
   }
-  const block = act('alex is blocked.')
-  const unblock = act('alex is unblocked.')
-  await unblock.finish()
-  await block.finish()
-  assert.equal(shown, 'alex is unblocked.')
-
-  // A newer action with nothing to say (a removal) still keeps the older message off.
-  shown = ''
-  const slow = act('alex is blocked.')
-  await act('').finish()
-  await slow.finish()
-  assert.equal(shown, '')
-
-  // Alone, or finishing in order, each message is written.
-  await act('kim is blocked.').finish()
-  assert.equal(shown, 'kim is blocked.')
+  assert.equal(writes.filter((line) => line.includes("may('failure')")).length, 7)
 })

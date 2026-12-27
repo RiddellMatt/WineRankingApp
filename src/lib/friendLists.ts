@@ -73,13 +73,28 @@ export function postsByFriends(posts: readonly ActivityEvent[], friendIds: reado
 }
 
 /**
- * Who may write Social's message line: the latest action the person took. Call once per action, when
- * they take it; ask the returned check before writing. A slow earlier action finds it has lost the line.
+ * What an action wants to do with Social's message line once its requests have answered: say it
+ * worked, say it failed, or clear an older failure.
  */
-export function messageLine(): () => () => boolean {
+export type LineWrite = 'success' | 'failure' | 'clear'
+
+/**
+ * Whether a result may write the line. Call once per action, when the person takes it; ask the
+ * returned check before each write. A failure is always said. A success gives way to a newer
+ * action, and clearing gives way to a newer action or to a failure said since this one was taken.
+ */
+export function messageLine(): () => (write: LineWrite) => boolean {
   let latest = 0
+  let failures = 0
   return () => {
     const mine = ++latest
-    return () => mine === latest
+    const failuresBefore = failures
+    return (write) => {
+      if (write === 'failure') {
+        failures++
+        return true
+      }
+      return mine === latest && (write === 'success' || failures === failuresBefore)
+    }
   }
 }

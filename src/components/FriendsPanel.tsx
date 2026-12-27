@@ -164,7 +164,7 @@ export function FriendsPanel({
   const [feedRetry, setFeedRetry] = useState(0)
   /** `requestId` is set while the line is about a request just sent. */
   const [info, setInfo] = useState<{ text: string; requestId?: string } | null>(null)
-  /** A slow earlier action must not write over a newer one's message. */
+  /** A slow earlier action's success must not write over a newer one's message; a failure is always said. */
   const [takeLine] = useState(messageLine)
   const cancelFailed = useRef(false)
   const [inviteMessage, setInviteMessage] = useState('')
@@ -374,14 +374,14 @@ export function FriendsPanel({
   }
 
   async function handleAddFriend() {
-    const ownsLine = takeLine()
+    const may = takeLine()
     setError('')
     setInfo(null)
     setBusy(true)
     try {
       const profile = await findProfileByEmail(email)
       if (!profile) {
-        if (ownsLine()) setError('No account found with that email.')
+        if (may('failure')) setError('No account found with that email.')
         return
       }
       const existing = friendships.find(
@@ -390,17 +390,17 @@ export function FriendsPanel({
           (f.status === 'pending' || f.status === 'accepted'),
       )
       if (existing) {
-        if (ownsLine()) setError('You already have a pending or active friendship with that person.')
+        if (may('failure')) setError('You already have a pending or active friendship with that person.')
         return
       }
       const requestId = await sendFriendRequest(profile.id)
       rememberFriendRequestAddress(userId, requestId, email, outgoing.map((f) => f.id))
       track({ name: 'friend_request_sent' })
       setEmail('')
-      if (ownsLine()) setInfo({ text: `Friend request sent to ${profile.displayName}.`, requestId })
+      if (may('success')) setInfo({ text: `Friend request sent to ${profile.displayName}.`, requestId })
       await reload()
     } catch (e) {
-      if (ownsLine()) setError(friendRequestFailureMessage(e))
+      if (may('failure')) setError(friendRequestFailureMessage(e))
       console.warn('Friends action failed', e)
     } finally {
       setBusy(false)
@@ -408,7 +408,7 @@ export function FriendsPanel({
   }
 
   async function handleRespond(id: string, status: 'accepted' | 'declined') {
-    const ownsLine = takeLine()
+    const may = takeLine()
     setError('')
     try {
       await respondToRequest(id, status)
@@ -418,7 +418,7 @@ export function FriendsPanel({
       }
       await reload()
     } catch (e) {
-      if (ownsLine()) setError(failureMessage("Couldn't answer the request.", e))
+      if (may('failure')) setError(failureMessage("Couldn't answer the request.", e))
       console.warn('Friends action failed', e)
     }
   }
@@ -431,14 +431,14 @@ export function FriendsPanel({
       destructive: true,
     })
     if (!ok) return
-    const ownsLine = takeLine()
+    const may = takeLine()
     setError('')
     setInfo(null)
     try {
       await removeFriendship(id)
       await dropFriend(friendId)
     } catch (e) {
-      if (ownsLine()) setError(failureMessage("Couldn't remove this friend.", e))
+      if (may('failure')) setError(failureMessage("Couldn't remove this friend.", e))
       console.warn('Friends action failed', e)
     }
   }
@@ -451,7 +451,7 @@ export function FriendsPanel({
       destructive: true,
     })
     if (!ok) return
-    const ownsLine = takeLine()
+    const may = takeLine()
     // The last try's failure is about to stop being true.
     if (cancelFailed.current) dismissToast()
     cancelFailed.current = false
@@ -465,7 +465,7 @@ export function FriendsPanel({
     }
     setLists(withoutRequest(listsRef.current, id, startFriendsRead(userId).at, userId, goneRef.current))
     forgetFriendRequestAddress(userId, [id])
-    if (ownsLine()) setError('')
+    if (may('clear')) setError('')
     setInfo((line) => (line?.requestId === id ? null : line))
     await reload().catch((e) => console.warn('Could not load friends', e))
   }
@@ -478,35 +478,35 @@ export function FriendsPanel({
       destructive: true,
     })
     if (!ok) return
-    const ownsLine = takeLine()
+    const may = takeLine()
     setError('')
     setInfo(null)
     try {
       await blockUser(friendId)
       requestNotificationsRefresh()
       await dropFriend(friendId, { id: friendId, displayName: name, avatarUrl, createdAt: new Date().toISOString() })
-      if (ownsLine()) setInfo({ text: `${name} is blocked.` })
+      if (may('success')) setInfo({ text: `${name} is blocked.` })
     } catch (e) {
-      if (ownsLine()) setError(failureMessage("Couldn't block this person.", e))
+      if (may('failure')) setError(failureMessage("Couldn't block this person.", e))
       console.warn('Friends action failed', e)
     }
   }
 
   async function handleUnblock(person: BlockedPerson) {
-    const ownsLine = takeLine()
+    const may = takeLine()
     setError('')
     setInfo(null)
     try {
       await unblockUser(person.id)
     } catch (e) {
-      if (ownsLine()) setError(failureMessage("Couldn't unblock this person.", e))
+      if (may('failure')) setError(failureMessage("Couldn't unblock this person.", e))
       console.warn('Friends action failed', e)
       return
     }
     // Done, even if the reload after it fails. The next friend list brings back their row and rating.
     requestNotificationsRefresh()
     setLists(withUnblocked(listsRef.current, person.id, startFriendsRead(userId).at))
-    if (ownsLine()) setInfo({ text: `${person.displayName} is unblocked.` })
+    if (may('success')) setInfo({ text: `${person.displayName} is unblocked.` })
     await reload().catch((e) => console.warn('Could not load friends', e))
   }
 
