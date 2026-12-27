@@ -36,6 +36,10 @@ export const SUPABASE = `
     id uuid primary key, email text, raw_user_meta_data jsonb default '{}',
     is_anonymous boolean not null default false, created_at timestamptz default now()
   );
+  create table auth.audit_log_entries (
+    instance_id uuid, id uuid primary key, payload json, created_at timestamptz, ip_address varchar(64) not null default ''
+  );
+  alter table auth.audit_log_entries enable row level security;
   create function auth.jwt() returns jsonb language sql stable
     as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
   create function auth.uid() returns uuid language sql stable
