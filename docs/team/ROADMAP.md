@@ -16,11 +16,12 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
   - #593 (p1) Friends share only the profile fields the app needs: first migration and `find-friend` are live (PR #607); the issue stays open until the second migration is applied.
   - #537 (p0) Menu scan wine types: all parts merged (PRs #544, #551, #553, #567, #577) and `scan-menu` deployed; Matt is testing it on real menus.
   - #393 (p1) Launch funnel events: checked on a dev build (PR #394). `checkout_started` and `purchase_completed` arrived from release builds. `signed_up` needs one look on the next build (#750). A real `trial_started` is an accepted risk, not a release blocker (Matt, 2026-12-26): check the first real trial.
+  - #747 (p1) New Supabase API keys: step 1 is merged (PR #777) and all 15 edge functions are live on the new keys since 2026-12-27, with the legacy keys as fallback. Left: the three cron functions' first runs (trial reminders daily, upload cleanup daily, dinner nudges 2027-01-01), then Matt puts the publishable key in Codemagic (`docs/OWNER_TODO.md`), a build, and the legacy keys go off once the logs are clean for 3 days.
   - #570 (p2) The launch-crash check needs one more simulator run, not before 2027-01-01 (Matt, 2026-12-25).
   - #514 (p1) Store screenshots: the set of 16 is merged (PR #529). Left: a rebuild on the release commit in the agreed order (cellar, menu scan, wine, passport, friends), Matt's comparison with his iPhone, and the upload. The rest of the art-director audit (#479: items 7, 11, 15, 12) comes after release.
 - **Native checks:** 70 are waiting, the oldest from 2026-12-19, and no store build goes out until they are done or Matt accepts what is left. #648 is the plan for them.
 - **Other `p0`, waiting on Matt since 2026-12-18:** #235 pending launch tasks, #231 the importer against real Vivino and CellarTracker exports.
-- **Other `p1`, not specced:** account deletion #621, #662; sign-in and accounts #586, #589, #603; notifications #614, #619, #622, #646; privacy and safety #608, #613, #617; offline #658; large text #668; measurement #630; tests #624.
+- **Other `p1`, not specced:** account deletion #621, #662; sign-in and accounts #586, #603; notifications #614, #619, #622, #646; privacy and safety #608, #617; offline #658; large text #668; measurement #630; tests #624.
 
 ## Next: the first 90 days after release (toward 500 new users)
 
