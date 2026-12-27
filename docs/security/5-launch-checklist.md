@@ -38,7 +38,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #615 | Account deletion: revoke Sign in with Apple tokens | Built; the secrets are set and the function is live (2026-12-26). Needs an iPhone build and one check on an iPhone ([to-do list](../OWNER_TODO.md)) |
 | #616 | Say in the app that AI scan photos go to Google, and ask before the first one | Merged 2026-12-26 with Matt's OK on the wording (#639); the policy is public. Phones get the question with the next build |
 | #617 | User reports: an alert and a written review process | Not started |
-| #619 | Push: see the issue | Not started |
+| #619 | Push tokens saved without an install secret ([Threat map](4-threat-map.md)) | Migration built, not applied: it needs Matt's OK. Then count again right before the store submission: it must be 0. If it isn't, an old build is still in use, and that phone needs the update |
 | #620 | iPhone: see the issue | Not started |
 | #621 | Account deletion: the sign-in log keeps entries after the account is gone | Not started |
 | #618, #694 | [Security audit](../SECURITY_AUDIT.md) finding 8 | Done, live since 2026-12-26 |
