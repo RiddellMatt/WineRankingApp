@@ -101,6 +101,7 @@ export function createFriendCircle({ fetchFriendships, fetchFriendsTriedWines }:
   /** The last number given out. */
   let clock = 0
   const listeners = new Set<() => void>()
+  const listListeners = new Set<(read: FriendsRead, rows: readonly Friendship[]) => void>()
 
   function set(next: FriendCircle) {
     if (next === circle) return
@@ -134,6 +135,7 @@ export function createFriendCircle({ fetchFriendships, fetchFriendsTriedWines }:
     const next = withFriendList(circle, read, rows)
     if (next === circle) return false
     set(next)
+    for (const listener of listListeners) listener(read, rows)
     if (rereadWines || friendIdsOf(next).some((id) => !next.winesReadFor.has(id))) void readWines(read.userId)
     return true
   }
@@ -144,6 +146,13 @@ export function createFriendCircle({ fetchFriendships, fetchFriendsTriedWines }:
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
+      }
+    },
+    /** Each friend list that counted, as the server sent it, so an open Social screen keeps up (#755). */
+    onList(listener: (read: FriendsRead, rows: readonly Friendship[]) => void) {
+      listListeners.add(listener)
+      return () => {
+        listListeners.delete(listener)
       }
     },
     /** Whoever is signed in now, or null. */
