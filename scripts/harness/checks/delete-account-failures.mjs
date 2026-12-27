@@ -9,7 +9,7 @@ export const SLOW = 'Still deleting your account. Keep Decanti open.'
 export const UNCONFIRMED = "We couldn't confirm your account was deleted. Check your connection and try again."
 const MAY_BE_GONE = "We couldn't confirm your sign-in. Your account may already be deleted."
 const SIGNED_OUT = {
-  guest: `${MAY_BE_GONE} Connect to the internet, close Decanti completely and open it again. If your cellar opens, delete your account again.`,
+  guest: `${MAY_BE_GONE} Connect to the internet, close Decanti completely and open it again. If your cellar opens, delete your account again. If it opens empty and you see this message again, your account is already gone.`,
   email: `${MAY_BE_GONE} Sign out, then sign in again. If you get in, delete your account again. If your email and password don't match, it's probably already gone.`,
   apple: `${MAY_BE_GONE} Sign out, then sign in with Apple. If you get in, delete your account again, even if your cellar is empty.`,
   google: `${MAY_BE_GONE} Sign out, then sign in with Google. If you get in, delete your account again, even if your cellar is empty.`,
@@ -233,6 +233,39 @@ export const check = async () => {
         await page.getByLabel('Type DELETE to confirm').waitFor()
       })
     }),
+    // Gone, and reopened while the token is still good (#709): the refused renewal keeps the session,
+    // so an empty cellar opens, and deleting again says what that means.
+    (() => {
+      let gone = false
+      let refused = 0
+      const routes = {
+        ...renewing(() => (gone ? (refused++, DEAD) : undefined)),
+        'GET /auth/v1/user': () => (gone ? { status: 403, body: { code: 'user_not_found', message: 'User from sub claim in JWT does not exist' } } : undefined),
+        'GET /rest/v1/wines': () => (gone ? { status: 200, body: [] } : undefined),
+        'GET /rest/v1/profiles': ({ headers }) => {
+          if (!gone) return undefined
+          return headers.accept?.includes('pgrst.object') ? { status: 406, body: { code: 'PGRST116', message: 'The result contains 0 rows' } } : { status: 200, body: [] }
+        },
+      }
+      return run({ account: 'guest', routes }, async (page, attempt) => {
+        await tryAndLose(page, attempt, 'guest', REFUSED)
+        gone = true
+        await page.reload()
+        await page.waitForFunction(() => document.querySelector('.cellar-segment-btn')?.textContent.includes('(0)'))
+        await later(1000)
+        assert.ok(refused > 0, 'the renewal at launch was refused')
+        assert.equal(await page.locator('.auth-welcome').count(), 0)
+        assert.equal(await page.locator('.wine-list .wine-name').count(), 0)
+        await openEditProfile(page)
+        await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
+        await page.getByLabel('Type DELETE to confirm').fill('DELETE')
+        await attempt.start()
+        attempt.answer(REFUSED)
+        await error(page).waitFor()
+        assert.equal(await error(page).innerText(), SIGNED_OUT.guest)
+        assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /nothing was deleted/i)
+      })
+    })(),
     // The 10 s start once Apple's sheet has closed, also for "Delete without it".
     run(ACCOUNTS.apple, async (page, { start, answer, asked }) => {
       await button(page, 'Delete account').click()

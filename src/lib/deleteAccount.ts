@@ -24,7 +24,7 @@ const providerSignedOut = (provider: string) =>
  */
 export const DELETE_SIGNED_OUT: Record<DeleteLogin, string> = {
   guest:
-    "We couldn't confirm your sign-in. Your account may already be deleted. Connect to the internet, close Decanti completely and open it again. If your cellar opens, delete your account again.",
+    "We couldn't confirm your sign-in. Your account may already be deleted. Connect to the internet, close Decanti completely and open it again. If your cellar opens, delete your account again. If it opens empty and you see this message again, your account is already gone.",
   email:
     "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in again. If you get in, delete your account again. If your email and password don't match, it's probably already gone.",
   apple: providerSignedOut('Apple'),

@@ -11,7 +11,7 @@ import { createServer } from 'vite'
 
 const UNCONFIRMED = "We couldn't confirm your account was deleted. Check your connection and try again."
 const SIGNED_OUT = {
-  guest: "We couldn't confirm your sign-in. Your account may already be deleted. Connect to the internet, close Decanti completely and open it again. If your cellar opens, delete your account again.",
+  guest: "We couldn't confirm your sign-in. Your account may already be deleted. Connect to the internet, close Decanti completely and open it again. If your cellar opens, delete your account again. If it opens empty and you see this message again, your account is already gone.",
   email: "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in again. If you get in, delete your account again. If your email and password don't match, it's probably already gone.",
   apple: "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in with Apple. If you get in, delete your account again, even if your cellar is empty.",
   google: "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in with Google. If you get in, delete your account again, even if your cellar is empty.",
