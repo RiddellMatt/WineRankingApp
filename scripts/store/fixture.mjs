@@ -162,8 +162,9 @@ function wineRow(kind, n, userId, [name, winery, vintage, type, varietal, region
   }
 }
 
+// The email doesn't start with just the name, or the app asks the person to choose one (`namePrompt.ts`).
 const profileRow = (id, name) => ({
-  id, display_name: name, email: `${name.toLowerCase()}@example.com`, avatar_url: null, is_pro: false, pro_until: null, bonus_pro_days: 0,
+  id, display_name: name, email: `${name.toLowerCase()}.sample@example.com`, avatar_url: null, is_pro: false, pro_until: null, bonus_pro_days: 0,
   ranking_preference: 'balanced', referral_code: 'ELLIS514', referral_status: null, qualified_referral_count: 0, bonus_menu_scans: 0, taste_prior: null,
 })
 
@@ -188,6 +189,8 @@ export function routes(set) {
   return {
     'GET /rest/v1/wines': (request) => answer(wines.filter((wine) => wanted(request, 'user_id').includes(wine.user_id))),
     'GET /rest/v1/profiles': (request) => answer(profiles.filter((profile) => wanted(request, 'id').includes(profile.id))),
+    // Friends' names come from here since 20261226; the profiles table now answers only for your own row.
+    'POST /rest/v1/rpc/friend_profiles': ({ body }) => answer(profiles.filter((profile) => body.ids.includes(profile.id)).map(({ id, display_name, avatar_url, taste_prior }) => ({ id, display_name, avatar_url, taste_prior }))),
     'GET /rest/v1/friendships': () => answer(FRIENDS.map(({ id }, n) => ({ id: wineId(7, n), requester_id: id, addressee_id: USER_ID, status: 'accepted', created_at: since }))),
     'GET /rest/v1/activity_reactions': (request) => answer(reactions.filter((row) => wanted(request, 'target_wine_id').includes(row.target_wine_id))),
     'GET /rest/v1/user_journey_completions': (request) => answer(wanted(request, 'user_id').includes(USER_ID) ? COMPLETED_REGIONS.map((id) => ({ user_id: USER_ID, journey_id: id })) : []),
