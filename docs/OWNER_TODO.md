@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
-- [ ] [#761](https://github.com/RiddellMatt/WineRankingApp/pull/761): Record the update screen check, and fix the store screenshot script (#454, #514)
 
 ### Do now, on your phone
 
@@ -32,10 +31,9 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-8. ["Time to update" screen](#minimum-version-454). Release blocker; do it with Claude in chat, because each step needs a pull request.
-9. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-10. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-11. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+8. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+9. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+10. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -50,6 +48,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Waiting for the next TestFlight build
 
 1. [Make one new account right after signing out](#launch-funnel-events-393), about 2 minutes. It checks that every sign-up counts toward the 500-user target.
+2. [Update over a blocked build](#minimum-version-454). Release blocker, but don't install the next build before telling Claude. The "Time to update" screen itself passed on 2026-12-26.
 - [Open and sign in on the Capacitor security update](#capacitor-security-update-one-look-on-your-iphone): two minutes, first thing on that build.
 - [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495).
 - Watch for Apple's [privacy manifest email](#privacy-manifest) after the upload.
@@ -256,6 +255,7 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 ### Store screenshots (#514)
 
 - [ ] **Look at the 16 finished store images and compare them with your iPhone** (2026-12-23, issue #514).
+  Checked by Claude on 2026-12-26: rebuilt from that day's `main`, all 16 images show no visible change, and none says "8 wines". Only the comparison with a real iPhone is left.
   1. Open the images in the pull request, folder `docs/store/screenshots/` (or ask Claude for the contact sheet).
   2. On your iPhone, open the same five screens: a wine list scan, Cellar, Social, a wine's details, and your profile's passport. Look for a line that wraps very differently and for how the flags and the three reaction emoji look. The tab bar, status bar and ads are missing in the pictures on purpose.
   3. Reply in chat: fine, or what to change. Also say whether Google Play Console has a Decanti listing yet.
@@ -305,14 +305,12 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 ### Minimum version (#454)
 
-- [ ] **Try the "Time to update" screen on your phone before release** (2026-12-22, issue #454). Do this on the first TestFlight build that contains it.
-  1. Install the build and tell Claude its build number (TestFlight shows it in brackets after the version). Claude opens a one-line pull request setting `testBuild` to that number; approve and merge it.
-  2. About 10 minutes after the deploy, force-quit and reopen Decanti. Only "Time to update" should show, with no tab bar and no ad. Tap "Update Decanti": it should leave for the App Store ("not available" is expected until the listing exists).
-  3. While it is still blocked, two more looks: turn the phone sideways (title, message and button should all show); and force-quit, turn on airplane mode and reopen (your cellar should open; turn airplane mode off and "Time to update" should appear).
-  4. Tell Claude what you saw. Claude opens the pull request that removes `testBuild`; merge it. About 10 minutes later, return to Decanti: your cellar should be back.
-  5. When the next TestFlight build is out, one more pass: have Claude block the build you are on (step 1), then install the newer build over it. It should open with your wines and sign-in still there. Tell Claude, so `testBuild` is removed again.
-  6. Later, the same on a Google Play internal build.
-  Why: if this screen is broken in the first public build, those people can never be told to update.
+- [ ] **On the next TestFlight build: update over a blocked build** (2026-12-22, updated 2026-12-26, issue #454). The screen itself passed on Matt's iPhone on 2026-12-26 (TestFlight build 129, #758 and #759): only "Time to update" shows, also sideways; the button leaves for the App Store; offline the cellar opens, and the screen returns on reconnecting; once unblocked, the cellar comes back without a restart.
+  1. When the next build is in TestFlight, don't install it yet. Tell Claude, who opens a one-line pull request that blocks the build you are on; approve it.
+  2. About 10 minutes after it merges, open Decanti (it shows "Time to update"), then install the new build from TestFlight. It should open with your wines and sign-in still there.
+  3. Tell Claude, who opens the pull request that removes the block.
+  Why: it shows that someone who has to update keeps their wines and account.
+- [ ] **Later: the same screen on Android** (2026-12-22, issue #454), on a Google Play internal build. Claude sets the block and gives the steps.
 - [ ] **Later, only when an old build stops working: approve a minimum version** (2026-12-22, issue #454). Nothing to do now. Claude asks with the exact build number, following `mobile/MINIMUM_VERSION.md`; before you say yes, check that build has been public in that store for at least 24 hours. Why: a wrong number locks out everyone on that platform.
 
 ### Remove a retired function (#411)
