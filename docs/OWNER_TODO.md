@@ -17,20 +17,19 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
 2. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 3. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
-4. Reply "apply the badge levels migration" to finish [badge levels and blocks](#badge-levels-and-blocks-613). It takes about 5 minutes and needs no app build.
 
 **In your phone's browser or mail**
 
-5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-6. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
-7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+4. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+5. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+6. [Search the app name for trademarks](#app-store-listing-421).
+7. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-9. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-10. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-11. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+8. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+9. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+10. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -76,12 +75,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   1. Follow `mobile/APPLE_SIGN_IN.md`, section 2A: generate a new secret from the same `.p8` file in Chrome or Firefox, paste it into Supabase, and test it. Keep that `.p8` file somewhere safe until then.
   2. Tell Claude the new "Valid until" date.
   Why: when it expires, Continue with Apple stops working on Android and in the browser, with nothing to warn us. The iPhone app's own Apple sign-in isn't affected.
-
-### Badge levels and blocks (#613)
-
-Added 2026-12-26 by the night shift (issue #613). One database rule changes, so that a block covers badge levels too. No app build is needed.
-
-- [ ] **Reply "apply the badge levels migration", and stay in the chat** (2026-12-26, #613). About 5 minutes. Claude applies `20270103_badge_levels_follow_blocks.sql`, then runs the read-only check written at the top of that file: 1 row, all true. If anything else comes back, Claude runs the undo at the end of the file and tells you. Claude then updates pages 2, 4 and 5 in `docs/security/` to say it is live. Why: a block should do what people expect before strangers can sign up, and the repo is public, so apply it soon.
 
 ### Vivino export for the importer test (#231)
 
@@ -615,6 +608,9 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 - [x] **Add three secrets in Supabase** (2026-12-25, issue #615). Done 2026-12-26: Matt said in chat that all three are set. Claude can't read them, so whether Apple accepts them shows only in the iPhone check, under [Apple sign-in and account deletion](#apple-sign-in-and-account-deletion-615).
 - [x] **Tell Claude the secrets are in** (2026-12-25, issue #615). Done 2026-12-26: `delete-account` version 11 is live from `main`, sign-in still required. Checked with a throwaway guest account: no session is refused, no confirmation is refused, and a confirmed delete removed it.
 - [x] **Check Client IDs, generate a new secret, paste it and test it** (2026-12-26, issue #637). Done 2026-12-26: Client IDs are right, the new secret is saved, and Matt's test sign-in ended on "Your email is confirmed". The sign-in log shows the Apple login at 19:03 UTC.
+Added 2026-12-26 by the night shift (issue #613). One database rule changes, so that a block covers badge levels too. No app build is needed.
+
+- [x] **Apply the badge levels migration** (2026-12-26, #613, PR #772). Done 2026-12-27 with Matt's OK in chat ("I approve all of these."): `20270103_badge_levels_follow_blocks.sql` is live, and the read-only check gave 1 row, all true. Pages 2, 4 and 5 in `docs/security/` say so.
 - [x] **Make a CellarTracker account, add tasting notes and export them** (2026-12-26, issue #231). Done 2026-12-26: Matt pasted a real export with 3 notes. The names, producers, dates, scores and types came in right. It showed that a count of comments was added to each note; that is fixed.
 - [x] **Export a wine with accents** (2026-12-26, issue #231). Done 2026-12-26: a Serbian rosé showed that CellarTracker writes Cyrillic letters as codes, which the import now reads. Matt pasted the text, so the saved file itself was tested only as a copy, in both encodings it could use.
 - [x] **Move the DNS to Cloudflare** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Done 2026-12-26: all 24 records were copied, and the public registry lists Cloudflare's nameservers. A test email to info@decantiwine.com arrived. The domain stays registered at GoDaddy.
