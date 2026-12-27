@@ -238,9 +238,9 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS="ocr wine share" --var SIM_FLOWS=app-icon --var FLOW_WAIT=420 --out <scratchpad>/run-4
 # 5. Largest text: #388, alone because run 2 had no room for it. About 13 minutes.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=26.5 --var SIM_APPEARANCES=light --var SIM_TEXT_SIZES=accessibility-extra-extra-extra-large --var SIM_SCREENS=none --var SIM_FLOWS=menu-cards --var FLOW_WAIT=330 --out <scratchpad>/run-5
-# 6. iOS 16.4: the rest of #519. 11.6 minutes. `menu-scan` passed; `first-run` failed on a fault in its own check, since fixed, and has yet to pass on 16.4.
+# 6. iOS 16.4: the rest of #519. 11.6 minutes. `menu-scan` passed; `first-run` failed on a fault in its own check, since fixed, and passed in the run below.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="first-run menu-scan" --var FLOW_WAIT=300 --out <scratchpad>/run-6
-# 7. iOS 16.4: a guest's first run with the stand-in server, and first-run again. An estimate: 12 to 16 minutes.
+# 7. iOS 16.4: a guest's first run with the stand-in server, and first-run again. 9.8 minutes (both passed, build 6b30b55587113482403b8af9).
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="guest-first-run first-run" --var FLOW_WAIT=300 --out <scratchpad>/run-7
 ```
 
