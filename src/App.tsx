@@ -536,7 +536,7 @@ export default function App() {
   const [friendCountLoaded, setFriendCountLoaded] = useState(false)
   /** Friends' names, and their rated bottles for "your friends rated this" on scans (#738). */
   const [friendCircle] = useState(() => createFriendCircle({ fetchFriendships, fetchFriendsTriedWines }))
-  const { names: friendNameById, wines: friendRatedWines } = useSyncExternalStore(friendCircle.subscribe, friendCircle.current)
+  const { names: friendNameById, wines: friendRatedWines, gone: goneFriends } = useSyncExternalStore(friendCircle.subscribe, friendCircle.current)
   // Before any effect starts a read for this account.
   useLayoutEffect(() => friendCircle.open(cloudUser?.id ?? null), [friendCircle, cloudUser?.id])
   const [friendsRequestedTab, setFriendsRequestedTab] = useState<'feed' | 'manage' | null>(null)
@@ -3296,6 +3296,8 @@ export default function App() {
               onFriendshipsChanged={handleFriendshipsChanged}
               startFriendsRead={friendCircle.startRead}
               onFriendGone={friendCircle.drop}
+              goneFriends={goneFriends}
+              onFriendList={friendCircle.onList}
               requestedTab={friendsRequestedTab}
               onRequestedTabHandled={() => setFriendsRequestedTab(null)}
             />
