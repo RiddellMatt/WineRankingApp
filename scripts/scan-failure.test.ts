@@ -143,15 +143,43 @@ test('a member the server missed is told Pro isn\'t linked, never that free scan
     assert.equal(failure.scanKept, false, mode)
     assert.equal(failure.basicFallback, mode === 'menu', mode)
     assert.equal(failure.reason, 'pro_required')
-    // Free and guest accounts keep today's card.
+    // Free and guest accounts get their own card, with its own way on (#775).
     assert.deepEqual(f.scanRequestFailure(mode, server, true, false), {
       title: 'No free AI scans left', detail: server.message, anotherPhoto: false, retrySame: false, scanKept: false, reason: 'pro_required',
+      basicFallback: mode === 'menu', offerPro: true,
     })
+    assert.notEqual(failure.offerPro, true, mode)
     // Every other answer, and no connection, reads the same with or without Pro.
     for (const code of [undefined, 'quota_exceeded', 'rate_limited', 'auth_required', 'network_error', 'upstream_error', 'bad_image']) {
       assert.deepEqual(f.scanRequestFailure(mode, { message: 'x', code }, true, true), f.scanRequestFailure(mode, { message: 'x', code }, true, false), String(code))
     }
     assert.equal(f.scanRequestFailure(mode, server, false, true).title, "You're offline")
+  }
+})
+
+// #775: the photo can still be read on the phone, and Pro is offered on the card.
+test('no free scans left: Go Pro on the card, until the plan is Pro, then the same photo again', () => {
+  const menu = f.scanRequestFailure('menu', { message: '', code: 'pro_required' }, true)
+  const shelf = f.scanRequestFailure('shelf', { message: '', code: 'pro_required' }, true)
+  const counted = f.shelfNeedsProFailure()
+  assert.equal(counted.title, 'No free AI scans left')
+  assert.equal(counted.detail, 'Pro includes shelf scans.')
+  assert.deepEqual([menu, shelf, counted].map(({ offerPro, retrySame }) => [offerPro, retrySame]), [[true, false], [true, false], [true, false]])
+  // The on-device reader can't read a shelf.
+  assert.deepEqual([menu, shelf, counted].map(({ basicFallback }) => Boolean(basicFallback)), [true, false, false])
+  for (const failure of [menu, shelf, counted]) {
+    assert.equal(f.failureOnPlan(failure, false), failure)
+    assert.deepEqual(f.failureOnPlan(failure, true), { ...failure, offerPro: false, retrySame: true })
+  }
+  // No other card offers Pro, on either plan.
+  const others = [
+    ...[undefined, 'quota_exceeded', 'rate_limited', 'auth_required', 'network_error', 'upstream_error', 'bad_image'].map((code) => f.scanRequestFailure('menu', { message: 'x', code }, true)),
+    f.scanRequestFailure('menu', { message: '', code: 'pro_required' }, true, true),
+    f.offlineFailure('menu', true, false), f.noWinesFailure('menu', true), f.aiScanOffFailure(), f.deviceFailure(), f.labelNetworkFailure(true), f.basicReadFailure('x'),
+  ]
+  for (const failure of others) {
+    assert.notEqual(failure.offerPro, true, failure.title)
+    assert.equal(f.failureOnPlan(failure, true), failure, failure.title)
   }
 })
 

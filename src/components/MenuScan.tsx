@@ -36,12 +36,14 @@ import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuSca
 import {
   aiScanOffFailure,
   deviceFailure,
+  failureOnPlan,
   freeScansAfter,
   freeScansAfterBasicFallback,
   limitFailure,
   noWinesFailure,
   offlineFailure,
   scanRequestFailure,
+  shelfNeedsProFailure,
 } from '../lib/scanFailure'
 import { aiScanConsent, useAiScanConsent } from '../lib/aiScanConsent'
 import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
@@ -245,13 +247,13 @@ export function MenuScan({
       setState({ phase: 'failed', failure: noWinesFailure('menu', false), mode: 'menu', viaAi: false })
     } else {
       setOpenTaste(new Set())
-      // Started from the card for a missed purchase: the connection is fine, so the note doesn't blame it.
-      const proNotLinked = state.phase === 'failed' && state.failure.reason === 'pro_required'
-      setState({ phase: 'results', ...results, source: 'menu', basicFallback, proNotLinked })
+      // Started from a card about Pro (none left, or a missed purchase): the connection is fine, so the note doesn't blame it.
+      const proRequired = state.phase === 'failed' && state.failure.reason === 'pro_required'
+      setState({ phase: 'results', ...results, source: 'menu', basicFallback, proRequired })
     }
   }
 
-  /** "Use basic scan" on an offline or network failure, or a missed purchase: the person chose it (#334). */
+  /** "Use basic scan" on an offline or network failure, or a scan refused for want of Pro: the person chose it (#334). */
   async function runBasicFallback(file: File) {
     track({ name: 'scan_fallback_basic', props: { kind: 'menu' } })
     try {
@@ -280,7 +282,7 @@ export function MenuScan({
         // No live subscription after all: the free plan's card. The server has already said no free scan is left.
         if (linked === 'free') {
           setFreeScansLeft(0)
-          setState({ phase: 'failed', failure: scanRequestFailure(mode, { message: '', code: 'pro_required' }, true, false), mode, viaAi: true })
+          setState({ phase: 'failed', failure: scanRequestFailure(mode, { message: '', code: 'pro_required' }, true, false), mode, retry: file, viaAi: true })
           return
         }
         // Not linked: the server may still have caught up, so the scan asks it.
@@ -357,7 +359,15 @@ export function MenuScan({
       if (failure.reason === 'pro_required' && proNow) onProRefused?.(sentAt)
       // On another tab the card says it when they come back: no sheet over what they are doing.
       if (scanError?.code === 'pro_required' && !proNow && session.onScreen()) onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
-      setState({ phase: 'failed', failure, mode, retry: failure.retrySame ? file : undefined, link: link || failure.reason === 'pro_required', viaAi: true })
+      setState({
+        phase: 'failed',
+        failure,
+        mode,
+        retry: failure.retrySame || failure.offerPro ? file : undefined,
+        // Refused on the free plan, there is no purchase to link: if they go Pro from the card, Try again just scans.
+        link: !failure.offerPro && (link || failure.reason === 'pro_required'),
+        viaAi: true,
+      })
     } finally {
       if (session.abort === controller) session.abort = null
       URL.revokeObjectURL(preview)
@@ -389,9 +399,10 @@ export function MenuScan({
         setState({
           phase: 'failed',
           failure: signedIn
-            ? limitFailure('No free AI scans left', 'Pro includes shelf scans.', 'pro_required')
+            ? shelfNeedsProFailure()
             : limitFailure('Sign in to scan a shelf', 'Shelf scans use AI, which needs an account.', 'auth_required'),
           mode,
+          retry: signedIn ? file : undefined,
           viaAi: false,
         })
         if (signedIn) onUpgrade('shelf_scan')
@@ -451,7 +462,10 @@ export function MenuScan({
   const scansLeft = pro ? (state.phase === 'results' && state.pro ? state.remaining : null) : freeRemaining
   const showQuota = aiAvailable && !aiOff && state.phase === 'results' && state.remaining != null && scansLeft != null
   const showFreeNote = aiAvailable && !aiOff && !pro && !showQuota
-  const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining <= 0
+  // The card's own words don't change with the plan, but what it offers does.
+  const failedCard = failure && failureOnPlan(failure, pro)
+  // One way to Pro at a time: the card's button stands in for the line.
+  const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining <= 0 && !failedCard?.offerPro
   const showSignIn = !signedIn && cloudConfigured
   const showOcrNote = !aiAvailable && pro && signedIn
   // Under a menu read on this phone; the shelf's own card says it.
@@ -618,16 +632,16 @@ export function MenuScan({
             )}
             {!showAiOff && state.phase === 'results' && state.basicFallback && (
               <p className="menu-scan-note">
-                Basic scan, read on this phone.{!state.proNotLinked && ' Scan again with AI once you’re connected.'}
+                Basic scan, read on this phone.{!state.proRequired && ' Scan again with AI once you’re connected.'}
               </p>
             )}
             {showOcrNote && (
               <p className="menu-scan-note">Reading the menu on this phone. AI menu scan isn’t available right now.</p>
             )}
-            {state.phase === 'failed' && (
+            {state.phase === 'failed' && failedCard && (
               <ScanFailedCard
                 ref={failedRef}
-                failure={state.failure}
+                failure={failedCard}
                 showScanKept={!pro && state.viaAi}
                 onAnotherPhoto={() => pickPhoto(state.mode)}
                 onRetrySame={
@@ -646,6 +660,7 @@ export function MenuScan({
                       }
                     : undefined
                 }
+                onGoPro={() => onUpgrade(state.mode === 'shelf' ? 'shelf_scan' : 'menu_scan')}
                 onTurnOnAi={
                   state.retry
                     ? () => {
