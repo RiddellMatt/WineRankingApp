@@ -1,0 +1,29 @@
+-- Issue #621: clear the database's copy of the sign-in log.
+--
+-- Needs two things from Matt before it is applied, in this order:
+--   1. "Write audit logs to the database" switched off (Supabase dashboard,
+--      Authentication, Audit Logs). Otherwise new entries are written again.
+--   2. His OK in chat.
+-- No app build or edge function depends on it, and it doesn't depend on an
+-- earlier migration still waiting.
+--
+-- What it does: deletes every row of auth.audit_log_entries, where Supabase
+-- wrote each sign-in event. The entries stayed after an account was deleted.
+-- Supabase's own logs, in the dashboard, are separate and aren't touched.
+--
+-- It changes nothing else: no rule, grant, function, trigger, column or other
+-- table. Nobody is signed out. It can be run twice.
+--
+-- Right before applying, sign in with the test account, then count (read-only).
+-- Fill in the time of the switch, with its time zone (the count fails until you
+-- do): written_since must be 0, or the switch isn't working, so stop. Right
+-- after applying, expect entries 0. Write both on the pull request.
+--   select count(*)::int as entries,
+--     count(*) filter (where created_at > timestamptz '<time of the switch>')::int as written_since
+--   from auth.audit_log_entries;
+--
+-- There is no undo: the deleted entries can't be restored.
+--
+-- Tested in scripts/sign-in-log-cleanup.test.ts.
+
+delete from auth.audit_log_entries;

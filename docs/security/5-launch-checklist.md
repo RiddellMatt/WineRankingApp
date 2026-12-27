@@ -40,7 +40,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #617 | User reports: an alert and a written review process | Not started |
 | #619 | Push tokens saved without an install secret ([Threat map](4-threat-map.md)) | Migration built, not applied: it needs Matt's OK. Then count again right before the store submission: it must be 0. If it isn't, an old build is still in use, and that phone needs the update |
 | #620 | iPhone: see the issue | Not started |
-| #621 | Account deletion: the sign-in log keeps entries after the account is gone | Not started |
+| #621 | Account deletion: the sign-in log keeps entries after the account is gone ([Data rules](3-data-rules.md#what-deleting-an-account-removes)) | Migration built, not applied: Matt first switches off the database copy, then OKs it. After that our database keeps none; Supabase's own logs still do. Count again after the next account deletion, and right before the store submission: it must be 0. If it isn't, the copy is on again |
 | #618, #694 | [Security audit](../SECURITY_AUDIT.md) finding 8 | Done, live since 2026-12-26 |
 | Privacy mismatches | [The list](6-privacy-mismatches.md#mismatches-for-matt), 13 items | 12 fixed in words (#642), the Gemini one by #616. Matt still enters the App Privacy answers |
 | Dashboard settings nobody could read | [To-do list](../OWNER_TODO.md), "Security documents" | Matt's check |
