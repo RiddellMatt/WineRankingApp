@@ -5,7 +5,7 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). Limits and t
 | Way in | Risk | What protects it | How it was tested | Open |
 |---|---|---|---|---|
 | **Sign-in** | Guessed passwords, many fake accounts | Leaked passwords refused; new guests limited per internet address; Google and Apple outside the app | Code: `auth-entry`, `auth-way-in`, `oauth-cancel` and `password-reset` tests. Not checked: sign-in limits, dashboard only | #463, #615 |
-| **Friend lookup and requests** | Learning about people who aren't friends | Must be signed in; blocks hide both sides from lookup; only the receiver can accept | Live: rules read. The new rules' test is in PR #607 | #593, #613, #614, #617 |
+| **Friend lookup and requests** | Learning about people who aren't friends | Must be signed in; blocks hide both sides from lookup; only the receiver can accept | Live: rules read. The new rules' test is in PR #607 | #593, #614, #617 |
 | **Photo uploads** | Huge or harmful files, writing over others' files | Images only, size limits, own folder only, photos redrawn on the phone | Code: `avatar-upload`, `profiles-avatar-url` and `share-cards-bucket` tests. Live: bucket settings | #608 |
 | **AI scans** | Running up cost, reading others' photos | Sign-in needed; allowance held before Google is called; daily limits; photo private and deleted | Code: `scan-reservation` and `scan-photo-cleanup` tests | #597, #616 |
 | **Public share links** | Leaking who shared, unsafe text on the page | Random ID; no account ID in the answer; values shown as text, not HTML | Code: `share-links` and `site-render` tests | #550, #552 |
