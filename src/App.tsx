@@ -119,7 +119,7 @@ import {
   shouldOpenUserGuide,
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
-import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, fetchWines, qualifyInvite, upsertWine } from './lib/wineDb'
+import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, ensureWineId, fetchWines, qualifyInvite, upsertWine, upsertWinesTogether } from './lib/wineDb'
 import { NoAnswerError, SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
@@ -128,13 +128,14 @@ import {
   holdUpsert,
   letGo,
   type OutboxEntry,
-  applyOutbox,
   loadOutbox,
   outboxEntryId,
   queueDelete,
   queueUpsert,
+  queueWhatFits,
   saveOutbox,
 } from './lib/cellarSync'
+import { parseDecantiExport } from './lib/decantiExport'
 import { isInCellar, normalizePours, timesTried } from './lib/winePours'
 import { createFriendCircle, friendIdsOf, type FriendsRead } from './lib/friendCircle'
 import { fetchFriendships, type Friendship } from './lib/friendsDb'
@@ -212,7 +213,6 @@ import {
   wineEnjoyment,
   isWineFavorite,
   needsRankingPreferenceSetup,
-  normalizeWine,
   rankingPromptAccount,
   rankingPromptShouldOpen,
   rankingPromptSkippedFor,
@@ -2350,6 +2350,7 @@ export default function App() {
    */
   async function persistWine(wine: Wine, onRefused: (message: string) => void = showError): Promise<boolean> {
     const previousWines = winesRef.current
+    noRoomRef.current.delete(wine.id)
     // Build the next cellar here, not inside a setWines updater: React can run
     // an updater later, which left this empty and made the next render count the
     // whole cellar as new points (a favourite tap showed +144).
@@ -2636,6 +2637,15 @@ export default function App() {
           await qualifyInvite(saved)
           return saved
         },
+        upsertTogether: async (changes) => {
+          const saved = await still(() =>
+            withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWinesTogether(userId, changes, { signal, waitAgain })),
+          )
+          const rated = saved.find((wine) => wine.status !== 'wishlist' && wine.rating > 0)
+          if (rated) await qualifyInvite(rated)
+          return saved
+        },
+        stopsAll: (error) => !isOpen() || (isTemporaryFailure(error) && !mayBeThisChange(error)),
         remove: (id) => still(() => deleteWine(userId, id)),
         // A refusal nobody is there to be told about: asked again when the account is open.
         isTemporary: (error, entry) => !isOpen() || isTemporaryFailure(error) || hold(error, entry),
@@ -2891,6 +2901,7 @@ export default function App() {
     })
     if (!ok) return
     setWines((prev) => prev.filter((w) => w.id !== wine.id))
+    noRoomRef.current.delete(wine.id)
     if (cloudUser && mustQueue(wine.id)) {
       saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
       if (awayRef.current) showToast(REMOVED_ON_PHONE)
@@ -3019,40 +3030,64 @@ export default function App() {
     importInputRef.current?.click()
   }
 
+  /**
+   * What a Decanti file brought waits in the phone's queue from the start, so it survives a bad connection,
+   * and whatever changes meanwhile comes after it. Nothing else of the cellar is sent (#663).
+   */
   async function handleImportFile(file: File) {
+    const userId = cloudUser?.id
+    let brought: Wine[]
     try {
-      const imported = JSON.parse(await file.text())
-      if (!Array.isArray(imported)) throw new Error('not an array')
-      const merged = [...wines]
-      const byId = new Map(merged.map((w) => [w.id, w]))
-      const brought = new Set<string>()
-      for (const w of imported as Partial<Wine>[]) {
-        if (w && typeof w.id === 'string' && typeof w.name === 'string') {
-          byId.set(w.id, normalizeWine(w))
-          brought.add(w.id)
-        }
-      }
-      const next = [...byId.values()].map((w) => applyCompositeRating(w, rankingPreference))
-      setWines(next)
-      winesRef.current = next
-      if (cloudUser && awayRef.current) {
-        queueChange(cloudUser.id, ...next.filter((w) => brought.has(w.id)))
-      } else if (cloudUser) {
-        // A wine whose last change is queued or on its way takes its turn there: a removal that lands later would
-        // take what the file brought (#658), and one the free cap refused would have the whole import refused (#564).
-        const queued = new Set(loadOutbox(cloudUser.id).map(outboxEntryId))
-        const waits = next.filter((w) => queued.has(w.id) || isSentDirectly(cloudUser.id, w.id))
-        queueChange(cloudUser.id, ...waits.filter((w) => brought.has(w.id)))
-        const synced = await bulkUpsertWines(cloudUser.id, next.filter((w) => !waits.includes(w)), rankingPreference)
-        if (accountRef.current !== cloudUser.id) return
-        const shown = applyOutbox([...synced, ...waits], loadOutbox(cloudUser.id))
-        setWines(shown)
-        winesRef.current = shown
-        sendSoon()
-      }
+      brought = parseDecantiExport(await file.text())
     } catch {
       showError("That file doesn't look like a Decanti export.")
+      return
     }
+    if (accountRef.current !== userId || brought.length === 0) return
+    // An id of its own from the start: sent twice, the wine is still in the account once.
+    brought = brought.map((wine) => applyCompositeRating(userId ? ensureWineId(wine) : wine, rankingPreference))
+    const noRoom = userId ? queueWhatFits(userId, brought, rankingPreference, Date.now(), proRef.current) : []
+    const byId = new Map(winesRef.current.map((wine) => [wine.id, wine]))
+    for (const wine of brought) if (!noRoom.includes(wine)) byId.set(wine.id, wine)
+    const next = [...byId.values()]
+    setWines(next)
+    winesRef.current = next
+    if (!userId) return
+    sendSoon()
+    if (noRoom.length > 0) await importWithoutRoom(userId, noRoom)
+  }
+
+  /** Wines from a file that don't fit in the queue, by id, until each is sent. One the person changes meanwhile is left out. */
+  const noRoomRef = useRef(new Map<string, Wine>())
+  /** Sent from memory, photos included, and shown only once the account has them, so none is on screen that could be lost. */
+  async function importWithoutRoom(userId: string, noRoom: Wine[]) {
+    for (const wine of noRoom) noRoomRef.current.set(wine.id, wine)
+    let failed: unknown = null
+    for (const wine of noRoom) {
+      // An older change to it goes first.
+      await flushingOutboxRef.current.get(userId)
+      if (accountRef.current !== userId) return
+      if (noRoomRef.current.get(wine.id) !== wine) continue
+      try {
+        if (awayRef.current || isQueued(userId, wine.id) || isSentDirectly(userId, wine.id)) throw new TypeError('Failed to fetch')
+        const saved = await sendDirect(userId, wine.id, () =>
+          withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(userId, wine, rankingPreference, { signal, waitAgain })),
+        )
+        if (accountRef.current !== userId) return
+        // Changed or removed while it was on its way: that change is sent next, and stays on screen.
+        if (!isQueued(userId, wine.id)) {
+          setWines((current) => (current.some((w) => w.id === wine.id) ? current.map((w) => (w.id === wine.id ? saved : w)) : [...current, saved]))
+        }
+        void qualifyInvite(saved)
+      } catch (error) {
+        if (accountRef.current !== userId) return
+        failed ??= error
+        if (isTemporaryFailure(error)) break
+      }
+    }
+    for (const wine of noRoom) if (noRoomRef.current.get(wine.id) === wine) noRoomRef.current.delete(wine.id)
+    sendSoon()
+    if (failed) showError(failureMessage("Couldn't upload your wines.", failed), failed)
   }
 
   async function viewFriendCellar(
