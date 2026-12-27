@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { PredictedScore } from './PredictedScore'
 import { track } from '../lib/analytics'
@@ -29,6 +29,7 @@ import {
   type MenuResults,
   type ScoreBasis,
 } from '../lib/menuResults'
+import { menuScanSession } from '../lib/menuScanSession'
 import type { CellarSource } from '../lib/useAccountCellar'
 import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
@@ -41,7 +42,6 @@ import {
   noWinesFailure,
   offlineFailure,
   scanRequestFailure,
-  type ScanFailure,
 } from '../lib/scanFailure'
 import { aiScanConsent, useAiScanConsent } from '../lib/aiScanConsent'
 import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
@@ -89,12 +89,6 @@ interface Props {
   friendWines?: readonly FriendWine[]
 }
 
-type State =
-  | { phase: 'idle' }
-  | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic' }
-  | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean; proNotLinked?: boolean } & MenuResults)
-  | { phase: 'failed'; failure: ScanFailure; mode: MenuScanMode; retry?: File; viaAi: boolean }
-
 /** The consent sheet is open: for this photo, or for none when it came from "Turn on". */
 interface Asking {
   userId?: string
@@ -132,26 +126,21 @@ export function MenuScan({
   onTakeTasteQuiz,
   friendWines = [],
 }: Props) {
-  const [state, setState] = useState<State>({ phase: 'idle' })
-  const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set())
-  // Result cards whose taste sliders are open. Per card; a new scan closes them all.
-  const [openTaste, setOpenTaste] = useState<Set<string>>(new Set())
+  // Kept outside this screen, which goes away with its tab (#695).
+  const session = menuScanSession(userId ?? null)
+  const { state, openTaste, savedAs, addedAs, source, previewUrl } = useSyncExternalStore(session.subscribe, session.view, session.view)
+  const { setState, setOpenTaste, basisRef, proRef } = session
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const shelfInputRef = useRef<HTMLInputElement>(null)
   // The shelf being added to: more photos of it join the same results.
   const appendShelfRef = useRef(false)
-  const [source, setSource] = useState<MenuScanMode>('menu')
-  const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null)
   const freeRemaining = useFreeScansLeft()
   const [shareInput, setShareInput] = useState<ShareWineCardInput | null>(null)
   const aiAvailable = signedIn && cloudConfigured && (pro || freeRemaining > 0)
   // They could use AI scans but turned them down: no photo leaves the phone (#616).
   const aiOff = useAiScanConsent(userId) === 'off' && aiAvailable
   const [asking, setAsking] = useState<Asking | null>(null)
-  // The AI request in flight, so Cancel can stop it, and what to go back to.
-  const scanAbortRef = useRef<AbortController | null>(null)
-  const beforeScanRef = useRef<State>({ phase: 'idle' })
   const resultsRef = useRef<HTMLDivElement>(null)
   const failedRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -160,30 +149,32 @@ export function MenuScan({
   // Large text (#388) or a wide price (#405): those cards give the text and buttons the full width.
   const [listRef, tightCards] = useTightCards(state.phase === 'results' ? state.matches : null)
   // A scan takes seconds, and the cellar can load meanwhile: score by what is here when it ends.
-  const basisRef = useRef<ScoreBasis>({ wines, rankingPreference, tastePrior, cellar: cellarSource })
   basisRef.current = { wines, rankingPreference, tastePrior, cellar: cellarSource }
 
   // The plan can also change while a scan runs; a refusal is read by the plan on screen when it lands.
-  const proRef = useRef(pro)
   proRef.current = pro
 
-  // New results open at their header, not wherever the page was scrolled.
+  useEffect(() => session.showScreen(), [session])
+
+  // New results open at their header, not wherever the page was scrolled. Ones already seen stay where they were.
   const resultsKey = state.phase === 'results' ? state.matches.length : -1
   useEffect(() => {
-    if (resultsKey < 0) return
+    if (resultsKey < 0 || session.broughtTo === resultsKey) return
+    session.broughtTo = resultsKey
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     resultsRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
-  }, [resultsKey])
+  }, [resultsKey, session])
 
   // A failed scan's card can sit below the fold on a small phone, under the tab
   // bar and the offline banner. Bring it to the middle of the screen so the
   // person sees what went wrong and the next step.
   const failure = state.phase === 'failed' ? state.failure : null
   useEffect(() => {
-    if (!failure) return
+    if (!failure || session.broughtTo === failure) return
+    session.broughtTo = failure
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     failedRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
-  }, [failure])
+  }, [failure, session])
 
   // A cellar that loaded after the results never moves them: an offer floats
   // over the page. No new photo, no request, no free scan.
@@ -207,7 +198,7 @@ export function MenuScan({
       { pro, detailsLocked: menuScanDetailsLocked(pro, state.remaining) },
     )
     if (next) setState({ ...state, ...next })
-  }, [state, tastePrior, wines, rankingPreference, cellarSource, pro])
+  }, [state, tastePrior, wines, rankingPreference, cellarSource, pro, setState])
 
   /** The button on the offer: the list a scan made now would give. */
   function applyUpdate() {
@@ -230,12 +221,12 @@ export function MenuScan({
       setState({ phase: 'results', ...withPhoto(null, (event as CustomEvent<ParsedMenuWine[]>).detail, basisRef.current), source: 'menu' })
     window.addEventListener(SCREENSHOT_MENU_EVENT, onMenu)
     return () => window.removeEventListener(SCREENSHOT_MENU_EVENT, onMenu)
-  }, [])
+  }, [setState, basisRef])
 
   function cancelScan() {
-    scanAbortRef.current?.abort()
-    scanAbortRef.current = null
-    setState(beforeScanRef.current)
+    session.abort?.abort()
+    session.abort = null
+    setState(session.beforeScan)
   }
 
   async function runBasicScan(file: File, basicFallback = false) {
@@ -268,10 +259,10 @@ export function MenuScan({
 
   async function runAiScan(file: File, mode: MenuScanMode, append: MenuResults | null = null) {
     const preview = URL.createObjectURL(file)
-    setAiPreviewUrl(preview)
+    session.setPreviewUrl(preview)
     const controller = new AbortController()
-    scanAbortRef.current = controller
-    beforeScanRef.current = state.phase === 'results' ? state : { phase: 'idle' }
+    session.abort = controller
+    session.beforeScan = state.phase === 'results' ? state : { phase: 'idle' }
     setState({ phase: 'scanning', pct: 15, mode: 'ai' })
     try {
       const { wines: parsed, remaining } = await scanMenuWithAi(file, mode, controller.signal)
@@ -340,12 +331,13 @@ export function MenuScan({
       })
       const freeLeft = freeScansAfter({ kind: 'failed', code: scanError?.code }, proNow)
       if (freeLeft != null) setFreeScansLeft(freeLeft)
-      if (scanError?.code === 'pro_required' && !proNow) onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
+      // On another tab the card says it when they come back: no sheet over what they are doing.
+      if (scanError?.code === 'pro_required' && !proNow && session.onScreen()) onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
       setState({ phase: 'failed', failure, mode, retry: failure.retrySame ? file : undefined, viaAi: true })
     } finally {
-      if (scanAbortRef.current === controller) scanAbortRef.current = null
+      if (session.abort === controller) session.abort = null
       URL.revokeObjectURL(preview)
-      setAiPreviewUrl(null)
+      session.setPreviewUrl(null)
     }
   }
 
@@ -418,7 +410,7 @@ export function MenuScan({
   const shelfDetail = (source === 'shelf' && scanningLabel) || 'Find the bottle on the shelf that suits you'
 
   function pickPhoto(mode: MenuScanMode, append = false) {
-    setSource(mode)
+    session.setSource(mode)
     setUpdatedSaid('')
     appendShelfRef.current = append
     ;(mode === 'shelf' ? shelfInputRef : inputRef).current?.click()
@@ -455,9 +447,8 @@ export function MenuScan({
     setOpenTaste((prev) => toggleKey(prev, key))
   }
 
-  function isSaved(match: MenuMatch): boolean {
-    const stub = menuMatchToWishlist(match)
-    return isWishlistDuplicate(wishlist, stub)
+  function isSaved(match: MenuMatch, key: string): boolean {
+    return wishlist.some((wine) => wine.id === savedAs.get(key)) || isWishlistDuplicate(wishlist, menuMatchToWishlist(match))
   }
 
   async function handleSaveToWishlist(match: MenuMatch, key: string) {
@@ -465,7 +456,7 @@ export function MenuScan({
       onUpgrade()
       return
     }
-    if (isSaved(match)) return
+    if (isSaved(match, key)) return
     const draft = menuMatchToWishlist(match)
     if (!hasType(draft)) {
       // Nothing is saved yet: this opens the save form, which asks for the type.
@@ -475,7 +466,7 @@ export function MenuScan({
     setSavingKey(key)
     try {
       await onSaveWishlist(draft)
-      setSavedKeys((prev) => new Set(prev).add(key))
+      session.noteSaved(key, draft.id)
     } finally {
       setSavingKey(null)
     }
@@ -486,7 +477,7 @@ export function MenuScan({
       <ScanPourOverlay
         open={aiScanning}
         variant="menu"
-        previewUrl={aiPreviewUrl}
+        previewUrl={previewUrl}
         progress={state.phase === 'scanning' && state.mode === 'ai' ? state.pct : undefined}
         onCancel={cancelScan}
       />
@@ -693,14 +684,16 @@ export function MenuScan({
             const key = keys[i]
             const card = menuCard(state.matches, i)
             const showsMatch = !unranked && !card.unknown
-            const saved = isSaved(m) || savedKeys.has(key)
+            const saved = isSaved(m, key)
             const saving = savingKey === key
             const taste = menuMatchTaste(m)
             const tasteLine = tasteSummaryLine(taste?.taste)
             const tasteOpen = openTaste.has(key)
             const tastePanelId = `menu-taste-${i}`
             const cellarDraft = menuMatchToTriedDraft(m)
-            const cellarBtn = cellarButton(m)
+            // Added from this card, then left in the cellar: nothing more to add.
+            const added = wines.some((wine) => wine.id === addedAs.get(key))
+            const cellarBtn = added ? { label: 'In your cellar', inCellar: true } : cellarButton(m)
             return (
             <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}${showsMatch ? '' : ' is-unranked'}`} key={key}>
               {showsMatch && (
@@ -776,7 +769,10 @@ export function MenuScan({
                       type="button"
                       className={`btn ghost small menu-save-btn ${cellarBtn.inCellar ? 'saved' : ''}`}
                       disabled={cellarBtn.inCellar}
-                      onClick={() => onAddToCellar(cellarDraft)}
+                      onClick={() => {
+                        session.startAdding(key, cellarDraft)
+                        onAddToCellar(cellarDraft)
+                      }}
                     >
                       {cellarBtn.label}
                     </button>

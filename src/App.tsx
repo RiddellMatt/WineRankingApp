@@ -27,6 +27,7 @@ import { refreshBannerMargin, startBannerAds, stopBannerAds } from './lib/banner
 import { useUpdateRequired } from './lib/minVersion'
 import { isNativeApp } from './lib/platform'
 import { notePaywallSource, setUserProperties, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
+import { keepMenuScan, menuScanSession } from './lib/menuScanSession'
 import { askStoreForPro, isStoreBillingConfigured } from './lib/revenueCat'
 import { useAuth } from './context/AuthContext'
 import type { AddWineDestination } from './lib/addWine'
@@ -868,6 +869,8 @@ export default function App() {
   const rankingPreference = resolveRankingPreference(profile?.rankingPreference)
 
   const cellarTried = useMemo(() => triedWines(wines), [wines])
+  // A menu scan outlives the Add tab, but not its account (#695). It scores and refuses by what is true when it ends.
+  useLayoutEffect(() => keepMenuScan(accountId, { wines: cellarTried, rankingPreference, tastePrior, cellar: cellarSource }, pro))
   const cellarWishlist = useMemo(() => wishlistWines(wines), [wines])
 
   const pushBadgeUnlocks = useCallback((unlocks: BadgeUnlock[]) => {
@@ -2737,6 +2740,8 @@ export default function App() {
       : null
     if (shareInput) topShareRef.current = shareInput
     const placement = newTried && !cellarUnknown ? rankPlacement(wines, normalized, rankingPreference) : null
+    // Taken before the wait: someone else may be signed in after it.
+    const menuScan = menuScanSession(accountId)
     let notSaved: string | undefined
     const saved = await persistWine(normalized, (message) => (notSaved = message))
     if (!saved) {
@@ -2747,6 +2752,7 @@ export default function App() {
       return
     }
     setFormOpen(false)
+    menuScan.noteAdded(editing, normalized.id)
     if (shareInput || placement) hapticSuccess()
     else hapticTap()
     if (!exists || (wasWishlist && !savingWishlist)) {
@@ -2798,6 +2804,8 @@ export default function App() {
 
   /** Show the cellar behind the reveal, with the new card in view. */
   function revealInCellar(wine: Wine) {
+    // Added from scan results: the Add tab goes back to that card.
+    if (viewRef.current === 'scan' && contentRef.current) tabScrollRef.current.scan = contentRef.current.scrollTop
     setFriendView(null)
     setView('cellar')
     setCellarSegment('tried')
@@ -3310,7 +3318,7 @@ export default function App() {
             </section>
           )
         ) : view === 'scan' ? (
-          // Results belong to one person: another account starts without them (#569).
+          // Results belong to one person: another account starts without them (#569). They are held in menuScanSession.
           <ScanHub
             key={accountId ?? 'device'}
             wines={cellarTried}
