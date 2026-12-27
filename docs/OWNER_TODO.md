@@ -12,7 +12,8 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#735](https://github.com/RiddellMatt/WineRankingApp/pull/735): CI: run the friend lookup HTTP test on every pull request (#624)
+- [ ] [#767](https://github.com/RiddellMatt/WineRankingApp/pull/767): Account deletion: a typed DELETE never carries over to another account (#589)
+- [ ] [#772](https://github.com/RiddellMatt/WineRankingApp/pull/772): Badge levels follow blocks (#613)
 
 ### Do now, on your phone
 
@@ -606,6 +607,11 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 - [x] **Export a wine with accents** (2026-12-26, issue #231). Done 2026-12-26: a Serbian rosé showed that CellarTracker writes Cyrillic letters as codes, which the import now reads. Matt pasted the text, so the saved file itself was tested only as a copy, in both encodings it could use.
 - [x] **Move the DNS to Cloudflare** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Done 2026-12-26: all 24 records were copied, and the public registry lists Cloudflare's nameservers. A test email to info@decantiwine.com arrived. The domain stays registered at GoDaddy.
 - [x] **Save the `CLOUDFLARE_API_TOKEN` secret in this repo** (2026-12-24). Matt said in chat on 2026-12-26 that it's in. It works: the first deploy with it succeeded the same day (#736).
+- [x] **Answer two questions on [issue #709](https://github.com/RiddellMatt/WineRankingApp/issues/709), or leave them and the recommended answers get built** (2026-12-26, Product's spec for #709 and #718, day shift).
+  1. Words only, or should the app also check that the account is gone? Recommended: words only.
+  2. May the words send an Apple or Google user to sign in again, knowing that makes a new, empty account if the old one is gone, and tell them to delete that one too? Recommended: yes. The other choice is "contact support", which puts the work on you.
+  Why: account deletion is a screen store review checks, and the change is yours to merge either way.
+  Done 2026-12-27: Matt chose both recommended answers in the day shift's chat ("709 your recommendations"); recorded on the issue.
 - [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). Cap: $25 a month, prepaid. The project was confirmed the same day.
 - [x] **Check that billing is on the right project** (2026-12-26, issue #597). Done 2026-12-26: Matt read in AI Studio that Decanti's key is in the project WineRankingApp, on Tier 1 (paid).
 - [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.

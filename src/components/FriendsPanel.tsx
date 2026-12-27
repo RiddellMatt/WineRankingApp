@@ -22,6 +22,19 @@ import {
 import { blockUser, listMyBlocks, unblockUser, type BlockedPerson } from '../lib/blocksDb'
 import type { FriendsRead } from '../lib/friendCircle'
 import {
+  acceptedFriendIds,
+  messageLine,
+  NO_FRIEND_LISTS,
+  otherPersonId,
+  postsByFriends,
+  shownFriendships,
+  withBlocked,
+  withLists,
+  withoutRequest,
+  withUnblocked,
+  type FriendLists,
+} from '../lib/friendLists'
+import {
   fetchFriendships,
   findProfileByEmail,
   friendDisplayLabel,
@@ -57,6 +70,10 @@ interface Props {
   startFriendsRead: (userId: string) => FriendsRead
   /** The server accepted a block or removal. */
   onFriendGone: (userId: string, friendId: string) => void
+  /** Blocked or removed on this phone, and when, numbered like reads. */
+  goneFriends: ReadonlyMap<string, number>
+  /** Hears each friend list the app reads, such as on return from the background. Returns how to stop. */
+  onFriendList: (listener: (read: FriendsRead, rows: readonly Friendship[]) => void) => () => void
   requestedTab?: FriendsTab | null
   onRequestedTabHandled?: () => void
   inviteCode?: string
@@ -66,12 +83,6 @@ interface Props {
 }
 
 type FriendsTab = 'feed' | 'manage'
-
-function acceptedFriendIds(rows: Friendship[], userId: string): string[] {
-  return rows
-    .filter((f) => f.status === 'accepted')
-    .map((f) => f.friend?.id ?? (f.requesterId === userId ? f.addresseeId : f.requesterId))
-}
 
 async function fetchVisibleActivity(ids: string[], viewerId: string): Promise<ActivityEvent[]> {
   const events = await fetchFriendActivity(ids, 30)
@@ -93,9 +104,7 @@ function FriendIdentity({
 }) {
   const name = friendDisplayLabel(friendship.friend, fallbackLabel ?? 'Someone')
   const friend = friendship.friend
-  const otherId =
-    friend?.id ??
-    (friendship.requesterId === userId ? friendship.addresseeId : friendship.requesterId)
+  const otherId = otherPersonId(friendship, userId)
 
   return (
     <div className="friends-row-main">
@@ -125,6 +134,8 @@ export function FriendsPanel({
   onFriendshipsChanged,
   startFriendsRead,
   onFriendGone,
+  goneFriends,
+  onFriendList,
   requestedTab = null,
   onRequestedTabHandled,
   inviteCode,
@@ -132,9 +143,17 @@ export function FriendsPanel({
   refreshToken = 0,
 }: Props) {
   const [tab, setTab] = useState<FriendsTab>('feed')
-  const [friendships, setFriendships] = useState<Friendship[]>([])
-  const [blocked, setBlocked] = useState<BlockedPerson[]>([])
-  const [friendshipsLoaded, setFriendshipsLoaded] = useState(false)
+  const [lists, setListsState] = useState(NO_FRIEND_LISTS)
+  const listsRef = useRef(lists)
+  const setLists = useCallback((next: FriendLists) => {
+    listsRef.current = next
+    setListsState(next)
+  }, [])
+  const goneRef = useRef(goneFriends)
+  goneRef.current = goneFriends
+  const { blocked } = lists
+  const friendshipsLoaded = lists.friendsAt > 0
+  const friendships = useMemo(() => shownFriendships(lists, userId, goneFriends), [lists, userId, goneFriends])
   const [activity, setActivity] = useState<ActivityEvent[]>([])
   const [activityLoading, setActivityLoading] = useState(true)
   const [togglingReactionKey, setTogglingReactionKey] = useState<string | null>(null)
@@ -145,6 +164,8 @@ export function FriendsPanel({
   const [feedRetry, setFeedRetry] = useState(0)
   /** `requestId` is set while the line is about a request just sent. */
   const [info, setInfo] = useState<{ text: string; requestId?: string } | null>(null)
+  /** A slow earlier action's success must not write over a newer one's message; a failure is always said. */
+  const [takeLine] = useState(messageLine)
   const cancelFailed = useRef(false)
   const [inviteMessage, setInviteMessage] = useState('')
   // Copy link turns into "Copied" for a moment, then goes back.
@@ -157,52 +178,67 @@ export function FriendsPanel({
     [],
   )
   const [busy, setBusy] = useState(false)
-  const activityRef = useRef(activity)
   const activityTicket = useRef(0)
   /** Set before a pull applies the same friend ids, so the effect does not fetch twice. */
   const suppressActivityKey = useRef<string | null>(null)
-  activityRef.current = activity
+  /** Nobody asked for the friend list shown (a return to the app): the feed read after it shows no spinner or message. */
+  const quietFeedRead = useRef(false)
 
-  /** The start of the newest read shown, or of the last block or removal. */
-  const listAt = useRef(0)
-  /** False when something newer is already on screen. */
+  /** False when a newer friend list is already on screen. */
   const takeLists = useCallback(
-    (read: FriendsRead, rows: Friendship[], blocks: BlockedPerson[]) => {
-      if (read.at < listAt.current) return false
-      listAt.current = read.at
-      setFriendships(rows)
-      setBlocked(blocks)
-      onFriendshipsChanged(acceptedFriendIds(rows, userId).length, read, rows)
-      setFriendshipsLoaded(true)
+    (read: FriendsRead, rows: Friendship[], blocks: BlockedPerson[], quiet = false) => {
+      const newer = read.at > listsRef.current.friendsAt
+      setLists(withLists(listsRef.current, read, rows, blocks))
+      if (!newer) return false
+      quietFeedRead.current = quiet
+      onFriendshipsChanged(acceptedFriendIds(shownFriendships(listsRef.current, userId, goneRef.current), userId).length, read, rows)
       return true
     },
-    [userId, onFriendshipsChanged],
+    [userId, onFriendshipsChanged, setLists],
   )
 
-  const reload = useCallback(async () => {
+  useEffect(
+    () =>
+      onFriendList((read, rows) => {
+        // This screen's own reads come back here too, and are already shown.
+        if (read.userId !== userId || read.at <= listsRef.current.friendsAt) return
+        quietFeedRead.current = true
+        setLists(withLists(listsRef.current, read, rows))
+      }),
+    [onFriendList, userId, setLists],
+  )
+
+  const reload = useCallback(async (quiet = false) => {
     const read = startFriendsRead(userId)
     const [rows, blocks] = await Promise.all([fetchFriendships(userId), listMyBlocks()])
-    takeLists(read, rows, blocks)
+    takeLists(read, rows, blocks, quiet)
   }, [userId, startFriendsRead, takeLists])
 
   /** Blocked or removed for good: they leave now, even if the reload after it fails. */
   async function dropFriend(friendId: string, blockedPerson?: BlockedPerson) {
+    quietFeedRead.current = false
     onFriendGone(userId, friendId)
-    listAt.current = startFriendsRead(userId).at
-    setFriendships((rows) => rows.filter((f) => f.requesterId !== friendId && f.addresseeId !== friendId))
-    if (blockedPerson) setBlocked((people) => [blockedPerson, ...people.filter((p) => p.id !== friendId)])
+    if (blockedPerson) setLists(withBlocked(listsRef.current, blockedPerson, startFriendsRead(userId).at))
     await reload().catch((e) => console.warn('Could not load friends', e))
   }
 
+  const loadAsked = useRef('')
   useEffect(() => {
-    reload()
-      .then(() => setFeedLoadFailed(false))
+    const asked = `${userId}:${refreshToken}:${feedRetry}`
+    // Runs again with nothing asked for when the app's callbacks change, as on return from the background.
+    const quiet = loadAsked.current === asked
+    loadAsked.current = asked
+    reload(quiet)
+      .then(() => {
+        if (!quiet) setFeedLoadFailed(false)
+      })
       .catch((e) => {
         console.warn('Could not load friends', e)
+        if (quiet) return
         setFeedLoadFailed(true)
         setActivityLoading(false)
       })
-  }, [reload, refreshToken, feedRetry])
+  }, [reload, userId, refreshToken, feedRetry])
 
   useEffect(() => {
     if (!requestedTab) return
@@ -220,13 +256,11 @@ export function FriendsPanel({
     () => friendships.filter((f) => f.status === 'accepted'),
     [friendships],
   )
-  const friendIds = useMemo(
-    () =>
-      friends.map(
-        (f) => f.friend?.id ?? (f.requesterId === userId ? f.addresseeId : f.requesterId),
-      ),
-    [friends, userId],
-  )
+  const friendIds = useMemo(() => acceptedFriendIds(friendships, userId), [friendships, userId])
+  const posts = useMemo(() => postsByFriends(activity, friendIds), [activity, friendIds])
+  /** The posts on screen. */
+  const postsRef = useRef(posts)
+  postsRef.current = posts
   const friendKey = useMemo(() => [...friendIds].sort().join(','), [friendIds])
   const friendIdsRef = useRef(friendIds)
   friendIdsRef.current = friendIds
@@ -241,19 +275,20 @@ export function FriendsPanel({
     const ids = friendIdsRef.current
     const ticket = ++activityTicket.current
     let cancelled = false
-    if (activityRef.current.length === 0) setActivityLoading(true)
+    const quiet = quietFeedRead.current
+    if (postsRef.current.length === 0 && ids.length > 0 && !quiet) setActivityLoading(true)
     void (async () => {
       try {
         const events = ids.length === 0 ? [] : await fetchVisibleActivity(ids, userId)
         if (cancelled || ticket !== activityTicket.current) return
-        setActivity(postsAfterRefresh(activityRef.current, { ok: true, posts: events }))
+        setActivity(postsAfterRefresh(postsRef.current, { ok: true, posts: events }))
         setFeedLoadFailed(false)
       } catch (e) {
         if (cancelled || ticket !== activityTicket.current) return
         console.warn('Could not load activity', e)
-        if (activityRef.current.length === 0) setFeedLoadFailed(true)
-        else setError(failureMessage("Couldn't refresh the feed.", e))
-        setActivity(postsAfterRefresh(activityRef.current, { ok: false }))
+        if (postsRef.current.length === 0) setFeedLoadFailed(true)
+        else if (!quiet) setError(failureMessage("Couldn't refresh the feed.", e))
+        setActivity(postsAfterRefresh(postsRef.current, { ok: false }))
       } finally {
         if (!cancelled && ticket === activityTicket.current) setActivityLoading(false)
       }
@@ -272,12 +307,12 @@ export function FriendsPanel({
       if (ticket !== activityTicket.current) return
       let ids = friendIdsRef.current
       if (takeLists(read, rows, blocks)) {
-        ids = acceptedFriendIds(rows, userId)
+        ids = acceptedFriendIds(shownFriendships(listsRef.current, userId, goneRef.current), userId)
         suppressActivityKey.current = `${userId}:${[...ids].sort().join(',')}`
       }
       const events = ids.length === 0 ? [] : await fetchVisibleActivity(ids, userId)
       if (ticket !== activityTicket.current) return
-      setActivity(postsAfterRefresh(activityRef.current, { ok: true, posts: events }))
+      setActivity(postsAfterRefresh(postsRef.current, { ok: true, posts: events }))
       setActivityLoading(false)
       setFeedLoadFailed(false)
     } catch (e) {
@@ -285,9 +320,9 @@ export function FriendsPanel({
       // Drop the suppress token so a later friend-list change still reloads.
       suppressActivityKey.current = null
       console.warn('Could not refresh the feed', e)
-      if (activityRef.current.length === 0) setFeedLoadFailed(true)
+      if (postsRef.current.length === 0) setFeedLoadFailed(true)
       else setError(failureMessage("Couldn't refresh the feed.", e))
-      setActivity(postsAfterRefresh(activityRef.current, { ok: false }))
+      setActivity(postsAfterRefresh(postsRef.current, { ok: false }))
       setActivityLoading(false)
     }
   }, [startFriendsRead, takeLists, userId])
@@ -339,13 +374,14 @@ export function FriendsPanel({
   }
 
   async function handleAddFriend() {
+    const may = takeLine()
     setError('')
     setInfo(null)
     setBusy(true)
     try {
       const profile = await findProfileByEmail(email)
       if (!profile) {
-        setError('No account found with that email.')
+        if (may('failure')) setError('No account found with that email.')
         return
       }
       const existing = friendships.find(
@@ -354,17 +390,17 @@ export function FriendsPanel({
           (f.status === 'pending' || f.status === 'accepted'),
       )
       if (existing) {
-        setError('You already have a pending or active friendship with that person.')
+        if (may('failure')) setError('You already have a pending or active friendship with that person.')
         return
       }
       const requestId = await sendFriendRequest(profile.id)
       rememberFriendRequestAddress(userId, requestId, email, outgoing.map((f) => f.id))
       track({ name: 'friend_request_sent' })
       setEmail('')
-      setInfo({ text: `Friend request sent to ${profile.displayName}.`, requestId })
+      if (may('success')) setInfo({ text: `Friend request sent to ${profile.displayName}.`, requestId })
       await reload()
     } catch (e) {
-      setError(friendRequestFailureMessage(e))
+      if (may('failure')) setError(friendRequestFailureMessage(e))
       console.warn('Friends action failed', e)
     } finally {
       setBusy(false)
@@ -372,6 +408,7 @@ export function FriendsPanel({
   }
 
   async function handleRespond(id: string, status: 'accepted' | 'declined') {
+    const may = takeLine()
     setError('')
     try {
       await respondToRequest(id, status)
@@ -381,7 +418,7 @@ export function FriendsPanel({
       }
       await reload()
     } catch (e) {
-      setError(failureMessage("Couldn't answer the request.", e))
+      if (may('failure')) setError(failureMessage("Couldn't answer the request.", e))
       console.warn('Friends action failed', e)
     }
   }
@@ -394,11 +431,14 @@ export function FriendsPanel({
       destructive: true,
     })
     if (!ok) return
+    const may = takeLine()
+    setError('')
+    setInfo(null)
     try {
       await removeFriendship(id)
       await dropFriend(friendId)
     } catch (e) {
-      setError(failureMessage("Couldn't remove this friend.", e))
+      if (may('failure')) setError(failureMessage("Couldn't remove this friend.", e))
       console.warn('Friends action failed', e)
     }
   }
@@ -411,6 +451,7 @@ export function FriendsPanel({
       destructive: true,
     })
     if (!ok) return
+    const may = takeLine()
     // The last try's failure is about to stop being true.
     if (cancelFailed.current) dismissToast()
     cancelFailed.current = false
@@ -422,9 +463,9 @@ export function FriendsPanel({
       showError(failureMessage("Couldn't cancel the request.", e), e)
       return
     }
-    setFriendships((rows) => rows.filter((f) => f.id !== id))
+    setLists(withoutRequest(listsRef.current, id, startFriendsRead(userId).at, userId, goneRef.current))
     forgetFriendRequestAddress(userId, [id])
-    setError('')
+    if (may('clear')) setError('')
     setInfo((line) => (line?.requestId === id ? null : line))
     await reload().catch((e) => console.warn('Could not load friends', e))
   }
@@ -437,31 +478,36 @@ export function FriendsPanel({
       destructive: true,
     })
     if (!ok) return
+    const may = takeLine()
     setError('')
     setInfo(null)
     try {
       await blockUser(friendId)
       requestNotificationsRefresh()
       await dropFriend(friendId, { id: friendId, displayName: name, avatarUrl, createdAt: new Date().toISOString() })
-      setInfo({ text: `${name} is blocked.` })
+      if (may('success')) setInfo({ text: `${name} is blocked.` })
     } catch (e) {
-      setError(failureMessage("Couldn't block this person.", e))
+      if (may('failure')) setError(failureMessage("Couldn't block this person.", e))
       console.warn('Friends action failed', e)
     }
   }
 
   async function handleUnblock(person: BlockedPerson) {
+    const may = takeLine()
     setError('')
     setInfo(null)
     try {
       await unblockUser(person.id)
-      requestNotificationsRefresh()
-      await reload()
-      setInfo({ text: `${person.displayName} is unblocked.` })
     } catch (e) {
-      setError(failureMessage("Couldn't unblock this person.", e))
+      if (may('failure')) setError(failureMessage("Couldn't unblock this person.", e))
       console.warn('Friends action failed', e)
+      return
     }
+    // Done, even if the reload after it fails. The next friend list brings back their row and rating.
+    requestNotificationsRefresh()
+    setLists(withUnblocked(listsRef.current, person.id, startFriendsRead(userId).at))
+    if (may('success')) setInfo({ text: `${person.displayName} is unblocked.` })
+    await reload().catch((e) => console.warn('Could not load friends', e))
   }
 
   async function handleToggleReaction(event: ActivityEvent, reaction: ReactionType) {
@@ -531,7 +577,7 @@ export function FriendsPanel({
           />
           {/* The Feed tab already says what this is; the heading stays for screen readers. */}
           <h2 className="visually-hidden">Recent activity</h2>
-          {feedLoadFailed && activity.length === 0 ? (
+          {feedLoadFailed && posts.length === 0 ? (
             <LoadError
               className="feed-load-error"
               message={failureMessage("Couldn't load your feed.", null)}
@@ -543,7 +589,7 @@ export function FriendsPanel({
             />
           ) : (
           <ActivityFeed
-            events={activity}
+            events={posts}
             viewerId={userId}
             rankingPreference={rankingPreference}
             loading={activityLoading || !friendshipsLoaded}
@@ -739,8 +785,7 @@ export function FriendsPanel({
               <ul className="friends-list">
                 {friends.map((f) => {
                   const name = friendDisplayLabel(f.friend, 'Friend')
-                  const friendId =
-                    f.friend?.id ?? (f.requesterId === userId ? f.addresseeId : f.requesterId)
+                  const friendId = otherPersonId(f, userId)
                   return (
                     <li className="friends-row" key={f.id}>
                       <FriendIdentity friendship={f} userId={userId} fallbackLabel="Friend" />
