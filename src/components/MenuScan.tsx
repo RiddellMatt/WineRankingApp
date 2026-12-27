@@ -79,8 +79,8 @@ interface Props {
   cloudConfigured: boolean
   /** Open the paywall; shelf scans say so. */
   onUpgrade: (source?: 'menu_scan' | 'shelf_scan') => void
-  /** The server refused an AI scan for want of Pro while the screen says Pro (#603). */
-  onProRefused?: () => void
+  /** The server refused an AI scan for want of Pro while the screen says Pro (#603). `sentAt`: when it was sent, on the clock of `performance.now()`. */
+  onProRefused?: (sentAt: number) => void
   /** Asks the store and the server again about a purchase the server missed. */
   onLinkPro?: () => Promise<ProLink>
   /** Scan one bottle's label, for a bottle the shelf photo missed. */
@@ -271,7 +271,8 @@ export function MenuScan({
     const controller = new AbortController()
     session.abort = controller
     session.beforeScan = state.phase === 'results' ? state : { phase: 'idle' }
-    setState({ phase: 'scanning', pct: 15, mode: 'ai' })
+    setState({ phase: 'scanning', pct: 15, mode: 'ai', linking: link })
+    let sentAt = 0
     try {
       if (link) {
         const linked = await onLinkPro?.()
@@ -283,7 +284,10 @@ export function MenuScan({
           return
         }
         // Not linked: the server may still have caught up, so the scan asks it.
+        if (linked === 'linked') link = false
+        setState({ phase: 'scanning', pct: 15, mode: 'ai' })
       }
+      sentAt = performance.now()
       const { wines: parsed, remaining } = await scanMenuWithAi(file, mode, controller.signal)
       if (controller.signal.aborted) return
       setState({ phase: 'scanning', pct: 85, mode: 'ai' })
@@ -350,10 +354,10 @@ export function MenuScan({
       })
       const freeLeft = freeScansAfter({ kind: 'failed', code: scanError?.code }, proNow)
       if (freeLeft != null) setFreeScansLeft(freeLeft)
-      if (failure.reason === 'pro_required' && proNow) onProRefused?.()
+      if (failure.reason === 'pro_required' && proNow) onProRefused?.(sentAt)
       // On another tab the card says it when they come back: no sheet over what they are doing.
       if (scanError?.code === 'pro_required' && !proNow && session.onScreen()) onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
-      setState({ phase: 'failed', failure, mode, retry: failure.retrySame ? file : undefined, viaAi: true })
+      setState({ phase: 'failed', failure, mode, retry: failure.retrySame ? file : undefined, link: link || failure.reason === 'pro_required', viaAi: true })
     } finally {
       if (session.abort === controller) session.abort = null
       URL.revokeObjectURL(preview)
@@ -373,7 +377,7 @@ export function MenuScan({
         await runBasicScan(file)
       } else if (aiAvailable && !isOnline()) {
         // No connection: say so now. The photo never leaves the phone, so no scan is held.
-        setState({ phase: 'failed', failure: offlineFailure(mode, true, false), mode, retry: file, viaAi: true })
+        setState({ phase: 'failed', failure: offlineFailure(mode, true, false), mode, retry: file, link, viaAi: true })
         track({ name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed', props: { reason: 'offline' } })
       } else if (aiAvailable && consent !== 'allowed') {
         // Nothing is sent before a yes. The photo waits here for the answer.
@@ -423,7 +427,9 @@ export function MenuScan({
   const scanningLabel =
     state.phase === 'scanning'
       ? state.mode === 'ai'
-        ? 'Scanning…'
+        ? state.linking
+          ? 'Linking…'
+          : 'Scanning…'
         : `Reading menu… ${state.pct}%`
       : null
   const menuDetail = (source === 'menu' && scanningLabel) || 'Rank the list against your cellar'
@@ -509,6 +515,7 @@ export function MenuScan({
       <ScanPourOverlay
         open={aiScanning}
         variant="menu"
+        message={state.phase === 'scanning' && state.linking ? 'Linking…' : undefined}
         previewUrl={previewUrl}
         progress={state.phase === 'scanning' && state.mode === 'ai' ? state.pct : undefined}
         onCancel={cancelScan}
@@ -627,7 +634,7 @@ export function MenuScan({
                   state.retry
                     ? () => {
                         const file = state.retry!
-                        void handleFile(file, state.mode, state.failure.reason === 'pro_required')
+                        void handleFile(file, state.mode, state.link)
                       }
                     : undefined
                 }

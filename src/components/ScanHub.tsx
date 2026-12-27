@@ -18,8 +18,8 @@ interface Props {
   userId?: string
   cloudConfigured: boolean
   onUpgrade: (source?: 'menu_scan' | 'shelf_scan') => void
-  /** The server refused an AI scan for want of Pro while the screen says Pro (#603). */
-  onProRefused?: () => void
+  /** The server refused an AI scan for want of Pro while the screen says Pro (#603). `sentAt`: when it was sent, on the clock of `performance.now()`. */
+  onProRefused?: (sentAt: number) => void
   /** Asks the store and the server again about a purchase the server missed. */
   onLinkPro?: () => Promise<ProLink>
   /** Scan one bottle's label from shelf results. */

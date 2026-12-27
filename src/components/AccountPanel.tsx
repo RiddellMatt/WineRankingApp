@@ -207,6 +207,8 @@ export function AccountPanel({
   /** Then, without a connection, a tap on Save name still says why (`DESIGN.md`, Offline). */
   const nameRefuses = noName && (away || !online)
   const [shareUsage, setShareUsage] = useState(() => !isAnalyticsOptedOut())
+  /** What a purchase or restore said when it couldn't be linked. */
+  const notLinkedNote = useRef<string | null>(null)
   const checkout = useProCheckout({
     signedIn,
     cloudConfigured,
@@ -214,7 +216,10 @@ export function AccountPanel({
     pro,
     profileId: profile?.id,
     onSignIn,
-    onProUnlocked,
+    onProUnlocked: (opts) => {
+      notLinkedNote.current = opts?.syncNote ?? null
+      onProUnlocked(opts)
+    },
     onInfo: setProfileInfo,
   })
   const { path, storeIap, canCheckout, restoreBusy } = checkout
@@ -237,6 +242,17 @@ export function AccountPanel({
     bonusProDays: profile?.bonusProDays,
   })
   const referralOnly = Boolean(pro && profile && !profile.isPro)
+
+  // Someone with Pro from invites whose purchase isn't linked does have Pro, so the card keeps saying so.
+  const invitedNote = unlinked ? referralProNote({ isPro: false, proUntil: profile?.proUntil }) : null
+
+  // Linked, or no subscription after all: the note that it couldn't be linked is out of date.
+  useEffect(() => {
+    if (unlinked || notLinkedNote.current === null) return
+    const note = notLinkedNote.current
+    notLinkedNote.current = null
+    setProfileInfo((said) => (said === note ? '' : said))
+  }, [unlinked])
 
   const [linking, setLinking] = useState(false)
   const [linkFailed, setLinkFailed] = useState(false)
@@ -623,6 +639,7 @@ export function AccountPanel({
         <SettingsMenu
           signedIn={signedIn}
           pro={pro}
+          proNotLinked={unlinked && !invitedNote}
           cloudConfigured={cloudConfigured}
           theme={savedTheme}
           onSelect={(section) => onSettingsSectionChange(section)}
@@ -878,7 +895,7 @@ export function AccountPanel({
             {pro ? (
               <p className="sub-status-detail">
                 {unlinked
-                  ? `Your account doesn't have Pro yet. AI scans and adding more than ${FREE_WINE_LIMIT} wines wait for it.`
+                  ? invitedNote ?? `Your account doesn't have Pro yet. AI scans and adding more than ${FREE_WINE_LIMIT} wines wait for it.`
                   : referralOnly && inviteProNote
                   ? inviteProNote
                   : trialActive && myTrial

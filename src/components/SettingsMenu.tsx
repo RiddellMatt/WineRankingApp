@@ -42,6 +42,8 @@ type MenuRow = NavRow | LinkRow | ActionRow
 interface Props {
   signedIn: boolean
   pro: boolean
+  /** The server doesn't have this member's purchase yet, and nothing else gives them Pro (#603). */
+  proNotLinked?: boolean
   cloudConfigured: boolean
   theme: ThemePreference
   onSelect: (section: SectionId) => void
@@ -62,6 +64,7 @@ interface Props {
 export function SettingsMenu({
   signedIn,
   pro,
+  proNotLinked = false,
   onSeePlans,
   cloudConfigured,
   theme,
@@ -261,7 +264,7 @@ export function SettingsMenu({
         <span className="settings-pro-card-copy">
           <span className="settings-pro-card-title">{APP_NAME_PRO}</span>
           <span className="settings-pro-card-detail">
-            {pro ? 'Active. Manage your plan' : 'Unlimited wines, menu scans, and your stats'}
+            {proNotLinked ? "Pro isn't linked yet" : pro ? 'Active. Manage your plan' : 'Unlimited wines, menu scans, and your stats'}
           </span>
         </span>
         <span className="settings-pro-card-cta">{pro ? 'Manage' : 'See plans'}</span>

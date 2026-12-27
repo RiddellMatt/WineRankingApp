@@ -29,7 +29,7 @@ import { isNativeApp } from './lib/platform'
 import { notePaywallSource, setUserProperties, track, type PaywallSource, type WineAddMethod } from './lib/analytics'
 import { keepMenuScan, menuScanSession } from './lib/menuScanSession'
 import { askStoreForPro, isStoreBillingConfigured } from './lib/revenueCat'
-import { isUnlinked, mayCheckLink, type ProLink } from './lib/proLink'
+import { isUnlinked, mayCheckLink, type ProLink, type ProRefusal } from './lib/proLink'
 import type { ProUnlock } from './components/useProCheckout'
 import { useAuth } from './context/AuthContext'
 import type { AddWineDestination } from './lib/addWine'
@@ -479,7 +479,7 @@ export default function App() {
   /** The account whose whole plan has been read. A save answers without the invite end date, so it doesn't count. */
   const [planReadFor, setPlanReadFor] = useState<string | null>(null)
   /** The account the server has said isn't Pro while the screen says it is (#603). */
-  const [proRefusedFor, setProRefusedFor] = useState<string | null>(null)
+  const [proRefused, setProRefused] = useState<ProRefusal | null>(null)
   const [profileRetry, setProfileRetry] = useState(0)
   /** The account the server calls free while the store hasn't answered in time: free enough for ads. */
   const [freeUnlessStore, setFreeUnlessStore] = useState<string | null>(null)
@@ -740,7 +740,7 @@ export default function App() {
 
   // Right after signing in, `profileLoaded` and `profile` still speak for whoever was here before.
   const ownProfile = accountId !== null && profile?.id === accountId ? profile : null
-  const unlinked = isUnlinked({ accountId, refusedFor: proRefusedFor, pro, profile: ownProfile })
+  const unlinked = isUnlinked({ accountId, refused: proRefused, pro, profile: ownProfile })
   const adsAllowed = adsEnabledForAccount({
     signedIn: Boolean(cloudUser),
     planRead:
@@ -1144,13 +1144,21 @@ export default function App() {
     setPaywallSource(source)
   }
 
-  /** The server refused this account as not Pro. That is news only while the screen says Pro. */
-  function noteProRefused(userId: string) {
-    if (accountRef.current === userId && proRef.current) setProRefusedFor(userId)
+  /** When the account was last found to be settled, on the clock of `performance.now()`. */
+  const refusalEndedAtRef = useRef(-Infinity)
+
+  /**
+   * The server refused something sent at `sentAt` for want of Pro. That is news only while
+   * the screen says Pro, and not when the account has been linked since it was sent.
+   */
+  function noteProRefused(userId: string, sentAt: number) {
+    if (accountRef.current !== userId || !proRef.current || sentAt < refusalEndedAtRef.current) return
+    setProRefused((current) => (current?.userId === userId ? current : { userId, bought: false }))
   }
 
   function endProRefused(userId: string) {
-    setProRefusedFor((current) => (current === userId ? null : current))
+    if (accountRef.current === userId) refusalEndedAtRef.current = performance.now()
+    setProRefused((current) => (current?.userId === userId ? null : current))
   }
 
   /** Counts the link checks: an older one's "no subscription" is out of date once a newer has begun. */
@@ -1195,8 +1203,7 @@ export default function App() {
       return 'failed'
     }
     if (store === 'inactive') {
-      if (check !== linkChecksRef.current) return 'failed'
-      profileOrder.storeSaysFree(userId, asked)
+      if (check !== linkChecksRef.current || !profileOrder.storeSaysFree(userId, asked)) return 'failed'
     }
     const ticket = profileOrder.start()
     const read = await fetchMyProfile().catch(() => null)
@@ -1228,7 +1235,8 @@ export default function App() {
     // Saved first: the reload below can fail, and Pro is already theirs.
     saveUnlockedPro(accountId)
     setPlan({ accountId, pro: true })
-    setProRefusedFor(opts?.syncNote ? accountId : null)
+    if (accountId && opts?.syncNote) setProRefused({ userId: accountId, bought: true })
+    else if (accountId) endProRefused(accountId)
     setProfile((current) => current && { ...current, isPro: true })
     if (accountId) {
       try {
@@ -1354,6 +1362,7 @@ export default function App() {
   async function uploadLocalWines(local: Wine[], holdRest: boolean) {
     if (!cloudUser || refuseWithoutConnection()) return
     setUploadBusy(true)
+    const sentAt = performance.now()
     try {
       const fits = pro ? local : winesWithinFreeCellar(local, false)
       let uploaded: Wine[]
@@ -1361,7 +1370,7 @@ export default function App() {
         uploaded = await bulkUpsertWines(cloudUser.id, fits)
       } catch (error) {
         if (!isFreeCellarFullError(error)) throw error
-        noteProRefused(cloudUser.id)
+        noteProRefused(cloudUser.id, sentAt)
         uploaded = await bulkUpsertWines(cloudUser.id, winesWithinFreeCellar(local, false))
       }
       // Keep anything already in the account (for example a wine logged while
@@ -1390,6 +1399,7 @@ export default function App() {
     const held = loadHeldBackWines(userId)
     if (!held) return
     heldBackUploadingRef.current = true
+    const sentAt = performance.now()
     try {
       const added = await bulkUpsertWines(userId, held)
       saveHeldBackWines(userId, null)
@@ -1398,7 +1408,7 @@ export default function App() {
       setWines((current) => [...current.filter((wine) => !addedIds.has(wine.id)), ...added])
     } catch (error) {
       // Kept on the device; the next Pro load tries again.
-      if (isFreeCellarFullError(error)) noteProRefused(userId)
+      if (isFreeCellarFullError(error)) noteProRefused(userId, sentAt)
     } finally {
       heldBackUploadingRef.current = false
     }
@@ -1476,7 +1486,7 @@ export default function App() {
       launchCheckedRef.current = null
       setLaunchChecked(null)
       profileOrder.forgetStore()
-      setProRefusedFor(null)
+      setProRefused(null)
       setProfile(null)
       setProfileRead(null)
       setFreeUnlessStore(null)
@@ -1508,7 +1518,7 @@ export default function App() {
       launchCheckedRef.current = null
       setLaunchChecked(null)
       // Another account, or this one again: its own launch check says.
-      setProRefusedFor(null)
+      setProRefused(null)
       linkAskedAtRef.current = null
     }
     profileLoadRef.current = { userId, state: 'loading' }
@@ -1577,16 +1587,14 @@ export default function App() {
           }, STORE_WAIT_MS)
           const store = await askStoreForPro(userId)
           window.clearTimeout(screenWait)
-          if (store === 'inactive') {
-            profileOrder.storeSaysFree(userId, asked)
-            endProRefused(userId)
-          }
+          // Bought or restored since it was asked: Pro stays on, and so does the way to link it.
+          if (store === 'inactive' && profileOrder.storeSaysFree(userId, asked)) endProRefused(userId)
           // Subscribed, but the server doesn't know: Pro all the same, like a purchase
           // that couldn't be linked (Matt, #525). Not for whoever signed in since.
           const unlinked =
             store === 'unconfirmed' && accountRef.current === userId && profileOrder.storeSaysPro(userId, asked)
           const active = store === 'confirmed' || unlinked
-          if (unlinked) setProRefusedFor(userId)
+          if (unlinked) setProRefused({ userId, bought: true })
           if (store === 'confirmed') {
             endProRefused(userId)
             void sendQueueAgain(userId)
@@ -2516,6 +2524,7 @@ export default function App() {
       // Kept on the phone while it is on its way, in case the app is closed first (#525).
       // The queue passes over it meanwhile (`isSentDirectly`).
       const heldAt = Date.now()
+      const sentAt = performance.now()
       holdUpsert(userId, wine, rankingPreference, heldAt, proRef.current)
       try {
         const wasQualified = profile?.referralStatus === 'qualified'
@@ -2575,7 +2584,7 @@ export default function App() {
             badgeCellarBaselineRef.current = previousWines
             if (announced) applyBadgeProgressChangeRef.current(nextInput, previousInput)
           }
-          noteProRefused(cloudUser.id)
+          noteProRefused(cloudUser.id, sentAt)
           if (proRef.current) onRefused(failureMessage("Couldn't save that.", e))
           else openPaywall('cellar_full')
           return false
@@ -2677,7 +2686,7 @@ export default function App() {
    * here removes the saved plan, and a read that failed says nothing. `alongside`: this send already
    * holds one, and the send that follows answers them together, with one toast.
    */
-  function holdForPro(userId: string, error: unknown, entry: OutboxEntry, alongside: boolean): boolean {
+  function holdForPro(userId: string, error: unknown, entry: OutboxEntry, sentAt: number, alongside: boolean): boolean {
     if (accountRef.current !== userId || !isFreeCellarFullError(error)) return false
     const loaded = profileLoadRef.current?.userId === userId && profileLoadRef.current.state === 'loaded'
     const checked = launchCheckedRef.current === userId
@@ -2686,7 +2695,7 @@ export default function App() {
     // The launch check ended unanswered and only a later read came: run it again, so the store is asked.
     if (!proRef.current && undecided && loaded && !launchRunningRef.current) setProfileRetry((n) => n + 1)
     heldForProRef.current = userId
-    noteProRefused(userId)
+    noteProRefused(userId, sentAt)
     return true
   }
   /** The plan was just settled: a send already running may have been answered before that, so another follows it. */
@@ -2720,8 +2729,10 @@ export default function App() {
     const tried = new Set<string>()
     let left = false
     let holding = false
+    /** When the one now on its way was sent: they go one at a time. */
+    let sentAt = 0
     const hold = (error: unknown, entry: OutboxEntry) => {
-      const held = holdForPro(userId, error, entry, holding)
+      const held = holdForPro(userId, error, entry, sentAt, holding)
       holding ||= held
       return held
     }
@@ -2734,6 +2745,7 @@ export default function App() {
       const result = await flushOutbox(queued, {
         // Without an answer it ends and is tried again later: nothing else is sent while it is out (#580).
         upsert: async (wine, pref) => {
+          sentAt = performance.now()
           const saved = await still(() =>
             withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(userId, wine, pref ?? rankingPreference, { signal, waitAgain })),
           )
@@ -3071,12 +3083,13 @@ export default function App() {
     let saved = prepared
     if (cloudUser && awayRef.current) queueChange(cloudUser.id, ...prepared)
     else if (cloudUser) {
+      const sentAt = performance.now()
       try {
         saved = await bulkUpsertWines(cloudUser.id, prepared, rankingPreference)
         sendSoon()
       } catch (error) {
         if (isFreeCellarFullError(error)) {
-          noteProRefused(cloudUser.id)
+          noteProRefused(cloudUser.id, sentAt)
           throw new Error('Your free cellar is full.')
         }
         console.error(error)
@@ -3095,12 +3108,13 @@ export default function App() {
     if (cloudUser) {
       if (awayRef.current) queueChange(cloudUser.id, ...prepared)
       else if (prepared.length > 0) {
+        const sentAt = performance.now()
         try {
           saved = await bulkUpsertWines(cloudUser.id, prepared, rankingPreference)
           sendSoon()
         } catch (error) {
           if (isFreeCellarFullError(error)) {
-            noteProRefused(cloudUser.id)
+            noteProRefused(cloudUser.id, sentAt)
             throw new Error('Your free cellar is full.')
           }
           throw error
@@ -3442,7 +3456,7 @@ export default function App() {
             userId={cloudUser?.id}
             cloudConfigured={configured}
             onUpgrade={(source) => openPaywall(source ?? 'menu_scan')}
-            onProRefused={() => cloudUser && noteProRefused(cloudUser.id)}
+            onProRefused={(sentAt) => cloudUser && noteProRefused(cloudUser.id, sentAt)}
             onLinkPro={linkPro}
             onScanBottle={() => startAddWine('wishlist', true)}
             onSaveWishlist={handleSaveWishlistFromMenu}

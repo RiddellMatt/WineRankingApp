@@ -245,10 +245,14 @@ export function createProfileOrder() {
       fromStore.set(accountId, Math.max(asked, fromStore.get(accountId) ?? 0))
       return true
     },
-    /** The store check, asked at `asked`, found no live subscription: the server's "free" counts again, unless Pro was bought since. */
-    storeSaysFree(accountId: string, asked: number): void {
+    /**
+     * The store check, asked at `asked`, found no live subscription: the server's "free"
+     * counts again. False if Pro was bought or restored since, which stands.
+     */
+    storeSaysFree(accountId: string, asked: number): boolean {
       settled.set(accountId, Math.max(asked, settled.get(accountId) ?? 0))
       if ((fromStore.get(accountId) ?? Infinity) <= asked) fromStore.delete(accountId)
+      return !fromStore.has(accountId)
     },
     /**
      * A current answer as the app should show it. After a store purchase, a
