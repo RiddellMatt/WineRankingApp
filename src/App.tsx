@@ -57,7 +57,7 @@ import { FriendCellarView } from './components/FriendCellarView'
 import { requestNotificationsRefresh } from './lib/notificationsRefresh'
 import { LoadError } from './components/LoadError'
 import { UnsentChanges, UnsentStatus } from './components/UnsentChanges'
-import { showsUnsent } from './lib/unsentChanges'
+import { showsUnsent, unsentMessage } from './lib/unsentChanges'
 import { useUnsentChanges } from './lib/useUnsentChanges'
 import { ViewLoading } from './components/ViewLoading'
 import { headerName } from './lib/displayName'
@@ -136,6 +136,7 @@ import {
   saveOutbox,
 } from './lib/cellarSync'
 import { parseDecantiExport } from './lib/decantiExport'
+import { normalizeWinePhotos } from './lib/wineMoments'
 import { isInCellar, normalizePours, timesTried } from './lib/winePours'
 import { createFriendCircle, friendIdsOf, type FriendsRead } from './lib/friendCircle'
 import { fetchFriendships, type Friendship } from './lib/friendsDb'
@@ -2562,10 +2563,25 @@ export default function App() {
     if (running) return running
     const next = sendOutbox(userId).finally(() => {
       sending.delete(userId)
-      if (accountRef.current === userId) unsentChanges.sendEnded(userId, canTry(), (wineId) => isSentDirectly(userId, wineId))
+      if (accountRef.current !== userId) return
+      unsentChanges.sendEnded(userId, canTry(), (wineId) => isSentDirectly(userId, wineId))
+      if (canTry()) sayRestoreWaits(userId, stillWaiting(userId))
     })
     sending.set(userId, next)
     return next
+  }
+  /** Queued, and not on its way outside the queue. */
+  function stillWaiting(userId: string): string[] {
+    return loadOutbox(userId).map(outboxEntryId).filter((id) => !isSentDirectly(userId, id))
+  }
+  /** The wines of a restored file, until they are in the account or their first failed send has been said. */
+  const restoredRef = useRef<{ userId: string; ids: Set<string> } | null>(null)
+  /** The cellar says what is unsent on a line of its own. A restore is started elsewhere, so it is said there (#663). */
+  function sayRestoreWaits(userId: string, waiting: string[]) {
+    const restored = restoredRef.current
+    if (restored?.userId !== userId) return
+    restoredRef.current = null
+    if (viewRef.current !== 'cellar' && waiting.some((id) => restored.ids.has(id))) showError(unsentMessage(waiting.length))
   }
   /** The account whose queue has a wine the free cap refused, kept because the server may have missed a purchase (#564). */
   const heldForProRef = useRef<string | null>(null)
@@ -2622,31 +2638,54 @@ export default function App() {
       holding ||= held
       return held
     }
+    // By wine: what this send got into the account, which leaves the queue when it ends.
+    const through = new Set<string>()
+    let unanswered = false
+    const waiting = () => stillWaiting(userId).filter((id) => !through.has(id))
+    const arrived = (...ids: string[]) => {
+      for (const id of ids) through.add(id)
+      if (unanswered && isOpen()) unsentChanges.unansweredSoFar(userId, waiting())
+    }
+    const noteNoAnswer = (error: unknown): never => {
+      if (error instanceof NoAnswerError && isOpen() && canTry()) {
+        unanswered = true
+        unsentChanges.unansweredSoFar(userId, waiting())
+        sayRestoreWaits(userId, waiting())
+      }
+      throw error
+    }
     // Again for what was queued while this ran.
     for (;;) {
       const queued = loadOutbox(userId).filter((entry) => !tried.has(keyOf(entry)) && !isSentDirectly(userId, outboxEntryId(entry)))
       if (queued.length === 0) return left
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return left
-      for (const entry of queued) tried.add(keyOf(entry))
+      for (const entry of queued) {
+        tried.add(keyOf(entry))
+        through.delete(outboxEntryId(entry))
+      }
       const result = await flushOutbox(queued, {
         // Without an answer it ends and is tried again later: nothing else is sent while it is out (#580).
         upsert: async (wine, pref) => {
           const saved = await still(() =>
             withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(userId, wine, pref ?? rankingPreference, { signal, waitAgain })),
-          )
+          ).catch(noteNoAnswer)
+          arrived(wine.id)
           await qualifyInvite(saved)
           return saved
         },
         upsertTogether: async (changes) => {
           const saved = await still(() =>
             withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWinesTogether(userId, changes, { signal, waitAgain })),
-          )
+          ).catch(noteNoAnswer)
+          arrived(...changes.map((change) => change.wine.id))
           const rated = saved.find((wine) => wine.status !== 'wishlist' && wine.rating > 0)
           if (rated) await qualifyInvite(rated)
           return saved
         },
-        stopsAll: (error) => !isOpen() || (isTemporaryFailure(error) && !mayBeThisChange(error)),
-        remove: (id) => still(() => deleteWine(userId, id)),
+        remove: async (id) => {
+          await still(() => deleteWine(userId, id))
+          arrived(id)
+        },
         // A refusal nobody is there to be told about: asked again when the account is open.
         isTemporary: (error, entry) => !isOpen() || isTemporaryFailure(error) || hold(error, entry),
         // A photo too big for this connection is one too, and mustn't hold back the rest.
@@ -2680,6 +2719,8 @@ export default function App() {
       }
       if (result.rejected.length > 0) {
         const first = result.rejected[0]!.error
+        // One message at a time, and this is the worse news.
+        restoredRef.current = null
         showError(
           isFreeCellarFullError(first)
             ? "Some wines saved on this phone didn't fit in your free cellar, so they're not in your account."
@@ -3053,6 +3094,7 @@ export default function App() {
     setWines(next)
     winesRef.current = next
     if (!userId) return
+    if (canTry()) restoredRef.current = { userId, ids: new Set(brought.filter((wine) => !noRoom.includes(wine)).map((wine) => wine.id)) }
     sendSoon()
     if (noRoom.length > 0) await importWithoutRoom(userId, noRoom)
   }
@@ -3062,34 +3104,56 @@ export default function App() {
   /** Sent from memory, photos included, and shown only once the account has them, so none is on screen that could be lost. */
   async function importWithoutRoom(userId: string, noRoom: Wine[]) {
     for (const wine of noRoom) noRoomRef.current.set(wine.id, wine)
-    let failed: unknown = null
+    const wasShown = new Set(winesRef.current.map((wine) => wine.id))
+    const restored = new Set<Wine>()
+    let failure: unknown = null
     for (const wine of noRoom) {
       // An older change to it goes first.
       await flushingOutboxRef.current.get(userId)
       if (accountRef.current !== userId) return
-      if (noRoomRef.current.get(wine.id) !== wine) continue
+      if (awayRef.current) break
+      // Changed or removed meanwhile, or an older change to it still waits: the others can go.
+      if (noRoomRef.current.get(wine.id) !== wine || isQueued(userId, wine.id) || isSentDirectly(userId, wine.id)) continue
       try {
-        if (awayRef.current || isQueued(userId, wine.id) || isSentDirectly(userId, wine.id)) throw new TypeError('Failed to fetch')
-        const saved = await sendDirect(userId, wine.id, () =>
-          withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(userId, wine, rankingPreference, { signal, waitAgain })),
-        )
+        const saved = await sendDirect(userId, wine.id, async () => {
+          const sent = await withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(userId, wine, rankingPreference, { signal, waitAgain }))
+          keepFilePhotos(userId, wine, sent)
+          return sent
+        })
         if (accountRef.current !== userId) return
-        // Changed or removed while it was on its way: that change is sent next, and stays on screen.
-        if (!isQueued(userId, wine.id)) {
-          setWines((current) => (current.some((w) => w.id === wine.id) ? current.map((w) => (w.id === wine.id ? saved : w)) : [...current, saved]))
-        }
+        restored.add(wine)
+        // Changed or removed while it was on its way: that change stays on screen, and goes up next.
+        if (isQueued(userId, wine.id)) sendSoon()
+        else setWines((current) => (current.some((w) => w.id === wine.id) ? current.map((w) => (w.id === wine.id ? saved : w)) : [...current, saved]))
         // A cellar asked for before this one landed comes without it.
         if (cellarLoadingRef.current) retryCellar()
         void qualifyInvite(saved)
       } catch (error) {
         if (accountRef.current !== userId) return
-        failed ??= error
-        if (isTemporaryFailure(error)) break
+        failure ??= error
+        if (isTemporaryFailure(error) && !mayBeThisChange(error)) break
       }
     }
     for (const wine of noRoom) if (noRoomRef.current.get(wine.id) === wine) noRoomRef.current.delete(wine.id)
     sendSoon()
-    if (failed) showError(failureMessage("Couldn't upload your wines.", failed), failed)
+    // One the person removed meanwhile is no loss.
+    const missing = noRoom.filter((wine) => !restored.has(wine) && (!wasShown.has(wine.id) || winesRef.current.some((w) => w.id === wine.id))).length
+    if (missing === 0) return
+    const action = missing === 1 ? "1 wine from the file wasn't restored." : `${missing} wines from the file weren't restored.`
+    // "When you're back online" is only for a phone that isn't.
+    showError(failureMessage(action, canTry() ? null : new TypeError('Failed to fetch')), failure ?? undefined)
+  }
+  /** Changed while the file's version was on its way: the change stands, and the photos that came with the file stay with it. */
+  function keepFilePhotos(userId: string, wine: Wine, sent: Wine) {
+    const queue = loadOutbox(userId)
+    const changed = queue.find((entry) => outboxEntryId(entry) === wine.id)
+    if (changed?.op !== 'upsert') return
+    const had = new Set(wine.photos)
+    const uploaded = (sent.photos ?? []).filter((url) => !had.has(url))
+    if (uploaded.length === 0) return
+    const withPhotos = (w: Wine): Wine => ({ ...w, photos: normalizeWinePhotos([...uploaded, ...(w.photos ?? [])]) })
+    saveOutbox(userId, queue.map((entry) => (entry === changed ? { ...changed, wine: withPhotos(changed.wine) } : entry)))
+    if (accountRef.current === userId) setWines((current) => current.map((w) => (w.id === wine.id ? withPhotos(w) : w)))
   }
 
   async function viewFriendCellar(

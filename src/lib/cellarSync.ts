@@ -1,6 +1,7 @@
 import type { RankingPreference, Wine } from '../types'
 import { STORAGE_PREFIX } from '../brand'
 import { normalizeWine } from './ranking'
+import { NoAnswerError } from './timeLimit'
 
 /**
  * A signed-in cellar kept on the phone, so it opens without signal, and a queue
@@ -106,12 +107,14 @@ export function saveOutbox(userId: string, outbox: OutboxEntry[]): void {
     }
     return
   }
-  // A full phone can't hold new photos: keep the wine, drop its unsent photos.
-  if (!write(cellarOutboxKey(userId), outbox)) {
-    write(
-      cellarOutboxKey(userId),
-      outbox.map((e) => (e.op === 'upsert' ? { ...e, wine: withoutLocalPhotos(e.wine) } : e)),
-    )
+  if (write(cellarOutboxKey(userId), outbox)) return
+  // A full phone can't hold new photos: keep the wines, and drop unsent photos from the newest change back until it fits.
+  const lighter = [...outbox]
+  for (let i = lighter.length - 1; i >= 0; i--) {
+    const entry = lighter[i]!
+    if (entry.op !== 'upsert' || !hasLocalPhotos(entry.wine)) continue
+    lighter[i] = { ...entry, wine: withoutLocalPhotos(entry.wine) }
+    if (write(cellarOutboxKey(userId), lighter)) return
   }
 }
 
@@ -186,8 +189,6 @@ export interface FlushDeps {
   mayBeThisChange?: (error: unknown, entry: OutboxEntry) => boolean
   /** Several saves in one request, returned in the same order. It saves all of them or none. */
   upsertTogether?: (changes: UpsertEntry[]) => Promise<Wine[]>
-  /** `upsertTogether` failed for a reason that would stop each of them, so none is tried alone. */
-  stopsAll?: (error: unknown) => boolean
 }
 
 type UpsertEntry = Extract<OutboxEntry, { op: 'upsert' }>
@@ -220,7 +221,8 @@ export interface FlushResult {
  * Send queued changes oldest first. A failure that will pass stops the run and
  * keeps the rest queued; any other error drops that one change, so a change the
  * account will never take can't block the queue. Many saves in a row, as a file
- * brings, share requests (#663); when one is refused, its saves go one by one.
+ * brings, share requests (#663). When one fails, for whatever reason, its saves go
+ * one by one: on a slow connection each may get through where all of them don't.
  */
 export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promise<FlushResult> {
   const queue = [...outbox].sort((a, b) => a.queuedAt - b.queuedAt)
@@ -235,12 +237,8 @@ export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promi
         i += run.length - 1
         continue
       } catch (error) {
-        if (deps.stopsAll?.(error)) {
-          result.remaining.push(...queue.slice(i))
-          result.stopped = true
-          return result
-        }
-        aloneUntil = i + run.length
+        // Too much for this connection: the next ones would run out of time too.
+        aloneUntil = error instanceof NoAnswerError ? queue.length : i + run.length
       }
     }
     const entry = queue[i]!

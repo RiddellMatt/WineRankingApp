@@ -9,6 +9,7 @@ const server: ViteDevServer = await createServer({
 })
 const sync = await server.ssrLoadModule('/src/lib/cellarSync.ts')
 const feedback = await server.ssrLoadModule('/src/lib/feedback.ts')
+const { NoAnswerError } = await server.ssrLoadModule('/src/lib/timeLimit.ts')
 
 test.after(async () => {
   await server.close()
@@ -253,7 +254,6 @@ const together = (over: Record<string, unknown> = {}) => {
     upsert: async (w: { id: string }) => (requests.push(w.id), w),
     remove: async (id: string) => void requests.push(`-${id}`),
     isTemporary: feedback.isTemporaryFailure,
-    stopsAll: feedback.isTemporaryFailure,
     upsertTogether: async (changes: { wine: { id: string } }[]) => (requests.push(changes.map((c) => c.wine.id).join('+')), changes.map((c) => c.wine)),
     ...over,
   }
@@ -281,7 +281,24 @@ test('flushOutbox: saves refused together go one by one, and a dropped connectio
   })
   const result = await sync.flushOutbox(saves(6), deps)
   assert.deepEqual([requests.length, result.rejected.map((r: { entry: unknown }) => sync.outboxEntryId(r.entry)), result.remaining.length], [5, ['w3'], 0])
-  const dropped = together({ upsertTogether: async () => { throw new TypeError('Failed to fetch') } })
-  const kept = await sync.flushOutbox(saves(30), dropped.deps)
-  assert.deepEqual([dropped.requests.length, kept.remaining.length, kept.stopped], [0, 30, true])
+  // A dropped connection, or a server that is down, stops the first one too.
+  const down = async () => { throw new TypeError('Failed to fetch') }
+  const kept = await sync.flushOutbox(saves(30), together({ upsertTogether: down, upsert: down }).deps)
+  assert.deepEqual([kept.remaining.length, kept.stopped], [30, true])
+})
+
+test('flushOutbox: saves that get no answer together are sent one by one, and the rest is not tried together again (#663)', async () => {
+  let shared = 0
+  const { requests, deps } = together({ upsertTogether: async () => { shared++; throw new NoAnswerError() } })
+  const result = await sync.flushOutbox(saves(60), deps)
+  assert.deepEqual([shared, requests.length, result.saved.length, result.remaining.length, result.stopped], [1, 60, 60, 0, false])
+})
+
+test('a save on a full phone gives up its own photos, not those of the changes that wait (#663)', () => {
+  smallPhone(5_200_000)
+  let box = ['a', 'b', 'c'].reduce((queue, id, n) => sync.queueUpsert(queue, wine(id, { photos: [photo(1_200_000)] }), undefined, n), [])
+  sync.saveOutbox('me', box)
+  box = sync.queueUpsert(sync.loadOutbox('me'), wine('new', { photos: [photo(1_600_000)] }), undefined, 9)
+  sync.saveOutbox('me', box)
+  assert.deepEqual(sync.loadOutbox('me').map((e: { wine: { photos: string[] } }) => e.wine.photos.length), [1, 1, 1, 0])
 })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { BACKEND, createBackend, USER_ID } from '../backend.mjs'
-import { BUSY, deleteWine, expectUnsent, fillEmail, forceQuit, later, outbox, signOut, submit, tab, text, unsentGone, unsentLine, watchUnsent, withApp, wineCard } from '../check-helpers.mjs'
+import { BUSY, deleteWine, expectUnsent, fillEmail, forceQuit, later, outbox, signOut, submit, tab, text, unsentGone, unsentLine, unsentWords, watchUnsent, withApp, wineCard } from '../check-helpers.mjs'
 
 export const name = 'import: a Decanti file on a bad connection loses nothing, undoes nothing and never blames the file (#663)'
 
@@ -227,7 +227,7 @@ cases['11: photos in the file reach the account, with room on the phone or witho
       await later(1000)
       await queueEmpty(page)
       for (let n = 0; n < count; n++) assert.equal(await shown(page, `Photo ${n}`), 1, `${what}: on screen`)
-      assert.doesNotMatch(await said(page), /Couldn't|couldn't|export/, what)
+      assert.doesNotMatch(await said(page), /Couldn't|couldn't|restored|export/, what)
     })
   }
   // Too big to keep, and no answer: said, and not shown as if it were saved. The rest is kept.
@@ -240,7 +240,8 @@ cases['11: photos in the file reach the account, with room on the phone or witho
         await page.locator('.offline-banner, .cellar-load-error').first().waitFor()
       }
       await pick(page, [fromFile('Kept'), fromFile('Too Big', { photos: [photo(6_000_000)] })])
-      await page.locator('.toast').filter({ hasText: "Couldn't upload your wines." }).waitFor({ timeout: 15_000 })
+      await page.locator('.toast').filter({ hasText: "1 wine from the file wasn't restored." }).waitFor({ timeout: 15_000 })
+      assert.equal(/back online/.test(await said(page)), how === 'offline', 'offline is said only then')
       assert.deepEqual([await outbox(page), await shown(page, 'Kept'), await shown(page, 'Too Big')], [['upsert Kept'], 1, 0], how)
     })
   }))
@@ -283,6 +284,91 @@ cases['someone else signs in while an import is out: nothing of it goes to them,
     assert.equal((await outbox(page)).length, 8)
     assert.doesNotMatch(await text(page), /Theirs/)
     assert.equal(await page.locator('.toast').count(), 0, 'and they are told nothing about it')
+  })
+}
+
+cases['a slow connection gets 25 wines through, waiting or from a file, where one request for all of them is too much'] = async () => {
+  await Promise.all(['waiting', 'file'].map(async (from) => {
+    const server = wineServer()
+    // 3 kB a second, and half a second to answer. What takes over 12 seconds never arrives.
+    server.answer = (rows) => {
+      const ms = 500 + JSON.stringify(rows).length / 3
+      return ms > 12_000 ? new Promise(() => {}) : later(ms).then(() => undefined)
+    }
+    await open(server, async (page) => {
+      const file = Array.from({ length: 25 }, (_, n) => fromFile(`Slow ${n}`, { notes: 'x'.repeat(1500) }))
+      if (from === 'waiting') {
+        await page.context().setOffline(true)
+        await page.locator('.offline-banner, .cellar-load-error').first().waitFor()
+      }
+      await pick(page, file)
+      await later(500)
+      await page.context().setOffline(false)
+      await queueEmpty(page, 60_000)
+      assert.equal(new Set(server.wines().filter((row) => /^Slow /.test(row.name)).map((row) => row.id)).size, 25, from)
+      await unsentGone(page)
+    })
+  }))
+}
+cases['a restore that fails is said on the screen it was started from, once'] = async () => {
+  const image = photo(1000)
+  for (const [what, bad, file, count] of [
+    ['never answered', () => new Promise(() => {}), [fromFile('One')], 1],
+    ['never answered, many', () => new Promise(() => {}), Array.from({ length: 8 }, (_, n) => fromFile(`Many ${n}`)), 8],
+    ['never answered, photos', () => new Promise(() => {}), Array.from({ length: 4 }, (_, n) => fromFile(`Photo ${n}`, { photos: [image] })), 4],
+    ['a 503', () => BUSY, [fromFile('One'), fromFile('Two')], 2],
+    ['a 500 for one', (rows) => (rows.some((row) => row.name === 'Two') ? { status: 500, body: { message: 'no' } } : undefined), [fromFile('One'), fromFile('Two')], 1],
+  ]) {
+    const server = wineServer()
+    server.answer = bad
+    await open(server, async (page) => {
+      await tab(page, 'More')
+      await pick(page, file)
+      const words = unsentWords(count)
+      await page.locator('.toast').filter({ hasText: words }).waitFor({ timeout: 14_000 }).catch(async () => assert.fail(`${what}: "${await said(page)}"`))
+      await tab(page, 'Cellar')
+      await expectUnsent(page, count, 1000)
+      // Past the first retry, which fails too.
+      await later(7000)
+      assert.equal((await said(page)).split('reached your account').length - 1, 1, `${what}: said once`)
+    })
+  }
+}
+cases['too big to keep: one that cannot go yet holds back none of the others, and how many are missing is said'] = async () => {
+  const big = () => ({ photos: [photo(6_000_000)] })
+  // An earlier change to one of them waits, because the server fails on it.
+  const server = wineServer()
+  server.answer = (rows) => (rows.some((row) => row.name === EDITED) ? { status: 500, body: { message: 'no' } } : undefined)
+  await open(server, async (page) => {
+    await favourite(page, EDITED)
+    await expectUnsent(page, 1)
+    await pick(page, [fromFile(EDITED, { id: server.named(EDITED)[0].id, ...big() }), fromFile('Big One', big()), fromFile('Big Two', big())])
+    await page.locator('.toast').filter({ hasText: "1 wine from the file wasn't restored. Please try again." }).waitFor({ timeout: 20_000 })
+    assert.deepEqual([server.named('Big One').length, server.named('Big Two').length], [1, 1])
+    assert.doesNotMatch(await said(page), /offline|back online/)
+  })
+  const down = wineServer()
+  down.answer = () => BUSY
+  await open(down, async (page) => {
+    await pick(page, [fromFile('Kept'), fromFile('Big One', big()), fromFile('Big Two', big())])
+    await page.locator('.toast').filter({ hasText: "2 wines from the file weren't restored. Please try again." }).waitFor({ timeout: 20_000 })
+  })
+}
+cases['too big to keep, and edited while it is on its way: the edit goes up next and the photo stays'] = async () => {
+  const server = wineServer()
+  server.answer = (rows) => (rows.some((row) => row.notes === 'From the file') ? later(3000).then(() => undefined) : undefined)
+  await open(server, async (page) => {
+    const known = server.named(EDITED)[0]
+    const big = { notes: 'From the file', photos: [photo(6_000_000)] }
+    await pick(page, [fromFile(EDITED, { id: known.id, ...big }), fromFile('Big One', big), fromFile('Big Two', big)])
+    for (let i = 0; i < 50 && server.sent.length === 0; i++) await later(100)
+    await favourite(page, EDITED)
+    await inAccount(server, /^Big/, 2)
+    await queueEmpty(page)
+    const [row] = server.named(EDITED)
+    assert.deepEqual([row.rating_buy_again, row.photo_urls.length], [5, 1])
+    assert.deepEqual(server.sent, [EDITED, EDITED, 'Big One', 'Big Two'], 'before the rest of the file')
+    assert.doesNotMatch(await said(page), /restored/)
   })
 }
 
