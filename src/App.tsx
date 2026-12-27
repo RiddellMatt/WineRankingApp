@@ -119,7 +119,7 @@ import {
   shouldOpenUserGuide,
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
-import { bulkUpsertWines, deleteWine, fetchFriendsTriedWines, ensureWineId, fetchWines, qualifyInvite, upsertWine, upsertWinesTogether } from './lib/wineDb'
+import { bulkUpsertWines, deleteWine, ensureWineId, fetchFriendsTriedWines, fetchWines, qualifyInvite, upsertWine, upsertWinesTogether } from './lib/wineDb'
 import { NoAnswerError, SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
@@ -3078,6 +3078,8 @@ export default function App() {
         if (!isQueued(userId, wine.id)) {
           setWines((current) => (current.some((w) => w.id === wine.id) ? current.map((w) => (w.id === wine.id ? saved : w)) : [...current, saved]))
         }
+        // A cellar asked for before this one landed comes without it.
+        if (cellarLoadingRef.current) retryCellar()
         void qualifyInvite(saved)
       } catch (error) {
         if (accountRef.current !== userId) return

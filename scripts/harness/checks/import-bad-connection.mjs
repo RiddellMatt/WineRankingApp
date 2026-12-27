@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { BACKEND, createBackend, USER_ID } from '../backend.mjs'
-import { BUSY, deleteWine, expectUnsent, forceQuit, later, outbox, tab, unsentGone, unsentLine, watchUnsent, withApp, wineCard } from '../check-helpers.mjs'
+import { BUSY, deleteWine, expectUnsent, fillEmail, forceQuit, later, outbox, signOut, submit, tab, text, unsentGone, unsentLine, watchUnsent, withApp, wineCard } from '../check-helpers.mjs'
 
 export const name = 'import: a Decanti file on a bad connection loses nothing, undoes nothing and never blames the file (#663)'
 
@@ -255,6 +255,34 @@ cases['11: photos in the file reach the account, with room on the phone or witho
     await later(5000)
     await queueEmpty(page)
     assert.deepEqual([server.named(REMOVED).length, await shown(page, REMOVED)], [0, 0], 'the removal stands')
+  })
+}
+cases['someone else signs in while an import is out: nothing of it goes to them, and it waits for its own account'] = async () => {
+  const release = []
+  const writes = []
+  const whose = ({ headers }) => JSON.parse(Buffer.from(headers.authorization.split('.')[1], 'base64url')).sub
+  const routes = { 'POST /rest/v1/wines': async (request) => {
+    writes.push(...[request.body].flat().map((row) => [whose(request), row.user_id]))
+    await new Promise((resolve) => release.push(resolve))
+    return BUSY
+  } }
+  await withApp({ account: 'pro', emailAccount: 'pro', routes }, async (page) => {
+    await page.waitForLoadState('networkidle')
+    await pick(page, [...Array.from({ length: 8 }, (_, n) => fromFile(`Theirs ${n}`)), fromFile('Theirs Too Big', { photos: [photo(6_000_000)] })])
+    await later(1000)
+    await signOut(page)
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' }).click()
+    await page.locator('.auth-choices').waitFor({ timeout: 8000 })
+    await fillEmail(page)
+    await submit(page)
+    await tab(page, 'Cellar')
+    await page.locator('.wine-list .wine-name').first().waitFor({ timeout: 15_000 })
+    for (const go of release.splice(0)) go()
+    await later(3000)
+    assert.ok(writes.length >= 8 && writes.every(([token, owner]) => token === USER_ID && owner === USER_ID), JSON.stringify(writes))
+    assert.equal((await outbox(page)).length, 8)
+    assert.doesNotMatch(await text(page), /Theirs/)
+    assert.equal(await page.locator('.toast').count(), 0, 'and they are told nothing about it')
   })
 }
 
