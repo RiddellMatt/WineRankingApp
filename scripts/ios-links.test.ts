@@ -83,6 +83,27 @@ test('an app that strongly links SwiftUICore fails; a weak link or none passes',
   }
 })
 
+test('a store build with any part of a simulator build fails, by name', () => {
+  const security = (inside: string) => APP['Info.plist'].replace('</dict>', `<key>NSAppTransportSecurity</key><dict>${inside}</dict></dict>`)
+  const bad: [Record<string, string | Buffer>, RegExp][] = [
+    [{ 'public/assets/index.js': 'x="http://127.0.0.1:8787"' }, /public\/assets\/index\.js has the stand-in server's address/],
+    [{ 'public/assets/index.js': 'k="sb_publishable_decanti-stand-in"' }, /public\/assets\/index\.js has the stand-in server's key/],
+    [{ 'Info.plist': security('<key>NSAllowsLocalNetworking</key><true/>') }, /App Transport Security exception: .*NSAllowsLocalNetworking/],
+    [{ 'Info.plist': security('<key>NSAllowsArbitraryLoads</key><true/>') }, /App Transport Security exception: .*NSAllowsArbitraryLoads/],
+  ]
+  for (const ipa of [false, true]) {
+    for (const [files, says] of bad) {
+      const out = check({ ...APP, ...files }, ipa)
+      assert.equal(out.status, 1, out.output)
+      assert.match(out.output, says)
+      assert.ok(!out.output.includes('PASS'))
+    }
+    // PostHog has the bare address, Supabase another one, and a program may have any text.
+    const fine = check({ ...APP, 'public/assets/index.js': '"127.0.0.1" "http://localhost:9999"', App: Buffer.concat([APP.App, Buffer.from('http://127.0.0.1')]) }, ipa)
+    assert.equal(fine.status, 0, fine.output)
+  }
+})
+
 test('every kind of strong link counts, in every slice', () => {
   for (const command of [0x8000001f, 0x80000023, 0x20]) assert.equal(check({ ...APP, App: program([command, CORE]) }).status, 1)
   assert.equal(check({ ...APP, App: universal(program([LOAD, SWIFTUI]), program([LOAD, CORE])) }).status, 1)

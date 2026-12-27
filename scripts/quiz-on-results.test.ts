@@ -56,7 +56,9 @@ test('a bottle still waiting for its score is not a rating', () => {
 
 // scripts/menu-card.test.ts covers what `menuCard` decides; this checks the card asks it.
 test('the card shows its percentage, "Top pick", share link, likely score and reasons as menuCard says', () => {
-  assert.match(src, /const card = menuCard\(state\.matches, i\)\s*const showsMatch = !unranked && !card\.unknown/)
+  // The scan's cards, with what the cellar says now (#695).
+  assert.match(src, /const shown = cards\.map\(\(\{ match \}\) => match\)/)
+  assert.match(src, /const card = menuCard\(shown, i\)\s*const showsMatch = !unranked && !card\.unknown/)
   assert.match(src, /\{showsMatch && \(\s*<div\s*className=\{`menu-score /)
   assert.equal(src.match(/className=\{`menu-score /g)?.length, 1)
   assert.match(src, /\{card\.topPick && <span className="best-pick">/)

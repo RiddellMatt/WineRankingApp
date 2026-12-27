@@ -29,10 +29,10 @@ const servers: { close(): Promise<void> }[] = []
 after(() => Promise.all(servers.map((server) => server.close())))
 
 /** Runs a launch on the start screen `start`, with what is stored: what it logged. */
-async function launch(start: string): Promise<{ lines: string[]; firstRun: boolean }> {
+async function launch(start: string, server_ = ''): Promise<{ lines: string[]; firstRun: boolean }> {
   const server = await createServer({
     configFile: false, logLevel: 'error', appType: 'custom', optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, ws: false, watch: null },
-    define: { 'import.meta.env.VITE_SCREENSHOT_MODE': '"1"', 'import.meta.env.VITE_SCREENSHOT_START': JSON.stringify(start) },
+    define: { 'import.meta.env.VITE_SCREENSHOT_MODE': '"1"', 'import.meta.env.VITE_SCREENSHOT_START': JSON.stringify(start), 'import.meta.env.VITE_TEST_SERVER': JSON.stringify(server_) },
   })
   servers.push(server)
   const start_ = (await server.ssrLoadModule('/src/screenshot/startCellar.ts')) as typeof import('../src/screenshot/startCellar.ts')
@@ -63,6 +63,19 @@ test('first-run seeds and answers nothing; every other start still gets the samp
   const { lines } = await launch('first-run')
   assert.deepEqual(lines, ['DECANTI_DATA FAIL check=start-empty wines=6: 6 wines are here already; the ranking question is answered already'])
   assert.equal((JSON.parse(stored.get(WINES)!) as unknown[]).length, 6)
+})
+
+test('welcome is a first run too, and with a stand-in server no start seeds a wine', async () => {
+  stored.clear()
+  assert.deepEqual(await launch('welcome'), { lines: ['DECANTI_DATA PASS check=start-empty wines=0'], firstRun: true })
+  const { fetch } = globalThis
+  globalThis.fetch = () => new Promise(() => {})
+  try {
+    await launch('cellar', 'http://127.0.0.1:8787')
+  } finally {
+    globalThis.fetch = fetch
+  }
+  assert.equal(stored.get(WINES), undefined)
 })
 
 test('the results have to name the wines on the menu, each once, and no others', () => {

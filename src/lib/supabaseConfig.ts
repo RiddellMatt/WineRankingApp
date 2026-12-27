@@ -1,3 +1,5 @@
+import { isTestServer, testServer } from './testServer'
+
 const PLACEHOLDER_KEY = 'your-anon-key-here'
 const PLACEHOLDER_URL = 'YOUR_PROJECT_REF'
 
@@ -11,6 +13,8 @@ export function normalizeSupabaseProjectUrl(raw?: string): string | undefined {
 }
 
 export function getSupabaseEnv(): { url?: string; anonKey?: string } {
+  const test = testServer()
+  if (test) return test
   const rawUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
   const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim()
   return {
@@ -33,7 +37,7 @@ export function looksLikePlaceholderConfig(url?: string, anonKey?: string): bool
   if (!trimmedUrl || !trimmedKey) return true
   if (trimmedUrl.includes(PLACEHOLDER_URL)) return true
   if (trimmedKey === PLACEHOLDER_KEY) return true
-  if (!trimmedUrl.includes('.supabase.co')) return true
+  if (!trimmedUrl.includes('.supabase.co')) return !isTestServer(trimmedUrl, trimmedKey)
   if (!isClientSupabaseKey(trimmedKey)) return true
   return false
 }

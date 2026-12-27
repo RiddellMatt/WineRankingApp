@@ -5,6 +5,7 @@ import {
   menuCard,
   mergeMenuMatches,
   rankedSince,
+  rescoreMenuMatches,
   unrankedNotice,
   type MenuMatch,
   type ParsedMenuWine,
@@ -132,6 +133,33 @@ export function caughtUp(list: MenuResults, basis: ScoreBasis, locks: CardLocks)
   const by = late ? list : basis
   const matches = rankedSince(list.matches, by.wines, basis.rankingPreference, basis.tastePrior)
   return matches && { matches, photos: list.photos, wines: by.wines, cellar: by.cellar }
+}
+
+/**
+ * The cards with what the cellar says now: a wine deleted since the scan is no
+ * longer called theirs, and one they have added since is (#695). The order and
+ * the percentages stay the scan's.
+ */
+export function cardsNow(
+  matches: MenuMatch[],
+  tried: Wine[],
+  rankingPreference: RankingPreference,
+  tastePrior: TastePrior | null,
+): { match: MenuMatch; button: ReturnType<typeof cellarButton> }[] {
+  const ids = new Set(tried.map((wine) => wine.id))
+  const now = new Map(rescoreMenuMatches(matches, tried, rankingPreference, tastePrior).map((m) => [m.scanned, m]))
+  return matches.map((m) => {
+    const next = now.get(m.scanned)!
+    let match = m
+    if (m.cellarWine && !ids.has(m.cellarWine.id)) {
+      const { cellarWine, cellarVintage, newVintage, standInReason } = next
+      // A card that keeps its percentage has no use for the line that stands in for one.
+      const reasons = m.fallback ? next.reasons : next.reasons.filter((reason) => reason !== standInReason)
+      match = { ...m, cellarWine, cellarVintage, newVintage, standInReason, reasons }
+    }
+    const button = cellarButton(match)
+    return { match, button: button.inCellar ? button : cellarButton(next) }
+  })
 }
 
 /** A key per card that stays with the wine when the list is scored again, so its open sliders and "Saved" do too. */

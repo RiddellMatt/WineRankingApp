@@ -33,7 +33,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #610 | Default display name for new accounts | Built, not merged; its migration is not applied and the push function is not deployed |
 | #582 | Ad privacy choices | Not started |
 | #603 | A paying member the server has missed | Not started |
-| #613 | Blocks: see the issue | Not started |
+| #613 | Badge levels follow blocks ([Login rules](2-login-rules.md#who-can-see-what)) | Built and tested (`badge-levels-blocks` test); its migration is not applied |
 | #614 | Limits: see the issue | Not started |
 | #615 | Account deletion: revoke Sign in with Apple tokens | Built; the secrets are set and the function is live (2026-12-26). Needs an iPhone build and one check on an iPhone ([to-do list](../OWNER_TODO.md)) |
 | #616 | Say in the app that AI scan photos go to Google, and ask before the first one | Merged 2026-12-26 with Matt's OK on the wording (#639); the policy is public. Phones get the question with the next build |
