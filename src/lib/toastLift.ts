@@ -4,6 +4,7 @@ import { findOfflineSheets, layoutTop, stackOrder, type OfflineSheet } from './o
 /** Pinned buttons a toast must not cover (#406). */
 const TOAST_CLEAR_FOOTERS = [
   '.share-sheet-secondary',
+  '.ai-consent-footer',
   '.rank-reveal-footer',
   '.shop-age-gate > .modal-actions',
   '.wine-detail-footer',

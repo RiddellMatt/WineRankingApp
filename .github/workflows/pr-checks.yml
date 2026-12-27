@@ -3,6 +3,8 @@ name: Pull request checks
 # Runs the same checks a pull request needs before review: types, tests and lint.
 # Before this, the only check on a pull request was the gate label check, and
 # `npm test` ran only after a merge, in the deploy workflow.
+#
+# When only Markdown changed, it runs just the tests whose code mentions a .md file or docs/ (npm run test:docs).
 
 on:
   pull_request:
@@ -41,6 +43,23 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx tsc -b
-      - run: npm test
-      - run: npm run lint
+      - name: What changed
+        id: changed
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          files=$(git diff --name-only --no-renames "origin/$BASE_REF"...HEAD)
+          only=false
+          if [[ -n "$files" ]] && ! grep -qv '\.md$' <<< "$files"; then only=true; fi
+          echo "Only Markdown: $only"
+          echo "markdown=$only" >> "$GITHUB_OUTPUT"
+      - name: Tests that read the docs
+        if: steps.changed.outputs.markdown == 'true'
+        run: npm run test:docs
+      - if: steps.changed.outputs.markdown != 'true'
+        run: npx tsc -b
+      - if: steps.changed.outputs.markdown != 'true'
+        run: npm test
+      - if: steps.changed.outputs.markdown != 'true'
+        run: npm run lint

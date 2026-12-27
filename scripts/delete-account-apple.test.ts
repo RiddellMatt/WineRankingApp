@@ -320,7 +320,7 @@ test('the app: what is sent, and when the welcome screen says how to remove Deca
   // The function from before #615: deletes, and Apple wasn't told.
   assert.deepEqual(await run({ ok: true }, true, CODE), [APPLE_ACCESS_LEFT, [{ ...sent, appleCode: CODE }]])
   const cleared = app.cleared
-  app.answer = { data: null, error: new Error('Could not delete the account.') }
-  await assert.rejects(deleteMyAccount({ login: true, code: CODE }), /Could not delete/)
+  app.answer = { data: null, error: new Error('Sign in required.') }
+  await assert.rejects(deleteMyAccount({ login: true, code: CODE }), /Couldn't delete your account/)
   assert.equal(app.cleared, cleared, 'the phone keeps its copy')
 })

@@ -3,12 +3,13 @@ name: Gate check
 # Trial of claude-roles#35 (2026-12-21 to 2027-01-04): report only, not required for merging.
 # Fails when a pull request changes code or config and has no gate: label, and lists any
 # docs/team/gate-paths match (the same rules as the lowcountry plugin's scripts/gate-check).
-# Docs-only changes (docs/**, *.md) pass without a label.
+# Docs-only changes (docs/**, *.md) pass without a label; it doesn't run when only docs/**/*.md changed.
 # A draft with no gate: label is skipped: the gate hasn't run yet. Marking it ready runs the check.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
+    paths-ignore: ['docs/**/*.md']
 
 permissions:
   contents: read

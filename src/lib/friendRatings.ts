@@ -2,6 +2,7 @@ import { REGIONS, VARIETALS } from '../scanner'
 import { findPhrase, findRegion } from '../textMatch'
 import type { Wine } from '../types'
 import { wineEnjoyment } from './ranking'
+import { sameBottleMatcher } from './sameBottle'
 import { formatScoreAverage, formatScoreOutOf } from './scoreScale'
 import { canonicalGrape } from './tasteQuiz'
 
@@ -83,27 +84,28 @@ function containsAll(haystack: Set<string>, words: string[]): boolean {
   return words.length > 0 && words.every((w) => haystack.has(w))
 }
 
+type Matcher = ReturnType<typeof sameBottleMatcher>
+
+/** Each friend's wine is read once, however many menu lines it is compared with. */
+const matchers = new WeakMap<Wine, Matcher>()
+/** A friends' list is read once, however many menu lines it is compared with. */
+const listMatchers = new WeakMap<readonly FriendWine[], Matcher>()
+
+/** The list's wines a line is. The line is read once, not once for each wine. */
+function sameWines(query: WineQuery, friendWines: readonly FriendWine[]): Set<Wine> {
+  let match = listMatchers.get(friendWines)
+  if (!match) listMatchers.set(friendWines, (match = sameBottleMatcher(friendWines.map((f) => f.wine))))
+  return new Set(match({ winery: query.winery ?? '', name: query.name }))
+}
+
 /**
- * Same wine, ignoring vintage. Every distinguishing word of one side's name
- * and winery appears on the other side, and there are at least two of them,
- * so "Catena Malbec" matches "Catena Zapata Malbec Argentino" but a bare
- * "Malbec" matches nothing.
+ * Same wine, ignoring vintage, by the rule "In your cellar" uses (`sameBottle.ts`). Only the
+ * winery and name count: a menu line's other text can hold another wine's words.
  */
 export function isSameWine(query: WineQuery, wine: Wine): boolean {
-  const queryWords = significantWords(`${query.winery ?? ''} ${query.name}`)
-  const wineWords = significantWords(`${wine.winery} ${wine.name}`)
-  if (queryWords.length < 2 && wineWords.length < 2) return false
-  const querySet = new Set(significantWords(`${query.winery ?? ''} ${query.name} ${query.extraText ?? ''}`))
-  const wineSet = new Set(wineWords)
-  // The two wineries, when both are known, have to agree.
-  const qWinery = significantWords(query.winery ?? '')
-  const wWinery = significantWords(wine.winery)
-  if (qWinery.length > 0 && wWinery.length > 0) {
-    const shared = qWinery.some((w) => wWinery.includes(w))
-    if (!shared) return false
-  }
-  return (wineWords.length >= 2 && containsAll(querySet, wineWords)) ||
-    (queryWords.length >= 2 && containsAll(wineSet, queryWords))
+  let match = matchers.get(wine)
+  if (!match) matchers.set(wine, (match = sameBottleMatcher([wine])))
+  return match({ winery: query.winery ?? '', name: query.name }).length > 0
 }
 
 /** Same producer: every word of the friend's winery appears in what we know. */
@@ -156,7 +158,8 @@ export function findFriendRatings(query: WineQuery, friendWines: readonly Friend
   const rated = friendWines.filter((f) => f.wine.status !== 'wishlist' && wineEnjoyment(f.wine) > 0)
   if (rated.length === 0 || !query.name.trim()) return null
 
-  const same = rated.filter((f) => isSameWine(query, f.wine))
+  const matched = sameWines(query, friendWines)
+  const same = rated.filter((f) => matched.has(f.wine))
   if (same.length > 0) return summarize('wine', query.name.trim(), same)
 
   const winery = rated.filter((f) => isSameWinery(query, f.wine))

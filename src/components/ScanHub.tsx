@@ -14,6 +14,7 @@ interface Props {
   rankingPreference: RankingPreference
   pro: boolean
   signedIn: boolean
+  userId?: string
   cloudConfigured: boolean
   onUpgrade: (source?: 'menu_scan' | 'shelf_scan') => void
   /** Scan one bottle's label from shelf results. */
@@ -36,6 +37,7 @@ export function ScanHub({
   rankingPreference,
   pro,
   signedIn,
+  userId,
   cloudConfigured,
   onUpgrade,
   onScanBottle,
@@ -76,6 +78,7 @@ export function ScanHub({
         rankingPreference={rankingPreference}
         pro={pro}
         signedIn={signedIn}
+        userId={userId}
         cloudConfigured={cloudConfigured}
         onUpgrade={onUpgrade}
         onScanBottle={onScanBottle}

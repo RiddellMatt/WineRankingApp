@@ -41,6 +41,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `shelf_scan_completed` | AI shop-shelf scan returns | `pro`, `wines_found` (this photo), `more_photos` (added to an earlier shelf photo), `free_remaining` |
 | `shelf_scan_failed` | AI shop-shelf scan errors | `reason` |
 | `label_scan_completed` | AI label scan returns | `pro` |
+| `ai_scan_consent` | Someone allows or turns down sending scan photos to Google, on the sheet before the first AI scan or with the switch in Edit profile (#616). Closing the sheet sends nothing | `choice` (`allow`, `decline`), `from` (`sheet`, `settings`), `kind` (`menu`, `shelf`, `label`; absent from settings) |
 | `scan_fallback_basic` | Someone taps "Use basic scan" after an AI scan failed offline or on the network, or was refused to a member whose Pro the server has missed (menu only) (#334, #564) | `kind` (`menu`, `label`) |
 | `wine_shared` | A share card is published | `context` (card format) |
 | `invite_shared` | An invite link is shared | |

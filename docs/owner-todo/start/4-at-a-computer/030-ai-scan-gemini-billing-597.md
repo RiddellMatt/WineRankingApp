@@ -1,1 +1,0 @@
-[Turn on AI scan (Gemini) billing with a monthly cap](#launch-plan-547-2026-12-23) (#597). You chose the paid tier so Decanti can be offered in Europe; the photo notice (#616) can't go live before it's on.

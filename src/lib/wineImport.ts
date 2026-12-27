@@ -163,6 +163,19 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((cell) => cell.trim() !== ''))
 }
 
+const NAMED_CODES: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' }
+
+/** CellarTracker writes letters outside its own alphabet as web page codes: "&#1055;" is "П". */
+export function decodeTextCodes(text: string): string {
+  if (!text.includes('&')) return text
+  return text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(amp|quot|apos|lt|gt|nbsp));/gi, (code, hex, dec, name) => {
+    if (name) return NAMED_CODES[name.toLowerCase()]
+    const point = hex ? parseInt(hex, 16) : Number(dec)
+    const valid = point >= 32 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
+    return valid ? String.fromCodePoint(point) : code
+  })
+}
+
 // ── Columns ─────────────────────────────────────────────────────────────────
 
 function headerKey(value: string): string {
@@ -229,7 +242,7 @@ const ALIASES: Record<Field, string[]> = {
     'tasted',
     'when',
   ],
-  place: ['scan review location', 'location tasted', 'where', 'place'],
+  place: ['scan review location', 'location tasted', 'event location', 'where', 'place'],
   review: ['your review', 'tasting notes', 'tasting note', 'review', 'consumption note'],
   note: ['personal note', 'private note', 'notes', 'note', 'comments'],
   price: ['price', 'my price', 'bottle price', 'purchase price', 'cost'],
@@ -532,7 +545,7 @@ function stripProducer(name: string, winery: string): string {
 
 function identity(wine: Pick<Wine, 'name' | 'winery' | 'vintage'>): string {
   const norm = (s: string) =>
-    s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   return `${norm(wine.name)}|${norm(wine.winery)}|${wine.vintage ?? ''}`
 }
 
@@ -567,7 +580,7 @@ export function parseWineTable(
 ): ImportResult {
   const now = options.now ?? new Date()
   const newId = options.newId ?? (() => crypto.randomUUID())
-  table = table.filter((row) => row.some((cell) => cell.trim() !== ''))
+  table = table.filter((row) => row.some((cell) => cell.trim() !== '')).map((row) => row.map(decodeTextCodes))
   if (table.length === 0) return { ok: false, error: 'empty' }
   if (Math.max(...table.slice(0, 20).map((row) => row.length)) < 2) return { ok: false, error: 'not_csv' }
 
@@ -600,6 +613,10 @@ export function parseWineTable(
     columns = { ...columns, name: guess.name, rating: guess.rating }
   }
   const source = detectImportSource(header)
+  // In CellarTracker's export "Comments" counts other people's replies: it isn't a note.
+  if (source === 'cellartracker' && columns.note != null && headerKey(header[columns.note]) === 'comments') {
+    delete columns.note
+  }
 
   const cell = (row: string[], field: Field) => {
     const index = columns[field]

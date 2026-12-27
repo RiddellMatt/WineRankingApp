@@ -49,6 +49,8 @@ Proof for the table: Live, policies on `profiles`, `wines`, `activity_events`, `
 
 In the reactions row, "Owner" is the person whose wine or milestone it is, and "Friend" is that person's friend. The owner can't read the reaction itself; a wine's owner gets a notice instead. Whoever left a reaction can always read their own, unless one of the two has blocked the other (Live: the `SELECT` policies on both reaction tables; trigger `activity_reactions_notify`).
 
+Who can leave or change a reaction: only an accepted friend, with no block either way, and only on that person's own wine or milestone. That one rule covers changes too (#692, live since 2026-12-26). After the friendship ends, people can still remove their old reaction (Code: `reaction-write-rules-database` test).
+
 Changes with #593 (PR #607).
 
 When a friend tags someone in a wine, that friend's other friends can see the tagged person's name (Live: `tagged_friend_names`).

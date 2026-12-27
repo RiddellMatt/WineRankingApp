@@ -1,3 +1,4 @@
+import { AI_SCAN_CONSENT_COPY } from './aiScanConsentCopy'
 import { isRetryableScanError, scanErrorMessage } from './functionError'
 
 /** A menu or shelf scan that didn't come back with wines, and what to offer next. */
@@ -169,6 +170,14 @@ function limitTitle(code: string): string {
 /** A limit or unavailable feature: the card says so, with no photo buttons. */
 export function limitFailure(title: string, detail: string, reason: string): ScanFailure {
   return { title, detail, anotherPhoto: false, retrySame: false, scanKept: false, reason }
+}
+
+/** The reason on the card below; the card then offers to turn AI scan on. */
+export const AI_SCAN_OFF = 'ai_scan_off'
+
+/** A shelf photo while AI scan is off (#616): only AI scan can read a shelf, so nothing was sent. */
+export function aiScanOffFailure(): ScanFailure {
+  return limitFailure(AI_SCAN_CONSENT_COPY.shelfOffTitle, AI_SCAN_CONSENT_COPY.shelfOffDetail, AI_SCAN_OFF)
 }
 
 /** The on-device reader itself failed (not a connection problem). */

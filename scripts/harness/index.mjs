@@ -224,6 +224,8 @@ function choose(name, value, allowed) {
  *   it highlights the tapped tab itself, and the app has to put it back
  * - `routes`: answers for single requests (see createBackend)
  * - `emailAccount`: a second person with that account's wines, opened by signing in with email
+ * - `aiScan`: the account's answer about scan photos going to Google: 'allowed', 'off' or
+ *   'unset', which asks before the first AI scan (#616)
  * - `store`: a stand-in app store whose link to the account fails (store.ts)
  * - `phone`: 'ios' or 'android' makes the app think it runs there, with a stand-in
  *   sign-in browser (phone.ts); see `openedInBrowser`, `closeBrowser` and `finishSignIn`
@@ -236,12 +238,13 @@ function choose(name, value, allowed) {
  * - `appleSheet`: that phone has Apple's own sheet. `window.harnessPhone.appleSheets` lists what
  *   each was asked for, and `endAppleSheet(answer)` ends the one that is up; no answer closes it
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, nativeTabs = false, routes = {}, emailAccount = null, store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null, appleLogin = false, appleSheet = false } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, nativeTabs = false, routes = {}, emailAccount = null, aiScan = 'allowed', store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null, appleLogin = false, appleSheet = false } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, STORE_SIZES.includes(size) ? STORE_SIZES : SIZES)
   choose('tabBar', tabBar, [null, 'ios', 'ios-empty'])
   choose('phone', phone, [null, 'ios', 'android'])
+  choose('aiScan', aiScan, ['allowed', 'off', 'unset'])
   if (nativeTabs && tabBar !== 'ios') throw badOption('tabBar', "'ios' with nativeTabs", tabBar)
   choose('privacyOptions', privacyOptions, ['NOT_REQUIRED', 'REQUIRED', 'UNKNOWN'])
   choose('ads', ads, [null, 'eea', 'other'])
@@ -250,7 +253,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
   const files = loadBundle({ store, phone, nativeTabs })
-  const backend = createBackend({ account, routes, emailAccount, appleLogin })
+  const backend = createBackend({ account, routes, emailAccount, appleLogin, aiScan })
   const [width, height] = size.split('x').map(Number)
 
   openPages++

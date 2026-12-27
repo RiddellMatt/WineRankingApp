@@ -109,6 +109,57 @@ test('a style named after its region is not taken as the grape', () => {
   assert.equal(wine.type, 'Sparkling')
 })
 
+// The column titles of a real tasting-notes export (Table=Notes), 2026-12-26. The rows are made up.
+const CELLARTRACKER_NOTES = [
+  '"iNote","iWine","Type","iUser","Vintage","Wine","SortWine","Locale","Producer","Varietal","MasterVarietal","Designation","Vineyard","Country","Region","SubRegion","Appellation","Color","TastingDate","Defective","fAllowComments","Views","Name","fHelpful","fFavorite","Rating","EventLocation","EventTitle","iEvent","EventDate","EventEndDate","TastingNotes","fLikeIt","CNotes","CScore","LikeVotes","LikePercent","Votes","Comments","cLabels"',
+  '"1","11","White - Fortified","9","1001","Example Estate Muscat Reserve","Example Estate Muscat Reserve","Australia, Victoria","Example Estate","Muscat","Muscat","Reserve","Unknown","Australia","Victoria","Unknown","Unknown","White","12/1/2026","False","True","0","someone","","0","80","Wine bar","","","","","Good color, ""nutty""","","306","91.7","47","0.93","0","0","24"',
+  '"2","12","Red","9","2019","Sample Cellars Shiraz","Sample Cellars Shiraz","Australia, Victoria","Sample Cellars","Shiraz","Syrah","Unknown","Unknown","Australia","Victoria","Unknown","Unknown","Red","12/2/2026","True","True","1","someone","","0","0","","","","","","Corked","","155","89.4","39","1","0","2","58"',
+].join('\r\n')
+
+test('imports the columns of a real CellarTracker tasting-notes export', () => {
+  const result = lib.parseWineImport(CELLARTRACKER_NOTES, [], opts)
+  assert.equal(result.ok, true)
+  const { preview } = result
+  assert.equal(preview.source, 'cellartracker')
+  // A rating of 0 means the note has no score.
+  assert.equal(preview.unrated, 1)
+  assert.equal(preview.wines.length, 1)
+  const [wine] = preview.wines
+  assert.equal(wine.name, 'Muscat Reserve')
+  assert.equal(wine.winery, 'Example Estate')
+  // 1001 is CellarTracker's way of writing "no vintage".
+  assert.equal(wine.vintage, null)
+  assert.equal(wine.type, 'Fortified')
+  assert.equal(wine.region, 'Victoria, Australia')
+  assert.equal(wine.rating, 6)
+  assert.equal(wine.triedOn, '2026-12-01')
+  assert.equal(wine.purchasedAt, 'Wine bar')
+  // Not followed by the "Comments" count.
+  assert.equal(wine.notes, 'Good color, "nutty"')
+})
+
+test('reads names CellarTracker writes as codes, and keeps them apart', () => {
+  assert.equal(lib.decodeTextCodes('&#1042;&#1080;&#1085;&#1086; Roz&#xE9; &amp; Co'), 'Вино Rozé & Co')
+  assert.equal(lib.decodeTextCodes('&#0; &#99999999; AT&T; Smith & Sons'), '&#0; &#99999999; AT&T; Smith & Sons')
+  const file = [
+    'iWine,Wine,Producer,Vintage,Rating,TastingNotes',
+    // Вино, Дом and Сад: made-up producers.
+    '1,&#1042;&#1080;&#1085;&#1086;,,2020,80,fine',
+    '2,&#1044;&#1086;&#1084;,,2020,85,better',
+    '3,&#1057;&#1072;&#1076; Roze,&#1057;&#1072;&#1076; Roze,2020,65,good rose',
+  ].join('\n')
+  const { preview } = lib.parseWineImport(file, [], opts)
+  assert.deepEqual(preview.wines.map((w: { name: string }) => w.name), ['Вино', 'Дом', 'Сад Roze'])
+  const again = lib.parseWineImport(file, preview.wines, opts)
+  assert.equal(again.preview.wines.length, 0)
+  assert.equal(again.preview.duplicates, 3)
+})
+
+test('a spreadsheet with a Comments column keeps it as the note', () => {
+  const result = lib.parseWineImport('Wine,Score,Comments\nSample Shiraz,8,Lovely', [], opts)
+  assert.equal(result.preview.wines[0].notes, 'Lovely')
+})
+
 test('imports a CellarTracker export', () => {
   const result = lib.parseWineImport(CELLARTRACKER, [], opts)
   assert.equal(result.ok, true)
