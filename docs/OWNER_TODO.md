@@ -10,6 +10,10 @@ Newest first under To do. Each item says where it came from and why it matters. 
 
 Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a link for the full steps.
 
+### Pull requests waiting for your decision
+
+- [ ] [#784](https://github.com/RiddellMatt/WineRankingApp/pull/784): Push tokens: remove those saved without an install secret (#619)
+
 ### Do now, on your phone
 
 **Reply to Claude in chat**
