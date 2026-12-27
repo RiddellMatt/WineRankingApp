@@ -17,19 +17,20 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
 2. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 3. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+4. Answer the two [deletion wording questions](#deleting-an-account-the-words-after-a-lost-answer-709) on issue #709, or leave the recommended answers.
 
 **In your phone's browser or mail**
 
-4. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-5. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
-6. [Search the app name for trademarks](#app-store-listing-421).
-7. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+6. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+7. [Search the app name for trademarks](#app-store-listing-421).
+8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-8. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-9. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-10. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+9. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+10. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+11. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -65,6 +66,13 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   1. Follow `mobile/APPLE_SIGN_IN.md`, section 2A: generate a new secret from the same `.p8` file in Chrome or Firefox, paste it into Supabase, and test it. Keep that `.p8` file somewhere safe until then.
   2. Tell Claude the new "Valid until" date.
   Why: when it expires, Continue with Apple stops working on Android and in the browser, with nothing to warn us. The iPhone app's own Apple sign-in isn't affected.
+
+### Deleting an account: the words after a lost answer (#709)
+
+- [ ] **Answer two questions on [issue #709](https://github.com/RiddellMatt/WineRankingApp/issues/709), or leave them and the recommended answers get built** (2026-12-26, Product's spec for #709 and #718, day shift).
+  1. Words only, or should the app also check that the account is gone? Recommended: words only.
+  2. May the words send an Apple or Google user to sign in again, knowing that makes a new, empty account if the old one is gone, and tell them to delete that one too? Recommended: yes. The other choice is "contact support", which puts the work on you.
+  Why: account deletion is a screen store review checks, and the change is yours to merge either way.
 
 ### Vivino export for the importer test (#231)
 
