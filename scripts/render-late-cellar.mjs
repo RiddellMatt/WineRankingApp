@@ -546,7 +546,7 @@ await run('nothing-changes', { rows: [], scans: answers(MENU) }, async (page, { 
 })
 
 // After the update a save leaves the list alone, also once it reaches the account.
-// (Adding to the cellar opens the Cellar tab, which ends the results.)
+// (Adding to the cellar opens the Cellar tab: scripts/harness/checks/menu-results-kept.mjs.)
 await run('own-save', { scans: answers(MENU) }, async (page, { cellar }) => {
   await choose(page, 'menu')
   await page.locator('.menu-score').first().waitFor()
