@@ -4,6 +4,7 @@
  * &format=card its card image. Read with the service role; the table isn't public.
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
+import { secretKey } from '../_shared/keys.ts'
 import { wineShareResponse } from '../_shared/shareLinks.ts'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')
@@ -12,7 +13,7 @@ Deno.serve((req) =>
   wineShareResponse(
     req,
     async (id) => {
-      const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+      const serviceKey = secretKey()
       if (!supabaseUrl || !serviceKey) throw new Error('Supabase settings are missing')
       const { data, error } = await createClient(supabaseUrl, serviceKey)
         .from('wine_shares')

@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
+import { secretKey } from '../_shared/keys.ts'
 import {
   buildPushMessage,
   type PushNotificationType,
@@ -46,7 +47,7 @@ Deno.serve(async (req) => {
     const body = (await req.json()) as WebhookPayload | { notification_id?: string }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    const serviceKey = secretKey()!
     const admin = createClient(supabaseUrl, serviceKey)
 
     let record: WebhookPayload['record'] | null = null

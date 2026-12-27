@@ -62,6 +62,11 @@
 #   # needs resized: <check> ...  the same, measured again at that size
 #   # photo: <file>               a picture from scripts/fixtures, put in the photo library first
 #   # relaunches: <n>             the flow itself restarts the app exactly n times
+#   # server: yes                 an app of its own that talks to the stand-in server
+#                                 (scripts/harness/standIn.mjs). Before anything else, the run
+#                                 shows that this phone can reach it, or names why not, and
+#                                 fails these flows unrun. Afterwards the server has to log
+#                                 "DECANTI_SERVER_CHECK PASS name=<flow>" as well.
 # Any DECANTI_LAYOUT, DECANTI_NATIVE or DECANTI_DATA FAIL fails a flow or a screen. A sample
 # screen with a measurement of its own also has to log its PASS.
 # SIM_RUNTIME: run on this iOS version (16.2) and no other.
@@ -80,6 +85,7 @@ OPEN_WAIT="${OPEN_WAIT:-45}"
 BOOT_WAIT="${BOOT_WAIT:-300}"
 FLOW_WAIT="${FLOW_WAIT:-240}"  # Maestro may take 2 minutes just to start its driver
 PHOTO_WAIT="${PHOTO_WAIT:-90}"
+REACH_WAIT="${REACH_WAIT:-40}"
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 . "$SCRIPTS/sim-options.sh"
 OUT="${CM_BUILD_DIR:-$PWD}/screenshots"
@@ -92,6 +98,7 @@ if [ -n "$FLOWS" ]; then
   for size in $TEXT_SIZES; do
     for flow in $FLOWS; do echo "requested name=$flow size=$size"; done
   done > "$FLOW_LOG"
+  for flow in $SERVER_FLOWS; do echo "needs-server name=$flow"; done >> "$FLOW_LOG"
 fi
 if [ -n "$STILLS" ]; then
   for at in $STILLS; do
@@ -109,7 +116,8 @@ APP_STDERR="$OUT/app-stderr.txt"
 # console errors (for example a Capacitor plugin "is not implemented" error, #348).
 APP_CONSOLE="$OUT/app-console.log"
 : > "$APP_CONSOLE"
-EVIDENCE_LOG=""  # Documents/screenshot-log.txt, set once the app is installed
+DATA=""          # The app's data container, set once the app is installed
+EVIDENCE_LOG=""  # Documents/screenshot-log.txt in it
 
 # Every evidence line from this launch, from all channels, without repeats.
 evidence() {
@@ -296,6 +304,7 @@ screen_needs() {
     badge-tiers) echo badge-tiers ;;
     quiz) echo quiz-grapes ;;
     first-run) echo empty-cellar ;;
+    welcome) echo welcome ;;
   esac
 }
 
@@ -347,6 +356,142 @@ relaunched() {
   return 1
 }
 
+# Puts the app $1 on the phone, as a fresh install. Sets PROBLEM if it can't.
+INSTALLED=""
+install_fresh() {
+  INSTALLED=""
+  # simctl may call an app that was never there an error. What counts is that
+  # none is left, with its data: asked of the simulator, not read from the error.
+  xcrun simctl uninstall "$UDID" "$BUNDLE_ID" || true
+  if xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" app > /dev/null 2>&1; then
+    PROBLEM="the app that was on the simulator couldn't be removed, so this wouldn't be a fresh install"
+    return 1
+  fi
+  if ! xcrun simctl install "$UDID" "$1"; then
+    PROBLEM="the simulator didn't install $(basename "$1")"
+    return 1
+  fi
+  INSTALLED="$1"
+  find_container
+}
+
+SERVER_PID=""
+SERVER_LOG="$OUT/server.log"
+stop_server() {
+  [ -n "$SERVER_PID" ] || return 0
+  kill "$SERVER_PID" 2>/dev/null || true
+  wait "$SERVER_PID" 2>/dev/null || true
+  SERVER_PID=""
+}
+# With an EXIT trap, macOS's bash 3.2 can end with exit code 0 after an error
+# such as an unset variable. Only the script's last line sets FINISHED.
+FINISHED=""
+trap 'stop_server; [ -n "$FINISHED" ] || exit 1' EXIT
+
+# A new stand-in server, with nobody in it, for $1. Sets PROBLEM.
+start_server() {
+  local from said=""
+  stop_server
+  echo "== $1" >> "$SERVER_LOG"
+  from=$(wc -l < "$SERVER_LOG")
+  (cd "$SCRIPTS/.." && exec node --import tsx scripts/harness/standIn.mjs --port "$SERVER_PORT") >> "$SERVER_LOG" 2>&1 &
+  SERVER_PID=$!
+  local began=$SECONDS
+  while [ $((SECONDS - began)) -lt 20 ]; do
+    said=$(tail -n "+$((from + 1))" "$SERVER_LOG")
+    if grep -q '^DECANTI_SERVER ready at 127\.0\.0\.1:' <<< "$said"; then return 0; fi
+    kill -0 "$SERVER_PID" 2>/dev/null || break
+    sleep 1
+  done
+  PROBLEM="the stand-in server didn't start on this Mac: $(grep -m1 'Error' <<< "$said" || echo 'see server.log')"
+  return 1
+}
+
+# The server's own verdict on $1, after at most $2 seconds.
+ask_server() {
+  curl --silent --show-error --noproxy '*' --max-time "$(($2 + 10))" "$SERVER_URL/stand-in/check?name=$1&wait=$2" 2>&1 || true
+}
+
+# The same, kept in flows.log, and a FAIL or no answer added to PROBLEM.
+server_check() {
+  local said
+  said=$(ask_server "$1" "$2")
+  if grep -q '^DECANTI_SERVER_CHECK ' <<< "$said"; then echo "$said" | tee -a "$FLOW_LOG"; fi
+  if grep -q "^DECANTI_SERVER_CHECK PASS name=$1 " <<< "$said"; then return 0; fi
+  PROBLEM="${PROBLEM:+$PROBLEM; }the server says: ${said:-nothing}"
+  return 1
+}
+
+# A copy of the app with the second web bundle, at $SERVER_APP. $1 is the App
+# Transport Security key to allow, or "none". Never touches ios/.
+make_server_app() {
+  local web="$SERVER_APP/public" plist="$SERVER_APP/Info.plist"
+  if grep -rqF "$SERVER_URL" "$APP_PATH/public" 2>/dev/null; then stop "The ordinary simulator app has the stand-in server's address, so it isn't the app without one."; fi
+  rm -rf "$SERVER_APP"
+  mkdir -p "$(dirname "$SERVER_APP")"
+  cp -R "$APP_PATH" "$SERVER_APP"
+  # Capacitor adds its own cordova files; the rest is the web part.
+  find "$web" -mindepth 1 -maxdepth 1 ! -name 'cordova*' -exec rm -rf {} +
+  cp -R "$SERVER_WEB/." "$web/"
+  if [ "$1" != none ]; then
+    python3 -c '
+import plistlib, sys
+path, key = sys.argv[1:]
+with open(path, "rb") as f: info = plistlib.load(f)
+info.setdefault("NSAppTransportSecurity", {})[key] = True
+with open(path, "wb") as f: plistlib.dump(info, f)' "$plist" "$1"
+  fi
+  codesign --force --deep --sign - "$SERVER_APP"
+}
+
+# Whether the app on this phone can talk to the server on this Mac, tried first
+# because it decides everything else (#648). Apple's documentation says iOS 10
+# to 16 allow plain HTTP to an IP address, and that iOS 17 and later need an
+# exception, so that is tried second. Sets SERVER_BLOCKED to the cause if not.
+SERVER_BLOCKED=""
+prove_server() {
+  local exception label began
+  SERVER_BLOCKED=""
+  for exception in none NSAllowsLocalNetworking; do
+    label="$NAME-server-reached-$exception"
+    PROBLEM=""
+    began=$(date '+%Y-%m-%d %H:%M:%S')
+    echo "== Can the app reach the stand-in server? App Transport Security exception: $exception"
+    make_server_app "$exception"
+    if ! install_fresh "$SERVER_APP"; then
+      :  # PROBLEM says why
+    elif ! start_server "server-reached, exception $exception"; then
+      :  # PROBLEM says why
+    elif ! open_app welcome; then
+      PROBLEM="the app didn't launch"
+    else
+      wait_for '^DECANTI_DATA [A-Z]+ check=server-reached ' "$REACH_WAIT" || true
+      evidence | tee "$OUT/$label-evidence.log"
+      grep -q '^DECANTI_DATA PASS check=server-reached ' <<< "$(evidence)" \
+        || PROBLEM="$(evidence | grep '^DECANTI_DATA FAIL check=server-reached ' || echo 'the app never said whether it reached the server')"
+      server_check connection 1 || true
+      still_running "$label" "while it tried to reach the server" || true
+      keep_console "$label"
+    fi
+    if [ -z "$PROBLEM" ]; then
+      echo "DECANTI_SERVER_REACH PASS exception=$exception device=$NAME" | tee -a "$FLOW_LOG"
+      SERVER_BLOCKED=""
+      stop_server
+      return 0
+    fi
+    # iOS's own words, if it has any.
+    run_limited 60 xcrun simctl spawn "$UDID" log show --start "$began" --style compact --predicate \
+      'eventMessage CONTAINS[c] "App Transport Security" OR eventMessage CONTAINS "-1022" OR eventMessage CONTAINS[c] "insecure content" OR eventMessage CONTAINS "'"$SERVER_URL"'"' \
+      > "$OUT/$label-system.log" 2>&1 || true
+    echo "DECANTI_SERVER_REACH FAIL exception=$exception device=$NAME: $PROBLEM" | tee -a "$FLOW_LOG"
+    grep -m3 -iE 'App Transport Security|-1022|insecure content' "$OUT/$label-system.log" || true
+    SERVER_BLOCKED="$PROBLEM"
+    # The server never ran: an exception can't help.
+    [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null || break
+  done
+  stop_server
+}
+
 # Puts the picture $1 in the simulator's photo library, once however many flows
 # or text sizes use it. A simulator that has just booted can refuse at first.
 # One that doesn't answer at all is stopped, and not asked again. Sets PROBLEM.
@@ -392,7 +537,7 @@ keep_hierarchy() {
 # One Maestro flow, $1, at text size $2. Ends in one DECANTI_FLOW line.
 STUCK=0
 run_flow() {
-  local flow="$1" size="$2" file="$FLOWS_DIR/$1.yaml" screen label dir log code=0 verdict=FAIL png resize relaunches photo
+  local flow="$1" size="$2" file="$FLOWS_DIR/$1.yaml" screen label dir log code=0 verdict=FAIL png resize relaunches photo server="" app="$APP_PATH" before early=""
   label="$NAME$(size_suffix "$size")-flow-$flow"
   dir="$PWD/build/flows/$label"
   log="$OUT/$label.log"
@@ -400,17 +545,19 @@ run_flow() {
   resize=$(flow_header resize "$file")
   relaunches=$(flow_header relaunches "$file")
   photo=$(flow_header photo "$file")
+  if [[ " $SERVER_FLOWS " == *" $flow "* ]]; then server=yes app="$SERVER_APP"; fi
   PROBLEM=""
   echo "== Flow $flow, text size $size, on $NAME"
   if [ "$STUCK" -ge 2 ]; then
     PROBLEM="not run, because the two flows before it timed out"
+  elif [ -n "$server" ] && [ -n "$SERVER_BLOCKED" ]; then
+    PROBLEM="not run, because the app can't reach the stand-in server: $SERVER_BLOCKED"
   else
-    if grep -q '^# fresh: yes' "$file"; then
-      xcrun simctl uninstall "$UDID" "$BUNDLE_ID"
-      xcrun simctl install "$UDID" "$APP_PATH"
-      find_container
-    fi
-    if [ -n "$photo" ] && ! add_photo "$photo"; then
+    if { grep -q '^# fresh: yes' "$file" || [ "$INSTALLED" != "$app" ]; } && ! install_fresh "$app"; then
+      :  # PROBLEM says why
+    elif [ -n "$server" ] && ! start_server "$label"; then
+      :  # PROBLEM says why
+    elif [ -n "$photo" ] && ! add_photo "$photo"; then
       :  # PROBLEM says why
     elif ! open_app "$screen"; then
       PROBLEM="the app didn't launch"
@@ -423,7 +570,13 @@ run_flow() {
       # The tab bar can come late, and the first tap may leave the start screen:
       # let it be measured first. If it never is, the flow's own needs say so.
       if [ -n "$(screen_needs "$screen")" ]; then
-        wait_for "^DECANTI_LAYOUT [A-Z]+ check=$(screen_needs "$screen") " "${MEASURE_WAIT:-10}" || true
+        wait_for "^DECANTI_(LAYOUT|DATA) [A-Z]+ check=$(screen_needs "$screen") " "${MEASURE_WAIT:-10}" || true
+      fi
+      # A verdict that passes before anyone has tapped would prove nothing after.
+      if [ -n "$server" ]; then
+        before=$(ask_server "$flow" 0)
+        echo "Before the first tap: $before"
+        grep -q "^DECANTI_SERVER_CHECK FAIL name=$flow " <<< "$before" || early="the server's verdict was no FAIL before the first tap: ${before:-nothing}"
       fi
       run_limited "$FLOW_WAIT" run_maestro "$dir" "$file" > "$log" 2>&1 || code=$?
       tail -40 "$log"
@@ -450,6 +603,10 @@ run_flow() {
         still_running "$label" "while Maestro ran the flow" || verdict=FAIL
       fi
       measured "$(flow_header needs "$file")" || verdict=FAIL
+      if [ -n "$server" ]; then
+        server_check "$flow" "${SERVER_WAIT:-10}" || verdict=FAIL
+        [ -z "$early" ] || { verdict=FAIL PROBLEM="${PROBLEM:+$PROBLEM; }$early"; }
+      fi
       if [ -n "$resize" ] && [ "$verdict" = PASS ]; then
         resize_open_app "$resize" "$size" "$(flow_header 'needs resized' "$file")" || verdict=FAIL
         still_running "$label" "while the text size changed" || verdict=FAIL
@@ -458,6 +615,7 @@ run_flow() {
     fi
     xcrun simctl io "$UDID" screenshot "$OUT/$label.png" || true
     keep_console "$label"
+    stop_server
   fi
   [ -n "$PROBLEM" ] && echo "$NAME: flow $flow at text size $size: $PROBLEM." >&2
   echo "DECANTI_FLOW $verdict name=$flow size=$size device=$NAME" | tee -a "$FLOW_LOG"
@@ -611,6 +769,8 @@ echo "== Sealing $APP_PATH with an ad-hoc signature"
 xattr -cr "$APP_PATH"
 codesign --force --deep --sign - "$APP_PATH"
 codesign --verify --deep --verbose=2 "$APP_PATH"
+SERVER_APP="$PWD/build/stand-in/App.app"
+"$SCRIPTS/stand-in-bundle.sh"  # Only when a flow needs it.
 
 echo "== Available iPhone device types and iOS runtimes"
 xcrun simctl list devicetypes | grep -i 'iphone' || true
@@ -645,14 +805,22 @@ for want in "${WANTED[@]}"; do
   run_limited "$BOOT_WAIT" xcrun simctl bootstatus "$UDID" -b \
     || stop "The simulator $NAME didn't boot within $BOOT_WAIT seconds, so nothing was checked."
   xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
-  xcrun simctl install "$UDID" "$APP_PATH"
-  find_container
+  INSTALLED=""
+  # First of all, as it costs least and decides the most.
+  if [ -n "$SERVER_FLOWS" ]; then
+    prove_server  # Each screen or flow below then installs the app it needs.
+  else
+    xcrun simctl install "$UDID" "$APP_PATH"
+    INSTALLED="$APP_PATH"
+    find_container
+  fi
 
   for appearance in $APPEARANCES; do
     xcrun simctl ui "$UDID" appearance "$appearance"
     for size in $TEXT_SIZES; do
       [ "$size" = default ] || xcrun simctl ui "$UDID" content_size "$size"
       for screen in $SCREENS; do
+        [ "$INSTALLED" = "$APP_PATH" ] || install_fresh "$APP_PATH" || stop "$NAME $appearance $screen: $PROBLEM."
         if [ "$screen" = launch ]; then
           record_launch "$appearance" launch "$size"
           record_launch "$appearance" launch-again "$size"
@@ -737,17 +905,13 @@ if [ "$RAN" -eq 0 ]; then
   echo "No simulator ran for SIM_DEVICES='$DEVICES'; nothing was checked." >&2
   exit 1
 fi
-if ! ls "$OUT"/*.png > /dev/null 2>&1; then
-  echo "The screens '$SCREENS' produced no screenshots." >&2
-  exit 1
-fi
 if [ "${#PROBLEMS[@]}" -gt 0 ]; then
   printf '%s\n' "${PROBLEMS[@]}" >&2
   exit 1
 fi
 if [ -n "$FLOWS" ]; then
   echo "== Flows"
-  grep '^DECANTI_FLOW ' "$FLOW_LOG" || true
+  grep -E '^DECANTI_(FLOW|SERVER_[A-Z]+) ' "$FLOW_LOG" || true
   for NAME in "${NAMES[@]}"; do
     for size in $TEXT_SIZES; do
       for flow in $FLOWS; do
@@ -760,6 +924,11 @@ if [ -n "$FLOWS" ]; then
     done
   done
   [ -z "${FLOW_FAILED:-}" ] || exit 1
+fi
+# After the flows, as one that was never run has no picture, and its cause is in their summary.
+if ! ls "$OUT"/*.png > /dev/null 2>&1; then
+  echo "The screens '$SCREENS' produced no screenshots." >&2
+  exit 1
 fi
 if [ "$LAUNCH_FAILED" -ne 0 ]; then
   echo "A cold launch wasn't recorded (above)." >&2
@@ -784,3 +953,5 @@ case " $SCREENS " in
     fi
     ;;
 esac
+
+FINISHED=1

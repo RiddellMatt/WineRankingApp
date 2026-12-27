@@ -5,6 +5,7 @@
  */
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { supabaseKeyKind } from './supabase-key-kind.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const envFiles = ['.env.local', '.env']
@@ -51,13 +52,13 @@ function fail(message) {
 if (!url || !key) {
   fail(
     'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY.\n' +
-      'Create .env.local from .env.example and paste values from Supabase → Project Settings → API.\n' +
+      'Create .env.local from .env.example and paste the project URL and the publishable key from Supabase → Settings → API Keys.\n' +
       'Then run: npm run cap:sync',
   )
 }
 
-if (url.includes('YOUR_PROJECT_REF') || key === 'your-anon-key-here') {
-  fail('Supabase env vars are still placeholders. Update .env.local with your real project URL and anon key.')
+if (url.includes('YOUR_PROJECT_REF') || ['your-publishable-key-here', 'your-anon-key-here'].includes(key)) {
+  fail('Supabase env vars are still placeholders. Update .env.local with your real project URL and publishable key.')
 }
 
 if (!url.includes('.supabase.co')) {
@@ -66,16 +67,18 @@ if (!url.includes('.supabase.co')) {
 
 if (/\/rest\/v1\/?$/i.test(process.env.VITE_SUPABASE_URL?.trim() ?? '')) {
   console.warn(
-    '[env check] VITE_SUPABASE_URL includes /rest/v1 — use the project URL from Supabase → Settings → API (build will strip the suffix).',
+    '[env check] VITE_SUPABASE_URL includes /rest/v1 — use the project URL without it (build will strip the suffix).',
   )
 }
 
-if (key.startsWith('sb_secret_')) {
+const kind = supabaseKeyKind(key)
+
+if (kind === 'secret' || kind === 'legacy service_role') {
   fail('VITE_SUPABASE_ANON_KEY is a secret key. Use the publishable key (sb_publishable_…) or the legacy anon key.')
 }
 
-if (!key.startsWith('eyJ') && !key.startsWith('sb_publishable_')) {
+if (kind === 'unknown') {
   fail('VITE_SUPABASE_ANON_KEY does not look like a Supabase publishable key (sb_publishable_…) or anon JWT (eyJ…).')
 }
 
-console.log('[env check] Supabase env vars present.')
+console.log(`[env check] Supabase env vars present. Client key: ${kind}.`)

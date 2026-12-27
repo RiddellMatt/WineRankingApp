@@ -12,9 +12,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#731](https://github.com/RiddellMatt/WineRankingApp/pull/731): Simulator checks: a guest's first run against a stand-in server (#648, #519)
-- [ ] [#767](https://github.com/RiddellMatt/WineRankingApp/pull/767): Account deletion: a typed DELETE never carries over to another account (#589)
-- [ ] [#774](https://github.com/RiddellMatt/WineRankingApp/pull/774): Keep menu and shelf scan results when you switch tabs (#695)
 - [ ] [#777](https://github.com/RiddellMatt/WineRankingApp/pull/777): Edge functions take Supabase's new API keys (#747, step 1)
 
 ### Do now, on your phone

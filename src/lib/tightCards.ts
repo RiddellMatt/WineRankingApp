@@ -104,6 +104,9 @@ function readCard(card: Element): CardRow {
   }
 }
 
+/** The layout each list was last drawn in. A list shown again starts in it: a page put back at its place must not change height (#695). */
+const lastDrawn = new WeakMap<object, ReadonlySet<number>>()
+
 /**
  * Which cards in a list are tight (by position), and the ref to put on the list.
  * A new `cards` value, such as the same wines in another order, measures again:
@@ -112,8 +115,8 @@ function readCard(card: Element): CardRow {
  * container the containing block for fixed children, which would trap the
  * 21+ dialog that opens from a card, and iOS 15 has no container queries.
  */
-export function useTightCards(cards: unknown): [(list: HTMLElement | null) => (() => void) | undefined, ReadonlySet<number>] {
-  const [tight, setTight] = useState<ReadonlySet<number>>(new Set())
+export function useTightCards(cards: object | null): [(list: HTMLElement | null) => (() => void) | undefined, ReadonlySet<number>] {
+  const [tight, setTight] = useState<ReadonlySet<number>>(() => (cards && lastDrawn.get(cards)) ?? new Set())
   const ref = useCallback((list: HTMLElement | null) => {
     if (!list) return
     let measured = ''
@@ -130,6 +133,7 @@ export function useTightCards(cards: unknown): [(list: HTMLElement | null) => ((
       Array.from(list.children).forEach((card, i) => {
         if (all || isCrowdedCard(readCard(card))) next.add(i)
       })
+      if (cards) lastDrawn.set(cards, next)
       setTight(next)
     }
     measure()
@@ -137,7 +141,6 @@ export function useTightCards(cards: unknown): [(list: HTMLElement | null) => ((
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
     observer?.observe(list)
     return () => observer?.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cards])
   return [ref, tight]
 }

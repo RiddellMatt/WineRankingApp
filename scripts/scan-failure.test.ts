@@ -157,12 +157,12 @@ test('a member the server missed is told Pro isn\'t linked, never that free scan
 
 // Mounting the screen needs a browser (scripts/harness/checks/scan-pro-not-linked.mjs);
 // `onUpgrade` is the only way it opens Pro, and App.tsx sends paywall_viewed there.
-test('a refused scan opens Pro only for someone not shown as Pro when the answer lands', () => {
+test('a refused scan opens Pro only for someone not shown as Pro, on the Add tab, when the answer lands', () => {
   const src = readFileSync('src/components/MenuScan.tsx', 'utf8')
   const start = src.indexOf('const failure = scanRequestFailure(')
   const block = src.slice(start, src.indexOf('} finally {', start))
   assert.match(src.slice(start - 60, start), /const proNow = proRef\.current/)
   assert.match(block, /online,\s*proNow,\s*\)/)
   assert.equal((block.match(/onUpgrade\(/g) ?? []).length, 1)
-  assert.match(block, /if \(scanError\?\.code === 'pro_required' && !proNow\) onUpgrade\(/)
+  assert.match(block, /if \(scanError\?\.code === 'pro_required' && !proNow && session\.onScreen\(\)\) onUpgrade\(/)
 })
