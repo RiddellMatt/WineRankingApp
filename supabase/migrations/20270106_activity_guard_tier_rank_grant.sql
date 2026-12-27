@@ -1,0 +1,43 @@
+-- Issue #794: friends see "earned a badge" again.
+--
+-- Needs Matt's OK in chat before it is applied. No app build or edge function
+-- depends on it, and it doesn't depend on an earlier migration still waiting.
+--
+-- What it does: the activity guard (private.guard_activity_event, from
+-- 20261213_security_audit_fixes.sql) runs as the signed-in person and ranks
+-- badge tiers, so that person needs execute on the ranking function. Without it
+-- every badge entry is refused with "permission denied for function
+-- badge_tier_rank". The function is immutable, reads no table, and the private
+-- schema is not exposed by the API.
+--
+-- It changes nothing else: no policy, function, trigger, table or row, and no
+-- other grant. It can be run twice. The guard stays without security definer on
+-- purpose: it skips its checks unless current_user is 'authenticated'.
+--
+-- 20261124_badge_tier_helper_search_path.sql,
+-- 20261124_reject_unearned_badge_tiers.sql, 20261211_badge_goals_per_badge.sql
+-- and scripts/reset-profile.sql each take this grant away. If one of them is
+-- ever run again, run this file after it.
+--
+-- Check 1, before and after (read-only). Expect false before, true after:
+--   select has_function_privilege('authenticated', 'private.badge_tier_rank(text)', 'execute') as may_rank;
+--
+-- Check 2, after: a real insert as the test account, rolled back, so nothing is
+-- stored or sent. Expect 1 row, with badge_title "First Pour". Keep the rollback.
+-- If the tool shows nothing for the insert, use the dashboard SQL editor.
+--   begin;
+--   select set_config('request.jwt.claims', json_build_object('sub', id, 'role', 'authenticated')::text, true)
+--     from auth.users where email = 'testdecanti@gmail.com';
+--   set local role authenticated;
+--   insert into public.activity_events (user_id, event_type, payload)
+--     select auth.uid(), 'badge_unlock', jsonb_build_object('badge_id', badge_id, 'tier', 'bronze')
+--     from public.user_badge_tiers where user_id = auth.uid() and badge_id = 'first_pour'
+--     returning event_type, payload;
+--   rollback;
+--
+-- Tested in scripts/activity-badge-grant.test.ts.
+
+grant execute on function private.badge_tier_rank(text) to authenticated;
+
+-- To undo:
+--   revoke execute on function private.badge_tier_rank(text) from authenticated;
