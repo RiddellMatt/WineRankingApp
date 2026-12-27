@@ -151,15 +151,11 @@ import {
   type BadgeTierSnapshot,
   type BadgeUnlock,
 } from './lib/badgeUnlocks'
-import { saveEarnedBadgeTiersCloud, syncEarnedBadgeTiersWithCellar } from './lib/badgeDb'
-import {
-  recordBadgeUnlockEvent,
-  recordJourneyCompleteEvent,
-} from './lib/activityEventsDb'
-import { detectNewJourneyCompletions, journeyById } from './lib/journeys'
+import { syncEarnedBadgeTiersWithCellar } from './lib/badgeDb'
+import { createProgressUpload } from './lib/progressUpload'
+import { detectNewJourneyCompletions } from './lib/journeys'
 import {
   loadCompletedJourneysLocal,
-  markJourneysComplete,
   saveCompletedJourneysLocal,
   syncJourneyCompletions,
 } from './lib/journeyDb'
@@ -552,6 +548,16 @@ export default function App() {
   const [completedJourneys, setCompletedJourneys] = useState<Set<string>>(() =>
     loadCompletedJourneysLocal(),
   )
+  /** Sends what a cellar change earned, once the wines on their way are in the account (#395). */
+  const [progressUpload] = useState(() =>
+    createProgressUpload(
+      (userId) =>
+        accountOnlineRef.current &&
+        !flushingOutboxRef.current.has(userId) &&
+        ![...directSendsRef.current].some((key) => key.startsWith(`${userId}:`)),
+    ),
+  )
+  useLayoutEffect(() => progressUpload.open(cloudUser?.id ?? null), [progressUpload, cloudUser?.id])
   const badgeHydratedRef = useRef(false)
   const badgeFriendCountRef = useRef(0)
   const earnedBadgeTiersRef = useRef<BadgeTierSnapshot | null>(null)
@@ -886,45 +892,6 @@ export default function App() {
     [],
   )
 
-  const persistProgressToCloud = useCallback(
-    async (
-      earned: BadgeTierSnapshot,
-      newJourneyIds: string[],
-      badgeUnlocks: BadgeUnlock[],
-    ) => {
-      // What was earned meanwhile goes up when progress is synced again.
-      if (!cloudUser || !accountOnlineRef.current) return
-      try {
-        await saveEarnedBadgeTiersCloud(cloudUser.id, earned)
-        if (newJourneyIds.length > 0) {
-          await markJourneysComplete(cloudUser.id, newJourneyIds)
-        }
-        await Promise.all([
-          ...badgeUnlocks.map((unlock) =>
-            recordBadgeUnlockEvent(cloudUser.id, {
-              badge_id: unlock.id,
-              badge_title: unlock.title,
-              badge_icon: unlock.icon,
-              tier: unlock.tier,
-              previous_tier: unlock.previousTier,
-            }),
-          ),
-          ...newJourneyIds.map((journeyId) => {
-            const def = journeyById(journeyId)
-            return recordJourneyCompleteEvent(cloudUser.id, {
-              journey_id: journeyId,
-              journey_title: def?.title ?? journeyId,
-              journey_icon: def?.icon ?? '🧭',
-            })
-          }),
-        ])
-      } catch {
-        // Cloud sync is best-effort; local state remains authoritative offline.
-      }
-    },
-    [cloudUser],
-  )
-
   const dismissBadgeToast = useCallback((toastId: string) => {
     setBadgeToastItems((prev) => prev.filter((item) => item.toastId !== toastId))
   }, [])
@@ -1070,9 +1037,9 @@ export default function App() {
       saveEarnedBadgeTiers(nextEarned)
       badgeFriendCountRef.current = next.friendCount
       pushBadgeUnlocks(unlocks)
-      void persistProgressToCloud(nextEarned, newJourneyIds, unlocks)
+      if (cloudUser) progressUpload.add(cloudUser.id, nextEarned, newJourneyIds, unlocks)
     },
-    [asSettled, cloudUser, pushBadgeUnlocks, pushJourneyCompletions, persistProgressToCloud],
+    [asSettled, cloudUser, pushBadgeUnlocks, pushJourneyCompletions, progressUpload],
   )
 
   const applyBadgeProgressChangeRef = useRef(applyBadgeProgressChange)
@@ -1660,7 +1627,9 @@ export default function App() {
         const liveBadges = snapshotFromBadgeInput(
           buildBadgeInput(cellar, friendCount),
         )
-        const syncedBadges = await syncEarnedBadgeTiersWithCellar(cloudUser.id, liveBadges)
+        const syncedBadges = await syncEarnedBadgeTiersWithCellar(cloudUser.id, liveBadges, (held, earned) =>
+          progressUpload.synced(cloudUser.id, held, earned),
+        )
         if (!cancelled) {
           earnedBadgeTiersRef.current = syncedBadges
           saveEarnedBadgeTiers(syncedBadges)
@@ -1684,6 +1653,7 @@ export default function App() {
     accountOnline,
     cellarProgressReady,
     ensureBadgeHydrated,
+    progressUpload,
     buildBadgeInput,
     asSettled,
     friendCount,
@@ -2526,6 +2496,7 @@ export default function App() {
       return await send()
     } finally {
       directSendsRef.current.delete(key)
+      progressUpload.sendEnded(userId, true)
     }
   }
   function isQueued(userId: string, wineId: string): boolean {
@@ -2564,6 +2535,7 @@ export default function App() {
       if (accountRef.current === userId) unsentChanges.sendEnded(userId, canTry(), (wineId) => isSentDirectly(userId, wineId))
     })
     sending.set(userId, next)
+    void next.then((left) => progressUpload.sendEnded(userId, left))
     return next
   }
   /** The account whose queue has a wine the free cap refused, kept because the server may have missed a purchase (#564). */

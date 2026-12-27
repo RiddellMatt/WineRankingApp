@@ -94,6 +94,16 @@ export function maxTierSnapshot(
   return merged
 }
 
+/** The badges whose earned tier is above the one held, with the earned tier. */
+export function raisedTiers(
+  earned: BadgeTierSnapshot,
+  held: BadgeTierSnapshot,
+): { id: string; tier: BadgeTier }[] {
+  return BADGE_DEFINITIONS.map(({ id }) => ({ id, tier: earned[id] ?? 'locked' })).filter(
+    ({ id, tier }) => compareTiers(tier, held[id] ?? 'locked') > 0,
+  )
+}
+
 /**
  * Detect unlocks for a cellar change.
  * Normal: action must cross a tier AND tier must beat the earned ledger (no re-toast after delete).

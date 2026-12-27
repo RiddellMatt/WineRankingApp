@@ -113,6 +113,8 @@ export async function markJourneysComplete(
 
   const { error } = await getSupabase().from('user_journey_completions').upsert(rows, {
     onConflict: 'user_id,journey_id',
+    // Rows here can't be changed, so storing one again (an answer that got lost) would be refused.
+    ignoreDuplicates: true,
   })
 
   if (error) {
