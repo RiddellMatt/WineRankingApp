@@ -190,16 +190,30 @@ const friendRules = async (tx: Transaction) => (await tx.query<Rule>(`
   order by 1, 2`)).rows
 
 /**
- * The tables where someone who is a friend of everyone reads other people's rows
- * although there is a block. It asks for rows instead of reading the rules'
- * text, so a check written so that it does nothing is found too.
+ * The tables where a block doesn't stop a read. It asks for rows instead of
+ * reading the rules' text, in two ways:
+ * - with the real functions, the two blocked people, whose friendship is still
+ *   stored, ask for rows that name the owner. This finds a rule that gives the
+ *   block check the wrong people, such as the same person twice.
+ * - with everyone a friend and everyone blocked, someone else asks for every
+ *   row. This finds a rule that lets rows through whatever the check answers.
+ * The first way tries only blocks to and from the owner, on the rows in SETUP_SQL.
  */
 async function readableDespiteBlock(tx: Transaction): Promise<string[]> {
+  const tables = [...new Set((await friendRules(tx)).map((rule) => rule.table))]
+  const ownersRows = async (viewer: string, table: string) =>
+    (await as(tx, viewer, `select 1 from public.${table} as r where to_jsonb(r)::text like '%${OWNER}%'`)).length
+  const found = new Set<string>()
+  for (const table of tables) {
+    for (const viewer of [BLOCKED_BY_OWNER, BLOCKED_OWNER]) {
+      if (await ownersRows(viewer, table) > 0) found.add(table)
+    }
+  }
+
   const answer = (name: string, args: string, value: boolean) => tx.exec(
     `create or replace function private.${name}(${args}) returns boolean language sql stable security definer set search_path = public as 'select ${value}'`)
-  const found: string[] = []
   await answer('are_friends', 'a uuid, b uuid', true)
-  for (const table of new Set((await friendRules(tx)).map((rule) => rule.table))) {
+  for (const table of tables) {
     // The stranger has wines and a badge of their own, so rows are counted against what they read as nobody's friend.
     const count = async () => (await as(tx, STRANGER, `select 1 from public.${table}`)).length
     await answer('are_friends', 'a uuid, b uuid', false)
@@ -207,10 +221,14 @@ async function readableDespiteBlock(tx: Transaction): Promise<string[]> {
     const own = await count()
     await answer('are_friends', 'a uuid, b uuid', true)
     assert.ok(await count() > own, `${table}: no row for a friend to read, so this proves nothing. Add one to SETUP_SQL.`)
+    // Without this, a table with no row naming the owner would pass the first way unasked.
+    for (const viewer of [BLOCKED_BY_OWNER, BLOCKED_OWNER]) {
+      assert.ok(await ownersRows(viewer, table) > 0, `${table}: no row naming the owner. Add one to SETUP_SQL.`)
+    }
     await answer('users_are_blocked', 'a uuid, b uuid', true)
-    if (await count() > own) found.push(table)
+    if (await count() > own) found.add(table)
   }
-  return found
+  return tables.filter((table) => found.has(table))
 }
 
 test('criterion 7: every read rule that uses are_friends also checks blocks', () => trial(async (tx) => {
@@ -227,6 +245,13 @@ for (const { table, policy, qual } of found) {
     const loose = qual.replace(BLOCK_CHECK, 'false')
     assert.notEqual(loose, qual)
     await tx.exec(`alter policy ${policy} on public.${table} using (${loose})`)
+    assert.deepEqual(await readableDespiteBlock(tx), [table])
+  }))
+
+  test(`criterion 7 can fail: it names ${table} when ${policy} passes the block check the same person twice`, () => trial(async (tx) => {
+    const wrong = qual.replace(BLOCK_CHECK, 'private.users_are_blocked(auth.uid(), auth.uid())')
+    assert.notEqual(wrong, qual)
+    await tx.exec(`alter policy ${policy} on public.${table} using (${wrong})`)
     assert.deepEqual(await readableDespiteBlock(tx), [table])
   }))
 }
