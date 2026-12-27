@@ -1,14 +1,13 @@
 import type { PostgrestError } from '@supabase/supabase-js'
 import {
   BADGE_DEFINITIONS,
-  compareTiers,
   legacyTierLabel,
   maxTier,
   tierFromRank,
   tierRank,
   type BadgeTier,
 } from './badges'
-import { lockedBadgeSnapshot, maxTierSnapshot, type BadgeTierSnapshot } from './badgeUnlocks'
+import { lockedBadgeSnapshot, maxTierSnapshot, raisedTiers, type BadgeTierSnapshot } from './badgeUnlocks'
 import { localProgressGeneration } from './progressReset'
 import { getSupabase } from './supabase'
 
@@ -48,21 +47,6 @@ function snapshotFromRows(rows: BadgeTierRow[]): BadgeTierSnapshot {
     }
   }
   return snapshot
-}
-
-function rowsFromSnapshot(userId: string, snapshot: BadgeTierSnapshot): BadgeTierRow[] {
-  const earnedGeneration = localProgressGeneration(userId)
-  return BADGE_DEFINITIONS.map((def) => {
-    const tier = snapshot[def.id] ?? 'locked'
-    return {
-      user_id: userId,
-      badge_id: def.id,
-      tier: legacyTierLabel(tier),
-      tier_rank: tierRank(tier),
-      updated_at: new Date().toISOString(),
-      earned_generation: earnedGeneration,
-    }
-  }).filter((row) => row.tier !== 'locked')
 }
 
 /** Fetch earned badge tiers from Supabase. Returns null if table missing. */
@@ -114,40 +98,50 @@ export async function fetchEarnedBadgeTiersForUsers(
   return result
 }
 
-/** Upsert earned tiers — only writes badges above locked. */
-export async function saveEarnedBadgeTiersCloud(
-  userId: string,
-  snapshot: BadgeTierSnapshot,
-): Promise<void> {
-  const rows = rowsFromSnapshot(userId, snapshot)
-  if (rows.length === 0) return
+/** The database said no to this row: a tier the cellar doesn't support, or progress from before a reset. */
+const REFUSED = new Set(['P0001', '23514', '42501'])
 
+/**
+ * Stores one earned tier; false when the server refuses it. One row at a time,
+ * so a refusal takes no other badge with it (#395).
+ */
+export async function saveBadgeTier(userId: string, badgeId: string, tier: BadgeTier): Promise<boolean> {
+  const row: BadgeTierRow = {
+    user_id: userId,
+    badge_id: badgeId,
+    tier: legacyTierLabel(tier),
+    tier_rank: tierRank(tier),
+    updated_at: new Date().toISOString(),
+    earned_generation: localProgressGeneration(userId),
+  }
   const { error } = await getSupabase()
     .from('user_badge_tiers')
-    .upsert(rows, { onConflict: 'user_id,badge_id' })
+    .upsert(row, { onConflict: 'user_id,badge_id' })
 
-  if (error) {
-    if (isMissingBadgeTiersTable(error)) return
-    throw error
-  }
+  if (error && REFUSED.has(error.code)) return false
+  if (!error || isMissingBadgeTiersTable(error)) return true
+  throw error
 }
 
 /**
- * Server ledger plus tiers this cellar currently earns.
+ * Server ledger plus tiers this cellar currently earns. `onHeld` hears what the
+ * account holds afterwards, which is less when the server refused a tier.
  * The on-device snapshot is not merged in. It survived resets and was shared
  * across accounts, then uploaded with the current progress generation.
  */
 export async function syncEarnedBadgeTiersWithCellar(
   userId: string,
   liveSnapshot: BadgeTierSnapshot,
+  onHeld?: (held: BadgeTierSnapshot, earned: BadgeTierSnapshot) => void,
 ): Promise<BadgeTierSnapshot> {
   const cloud = await fetchEarnedBadgeTiers(userId)
   if (cloud === null) return liveSnapshot
 
   const merged = maxTierSnapshot(cloud, liveSnapshot)
-  const raised = BADGE_DEFINITIONS.some(
-    (def) => compareTiers(merged[def.id] ?? 'locked', cloud[def.id] ?? 'locked') > 0,
-  )
-  if (raised) await saveEarnedBadgeTiersCloud(userId, merged)
+  const held = { ...cloud }
+  for (const { id, tier } of raisedTiers(merged, cloud)) {
+    if (await saveBadgeTier(userId, id, tier)) held[id] = tier
+  }
+  onHeld?.(held, merged)
   return merged
 }
