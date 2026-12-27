@@ -71,3 +71,15 @@ export function postsByFriends(posts: readonly ActivityEvent[], friendIds: reado
   const friends = new Set(friendIds)
   return posts.filter((post) => friends.has(post.actor.id))
 }
+
+/**
+ * Who may write Social's message line: the latest action the person took. Call once per action, when
+ * they take it; ask the returned check before writing. A slow earlier action finds it has lost the line.
+ */
+export function messageLine(): () => () => boolean {
+  let latest = 0
+  return () => {
+    const mine = ++latest
+    return () => mine === latest
+  }
+}

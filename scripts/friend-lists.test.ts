@@ -6,7 +6,7 @@ import type { BlockedPerson } from '../src/lib/blocksDb'
 import type { Friendship } from '../src/lib/friendsDb'
 
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
-const { acceptedFriendIds, NO_FRIEND_LISTS, postsByFriends, shownFriendships, withBlocked, withLists, withoutRequest, withUnblocked } =
+const { acceptedFriendIds, messageLine, NO_FRIEND_LISTS, postsByFriends, shownFriendships, withBlocked, withLists, withoutRequest, withUnblocked } =
   (await vite.ssrLoadModule('/src/lib/friendLists.ts')) as typeof import('../src/lib/friendLists')
 const { createFriendCircle } = (await vite.ssrLoadModule('/src/lib/friendCircle.ts')) as typeof import('../src/lib/friendCircle')
 test.after(() => vite.close())
@@ -122,4 +122,34 @@ test('a slow return answer does not restore someone blocked meanwhile', async ()
   circle.drop(ME, 'alex')
   await slow
   assert.deepEqual(shown().friends, ['kim'])
+})
+
+test('a slow earlier action cannot write over a newer message: block, then unblock or remove', async () => {
+  const takeLine = messageLine()
+  let shown = ''
+  /** An action claims the line when taken, and writes once its own requests have finished. */
+  const act = (message: string) => {
+    const ownsLine = takeLine()
+    let finish = () => {}
+    const done = new Promise<void>((resolve) => (finish = resolve)).then(() => {
+      if (ownsLine()) shown = message
+    })
+    return { finish: () => (finish(), done) }
+  }
+  const block = act('alex is blocked.')
+  const unblock = act('alex is unblocked.')
+  await unblock.finish()
+  await block.finish()
+  assert.equal(shown, 'alex is unblocked.')
+
+  // A newer action with nothing to say (a removal) still keeps the older message off.
+  shown = ''
+  const slow = act('alex is blocked.')
+  await act('').finish()
+  await slow.finish()
+  assert.equal(shown, '')
+
+  // Alone, or finishing in order, each message is written.
+  await act('kim is blocked.').finish()
+  assert.equal(shown, 'kim is blocked.')
 })
