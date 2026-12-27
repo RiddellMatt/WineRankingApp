@@ -19,7 +19,7 @@ let handler: (req: Request) => Promise<Response>
     get: (name: string) =>
       ({
         SUPABASE_URL: 'https://db.test',
-        SUPABASE_SERVICE_ROLE_KEY: 'service-role',
+        SUPABASE_SECRET_KEYS: '{"default":"sb_secret_test"}',
         REVENUECAT_WEBHOOK_AUTHORIZATION: AUTH,
         POSTHOG_KEY: 'phc_test',
         POSTHOG_HOST: 'https://posthog.test',

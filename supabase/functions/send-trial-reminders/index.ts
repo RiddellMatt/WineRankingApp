@@ -5,6 +5,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { jsonResponse } from '../_shared/cors.ts'
+import { secretKey } from '../_shared/keys.ts'
 import { sendNativePush } from '../_shared/pushSend.ts'
 import {
   TRIAL_REMINDER_DAYS_BEFORE,
@@ -24,7 +25,7 @@ Deno.serve(async (req) => {
 
   const admin = createClient(
     Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    secretKey()!,
   )
   const now = Date.now()
   const windowEnd = new Date(now + TRIAL_REMINDER_DAYS_BEFORE * 24 * 60 * 60 * 1000)

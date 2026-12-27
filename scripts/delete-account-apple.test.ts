@@ -99,7 +99,8 @@ test.after(() => server.close())
 beforeEach(() => {
   for (const key of Object.keys(env)) delete env[key]
   Object.assign(env, {
-    SUPABASE_URL: 'https://project.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon', POSTHOG_KEY: 'phc_test',
+    SUPABASE_URL: 'https://project.supabase.co', POSTHOG_KEY: 'phc_test',
+    SUPABASE_SECRET_KEYS: '{"default":"sb_secret_test"}', SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_test"}',
     APPLE_SIWA_KEY_ID: 'KEYID12345', APPLE_SIWA_TEAM_ID: 'TEAMID1234', APPLE_SIWA_KEY_P8: P8,
   })
   user = { id: UID, email: EMAIL, identities: [APPLE], app_metadata: { provider: 'apple', providers: ['apple'] } }

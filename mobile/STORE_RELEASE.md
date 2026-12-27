@@ -45,8 +45,10 @@ Create `.env` in the project root (used at Vite build time):
 
 ```env
 VITE_SUPABASE_URL=https://wqkllahjpusemdpznxfb.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
+VITE_SUPABASE_ANON_KEY=sb_publishable_...
 ```
+
+`VITE_SUPABASE_ANON_KEY` keeps its old name but holds the **publishable** key, from Supabase → **Settings → API Keys**. Never put the **secret** key (`sb_secret_…`) here: it would ship inside the app.
 
 Rebuild after changing env: `npm run cap:sync`.
 
@@ -159,7 +161,7 @@ npm run cap:sync
 
 | Problem | Fix |
 |---------|-----|
-| **Invalid API key** on Google sign-in | This is the **Supabase anon key** baked into the app at build time — not your Google OAuth client. In Supabase → **Project Settings → API**, copy the **anon public** key into `.env.local` on your dev machine, then run `npm run cap:sync` and rebuild in Android Studio. |
+| **Invalid API key** on Google sign-in | This is the **Supabase publishable key** baked into the app at build time — not your Google OAuth client. In Supabase → **Settings → API Keys**, copy the **publishable** key into `VITE_SUPABASE_ANON_KEY` in `.env.local` on your dev machine, then run `npm run cap:sync` and rebuild in Android Studio. |
 | **Stuck on the Supabase or auth.decantiwine.com callback** on Android | Chrome’s sign-in tab does not open `com.northline.decanti://` by itself. Add `https://decantiwine.com/login-callback.html` to Supabase → Authentication → URL Configuration → Redirect URLs, confirm that page loads, then install a build that sends Android sign-in there. |
 | Cloud sync disabled | Same as above — env vars must exist before `npm run build:mobile`. |
 | Google redirect error | Add `com.northline.decanti://login-callback` to Supabase redirect URLs (Authentication → URL Configuration). |
