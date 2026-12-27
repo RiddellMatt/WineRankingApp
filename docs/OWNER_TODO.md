@@ -10,10 +10,6 @@ Newest first under To do. Each item says where it came from and why it matters. 
 
 Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a link for the full steps.
 
-### Pull requests waiting for your decision
-
-- [ ] [#777](https://github.com/RiddellMatt/WineRankingApp/pull/777): Edge functions take Supabase's new API keys (#747, step 1)
-
 ### Do now, on your phone
 
 **Reply to Claude in chat**
@@ -39,12 +35,13 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Better at a computer
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
-2. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-3. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
-4. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
-5. [Old image links](#website-badges-and-icon-515) in the emails and listings.
-6. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
-7. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+2. [Put the new Supabase key in Codemagic](#publishable-key-in-codemagic-747), before the next TestFlight build: about 3 minutes.
+3. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
+4. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
+5. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
+6. [Old image links](#website-badges-and-icon-515) in the emails and listings.
+7. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
+8. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
 ### Waiting for the next TestFlight build
 
@@ -63,6 +60,15 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Publishable key in Codemagic (#747)
+
+- [ ] **Before the next TestFlight build: put the new Supabase key in Codemagic** (2026-12-27, step 2 of #747). About 3 minutes, at a computer. It works whether or not the step 1 pull request has merged.
+  1. In Supabase, open the project, then Settings > API Keys, and copy the **publishable** key. It starts with `sb_publishable_`. Don't copy the secret key.
+  2. In Codemagic, open the Decanti app, then Environment variables, group `decanti_env`. Replace the value of `VITE_SUPABASE_ANON_KEY` with that key. The name stays the same.
+  3. If you build on your own computer, change the same line in `.env.local`.
+  4. Tell Claude it's done.
+  Why: Supabase is retiring the old key in early 2027, and an installed app keeps the key it was built with. The store build has to carry the new one. Nothing changes on phones that already have the app.
 
 ### Apple sign-in secret for Android and web (#637)
 
