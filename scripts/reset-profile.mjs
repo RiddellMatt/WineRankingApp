@@ -14,8 +14,9 @@
  *   npm run profile:reset -- --yes
  * A CLI email or --id overrides TARGET_EMAIL.
  *
- * Reads VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from the environment
- * or from .env.local / .env. Do not pass the service role key as an argument.
+ * Reads VITE_SUPABASE_URL and SUPABASE_SECRET_KEY (sb_secret_…) from the
+ * environment or from .env.local / .env. Without SUPABASE_SECRET_KEY it uses
+ * the old SUPABASE_SERVICE_ROLE_KEY. Do not pass the key as an argument.
  *
  * For one database transaction, install scripts/reset-profile.sql in the
  * Supabase SQL editor, then call private.reset_profile(email). This script
@@ -29,6 +30,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
+import { supabaseKeyKind } from './supabase-key-kind.mjs'
 
 /** Account to reset. A CLI email or --id overrides this. */
 const TARGET_EMAIL = ''
@@ -338,20 +340,22 @@ async function main() {
 
   loadLocalEnv()
   const url = projectUrl()
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? ''
-  if (!url || !serviceKey) {
+  const keyName = process.env.SUPABASE_SECRET_KEY?.trim() ? 'SUPABASE_SECRET_KEY' : 'SUPABASE_SERVICE_ROLE_KEY'
+  const secretKey = process.env[keyName]?.trim() ?? ''
+  if (!url || !secretKey) {
     console.error(
-      'Missing VITE_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.\n' +
-        'Put them in .env.local or the environment. The service role key bypasses row level security; do not prefix it with VITE_.',
+      'Missing VITE_SUPABASE_URL or SUPABASE_SECRET_KEY.\n' +
+        'Put them in .env.local or the environment. The secret key (Supabase → Settings → API Keys) bypasses row level security; do not prefix it with VITE_.',
     )
     process.exit(1)
   }
-  if (serviceKey === process.env.VITE_SUPABASE_ANON_KEY?.trim()) {
-    console.error('SUPABASE_SERVICE_ROLE_KEY is the anon key. Reset needs the service role key.')
+  const kind = supabaseKeyKind(secretKey)
+  if (kind === 'publishable' || kind === 'legacy anon' || secretKey === process.env.VITE_SUPABASE_ANON_KEY?.trim()) {
+    console.error(`${keyName} holds the app's public key (publishable or anon). Reset needs the secret key (sb_secret_…).`)
     process.exit(1)
   }
 
-  const supabase = createClient(url, serviceKey, {
+  const supabase = createClient(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   const profile = await findProfile(supabase, args)

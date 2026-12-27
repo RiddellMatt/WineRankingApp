@@ -7,6 +7,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { jsonResponse } from '../_shared/cors.ts'
+import { secretKey } from '../_shared/keys.ts'
 import { captureServerError } from '../_shared/posthog.ts'
 import { cleanScanUploads } from '../_shared/scanUploadCleanup.ts'
 
@@ -20,7 +21,7 @@ Deno.serve(async (req) => {
 
   const admin = createClient(
     Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    secretKey()!,
   )
 
   try {

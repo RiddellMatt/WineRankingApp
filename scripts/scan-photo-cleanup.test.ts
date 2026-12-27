@@ -107,8 +107,8 @@ function resetEnv() {
   for (const key of Object.keys(env)) delete env[key]
   Object.assign(env, {
     SUPABASE_URL: 'https://project.supabase.co',
-    SUPABASE_SERVICE_ROLE_KEY: 'service',
-    SUPABASE_ANON_KEY: 'anon',
+    SUPABASE_SECRET_KEYS: '{"default":"sb_secret_test"}',
+    SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_test"}',
     GEMINI_API_KEY: 'gemini',
     PUSH_DISPATCH_SECRET: SECRET,
   })

@@ -88,7 +88,7 @@ mobile/                setup and release runbooks (AdMob, RevenueCat, push, Appl
 ```bash
 npm install
 node scripts/fetch-apple-sign-in-logo.mjs   # Apple's logo for the sign-in button: licensed, so not in this repo
-cp .env.example .env.local   # then fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
+cp .env.example .env.local   # then fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY (the publishable key)
 npm run dev                  # the app in a browser, for development: http://localhost:5173
 ```
 
@@ -96,7 +96,7 @@ The browser build is for development only. Store purchases, Google/Apple sign-in
 
 Without Apple's logo the Apple button says "LOGO MISSING" and `npm run build:mobile` and `npm run cap:sync` stop. The script needs only Node and curl. Apple licenses the files to Decanti's owner for this app only: don't commit them or pass them on.
 
-`.env.example` documents every variable, including the Edge Function secrets (Gemini, RevenueCat, push) that are set in the Supabase dashboard, not in the client.
+`.env.example` documents every variable, including the Edge Function secrets (Gemini, RevenueCat, push) that are set in the Supabase dashboard, not in the client. `VITE_SUPABASE_ANON_KEY` keeps its old name but holds the publishable key (`sb_publishable_…`). The secret key (`sb_secret_…`) never goes in the app; Edge Functions get it from Supabase through `supabase/functions/_shared/keys.ts`.
 
 ## Scripts
 

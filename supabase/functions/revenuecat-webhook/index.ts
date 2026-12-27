@@ -1,12 +1,13 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { jsonResponse } from '../_shared/cors.ts'
+import { secretKey } from '../_shared/keys.ts'
 import { grantPro, revokePro } from '../_shared/profiles.ts'
 import { eventStartsTrial, trialStore } from '../_shared/proTrial.ts'
 import { markTrialCancelled, markTrialConverted, recordTrialStart } from '../_shared/trials.ts'
 import { captureServerEvent, captureServerError } from '../_shared/posthog.ts'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+const serviceKey = secretKey()!
 const ENTITLEMENT_ID = Deno.env.get('REVENUECAT_ENTITLEMENT_ID')?.trim() || 'pro'
 const PRO_ENTITLEMENT_IDS = new Set(
   [ENTITLEMENT_ID, 'pro', 'decanti_pro'].filter(Boolean),
