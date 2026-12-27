@@ -234,11 +234,11 @@ function choose(name, value, allowed) {
  *   'NOT_REQUIRED', 'REQUIRED' or 'UNKNOWN'
  * - `ads`: that phone runs ads, as a fresh install in the 'eea' or somewhere 'other'.
  *   `window.harnessPhone.adCalls` lists the consent forms, tracking prompts and banners asked for
- * - `appleLogin`: the account signs in with Apple
+ * - `appleLogin`, `googleLogin`: the account signs in with Apple, or with Google
  * - `appleSheet`: that phone has Apple's own sheet. `window.harnessPhone.appleSheets` lists what
  *   each was asked for, and `endAppleSheet(answer)` ends the one that is up; no answer closes it
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, nativeTabs = false, routes = {}, emailAccount = null, aiScan = 'allowed', store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null, appleLogin = false, appleSheet = false } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, nativeTabs = false, routes = {}, emailAccount = null, aiScan = 'allowed', store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null, appleLogin = false, googleLogin = false, appleSheet = false } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, STORE_SIZES.includes(size) ? STORE_SIZES : SIZES)
@@ -253,7 +253,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
   const files = loadBundle({ store, phone, nativeTabs })
-  const backend = createBackend({ account, routes, emailAccount, appleLogin, aiScan })
+  const backend = createBackend({ account, routes, emailAccount, appleLogin, googleLogin, aiScan })
   const [width, height] = size.split('x').map(Number)
 
   openPages++

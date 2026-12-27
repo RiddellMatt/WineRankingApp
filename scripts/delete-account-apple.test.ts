@@ -87,7 +87,7 @@ const server = await createServer({
 })
 await server.ssrLoadModule('/supabase/functions/delete-account/index.ts')
 assert.ok(handler)
-const { deleteMyAccount, hasAppleLogin, APPLE_ACCESS_LEFT } = (await server.ssrLoadModule('/src/lib/deleteAccount.ts')) as typeof import('../src/lib/deleteAccount.ts')
+const { deleteMyAccount, deleteLoginOf, APPLE_ACCESS_LEFT } = (await server.ssrLoadModule('/src/lib/deleteAccount.ts')) as typeof import('../src/lib/deleteAccount.ts')
 const { confirmDeletionWithApple } = (await server.ssrLoadModule('/src/lib/appleSignIn.ts')) as typeof import('../src/lib/appleSignIn.ts')
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -280,11 +280,11 @@ test('without DELETE typed, Apple is not asked', async () => {
 
 test('the app: which accounts see the sheet', () => {
   const none = { app_metadata: {}, identities: [] }
-  assert.equal(hasAppleLogin(null), false)
-  assert.equal(hasAppleLogin(none), false)
-  assert.equal(hasAppleLogin({ app_metadata: { provider: 'google', providers: ['google', 'email'] } }), false)
-  assert.equal(hasAppleLogin({ app_metadata: { provider: 'email', providers: ['email', 'apple'] } }), true)
-  assert.equal(hasAppleLogin({ app_metadata: {}, identities: [{ ...APPLE, user_id: UID, identity_id: 'i' }] }), true)
+  assert.notEqual(deleteLoginOf(null), 'apple')
+  assert.notEqual(deleteLoginOf(none), 'apple')
+  assert.notEqual(deleteLoginOf({ app_metadata: { provider: 'google', providers: ['google', 'email'] } }), 'apple')
+  assert.equal(deleteLoginOf({ app_metadata: { provider: 'email', providers: ['email', 'apple'] } }), 'apple')
+  assert.equal(deleteLoginOf({ app_metadata: {}, identities: [{ ...APPLE, user_id: UID, identity_id: 'i' }] }), 'apple')
 })
 
 test('the app: the sheet gives a code, and a closed or failed one gives none and logs no detail', async () => {
@@ -307,7 +307,7 @@ test('the app: what is sent, and when the welcome screen says how to remove Deca
     app.invoked = []
     app.answer = { data, error: null }
     const before = app.remindersOff
-    const said = await deleteMyAccount({ login, code })
+    const said = await deleteMyAccount({ login: login ? 'apple' : 'email', code })
     // It isn't waited for, and the test must not end before it has loaded.
     while (app.remindersOff === before) await new Promise((resolve) => setTimeout(resolve, 5))
     return [said, app.invoked]
@@ -322,6 +322,6 @@ test('the app: what is sent, and when the welcome screen says how to remove Deca
   assert.deepEqual(await run({ ok: true }, true, CODE), [APPLE_ACCESS_LEFT, [{ ...sent, appleCode: CODE }]])
   const cleared = app.cleared
   app.answer = { data: null, error: new Error('Sign in required.') }
-  await assert.rejects(deleteMyAccount({ login: true, code: CODE }), /Couldn't delete your account/)
+  await assert.rejects(deleteMyAccount({ login: 'apple', code: CODE }), /Couldn't delete your account/)
   assert.equal(app.cleared, cleared, 'the phone keeps its copy')
 })

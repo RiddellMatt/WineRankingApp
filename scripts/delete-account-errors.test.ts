@@ -6,11 +6,17 @@ import { createServer } from 'vite'
 /**
  * Issue #662: what a failed account deletion says. The real Supabase client
  * and `invokeEdgeFunction` run over a fake `fetch`, so their own wording is
- * what has to stay off the screen.
+ * what has to stay off the screen. A 401 says what this person can do (#709).
  */
 
 const UNCONFIRMED = "We couldn't confirm your account was deleted. Check your connection and try again."
-const SIGNED_OUT = "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in again to check."
+const SIGNED_OUT = {
+  guest: "We couldn't confirm your sign-in. Your account may already be deleted. Connect to the internet, close Decanti completely and open it again. If your cellar opens, delete your account again. If it opens empty and you see this message again, your account is already gone.",
+  email: "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in again. If you get in, delete your account again. If your email and password don't match, it's probably already gone.",
+  apple: "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in with Apple. If you get in, delete your account again, even if your cellar is empty.",
+  google: "We couldn't confirm your sign-in. Your account may already be deleted. Sign out, then sign in with Google. If you get in, delete your account again, even if your cellar is empty.",
+}
+type Login = keyof typeof SIGNED_OUT
 const FAILED = "Couldn't delete your account. Please try again."
 
 let answer: (init: RequestInit) => Response | Promise<Response>
@@ -39,7 +45,7 @@ const server = await createServer({
     load: (id) => FAKES[id.slice(1)],
   }],
 })
-const { deleteMyAccount, deleteFailureMessage, mayBeDeleted } = (await server.ssrLoadModule('/src/lib/deleteAccount.ts')) as typeof import('../src/lib/deleteAccount.ts')
+const { deleteMyAccount, deleteFailureMessage, deleteLoginOf, mayBeDeleted } = (await server.ssrLoadModule('/src/lib/deleteAccount.ts')) as typeof import('../src/lib/deleteAccount.ts')
 test.after(() => server.close())
 
 const realError = console.error
@@ -55,9 +61,9 @@ afterEach(() => {
 })
 
 /** What the screen says, the way AccountPanel gets it. The phone's cellar must stay and the raw error be logged. */
-async function said(): Promise<string> {
+async function said(login: Login = 'email'): Promise<string> {
   logged = []
-  const error = await deleteMyAccount({ login: false }).then(() => assert.fail('it was deleted'), (err: unknown) => err)
+  const error = await deleteMyAccount({ login }).then(() => assert.fail('it was deleted'), (err: unknown) => err)
   const message = deleteFailureMessage(error)
   assert.equal(app.cleared, 0, 'the phone keeps its copy')
   assert.equal(logged.length, 1, 'the raw error goes to the console, once')
@@ -98,11 +104,38 @@ test("a 502, 503 or 504, and any other 5xx without the function's own text", asy
   }
 })
 
-test('a 401 says the account may already be gone', async () => {
-  for (const body of [{ error: 'Invalid session.' }, { error: 'Sign in required.' }, { code: 401, message: 'Invalid JWT' }]) {
-    answer = () => json(body, 401)
-    assert.equal(await said(), SIGNED_OUT)
+test('a 401 says the account may already be gone, and what this login can do, whatever its body and on a retry too', async () => {
+  const bodies = [json({ error: 'Invalid session.' }, 401), json({ error: 'Sign in required.' }, 401), json({ code: 401, message: 'Invalid JWT' }, 401), new Response('', { status: 401 }), new Response('<html>', { status: 401 })]
+  for (const login of Object.keys(SIGNED_OUT) as Login[]) {
+    for (const body of bodies) {
+      answer = () => body.clone()
+      assert.equal(await said(login), SIGNED_OUT[login], 'first try')
+      answer = () => Promise.reject(new TypeError('Failed to fetch'))
+      assert.equal(await said(login), UNCONFIRMED)
+      answer = () => body.clone()
+      assert.equal(await said(login), SIGNED_OUT[login], 'after a lost answer')
+    }
   }
+  assert.doesNotMatch(SIGNED_OUT.guest, /sign out/i)
+})
+
+test('which login the words are for: Apple, else Google, else email, and a guest has none', () => {
+  const identity = (provider: string) => ({ id: 'x', user_id: 'u', identity_id: 'i', provider })
+  const providers = (...names: string[]) => ({ app_metadata: { provider: names[0], providers: names } })
+  const cases: [Login, Parameters<typeof deleteLoginOf>[0]][] = [
+    ['guest', { app_metadata: {}, identities: [], is_anonymous: true }],
+    ['email', providers('email')],
+    ['email', null],
+    ['google', providers('google')],
+    ['google', providers('email', 'google')],
+    ['google', { app_metadata: {}, identities: [identity('email'), identity('google')] }],
+    ['apple', providers('apple')],
+    ['apple', providers('email', 'google', 'apple')],
+    ['apple', { ...providers('google'), identities: [identity('google'), identity('apple')] }],
+    // A guest who has just added a login.
+    ['google', { ...providers('google'), is_anonymous: true }],
+  ]
+  for (const [login, user] of cases) assert.equal(deleteLoginOf(user), login, JSON.stringify(user))
 })
 
 test("the function's own words on other statuses are shown as they are", async () => {
@@ -129,5 +162,5 @@ test('every other failure is one plain sentence', async () => {
 })
 
 test('only a lost answer and a 401 leave it unknown whether the account is gone', () => {
-  assert.deepEqual([UNCONFIRMED, SIGNED_OUT, FAILED, 'Account deletion did not finish. Sign in and try again.'].map(mayBeDeleted), [true, true, false, false])
+  assert.deepEqual([UNCONFIRMED, ...Object.values(SIGNED_OUT), FAILED, 'Account deletion did not finish. Sign in and try again.'].map(mayBeDeleted), [true, true, true, true, true, false, false])
 })
