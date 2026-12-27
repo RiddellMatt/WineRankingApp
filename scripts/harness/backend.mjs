@@ -122,7 +122,7 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  * `aiScan` is what the first account said about scan photos going to Google (#616):
  * 'allowed', so scans run as before, 'off', or 'unset', which asks. The second person has said nothing.
  */
-export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false, clock = () => NOW, newProfile = false, aiScan = 'allowed' }) {
+export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false, googleLogin = false, clock = () => NOW, newProfile = false, aiScan = 'allowed' }) {
   const state = ACCOUNTS[account]
   const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID, aiScan: 'unset' })
   const guest = userId === USER_ID && (account === 'guest' || account === 'signed-out')
@@ -136,6 +136,7 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
     app_metadata: guest ? {} : { provider: 'email', providers: ['email'] }, user_metadata: aiScan === 'unset' ? {} : { ai_scan_consent: { allowed: aiScan === 'allowed', version: AI_SCAN_CONSENT_VERSION, at: NOW - DAY, account: userId } }, identities: [], created_at: '2026-01-05T15:00:00Z',
   }
   if (appleLogin) Object.assign(user, { app_metadata: { provider: 'apple', providers: ['apple'] }, identities: [{ provider: 'apple', id: 'harness-apple' }] })
+  if (googleLogin) Object.assign(user, { app_metadata: { provider: 'google', providers: ['google'] }, identities: [{ provider: 'google', id: 'harness-google' }] })
   const profile = {
     id: userId, display_name: guest ? 'Guest' : userId === USER_ID ? 'Harper Ness' : 'Sam Vale', email, avatar_url: null, is_pro: state.pro, pro_until: null, bonus_pro_days: 0,
     // Answered, so the ranking question doesn't cover every screen.

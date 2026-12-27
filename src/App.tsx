@@ -176,7 +176,7 @@ import { answeredRead, nameLoad, startedRead, unansweredRead, type ProfileRead }
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
 import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
-import { hasAppleLogin } from './lib/deleteAccount'
+import { deleteLoginOf } from './lib/deleteAccount'
 import { unsentChangesQuestion } from './lib/endedAccount'
 import { useOnline } from './lib/useOnline'
 import { NeedsConnection } from './components/NeedsConnection'
@@ -3237,7 +3237,7 @@ export default function App() {
             onProUnlocked={handleProUnlocked}
             away={away !== null}
             onSignOut={(notice, accountDeleted) => askToSignOut(notice, accountDeleted)}
-            appleLogin={hasAppleLogin(cloudUser)}
+            deleteLogin={deleteLoginOf(cloudUser)}
             onSignIn={() => exitOffline()}
             guest={isGuest}
             onSaveAccount={() => openSaveAccount('Add a login so your cellar is safe if you lose or replace this phone.')}
