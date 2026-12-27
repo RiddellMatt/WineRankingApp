@@ -20,7 +20,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
   - #514 (p1) Store screenshots: the set of 16 is merged (PR #529). Left: a rebuild on the release commit in the agreed order (cellar, menu scan, wine, passport, friends), Matt's comparison with his iPhone, and the upload. The rest of the art-director audit (#479: items 7, 11, 15, 12) comes after release.
 - **Native checks:** 70 are waiting, the oldest from 2026-12-19, and no store build goes out until they are done or Matt accepts what is left. #648 is the plan for them.
 - **Other `p0`, waiting on Matt since 2026-12-18:** #235 pending launch tasks, #231 the importer against real Vivino and CellarTracker exports.
-- **Other `p1`, not specced:** account deletion #621, #662; sign-in and accounts #586, #589, #603; notifications #614, #619, #622, #646; privacy and safety #550, #608, #613, #617; offline #658; large text #668; measurement #630; tests #624.
+- **Other `p1`, not specced:** account deletion #621, #662; sign-in and accounts #586, #589, #603; notifications #614, #619, #622, #646; privacy and safety #608, #613, #617; offline #658; large text #668; measurement #630; tests #624.
 
 ## Next: the first 90 days after release (toward 500 new users)
 
@@ -44,6 +44,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 ## Shipped
 
+- 2026-12-27: #550 the share sheet says a shared link is public: "Anyone with the link can see this card, including your tasting note." ("their" for a friend's wine; no note or a menu pick stops after "this card") (PR #763, gate:board, merged on Matt's OK; QA and UX pass). Not checked on a phone, WebKit or VoiceOver. Leftovers: #764, #765, #766 (all p2).
 - 2026-12-25: #610 a neutral default name: new accounts with no name become "Wine lover" (migration applied 2026-12-26), a sender with no name shows as "Someone" in pushes, and a "Choose the name friends see" card on Profile and Friends replaces the silent tab jump (PR #667, merged; QA and UX pass after two fix rounds, three rare name-field faults left open as #673). Not checked on a phone or against the live database.
 - 2026-12-25: security and privacy before launch: Capacitor 8.7.2 (#592, PR #606), five security pages (#594, PR #612), the privacy words matched to what the app does (#642, PR #645, live on the site). #538 below has merged (PR #629). #643 Edit profile says when the name didn't load, with Try again (PR #650). The build guard is overridden by a phrase Matt repeats (PR #665).
 - 2026-12-25: #564 the three gaps for a paying member the server has missed: a 21st wine added offline is kept (PR #585), launch stops waiting for a silent store after 5 seconds (PR #587), and a refused AI scan says "Pro isn't linked yet" (PR #601). Leftovers: #586, #603 (p1), #591 (p2).

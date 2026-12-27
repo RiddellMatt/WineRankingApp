@@ -12,8 +12,11 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#763](https://github.com/RiddellMatt/WineRankingApp/pull/763): Share sheet: say a shared link is public and shows the tasting note (#550)
+- [ ] [#731](https://github.com/RiddellMatt/WineRankingApp/pull/731): Simulator checks: a guest's first run against a stand-in server (#648, #519)
 - [ ] [#767](https://github.com/RiddellMatt/WineRankingApp/pull/767): Account deletion: a typed DELETE never carries over to another account (#589)
+- [ ] [#772](https://github.com/RiddellMatt/WineRankingApp/pull/772): Badge levels follow blocks (#613)
+- [ ] [#774](https://github.com/RiddellMatt/WineRankingApp/pull/774): Keep menu and shelf scan results when you switch tabs (#695)
+- [ ] [#777](https://github.com/RiddellMatt/WineRankingApp/pull/777): Edge functions take Supabase's new API keys (#747, step 1)
 
 ### Do now, on your phone
 
@@ -22,20 +25,19 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
 2. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 3. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
-4. Answer the two [deletion wording questions](#deleting-an-account-the-words-after-a-lost-answer-709) on issue #709, or leave the recommended answers.
 
 **In your phone's browser or mail**
 
-5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-6. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
-7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+4. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+5. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+6. [Search the app name for trademarks](#app-store-listing-421).
+7. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-9. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-10. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-11. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+8. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+9. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+10. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -71,13 +73,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   1. Follow `mobile/APPLE_SIGN_IN.md`, section 2A: generate a new secret from the same `.p8` file in Chrome or Firefox, paste it into Supabase, and test it. Keep that `.p8` file somewhere safe until then.
   2. Tell Claude the new "Valid until" date.
   Why: when it expires, Continue with Apple stops working on Android and in the browser, with nothing to warn us. The iPhone app's own Apple sign-in isn't affected.
-
-### Deleting an account: the words after a lost answer (#709)
-
-- [ ] **Answer two questions on [issue #709](https://github.com/RiddellMatt/WineRankingApp/issues/709), or leave them and the recommended answers get built** (2026-12-26, Product's spec for #709 and #718, day shift).
-  1. Words only, or should the app also check that the account is gone? Recommended: words only.
-  2. May the words send an Apple or Google user to sign in again, knowing that makes a new, empty account if the old one is gone, and tell them to delete that one too? Recommended: yes. The other choice is "contact support", which puts the work on you.
-  Why: account deletion is a screen store review checks, and the change is yours to merge either way.
 
 ### Vivino export for the importer test (#231)
 
@@ -615,6 +610,11 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 - [x] **Export a wine with accents** (2026-12-26, issue #231). Done 2026-12-26: a Serbian rosé showed that CellarTracker writes Cyrillic letters as codes, which the import now reads. Matt pasted the text, so the saved file itself was tested only as a copy, in both encodings it could use.
 - [x] **Move the DNS to Cloudflare** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Done 2026-12-26: all 24 records were copied, and the public registry lists Cloudflare's nameservers. A test email to info@decantiwine.com arrived. The domain stays registered at GoDaddy.
 - [x] **Save the `CLOUDFLARE_API_TOKEN` secret in this repo** (2026-12-24). Matt said in chat on 2026-12-26 that it's in. It works: the first deploy with it succeeded the same day (#736).
+- [x] **Answer two questions on [issue #709](https://github.com/RiddellMatt/WineRankingApp/issues/709), or leave them and the recommended answers get built** (2026-12-26, Product's spec for #709 and #718, day shift).
+  1. Words only, or should the app also check that the account is gone? Recommended: words only.
+  2. May the words send an Apple or Google user to sign in again, knowing that makes a new, empty account if the old one is gone, and tell them to delete that one too? Recommended: yes. The other choice is "contact support", which puts the work on you.
+  Why: account deletion is a screen store review checks, and the change is yours to merge either way.
+  Done 2026-12-27: Matt chose both recommended answers in the day shift's chat ("709 your recommendations"); recorded on the issue.
 - [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). Cap: $25 a month, prepaid. The project was confirmed the same day.
 - [x] **Check that billing is on the right project** (2026-12-26, issue #597). Done 2026-12-26: Matt read in AI Studio that Decanti's key is in the project WineRankingApp, on Tier 1 (paid).
 - [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.
