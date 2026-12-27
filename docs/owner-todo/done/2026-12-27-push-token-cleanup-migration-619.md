@@ -1,0 +1,3 @@
+### Push token clean-up migration (#619)
+
+- [x] **OK the clean-up migration** (2026-12-27, #619). Tell Claude in chat, "apply the push token clean-up", on any day but Friday: on a Friday a phone could get a second dinner notice. Claude counts the tokens, applies `20270104_push_tokens_without_install_secret.sql` and counts again. The deleted rows can't be restored, and a phone whose row is deleted gets no notices until its next start. Why: every saved token should be protected on release day. **Done 2026-12-27:** Matt said "apply 784 migration" in the day shift's chat; applied at 15:36 UTC as `push_tokens_without_install_secret`. Tokens without a secret: 4 before, 0 after; with a secret: 2, unchanged.
