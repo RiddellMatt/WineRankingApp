@@ -38,6 +38,10 @@ const pick = (page, content) => page.locator('input[type=file][accept="applicati
 const said = (page) => page.evaluate(() => window.said.join('\n'))
 const shown = (page, name) => wineCard(page, name).count()
 const queueEmpty = (page, timeout = 15_000) => page.waitForFunction((key) => localStorage.getItem(key) === null, `decanti.cellar-outbox.v1.${USER_ID}`, { timeout })
+/** Waits until the account has this many wines with such a name. */
+async function inAccount(server, name, count) {
+  for (let i = 0; i < 100 && server.wines().filter((row) => name.test(row.name)).length < count; i++) await later(300)
+}
 const favourite = (page, name) => wineCard(page, name).getByRole('button', { name: /favou?rite/i }).first().click()
 
 async function open(server, run, options = {}) {
@@ -70,7 +74,7 @@ const relaunch = async (page) => {
 }
 
 const cases = {}
-for (const [what, bad] of [['1, 2 and 5: never answered', () => new Promise(() => {})], ['3: a 503', () => BUSY]]) {
+for (const [what, bad] of [['1 and 2: never answered', () => new Promise(() => {})], ['3: a 503', () => BUSY]]) {
   cases[what] = async () => {
     const server = wineServer()
     server.answer = bad
@@ -91,6 +95,15 @@ for (const [what, bad] of [['1, 2 and 5: never answered', () => new Promise(() =
       assert.deepEqual([...new Set(server.sent)], ['From The File'], 'only what the file brought')
     })
   }
+}
+cases['5: only what the file brought is sent'] = async () => {
+  const server = wineServer()
+  await open(server, async (page) => {
+    await pick(page, [fromFile('Only This')])
+    await inAccount(server, /^Only This$/, 1)
+    await later(1000)
+    assert.deepEqual(server.sent, ['Only This'])
+  })
 }
 cases['4 and 5: a removal and an edit made while a slow import is out stand'] = async () => {
   const server = wineServer()
@@ -142,10 +155,9 @@ cases['7: a good connection saves all of it, in few requests, and the file wins'
   await open(server, async (page) => {
     const known = server.named(EDITED)[0]
     const file = [fromFile(EDITED, { id: known.id, notes: 'From the file' }), fromFile('Old Phone Id', { id: 'not-a-uuid' }), ...Array.from({ length: 200 }, (_, n) => fromFile(`Many ${n}`))]
-    const started = Date.now()
     await pick(page, file)
+    await inAccount(server, /^Many /, 200)
     await queueEmpty(page, 30_000)
-    console.log(`  202 wines: ${requests} requests, ${Date.now() - started}ms`)
     assert.ok(requests <= 10, `${requests} requests`)
     assert.equal(server.wines().filter((row) => /^Many /.test(row.name)).length, 200)
     assert.deepEqual([server.named(EDITED).length, server.named(EDITED)[0].notes, server.named('Old Phone Id').length], [1, 'From the file', 1])
@@ -209,8 +221,7 @@ cases['11: photos in the file reach the account, with room on the phone or witho
     await open(server, async (page) => {
       const known = server.named(EDITED)[0]
       await pick(page, [fromFile('No Photo'), ...Array.from({ length: count }, (_, n) => fromFile(`Photo ${n}`, { photos: [photo(size)], ...(n === 0 ? { id: known.id } : {}) }))])
-      const all = async () => server.wines().filter((row) => /^Photo /.test(row.name)).length === count
-      for (let i = 0; i < 100 && !(await all()); i++) await later(300)
+      await inAccount(server, /^Photo /, count)
       const rows = server.wines().filter((row) => /^Photo /.test(row.name))
       assert.deepEqual([rows.length, rows.every((row) => row.photo_urls.length === 1 && row.photo_urls[0].includes('/wine-photos/')), server.named('No Photo').length], [count, true, 1], what)
       await later(1000)
