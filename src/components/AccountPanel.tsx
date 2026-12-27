@@ -46,6 +46,7 @@ import { askConfirm } from '../lib/feedback'
 import { cantReachAccount, refuseWithoutConnection } from '../lib/accountAway'
 import { LoadError } from './LoadError'
 import { NeedsConnection } from './NeedsConnection'
+import { getSupabase } from '../lib/supabase'
 import type { NameLoad } from '../lib/nameLoad'
 import { useOnline } from '../lib/useOnline'
 
@@ -100,6 +101,12 @@ interface Props {
 const APPLE_NOTICE_MS = 900
 /** A deletion still running after this says so (#662). */
 const DELETE_SLOW_MS = 10_000
+
+/** Someone else has signed in on this phone since, even if no screen shows it yet (#589). */
+async function anotherAccountOpen(userId?: string): Promise<boolean> {
+  const { data } = await getSupabase().auth.getSession().catch(() => ({ data: { session: null } }))
+  return Boolean(data.session && data.session.user.id !== userId)
+}
 
 export function AccountPanel({
   profile,
@@ -173,6 +180,18 @@ export function AccountPanel({
   const deleteStatusRef = useRef<HTMLDivElement>(null)
   const deleteActionsRef = useRef<HTMLDivElement>(null)
   const deleteErrorRef = useRef<HTMLParagraphElement>(null)
+  /** Whose deletion all of this is: nothing typed or chosen for one account counts for the next (#589). */
+  const [deleteFor, setDeleteFor] = useState(userId)
+  if (deleteFor !== userId) {
+    setDeleteFor(userId)
+    resetDeleteConfirm()
+    setDeleteUnsure(false)
+    setDeleteBusy(false)
+    setDeleteSlow(false)
+  }
+  /** For a deletion still waiting: whose screen this is now. */
+  const accountNow = useRef(userId)
+  accountNow.current = userId
   const online = useOnline()
   /** No profile read, so no name to save. */
   const noName = !profile
@@ -471,22 +490,27 @@ export function AccountPanel({
     setDeleteError('')
     setDeleteBusy(true)
     if (withoutApple) setSkipApple(true)
+    // After a sign-in to another account, this attempt changes nothing on the screen.
+    const sameAccount = () => accountNow.current === userId
     let deleted: { notice?: string } | undefined
     try {
       let code: string | undefined
       if (appleLogin && !withoutApple && !skipApple && hasNativeAppleSignIn()) {
         const leftBefore = deleteLeft.current
         const leavesBefore = leaveCount()
-        const left = () => deleteLeft.current !== leftBefore
+        const left = () => deleteLeft.current !== leftBefore || !sameAccount()
         setAppleStep('asking')
         await new Promise((resolve) => setTimeout(resolve, APPLE_NOTICE_MS))
         // Back or a swipe moves the page before the form hears it has gone.
         const leaving = leaveCount() !== leavesBefore
         if (!leaving && !left()) code = (await confirmDeletionWithApple()) ?? undefined
-        // Gone, or going, from the form: no sheet, or nothing deleted on its answer.
-        if (leaving || left()) {
-          setAppleStep(null)
-          setDeleteBusy(false)
+        const someoneElse = code !== undefined && (await anotherAccountOpen(userId))
+        // Gone, or going, from the form or the account: no sheet, or nothing deleted on its answer.
+        if (leaving || someoneElse || left()) {
+          if (sameAccount()) {
+            setAppleStep(null)
+            setDeleteBusy(false)
+          }
           return
         }
         if (!code) {
@@ -498,20 +522,22 @@ export function AccountPanel({
         }
       }
       setAppleStep(null)
-      const slow = setTimeout(() => setDeleteSlow(true), DELETE_SLOW_MS)
+      const slow = setTimeout(() => sameAccount() && setDeleteSlow(true), DELETE_SLOW_MS)
       const notice = await deleteMyAccount({ login: appleLogin, code }).finally(() => {
         clearTimeout(slow)
-        setDeleteSlow(false)
+        if (sameAccount()) setDeleteSlow(false)
       })
       deleted = { notice }
     } catch (err) {
       const message = deleteFailureMessage(err)
+      if (!sameAccount()) return
       if (mayBeDeleted(message)) setDeleteUnsure(true)
       setDeleteError(message)
       setDeleteBusy(false)
     }
     // Outside the try: the account is gone, so nothing from here on may say it failed (#662).
-    if (deleted) await onSignOut(deleted.notice, true)
+    // Whoever has signed in since stays signed in.
+    if (deleted && !(await anotherAccountOpen(userId))) await onSignOut(deleted.notice, true)
   }
 
   async function handleAvatarFile(file: File) {

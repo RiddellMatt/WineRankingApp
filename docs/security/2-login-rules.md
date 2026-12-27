@@ -40,7 +40,7 @@ From the live access rules on 2026-12-24. "Friend" means an accepted request. A 
 | Wines: ratings, notes, places, prices | Yes | Yes, view only | No | No | No | No |
 | Journeys and activity | Yes | Yes | No | No | No | No |
 | Reactions on someone's wines or milestones | No, see below | Yes | No | No | No | No |
-| Badge levels | See #613 | See #613 | See #613 | See #613 | See #613 | See #613 |
+| Badge levels | Yes | Yes | No | No | No, with #613 (not yet live) | No |
 | Notifications, scan counts, trial, push tokens, blocks, reports sent | Own only | No | No | No | No | No |
 | A shared wine or top 10 | Yes | With the link | With the link | With the link | With the link | With the link |
 | A profile or wine photo file | Yes | With its address | With its address | With its address | With its address | With its address |
@@ -50,6 +50,8 @@ Proof for the table: Live, policies on `profiles`, `wines`, `activity_events`, `
 In the reactions row, "Owner" is the person whose wine or milestone it is, and "Friend" is that person's friend. The owner can't read the reaction itself; a wine's owner gets a notice instead. Whoever left a reaction can always read their own, unless one of the two has blocked the other (Live: the `SELECT` policies on both reaction tables; trigger `activity_reactions_notify`).
 
 Who can leave or change a reaction: only an accepted friend, with no block either way, and only on that person's own wine or milestone. That one rule covers changes too (#692, live since 2026-12-26). After the friendship ends, people can still remove their old reaction (Code: `reaction-write-rules-database` test).
+
+Badge levels follow blocks like the rows above them with #613: the migration `20270103_badge_levels_follow_blocks.sql` is in the repo, not yet live (Code: `badge-levels-blocks` test, which tries that row as each kind of person). The same test fails if any read rule for friends stops checking blocks.
 
 Changes with #593 (PR #607).
 
