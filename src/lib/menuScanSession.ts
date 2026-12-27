@@ -10,10 +10,11 @@ import type { WineDraft } from '../types'
  * it ends with a new scan, another account or the app closing.
  */
 
+/** On results, `remaining` is the AI scans left when it was made, and `pro` the plan they were left on. */
 export type MenuScanState =
   | { phase: 'idle' }
   | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic' }
-  | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean; proNotLinked?: boolean } & MenuResults)
+  | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean; proNotLinked?: boolean; pro?: boolean } & MenuResults)
   | { phase: 'failed'; failure: ScanFailure; mode: MenuScanMode; retry?: File; viaAi: boolean }
 
 /** What the screen draws. A new object on every change. */

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { cardKeys, caughtUp, updateOffered, withPhoto, type MenuResults, type ScoreBasis } from '../src/lib/menuResults.ts'
+import { cardKeys, cardsNow, caughtUp, updateOffered, withPhoto, type MenuResults, type ScoreBasis } from '../src/lib/menuResults.ts'
 import { buildTastePrior } from '../src/lib/tasteQuiz.ts'
 import type { CellarSource } from '../src/lib/useAccountCellar.ts'
 import { menuCard, readMenuText, type ParsedMenuWine } from '../src/menuMatch.ts'
@@ -170,4 +170,30 @@ test('the offer floats: it shows only with results, is no part of the page, and 
 
 test('hidden text scrolls with the content, so it can’t make the page taller than the screen', () => {
   assert.match(readFileSync('src/index.css', 'utf8'), /\n\.content \{[^}]*position: relative;/)
+})
+
+test('the cards follow the cellar after the scan; order and percentages stay (#695)', () => {
+  const list = withPhoto(null, MENU, basis(CELLAR, 'account'))
+  const now = (wines: Wine[], from = list) => cardsNow(from.matches, wines, 'taste_first', lovesMalbec)
+  const at = (cards: ReturnType<typeof now>, name: RegExp) => cards.find(({ match }) => name.test(match.line))!
+  const scanned = at(now(CELLAR), /Grande/)
+  assert.equal(scanned.match, list.matches[0], 'nothing happened: the very same card')
+  assert.equal(scanned.button.inCellar, true)
+
+  const deleted = now(CELLAR.slice(1))
+  const gone = at(deleted, /Grande/)
+  assert.deepEqual([gone.match.cellarWine, gone.button.label], [undefined, 'Add to cellar'])
+  assert.doesNotMatch(gone.match.reasons.join(), /cellar/)
+  assert.deepEqual(deleted.map(({ match }) => [match.line, match.score]), list.matches.map((m) => [m.line, m.score]))
+
+  // A wine added since marks its card, and nothing else on it.
+  const added = at(now([...CELLAR, bottle('Orchard Bend Malbec', 'Malbec', 8)]), /Malbec/)
+  assert.equal(added.button.label, 'In your cellar')
+  assert.equal(added.match, list.matches.find((m) => /Malbec/.test(m.line)))
+  const older = { ...bottle('Orchard Bend Malbec', 'Malbec', 8), vintage: 2015 }
+  assert.equal(at(now([...CELLAR, older]), /Malbec/).button.label, 'Add the 2021')
+
+  // Deleted, but another vintage of it is still there.
+  const other = { ...CELLAR[0], id: 'other', vintage: 2015 }
+  assert.deepEqual([at(now([other]), /Grande/).match.cellarWine, at(now([other]), /Grande/).button.label], [other, 'Add the 2021'])
 })

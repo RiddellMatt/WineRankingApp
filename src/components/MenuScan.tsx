@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { PredictedScore } from './PredictedScore'
 import { track } from '../lib/analytics'
@@ -12,7 +12,6 @@ import {
 import { TasteDisplay } from './TasteProfile'
 import { tasteSummaryLine, toggleKey } from '../lib/tasteSummary'
 import {
-  cellarButton,
   isUnranked,
   menuCard,
   readMenuText,
@@ -22,6 +21,7 @@ import {
 } from '../menuMatch'
 import {
   cardKeys,
+  cardsNow,
   caughtUp,
   menuPrediction,
   updateOffered,
@@ -292,7 +292,7 @@ export function MenuScan({
         setState({ phase: 'failed', failure: noWinesFailure(mode, true), mode, viaAi: true })
       } else {
         setOpenTaste(new Set())
-        setState({ phase: 'results', ...results, remaining, source: mode })
+        setState({ phase: 'results', ...results, remaining, pro, source: mode })
       }
     } catch (err) {
       // Cancelled: the state is already back where it was.
@@ -421,7 +421,9 @@ export function MenuScan({
     state.phase === 'results' ? unrankedNotice(state.matches, scoredBy, rankingPreference, tastePrior) : null
   // Unranked results have their own line under the header.
   const showRateFirst = scoredBy.length === 0 && !tastePrior && !unranked
-  const showQuota = aiAvailable && !aiOff && state.phase === 'results' && state.remaining != null
+  // Free scans are counted for every kind of scan, so that count is the live one. Pro's is known only from a scan made on Pro.
+  const scansLeft = pro ? (state.phase === 'results' && state.pro ? state.remaining : null) : freeRemaining
+  const showQuota = aiAvailable && !aiOff && state.phase === 'results' && state.remaining != null && scansLeft != null
   const showFreeNote = aiAvailable && !aiOff && !pro && !showQuota
   const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining <= 0
   const showSignIn = !signedIn && cloudConfigured
@@ -442,13 +444,22 @@ export function MenuScan({
     (state.phase === 'results' && state.basicFallback === true)
 
   const keys = state.phase === 'results' ? cardKeys(state) : []
+  const matches = state.phase === 'results' ? state.matches : null
+  const cards = useMemo(
+    () => (matches ? cardsNow(matches, scoredBy, rankingPreference, tastePrior) : []),
+    [matches, scoredBy, rankingPreference, tastePrior],
+  )
+  const shown = cards.map(({ match }) => match)
 
   function toggleTaste(key: string) {
     setOpenTaste((prev) => toggleKey(prev, key))
   }
 
+  /** One of these wines was made from this card. Whichever button made it, it may have moved from the wishlist to the cellar since. */
+  const madeFrom = (key: string, list: Wine[]) => list.some(({ id }) => id === savedAs.get(key) || id === addedAs.get(key))
+
   function isSaved(match: MenuMatch, key: string): boolean {
-    return wishlist.some((wine) => wine.id === savedAs.get(key)) || isWishlistDuplicate(wishlist, menuMatchToWishlist(match))
+    return madeFrom(key, wishlist) || isWishlistDuplicate(wishlist, menuMatchToWishlist(match))
   }
 
   async function handleSaveToWishlist(match: MenuMatch, key: string) {
@@ -460,6 +471,7 @@ export function MenuScan({
     const draft = menuMatchToWishlist(match)
     if (!hasType(draft)) {
       // Nothing is saved yet: this opens the save form, which asks for the type.
+      session.startAdding(key, draft)
       await onSaveWishlist(draft)
       return
     }
@@ -564,10 +576,10 @@ export function MenuScan({
               </p>
             )}
             {showSignIn && <p className="menu-scan-note">Sign in to use AI menu scan.</p>}
-            {showQuota && state.phase === 'results' && (
+            {showQuota && (
               <p className="menu-scan-quota">
                 {/* Free scans are a lifetime allowance; Pro's reset each month. */}
-                {state.remaining} {pro ? 'AI' : 'free AI'} scan{state.remaining === 1 ? '' : 's'} left
+                {scansLeft} {pro ? 'AI' : 'free AI'} scan{scansLeft === 1 ? '' : 's'} left
                 {pro ? ' this month' : ''}
               </p>
             )}
@@ -679,10 +691,10 @@ export function MenuScan({
       {state.phase === 'results' && (
         // A new list once it is ranked: the cards gain a match circle, so they are measured again.
         <ol className="menu-results" key={unranked ? 'unranked' : 'ranked'} ref={listRef}>
-          {state.matches.map((m, i) => {
+          {cards.map(({ match: m, button }, i) => {
             const { detailsLocked } = locks
             const key = keys[i]
-            const card = menuCard(state.matches, i)
+            const card = menuCard(shown, i)
             const showsMatch = !unranked && !card.unknown
             const saved = isSaved(m, key)
             const saving = savingKey === key
@@ -691,9 +703,9 @@ export function MenuScan({
             const tasteOpen = openTaste.has(key)
             const tastePanelId = `menu-taste-${i}`
             const cellarDraft = menuMatchToTriedDraft(m)
-            // Added from this card, then left in the cellar: nothing more to add.
-            const added = wines.some((wine) => wine.id === addedAs.get(key))
-            const cellarBtn = added ? { label: 'In your cellar', inCellar: true } : cellarButton(m)
+            // In the cellar from this card: nothing more to add.
+            const added = madeFrom(key, wines)
+            const cellarBtn = added ? { label: 'In your cellar', inCellar: true } : button
             return (
             <li className={`menu-result${tightCards.has(i) ? ' is-tight' : ''}${showsMatch ? '' : ' is-unranked'}`} key={key}>
               {showsMatch && (

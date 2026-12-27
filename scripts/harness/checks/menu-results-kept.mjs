@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { SECOND_USER_ID, USER_ID } from '../backend.mjs'
 import { finishSignIn } from '../index.mjs'
-import { fillEmail, later, savedUser, scanCard, scanMenuPhoto, submit, tab, withApp } from '../check-helpers.mjs'
+import { deleteWine, fillEmail, later, savedUser, saveWine, scanCard, scanMenuPhoto, submit, tab, withApp } from '../check-helpers.mjs'
 
 export const name = 'a menu or shelf scan is kept while another tab shows: results, cards, place on the page, a scan still running and a failure; never for another account (#695)'
 
 const wine = (title, price) => ({ name: title, vintage: '2021', price })
 const LIST = ['Plain Creek Pinot Noir', 'Hill House Sancerre', 'Orchard Bend Malbec', 'Stone Gate Merlot', 'Long Field Syrah', 'Old Mill Zinfandel', 'River Bend Chardonnay', 'North Slope Riesling'].map((title, n) => wine(title, `$${40 + n}`))
 const SHORT = [wine('Red Door Tempranillo', '$31'), wine('Second Row Merlot', '$30')]
+const LABEL = { label: { name: 'Label Wine', winery: 'Plain', vintage: 2020, type: 'Red', uncertain: [] }, remaining: 1 }
 const FOUND = (wines, remaining = 2) => ({ status: 200, body: { wines, remaining } })
 const REFUSED = { status: 403, body: { error: "You've used your free AI scans.", code: 'pro_required', remaining: 0 } }
 
@@ -101,6 +102,34 @@ export const check = async () => {
         await later(600)
         assert.doesNotMatch(await page.locator('.menu-results').innerText(), /Malbec/, 'a new scan replaces the list')
         assert.ok((await topOf(page)) >= 0, 'and is shown from its header')
+      })
+    }),
+    // 4: nothing in the cellar, and cards in their narrow layout: large text, or a 360 wide phone. A slip adds up over returns.
+    ...[['375x667', 115], ['375x667', 135], ['430x932', 150], ['360x780', 100]].map(([size, textScale]) => async () => {
+      const [width, height] = size.split('x').map(Number)
+      const scan = scans(FOUND(LIST))
+      const look = { ...plain, size: width === 360 ? '375x667' : size, textScale }
+      await withApp({ account: 'signed-out', ...look, routes: scan.routes }, async (page) => {
+        await page.setViewportSize({ width, height })
+        await page.getByRole('button', { name: /Try it first/ }).click()
+        await page.getByRole('navigation', { name: 'Tab bar' }).waitFor()
+        await scanMenuPhoto(page, 'menu')
+        await results(page, LIST.length)
+        await later(600)
+        assert.equal(await page.locator('.menu-result.is-tight.is-unranked').count(), LIST.length, 'the walk needs narrow, unranked cards')
+        await card(page, 'Merlot').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
+        await later(500)
+        const before = await seen(page)
+        assert.ok(before.at > 500)
+        await shot(page, `narrow-${textScale}-before`, { ...look, size })
+        const trail = [before.at]
+        for (const other of ['Cellar', 'Stats', 'Social', 'More', 'Cellar']) {
+          await away(page, other)
+          await back(page)
+          trail.push((await seen(page)).at)
+        }
+        await shot(page, `narrow-${textScale}-after`, { ...look, size })
+        assert.deepEqual(trail, trail.map(() => before.at), `${size} at ${textScale}%: ${trail.join(' -> ')}`)
       })
     }),
     // 5: left while the scan runs.
@@ -293,6 +322,97 @@ export const check = async () => {
         assert.ok(Math.abs(after.at - before.at) < 20, `back at that card: ${before.at}, then ${after.at}`)
         assert.equal(await card(page, 'Syrah').getByRole('button', { name: 'In your cellar' }).isDisabled(), true)
         await shot(page, 'added', plain)
+      })
+    },
+    // 3: saved to try, then marked as tried from the wishlist under another name. The second wine's type is unknown, so a form saves it.
+    async () => {
+      const scan = scans(FOUND([...LIST.slice(0, 2), wine('Quiet Lane Reserve', '$39')], 28))
+      await withApp({ account: 'pro', ...plain, routes: scan.routes }, async (page) => {
+        await scanMenuPhoto(page, 'menu')
+        await results(page, 3)
+        const form = page.locator('.wine-form-modal')
+        for (const title of ['Plain Creek Pinot Noir', 'Quiet Lane Reserve']) {
+          await card(page, title).getByRole('button', { name: 'Save to try' }).click()
+          if (title.startsWith('Quiet')) {
+            await form.locator('.type-chips').getByText('Red', { exact: true }).click()
+            await page.locator('.wine-form-submit').click()
+            await form.waitFor({ state: 'detached' })
+            await go(page, 'Add')
+          }
+          await card(page, title).getByRole('button', { name: 'Saved to try' }).waitFor()
+          await card(page, title).getByRole('button', { name: 'Add to cellar' }).waitFor()
+          await go(page, 'Cellar')
+          await page.locator('.cellar-segment-btn').nth(1).click()
+          await page.locator('.wishlist-card, li, article').filter({ hasText: title }).getByRole('button', { name: 'Mark as tried' }).last().evaluate((el) => el.click())
+          await form.waitFor()
+          await page.getByPlaceholder('e.g. Barolo Riserva').fill(`Mine, once on a list ${title.length}`)
+          await saveWine(page)
+          await back(page)
+          assert.equal(await card(page, title).getByRole('button', { name: 'In your cellar' }).isDisabled(), true, title)
+        }
+        assert.equal(await card(page, 'Sancerre').getByRole('button', { name: 'Add to cellar' }).count(), 1, 'the others are as they were')
+        await shot(page, 'marked-tried', plain)
+      })
+    },
+    // 3: a wine of theirs, deleted since: the card no longer calls it theirs, and the order stays.
+    async () => {
+      const scan = scans(FOUND([...LIST.slice(0, 3), { name: 'Barolo Riserva', winery: 'Marchesi di Barolo', vintage: '2016', price: '$90' }], 28))
+      await withApp({ account: 'pro', ...plain, theme: 'white', routes: scan.routes }, async (page) => {
+        await scanMenuPhoto(page, 'menu')
+        await results(page, 4)
+        const barolo = card(page, 'Barolo')
+        assert.match(await barolo.innerText(), /In your cellar — you rated it 9\.5[^]*In your cellar/)
+        const order = await page.locator('.menu-line').allInnerTexts()
+        await go(page, 'Cellar')
+        await deleteWine(page, 'Barolo Riserva')
+        await back(page)
+        const now = await barolo.innerText()
+        assert.doesNotMatch(now, /In your cellar|Your score|you rated it/)
+        assert.equal(await barolo.getByRole('button', { name: 'Add to cellar' }).isEnabled(), true)
+        assert.deepEqual(await page.locator('.menu-line').allInnerTexts(), order)
+        await barolo.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        await shot(page, 'deleted', { ...plain, theme: 'white' })
+      })
+    },
+    // 1: a label scan has used one of the free scans since.
+    async () => {
+      const scan = scans(FOUND(LIST))
+      await withApp({ account: 'guest', ...plain, routes: { ...scan.routes, 'POST /functions/v1/scan-label': LABEL } }, async (page) => {
+        await scanMenuPhoto(page, 'menu')
+        await results(page, LIST.length)
+        const quota = page.locator('.menu-scan-quota')
+        assert.match(await quota.innerText(), /^2 free AI scans left/)
+        await later(500)
+        const picker = page.waitForEvent('filechooser')
+        await page.getByRole('button', { name: 'Scan label' }).evaluate((el) => el.click())
+        await (await picker).setFiles(await choose(page))
+        await page.waitForFunction(() => document.querySelector('.wine-form-modal input[placeholder="e.g. Barolo Riserva"]')?.value === 'Label Wine')
+        await saveWine(page)
+        await back(page)
+        assert.match(await quota.innerText(), /^1 free AI scan left/)
+      })
+    },
+    // 1: Pro since the scan. The free count is over, and how many Pro scans are left isn't known yet.
+    async () => {
+      const scan = scans(FOUND(LIST, 0), FOUND(SHORT, 49))
+      await withApp({ account: 'free', ...plain, store: true, routes: { ...scan.routes, 'HEAD /rest/v1/menu_scan_usage': () => ({ status: 200, body: '', headers: { 'content-range': '*/2' } }) } }, async (page) => {
+        await page.waitForLoadState('networkidle')
+        await scanMenuPhoto(page, 'menu')
+        await results(page, LIST.length)
+        await page.locator('.menu-results-note .link-btn').click()
+        await page.locator('.pro-paywall button', { hasText: 'Restore' }).evaluate((el) => el.click())
+        await page.locator('.menu-result').first().getByRole('button', { name: 'Save to try' }).waitFor()
+        await page.locator('.pro-paywall').waitFor({ state: 'detached' })
+        for (let trip = 0; trip < 2; trip++) {
+          assert.doesNotMatch(await page.locator('.menu-scan').innerText(), /scans? left/)
+          await away(page)
+          await back(page)
+        }
+        await page.locator('.content').evaluate((el) => { el.scrollTop = 0 })
+        await shot(page, 'new-pro', plain)
+        await scanMenuPhoto(page, 'menu')
+        await results(page, SHORT.length)
+        assert.match(await page.locator('.menu-scan-quota').innerText(), /^49 AI scans left this month/)
       })
     },
     // 10: signed out with results; then again with a scan still running.
