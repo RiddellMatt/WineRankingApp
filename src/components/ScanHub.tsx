@@ -4,6 +4,7 @@ import type { AddWineDestination } from '../lib/addWine'
 import type { RankingPreference, Wine, WineDraft } from '../types'
 import type { TastePrior } from '../lib/tasteQuiz'
 import type { FriendWine } from '../lib/friendRatings'
+import type { ProLink } from '../lib/proLink'
 import type { CellarSource } from '../lib/useAccountCellar'
 
 interface Props {
@@ -17,6 +18,10 @@ interface Props {
   userId?: string
   cloudConfigured: boolean
   onUpgrade: (source?: 'menu_scan' | 'shelf_scan') => void
+  /** The server refused an AI scan for want of Pro while the screen says Pro (#603). */
+  onProRefused?: () => void
+  /** Asks the store and the server again about a purchase the server missed. */
+  onLinkPro?: () => Promise<ProLink>
   /** Scan one bottle's label from shelf results. */
   onScanBottle?: () => void
   onSaveWishlist: (wine: WineDraft) => void | Promise<void>
@@ -40,6 +45,8 @@ export function ScanHub({
   userId,
   cloudConfigured,
   onUpgrade,
+  onProRefused,
+  onLinkPro,
   onScanBottle,
   onSaveWishlist,
   onAddToCellar,
@@ -81,6 +88,8 @@ export function ScanHub({
         userId={userId}
         cloudConfigured={cloudConfigured}
         onUpgrade={onUpgrade}
+        onProRefused={onProRefused}
+        onLinkPro={onLinkPro}
         onScanBottle={onScanBottle}
         onSaveWishlist={onSaveWishlist}
         onAddToCellar={onAddToCellar}

@@ -8,7 +8,7 @@ import { TRIAL_REMINDER_DAYS_BEFORE } from '../../supabase/functions/_shared/pro
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { paywallCopy } from '../lib/paywallCopy'
 import { LegalDocLink } from './LegalDocLink'
-import { useProCheckout } from './useProCheckout'
+import { useProCheckout, type ProUnlock } from './useProCheckout'
 import { CloseButton } from './CloseButton'
 import { PlansCue } from './PlansCue'
 import { useTabTap } from '../lib/tabTap'
@@ -36,7 +36,7 @@ interface Props {
   /** A guest account: buying and restoring wait until the account is saved. */
   guest?: boolean
   onSaveAccount?: () => void
-  onProUnlocked: (opts?: { fromNativeIap?: boolean }) => void
+  onProUnlocked: (opts?: ProUnlock) => void
   /** Opens subscription settings (promo codes, manage billing). */
   onMoreOptions: () => void
   onClose: () => void
