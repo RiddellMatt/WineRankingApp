@@ -3724,6 +3724,10 @@ button.tasting-tag-pill-btn.active {
   line-height: 1.45;
 }
 
+.share-sheet-lead:has(+ .share-sheet-lead) {
+  margin-bottom: 0.35rem;
+}
+
 .share-destination-row {
   container-type: inline-size;
   display: flex;

@@ -8,6 +8,7 @@ import {
 } from '../lib/shareCardFormats'
 import { presentWineCardShareSheet } from '../lib/shareWineCardPresent'
 import { renderShareWineCard, type ShareWineCardInput } from '../lib/shareWineCard'
+import { SCORE_MAX } from '../lib/scoreScale'
 import { showError, showToast } from '../lib/feedback'
 import { refuseWithoutConnection } from '../lib/accountAway'
 import { isSupabaseConfigured } from '../lib/supabase'
@@ -37,6 +38,14 @@ function DestinationIcon({ id }: { id: ShareDestinationId }) {
       <Icon size={24} />
     </span>
   )
+}
+
+/** Who can see a shared link, and whose tasting note it shows (#550). */
+function linkVisibility({ wine, attribution, scoreMax = SCORE_MAX }: ShareWineCardInput): string {
+  // A menu pick is scored out of 100, and its card text is our reasons, not a note.
+  const hasNote = scoreMax === SCORE_MAX && wine.notes.trim() !== ''
+  if (!hasNote) return 'Anyone with the link can see this card.'
+  return `Anyone with the link can see this card, including ${attribution ? 'their' : 'your'} tasting note.`
 }
 
 export function ShareWineCardSheet({ open, input, onClose }: Props) {
@@ -133,6 +142,7 @@ function ShareWineCardPanel({ input, onClose }: { input: ShareWineCardInput; onC
             )}
           </div>
           <p className="share-sheet-lead">Pick where to post it. We size the card to fit.</p>
+          <p className="share-sheet-lead">{linkVisibility(input)}</p>
 
           <div className="share-destination-row" role="list">
             {SHARE_DESTINATIONS.map((dest) => (
