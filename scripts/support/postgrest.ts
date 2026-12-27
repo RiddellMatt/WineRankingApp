@@ -8,26 +8,37 @@ import { delimiter, join } from 'node:path'
 /**
  * A real Postgres with a real PostgREST in front of it, both thrown away after:
  * Supabase's data API as the app reaches it. Needs the Postgres server programs
- * (Debian and Ubuntu: the `postgresql` package) and PostgREST, from PATH or
- * POSTGREST_BIN (https://github.com/PostgREST/postgrest/releases). Production ran
- * PostgREST 14.5 on Postgres 17.6 when this was written.
+ * (Debian and Ubuntu: the `postgresql` package) and PostgREST
+ * (https://github.com/PostgREST/postgrest/releases), from the usual places or
+ * from POSTGRES_BIN_DIR and POSTGREST_BIN; when one of those is set, nowhere else
+ * is searched. Production ran PostgREST 14.5 on Postgres 17.6 when this was
+ * written; pull requests run the same versions (.github/workflows/pr-checks.yml).
  */
 
 const SECRET = 'only-for-this-test-only-for-this-test'
 const onPath = (name: string) => (process.env.PATH ?? '').split(delimiter).map((dir) => join(dir, name)).find(existsSync)
 
 function postgresBin(): string | undefined {
+  const given = process.env.POSTGRES_BIN_DIR
+  if (given) return existsSync(join(given, 'initdb')) ? given : undefined
   const packaged = '/usr/lib/postgresql'
   const versions = existsSync(packaged) ? readdirSync(packaged).sort((a, b) => Number(b) - Number(a)) : []
-  const dirs = [process.env.POSTGRES_BIN_DIR, ...versions.map((version) => join(packaged, version, 'bin'))]
-  return dirs.find((dir) => dir && existsSync(join(dir, 'initdb'))) ?? onPath('initdb')?.replace(/\/initdb$/, '')
+  const dirs = versions.map((version) => join(packaged, version, 'bin'))
+  return dirs.find((dir) => existsSync(join(dir, 'initdb'))) ?? onPath('initdb')?.replace(/\/initdb$/, '')
 }
-const postgrestBin = () => process.env.POSTGREST_BIN || onPath('postgrest')
+function postgrestBin(): string | undefined {
+  const given = process.env.POSTGREST_BIN
+  if (given) return existsSync(given) ? given : undefined
+  return onPath('postgrest')
+}
 
-/** Why it can't run here, or false. */
+/** Why it can't run here, or false. Throws instead when REQUIRE_HTTP_TESTS is set, as it is on pull requests. */
 export function missingPrograms(): string | false {
   const missing = [!postgresBin() && 'the Postgres server programs', !postgrestBin() && 'PostgREST (set POSTGREST_BIN)'].filter(Boolean)
-  return missing.length > 0 && `NOT RUN, the friend lookup limit wasn't checked over HTTP here: needs ${missing.join(' and ')}`
+  if (missing.length === 0) return false
+  const why = `NOT RUN, the friend lookup limit wasn't checked over HTTP here: needs ${missing.join(' and ')}`
+  if (process.env.REQUIRE_HTTP_TESTS) throw new Error(`${why}. REQUIRE_HTTP_TESTS is set, so this is a failure`)
+  return why
 }
 
 function freePort(): Promise<number> {
