@@ -93,11 +93,11 @@ test('a second run changes nothing', async () => {
   assert.deepEqual({ entries: await entries(), rules: await rules(), others: await otherTables() }, after)
 })
 
-test('the count written in the migration sees entries, and those written since the switch', async () => {
+test('the count written in the migration sees entries, and those written since a given time', async () => {
   const check = migration.slice(migration.indexOf('--   select'), migration.indexOf('-- There is no undo'))
     .split('\n').map((line) => line.replace(/^--\s*/, '')).join('\n')
   await assert.rejects(db.query(check), /invalid input syntax/, 'it fails until the time is filled in')
-  const since = check.replace('<time of the switch>', '2026-12-20')
+  const since = check.replace('<time read before the test sign-in>', '2026-12-20')
   assert.deepEqual((await db.query(since)).rows, [{ entries: 0, written_since: 0 }])
   await db.transaction(async (tx) => {
     await tx.exec(LOG_SQL)

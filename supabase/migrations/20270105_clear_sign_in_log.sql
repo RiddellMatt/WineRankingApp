@@ -1,9 +1,12 @@
 -- Issue #621: clear the database's copy of the sign-in log.
 --
--- Needs two things from Matt before it is applied, in this order:
---   1. "Write audit logs to the database" switched off (Supabase dashboard,
---      Authentication, Audit Logs). Otherwise new entries are written again.
---   2. His OK in chat.
+-- Needs these before it is applied, in this order:
+--   1. "Write audit logs to the database" switched off by Matt (Supabase
+--      dashboard, Authentication, Audit Logs). Otherwise new entries are
+--      written again.
+--   2. Claude's test sign-in adds no entry (the count below).
+--   3. The same day, Matt sees that sign-in on the dashboard's Logs page.
+--   4. His OK in chat.
 -- No app build or edge function depends on it, and it doesn't depend on an
 -- earlier migration still waiting.
 --
@@ -14,15 +17,21 @@
 -- It changes nothing else: no rule, grant, function, trigger, column or other
 -- table. Nobody is signed out. It can be run twice.
 --
--- Right before applying, sign in with the test account, then count (read-only).
--- Fill in the time of the switch, with its time zone (the count fails until you
--- do): written_since must be 0, or the switch isn't working, so stop. Right
--- after applying, expect entries 0. Write both on the pull request.
+-- After Matt says it's off, read the database's time (select now();), then sign
+-- in with the test account, then count (read-only). Fill in the time you read,
+-- with its time zone (the count fails until you do): written_since must be 0.
+-- If it isn't, do all three once more with a new time. If it still isn't, the
+-- switch isn't working, so stop.
+-- Count again right before applying, with the same time. Right after applying,
+-- expect entries 0. Write both on the pull request.
 --   select count(*)::int as entries,
---     count(*) filter (where created_at > timestamptz '<time of the switch>')::int as written_since
+--     count(*) filter (where created_at > timestamptz '<time read before the test sign-in>')::int as written_since
 --   from auth.audit_log_entries;
 --
 -- There is no undo: the deleted entries can't be restored.
+--
+-- Whoever applies it also updates the three pages that say "built, not applied":
+-- docs/security/3-data-rules.md, 5-launch-checklist.md, 6-privacy-mismatches.md.
 --
 -- Tested in scripts/sign-in-log-cleanup.test.ts.
 
