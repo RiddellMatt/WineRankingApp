@@ -63,7 +63,7 @@ Team settings → **Environment variables** → group `decanti_env`:
 | Variable | Value |
 |----------|--------|
 | `VITE_SUPABASE_URL` | `https://wqkllahjpusemdpznxfb.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | your Supabase publishable key (`sb_publishable_…`; the variable keeps its old name) |
+| `VITE_SUPABASE_ANON_KEY` | your Supabase anon key |
 
 Mark both as **Secure**.
 
