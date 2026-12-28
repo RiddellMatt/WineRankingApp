@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import sharp from 'sharp'
 import { PRO_CONFIG } from '../../src/config.ts'
 import { TAB_BAR_PX, assertTheme, openApp, pageErrors, unansweredRequests } from '../harness/index.mjs'
-import { pngProblems, sha256 } from './captures.mjs'
+import { paintedBottom, pngProblems, sha256 } from './captures.mjs'
 import { routes } from './fixture.mjs'
 import { FORBIDDEN, SETS, SHOTS, THEMES, UNWANTED } from './shots.mjs'
 
@@ -48,7 +48,7 @@ function survey(sideways) {
   const list = document.querySelector('.content')
   const cut = new Set()
   const parts = []
-  const check = (element, box, what, card = false) => {
+  const check = (element, box, what, card = false, lined = false) => {
     // Hidden parts, and what a sheet dims behind it, are not in the picture.
     if (!box.height || !box.width || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return
     if (sheet && !sheet.contains(element)) return
@@ -75,7 +75,7 @@ function survey(sideways) {
     const crosses = (edge) => box.top < edge - 0.5 && box.bottom > edge + 0.5
     if (tops.some(crosses) || (!card && bottoms.some(crosses))) cut.add(`an edge cuts through ${what}`)
     if (!(sideways && element.closest(sideways)) && (box.left < -0.5 || box.right > right + 0.5)) cut.add(`a side cuts through ${what}`)
-    parts.push({ x: box.x, y: box.y, width: box.width, height: box.height, what, card })
+    parts.push({ x: box.x, y: box.y, width: box.width, height: box.height, what, card, lined })
   }
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   for (let node; (node = texts.nextNode());) {
@@ -99,7 +99,8 @@ function survey(sideways) {
     const bordered = parseFloat(style.borderTopWidth) > 0 && !clear(style.borderTopColor)
     const painted = /^(button|input|img|svg)$/i.test(element.tagName) || !clear(style.backgroundColor) || bordered
     // A chip is small; anything taller than a row of buttons is a card, and only its edges matter.
-    if (painted && box.height <= 64) check(element, box, name)
+    // `lined` says a small one has a bottom border, which the picture's edge must not touch.
+    if (painted && box.height <= 64) check(element, box, name, false, parseFloat(style.borderBottomWidth) > 0 && !clear(style.borderBottomColor))
     else if (bordered && parseFloat(style.borderBottomWidth) > 0) check(element, box, name, true)
   }
   const box = sheet?.getBoundingClientRect()
@@ -233,7 +234,8 @@ async function problemsOn(page, shot, set, theme) {
   const { cut, parts, floor: end, sheet } = await page.evaluate(survey, shot.sideways)
   problems.push(...cut)
   const inPixels = (px) => Math.round(px * set.pixelRatio)
-  const scaled = ({ x, y, width, height: h, ...rest }) => ({ x: inPixels(x), y: inPixels(y), width: inPixels(width), height: inPixels(h), ...rest })
+  const scaled = ({ x, y, width, height: h, ...rest }) => ({ x: inPixels(x), y: inPixels(y), width: inPixels(width), height: inPixels(h), ...rest,
+    ...(rest.lined ? { paintedBottom: paintedBottom(y + h, set.pixelRatio) } : {}) })
   const boxes = { claim: [], pro: [], parts: parts.map(scaled), floor: inPixels(end),
     // Rounded up: a sheet can start between two pixels, and the upper one is the dimmed screen behind it.
     sheet: sheet && { top: Math.ceil(sheet.top * set.pixelRatio - 0.01), radius: inPixels(sheet.radius) } }

@@ -10,6 +10,14 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SETS, SHOTS, THEMES } from './shots.mjs'
 
+/**
+ * The lowest row (not included), in the file's pixels, a box's bottom border can
+ * be painted on, from its bottom in CSS px. Chromium paints an edge on a whole
+ * pixel, which can be below the box's own fractional edge, and a box moved by a
+ * transform smears one file pixel further.
+ */
+export const paintedBottom = (bottom, pixelRatio) => Math.ceil(Math.max(bottom, Math.round(bottom)) * pixelRatio - 0.01) + 1
+
 /** Google Play's limit for one screenshot; Apple gives none. */
 const MAX_BYTES = 8 * 1024 * 1024
 export const sha256 = (buffer) => createHash('sha256').update(buffer).digest('hex')

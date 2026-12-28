@@ -10,7 +10,7 @@ import { FREE_AI_SCANS } from '../supabase/functions/_shared/scanQuota.ts'
 // @ts-expect-error plain JavaScript, no types
 import { USER_ID } from './harness/backend.mjs'
 // @ts-expect-error plain JavaScript, no types
-import { pngProblems, readCaptures, sha256 } from './store/captures.mjs'
+import { paintedBottom, pngProblems, readCaptures, sha256 } from './store/captures.mjs'
 // @ts-expect-error plain JavaScript, no types
 import { COMPLETED_REGIONS, DETAIL_WINE, INVENTED, MENU, routes, SCANS_LEFT } from './store/fixture.mjs'
 // @ts-expect-error plain JavaScript, no types
@@ -207,6 +207,20 @@ test('a finished store image may not cut what its caption is about, a line of te
   // QA on #529: a card that ends just past the edge, or just inside it, leaves its bottom border as a line along it.
   for (const past of [-11, -1, 0, 2, 11]) assert.match(card(view.to - 300 + past), /puts the bottom line of a card on the bottom edge/, `ends ${past}px past the edge`)
   for (const past of [-12, 12]) assert.equal(card(view.to - 300 + past), '', `ends ${past}px past the edge`)
+  // QA on #531: a bordered button, 64 CSS px tall or less, got a letter's pixel of slack, which sliced its border.
+  const small = (past: number, lined: boolean) => problems({ parts: [{ ...box, y: view.to - 96 + past, height: 96, what: 'a button', card: false, lined, paintedBottom: view.to + past }] })
+  for (const past of [0, 1]) assert.equal(small(past, true), 'puts the bottom line of a button on the bottom edge', `ends ${past}px past the edge`)
+  for (const past of [2, 48, 94]) assert.equal(small(past, true), 'cuts through a button at the bottom', `ends ${past}px past the edge`)
+  for (const past of [-11, -1, 96]) assert.equal(small(past, true), '', `ends ${past}px past the edge`)
+  // QA on #856: at a fractional position the border is painted lower than the recorded box ends.
+  for (const bottom of [view.to - 1, view.to - 0.41, view.to, view.to + 0.4]) {
+    const css = bottom / 3
+    const part = { ...box, y: Math.round((css - 32) * 3), height: 96, what: 'a button', card: false, lined: true, paintedBottom: paintedBottom(css, 3) }
+    assert.equal(problems({ parts: [part] }), 'puts the bottom line of a button on the bottom edge', `bottom at ${bottom}`)
+  }
+  // Painted rows never end below what `paintedBottom` says, for any fraction of a CSS pixel.
+  for (const ratio of [3, 2.5]) for (let css = 100; css < 101; css += 1 / 64) assert.ok(paintedBottom(css, ratio) >= Math.ceil(Math.round(css) * ratio), `at ${css} x${ratio}`)
+  for (const past of [0, 1]) assert.equal(small(past, false), '', 'what has no border keeps its pixel of slack')
   assert.match(problems({}, { ...view, to: 2700 }), /reaches the tab bar/)
   assert.match(problems({ floor: 2000 }), /reaches the tab bar/)
   assert.match(problems({ sheet: { top: 700, radius: 60 } }, windowOf({ ...capture, sheet: { top: 700, radius: 60 } })), /gives the label 24.4% of the image/)
