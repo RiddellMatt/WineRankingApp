@@ -17,13 +17,15 @@
 -- run again, run this file after it.
 --
 -- Check, before and after (read-only):
---   select md5(regexp_replace(prosrc, '\s+', ' ', 'g')) as body, prosecdef as definer,
---     proconfig as config, proacl as grants
+--   select md5(regexp_replace(regexp_replace(prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g')) as body,
+--     prosecdef as definer, proconfig as config, proacl as grants
 --   from pg_proc where oid = 'private.guard_activity_event()'::regprocedure;
--- Expect body 50e8a5366753e13ef2bb2c22bce8db89 before, and
--- 3b8d7e582b2d3462df12903b4a74e0e6 after. Both times definer is false and config
+-- Expect body e555370326af26bdf7d6f4433e0237d5 before, and
+-- 2eadea140c5ad0cf27c578a1287d18d3 after. Both times definer is false and config
 -- is {search_path=public}, and the grants don't change. With any other body
 -- before, stop: the live function isn't the one this file was written from.
+-- The check drops comments before it takes the fingerprint: production's copy
+-- of the function doesn't have the three comments in the 20261213 file.
 --
 -- Tested in scripts/activity-guard-concurrency.test.ts.
 
