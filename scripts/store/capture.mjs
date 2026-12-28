@@ -48,7 +48,7 @@ function survey(sideways) {
   const list = document.querySelector('.content')
   const cut = new Set()
   const parts = []
-  const check = (element, box, what, card = false) => {
+  const check = (element, box, what, card = false, lined = false) => {
     // Hidden parts, and what a sheet dims behind it, are not in the picture.
     if (!box.height || !box.width || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return
     if (sheet && !sheet.contains(element)) return
@@ -75,7 +75,7 @@ function survey(sideways) {
     const crosses = (edge) => box.top < edge - 0.5 && box.bottom > edge + 0.5
     if (tops.some(crosses) || (!card && bottoms.some(crosses))) cut.add(`an edge cuts through ${what}`)
     if (!(sideways && element.closest(sideways)) && (box.left < -0.5 || box.right > right + 0.5)) cut.add(`a side cuts through ${what}`)
-    parts.push({ x: box.x, y: box.y, width: box.width, height: box.height, what, card })
+    parts.push({ x: box.x, y: box.y, width: box.width, height: box.height, what, card, lined })
   }
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   for (let node; (node = texts.nextNode());) {
@@ -99,7 +99,8 @@ function survey(sideways) {
     const bordered = parseFloat(style.borderTopWidth) > 0 && !clear(style.borderTopColor)
     const painted = /^(button|input|img|svg)$/i.test(element.tagName) || !clear(style.backgroundColor) || bordered
     // A chip is small; anything taller than a row of buttons is a card, and only its edges matter.
-    if (painted && box.height <= 64) check(element, box, name)
+    // `lined` says a small one has a bottom border, which the picture's edge must not touch.
+    if (painted && box.height <= 64) check(element, box, name, false, parseFloat(style.borderBottomWidth) > 0 && !clear(style.borderBottomColor))
     else if (bordered && parseFloat(style.borderBottomWidth) > 0) check(element, box, name, true)
   }
   const box = sheet?.getBoundingClientRect()

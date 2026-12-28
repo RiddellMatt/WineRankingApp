@@ -207,6 +207,12 @@ test('a finished store image may not cut what its caption is about, a line of te
   // QA on #529: a card that ends just past the edge, or just inside it, leaves its bottom border as a line along it.
   for (const past of [-11, -1, 0, 2, 11]) assert.match(card(view.to - 300 + past), /puts the bottom line of a card on the bottom edge/, `ends ${past}px past the edge`)
   for (const past of [-12, 12]) assert.equal(card(view.to - 300 + past), '', `ends ${past}px past the edge`)
+  // QA on #531: a bordered button, 64 CSS px tall or less, got a letter's pixel of slack, which sliced its border.
+  const small = (past: number, lined: boolean) => problems({ parts: [{ ...box, y: view.to - 96 + past, height: 96, what: 'a button', card: false, lined }] })
+  for (const past of [0, 1]) assert.equal(small(past, true), 'puts the bottom line of a button on the bottom edge', `ends ${past}px past the edge`)
+  for (const past of [2, 48, 94]) assert.equal(small(past, true), 'cuts through a button at the bottom', `ends ${past}px past the edge`)
+  for (const past of [-11, -1, 96]) assert.equal(small(past, true), '', `ends ${past}px past the edge`)
+  for (const past of [0, 1]) assert.equal(small(past, false), '', 'what has no border keeps its pixel of slack')
   assert.match(problems({}, { ...view, to: 2700 }), /reaches the tab bar/)
   assert.match(problems({ floor: 2000 }), /reaches the tab bar/)
   assert.match(problems({ sheet: { top: 700, radius: 60 } }, windowOf({ ...capture, sheet: { top: 700, radius: 60 } })), /gives the label 24.4% of the image/)
