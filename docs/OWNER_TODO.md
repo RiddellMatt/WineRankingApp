@@ -10,11 +10,6 @@ Newest first under To do. Each item says where it came from and why it matters. 
 
 Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a link for the full steps.
 
-### Pull requests waiting for your decision
-
-- [ ] [#788](https://github.com/RiddellMatt/WineRankingApp/pull/788): A way out for a member the server has missed (#603)
-- [ ] [#805](https://github.com/RiddellMatt/WineRankingApp/pull/805): Give the "No free AI scans left" card a way on: basic scan of the same photo, or Go Pro (#775)
-
 ### Do now, on your phone
 
 **Reply to Claude in chat**
@@ -41,13 +36,12 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [Put the new Supabase key in Codemagic](#publishable-key-in-codemagic-747), before the next TestFlight build: about 3 minutes.
-3. [Switch off the database copy of the sign-in log](#sign-in-log-clean-up-621), check Logs, then OK its clean-up in chat: about 5 minutes. Before release.
-4. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
-6. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
-7. [Old image links](#website-badges-and-icon-515) in the emails and listings.
-8. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
-9. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+3. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
+4. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
+5. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
+6. [Old image links](#website-badges-and-icon-515) in the emails and listings.
+7. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
+8. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
 ### Waiting for the next TestFlight build
 
@@ -81,21 +75,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 Added 2026-12-27 by the day shift (issue #619). The clean-up migration was applied on 2026-12-27: the 4 push tokens saved without an install secret are gone, and each phone saves its own again. What is left is one start of the app.
 
 - [ ] **Start the app once on your iPhone** (2026-12-27, #619). Swipe Decanti away in the app switcher, open it again signed in, with notifications allowed, and tell Claude. Claude checks for a protected token saved after you opened the app. The count of protected tokens goes up only if your phone's old row was one of those deleted; if your phone already had a protected token, that row is just updated. Only bringing it back from the background may not be enough. Why: only a real phone can prove a phone saves its token again, and it brings your notices back if your row was deleted.
-
-### Sign-in log clean-up (#621)
-
-Added 2026-12-27 by the day shift (issue #621). You chose to stop keeping a copy of the sign-in log in our database and to clear what is there. Do these in order. The switch comes first: if the log is cleared while it's still on, new entries are written again.
-
-- [ ] **Switch off the database copy of the sign-in log** (2026-12-27, #621). About 2 minutes.
-  1. Open the [Supabase dashboard](https://supabase.com/dashboard/project/wqkllahjpusemdpznxfb) → Authentication → Audit Logs (under Configuration).
-  2. Switch off "Write audit logs to the database", and save if it asks.
-  3. Tell Claude in chat that it's off. Claude reads the database's time, signs in with the test account, checks that no entry was added since, and tells you when it signed in.
-  Why: the entries carry email addresses and stay after an account is deleted. Only the dashboard has this switch.
-- [ ] **Then check that Supabase still shows sign-ins** (2026-12-27, #621). About 2 minutes, the same day as the switch, after Claude's test sign-in and before the clean-up.
-  1. In the same dashboard, open Logs, set Log Type to Auth, and set Time Range to cover the time Claude gave for its test sign-in.
-  2. Look for that sign-in (the test account, at that time). Tell Claude whether it's there, and how long the logs are kept if the page says. If it isn't there, don't go on to the clean-up.
-  Why: these logs will be the only sign-in history left for looking into abuse, the clean-up can't be undone, and the security pages give a time only once you've seen it.
-- [ ] **Last, OK the clean-up migration** (2026-12-27, #621), once you've seen the test sign-in in Logs. Tell Claude in chat, "apply the sign-in log clean-up", and stay in the chat while it runs. Claude counts the entries, applies `20270105_clear_sign_in_log.sql` and counts again: it must be 0. The deleted entries can't be restored. Nobody is signed out. Why: a deleted account should leave as little behind as we can manage on release day.
 
 ### Apple sign-in secret for Android and web (#637)
 
@@ -665,6 +644,18 @@ Added 2026-12-27 by the engineer (issue #794). Friends never see "earned a badge
   Why: friends are how one user brings another, and today a friend's badge never shows in the feed.
 - [x] **Done by Claude, 2026-12-27; nothing to paste.** [claude-roles #113](https://github.com/RiddellMatt/claude-roles/pull/113) merged, and the five launcher tasks (day shift, night shift, standup, Monday brief, Friday clean-up) were replaced with new ones in a new launcher chat. The old tasks are turned off, not deleted.
 - [x] **OK the clean-up migration** (2026-12-27, #619). Tell Claude in chat, "apply the push token clean-up", on any day but Friday: on a Friday a phone could get a second dinner notice. Claude counts the tokens, applies `20270104_push_tokens_without_install_secret.sql` and counts again. The deleted rows can't be restored, and a phone whose row is deleted gets no notices until its next start. Why: every saved token should be protected on release day. **Done 2026-12-27:** Matt said "apply 784 migration" in the day shift's chat; applied at 15:36 UTC as `push_tokens_without_install_secret`. Tokens without a secret: 4 before, 0 after; with a secret: 2, unchanged.
+Added 2026-12-27 by the day shift (issue #621). You chose to stop keeping a copy of the sign-in log in our database and to clear what is there. Do these in order. The switch comes first: if the log is cleared while it's still on, new entries are written again.
+
+- [x] **Switch off the database copy of the sign-in log** (2026-12-27, #621). Done 2026-12-27: Matt switched it off; a test sign-in at 04:46 UTC on 2026-12-28 (11:46pm Eastern on the 27th) wrote no entry. About 2 minutes.
+  1. Open the [Supabase dashboard](https://supabase.com/dashboard/project/wqkllahjpusemdpznxfb) → Authentication → Audit Logs (under Configuration).
+  2. Switch off "Write audit logs to the database", and save if it asks.
+  3. Tell Claude in chat that it's off. Claude reads the database's time, signs in with the test account, checks that no entry was added since, and tells you when it signed in.
+  Why: the entries carry email addresses and stay after an account is deleted. Only the dashboard has this switch.
+- [x] **Then check that Supabase still shows sign-ins** (2026-12-27, #621). Done 2026-12-27: Matt sent a screenshot of the Auth Logs page showing the test sign-in. How long those logs are kept was not read. About 2 minutes, the same day as the switch, after Claude's test sign-in and before the clean-up.
+  1. In the same dashboard, open Logs, set Log Type to Auth, and set Time Range to cover the time Claude gave for its test sign-in.
+  2. Look for that sign-in (the test account, at that time). Tell Claude whether it's there, and how long the logs are kept if the page says. If it isn't there, don't go on to the clean-up.
+  Why: these logs will be the only sign-in history left for looking into abuse, the clean-up can't be undone, and the security pages give a time only once you've seen it.
+- [x] **Last, OK the clean-up migration** (2026-12-27, #621). Done 2026-12-27: Matt said "Yes, apply the sign-in log migration"; applied as `20261228045135 clear_sign_in_log`, 1,491 entries to 0. Was: once you've seen the test sign-in in Logs. Tell Claude in chat, "apply the sign-in log clean-up", and stay in the chat while it runs. Claude counts the entries, applies `20270105_clear_sign_in_log.sql` and counts again: it must be 0. The deleted entries can't be restored. Nobody is signed out. Why: a deleted account should leave as little behind as we can manage on release day.
 - [x] **Approve the wording and merge #639** (2026-12-25, issue #616). Done 2026-12-26: Matt approved the question, the switch and the privacy policy text in chat ("Approve and merge 639"). Claude had Google's paid terms (effective 2026-03-23) read again the same day; they match.
 - [x] **Approve one line of the description** (2026-12-26). Done 2026-12-26: Matt approved it in chat, and App Store Connect reads back "Decanti scores the wines against what you have already rated, with reasons why." The old line promised every wine a score. Nothing else in the listing changed.
 - [x] **Add three secrets in Supabase** (2026-12-25, issue #615). Done 2026-12-26: Matt said in chat that all three are set. Claude can't read them, so whether Apple accepts them shows only in the iPhone check, under [Apple sign-in and account deletion](#apple-sign-in-and-account-deletion-615).

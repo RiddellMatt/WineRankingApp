@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { missedMember, scanCard, scanMenuPhoto, startMissed, withApp } from '../check-helpers.mjs'
 
-export const name = "scan: a free or guest account out of AI scans still gets today's card and the Pro sheet, and a member's other refusals read as before (#564 gap 2, criterion 4)"
+export const name = "scan: a free or guest account out of AI scans gets the Pro sheet and a card with a way on, and a member's other refusals read as before (#564 gap 2, criterion 4; #775)"
 
 const refuse = (status, code, error) => ({ status, body: { error, code, remaining: 0 } })
 const OUT = "You've used your free AI scans. Decanti Pro includes 30 menu and shelf scans a month."
@@ -20,7 +20,7 @@ export const check = async () => {
       await scanMenuPhoto(page, mode)
       await page.locator('.pro-paywall').waitFor()
       assert.deepEqual(await scanCard(page).locator('p').allInnerTexts(), ['No free AI scans left', OUT], where)
-      assert.equal(await scanCard(page).getByRole('button').count(), 0, where)
+      assert.deepEqual(await scanCard(page).locator('button').allInnerTexts(), mode === 'menu' ? ['Use basic scan', 'Go Pro'] : ['Go Pro'], where)
     }))),
     ...[
       ['No AI scans left this month', refuse(429, 'quota_exceeded', "You've used all 30 AI menu and shelf scans this month.")],

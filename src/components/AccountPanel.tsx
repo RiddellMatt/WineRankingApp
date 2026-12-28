@@ -17,7 +17,8 @@ import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
 import { chooseAiScan } from '../lib/aiScanConsentSync'
 import { confirmDeletionWithApple, hasNativeAppleSignIn } from '../lib/appleSignIn'
 import { deleteFailureMessage, deleteMyAccount, mayBeDeleted, type DeleteLogin } from '../lib/deleteAccount'
-import { useProCheckout } from './useProCheckout'
+import { useProCheckout, type ProUnlock } from './useProCheckout'
+import type { ProLink } from '../lib/proLink'
 import { fetchMyTrial, type MyTrial } from '../lib/trialDb'
 import { trialEndLabel } from '../lib/proTrial'
 import { trialIsActive } from '../../supabase/functions/_shared/proTrial'
@@ -70,7 +71,11 @@ interface Props {
   nameLoad?: NameLoad
   onRetryName?: () => void
   /** After StoreKit/RevenueCat unlock; keeps Pro in UI when Supabase sync is still catching up. */
-  onProUnlocked: (opts?: { fromNativeIap?: boolean }) => void
+  onProUnlocked: (opts?: ProUnlock) => void
+  /** The server has missed this member's purchase (#603). */
+  unlinked?: boolean
+  /** Asks the store and the server again. Never buys or restores. */
+  onLinkPro?: () => Promise<ProLink>
   /** `notice`: what the welcome screen says once, after a deletion. */
   /** `accountDeleted`: the server said the account is gone, so this phone leaves it whatever else fails. */
   onSignOut: (notice?: string, accountDeleted?: boolean) => void
@@ -99,6 +104,8 @@ interface Props {
 
 /** Long enough to read the line that says Apple's sheet is coming. */
 const APPLE_NOTICE_MS = 900
+/** Matt reads it (#603). The website's Contact link is the same. */
+const SUPPORT_EMAIL = 'info@decantiwine.com'
 /** A deletion still running after this says so (#662). */
 const DELETE_SLOW_MS = 10_000
 
@@ -125,6 +132,8 @@ export function AccountPanel({
   nameLoad = 'waiting',
   onRetryName,
   onProUnlocked,
+  unlinked = false,
+  onLinkPro,
   onSignOut,
   deleteLogin = 'email',
   guest = false,
@@ -198,6 +207,8 @@ export function AccountPanel({
   /** Then, without a connection, a tap on Save name still says why (`DESIGN.md`, Offline). */
   const nameRefuses = noName && (away || !online)
   const [shareUsage, setShareUsage] = useState(() => !isAnalyticsOptedOut())
+  /** What a purchase or restore said when it couldn't be linked. */
+  const notLinkedNote = useRef<string | null>(null)
   const checkout = useProCheckout({
     signedIn,
     cloudConfigured,
@@ -205,7 +216,10 @@ export function AccountPanel({
     pro,
     profileId: profile?.id,
     onSignIn,
-    onProUnlocked,
+    onProUnlocked: (opts) => {
+      notLinkedNote.current = opts?.syncNote ?? null
+      onProUnlocked(opts)
+    },
     onInfo: setProfileInfo,
   })
   const { path, storeIap, canCheckout, restoreBusy } = checkout
@@ -228,6 +242,29 @@ export function AccountPanel({
     bonusProDays: profile?.bonusProDays,
   })
   const referralOnly = Boolean(pro && profile && !profile.isPro)
+
+  // Someone with Pro from invites whose purchase isn't linked does have Pro, so the card keeps saying so.
+  const invitedNote = unlinked ? referralProNote({ isPro: false, proUntil: profile?.proUntil }) : null
+
+  // Linked, or no subscription after all: the note that it couldn't be linked is out of date.
+  useEffect(() => {
+    if (unlinked || notLinkedNote.current === null) return
+    const note = notLinkedNote.current
+    notLinkedNote.current = null
+    setProfileInfo((said) => (said === note ? '' : said))
+  }, [unlinked])
+
+  const [linking, setLinking] = useState(false)
+  const [linkFailed, setLinkFailed] = useState(false)
+  const linkFailedRef = useRef<HTMLParagraphElement>(null)
+  // What a tap said is gone once the page or the reason for it is.
+  useEffect(() => {
+    if (!unlinked || settingsSection !== 'subscription') setLinkFailed(false)
+  }, [unlinked, settingsSection])
+  // At large text it can arrive under the tab bar.
+  useEffect(() => {
+    if (linkFailed) linkFailedRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [linkFailed])
 
   const [draftRanking, setDraftRanking] = useState(rankingPreference)
   const [rankingBusy, setRankingBusy] = useState(false)
@@ -446,6 +483,15 @@ export function AccountPanel({
     await checkout.restore()
   }
 
+  async function handleLinkPro() {
+    if (!onLinkPro || linking || refuseWithoutConnection()) return
+    setLinkFailed(false)
+    setLinking(true)
+    const result = await onLinkPro()
+    setLinking(false)
+    setLinkFailed(result === 'failed')
+  }
+
   async function handleManageBilling(report: (message: string) => void = setCodeError) {
     report('')
     setBillingBusy(true)
@@ -593,6 +639,7 @@ export function AccountPanel({
         <SettingsMenu
           signedIn={signedIn}
           pro={pro}
+          proNotLinked={unlinked && !invitedNote}
           cloudConfigured={cloudConfigured}
           theme={savedTheme}
           onSelect={(section) => onSettingsSectionChange(section)}
@@ -847,7 +894,9 @@ export function AccountPanel({
             </div>
             {pro ? (
               <p className="sub-status-detail">
-                {referralOnly && inviteProNote
+                {unlinked
+                  ? invitedNote ?? `Your account doesn't have Pro yet. AI scans and adding more than ${FREE_WINE_LIMIT} wines wait for it.`
+                  : referralOnly && inviteProNote
                   ? inviteProNote
                   : trialActive && myTrial
                     ? myTrial.cancelledAt
@@ -914,6 +963,21 @@ export function AccountPanel({
                   See plans
                 </button>
               ) : null}
+            </div>
+          )}
+
+          {unlinked && (
+            <div className="sub-link-pro">
+              <button type="button" className="btn primary sub-cta" disabled={linking} onClick={() => void handleLinkPro()}>
+                {linking ? 'Linking…' : 'Try linking again'}
+              </button>
+              {/* In the page from the start, so that what is put in it is read out. */}
+              <p ref={linkFailedRef} className="auth-info" role="status">
+                {linkFailed ? 'Still not linked. Try again later, or email support.' : ''}
+              </p>
+              <a className="link-btn" href={`mailto:${SUPPORT_EMAIL}`}>
+                Email support
+              </a>
             </div>
           )}
 

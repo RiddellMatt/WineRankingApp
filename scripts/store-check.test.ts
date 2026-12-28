@@ -36,6 +36,9 @@ const sdk = new Proxy({}, {
     const answer = {
       getCustomerInfo: () => ({ customerInfo: fake.cached.get(fake.user) ?? (fake.storeDown ? DOWN() : (fake.live.get(fake.user) ?? NOTHING)) }),
       isAnonymous: () => ({ isAnonymous: fake.user === '$anon' }),
+      getOfferings: () => ({ current: { annual: {}, availablePackages: [] } }),
+      purchasePackage: () => ({ customerInfo: fake.live.get(fake.user) ?? NOTHING }),
+      restorePurchases: () => ({ customerInfo: fake.live.get(fake.user) ?? NOTHING }),
     }[name]?.()
     await fake.before[name]?.()
     if (name === 'logOut') fake.user = '$anon'
@@ -275,4 +278,27 @@ test('a build without a store (web) asks nothing', async () => {
   fake.platform = 'web'
   assert.equal(await (await start()).askStoreForPro(A), 'unknown')
   assert.deepEqual(fake.calls, [])
+})
+
+// #603: only an error said so before, so the app could say Pro was on an account that didn't have it.
+test('a purchase or restore the server answers "not Pro" to says it is not linked, as an error does', async () => {
+  fake.live.set(A, SUBSCRIBED)
+  const note = /We couldn't link it to your account yet\. See More > Subscription\.$/
+  const both = async () => {
+    const store = await start()
+    fake.before = {}
+    await store.syncRevenueCatUser(A)
+    return [await store.purchaseDecantiPro('annual'), await store.restoreDecantiPro(A)]
+  }
+  for (const sync of [async () => ({ synced: true, isPro: false }), async () => ({}), async () => { throw new Error('down') }]) {
+    fake.sync = sync
+    const [bought, restored] = await both()
+    assert.equal(bought.status, 'purchased')
+    assert.match(bought.syncNote, note)
+    assert.equal(restored.restored, true)
+    assert.match(restored.syncNote, note)
+    assert.doesNotMatch(bought.syncNote + restored.syncNote, /Restore purchases/)
+  }
+  fake.sync = async () => ({ synced: true, isPro: true })
+  assert.deepEqual(await both(), [{ status: 'purchased' }, { restored: true }])
 })

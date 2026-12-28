@@ -375,11 +375,11 @@ test('the store saying no ends what it said before, but not a purchase made sinc
   order.storeSaysPro('a', order.start())
   order.storeSaysFree('b', order.start())
   assert.equal(order.answer('a', FREE).isPro, true, 'that was about someone else')
-  order.storeSaysFree('a', order.start())
+  assert.equal(order.storeSaysFree('a', order.start()), true, 'used')
   assert.equal(order.answer('a', FREE).isPro, false)
   const asked = order.start()
   order.unlocked('a', true)
-  order.storeSaysFree('a', asked)
+  assert.equal(order.storeSaysFree('a', asked), false, 'not used')
   assert.equal(order.answer('a', FREE).isPro, true)
   // Nor does a "no" asked before the latest "yes".
   const twice = createProfileOrder()

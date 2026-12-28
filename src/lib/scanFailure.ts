@@ -16,12 +16,16 @@ export interface ScanFailure {
   /** The analytics reason. */
   reason: string
   /**
-   * Offer "Use basic scan": the AI request failed for lack of a connection (or
-   * the server has missed the person's Pro, #564), and the on-device reader can
-   * read the same photo without either.
+   * Offer "Use basic scan": the AI request failed for lack of a connection, or
+   * was refused for want of Pro (#564, #775), and the on-device reader can read
+   * the same photo without either.
    * Never run automatically (#334): the person chooses the lower-quality read.
    */
   basicFallback?: boolean
+  /** Offer "Go Pro": the free AI scans are used up (#775). Read it through `failureOnPlan`. */
+  offerPro?: boolean
+  /** "Try again" leads, ahead of the basic scan: an AI scan of this photo is open again. Set by `failureOnPlan`. */
+  retryLeads?: boolean
 }
 
 export type ScanFailureMode = 'menu' | 'shelf'
@@ -87,11 +91,11 @@ export function scanRequestFailure(
   if (!online) return offlineFailure(mode, true, true)
   const code = error?.code
   // The app shows Pro but the server refused for want of it: it has missed the
-  // purchase (#564). Offering Pro would be wrong. Matt's wording, 2026-12-24.
+  // purchase (#564). Offering Pro would be wrong. Matt's wording, 2026-12-27 (#603).
   if (code === 'pro_required' && pro) {
     return {
       title: "Pro isn't linked yet",
-      detail: 'AI scans start once your account has it. Close Decanti, open it again, then try the scan.',
+      detail: 'AI scans start once your account has it. Tap Try again, or see More > Subscription.',
       anotherPhoto: false,
       retrySame: true,
       scanKept: false,
@@ -107,6 +111,7 @@ export function scanRequestFailure(
       retrySame: false,
       scanKept: false,
       reason: code,
+      ...(code === 'pro_required' && { basicFallback: mode === 'menu', offerPro: true }),
     }
   }
   if (code === 'network_error') {
@@ -170,6 +175,21 @@ function limitTitle(code: string): string {
 /** A limit or unavailable feature: the card says so, with no photo buttons. */
 export function limitFailure(title: string, detail: string, reason: string): ScanFailure {
   return { title, detail, anotherPhoto: false, retrySame: false, scanKept: false, reason }
+}
+
+/** A shelf photo when this phone already counts no free scans left: only AI scan can read a shelf. */
+export function shelfNeedsProFailure(): ScanFailure {
+  return { ...limitFailure('No free AI scans left', 'Pro includes shelf scans.', 'pro_required'), offerPro: true }
+}
+
+/**
+ * The failure as the card offers it right now: someone who has gone Pro since,
+ * or has free scans again (a guest who saved the account), is offered the same
+ * photo again instead of Pro.
+ */
+export function failureOnPlan(failure: ScanFailure, pro: boolean, freeLeft: number): ScanFailure {
+  if (!failure.offerPro || (!pro && freeLeft <= 0)) return failure
+  return { ...failure, offerPro: false, retrySame: true, retryLeads: true }
 }
 
 /** The reason on the card below; the card then offers to turn AI scan on. */
