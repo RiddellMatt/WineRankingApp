@@ -2,7 +2,7 @@
 
 **Who is told:** the owner, by an email to info@decantiwine.com. **How fast:** read it and act within 24 hours.
 
-At most one email goes out per 15-minute window, so a later report in that window gets none of its own. Each time, read every open report (no decision yet), not only the one in the email, and look again before you finish.
+At most one email goes out per 15-minute window, so a later report in that window gets none of its own. Each time, read every open report (no decision yet), not only the one in the email, and look again once the window has ended and before you finish.
 
 ## Read a report
 
@@ -34,8 +34,8 @@ Nothing wrong: change nothing. Someone in danger: contact the police first.
 Don't download, copy or forward it, and open it no more than you must. **Delete no file and no account.**
 
 1. Suspend the account.
-2. Move every file concerned (wine photo, profile photo, share card) within its bucket to a new folder `held-` plus a long random string. Storage > the file > Move. The old address stops working and nobody else can list the new one.
-3. Write the old text and new paths in the alert's email thread, then hide text and links as under "Do it".
+2. Move every file concerned (wine photo, profile photo, share card) within its bucket to a new folder `held-` plus a long random string. Storage > the file > Move. The old address can keep working from caches for about an hour, and the new one opens for anyone who has it, so keep the new paths in your own notes only.
+3. Write the old text in the alert's email thread, never the new paths. Then clear text and delete rows as under "Do it", but delete no file: skip every step there that deletes one.
 4. Report it to the [NCMEC CyberTipline](https://report.cybertip.org). Confirm with a lawyer before launch: what we must report, how fast, and how long to keep the files.
 
 ## Do it
@@ -49,7 +49,7 @@ Don't download, copy or forward it, and open it no more than you must. **Delete 
   where exists (select 1 from jsonb_array_elements(l.items) i where i->>'name' = 'NAME');
   ```
 
-  For each, delete the `image_path` file in `share-cards`, then the row.
+  Double any apostrophe in NAME. A wine with the same name in an unrelated account also matches: act only on rows whose `user_id` is the reported account or a friend of it who shared this wine. For each of those, delete the `image_path` file in `share-cards`, then the row.
 - **Remove a wine's text:** Table Editor > `wines`, clear `notes` and `purchased_at`. If the name or winery is the problem, make it "Removed", and delete the rows in `notifications` whose `payload` holds the wine's ID.
 - **Remove a wine's photo:** Storage > `wine-photos` > account ID > wine ID, delete the files, then set the wine's `photo_urls` to `{}`. Phones can show their copy a while longer.
 - **Remove a name or profile photo:** Table Editor > `profiles`, set `display_name` to "Removed" and `avatar_url` to NULL. Delete the files in Storage > `avatars` > account ID. Delete the account's `wine_shares` and `top_list_shares` rows, and its `share-cards` folder: they can carry the name or photo.
