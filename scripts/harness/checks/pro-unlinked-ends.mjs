@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { openPaywall } from '../index.mjs'
-import { CELLAR_FULL, NAME_21, holdStoreChecks, isPro, later, missedMember, planServer, saveWine, scanCard, scanMenuPhoto, startMissed, tab, tap, typeWine, withApp, withSilentStore } from '../check-helpers.mjs'
+import { CELLAR_FULL, NAME_21, holdStoreChecks, isPro, later, missedMember, planServer, saveWine, scanCard, scanMenuPhoto, startMissed, tab, tap, typeWine, unsentLine, withApp, withSilentStore } from '../check-helpers.mjs'
 
 export const name = "pro: what says a purchase isn't linked goes once it is and not before, whatever answers late, and someone with Pro from invites can link one too (#603)"
 
@@ -92,13 +92,17 @@ export const check = async () => {
       first.answer(what === 'scan' ? REFUSED : CELLAR_FULL)
       if (what === 'scan') await scanCard(page).waitFor()
       if (what === 'typed wine') {
-        await page.getByText("Couldn't save that. Please try again.", { exact: true }).waitFor()
-        await page.locator('.wine-form-modal .modal-header').getByRole('button').first().click()
         await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
+        const reveal = page.locator('.rank-reveal-panel')
+        if (await reveal.waitFor({ timeout: 1500 }).then(() => true, () => false)) await reveal.getByRole('button').last().click()
+        await tab(page, 'Cellar')
+        // Linked by now, so nothing waits for it (#586).
+        assert.doesNotMatch(await page.evaluate(() => window.said.join('\n')), /once Pro is linked/)
+        assert.equal(await unsentLine(page).count(), 0)
       }
       await later(1500)
       assert.match(await line(await subscription(page)), /^Billed through /, what)
-      if (what === 'queued wine') assert.equal(tries, 2, 'the wine went again')
+      if (what !== 'scan') assert.equal(tries, 2, `${what}: went again, once`)
     })
   }
 

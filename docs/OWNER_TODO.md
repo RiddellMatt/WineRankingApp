@@ -12,9 +12,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#815](https://github.com/RiddellMatt/WineRankingApp/pull/815): Limit the notices one person can send another (#614)
-- [ ] [#820](https://github.com/RiddellMatt/WineRankingApp/pull/820): Notices: the app can change only the read mark (#817)
-- [ ] [#823](https://github.com/RiddellMatt/WineRankingApp/pull/823): User reports: an email alert and a written review process (#617)
 - [ ] [#824](https://github.com/RiddellMatt/WineRankingApp/pull/824): A member the server has missed: a wine added online with a full cellar is kept (#586)
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
 - [ ] [#839](https://github.com/RiddellMatt/WineRankingApp/pull/839): reset-profile.sql keeps the badge feed grant (#801)
@@ -28,31 +25,34 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
 2. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 3. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+4. [OK the notice read-mark migration](#notices-the-app-changes-only-the-read-mark-817) in chat, once its pull request has merged: about 2 minutes. Before the notice limits one, or together with it.
+5. [OK the notice limits migration](#limits-on-notices-between-people-614) in chat, once its pull request has merged: about 2 minutes. Before release.
 
 **In your phone's browser or mail**
 
-4. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-5. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
-6. [Search the app name for trademarks](#app-store-listing-421).
-7. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+6. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+7. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+8. [Search the app name for trademarks](#app-store-listing-421).
+9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-8. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-9. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-10. Start the app once after the [push token clean-up](#push-token-clean-up-619), then tell Claude.
-11. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+10. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+11. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+12. Start the app once after the [push token clean-up](#push-token-clean-up-619), then tell Claude.
+13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
-2. [Put the new Supabase key in Codemagic](#publishable-key-in-codemagic-747), before the next TestFlight build: about 3 minutes.
-3. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-4. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
-5. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
-6. [Old image links](#website-badges-and-icon-515) in the emails and listings.
-7. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
-8. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+2. [Email alert for user reports](#email-alert-for-user-reports-617): save a Resend key in Supabase, then OK the migration in chat and say whether the test email arrived.
+3. [Put the new Supabase key in Codemagic](#publishable-key-in-codemagic-747), before the next TestFlight build: about 3 minutes.
+4. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
+5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
+6. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
+7. [Old image links](#website-badges-and-icon-515) in the emails and listings.
+8. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
+9. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
 ### Waiting for the next TestFlight build
 
@@ -71,6 +71,34 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Notices: the app changes only the read mark (#817)
+
+Added 2026-12-28 by the night shift (issue #817). One small migration; it needs no app build.
+
+- [ ] **OK the notice read-mark migration** (2026-12-28, #817), once its pull request has merged. Tell Claude in chat, "apply the notice read-mark migration", and stay in the chat while it runs, about 2 minutes. Claude runs the read-only check written at the top of `20270108_notification_read_mark.sql`, applies the file, and runs the check again. It changes no stored data, and the undo is at the end of the file.
+  Do it before the notice limits migration (#614), or in the same sitting. Don't OK the limits one alone.
+  Claude then marks a notice read as the test account, through the app's own request, and checks it stays read. Nothing for you to do on a phone; if you want to look anyway: with an unread notice, tap the bell, tap "Mark all read", reopen the app, and see it is still read (opening the bell alone marks nothing).
+  Why: it belongs with the notice limits, which are wanted before release.
+
+### Email alert for user reports (#617)
+
+Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. Do these in order, after the pull request has merged. About 10 minutes at a computer, then one reply. How to handle a report: `docs/REPORTS.md`.
+
+- [ ] **1. Make a Resend key that can only send** (2026-12-28, #617). In Resend, open Domains and check that `decantiwine.com` itself says Verified; if only a subdomain is listed, stop and tell Claude which, because the alert is sent from reports@decantiwine.com. Then API Keys > Create API Key: name `report-alert`, permission "Sending access", domain `decantiwine.com`. Copy the key. Never paste it into a chat. Why: a key that can only send can't read or change anything else in Resend.
+- [ ] **2. Save the key in Supabase Vault** (2026-12-28, #617). In the Supabase dashboard: Integrations > Vault > Add new secret, name exactly `report_alert_resend_key`, value the key from step 1. Nothing changes yet. Why: without it a report is saved but no email is sent.
+- [ ] **3. Reply "apply the report alert migration", and stay in the chat** (2026-12-28, #617). Claude checks that the Vault secret exists, by name only, applies `20270109_report_alert.sql`, and checks that no app account can run the new function or read the key. Then it sends one report between the two test accounts. Why: today nothing tells you about a report, and App Review expects quick action on them.
+- [ ] **4. Say whether the test email arrived** (2026-12-28, #617). It should reach info@decantiwine.com within 5 minutes, from "Decanti reports"; look in spam too. Claude then deletes the test report. Why: the database can't see whether Resend accepted the email, so only your inbox proves it works.
+- [ ] **5. Ask a lawyer about reports of sexual content involving a child** (2026-12-28, #617, #828). Three questions: what we must report and to whom, how fast, and how long to keep the files. `docs/REPORTS.md` has a stopgap until then. Tell Claude the answers, or that you accept launching without them. Why: the review process isn't finished without it, and a private place for such files (#828) is specced from the answer.
+
+### Limits on notices between people (#614)
+
+Added 2026-12-27 by the engineer (issue #614). You approved the limits on 2026-12-27. The database part is one migration, and it needs no app build.
+
+- [ ] **OK the notice limits migration** (2026-12-27, #614), once its pull request has merged. Tell Claude in chat, "apply the notice limits migration", and stay in the chat while it runs, about 2 minutes. Claude applies `20270107_notification_limits.sql`, then runs the two read-only checks written at the top of that file: 2 triggers, both on, and 3 functions the app can't call. It changes no stored data, and the undo is at the end of the file.
+  Do the notice read-mark migration (#817, `20270108_notification_read_mark.sql`) first, or in the same sitting. Don't OK this one alone.
+  Afterwards a repeat notice about the same thing within 24 hours isn't sent, including when someone only changes their reaction, and nobody can have more than 50 friend requests waiting.
+  Why: App Review expects protection from unwanted contact, and until this runs only friend lookups are limited.
 
 ### Publishable key in Codemagic (#747)
 

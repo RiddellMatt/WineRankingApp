@@ -1,0 +1,1 @@
+- [ ] iOS, iPhone SE · #614 · signed in, Social > Friends, with the keyboard up send a request that fails: the error under Send request is visible above the keyboard and the tab bar · if wrong: the tap looks ignored · added 2026-12-27.

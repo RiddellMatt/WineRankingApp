@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { USER_ID } from '../backend.mjs'
-import { DOWN, NAME_21, PROFILES, expectUnsent, fullCellar, later, missedMember, outbox, saveWine, signIn, signInFirstPersonAgain, signOut, startMissed, tab, typeWine, wineCard } from '../check-helpers.mjs'
+import { DOWN, NAME_21, PROFILES, expectWaitingForPro, fullCellar, later, missedMember, outbox, saveWine, signIn, signInFirstPersonAgain, signOut, startMissed, tab, typeWine, wineCard } from '../check-helpers.mjs'
 
 export const name = 'held wine: a failed profile read after someone else is no answer, and a save cut off by a force-quit counts as made under Pro (#564, criterion 7)'
 
@@ -16,7 +16,7 @@ export const check = async () => {
       await saveWine(page)
       await later(1000)
       await page.context().setOffline(false)
-      await expectUnsent(page, 1)
+      await expectWaitingForPro(page, 1)
       await signOut(page)
       await page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' }).click()
       await page.locator('.auth-choices').waitFor()
@@ -40,7 +40,7 @@ export const check = async () => {
       await store.asked(3)
       store.answer(3, answer)
       if (answer === 'unconfirmed') {
-        await expectUnsent(page, 1)
+        await expectWaitingForPro(page, 1)
         await wineCard(page, NAME_21).waitFor()
         assert.deepEqual(await outbox(page), [`upsert ${NAME_21}`], answer)
       } else {
