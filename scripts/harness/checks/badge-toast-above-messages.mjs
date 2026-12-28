@@ -38,6 +38,8 @@ const watch = (page, entranceMs = 0) => page.evaluate((entrance) => {
       if (now - life.from < entrance) continue
       const { top, bottom } = box(toast)
       if (top < 0 || bottom > innerHeight) window.badgeWatch.faults.push(`${life.title} off the screen: ${top} to ${bottom}`)
+      // Over a form or a wine's sheet it isn't raised (#843). The toast can arrive as the saved form is closing.
+      if (document.querySelector('.wine-form-modal, .wine-detail-sheet')) continue
       for (const other of document.querySelectorAll('.toast-region .toast, .offline-banner')) {
         const its = box(other)
         if (top < its.bottom && bottom > its.top) window.badgeWatch.faults.push(`${life.title} (${top} to ${bottom}) meets ${other.className} (${its.top} to ${its.bottom})`)
@@ -78,6 +80,7 @@ async function saveWish(page) {
   await page.locator('.wine-form-modal .type-chips').getByText('Red', { exact: true }).click()
   await page.locator('.wine-form-submit').click()
   await until(page, '.badge-toast')
+  await until(page, '.wine-form-modal', 'detached')
 }
 async function endJourney(page) {
   // Pressed from the page: at large text the held message or the stand-in tab bar can be over them.
@@ -187,6 +190,111 @@ const crowded = () => withApp({ account: 'guest', textScale: 150, tabBar: 'ios',
   order.slice(1).forEach((box, i) => assert.ok(box.top >= order[i].bottom, `${i}: ${JSON.stringify(order)}`))
 })
 
+/** On a phone that had no wines, so that the first one saved is its first. */
+const noWines = guestWines(() => [])
+const SE = (page) => page.evaluate(() => {
+  document.documentElement.style.setProperty('--safe-top', '20px')
+  document.documentElement.style.setProperty('--safe-bottom', '49px')
+})
+const press = (locator) => locator.evaluate((button) => button.click())
+const shot = async (page, what) => {
+  if (!process.env.HARNESS_SHOTS) return
+  await later(400)
+  await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/843-${what.replaceAll(/[^\w%]+/g, '-')}.png` })
+}
+
+/** With a form or sheet open: the toasts are where `main` has them and off `clear`. */
+async function heldDown(page, clear, where) {
+  await later(400)
+  await shot(page, where)
+  assert.ok((await page.locator('.badge-toast').count()) > 0, `${where}: a toast shows`)
+  near(await badgeGap(page), await restingGap(page), `${where}: not raised`)
+  for (const [what, field] of Object.entries(clear)) {
+    const box = await field.boundingBox()
+    for (const toast of (await boxes(page)).badges) {
+      assert.ok(toast.top >= box.y + box.height || toast.bottom <= box.y, `${where}: ${what} (${box.y} to ${box.y + box.height}) under a toast (${toast.top} to ${toast.bottom})`)
+    }
+  }
+}
+/** With neither open: above the message, as before. */
+async function raised(page, where) {
+  await shot(page, `${where} closed`)
+  assert.ok((await badgeGap(page)) > (await restingGap(page)) + 1, `${where}: raised again`)
+  const { badges, message } = await boxes(page)
+  const ceiling = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0)
+  const gap = message[0].top - badges.at(-1).bottom
+  // Two toasts and a four-line message don't all fit on a small phone: they stop at the status bar (#845).
+  // The lift is worked out from whole pixels, so at large text the gap can be a pixel or so over 8.
+  if (badges[0].top - ceiling >= 1) assert.ok(gap > 7 && gap < 10, `${where}: ${gap} above the message`)
+}
+/** The app without signal, its messages and toasts kept up. */
+const offlineApp = (options, run) => withApp({ account: 'guest', tabBar: 'ios', ...options }, async (page) => {
+  await page.waitForLoadState('networkidle')
+  await page.context().setOffline(true)
+  await until(page, '.offline-banner')
+  await hold(page)
+  await run(page)
+})
+
+/** #843: "Type it in" again, right after a save that earned a badge. */
+const addForm = (size, theme, textScale) => offlineApp({ size, theme, textScale, routes: nearCurator }, async (page) => {
+  const where = `add form ${size} ${theme} ${textScale}%`
+  await saveWish(page)
+  await until(page, '.toast-region .toast')
+  await tab(page, 'Add')
+  await press(page.getByRole('button', { name: 'Type it in' }))
+  await until(page, '.wine-form-modal')
+  const form = page.locator('.wine-form-modal')
+  await heldDown(page, { 'the wine types': form.locator('.type-chips') }, where)
+  await press(page.locator('.wine-form-modal .sheet-close'))
+  await until(page, '.wine-form-modal', 'detached')
+  await raised(page, where)
+})
+
+/** #843: "Rate it now" after a first save, where the badge toast arrives with the form. */
+const rateNow = (size, theme, textScale) => offlineApp({ size, theme, textScale, routes: noWines }, async (page) => {
+  const where = `rate it now ${size} ${theme} ${textScale}%`
+  await tab(page, 'Add')
+  await press(page.getByRole('button', { name: 'Type it in' }))
+  await page.getByPlaceholder('e.g. Barolo Riserva').fill('First Wine')
+  await page.locator('.wine-form-modal .type-chips').getByText('Red', { exact: true }).click()
+  await press(page.locator('.wine-form-submit'))
+  await press(page.getByRole('button', { name: 'Rate it now' }))
+  await until(page, '.wine-form-modal')
+  await until(page, '.badge-toast')
+  const form = page.locator('.wine-form-modal')
+  await heldDown(page, {
+    'the name': form.getByPlaceholder('e.g. Barolo Riserva'),
+    'the winery': form.getByLabel(/^Winery/),
+    'the vintage': form.getByLabel(/^Vintage/),
+  }, where)
+})
+
+/** #843: a wine opened while the toasts are up, and closed again. */
+const wineSheet = (size, theme, textScale) => offlineApp({ size, theme, textScale, routes: nearJourney }, async (page) => {
+  const where = `wine sheet ${size} ${theme} ${textScale}%`
+  if (size === '375x667') await SE(page)
+  await endJourney(page)
+  await until(page, '.toast-region .toast')
+  await press(page.locator('.cellar-segment-btn').nth(0))
+  await press(page.getByRole('button', { name: /, show details$/ }).first())
+  await until(page, '.wine-detail-sheet')
+  await heldDown(page, { 'the close button': page.locator('.wine-detail-sheet .sheet-close') }, where)
+  await press(page.locator('.wine-detail-sheet .sheet-close'))
+  await until(page, '.wine-detail-sheet', 'detached')
+  await later(200)
+  await raised(page, where)
+})
+
+const overSheets = async () => {
+  // Every size, theme and text size for the pictures; the reported cases otherwise.
+  const every = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => [100, 150].map((scale) => [size, theme, scale])))
+  const run = (flow, cases) => Promise.all((process.env.HARNESS_SHOTS ? every : cases).map((args) => flow(...args)))
+  await run(addForm, [['375x667', 'white', 100]])
+  await run(rateNow, [['375x667', 'red', 150], ['430x932', 'red', 100]])
+  await run(wineSheet, [['375x667', 'red', 150]])
+}
+
 export const check = async () => {
   await Promise.all(['375x667', '430x932'].flatMap((size) => ['red', 'white'].map((theme) => offlineWish(size, theme))))
   await Promise.all([
@@ -196,4 +304,5 @@ export const check = async () => {
     online(endJourney, nearJourney, 'a journey'),
     crowded(),
   ])
+  await overSheets()
 }
