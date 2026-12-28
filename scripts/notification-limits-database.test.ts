@@ -289,14 +289,20 @@ test('criterion 5: the 51st waiting request is refused; answered and cancelled o
   assert.equal(await ask(latest, SENDER, strangers[58]), 1)
 })
 
-test('criterion 5: a request between a blocked pair, whoever blocked, leaves room', async (t) => {
+test('criterion 5: a request to someone who has since blocked the sender leaves room; blocking them yourself does not', async (t) => {
   t.after(() => latest.exec(`delete from public.user_blocks where blocker_id = any (array['${[SENDER, ...strangers].join("','")}']::uuid[])`))
+  const block = (blocker: string, blocked: string) => latest.query(`insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)`, [blocker, blocked])
   for (const person of strangers.slice(0, 50)) await ask(latest, person)
-  await assert.rejects(ask(latest, strangers[52]), TOO_MANY)
-  await latest.query(`insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2), ($3, $4)`, [strangers[0], SENDER, SENDER, strangers[1]])
+
+  // Blocked by the sender, so more can't be sent and then the block lifted.
+  for (const person of strangers.slice(0, 5)) await block(SENDER, person)
+  await assert.rejects(ask(latest, strangers[50]), TOO_MANY)
+  await latest.query(`delete from public.user_blocks where blocker_id = $1`, [SENDER])
+  await assert.rejects(ask(latest, strangers[50]), TOO_MANY)
+
+  await block(strangers[0], SENDER)
   assert.equal(await ask(latest, strangers[50]), 1)
-  assert.equal(await ask(latest, strangers[51]), 1)
-  await assert.rejects(ask(latest, strangers[52]), TOO_MANY)
+  await assert.rejects(ask(latest, strangers[51]), TOO_MANY)
 })
 
 test('criterion 5: at 50 waiting, asking someone already asked or already a friend is still the duplicate error', async () => {

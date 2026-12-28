@@ -17,8 +17,8 @@
 -- And at most 50 friend requests from one person wait for an answer at once. The
 -- next is refused with HTTP 429 (PostgREST reads the status from the error
 -- code). Friendships made by an invite are accepted from the start, so they are
--- not covered. A request between two people with a block, either way, doesn't
--- count, and asking someone already asked gets the usual duplicate error.
+-- not covered. A request to someone who has blocked the sender doesn't count,
+-- and asking someone already asked gets the usual duplicate error.
 --
 -- It only adds: three private functions, two triggers and one index. It changes
 -- no existing policy, function, trigger, table grant, column or row. It can be
@@ -157,14 +157,14 @@ begin
     return NEW;
   end if;
 
-  -- A blocked request is hidden from its sender, who couldn't cancel it.
+  -- A request to someone who has blocked the sender is hidden from the sender,
+  -- who couldn't cancel it.
   if (
     select count(*) from public.friendships f
     where f.requester_id = NEW.requester_id and f.status = 'pending'
       and not exists (
         select 1 from public.user_blocks b
-        where (b.blocker_id = f.requester_id and b.blocked_id = f.addressee_id)
-          or (b.blocker_id = f.addressee_id and b.blocked_id = f.requester_id)
+        where b.blocker_id = f.addressee_id and b.blocked_id = f.requester_id
       )
   ) >= 50 then
     raise exception 'You have a lot of requests waiting. Cancel some, then try again.' using errcode = 'PT429';
