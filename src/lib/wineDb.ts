@@ -21,7 +21,8 @@ function wineStatusFromRow(raw: string | null | undefined): WineStatus {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-function ensureWineId(wine: Wine): Wine {
+/** The database takes only a UUID. */
+export function ensureWineId(wine: Wine): Wine {
   if (UUID_RE.test(wine.id)) return wine
   return { ...wine, id: crypto.randomUUID() }
 }
@@ -154,6 +155,31 @@ export async function upsertWine(
     if (!(await updateStoredWine(userId, row, signal))) throw refused
   }
   return applyCompositeRating(normalized, resolved)
+}
+
+/**
+ * Many saves in one request, all or none, for the queue (#663). `qualifyInvite` is
+ * the caller's. A full free cellar refuses them all: `upsertWine` sorts that out.
+ */
+export async function upsertWinesTogether(
+  userId: string,
+  changes: { wine: Wine; pref?: RankingPreference }[],
+  { signal, waitAgain }: { signal: AbortSignal; waitAgain: WaitAgain },
+): Promise<Wine[]> {
+  for (const { wine } of changes) assertCleanText(wine.notes)
+  const prepared = await Promise.all(
+    changes.map(async ({ wine, pref }) => ({
+      wine: await persistWinePhotos(userId, ensureWineId(wine), signal, waitAgain),
+      pref: pref ?? resolveRankingPreference(),
+    })),
+  )
+  await prepareReferralForSession()
+  stopIfCancelled(signal)
+  waitAgain()
+  const rows = prepared.map(({ wine, pref }) => wineToRow(userId, wine, pref))
+  const { error, status } = await getSupabase().from('wines').upsert(rows).abortSignal(signal)
+  if (error) throw Object.assign(error, { status })
+  return prepared.map(({ wine, pref }) => applyCompositeRating(wine, pref))
 }
 
 /**

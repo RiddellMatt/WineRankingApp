@@ -12,9 +12,8 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#787](https://github.com/RiddellMatt/WineRankingApp/pull/787): Keep a restored backup's wines on the phone until the account has them
 - [ ] [#788](https://github.com/RiddellMatt/WineRankingApp/pull/788): A way out for a member the server has missed (#603)
-- [ ] [#798](https://github.com/RiddellMatt/WineRankingApp/pull/798): Friends feed: let the activity guard rank badge tiers (#794)
+- [ ] [#805](https://github.com/RiddellMatt/WineRankingApp/pull/805): Give the "No free AI scans left" card a way on: basic scan of the same photo, or Go Pro (#775)
 
 ### Do now, on your phone
 
@@ -632,6 +631,38 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+Added 2026-12-27 by the engineer (issue #794). Friends never see "earned a badge": the database refuses every one of these entries because one permission is missing. The fix is a one-line migration. It needs no app build.
+
+- [x] **OK the badge feed migration** (2026-12-27, #794). Done 2026-12-27: Matt said "Proceed" in the day shift chat; applied as `20261228034302 activity_guard_tier_rank_grant`; the permission reads true and the test entry showed one row, "First Pour", rolled back. Tell Claude in chat, "apply the badge feed migration", and stay in the chat while it runs, about 2 minutes. Claude does the rest:
+  1. Reads the permission before. It must say `false`:
+
+     ```sql
+     select has_function_privilege('authenticated', 'private.badge_tier_rank(text)', 'execute') as may_rank;
+     ```
+
+  2. Applies `20270106_activity_guard_tier_rank_grant.sql`, which runs only this:
+
+     ```sql
+     grant execute on function private.badge_tier_rank(text) to authenticated;
+     ```
+
+  3. Reads the permission again. It must say `true`.
+  4. Tries a real badge entry as the test account and takes it back, so nothing is stored or sent. It must show one row, "First Pour":
+
+     ```sql
+     begin;
+     select set_config('request.jwt.claims', json_build_object('sub', id, 'role', 'authenticated')::text, true)
+       from auth.users where email = 'testdecanti@gmail.com';
+     set local role authenticated;
+     insert into public.activity_events (user_id, event_type, payload)
+       select auth.uid(), 'badge_unlock', jsonb_build_object('badge_id', badge_id, 'tier', 'bronze')
+       from public.user_badge_tiers where user_id = auth.uid() and badge_id = 'first_pour'
+       returning event_type, payload;
+     rollback;
+     ```
+
+  Afterwards friends start getting badge notices they haven't been getting. To undo it: `revoke execute on function private.badge_tier_rank(text) from authenticated;`.
+  Why: friends are how one user brings another, and today a friend's badge never shows in the feed.
 - [x] **Done by Claude, 2026-12-27; nothing to paste.** [claude-roles #113](https://github.com/RiddellMatt/claude-roles/pull/113) merged, and the five launcher tasks (day shift, night shift, standup, Monday brief, Friday clean-up) were replaced with new ones in a new launcher chat. The old tasks are turned off, not deleted.
 - [x] **OK the clean-up migration** (2026-12-27, #619). Tell Claude in chat, "apply the push token clean-up", on any day but Friday: on a Friday a phone could get a second dinner notice. Claude counts the tokens, applies `20270104_push_tokens_without_install_secret.sql` and counts again. The deleted rows can't be restored, and a phone whose row is deleted gets no notices until its next start. Why: every saved token should be protected on release day. **Done 2026-12-27:** Matt said "apply 784 migration" in the day shift's chat; applied at 15:36 UTC as `push_tokens_without_install_secret`. Tokens without a secret: 4 before, 0 after; with a secret: 2, unchanged.
 - [x] **Approve the wording and merge #639** (2026-12-25, issue #616). Done 2026-12-26: Matt approved the question, the switch and the privacy policy text in chat ("Approve and merge 639"). Claude had Google's paid terms (effective 2026-03-23) read again the same day; they match.
