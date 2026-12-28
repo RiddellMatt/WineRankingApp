@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from '../../../src/config.ts'
 import { TAB_BAR_PX } from '../index.mjs'
 import { USER_ID } from '../backend.mjs'
-import { NAME_21, SAVED_UNTIL_PRO, assertNeverFree, cardFaults, expectWaitingForPro, forceQuit, fullCellar, later, looks, missedMember, outbox, saveWine, segments, startMissed, typeWine, unsentGone, unsentLine, wineCard } from '../check-helpers.mjs'
+import { NAME_21, SAVED_UNTIL_PRO, assertNeverFree, cardFaults, expectWaitingForPro, forceQuit, fullCellar, later, looks, missedMember, outbox, segments, startMissed, typeWine, unsentGone, unsentLine, wineCard } from '../check-helpers.mjs'
 
 export const name = 'plan: a wine the server refuses online while the screen says Pro is kept on the phone with all that was typed, says so once, and lands once when Pro is linked (#586, criteria 1 to 4 and 9)'
 
