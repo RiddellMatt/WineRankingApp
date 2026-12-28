@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import sharp from 'sharp'
 import { PRO_CONFIG } from '../../src/config.ts'
 import { TAB_BAR_PX, assertTheme, openApp, pageErrors, unansweredRequests } from '../harness/index.mjs'
-import { pngProblems, sha256 } from './captures.mjs'
+import { paintedBottom, pngProblems, sha256 } from './captures.mjs'
 import { routes } from './fixture.mjs'
 import { FORBIDDEN, SETS, SHOTS, THEMES, UNWANTED } from './shots.mjs'
 
@@ -234,7 +234,8 @@ async function problemsOn(page, shot, set, theme) {
   const { cut, parts, floor: end, sheet } = await page.evaluate(survey, shot.sideways)
   problems.push(...cut)
   const inPixels = (px) => Math.round(px * set.pixelRatio)
-  const scaled = ({ x, y, width, height: h, ...rest }) => ({ x: inPixels(x), y: inPixels(y), width: inPixels(width), height: inPixels(h), ...rest })
+  const scaled = ({ x, y, width, height: h, ...rest }) => ({ x: inPixels(x), y: inPixels(y), width: inPixels(width), height: inPixels(h), ...rest,
+    ...(rest.lined ? { paintedBottom: paintedBottom(y + h, set.pixelRatio) } : {}) })
   const boxes = { claim: [], pro: [], parts: parts.map(scaled), floor: inPixels(end),
     // Rounded up: a sheet can start between two pixels, and the upper one is the dimmed screen behind it.
     sheet: sheet && { top: Math.ceil(sheet.top * set.pixelRatio - 0.01), radius: inPixels(sheet.radius) } }

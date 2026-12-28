@@ -67,13 +67,14 @@ export function windowProblems(capture, { from, to, top }) {
     if (box.x < 0 || box.x + box.width > capture.width || box.y < from || box.y + box.height > to) problems.push(`doesn't show all of a ${kind} box at y ${box.y} to ${box.y + box.height} (the picture has ${from} to ${to})`)
   }
   const least = MIN_CARD * capture.pixelRatio
-  for (const { y, height, what, card, lined } of capture.parts) for (const edge of [from, to]) {
+  for (const { y, height, what, card, lined, paintedBottom } of capture.parts) for (const edge of [from, to]) {
     // Rounding moves a letter's box by a pixel; a card's line is one pixel, so there it counts.
     const slack = card ? 0 : 1
     // A card that ends about where the picture does leaves its bottom border as a line along the edge, or slices it.
     if (card && edge === to && y < to - least && Math.abs(y + height - to) < least) problems.push(`puts the bottom line of ${what} on the bottom edge`)
-    // A bordered button or row may end close above the edge, but not on it or a pixel past it: that slack is for letters, and slices a border.
-    if (lined && edge === to && y < to && (y + height === to || y + height === to + 1)) problems.push(`puts the bottom line of ${what} on the bottom edge`)
+    // A bottom border may not be painted on the edge or past it: the pixel of slack below is for letters, and slices a border.
+    // `y + height` can end above where the border is painted, so `paintedBottom` decides; further past, it is a cut.
+    if (lined && edge === to && y < to && paintedBottom >= to && y + height <= to + slack) problems.push(`puts the bottom line of ${what} on the bottom edge`)
     if (y >= edge - slack || y + height <= edge + slack) continue
     if (!card) problems.push(`cuts through ${what} at the ${edge === from ? 'top' : 'bottom'}`)
     else if ((edge === to ? edge - y : y + height - edge) < least) problems.push(`leaves only a line of ${what} at the ${edge === from ? 'top' : 'bottom'}`)
