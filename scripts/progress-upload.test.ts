@@ -38,11 +38,22 @@ let offline = false
 let loseAnswerTo: string | null = null
 /** Requests of this kind wait for the promise first. */
 let holdUp: { kind: string; until: Promise<void> } | null = null
+/** Requests of this kind do their work at once, and their answer waits for the promise. */
+let holdAnswer: { kind: string; until: Promise<void> } | null = null
+/** Every request gets this error. */
+let failWith: { code: string; message: string } | null = null
 
 type Row = Record<string, unknown>
 
 /** What the data API makes of the app's reads and writes. */
 async function dataApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const response = await answerTo(input, init)
+  const kind = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname.replace('/rest/v1/', '')}`
+  if (holdAnswer?.kind === kind) await holdAnswer.until
+  return response
+}
+
+async function answerTo(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input))
   const table = url.pathname.replace('/rest/v1/', '')
   const method = init?.method ?? 'GET'
@@ -52,6 +63,7 @@ async function dataApi(input: RequestInfo | URL, init?: RequestInit): Promise<Re
   requests.push([kind, ...about].join(' '))
   const person = signedIn
   if (offline) throw new TypeError('Failed to fetch')
+  if (failWith) return Response.json({ ...failWith, details: null, hint: null }, { status: 404 })
   if (holdUp?.kind === kind) await holdUp.until
   try {
     const answer = await db.transaction(async (tx) => {
@@ -99,6 +111,7 @@ const vite = await createServer({
 })
 const { createProgressUpload } = await vite.ssrLoadModule('/src/lib/progressUpload.ts')
 const badgeDb = await vite.ssrLoadModule('/src/lib/badgeDb.ts')
+const journeyDb = await vite.ssrLoadModule('/src/lib/journeyDb.ts')
 const events = await vite.ssrLoadModule('/src/lib/activityEventsDb.ts')
 const { STORAGE_PREFIX } = await vite.ssrLoadModule('/src/brand.ts')
 
@@ -116,6 +129,8 @@ test.beforeEach(async () => {
   offline = false
   loseAnswerTo = null
   holdUp = null
+  holdAnswer = null
+  failWith = null
   stored.clear()
 })
 
@@ -411,4 +426,164 @@ test('criterion 10: platinum is sent as gold with rank 4', async () => {
   await settled()
   assert.deepEqual(await tiers(), ['first_pour gold 4'])
   assert.deepEqual(await feed(), ['first_pour platinum'])
+})
+
+/** The sync at launch, reporting to the upload as App.tsx has it do. */
+const launchSync = (upload: ReturnType<typeof uploadFor>, live: Record<string, string>) =>
+  badgeDb.syncEarnedBadgeTiersWithCellar(ME, live, (held: object, earned: object) => upload.synced(ME, held, earned))
+const curatorTries = () => requests.filter((request) => request === 'POST user_badge_tiers curator').length
+
+test('#799, criterion 1: a tier the launch sync was refused is stored when its wine lands before the sync reports it', async () => {
+  await addWines(2, 'wishlist')
+  let sending = true
+  const upload = uploadFor(ME, () => !sending)
+  const gate = Promise.withResolvers<void>()
+  holdAnswer = { kind: 'POST user_badge_tiers', until: gate.promise }
+  const sync = launchSync(upload, { curator: 'bronze' })
+  await settled()
+  assert.equal(curatorTries(), 1, 'refused, and not reported yet')
+
+  await addWines(1, 'wishlist')
+  sending = false
+  upload.sendEnded(ME, true)
+  await settled()
+  assert.equal(curatorTries(), 1, 'nothing is known to wait')
+  assert.deepEqual(await tiers(), [])
+
+  gate.resolve()
+  await sync
+  await settled()
+  assert.deepEqual(await tiers(), ['curator bronze 1'])
+  assert.equal(curatorTries(), 2)
+})
+
+test('#799: a launch sync that began before a progress reset reports nothing after it', async () => {
+  await addWines(2, 'wishlist')
+  const upload = uploadFor()
+  const gate = Promise.withResolvers<void>()
+  holdAnswer = { kind: 'POST user_badge_tiers', until: gate.promise }
+  const sync = launchSync(upload, { curator: 'bronze' })
+  await settled()
+  assert.equal(curatorTries(), 1, 'refused, and not reported yet')
+
+  stored.set(`${STORAGE_PREFIX}.progress-generation.v1`, JSON.stringify({ [ME]: 1 }))
+  requests = []
+  gate.resolve()
+  await sync
+  await settled()
+  upload.sendEnded(ME, true)
+  await settled()
+  assert.deepEqual(requests, [], 'neither sent at once nor kept for later')
+})
+
+test('#799, criterion 2: the sync reports while the wine is on its way, and the tier is stored once the queue ends', async () => {
+  await addWines(2, 'wishlist')
+  let sending = true
+  const upload = uploadFor(ME, () => !sending)
+  await launchSync(upload, { curator: 'bronze' })
+  await settled()
+  assert.equal(curatorTries(), 1, 'only the sync itself, while the wine is on its way')
+  await addWines(1, 'wishlist')
+  sending = false
+  upload.sendEnded(ME, true)
+  await settled()
+  assert.deepEqual(await tiers(), ['curator bronze 1'])
+  assert.equal(curatorTries(), 2)
+})
+
+test('#799, criterion 3: a tier the server keeps refusing gets one try after the launch sync, then none while idle', async () => {
+  await addWines(2, 'wishlist')
+  const upload = uploadFor()
+  await launchSync(upload, { curator: 'bronze' })
+  await settled()
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  const sentOnce = ['GET user_badge_tiers', 'POST user_badge_tiers curator']
+  assert.deepEqual(requests, [...sentOnce, ...sentOnce], 'the sync, then one try')
+  assert.deepEqual(await tiers(), [])
+})
+
+test('#799, criterion 4: with nothing refused at launch, nothing more is asked', async () => {
+  await addWines(1, 'tried')
+  const upload = uploadFor()
+  await launchSync(upload, { first_pour: 'bronze' })
+  await settled()
+  assert.deepEqual(requests, ['GET user_badge_tiers', 'POST user_badge_tiers first_pour'])
+  requests = []
+  await launchSync(upload, { first_pour: 'bronze' })
+  await settled()
+  assert.deepEqual(requests, ['GET user_badge_tiers'], 'already stored')
+})
+
+test('#799, criterion 5: a tier refused at launch is not sent while away, nor after a sign-out, an account switch or a reset', async () => {
+  await addWines(2, 'wishlist')
+  const endings: [string, (upload: ReturnType<typeof uploadFor>) => void][] = [
+    ['away', () => {}],
+    ['signed out', (upload) => upload.open(null)],
+    ['another account', (upload) => upload.open(OTHER)],
+    ['reset', () => stored.set(`${STORAGE_PREFIX}.progress-generation.v1`, JSON.stringify({ [ME]: 1 }))],
+  ]
+  for (const [ending, end] of endings) {
+    const upload = uploadFor(ME, () => ending !== 'away')
+    await launchSync(upload, { curator: 'bronze' })
+    requests = []
+    end(upload)
+    await settled()
+    assert.deepEqual(requests, [], ending)
+  }
+})
+
+/** Row security turns away every write to the table, in Postgres's own words, which name it. */
+async function refusingWrites(table: string, during: () => Promise<void>) {
+  await db.exec(`create policy refuse_all on public.${table} as restrictive for insert to authenticated with check (false)`)
+  try {
+    await during()
+  } finally {
+    await db.exec(`drop policy refuse_all on public.${table}`)
+  }
+}
+
+test('#799, criterion 6: a refused journey is not taken for saved: it waits, and the badge still goes up', async () => {
+  await addWines(3, 'tried')
+  const upload = uploadFor()
+  await refusingWrites('user_journey_completions', async () => {
+    await assert.rejects(journeyDb.markJourneysComplete(ME, ['tuscany']), { code: '42501', message: /user_journey_completions/ })
+    requests = []
+    upload.add(ME, { first_pour: 'bronze' }, ['tuscany'], [unlock('first_pour', 'bronze')])
+    await settled()
+    assert.equal(requests.includes('POST activity_events tuscany'), false, 'its entry is not sent')
+    assert.deepEqual([await journeys(), await tiers(), await feed()], [[], ['first_pour bronze 1'], ['first_pour bronze']])
+  })
+  upload.sendEnded(ME, true)
+  await settled()
+  assert.deepEqual([await journeys(), await feed()], [['tuscany'], ['first_pour bronze', 'tuscany']])
+})
+
+test('#799, criterion 6: refused feed entries are not taken for saved: they wait, and each is tried', async () => {
+  await addWines(3, 'tried')
+  const upload = uploadFor()
+  await refusingWrites('activity_events', async () => {
+    upload.add(ME, { first_pour: 'bronze' }, ['tuscany'], [unlock('first_pour', 'bronze')])
+    await settled()
+    assert.deepEqual(requests.filter((request) => request.startsWith('POST activity_events')), ['POST activity_events first_pour', 'POST activity_events tuscany'])
+    assert.deepEqual([await journeys(), await tiers(), await feed()], [['tuscany'], ['first_pour bronze 1'], []])
+  })
+  upload.sendEnded(ME, true)
+  await settled()
+  assert.deepEqual(await feed(), ['first_pour bronze', 'tuscany'])
+})
+
+test('#799, criterion 7: a table that is not there is ignored quietly, for reads and writes', async () => {
+  for (const error of [
+    { code: '42P01', message: 'relation does not exist' },
+    { code: 'PGRST205', message: 'Could not find the table in the schema cache' },
+  ]) {
+    failWith = error
+    assert.deepEqual(await journeyDb.fetchCompletedJourneys(ME), new Set())
+    assert.deepEqual(await journeyDb.fetchCompletedJourneysForUsers([ME]), new Map([[ME, new Set()]]))
+    await journeyDb.markJourneyComplete(ME, 'tuscany')
+    await journeyDb.markJourneysComplete(ME, ['tuscany'])
+    await events.recordBadgeUnlockEvent(ME, {})
+    await events.recordJourneyCompleteEvent(ME, {})
+    assert.deepEqual(await events.fetchFriendMilestoneEvents([ME]), [])
+  }
 })
