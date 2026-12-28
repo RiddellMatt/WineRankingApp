@@ -94,7 +94,8 @@ appId: com.northline.decanti
     visible: "Second Red, show details"
     timeout: 15000
 - takeScreenshot: reopened-again
-- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal').ok}
+# Maestro sees the message through the launch screen. The server stays away until the app has measured it uncovered.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=line:3:unreachable').ok}
 - extendedWaitUntil:
     notVisible: "Couldn.t reach your account.*"
     timeout: 60000

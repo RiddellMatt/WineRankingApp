@@ -203,15 +203,15 @@ const savedAndDone = async (page) => {
 const line = (page, words) => page.locator('.load-error-message').filter({ hasText: words }).waitFor()
 const lineGoes = (page) => page.locator('.load-error-message').waitFor({ state: 'hidden', timeout: 60_000 })
 const details = (page, name) => page.getByRole('button', { name: `${name}, show details` })
-/** Closed by force and opened again: the phone keeps its files, its preferences and what the app stored. */
+/**
+ * Closed by force and opened again: the phone keeps its files, its preferences and what the app stored.
+ * Doesn't wait for the launch screen to go, as Maestro sees the cellar through it too.
+ */
 const reopen = async (page, meanwhile = async () => {}) => {
   const url = page.url()
-  const opened = (times) => (window.phoneFiles?.['screenshot-log.txt'] ?? '').split('opened=').length > times
-  const before = await page.evaluate(() => window.phoneFiles['screenshot-log.txt'].split('opened=').length)
   await page.goto('about:blank')
   await meanwhile()
   await page.goto(url)
-  await page.waitForFunction(opened, before)
 }
 const picture = (page, name) => page.screenshot({ path: join(out, `${name}.png`) })
 
@@ -261,9 +261,10 @@ const expiredGuest = async (page, mode, seconds) => {
   await reopen(page)
   await line(page, "Couldn't reach your account")
   await picture(page, 'expired-guest-reopened-again')
-  await mode('normal')
+  await mode('normal&after-seen=line:3:unreachable')
   await lineGoes(page)
 }
+const BACK_ONCE_SEEN = 'normal&after-seen=line:2:unreachable'
 const relaunchUnreachable = async (page, mode) => {
   await tryItFirst(page)
   await typeIn(page, 'Simulator Red')
@@ -278,8 +279,21 @@ const relaunchUnreachable = async (page, mode) => {
   await reopen(page)
   await line(page, "Couldn't reach your account")
   await picture(page, 'relaunch-unreachable-reopened')
-  await mode('normal')
+  await mode(BACK_ONCE_SEEN)
   await lineGoes(page)
+}
+/** The app opens again with the server in reach, so the message never comes. Only what the app measured can tell: nothing here waits for the words. */
+const neverSaysSo = async (page, mode) => {
+  await tryItFirst(page)
+  await typeIn(page, 'Simulator Red')
+  await addToCellar(page)
+  await savedAndDone(page)
+  await mode('drop')
+  await typeIn(page, 'Second Red')
+  await addToCellar(page)
+  await savedAndDone(page)
+  await reopen(page, () => mode('normal'))
+  await mode(BACK_ONCE_SEEN)
 }
 const NO_ANSWER = { flow: 'save-no-answer', screen: 'welcome', steps: saveNoAnswer }
 const EXPIRED = { flow: 'expired-guest', screen: 'welcome', steps: expiredGuest }
@@ -350,7 +364,9 @@ const CASES = [
   { ...UNREACHABLE, name: 'the server stays in reach', modes: { drop: 'normal' }, says: /no try to save the second wine was dropped/ },
   { ...UNREACHABLE, name: 'one wine is not drawn', css: '.wine-list li:last-child .wine-name{display:none}', fails: 'kept:2:1:Second-Red+Simulator-Red', logsFail: true },
   { ...UNREACHABLE, name: 'closing the app loses the unsent wine', loseWhenClosed: 'cellar-outbox', fails: 'kept:2:1:Second-Red+Simulator-Red', says: /"Second Red" arrived 0 times, not once/ },
-  { ...UNREACHABLE, name: 'the server never comes back', modes: { normal: 'drop' }, fails: 'line-gone:2' },
+  { ...UNREACHABLE, name: 'the server never comes back', modes: { [BACK_ONCE_SEEN]: 'drop' }, fails: 'line-gone:2' },
+  { ...UNREACHABLE, name: 'the server is back before the launch screen has gone', modes: { [BACK_ONCE_SEEN]: 'normal' }, fails: 'line:2:unreachable' },
+  { ...UNREACHABLE, name: 'the message never comes', steps: neverSaysSo, fails: 'line:2:unreachable' },
   { ...GUEST, name: 'as it is' },
   { ...GUEST, name: 'nothing is listening', steps: async () => {}, server: 'off', fails: 'server-reached' },
   { ...GUEST, name: 'the web view may not read the answers', steps: async () => {}, server: 'no permission', fails: 'server-reached', says: /only the web view's permission request/, asks: 'connection' },
@@ -465,8 +481,17 @@ try {
       }
       await steps(page, mode, seconds).catch((error) => (stopped = error.message.split('\n')[0]))
     }
+    // Nothing is measured before the launch screen has gone.
+    if (own) await page.locator('.app-launch-overlay').waitFor({ state: 'detached' }).catch(() => {})
     await page.waitForTimeout(2000)
     if (!fails && !says) await page.screenshot({ path: join(out, `${flow}-end.png`) })
+    // As scripts/sim-screenshots.sh does, each needed line has up to 10 s to come: the app logs some of them late.
+    // After one that never comes, the rest have had those 10 s too, so a broken case doesn't wait again for each.
+    for (const check of needs) {
+      const until = Date.now() + 10_000
+      while (!has(await log(), check) && Date.now() < until) await page.waitForTimeout(100)
+      if (!has(await log(), check)) break
+    }
     const lines = await log()
     // As scripts/sim-screenshots.sh decides it.
     const missing = needs.filter((check) => !has(lines, check))

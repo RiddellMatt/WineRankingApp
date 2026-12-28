@@ -16,7 +16,7 @@ after(() => Promise.all(closers.map((close) => close())))
 
 type Ask = { method?: string; signal?: AbortSignal; body?: unknown; token?: string; key?: string; headers?: Record<string, string> }
 
-async function standIn(options: { clock?: () => number; savesWaitMs?: number } = {}) {
+async function standIn(options: { clock?: () => number; savesWaitMs?: number; seenWaitMs?: number } = {}) {
   const lines: string[] = []
   const made = createStandIn({ log: (line: string) => void lines.push(line), settleMs: 300, ...options })
   const { port } = await made.listen(0) as { port: number }
@@ -223,6 +223,23 @@ test('a flow can wait for sessions to end, and for tries to save, and a wish tha
   assert.deepEqual(await server.mode('normal&after-saves=2'), { ok: false, line: 'DECANTI_SERVER_MODE FAIL: 1 tries to save a wine were lost, not 2' })
   assert.equal(await outcome(server.ask('/auth/v1/settings', { signal: soon() })), 'no answer', 'it changed anyway')
   for (const wish of ['', 'nonsense', 'toString', 'short-token&seconds=0', 'short-token&seconds=x', 'normal&after-saves=x']) assert.equal((await server.mode(wish)).ok, false, wish)
+})
+
+test('a flow can wait for what the app has measured, which the app can say while nothing else gets through', async () => {
+  const server = await standIn({ seenWaitMs: 1000 })
+  const seen = (check: string) => server.ask(`/stand-in/seen?check=${encodeURIComponent(check)}`)
+  await server.mode('drop')
+  await seen('line:1:unreachable')
+  assert.deepEqual(await server.mode('normal&after-seen=line:2:unreachable'), { ok: false, line: 'DECANTI_SERVER_MODE FAIL: the app never passed line:2:unreachable' })
+  assert.equal(await outcome(server.ask('/auth/v1/settings')), 'dropped', 'it changed anyway')
+  const waiting = server.mode('normal&after-seen=line:2:unreachable')
+  await new Promise((done) => setTimeout(done, 300))
+  assert.equal(await outcome(server.ask('/auth/v1/settings')), 'dropped', 'it did not wait')
+  const said = await seen('line:2:unreachable')
+  assert.deepEqual([said.status, said.headers.get('access-control-allow-origin')], [204, '*'])
+  assert.deepEqual(await waiting, { ok: true, line: 'DECANTI_SERVER_MODE normal' })
+  assert.equal((await server.ask('/auth/v1/settings')).status, 200)
+  assert.equal(server.record.asked.length, 1, 'what the app says about itself is no request of its own')
 })
 
 test('the notifications socket goes the way of the rest', async () => {
