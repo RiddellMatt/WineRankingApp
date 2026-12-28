@@ -14,6 +14,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#815](https://github.com/RiddellMatt/WineRankingApp/pull/815): Limit the notices one person can send another (#614)
 - [ ] [#820](https://github.com/RiddellMatt/WineRankingApp/pull/820): Notices: the app can change only the read mark (#817)
+- [ ] [#823](https://github.com/RiddellMatt/WineRankingApp/pull/823): User reports: an email alert and a written review process (#617)
 
 ### Do now, on your phone
 
