@@ -73,6 +73,7 @@ export const check = async () => {
       await later(6000)
       assert.ok(cap.refused > 1, `${where}: never tried again`)
       assert.equal(await said(), 1, `${where}: said once`)
+      assert.equal(await page.evaluate(() => window.said.filter((one) => /point/i.test(one)).length), 1, `${where}: points once, when kept`)
       await forceQuit(page)
       await page.reload()
       await store.asked(2)

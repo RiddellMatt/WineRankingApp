@@ -203,6 +203,21 @@ export const check = async () => {
         await page.locator('.wine-form-modal').getByRole('alert').getByText("Couldn't save that. Please try again.", { exact: true }).waitFor()
         assert.equal(await page.getByPlaceholder('e.g. Barolo Riserva').inputValue(), NAME_21)
         assert.equal((await said(page)).length, 0)
+        // Mark as tried the same way, and giving up leaves the wine where it was.
+        const form = page.locator('.wine-form-modal')
+        const close = () => form.locator('.modal-header').getByRole('button').first().click()
+        await close()
+        await form.waitFor({ state: 'detached' })
+        await tab(page, 'Cellar')
+        await page.locator('.cellar-segment-btn').nth(1).click()
+        const toTry = page.locator('.wishlist-card').filter({ hasText: 'Brunello di Montalcino' })
+        await toTry.getByRole('button', { name: /Mark as tried/ }).click()
+        await page.locator('.wine-form-submit').click()
+        await form.getByRole('alert').getByText("Couldn't save that. Please try again.", { exact: true }).waitFor()
+        await close()
+        await form.waitFor({ state: 'detached' })
+        await toTry.waitFor()
+        assert.equal((await said(page)).length, 0)
       })
     })(),
     // Wines added without the form: a file from another app, and the three to start with.

@@ -131,6 +131,9 @@ import {
   letGo,
   type OutboxEntry,
   loadOutbox,
+  markWaiting,
+  endWaiting,
+  waitingForPro,
   outboxEntryId,
   queueDelete,
   queueUpsert,
@@ -1130,6 +1133,7 @@ export default function App() {
 
   function endProRefused(userId: string) {
     if (accountRef.current === userId) refusalEndedAtRef.current = performance.now()
+    endWaiting(userId)
     setProRefused((current) => (current?.userId === userId ? null : current))
   }
 
@@ -2430,10 +2434,16 @@ export default function App() {
 
   /** Whether a tried wine waits for Pro, as far as this phone knows: the server took it for a free account's, and it was refused or is past the free limit. */
   function needsProLinked(wine: Wine, newlyTried: boolean): boolean {
+    if (!cloudUser || wine.status === 'wishlist') return false
+    const waiting = waitingForPro(loadOutbox(cloudUser.id))
+    // The refusal itself is forgotten with the app; the wines it left waiting aren't.
+    const known =
+      unlinkedRef.current ||
+      (waiting.length > 0 &&
+        isUnlinked({ accountId, refused: { userId: cloudUser.id, bought: false }, pro: proRef.current, profile: ownProfile }))
     return (
-      unlinkedRef.current &&
-      wine.status !== 'wishlist' &&
-      (unsentChanges.isForPro(wine.id) || (newlyTried && triedCount(winesRef.current) > FREE_WINE_LIMIT))
+      known &&
+      (unsentChanges.isForPro(wine.id) || waiting.includes(wine.id) || (newlyTried && triedCount(winesRef.current) > FREE_WINE_LIMIT))
     )
   }
 
@@ -2505,7 +2515,7 @@ export default function App() {
         if (needsPro && newlyTried) showToast(SAVED_UNTIL_PRO)
         sendSoon()
       }
-      if (needsPro) unsentChanges.waitForPro(cloudUser.id, [wine.id])
+      if (needsPro) waitForPro(cloudUser.id, [wine.id])
     } else if (cloudUser) {
       const userId = cloudUser.id
       // Kept on the phone while it is on its way, in case the app is closed first (#525).
@@ -2565,7 +2575,7 @@ export default function App() {
         }
         if (keepsForPro(userId, [wine], e, sentAt, madeUnderPro)) {
           // As it was held on its way: the photo goes too, unless there is no room for it.
-          holdUpsert(userId, wine, rankingPreference, heldAt, true)
+          holdUpsert(userId, wine, rankingPreference, heldAt, true, true)
           if (isQueued(userId, wine.id)) {
             announceKept()
             // It waits for its own account, and is no news to anyone else.
@@ -2696,6 +2706,10 @@ export default function App() {
     restoredRef.current = null
     if (viewRef.current !== 'cellar' && waiting.some((id) => restored.ids.has(id))) showError(unsentMessage(waiting.length))
   }
+  function waitForPro(userId: string, wineIds: string[]) {
+    markWaiting(userId, wineIds)
+    unsentChanges.waitForPro(userId, wineIds)
+  }
   /** The account whose queue has a wine the free cap refused, kept because the server may have missed a purchase (#564). */
   const heldForProRef = useRef<string | null>(null)
   /**
@@ -2714,7 +2728,8 @@ export default function App() {
     if (!proRef.current && undecided && loaded && !launchRunningRef.current) setProfileRetry((n) => n + 1)
     heldForProRef.current = userId
     noteProRefused(userId, sentAt)
-    unsentChanges.waitForPro(userId, [outboxEntryId(entry)])
+    // Those it left waiting before a restart are counted with it: they may not be asked about again.
+    waitForPro(userId, [outboxEntryId(entry), ...waitingForPro(loadOutbox(userId))])
     return true
   }
   /**
@@ -2726,14 +2741,14 @@ export default function App() {
     if (accountRef.current !== userId) return madeUnderPro
     const [first] = wines
     if (!first || !holdForPro(userId, error, { op: 'upsert', wine: first, queuedAt: 0, ...(madeUnderPro && { pro: true as const }) }, sentAt, false)) return false
-    unsentChanges.waitForPro(userId, wines.map((wine) => wine.id))
+    waitForPro(userId, wines.map((wine) => wine.id))
     return true
   }
   /** The same for wines added together: all of them wait, or none when the phone has no room. */
   function keepTogetherForPro(userId: string, wines: Wine[], error: unknown, sentAt: number, madeUnderPro: boolean): boolean {
     if (!keepsForPro(userId, wines, error, sentAt, madeUnderPro)) return false
     const before = loadOutbox(userId)
-    if (queueWhatFits(userId, wines, rankingPreference, Date.now(), true).length > 0) {
+    if (queueWhatFits(userId, wines, rankingPreference, Date.now(), true, true).length > 0) {
       saveOutbox(userId, before)
       return false
     }
@@ -2790,6 +2805,10 @@ export default function App() {
       holding ||= held
       return held
     }
+    // Once one is held, the server would only say no to the other wines waiting for Pro.
+    // They go with the next send, which linking Pro starts (#586).
+    const holdsBack = (entry: OutboxEntry) =>
+      holding && entry.op === 'upsert' && entry.wine.status !== 'wishlist' && (entry.waits === true || unsentChanges.isForPro(entry.wine.id))
     // By wine: what this send got into the account, which leaves the queue when it ends.
     const through = new Set<string>()
     let unanswered = false
@@ -2816,6 +2835,7 @@ export default function App() {
         through.delete(outboxEntryId(entry))
       }
       const result = await flushOutbox(queued, {
+        holdsBack,
         // Without an answer it ends and is tried again later: nothing else is sent while it is out (#580).
         upsert: async (wine, pref) => {
           sentAt = performance.now()
