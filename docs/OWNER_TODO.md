@@ -70,10 +70,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] **Delete the branch `claude/648-negative-throwaway` on GitHub** (2026-12-28, day shift, #648). On the repository's Branches page, find it and press the bin. It holds one commit that breaks the app on purpose (the save wait set to 14 seconds) for the simulator run that had to fail; the run is done and a session can't delete branches from here. Can wait. Why: nobody should ever build or merge from it.
 
-### Merge #861: the simulator guide's wording (#860)
-
-- [ ] **Press Merge on pull request #861, or say "merge #861" in a chat** (2026-12-28, day shift, #860). It corrects five phrases in section 7 of `mobile/CODEMAGIC_SETUP.md` so the guide matches what the simulator runs showed; QA passed it and the gate labelled it `gate:auto`, but the file is outside `docs/`, so only you merge it. Nothing to apply or deploy. Why: until then the guide still says `relaunch-unreachable` has never passed on a simulator, which the next shift would read as true.
-
 ### Email alert for user reports (#617)
 
 Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. Do these in order, after the pull request has merged. About 10 minutes at a computer, then one reply. How to handle a report: `docs/REPORTS.md`.
@@ -646,6 +642,8 @@ Added 2026-12-28 by the engineer (issue #802). If two phones send the same badge
 Added 2026-12-28 by the day shift (pull request #852, issue #648).
 
 - [x] **Say "merge #852" in the day shift's chat or the Decisions chat** (2026-12-28, #852 at `d088441`). It is test tooling only: the stand-in server's hang, drop, error and short-token modes and three simulator flows. QA passed the final commit and the gate labelled it `gate:auto`; it is left for you only because it changes `mobile/CODEMAGIC_SETUP.md` and `scripts/sim-screenshots.sh`, which no session may merge. Nothing changes for users. Why: until it is on `main`, the next simulator batch can't run the three flows that take save-while-unreachable checks off your phone list. Done 2026-12-28: merged as `de9963c4` after Matt said "Yes" in the day shift's chat.
+- [x] **Press Merge on pull request #861, or say "merge #861" in a chat** (2026-12-28, day shift, #860). It corrects five phrases in section 7 of `mobile/CODEMAGIC_SETUP.md` so the guide matches what the simulator runs showed; QA passed it and the gate labelled it `gate:auto`, but the file is outside `docs/`, so only you merge it. Nothing to apply or deploy. Why: until then the guide still says `relaunch-unreachable` has never passed on a simulator, which the next shift would read as true.
+  Done 2026-12-28: merged as `28d0b65d` on Matt's "Yes" in the day shift's chat.
 Added 2026-12-28 by the night shift (issue #817). One small migration; it needs no app build.
 
 - [x] **OK the notice read-mark migration** (2026-12-28, #817), once its pull request has merged. Tell Claude in chat, "apply the notice read-mark migration", and stay in the chat while it runs, about 2 minutes. Claude runs the read-only check written at the top of `20270108_notification_read_mark.sql`, applies the file, and runs the check again. It changes no stored data, and the undo is at the end of the file.
