@@ -159,6 +159,7 @@ export function FriendsPanel({
   const [togglingReactionKey, setTogglingReactionKey] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
+  const formErrorRef = useRef<HTMLParagraphElement>(null)
   /** The feed couldn't load and there's nothing older to show. */
   const [feedLoadFailed, setFeedLoadFailed] = useState(false)
   const [feedRetry, setFeedRetry] = useState(0)
@@ -372,6 +373,13 @@ export function FriendsPanel({
       setInviteMessage("Couldn't copy the link.")
     }
   }
+
+  // The line under "Send request" can appear behind the tab bar.
+  useEffect(() => {
+    if (!error) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    formErrorRef.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+  }, [error])
 
   async function handleAddFriend() {
     const may = takeLine()
@@ -755,7 +763,11 @@ export function FriendsPanel({
               </button>
             </div>
             {info && <p className="auth-info">{info.text}</p>}
-            {error && <p className="form-error">{error}</p>}
+            {error && (
+              <p className="form-error" ref={formErrorRef}>
+                {error}
+              </p>
+            )}
           </section>
 
           {outgoing.length > 0 && (

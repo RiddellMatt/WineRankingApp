@@ -289,6 +289,26 @@ test('criterion 5: the 51st waiting request is refused; answered and cancelled o
   assert.equal(await ask(latest, SENDER, strangers[58]), 1)
 })
 
+test('criterion 5: a request between a blocked pair, whoever blocked, leaves room', async (t) => {
+  t.after(() => latest.exec(`delete from public.user_blocks where blocker_id = any (array['${[SENDER, ...strangers].join("','")}']::uuid[])`))
+  for (const person of strangers.slice(0, 50)) await ask(latest, person)
+  await assert.rejects(ask(latest, strangers[52]), TOO_MANY)
+  await latest.query(`insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2), ($3, $4)`, [strangers[0], SENDER, SENDER, strangers[1]])
+  assert.equal(await ask(latest, strangers[50]), 1)
+  assert.equal(await ask(latest, strangers[51]), 1)
+  await assert.rejects(ask(latest, strangers[52]), TOO_MANY)
+})
+
+test('criterion 5: at 50 waiting, asking someone already asked or already a friend is still the duplicate error', async () => {
+  for (const person of strangers.slice(0, 50)) await ask(latest, person)
+  await answer(latest, strangers[0])
+  await ask(latest, strangers[50])
+  await answer(latest, strangers[1], 'declined')
+  await ask(latest, strangers[51])
+  // Asked and waiting, friends, and turned down.
+  for (const person of [strangers[2], strangers[0], ANN, strangers[1]]) await assert.rejects(ask(latest, person), { code: '23505' })
+})
+
 test("criterion 5: a request in someone else's name, or a guest's, is refused as before", async () => {
   for (const person of strangers.slice(0, 50)) await ask(latest, person)
   for (const db of [before, latest]) {

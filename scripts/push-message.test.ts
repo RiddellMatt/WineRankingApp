@@ -191,3 +191,23 @@ test('short, normal names read exactly as before in every kind of notice', () =>
   for (const [type, payload, line] of lines) assert.equal(buildPushMessage({ type, payload, actorName: "Zoë O'Neil" }).body, line)
   assert.equal(requestFrom('👨‍👩‍👧 Lee'), '👨‍👩‍👧 Lee sent you a friend request')
 })
+
+test('invisible and direction characters are taken out before the blank and blocked-phrase checks', () => {
+  const someone = 'Someone sent you a friend request'
+  for (const blank of ['\u200B', '\u200D', '\u200C\u2060', '\u202E\u2066', '\u00AD\u3164', '\uFE0F', '\u{E0041}']) assert.equal(requestFrom(blank), someone, JSON.stringify(blank))
+  for (const hidden of ['sh\u200Bit', 'sh\u200Dit', 'sh\u200Cit', 'po\u00ADrn', 'sh\uFE0Fit', 'f\u2060uck', '\u202Eshit']) assert.equal(requestFrom(hidden), someone, JSON.stringify(hidden))
+  assert.equal(requestFrom('Al\u202Eex\u200B \u2067Mo\u200Dreau\u200F'), 'Alex Moreau sent you a friend request')
+})
+
+test('joiners that shape emoji and names are kept', () => {
+  const names = [
+    '👨‍👩‍👧 Lee',
+    '🧑🏽‍🦰 Ana',
+    '🏳️‍🌈 Sam',
+    '🐈‍⬛ Kit',
+    '🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} Ewan',
+    'علی\u200Cرضا',
+    'ശ്രീമാന\u0D4D\u200D',
+  ]
+  for (const name of names) assert.equal(requestFrom(name), `${name} sent you a friend request`, JSON.stringify(name))
+})

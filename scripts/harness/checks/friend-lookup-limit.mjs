@@ -73,9 +73,18 @@ export const check = async () => {
       await send.click()
       await message.filter({ hasText: 'No account found with that email.' }).waitFor()
 
+      // Scrolled only far enough to see "Send request": the reply under it brings itself into view.
+      const sendSeesReply = async (words) => {
+        await send.evaluate((element) => element.scrollIntoView({ block: 'end' }))
+        await send.click()
+        await message.filter({ hasText: words }).waitFor()
+        // Past the smooth scroll.
+        await page.waitForTimeout(600)
+        await assertClearOfTabBar(message)
+        if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/sent-${words === LIMIT ? 'limit' : 'waiting'}-${where.replaceAll(' ', '-')}.png` })
+      }
       answer = { status: 429, body: { error: LIMIT, code: 'rate_limited' } }
-      await send.click()
-      await message.filter({ hasText: LIMIT }).waitFor()
+      await sendSeesReply(LIMIT)
       assert.equal(await message.innerText(), LIMIT, where)
       assert.equal(await box.inputValue(), 'nobody@example.com', `${where}: what was typed is kept`)
       assert.equal(lookups, 2, `${where}: not sent again by itself`)
@@ -91,8 +100,7 @@ export const check = async () => {
 
       tooManyWaiting = true
       answer = { status: 200, body: { profile: PEOPLE[3] } }
-      await send.click()
-      await message.filter({ hasText: WAITING }).waitFor()
+      await sendSeesReply(WAITING)
       assert.equal(await message.innerText(), WAITING, where)
       assert.equal(await box.inputValue(), 'nobody@example.com', `${where}: what was typed is kept`)
       await readable('waiting')

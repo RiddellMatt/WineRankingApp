@@ -100,13 +100,26 @@ const BLOCKED_PHRASES = [
 ]
 const BLOCKED_PATTERN = new RegExp(`\\b(?:${BLOCKED_PHRASES.map((phrase) => phrase.replaceAll(' ', '\\s+')).join('|')})\\b`, 'i')
 
+/** Characters that show nothing or turn the text around. Tags stay where they spell out a flag (after 🏴). */
+const INVISIBLE =
+  /\u034F|\u17B4|\u17B5|[\u00AD\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0]|(?<![\u{1F3F4}\u{E0020}-\u{E007E}])[\u{E0000}-\u{E007F}]/gu
+/**
+ * The two joiners (U+200C, U+200D) stay only where they change how text looks: between emoji,
+ * and after a letter of a script that joins its letters, as in Persian and Indian names.
+ */
+const STRAY_JOINER =
+  /(?<!(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])[\p{L}\p{M}]|[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F](?=\u200D\p{Extended_Pictographic}))[\u200C\u200D]/gu
+
+/** What someone reading it would see, for the blank and blocked-phrase checks. */
+const visible = (text: string) => text.replace(/\p{Default_Ignorable_Code_Point}/gu, '').trim()
+
 /** Text a person wrote, as a push carries it: one line, at most `max` characters, or `instead` if it is blank or has a blocked phrase. */
 function personText(text: string, max: number, instead: string): string {
-  const line = text.replace(/[\s\p{Cc}]+/gu, ' ').trim()
+  const line = text.replace(INVISIBLE, '').replace(STRAY_JOINER, '').replace(/[\s\p{Cc}]+/gu, ' ').trim()
   const characters = Array.from(line)
   const short = characters.length > max ? `${characters.slice(0, max - 1).join('').trimEnd()}…` : line
   // The short form too: the cut can leave a phrase standing on its own.
-  return !short || BLOCKED_PATTERN.test(line) || BLOCKED_PATTERN.test(short) ? instead : short
+  return !visible(short) || BLOCKED_PATTERN.test(visible(line)) || BLOCKED_PATTERN.test(visible(short)) ? instead : short
 }
 
 export function buildPushMessage(input: {
