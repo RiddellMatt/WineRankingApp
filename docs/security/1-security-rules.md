@@ -10,7 +10,7 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). Tests are in
 | People can add, change and delete only their own wines and reactions, add and change only their own badge levels, and add and remove only their own blocks. They can add their own reports and shared links, but no rule lets them change or delete those. | Live: every insert, update and delete policy on these tables is tied to the signed-in account; reports and shared links have an insert policy only |
 | The app can't change Pro status, invite rewards, free scan bonuses or the account's email in a profile. 15 fields go back to their old value. | Live: `protect_profile_entitlements`. Code: `profiles-update-policy.test.ts` covers four of them |
 | A friend request can be answered only by the person who got it. Guests can't send one. | Live: `guard_friendship_update`, policy `friendships_insert_not_guest` |
-| Badge and journey news is rebuilt by the server from its own list, so its text can't be made up. | Live: `guard_activity_event`. Code: `activity-event-guard.test.ts` (the lists match) |
+| Badge and journey news is rebuilt by the server from its own list, so its text can't be made up. | Live: `guard_activity_event`. Code: `activity-event-guard.test.ts` (the lists match), `activity-badge-grant.test.ts` (an unearned badge, or one for someone else, is refused) |
 | The free limit of 20 tasted wines is enforced by the server. The wishlist isn't limited. | Live: `enforce_free_cellar_cap`. Code: `free-cellar-cap.test.ts` |
 | Uploads must be images. The limit is 5 MB for profile photos, scans and share cards, and 10 MB for wine photos. Share cards must be PNG. | Live: storage bucket settings |
 | People can upload only into their own folder. | Live: storage policies |
