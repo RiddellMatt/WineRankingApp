@@ -16,7 +16,8 @@ import { SAVE_WAIT_MS, withTimeLimit } from './timeLimit'
  * matters: the wine first, then journeys (Pathfinder counts them), then tiers,
  * then the feed entries, which need their tier or journey stored. What is
  * refused or gets no answer waits in memory for the next wine sent or cellar
- * change. Nobody is told: the badge is already on this phone.
+ * change; a tier refused in the progress sync gets one try of its own first
+ * (#799). Nobody is told: the badge is already on this phone.
  */
 
 export interface ProgressServer {
@@ -184,6 +185,8 @@ export function createProgressUpload(ready: (userId: string) => boolean, server:
       if (!w) return
       w.held = held
       w.earned = maxTierSnapshot(w.earned, earned)
+      // The wine a refused tier needed may have arrived since, before this said what was refused: its `sendEnded` found nothing waiting.
+      if (raisedTiers(w.earned, w.held).length > 0) send(w)
     },
     /** A send to the account ended. `changed`: it got a wine there, or took one away. */
     sendEnded(userId: string, changed: boolean) {

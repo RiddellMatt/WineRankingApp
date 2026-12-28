@@ -26,13 +26,9 @@ export interface ActivityEventRow {
   created_at: string
 }
 
+/** By code only: a refused write names the table too, and must not pass for saved (#799). */
 export function isMissingActivityEventsTable(error: PostgrestError | null): boolean {
-  if (!error) return false
-  return (
-    error.code === '42P01' ||
-    error.code === 'PGRST205' ||
-    /activity_events/i.test(error.message ?? '')
-  )
+  return error?.code === '42P01' || error?.code === 'PGRST205'
 }
 
 export async function recordBadgeUnlockEvent(
