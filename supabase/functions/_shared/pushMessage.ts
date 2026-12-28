@@ -80,12 +80,43 @@ export async function senderName(
   }
 }
 
+/** The longest name and wine name a push carries, in characters, "…" included. */
+export const MAX_NAME = 40
+export const MAX_WINE_NAME = 80
+
+/** The same list as src/lib/contentFilter.ts, which this function can't import. push-message.test.ts compares them. */
+const BLOCKED_PHRASES = [
+  'kill yourself',
+  'nigger',
+  'nigga',
+  'faggot',
+  'retard',
+  'cunt',
+  'bitch',
+  'fuck',
+  'shit',
+  'porn',
+  'kys',
+]
+const BLOCKED_PATTERN = new RegExp(`\\b(?:${BLOCKED_PHRASES.map((phrase) => phrase.replaceAll(' ', '\\s+')).join('|')})\\b`, 'i')
+
+/** Text a person wrote, as a push carries it: one line, at most `max` characters, or `instead` if it is blank or has a blocked phrase. */
+function personText(text: string, max: number, instead: string): string {
+  const line = text.replace(/[\s\p{Cc}]+/gu, ' ').trim()
+  const characters = Array.from(line)
+  const short = characters.length > max ? `${characters.slice(0, max - 1).join('').trimEnd()}…` : line
+  // The short form too: the cut can leave a phrase standing on its own.
+  return !short || BLOCKED_PATTERN.test(line) || BLOCKED_PATTERN.test(short) ? instead : short
+}
+
 export function buildPushMessage(input: {
   type: PushNotificationType
   payload: Record<string, unknown>
   actorName: string
 }): PushMessage {
-  const { type, payload, actorName } = input
+  const { type, payload } = input
+  const actorName = personText(input.actorName, MAX_NAME, UNNAMED_SENDER)
+  const wine = personText(String(payload.wine_name ?? ''), MAX_WINE_NAME, 'a wine')
   const title = 'Decanti'
   switch (type) {
     case 'reaction': {
@@ -100,7 +131,6 @@ export function buildPushMessage(input: {
         }
       }
       const verb = payload.event_type === 'saved_to_try' ? 'want-to-try save' : 'wine log'
-      const wine = String(payload.wine_name ?? 'a wine')
       return {
         title,
         body: `${actorName} reacted ${emoji} to your ${verb} — ${wine}`,
@@ -154,14 +184,12 @@ export function buildPushMessage(input: {
         deepLink: pushDeepLink('feed'),
       }
     }
-    case 'wine_with_friend': {
-      const wine = String(payload.wine_name ?? 'a wine')
+    case 'wine_with_friend':
       return {
         title,
         body: `${actorName} tried ${wine} with you`,
         deepLink: pushDeepLink('feed'),
       }
-    }
     default:
       return { title, body: 'You have a new notification', deepLink: pushDeepLink('feed') }
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { buildPushMessage, type PushNotificationType, senderName, shouldSendPushForType } from '../supabase/functions/_shared/pushMessage.ts'
+import { buildPushMessage, MAX_NAME, MAX_WINE_NAME, type PushNotificationType, senderName, shouldSendPushForType } from '../supabase/functions/_shared/pushMessage.ts'
 
 const enabled = {
   enabled: true,
@@ -121,4 +121,73 @@ test('a reaction to a wine reads as before', () => {
     assert.equal(reactionBody({ ...wine, event_type: 'logged' }), `Sam reacted ${emoji} to your wine log — Barolo`)
     assert.equal(reactionBody({ ...wine, event_type: 'saved_to_try' }), `Sam reacted ${emoji} to your want-to-try save — Barolo`)
   }
+})
+
+// Bounds on the text a person wrote (#614).
+const WINE_LINES: [PushNotificationType, Record<string, unknown>, (wine: string) => string][] = [
+  ['wine_with_friend', {}, (wine) => `Alex tried ${wine} with you`],
+  ['reaction', { reaction_type: 'nice', event_type: 'logged' }, (wine) => `Alex reacted 👏 to your wine log — ${wine}`],
+  ['reaction', { reaction_type: 'nice', event_type: 'saved_to_try' }, (wine) => `Alex reacted 👏 to your want-to-try save — ${wine}`],
+]
+const requestFrom = (actorName: string) => buildPushMessage({ type: 'friend_request', payload: {}, actorName }).body
+const characters = (text: string) => Array.from(text).length
+
+test('a push is one short line, however long the name or wine name is', () => {
+  const long = ['x'.repeat(100_000), 'Long name '.repeat(5_000), '🍷'.repeat(5_000), 'line\r\n\u2028\u2029\u0085\tbreak '.repeat(5_000)]
+  for (const text of long) {
+    for (const type of TYPES) {
+      const { title, body } = buildPushMessage({ type, payload: { wine_name: text }, actorName: text })
+      assert.equal(title, 'Decanti')
+      assert.ok(characters(body) <= MAX_NAME + MAX_WINE_NAME + 80, `${type}: ${characters(body)}`)
+      assert.doesNotMatch(body, /[\p{Cc}\u2028\u2029]/u, type)
+      assert.ok(body.isWellFormed(), `${type}: an emoji cut in half`)
+    }
+  }
+  assert.equal(requestFrom('x'.repeat(41)), `${'x'.repeat(39)}… sent you a friend request`)
+  assert.equal(requestFrom('x'.repeat(40)), `${'x'.repeat(40)} sent you a friend request`)
+  assert.equal(requestFrom(' Alex\n\nMoreau\t'), 'Alex Moreau sent you a friend request')
+  assert.equal(requestFrom(' \n '), 'Someone sent you a friend request')
+  for (const [type, payload, line] of WINE_LINES) {
+    const body = (wine_name: unknown) => buildPushMessage({ type, payload: { ...payload, wine_name }, actorName: 'Alex' }).body
+    assert.equal(body('y'.repeat(81)), line(`${'y'.repeat(79)}…`))
+    assert.equal(body('y'.repeat(80)), line('y'.repeat(80)))
+    assert.equal(body('Gavi\ndi Gavi'), line('Gavi di Gavi'))
+    for (const none of [undefined, null, '', ' \n']) assert.equal(body(none), line('a wine'))
+  }
+})
+
+test('a blocked phrase is replaced: "Someone" for a name, "a wine" for a wine', () => {
+  // The last one matches only once it is cut.
+  for (const phrase of ['Shit', 'kill\n yourself', `ok ${'x'.repeat(60)} porn`]) assert.equal(requestFrom(phrase), 'Someone sent you a friend request', phrase)
+  assert.equal(requestFrom(`${'x'.repeat(34)} shitake`), 'Someone sent you a friend request')
+  for (const [type, payload, line] of WINE_LINES) {
+    assert.equal(buildPushMessage({ type, payload: { ...payload, wine_name: 'Old SHIT 2019' }, actorName: 'Alex' }).body, line('a wine'))
+  }
+  for (const fine of ['Scunthorpe Red', 'Shitake Hill']) assert.equal(requestFrom(fine), `${fine} sent you a friend request`)
+})
+
+test("the push function's blocked phrases are the app's", () => {
+  const phrases = (file: string) => /BLOCKED_PHRASES = \[([^\]]*)\]/.exec(readFileSync(file, 'utf8'))![1].match(/'[^']+'/g)
+  const app = phrases('src/lib/contentFilter.ts')
+  assert.ok(app!.length > 5)
+  assert.deepEqual(phrases('supabase/functions/_shared/pushMessage.ts'), app)
+})
+
+test('short, normal names read exactly as before in every kind of notice', () => {
+  const badge = { badge_icon: '🍷', badge_title: 'First Pour', tier: 'gold' }
+  const lines: [PushNotificationType, Record<string, unknown>, string][] = [
+    ['reaction', { reaction_type: 'cheers', event_type: 'logged', wine_name: "Château d'Yquem 2015" }, "Zoë O'Neil reacted 🥂 to your wine log — Château d'Yquem 2015"],
+    ['reaction', { reaction_type: 'fire', event_type: 'badge_unlock', milestone_title: 'Globetrotter' }, "Zoë O'Neil reacted 🔥 to your Globetrotter badge"],
+    ['friend_request', {}, "Zoë O'Neil sent you a friend request"],
+    ['friend_accepted', {}, "Zoë O'Neil accepted your friend request"],
+    ['friend_badge_unlock', badge, "Zoë O'Neil earned 🍷 First Pour — Gold"],
+    ['friend_journey_complete', { journey_icon: '🍇', journey_title: 'Riesling Run' }, "Zoë O'Neil completed 🍇 Riesling Run"],
+    ['wine_with_friend', { wine_name: 'Gevrey-Chambertin 1er Cru "Les Cazetiers"' }, 'Zoë O\'Neil tried Gevrey-Chambertin 1er Cru "Les Cazetiers" with you'],
+    ['referral_joined', {}, "Zoë O'Neil joined with your invite. You get a month of Pro when they subscribe."],
+    ['referral_qualified', { role: 'invited' }, "Zoë O'Neil's invite counted. You have extra free AI scans."],
+    ['referral_qualified', { role: 'referrer' }, "Zoë O'Neil rated a wine with your invite. You get a month of Pro when they subscribe."],
+  ]
+  assert.deepEqual([...new Set(lines.map(([type]) => type))].sort(), [...TYPES].sort())
+  for (const [type, payload, line] of lines) assert.equal(buildPushMessage({ type, payload, actorName: "Zoë O'Neil" }).body, line)
+  assert.equal(requestFrom('👨‍👩‍👧 Lee'), '👨‍👩‍👧 Lee sent you a friend request')
 })

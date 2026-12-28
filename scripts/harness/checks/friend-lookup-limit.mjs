@@ -3,7 +3,7 @@ import { NOW, USER_ID } from '../backend.mjs'
 import { assertClearOfTabBar } from '../index.mjs'
 import { looks, tab, withApp } from '../check-helpers.mjs'
 
-export const name = 'friends: names, feed, requests, the typed address on a sent one, cancelling it, a friend cellar and the lookup limit message, with only shared profile fields asked for (#593)'
+export const name = 'friends: names, feed, requests, the typed address on a sent one, cancelling it, a friend cellar and the lookup limit and waiting requests (#614) messages, with only shared profile fields asked for (#593)'
 
 const person = (n) => `33333333-0000-4000-8000-${String(n).padStart(12, '0')}`
 const [ALEX, JORDAN, SAM, OTHER_SAM] = [1, 2, 3, 4].map(person)
@@ -22,6 +22,7 @@ const WINE = {
 }
 const TYPED = 'sam.okafor.the.second@a-long-company-name.example.com'
 const LIMIT = 'Too many tries. Try again tomorrow.'
+const WAITING = 'You have a lot of requests waiting. Cancel some, then try again.'
 
 export const check = async () => {
   for (const look of looks) {
@@ -31,10 +32,12 @@ export const check = async () => {
     let friendships = FRIENDSHIPS
     let cancelFails = false
     let reloadFails = false
+    let tooManyWaiting = false
     let answer = { status: 200, body: { profile: null } }
     const routes = {
       'GET /rest/v1/friendships': () => (reloadFails ? { status: 500, body: { message: 'down' } } : { status: 200, body: friendships }),
       'POST /rest/v1/friendships': ({ body }) => {
+        if (tooManyWaiting) return { status: 429, body: { code: 'PT429', message: 'server words', details: null, hint: null } }
         const sent = friendship(4, body.requester_id, body.addressee_id, 'pending')
         friendships = [...friendships, sent]
         return { status: 201, body: { id: sent.id } }
@@ -76,12 +79,24 @@ export const check = async () => {
       assert.equal(await message.innerText(), LIMIT, where)
       assert.equal(await box.inputValue(), 'nobody@example.com', `${where}: what was typed is kept`)
       assert.equal(lookups, 2, `${where}: not sent again by itself`)
-      await message.scrollIntoViewIfNeeded()
-      const cut = await message.evaluate((element) => element.scrollWidth > element.clientWidth || element.getBoundingClientRect().right > innerWidth)
-      assert.equal(cut, false, `${where}: cut off`)
-      await message.evaluate((element) => element.scrollIntoView({ block: 'center' }))
-      await assertClearOfTabBar(message)
-      if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/limit-${where.replaceAll(' ', '-')}.png` })
+      const readable = async (shot) => {
+        await message.scrollIntoViewIfNeeded()
+        const cut = await message.evaluate((element) => element.scrollWidth > element.clientWidth || element.getBoundingClientRect().right > innerWidth)
+        assert.equal(cut, false, `${where}: cut off`)
+        await message.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+        await assertClearOfTabBar(message)
+        if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/${shot}-${where.replaceAll(' ', '-')}.png` })
+      }
+      await readable('limit')
+
+      tooManyWaiting = true
+      answer = { status: 200, body: { profile: PEOPLE[3] } }
+      await send.click()
+      await message.filter({ hasText: WAITING }).waitFor()
+      assert.equal(await message.innerText(), WAITING, where)
+      assert.equal(await box.inputValue(), 'nobody@example.com', `${where}: what was typed is kept`)
+      await readable('waiting')
+      tooManyWaiting = false
 
       // Two people with one name: only the address typed here tells them apart.
       const pending = page.locator('.friends-section', { hasText: 'Pending sent' }).locator('.friends-row')

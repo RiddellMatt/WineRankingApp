@@ -43,7 +43,9 @@ Audit finding 8: closed on 2026-12-26 (#618). See the [audit](../SECURITY_AUDIT.
 | New guest accounts | 10 per internet address per hour, in Supabase's own limit | Record: Matt set it 2026-12-12. The hour is from [Supabase's rate limit docs](https://supabase.com/docs/guides/auth/rate-limits), read 2026-12-25 |
 | Sign-in, sign-up and reset tries | Set in Supabase | Not checked: dashboard only |
 | Friend lookups | Changes with #593 | Live: that migration isn't applied yet |
-| Other limits under review | Open in #614 | See the issue |
+| Notices from one person to another | In 24 hours: a repeat about the same thing once; 20 to one person; in all, 20 friend requests, and 100 reactions and "tried with you" together. Past that the action works and no notice is sent. Invite notices are exempt | Code: `notification-limits-database.test.ts`. Not live yet: the migration waits for Matt's OK (#614) |
+| Friend requests waiting for an answer | 50 per account | The same test and migration (#614) |
+| Text a push carries | Names 40 characters, wine names 80, on one line; "Someone" or "a wine" instead of a phrase on the app's blocked list | Code: `push-message.test.ts`. Live once `dispatch-notification-push` is deployed (#614) |
 
 ## Keeping parts up to date
 
