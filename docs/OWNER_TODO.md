@@ -12,7 +12,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#823](https://github.com/RiddellMatt/WineRankingApp/pull/823): User reports: an email alert and a written review process (#617)
 - [ ] [#824](https://github.com/RiddellMatt/WineRankingApp/pull/824): A member the server has missed: a wine added online with a full cellar is kept (#586)
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
 - [ ] [#839](https://github.com/RiddellMatt/WineRankingApp/pull/839): reset-profile.sql keeps the badge feed grant (#801)
@@ -46,13 +45,14 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Better at a computer
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
-2. [Put the new Supabase key in Codemagic](#publishable-key-in-codemagic-747), before the next TestFlight build: about 3 minutes.
-3. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-4. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
-5. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
-6. [Old image links](#website-badges-and-icon-515) in the emails and listings.
-7. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
-8. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+2. [Email alert for user reports](#email-alert-for-user-reports-617): save a Resend key in Supabase, then OK the migration in chat and say whether the test email arrived.
+3. [Put the new Supabase key in Codemagic](#publishable-key-in-codemagic-747), before the next TestFlight build: about 3 minutes.
+4. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
+5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
+6. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
+7. [Old image links](#website-badges-and-icon-515) in the emails and listings.
+8. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
+9. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
 ### Waiting for the next TestFlight build
 
@@ -80,6 +80,16 @@ Added 2026-12-28 by the night shift (issue #817). One small migration; it needs 
   Do it before the notice limits migration (#614), or in the same sitting. Don't OK the limits one alone.
   Claude then marks a notice read as the test account, through the app's own request, and checks it stays read. Nothing for you to do on a phone; if you want to look anyway: with an unread notice, tap the bell, tap "Mark all read", reopen the app, and see it is still read (opening the bell alone marks nothing).
   Why: it belongs with the notice limits, which are wanted before release.
+
+### Email alert for user reports (#617)
+
+Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. Do these in order, after the pull request has merged. About 10 minutes at a computer, then one reply. How to handle a report: `docs/REPORTS.md`.
+
+- [ ] **1. Make a Resend key that can only send** (2026-12-28, #617). In Resend, open Domains and check that `decantiwine.com` itself says Verified; if only a subdomain is listed, stop and tell Claude which, because the alert is sent from reports@decantiwine.com. Then API Keys > Create API Key: name `report-alert`, permission "Sending access", domain `decantiwine.com`. Copy the key. Never paste it into a chat. Why: a key that can only send can't read or change anything else in Resend.
+- [ ] **2. Save the key in Supabase Vault** (2026-12-28, #617). In the Supabase dashboard: Integrations > Vault > Add new secret, name exactly `report_alert_resend_key`, value the key from step 1. Nothing changes yet. Why: without it a report is saved but no email is sent.
+- [ ] **3. Reply "apply the report alert migration", and stay in the chat** (2026-12-28, #617). Claude checks that the Vault secret exists, by name only, applies `20270109_report_alert.sql`, and checks that no app account can run the new function or read the key. Then it sends one report between the two test accounts. Why: today nothing tells you about a report, and App Review expects quick action on them.
+- [ ] **4. Say whether the test email arrived** (2026-12-28, #617). It should reach info@decantiwine.com within 5 minutes, from "Decanti reports"; look in spam too. Claude then deletes the test report. Why: the database can't see whether Resend accepted the email, so only your inbox proves it works.
+- [ ] **5. Ask a lawyer about reports of sexual content involving a child** (2026-12-28, #617, #828). Three questions: what we must report and to whom, how fast, and how long to keep the files. `docs/REPORTS.md` has a stopgap until then. Tell Claude the answers, or that you accept launching without them. Why: the review process isn't finished without it, and a private place for such files (#828) is specced from the answer.
 
 ### Limits on notices between people (#614)
 
