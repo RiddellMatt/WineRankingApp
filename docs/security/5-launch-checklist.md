@@ -34,13 +34,14 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #582 | Ad privacy choices | Not started |
 | #603 | A paying member the server has missed | Not started |
 | #613 | Badge levels follow blocks ([Login rules](2-login-rules.md#who-can-see-what)) | Done 2026-12-27: merged (PR #772) and its migration is live (`badge-levels-blocks` test; the live rule read back) |
-| #614 | Limits: see the issue | Not started |
+| #614 | Limits on notices one person sends another ([Security rules](1-security-rules.md#limits-on-repeated-tries)) | Built 2026-12-27. Its migration waits for Matt's OK, and the push function is deployed after the merge |
 | #615 | Account deletion: revoke Sign in with Apple tokens | Built; the secrets are set and the function is live (2026-12-26). Needs an iPhone build and one check on an iPhone ([to-do list](../OWNER_TODO.md)) |
 | #616 | Say in the app that AI scan photos go to Google, and ask before the first one | Merged 2026-12-26 with Matt's OK on the wording (#639); the policy is public. Phones get the question with the next build |
 | #617 | User reports: an alert and a written review process ([Reports](../REPORTS.md)) | Built 2026-12-28 (`report-alert-database` test). Waits for the Resend key, Matt's OK on the migration and one test email |
 | #619 | Push tokens saved without an install secret ([Threat map](4-threat-map.md)) | Migration applied 2026-12-27 (4 without a secret before, 0 after). Count again right before the store submission: it must be 0. If it isn't, an old build is still in use, and that phone needs the update |
 | #620 | iPhone: see the issue | Not started |
 | #621 | Account deletion: the sign-in log keeps entries after the account is gone ([Data rules](3-data-rules.md#what-deleting-an-account-removes)) | Done 2026-12-27: Matt switched off the database copy and the clean-up migration was applied (1,491 entries to 0). Our database keeps none; Supabase's own logs still do. Count again after the next account deletion, and right before the store submission: it must be 0. If it isn't, the copy is on again |
+| #817 | Notices: the app can change only the read mark | Built 2026-12-28 (`notification-read-mark` tests); its migration waits for Matt's OK, before or together with #614's |
 | #618, #694 | [Security audit](../SECURITY_AUDIT.md) finding 8 | Done, live since 2026-12-26 |
 | Privacy mismatches | [The list](6-privacy-mismatches.md#mismatches-for-matt), 13 items | 12 fixed in words (#642), the Gemini one by #616. Matt still enters the App Privacy answers |
 | Dashboard settings nobody could read | [To-do list](../OWNER_TODO.md), "Security documents" | Matt's check |

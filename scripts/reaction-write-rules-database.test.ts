@@ -157,6 +157,8 @@ const TABLES = [
 const notices = async (db: PGlite) =>
   (await db.query(`select recipient_id, actor_id, type, payload from public.notifications
     order by payload ->> 'reaction_type', payload ->> 'wine_id', payload ->> 'milestone_event_id'`)).rows
+/** A repeat within 24 hours sends nothing (#614, notification-limits-database.test.ts), so what was sent is made older. */
+const aDayLater = (db: PGlite) => db.exec(`update public.notifications set created_at = created_at - interval '25 hours'`)
 const noNotices = (db: PGlite) => db.exec('delete from public.notifications')
 const rules = async (db: PGlite) => (await db.query<{ kind: string; name: string; is: string }>(RULES_SQL)).rows
 
@@ -209,9 +211,10 @@ for (const { table, what, of, notices: expected, insert, react, change, changeAl
 
   for (const { thing, payload } of expected) {
     const notice = (type: string) => ({ recipient_id: OWNER, actor_id: FRIEND, type: 'reaction', payload: payload(type) })
-    test(`allowed, criteria 2 and 5: ${table}: a friend reacts to ${payload('nice').wine_name}, changes it and gets one notice for each`, async () => {
+    test(`allowed, criteria 2 and 5: ${table}: a friend reacts to ${payload('nice').wine_name}, changes it a day later and gets one notice for each`, async () => {
       assert.equal(await react(db, 'cheers', thing), 1)
       assert.deepEqual(await notices(db), [notice('cheers')])
+      await aDayLater(db)
       assert.equal(await react(db, 'fire', thing), 1)
       assert.deepEqual(await rows(db), [{ ...reaction('fire'), thing }])
       assert.deepEqual(await notices(db), [notice('cheers'), notice('fire')])
