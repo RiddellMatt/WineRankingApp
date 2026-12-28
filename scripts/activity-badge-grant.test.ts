@@ -163,7 +163,7 @@ test('criterion 6: a friend reads the badge and gets one notice; blocked people 
 
 type Rule = { kind: string; name: string; is: string }
 /** Every rule, plus who may use each schema and what new objects are granted. */
-const rules = async (db: PGlite) => [
+const rules = async (db: Pick<PGlite, 'query'>) => [
   ...(await db.query<Rule>(RULES_SQL)).rows,
   ...(await db.query<Rule>(`
     select 'schema' as kind, nspname::text as name, coalesce(nspacl::text, '') as is from pg_namespace where nspname in ('public', 'private')
@@ -204,3 +204,34 @@ test('the checks written in the migration answer as it says, and store nothing',
   assert.deepEqual(results.flatMap(({ rows }) => rows).slice(1), [{ event_type: 'badge_unlock', payload: saved('bronze').payload }])
   assert.deepEqual((await latest.query(`select (select count(*)::int from public.activity_events) as events, (select count(*)::int from public.notifications) as notices`)).rows, [{ events: 0, notices: 0 }])
 })
+
+/**
+ * Issue #801: pasting scripts/reset-profile.sql into the SQL editor leaves the
+ * grant in place. Each test pastes the whole file after every migration.
+ */
+const RESET_SCRIPT = readFileSync('scripts/reset-profile.sql', 'utf8')
+const MAY_RANK = `select who, has_function_privilege(who, 'private.badge_tier_rank(text)', 'execute') as may_rank from unnest(array['anon', 'authenticated']) as who order by who`
+const GRANTED = [{ who: 'anon', may_rank: false }, { who: 'authenticated', may_rank: true }]
+
+for (const times of [1, 2]) {
+  test(`#801 criteria 1 to 3: reset-profile.sql pasted ${times === 1 ? 'once' : 'twice'} leaves earned badges working`, () => trial(async (tx) => {
+    for (let n = 0; n < times; n++) await tx.exec(RESET_SCRIPT)
+    assert.deepEqual((await tx.query(MAY_RANK)).rows, GRANTED)
+    await assert.rejects(record(tx, 'badge_unlock', badge('diamond')), { code: '23514', message: 'Badge tier is not earned yet.' })
+    assert.deepEqual(await stored(tx), [])
+    await record(tx, 'badge_unlock', badge('bronze'))
+    assert.deepEqual(await stored(tx), [saved('bronze')])
+  }))
+}
+
+test('#801 criterion 4: pasting reset-profile.sql changes no function, who may call it, or any other rule', () => trial(async (tx) => {
+  const old = await rules(tx)
+  await tx.exec(RESET_SCRIPT)
+  assert.deepEqual(await rules(tx), old)
+}))
+
+test("#801 criterion 5: reset-profile.sql still runs where the authenticated role doesn't exist", () => trial(async (tx) => {
+  await tx.exec('drop owned by authenticated; drop role authenticated;')
+  await tx.exec(RESET_SCRIPT)
+  assert.deepEqual((await tx.query(`select to_regrole('authenticated') as role, to_regprocedure('private.reset_profile(text, boolean)') is not null as installed`)).rows, [{ role: null, installed: true }])
+}))
