@@ -485,6 +485,13 @@ try {
     if (own) await page.locator('.app-launch-overlay').waitFor({ state: 'detached' }).catch(() => {})
     await page.waitForTimeout(2000)
     if (!fails && !says) await page.screenshot({ path: join(out, `${flow}-end.png`) })
+    // As scripts/sim-screenshots.sh does, each needed line has up to 10 s to come: the app logs some of them late.
+    // After one that never comes, the rest have had those 10 s too, so a broken case doesn't wait again for each.
+    for (const check of needs) {
+      const until = Date.now() + 10_000
+      while (!has(await log(), check) && Date.now() < until) await page.waitForTimeout(100)
+      if (!has(await log(), check)) break
+    }
     const lines = await log()
     // As scripts/sim-screenshots.sh decides it.
     const missing = needs.filter((check) => !has(lines, check))
