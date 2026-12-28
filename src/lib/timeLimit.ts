@@ -3,7 +3,7 @@
  * the phone's queue (#525). For a save from the form that is the whole save; for
  * one from the queue it is each request (#580).
  */
-export const SAVE_WAIT_MS = 12_000
+export const SAVE_WAIT_MS = 14_000 // THROWAWAY: criterion 8 negative, never merge
 /** The same for the removal of photos a wine no longer uses, which a save doesn't need: the next one tries again (#580). */
 export const TIDY_WAIT_MS = 4_000
 /** What any photo gets, however small: the time for a slow answer. */
