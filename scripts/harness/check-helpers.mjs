@@ -425,10 +425,15 @@ export async function deleteWine(page, name) {
 }
 
 /** The line about changes the account hasn't taken (#524). */
-export const UNSENT = /hasn't reached your account yet|haven't reached your account yet/
+export const UNSENT = /hasn't reached your account yet|haven't reached your account yet|waiting for Pro to be linked/
 export const unsentLine = (page) => page.locator('.cellar-load-error').filter({ hasText: UNSENT })
 export const unsentWords = (count) => (count === 1 ? "1 change hasn't reached your account yet. It's saved on this phone." : `${count} changes haven't reached your account yet. They're saved on this phone.`)
 export const expectUnsent = (page, count, timeout = 12_000) => page.locator('.cellar-load-error .load-error-message').getByText(unsentWords(count), { exact: true }).waitFor({ timeout })
+/** The same line when all of them wait for a missed purchase to be linked (#586). */
+export const waitingForPro = (count) => (count === 1 ? "1 change is waiting for Pro to be linked. It's saved on this phone." : `${count} changes are waiting for Pro to be linked. They're saved on this phone.`)
+export const expectWaitingForPro = (page, count, timeout = 12_000) => page.locator('.cellar-load-error .load-error-message').getByText(waitingForPro(count), { exact: true }).waitFor({ timeout })
+/** What is said when a wine is kept until then. */
+export const SAVED_UNTIL_PRO = 'Saved on this phone. It reaches your account once Pro is linked.'
 export const unsentGone = (page, timeout = 12_000) => unsentLine(page).waitFor({ state: 'detached', timeout })
 export const BUSY = { status: 503, body: { message: 'Service Unavailable' } }
 /** Notes which wine and photo requests the app cancelled, and each time it says points were earned. */
@@ -456,9 +461,9 @@ export const watchUnsent = (page) => page.addInitScript(() => {
   window.saidUnsent = []
   let last = ''
   new MutationObserver(() => {
-    const now = [...document.querySelectorAll('.load-error-message')].some((line) => /reached your account yet/.test(line.textContent))
+    const now = [...document.querySelectorAll('.load-error-message')].some((line) => /reached your account yet|waiting for Pro/.test(line.textContent))
     if (now) window.unsentSeen = true
-    const said = [...document.querySelectorAll('[role=status], [role=alert]')].map((region) => region.textContent).filter((words) => /reached your account yet/.test(words)).join('|')
+    const said = [...document.querySelectorAll('[role=status], [role=alert]')].map((region) => region.textContent).filter((words) => /reached your account yet|waiting for Pro/.test(words)).join('|')
     if (said && said !== last) window.saidUnsent.push(said)
     last = said
   }).observe(document, { childList: true, subtree: true, characterData: true })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { openPaywall } from '../index.mjs'
-import { holdStoreChecks, isPro, later, planServer, scanCard, scanMenuPhoto, tap, typeWine, withApp } from '../check-helpers.mjs'
+import { expectWaitingForPro, holdStoreChecks, isPro, later, planServer, saveWine, scanCard, scanMenuPhoto, tap, typeWine, withApp } from '../check-helpers.mjs'
 
 export const name = 'pro: a restore, a scan or a save the server answers "not Pro" shows the way to link it; a linked or invited member and a free account see what they always did (#603, criteria 8 and 9)'
 
@@ -48,10 +48,8 @@ export const check = async () => {
         await scanCard(page).waitFor()
       } else {
         await typeWine(page, 'One More')
-        await page.locator('.wine-form-submit').click()
-        await page.getByText("Couldn't save that. Please try again.", { exact: true }).waitFor()
-        await page.locator('.wine-form-modal .modal-header').getByRole('button').first().click()
-        await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
+        await saveWine(page)
+        await expectWaitingForPro(page, 1)
       }
       assert.match(await subscription(page), LINE, refusal)
       // Still not linked: the store's word keeps Pro on, whatever later reads say.

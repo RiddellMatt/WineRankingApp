@@ -131,6 +131,9 @@ import {
   letGo,
   type OutboxEntry,
   loadOutbox,
+  markWaiting,
+  endWaiting,
+  waitingForPro,
   outboxEntryId,
   queueDelete,
   queueUpsert,
@@ -267,6 +270,8 @@ const PROFILE_QUIET_MS = 10_000
 const CELLAR_TOOLS_MIN = 5
 
 const SAVED_ON_PHONE = "Saved on this phone. It goes to your account when you're back online."
+/** For a member the server has missed: being online isn't enough (#586). */
+const SAVED_UNTIL_PRO = 'Saved on this phone. It reaches your account once Pro is linked.'
 const REMOVED_ON_PHONE = "Removed on this phone. It comes off your account when you're back online."
 /** "Trying…" shows for at least this long after a tap on Try again. */
 const TRYING_MS = 600
@@ -748,6 +753,8 @@ export default function App() {
   // Right after signing in, `profileLoaded` and `profile` still speak for whoever was here before.
   const ownProfile = accountId !== null && profile?.id === accountId ? profile : null
   const unlinked = isUnlinked({ accountId, refused: proRefused, pro, profile: ownProfile })
+  /** Every unsent change waits for the purchase to be linked, and nothing else. */
+  const unsentForPro = unlinked && unsentShown > 0 && unsentChanges.forPro === unsentShown
   const adsAllowed = adsEnabledForAccount({
     signedIn: Boolean(cloudUser),
     planRead:
@@ -1126,6 +1133,7 @@ export default function App() {
 
   function endProRefused(userId: string) {
     if (accountRef.current === userId) refusalEndedAtRef.current = performance.now()
+    endWaiting(userId)
     setProRefused((current) => (current?.userId === userId ? null : current))
   }
 
@@ -2424,10 +2432,25 @@ export default function App() {
     track({ name: 'ranking_preference_prompt_dismissed', props: { rated_count: ratedTriedCount } })
   }
 
+  /** Whether a tried wine waits for Pro, as far as this phone knows: the server took it for a free account's, and it was refused or is past the free limit. */
+  function needsProLinked(wine: Wine, newlyTried: boolean): boolean {
+    if (!cloudUser || wine.status === 'wishlist') return false
+    const waiting = waitingForPro(loadOutbox(cloudUser.id))
+    // The refusal itself is forgotten with the app; the wines it left waiting aren't.
+    const known =
+      unlinkedRef.current ||
+      (waiting.length > 0 &&
+        isUnlinked({ accountId, refused: { userId: cloudUser.id, bought: false }, pro: proRef.current, profile: ownProfile }))
+    return (
+      known &&
+      (unsentChanges.isForPro(wine.id) || waiting.includes(wine.id) || (newlyTried && triedCount(winesRef.current) > FREE_WINE_LIMIT))
+    )
+  }
+
   /**
    * False when the wine wasn't kept. `onRefused` hears it when the server refused it
    * while the screen says Pro (a purchase it hasn't caught up with), so an upgrade
-   * offer would be wrong.
+   * offer would be wrong, and the phone had no room to keep it.
    */
   async function persistWine(wine: Wine, onRefused: (message: string) => void = showError): Promise<boolean> {
     const previousWines = winesRef.current
@@ -2463,12 +2486,9 @@ export default function App() {
     const queue = cloudUser !== null && mustQueue(wine.id)
     // A newly tried wine sent straight away can be refused (the free cellar cap), so
     // it earns nothing until the server has answered.
-    const waitsForServer =
-      cloudUser !== null &&
-      !queue &&
-      wine.status !== 'wishlist' &&
-      previousWines.find((w) => w.id === wine.id)?.status !== 'tried'
     const before = previousWines.find((w) => w.id === wine.id)
+    const newlyTried = wine.status !== 'wishlist' && before?.status !== 'tried'
+    const waitsForServer = cloudUser !== null && !queue && newlyTried
     if (waitsForServer) awaitingRef.current.set(wine.id, before)
     let announced = !waitsForServer
     if (announced) announce(previousInput, nextInput)
@@ -2489,15 +2509,21 @@ export default function App() {
     }
     if (cloudUser && queue) {
       queueChange(cloudUser.id, wine)
-      if (awayRef.current) showToast(SAVED_ON_PHONE)
-      else sendSoon()
+      const needsPro = needsProLinked(wine, newlyTried)
+      if (awayRef.current) showToast(needsPro ? SAVED_UNTIL_PRO : SAVED_ON_PHONE)
+      else {
+        if (needsPro && newlyTried) showToast(SAVED_UNTIL_PRO)
+        sendSoon()
+      }
+      if (needsPro) waitForPro(cloudUser.id, [wine.id])
     } else if (cloudUser) {
       const userId = cloudUser.id
       // Kept on the phone while it is on its way, in case the app is closed first (#525).
       // The queue passes over it meanwhile (`isSentDirectly`).
       const heldAt = Date.now()
       const sentAt = performance.now()
-      holdUpsert(userId, wine, rankingPreference, heldAt, proRef.current)
+      const madeUnderPro = proRef.current
+      holdUpsert(userId, wine, rankingPreference, heldAt, madeUnderPro)
       try {
         const wasQualified = profile?.referralStatus === 'qualified'
         // No answer in time is a dropped connection: the form doesn't wait for ever.
@@ -2547,6 +2573,17 @@ export default function App() {
           sendSoon()
           return accountRef.current === cloudUser.id
         }
+        if (keepsForPro(userId, [wine], e, sentAt, madeUnderPro)) {
+          // As it was held on its way: the photo goes too, unless there is no room for it.
+          holdUpsert(userId, wine, rankingPreference, heldAt, true, true)
+          if (isQueued(userId, wine.id)) {
+            announceKept()
+            // It waits for its own account, and is no news to anyone else.
+            if (accountRef.current !== userId) return false
+            waitUntilLinked(userId, [wine.id], sentAt)
+            return true
+          }
+        }
         if (isFreeCellarFullError(e)) {
           awaitingRef.current.delete(wine.id)
           if (accountRef.current !== cloudUser.id) return false
@@ -2569,10 +2606,12 @@ export default function App() {
         queueChange(cloudUser.id, wine)
         // Someone else has the app open now: it waits for its own account, and is no news to them.
         if (accountRef.current !== cloudUser.id) return false
-        noteDirectFailure(cloudUser.id, wine.id)
+        noteDirectFailure(cloudUser.id, [wine.id])
         showError(
           isNetworkError(e) && !canTry()
-            ? SAVED_ON_PHONE
+            ? needsProLinked(wine, newlyTried)
+              ? SAVED_UNTIL_PRO
+              : SAVED_ON_PHONE
             : "Saved on this phone. It hasn't reached your account yet, so Decanti will try again.",
           e,
         )
@@ -2629,8 +2668,8 @@ export default function App() {
   function canTry(): boolean {
     return !awayRef.current && navigator.onLine !== false
   }
-  function noteDirectFailure(userId: string, wineId: string) {
-    if (canTry()) unsentChanges.directSendFailed(userId, wineId)
+  function noteDirectFailure(userId: string, wineIds: string[]) {
+    if (canTry()) unsentChanges.directSendFailed(userId, wineIds)
   }
 
   /** Send queued changes; see `lib/cellarSync.ts`. */
@@ -2667,6 +2706,10 @@ export default function App() {
     restoredRef.current = null
     if (viewRef.current !== 'cellar' && waiting.some((id) => restored.ids.has(id))) showError(unsentMessage(waiting.length))
   }
+  function waitForPro(userId: string, wineIds: string[]) {
+    markWaiting(userId, wineIds)
+    unsentChanges.waitForPro(userId, wineIds)
+  }
   /** The account whose queue has a wine the free cap refused, kept because the server may have missed a purchase (#564). */
   const heldForProRef = useRef<string | null>(null)
   /**
@@ -2685,7 +2728,39 @@ export default function App() {
     if (!proRef.current && undecided && loaded && !launchRunningRef.current) setProfileRetry((n) => n + 1)
     heldForProRef.current = userId
     noteProRefused(userId, sentAt)
+    // Those it left waiting before a restart are counted with it: they may not be asked about again.
+    waitForPro(userId, [outboxEntryId(entry), ...waitingForPro(loadOutbox(userId))])
     return true
+  }
+  /**
+   * Whether wines sent straight away and refused by a full free cellar stay on this phone, as the
+   * queue's do (#586). Made under Pro by someone who has since left, they wait for their account.
+   */
+  function keepsForPro(userId: string, wines: Wine[], error: unknown, sentAt: number, madeUnderPro: boolean): boolean {
+    if (!isFreeCellarFullError(error)) return false
+    if (accountRef.current !== userId) return madeUnderPro
+    const [first] = wines
+    if (!first || !holdForPro(userId, error, { op: 'upsert', wine: first, queuedAt: 0, ...(madeUnderPro && { pro: true as const }) }, sentAt, false)) return false
+    waitForPro(userId, wines.map((wine) => wine.id))
+    return true
+  }
+  /** The same for wines added together: all of them wait, or none when the phone has no room. */
+  function keepTogetherForPro(userId: string, wines: Wine[], error: unknown, sentAt: number, madeUnderPro: boolean): boolean {
+    if (!keepsForPro(userId, wines, error, sentAt, madeUnderPro)) return false
+    const before = loadOutbox(userId)
+    if (queueWhatFits(userId, wines, rankingPreference, Date.now(), true, true).length > 0) {
+      saveOutbox(userId, before)
+      return false
+    }
+    if (accountRef.current !== userId) return true
+    waitUntilLinked(userId, wines.map((wine) => wine.id), sentAt)
+    return true
+  }
+  /** Says the wait for Pro, unless it was linked while these were on their way: then they go again at once. */
+  function waitUntilLinked(userId: string, wineIds: string[], sentAt: number) {
+    if (sentAt < refusalEndedAtRef.current) return sendSoon()
+    noteDirectFailure(userId, wineIds)
+    showToast(SAVED_UNTIL_PRO)
   }
   /** The plan was just settled: a send already running may have been answered before that, so another follows it. */
   async function sendQueueAgain(userId: string) {
@@ -2707,7 +2782,12 @@ export default function App() {
     setResendingFor(userId)
     // Long enough to see that the tap did something, when the answer comes at once.
     const seen = new Promise((resolve) => window.setTimeout(resolve, TRYING_MS))
-    await Promise.all([flushCellarOutbox(), seen]).finally(() => setResendingFor((current) => (current === userId ? null : current)))
+    const send = async () => {
+      // Until Pro is linked the server would only say no again.
+      if (unlinked && unsentChanges.forPro > 0) await linkPro()
+      if (accountRef.current === userId) await flushCellarOutboxRef.current()
+    }
+    await Promise.all([send(), seen]).finally(() => setResendingFor((current) => (current === userId ? null : current)))
   }
   async function sendOutbox(userId: string): Promise<boolean> {
     const isOpen = () => accountRef.current === userId
@@ -2725,6 +2805,10 @@ export default function App() {
       holding ||= held
       return held
     }
+    // Once one is held, the server would only say no to the other wines waiting for Pro.
+    // They go with the next send, which linking Pro starts (#586).
+    const holdsBack = (entry: OutboxEntry) =>
+      holding && entry.op === 'upsert' && entry.wine.status !== 'wishlist' && (entry.waits === true || unsentChanges.isForPro(entry.wine.id))
     // By wine: what this send got into the account, which leaves the queue when it ends.
     const through = new Set<string>()
     let unanswered = false
@@ -2751,6 +2835,7 @@ export default function App() {
         through.delete(outboxEntryId(entry))
       }
       const result = await flushOutbox(queued, {
+        holdsBack,
         // Without an answer it ends and is tried again later: nothing else is sent while it is out (#580).
         upsert: async (wine, pref) => {
           sentAt = performance.now()
@@ -2832,7 +2917,7 @@ export default function App() {
     if (!(await persistWine(applyCompositeRating(next, rankingPreference)))) return
     hapticSuccess()
     const logged = `Logged. You've had it ${timesTried(next)} times.`
-    showToast(awayRef.current ? `${logged} ${SAVED_ON_PHONE}` : logged)
+    showToast(awayRef.current ? `${logged} ${needsProLinked(next, false) ? SAVED_UNTIL_PRO : SAVED_ON_PHONE}` : logged)
     track({ name: 'pour_logged', props: { times: timesTried(next), source: 'details' } })
   }
 
@@ -3051,7 +3136,7 @@ export default function App() {
         if (isQueued(cloudUser.id, wine.id)) return sendSoon()
         saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
         if (accountRef.current !== cloudUser.id) return
-        noteDirectFailure(cloudUser.id, wine.id)
+        noteDirectFailure(cloudUser.id, [wine.id])
         showError(
           isNetworkError(e) && !canTry()
             ? REMOVED_ON_PHONE
@@ -3108,16 +3193,20 @@ export default function App() {
     if (cloudUser && awayRef.current) queueChange(cloudUser.id, ...prepared)
     else if (cloudUser) {
       const sentAt = performance.now()
+      const madeUnderPro = proRef.current
       try {
         saved = await bulkUpsertWines(cloudUser.id, prepared, rankingPreference)
         sendSoon()
       } catch (error) {
-        if (isFreeCellarFullError(error)) {
+        if (!isFreeCellarFullError(error)) {
+          console.error(error)
+          throw new Error('Those wines didn’t save. Check your connection and try again.')
+        }
+        if (!keepTogetherForPro(cloudUser.id, prepared, error, sentAt, madeUnderPro)) {
           noteProRefused(cloudUser.id, sentAt)
           throw new Error('Your free cellar is full.')
         }
-        console.error(error)
-        throw new Error('Those wines didn’t save. Check your connection and try again.')
+        if (accountRef.current !== cloudUser.id) return
       }
     }
     const savedIds = new Set(saved.map((wine) => wine.id))
@@ -3133,15 +3222,17 @@ export default function App() {
       if (awayRef.current) queueChange(cloudUser.id, ...prepared)
       else if (prepared.length > 0) {
         const sentAt = performance.now()
+        const madeUnderPro = proRef.current
         try {
           saved = await bulkUpsertWines(cloudUser.id, prepared, rankingPreference)
           sendSoon()
         } catch (error) {
-          if (isFreeCellarFullError(error)) {
+          if (!isFreeCellarFullError(error)) throw error
+          if (!keepTogetherForPro(cloudUser.id, prepared, error, sentAt, madeUnderPro)) {
             noteProRefused(cloudUser.id, sentAt)
             throw new Error('Your free cellar is full.')
           }
-          throw error
+          if (accountRef.current !== cloudUser.id) return
         }
       }
       if (later.length > 0) {
@@ -3402,7 +3493,7 @@ export default function App() {
           </p>
         )}
 
-        <UnsentStatus count={unsentShown} />
+        <UnsentStatus count={unsentShown} forPro={unsentForPro} />
 
         {view === 'profile' || view === 'more' ? (
           <ProfileScreen
@@ -3577,7 +3668,7 @@ export default function App() {
               />
             )}
             {unsentShown > 0 && (
-              <UnsentChanges count={unsentShown} busy={resendingFor === accountId} onRetry={() => void resendUnsent()} />
+              <UnsentChanges count={unsentShown} forPro={unsentForPro} busy={resendingFor === accountId} onRetry={() => void resendUnsent()} />
             )}
             <section className="cellar-segment" aria-label="Cellar view">
               <button

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { SECOND_USER_ID } from '../backend.mjs'
-import { NAME_21, deleteWine, expectUnsent, fullCellar, isPro, later, missedMember, outbox, saveWine, savedPlan, savedUser, signIn, signInFirstPersonAgain, signOut, startMissed, tab, typeWine, unsentGone, unsentLine, wineCard } from '../check-helpers.mjs'
+import { NAME_21, deleteWine, expectWaitingForPro, fullCellar, isPro, later, missedMember, outbox, saveWine, savedPlan, savedUser, signIn, signInFirstPersonAgain, signOut, startMissed, tab, typeWine, unsentGone, unsentLine, wineCard } from '../check-helpers.mjs'
 
 export const name = 'held wine: an edit keeps the latest, removing it clears the line, and it waits through a sign-out for its own account (#564, criteria 6 and 7)'
 
@@ -12,7 +12,7 @@ export const check = async () => {
     await saveWine(page)
     await later(1000)
     await page.context().setOffline(false)
-    await expectUnsent(page, 1)
+    await expectWaitingForPro(page, 1)
   }
   await Promise.all([
     (async () => {
@@ -24,11 +24,11 @@ export const check = async () => {
         await later(1500)
         assert.equal(await heart.getAttribute('aria-pressed'), 'true')
         assert.deepEqual(await outbox(page), [`upsert ${NAME_21}`])
-        await expectUnsent(page, 1)
+        await expectWaitingForPro(page, 1)
         await page.reload()
         await store.asked(2)
         store.answer(2, 'unconfirmed')
-        await expectUnsent(page, 1)
+        await expectWaitingForPro(page, 1)
         assert.equal(await heart.getAttribute('aria-pressed'), 'true', 'after a restart')
         await deleteWine(page, NAME_21)
         await unsentGone(page)
@@ -65,7 +65,7 @@ export const check = async () => {
         store.answer(who === 'other' ? 3 : 2, 'unconfirmed')
         await isPro(page)
         await tab(page, 'Cellar')
-        await expectUnsent(page, 1)
+        await expectWaitingForPro(page, 1)
         await wineCard(page, NAME_21).waitFor()
         assert.doesNotMatch(await page.evaluate(() => window.said.join('\n')), /didn't fit/, who)
         assert.deepEqual(await outbox(page), [`upsert ${NAME_21}`], who)
