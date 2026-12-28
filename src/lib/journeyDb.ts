@@ -24,13 +24,9 @@ export function saveCompletedJourneysLocal(completed: Set<string>): void {
   }
 }
 
+/** By code only: a refused write names the table too, and must not pass for saved (#799). */
 export function isMissingJourneyCompletionsTable(error: PostgrestError | null): boolean {
-  if (!error) return false
-  return (
-    error.code === '42P01' ||
-    error.code === 'PGRST205' ||
-    /user_journey_completions/i.test(error.message ?? '')
-  )
+  return error?.code === '42P01' || error?.code === 'PGRST205'
 }
 
 export async function fetchCompletedJourneys(userId: string): Promise<Set<string>> {

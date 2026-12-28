@@ -125,7 +125,8 @@ export async function saveBadgeTier(userId: string, badgeId: string, tier: Badge
 
 /**
  * Server ledger plus tiers this cellar currently earns. `onHeld` hears what the
- * account holds afterwards, which is less when the server refused a tier.
+ * account holds afterwards, which is less when the server refused a tier. It
+ * hears nothing if progress was reset while this ran: those tiers no longer count.
  * The on-device snapshot is not merged in. It survived resets and was shared
  * across accounts, then uploaded with the current progress generation.
  */
@@ -134,6 +135,7 @@ export async function syncEarnedBadgeTiersWithCellar(
   liveSnapshot: BadgeTierSnapshot,
   onHeld?: (held: BadgeTierSnapshot, earned: BadgeTierSnapshot) => void,
 ): Promise<BadgeTierSnapshot> {
+  const generation = localProgressGeneration(userId)
   const cloud = await fetchEarnedBadgeTiers(userId)
   if (cloud === null) return liveSnapshot
 
@@ -142,6 +144,6 @@ export async function syncEarnedBadgeTiersWithCellar(
   for (const { id, tier } of raisedTiers(merged, cloud)) {
     if (await saveBadgeTier(userId, id, tier)) held[id] = tier
   }
-  onHeld?.(held, merged)
+  if (localProgressGeneration(userId) === generation) onHeld?.(held, merged)
   return merged
 }
