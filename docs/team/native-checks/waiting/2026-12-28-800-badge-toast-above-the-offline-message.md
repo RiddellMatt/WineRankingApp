@@ -1,0 +1,1 @@
+- [ ] iOS · #800 · iPhone SE, offline: save a want-to-try wine that earns a badge; "Curator unlocked" stands above the message and the offline pill, clear of the tab bar and below the status bar, then slides down when they go · if wrong: the badge is covered again and never seen · added 2026-12-28

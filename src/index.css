@@ -8761,23 +8761,30 @@ html.show-banner-ad .account-panel {
   position: fixed;
   bottom: max(calc(var(--tab-bar-height) + var(--safe-bottom) + 0.85rem), var(--floating-offer-top, 0px));
   left: 50%;
-  transform: translateX(-50%);
+  /* Above the message toast and the offline pill, wherever they are (#800,
+     src/lib/badgeToastLift.ts). */
+  transform: translate(-50%, calc(-1 * var(--badge-toast-lift, 0px)));
   width: min(22rem, calc(100% - 1.5rem));
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: calc(0.65rem - var(--text-growth));
   z-index: 10000;
   pointer-events: none;
+}
+
+.badge-toast-stack.is-settling {
+  transition: transform var(--dur-base) var(--ease-out);
 }
 
 .badge-toast {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 0.85rem;
+  gap: calc(0.85rem - var(--text-growth));
   width: 100%;
   min-height: 44px;
-  padding: 0.75rem 1rem;
+  /* Large text gives up padding, so two fit above a message on a small phone (#800). */
+  padding: calc(0.75rem - var(--text-growth) * 1.25) calc(1rem - var(--text-growth));
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -8997,6 +9004,7 @@ html.show-banner-ad .account-panel {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .badge-toast-stack.is-settling,
   .badge-toast,
   .badge-toast .badge-medal,
   .xp-toast,
