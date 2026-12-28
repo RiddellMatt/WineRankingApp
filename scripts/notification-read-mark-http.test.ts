@@ -67,7 +67,7 @@ test('notices over HTTP', { skip }, async (t) => {
     api.sql(`
       delete from public.notifications;
       insert into public.notifications (id, recipient_id, actor_id, type) values
-        ('${FIRST}', '${OWNER}', '${FRIEND}', 'reaction'), ('${SECOND}', '${OWNER}', '${FRIEND}', 'reaction'), ('${id(103)}', '${FRIEND}', '${OWNER}', 'reaction');
+        ('${FIRST}', '${OWNER}', '${FRIEND}', 'reaction'), ('${SECOND}', '${OWNER}', '${FRIEND}', 'friend_accepted'), ('${id(103)}', '${FRIEND}', '${OWNER}', 'reaction');
     `)
   })
 
