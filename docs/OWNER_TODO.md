@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
-- [ ] [#846](https://github.com/RiddellMatt/WineRankingApp/pull/846): Friends feed: save a badge or journey sent twice at once only once (#802)
 
 ### Do now, on your phone
 
@@ -24,20 +23,21 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 3. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 4. [OK the notice read-mark migration](#notices-the-app-changes-only-the-read-mark-817) in chat, once its pull request has merged: about 2 minutes. Before the notice limits one, or together with it.
 5. [OK the notice limits migration](#limits-on-notices-between-people-614) in chat, once its pull request has merged: about 2 minutes. Before release.
+6. [OK the double-entry migration](#friends-feed-no-double-entries-802) in chat, once its pull request has merged: about 2 minutes. Not urgent; easy to do with the other migrations.
 
 **In your phone's browser or mail**
 
-6. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-7. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
-8. [Search the app name for trademarks](#app-store-listing-421).
-9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+7. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+8. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+9. [Search the app name for trademarks](#app-store-listing-421).
+10. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-10. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-11. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-12. Start the app once after the [push token clean-up](#push-token-clean-up-619), then tell Claude.
-13. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+13. Start the app once after the [push token clean-up](#push-token-clean-up-619), then tell Claude.
+14. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -68,6 +68,18 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Friends feed: no double entries (#802)
+
+Added 2026-12-28 by the engineer (issue #802). If two phones send the same badge or journey at the same moment, friends could see it twice and be told twice. It hasn't happened yet. The fix is one small migration; it needs no app build.
+
+- [ ] **OK the double-entry migration** (2026-12-28, #802), once its pull request has merged. Tell Claude in chat, "apply the double-entry migration", and stay in the chat while it runs, about 2 minutes. Claude does the rest:
+  1. Runs the read-only check written at the top of `20270110_activity_guard_lock.sql`. If the live function isn't the one the file expects, Claude stops and tells you.
+  2. Applies the file. It replaces one function and changes no stored data.
+  3. Runs the check again, then tries a badge entry as the test account and takes it back, so nothing is stored or sent (check 2 at the top of `20270106_activity_guard_tier_rank_grant.sql`). It must show no error: one row, "First Pour", or no row if that badge is already in the test account's feed.
+
+  It can go before or after the notice limits (#614), read-mark (#817) and report alert (#617) migrations, or in the same sitting. The undo is at the end of the file.
+  Why: a repeated entry or notice makes the friends feed look broken. It isn't urgent.
 
 ### Notices: the app changes only the read mark (#817)
 
