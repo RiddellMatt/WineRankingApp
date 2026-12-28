@@ -98,6 +98,13 @@ Added 2026-12-27 by the day shift (issue #621). You chose to stop keeping a copy
   Why: these logs will be the only sign-in history left for looking into abuse, the clean-up can't be undone, and the security pages give a time only once you've seen it.
 - [ ] **Last, OK the clean-up migration** (2026-12-27, #621), once you've seen the test sign-in in Logs. Tell Claude in chat, "apply the sign-in log clean-up", and stay in the chat while it runs. Claude counts the entries, applies `20270105_clear_sign_in_log.sql` and counts again: it must be 0. The deleted entries can't be restored. Nobody is signed out. Why: a deleted account should leave as little behind as we can manage on release day.
 
+### Let the standup warn about wasted tokens (2026-12-27)
+
+- [ ] **Send one message to the standup's launcher chat** (2026-12-27, from [claude-roles #111](https://github.com/RiddellMatt/claude-roles/pull/111)). About 1 minute. You approved the change, but only that chat, or you, may edit its scheduled task.
+  1. Open the [launcher chat](https://claude.ai/code/session_018BtSFTjbHxpbQvFa3wbLFL).
+  2. Paste: "In the scheduled task 'Daily standup, venture read access (Haiku launcher)', change only the Warning line of the prompt: it also applies when a 'Session report' posted on the shift log in the last 24 hours has a WARNING line, and it names that session and the share its warning gives. Keep everything else word for word."
+  Why: shifts now report how much they lost to waiting. Without this line, a bad day shows only on the shift log, until Friday's check.
+
 ### Apple sign-in secret for Android and web (#637)
 
 - [ ] **By 2027-05-26: renew the Apple sign-in secret** (2026-12-26, issue #637). About 10 minutes, at a computer. The current one was made on 2026-12-26 and stops working around 2027-06-24.
