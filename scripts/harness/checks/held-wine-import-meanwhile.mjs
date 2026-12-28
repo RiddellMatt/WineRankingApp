@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { USER_ID } from '../backend.mjs'
-import { NAME_21, expectUnsent, fullCellar, later, missedMember, saveWine, segments, startMissed, typeWine, wineCard } from '../check-helpers.mjs'
+import { NAME_21, expectWaitingForPro, fullCellar, later, missedMember, saveWine, segments, startMissed, typeWine, wineCard } from '../check-helpers.mjs'
 
 export const name = 'held wine: importing a Decanti file meanwhile saves what it brought, and the held wine goes on waiting (#564)'
 
@@ -14,7 +14,7 @@ export const check = async () => {
       await saveWine(page)
       await later(1000)
       await page.context().setOffline(false)
-      await expectUnsent(page, 1)
+      await expectWaitingForPro(page, 1)
       const wishlist = async () => Number((await segments(page))[1].match(/\d+/)[0])
       const before = await wishlist()
       const rows = await page.evaluate((key) => {
@@ -30,7 +30,7 @@ export const check = async () => {
         await page.locator('.cellar-segment-btn').nth(0).click()
         await wineCard(page, NAME_21).waitFor()
         assert.equal(await wishlist(), before + 1, `${what} ${when}`)
-        await expectUnsent(page, 1)
+        await expectWaitingForPro(page, 1)
         const queued = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), `decanti.cellar-outbox.v1.${USER_ID}`)
         assert.deepEqual(queued.map(({ wine }) => [wine.name, wine.notes === 'From the file']), [[NAME_21, what !== 'another wine']], `${what} ${when}`)
       }
@@ -38,7 +38,7 @@ export const check = async () => {
       await page.reload()
       await store.asked(2)
       store.answer(2, 'unconfirmed')
-      await expectUnsent(page, 1)
+      await expectWaitingForPro(page, 1)
       await check('started again')
     })
   }))
