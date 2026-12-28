@@ -34,7 +34,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #582 | Ad privacy choices | Not started |
 | #603 | A paying member the server has missed | Not started |
 | #613 | Badge levels follow blocks ([Login rules](2-login-rules.md#who-can-see-what)) | Done 2026-12-27: merged (PR #772) and its migration is live (`badge-levels-blocks` test; the live rule read back) |
-| #614 | Limits: see the issue | Not started |
+| #614 | Limits on notices one person sends another ([Security rules](1-security-rules.md#limits-on-repeated-tries)) | Built 2026-12-27. Its migration waits for Matt's OK, and the push function is deployed after the merge |
 | #615 | Account deletion: revoke Sign in with Apple tokens | Built; the secrets are set and the function is live (2026-12-26). Needs an iPhone build and one check on an iPhone ([to-do list](../OWNER_TODO.md)) |
 | #616 | Say in the app that AI scan photos go to Google, and ask before the first one | Merged 2026-12-26 with Matt's OK on the wording (#639); the policy is public. Phones get the question with the next build |
 | #617 | User reports: an alert and a written review process | Not started |
