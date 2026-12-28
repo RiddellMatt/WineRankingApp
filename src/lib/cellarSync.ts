@@ -1,6 +1,7 @@
 import type { RankingPreference, Wine } from '../types'
 import { STORAGE_PREFIX } from '../brand'
 import { normalizeWine } from './ranking'
+import { NoAnswerError } from './timeLimit'
 
 /**
  * A signed-in cellar kept on the phone, so it opens without signal, and a queue
@@ -72,10 +73,14 @@ function write(key: string, value: unknown): boolean {
   }
 }
 
+function hasLocalPhotos(wine: Wine): boolean {
+  return wine.photos?.some((url) => url.startsWith('data:')) ?? false
+}
+
 /** Photos not yet uploaded are data URLs; too large to keep in the cellar copy. */
 function withoutLocalPhotos(wine: Wine): Wine {
-  if (!wine.photos?.some((url) => url.startsWith('data:'))) return wine
-  return { ...wine, photos: wine.photos.filter((url) => !url.startsWith('data:')) }
+  if (!hasLocalPhotos(wine)) return wine
+  return { ...wine, photos: wine.photos!.filter((url) => !url.startsWith('data:')) }
 }
 
 export function loadCellarCache(userId: string): Wine[] | null {
@@ -102,12 +107,14 @@ export function saveOutbox(userId: string, outbox: OutboxEntry[]): void {
     }
     return
   }
-  // A full phone can't hold new photos: keep the wine, drop its unsent photos.
-  if (!write(cellarOutboxKey(userId), outbox)) {
-    write(
-      cellarOutboxKey(userId),
-      outbox.map((e) => (e.op === 'upsert' ? { ...e, wine: withoutLocalPhotos(e.wine) } : e)),
-    )
+  if (write(cellarOutboxKey(userId), outbox)) return
+  // A full phone can't hold new photos: keep the wines, and drop unsent photos from the newest change back until it fits.
+  const lighter = [...outbox]
+  for (let i = lighter.length - 1; i >= 0; i--) {
+    const entry = lighter[i]!
+    if (entry.op !== 'upsert' || !hasLocalPhotos(entry.wine)) continue
+    lighter[i] = { ...entry, wine: withoutLocalPhotos(entry.wine) }
+    if (write(cellarOutboxKey(userId), lighter)) return
   }
 }
 
@@ -125,6 +132,37 @@ export function holdDelete(userId: string, id: string, queuedAt: number): void {
   write(cellarOutboxKey(userId), queueDelete(loadOutbox(userId), id, queuedAt))
 }
 
+/** Left free when a file's wines are queued, so that what is saved meanwhile still fits. */
+const ROOM_TO_SPARE = 1_000_000
+
+/**
+ * Queues the wines a file brought, photos included, as far as there is room, and
+ * returns those that don't fit (#663). What was already waiting stays as it was.
+ */
+export function queueWhatFits(userId: string, wines: Wine[], pref: RankingPreference, now = Date.now(), pro = false): Wine[] {
+  const before = loadOutbox(userId)
+  // Wines with photos in the file last: they are the ones that may not fit.
+  const inOrder = [...wines].sort((a, b) => Number(hasLocalPhotos(a)) - Number(hasLocalPhotos(b)))
+  const hold = (count: number, spare: number) => {
+    const queue = inOrder.slice(0, count).reduce((box, wine) => queueUpsert(box, wine, pref, now, pro), before)
+    try {
+      // Spaces after JSON mean nothing when it is read.
+      localStorage.setItem(cellarOutboxKey(userId), JSON.stringify(queue) + ' '.repeat(spare))
+      return true
+    } catch {
+      return false
+    }
+  }
+  let fits = 0
+  let tooMany = inOrder.length + 1
+  for (let count = inOrder.length; fits + 1 < tooMany; count = Math.floor((fits + tooMany) / 2)) {
+    if (hold(count, ROOM_TO_SPARE)) fits = count
+    else tooMany = count
+  }
+  if (fits > 0) hold(fits, 0)
+  return inOrder.slice(fits)
+}
+
 /** The direct send is over. A newer change to this wine has taken its place in the queue, and stays. */
 export function letGo(userId: string, id: string, queuedAt: number): void {
   saveOutbox(userId, loadOutbox(userId).filter((e) => outboxEntryId(e) !== id || e.queuedAt !== queuedAt))
@@ -132,7 +170,7 @@ export function letGo(userId: string, id: string, queuedAt: number): void {
 
 /** A change that sends photos of its own, which a slow connection may never get through. */
 export function hasUnsentPhotos(entry: OutboxEntry): boolean {
-  return entry.op === 'upsert' && withoutLocalPhotos(entry.wine) !== entry.wine
+  return entry.op === 'upsert' && hasLocalPhotos(entry.wine)
 }
 
 export function clearCellarCache(userId: string): void {
@@ -149,6 +187,23 @@ export interface FlushDeps {
   isTemporary: (error: unknown, entry: OutboxEntry) => boolean
   /** Of those, one that may be about this change alone: it waits, and the rest are still sent. */
   mayBeThisChange?: (error: unknown, entry: OutboxEntry) => boolean
+  /** Several saves in one request, returned in the same order. It saves all of them or none. */
+  upsertTogether?: (changes: UpsertEntry[]) => Promise<Wine[]>
+}
+
+type UpsertEntry = Extract<OutboxEntry, { op: 'upsert' }>
+/** Fewer than this go one by one. */
+const TOGETHER_FROM = 5
+const TOGETHER_MOST = 25
+
+/** The saves from `start` on that can share a request: a photo is sent on its own, and a removal keeps its turn. */
+function savesTogether(queue: OutboxEntry[], start: number): UpsertEntry[] {
+  const run: UpsertEntry[] = []
+  for (const entry of queue.slice(start, start + TOGETHER_MOST)) {
+    if (entry.op !== 'upsert' || hasUnsentPhotos(entry)) break
+    run.push(entry)
+  }
+  return run.length < TOGETHER_FROM ? [] : run
 }
 
 export interface FlushResult {
@@ -165,12 +220,27 @@ export interface FlushResult {
 /**
  * Send queued changes oldest first. A failure that will pass stops the run and
  * keeps the rest queued; any other error drops that one change, so a change the
- * account will never take can't block the queue.
+ * account will never take can't block the queue. Many saves in a row, as a file
+ * brings, share requests (#663). When one fails, for whatever reason, its saves go
+ * one by one: on a slow connection each may get through where all of them don't.
  */
 export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promise<FlushResult> {
   const queue = [...outbox].sort((a, b) => a.queuedAt - b.queuedAt)
   const result: FlushResult = { saved: [], rejected: [], remaining: [], stopped: false }
+  let aloneUntil = 0
   for (let i = 0; i < queue.length; i++) {
+    const run = deps.upsertTogether && i >= aloneUntil ? savesTogether(queue, i) : []
+    if (run.length > 0) {
+      try {
+        const wines = await deps.upsertTogether!(run)
+        run.forEach((entry, n) => result.saved.push({ queuedId: entry.wine.id, wine: wines[n]! }))
+        i += run.length - 1
+        continue
+      } catch (error) {
+        // Too much for this connection: the next ones would run out of time too.
+        aloneUntil = error instanceof NoAnswerError ? queue.length : i + run.length
+      }
+    }
     const entry = queue[i]!
     try {
       if (entry.op === 'upsert') {

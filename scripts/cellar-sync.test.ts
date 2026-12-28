@@ -9,6 +9,7 @@ const server: ViteDevServer = await createServer({
 })
 const sync = await server.ssrLoadModule('/src/lib/cellarSync.ts')
 const feedback = await server.ssrLoadModule('/src/lib/feedback.ts')
+const { NoAnswerError } = await server.ssrLoadModule('/src/lib/timeLimit.ts')
 
 test.after(async () => {
   await server.close()
@@ -212,4 +213,92 @@ test('a removal is held while it is sent, let go by its own time only, and never
     if (before) Object.defineProperty(globalThis, 'localStorage', before)
     else delete (globalThis as { localStorage?: unknown }).localStorage
   }
+})
+
+/** A phone's storage that holds this many characters for each key. */
+function smallPhone(room: number) {
+  const store = new Map<string, string>()
+  const setItem = (key: string, value: string) => {
+    if (value.length > room) throw new Error('QuotaExceededError')
+    store.set(key, value)
+  }
+  Object.assign(globalThis, { localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem, removeItem: (key: string) => void store.delete(key) } })
+  return store
+}
+const photo = (size: number) => `data:image/jpeg;base64,${'A'.repeat(size)}`
+
+test('queueWhatFits keeps whole wines while there is room, and hands back the rest with their photos (#663)', () => {
+  smallPhone(5_000_000)
+  sync.saveOutbox('me', sync.queueDelete([], 'waiting', 1))
+  const file = [wine('big', { photos: [photo(6_000_000)] }), wine('p1', { photos: [photo(1_500_000)] }), wine('plain'), wine('p2', { photos: [photo(1_500_000)] }), wine('p3', { photos: [photo(1_500_000)] })]
+  const small = file.filter((w) => w.id !== 'big')
+  assert.deepEqual(sync.queueWhatFits('me', small, 'balanced', 2, true).map((w: { id: string }) => w.id), ['p3'])
+  const queued = sync.loadOutbox('me')
+  assert.deepEqual(queued.map(sync.outboxEntryId), ['waiting', 'plain', 'p1', 'p2'])
+  assert.equal(queued[2].wine.photos[0].length, photo(1_500_000).length, 'photos are kept')
+  assert.equal(queued[1].pro, true)
+  // The room left over is given back.
+  assert.equal(localStorage.getItem(sync.cellarOutboxKey('me')), JSON.stringify(queued))
+  // Nothing fits: what was waiting stays as it was.
+  smallPhone(5_000_000)
+  sync.saveOutbox('me', sync.queueDelete([], 'waiting', 1))
+  assert.deepEqual(sync.queueWhatFits('me', [file[0]], 'balanced', 2), [file[0]])
+  assert.deepEqual(sync.loadOutbox('me').map(sync.outboxEntryId), ['waiting'])
+  // Plenty of room: all of it, in one go.
+  assert.deepEqual(sync.queueWhatFits('me', [wine('a'), wine('b')], 'balanced', 2), [])
+})
+
+const together = (over: Record<string, unknown> = {}) => {
+  const requests: string[] = []
+  const deps = {
+    upsert: async (w: { id: string }) => (requests.push(w.id), w),
+    remove: async (id: string) => void requests.push(`-${id}`),
+    isTemporary: feedback.isTemporaryFailure,
+    upsertTogether: async (changes: { wine: { id: string } }[]) => (requests.push(changes.map((c) => c.wine.id).join('+')), changes.map((c) => c.wine)),
+    ...over,
+  }
+  return { requests, deps }
+}
+const saves = (count: number) => Array.from({ length: count }, (_, n) => ({ op: 'upsert', wine: wine(`w${n}`), queuedAt: n + 1 }))
+
+test('flushOutbox sends many saves together, and photos, removals and a few on their own (#663)', async () => {
+  const { requests, deps } = together()
+  const box = [...saves(30), { op: 'upsert', wine: wine('photo', { photos: [photo(4)] }), queuedAt: 31 }, { op: 'delete', id: 'gone', queuedAt: 32 }]
+  const result = await sync.flushOutbox(box, deps)
+  assert.deepEqual(requests.map((r) => r.split('+').length), [25, 5, 1, 1])
+  assert.deepEqual(requests.slice(2), ['photo', '-gone'])
+  assert.deepEqual([result.saved.length, result.saved[29].queuedId, result.remaining.length], [31, 'w29', 0])
+  const few = together()
+  await sync.flushOutbox(saves(4), few.deps)
+  assert.deepEqual(few.requests, ['w0', 'w1', 'w2', 'w3'])
+})
+
+test('flushOutbox: saves refused together go one by one, and a dropped connection keeps them all (#663)', async () => {
+  const refused = Object.assign(new Error('violates check'), { status: 400 })
+  const { requests, deps } = together({
+    upsertTogether: async () => { throw refused },
+    upsert: async (w: { id: string }) => { if (w.id === 'w3') throw refused; requests.push(w.id); return w },
+  })
+  const result = await sync.flushOutbox(saves(6), deps)
+  assert.deepEqual([requests.length, result.rejected.map((r: { entry: unknown }) => sync.outboxEntryId(r.entry)), result.remaining.length], [5, ['w3'], 0])
+  // A dropped connection, or a server that is down, stops the first one too.
+  const down = async () => { throw new TypeError('Failed to fetch') }
+  const kept = await sync.flushOutbox(saves(30), together({ upsertTogether: down, upsert: down }).deps)
+  assert.deepEqual([kept.remaining.length, kept.stopped], [30, true])
+})
+
+test('flushOutbox: saves that get no answer together are sent one by one, and the rest is not tried together again (#663)', async () => {
+  let shared = 0
+  const { requests, deps } = together({ upsertTogether: async () => { shared++; throw new NoAnswerError() } })
+  const result = await sync.flushOutbox(saves(60), deps)
+  assert.deepEqual([shared, requests.length, result.saved.length, result.remaining.length, result.stopped], [1, 60, 60, 0, false])
+})
+
+test('a save on a full phone gives up its own photos, not those of the changes that wait (#663)', () => {
+  smallPhone(5_200_000)
+  let box = ['a', 'b', 'c'].reduce((queue, id, n) => sync.queueUpsert(queue, wine(id, { photos: [photo(1_200_000)] }), undefined, n), [])
+  sync.saveOutbox('me', box)
+  box = sync.queueUpsert(sync.loadOutbox('me'), wine('new', { photos: [photo(1_600_000)] }), undefined, 9)
+  sync.saveOutbox('me', box)
+  assert.deepEqual(sync.loadOutbox('me').map((e: { wine: { photos: string[] } }) => e.wine.photos.length), [1, 1, 1, 0])
 })
