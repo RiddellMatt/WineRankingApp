@@ -626,7 +626,16 @@ function log(tag: 'LAYOUT' | 'NATIVE' | 'DATA', { check, problems, facts }: Read
   const line = `DECANTI_${tag} ${wrong.length ? 'FAIL' : 'PASS'} check=${check}${where}${facts ? ` ${facts}` : ''}${wrong.length ? `: ${wrong.join('; ')}` : ''}`
   if (logged.get(check) === line) return
   logged.set(check, line)
-  void logEvidence(line)
+  void logEvidence(line).then(() => { if (tag === 'DATA' && !wrong.length) tellServer(check) })
+}
+
+/**
+ * A flow sees the cellar through the launch screen, seconds before anything is measured here. So before it changes
+ * what the server does, it can have the server wait for a PASS (`after-seen`, scripts/harness/standIn.mjs).
+ */
+function tellServer(check: string): void {
+  const server = testServer()
+  if (server) fetch(`${server.url}/stand-in/seen?check=${encodeURIComponent(check)}`).catch(() => {})
 }
 
 /** Still sliding or fading: what is measured now isn't where it ends up. */

@@ -62,6 +62,9 @@ def play(file, server):
             wish = mode.group(1)
             tries = re.search("after-saves=([0-9]+)", wish)
             while tries and state["tries"] < int(tries.group(1)): lost()
+            # What the app says itself once it has measured it.
+            seen = re.search("after-seen=([^&]+)", wish)
+            if seen and seen.group(1) != env("FAKE_MISSING"): http.open(server + "/stand-in/seen?check=" + seen.group(1), timeout=8)
             # A second instead of 100, or the test would wait that long.
             http.open(server + "/stand-in/mode?set=" + wish.replace("short-token", "short-token&seconds=1"), timeout=8)
             state["tries"] = 0
@@ -817,6 +820,20 @@ test('the flows in which the server hangs or drops requests switch it themselves
   const calm = withServer({ ...slow, FAKE_NO_MODES: '1' }, flows.join(' '))
   assert.deepEqual(calm.flows, flows.map((flow) => `DECANTI_FLOW FAIL name=${flow} size=default device=${SE}`))
   for (const says of ['no request was dropped', 'no try to save the second wine was dropped', '0 tries to save the first wine']) assert.ok(calm.output.includes(says), says)
+})
+
+test('a server that comes back after a relaunch waits for the app to have measured the message', () => {
+  // Maestro sees it through the launch screen, seconds before the app measures anything: put back at once, the message was gone by then (#648).
+  for (const flow of FLOWS) {
+    const yaml = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
+    const needs = /^# needs: (.*)$/m.exec(yaml)?.[1].split(' ') ?? []
+    yaml.split(/^- launchApp:\n    stopApp: true$/m).slice(1).forEach((part, i) => {
+      const check = `line:${i + 2}:unreachable`
+      for (const [, wish] of part.matchAll(/stand-in\/mode\?set=(normal[^']*)/g)) {
+        if (needs.includes(check)) assert.equal(wish, `normal&after-seen=${check}`, flow)
+      }
+    })
+  }
 })
 
 test('those flows may restart the app only as often as they say, and need each line of the app’s own', () => {

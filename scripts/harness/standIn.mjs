@@ -24,9 +24,10 @@
  *                 supabase-js renews any with under 90 left, so a shorter one is renewed without a pause)
  *
  * What comes in while it hangs, drops or errs never counts as received: `record.lost` has it.
- * Two waits, as a flow has no clock: `&until=expired` changes the mode, then answers once every
+ * Three waits, as a flow has no clock: `&until=expired` changes the mode, then answers once every
  * token given out has ended. `&after-saves=<n>` changes it only once n tries to save a wine
- * were lost since the mode was last set.
+ * were lost since the mode was last set. `&after-seen=<check>` changes it only once the app has
+ * logged a PASS for that check, which it says with `GET /stand-in/seen?check=<check>` in any mode.
  */
 import { createServer } from 'node:http'
 import { parseArgs } from 'node:util'
@@ -44,6 +45,8 @@ const BAD_MODES = ['hang', 'drop', 'error']
 /** The longest a flow may wait for tokens to end, or for tries to save. */
 const EXPIRY_WAIT_S = 120
 const SAVES_WAIT_S = 60
+/** The longest it may wait for the app to measure what is on the screen: a slow launch, and then some. */
+const SEEN_WAIT_S = 30
 const DAY_S = 86_400
 /** How long after everything has arrived a second copy still counts. */
 const SETTLE_MS = 2000
@@ -148,7 +151,7 @@ function reachesOthers({ method, path, search, from }) {
 /** The address of a request, or null when it makes no sense, such as `//`. */
 const addressOf = (req) => (URL.canParse(req.url, `http://${HOST}`) ? new URL(req.url, `http://${HOST}`) : null)
 
-export function createStandIn({ log = console.log, clock = Date.now, settleMs = SETTLE_MS, savesWaitMs = SAVES_WAIT_S * 1000 } = {}) {
+export function createStandIn({ log = console.log, clock = Date.now, settleMs = SETTLE_MS, savesWaitMs = SAVES_WAIT_S * 1000, seenWaitMs = SEEN_WAIT_S * 1000 } = {}) {
   let mode = 'normal'
   let sessionSeconds = DAY_S
   const backend = createBackend({ account: 'signed-out', clock, newProfile: true, sessionSeconds: () => sessionSeconds })
@@ -170,6 +173,8 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     held.add(socket)
     socket.once('close', () => held.delete(socket))
   }
+  /** The checks the app has passed, as it said itself. */
+  const seen = new Set()
   /** How much of `record.lost` there was when the mode was last set. */
   let lostBefore = 0
 
@@ -203,10 +208,19 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     return ''
   }
 
+  /** Waits until the app has passed `check`. Returns what is wrong, or ''. */
+  async function untilSeen(check) {
+    for (const end = Date.now() + seenWaitMs; !seen.has(check); ) {
+      if (Date.now() > end) return `the app never passed ${check || 'a check with no name'}`
+      await new Promise((done) => setTimeout(done, 100))
+    }
+    return ''
+  }
+
   /** One flow's wish, as one line. */
   async function changeMode(wish) {
-    const [tries, expired] = [wish.get('after-saves'), wish.get('until') === 'expired']
-    const wrong = (tries !== null && await untilTried(Number(tries))) || setMode(wish.get('set'), wish.get('seconds')) || (expired && await untilExpired()) || ''
+    const [tries, check, expired] = [wish.get('after-saves'), wish.get('after-seen'), wish.get('until') === 'expired']
+    const wrong = (tries !== null && await untilTried(Number(tries))) || (check !== null && await untilSeen(check)) || setMode(wish.get('set'), wish.get('seconds')) || (expired && await untilExpired()) || ''
     const line = `DECANTI_SERVER_MODE ${wrong ? `FAIL: ${wrong}` : `${mode}${mode === 'short-token' ? ` seconds=${sessionSeconds}` : ''}${expired ? ', and every token has ended' : ''}`}`
     log(line)
     return { ok: !wrong, line }
@@ -283,6 +297,10 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     const { pathname: path, search, searchParams } = address
     try {
       if (path === '/stand-in/check') return send(200, { 'content-type': 'text/plain' }, `${await check(searchParams.get('name'), Number(searchParams.get('wait') ?? 0))}\n`)
+      if (path === '/stand-in/seen') {
+        seen.add(searchParams.get('check'))
+        return send(204, CORS)
+      }
       if (path === '/stand-in/mode') {
         const { ok, line } = await changeMode(searchParams)
         return send(ok ? 200 : 400, { 'content-type': 'text/plain' }, `${line}\n`)
