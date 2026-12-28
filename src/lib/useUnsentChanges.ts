@@ -78,6 +78,11 @@ export function useUnsentChanges(options: {
       },
       [note, retries],
     ),
+    /** Part way through a send one got no answer: what is left is said now, not when the rest has had its turn (#663). */
+    unansweredSoFar: useCallback((owner: string, left: string[]) => {
+      held.current = { owner, ids: left }
+      setUnsent(held.current)
+    }, []),
     /** A save or removal sent directly failed, and is queued now. */
     directSendFailed: useCallback(
       (owner: string, wineId: string) => {
