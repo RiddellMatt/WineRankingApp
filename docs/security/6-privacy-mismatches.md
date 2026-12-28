@@ -36,7 +36,7 @@ Issue #642, 2026-12-25. Words and declarations only: what the app collects, stor
 | 6 | Fixed in the policy. The share sheet's own notice is still #550 | Policy |
 | 7 | Fixed | Policy |
 | 8 | Fixed: Resend, the website host (Cloudflare since 2026-12-26), install ID, time zone, blocks and reports | Policy |
-| 9 | Fixed in words: a "What stays" list. Clearing our database's copy of the sign-in log is still #621: built, not applied. Supabase's own logs stay either way | Delete-account page, policy |
+| 9 | Fixed in words: a "What stays" list. Our database's copy of the sign-in log was switched off and cleared on 2026-12-27 (#621). Supabase's own logs stay | Delete-account page, policy |
 | 10 | Fixed 2026-12-26 by #616 (#639). Phones ask from the next build | App, policy |
 | 11 | Fixed: "Share usage stats". Phones show it from the next build | App, policy |
 | 12 | Fixed for what could be checked. Not stated: how long backups, the sign-in log and PostHog events are kept (Not checked, dashboards only) | Policy |
