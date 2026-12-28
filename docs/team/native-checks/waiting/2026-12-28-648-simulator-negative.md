@@ -1,1 +1,0 @@
-- [ ] iOS simulator (16.4) · #648 criterion 8 · in the same batch as the three server flows, from a throwaway branch where `SAVE_WAIT_MS` is 14 s, run `save-no-answer`: it has to FAIL on `saved-here` · if wrong: the flows can pass on a simulator with the app broken, so their PASS proves nothing · added 2026-12-28.
