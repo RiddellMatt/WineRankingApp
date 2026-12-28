@@ -290,7 +290,23 @@ export async function syncRevenueCatUser(userId: string | null): Promise<void> {
   }
 }
 
+/** A member isn't shown Restore purchases, so this points to where they can link it (#603). */
+const NOT_LINKED = "We couldn't link it to your account yet. See More > Subscription."
+
+/** Whether the server has the subscription the store just confirmed. "Not Pro" counts as no, like an error (#603). */
+async function linkedOnServer(after: 'purchase' | 'restore'): Promise<boolean> {
+  try {
+    if ((await syncRevenueCatEntitlement()).isPro) return true
+    console.warn(`The server doesn't have the subscription after a ${after}`)
+  } catch (err) {
+    // Usually REVENUECAT_PROJECT_ID is missing or sync-revenuecat-entitlement isn't deployed.
+    console.warn(`Pro entitlement sync failed after ${after}`, err)
+  }
+  return false
+}
+
 export type PurchaseDecantiProResult =
+  /** `syncNote`: the server doesn't have it yet, and what to say about that. */
   | { status: 'purchased'; syncNote?: string }
   | { status: 'cancelled' }
 
@@ -316,19 +332,8 @@ export async function purchaseDecantiPro(
       throw new Error('Purchase completed but Pro is not active yet. Try Restore purchases.')
     }
 
-    try {
-      await syncRevenueCatEntitlement()
-    } catch (err) {
-      // Usually REVENUECAT_PROJECT_ID is missing or sync-revenuecat-entitlement isn't deployed.
-      console.warn('Pro entitlement sync failed after purchase', err)
-      return {
-        status: 'purchased',
-        syncNote:
-          "Decanti Pro is active on this phone. We couldn't link it to your account yet. " +
-          'Tap Restore purchases in a minute.',
-      }
-    }
-    return { status: 'purchased' }
+    if (await linkedOnServer('purchase')) return { status: 'purchased' }
+    return { status: 'purchased', syncNote: `Decanti Pro is active on this phone. ${NOT_LINKED}` }
   } catch (err) {
     if (isUserCancelled(err)) return { status: 'cancelled' }
     throw new Error(friendlyRevenueCatError(err))
@@ -337,7 +342,7 @@ export async function purchaseDecantiPro(
 
 export type RestoreDecantiProResult = {
   restored: boolean
-  /** Pro is active in RevenueCat but Supabase sync failed. */
+  /** Pro is active in RevenueCat but the server doesn't have it yet. */
   syncNote?: string
 }
 
@@ -365,8 +370,9 @@ function reportMismatch(reason: 'sync_failed' | 'server_says_free'): void {
 
 /**
  * Asks the store afresh whether this account is subscribed, and if so links it on
- * the server. Runs at launch without a tap, so it must never restore or buy: those
- * can move a subscription from another account to this one.
+ * the server. Runs at launch without a tap, and again for a member the server has
+ * missed (#603), so it must never restore or buy: those can move a subscription from
+ * another account to this one.
  */
 export async function askStoreForPro(supabaseUserId: string): Promise<StoreProAnswer> {
   if (!isStoreBillingConfigured()) return 'unknown'
@@ -413,18 +419,8 @@ export async function restoreDecantiPro(
   if (!entitlementActive(customerInfo)) {
     return { restored: false }
   }
-  try {
-    await syncRevenueCatEntitlement()
-  } catch (err) {
-    // Usually REVENUECAT_PROJECT_ID is missing or sync-revenuecat-entitlement isn't deployed.
-    console.warn('Pro entitlement sync failed after restore', err)
-    return {
-      restored: true,
-      syncNote:
-        "Pro is restored on this phone. We couldn't link it to your account yet. Try Restore purchases again in a minute.",
-    }
-  }
-  return { restored: true }
+  if (await linkedOnServer('restore')) return { restored: true }
+  return { restored: true, syncNote: `Pro is restored on this phone. ${NOT_LINKED}` }
 }
 
 /** Opens the store's subscription page (App Store or Google Play). */

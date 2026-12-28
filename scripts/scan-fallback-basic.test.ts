@@ -148,7 +148,7 @@ test('the basic fallback only runs from the button, never on its own', () => {
   assert.equal((menuSrc.match(/runBasicFallback\(/g) ?? []).length, 2, 'defined once, called once from the card')
   assert.match(menuSrc, /onBasicScan=\{[\s\S]*?void runBasicFallback\(file\)/)
   // The offline branch of handleFile shows the card; it doesn't start a scan.
-  const handle = functionBody(menuSrc, 'async function handleFile(file: File, mode: MenuScanMode)')
+  const handle = functionBody(menuSrc, 'async function handleFile(file: File, mode: MenuScanMode, link = false)')
   const offline = handle.slice(handle.indexOf('if (aiAvailable && !isOnline())'), handle.indexOf('} else if (aiAvailable)'))
   assert.match(offline, /offlineFailure\(mode, true, false\)/)
   assert.doesNotMatch(offline, /runBasicScan|runBasicFallback/)
@@ -187,7 +187,7 @@ test('tapping "Use basic scan" sends scan_fallback_basic with the scan kind', ()
 
 // Criterion 7: a free account with AI scans used up works like a guest.
 test('with no AI scans left, scans go straight to the basic reader with no new paywall', () => {
-  const handle = functionBody(menuSrc, 'async function handleFile(file: File, mode: MenuScanMode)')
+  const handle = functionBody(menuSrc, 'async function handleFile(file: File, mode: MenuScanMode, link = false)')
   const tail = handle.slice(handle.lastIndexOf('} else {'))
   assert.match(tail, /await runBasicScan\(file\)/)
   assert.doesNotMatch(tail, /onUpgrade|isOnline/)

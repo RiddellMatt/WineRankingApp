@@ -846,7 +846,7 @@ export async function assertSaved(page, cellar, name) {
   assert.deepEqual(await shownCellar(page), cellar, name)
 }
 
-const CELLAR_FULL = { status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } }
+export const CELLAR_FULL = { status: 400, body: { code: 'P0001', message: 'Free cellar is full.' } }
 /** A refused save comes back as an update (#581). The database refuses that one only for a wishlist wine marked as tried. */
 export const refusedUpdate = ({ method, url, body }) =>
   method === 'PATCH' && body.status === 'tried' && url.searchParams.get('id').startsWith('eq.33333333-0000') ? CELLAR_FULL : undefined

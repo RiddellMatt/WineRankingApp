@@ -23,6 +23,8 @@ export function photoWaitMs(dataUrl: string): number {
  * waiting: the check goes on, and passing this is no answer about anybody's Pro.
  */
 export const STORE_WAIT_MS = 5_000
+/** How long linking a missed purchase again may take before it counts as failed (#603). An answer that comes later still counts. */
+export const LINK_WAIT_MS = 12_000
 
 /** Given up without an answer. To everyone else it is a dropped connection. */
 export class NoAnswerError extends TypeError {

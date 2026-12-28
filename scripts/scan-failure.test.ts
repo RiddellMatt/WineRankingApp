@@ -135,9 +135,9 @@ test('a member the server missed is told Pro isn\'t linked, never that free scan
   const server = { message: "You've used your free AI scans. Decanti Pro includes 30 menu and shelf scans a month.", code: 'pro_required' }
   for (const mode of ['menu', 'shelf']) {
     const failure = f.scanRequestFailure(mode, server, true, true)
-    // Matt's wording A, character for character.
+    // Matt's wording (#603), character for character.
     assert.equal(failure.title, "Pro isn't linked yet")
-    assert.equal(failure.detail, 'AI scans start once your account has it. Close Decanti, open it again, then try the scan.')
+    assert.equal(failure.detail, 'AI scans start once your account has it. Tap Try again, or see More > Subscription.')
     assert.equal(failure.retrySame, true, mode)
     assert.equal(failure.anotherPhoto, false, mode)
     assert.equal(failure.scanKept, false, mode)

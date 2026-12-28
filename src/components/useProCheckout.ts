@@ -14,6 +14,12 @@ import { refuseWithoutConnection } from '../lib/accountAway'
 import { purchasePath } from '../lib/purchasePath'
 import { yearlySavingsPercent } from '../lib/proTrial'
 
+/** How Pro was unlocked. `syncNote`: the store said yes, but the server doesn't have it yet (#603). */
+export interface ProUnlock {
+  fromNativeIap?: boolean
+  syncNote?: string
+}
+
 export interface ProCheckoutOptions {
   signedIn: boolean
   cloudConfigured: boolean
@@ -23,7 +29,7 @@ export interface ProCheckoutOptions {
   /** Asked for when someone taps buy while signed out. */
   onSignIn: () => void
   /** After a store purchase or restore: saves Pro for the account and keeps it on while the server catches up. */
-  onProUnlocked: (opts?: { fromNativeIap?: boolean }) => void
+  onProUnlocked: (opts?: ProUnlock) => void
   /** Success copy, such as a sync note after purchase. */
   onInfo?: (message: string) => void
 }
@@ -118,7 +124,7 @@ export function useProCheckout({
       const result = await purchaseDecantiPro(plan)
       if (result.status === 'cancelled') return false
       track({ name: 'purchase_completed', props: { plan, store, source, trial } })
-      onProUnlocked({ fromNativeIap: true })
+      onProUnlocked({ fromNativeIap: true, syncNote: result.syncNote })
       onInfo?.(result.syncNote ?? 'Decanti Pro is active on your account.')
       return true
     } catch (err) {
@@ -139,7 +145,7 @@ export function useProCheckout({
       const result = await restoreDecantiPro(profileId)
       if (result.restored) {
         track({ name: 'purchase_restored', props: { store: storePlatform() ?? 'store' } })
-        onProUnlocked({ fromNativeIap: true })
+        onProUnlocked({ fromNativeIap: true, syncNote: result.syncNote })
         onInfo?.(result.syncNote ?? 'Purchases restored — Decanti Pro is active.')
         return true
       }

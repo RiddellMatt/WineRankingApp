@@ -87,11 +87,11 @@ export function scanRequestFailure(
   if (!online) return offlineFailure(mode, true, true)
   const code = error?.code
   // The app shows Pro but the server refused for want of it: it has missed the
-  // purchase (#564). Offering Pro would be wrong. Matt's wording, 2026-12-24.
+  // purchase (#564). Offering Pro would be wrong. Matt's wording, 2026-12-27 (#603).
   if (code === 'pro_required' && pro) {
     return {
       title: "Pro isn't linked yet",
-      detail: 'AI scans start once your account has it. Close Decanti, open it again, then try the scan.',
+      detail: 'AI scans start once your account has it. Tap Try again, or see More > Subscription.',
       anotherPhoto: false,
       retrySame: true,
       scanKept: false,

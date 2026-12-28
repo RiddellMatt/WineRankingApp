@@ -16,6 +16,8 @@ const RING_C = 2 * Math.PI * RING_R
 interface Props {
   open: boolean
   variant: ScanPourVariant
+  /** What it is doing before the scan itself, in place of the scan's own lines. */
+  message?: string
   /** Blurred photo behind the scrim (object URL). */
   previewUrl?: string | null
   /** 0–100 when the caller reports upload progress; omit for indeterminate. */
@@ -25,11 +27,11 @@ interface Props {
 }
 
 /** Full-screen loading overlay while AI reads a label or menu photo. */
-export function ScanPourOverlay({ open, variant, previewUrl, progress, onCancel }: Props) {
+export function ScanPourOverlay({ open, variant, message: before, previewUrl, progress, onCancel }: Props) {
   const [stageIndex, setStageIndex] = useState(0)
   const lines = variant === 'label' ? WINE_FACTS : MENU_LINES
   const intervalMs = variant === 'label' ? WINE_FACT_MS : MENU_STAGE_MS
-  const message = lines[stageIndex % lines.length] ?? lines[0]
+  const message = before ?? lines[stageIndex % lines.length] ?? lines[0]
 
   useEffect(() => {
     if (!open) return
@@ -47,7 +49,7 @@ export function ScanPourOverlay({ open, variant, previewUrl, progress, onCancel 
       setStageIndex((i) => (i + 1) % lines.length)
     }, intervalMs)
     return () => window.clearInterval(id)
-  }, [open, variant, lines.length, intervalMs])
+  }, [open, variant, lines.length, intervalMs, before])
 
   if (!open) return null
 
