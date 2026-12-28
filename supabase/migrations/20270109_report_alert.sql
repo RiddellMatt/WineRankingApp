@@ -11,12 +11,13 @@
 -- This file adds one private function and one trigger. It never creates, changes
 -- or prints the key. The table, its policies and its grants stay as they are.
 -- The key is read each time an email is sent. With the key missing, or if the
--- call fails, the report is saved all the same and the database log gets a
--- warning. pg_net sends after the report is saved, so the database can't see
+-- call fails or has to wait more than a second for a lock, the report is saved
+-- all the same and the database log gets a warning. pg_net sends after the report is saved, so the database can't see
 -- whether Resend took the email: look at Resend's own log for that.
 --
--- A report within 15 minutes of the one before it sends no email. The next
--- email's count includes it.
+-- At most one email per 15-minute window of the clock (:00, :15, :30, :45): a
+-- report sends one only if no earlier report is in its window. The next email's
+-- count includes those that sent none.
 --
 -- It can be run twice, and it runs on a database without Vault or pg_net.
 --
@@ -36,14 +37,20 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
+-- A lock held elsewhere (on pg_net's queue, say) would otherwise hold the insert
+-- until the statement timeout, which "when others" below doesn't catch: the
+-- report would be lost.
+set lock_timeout = '1s'
 as $$
 declare
   report record;
+  -- The start of this report's 15-minute window.
+  since timestamptz := date_bin(interval '15 minutes', now(), timestamptz 'epoch');
   recent integer;
   resend_key text;
 begin
   -- The app never sends a time. The server's own is what the email and the
-  -- 15 minutes go by.
+  -- windows go by.
   update public.user_reports r set created_at = now()
   from added a
   where r.id = a.id and r.created_at <> now();
@@ -55,14 +62,15 @@ begin
     end if;
 
     -- Two reports at the same moment can't see each other, so only one of them
-    -- gets this. It never waits: a report must not hang on another one.
-    if not pg_try_advisory_xact_lock(hashtextextended('report_alert', 0)) then
+    -- gets this, one lock per window. It never waits: a report must not hang on
+    -- another one.
+    if not pg_try_advisory_xact_lock(hashtextextended('report_alert ' || extract(epoch from since), 0)) then
       return null;
     end if;
 
     if exists (
       select 1 from public.user_reports r
-      where r.created_at > now() - interval '15 minutes'
+      where r.created_at >= since and r.created_at < since + interval '15 minutes'
         and not exists (select 1 from added a where a.id = r.id)
     ) then
       return null;

@@ -2,7 +2,7 @@
 
 **Who is told:** the owner, by an email to info@decantiwine.com. **How fast:** read it and act within 24 hours.
 
-A report within 15 minutes of the one before it sends no email, so read every report from the last 7 days each time, and look again before you finish.
+At most one email goes out per 15-minute window, so a later report in that window gets none of its own. Each time, read every open report (no decision yet), not only the one in the email, and look again before you finish.
 
 ## Read a report
 
@@ -16,7 +16,9 @@ where r.created_at > now() - interval '7 days' order by r.created_at desc;
 
 `note` is the reporter's; `target_user_id` is the reported account. With no wine, look at that account's name and photo in `profiles`, and its wines.
 
-## What each reason can lead to
+## Proposal for Matt to confirm: what each reason leads to
+
+Nothing here is decided yet.
 
 | Reason | Usual step | Repeated or serious |
 |---|---|---|
@@ -25,20 +27,40 @@ where r.created_at > now() - interval '7 days' order by r.created_at desc;
 | Hate or threats, sexual content | Remove it, suspend the same day | Delete the account |
 | Something else | Decide from the note | As above |
 
-Nothing wrong: change nothing. Someone in danger, or anything sexual about a child: suspend, delete nothing, and contact the police or [NCMEC](https://report.cybertip.org) first.
+Nothing wrong: change nothing. Someone in danger: contact the police first.
+
+## Anything sexual about a child
+
+Don't download, copy or forward it, and open it no more than you must. **Delete no file and no account.**
+
+1. Suspend the account.
+2. Move every file concerned (wine photo, profile photo, share card) within its bucket to a new folder `held-` plus a long random string. Storage > the file > Move. The old address stops working and nobody else can list the new one.
+3. Write the old text and new paths in the alert's email thread, then hide text and links as under "Do it".
+4. Report it to the [NCMEC CyberTipline](https://report.cybertip.org). Confirm with a lawyer before launch: what we must report, how fast, and how long to keep the files.
 
 ## Do it
 
-- **Remove a wine's text:** Table Editor > `wines`, clear `notes` and `purchased_at`. If the name is the problem, make it "Removed".
+- **Shared links, first** (before renaming; friends can share the wine too):
+
+  ```sql
+  select 'wine_shares' as t, id, user_id, image_path from public.wine_shares where wine_name = 'NAME'
+  union all
+  select 'top_list_shares', id, user_id, null from public.top_list_shares l
+  where exists (select 1 from jsonb_array_elements(l.items) i where i->>'name' = 'NAME');
+  ```
+
+  For each, delete the `image_path` file in `share-cards`, then the row.
+- **Remove a wine's text:** Table Editor > `wines`, clear `notes` and `purchased_at`. If the name or winery is the problem, make it "Removed", and delete the rows in `notifications` whose `payload` holds the wine's ID.
 - **Remove a wine's photo:** Storage > `wine-photos` > account ID > wine ID, delete the files, then set the wine's `photo_urls` to `{}`. Phones can show their copy a while longer.
-- **Shared by link too:** in `wine_shares`, find it by `user_id`. Delete the file at its `image_path` in `share-cards`, then the row.
+- **Remove a name or profile photo:** Table Editor > `profiles`, set `display_name` to "Removed" and `avatar_url` to NULL. Delete the files in Storage > `avatars` > account ID. Delete the account's `wine_shares` and `top_list_shares` rows, and its `share-cards` folder: they can carry the name or photo.
 - **Suspend:** Authentication > Users > the account > Ban user, and set the days. An open app can work for about another hour. Friends still see the cellar, so remove the content too.
-- **Delete an account:** its reports go with it, so write the decision down first.
-  1. Suspend it and wait an hour, so nothing new is uploaded.
-  2. In Storage, delete the folder named with the account ID in `avatars`, `wine-photos`, `ai-scan-uploads` and `share-cards`. Never use SQL: [the files stay behind](https://supabase.com/docs/guides/storage/management/delete-objects).
-  3. Authentication > Users > the account > Delete user. Supabase [refuses while it owns files](https://supabase.com/docs/guides/auth/managing-user-data).
+- **Delete an account:** its reports go with it, `reporter_id` too.
+  1. Write the decision down, and answer every reporter (see "Finish").
+  2. Suspend it and wait an hour, so nothing new is uploaded.
+  3. In Storage, delete the folder named with the account ID in `avatars`, `wine-photos`, `ai-scan-uploads` and `share-cards`. Never use SQL: [the files stay behind](https://supabase.com/docs/guides/storage/management/delete-objects).
+  4. Authentication > Users > the account > Delete user. Supabase [refuses while it owns files](https://supabase.com/docs/guides/auth/managing-user-data).
 
 ## Finish
 
-- **Answer the reporter** from info@decantiwine.com (find `reporter_id` under Authentication > Users): "Thanks for your report. We reviewed it and took action", or "and found nothing against our rules". Don't say more about the other person.
+- **Answer the reporter** from info@decantiwine.com (find `reporter_id` under Authentication > Users; a guest has no email, so note "no reply: guest"): "Thanks for your report. We reviewed it and took action", or "and found nothing against our rules". Don't say more about the other person.
 - **Keep the decision:** reply in the alert's email thread with the date, the decision and why. Never put report details in this public repository.

@@ -58,6 +58,9 @@ const report = (n: number, reason = 'spam') =>
   asReporter(`insert into public.user_reports (id, reporter_id, target_user_id, reason, note) values ${values(n, reason)}`)
 /** The clock stands still inside a test, so the reports get older instead. */
 const wait = (time: string) => `update public.user_reports set created_at = created_at - interval '${time}';`
+/** The start of the 15-minute window the test's own time is in. */
+const WINDOW = `date_bin(interval '15 minutes', now(), timestamptz 'epoch')`
+const at = (n: number, time: string) => `update public.user_reports set created_at = ${time} where id = '${id(n)}';`
 const counts = async (db: PGlite) => (await calls(db)).map(({ body }) => Number(body.text.match(/last 7 days: (\d+)$/)![1]))
 
 const db = await PGlite.create()
@@ -99,14 +102,21 @@ test('criterion 1: a report makes one email request, with the four fields and no
   }
 })
 
-test('criterion 2: a report within 15 minutes of the last one sends nothing, and the next email counts it', async () => {
-  await db.exec(report(600) + wait('14 minutes 59 seconds') + report(601))
+test('criterion 2: one email per 15-minute window, and the next one counts the reports that sent none', async () => {
+  await db.exec(report(600) + at(600, WINDOW) + report(601))
   assert.deepEqual(await counts(db), [1])
-  // 15 minutes after the last report, not after the last email.
-  await db.exec(wait('14 minutes') + report(602))
-  assert.deepEqual(await counts(db), [1])
-  await db.exec(wait('15 minutes') + report(603))
-  assert.deepEqual(await counts(db), [1, 4])
+  // The same two, now at the very end of the window before.
+  await db.exec(at(600, `${WINDOW} - interval '2 microseconds'`) + at(601, `${WINDOW} - interval '1 microsecond'`) + report(602))
+  assert.deepEqual(await counts(db), [1, 3])
+})
+
+test("criterion 2: a steady run of reports can't delay the next email", async () => {
+  // Each less than 15 minutes after the one before, up to a second before this window.
+  for (const [n, ago] of [[600, '28 minutes'], [601, '14 minutes'], [602, '1 second']] as const) {
+    await db.exec(report(n) + at(n, `${WINDOW} - interval '${ago}'`))
+  }
+  await db.exec('delete from net.calls;' + report(603))
+  assert.deepEqual(await counts(db), [4])
 })
 
 test('criterion 2: the count goes back 7 days', async () => {
@@ -156,6 +166,15 @@ test('criterion 3: with no key, or a call that fails, the report is saved and th
   }
 })
 
+test('a wait for a lock is cut off after a second, so it ends in a warning and not a lost report', async () => {
+  // PGlite has one connection, so no lock can be held against it. This shows the limit is on
+  // while pg_net is called, and that the reporter's own setting is back afterwards.
+  await db.exec(`create or replace function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{"Content-Type": "application/json"}', timeout_milliseconds int default 5000)
+    returns bigint language plpgsql as $$ begin raise warning 'lock_timeout %', current_setting('lock_timeout'); return 1; end $$;`)
+  assert.deepEqual(await said(db, report(600)), ['WARNING: lock_timeout 1s'])
+  assert.deepEqual(await rows(db, 'show lock_timeout'), [{ lock_timeout: '0' }])
+})
+
 test('the key is read for each email, and a pasted line break is not part of it', async () => {
   await db.exec(report(600) + wait('1 hour') + saveKey('made-up-key-2\n') + report(601))
   assert.deepEqual((await calls(db)).map(({ headers }) => headers.Authorization), [`Bearer ${KEY}`, 'Bearer made-up-key-2'])
@@ -167,7 +186,7 @@ test('criterion 4: no app role can run the function or read the key', async () =
       (select array_agg(role) from unnest(array['anon', 'authenticated', 'service_role']) role where has_function_privilege(role, oid, 'execute')) as may_execute,
       exists (select 1 from aclexplode(proacl) where grantee = 0) as everyone
     from pg_proc where proname = 'email_new_report'`),
-  [{ prosecdef: true, proconfig: ['search_path=""'], may_execute: null, everyone: false }])
+  [{ prosecdef: true, proconfig: ['search_path=""', 'lock_timeout=1s'], may_execute: null, everyone: false }])
 
   await db.exec(report(600))
   for (const role of ['anon', 'authenticated', 'service_role']) {
