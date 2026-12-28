@@ -84,8 +84,8 @@ test('no free scans left offers "Use basic scan" first and "Go Pro" on a menu, o
   assert.deepEqual(buttons(renderCard(refused('menu'))), [['Use basic scan', true], ['Go Pro', false]])
   assert.deepEqual(buttons(renderCard(refused('shelf'))), [['Go Pro', true]])
   assert.deepEqual(buttons(renderCard(f.shelfNeedsProFailure())), [['Go Pro', true]])
-  assert.deepEqual(buttons(renderCard(f.failureOnPlan(refused('menu'), true))), [['Use basic scan', true], ['Try again', false]])
-  assert.deepEqual(buttons(renderCard(f.failureOnPlan(refused('shelf'), true))), [['Try again', false]])
+  assert.deepEqual(buttons(renderCard(f.failureOnPlan(refused('menu'), true, 0))), [['Try again', true], ['Use basic scan', false]])
+  assert.deepEqual(buttons(renderCard(f.failureOnPlan(refused('shelf'), true, 0))), [['Try again', true]])
   assert.doesNotMatch(renderCard(refused('menu')), /class="[^"]*primary/)
 })
 

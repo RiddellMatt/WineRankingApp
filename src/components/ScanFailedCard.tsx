@@ -24,11 +24,18 @@ interface Props {
 /** A failed menu, shelf or label scan: what went wrong, and the next step. */
 export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onRetrySame, onBasicScan, onGoPro, onTurnOnAi, anotherPhotoWithBasic }: Props) {
   const retry = failure.retrySame && onRetrySame
-  // With no connection, no free scans left or Pro not linked yet, the basic scan is the step that works now, so it leads.
+  // With no connection, no free scans left or Pro not linked yet, the basic scan is the step that works now, so it
+  // leads. Once an AI scan is open again, "Try again" does.
+  const retryLeads = retry && failure.retryLeads
   const basic = failure.basicFallback && onBasicScan
   const goPro = failure.offerPro && onGoPro
   const turnOn = failure.reason === AI_SCAN_OFF && onTurnOnAi
   const showAnother = basic ? anotherPhotoWithBasic : failure.anotherPhoto
+  const retryButton = retry && (
+    <button type="button" className={`btn ghost small${retryLeads ? ' scan-failed-main' : ''}`} onClick={onRetrySame}>
+      Try again
+    </button>
+  )
   return (
     <div
       ref={ref}
@@ -45,8 +52,9 @@ export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onR
               {AI_SCAN_CONSENT_COPY.shelfOffButton}
             </button>
           )}
+          {retryLeads && retryButton}
           {basic && (
-            <button type="button" className="btn ghost small scan-failed-main" onClick={onBasicScan}>
+            <button type="button" className={`btn ghost small${retryLeads ? '' : ' scan-failed-main'}`} onClick={onBasicScan}>
               Use basic scan
             </button>
           )}
@@ -61,11 +69,7 @@ export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onR
               <IconCamera size={16} /> Try another photo
             </button>
           )}
-          {retry && (
-            <button type="button" className="btn ghost small" onClick={onRetrySame}>
-              Try again
-            </button>
-          )}
+          {!retryLeads && retryButton}
         </div>
       )}
     </div>

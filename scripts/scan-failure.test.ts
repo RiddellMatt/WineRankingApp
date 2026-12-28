@@ -168,8 +168,10 @@ test('no free scans left: Go Pro on the card, until the plan is Pro, then the sa
   // The on-device reader can't read a shelf.
   assert.deepEqual([menu, shelf, counted].map(({ basicFallback }) => Boolean(basicFallback)), [true, false, false])
   for (const failure of [menu, shelf, counted]) {
-    assert.equal(f.failureOnPlan(failure, false), failure)
-    assert.deepEqual(f.failureOnPlan(failure, true), { ...failure, offerPro: false, retrySame: true })
+    assert.equal(f.failureOnPlan(failure, false, 0), failure)
+    assert.deepEqual(f.failureOnPlan(failure, true, 0), { ...failure, offerPro: false, retrySame: true, retryLeads: true })
+    // Free scans again, such as a guest who saved the account: the same as going Pro.
+    assert.deepEqual(f.failureOnPlan(failure, false, 3), f.failureOnPlan(failure, true, 0))
   }
   // No other card offers Pro, on either plan.
   const others = [
@@ -179,7 +181,8 @@ test('no free scans left: Go Pro on the card, until the plan is Pro, then the sa
   ]
   for (const failure of others) {
     assert.notEqual(failure.offerPro, true, failure.title)
-    assert.equal(f.failureOnPlan(failure, true), failure, failure.title)
+    assert.equal(f.failureOnPlan(failure, true, 0), failure, failure.title)
+    assert.equal(f.failureOnPlan(failure, false, 3), failure, failure.title)
   }
 })
 

@@ -24,6 +24,8 @@ export interface ScanFailure {
   basicFallback?: boolean
   /** Offer "Go Pro": the free AI scans are used up (#775). Read it through `failureOnPlan`. */
   offerPro?: boolean
+  /** "Try again" leads, ahead of the basic scan: an AI scan of this photo is open again. Set by `failureOnPlan`. */
+  retryLeads?: boolean
 }
 
 export type ScanFailureMode = 'menu' | 'shelf'
@@ -181,11 +183,13 @@ export function shelfNeedsProFailure(): ScanFailure {
 }
 
 /**
- * The failure as the card offers it on the plan of right now: someone who has
- * gone Pro since is offered the same photo again instead of Pro.
+ * The failure as the card offers it right now: someone who has gone Pro since,
+ * or has free scans again (a guest who saved the account), is offered the same
+ * photo again instead of Pro.
  */
-export function failureOnPlan(failure: ScanFailure, pro: boolean): ScanFailure {
-  return failure.offerPro && pro ? { ...failure, offerPro: false, retrySame: true } : failure
+export function failureOnPlan(failure: ScanFailure, pro: boolean, freeLeft: number): ScanFailure {
+  if (!failure.offerPro || (!pro && freeLeft <= 0)) return failure
+  return { ...failure, offerPro: false, retrySame: true, retryLeads: true }
 }
 
 /** The reason on the card below; the card then offers to turn AI scan on. */

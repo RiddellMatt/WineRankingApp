@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { assertClearOfTabBar, pageErrors } from '../index.mjs'
-import { cardFaults, holdStoreChecks, isPro, later, looks, missedMember, planServer, scanCard, scanMenuPhoto, startMissed, tap, withApp } from '../check-helpers.mjs'
+import { assertClearOfTabBar, finishSignIn, pageErrors } from '../index.mjs'
+import { APPLE, SAVED, cardFaults, holdStoreChecks, isPro, later, looks, missedMember, planServer, saveSheet, scanCard, scanMenuPhoto, startMissed, startSignIn, tap, withApp } from '../check-helpers.mjs'
 
 export const name = 'scan: with no free scans left the card reads the same photo on the phone or opens Pro, and scans it with AI once the plan is Pro (#775)'
 
@@ -56,6 +56,31 @@ async function readHere(page, scan, where) {
   // Still none left, and the line is back.
   assert.equal(await upgradeLine(page).count(), 1, where)
   assert.doesNotMatch(await page.locator('.menu-scan').innerText(), /free AI scans? left/, where)
+}
+
+/** "Try again" comes first, drawn as the leading button. */
+async function retryLeads(page, mode, where) {
+  assert.deepEqual(await labels(page), mode === 'menu' ? ['Try again', 'Use basic scan'] : ['Try again'], where)
+  assert.deepEqual(await scanCard(page).locator('.scan-failed-main').allInnerTexts(), ['Try again'], where)
+}
+/** The ad banner's room, as `setPendingAdSlot` in lib/bannerAds.ts claims it when the ad comes after the card. */
+const adArrives = (page) => page.evaluate(() => {
+  const root = document.documentElement
+  root.style.setProperty('--banner-ad-height', '60px')
+  root.style.setProperty('--banner-native-margin', '55px')
+  root.style.setProperty('--banner-content-pad', '135px')
+  root.classList.add('show-banner-ad', 'ad-banner-pending')
+})
+/** Every button of the card is on screen, wholly above the ad. */
+async function assertAboveTheAd(page, where) {
+  const top = await page.evaluate(() => {
+    const slot = getComputedStyle(document.documentElement, '::after')
+    return innerHeight - parseFloat(slot.bottom) - parseFloat(slot.height)
+  })
+  for (const each of await scanCard(page).getByRole('button').all()) {
+    const box = await each.boundingBox()
+    assert.ok(box.y >= 0 && box.y + box.height <= top, `${where}: ${await each.innerText()} ${box.y}-${box.y + box.height}, ad from ${top}`)
+  }
 }
 
 export const check = async () => {
@@ -173,7 +198,7 @@ export const check = async () => {
         await tap(page, 'Restore purchases')
         await isPro(page)
         await sheet(page).waitFor({ state: 'detached' })
-        assert.deepEqual(await labels(page), mode === 'menu' ? ['Use basic scan', 'Try again'] : ['Try again'], where)
+        await retryLeads(page, mode, where)
         await shot(page, `went-pro-${mode}`)
         await button(page, 'Try again').click()
         if (linked) await page.locator('.menu-result').first().waitFor()
@@ -184,6 +209,54 @@ export const check = async () => {
         assert.equal(scan.asked, before + 1, `${where}: the same photo, sent once`)
         assert.equal(await page.getByText('No free AI scans left').count(), 0, where)
         assert.equal(await sheet(page).count(), 0, where)
+      })
+    })),
+
+    // A guest who saves the account from the card's sheet has free scans again: the same photo, no Pro needed.
+    ...['menu', 'shelf', 'shelf, counted'].map((what) => async () => {
+      const mode = what.split(',')[0]
+      let answer = REFUSED
+      const scan = server({ answer: () => answer })
+      // The shelf's guest has used both guest scans; a saved account has three more.
+      if (what !== mode) scan.routes['HEAD /rest/v1/menu_scan_usage'] = () => ({ status: 200, headers: { 'content-range': '*/2' }, body: '' })
+      await withApp({ account: 'guest', phone: 'ios', tabBar: 'ios', routes: scan.routes }, async (page) => {
+        await scanMenuPhoto(page, mode)
+        await sheet(page).waitFor()
+        await closeSheet(page)
+        const before = scan.asked
+        await button(page, 'Go Pro').click()
+        await tap(page, 'Save your account to continue')
+        await saveSheet(page).waitFor()
+        await startSignIn(page, APPLE)
+        answer = WINES
+        await finishSignIn(page)
+        await page.locator('.toast').filter({ hasText: SAVED }).waitFor()
+        await saveSheet(page).waitFor({ state: 'detached' })
+        if (await sheet(page).count()) await closeSheet(page)
+        await page.getByText(/free AI scans left\./).waitFor()
+        await retryLeads(page, mode, what)
+        await shot(page, `saved-${mode}`)
+        await button(page, 'Try again').click()
+        await page.locator('.menu-result').first().waitFor()
+        assert.equal(scan.asked, before + 1, `${what}: the same photo, sent once`)
+        // The stand-in phone has no keyboard plugin.
+        assert.deepEqual(pageErrors(page).filter((error) => !error.startsWith('"Keyboard" plugin')), [], what)
+      })
+    }),
+
+    // The ad banner comes after the card is up: the buttons move clear of it.
+    ...looks.flatMap((look) => ['menu', 'shelf'].map((mode) => async () => {
+      const where = `ad, ${mode}, ${Object.values(look).join(' ')}`
+      const scan = server()
+      await withApp({ account: 'free', ...look, tabBar: 'ios', routes: scan.routes }, async (page) => {
+        await scanMenuPhoto(page, mode)
+        await sheet(page).waitFor()
+        await closeSheet(page)
+        await later(400)
+        await adArrives(page)
+        await later(400)
+        await shot(page, `ad-${mode}-${Object.values(look).join('-')}`)
+        await assertAboveTheAd(page, where)
       })
     })),
 

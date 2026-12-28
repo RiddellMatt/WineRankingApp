@@ -185,6 +185,22 @@ export function MenuScan({
     failedRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
   }, [failure, session])
 
+  // The ad banner's room can arrive, or grow, after the card was centred, leaving
+  // "Go Pro" and its neighbour under the ad: centre it again in what is left.
+  useEffect(() => {
+    if (!failure?.offerPro) return
+    const root = document.documentElement
+    const room = () => root.style.getPropertyValue('--banner-content-pad')
+    let seen = room()
+    const watch = new MutationObserver(() => {
+      if (room() === seen) return
+      seen = room()
+      failedRef.current?.scrollIntoView({ block: 'center' })
+    })
+    watch.observe(root, { attributes: true, attributeFilter: ['style'] })
+    return () => watch.disconnect()
+  }, [failure])
+
   // A cellar that loaded after the results never moves them: an offer floats
   // over the page. No new photo, no request, no free scan.
   const basis: ScoreBasis = { wines, rankingPreference, tastePrior, cellar: cellarSource }
@@ -462,8 +478,8 @@ export function MenuScan({
   const scansLeft = pro ? (state.phase === 'results' && state.pro ? state.remaining : null) : freeRemaining
   const showQuota = aiAvailable && !aiOff && state.phase === 'results' && state.remaining != null && scansLeft != null
   const showFreeNote = aiAvailable && !aiOff && !pro && !showQuota
-  // The card's own words don't change with the plan, but what it offers does.
-  const failedCard = failure && failureOnPlan(failure, pro)
+  // The card's own words don't change with the plan or the free count, but what it offers does.
+  const failedCard = failure && failureOnPlan(failure, pro, freeRemaining)
   // One way to Pro at a time: the card's button stands in for the line.
   const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining <= 0 && !failedCard?.offerPro
   const showSignIn = !signedIn && cloudConfigured
