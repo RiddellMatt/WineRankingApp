@@ -66,7 +66,9 @@
 #                                 (scripts/harness/standIn.mjs). Before anything else, the run
 #                                 shows that this phone can reach it, or names why not, and
 #                                 fails these flows unrun. Afterwards the server has to log
-#                                 "DECANTI_SERVER_CHECK PASS name=<flow>" as well.
+#                                 "DECANTI_SERVER_CHECK PASS name=<flow>" as well. Such a flow can make
+#                                 the server hang, drop, err or give out short sessions:
+#                                   - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=hang').ok}
 # Any DECANTI_LAYOUT, DECANTI_NATIVE or DECANTI_DATA FAIL fails a flow or a screen. A sample
 # screen with a measurement of its own also has to log its PASS.
 # SIM_RUNTIME: run on this iOS version (16.2) and no other.
@@ -285,7 +287,7 @@ check_text() {
 measured() {
   local check missing="" failed
   for check in $1; do
-    wait_for "^DECANTI_[A-Z]+ PASS check=$(sed 's/[$|.]/\\&/g' <<< "$check")${2:+ root=$2}( |\$)" "${MEASURE_WAIT:-10}" || missing="$missing $check"
+    wait_for "^DECANTI_[A-Z]+ PASS check=$(sed 's/[$|.+]/\\&/g' <<< "$check")${2:+ root=$2}( |\$)" "${MEASURE_WAIT:-10}" || missing="$missing $check"
   done
   failed=$(evidence | grep -E '^DECANTI_(LAYOUT|NATIVE|DATA) FAIL ' | tr '\n' ' ' || true)
   [ -z "$missing" ] || PROBLEM="${PROBLEM:+$PROBLEM; }the app never logged a PASS${2:+ at root $2} for:$missing"
@@ -342,7 +344,12 @@ resize_open_app() {
 # exactly $2 more times, never crashed, and is running now. $1 names the report.
 relaunched() {
   local opened first="$APP_PID" said=""
-  opened=$(grep -c '^DECANTI_SCREEN opened=' "${EVIDENCE_LOG:-/dev/null}" || true)
+  # The app says so a few seconds after its last start, which can be after the last tap.
+  for _ in $(seq "$OPEN_WAIT"); do
+    opened=$(grep -c '^DECANTI_SCREEN opened=' "${EVIDENCE_LOG:-/dev/null}" || true)
+    [ "$opened" -le "$2" ] || break
+    sleep 1
+  done
   APP_PID=""  # a crash of any of its processes counts
   if CRASH_WAIT=5 crash_report "$OUT/$1-crash.log" > /dev/null; then
     said="the app crashed during the flow ($1-crash.log)"
@@ -624,7 +631,7 @@ run_flow() {
 run_maestro() {
   cd "$1"
   export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DISABLE_UPDATE_CHECK=true
-  "$MAESTRO_DIR/maestro/bin/maestro" --device "$UDID" --no-ansi test --test-output-dir "$1" "$2"
+  "$MAESTRO_DIR/maestro/bin/maestro" --device "$UDID" --no-ansi test -e "SERVER=$SERVER_URL" --test-output-dir "$1" "$2"
 }
 
 # For file names: nothing at the default size, so default runs keep their names.

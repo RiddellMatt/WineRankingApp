@@ -1,5 +1,5 @@
 /**
- * Replays the `first-run`, `menu-scan` and `guest-first-run` simulator flows (#519) in Chromium at
+ * Replays the `first-run`, `menu-scan` and stand-in server (`# server: yes`, #648) simulator flows in Chromium at
  * the iPhone SE's size: a real screenshot build, a stand-in for the phone's file
  * plugin and tab bar, and the app's real OCR on the real sample picture. The
  * evidence each flow needs is read from its .yaml, except for a save on the sample
@@ -8,9 +8,10 @@
  *
  *   node scripts/render-first-run.mjs [--out <folder>] [--flow <flow>]
  *
- * `guest-first-run` (#648) talks to the simulator's own stand-in server
- * (harness/standIn.mjs) over real HTTP, permission requests included, and also
- * needs that server's verdict.
+ * A flow with `# server: yes` talks to the simulator's own stand-in server
+ * (harness/standIn.mjs) over real HTTP, permission requests included, has it
+ * hang or drop requests as the flow does, and also needs that server's verdict.
+ * Loading the page again stands for closing the app by force.
  *
  * Each flow then runs again once per deliberate break, and has to fail for it.
  * Prints FIRST_RUN_REPLAY lines; exit code 1 when one isn't as it should be.
@@ -38,9 +39,16 @@ const SHORT_MENU = await sharp(MENU).composite([{ input: { create: { width: 1200
 const NO_MENU = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#5a7d4f' } }).jpeg().toBuffer()
 
 /** Runs before the app: the phone's file plugin and its tab bar. */
-function pretendPhone({ screen, seeded, loseWines, css, loading, app }) {
-  const files = { 'screenshot-start.txt': screen }
-  const kept = new Map()
+function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app }) {
+  // Kept when a flow closes the app and opens it again, as a phone does.
+  const stored = (name, start) => {
+    const held = JSON.parse(sessionStorage.getItem(name)) ?? start
+    return new Proxy(held, { set: (target, key, value) => Reflect.set(target, key, value) && (sessionStorage.setItem(name, JSON.stringify(target)), true), deleteProperty: (target, key) => delete target[key] && (sessionStorage.setItem(name, JSON.stringify(target)), true) })
+  }
+  const files = stored('phone.files', { 'screenshot-start.txt': screen })
+  const kept = stored('phone.preferences', {})
+  const again = sessionStorage.getItem('phone.opened') !== null
+  sessionStorage.setItem('phone.opened', '1')
   window.phoneFiles = files
   window.webkit = { messageHandlers: { bridge: { postMessage() {} } } }
   const plugin = (name, ...methods) => ({ name, methods: methods.map((method) => ({ name: method, rtype: method === 'addListener' ? 'callback' : 'promise' })) })
@@ -49,9 +57,9 @@ function pretendPhone({ screen, seeded, loseWines, css, loading, app }) {
     nativePromise: async (name, method, { path, data, key, value } = {}) => {
       if (name === 'PushNotifications') {
         if (method === 'requestPermissions') window.notificationsAsked = (window.notificationsAsked ?? 0) + 1
-        return { receive: window.notificationsAsked ? 'denied' : 'prompt' }
+        return { receive: again || window.notificationsAsked ? 'denied' : 'prompt' }
       }
-      if (name === 'Preferences') return method === 'get' ? { value: kept.get(key) ?? null } : void (method === 'set' ? kept.set(key, value) : kept.delete(key))
+      if (name === 'Preferences') return method === 'get' ? { value: kept[key] ?? null } : void (method === 'set' ? (kept[key] = value) : delete kept[key])
       if (name !== 'Filesystem') return {}
       if (method === 'readFile' || method === 'appendFile') if (!(path in files)) throw new Error('File does not exist.')
       if (method === 'readFile') return { data: files[path] }
@@ -73,6 +81,8 @@ function pretendPhone({ screen, seeded, loseWines, css, loading, app }) {
       'gives the wine to someone else': (at, init, go) => go(at === 'POST /rest/v1/wines' ? { ...init, body: init.body.replace(/"user_id":"1/, '"user_id":"2') } : init),
       'makes two guests': (at, init, go) => (at === 'POST /auth/v1/signup' ? go().then(() => go()) : go()),
       'asks for something new': (at, init, go) => (at === 'POST /rest/v1/wines' ? go(init, '/rest/v1/brand_new_table').then(() => go()) : go()),
+      'never sends the removal': (at, init, go) => (at === 'DELETE /rest/v1/wines' ? Promise.resolve(new Response(null, { status: 204 })) : go()),
+      'removes it twice': (at, init, go) => (at === 'DELETE /rest/v1/wines' ? go().then(() => go()) : go()),
       'sends no token with the wine': (at, init, go) => {
         if (at !== 'POST /rest/v1/wines') return go()
         const headers = new Headers(init.headers)
@@ -85,7 +95,16 @@ function pretendPhone({ screen, seeded, loseWines, css, loading, app }) {
       return faults[app](`${init.method ?? 'GET'} ${url.pathname}`, init, (next, path) => send(path ? url.origin + path : input, next ?? init))
     }
   }
-  if (seeded) localStorage.setItem('decanti.wines.v1', JSON.stringify([{ id: 'old', name: 'Left Behind', type: 'Red', rating: 4, ratingEnjoyment: 4, addedAt: 1 }]))
+  if (seeded && !again) localStorage.setItem('decanti.wines.v1', JSON.stringify([{ id: 'old', name: 'Left Behind', type: 'Red', rating: 4, ratingEnjoyment: 4, addedAt: 1 }]))
+  // What a phone could lose when the app is closed: a part of what the app stored, or who is signed in.
+  if (again && loseWhenClosed) {
+    for (const key of Object.keys(localStorage)) if (key.includes(loseWhenClosed)) localStorage.removeItem(key)
+    for (const key of Object.keys(kept)) if (key.includes(loseWhenClosed)) delete kept[key]
+  }
+  if (slowForm) {
+    const wait = window.setTimeout.bind(window)
+    window.setTimeout = (run, ms, ...rest) => wait(run, ms === 12_000 ? 16_000 : ms, ...rest)
+  }
   if (loseWines) {
     const { setItem } = Storage.prototype
     Storage.prototype.setItem = function (key, value) { if (!/wines|cellar/.test(key)) setItem.call(this, key, value) }
@@ -103,6 +122,8 @@ function pretendPhone({ screen, seeded, loseWines, css, loading, app }) {
   })
 }
 
+/** The flows that talk to the stand-in server. */
+const served = (flow) => /^# server: yes$/m.test(readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8'))
 const needsOf = (flow) => readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8').match(/^# needs: (.*)$/m)[1].split(' ')
 
 async function addAWine(page) {
@@ -149,6 +170,122 @@ const firstRunAsGuest = async (page) => {
   if (y < 20 || y + height > 583) throw new Error(`"Type it in" is at ${y.toFixed(0)} to ${(y + height).toFixed(0)}, not between the status bar and the tab bar`)
   await addAWine(page)
 }
+// The flows with a server that misbehaves (#648). A tap can't scroll, but Playwright's click does by
+// itself: so each of these has to find its target where a finger could, not under the tab bar or a sheet.
+const press = async (target) => {
+  await target.waitFor()
+  await target.page().waitForTimeout(600)
+  const why = await target.evaluate((el) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect()
+    const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+    const low = el.closest('[role="dialog"], [role="alertdialog"], .modal') ? 667 : 583
+    return top < 20 || bottom > low ? `it is at ${top.toFixed(0)} to ${bottom.toFixed(0)}` : hit && (el.contains(hit) || hit.contains(el)) ? '' : `"${hit?.className}" covers it`
+  })
+  if (why) throw new Error(`a tap would miss ${target}: ${why}`)
+  await target.click()
+}
+const typeIn = async (page, name) => {
+  // Opened again, the bar comes a moment after the cellar.
+  await page.waitForFunction(() => window.tapTab)
+  await page.evaluate(() => window.tapTab('scan'))
+  await press(page.getByText('Type it in'))
+  // The flow taps this to put the keyboard away.
+  await page.getByText('Add wine', { exact: true }).waitFor()
+  await page.getByPlaceholder('e.g. Barolo Riserva').fill(name)
+  await press(page.getByRole('radio', { name: 'Red', exact: true }))
+}
+const addToCellar = (page) => press(page.getByRole('button', { name: 'Add to cellar' }))
+const savedAndDone = async (page) => {
+  await page.getByText('Saved to your cellar').waitFor()
+  await press(page.getByRole('button', { name: 'Done' }))
+}
+/** The line above the cellar. */
+const line = (page, words) => page.locator('.load-error-message').filter({ hasText: words }).waitFor()
+const lineGoes = (page) => page.locator('.load-error-message').waitFor({ state: 'hidden', timeout: 60_000 })
+const details = (page, name) => page.getByRole('button', { name: `${name}, show details` })
+/** Closed by force and opened again: the phone keeps its files, its preferences and what the app stored. */
+const reopen = async (page, meanwhile = async () => {}) => {
+  const url = page.url()
+  const opened = (times) => (window.phoneFiles?.['screenshot-log.txt'] ?? '').split('opened=').length > times
+  const before = await page.evaluate(() => window.phoneFiles['screenshot-log.txt'].split('opened=').length)
+  await page.goto('about:blank')
+  await meanwhile()
+  await page.goto(url)
+  await page.waitForFunction(opened, before)
+}
+const picture = (page, name) => page.screenshot({ path: join(out, `${name}.png`) })
+
+const saveNoAnswer = async (page, mode, _seconds, beforeClosing = async () => {}) => {
+  await tryItFirst(page)
+  await typeIn(page, 'Simulator Red')
+  await mode('hang')
+  await addToCellar(page)
+  await savedAndDone(page)
+  await line(page, "1 change hasn't reached your account yet")
+  await picture(page, 'save-no-answer-unsent')
+  await mode('normal&after-saves=2')
+  await typeIn(page, 'Second Red')
+  await addToCellar(page)
+  await savedAndDone(page)
+  await lineGoes(page)
+  await typeIn(page, 'Closed Early')
+  await mode('hang')
+  await addToCellar(page)
+  await page.getByRole('button', { name: 'Saving…' }).waitFor()
+  await mode('hang&after-saves=1')
+  await beforeClosing()
+  await reopen(page, () => mode('normal'))
+  await details(page, 'Closed Early').waitFor()
+}
+const closedTooLate = (page, mode) => saveNoAnswer(page, mode, 0, () => page.getByText('Saved to your cellar').waitFor())
+const expiredGuest = async (page, mode, seconds) => {
+  await mode(`short-token&seconds=${seconds}`)
+  await tryItFirst(page)
+  await typeIn(page, 'Simulator Red')
+  await addToCellar(page)
+  await savedAndDone(page)
+  await details(page, 'Simulator Red').waitFor()
+  await mode('drop&until=expired')
+  await reopen(page)
+  await line(page, "Couldn't reach your account")
+  await picture(page, 'expired-guest-reopened')
+  await typeIn(page, 'Second Red')
+  await addToCellar(page)
+  await savedAndDone(page)
+  await press(details(page, 'Simulator Red'))
+  await picture(page, 'expired-guest-details')
+  await press(page.getByRole('button', { name: 'Delete Simulator Red' }))
+  await press(page.getByRole('button', { name: 'Remove', exact: true }))
+  await details(page, 'Simulator Red').waitFor({ state: 'detached' })
+  await page.waitForTimeout(1000)
+  await reopen(page)
+  await line(page, "Couldn't reach your account")
+  await picture(page, 'expired-guest-reopened-again')
+  await mode('normal')
+  await lineGoes(page)
+}
+const relaunchUnreachable = async (page, mode) => {
+  await tryItFirst(page)
+  await typeIn(page, 'Simulator Red')
+  await addToCellar(page)
+  await savedAndDone(page)
+  await details(page, 'Simulator Red').waitFor()
+  await mode('drop')
+  await typeIn(page, 'Second Red')
+  await addToCellar(page)
+  await savedAndDone(page)
+  await line(page, "1 change hasn't reached your account yet")
+  await reopen(page)
+  await line(page, "Couldn't reach your account")
+  await picture(page, 'relaunch-unreachable-reopened')
+  await mode('normal')
+  await lineGoes(page)
+}
+const NO_ANSWER = { flow: 'save-no-answer', screen: 'welcome', steps: saveNoAnswer }
+const EXPIRED = { flow: 'expired-guest', screen: 'welcome', steps: expiredGuest }
+/** Renewed without a pause until it runs out, which a break can stand: it saves over a minute. */
+const EXPIRED_SOON = { ...EXPIRED, seconds: 15 }
+const UNREACHABLE = { flow: 'relaunch-unreachable', screen: 'welcome', steps: relaunchUnreachable }
 const GUEST = { flow: 'guest-first-run', screen: 'welcome', steps: firstRunAsGuest }
 
 /** The page `selector` goes blank behind the loading placeholder for `ms`, though nobody left it. */
@@ -171,6 +308,7 @@ const save = async (page) => {
 const SAVED = { flow: 'menu-prices', screen: 'menu', needs: ['menu-cards', 'menu-saved:$185'] }
 
 /** `server` breaks the stand-in server, `app` what the app sends it. `says` is what the server's own verdict then has to say.
+ * `modes` has the server do something else than the flow asks. `seconds` is how long a short session lasts.
  * `late` is the page whose code takes 5.5 s: until then React keeps the page before it, hidden, as a phone does for about 0.3 s. `fails` is the check that has to be missing or FAIL. Without it, the flow has to pass. */
 const CASES = [
   { flow: 'first-run', name: 'as it is', steps: addAWine },
@@ -196,6 +334,23 @@ const CASES = [
   { flow: 'menu-scan', name: 'the last wine takes no room', steps: scan(MENU), css: '.menu-result:last-child{display:none}', fails: 'menu-read' },
   { flow: 'menu-scan', name: 'the reader does not load', steps: scan(MENU), noReader: true, fails: 'menu-read' },
   { flow: 'menu-scan', name: 'the on-device reader never says it is reading', steps: scan(MENU), silentReader: true, fails: 'basic-scan' },
+  { ...NO_ANSWER, name: 'as it is' },
+  { ...NO_ANSWER, name: 'the server never hangs', modes: { hang: 'normal' }, says: /0 tries to save the first wine were left without an answer/ },
+  { ...NO_ANSWER, name: 'the form closes too late', slowForm: true, fails: 'saved-here:Simulator-Red', logsFail: true },
+  { ...NO_ANSWER, name: 'a wine is sent twice', app: 'sends the wine twice', says: /"Simulator Red" arrived 2 times, not once/ },
+  { ...NO_ANSWER, name: 'closing the app loses the wine it was saving', loseWhenClosed: 'cellar-outbox', fails: 'cellar:3:Closed-Early+Second-Red+Simulator-Red', says: /"Closed Early" arrived 0 times, not once/ },
+  { ...NO_ANSWER, name: 'the app is closed only after the form has', steps: closedTooLate, fails: 'cut-off:Closed-Early' },
+  { ...EXPIRED, name: 'as it is' },
+  { ...EXPIRED_SOON, name: 'closing the app signs the guest out', loseWhenClosed: 'auth-token', fails: 'reopened:2', logsFail: true },
+  { ...EXPIRED_SOON, name: 'the phone keeps no copy of the cellar', loseWhenClosed: 'cellar-cache', fails: 'kept:2:0:Simulator-Red' },
+  { ...EXPIRED_SOON, name: 'the removal is never sent', app: 'never sends the removal', says: /"Simulator Red" was removed 0 times, not once/ },
+  { ...EXPIRED_SOON, name: 'the removal is sent twice', app: 'removes it twice', says: /"Simulator Red" was removed 2 times, not once/ },
+  { ...EXPIRED_SOON, name: 'the session does not run out', modes: { 'drop&until=expired': 'drop' }, seconds: 600, fails: 'reopened:2:expired' },
+  { ...UNREACHABLE, name: 'as it is' },
+  { ...UNREACHABLE, name: 'the server stays in reach', modes: { drop: 'normal' }, says: /no try to save the second wine was dropped/ },
+  { ...UNREACHABLE, name: 'one wine is not drawn', css: '.wine-list li:last-child .wine-name{display:none}', fails: 'kept:2:1:Second-Red+Simulator-Red', logsFail: true },
+  { ...UNREACHABLE, name: 'closing the app loses the unsent wine', loseWhenClosed: 'cellar-outbox', fails: 'kept:2:1:Second-Red+Simulator-Red', says: /"Second Red" arrived 0 times, not once/ },
+  { ...UNREACHABLE, name: 'the server never comes back', modes: { normal: 'drop' }, fails: 'line-gone:2' },
   { ...GUEST, name: 'as it is' },
   { ...GUEST, name: 'nothing is listening', steps: async () => {}, server: 'off', fails: 'server-reached' },
   { ...GUEST, name: 'the web view may not read the answers', steps: async () => {}, server: 'no permission', fails: 'server-reached', says: /only the web view's permission request/, asks: 'connection' },
@@ -260,8 +415,8 @@ let wrong = false
 const cases = CASES.filter(({ flow }) => !args.flow || flow === args.flow)
 if (cases.length === 0) throw new Error(`There is no flow '${args.flow}'.`)
 try {
-  const guests = cases.some(({ flow }) => flow === GUEST.flow)
-  const dist = cases.some(({ flow }) => flow !== GUEST.flow) ? build() : ''
+  const guests = cases.some(({ flow }) => served(flow))
+  const dist = cases.some(({ flow }) => !served(flow)) ? build() : ''
   // Any free port, kept for every case: the address is in the bundle.
   let port = 0
   if (guests) {
@@ -271,8 +426,8 @@ try {
     files = await serve(build(`http://127.0.0.1:${port}`))
   }
   browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] })
-  for (const { flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', needs = needsOf(flow), server, says, asks = flow, ...phone } of cases) {
-    const own = flow === GUEST.flow
+  for (const { flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', needs = needsOf(flow), server, modes = {}, seconds = 100, says, asks = flow, ...phone } of cases) {
+    const own = served(flow)
     const standIn = own && server !== 'off' ? createStandIn({ log: () => {} }) : null
     if (standIn) {
       breakServer(standIn, server)
@@ -304,7 +459,11 @@ try {
     else {
       await page.waitForTimeout(1500)
       await page.screenshot({ path: join(out, `${flow}-start.png`) })
-      await steps(page).catch((error) => (stopped = error.message.split('\n')[0]))
+      const mode = async (set) => {
+        const answer = await fetch(`http://127.0.0.1:${port}/stand-in/mode?set=${modes[set] ?? set}`)
+        if (!answer.ok) throw new Error((await answer.text()).trim())
+      }
+      await steps(page, mode, seconds).catch((error) => (stopped = error.message.split('\n')[0]))
     }
     await page.waitForTimeout(2000)
     if (!fails && !says) await page.screenshot({ path: join(out, `${flow}-end.png`) })
@@ -315,10 +474,10 @@ try {
     const heard = standIn ? await (await fetch(`http://127.0.0.1:${port}/stand-in/check?name=${asks}&wait=${says || fails ? 0 : 10}`)).text() : own ? 'the server never ran' : ''
     const refused = own && !heard.startsWith(`DECANTI_SERVER_CHECK PASS name=${asks} `)
     const verdict = missing.length || failed.length || stopped || refused ? 'FAIL' : 'PASS'
-    const right = says && !(refused && says.test(heard)) ? false : says && !fails ? verdict === 'FAIL' : fails ? verdict === 'FAIL' && ((!logsFail && missing.includes(fails)) || failed.some((line) => line.includes(`check=${fails} `))) : verdict === 'PASS'
+    const right = says && !(refused && says.test(heard)) ? false : says && !fails ? verdict === 'FAIL' : fails ? verdict === 'FAIL' && ((!logsFail && missing.includes(fails)) || failed.some((line) => new RegExp(`check=${fails.replace(/[+$|/]/g, '\\$&')}[ :]`).test(line))) : verdict === 'PASS'
     wrong ||= !right
     console.log(`FIRST_RUN_REPLAY ${right ? 'PASS' : 'FAIL'} ${flow}, ${name}: the flow would ${verdict}${missing.length ? `; missing ${missing.join(' ')}` : ''}${failed.length ? `; ${failed.join('; ')}` : ''}${stopped ? `; ${stopped}` : ''}${refused ? `; ${heard.trim()}` : ''}`)
-    if ((!fails && !says) || !right) console.log([...lines, ...(own ? [heard.trim(), ...standIn?.record.asked.map(({ method, path }) => `  ${method} ${path}`) ?? []] : [])].map((line) => `    ${line}`).join('\n'))
+    if ((!fails && !says) || !right) console.log([...lines, ...(own ? [heard.trim(), ...standIn?.record.asked.map(({ method, path }) => `  ${method} ${path}`) ?? [], ...standIn?.record.lost.map(({ mode, what, permission }) => `  ${what} (${mode}${permission ? ', asking permission' : ''})`) ?? []] : [])].map((line) => `    ${line}`).join('\n'))
     await context.close()
     if (standIn) await new Promise((done) => {
       standIn.server.close(done)

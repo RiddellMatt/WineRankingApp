@@ -27,18 +27,53 @@ found = re.search(r"http://127[.]0[.]0[.]1:[0-9]+", open(app + "/public/index.ht
 def blocked():
     with open(app + "/Info.plist", "rb") as f: allowed = plistlib.load(f).get("NSAppTransportSecurity", {}).get("NSAllowsLocalNetworking")
     return env("FAKE_BLOCKED") == "always" or (env("FAKE_BLOCKED") == "ats" and not allowed)
-def ask(method, path, body=None, token="sb_publishable_decanti-stand-in"):
+def ask(method, path, body=None, token="sb_publishable_decanti-stand-in", timeout=5):
     headers = {"Origin": "capacitor://localhost", "apikey": "sb_publishable_decanti-stand-in", "Authorization": "Bearer " + token}
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     data = None if body is None else json.dumps(body).encode()
-    with opener.open(urllib.request.Request(found.group() + path, data, headers, method=method), timeout=5) as r: return json.loads(r.read() or "null")
+    with opener.open(urllib.request.Request(found.group() + path, data, headers, method=method), timeout=timeout) as r: return json.loads(r.read() or "null")
 def opened():
     ask("GET", "/auth/v1/settings")
 def first_run():
     session = ask("POST", "/auth/v1/signup", {})
     wine = {"id": "w1", "user_id": session["user"]["id"], "name": "Simulator Red", "type": "Red", "status": "tried"}
     for _ in range(int(env("FAKE_WINES", "1"))): ask("POST", "/rest/v1/wines", wine, session["access_token"])
-if __name__ == "__main__": first_run()
+# The flows in which the server misbehaves: their own steps, read from the file, by an app that keeps
+# what it couldn't send and sends it once the server answers again. SERVER is what Maestro was given.
+def play(file, server):
+    state = {"mode": "normal", "tries": 0, "name": "", "queue": []}
+    http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    def token(): return ask("POST", "/auth/v1/token?grant_type=refresh_token", {})["access_token"]
+    def lost():
+        try: ask("POST", "/storage/v1/object/list/wine-photos", {}, timeout=0.3)
+        except OSError: state["tries"] += 1
+    def send():
+        while state["queue"]:
+            wine, gone = state["queue"].pop(0)
+            if gone: ask("DELETE", "/rest/v1/wines?id=eq.%s&user_id=eq.%s" % (wine.replace(" ", "%20"), user), None, token())
+            else: ask("POST", "/rest/v1/wines", {"id": wine, "user_id": user, "name": wine, "type": "Red", "status": "tried"}, token())
+    def change(wine, gone=False):
+        state["queue"].append((wine, gone))
+        if state["mode"] == "normal": send()
+        else: lost()
+    for step in open(file).read().split("\\n---\\n")[1].splitlines():
+        mode = re.search(r"SERVER [+] '/stand-in/mode[?]set=([^']+)'", step)
+        if mode and not env("FAKE_NO_MODES"):
+            wish = mode.group(1)
+            tries = re.search("after-saves=([0-9]+)", wish)
+            while tries and state["tries"] < int(tries.group(1)): lost()
+            # A second instead of 100, or the test would wait that long.
+            http.open(server + "/stand-in/mode?set=" + wish.replace("short-token", "short-token&seconds=1"), timeout=8)
+            state["tries"] = 0
+            state["mode"] = "normal" if wish.startswith(("normal", "short-token")) else wish
+            if state["mode"] == "normal": send()
+        elif "Try it first" in step: user = ask("POST", "/auth/v1/signup", {})["user"]["id"]
+        elif "inputText" in step: state["name"] = step.split('"')[1]
+        elif step == '- tapOn: "Add to cellar"': change(state["name"])
+        elif step.startswith('- tapOn: "Delete '): change(step.split('"')[1][7:], True)
+if __name__ == "__main__":
+    if len(sys.argv) > 1: play(*sys.argv[1:])
+    else: first_run()
 `
 
 const XCRUN = `#!/usr/bin/env python3
@@ -157,6 +192,8 @@ for check in $(sed -n 's/^# needs: //p' "$last"); do
   [ "$check" = "$FAKE_MISSING" ] || echo "DECANTI_LAYOUT PASS check=$check root=24 bar=583" >> "$log"
 done
 [ "$name" != guest-first-run ] || python3 "$FAKE_ROOT/bin/app.py" || exit 1
+given=$(printf '%s\n' "$@" | sed -n 's/^SERVER=//p')
+! grep -q stand-in/mode "$last" || python3 "$FAKE_ROOT/bin/app.py" "$last" "$given" || exit 1
 n=\${FAKE_RELAUNCHES:-$(sed -n 's/^# relaunches: //p' "$last")}
 while [ "\${n:-0}" -gt 0 ]; do echo "DECANTI_SCREEN opened=cellar" >> "$log"; n=$((n - 1)); done
 [ -z "$FAKE_RELAUNCH_CRASH" ] || printf '{}\\n{"pid": 4242, "termination": {"reasons": ["boom"]}}' > "$FAKE_ROOT/App-late.ips"
@@ -238,7 +275,7 @@ test('a flow ends in one PASS or FAIL line per text size, and one FAIL fails the
   assert.deepEqual(good.flows, ['large', LARGEST].flatMap((size) => ['tab-bar', 'menu-reminder'].map((name) => `DECANTI_FLOW PASS name=${name} size=${size} device=${SE}`)))
   assert.equal(good.calls.filter((call) => call.startsWith('uninstall')).length, 2, 'only the fresh flow reinstalls')
   assert.ok(good.shots.some((shot) => shot.endsWith('flow-tab-bar-open.png')))
-  assert.match(good.calls.find((call) => call.startsWith('maestro')) ?? '', /^maestro --device U-27\.2 --no-ansi test --test-output-dir .* .*mobile\/flows\/tab-bar\.yaml$/)
+  assert.match(good.calls.find((call) => call.startsWith('maestro')) ?? '', /^maestro --device U-27\.2 --no-ansi test -e SERVER=http:\/\/127\.0\.0\.1:\d+ --test-output-dir .* .*mobile\/flows\/tab-bar\.yaml$/)
 
   const bad = shoot({ ...env, SIM_TEXT_SIZES: '', FAKE_FLOW_FAILS: 'tab-bar' })
   assert.equal(bad.status, 1)
@@ -499,14 +536,17 @@ test('a flow that passes in a restarted app fails', () => {
   assert.deepEqual(out.flows, [`DECANTI_FLOW FAIL name=guest-save size=default device=${SE}`])
   assert.ok(out.logs.includes(`${SE}-flow-guest-save-crash.log`), out.logs.join(' '))
   // The check rests on this: Maestro only brings the running app forward.
+  const allowed: Record<string, number> = { 'app-icon': 4, 'save-no-answer': 1, 'expired-guest': 2, 'relaunch-unreachable': 1 }
   for (const flow of FLOWS) {
     const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
     // Only a flow that says so restarts the app, and as often as it says.
     const restarts = Number(body.match(/^# relaunches: (\d+)$/m)?.[1] ?? 0)
-    assert.equal(restarts, flow === 'app-icon' ? 4 : 0, flow)
+    assert.equal(restarts, allowed[flow] ?? 0, flow)
     assert.equal(body.match(/stopApp: true/g)?.length ?? 0, restarts, flow)
     assert.equal(body.match(/launchApp/g)?.length, 1 + restarts, flow)
-    assert.ok(!/- (stopApp|killApp|clearState|openLink)/.test(body), flow)
+    assert.ok(!/- (killApp|clearState|openLink)/.test(body), flow)
+    // Closed while it saves, with the server put right before it opens again.
+    assert.equal(body.match(/^- stopApp$/gm)?.length ?? 0, flow === 'save-no-answer' ? 1 : 0, flow)
   }
 })
 
@@ -760,6 +800,39 @@ test('guest-first-run fails on what the server saw, whatever the app says, and o
   assert.match(withServer({ FAKE_MISSING: 'server-reached' }, 'guest-first-run').output, /the app never said whether it reached the server/)
 })
 
+test('the flows in which the server hangs or drops requests switch it themselves, and what they do is what its verdict asks for', () => {
+  const flows = FLOWS.filter((flow) => /stand-in\/mode/.test(readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')))
+  assert.deepEqual(flows.sort(), ['expired-guest', 'relaunch-unreachable', 'save-no-answer'])
+  // The fake "sleep" is short, so this is some 20 seconds, not 400.
+  const slow = { FLOW_WAIT: '400' }
+  const out = withServer(slow, flows.join(' '))
+  assert.equal(out.status, 0, out.output)
+  assert.deepEqual(out.flows, flows.map((flow) => `DECANTI_FLOW PASS name=${flow} size=default device=${SE}`))
+  assert.deepEqual(out.server.slice(2).map((line) => line.split(' ').slice(1, 3).join(' ')), flows.map((flow) => `PASS name=${flow}`))
+  // Each on a fresh install, with a server of its own: its log has every change of mode.
+  assert.deepEqual([...out.serverLog.matchAll(/^DECANTI_SERVER_MODE (.*)$/gm)].map(([, mode]) => mode), [
+    'short-token seconds=1', 'drop, and every token has ended', 'normal', 'drop', 'normal', 'hang', 'normal', 'hang', 'hang', 'normal',
+  ])
+  // Switches that change nothing: the server saw no trouble, whatever the app says.
+  const calm = withServer({ ...slow, FAKE_NO_MODES: '1' }, flows.join(' '))
+  assert.deepEqual(calm.flows, flows.map((flow) => `DECANTI_FLOW FAIL name=${flow} size=default device=${SE}`))
+  for (const says of ['no request was dropped', 'no try to save the second wine was dropped', '0 tries to save the first wine']) assert.ok(calm.output.includes(says), says)
+})
+
+test('those flows may restart the app only as often as they say, and need each line of the app’s own', () => {
+  for (const [bad, why] of [
+    [{ FAKE_RELAUNCHES: '0' }, /the app opened 1 times, not once and then 1 more/],
+    [{ FAKE_RELAUNCHES: '2' }, /the app opened 3 times/],
+    [{ FAKE_RELAUNCH_CRASH: '1' }, /the app crashed during the flow/],
+    [{ FAKE_MISSING: 'kept:2:1:Second-Red+Simulator-Red' }, /never logged a PASS for: kept:2:1:Second-Red\+Simulator-Red/],
+    [{ FAKE_MISSING: 'line-gone:2' }, /never logged a PASS for: line-gone:2/],
+  ] as const) {
+    const out = withServer({ FLOW_WAIT: '400', ...bad }, 'relaunch-unreachable')
+    assert.equal(out.status, 1, out.output)
+    assert.match(out.output, why)
+  }
+})
+
 test('the two apps can’t be mixed up, and a port in use is named', async () => {
   assert.match(withServer({ FAKE_LEAK: '1' }).output, /The ordinary simulator app has the stand-in server's address/)
   assert.match(withServer({ FAKE_NO_WEB: '1' }).output, /The second web bundle doesn't have the stand-in server's address/)
@@ -835,7 +908,7 @@ test('the sample screens are in a screenshot bundle and never in a release one',
   }
   try {
     // A wine on the sample menu, MenuScan's way in, the evidence lines and the module itself.
-    const marks = ['Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch', 'DECANTI_DATA', 'start-empty', 'photo-picked', 'menu-read', 'Moth and Lantern Merlot', 'Réserve Spéciale']
+    const marks = ['stand-in-launches', 'saved-here', 'Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch', 'DECANTI_DATA', 'start-empty', 'photo-picked', 'menu-read', 'Moth and Lantern Merlot', 'Réserve Spéciale']
     const release = bundle('release', {})
     for (const mark of marks) assert.ok(!release.includes(mark), `${mark} is in a release bundle`)
     const screenshots = bundle('screenshots', { VITE_SCREENSHOT_MODE: '1' })

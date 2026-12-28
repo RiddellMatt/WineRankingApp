@@ -13,6 +13,20 @@
  *
  * It fails on a request it doesn't know. It proves what the app sends, never
  * what the real server would answer.
+ *
+ * A flow can make it behave badly with `GET /stand-in/mode?set=<mode>`, from then on:
+ *
+ *   normal        answers
+ *   hang          takes each request and never answers it; leaving `hang` closes the connections it held
+ *   drop          closes the connection without a word
+ *   error         answers 503 to everything
+ *   short-token   answers, but each session it gives out ends after `&seconds=<n>` (100 by default:
+ *                 supabase-js renews any with under 90 left, so a shorter one is renewed without a pause)
+ *
+ * What comes in while it hangs, drops or errs never counts as received: `record.lost` has it.
+ * Two waits, as a flow has no clock: `&until=expired` changes the mode, then answers once every
+ * token given out has ended. `&after-saves=<n>` changes it only once n tries to save a wine
+ * were lost since the mode was last set.
  */
 import { createServer } from 'node:http'
 import { parseArgs } from 'node:util'
@@ -20,14 +34,60 @@ import { TEST_SERVER_KEY } from '../../src/lib/testServer.ts'
 import { BACKEND, createBackend } from './backend.mjs'
 
 export const HOST = '127.0.0.1'
-/** The wine mobile/flows/guest-first-run.yaml types in. */
+/** The wines the flows in mobile/flows type in, in this order. */
 export const FIRST_WINE = 'Simulator Red'
+export const SECOND_WINE = 'Second Red'
+export const THIRD_WINE = 'Closed Early'
+export const MODES = ['normal', 'hang', 'drop', 'error', 'short-token']
+/** The modes in which nothing gets through. */
+const BAD_MODES = ['hang', 'drop', 'error']
+/** The longest a flow may wait for tokens to end, or for tries to save. */
+const EXPIRY_WAIT_S = 120
+const SAVES_WAIT_S = 60
+const DAY_S = 86_400
 /** How long after everything has arrived a second copy still counts. */
 const SETTLE_MS = 2000
 
 /** An account's own tables, photos, functions and profile: only ever asked for with its token. */
 const ACCOUNT_DATA = /^\/((rest|storage|functions)\/v1\/|auth\/v1\/user(\/|$))/
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS', 'access-control-expose-headers': '*', 'access-control-max-age': '600' }
+
+/** What no flow may do, whatever else it checks. */
+function strangeIn({ unknown, strays, others }) {
+  const problems = []
+  if (unknown.length) problems.push(`requests this server doesn't know: ${[...new Set(unknown)].join(', ')}`)
+  if (strays.length) problems.push(`account data asked for without the guest's token: ${[...new Set(strays)].join(', ')}`)
+  if (others.length) problems.push(`rows asked for or changed that are not the guest's own: ${[...new Set(others)].join(', ')}`)
+  return problems
+}
+
+/** One guest all along, and each of these wines received once, whole and as theirs, and no other. */
+function onlyThese(names, record) {
+  const { guests, wines, lost } = record
+  const problems = []
+  if (guests.length !== 1) problems.push(`${guests.length} guest accounts were made, not 1`)
+  if (lost.some(({ what }) => what === 'POST /auth/v1/signup')) problems.push('another guest account was asked for')
+  const saves = wines.filter(({ method }) => method !== 'DELETE')
+  for (const name of names) {
+    const times = saves.filter(({ row }) => row?.name === name).length
+    if (times !== 1) problems.push(`"${name}" arrived ${times} times, not once`)
+  }
+  for (const { method, row, from } of saves) {
+    if (method !== 'POST') problems.push(`a wine was changed by ${method}`)
+    if (!names.includes(row?.name)) problems.push(`"${row?.name}" arrived, which nobody typed in`)
+    else if (row.type !== 'Red' || row.status !== 'tried') problems.push(`"${row.name}" is ${row.type} (${row.status}), not Red (tried)`)
+    if (!from || row?.user_id !== from) problems.push("a wine isn't the guest's own")
+  }
+  return [...problems, ...strangeIn(record)]
+}
+
+/**
+ * What the app asks first when it saves a wine: which photos the wine has (`persistWinePhotos`). With no answer to
+ * that the save runs out of time before the wine itself is sent, so this is what counts the tries.
+ */
+const SAVE_BEGINS = 'POST /storage/v1/object/list/wine-photos'
+/** Tries to save a wine that the server didn't take, while `after` changes to wines had arrived. */
+const lostSaves = ({ lost }, mode, after) => lost.filter((one) => one.mode === mode && one.what === SAVE_BEGINS && one.after === after).length
 
 /** What is wrong, per check, from the record alone. An empty list passes. */
 export const CHECKS = {
@@ -37,7 +97,8 @@ export const CHECKS = {
     return [preflights > 0 ? "only the web view's permission request (OPTIONS) arrived, never the request itself" : 'no request from the app arrived']
   },
   /** One guest was made, and their first wine arrived once. */
-  'guest-first-run'({ guests, wines, unknown, strays, others }) {
+  'guest-first-run'(record) {
+    const { guests, wines } = record
     const problems = []
     if (guests.length !== 1) problems.push(`${guests.length} guest accounts were made, not 1`)
     if (wines.length !== 1) problems.push(`a wine arrived ${wines.length} times, not once`)
@@ -47,9 +108,33 @@ export const CHECKS = {
       if (row?.name !== FIRST_WINE || row?.status !== 'tried') problems.push(`the wine is "${row?.name}" (${row?.status}), not "${FIRST_WINE}" (tried)`)
       if (!from || row?.user_id !== from) problems.push("the wine isn't the guest's own")
     }
-    if (unknown.length) problems.push(`requests this server doesn't know: ${[...new Set(unknown)].join(', ')}`)
-    if (strays.length) problems.push(`account data asked for without the guest's token: ${[...new Set(strays)].join(', ')}`)
-    if (others.length) problems.push(`rows asked for or changed that are not the guest's own: ${[...new Set(others)].join(', ')}`)
+    return [...problems, ...strangeIn(record)]
+  },
+  /** #525, #580: a save and its retry both hang, the next wine takes the first along, and a save cut off by closing the app arrives too. */
+  'save-no-answer'(record) {
+    const problems = onlyThese([FIRST_WINE, SECOND_WINE, THIRD_WINE], record)
+    const [first, last] = [lostSaves(record, 'hang', 0), lostSaves(record, 'hang', 2)]
+    if (first < 2) problems.push(`${first} tries to save the first wine were left without an answer, not 2 or more`)
+    if (last < 1) problems.push('no try to save the third wine was left without an answer')
+    return problems
+  },
+  /** #452 B, #428: with the session run out and nobody to renew it, one wine is added and the first removed. Both arrive, once, from the same guest. */
+  'expired-guest'(record) {
+    const problems = onlyThese([FIRST_WINE, SECOND_WINE], record)
+    const { wines, lost } = record
+    const first = wines.find(({ row }) => row?.name === FIRST_WINE)?.id
+    const removals = wines.filter(({ method }) => method === 'DELETE')
+    const right = removals.filter(({ id }) => id !== undefined && id === first).length
+    if (right !== 1) problems.push(`"${FIRST_WINE}" was removed ${right} times, not once`)
+    if (removals.length !== right) problems.push('another wine was removed')
+    if (!lost.some(({ mode }) => mode === 'drop')) problems.push('no request was dropped, so the server was never out of reach')
+    return problems
+  },
+  /** #429, #524: the second wine is saved with the server out of reach, and arrives after the app was closed and opened again. */
+  'relaunch-unreachable'(record) {
+    const problems = onlyThese([FIRST_WINE, SECOND_WINE], record)
+    if (record.wines.some(({ method }) => method === 'DELETE')) problems.push('a wine was removed')
+    if (lostSaves(record, 'drop', 1) < 1) problems.push('no try to save the second wine was dropped')
     return problems
   },
 }
@@ -63,20 +148,80 @@ function reachesOthers({ method, path, search, from }) {
 /** The address of a request, or null when it makes no sense, such as `//`. */
 const addressOf = (req) => (URL.canParse(req.url, `http://${HOST}`) ? new URL(req.url, `http://${HOST}`) : null)
 
-export function createStandIn({ log = console.log, clock = Date.now, settleMs = SETTLE_MS } = {}) {
-  const backend = createBackend({ account: 'signed-out', clock, newProfile: true })
-  /** What was received. `guests` by id; `wines` one entry per write, each with the guest whose token it had. */
-  const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], others: [], sockets: 0 }
+export function createStandIn({ log = console.log, clock = Date.now, settleMs = SETTLE_MS, savesWaitMs = SAVES_WAIT_S * 1000 } = {}) {
+  let mode = 'normal'
+  let sessionSeconds = DAY_S
+  const backend = createBackend({ account: 'signed-out', clock, newProfile: true, sessionSeconds: () => sessionSeconds })
+  /**
+   * What was received. `guests` by id; `wines` one entry per write, each with the guest whose token it had.
+   * `lost`: what a bad mode kept from being received, the web view's permission request for it included, and
+   * how many writes to wines had arrived by then (`after`).
+   */
+  const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], others: [], sockets: 0, expired: 0, lost: [] }
   /** Every token given out: whose it is and when it ends. */
   const tokens = new Map()
+  /**
+   * The connections `hang` left without an answer. Closed once it is over: a browser opens only so many to one
+   * address (Chromium 6), so ones held for good would keep the app out after the server is back.
+   */
+  const held = new Set()
+  function hold(socket) {
+    if (held.has(socket)) return
+    held.add(socket)
+    socket.once('close', () => held.delete(socket))
+  }
+  /** How much of `record.lost` there was when the mode was last set. */
+  let lostBefore = 0
 
-  /** The guest this request's token belongs to, or null. */
+  /** The guest this request's token belongs to, or null; and whether it was theirs until it ended. */
   function sender(headers) {
     const token = tokens.get(/^bearer (.+)$/i.exec(headers.authorization ?? '')?.[1])
-    return token && token.ends > clock() ? token.user : null
+    const ended = token !== undefined && token.ends <= clock()
+    return { from: token && !ended ? token.user : null, ended }
   }
 
-  /** One request, answered and recorded. A later mode (no answer, a dropped line, an error) belongs here. */
+  /** Behaves as `name` from now on. Returns what is wrong with the wish, or ''. */
+  function setMode(name, seconds) {
+    if (!MODES.includes(name)) return `there is no mode "${name}", only ${MODES.join(', ')}`
+    const lasts = name === 'short-token' ? Number(seconds ?? 100) : DAY_S
+    if (!Number.isInteger(lasts) || lasts < 1) return `a token can't last "${seconds}" seconds`
+    mode = name
+    sessionSeconds = lasts
+    lostBefore = record.lost.length
+    if (name !== 'hang') for (const socket of held) socket.destroy()
+    return ''
+  }
+
+  const triedToSave = () => record.lost.slice(lostBefore).filter(({ what }) => what === SAVE_BEGINS).length
+  /** Waits until `wanted` tries to save a wine were lost since the mode was last set. Returns what is wrong, or ''. */
+  async function untilTried(wanted) {
+    if (!Number.isInteger(wanted) || wanted < 1) return 'after-saves takes a number of tries'
+    for (const end = Date.now() + savesWaitMs; triedToSave() < wanted; ) {
+      if (Date.now() > end) return `${triedToSave()} tries to save a wine were lost, not ${wanted}`
+      await new Promise((done) => setTimeout(done, 100))
+    }
+    return ''
+  }
+
+  /** One flow's wish, as one line. */
+  async function changeMode(wish) {
+    const [tries, expired] = [wish.get('after-saves'), wish.get('until') === 'expired']
+    const wrong = (tries !== null && await untilTried(Number(tries))) || setMode(wish.get('set'), wish.get('seconds')) || (expired && await untilExpired()) || ''
+    const line = `DECANTI_SERVER_MODE ${wrong ? `FAIL: ${wrong}` : `${mode}${mode === 'short-token' ? ` seconds=${sessionSeconds}` : ''}${expired ? ', and every token has ended' : ''}`}`
+    log(line)
+    return { ok: !wrong, line }
+  }
+
+  /** Waits until every token given out has ended. Returns what is wrong, or ''. */
+  async function untilExpired() {
+    const left = () => Math.max(0, ...[...tokens.values()].map(({ ends }) => ends - clock()))
+    if (tokens.size === 0) return 'no token was given out'
+    if (left() > EXPIRY_WAIT_S * 1000) return `a token lasts ${Math.round(left() / 1000)} seconds more`
+    while (left() > 0) await new Promise((done) => setTimeout(done, Math.min(left(), 200)))
+    return ''
+  }
+
+  /** One request, answered and recorded. */
   async function respond({ method, path, search, headers, body }) {
     const what = `${method} ${path}`
     record.asked.push({ method, path, origin: headers.origin ?? null })
@@ -84,7 +229,11 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
       record.unknown.push(`${what} (another key)`)
       return { status: 401, body: { message: 'Invalid API key' } }
     }
-    const from = sender(headers)
+    const { from, ended } = sender(headers)
+    if (ACCOUNT_DATA.test(path) && ended) {
+      record.expired += 1
+      return { status: 401, body: { code: 'PGRST303', message: 'JWT expired' } }
+    }
     if (ACCOUNT_DATA.test(path) && !from) {
       record.strays.push(what)
       return { status: 401, body: { code: 'PGRST301', message: 'No suitable key or wrong key type' } }
@@ -98,15 +247,15 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     const { access_token: token, expires_at: ends, user } = answer.body ?? {}
     if (token) tokens.set(token, { user: user.id, ends: ends * 1000 })
     if (path === '/auth/v1/signup') record.guests.push(user.id)
-    if (path === '/rest/v1/wines' && !['GET', 'HEAD'].includes(method)) for (const row of [body].flat()) record.wines.push({ method, row, from })
+    if (path === '/rest/v1/wines' && !['GET', 'HEAD'].includes(method)) for (const row of [body].flat()) record.wines.push({ method, row, from, id: row?.id ?? new URLSearchParams(search).get('id')?.replace(/^eq\./, '') })
     return answer
   }
 
   function verdict(name) {
     const problems = Object.hasOwn(CHECKS, name) ? CHECKS[name](record) : ['there is no such check']
-    const { asked, preflights, guests, wines, unknown, sockets } = record
+    const { asked, preflights, guests, wines, unknown, sockets, expired, lost } = record
     const origins = [...new Set(asked.map(({ origin }) => origin).filter(Boolean))].join(',') || 'none'
-    const seen = `origin=${origins} requests=${asked.length} preflights=${preflights} guests=${guests.length} wines=${wines.length} unknown=${unknown.length} sockets-refused=${sockets}`
+    const seen = `origin=${origins} requests=${asked.length} preflights=${preflights} guests=${guests.length} wines=${wines.length} unknown=${unknown.length} sockets-refused=${sockets}${expired ? ` expired-tokens=${expired}` : ''}${BAD_MODES.map((bad) => [bad, lost.filter((one) => one.mode === bad).length]).filter(([, n]) => n).map(([bad, n]) => ` lost-to-${bad}=${n}`).join('')}`
     return { ok: problems.length === 0, line: `DECANTI_SERVER_CHECK ${problems.length ? 'FAIL' : 'PASS'} name=${name} ${seen}${problems.length ? `: ${problems.join('; ')}` : ''}` }
   }
 
@@ -134,7 +283,25 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     const { pathname: path, search, searchParams } = address
     try {
       if (path === '/stand-in/check') return send(200, { 'content-type': 'text/plain' }, `${await check(searchParams.get('name'), Number(searchParams.get('wait') ?? 0))}\n`)
-      if (req.method === 'OPTIONS') {
+      if (path === '/stand-in/mode') {
+        const { ok, line } = await changeMode(searchParams)
+        return send(ok ? 200 : 400, { 'content-type': 'text/plain' }, `${line}\n`)
+      }
+      // As it was when the request came: a flow may change it before the rest has arrived.
+      const now = mode
+      const asksFirst = req.method === 'OPTIONS'
+      // An error still lets the web view ask: refused there, the app would see a lost connection.
+      if (BAD_MODES.includes(now) && !(asksFirst && now === 'error')) {
+        const what = `${asksFirst ? req.headers['access-control-request-method'] : req.method} ${path}`
+        record.lost.push({ mode: now, what, permission: asksFirst, after: record.wines.length })
+        log(`DECANTI_SERVER ${req.method} ${path} ${now}`)
+        if (now === 'hang') hold(req.socket)
+        for await (const chunk of req) void chunk
+        if (now === 'drop') req.socket.destroy()
+        if (now === 'error') send(503, { 'content-type': 'application/json', ...CORS }, JSON.stringify({ message: 'Service Unavailable' }))
+        return
+      }
+      if (asksFirst) {
         record.preflights += 1
         return send(204, { ...CORS, 'access-control-allow-headers': req.headers['access-control-request-headers'] ?? '*' })
       }
@@ -152,6 +319,8 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
       const raw = typeof answer.body === 'string' || Buffer.isBuffer(answer.body)
       send(status, { 'content-type': 'application/json', ...CORS, ...answer.headers }, status === 204 ? undefined : raw ? answer.body : JSON.stringify(answer.body ?? null))
     } catch (error) {
+      // Closed by the app before all of it had come: nothing was received.
+      if (req.destroyed && !req.complete) return
       record.unknown.push(`${req.method} ${path} (${error.message})`)
       log(`DECANTI_SERVER ${req.method} ${path} failed: ${error.message}`)
       if (!res.headersSent) send(500, CORS)
@@ -164,6 +333,8 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     if (path === '/realtime/v1/websocket') record.sockets += 1
     else record.unknown.push(`WebSocket ${path}`)
     socket.on('error', () => {})
+    if (mode === 'hang') return hold(socket)
+    if (mode === 'drop') return socket.destroy()
     socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
   })
   return { server, record, check, listen: (port) => new Promise((done, failed) => server.once('error', failed).listen(port, HOST, () => done(server.address()))) }

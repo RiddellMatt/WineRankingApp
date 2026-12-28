@@ -1,0 +1,78 @@
+# A guest saves a second wine with the server out of reach, closes the app and opens it again (#429, #524, #648).
+# Both wines show. Once the server is back, the line above the cellar goes by itself and the wine arrives once.
+# screen: welcome
+# fresh: yes
+# server: yes
+# relaunches: 1
+# needs: server-reached start-empty welcome guest empty-cellar cellar:1:Simulator-Red saved-here:Second-Red kept:1:1:Second-Red+Simulator-Red line:1:unsent:1 reopened:2:signed-in kept:2:1:Second-Red+Simulator-Red line:2:unreachable line-gone:2 cellar:2:Second-Red+Simulator-Red
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- tapOn: "Try it first, no account needed"
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 30000
+- tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible: "Tried ?\\(0\\)"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Simulator Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Simulator Red, show details"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=drop').ok}
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Second Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "1 change hasn.t reached your account yet.*"
+    timeout: 15000
+- takeScreenshot: unsent
+- launchApp:
+    stopApp: true
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Couldn.t reach your account.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Second Red, show details"
+    timeout: 15000
+- takeScreenshot: reopened
+# Nothing is tapped from here on.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal').ok}
+- extendedWaitUntil:
+    notVisible: "Couldn.t reach your account.*"
+    timeout: 60000
+- takeScreenshot: back

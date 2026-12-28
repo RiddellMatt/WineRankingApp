@@ -118,11 +118,12 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  * password or browser sign-in opens theirs, and each request is answered for whoever sent it.
  *
  * `clock` is the server's time: the harness's own by default, `Date.now` for a real phone (standIn.mjs).
+ * `sessionSeconds` is asked for each session: how long its token lasts, a day by default.
  * `newProfile` leaves the profile as the database makes it for a new guest, with nothing answered.
  * `aiScan` is what the first account said about scan photos going to Google (#616):
  * 'allowed', so scans run as before, 'off', or 'unset', which asks. The second person has said nothing.
  */
-export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false, googleLogin = false, clock = () => NOW, newProfile = false, aiScan = 'allowed' }) {
+export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false, googleLogin = false, clock = () => NOW, sessionSeconds = () => 86_400, newProfile = false, aiScan = 'allowed' }) {
   const state = ACCOUNTS[account]
   const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID, aiScan: 'unset' })
   const guest = userId === USER_ID && (account === 'guest' || account === 'signed-out')
@@ -146,10 +147,11 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
   if (newProfile) Object.assign(profile, { display_name: 'Wine lover', ranking_preference: null })
   const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
   const session = () => {
-    const exp = Math.floor(clock() / 1000) + 86_400
+    const lasts = sessionSeconds()
+    const exp = Math.floor(clock() / 1000) + lasts
     return {
       access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: userId, exp, role: 'authenticated', is_anonymous: user.is_anonymous })}.sig`,
-      refresh_token: `harness-${userId[0]}-${++sessionsGiven}`, token_type: 'bearer', expires_in: 86_400, expires_at: exp, user,
+      refresh_token: `harness-${userId[0]}-${++sessionsGiven}`, token_type: 'bearer', expires_in: lasts, expires_at: exp, user,
     }
   }
 

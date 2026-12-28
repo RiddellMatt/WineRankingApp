@@ -78,6 +78,41 @@ test('welcome is a first run too, and with a stand-in server no start seeds a wi
   assert.equal(stored.get(WINES), undefined)
 })
 
+test('opened again by a flow with a server, it says who is signed in and what was cut off, and never passes for a first run', async () => {
+  const { fetch } = globalThis
+  globalThis.fetch = () => new Promise(() => {})
+  let drawn = () => {}
+  Object.assign(globalThis, { document: { querySelector: () => ({}) }, MutationObserver: class { constructor(run: () => void) { drawn = run } observe() {} disconnect() {} } })
+  const token = (seconds: number) => `x.${Buffer.from(JSON.stringify({ sub: 'g', exp: Math.floor(Date.now() / 1000) + seconds })).toString('base64url')}.x`
+  const session = (seconds: number) => stored.set('sb-127-auth-token', JSON.stringify({ access_token: token(seconds), refresh_token: 'r', user: { id: 'g', is_anonymous: true } }))
+  const server = 'http://127.0.0.1:8787'
+  try {
+    stored.clear()
+    assert.deepEqual((await launch('welcome', server)).lines, ['DECANTI_DATA PASS check=start-empty wines=0'])
+    session(600)
+    assert.deepEqual(await launch('welcome', server), { lines: ['DECANTI_DATA PASS check=reopened:2:signed-in'], firstRun: true })
+    session(-5)
+    stored.set('decanti.stand-in-saving', 'Closed Early')
+    assert.deepEqual((await launch('welcome', server)).lines, ['DECANTI_DATA PASS check=cut-off:Closed-Early', 'DECANTI_DATA PASS check=reopened:3:expired'])
+    stored.delete('sb-127-auth-token')
+    assert.deepEqual((await launch('welcome', server)).lines, ['DECANTI_DATA FAIL check=reopened:4: nobody is signed in on this phone'])
+    // The welcome screen, however short.
+    const lines: string[] = []
+    const { log } = console
+    console.log = (line: string) => void lines.push(line)
+    drawn()
+    console.log = log
+    assert.deepEqual(lines, ['DECANTI_DATA FAIL check=reopened:4: the welcome screen was shown'])
+    // Without a server there is nobody to be signed in, and nothing is counted.
+    stored.clear()
+    await launch('welcome')
+    assert.equal(stored.size, 0)
+  } finally {
+    globalThis.fetch = fetch
+    for (const name of ['document', 'MutationObserver']) Reflect.deleteProperty(globalThis, name)
+  }
+})
+
 test('the results have to name the wines on the menu, each once, and no others', () => {
   assert.deepEqual(scanProblems([...SCANNED_MENU].reverse()), [])
   assert.deepEqual(scanProblems(SCANNED_MENU.slice(1)), [`"${SCANNED_MENU[0]}" is not in the results`])

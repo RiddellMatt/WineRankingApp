@@ -177,6 +177,26 @@ DECANTI_SERVER_CHECK PASS name=guest-first-run origin=capacitor://localhost requ
 
 One guest made, one wine received once, with its type, and theirs, no request the server doesn't know, nothing asked for without the guest's token, and nobody else's wines read or profile changed. It waits 2 more seconds for a second copy. The same question is asked before the first tap and has to fail then ("Before the first tap" in the step log), so each run also shows the verdict failing on the simulator. The flow fails without that line, and `native_checks.py` prints `NO EVIDENCE`. Every request is in `screenshots/server.log`. A request it doesn't know is new in the app: teach it to `scripts/harness/backend.mjs`.
 
+### A server that misbehaves (`save-no-answer`, `expired-guest`, `relaunch-unreachable`, iOS)
+
+These flows make the stand-in server behave badly and look at what the app does and what reached the server (#648). A flow switches it itself, with a step that fails the flow when the server refuses:
+
+```
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=hang').ok}
+```
+
+| Mode | From then on |
+| --- | --- |
+| `normal` | It answers |
+| `hang` | It takes each request and never answers it. When the mode leaves `hang`, it closes the connections it held: a browser opens only so many to one address, so the app couldn't reach the server again |
+| `drop` | It closes the connection without a word |
+| `error` | It answers 503 to everything. No flow uses it yet |
+| `short-token` | It answers, and each session it gives out ends after 100 seconds, or `&seconds=<n>`. supabase-js renews a session with under 90 seconds left, so a shorter one is renewed without a pause |
+
+Two waits, because a flow has no clock: `&until=expired` changes the mode, then answers once every session has run out (120 seconds at most); `&after-saves=<n>` changes it only once `n` tries to save a wine were lost since the mode was last set (60 seconds at most). What comes in while the server hangs, drops or errs never counts as received. It is in the verdict as `lost-to-<mode>=<n>`, and each change of mode is in `screenshots/server.log`. A bad mode is not "offline": the phone still thinks it has a connection, so these flows show "Couldn't reach your account", never "You're offline".
+
+They close the app and open it again (`relaunches:`), and the app counts its own starts, so a line says which start it is about. They have passed in Chromium only; no simulator has run them yet.
+
 ### Measurements (`DECANTI_LAYOUT`, `DECANTI_NATIVE`, `DECANTI_DATA`)
 
 A picture needs eyes, and Maestro calls covered text visible. So in these builds the app measures its own screens (`src/screenshot/evidenceWatch.ts`, left out of normal builds) and logs the answer, once a screen holds still:
@@ -199,7 +219,12 @@ DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under 
 | `reminders-set:<n>`, `reminders-cancelled:<n>` | The reminders iOS lists as pending: each is for a wine on Want to try, and for the next 10:00 (the day after when that is under 5 hours away), worked out apart from the app's own code. The time is the one the app sent: on iOS `getPending` hands back the app's own schedule, not iOS's trigger |
 | `start-empty` | First run only, before the app draws anything: no wines on the phone, and the ranking question unanswered. Nothing is cleared to make it so |
 | `empty-cellar` | First run only: "Tried (0)" and "Want to try (0)", the example, and its two main buttons clear of the tab bar |
-| `cellar:<n>:<names>` | First run only: the wines the cellar lists, by name, are the ones saved on the phone |
+| `cellar:<n>:<names>` | First run only: the wines the cellar lists, by name from A to Z, are the ones saved on the phone |
+| `reopened:<start>:<signed-in or expired>` | Stand-in server only, when the app is opened again: the guest is still on the phone, and whether their session has run out. The welcome screen, shown at any time after that, fails |
+| `kept:<start>:<n>:<names>` | Stand-in server only: the wines the cellar shows while `n` changes wait on the phone are the ones the phone has kept, and none stays hidden |
+| `line:<start>:<unsent:n, unreachable or offline>`, `line-gone:<start>` | Stand-in server only: which message is above the cellar; and that it went away, with nothing left waiting |
+| `saved-here:<name>` | Stand-in server only: with no answer, the form closed within 13 seconds (the app's limit is 12) and said "Saved on this phone." |
+| `cut-off:<name>` | Stand-in server only: the app was closed while the form for this wine was still open and saving |
 | `photo-picked` | First run only: the app was handed a picture, with its type and size in pixels |
 | `basic-scan` | First run only: "Reading menu… n%" showed, which only the on-device reader says |
 | `menu-read` | First run only: the results name the five wines printed on the sample menu (`src/screenshot/scannedMenu.ts`), whole, and no others; the first can be seen, and none is hidden (the later ones may be further down the list) |
@@ -213,7 +238,7 @@ On every screen the app logs `DECANTI_TEXT root=<px>`, the size it is really dra
 
 ### Real taps (`SIM_FLOWS`, iOS)
 
-[Maestro](https://docs.maestro.dev) taps through the running app, by the text and labels VoiceOver would read. The flows are `mobile/flows/*.yaml`; the comment at the top of each names the screen it starts on, and `fresh: yes` reinstalls the app first. They run in the first appearance only, at each text size. Its other lines: `needs:` lists the measurements that have to pass, `resize:` changes the text size with the app open once the taps are done (`needs resized:` is then measured again, and a run already at that size fails), and `relaunches:` is for `app-icon` alone, which restarts the app itself, `photo:` puts a picture from `scripts/fixtures` in the simulator's photo library first, and `server: yes` gives the flow the stand-in server (above). Every other flow fails if the app restarts. `scripts/sim-prepare.sh`, the workflow's first step, downloads the pinned Maestro, stops if its checksum isn't the publisher's, and starts it once (it needs Java 17).
+[Maestro](https://docs.maestro.dev) taps through the running app, by the text and labels VoiceOver would read. The flows are `mobile/flows/*.yaml`; the comment at the top of each names the screen it starts on, and `fresh: yes` reinstalls the app first. They run in the first appearance only, at each text size. Its other lines: `needs:` lists the measurements that have to pass, `resize:` changes the text size with the app open once the taps are done (`needs resized:` is then measured again, and a run already at that size fails), and `relaunches:` says how often a flow opens the app again (`app-icon`, `expired-guest`, `relaunch-unreachable` and `save-no-answer`), `photo:` puts a picture from `scripts/fixtures` in the simulator's photo library first, and `server: yes` gives the flow the stand-in server (above). Any other restart fails the flow. `scripts/sim-prepare.sh`, the workflow's first step, downloads the pinned Maestro, stops if its checksum isn't the publisher's, and starts it once (it needs Java 17).
 
 A flow that needs to scroll makes short, slow swipes until its target is above the note "Your cellar is saved on this phone only.", which ends the list in a build with no server, then one more. That way momentum can't carry the target past. The proof is the tap that follows and what it does, never "visible" (see the limits below).
 
@@ -242,6 +267,9 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="first-run menu-scan" --var FLOW_WAIT=300 --out <scratchpad>/run-6
 # 7. iOS 16.4: a guest's first run with the stand-in server, and first-run again. 9.8 minutes (both passed, build 6b30b55587113482403b8af9).
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="guest-first-run first-run" --var FLOW_WAIT=300 --out <scratchpad>/run-7
+# 8. The server that hangs or drops requests. Estimate: 13 to 18 minutes. expired-guest alone waits
+#    about 100 seconds for a session to run out, which is why FLOW_WAIT is longer. iOS 16.4, where guest-first-run has already reached the server.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS="save-no-answer relaunch-unreachable expired-guest" --var FLOW_WAIT=420 --out <scratchpad>/run-8
 ```
 
 The other minutes are estimates: a build has cost about 4 to 5 before its first screen, and once 10 on a slow machine (6b2ec916), and a flow about 2 (five flows took 15.1, build 6b2e469dde917bfa14402e50; a 16.2 run 12.5, 6b2e8fa5). These flows are longer. Together they pass a batch's 25 minutes, so ask first or run them in separate batches. To run one slow part alone, name only that flow or screen.
@@ -264,6 +292,9 @@ What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`
 | `guest-save` on `ios-sim-old` | #519 | Partly: a fresh install starts and a wine is saved, with no account or server. Not a real first run: the cellar starts with sample wines and the ranking question already answered | `first-run` and `menu-scan`, below |
 | `first-run` on `ios-sim-old` (iOS 16.4) | #519 | Partly: a fresh install with nothing seeded gets past the launch screen to an empty cellar, and a first wine typed in is saved on the phone | The welcome screen, "Try it first" and the guest account on the server, so also a guest's wine reaching it. That is `guest-first-run`, next |
 | `guest-first-run` on `ios-sim-old` (iOS 16.4) | #519 | A new person's first run with a server, as the app sees it: the welcome screen with its four ways in, a guest account made once, an empty cellar, and a first wine saved and sent once, as that guest's | Anything the real server decides: Supabase's sign-up limits, access rules, triggers and functions. The stand-in accepts what the real one might refuse. Also email, Apple and Google sign-in, the notifications socket (refused here), `https`, a slow or lost connection, and the consent, tracking and update screens that screenshot builds leave out |
+| `save-no-answer` (not run yet) | #525, #580 | Partly: with a server that never answers, the form closes in time and says where the wine is; the hung retry and a second wine; closing the app during "Saving…". Each wine reaches the server once | A photo, one or four; removing a wine on a dead connection (#658); a slow connection; the server taking a wine whose answer is then lost; opening the app while the server still hangs; a phone's own network |
+| `expired-guest` (not run yet) | #452 B, #428 | Partly, for a guest: with the session run out and connections dropped, the cellar opens and never the welcome screen; a wine added and one removed are still there after closing the app, and arrive once, from the same guest | Someone signed in with an email or Apple; airplane mode; a Wi-Fi that takes requests and never answers; the rest of both lines |
+| `relaunch-unreachable` (not run yet) | #429, #524 | Partly: opened with the server out of reach, all wines show, and the line goes by itself and the unsent wine arrives once when it is back | Airplane mode and its own message; a second relaunch; the reminder |
 | `menu-scan` on `ios-sim-old` (iOS 16.4) | #519 | The basic scan of a menu: the app's own button, the iPhone's photo picker and the on-device reader, ending in the five wines by name | A photo taken with the camera, and a real menu: this one is clean print. A store guest with free AI scans left gets the AI scan first, and the basic one through "Use basic scan" or once they are used up; the reader is the same, those ways to it aren't tried |
 | `ocr` on `ios-sim-old` (iOS 16.4) | #519 | Partly: both cores read the sample label | A menu |
 | the `pro` screen | #416 | Partly, by looking: the top of the sheet | Prices, plans, trial and Restore |
@@ -277,9 +308,9 @@ Limits:
 - The app is a web page inside the app shell, and Maestro's documentation doesn't cover that on iOS. The labels do work there: seven of the flows have passed on an iPhone SE with iOS 26.5 (#623).
 - `menu-scan` picks the photo by its date. The picture says June 15, 2021, which finds it with or without a year in the label; the simulator's own should be from March, August and October of 2018 or earlier. That iOS goes by the date in the picture is an assumption; if it goes by the day of the run, a label with the year still matches. It passed on iOS 16.4, picker included. The `source` and `picker` pictures show how far it got.
 - When a flow's step misses, `<device>-flow-<flow>-hierarchy.log` has everything Maestro could see then, one part per missed step, optional steps included. A flow stopped by `FLOW_WAIT` has only the steps that missed before: Maestro 2.14.0 writes nothing for the one it was stuck on. For that there is the picture taken after the stop, `<device>-flow-<flow>.png`. The cause printed above the `DECANTI_FLOW` line says whether the file is there.
-- `node scripts/render-first-run.mjs` replays the three first-run flows in Chromium (`--flow <name>` for one) with the real reader and the same stand-in server, then breaks each piece of evidence once and shows the flow failing for it. It also has `first-run` and `menu-scan` leave a page for one that is slow to load, and saves a wine from the sample menu, which must pass. `node scripts/generate-sample-menu.mjs` redraws the menu.
+- `node scripts/render-first-run.mjs` replays the first-run flows and the three with a server that misbehaves in Chromium (`--flow <name>` for one) with the real reader and the same stand-in server, then breaks each piece of evidence once and shows the flow failing for it. It also has `first-run` and `menu-scan` leave a page for one that is slow to load, and saves a wine from the sample menu, which must pass. `node scripts/generate-sample-menu.mjs` redraws the menu.
 - `menu-reminder` runs as if someone were signed in, because without an account the app never cancels a reminder.
-- The app runs on the phone alone here, except in `guest-first-run`: no account, purchases, ads, camera or airplane mode.
+- The app runs on the phone alone here, except in the flows with `server: yes`: no account, purchases, ads, camera or airplane mode.
 
 ### The on-device OCR check (`ocr`, `ocr-plain`)
 
