@@ -206,6 +206,7 @@ export async function fetchUnreadNotificationCount(): Promise<number> {
   return count ?? 0
 }
 
+/** The read mark is the only field the app may change (20270108_notification_read_mark.sql, #817); another one needs its own grant. */
 export async function markNotificationRead(id: string): Promise<void> {
   const { error } = await getSupabase()
     .from('notifications')
