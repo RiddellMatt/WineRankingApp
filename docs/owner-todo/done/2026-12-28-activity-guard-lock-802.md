@@ -9,4 +9,4 @@ Added 2026-12-28 by the engineer (issue #802). If two phones send the same badge
 
   It can go before or after the notice limits (#614), read-mark (#817) and report alert (#617) migrations, or in the same sitting. The undo is at the end of the file.
   Why: a repeated entry or notice makes the friends feed look broken. It isn't urgent.
-  Done 2026-12-28: you said "Yes, apply the double-entry migration" in chat, after hearing the #848 detail. The header check gave the expected value before and after. The lock itself was not exercised on production; the tests cover it.
+  Done 2026-12-28: you said "Yes, apply the double-entry migration" in chat, after hearing the #848 detail. The header check gave the expected value before and after. The badge entry as the test account went through the new function with no error (one row, "First Pour") and was taken back, so nothing was stored or sent. Two requests at the same moment were not tried on production; the tests cover that.
