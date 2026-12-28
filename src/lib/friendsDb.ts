@@ -39,11 +39,15 @@ export function friendDisplayLabel(
 /** Past the daily number of lookups the find-friend function allows an account. */
 export const FRIEND_LOOKUP_LIMIT_MESSAGE = 'Too many tries. Try again tomorrow.'
 
+/** Past the number of sent requests the server lets wait for an answer (20270107_notification_limits.sql). */
+export const WAITING_REQUESTS_MESSAGE = 'You have a lot of requests waiting. Cancel some, then try again.'
+
 /** What to show when a friend request couldn't be sent. */
 export function friendRequestFailureMessage(error: unknown): string {
-  return (error as { code?: unknown } | null | undefined)?.code === 'rate_limited'
-    ? FRIEND_LOOKUP_LIMIT_MESSAGE
-    : failureMessage("Couldn't send the request.", error)
+  const code = (error as { code?: unknown } | null | undefined)?.code
+  if (code === 'rate_limited') return FRIEND_LOOKUP_LIMIT_MESSAGE
+  if (code === 'PT429') return WAITING_REQUESTS_MESSAGE
+  return failureMessage("Couldn't send the request.", error)
 }
 
 /** Counted and limited on the server (supabase/functions/find-friend). */
