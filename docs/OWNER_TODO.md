@@ -10,6 +10,11 @@ Newest first under To do. Each item says where it came from and why it matters. 
 
 Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a link for the full steps.
 
+### Pull requests waiting for your decision
+
+- [ ] [#815](https://github.com/RiddellMatt/WineRankingApp/pull/815): Limit the notices one person can send another (#614)
+- [ ] [#820](https://github.com/RiddellMatt/WineRankingApp/pull/820): Notices: the app can change only the read mark (#817)
+
 ### Do now, on your phone
 
 **Reply to Claude in chat**
