@@ -10,6 +10,12 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 - **Waiting for Matt's decision:**
   - #615 (p0) Deleting an account asks Apple to revoke Sign in with Apple (PR #649, merged 2026-12-26 on Matt's OK). The three secrets are set and `delete-account` version 11 is live (2026-12-26). Whether Apple accepts them is not proven: that needs a new iPhone build and one check with a throwaway Apple-login account.
   - #616 (p0) Ask before the first AI scan sends a photo to Google: merged 2026-12-26 on Matt's OK (PR #639), with Gemini billing on and the key on a paid tier (#597). Phones get it with the next build; one real scan on a phone is left.
+  - **From the night shift of 2026-12-27, five pull requests, none merged.** Order matters for the first two.
+    - #817 (p1) An account can change only the read mark on its own notices (PR #820, `gate:board`, one migration). Apply this migration before #815's, or in the same sitting.
+    - #614 (p1) Limits on friend requests and notices, and safe names in pushes (PR #815, `gate:board`, one migration and a `dispatch-notification-push` deploy). Leftovers: #818, #819, #821 (p2).
+    - #617 (p1) An email to Matt when a report is made, and how to handle one (PR #823, `gate:board`, one migration, a Resend key in Vault, and the decisions in `docs/REPORTS.md`). Leftovers: #826, #827 (p2); #828 (p1, a lawyer question for Matt).
+    - #825 (p1) The Terms and privacy policy cover the report process (draft PR #832, `gate:board`: public legal text, ten wording points for Matt, no lawyer has read it).
+    - #586 (p1) A wine added online by a paying member the server has missed is kept, not refused (PR #824, `gate:board`, no migration or deploy; not proven on a phone). Leftovers: #829, #830, #831 (p2).
 - **Building:** #648 (p1) simulator runs that settle waiting phone checks by measuring (PR #660 merged 2026-12-25 on Matt's OK, also fixing #628; #381, #388, #405, #406 and #640 settled, and #348's iOS half; #519 finished 2026-12-27: a guest's first run and the basic menu scan pass on iOS 16.4, PR #731; next, a server that hangs or drops, for the offline checks). #610 (p0) a neutral default display name is live on the server (PR #667 merged, migration applied, 2026-12-26); the app half goes out with the next build. #652 and #704 (p1) iOS 16.4 is the minimum version, and older Safari can read the screen-size styles (PR #676 merged 2026-12-26 on Matt's OK); they go out with the next build.
 - **Next to build (p1, specced):** #657 the Pro sheet stays open when you switch tabs; #581 a free account with 21 or more tried wines can't edit any of them.
 - **Merged, not finished:**
@@ -21,7 +27,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
   - #514 (p1) Store screenshots: the set of 16 is merged (PR #529). Left: a rebuild on the release commit in the agreed order (cellar, menu scan, wine, passport, friends), Matt's comparison with his iPhone, and the upload. The rest of the art-director audit (#479: items 7, 11, 15, 12) comes after release.
 - **Native checks:** 70 are waiting, the oldest from 2026-12-19, and no store build goes out until they are done or Matt accepts what is left. #648 is the plan for them.
 - **Other `p0`, waiting on Matt since 2026-12-18:** #235 pending launch tasks, #231 the importer against real Vivino and CellarTracker exports.
-- **Other `p1`, not specced:** account deletion #621, #662; sign-in and accounts #586, #603; notifications #614, #619, #622, #646; privacy and safety #608, #617; offline #658; large text #668; measurement #630; tests #624.
+- **Other `p1`, not specced:** account deletion #621, #662; sign-in and accounts #603; notifications #619, #622, #646; privacy and safety #608; offline #658; large text #668; measurement #630; tests #624.
 
 ## Next: the first 90 days after release (toward 500 new users)
 
