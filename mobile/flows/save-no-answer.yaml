@@ -1,0 +1,97 @@
+# A guest saves wines while the server takes requests and never answers (#525, #580, #648):
+# 1. The form closes by itself within 12 seconds, the wine is on the phone, and the retry hangs too.
+# 2. The server answers again: a second wine is saved, and the first goes along, without reopening.
+# 3. It hangs once more, and the app is closed during "Saving…": that wine is there when it opens.
+# The server then has to have received each of the three wines once.
+# screen: welcome
+# fresh: yes
+# server: yes
+# relaunches: 1
+# needs: server-reached start-empty welcome guest empty-cellar saved-here:Simulator-Red kept:1:1:Simulator-Red line:1:unsent:1 cellar:2:Second-Red+Simulator-Red line-gone:1 cut-off:Closed-Early reopened:2:signed-in cellar:3:Closed-Early+Second-Red+Simulator-Red
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- tapOn: "Try it first, no account needed"
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 30000
+- tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible: "Tried ?\\(0\\)"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Simulator Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=hang').ok}
+- tapOn: "Add to cellar"
+# 12 seconds, and some for the tap itself. The app times the form (saved-here).
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 25000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "1 change hasn.t reached your account yet.*"
+    timeout: 15000
+- takeScreenshot: unsent
+# Once the save and its first retry have both been left without an answer.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-saves=2').ok}
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Second Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 25000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Second Red, show details"
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible: ".*reached your account yet.*"
+    timeout: 60000
+- takeScreenshot: sent
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Closed Early"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=hang').ok}
+- tapOn: "Add to cellar"
+# As soon as that save is out. The app then says whether the form was still open (cut-off).
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=hang&after-saves=3').ok}
+- stopApp
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal').ok}
+- launchApp:
+    stopApp: true
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Closed Early, show details"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: reopened

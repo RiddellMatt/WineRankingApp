@@ -12,6 +12,8 @@ import { matchParsedMenuWines, type ParsedMenuWine } from '../menuMatch'
 import { loadWines } from '../storage'
 import type { Wine, WineDraft } from '../types'
 
+import { launchNumber } from './startCellar'
+
 export { watchEvidence } from './evidenceWatch'
 
 /**
@@ -86,7 +88,8 @@ async function until(done: () => boolean, seconds: number): Promise<boolean> {
 /** Opens the screen; true once it is really showing, false if it never was. */
 export async function openSampleScreen(screen: SampleScreen, app: AppControls): Promise<boolean> {
   // The app as it opened by itself. Its empty cellar has no wine to sample below.
-  if (screen === 'first-run' || screen === 'welcome') return until(() => isShowing(SCREENS[screen]), 30)
+  // Opened again by a flow, it goes straight to the account's cellar.
+  if (screen === 'first-run' || screen === 'welcome') return until(() => isShowing(SCREENS[screen]) || (launchNumber() > 1 && isShowing('.cellar-segment-btn')), 30)
   const cellar = loadWines()
   const top = cellar.reduce((best, wine) => (compositeScore(wine, 'balanced') > compositeScore(best, 'balanced') ? wine : best))
   const reveal = (wine: Wine) =>

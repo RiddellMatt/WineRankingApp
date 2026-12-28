@@ -14,11 +14,42 @@ import { probeServer } from './serverProbe'
 let firstRun = false
 export const isFirstRun = () => firstRun
 
+const LAUNCHES_KEY = 'decanti.stand-in-launches'
+/** The wine a form was saving, until that form has closed. */
+export const SAVING_KEY = 'decanti.stand-in-saving'
+let launch = 1
+/** With a stand-in server, which launch of this install this is. A flow that closes the app opens it again as 2 and up. */
+export const launchNumber = () => launch
+
+/** A flow opened the app again, so somebody has to be signed in already. Never clears or seeds anything. */
+async function reopened(): Promise<void> {
+  // From before the first screen is drawn, as a welcome screen that goes by itself is wrong too.
+  const watch = new MutationObserver(() => {
+    if (!document.querySelector('.auth-welcome')) return
+    watch.disconnect()
+    void logEvidence(`DECANTI_DATA FAIL check=reopened:${launch}: the welcome screen was shown`)
+  })
+  watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] })
+  const cutOff = localStorage.getItem(SAVING_KEY)
+  localStorage.removeItem(SAVING_KEY)
+  if (cutOff) void logEvidence(`DECANTI_DATA PASS check=cut-off:${cutOff.replace(/\s+/g, '-')}`)
+  const { getSavedAccount, tokenHolds } = await import('../lib/supabase')
+  const account = await getSavedAccount()
+  void logEvidence(account
+    ? `DECANTI_DATA PASS check=reopened:${launch}:${tokenHolds(account.token) ? 'signed-in' : 'expired'}`
+    : `DECANTI_DATA FAIL check=reopened:${launch}: nobody is signed in on this phone`)
+}
+
 export async function prepareStart(): Promise<void> {
   const server = testServer()
-  if (server) void probeServer(server)
   const start = await readStartScreen()
   firstRun = start === 'first-run' || start === 'welcome'
+  if (server && start === 'welcome') {
+    launch = Number(localStorage.getItem(LAUNCHES_KEY) ?? 0) + 1
+    localStorage.setItem(LAUNCHES_KEY, String(launch))
+    if (launch > 1) return reopened()
+  }
+  if (server) void probeServer(server)
   if (firstRun) {
     // Nothing is cleared: anything found here means this isn't a first run.
     const wines = loadWines().length

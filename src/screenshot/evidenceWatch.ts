@@ -1,14 +1,14 @@
 import { IOS_ALTERNATE_RED } from '../lib/nativeAppIcon'
 import { loadStoredAppIcon } from '../lib/appIcon'
-import { loadCellarCache, loadOutbox } from '../lib/cellarSync'
+import { applyOutbox, loadCellarCache, loadOutbox } from '../lib/cellarSync'
 import { nativePlatform } from '../lib/platform'
 import { logEvidence, logTextSize } from '../lib/screenshotEvidence'
-import { getSupabase } from '../lib/supabase'
+import { getSavedAccount } from '../lib/supabase'
 import { testServer } from '../lib/testServer'
 import { SAVED_LABEL } from '../lib/tightCards'
 import { loadWines } from '../storage'
 import { scanProblems } from './scannedMenu'
-import { isFirstRun } from './startCellar'
+import { isFirstRun, launchNumber, SAVING_KEY } from './startCellar'
 
 /**
  * Screenshot builds only, like sampleScreens.ts. Watches the screens the
@@ -366,7 +366,7 @@ function scanned(list: HTMLElement): Reading[] {
   return [{ check: 'menu-read', problems, facts: `wines=${named.join('|')}` }]
 }
 
-/** The cellar on the screen, by name, once it holds a wine. What the phone has saved has to match. */
+/** The cellar on the screen, by name (A to Z), once it holds a wine. What the phone has saved has to match. */
 function cellarList(): Reading[] {
   const shown = all('.wine-list .wine-name').map((name) => name.textContent?.trim() ?? '')
   if (shown.length === 0) return []
@@ -375,7 +375,7 @@ function cellarList(): Reading[] {
   const wines = guest ? loadCellarCache(guest) ?? [] : loadWines()
   const saved = wines.map((wine) => wine.name)
   return [{
-    check: `cellar:${shown.length}:${shown.join('+').replace(/\s+/g, '-')}`,
+    check: `cellar:${shown.length}:${[...shown].sort().join('+').replace(/\s+/g, '-')}`,
     problems: [[...saved].sort().join('|') !== [...shown].sort().join('|') && `the phone has saved ${saved.join(', ') || 'nothing'}`],
   }]
 }
@@ -394,11 +394,76 @@ function welcome(): Reading[] {
 let guest: string | null = null
 async function lookForGuest(): Promise<void> {
   if (guest || !testServer() || !one('.content')) return
-  const { data } = await getSupabase().auth.getSession()
-  const user = data.session?.user
-  if (!user || guest) return
-  guest = user.id
-  log('DATA', { check: 'guest', problems: [!user.is_anonymous && 'the account is not a guest’s'], facts: `id=${user.id}` })
+  // As saved on the phone: asking for the session would renew one that ran out, and wait for that.
+  const account = await getSavedAccount()
+  if (!account?.id || guest) return
+  guest = account.id
+  log('DATA', { check: 'guest', problems: [!account.guest && 'the account is not a guest’s'], facts: `id=${account.id}` })
+}
+
+// ------------------------------- a server that is out of reach (#648)
+
+let hiddenSince = 0
+/**
+ * The cellar on the screen while changes wait on the phone, or after the app was
+ * closed and opened again: all the wines, as `kept:<launch>:<changes waiting>:<names, A to Z>`.
+ */
+function keptCellar(): Reading[] {
+  // A wine on its way is on the phone before it is on the list behind the form.
+  if (!guest || one('.wine-form-modal')) return []
+  const waiting = loadOutbox(guest)
+  const shown = all('.wine-list .wine-name').map((name) => name.textContent?.trim() ?? '').sort()
+  if (shown.length === 0 || (waiting.length === 0 && launchNumber() === 1)) return []
+  const saved = applyOutbox(loadCellarCache(guest) ?? [], waiting).map((wine) => wine.name).sort()
+  const hidden = all('.wine-list .wine-name').filter(undrawn).map((name) => `"${name.textContent?.trim()}" is hidden`)
+  // The list fades in when the app opens: only a wine that stays hidden is wrong.
+  hiddenSince = hidden.length === 0 ? 0 : hiddenSince || performance.now()
+  if (hiddenSince && performance.now() - hiddenSince < 2000) return []
+  return [{
+    check: `kept:${launchNumber()}:${waiting.length}:${shown.join('+').replace(/\s+/g, '-')}`,
+    problems: [saved.join('|') !== shown.join('|') && `the phone has saved ${saved.join(', ') || 'nothing'}`, ...hidden],
+  }]
+}
+
+let lineShown = false
+/** The line above the cellar that says what is wrong, and that it went again once nothing waits. */
+function cellarLine(): Reading[] {
+  if (!guest || !one('.cellar-segment-btn')) return []
+  const said = one('.cellar-load-error .load-error-message')?.textContent ?? ''
+  if (said) {
+    lineShown = true
+    const unsent = /^(\d+) changes? ha(?:sn't|ven't) reached your account yet/.exec(said)?.[1]
+    const what = unsent ? `unsent:${unsent}` : /^Couldn't reach your account/.test(said) ? 'unreachable' : /^You're offline/.test(said) ? 'offline' : ''
+    return [{ check: `line:${launchNumber()}:${what || 'unknown'}`, problems: [!what && `it says "${said}"`] }]
+  }
+  return lineShown && loadOutbox(guest).length === 0 ? [{ check: `line-gone:${launchNumber()}`, problems: [] }] : []
+}
+
+/** What a form may take to close when nobody answers: SAVE_WAIT_MS, and a second for the phone. */
+const FORM_LIMIT_MS = 13_000
+let saving: { name: string; at: number; closed?: number } | null = null
+/** A save that got no answer: when the form closed, and that the person was told where the wine is (#525). */
+function savedHere(): void {
+  if (!saving) return
+  if (!saving.closed) {
+    if (one('.wine-form-modal')) return
+    saving.closed = performance.now()
+    localStorage.removeItem(SAVING_KEY)
+    return
+  }
+  const told = all('.toast').some((toast) => /^Saved on this phone\./.test(toast.textContent ?? ''))
+  const took = saving.closed - saving.at
+  // A save that worked says nothing of the kind, and closes at once.
+  if (!told && performance.now() - saving.closed < 2000) return
+  const late = took > FORM_LIMIT_MS
+  if (told || late) {
+    log('DATA', {
+      check: `saved-here:${saving.name.replace(/\s+/g, '-')}`,
+      problems: [late && 'the form closed too late', !told && 'nothing said that the wine is on this phone'],
+      facts: `form-closed-after=${(took / 1000).toFixed(1)}s`,
+    })
+  }
+  saving = null
 }
 
 /** What the taps of a first run did. Not measurements, so they don't wait for the screen to hold still. */
@@ -410,12 +475,21 @@ function watchFirstRun(): void {
     void createImageBitmap(file).then((image) => `${image.width}x${image.height}`, () => 'unreadable')
       .then((pixels) => log('DATA', { check: 'photo-picked', problems: [pixels === 'unreadable' && 'it is not a picture'], facts: `type=${file.type} bytes=${file.size} pixels=${pixels}` }))
   }, { capture: true })
+  if (testServer()) {
+    window.addEventListener('click', (event) => {
+      const form = (event.target as Element).closest('.wine-form-submit') && one('.wine-form-modal')
+      if (!form) return
+      saving = { name: form.querySelector<HTMLInputElement>('input[placeholder^="e.g. Barolo"]')?.value ?? '', at: performance.now() }
+      localStorage.setItem(SAVING_KEY, saving.name)
+    }, { capture: true })
+  }
   let was = ''
   window.setInterval(() => {
+    savedHere()
     // Only the on-device reader says this; the AI scan has a screen of its own.
     if (/^Reading menu… \d+%$/.test(one('.scan-hub-row-detail')?.textContent ?? '')) log('DATA', { check: 'basic-scan', problems: [] })
     void lookForGuest()
-    const readings = [...welcome(), ...cellarList()]
+    const readings = [...welcome(), ...cellarList(), ...keptCellar(), ...cellarLine()]
     // Twice in a row, so a save caught halfway isn't taken for a fault.
     if (JSON.stringify(readings) === was) readings.forEach((reading) => log('DATA', reading))
     was = JSON.stringify(readings)
