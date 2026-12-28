@@ -21,23 +21,21 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
 2. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
 3. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
-4. [OK the notice read-mark migration](#notices-the-app-changes-only-the-read-mark-817) in chat, once its pull request has merged: about 2 minutes. Before the notice limits one, or together with it.
-5. [OK the notice limits migration](#limits-on-notices-between-people-614) in chat, once its pull request has merged: about 2 minutes. Before release.
-6. [OK the double-entry migration](#friends-feed-no-double-entries-802) in chat, once its pull request has merged: about 2 minutes. Not urgent; easy to do with the other migrations.
+4. [OK the double-entry migration](#friends-feed-no-double-entries-802) in chat, once its pull request has merged: about 2 minutes. Not urgent; easy to do with the other migrations.
 
 **In your phone's browser or mail**
 
-7. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-8. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
-9. [Search the app name for trademarks](#app-store-listing-421).
-10. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+5. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
+6. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+7. [Search the app name for trademarks](#app-store-listing-421).
+8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
 
 **In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
 
-11. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-12. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-13. Start the app once after the [push token clean-up](#push-token-clean-up-619), then tell Claude.
-14. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+9. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+10. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+11. Start the app once after the [push token clean-up](#push-token-clean-up-619), then tell Claude.
+12. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -81,15 +79,6 @@ Added 2026-12-28 by the engineer (issue #802). If two phones send the same badge
   It can go before or after the notice limits (#614), read-mark (#817) and report alert (#617) migrations, or in the same sitting. The undo is at the end of the file.
   Why: a repeated entry or notice makes the friends feed look broken. It isn't urgent.
 
-### Notices: the app changes only the read mark (#817)
-
-Added 2026-12-28 by the night shift (issue #817). One small migration; it needs no app build.
-
-- [ ] **OK the notice read-mark migration** (2026-12-28, #817), once its pull request has merged. Tell Claude in chat, "apply the notice read-mark migration", and stay in the chat while it runs, about 2 minutes. Claude runs the read-only check written at the top of `20270108_notification_read_mark.sql`, applies the file, and runs the check again. It changes no stored data, and the undo is at the end of the file.
-  Do it before the notice limits migration (#614), or in the same sitting. Don't OK the limits one alone.
-  Claude then marks a notice read as the test account, through the app's own request, and checks it stays read. Nothing for you to do on a phone; if you want to look anyway: with an unread notice, tap the bell, tap "Mark all read", reopen the app, and see it is still read (opening the bell alone marks nothing).
-  Why: it belongs with the notice limits, which are wanted before release.
-
 ### Email alert for user reports (#617)
 
 Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. Do these in order, after the pull request has merged. About 10 minutes at a computer, then one reply. How to handle a report: `docs/REPORTS.md`.
@@ -99,15 +88,6 @@ Added 2026-12-28 by the night shift (issue #617). When someone reports a person 
 - [ ] **3. Reply "apply the report alert migration", and stay in the chat** (2026-12-28, #617). Claude checks that the Vault secret exists, by name only, applies `20270109_report_alert.sql`, and checks that no app account can run the new function or read the key. Then it sends one report between the two test accounts. Why: today nothing tells you about a report, and App Review expects quick action on them.
 - [ ] **4. Say whether the test email arrived** (2026-12-28, #617). It should reach info@decantiwine.com within 5 minutes, from "Decanti reports"; look in spam too. Claude then deletes the test report. Why: the database can't see whether Resend accepted the email, so only your inbox proves it works.
 - [ ] **5. Ask a lawyer about reports of sexual content involving a child** (2026-12-28, #617, #828). Three questions: what we must report and to whom, how fast, and how long to keep the files. `docs/REPORTS.md` has a stopgap until then. Tell Claude the answers, or that you accept launching without them. Why: the review process isn't finished without it, and a private place for such files (#828) is specced from the answer.
-
-### Limits on notices between people (#614)
-
-Added 2026-12-27 by the engineer (issue #614). You approved the limits on 2026-12-27. The database part is one migration, and it needs no app build.
-
-- [ ] **OK the notice limits migration** (2026-12-27, #614), once its pull request has merged. Tell Claude in chat, "apply the notice limits migration", and stay in the chat while it runs, about 2 minutes. Claude applies `20270107_notification_limits.sql`, then runs the two read-only checks written at the top of that file: 2 triggers, both on, and 3 functions the app can't call. It changes no stored data, and the undo is at the end of the file.
-  Do the notice read-mark migration (#817, `20270108_notification_read_mark.sql`) first, or in the same sitting. Don't OK this one alone.
-  Afterwards a repeat notice about the same thing within 24 hours isn't sent, including when someone only changes their reaction, and nobody can have more than 50 friend requests waiting.
-  Why: App Review expects protection from unwanted contact, and until this runs only friend lookups are limited.
 
 ### Publishable key in Codemagic (#747)
 
@@ -658,6 +638,13 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+Added 2026-12-28 by the night shift (issue #817). One small migration; it needs no app build.
+
+- [x] **OK the notice read-mark migration** (2026-12-28, #817), once its pull request has merged. Tell Claude in chat, "apply the notice read-mark migration", and stay in the chat while it runs, about 2 minutes. Claude runs the read-only check written at the top of `20270108_notification_read_mark.sql`, applies the file, and runs the check again. It changes no stored data, and the undo is at the end of the file.
+  Do it before the notice limits migration (#614), or in the same sitting. Don't OK the limits one alone.
+  Claude then marks a notice read as the test account, through the app's own request, and checks it stays read. Nothing for you to do on a phone; if you want to look anyway: with an unread notice, tap the bell, tap "Mark all read", reopen the app, and see it is still read (opening the bell alone marks nothing).
+  Why: it belongs with the notice limits, which are wanted before release.
+  Done 2026-12-28: you said "proceed with all your recommended steps" in chat; #820 merged and the migration was applied. After it: signed-out accounts can change nothing, signed-in accounts only the read mark. As the test account, marking a notice read worked and changing another field was refused.
 Added 2026-12-27 by the engineer (issue #794). Friends never see "earned a badge": the database refuses every one of these entries because one permission is missing. The fix is a one-line migration. It needs no app build.
 
 - [x] **OK the badge feed migration** (2026-12-27, #794). Done 2026-12-27: Matt said "Proceed" in the day shift chat; applied as `20261228034302 activity_guard_tier_rank_grant`; the permission reads true and the test entry showed one row, "First Pour", rolled back. Tell Claude in chat, "apply the badge feed migration", and stay in the chat while it runs, about 2 minutes. Claude does the rest:
@@ -691,6 +678,13 @@ Added 2026-12-27 by the engineer (issue #794). Friends never see "earned a badge
   Afterwards friends start getting badge notices they haven't been getting. To undo it: `revoke execute on function private.badge_tier_rank(text) from authenticated;`.
   Why: friends are how one user brings another, and today a friend's badge never shows in the feed.
 - [x] **Done by Claude, 2026-12-27; nothing to paste.** [claude-roles #113](https://github.com/RiddellMatt/claude-roles/pull/113) merged, and the five launcher tasks (day shift, night shift, standup, Monday brief, Friday clean-up) were replaced with new ones in a new launcher chat. The old tasks are turned off, not deleted.
+Added 2026-12-27 by the engineer (issue #614). You approved the limits on 2026-12-27. The database part is one migration, and it needs no app build.
+
+- [x] **OK the notice limits migration** (2026-12-27, #614), once its pull request has merged. Tell Claude in chat, "apply the notice limits migration", and stay in the chat while it runs, about 2 minutes. Claude applies `20270107_notification_limits.sql`, then runs the two read-only checks written at the top of that file: 2 triggers, both on, and 3 functions the app can't call. It changes no stored data, and the undo is at the end of the file.
+  Do the notice read-mark migration (#817, `20270108_notification_read_mark.sql`) first, or in the same sitting. Don't OK this one alone.
+  Afterwards a repeat notice about the same thing within 24 hours isn't sent, including when someone only changes their reaction, and nobody can have more than 50 friend requests waiting.
+  Why: App Review expects protection from unwanted contact, and until this runs only friend lookups are limited.
+  Done 2026-12-28: you said "proceed with all your recommended steps" in chat; #815 merged and the migration was applied. Both triggers are on, the app can't call the three functions, and `dispatch-notification-push` version 30 is live. Not proven: a real push with a long or blocked name on a phone.
 - [x] **OK the clean-up migration** (2026-12-27, #619). Tell Claude in chat, "apply the push token clean-up", on any day but Friday: on a Friday a phone could get a second dinner notice. Claude counts the tokens, applies `20270104_push_tokens_without_install_secret.sql` and counts again. The deleted rows can't be restored, and a phone whose row is deleted gets no notices until its next start. Why: every saved token should be protected on release day. **Done 2026-12-27:** Matt said "apply 784 migration" in the day shift's chat; applied at 15:36 UTC as `push_tokens_without_install_secret`. Tokens without a secret: 4 before, 0 after; with a secret: 2, unchanged.
 Added 2026-12-27 by the day shift (issue #621). You chose to stop keeping a copy of the sign-in log in our database and to clear what is there. Do these in order. The switch comes first: if the log is cleared while it's still on, new entries are written again.
 
