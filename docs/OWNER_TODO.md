@@ -15,6 +15,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#787](https://github.com/RiddellMatt/WineRankingApp/pull/787): Keep a restored backup's wines on the phone until the account has them
 - [ ] [#788](https://github.com/RiddellMatt/WineRankingApp/pull/788): A way out for a member the server has missed (#603)
 - [ ] [#798](https://github.com/RiddellMatt/WineRankingApp/pull/798): Friends feed: let the activity guard rank badge tiers (#794)
+- [ ] [#805](https://github.com/RiddellMatt/WineRankingApp/pull/805): Give the "No free AI scans left" card a way on: basic scan of the same photo, or Go Pro (#775)
 
 ### Do now, on your phone
 
