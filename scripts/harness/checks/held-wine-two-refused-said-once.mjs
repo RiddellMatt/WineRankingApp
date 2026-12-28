@@ -28,7 +28,7 @@ export const check = async () => {
     // As two never refused yet, so both are sent: one already known to wait holds the others back (#586).
     await page.evaluate(() => {
       const key = Object.keys(localStorage).find((name) => name.startsWith('decanti.cellar-outbox.'))
-      localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map(({ waits, ...entry }) => entry)))
+      localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map((entry) => ({ ...entry, waits: undefined }))))
     })
     await page.reload()
     await store.asked(2)
