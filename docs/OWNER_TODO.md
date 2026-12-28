@@ -17,6 +17,8 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#823](https://github.com/RiddellMatt/WineRankingApp/pull/823): User reports: an email alert and a written review process (#617)
 - [ ] [#824](https://github.com/RiddellMatt/WineRankingApp/pull/824): A member the server has missed: a wine added online with a full cellar is kept (#586)
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
+- [ ] [#839](https://github.com/RiddellMatt/WineRankingApp/pull/839): reset-profile.sql keeps the badge feed grant (#801)
+- [ ] [#842](https://github.com/RiddellMatt/WineRankingApp/pull/842): Badge toasts stand above the message and the offline pill
 
 ### Do now, on your phone
 
