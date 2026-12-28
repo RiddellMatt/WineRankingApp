@@ -526,7 +526,9 @@ begin
     execute 'revoke all on function private.reset_profile(text, boolean) from authenticated';
     execute 'revoke all on function private.reject_restored_cellar() from authenticated';
     execute 'revoke all on function private.reject_restored_points() from authenticated';
-    execute 'revoke all on function private.badge_tier_rank(text) from authenticated';
+    -- The activity guard runs as the signed-in person and ranks badge tiers, so
+    -- this one stays granted. Without it, no earned badge reaches the friends feed.
+    execute 'grant execute on function private.badge_tier_rank(text) to authenticated';
     execute 'revoke all on function private.badge_tier_from_rank(integer) from authenticated';
     execute 'revoke all on function private.badge_tier_requirement(text, text) from authenticated';
     execute 'revoke all on function private.badge_progress_upper_bound(uuid, text) from authenticated';

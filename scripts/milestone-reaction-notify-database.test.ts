@@ -99,6 +99,8 @@ type Notice = { recipient_id: string; actor_id: string; type: string; payload: R
 const notices = async (db: PGlite) =>
   (await db.query<Notice>(`select recipient_id, actor_id, type, payload, read_at from public.notifications
     order by payload ->> 'reaction_type', payload ->> 'milestone_event_id'`)).rows
+/** A repeat within 24 hours sends nothing (#614, notification-limits-database.test.ts), so what was sent is made older. */
+const aDayLater = (db: PGlite) => db.exec(`update public.notifications set created_at = created_at - interval '25 hours'`)
 const reactions = async (db: PGlite) =>
   (await db.query<{ reactor_id: string; reaction_type: string }>('select reactor_id, reaction_type from public.activity_milestone_reactions order by reactor_id')).rows
 const rules = async (db: PGlite) => (await db.query<{ kind: string; name: string; is: string }>(RULES_SQL)).rows
@@ -182,13 +184,15 @@ test('criterion 5: the bell and the push read the row, and open the Friends feed
   assert.equal(shouldSendPushForType('reaction', { enabled: true, reactions: false }), false)
 })
 
-test('criterion 6: changing a reaction sends another notice, removing it sends none, reacting again sends a new one', async () => {
+test('criterion 6: a day later, changing a reaction sends another notice, removing it sends none, reacting again sends a new one', async () => {
   await react(latest, 'cheers')
+  await aDayLater(latest)
   await react(latest, 'fire')
   const two = [badgeNotice('cheers'), badgeNotice('fire')]
   assert.deepEqual(await notices(latest), two)
   assert.equal(await as(latest, FRIEND, REMOVE, [FRIEND, BADGE]), 1)
   assert.deepEqual(await notices(latest), two)
+  await aDayLater(latest)
   await react(latest, 'fire')
   assert.deepEqual(await notices(latest), [...two, badgeNotice('fire')])
 })
@@ -230,6 +234,7 @@ test('criteria 7 and 8: the function itself sends nothing for a block, someone w
   }
   // The same two writes by a friend do send.
   await as(latest, FRIEND, INSERT, [FRIEND, OWNER, BADGE, 'cheers'], true)
+  await aDayLater(latest)
   await as(latest, FRIEND, CHANGE, [FRIEND, BADGE, 'fire'], true)
   assert.deepEqual(await notices(latest), [badgeNotice('cheers'), badgeNotice('fire')])
 })

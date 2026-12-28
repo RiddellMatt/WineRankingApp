@@ -9,8 +9,11 @@ import { NoAnswerError } from './timeLimit'
  * change: the latest edit, or its removal.
  */
 export type OutboxEntry =
-  /** `pro`: made while the screen said Pro, which the server may not know yet (#564). */
-  | { op: 'upsert'; wine: Wine; pref?: RankingPreference; queuedAt: number; pro?: true }
+  /**
+   * `pro`: made while the screen said Pro, which the server may not know yet (#564).
+   * `waits`: a full free cellar refused it under Pro, or will, until Pro is linked (#586).
+   */
+  | { op: 'upsert'; wine: Wine; pref?: RankingPreference; queuedAt: number; pro?: true; waits?: true }
   | { op: 'delete'; id: string; queuedAt: number }
 
 export function cellarCacheKey(userId: string): string {
@@ -25,17 +28,38 @@ export function outboxEntryId(entry: OutboxEntry): string {
   return entry.op === 'upsert' ? entry.wine.id : entry.id
 }
 
-/** Replace any queued change for the same wine. `pro` stays once a change to it was made under Pro. */
-export function queueUpsert(outbox: OutboxEntry[], wine: Wine, pref?: RankingPreference, now = Date.now(), pro = false): OutboxEntry[] {
-  const wasPro = outbox.some((e) => e.op === 'upsert' && e.wine.id === wine.id && e.pro)
+/** Replace any queued change for the same wine. `pro` and `waits` stay once a change to it had them. */
+export function queueUpsert(outbox: OutboxEntry[], wine: Wine, pref?: RankingPreference, now = Date.now(), pro = false, waits = false): OutboxEntry[] {
+  const before = outbox.find((e): e is UpsertEntry => e.op === 'upsert' && e.wine.id === wine.id)
   return [
     ...outbox.filter((e) => outboxEntryId(e) !== wine.id),
-    { op: 'upsert', wine, pref, queuedAt: now, ...(pro || wasPro ? { pro: true as const } : {}) },
+    { op: 'upsert', wine, pref, queuedAt: now, ...(pro || before?.pro ? { pro: true as const } : {}), ...(waits || before?.waits ? { waits: true as const } : {}) },
   ]
 }
 
 export function queueDelete(outbox: OutboxEntry[], id: string, now = Date.now()): OutboxEntry[] {
   return [...outbox.filter((e) => outboxEntryId(e) !== id), { op: 'delete', id, queuedAt: now }]
+}
+
+/** The queued wines that wait for Pro to be linked. */
+export function waitingForPro(outbox: OutboxEntry[]): string[] {
+  return outbox.filter((e) => e.op === 'upsert' && e.waits && e.wine.status !== 'wishlist').map(outboxEntryId)
+}
+
+/** Notes on the phone that these wait for Pro, so it is still known after a restart (#586). */
+export function markWaiting(userId: string, ids: string[]): void {
+  const wanted = new Set(ids)
+  const outbox = loadOutbox(userId)
+  if (!outbox.some((e) => e.op === 'upsert' && !e.waits && wanted.has(e.wine.id))) return
+  // Short of room it goes unnoted: no photo is dropped for it.
+  write(cellarOutboxKey(userId), outbox.map((e) => (e.op === 'upsert' && wanted.has(e.wine.id) ? { ...e, waits: true } : e)))
+}
+
+/** The account's plan is settled: none of them waits any more. */
+export function endWaiting(userId: string): void {
+  const outbox = loadOutbox(userId)
+  if (!outbox.some((e) => e.op === 'upsert' && e.waits)) return
+  write(cellarOutboxKey(userId), outbox.map((e) => (e.op === 'upsert' ? { ...e, waits: undefined } : e)))
 }
 
 /** The cellar as the person last left it: the account's copy with queued changes on top. */
@@ -122,8 +146,8 @@ export function saveOutbox(userId: string, outbox: OutboxEntry[]): void {
  * Holds a change that is being sent directly, so it survives the app closing.
  * Short of room, only its own unsent photos are left out, never a waiting change's.
  */
-export function holdUpsert(userId: string, wine: Wine, pref: RankingPreference, queuedAt: number, pro = false): void {
-  const hold = (held: Wine) => write(cellarOutboxKey(userId), queueUpsert(loadOutbox(userId), held, pref, queuedAt, pro))
+export function holdUpsert(userId: string, wine: Wine, pref: RankingPreference, queuedAt: number, pro = false, waits = false): void {
+  const hold = (held: Wine) => write(cellarOutboxKey(userId), queueUpsert(loadOutbox(userId), held, pref, queuedAt, pro, waits))
   if (!hold(wine)) hold(withoutLocalPhotos(wine))
 }
 
@@ -139,12 +163,12 @@ const ROOM_TO_SPARE = 1_000_000
  * Queues the wines a file brought, photos included, as far as there is room, and
  * returns those that don't fit (#663). What was already waiting stays as it was.
  */
-export function queueWhatFits(userId: string, wines: Wine[], pref: RankingPreference, now = Date.now(), pro = false): Wine[] {
+export function queueWhatFits(userId: string, wines: Wine[], pref: RankingPreference, now = Date.now(), pro = false, waits = false): Wine[] {
   const before = loadOutbox(userId)
   // Wines with photos in the file last: they are the ones that may not fit.
   const inOrder = [...wines].sort((a, b) => Number(hasLocalPhotos(a)) - Number(hasLocalPhotos(b)))
   const hold = (count: number, spare: number) => {
-    const queue = inOrder.slice(0, count).reduce((box, wine) => queueUpsert(box, wine, pref, now, pro), before)
+    const queue = inOrder.slice(0, count).reduce((box, wine) => queueUpsert(box, wine, pref, now, pro, waits), before)
     try {
       // Spaces after JSON mean nothing when it is read.
       localStorage.setItem(cellarOutboxKey(userId), JSON.stringify(queue) + ' '.repeat(spare))
@@ -189,6 +213,8 @@ export interface FlushDeps {
   mayBeThisChange?: (error: unknown, entry: OutboxEntry) => boolean
   /** Several saves in one request, returned in the same order. It saves all of them or none. */
   upsertTogether?: (changes: UpsertEntry[]) => Promise<Wine[]>
+  /** Not sent in this run: it stays queued. Asked again as each change comes up. */
+  holdsBack?: (entry: OutboxEntry) => boolean
 }
 
 type UpsertEntry = Extract<OutboxEntry, { op: 'upsert' }>
@@ -197,10 +223,10 @@ const TOGETHER_FROM = 5
 const TOGETHER_MOST = 25
 
 /** The saves from `start` on that can share a request: a photo is sent on its own, and a removal keeps its turn. */
-function savesTogether(queue: OutboxEntry[], start: number): UpsertEntry[] {
+function savesTogether(queue: OutboxEntry[], start: number, holdsBack: FlushDeps['holdsBack']): UpsertEntry[] {
   const run: UpsertEntry[] = []
   for (const entry of queue.slice(start, start + TOGETHER_MOST)) {
-    if (entry.op !== 'upsert' || hasUnsentPhotos(entry)) break
+    if (entry.op !== 'upsert' || hasUnsentPhotos(entry) || holdsBack?.(entry)) break
     run.push(entry)
   }
   return run.length < TOGETHER_FROM ? [] : run
@@ -229,7 +255,11 @@ export async function flushOutbox(outbox: OutboxEntry[], deps: FlushDeps): Promi
   const result: FlushResult = { saved: [], rejected: [], remaining: [], stopped: false }
   let aloneUntil = 0
   for (let i = 0; i < queue.length; i++) {
-    const run = deps.upsertTogether && i >= aloneUntil ? savesTogether(queue, i) : []
+    if (deps.holdsBack?.(queue[i]!)) {
+      result.remaining.push(queue[i]!)
+      continue
+    }
+    const run = deps.upsertTogether && i >= aloneUntil ? savesTogether(queue, i, deps.holdsBack) : []
     if (run.length > 0) {
       try {
         const wines = await deps.upsertTogether!(run)

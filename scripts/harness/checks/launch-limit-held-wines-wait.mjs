@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { USER_ID } from '../backend.mjs'
-import { NAME_21, askedAt, expectUnsent, fullCellar, later, missedMember, openProfile, outbox, saveWine, signIn, signInFirstPersonAgain, signOut, startMissed, tab, typeWine, unsentGone, wineCard } from '../check-helpers.mjs'
+import { NAME_21, askedAt, expectWaitingForPro, fullCellar, later, missedMember, openProfile, outbox, saveWine, signIn, signInFirstPersonAgain, signOut, startMissed, tab, typeWine, unsentGone, wineCard } from '../check-helpers.mjs'
 
 export const name = 'launch limit: a held wine, and wines held back for Pro, wait for the answer, not for the limit (#564 gaps 1 and 3)'
 
@@ -15,7 +15,7 @@ export const check = async () => {
       await saveWine(page)
       await later(1000)
       await page.context().setOffline(false)
-      await expectUnsent(page, 1)
+      await expectWaitingForPro(page, 1)
       let n = 2
       if (who === 'same') await page.reload()
       else {

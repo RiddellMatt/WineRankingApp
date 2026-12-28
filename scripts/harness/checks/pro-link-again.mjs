@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { assertClearOfTabBar } from '../index.mjs'
-import { NAME_21, assertNeverFree, comeBack, expectUnsent, fullCellar, isPro, later, looks, missedMember, outbox, startMissed, text, typeWine, saveWine, unsentGone } from '../check-helpers.mjs'
+import { NAME_21, assertNeverFree, comeBack, expectWaitingForPro, fullCellar, isPro, later, looks, missedMember, outbox, startMissed, text, typeWine, saveWine, unsentGone } from '../check-helpers.mjs'
 
 export const name = 'pro: a member the server missed can link again in More > Subscription, by tap or by coming back, and is never bought or restored for (#603, criteria 1 to 6 and 10)'
 
@@ -95,7 +95,7 @@ export const check = async () => {
       await typeWine(page, NAME_21)
       await saveWine(page)
       await page.context().setOffline(false)
-      await expectUnsent(page, 1)
+      await expectWaitingForPro(page, 1)
       const again = await more(page)
       cap.full = false
       server.set({ is_pro: true })
