@@ -38,6 +38,9 @@ def first_run():
     session = ask("POST", "/auth/v1/signup", {})
     wine = {"id": "w1", "user_id": session["user"]["id"], "name": "Simulator Red", "type": "Red", "status": "tried"}
     for _ in range(int(env("FAKE_WINES", "1"))): ask("POST", "/rest/v1/wines", wine, session["access_token"])
+def look_up():
+    token = ask("POST", "/auth/v1/token?grant_type=password", {"email": "second@example.com", "password": "stand-in-only"})["access_token"]
+    for _ in range(int(env("FAKE_LOOKUPS", "1"))): ask("POST", "/functions/v1/find-friend", {"email": "nobody@example.com"}, token)
 # The flows in which the server misbehaves: their own steps, read from the file, by an app that keeps
 # what it couldn't send and sends it once the server answers again. SERVER is what Maestro was given.
 def play(file, server):
@@ -75,7 +78,8 @@ def play(file, server):
         elif step == '- tapOn: "Add to cellar"': change(state["name"])
         elif step.startswith('- tapOn: "Delete '): change(step.split('"')[1][7:], True)
 if __name__ == "__main__":
-    if len(sys.argv) > 1: play(*sys.argv[1:])
+    if sys.argv[1:] == ["look up"]: look_up()
+    elif len(sys.argv) > 1: play(*sys.argv[1:])
     else: first_run()
 `
 
@@ -195,6 +199,7 @@ for check in $(sed -n 's/^# needs: //p' "$last"); do
   [ "$check" = "$FAKE_MISSING" ] || echo "DECANTI_LAYOUT PASS check=$check root=24 bar=583" >> "$log"
 done
 [ "$name" != guest-first-run ] || python3 "$FAKE_ROOT/bin/app.py" || exit 1
+[ "$name" != friend-not-found ] || python3 "$FAKE_ROOT/bin/app.py" "look up" || exit 1
 given=$(printf '%s\n' "$@" | sed -n 's/^SERVER=//p')
 ! grep -q stand-in/mode "$last" || python3 "$FAKE_ROOT/bin/app.py" "$last" "$given" || exit 1
 n=\${FAKE_RELAUNCHES:-$(sed -n 's/^# relaunches: //p' "$last")}
@@ -803,6 +808,21 @@ test('guest-first-run fails on what the server saw, whatever the app says, and o
   assert.match(withServer({ FAKE_MISSING: 'server-reached' }, 'guest-first-run').output, /the app never said whether it reached the server/)
 })
 
+test('friend-not-found needs the reply measured with the keyboard up, and one lookup at the server', () => {
+  const good = withServer({}, 'friend-not-found')
+  assert.equal(good.status, 0, good.output)
+  assert.match(good.server[2], /^DECANTI_SERVER_CHECK PASS name=friend-not-found /)
+  for (const [bad, why] of [
+    [{ FAKE_MISSING: 'friend-reply:keyboard-up' }, /never logged a PASS for: friend-reply:keyboard-up\./],
+    [{ FAKE_LOOKUPS: '2' }, /2 addresses were looked up, not 1/],
+  ] as const) {
+    const out = withServer(bad, 'friend-not-found')
+    assert.equal(out.status, 1, out.output)
+    assert.deepEqual(out.flows, [`DECANTI_FLOW FAIL name=friend-not-found size=default device=${SE}`])
+    assert.match(out.output, why)
+  }
+})
+
 test('the flows in which the server hangs or drops requests switch it themselves, and what they do is what its verdict asks for', () => {
   const flows = FLOWS.filter((flow) => /stand-in\/mode/.test(readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')))
   assert.deepEqual(flows.sort(), ['expired-guest', 'relaunch-unreachable', 'save-no-answer'])
@@ -925,7 +945,7 @@ test('the sample screens are in a screenshot bundle and never in a release one',
   }
   try {
     // A wine on the sample menu, MenuScan's way in, the evidence lines and the module itself.
-    const marks = ['stand-in-launches', 'saved-here', 'Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch', 'DECANTI_DATA', 'start-empty', 'photo-picked', 'menu-read', 'Moth and Lantern Merlot', 'Réserve Spéciale']
+    const marks = ['stand-in-launches', 'saved-here', 'Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch', 'DECANTI_DATA', 'start-empty', 'photo-picked', 'menu-read', 'friend-reply', 'Moth and Lantern Merlot', 'Réserve Spéciale']
     const release = bundle('release', {})
     for (const mark of marks) assert.ok(!release.includes(mark), `${mark} is in a release bundle`)
     const screenshots = bundle('screenshots', { VITE_SCREENSHOT_MODE: '1' })

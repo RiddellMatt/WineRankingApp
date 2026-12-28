@@ -125,7 +125,7 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  */
 export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false, googleLogin = false, clock = () => NOW, sessionSeconds = () => 86_400, newProfile = false, aiScan = 'allowed' }) {
   const state = ACCOUNTS[account]
-  const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID, aiScan: 'unset' })
+  const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID, aiScan: 'unset', clock, sessionSeconds })
   const guest = userId === USER_ID && (account === 'guest' || account === 'signed-out')
   const wines = new Map()
   for (let n = 0; n < state.tried; n++) wines.set(uuid(2, n + 1), wineRow(n, 'tried', userId, clock()))

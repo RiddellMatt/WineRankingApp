@@ -6,7 +6,8 @@ import { networkInterfaces } from 'node:os'
 import { after, test } from 'node:test'
 import { createServer } from 'vite'
 import { TEST_SERVER_KEY } from '../src/lib/testServer.ts'
-import { createStandIn } from './harness/standIn.mjs'
+import { SECOND_USER_ID } from './harness/backend.mjs'
+import { createStandIn, FRIEND_FLOW } from './harness/standIn.mjs'
 
 // The simulator's stand-in server (#648) over real HTTP, and what decides
 // whether a build of the app may use one.
@@ -323,6 +324,45 @@ test('each of those flows passes on what it should have the server see, and fail
       assert.match(line, says, `${flow}, ${name}`)
     }),
   ]))
+})
+
+test('friend-not-found passes on one sign-in and one lookup as typed, and fails by name on anything else', async () => {
+  type Change = { signIns?: number; password?: string; lookups?: number; friend?: string; request?: boolean; guest?: boolean; wine?: boolean }
+  const play = async ({ signIns = 1, password = FRIEND_FLOW.password, lookups = 1, friend = FRIEND_FLOW.friend, request, guest, wine: saved }: Change = {}) => {
+    const server = await standIn()
+    assert.match(await server.verdict('friend-not-found'), /FAIL .*: 0 sign-ins, not 1; 0 addresses were looked up, not 1$/)
+    let token = guest ? (await server.guest()).token : ''
+    for (let n = 0; n < signIns; n++) {
+      const session = await (await server.ask('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: FRIEND_FLOW.email, password } })).json() as { access_token: string; expires_at: number; user: { id: string; is_anonymous: boolean } }
+      assert.deepEqual([session.user.id, session.user.is_anonymous], [SECOND_USER_ID, false])
+      assert.ok(session.expires_at * 1000 > Date.now(), 'the session is over before it began')
+      token = session.access_token
+    }
+    for (let n = 0; n < lookups; n++) {
+      const found = await server.ask('/functions/v1/find-friend', { method: 'POST', token, body: { email: friend } })
+      assert.deepEqual(await found.json(), { profile: null })
+    }
+    if (request) await server.ask('/rest/v1/friendships', { method: 'POST', token, body: {} })
+    if (saved) await server.save({ token, id: SECOND_USER_ID })
+    return server.verdict('friend-not-found')
+  }
+  assert.match(await play(), /^DECANTI_SERVER_CHECK PASS name=friend-not-found /)
+  const breaks: [Change, RegExp][] = [
+    [{ signIns: 2 }, /: 2 sign-ins, not 1$/],
+    [{ password: 'Stand-in-only' }, /: the sign-in came as "second@example\.com" with "Stand-in-only", not as typed$/],
+    [{ lookups: 0 }, /: 0 addresses were looked up, not 1$/],
+    [{ lookups: 2 }, /: 2 addresses were looked up, not 1$/],
+    [{ friend: 'Nobody@example.com' }, /: "Nobody@example\.com" was looked up, not "nobody@example\.com"$/],
+    [{ request: true }, /: a friend request was sent$/],
+    [{ wine: true }, /: a wine was changed$/],
+    [{ guest: true, signIns: 0 }, /: 1 guest accounts were made; 0 sign-ins, not 1; the lookup came from someone else$/],
+  ]
+  for (const [change, says] of breaks) assert.match(await play(change), says, JSON.stringify(change))
+
+  // The flow types exactly that, and never presses the button that would do the keyboard's work.
+  const flow = readFileSync(new URL('../mobile/flows/friend-not-found.yaml', import.meta.url), 'utf8')
+  assert.deepEqual([...flow.matchAll(/^- inputText: "(.*)"$/gm)].map(([, typed]) => typed), [FRIEND_FLOW.email, FRIEND_FLOW.password, FRIEND_FLOW.friend])
+  assert.ok(!/tapOn: ".*(request|Sign in)/.test(flow))
 })
 
 test('it answers the web view’s permission request, and tells that apart from the request itself', async () => {
