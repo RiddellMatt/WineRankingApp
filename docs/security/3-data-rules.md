@@ -10,7 +10,7 @@ The database and photos are in Supabase's Canada (Central) region (Live). "Accou
 |---|---|---|
 | Email, display name, profile photo, quiz answers, settings | Account | Live: `profiles`, `avatars` |
 | Wines: ratings, notes, places, prices, photos, friends tagged | Account, or until the wine or photo is removed | Live: `wines`, `wine-photos`. Code: [`winePhotos.ts`](../../src/lib/winePhotos.ts) |
-| Friends, blocks, reports, reactions, activity, notifications, badges | Account | Live: tables. Reports: open in #617 |
+| Friends, blocks, reports, reactions, activity, notifications, badges | Account | Live: tables. How a report is handled: [reports](../REPORTS.md) |
 | Shared wines, their cards, and top 10 lists | Account; can't be taken back earlier (#552) | Live: no delete rule |
 | Photos sent for an AI scan | Deleted when the scan ends; leftovers within about two days | Code: `scan-photo-cleanup.test.ts`. Live: the daily job ran 12-22, 12-23 and 12-24, and the bucket was empty |
 | Scan counts and timings, and which label fields were corrected (no photo, no wine text) | Account | Live: `ai_scan_events`, `ai_scan_corrections` |
@@ -32,7 +32,7 @@ Photos are redrawn before upload, which drops hidden details such as where they 
 | RevenueCat, Apple, Google | Purchases, with the account ID. On iPhone, Apple's token for which App Store ad led to the install (it doesn't name the person) | Code: [`revenueCat.ts`](../../src/lib/revenueCat.ts) |
 | Google AdMob (free accounts) | Device ID and ad data, after consent and tracking choices | Code: [`bannerAds.ts`](../../src/lib/bannerAds.ts), `ad-start.test.ts` |
 | Photon, run by Komoot | Place searches; the phone's position only after "Use current location" | Code: [`placeSearch.ts`](../../src/lib/placeSearch.ts) |
-| Resend | Email address, for account emails | Record: 2026-12-12 |
+| Resend | Email address, for account emails. Not live yet (#617): for each alert about a new report, its ID, reason and time and the week's count, with no name and no note | Record: 2026-12-12. Code: `report-alert-database` test |
 | Cloudflare Pages | Visits to decantiwine.com | Code: [`deploy.yml`](../../.github/workflows/deploy.yml) |
 
 **Gemini tier.** The key was on Google's Free tier with no billing on 2026-12-12 (Record), and #597 says the same on 2026-12-24. Matt turned billing on on 2026-12-26, with a prepaid $25 cap (Record: #597). On the Free tier Google may use photos to improve its products, and people may review them; on a paid tier it doesn't use them that way ([Google's terms](https://aistudio.google.com/docs/terms), read 2026-12-24). The key's project, WineRankingApp, shows Tier 1, a paid tier (Record: Matt read it in AI Studio on 2026-12-26).
