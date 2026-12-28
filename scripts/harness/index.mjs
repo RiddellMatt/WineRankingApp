@@ -477,8 +477,10 @@ export async function finishSignIn(page, { error = null } = {}) {
 /** Opens the Pro sheet from the cellar, the way a guest or free account does. */
 export async function openPaywall(page) {
   const entry = page.locator('.cellar-summary-limit, .limit-banner button')
+  const { account } = opened.get(page) ?? {}
+  // After a reload the cellar may still be drawing, longest on a busy machine.
+  if (account !== 'pro' && account !== 'signed-out') await entry.first().waitFor({ timeout: 10_000 }).catch(() => {})
   if ((await entry.count()) === 0) {
-    const { account } = opened.get(page) ?? {}
     if (account === 'pro') throw new Error('Harness: the Pro sheet needs a guest or free account; Pro accounts never see it')
     if (account === 'signed-out') throw new Error('Harness: the Pro sheet needs a guest or free account; nobody is signed in')
     throw new Error('Harness: no upgrade button on this screen; call openPaywall on the cellar')

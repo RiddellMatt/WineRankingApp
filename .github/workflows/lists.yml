@@ -6,7 +6,7 @@ name: Build the lists
 #
 # The to-do list also names the open pull requests labelled gate:board, read
 # from GitHub, so it is rebuilt when that label changes or such a pull request
-# closes, reopens, is renamed or gets a new push. GitHub refuses
+# closes, reopens or is renamed. A new push doesn't change what it lists. GitHub refuses
 # pull_request_target on a public repository unless a policy allows it, so this
 # uses pull_request. That runs the pull request's own copy of this file, which
 # as written checks out and runs main only. A fork's pull request gets a
@@ -26,7 +26,7 @@ on:
       - docs/team/NATIVE_CHECKS.md
       - scripts/build-lists.mjs
   pull_request:
-    types: [labeled, unlabeled, closed, reopened, edited, synchronize]
+    types: [labeled, unlabeled, closed, reopened, edited]
   schedule:
     - cron: '17 9 * * *'
   workflow_dispatch:
