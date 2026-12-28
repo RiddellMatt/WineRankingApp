@@ -457,6 +457,25 @@ test('#799, criterion 1: a tier the launch sync was refused is stored when its w
   assert.equal(curatorTries(), 2)
 })
 
+test('#799: a launch sync that began before a progress reset reports nothing after it', async () => {
+  await addWines(2, 'wishlist')
+  const upload = uploadFor()
+  const gate = Promise.withResolvers<void>()
+  holdAnswer = { kind: 'POST user_badge_tiers', until: gate.promise }
+  const sync = launchSync(upload, { curator: 'bronze' })
+  await settled()
+  assert.equal(curatorTries(), 1, 'refused, and not reported yet')
+
+  stored.set(`${STORAGE_PREFIX}.progress-generation.v1`, JSON.stringify({ [ME]: 1 }))
+  requests = []
+  gate.resolve()
+  await sync
+  await settled()
+  upload.sendEnded(ME, true)
+  await settled()
+  assert.deepEqual(requests, [], 'neither sent at once nor kept for later')
+})
+
 test('#799, criterion 2: the sync reports while the wine is on its way, and the tier is stored once the queue ends', async () => {
   await addWines(2, 'wishlist')
   let sending = true
