@@ -68,6 +68,15 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ## To do
 
+### Point the standup and shift tasks at their new instruction files (2026-12-27)
+
+- [ ] **After [claude-roles #112](https://github.com/RiddellMatt/claude-roles/pull/112) merges, paste two messages** (2026-12-27, from that pull request). About 3 minutes. Don't paste them before it merges: the files wouldn't exist yet.
+  1. Open #112 and find "After merging, in this order". It has both messages, ready to copy.
+  2. Paste the first into the [check-ins launcher](https://claude.ai/code/session_018BtSFTjbHxpbQvFa3wbLFL).
+  3. Paste the second into the [shift launcher](https://claude.ai/code/session_018BtSFTfQXM6736RMqxFJuT).
+  4. Tell Claude. It reads both tasks back, then replaces the rules in claude-roles #52 with a link to the new file.
+  Why: only those chats, or you, can edit the tasks. After this, a change to the instructions is a pull request you approve. It also turns on the standup's wasted-token warning, so it replaces the earlier message for that.
+
 ### Publishable key in Codemagic (#747)
 
 - [ ] **Before the next TestFlight build: put the new Supabase key in Codemagic** (2026-12-27, step 2 of #747). About 3 minutes, at a computer. It works whether or not the step 1 pull request has merged.
@@ -97,13 +106,6 @@ Added 2026-12-27 by the day shift (issue #621). You chose to stop keeping a copy
   2. Look for that sign-in (the test account, at that time). Tell Claude whether it's there, and how long the logs are kept if the page says. If it isn't there, don't go on to the clean-up.
   Why: these logs will be the only sign-in history left for looking into abuse, the clean-up can't be undone, and the security pages give a time only once you've seen it.
 - [ ] **Last, OK the clean-up migration** (2026-12-27, #621), once you've seen the test sign-in in Logs. Tell Claude in chat, "apply the sign-in log clean-up", and stay in the chat while it runs. Claude counts the entries, applies `20270105_clear_sign_in_log.sql` and counts again: it must be 0. The deleted entries can't be restored. Nobody is signed out. Why: a deleted account should leave as little behind as we can manage on release day.
-
-### Let the standup warn about wasted tokens (2026-12-27)
-
-- [ ] **Send one message to the standup's launcher chat** (2026-12-27, from [claude-roles #111](https://github.com/RiddellMatt/claude-roles/pull/111)). About 1 minute. You approved the change, but only that chat, or you, may edit its scheduled task.
-  1. Open the [launcher chat](https://claude.ai/code/session_018BtSFTjbHxpbQvFa3wbLFL).
-  2. Paste: "In the scheduled task 'Daily standup, venture read access (Haiku launcher)', change only the Warning line of the prompt: it also applies when a 'Session report' posted on the shift log in the last 24 hours has a WARNING line, and it names that session and the share its warning gives. Keep everything else word for word."
-  Why: shifts now report how much they lost to waiting. Without this line, a bad day shows only on the shift log, until Friday's check.
 
 ### Apple sign-in secret for Android and web (#637)
 
