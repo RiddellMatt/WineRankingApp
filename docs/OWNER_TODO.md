@@ -68,15 +68,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ## To do
 
-### Point the scheduled tasks at their instruction files (2026-12-27)
-
-- [ ] **After [claude-roles #113](https://github.com/RiddellMatt/claude-roles/pull/113) merges, paste two messages** (2026-12-27, from that pull request). About 3 minutes. Don't paste them before it merges: the file wouldn't exist yet.
-  1. Open #113 and find "After merging, in this order". It has both messages, ready to copy.
-  2. Paste the first into the [check-ins launcher](https://claude.ai/code/session_018BtSFTjbHxpbQvFa3wbLFL).
-  3. Paste the second into the [shift launcher](https://claude.ai/code/session_018BtSFTfQXM6736RMqxFJuT).
-  4. Tell Claude. It reads all five tasks back, then replaces the rules in claude-roles #52 with a link to the files.
-  Why: only those chats, or you, can edit the tasks. After this, only a task's time and on/off state live there; everything else is a pull request you approve. It also turns on the standup's wasted-token warning.
-
 ### Publishable key in Codemagic (#747)
 
 - [ ] **Before the next TestFlight build: put the new Supabase key in Codemagic** (2026-12-27, step 2 of #747). About 3 minutes, at a computer. It works whether or not the step 1 pull request has merged.
@@ -641,6 +632,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Done by Claude, 2026-12-27; nothing to paste.** [claude-roles #113](https://github.com/RiddellMatt/claude-roles/pull/113) merged, and the five launcher tasks (day shift, night shift, standup, Monday brief, Friday clean-up) were replaced with new ones in a new launcher chat. The old tasks are turned off, not deleted.
 - [x] **OK the clean-up migration** (2026-12-27, #619). Tell Claude in chat, "apply the push token clean-up", on any day but Friday: on a Friday a phone could get a second dinner notice. Claude counts the tokens, applies `20270104_push_tokens_without_install_secret.sql` and counts again. The deleted rows can't be restored, and a phone whose row is deleted gets no notices until its next start. Why: every saved token should be protected on release day. **Done 2026-12-27:** Matt said "apply 784 migration" in the day shift's chat; applied at 15:36 UTC as `push_tokens_without_install_secret`. Tokens without a secret: 4 before, 0 after; with a secret: 2, unchanged.
 - [x] **Approve the wording and merge #639** (2026-12-25, issue #616). Done 2026-12-26: Matt approved the question, the switch and the privacy policy text in chat ("Approve and merge 639"). Claude had Google's paid terms (effective 2026-03-23) read again the same day; they match.
 - [x] **Approve one line of the description** (2026-12-26). Done 2026-12-26: Matt approved it in chat, and App Store Connect reads back "Decanti scores the wines against what you have already rated, with reasons why." The old line promised every wine a score. Nothing else in the listing changed.
