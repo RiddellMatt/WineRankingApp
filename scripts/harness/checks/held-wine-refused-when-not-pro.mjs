@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { FREE_WINE_LIMIT } from '../../../src/config.ts'
 import { ACCOUNTS } from '../backend.mjs'
-import { DOWN, NAME_21, PROFILES, RUN_OUT, expectUnsent, fillOutbox, fullCellar, isFree, later, missedMember, outbox, relaunch, saveWine, setPlan, startMissed, typeWine, unsentLine, wineCard, withApp } from '../check-helpers.mjs'
+import { DOWN, NAME_21, PROFILES, RUN_OUT, expectWaitingForPro, fillOutbox, fullCellar, isFree, later, missedMember, outbox, relaunch, saveWine, setPlan, startMissed, typeWine, unsentLine, wineCard, withApp } from '../check-helpers.mjs'
 
 export const name = 'held wine: not Pro, or no longer, and the refusal is the usual one: said once, the wine gone, within 10 seconds of the free plan showing (#564, criteria 5 and 8)'
 
@@ -41,10 +41,10 @@ export const check = async () => {
         await startMissed(page, store)
         await addOffline(page)
         await page.context().setOffline(false)
-        await expectUnsent(page, 1)
+        await expectWaitingForPro(page, 1)
         await page.reload()
         await store.asked(2)
-        await expectUnsent(page, 1)
+        await expectWaitingForPro(page, 1)
         assert.doesNotMatch(await page.evaluate(() => window.said.join('\n')), /didn't fit/, answer)
         // Past the retry after 5 seconds: the next is 15 later.
         await later(7000)

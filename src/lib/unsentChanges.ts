@@ -7,7 +7,13 @@
 /** Then every five minutes: each try of a wine with a photo sends the photo again. */
 export const RETRY_DELAYS_MS = [5_000, 15_000, 60_000, 300_000]
 
-export function unsentMessage(count: number): string {
+/** `forPro`: all of them wait for Pro to be linked, not for a send that gets through (#586). */
+export function unsentMessage(count: number, forPro = false): string {
+  if (forPro) {
+    return count === 1
+      ? "1 change is waiting for Pro to be linked. It's saved on this phone."
+      : `${count} changes are waiting for Pro to be linked. They're saved on this phone.`
+  }
   return count === 1
     ? "1 change hasn't reached your account yet. It's saved on this phone."
     : `${count} changes haven't reached your account yet. They're saved on this phone.`

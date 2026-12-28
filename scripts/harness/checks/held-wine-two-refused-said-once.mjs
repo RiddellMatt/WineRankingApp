@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { NAME_21, expectUnsent, fullCellar, isFree, later, missedMember, outbox, saveWine, startMissed, typeWine } from '../check-helpers.mjs'
+import { NAME_21, expectWaitingForPro, fullCellar, isFree, later, missedMember, outbox, saveWine, startMissed, typeWine } from '../check-helpers.mjs'
 
 export const name = 'held wine: two held wines a free account is then refused are said once (#564, criterion 5)'
 
@@ -22,9 +22,14 @@ export const check = async () => {
       await later(500)
     }
     await page.context().setOffline(false)
-    await expectUnsent(page, 2)
+    await expectWaitingForPro(page, 2)
     // The second is still on its way when the store says no.
     slow = true
+    // As two never refused yet, so both are sent: one already known to wait holds the others back (#586).
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((name) => name.startsWith('decanti.cellar-outbox.'))
+      localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).map((entry) => ({ ...entry, waits: undefined }))))
+    })
     await page.reload()
     await store.asked(2)
     await later(1500)
