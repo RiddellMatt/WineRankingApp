@@ -1,30 +1,12 @@
 import assert from 'node:assert/strict'
 import { assertClearOfTabBar } from '../index.mjs'
-import { assertNeverFree, later, looks, missedMember, scanCard, scanMenuPhoto, startMissed } from '../check-helpers.mjs'
+import { assertNeverFree, cardFaults, later, looks, missedMember, scanCard, scanMenuPhoto, startMissed } from '../check-helpers.mjs'
 
 export const name = "scan: a member the server missed is told Pro isn't linked yet, in menu and shelf mode, with no paywall and nothing clipped; Try again links first (#564 gap 2, #603)"
 
 const REFUSED = { status: 403, body: { error: "You've used your free AI scans. Decanti Pro includes 30 menu and shelf scans a month.", code: 'pro_required', remaining: 0 } }
 const WORDS = "Pro isn't linked yet\nAI scans start once your account has it. Tap Try again, or see More > Subscription."
 const WINES = { wines: [{ name: 'Plain Creek Pinot Noir', vintage: '2021', price: '$48' }], remaining: 29 }
-
-/** Anything in the card that is cut off, too small to tap, or outside the card or the screen. */
-const faults = (card) => card.evaluate((element) => {
-  const wrong = []
-  const box = element.getBoundingClientRect()
-  if (box.left < 0 || box.right > innerWidth || document.documentElement.scrollWidth > innerWidth) wrong.push('wider than the screen')
-  for (const part of element.querySelectorAll('p, button')) {
-    const its = part.getBoundingClientRect()
-    if (its.left < box.left || its.right > box.right || its.top < box.top || its.bottom > box.bottom) wrong.push(`outside the card: ${part.textContent}`)
-    // Measured from the letters: a button's invisible tap area counts as overflow.
-    const words = document.createRange()
-    words.selectNodeContents(part)
-    const letters = words.getBoundingClientRect()
-    if (letters.left < its.left - 1 || letters.right > its.right + 1 || letters.top < its.top - 1 || letters.bottom > its.bottom + 1) wrong.push(`cut off: ${part.textContent}`)
-    if (part.tagName === 'BUTTON' && its.height < 44) wrong.push(`${its.height}px to tap: ${part.textContent}`)
-  }
-  return wrong
-})
 
 export const check = async () => {
   const all = [...looks, ...['red', 'white'].map((theme) => ({ size: '430x932', theme, textScale: 150 }))]
@@ -45,7 +27,7 @@ export const check = async () => {
         assert.equal(await card.locator('p').allInnerTexts().then((lines) => lines.join('\n')), WORDS, where)
         assert.deepEqual(await card.getByRole('button').allInnerTexts(), mode === 'menu' ? ['Use basic scan', 'Try again'] : ['Try again'], where)
         assert.doesNotMatch(await page.locator('.menu-scan').innerText(), /free (AI )?scan|upgrade|Pro includes/i, where)
-        assert.deepEqual(await faults(card), [], where)
+        assert.deepEqual(await cardFaults(card), [], where)
         for (const button of await card.getByRole('button').all()) await assertClearOfTabBar(button)
         // The Pro sheet closes itself for a member, so one that opened shows only here.
         await assertNeverFree(page)

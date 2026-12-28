@@ -32,6 +32,7 @@ function renderCard(failure: unknown, withBasic = true): string {
       onAnotherPhoto: noop,
       onRetrySame: noop,
       onBasicScan: withBasic ? noop : undefined,
+      onGoPro: noop,
     }),
   )
 }
@@ -76,12 +77,23 @@ test('shelf scans never offer a basic scan: the on-device reader can\'t read a s
   assert.doesNotMatch(renderCard(f.offlineFailure('shelf', true, false)), /Use basic scan/)
 })
 
+// #775: no free scans left is a refusal, not a bad photo, so the same photo still works on this phone.
+test('no free scans left offers "Use basic scan" first and "Go Pro" on a menu, only "Go Pro" on a shelf', () => {
+  const buttons = (html: string) => [...html.matchAll(/<button[^>]*class="([^"]*)"[^>]*>([^<]*)<\/button>/g)].map(([, classes, label]) => [label, classes.includes('scan-failed-main')])
+  const refused = (mode: string) => f.scanRequestFailure(mode, { message: 'Server words.', code: 'pro_required' }, true)
+  assert.deepEqual(buttons(renderCard(refused('menu'))), [['Use basic scan', true], ['Go Pro', false]])
+  assert.deepEqual(buttons(renderCard(refused('shelf'))), [['Go Pro', true]])
+  assert.deepEqual(buttons(renderCard(f.shelfNeedsProFailure())), [['Go Pro', true]])
+  assert.deepEqual(buttons(renderCard(f.failureOnPlan(refused('menu'), true, 0))), [['Try again', true], ['Use basic scan', false]])
+  assert.deepEqual(buttons(renderCard(f.failureOnPlan(refused('shelf'), true, 0))), [['Try again', true]])
+  assert.doesNotMatch(renderCard(refused('menu')), /class="[^"]*primary/)
+})
+
 // Criterion 5: other failures keep today's messages and offer no basic scan.
 test('non-network failures keep their messages and offer no basic scan', () => {
   const cases = [
     { code: 'bad_image', title: "That photo can't be scanned" },
     { code: 'quota_exceeded', title: 'No AI scans left this month' },
-    { code: 'pro_required', title: 'No free AI scans left' },
     { code: 'upstream_error', title: "The scan didn't go through" },
     { code: 'rate_limited', title: 'Scans are paused for now' },
   ]
@@ -89,7 +101,7 @@ test('non-network failures keep their messages and offer no basic scan', () => {
     const failure = f.scanRequestFailure('menu', { message: 'Server words.', code }, true)
     assert.equal(failure.title, title, code)
     assert.notEqual(failure.basicFallback, true, code)
-    assert.doesNotMatch(renderCard(failure), /Use basic scan/, code)
+    assert.doesNotMatch(renderCard(failure), /Use basic scan|Go Pro/, code)
   }
   assert.notEqual(f.noWinesFailure('menu', true).basicFallback, true)
   assert.notEqual(f.deviceFailure().basicFallback, true)

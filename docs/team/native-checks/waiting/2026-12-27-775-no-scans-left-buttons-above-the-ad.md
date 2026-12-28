@@ -1,0 +1,1 @@
+- [ ] iOS · #775 · free account with the ad showing, SE and Pro Max, default and large text: scan a menu and a shelf with no free scans left, then close the Pro sheet on "No free AI scans left": both buttons (menu) or "Go Pro" (shelf) are wholly above the ad, also when the ad loads after the card · if wrong: they are hidden and a tap opens the advertiser · added 2026-12-27

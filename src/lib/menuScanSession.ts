@@ -10,11 +10,11 @@ import type { WineDraft } from '../types'
  * it ends with a new scan, another account or the app closing.
  */
 
-/** `linking`: a purchase the server missed is being linked, before the photo is sent. `link`: try that first when this photo is tried again (#603). On results, `remaining` is the AI scans left when it was made, and `pro` the plan they were left on. */
+/** `linking`: a purchase the server missed is being linked, before the photo is sent. `link`: try that first when this photo is tried again (#603). `retry`: the photo, for the card's buttons that use it again. `proRequired`: a basic scan used because the server wanted Pro, not for lack of a connection. On results, `remaining` is the AI scans left when it was made, and `pro` the plan they were left on. */
 export type MenuScanState =
   | { phase: 'idle' }
   | { phase: 'scanning'; pct: number; mode: 'ai' | 'basic'; linking?: boolean }
-  | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean; proNotLinked?: boolean; pro?: boolean } & MenuResults)
+  | ({ phase: 'results'; remaining?: number; source: MenuScanMode; basicFallback?: boolean; proRequired?: boolean; pro?: boolean } & MenuResults)
   | { phase: 'failed'; failure: ScanFailure; mode: MenuScanMode; retry?: File; link?: boolean; viaAi: boolean }
 
 /** What the screen draws. A new object on every change. */
