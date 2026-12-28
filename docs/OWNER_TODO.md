@@ -66,6 +66,14 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ## To do
 
+### Delete a throwaway branch (#648)
+
+- [ ] **Delete the branch `claude/648-negative-throwaway` on GitHub** (2026-12-28, day shift, #648). On the repository's Branches page, find it and press the bin. It holds one commit that breaks the app on purpose (the save wait set to 14 seconds) for the simulator run that had to fail; the run is done and a session can't delete branches from here. Can wait. Why: nobody should ever build or merge from it.
+
+### Merge #861: the simulator guide's wording (#860)
+
+- [ ] **Press Merge on pull request #861, or say "merge #861" in a chat** (2026-12-28, day shift, #860). It corrects five phrases in section 7 of `mobile/CODEMAGIC_SETUP.md` so the guide matches what the simulator runs showed; QA passed it and the gate labelled it `gate:auto`, but the file is outside `docs/`, so only you merge it. Nothing to apply or deploy. Why: until then the guide still says `relaunch-unreachable` has never passed on a simulator, which the next shift would read as true.
+
 ### Email alert for user reports (#617)
 
 Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. Do these in order, after the pull request has merged. About 10 minutes at a computer, then one reply. How to handle a report: `docs/REPORTS.md`.
