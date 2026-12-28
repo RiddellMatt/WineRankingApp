@@ -285,11 +285,21 @@ textarea::placeholder {
   object-position: center;
 }
 
-/* A pushed settings page: Back takes the left slot, so it needs room for
-   its label; the right slot matches it so the title stays centred. */
-.header-inner.is-pushed {
-  grid-template-columns: minmax(5rem, 1fr) minmax(0, auto) minmax(5rem, 1fr);
+/* A pushed page: Back takes the left slot, as wide as its label. The right slot
+   matches it while there is room, so the title is centred; at large text it
+   gives way and the title moves right rather than being cut (#796). */
+.header .header-inner.is-pushed {
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(0, 1fr);
   gap: 0.25rem;
+}
+
+/* Two lines at most. Only a word wider than the whole slot, in a friend's name, breaks. */
+.header-inner.is-pushed .header-page-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .header-inner.is-pushed .nav-back {

@@ -10,8 +10,17 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 - **Waiting for Matt's decision:**
   - #615 (p0) Deleting an account asks Apple to revoke Sign in with Apple (PR #649, merged 2026-12-26 on Matt's OK). The three secrets are set and `delete-account` version 11 is live (2026-12-26). Whether Apple accepts them is not proven: that needs a new iPhone build and one check with a throwaway Apple-login account.
   - #616 (p0) Ask before the first AI scan sends a photo to Google: merged 2026-12-26 on Matt's OK (PR #639), with Gemini billing on and the key on a paid tier (#597). Phones get it with the next build; one real scan on a phone is left.
+  - **From the night shift of 2026-12-27, eight pull requests waiting.** Order matters for the first two.
+    - #817 (p1) An account can change only the read mark on its own notices (PR #820, `gate:board`, one migration). Apply this migration before #815's, or in the same sitting.
+    - #614 (p1) Limits on friend requests and notices, and safe names in pushes (PR #815, `gate:board`, one migration and a `dispatch-notification-push` deploy). Leftovers: #818, #819, #821 (p2).
+    - #617 (p1) An email to Matt when a report is made, and how to handle one (PR #823, `gate:board`, one migration, a Resend key in Vault, and the decisions in `docs/REPORTS.md`). Leftovers: #826, #827 (p2); #828 (p1, a lawyer question for Matt).
+    - #825 (p1) The Terms and privacy policy cover the report process (draft PR #832, `gate:board`: public legal text, five questions and five wording points for Matt, no lawyer has read it). Its privacy line must be live no later than the day #823's migration is applied.
+    - #586 (p1) A wine added online by a paying member the server has missed is kept, not refused (PR #824, `gate:board`, no migration or deploy; not proven on a phone). Leftovers: #829, #830, #831 (p2).
+    - #801 (p2) The account-reset script keeps the badge-tier permission the activity guard needs (PR #839, `gate:board`: a protected script; nothing to apply or deploy, production already matches).
+    - #800 (p2) A badge or journey toast shows above the offline message instead of behind it (PR #842, `gate:board`: at 430x932 and 150% text it briefly covers the "Type it in" label, #847; merge with that as a follow-up, or fix it first). Leftovers: #844, #845, #847.
+    - #802 (p2) The same badge or journey sent twice at the same moment is saved once (PR #846, one migration). Leftover: #848.
 - **Building:** #648 (p1) simulator runs that settle waiting phone checks by measuring (PR #660 merged 2026-12-25 on Matt's OK, also fixing #628; #381, #388, #405, #406 and #640 settled, and #348's iOS half; #519 finished 2026-12-27: a guest's first run and the basic menu scan pass on iOS 16.4, PR #731; next, a server that hangs or drops, for the offline checks). #610 (p0) a neutral default display name is live on the server (PR #667 merged, migration applied, 2026-12-26); the app half goes out with the next build. #652 and #704 (p1) iOS 16.4 is the minimum version, and older Safari can read the screen-size styles (PR #676 merged 2026-12-26 on Matt's OK); they go out with the next build.
-- **Next to build (p1, specced):** #657 the Pro sheet stays open when you switch tabs; #581 a free account with 21 or more tried wines can't edit any of them.
+- **Specced, waiting on Matt (p1):** #727 the official store badges on the website; #547 the launch plan. #657 and #581 are closed.
 - **Merged, not finished:**
   - #593 (p1) Friends share only the profile fields the app needs: first migration and `find-friend` are live (PR #607); the issue stays open until the second migration is applied.
   - #537 (p0) Menu scan wine types: all parts merged (PRs #544, #551, #553, #567, #577) and `scan-menu` deployed; Matt is testing it on real menus.
@@ -21,7 +30,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
   - #514 (p1) Store screenshots: the set of 16 is merged (PR #529). Left: a rebuild on the release commit in the agreed order (cellar, menu scan, wine, passport, friends), Matt's comparison with his iPhone, and the upload. The rest of the art-director audit (#479: items 7, 11, 15, 12) comes after release.
 - **Native checks:** 70 are waiting, the oldest from 2026-12-19, and no store build goes out until they are done or Matt accepts what is left. #648 is the plan for them.
 - **Other `p0`, waiting on Matt since 2026-12-18:** #235 pending launch tasks, #231 the importer against real Vivino and CellarTracker exports.
-- **Other `p1`, not specced:** account deletion #621, #662; sign-in and accounts #586, #603; notifications #614, #619, #622, #646; privacy and safety #608, #617; offline #658; large text #668; measurement #630; tests #624.
+- **Other `p1`, in review:** #619 and #621, each waiting on a check at release time.
 
 ## Next: the first 90 days after release (toward 500 new users)
 
@@ -45,6 +54,8 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 ## Shipped
 
+- 2026-12-28: #799 a badge tier the server refuses once is retried once, a missing table is recognised by its error code only, and the sync report from before a reset is dropped (PR #840, `gate:auto`, merged by the night shift; QA pass). Leftover: #841 (p2).
+- 2026-12-28: #796 and #655 a screen title next to Back is no longer cut off at large text (PR #834, `gate:auto`, merged by the night shift; QA and UX pass). The iPhone check is queued. Leftovers: #835, #836, #837, #838 (p2).
 - 2026-12-27: #550 the share sheet says a shared link is public: "Anyone with the link can see this card, including your tasting note." ("their" for a friend's wine; no note or a menu pick stops after "this card") (PR #763, gate:board, merged on Matt's OK; QA and UX pass). Not checked on a phone, WebKit or VoiceOver. Leftovers: #764, #765, #766 (all p2).
 - 2026-12-25: #610 a neutral default name: new accounts with no name become "Wine lover" (migration applied 2026-12-26), a sender with no name shows as "Someone" in pushes, and a "Choose the name friends see" card on Profile and Friends replaces the silent tab jump (PR #667, merged; QA and UX pass after two fix rounds, three rare name-field faults left open as #673). Not checked on a phone or against the live database.
 - 2026-12-25: security and privacy before launch: Capacitor 8.7.2 (#592, PR #606), five security pages (#594, PR #612), the privacy words matched to what the app does (#642, PR #645, live on the site). #538 below has merged (PR #629). #643 Edit profile says when the name didn't load, with Try again (PR #650). The build guard is overridden by a phrase Matt repeats (PR #665).
