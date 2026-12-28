@@ -64,6 +64,7 @@ def play(file, server):
             while tries and state["tries"] < int(tries.group(1)): lost()
             # A second instead of 100, or the test would wait that long.
             http.open(server + "/stand-in/mode?set=" + wish.replace("short-token", "short-token&seconds=1"), timeout=8)
+            state["tries"] = 0
             state["mode"] = "normal" if wish.startswith(("normal", "short-token")) else wish
             if state["mode"] == "normal": send()
         elif "Try it first" in step: user = ask("POST", "/auth/v1/signup", {})["user"]["id"]

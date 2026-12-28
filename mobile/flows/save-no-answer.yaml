@@ -83,7 +83,7 @@ appId: com.northline.decanti
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=hang').ok}
 - tapOn: "Add to cellar"
 # As soon as that save is out. The app then says whether the form was still open (cut-off).
-- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=hang&after-saves=3').ok}
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=hang&after-saves=1').ok}
 - stopApp
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal').ok}
 - launchApp:

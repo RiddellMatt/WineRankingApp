@@ -215,7 +215,7 @@ const reopen = async (page, meanwhile = async () => {}) => {
 }
 const picture = (page, name) => page.screenshot({ path: join(out, `${name}.png`) })
 
-const saveNoAnswer = async (page, mode) => {
+const saveNoAnswer = async (page, mode, _seconds, beforeClosing = async () => {}) => {
   await tryItFirst(page)
   await typeIn(page, 'Simulator Red')
   await mode('hang')
@@ -232,10 +232,12 @@ const saveNoAnswer = async (page, mode) => {
   await mode('hang')
   await addToCellar(page)
   await page.getByRole('button', { name: 'Saving…' }).waitFor()
-  await mode('hang&after-saves=3')
+  await mode('hang&after-saves=1')
+  await beforeClosing()
   await reopen(page, () => mode('normal'))
   await details(page, 'Closed Early').waitFor()
 }
+const closedTooLate = (page, mode) => saveNoAnswer(page, mode, 0, () => page.getByText('Saved to your cellar').waitFor())
 const expiredGuest = async (page, mode, seconds) => {
   await mode(`short-token&seconds=${seconds}`)
   await tryItFirst(page)
@@ -337,6 +339,7 @@ const CASES = [
   { ...NO_ANSWER, name: 'the form closes too late', slowForm: true, fails: 'saved-here:Simulator-Red', logsFail: true },
   { ...NO_ANSWER, name: 'a wine is sent twice', app: 'sends the wine twice', says: /"Simulator Red" arrived 2 times, not once/ },
   { ...NO_ANSWER, name: 'closing the app loses the wine it was saving', loseWhenClosed: 'cellar-outbox', fails: 'cellar:3:Closed-Early+Second-Red+Simulator-Red', says: /"Closed Early" arrived 0 times, not once/ },
+  { ...NO_ANSWER, name: 'the app is closed only after the form has', steps: closedTooLate, fails: 'cut-off:Closed-Early' },
   { ...EXPIRED, name: 'as it is' },
   { ...EXPIRED_SOON, name: 'closing the app signs the guest out', loseWhenClosed: 'auth-token', fails: 'reopened:2', logsFail: true },
   { ...EXPIRED_SOON, name: 'the phone keeps no copy of the cellar', loseWhenClosed: 'cellar-cache', fails: 'kept:2:0:Simulator-Red' },

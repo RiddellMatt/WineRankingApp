@@ -17,7 +17,7 @@
  * A flow can make it behave badly with `GET /stand-in/mode?set=<mode>`, from then on:
  *
  *   normal        answers
- *   hang          takes each request and never answers it, not even later
+ *   hang          takes each request and never answers it; leaving `hang` closes the connections it held
  *   drop          closes the connection without a word
  *   error         answers 503 to everything
  *   short-token   answers, but each session it gives out ends after `&seconds=<n>` (100 by default:
@@ -25,7 +25,8 @@
  *
  * What comes in while it hangs, drops or errs never counts as received: `record.lost` has it.
  * Two waits, as a flow has no clock: `&until=expired` changes the mode, then answers once every
- * token given out has ended. `&after-saves=<n>` changes it only once n tries to save a wine were lost.
+ * token given out has ended. `&after-saves=<n>` changes it only once n tries to save a wine
+ * were lost since the mode was last set.
  */
 import { createServer } from 'node:http'
 import { parseArgs } from 'node:util'
@@ -159,6 +160,18 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
   const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], others: [], sockets: 0, expired: 0, lost: [] }
   /** Every token given out: whose it is and when it ends. */
   const tokens = new Map()
+  /**
+   * The connections `hang` left without an answer. Closed once it is over: a browser opens only so many to one
+   * address (Chromium 6), so ones held for good would keep the app out after the server is back.
+   */
+  const held = new Set()
+  function hold(socket) {
+    if (held.has(socket)) return
+    held.add(socket)
+    socket.once('close', () => held.delete(socket))
+  }
+  /** How much of `record.lost` there was when the mode was last set. */
+  let lostBefore = 0
 
   /** The guest this request's token belongs to, or null; and whether it was theirs until it ended. */
   function sender(headers) {
@@ -174,11 +187,13 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     if (!Number.isInteger(lasts) || lasts < 1) return `a token can't last "${seconds}" seconds`
     mode = name
     sessionSeconds = lasts
+    lostBefore = record.lost.length
+    if (name !== 'hang') for (const socket of held) socket.destroy()
     return ''
   }
 
-  const triedToSave = () => record.lost.filter(({ what }) => what === SAVE_BEGINS).length
-  /** Waits until `wanted` tries to save a wine were lost. Returns what is wrong, or ''. */
+  const triedToSave = () => record.lost.slice(lostBefore).filter(({ what }) => what === SAVE_BEGINS).length
+  /** Waits until `wanted` tries to save a wine were lost since the mode was last set. Returns what is wrong, or ''. */
   async function untilTried(wanted) {
     if (!Number.isInteger(wanted) || wanted < 1) return 'after-saves takes a number of tries'
     for (const end = Date.now() + savesWaitMs; triedToSave() < wanted; ) {
@@ -280,6 +295,7 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
         const what = `${asksFirst ? req.headers['access-control-request-method'] : req.method} ${path}`
         record.lost.push({ mode: now, what, permission: asksFirst, after: record.wines.length })
         log(`DECANTI_SERVER ${req.method} ${path} ${now}`)
+        if (now === 'hang') hold(req.socket)
         for await (const chunk of req) void chunk
         if (now === 'drop') req.socket.destroy()
         if (now === 'error') send(503, { 'content-type': 'application/json', ...CORS }, JSON.stringify({ message: 'Service Unavailable' }))
@@ -317,7 +333,7 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     if (path === '/realtime/v1/websocket') record.sockets += 1
     else record.unknown.push(`WebSocket ${path}`)
     socket.on('error', () => {})
-    if (mode === 'hang') return
+    if (mode === 'hang') return hold(socket)
     if (mode === 'drop') return socket.destroy()
     socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
   })

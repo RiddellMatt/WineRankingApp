@@ -142,17 +142,20 @@ test('normal: it answers, and does again after any other mode', async () => {
   assert.ok(server.lines.includes('DECANTI_SERVER_MODE hang'), 'the log has no word of it')
 })
 
-test('hang: a request is taken and never answered, not even once the server answers again, and never counts as received', async () => {
+test('hang: a request is taken and never answered, its connection is closed once the server answers again, and it never counts as received', async () => {
   const server = await standIn()
   const guest = await server.guest()
   await server.mode('hang')
-  const held = outcome(server.save(guest, {}, { signal: AbortSignal.timeout(1500) }))
+  const held = outcome(server.save(guest, {}, { signal: AbortSignal.timeout(5000) }))
   assert.equal(await outcome(server.ask('/auth/v1/settings', { signal: soon() })), 'no answer')
   assert.equal(await outcome(server.ask('/rest/v1/wines', { method: 'OPTIONS', signal: soon() })), 'no answer', 'the permission request too')
   // Its own two questions still work.
   assert.match(await server.verdict(), /FAIL .* wines=0 .* lost-to-hang=3: a wine arrived 0 times/)
+  // Hanging still: nothing is closed by setting it again.
+  await server.mode('hang')
+  assert.equal(await Promise.race([held, new Promise((done) => setTimeout(done, 200, 'held'))]), 'held')
   await server.mode('normal')
-  assert.equal(await held, 'no answer')
+  assert.equal(await held, 'dropped')
   assert.equal((await server.save(guest)).status, 201)
   assert.match(await server.verdict(), /PASS .* wines=1 .* lost-to-hang=3$/)
 })
@@ -213,7 +216,10 @@ test('a flow can wait for sessions to end, and for tries to save, and a wish tha
   await server.mode('hang')
   void outcome(server.beginSave(lasting, { signal: soon() }))
   assert.deepEqual(await server.mode('normal&after-saves=1'), { ok: true, line: 'DECANTI_SERVER_MODE normal' })
+  // Only tries since the mode was last set count: the one before doesn't.
   await server.mode('hang')
+  assert.deepEqual(await server.mode('normal&after-saves=1'), { ok: false, line: 'DECANTI_SERVER_MODE FAIL: 0 tries to save a wine were lost, not 1' })
+  void outcome(server.beginSave(lasting, { signal: soon() }))
   assert.deepEqual(await server.mode('normal&after-saves=2'), { ok: false, line: 'DECANTI_SERVER_MODE FAIL: 1 tries to save a wine were lost, not 2' })
   assert.equal(await outcome(server.ask('/auth/v1/settings', { signal: soon() })), 'no answer', 'it changed anyway')
   for (const wish of ['', 'nonsense', 'toString', 'short-token&seconds=0', 'short-token&seconds=x', 'normal&after-saves=x']) assert.equal((await server.mode(wish)).ok, false, wish)
@@ -223,6 +229,11 @@ test('the notifications socket goes the way of the rest', async () => {
   const server = await standIn()
   const socket = 'GET /realtime/v1/websocket HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'
   assert.match(await raw(server.port, socket), /^HTTP\/1\.1 503/)
+  await server.mode('hang')
+  const held = raw(server.port, socket)
+  await new Promise((done) => setTimeout(done, 200))
+  await server.mode('normal')
+  assert.equal(await held, '', 'the held one is closed')
   await server.mode('drop')
   assert.equal(await raw(server.port, socket), '')
 })

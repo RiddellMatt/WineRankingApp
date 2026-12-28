@@ -188,12 +188,12 @@ These flows make the stand-in server behave badly and look at what the app does 
 | Mode | From then on |
 | --- | --- |
 | `normal` | It answers |
-| `hang` | It takes each request and never answers it, not even after the mode has changed |
+| `hang` | It takes each request and never answers it. When the mode leaves `hang`, it closes the connections it held: a browser opens only so many to one address, so the app couldn't reach the server again |
 | `drop` | It closes the connection without a word |
 | `error` | It answers 503 to everything. No flow uses it yet |
 | `short-token` | It answers, and each session it gives out ends after 100 seconds, or `&seconds=<n>`. supabase-js renews a session with under 90 seconds left, so a shorter one is renewed without a pause |
 
-Two waits, because a flow has no clock: `&until=expired` changes the mode, then answers once every session has run out (120 seconds at most); `&after-saves=<n>` changes it only once `n` tries to save a wine were lost (60 seconds at most). What comes in while the server hangs, drops or errs never counts as received. It is in the verdict as `lost-to-<mode>=<n>`, and each change of mode is in `screenshots/server.log`. A bad mode is not "offline": the phone still thinks it has a connection, so these flows show "Couldn't reach your account", never "You're offline".
+Two waits, because a flow has no clock: `&until=expired` changes the mode, then answers once every session has run out (120 seconds at most); `&after-saves=<n>` changes it only once `n` tries to save a wine were lost since the mode was last set (60 seconds at most). What comes in while the server hangs, drops or errs never counts as received. It is in the verdict as `lost-to-<mode>=<n>`, and each change of mode is in `screenshots/server.log`. A bad mode is not "offline": the phone still thinks it has a connection, so these flows show "Couldn't reach your account", never "You're offline".
 
 They close the app and open it again (`relaunches:`), and the app counts its own starts, so a line says which start it is about. They have passed in Chromium only; no simulator has run them yet.
 
