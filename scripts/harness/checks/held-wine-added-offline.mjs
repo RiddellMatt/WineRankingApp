@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { USER_ID } from '../backend.mjs'
-import { NAME_21, assertNeverFree, deleteWine, expectUnsent, fullCellar, later, looks, missedMember, outbox, saveWine, startMissed, typeWine, unsentGone, unsentLine, wineCard } from '../check-helpers.mjs'
+import { NAME_21, assertNeverFree, deleteWine, expectWaitingForPro, fullCellar, later, looks, missedMember, outbox, saveWine, startMissed, typeWine, unsentGone, unsentLine, wineCard } from '../check-helpers.mjs'
 
 export const name = 'held wine: a 21st wine added offline by a member the server missed stays, with all that was typed, through a force-quit, and lands once when the purchase does (#564, criteria 1, 3 and 4)'
 
@@ -25,7 +25,7 @@ export const check = async () => {
       await later(1000)
       await page.evaluate(() => (window.said = []))
       await page.context().setOffline(false)
-      await expectUnsent(page, 1)
+      await expectWaitingForPro(page, 1)
       await unsentLine(page).getByRole('button', { name: 'Try again' }).waitFor()
       assert.deepEqual(await outbox(page), [`upsert ${NAME_21}`], where)
       assert.deepEqual([cap.arrived.includes('Barolo Riserva'), cap.arrived.includes('removal')], [true, true], `${where}: the changes behind it`)
@@ -48,12 +48,12 @@ export const check = async () => {
       await page.reload()
       await store.asked(2)
       store.answer(2, 'unconfirmed')
-      await expectUnsent(page, 1)
+      await expectWaitingForPro(page, 1)
       await intact('started again')
       // Linked at last: the next launch's check confirms it, and nobody taps anything.
       await page.reload()
       await store.asked(3)
-      await expectUnsent(page, 1)
+      await expectWaitingForPro(page, 1)
       // Past the retry after 5 seconds: the next is 15 later, so only the answer can send it now.
       await later(7000)
       cap.full = false

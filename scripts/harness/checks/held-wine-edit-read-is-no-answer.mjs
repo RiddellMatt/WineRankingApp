@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DOWN, NAME_21, PROFILES, expectUnsent, fullCellar, isPro, later, missedMember, outbox, saveWine, signIn, signInFirstPersonAgain, signOut, startMissed, tab, typeWine, wineCard } from '../check-helpers.mjs'
+import { DOWN, NAME_21, PROFILES, expectWaitingForPro, fullCellar, isPro, later, missedMember, outbox, saveWine, signIn, signInFirstPersonAgain, signOut, startMissed, tab, typeWine, wineCard } from '../check-helpers.mjs'
 
 export const name = 'held wine: after someone else, an edit whose own profile read says free is no answer until the launch has asked the store (#564, criterion 7)'
 
@@ -21,7 +21,7 @@ export const check = async () => {
       await saveWine(page)
       await later(1000)
       await page.context().setOffline(false)
-      await expectUnsent(page, 1)
+      await expectWaitingForPro(page, 1)
       await signOut(page)
       await page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' }).click()
       await page.locator('.auth-choices').waitFor()

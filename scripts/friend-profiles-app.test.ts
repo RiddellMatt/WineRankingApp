@@ -144,6 +144,15 @@ test('a sent request returns its id, to keep the typed address by', async () => 
   assert.deepEqual(asked, [{ path: 'friendships', select: 'id', body: { requester_id: ME, addressee_id: ALEX, status: 'pending' } }])
 })
 
+test('with too many requests waiting, the message says to cancel some, and nothing is sent again', async () => {
+  const client = g.__supabase as { auth: { getUser: () => Promise<unknown> } }
+  client.auth.getUser = async () => ({ data: { user: { id: ME } } })
+  answers = { friendships: () => Response.json({ code: 'PT429', message: 'server words', details: null, hint: null }, { status: 429 }) }
+  const refused = await friendsDb.sendFriendRequest(ALEX).then(() => null, (error: unknown) => error)
+  assert.equal(asked.length, 1)
+  assert.equal(friendsDb.friendRequestFailureMessage(refused), 'You have a lot of requests waiting. Cancel some, then try again.')
+})
+
 test('typed addresses stay on this phone, for one account, while the request waits', () => {
   addresses.rememberFriendRequestAddress(ME, 'f1', ' sam@example.com ', [])
   addresses.rememberFriendRequestAddress(ME, 'f2', 'sam.b@example.com', ['f1'])

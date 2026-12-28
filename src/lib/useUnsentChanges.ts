@@ -28,6 +28,9 @@ export function useUnsentChanges(options: {
   const [retries] = useState(() => createRetries(() => resend.current()))
   const [unsent, setUnsent] = useState<Unsent>(NONE)
   const held = useRef(NONE)
+  /** Those a full free cellar refused while the screen says Pro. Some may not count as unsent yet. */
+  const [forPro, setForPro] = useState<Unsent>(NONE)
+  const forProRef = useRef(NONE)
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
 
   useEffect(() => {
@@ -41,6 +44,8 @@ export function useUnsentChanges(options: {
       retries.reset()
       held.current = NONE
       setUnsent(NONE)
+      forProRef.current = NONE
+      setForPro(NONE)
     },
     [userId, retries],
   )
@@ -60,11 +65,28 @@ export function useUnsentChanges(options: {
       held.current = { owner, ids }
       setUnsent(held.current)
     }
+    const waiting = forProRef.current.ids.filter((id) => queued.has(id))
+    if (waiting.length !== forProRef.current.ids.length) {
+      forProRef.current = { ...forProRef.current, ids: waiting }
+      setForPro(forProRef.current)
+    }
     return ids.length
   }, [])
 
+  const waiting = new Set(forPro.owner === userId ? forPro.ids : [])
   return {
     count: unsent.owner === userId ? unsent.ids.length : 0,
+    /** How many of those wait for Pro to be linked. */
+    forPro: unsent.owner === userId ? unsent.ids.filter((id) => waiting.has(id)).length : 0,
+    isForPro: useCallback((wineId: string) => forProRef.current.ids.includes(wineId), []),
+    /** These queued changes wait for the open account's Pro to be linked (#586). */
+    waitForPro: useCallback((owner: string, wineIds: string[]) => {
+      const before = forProRef.current.owner === owner ? forProRef.current.ids : []
+      const ids = [...new Set([...before, ...wineIds])]
+      if (ids.length === before.length) return
+      forProRef.current = { owner, ids }
+      setForPro(forProRef.current)
+    }, []),
     sendStarted: retries.started,
     /**
      * The send of the queue is over. Without a connection it wasn't a try: the
@@ -83,10 +105,10 @@ export function useUnsentChanges(options: {
       held.current = { owner, ids: left }
       setUnsent(held.current)
     }, []),
-    /** A save or removal sent directly failed, and is queued now. */
+    /** Saves or a removal sent directly failed, and are queued now. */
     directSendFailed: useCallback(
-      (owner: string, wineId: string) => {
-        if (note(owner, [wineId]) > 0) retries.failed()
+      (owner: string, wineIds: string[]) => {
+        if (note(owner, wineIds) > 0) retries.failed()
       },
       [note, retries],
     ),

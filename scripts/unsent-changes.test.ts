@@ -8,6 +8,11 @@ test('the line counts the changes, one or more', () => {
   assert.equal(unsentMessage(3), "3 changes haven't reached your account yet. They're saved on this phone.")
 })
 
+test('the line says when a missed purchase is what the changes wait for (#586)', () => {
+  assert.equal(unsentMessage(1, true), "1 change is waiting for Pro to be linked. It's saved on this phone.")
+  assert.equal(unsentMessage(3, true), "3 changes are waiting for Pro to be linked. They're saved on this phone.")
+})
+
 test('the line gives way to every message about the connection, and comes back after it', () => {
   const failing = { count: 2, signedIn: true, away: false, phoneOnline: true, cellarShown: true, cellarLoadFailed: false }
   assert.equal(showsUnsent(failing), true)

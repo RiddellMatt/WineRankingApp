@@ -32,11 +32,11 @@ function postgrestBin(): string | undefined {
   return onPath('postgrest')
 }
 
-/** Why it can't run here, or false. Throws instead when REQUIRE_HTTP_TESTS is set, as it is on pull requests. */
-export function missingPrograms(): string | false {
+/** Why it can't run here, or false; `what` says what goes unchecked. Throws instead when REQUIRE_HTTP_TESTS is set, as it is on pull requests. */
+export function missingPrograms(what = "the friend lookup limit wasn't"): string | false {
   const missing = [!postgresBin() && 'the Postgres server programs', !postgrestBin() && 'PostgREST (set POSTGREST_BIN)'].filter(Boolean)
   if (missing.length === 0) return false
-  const why = `NOT RUN, the friend lookup limit wasn't checked over HTTP here: needs ${missing.join(' and ')}`
+  const why = `NOT RUN, ${what} checked over HTTP here: needs ${missing.join(' and ')}`
   if (process.env.REQUIRE_HTTP_TESTS) throw new Error(`${why}. REQUIRE_HTTP_TESTS is set, so this is a failure`)
   return why
 }

@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { keepBadgeToastsClear } from '../lib/badgeToastLift'
 import { hapticTap } from '../lib/haptics'
 import { BadgeMedal } from './BadgeMedal'
 import { useToastLifetime } from './useToastLifetime'
@@ -55,11 +56,16 @@ export function createJourneyToastItems(journeys: JourneyDefinition[]): Mileston
 }
 
 export function BadgeUnlockToasts({ items, onDismiss }: Props) {
-  if (items.length === 0) return null
+  const stack = useRef<HTMLDivElement>(null)
+  const shown = items.length > 0
+  useLayoutEffect(() => {
+    if (shown && stack.current) return keepBadgeToastsClear(stack.current)
+  }, [shown])
+  if (!shown) return null
 
   const ms = items.length > MAX_VISIBLE ? QUEUED_TOAST_MS : TOAST_MS
   return createPortal(
-    <div className="badge-toast-stack" aria-live="polite" aria-atomic="false">
+    <div className="badge-toast-stack" ref={stack} aria-live="polite" aria-atomic="false">
       {items.slice(0, MAX_VISIBLE).map((item) =>
         item.kind === 'badge' ? (
           <BadgeToast key={item.toastId} item={item} ms={ms} onDismiss={onDismiss} />
