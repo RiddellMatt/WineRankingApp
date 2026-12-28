@@ -7,8 +7,9 @@ name: Pull request checks
 # When only Markdown changed, it runs just the tests whose code mentions a .md file or docs/ (npm run test:docs).
 
 on:
+  # Not ready_for_review: it would test the same commit again (87 of 402 runs, 2026-12-24 to 27).
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
