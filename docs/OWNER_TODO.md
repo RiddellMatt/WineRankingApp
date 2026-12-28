@@ -19,6 +19,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
 - [ ] [#839](https://github.com/RiddellMatt/WineRankingApp/pull/839): reset-profile.sql keeps the badge feed grant (#801)
 - [ ] [#842](https://github.com/RiddellMatt/WineRankingApp/pull/842): Badge toasts stand above the message and the offline pill
+- [ ] [#846](https://github.com/RiddellMatt/WineRankingApp/pull/846): Friends feed: save a badge or journey sent twice at once only once (#802)
 
 ### Do now, on your phone
 
