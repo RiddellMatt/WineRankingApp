@@ -223,6 +223,11 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
     held.current = null
   }, [takenProviders, notice, messageBelow])
+  // Sent from the keyboard, "Please wait…" would be behind it. Scroll once the last answer has gone:
+  // with it still there the button sits lower, and the form would stay that much too high (#890).
+  useLayoutEffect(() => {
+    if (busy && !tapped) stillRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [busy, tapped])
   // It can start behind the keyboard, or below the screen at large text (#890).
   useLayoutEffect(() => {
     if (error || info) saidRef.current?.scrollIntoView({ block: 'nearest' })
@@ -431,8 +436,6 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     setUnconfirmedEmail('')
     setTapped(null)
     setBusy(true)
-    // Sent from the keyboard, "Please wait…" would be behind it (#890).
-    stillRef.current?.scrollIntoView({ block: 'nearest' })
     if (mode === 'forgot') {
       const result = await sendPasswordReset(email.trim())
       setBusy(false)
