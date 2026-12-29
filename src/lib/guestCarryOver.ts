@@ -1,5 +1,6 @@
 import { STORAGE_PREFIX } from '../brand'
 import type { Wine } from '../types'
+import { loadHeldBackWines, plainWine, saveHeldBackWines, type HeldWine } from './heldBackWines'
 
 /**
  * A guest who signs in to an existing account (instead of saving the guest
@@ -12,7 +13,7 @@ const KEY = `${STORAGE_PREFIX}.guest-carry-over.v1`
 
 interface CarryOver {
   fromUserId: string
-  wines: Wine[]
+  wines: HeldWine[]
   /** The account it was first offered to. */
   offeredTo?: string
   /** That account was a guest when it last loaded. */
@@ -29,24 +30,34 @@ function load(): CarryOver[] {
   }
 }
 
-function store(list: CarryOver[]): void {
+/** False when the phone couldn't keep them. */
+function store(list: CarryOver[]): boolean {
   try {
     if (list.length === 0) localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, JSON.stringify(list))
+    return true
   } catch {
     // Too full for photos that were never uploaded: the wines matter more.
     const light = list.map((c) => ({ ...c, wines: c.wines.map((w) => ({ ...w, photos: w.photos?.filter((url) => !url.startsWith('data:')) })) }))
     try {
       localStorage.setItem(KEY, JSON.stringify(light))
+      return true
     } catch {
       // Storage blocked: the wines stay on the guest account.
+      return false
     }
   }
 }
 
+/** With the wines that wait for Pro, which stay marked as picked from a file (#877). */
 export function saveGuestCarryOver(fromUserId: string, wines: Wine[]): void {
   const others = load().filter((c) => c.fromUserId !== fromUserId)
-  store(wines.length > 0 ? [...others, { fromUserId, wines }] : others)
+  const withOnly = (carried: HeldWine[]) => (carried.length > 0 ? [...others, { fromUserId, wines: carried }] : others)
+  const have = new Set(wines.map((wine) => wine.id))
+  const held = (loadHeldBackWines(fromUserId) ?? []).filter((wine) => !have.has(wine.id))
+    .map((wine): HeldWine => (wine.fromFile ? { ...plainWine(wine), fromFile: true } : plainWine(wine)))
+  // No room for both: the cellar matters more.
+  if (!store(withOnly([...wines, ...held])) && held.length > 0) store(withOnly(wines))
 }
 
 /** Forgets one guest's copy. */
@@ -69,7 +80,7 @@ export function offerGuestCarryOver(
   forUserId: string,
   newId: () => string = () => crypto.randomUUID(),
   isGuest = false,
-): Wine[] | null {
+): HeldWine[] | null {
   const list = load()
   for (const carried of list) {
     if (carried.offeredTo === forUserId) carried.toGuest = isGuest
@@ -87,5 +98,7 @@ export function offerGuestCarryOver(
 
 /** This account uploaded the wines it was offered, or said not now. */
 export function answerGuestCarryOver(forUserId: string): void {
-  store(load().filter((c) => c.offeredTo !== forUserId))
+  const list = load()
+  for (const carried of list) if (carried.offeredTo === forUserId) saveHeldBackWines(carried.fromUserId, null)
+  store(list.filter((c) => c.offeredTo !== forUserId))
 }
