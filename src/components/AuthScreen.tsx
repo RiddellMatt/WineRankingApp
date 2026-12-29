@@ -130,8 +130,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const hasTaken = useRef(false)
   /** The save sheet's tapped provider button, and where it was before the sheet's content changed. */
   const held = useRef<{ button: Element; top: number } | null>(null)
-  /** The save sheet's error, when the email form isn't open to show it. */
-  const saveErrorRef = useRef<HTMLParagraphElement>(null)
+  /** The email form's error or confirmation, or the save sheet's error while that form isn't open. */
+  const saidRef = useRef<HTMLParagraphElement>(null)
   const screenRef = useRef<HTMLDivElement>(null)
   /** The button a message must not move: the form's own, or the last of the choices. */
   const stillRef = useRef<HTMLButtonElement>(null)
@@ -223,10 +223,10 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
     held.current = null
   }, [takenProviders, notice, messageBelow])
-  // At large text the sheet scrolls, and an error can start below the screen.
+  // It can start behind the keyboard, or below the screen at large text (#890).
   useLayoutEffect(() => {
-    if (error) saveErrorRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [error])
+    if (error || info) saidRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [error, info])
 
   // A reset link that failed lands here, ready to send a new one.
   useEffect(() => {
@@ -431,6 +431,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     setUnconfirmedEmail('')
     setTapped(null)
     setBusy(true)
+    // Sent from the keyboard, "Please wait…" would be behind it (#890).
+    stillRef.current?.scrollIntoView({ block: 'nearest' })
     if (mode === 'forgot') {
       const result = await sendPasswordReset(email.trim())
       setBusy(false)
@@ -841,8 +843,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                     Forgot password?
                   </button>
                 )}
-                {error && <p className="form-error">{error}</p>}
-                {info && <p className="auth-info">{info}</p>}
+                {error && <p ref={saidRef} className="form-error">{error}</p>}
+                {info && <p ref={saidRef} className="auth-info">{info}</p>}
                 {unconfirmedEmail && mode === 'signin' && (
                   <button
                     type="button"
@@ -905,7 +907,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             </button>
           )}
           {!save && !showEmail && error && <p className="form-error">{error}</p>}
-          {save && !showEmail && error && <p ref={saveErrorRef} className="form-error" role="alert">{error}</p>}
+          {save && !showEmail && error && <p ref={saidRef} className="form-error" role="alert">{error}</p>}
           {save && !showEmail && noticeSlot}
           {save && (
             <button

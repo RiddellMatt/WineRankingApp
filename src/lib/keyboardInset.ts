@@ -96,12 +96,19 @@ export function releaseKeyboardFrame(): void {
   publish()
 }
 
+let releases: number[] = []
+
+/** The keyboard is back: a release still to come would take it for gone (#890). */
+function keepKeyboardFrame(): void {
+  releases.forEach((timer) => window.clearTimeout(timer))
+  releases = []
+}
+
 /** Clear a stuck keyboard frame now and again after the plugin's delayed resize. */
 export function releaseKeyboardFrameSoon(): void {
+  keepKeyboardFrame()
   releaseKeyboardFrame()
-  window.setTimeout(releaseKeyboardFrame, 80)
-  window.setTimeout(releaseKeyboardFrame, 400)
-  window.setTimeout(releaseKeyboardFrame, 900)
+  releases = [80, 400, 900].map((ms) => window.setTimeout(releaseKeyboardFrame, ms))
 }
 
 /** Slide the focused field (and its label) into the band above the keyboard. */
@@ -213,6 +220,7 @@ export function installKeyboardInset(): void {
     // The webview's own "scroll focused field into view" fights the sheet scroller.
     void Keyboard.setScroll({ isDisabled: true })
     void Keyboard.addListener('keyboardWillShow', (info) => {
+      keepKeyboardFrame()
       nativeReported = info.keyboardHeight
       onGeometry()
     })
@@ -223,6 +231,7 @@ export function installKeyboardInset(): void {
         releaseKeyboardFrameSoon()
         return
       }
+      keepKeyboardFrame()
       nativeReported = info.keyboardHeight
       onGeometry()
       window.setTimeout(revealFocusedField, 50)
