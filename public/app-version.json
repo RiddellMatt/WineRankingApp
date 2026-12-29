@@ -1,1 +1,1 @@
-{ "ios": { "minBuild": 0 }, "android": { "minBuild": 0 } }
+{ "ios": { "minBuild": 0, "testBuild": 129 }, "android": { "minBuild": 0 } }
