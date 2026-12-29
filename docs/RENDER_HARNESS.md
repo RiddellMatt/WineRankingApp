@@ -75,7 +75,7 @@ await page.close() // the script ends once every page is closed
   }
   ```
 
-  For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example.
+  For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example. To change the rows of the stand-in's own wines answer, use `withRows(answer, rows)` from `backend.mjs`: the app checks the rows against the answer's count (#900).
 - **Pictures of only the app:** `tabBar: 'ios-empty'` lays the app out for the iOS tab bar but draws no stand-in, and `pixelRatio` sets the pixels per CSS px. The store screenshots use both, at their own sizes (`docs/store/SCREENSHOTS.md`). `pageErrors(page)` and `unansweredRequests()` say what has gone wrong so far.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
@@ -114,7 +114,7 @@ A pass here isn't a pass on a phone. Say so in reports.
 - **Clock and ids:** every run starts at noon in New York on 17 June 2026, then ticks. The December recap doesn't show.
 - **Offline cold start:** the app is opened once online, then again without signal, so the cellar shows the copy saved on the phone. With `--offline` the sign-in token is fresh; call `expireSession` for one that ran out, as on a phone an hour later.
 - **Account:** the ranking question is answered and the taste quiz card skipped, so neither covers the cellar. There are no friends or activity; `checks/friend-lookup-limit.mjs` shows how to add some through `routes`.
-- **Server rules:** the fake backend accepts any save. It doesn't enforce the free cap, row-level security or scan quotas.
+- **Server rules:** the fake backend accepts any save, and gives at most 1,000 wines per request, as Supabase does by default (#900). It doesn't enforce the free cap, row-level security or scan quotas.
 
 ## The switch in the Pro sheet
 

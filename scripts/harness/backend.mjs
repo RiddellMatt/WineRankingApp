@@ -95,10 +95,19 @@ const EMPTY_TABLES = new Set([
   'top_list_shares', 'user_badge_tiers', 'user_blocks', 'user_journey_completions', 'user_reports', 'wine_shares',
 ])
 
+/** The most rows Supabase's API gives in one answer, by default (#900). */
+const MAX_ROWS = 1000
+
 const RPC = {
   attach_referral_code: null, claim_signup_event: false, friend_profiles: [], list_my_blocks: [],
   register_my_device: null, retry_referral_qualification: null, tagged_friend_names: [],
 }
+
+/**
+ * A wines answer with other rows. The count goes with them: the app takes rows
+ * short of the count for a cellar that didn't all come.
+ */
+export const withRows = (answer, rows) => ({ ...answer, body: rows, headers: { ...answer.headers, 'content-range': `*/${rows.length}` } })
 
 /** Edge functions with nothing to show. Scans have no default: pass the wines you want in `routes`. */
 const FUNCTIONS = new Set(['log-scan-correction', 'register-push-token'])
@@ -193,8 +202,12 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
     }
     if (name === 'wines') {
       if (method === 'GET') {
-        const mine = filter('user_id') === `eq.${userId}`
-        return rows(request, mine ? [...wines.values()].sort((a, b) => b.added_at - a.added_at) : [])
+        if (filter('user_id') !== `eq.${userId}`) return rows(request, [])
+        const after = filter('id')?.match(/^gt\.(.+)$/)?.[1] ?? ''
+        const byId = filter('order')?.startsWith('id')
+        const asked = [...wines.values()].filter((row) => row.id > after).sort((a, b) => (byId ? (a.id < b.id ? -1 : 1) : b.added_at - a.added_at))
+        const answer = rows(request, asked.slice(0, Math.min(Number(filter('limit') ?? MAX_ROWS), MAX_ROWS)))
+        return { ...answer, headers: { 'content-range': `*/${asked.length}` } }
       }
       if (method === 'POST') {
         for (const row of [body].flat()) wines.set(row.id, { ...wines.get(row.id), ...row })

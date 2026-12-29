@@ -13,6 +13,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
+- [ ] [#912](https://github.com/RiddellMatt/WineRankingApp/pull/912): Guest wines and a nearly full free account: bring what fits, hold the rest for Pro (#897)
 
 ### Do now, on your phone
 
@@ -59,7 +60,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Can wait
 
 - [Renew the Apple sign-in secret by 2027-05-26](#apple-sign-in-secret-for-android-and-web-637), or Continue with Apple stops on Android and the web in late June.
-- [Make the repo private](#make-the-repo-private), just before Decanti's release: about $40 a month on GitHub.
+- [Make the repo private](#make-the-repo-private), just before Decanti's release: about $80 to $145 a month on GitHub at the pace of late December, less when work slows.
 - Optional or tidying: [Supabase deploy token](#deploys), [delete the retired function](#remove-a-retired-function-411), [old promo secret](#promo-codes), [Codemagic cap](#codemagic), [lower the App Store key](#app-store-connect-access-for-claude), [agent testers trial](#agent-testers-trial).
 - After release, before any paid ad: [start the installs report, make the first campaign link, and turn on Apple Ads in RevenueCat](#where-installs-come-from-538).
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
@@ -200,7 +201,8 @@ Added 2026-12-24 by the night shift, order changed the same night. Two database 
 ### Make the repo private
 
 - [ ] **Make the repo private** (2026-12-24, from [claude-roles #3](https://github.com/RiddellMatt/claude-roles/issues/3)). Do it with Claude just before Decanti's release, not sooner (Matt, 2026-12-26): it costs money each month, and matters more once real customers' data is in the app.
-  - GitHub's test runs are free only while the repo is public. Private repos get machines half the size, so each run costs more. At the pace of the week of 2026-12-19, with the runs trimmed (PR #741), expect roughly $40 a month beyond the $12 GitHub includes; without the trim, roughly $100.
+  - GitHub's test runs are free only while the repo is public. Private repos get machines half the size, so each run costs more. At the pace of the week of 2026-12-22, the regular checks come to roughly $80 to $145 a month; at a quarter of that pace, $10 to $30 (estimates, 2026-12-29; they replace the earlier $40).
+  - The full harness on GitHub (PR #906) turns itself off when the repo goes private, and sessions run it themselves again. To keep it on, set the repository variable `HARNESS_ON_GITHUB` to `on`: about $90 a month more at that pace, about $20 at a quarter of it.
   - It needs a card on GitHub, and a $50 monthly budget there as a cap. Without a card, or once the budget is used up, the runs stop, and so do website updates.
   - Codemagic and Claude's GitHub app need to keep their access.
   Why: anyone can read the database layout and server functions while it's public.

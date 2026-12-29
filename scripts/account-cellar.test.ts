@@ -59,7 +59,7 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
   if (!keepStorage) store.clear()
   writes.length = 0
   t.mock.method(console, 'warn', () => {})
-  const requests: { userId: string; answer: (wines: Wine[]) => Promise<void>; fail: (message: string) => Promise<void> }[] = []
+  const requests: { userId: string; answer: (wines: Wine[]) => Promise<void>; fail: (message: string) => Promise<void>; page: () => Promise<void> }[] = []
   const frames: { userId: string | null; wines: string[]; pending: boolean }[] = []
   const loaded: Loaded[] = []
   const failed: string[] = []
@@ -89,13 +89,14 @@ async function launch(t: TestContext, { keepStorage = false } = {}) {
         if (server.takesQueue) saveOutbox(id, [])
         return server.queueChanged
       },
-      fetchWines: (id) =>
+      fetchWines: (id, onPage) =>
         new Promise((resolve, reject) => {
           order.push('cellar')
           requests.push({
             userId: id,
             answer: (wines) => act(async () => resolve(wines)),
             fail: (message) => act(async () => reject(new Error(message))),
+            page: () => act(async () => onPage()),
           })
         }),
       onSignedOut: () => {},
@@ -409,6 +410,65 @@ test('a load nobody answers shows the saved wines after 3 seconds, and still tak
   assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1'], 'error'], 'no answer at all is')
   await app.requests[0]!.answer([wine('1'), wine('2')])
   assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1', '2'], null])
+})
+
+test('a large cellar that keeps coming in parts is slow, not out of reach, and a part that fails is a failed load (#900)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1'), wine('2'), wine('3')])
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const app = await launch(t, { keepStorage: true })
+  const wait = (ms: number) => act(async () => t.mock.timers.tick(ms))
+  await app.render({ userId: 'a' })
+  await wait(9000)
+  await app.requests[0]!.page()
+  await wait(9000)
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed], [['1', '2', '3'], null], 'parts are answers')
+  await wait(1000)
+  assert.equal(app.cellar.cellarLoadFailed, 'error', 'silence is still told')
+  await app.requests[0]!.fail('server error')
+  assert.deepEqual([ids(app.cellar.wines), app.cellar.cellarLoadFailed, copyOf('a'), app.loaded.length], [['1', '2', '3'], 'error', ['1', '2', '3'], 0])
+
+  // Asked again twice: a late part of the first says nothing about the second.
+  await app.do((c) => c.retryCellar())
+  await app.do((c) => c.retryCellar())
+  await wait(5000)
+  await app.requests[1]!.page()
+  await wait(4000)
+  await app.requests[2]!.page()
+  await wait(7000)
+  assert.equal(app.cellar.cellarLoadFailed, null)
+})
+
+test('a part that comes after a long silence takes the line away, but not one from a replaced read (#900)', async (t) => {
+  for (const copy of [['1'], null]) {
+    store.clear()
+    if (copy) saveCellarCache('a', copy.map((id) => wine(id)))
+    t.mock.timers.reset()
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const app = await launch(t, { keepStorage: true })
+    const wait = (ms: number) => act(async () => t.mock.timers.tick(ms))
+    await app.render({ userId: 'a' })
+    await wait(11_000)
+    assert.equal(app.cellar.cellarLoadFailed, 'error')
+    await app.requests[0]!.page()
+    assert.deepEqual([app.cellar.cellarLoadFailed, app.cellar.cellarShown, ids(app.cellar.wines)], [null, !!copy, copy ?? []])
+    await wait(10_000)
+    assert.equal(app.cellar.cellarLoadFailed, 'error', 'silence after a part is told too')
+
+    // "Try again", and the new read gets no answer either.
+    await app.do((c) => c.retryCellar())
+    await wait(10_000)
+    assert.equal(app.cellar.cellarLoadFailed, 'error')
+    await app.requests[0]!.page()
+    assert.equal(app.cellar.cellarLoadFailed, 'error', 'the old read is not an answer to this one')
+    await app.requests[1]!.page()
+    assert.equal(app.cellar.cellarLoadFailed, null)
+    await wait(5000)
+    await app.requests[0]!.page()
+    await wait(5000)
+    assert.equal(app.cellar.cellarLoadFailed, 'error', 'nor does it put off telling of silence')
+    await app.close()
+  }
 })
 
 test('an account that is away never shows another one, whoever was here before (#452)', async (t) => {
