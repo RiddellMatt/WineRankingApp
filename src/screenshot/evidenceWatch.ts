@@ -391,6 +391,9 @@ function welcome(): Reading[] {
   return [{ check: 'welcome', problems: [ways.length !== 4 && `${ways.length} ways in, not 4`, ...ways.map((button, i) => unreachable(button, `"${said[i]}"`))], facts: `ways=${said.join('|')}` }]
 }
 
+/** Set once the person signs in with an email on this install, so that it still counts after the app is opened again. */
+const BY_EMAIL_KEY = 'decanti.stand-in-by-email'
+
 /** Whose cellar this is, with a stand-in server. */
 let guest: string | null = null
 async function lookForGuest(): Promise<void> {
@@ -399,8 +402,10 @@ async function lookForGuest(): Promise<void> {
   const account = await getSavedAccount()
   if (!account?.id || guest) return
   guest = account.id
-  // A flow says which of the two it needs.
-  log('DATA', { check: account.guest ? 'guest' : 'email-account', problems: [], facts: `id=${account.id}` })
+  // An account that is no guest's is only right where an email was used to sign in. Anywhere else it is a FAIL, at
+  // whichever launch it turns up: a PASS for `guest` from an earlier one would otherwise still count.
+  const byEmail = !account.guest && localStorage.getItem(BY_EMAIL_KEY) !== null
+  log('DATA', { check: byEmail ? 'email-account' : 'guest', problems: [!account.guest && !byEmail && 'the account is not a guest’s'], facts: `id=${account.id}` })
 }
 
 // ------------------------------- a server that is out of reach (#648)
@@ -478,6 +483,10 @@ function watchFirstRun(): void {
       .then((pixels) => log('DATA', { check: 'photo-picked', problems: [pixels === 'unreadable' && 'it is not a picture'], facts: `type=${file.type} bytes=${file.size} pixels=${pixels}` }))
   }, { capture: true })
   if (testServer()) {
+    // The forms on the welcome screen are the email ones.
+    window.addEventListener('submit', (event) => {
+      if ((event.target as Element).closest('.auth-welcome')) localStorage.setItem(BY_EMAIL_KEY, '1')
+    }, { capture: true })
     window.addEventListener('click', (event) => {
       const form = (event.target as Element).closest('.wine-form-submit') && one('.wine-form-modal')
       if (!form) return
@@ -572,11 +581,16 @@ function sheets(): Reading[] {
 
 // --------------------------------------------------------------- #593
 
-/** How much of the screen iOS says its keyboard takes, from the bottom. 0 when it is away, or only its thin bar for a hardware keyboard is up. */
+/**
+ * The least that counts as the software keyboard. With a hardware keyboard iOS shows only a thin bar, and on an
+ * iPhone the plugin reports its real height, about 55px. The keyboard itself is over 200px.
+ */
+const KEYBOARD_UP_PX = 150
+/** How much of the screen iOS says its keyboard takes, from the bottom. 0 when it is away, or only that thin bar is up. */
 let keyboardHeight = 0
 async function watchKeyboard(): Promise<void> {
   const { Keyboard } = await import('@capacitor/keyboard')
-  await Keyboard.addListener('keyboardDidShow', (info) => void (keyboardHeight = info.keyboardHeight))
+  await Keyboard.addListener('keyboardDidShow', (info) => void (keyboardHeight = info.keyboardHeight >= KEYBOARD_UP_PX ? info.keyboardHeight : 0))
   await Keyboard.addListener('keyboardDidHide', () => void (keyboardHeight = 0))
 }
 

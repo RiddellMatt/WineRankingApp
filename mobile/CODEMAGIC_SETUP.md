@@ -231,8 +231,8 @@ DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under 
 | `line:<start>:<unsent:n, unreachable or offline>`, `line-gone:<start>` | Stand-in server only: which message is above the cellar; and that it went away, with nothing left waiting |
 | `saved-here:<name>` | Stand-in server only: with no answer, the form closed within 13 seconds (the app's limit is 12) and said "Saved on this phone." |
 | `cut-off:<name>` | Stand-in server only: the app was closed while the form for this wine was still open and saving |
-| `email-account` | Stand-in server only: who is signed in has an email, and is no guest (`guest` says the opposite) |
-| `friend-reply:<keyboard-up or keyboard-away>` | "No account found with that email.", word for word, clear of the tab bar, and above the keyboard while iOS says one is up. The thin bar iOS shows with a hardware keyboard counts as away |
+| `email-account` | Stand-in server only: who is signed in is no guest, after an email sign-in on this install. `guest` says they are a guest, and fails when they aren't and no email was used, at any launch |
+| `friend-reply:<keyboard-up or keyboard-away>` | "No account found with that email.", word for word, clear of the tab bar, and above the keyboard while iOS says one is up. A keyboard under 150px counts as away, which takes in the thin bar iOS shows with a hardware keyboard |
 | `photo-picked` | First run only: the app was handed a picture, with its type and size in pixels |
 | `basic-scan` | First run only: "Reading menu… n%" showed, which only the on-device reader says |
 | `menu-read` | First run only: the results name the five wines printed on the sample menu (`src/screenshot/scannedMenu.ts`), whole, and no others; the first can be seen, and none is hidden (the later ones may be further down the list) |

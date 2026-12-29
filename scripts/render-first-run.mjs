@@ -39,7 +39,7 @@ const SHORT_MENU = await sharp(MENU).composite([{ input: { create: { width: 1200
 const NO_MENU = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#5a7d4f' } }).jpeg().toBuffer()
 
 /** Runs before the app: the phone's file plugin and its tab bar. */
-function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app, keyboard }) {
+function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app, keyboard, noGuestWhenReopened }) {
   // Kept when a flow closes the app and opens it again, as a phone does.
   const stored = (name, start) => {
     const held = JSON.parse(sessionStorage.getItem(name)) ?? start
@@ -121,6 +121,12 @@ function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css
   if (again && loseWhenClosed) {
     for (const key of Object.keys(localStorage)) if (key.includes(loseWhenClosed)) localStorage.removeItem(key)
     for (const key of Object.keys(kept)) if (key.includes(loseWhenClosed)) delete kept[key]
+  }
+  // The saved session stops saying it is a guest's.
+  if (again && noGuestWhenReopened) {
+    const changed = (value) => String(value).replaceAll('"is_anonymous":true', '"is_anonymous":false')
+    for (const key of Object.keys(localStorage)) localStorage.setItem(key, changed(localStorage.getItem(key)))
+    for (const key of Object.keys(kept)) kept[key] = changed(kept[key])
   }
   if (slowForm) {
     const wait = window.setTimeout.bind(window)
@@ -411,10 +417,12 @@ const CASES = [
   { ...EXPIRED, name: 'as it is' },
   { ...EXPIRED_SOON, name: 'closing the app signs the guest out', loseWhenClosed: 'auth-token', fails: 'reopened:2', logsFail: true },
   { ...EXPIRED_SOON, name: 'the phone keeps no copy of the cellar', loseWhenClosed: 'cellar-cache', fails: 'kept:2:0:Simulator-Red' },
+  { ...EXPIRED_SOON, name: 'the guest is no guest once the app is opened again', noGuestWhenReopened: true, fails: 'guest', logsFail: true },
   { ...EXPIRED_SOON, name: 'the removal is never sent', app: 'never sends the removal', says: /"Simulator Red" was removed 0 times, not once/ },
   { ...EXPIRED_SOON, name: 'the removal is sent twice', app: 'removes it twice', says: /"Simulator Red" was removed 2 times, not once/ },
   { ...EXPIRED_SOON, name: 'the session does not run out', modes: { 'drop&until=expired': 'drop' }, seconds: 600, fails: 'reopened:2:expired' },
   { ...UNREACHABLE, name: 'as it is' },
+  { ...UNREACHABLE, name: 'the guest is no guest once the app is opened again', noGuestWhenReopened: true, fails: 'guest', logsFail: true },
   { ...UNREACHABLE, name: 'the server stays in reach', modes: { drop: 'normal' }, says: /no try to save the second wine was dropped/ },
   { ...UNREACHABLE, name: 'one wine is not drawn', css: '.wine-list li:last-child .wine-name{display:none}', fails: 'kept:2:1:Second-Red+Simulator-Red', logsFail: true },
   { ...UNREACHABLE, name: 'closing the app loses the unsent wine', loseWhenClosed: 'cellar-outbox', fails: 'kept:2:1:Second-Red+Simulator-Red', says: /"Second Red" arrived 0 times, not once/ },
@@ -424,6 +432,7 @@ const CASES = [
   { ...NO_FRIEND, name: 'as it is' },
   { ...NO_FRIEND, name: 'the reply stays behind the keyboard', css: '.content{scroll-padding-bottom:0!important}', fails: 'friend-reply:keyboard-up', logsFail: true },
   { ...NO_FRIEND, name: 'no keyboard comes up', keyboard: 0, fails: 'friend-reply:keyboard-up' },
+  { ...NO_FRIEND, name: 'only the thin bar of a hardware keyboard comes up', keyboard: 55, fails: 'friend-reply:keyboard-up' },
   { ...NO_FRIEND, name: 'the address is looked up twice', app: 'looks the address up twice', says: /2 addresses were looked up, not 1/ },
   { ...GUEST, name: 'as it is' },
   { ...GUEST, name: 'nothing is listening', steps: async () => {}, server: 'off', fails: 'server-reached' },
