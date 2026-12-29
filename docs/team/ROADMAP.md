@@ -54,6 +54,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 ## Shipped
 
+- 2026-12-29: #869, #872 and #878 the import says spreadsheets work and lists the fields it needs and reads, and keeps the ratings right: a spreadsheet titled "Your rating" or "Tasting date" keeps its own scale, and "9/10", "4/5" and "8 out of 10" come in as written (PR #875, `gate:board`, merged on Matt's OK; QA and UX pass). Not checked on a phone: picking a file is queued. Leftovers: #877 (p1, in progress), #879, #880, #881, #887, #888.
 - 2026-12-28: #648 a flow can wait until the app has measured a message before the stand-in server comes back, which was why `relaunch-unreachable` failed on the simulator (PR #857, `gate:auto`, merged on Matt's OK; QA pass). Leftovers: #858, #860 (p2).
 - 2026-12-28: #514 the store picture run fails when a short bordered element's bottom border is on or past the picture's edge (PR #856, `gate:auto`, merged by Matt; QA pass). The rebuild on the release commit and the upload are left.
 - 2026-12-28: #648 the stand-in server can hang, drop, answer 503 or hand out short sessions, with three flows that save while it misbehaves (PR #852, `gate:auto`, merged on Matt's OK; QA pass).
