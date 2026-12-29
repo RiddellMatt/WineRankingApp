@@ -281,9 +281,11 @@ function findColumns(header: string[]): Columns {
 export function detectImportSource(header: string[], ratings: string[] = []): ImportSource {
   const keys = new Set(header.map(headerKey))
   const has = (title: string) => keys.has(headerKey(title))
-  const highest = highestPlainRating(ratings)
-  // Vivino rates out of 5, so a higher number means the file isn't one.
-  const vivinoScale = highest <= 5
+  // Vivino rates out of 5, so a file rated mostly higher isn't one. A few such
+  // cells are mistakes in a real export, and the titles stand.
+  const plain = ratings.filter((rating) => splitRating(rating).outOf == null)
+  const values = plain.map(ratingValue).filter((value): value is number => value != null && value > 0)
+  const vivinoScale = values.filter((value) => value > 5).length * 2 <= values.length
   // Enough alone: Vivino's "Scan/Review Location", and CellarTracker's record numbers.
   if (has('Scan/Review Location') && vivinoScale) return 'vivino'
   if (has('iWine') || has('iNote')) return 'cellartracker'
@@ -291,6 +293,7 @@ export function detectImportSource(header: string[], ratings: string[] = []): Im
   if (has('Your rating') && (has('Regional wine style') || has('Scan date')) && vivinoScale) return 'vivino'
   // On 100 points, everything up to 50 is the lowest score there is. A file with
   // nothing above 10 is far more likely someone's own list out of 10.
+  const highest = highestPlainRating(ratings)
   const outOfTen = highest > 0 && highest <= 10
   if (has('MasterVarietal') && has('TastingDate') && !outOfTen) return 'cellartracker'
   return 'spreadsheet'
@@ -431,7 +434,7 @@ function numbersIn(value: string): number[] {
 }
 
 /** The scale a fraction names: "9/10", "92/100", "8 out of 10". A date like 4/5/2026 isn't one. */
-const OUT_OF = /(?:\/|out of)\s*(100|10|5)(?!\.?\d|\s*\/)/i
+const OUT_OF = /(?:\/|out of)\s*(100|10|5)(?:\.0+)?(?!\.?\d|\s*\/)/i
 
 /** A rating cell's score, and the scale it names for itself if it is a fraction. */
 function splitRating(raw: string): { score: string; outOf: 5 | 10 | 100 | null } {
@@ -448,18 +451,22 @@ function highestPlainRating(ratings: string[]): number {
   return Math.max(0, ...plain.flatMap(numbersIn))
 }
 
+/** The number a score stands for. A range like "90-92" counts as its middle. */
+function ratingValue(score: string): number | null {
+  const values = numbersIn(score).slice(0, 2)
+  return values.length === 0 ? null : values.reduce((a, b) => a + b, 0) / values.length
+}
+
 /**
  * Turn a rating into Decanti's 0–10 scale.
  * Vivino rates out of 5. CellarTracker uses 100 points, where 80 is "good"
- * and 100 is perfect, so 80 → 6, 90 → 8, 100 → 10. A range like "90-92"
- * counts as its middle. A fraction is read on its own scale, not the file's.
+ * and 100 is perfect, so 80 → 6, 90 → 8, 100 → 10. A fraction is read on its
+ * own scale, not the file's.
  */
 export function toDecantiScore(raw: string, scale: 5 | 10 | 100): number | null {
   const { score: written, outOf } = splitRating(raw)
-  const values = numbersIn(written).slice(0, 2)
-  if (values.length === 0) return null
-  const value = values.reduce((a, b) => a + b, 0) / values.length
-  if (!Number.isFinite(value) || value <= 0) return null
+  const value = ratingValue(written)
+  if (value == null || !Number.isFinite(value) || value <= 0) return null
   const from = outOf ?? scale
   let score: number
   if (from === 5) score = value * 2
@@ -469,12 +476,15 @@ export function toDecantiScore(raw: string, scale: 5 | 10 | 100): number | null 
   return snapScore(Math.min(10, score))
 }
 
-/** The scale a source uses, or for a spreadsheet the smallest one its numbers fit. */
+/**
+ * The scale a source uses, or for a spreadsheet the smallest one its numbers
+ * fit. A fraction out of 10 beside them means they aren't out of 5.
+ */
 function ratingScale(source: ImportSource, ratings: string[]): 5 | 10 | 100 {
   if (source === 'vivino') return 5
   if (source === 'cellartracker') return 100
   const highest = highestPlainRating(ratings)
-  if (highest <= 5) return 5
+  if (highest <= 5 && !ratings.some((rating) => splitRating(rating).outOf === 10)) return 5
   if (highest <= 10) return 10
   return 100
 }
@@ -654,7 +664,7 @@ export function parseWineTable(
   // In CellarTracker's export "Comments" counts other people's replies: it isn't a note.
   // A trimmed export may read as a spreadsheet: there, only a column of counts is dropped.
   if (columns.note != null && headerKey(header[columns.note] ?? '') === 'comments') {
-    const trimmed = header.some((title) => headerKey(title) === 'mastervarietal')
+    const trimmed = header.some((title) => ['mastervarietal', 'tastingdate'].includes(headerKey(title)))
     const counts = body.every((row) => /^\d*$/.test(cell(row, 'note')))
     if (source === 'cellartracker' || (trimmed && counts)) delete columns.note
   }

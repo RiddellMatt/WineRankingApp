@@ -327,8 +327,12 @@ test('a CellarTracker title pair is overruled only when no rating is above 10 (#
 test('a trimmed CellarTracker file does not save the comment count as a note', () => {
   const notes = (csv: string) => lib.parseWineImport(csv, [], opts).preview.wines.map((w: { notes: string }) => w.notes)
   assert.deepEqual(notes('Wine,MasterVarietal,Rating,Comments\nA,Syrah,90,0\nB,Syrah,85,2'), ['', ''])
+  // The same with the tasting date as the CellarTracker title that is left.
+  assert.deepEqual(notes('Wine,TastingDate,Rating,Comments\nA,3/1/2024,90,0\nB,3/1/2024,85,2'), ['', ''])
   // Written comments are still notes, and so are numbers in a file with no CellarTracker column.
   assert.deepEqual(notes('Wine,MasterVarietal,Rating,Comments\nA,Syrah,90,0\nB,Syrah,85,Lovely'), ['0', 'Lovely'])
+  assert.deepEqual(notes('Wine,TastingDate,Rating,Comments\nA,3/1/2024,90,Lovely\nB,3/1/2024,85,2 bottles left'), ['Lovely', '2 bottles left'])
+  assert.deepEqual(notes('Wine,Tasting date,Rating,Comments\nA,2026-05-01,8,Lovely'), ['Lovely'])
   assert.deepEqual(notes('Wine,Rating,Comments\nA,8,2019'), ['2019'])
 })
 
@@ -349,11 +353,70 @@ test('a denominator does not change the scale of the other ratings (#878)', () =
   const scores = (...ratings: string[]) =>
     ratingsOf(['Wine,Rating', ...ratings.map((r, i) => `W${i},${r}`)].join('\n')).scores
   assert.deepEqual(scores('4/5', '3'), [8, 6])
-  assert.deepEqual(scores('9/10', '4'), [9, 8])
+  assert.deepEqual(scores('9/10', '4'), [9, 4])
   assert.deepEqual(scores('92/100', '8', '6'), [lib.toDecantiScore('92', 100), 8, 6])
   assert.deepEqual(scores('4/5', '8'), [8, 8])
   assert.deepEqual(scores('8/10', '90'), [8, 8])
   // Under an export's titles a fraction still says its own scale.
   assert.deepEqual(ratingsOf('Wine,Your rating,Scan date\nA,8/10,2026-05-01\nB,4,2026-05-02'), { source: 'vivino', scores: [8, 8] })
   assert.deepEqual(ratingsOf('iWine,Wine,Rating\n1,A,9/10'), { source: 'cellartracker', scores: [9] })
+})
+
+test('a few bad cells do not take a Vivino file off its scale (#872)', () => {
+  const full = VIVINO.split('\n')[0]
+  const file = (...ratings: string[]) =>
+    ratingsOf([full, ...ratings.map((r, i) => `W,N${i},2020,,,,4.0,2025-05-01,Home,${r},,,Red Wine`)].join('\n'))
+  // The bad cell may score anything; the others are out of 5 as before.
+  const rows: [string[], number[]][] = [
+    [['4.5', '4', '3.5', '45'], [9, 8, 7, 10]],
+    [['4.5', '4', '3.5', '8'], [9, 8, 7, 10]],
+    [['4.5', '4', '55'], [9, 8, 10]],
+    [['4.5', '4', '5.5'], [9, 8, 10]],
+    [['4.5', '4', '2019'], [9, 8, 10]],
+    [['4.5', '4', '2025-05-01'], [9, 8, 10]],
+    [['4.5', '4 better than 2018'], [9, 10]],
+    [['4.5', '18/20'], [9, 10]],
+    [['4.5', '4', '45', '8', '3'], [9, 8, 10, 10, 6]],
+  ]
+  for (const [ratings, scores] of rows) {
+    assert.deepEqual(file(...ratings), { source: 'vivino', scores }, ratings.join(' '))
+  }
+  assert.deepEqual(ratingsOf('Wine,Your rating,Scan date\nA,4.5,2025-05-01\nB,4,2025-05-01\nC,45,2025-05-01'), {
+    source: 'vivino',
+    scores: [9, 8, 10],
+  })
+})
+
+test('Vivino titles are overruled only when most ratings are above 5 (#872)', () => {
+  const file = (...ratings: string[]) =>
+    ratingsOf(['Wine,Your rating,Scan date', ...ratings.map((r, i) => `W${i},${r},2026-05-01`)].join('\n'))
+  assert.deepEqual(file('8', '6', '4'), { source: 'spreadsheet', scores: [8, 6, 4] })
+  // Exactly half is not most: the titles stand.
+  assert.deepEqual(file('8', '4'), { source: 'vivino', scores: [10, 8] })
+  // Cells with no score of their own do not count either way.
+  assert.deepEqual(file('8', '6', '', '0', '4/5'), { source: 'spreadsheet', scores: [8, 6, 8] })
+  // With one title only, it is not an export to begin with.
+  assert.deepEqual(ratingsOf('Wine,Your rating\nA,8\nB,4'), { source: 'spreadsheet', scores: [8, 4] })
+})
+
+test('plain ratings are not put on a smaller scale than a fraction out of 10 beside them (#878)', () => {
+  const scores = (...ratings: string[]) =>
+    ratingsOf(['Wine,Rating', ...ratings.map((r, i) => `W${i},${r}`)].join('\n')).scores
+  assert.deepEqual(scores('8/10', '3', '4', '5'), [8, 3, 4, 5])
+  assert.deepEqual(scores('10/10', '5', '4', '3'), [10, 5, 4, 3])
+  assert.deepEqual(scores('9/10', '4'), [9, 4])
+  assert.deepEqual(scores('7 out of 10', '2'), [7, 2])
+  // Out of 5 changes nothing, and out of 100 does not push small numbers to the bottom.
+  assert.deepEqual(scores('4/5', '3'), [8, 6])
+  assert.deepEqual(scores('92/100', '4'), [lib.toDecantiScore('92', 100), 8])
+  assert.deepEqual(scores('92/100', '8', '6'), [lib.toDecantiScore('92', 100), 8, 6])
+})
+
+test('reads a denominator written with a decimal (#878)', () => {
+  const one = (rating: string) => ratingsOf(`Wine,Rating\nA,"${rating}"`).scores[0]
+  assert.equal(one('4.5/5.0'), 9)
+  assert.equal(one('3/5.0'), 6)
+  assert.equal(one('4,5/5,0'), 9)
+  assert.equal(one('8/10.0'), 8)
+  assert.equal(one('92/100.0'), lib.toDecantiScore('92', 100))
 })
