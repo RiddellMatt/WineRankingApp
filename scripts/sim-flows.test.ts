@@ -325,6 +325,11 @@ test('a run with flows switches off the slide-to-type introduction before the ap
     'spawn U-27.2 defaults write com.apple.keyboard.ContinuousPath KeyboardContinuousPathEnabled -bool false',
   ])
   assert.ok(good.calls.indexOf(writes[1]) < good.calls.findIndex((call) => call.startsWith('launch ')))
+  // A flow with the server launches the app earlier, to see that the app reaches it.
+  const served = shoot({ ...env, SIM_FLOWS: 'friend-not-found' })
+  assert.equal(served.status, 0, served.output)
+  assert.ok(served.calls.indexOf(writes[1]) >= 0)
+  assert.ok(served.calls.indexOf(writes[1]) < served.calls.findIndex((call) => call.startsWith('launch ')), 'set before the server check launches the app')
   assert.match(good.keyboardLog, /DidShowContinuousPathIntroduction to true, reads back 1\n.*KeyboardContinuousPathEnabled to false, reads back 0\n/)
   assert.ok(!good.output.includes('was over the keyboard'))
   // A simulator that refuses the settings still runs the flow, and says so.
