@@ -105,6 +105,11 @@ elif a[0] == "bootstatus" and env("FAKE_NO_BOOT"):
     time.sleep(30)
 elif a[0] == "ui" and a[2] == "content_size":
     open(root + "/size", "w").write(a[3])
+elif a[0] == "spawn" and a[2] == "defaults":
+    if env("FAKE_NO_DEFAULTS"): sys.exit("defaults: could not write")
+    name = root + "/defaults-" + a[4] + "-" + a[5]
+    if a[3] == "write": open(name, "w").write("1" if a[7] == "true" else "0")
+    else: print(open(name).read())
 elif a[0] == "addmedia" and env("FAKE_NO_PHOTOS"):
     sys.exit("addmedia: busy")
 elif a[0] == "addmedia" and env("FAKE_PHOTOS_HANG"):
@@ -206,6 +211,7 @@ n=\${FAKE_RELAUNCHES:-$(sed -n 's/^# relaunches: //p' "$last")}
 while [ "\${n:-0}" -gt 0 ]; do echo "DECANTI_SCREEN opened=cellar" >> "$log"; n=$((n - 1)); done
 [ -z "$FAKE_RELAUNCH_CRASH" ] || printf '{}\\n{"pid": 4242, "termination": {"reasons": ["boom"]}}' > "$FAKE_ROOT/App-late.ips"
 echo '[ ]' > "$kept/commands.json"
+[ -z "$FAKE_INTRO" ] || { missed step-007-tapOnElement-Nnext UIContinuousPathIntroductionView; exit 1; }
 [ "$name" != "$FAKE_FLOW_FAILS" ] || { missed step-006-assertCondition-Photo_Library "Hello picker"; exit 1; }
 `
 
@@ -242,7 +248,7 @@ function run(script: string, env: Record<string, string>, bins: Record<string, s
       status: done.status, seen: read(seen), output: done.stdout + done.stderr, calls: read('calls.log').split('\n').filter(Boolean),
       flows: read('screenshots/flows.log').split('\n').filter((line) => line.startsWith('DECANTI_FLOW')),
       console: read('screenshots/app-console.log'), logs: existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).filter((file) => file.endsWith('.log')) : [],
-      flowLog: read('screenshots/flows.log'), textLog: read('screenshots/text-size.log'), serverLog: read('screenshots/server.log'),
+      keyboardLog: read('screenshots/keyboard.log'), flowLog: read('screenshots/flows.log'), textLog: read('screenshots/text-size.log'), serverLog: read('screenshots/server.log'),
       ios: read(`${built}/Info.plist`), serverApp: { plist: read('build/stand-in/App.app/Info.plist'), files: existsSync(join(dir, 'build/stand-in/App.app/public')) ? readdirSync(join(dir, 'build/stand-in/App.app/public')).sort() : [] },
       devices: read('screenshots/devices.log'),
       shots: existsSync(join(dir, 'screenshots')) ? readdirSync(join(dir, 'screenshots')).filter((file) => file.endsWith('.png')) : [],
@@ -307,6 +313,37 @@ test('what Maestro could see is kept when a flow fails or is stopped, and a run 
     assert.ok(!out.logs.some((file) => file.includes('hierarchy')), 'an empty file would look like an empty screen')
   }
   assert.ok(!shoot(env).logs.some((file) => file.includes('hierarchy')))
+})
+
+test('a run with flows switches off the slide-to-type introduction before the app starts, and names it if it shows', () => {
+  const env = { SIM_SCREENS: 'none', SIM_FLOWS: 'tab-bar' }
+  const good = shoot(env)
+  assert.equal(good.status, 0, good.output)
+  const writes = good.calls.filter((call) => /^spawn \S+ defaults write /.test(call))
+  assert.deepEqual(writes, [
+    'spawn U-27.2 defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true',
+    'spawn U-27.2 defaults write com.apple.keyboard.ContinuousPath KeyboardContinuousPathEnabled -bool false',
+  ])
+  assert.ok(good.calls.indexOf(writes[1]) < good.calls.findIndex((call) => call.startsWith('launch ')))
+  // A flow with the server launches the app earlier, to see that the app reaches it.
+  const served = shoot({ ...env, SIM_FLOWS: 'friend-not-found' })
+  assert.equal(served.status, 0, served.output)
+  assert.ok(served.calls.indexOf(writes[1]) >= 0)
+  assert.ok(served.calls.indexOf(writes[1]) < served.calls.findIndex((call) => call.startsWith('launch ')), 'set before the server check launches the app')
+  assert.match(good.keyboardLog, /DidShowContinuousPathIntroduction to true, reads back 1\n.*KeyboardContinuousPathEnabled to false, reads back 0\n/)
+  assert.ok(!good.output.includes('was over the keyboard'))
+  // A simulator that refuses the settings still runs the flow, and says so.
+  const refused = shoot({ ...env, FAKE_NO_DEFAULTS: '1' })
+  assert.equal(refused.status, 0, refused.output)
+  assert.match(refused.keyboardLog, /couldn't set com\.apple\.keyboard\.preferences DidShowContinuousPathIntroduction to true/)
+  const covered = shoot({ ...env, FAKE_INTRO: '1' })
+  assert.equal(covered.status, 1)
+  assert.match(covered.output, /slide-to-type introduction \(UIContinuousPathIntroductionView\) was over the keyboard when a step missed/)
+  // Screens alone type nothing, so nothing is set for them.
+  assert.ok(!shoot({ SIM_SCREENS: 'menu' }).calls.some((call) => call.startsWith('spawn ') && call.includes(' defaults ')))
+  const flow = readFileSync(join(ROOT, 'mobile/flows/friend-not-found.yaml'), 'utf8')
+  assert.equal([...flow.matchAll(/id: "UIContinuousPathIntroductionView"/g)].length, 2, 'seen and tapped by its own identifier')
+  assert.ok(flow.indexOf('UIContinuousPathIntroductionView') < flow.indexOf('- tapOn: "[Nn]ext'))
 })
 
 test('text that did not grow fails the flow too', () => {

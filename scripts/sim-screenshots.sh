@@ -541,6 +541,25 @@ keep_hierarchy() {
   PROBLEM="$PROBLEM; what was on screen when a step missed is in $2"
 }
 
+# A simulator that has never typed puts iOS's slide-to-type introduction over its
+# first keyboard, and no key can be tapped (build 6b3308fb3bb6ddfaccf4b96e, iOS 16.4).
+# Before any launch: mark it as shown, and turn slide-to-type off (the setting
+# fastlane's "disable_slide_to_type" writes). Apple documents neither, so this says
+# what it set and goes on: a flow that meets it anyway dismisses it, or names it.
+quiet_keyboard() {
+  local setting domain key value got
+  for setting in "com.apple.keyboard.preferences DidShowContinuousPathIntroduction true" \
+    "com.apple.keyboard.ContinuousPath KeyboardContinuousPathEnabled false"; do
+    read -r domain key value <<< "$setting"
+    if run_limited 60 xcrun simctl spawn "$UDID" defaults write "$domain" "$key" -bool "$value"; then
+      got=$(run_limited 60 xcrun simctl spawn "$UDID" defaults read "$domain" "$key" 2>/dev/null) || got=""
+      echo "$NAME keyboard: set $domain $key to $value, reads back ${got:-nothing}"
+    else
+      echo "$NAME keyboard: couldn't set $domain $key to $value"
+    fi
+  done 2>&1 | tee -a "$OUT/keyboard.log"
+}
+
 # One Maestro flow, $1, at text size $2. Ends in one DECANTI_FLOW line.
 STUCK=0
 run_flow() {
@@ -601,6 +620,9 @@ run_flow() {
         PROBLEM="Maestro stopped with exit code $code; its log is $label.log"
       fi
       [ "$code" -eq 0 ] || keep_hierarchy "$dir" "$label-hierarchy.log"
+      if grep -qF UIContinuousPathIntroductionView "$OUT/$label-hierarchy.log" 2>/dev/null; then
+        PROBLEM="$PROBLEM; iOS's slide-to-type introduction (UIContinuousPathIntroductionView) was over the keyboard when a step missed, so no key under it could be tapped"
+      fi
       # Each flow's launchApp only brings the running app forward, but it would
       # start one that had quit, and the flow could then pass. Only a flow that
       # says how often it restarts the app itself has another rule.
@@ -813,6 +835,7 @@ for want in "${WANTED[@]}"; do
     || stop "The simulator $NAME didn't boot within $BOOT_WAIT seconds, so nothing was checked."
   xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
   INSTALLED=""
+  [ -z "$FLOWS" ] || quiet_keyboard
   # First of all, as it costs least and decides the most.
   if [ -n "$SERVER_FLOWS" ]; then
     prove_server  # Each screen or flow below then installs the app it needs.
