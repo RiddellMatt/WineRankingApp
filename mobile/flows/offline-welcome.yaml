@@ -1,0 +1,99 @@
+# The welcome screen and the guide while the app believes the phone has no connection (#412, #648). LAYOUT ONLY: the
+# stand-in server tells the app so, and the simulator itself is online. It never shows what a phone in airplane mode does.
+# First with the app open, then opened again without a connection; then, as a guest, all six steps of the guide.
+# Run it at the default text size and at the largest: SIM_TEXT_SIZES="large accessibility-extra-extra-extra-large".
+# screen: welcome-offline
+# fresh: yes
+# server: yes
+# relaunches: 1
+# needs: server-reached start-empty welcome welcome-offline:1 reopened:2:signed-out welcome-offline:2 guest empty-cellar guide-offline:1 guide-offline:2 guide-offline:3 guide-offline:4 guide-offline:5 guide-offline:6
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=welcome').ok}
+- extendedWaitUntil:
+    visible: "You.re offline\\. Some things won.t load.*"
+    timeout: 15000
+- takeScreenshot: dropped
+# Measured first, or closing the app would take the measurement with it.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=welcome-offline:1').ok}
+- launchApp:
+    stopApp: true
+    permissions: {}
+- extendedWaitUntil:
+    visible: "You.re offline\\. Some things won.t load.*"
+    timeout: 30000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=welcome-offline:2').ok}
+- takeScreenshot: opened-offline
+- extendedWaitUntil:
+    notVisible: "You.re offline\\. Some things won.t load.*"
+    timeout: 15000
+- tapOn: "Try it first, no account needed"
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 30000
+- tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible: "Tried ?\\(0\\)"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "More"
+- extendedWaitUntil:
+    visible: "Ranking preference.*"
+    timeout: 15000
+# Short, slow swipes, as in menu-scan, until the row two below "App tour" shows: then that one is clear of the tab bar.
+- repeat:
+    times: 20
+    while:
+      notVisible: "Terms of use"
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- tapOn: "App tour.*"
+- extendedWaitUntil:
+    visible: "1 of 6"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline').ok}
+- extendedWaitUntil:
+    visible: "You.re offline\\. Some things won.t load.*"
+    timeout: 15000
+# On to the next step only once this one was measured.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:1').ok}
+- takeScreenshot: guide-1
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "2 of 6"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:2').ok}
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "3 of 6"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:3').ok}
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "4 of 6"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:4').ok}
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "5 of 6"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:5').ok}
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "6 of 6"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:6').ok}
+- takeScreenshot: guide-6
+- tapOn: "Not now"
+- extendedWaitUntil:
+    notVisible: "6 of 6"
+    timeout: 15000

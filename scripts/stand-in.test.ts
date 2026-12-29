@@ -7,7 +7,7 @@ import { after, test } from 'node:test'
 import { createServer } from 'vite'
 import { TEST_SERVER_KEY } from '../src/lib/testServer.ts'
 import { SECOND_USER_ID } from './harness/backend.mjs'
-import { createStandIn, FRIEND_FLOW, PHOTO_FLOW, REFUSED_FRIEND } from './harness/standIn.mjs'
+import { createStandIn, FRIEND_FLOW, PHOTO_FLOW, REFUSED_FRIEND, WISH_FLOW } from './harness/standIn.mjs'
 
 // The simulator's stand-in server (#648) over real HTTP, and what decides
 // whether a build of the app may use one.
@@ -135,7 +135,7 @@ const soon = () => AbortSignal.timeout(400)
 test('normal: it answers, and does again after any other mode', async () => {
   const server = await standIn()
   const guest = await server.guest()
-  for (const other of ['hang', 'drop', 'error', 'short-token']) {
+  for (const other of ['hang', 'drop', 'error', 'offline', 'short-token']) {
     assert.deepEqual(await server.mode(other), { ok: true, line: `DECANTI_SERVER_MODE ${other}${other === 'short-token' ? ' seconds=100' : ''}` })
     assert.deepEqual(await server.mode('normal'), { ok: true, line: 'DECANTI_SERVER_MODE normal' })
     assert.equal(await outcome(server.save(guest, {}, { signal: soon() })), 201, other)
@@ -182,6 +182,18 @@ test('error: everything is answered 503, in a way the web view lets the app read
   const refused = await server.save(guest)
   assert.deepEqual([refused.status, refused.headers.get('access-control-allow-origin'), await refused.json()], [503, '*', { message: 'Service Unavailable' }])
   assert.match(await server.verdict(), /FAIL .* wines=0 .* lost-to-error=1: a wine arrived 0 times/)
+})
+
+test('offline: it drops everything as drop does, and says so to an app that asks about its phone', async () => {
+  const server = await standIn()
+  const phone = async () => (await (await fetch(`${server.at}/stand-in/phone`)).json() as { online: boolean }).online
+  for (const [mode, online] of [['normal', true], ['offline', false], ['drop', true], ['hang', true], ['offline', false], ['normal', true]] as const) {
+    await server.mode(mode)
+    assert.equal(await phone(), online, mode)
+  }
+  await server.mode('offline')
+  assert.equal(await outcome(server.ask('/auth/v1/settings')), 'dropped')
+  assert.match(await server.verdict(), / lost-to-offline=1:/)
 })
 
 test('short-token: a session ends when it says, is then refused as run out, and can be renewed', async () => {
@@ -382,6 +394,8 @@ const setPhoto = (server: Server, { token, id }: Person, url: string | null) => 
 const newPhoto = (server: Server) => `${server.at}/storage/v1/object/public/${PHOTO_AT}?v=2`
 
 type Step = (server: Server, person: Person) => Promise<unknown>
+const askPhone: Step = (server) => fetch(`${server.at}/stand-in/phone`)
+const wish: Step = (server, person) => server.save(person, { status: 'wishlist' })
 const OPEN_STORIES: Record<string, { begin: (server: Server) => Promise<Person>; steps: Record<string, Step>; breaks: [string, Record<string, Step>, RegExp][] }> = {
   'friend-request-fails': {
     begin: (server) => signIn(server),
@@ -404,6 +418,37 @@ const OPEN_STORIES: Record<string, { begin: (server: Server) => Promise<Person>;
       ['Try it first not tapped', { tryIt: async () => {} }, /: no connection check was dropped, so "Try it first" was never refused$/],
       ['a guest asked for all the same', { tryIt: async (server) => { await outcome(server.ask('/auth/v1/settings')); await outcome(server.ask('/auth/v1/signup', { method: 'POST', body: {} })) } }, /: a guest account was asked for without a connection$/],
       ['a guest made', { drop: async (server) => { await server.guest(); await server.mode('drop') } }, /: 1 guest accounts were made$/],
+    ],
+  },
+  'offline-welcome': {
+    begin: async () => ({ token: '', id: '' }),
+    steps: { drop: (server) => server.mode('offline'), hears: askPhone, back: (server) => server.mode('normal'), tryIt: (server) => server.guest() },
+    breaks: [
+      ['the app never asks', { hears: async () => {} }, /: the app never heard that the phone is offline$/],
+      ['never offline', { drop: async () => {} }, /: the app never heard that the phone is offline$/],
+      ['no guest', { tryIt: async () => {} }, /: 0 guest accounts were made, not 1$/],
+      ['somebody signed in', { tryIt: async (server) => { await server.guest(); await signIn(server) } }, /: somebody signed in$/],
+      ['a wine saved', { tryIt: async (server) => server.save(await server.guest()) }, /: a wine was changed$/],
+    ],
+  },
+  'offline-badge': {
+    begin: (server) => signIn(server, WISH_FLOW),
+    steps: { drop: (server) => server.mode('offline'), try: (server, person) => outcome(server.beginSave(person)), back: (server) => server.mode('normal'), save: wish },
+    breaks: [
+      ['the save got through at once', { try: async () => {} }, /: nothing was tried without a connection$/],
+      ['the wine never came', { save: async () => {} }, /: a wine arrived 0 times, not once$/],
+      ['it came twice', { save: async (server, person) => { await wish(server, person); await wish(server, person) } }, /: a wine arrived 2 times, not once$/],
+      ['it was one they tried', { save: (server, person) => server.save(person) }, /: "Simulator Red" \(tried\) came by POST, not "Simulator Red" \(wishlist\) from this person$/],
+      ['another wine', { save: (server, person) => server.save(person, { name: 'Another', status: 'wishlist' }) }, /: "Another" \(wishlist\) came by POST/],
+    ],
+  },
+  'pro-sheet': {
+    begin: (server) => signIn(server),
+    steps: { drop: (server) => server.mode('offline'), hears: askPhone, back: (server) => server.mode('normal') },
+    breaks: [
+      ['the app never asks', { hears: async () => {} }, /: the app never heard that the phone is offline$/],
+      ['a guest made', { back: async (server) => { await server.mode('normal'); await server.guest() } }, /1 guest accounts were made/],
+      ['a wine saved', { back: async (server, person) => { await server.mode('normal'); await server.save(person) } }, /a wine was changed/],
     ],
   },
   'unsent-comes-back': {
@@ -464,6 +509,15 @@ test('those flows type in what the server knows, and only photo-unreachable’s 
   assert.deepEqual(typed('way-in-unreachable'), [FRIEND_FLOW.email, FRIEND_FLOW.password])
   assert.deepEqual(typed('photo-unreachable'), [PHOTO_FLOW.email, PHOTO_FLOW.password])
   assert.deepEqual(typed('unsent-comes-back'), ['Simulator Red', 'Second Red'])
+  assert.deepEqual(typed('pro-sheet'), [FRIEND_FLOW.email, FRIEND_FLOW.password])
+  assert.deepEqual(typed('offline-badge'), [WISH_FLOW.email, WISH_FLOW.password, 'Simulator Red'])
+  // Curator takes three wines to try, so the one typed in is the third. Nobody else has any.
+  for (const [flow, wishes] of [[WISH_FLOW, 2], [FRIEND_FLOW, 0]] as const) {
+    const server = await standIn()
+    const person = await signIn(server, flow)
+    const kept = await (await server.ask(`/rest/v1/wines?select=*&user_id=eq.${person.id}`, { token: person.token })).json() as { status: string }[]
+    assert.deepEqual(kept.map(({ status }) => status), Array<string>(wishes).fill('wishlist'))
+  }
   for (const [flow, photo] of [[PHOTO_FLOW, true], [FRIEND_FLOW, false]] as const) {
     const server = await standIn()
     const person = await signIn(server, flow)

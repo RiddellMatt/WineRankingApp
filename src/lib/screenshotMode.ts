@@ -17,8 +17,9 @@ export const SCREENSHOT_EVENT = 'decanti:screenshot'
 // core, then the plain one; `ocr-plain` runs the plain core only.
 // `first-run` opens the app with nothing seeded or answered (src/screenshot/startCellar.ts).
 // `welcome` is the same in a build with a stand-in server, where a new person first meets the welcome screen.
+// `welcome-offline` is `welcome` for a flow that has the app believe the phone lost its connection (src/screenshot/standInPhone.ts).
 // `menu` to `quiz` show real screens with sample data (src/screenshot/sampleScreens.ts).
-export const SCREENSHOT_SCREENS = ['cellar', 'add', 'recap', 'toasts', 'menu', 'menu-save', 'pro', 'share', 'after-save', 'rank', 'wine', 'ranking', 'shop', 'badge-tiers', 'quiz', 'first-run', 'welcome', 'ocr', 'ocr-plain'] as const
+export const SCREENSHOT_SCREENS = ['cellar', 'add', 'recap', 'toasts', 'menu', 'menu-save', 'pro', 'share', 'after-save', 'rank', 'wine', 'ranking', 'shop', 'badge-tiers', 'quiz', 'first-run', 'welcome', 'welcome-offline', 'ocr', 'ocr-plain'] as const
 export type ScreenshotScreen = (typeof SCREENSHOT_SCREENS)[number]
 
 /** Carries the sample menu to MenuScan, which shows it as scan results. */

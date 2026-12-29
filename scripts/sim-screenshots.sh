@@ -69,6 +69,10 @@
 #                                 "DECANTI_SERVER_CHECK PASS name=<flow>" as well. Such a flow can make
 #                                 the server hang, drop, err or give out short sessions:
 #                                   - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=hang').ok}
+#   # store: yes                  with "server: yes": a stand-in for the App Store too, so the Pro
+#                                 sheet has prices. Can't be mixed with other server flows.
+# A flow whose screen is "welcome-offline" can also set the mode "offline", and the app then
+# believes the phone has no connection. That checks layout, never what a phone does.
 # Any DECANTI_LAYOUT, DECANTI_NATIVE or DECANTI_DATA FAIL fails a flow or a screen. A sample
 # screen with a measurement of its own also has to log its PASS.
 # SIM_RUNTIME: run on this iOS version (16.2) and no other.
@@ -306,7 +310,7 @@ screen_needs() {
     badge-tiers) echo badge-tiers ;;
     quiz) echo quiz-grapes ;;
     first-run) echo empty-cellar ;;
-    welcome) echo welcome ;;
+    welcome | welcome-offline) echo welcome ;;
   esac
 }
 

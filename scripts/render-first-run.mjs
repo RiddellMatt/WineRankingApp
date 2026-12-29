@@ -25,7 +25,7 @@ import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import sharp from 'sharp'
-import { createStandIn, FRIEND_FLOW, PHOTO_FLOW, REFUSED_FRIEND } from './harness/standIn.mjs'
+import { createStandIn, FRIEND_FLOW, PHOTO_FLOW, REFUSED_FRIEND, WISH_FLOW } from './harness/standIn.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const { chromium } = createRequire(import.meta.url)(join(execSync('npm root -g').toString().trim(), 'playwright'))
@@ -39,7 +39,7 @@ const SHORT_MENU = await sharp(MENU).composite([{ input: { create: { width: 1200
 const NO_MENU = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#5a7d4f' } }).jpeg().toBuffer()
 
 /** Runs before the app: the phone's file plugin and its tab bar. */
-function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app, keyboard, noGuestWhenReopened }) {
+function pretendPhone({ store, screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app, keyboard, noGuestWhenReopened }) {
   // Kept when a flow closes the app and opens it again, as a phone does.
   const stored = (name, start) => {
     const held = JSON.parse(sessionStorage.getItem(name)) ?? start
@@ -54,13 +54,14 @@ function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css
   const plugin = (name, ...methods) => ({ name, methods: methods.map((method) => ({ name: method, rtype: method === 'addListener' ? 'callback' : 'promise' })) })
   const keyboardHears = {}
   window.Capacitor = {
-    PluginHeaders: [plugin('Filesystem', 'readFile', 'writeFile', 'appendFile'), plugin('Preferences', 'get', 'set', 'remove'), plugin('PushNotifications', 'checkPermissions', 'requestPermissions'), plugin('SplashScreen', 'hide'), plugin('TabBar', 'show', 'hide', 'setTabs', 'addListener', 'removeAllListeners'), ...(keyboard === undefined ? [] : [plugin('Keyboard', 'addListener', 'setScroll', 'hide')])],
+    PluginHeaders: [plugin('Filesystem', 'readFile', 'writeFile', 'appendFile'), plugin('Preferences', 'get', 'set', 'remove'), plugin('PushNotifications', 'checkPermissions', 'requestPermissions'), plugin('SplashScreen', 'hide'), plugin('TabBar', 'show', 'hide', 'setTabs', 'addListener', 'removeAllListeners'), ...(store ? [plugin('Purchases', 'setLogLevel', 'configure', 'logIn', 'logOut', 'isAnonymous', 'enableAdServicesAttributionTokenCollection', 'getOfferings', 'getProducts', 'checkTrialOrIntroductoryPriceEligibility', 'getCustomerInfo', 'invalidateCustomerInfoCache', 'getAppUserID', 'purchasePackage', 'restorePurchases')] : []), ...(keyboard === undefined ? [] : [plugin('Keyboard', 'addListener', 'setScroll', 'hide')])],
     nativePromise: async (name, method, { path, data, key, value } = {}) => {
       if (name === 'PushNotifications') {
         if (method === 'requestPermissions') window.notificationsAsked = (window.notificationsAsked ?? 0) + 1
         return { receive: again || window.notificationsAsked ? 'denied' : 'prompt' }
       }
       if (name === 'Preferences') return method === 'get' ? { value: kept[key] ?? null } : void (method === 'set' ? (kept[key] = value) : delete kept[key])
+      if (name === 'Purchases') throw new Error(`the real store was asked: ${method}`)
       if (name !== 'Filesystem') return {}
       if (method === 'readFile' || method === 'appendFile') if (!(path in files)) throw new Error('File does not exist.')
       if (method === 'readFile') return { data: files[path] }
@@ -209,7 +210,7 @@ const press = async (target) => {
   const why = await target.evaluate((el) => {
     const { left, right, top, bottom } = el.getBoundingClientRect()
     const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
-    const low = el.closest('[role="dialog"], [role="alertdialog"], .modal') ? 667 : 583
+    const low = el.closest('[role="dialog"], [role="alertdialog"], .modal, .auth-screen') ? 667 : 583
     return top < 20 || bottom > low ? `it is at ${top.toFixed(0)} to ${bottom.toFixed(0)}` : hit && (el.contains(hit) || hit.contains(el)) ? '' : `"${hit?.className}" covers it`
   })
   if (why) throw new Error(`a tap would miss ${target}: ${why}`)
@@ -474,6 +475,105 @@ const photoUnreachable = async (page, mode) => {
   await removePhoto(page)
   await page.getByText('Profile photo removed.').waitFor()
 }
+// The flows in which the app believes there is no connection (`welcome-offline`). The real tab bar isn't on the welcome screen.
+const bars = async (page, bottom) => (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 20, bottom } })
+const pill = (page, state = 'visible') => page.locator('.offline-banner').waitFor({ state })
+const offlineWelcome = async (page, mode) => {
+  await mode('offline&after-seen=welcome')
+  await pill(page)
+  await mode('offline&after-seen=welcome-offline:1')
+  await picture(page, 'offline-welcome-dropped')
+  await reopen(page)
+  await bars(page, 0)
+  await pill(page)
+  await mode('normal&after-seen=welcome-offline:2')
+  await pill(page, 'hidden')
+  await press(page.getByRole('button', { name: 'Try it first, no account needed' }))
+  await page.waitForFunction(() => document.querySelector('.content') && window.tapTab)
+  await bars(page, 84)
+  await page.getByText('Tried (0)').waitFor()
+  await page.waitForTimeout(3000)
+  await page.evaluate(() => window.tapTab('more'))
+  const row = page.getByRole('link', { name: 'Terms of use' })
+  await row.waitFor()
+  for (let n = 0; n < 20 && (await row.boundingBox()).y > 660; n++) await page.evaluate(() => document.querySelector('.settings-menu').closest('.content').scrollBy(0, 133))
+  await press(page.getByRole('button', { name: /^App tour/ }))
+  await page.getByText('1 of 6').waitFor()
+  await mode('offline')
+  await pill(page)
+  for (let step = 1; step <= 6; step++) {
+    await page.getByText(`${step} of 6`).waitFor()
+    await mode(`offline&after-seen=guide-offline:${step}`)
+    if (step === 1 || step === 6) await picture(page, `offline-welcome-guide-${step}-${await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)}`)
+    await press(page.getByRole('button', { name: step < 6 ? 'Next' : 'Not now' }))
+  }
+}
+const offlineBadge = async (page, mode) => {
+  await typeSignIn(page, WISH_FLOW, 'offline-badge')
+  await signedInEmpty(page)
+  await page.evaluate(() => window.tapTab('scan'))
+  const wish = page.getByText('Want to try it later? Save to your wishlist')
+  await wish.waitFor()
+  await mode('offline')
+  await pill(page)
+  await press(wish)
+  await page.getByPlaceholder('e.g. Barolo Riserva').fill('Simulator Red')
+  await press(page.getByRole('radio', { name: 'Red', exact: true }))
+  await press(page.getByRole('button', { name: 'Add to wishlist' }))
+  await mode('normal&after-seen=badge-toast:over-both')
+  await pill(page, 'hidden')
+}
+/** offline-badge, with the toast naming another badge from the moment it shows. */
+const otherBadge = async (page, mode) => {
+  await page.evaluate(() => new MutationObserver(() => {
+    const title = document.querySelector('.badge-toast-title')
+    if (title && title.textContent !== 'First Pour unlocked') title.textContent = 'First Pour unlocked'
+  }).observe(document, { subtree: true, childList: true, characterData: true }))
+  await offlineBadge(page, mode)
+}
+/** A fault that comes only once the flow has got this far. */
+const onceAfter = (page, mode, at, content) => async (next) => {
+  await mode(next)
+  if (next !== at) return
+  await page.addStyleTag({ content })
+  // And in the page that is opened next.
+  await page.addInitScript((css) => document.addEventListener('DOMContentLoaded', () => document.head.appendChild(document.createElement('style')).append(css)), content)
+}
+// Late enough that the sheet, which holds the plans still when the trial steps come or go, doesn't make up for it.
+const DROP = '@keyframes drop{to{transform:translateY(20px)}}'
+const proSheet = async (page, mode) => {
+  await typeSignIn(page, FRIEND_FLOW, 'pro-sheet')
+  await signedInEmpty(page)
+  await page.evaluate(() => window.tapTab('more'))
+  const [open, down, close] = [/^Decanti Pro/, 'Go to plans', 'Close'].map((name) => page.getByRole('button', { name }))
+  await press(open)
+  await down.waitFor()
+  await mode('normal&after-seen=pro-top:online:24')
+  await picture(page, 'pro-sheet-top')
+  await press(down)
+  await mode('normal&after-seen=pro-plans:online:24')
+  await picture(page, 'pro-sheet-plans')
+  await press(page.getByRole('radio', { name: /^Monthly/ }))
+  await mode('normal&after-seen=pro-chose:monthly:online:24')
+  await press(page.getByRole('radio', { name: /^Yearly/ }))
+  await mode('normal&after-seen=pro-chose:yearly:online:24')
+  await press(close)
+  await page.locator('.pro-paywall').waitFor({ state: 'detached' })
+  await mode('offline')
+  await pill(page)
+  await press(open)
+  await down.waitFor()
+  await mode('offline&after-seen=pro-top:offline:24')
+  await picture(page, 'pro-sheet-offline-top')
+  await press(down)
+  await mode('offline&after-seen=pro-plans:offline:24')
+  await picture(page, 'pro-sheet-offline-plans')
+  await mode('normal&after-seen=pro-parts:offline:24')
+  await pill(page, 'hidden')
+  await mode('normal&after-seen=pro-close:back:24')
+  await picture(page, 'pro-sheet-back')
+  await press(close)
+}
 const REFUSED = { flow: 'friend-request-fails', screen: 'welcome', steps: friendRequestFails, keyboard: 260 }
 const LARGEST = ':root{font-size:24px!important}'
 const WAY_IN = { flow: 'way-in-unreachable', screen: 'welcome', steps: wayInUnreachable, keyboard: 260, css: LARGEST }
@@ -482,6 +582,9 @@ const WAY_IN_DEFAULT = { ...WAY_IN, css: ':root{font-size:16px!important}', need
 const byPassword = (page, mode, seconds) => wayInUnreachable(page, mode, seconds, tapPassword)
 const UNSENT = { flow: 'unsent-comes-back', screen: 'welcome', steps: unsentComesBack }
 const PHOTO = { flow: 'photo-unreachable', screen: 'welcome', steps: photoUnreachable, keyboard: 260 }
+const OFFLINE = { flow: 'offline-welcome', screen: 'welcome-offline', steps: offlineWelcome, bottom: 0 }
+const BADGE = { flow: 'offline-badge', screen: 'welcome-offline', steps: offlineBadge, keyboard: 260 }
+const PRO = { flow: 'pro-sheet', screen: 'welcome-offline', steps: proSheet, keyboard: 260, css: LARGEST, store: true }
 const NO_FRIEND = { flow: 'friend-not-found', screen: 'welcome', steps: friendNotFound, keyboard: 260 }
 const NO_ANSWER = { flow: 'save-no-answer', screen: 'welcome', steps: saveNoAnswer }
 const EXPIRED = { flow: 'expired-guest', screen: 'welcome', steps: expiredGuest }
@@ -596,6 +699,33 @@ const CASES = [
   { ...PHOTO, name: 'the message is cut off inside its box', css: '.account-flash p{max-height:14px;overflow:hidden}', fails: 'photo-said:remove-failed', logsFail: true },
   { ...PHOTO, name: 'the new photo is sent twice', app: 'sends the photo twice', says: /2 photos came, not 1/ },
   { ...PHOTO, name: 'the server stays in reach', modes: { drop: 'normal' }, fails: 'photo-said:remove-failed', says: /0 photo changes were dropped/ },
+  { ...OFFLINE, name: 'as it is' },
+  { ...OFFLINE, name: 'as it is, at the largest text', css: LARGEST },
+  { ...OFFLINE, name: 'the pill lies over the ways in', css: 'html.is-offline:has(.auth-welcome) .offline-banner{bottom:150px!important}', fails: 'welcome-offline:1', logsFail: true },
+  { ...OFFLINE, name: 'the pill lies over the legal links, opened again', steps: (page, mode) => offlineWelcome(page, onceAfter(page, mode, 'offline&after-seen=welcome-offline:1', 'html.is-offline:has(.auth-welcome) .auth-legal{position:fixed;bottom:20px;z-index:0}')), fails: 'welcome-offline:2', logsFail: true },
+  { ...OFFLINE, name: 'the app is never told', modes: { 'offline&after-seen=welcome': 'drop' }, fails: 'welcome-offline:1' },
+  { ...OFFLINE, name: 'the pill is under the clock in the guide', css: 'html.is-offline.user-guide-open .offline-banner{top:0!important}', fails: 'guide-offline:1', logsFail: true },
+  { ...OFFLINE, name: 'the pill lies over the last step’s buttons', steps: (page, mode) => offlineWelcome(page, onceAfter(page, mode, 'offline&after-seen=guide-offline:5', 'html.is-offline.user-guide-open .offline-banner{top:300px!important;bottom:auto!important}')), fails: 'guide-offline:6', logsFail: true },
+  { ...OFFLINE, name: 'two guests are made', app: 'makes two guests', says: /2 guest accounts were made/ },
+  { ...BADGE, name: 'as it is' },
+  { ...BADGE, name: 'another badge is in its place', steps: otherBadge, fails: 'badge-toast:over-both' },
+  { ...BADGE, name: 'the badge lies over the message', css: '.badge-toast-stack{transform:translateX(-50%)!important}', fails: 'badge-toast:over-both', logsFail: true },
+  { ...BADGE, name: 'the badge stays up once the pill has gone', css: '.badge-toast-stack{bottom:284px!important;transform:translateX(-50%)!important}', fails: 'badge-toast:came-down', logsFail: true },
+  { ...BADGE, name: 'the app is never told', modes: { offline: 'normal' }, fails: 'badge-toast:over-both', says: /nothing was tried without a connection/ },
+  { ...BADGE, name: 'the wine is sent twice', app: 'sends the wine twice', says: /a wine arrived 2 times, not once/ },
+  { ...PRO, name: 'as it is' },
+  { ...PRO, name: 'there is no store', store: false, fails: 'pro-top:online:24' },
+  { ...PRO, name: 'nothing shows that there is more below', css: `${LARGEST}.pro-paywall-cue{display:none!important}`, fails: 'pro-top:online:24', logsFail: true },
+  { ...PRO, name: 'the header scrolls away', css: `${LARGEST}.pro-paywall>.modal-header{position:static!important}`, fails: 'pro-parts:online:24', logsFail: true },
+  { ...PRO, name: 'the sheet ends under the tab bar', css: `${LARGEST}.pro-paywall-links{margin-bottom:-90px!important}`, fails: 'pro-parts:online:24', logsFail: true },
+  { ...PRO, name: 'the monthly price is cut off', css: `${LARGEST}.pro-paywall-plan-price{max-width:110px;overflow:hidden;white-space:nowrap}`, fails: 'pro-plans:online:24', logsFail: true },
+  { ...PRO, name: 'choosing Monthly moves the plans', css: `${LARGEST}${DROP}.pro-paywall-plans:has(.pro-paywall-plan:last-child.selected){animation:drop 1ms 100ms forwards}`, fails: 'pro-chose:monthly:online:24', logsFail: true },
+  { ...PRO, name: 'choosing Yearly again moves the plans', steps: (page, mode) => proSheet(page, onceAfter(page, mode, 'normal&after-seen=pro-chose:monthly:online:24', `${DROP}.pro-paywall-plans:has(.pro-paywall-plan:first-child.selected){animation:drop 1ms 100ms forwards}`)), fails: 'pro-chose:yearly:online:24', logsFail: true },
+  { ...PRO, name: 'the pill lies over the header', css: `${LARGEST}html.is-offline .offline-banner{top:40px!important;bottom:auto!important}`, fails: 'pro-top:offline:24', logsFail: true },
+  { ...PRO, name: 'the end of the sheet can’t be scrolled clear of the pill', css: `${LARGEST}.pro-paywall{--offline-sheet-space:0px!important}`, fails: 'pro-parts:offline:24', logsFail: true },
+  { ...PRO, name: 'the pill lies over a price', steps: (page, mode) => proSheet(page, onceAfter(page, mode, 'offline&after-seen=pro-top:offline:24', 'html.is-offline:has(.pro-paywall-cue:not(.is-below)) .offline-banner{bottom:300px!important}')), fails: 'pro-plans:offline:24', logsFail: true },
+  { ...PRO, name: 'Close is gone once the connection is back', steps: (page, mode) => proSheet(page, onceAfter(page, mode, 'normal&after-seen=pro-parts:offline:24', '.pro-paywall .sheet-close{visibility:hidden}')), fails: 'pro-close:back:24', logsFail: true },
+  { ...PRO, name: 'the app is never told', modes: { offline: 'normal' }, fails: 'pro-top:offline:24', says: /never heard that the phone is offline/ },
   { ...GUEST, name: 'as it is' },
   { ...GUEST, name: 'the app is left and returned to first', steps: leftFirst(firstRunAsGuest) },
   { ...GUEST, name: 'nothing is listening', steps: async () => {}, server: 'off', fails: 'server-reached' },
@@ -631,11 +761,11 @@ function breakServer(standIn, how) {
 }
 
 const dists = []
-function build(server = '') {
+function build(server = '', store = '') {
   const dist = mkdtempSync(join(tmpdir(), 'first-run-dist-'))
   dists.push(dist)
   execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'mobile', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], {
-    cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, VITE_SCREENSHOT_MODE: '1', VITE_TEST_SERVER: server, VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_POSTHOG_KEY: '' },
+    cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, VITE_SCREENSHOT_MODE: '1', VITE_TEST_SERVER: server, VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_POSTHOG_KEY: '', VITE_REVENUECAT_IOS_API_KEY: store },
   })
   return dist
 }
@@ -657,6 +787,7 @@ async function serve(dist) {
 
 let browser
 let files
+let shop
 let wrong = false
 const cases = CASES.filter(({ flow }) => !args.flow || flow === args.flow)
 if (cases.length === 0) throw new Error(`There is no flow '${args.flow}'.`)
@@ -669,10 +800,12 @@ try {
     const probe = createStandIn()
     port = (await probe.listen(0)).port
     await new Promise((done) => probe.server.close(done))
-    files = await serve(build(`http://127.0.0.1:${port}`))
+    // As scripts/stand-in-bundle.sh makes them: only a flow with a stand-in store has that in its bundle.
+    if (cases.some(({ flow, store }) => served(flow) && !store)) files = await serve(build(`http://127.0.0.1:${port}`))
+    if (cases.some(({ store }) => store)) shop = await serve(build(`http://127.0.0.1:${port}`, 'appl_decanti-stand-in'))
   }
   browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] })
-  for (const { flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', needs = needsOf(flow), server, modes = {}, seconds = 100, says, asks = flow, ...phone } of cases) {
+  for (const { flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', needs = needsOf(flow), server, modes = {}, seconds = 100, says, asks = flow, bottom = 84, ...phone } of cases) {
     const own = served(flow)
     const standIn = own && server !== 'off' ? createStandIn({ log: () => {} }) : null
     if (standIn) {
@@ -682,7 +815,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' })
     const page = await context.newPage()
     page.setDefaultTimeout(30_000)
-    await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 20, bottom: 84 } })
+    await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 20, bottom } })
     if (!own) await context.route('**/*', async (route) => {
       const { pathname, host } = new URL(route.request().url())
       if (host !== 'localhost' || (noReader && pathname.startsWith('/ocr/'))) return route.abort()
@@ -696,7 +829,7 @@ try {
       }
     })
     await page.addInitScript(pretendPhone, { screen, ...phone })
-    await page.goto(own ? `http://localhost:${files.address().port}/` : 'http://localhost/')
+    await page.goto(own ? `http://localhost:${(phone.store ? shop : files).address().port}/` : 'http://localhost/')
     const log = async () => ((await page.evaluate(() => window.phoneFiles['screenshot-log.txt'])) ?? '').trim().split('\n')
     const has = (lines, check) => lines.some((line) => /^DECANTI_[A-Z]+ PASS /.test(line) && line.split(' ')[2] === `check=${check}`)
     let stopped = ''
@@ -742,6 +875,7 @@ try {
 } finally {
   await browser?.close()
   files?.close()
+  shop?.close()
   for (const dist of dists) rmSync(dist, { recursive: true, force: true })
 }
 console.log(`Pictures: ${out}`)

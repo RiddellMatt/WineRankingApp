@@ -1,0 +1,93 @@
+# The Pro sheet with its real footer (prices, trial, Restore), for someone who can start the trial (#416, #390, #648).
+# LAYOUT ONLY: a stand-in answers for the App Store with made-up prices, and tells the app it has no connection.
+# Nothing is bought, and it never shows what the store sends or what a phone in airplane mode does.
+# Only the largest text settles this: SIM_TEXT_SIZES=accessibility-extra-extra-extra-large.
+# screen: welcome-offline
+# fresh: yes
+# server: yes
+# store: yes
+# needs: server-reached start-empty welcome email-account pro-top:online:24 pro-parts:online:24 pro-plans:online:24 pro-chose:monthly:online:24 pro-chose:yearly:online:24 pro-top:offline:24 pro-parts:offline:24 pro-plans:offline:24 pro-close:back:24
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- tapOn: "Continue with email"
+- tapOn: "Email"
+- inputText: "second@example.com"
+# The script switches off iOS's slide-to-type introduction, which lies over a new simulator's first keyboard.
+# If it shows anyway, this dismisses it. Its own "Continue" only: the ads consent form has one too.
+- runFlow:
+    when:
+      visible:
+        id: "UIContinuousPathIntroductionView"
+    commands:
+      - tapOn:
+          text: "Continue"
+          childOf:
+            id: "UIContinuousPathIntroductionView"
+# "next", "go" and "send" are keys of the software keyboard. Without one on the screen, the flow stops here.
+- tapOn: "[Nn]ext:?"
+- inputText: "stand-in-only"
+- tapOn: "[Gg]o"
+# In case iOS offers to save the password.
+- tapOn:
+    text: "Not Now"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 30000
+- tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible: "Tried ?\\(0\\)"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "More"
+- extendedWaitUntil:
+    visible: "Decanti Pro.*"
+    timeout: 15000
+- tapOn: "Decanti Pro.*"
+- extendedWaitUntil:
+    visible: "Go to plans"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=pro-top:online:24').ok}
+- takeScreenshot: top
+- tapOn: "Go to plans"
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=pro-plans:online:24').ok}
+- takeScreenshot: plans
+- tapOn: "Monthly.*"
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=pro-chose:monthly:online:24').ok}
+- tapOn: "Yearly.*"
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=pro-chose:yearly:online:24').ok}
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Monthly.*"
+    timeout: 15000
+# Again, without a connection.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline').ok}
+- extendedWaitUntil:
+    visible: "You.re offline\\. Some things won.t load.*"
+    timeout: 15000
+- tapOn: "Decanti Pro.*"
+- extendedWaitUntil:
+    visible: "Go to plans"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=pro-top:offline:24').ok}
+- takeScreenshot: offline-top
+- tapOn: "Go to plans"
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=pro-plans:offline:24').ok}
+- takeScreenshot: offline-plans
+# The connection comes back with the sheet scrolled: Close still has to be there.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=pro-parts:offline:24').ok}
+- extendedWaitUntil:
+    notVisible: "You.re offline\\. Some things won.t load.*"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=pro-close:back:24').ok}
+- takeScreenshot: back
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Monthly.*"
+    timeout: 15000
