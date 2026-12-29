@@ -25,16 +25,20 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 **In your phone's browser or mail**
 
 4. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-5. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
-6. [Search the app name for trademarks](#app-store-listing-421).
-7. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Send the invites once the next build is out.
+5. Watch for Apple's [privacy manifest email](#privacy-manifest): build 130 was uploaded on 2026-12-28.
+6. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+7. [Search the app name for trademarks](#app-store-listing-421).
+8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Build 130 is out, so the invites can go.
 
-**In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
+**In the app, on the current TestFlight build** (130, 2026-12-28; from `b39856d8`)
 
-8. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-9. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-10. Start the app once after the [push token clean-up](#push-token-clean-up-619), then tell Claude.
-11. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+9. [Open and sign in on the Capacitor security update](#capacitor-security-update-one-look-on-your-iphone): two minutes, first thing on this build.
+10. [Make one new account right after signing out](#launch-funnel-events-393), about 2 minutes. It checks that every sign-up counts toward the 500-user target.
+11. [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495).
+12. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+13. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+14. Start the app once after the [push token clean-up](#push-token-clean-up-619), then tell Claude.
+15. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -50,12 +54,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Waiting for the next TestFlight build
 
-1. [Make one new account right after signing out](#launch-funnel-events-393), about 2 minutes. It checks that every sign-up counts toward the 500-user target.
-2. [Update over a blocked build](#minimum-version-454). Release blocker, but don't install the next build before telling Claude. The "Time to update" screen itself passed on 2026-12-26.
-- [Open and sign in on the Capacitor security update](#capacitor-security-update-one-look-on-your-iphone): two minutes, first thing on that build.
-- [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495).
-- Watch for Apple's [privacy manifest email](#privacy-manifest) after the upload.
-
 ### Can wait
 
 - [Renew the Apple sign-in secret by 2027-05-26](#apple-sign-in-secret-for-android-and-web-637), or Continue with Apple stops on Android and the web in late June.
@@ -69,11 +67,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Delete a throwaway branch (#648)
 
 - [ ] **Delete the branch `claude/648-negative-throwaway` on GitHub** (2026-12-28, day shift, #648). On the repository's Branches page, find it and press the bin. It holds one commit that breaks the app on purpose (the save wait set to 14 seconds) for the simulator run that had to fail; the run is done and a session can't delete branches from here. Can wait. Why: nobody should ever build or merge from it.
-
-### Merge #867, and OK the simulator re-run of the friend lookup flow (#648)
-
-- [ ] **Press Merge on pull request #867, or say "merge #867" in a chat** (2026-12-28, day shift, #648). The first real simulator run of `friend-not-found` failed because a fresh simulator covers the keyboard with iOS's slide-to-type introduction. #867 has the simulator script switch that introduction off before the app starts, has the flow dismiss it if it still shows, and names it when a run fails because of it. Test tooling only: nothing changes for people using the app, and nothing to apply or deploy. QA passed it and the gate labelled it `gate:auto`, but it changes `mobile/CODEMAGIC_SETUP.md` and a flow file, so only you merge it. Why: every later simulator flow that types needs this.
-- [ ] **Say "run the friend lookup flow again" in a chat** (2026-12-28, day shift, #648). The failed run (Codemagic 6b3308fb3bb6ddfaccf4b96e) used about 13 of the 25 build minutes a batch may use without asking. A second run takes about 13 to 14 more, so the batch would pass 25. It can run from #867's branch, before or after the merge. Why: until it passes, the #593 line (the "No account found" reply above the keyboard) stays a check on your phone.
 
 ### Email alert for user reports (#617)
 
@@ -342,11 +335,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 ### Minimum version (#454)
 
-- [ ] **On the next TestFlight build: update over a blocked build** (2026-12-22, updated 2026-12-26, issue #454). The screen itself passed on Matt's iPhone on 2026-12-26 (TestFlight build 129, #758 and #759): only "Time to update" shows, also sideways; the button leaves for the App Store; offline the cellar opens, and the screen returns on reconnecting; once unblocked, the cellar comes back without a restart.
-  1. When the next build is in TestFlight, don't install it yet. Tell Claude, who opens a one-line pull request that blocks the build you are on; approve it.
-  2. About 10 minutes after it merges, open Decanti (it shows "Time to update"), then install the new build from TestFlight. It should open with your wines and sign-in still there.
-  3. Tell Claude, who opens the pull request that removes the block.
-  Why: it shows that someone who has to update keeps their wines and account.
 - [ ] **Later: the same screen on Android** (2026-12-22, issue #454), on a Google Play internal build. Claude sets the block and gives the steps.
 - [ ] **Later, only when an old build stops working: approve a minimum version** (2026-12-22, issue #454). Nothing to do now. Claude asks with the exact build number, following `mobile/MINIMUM_VERSION.md`; before you say yes, check that build has been public in that store for at least 24 hours. Why: a wrong number locks out everyone on that platform.
 
@@ -650,6 +638,10 @@ Added 2026-12-28 by the day shift (pull request #852, issue #648).
 - [x] **Press Merge on pull request #861, or say "merge #861" in a chat** (2026-12-28, day shift, #860). It corrects five phrases in section 7 of `mobile/CODEMAGIC_SETUP.md` so the guide matches what the simulator runs showed; QA passed it and the gate labelled it `gate:auto`, but the file is outside `docs/`, so only you merge it. Nothing to apply or deploy. Why: until then the guide still says `relaunch-unreachable` has never passed on a simulator, which the next shift would read as true.
   Done 2026-12-28: merged as `28d0b65d` on Matt's "Yes" in the day shift's chat.
 - [x] **Press Merge on pull request #864, or say "merge #864" in a chat** (2026-12-28, day shift, #648). It adds one simulator flow, `friend-not-found`, that signs in on the stand-in server, looks up an address nobody uses from Add a friend, and measures that the "No account found" reply sits above the keyboard and the tab bar (the #593 check). Test tooling only: nothing changes for people using the app, and nothing to apply or deploy. QA passed it and the gate labelled it `gate:auto`, but it changes `mobile/CODEMAGIC_SETUP.md` and a flow file, so only you merge it. Why: the simulator run that would take #593 off your phone list can be started from the branch, but its record and the next slices of #648 build on this being on `main`.
+- [x] **Press Merge on pull request #867, or say "merge #867" in a chat** (2026-12-28, day shift, #648). The first real simulator run of `friend-not-found` failed because a fresh simulator covers the keyboard with iOS's slide-to-type introduction. #867 has the simulator script switch that introduction off before the app starts, has the flow dismiss it if it still shows, and names it when a run fails because of it. Test tooling only: nothing changes for people using the app, and nothing to apply or deploy. QA passed it and the gate labelled it `gate:auto`, but it changes `mobile/CODEMAGIC_SETUP.md` and a flow file, so only you merge it. Why: every later simulator flow that types needs this.
+- [x] **Say "run the friend lookup flow again" in a chat** (2026-12-28, day shift, #648). The failed run (Codemagic 6b3308fb3bb6ddfaccf4b96e) used about 13 of the 25 build minutes a batch may use without asking. A second run takes about 13 to 14 more, so the batch would pass 25. It can run from #867's branch, before or after the merge. Why: until it passes, the #593 line (the "No account found" reply above the keyboard) stays a check on your phone.
+- [x] **Say "merge #883" in a chat, or press Merge on GitHub** (2026-12-28, day shift, #648). Pull request #883 changes words in `mobile/CODEMAGIC_SETUP.md` only: the `friend-not-found` flow is marked as passed on the iOS 16.4 simulator, with the build that proved it. The approval gate labelled it `gate:auto` at `5b84d7b2`; it waits for you only because files outside `docs/` are yours to merge. Nothing to decide, apply or deploy. Can wait. Why: until it merges, the guide still says that check has not passed.
+  Done 2026-12-28: merged on your "Yes." in the day shift's chat.
 Added 2026-12-28 by the night shift (issue #817). One small migration; it needs no app build.
 
 - [x] **OK the notice read-mark migration** (2026-12-28, #817), once its pull request has merged. Tell Claude in chat, "apply the notice read-mark migration", and stay in the chat while it runs, about 2 minutes. Claude runs the read-only check written at the top of `20270108_notification_read_mark.sql`, applies the file, and runs the check again. It changes no stored data, and the undo is at the end of the file.
@@ -657,6 +649,7 @@ Added 2026-12-28 by the night shift (issue #817). One small migration; it needs 
   Claude then marks a notice read as the test account, through the app's own request, and checks it stays read. Nothing for you to do on a phone; if you want to look anyway: with an unread notice, tap the bell, tap "Mark all read", reopen the app, and see it is still read (opening the bell alone marks nothing).
   Why: it belongs with the notice limits, which are wanted before release.
   Done 2026-12-28: you said "proceed with all your recommended steps" in chat; #820 merged and the migration was applied. After it: signed-out accounts can change nothing, signed-in accounts only the read mark. As the test account, marking a notice read worked and changing another field was refused.
+- [x] **On the next TestFlight build: update over a blocked build** (2026-12-22, issue #454). Done 2026-12-28 on Matt's iPhone: build 129 was blocked (#876), build 130 was installed over it from TestFlight, and his wines and sign-in were still there ("It worked, wines and sign in still there"). The screen itself passed on 2026-12-26.
 Added 2026-12-27 by the engineer (issue #794). Friends never see "earned a badge": the database refuses every one of these entries because one permission is missing. The fix is a one-line migration. It needs no app build.
 
 - [x] **OK the badge feed migration** (2026-12-27, #794). Done 2026-12-27: Matt said "Proceed" in the day shift chat; applied as `20261228034302 activity_guard_tier_rank_grant`; the permission reads true and the test entry showed one row, "First Pour", rolled back. Tell Claude in chat, "apply the badge feed migration", and stay in the chat while it runs, about 2 minutes. Claude does the rest:
