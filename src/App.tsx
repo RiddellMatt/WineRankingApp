@@ -112,9 +112,9 @@ import {
 } from './lib/yearInWine'
 import { CellarExample } from './components/CellarExample'
 import { CellarImportLink } from './components/CellarImportLink'
-import { ImportHistorySheet } from './components/ImportHistorySheet'
+import { ImportHistorySheet, type ImportArrival } from './components/ImportHistorySheet'
 import { refreshFreeScansLeft } from './lib/freeScans'
-import { MAX_IMPORT_WINES, type ImportPreview } from './lib/wineImport'
+import { MAX_IMPORT_WINES, type ImportPreview, type ImportSource } from './lib/wineImport'
 import { UserGuide } from './components/UserGuide'
 import { dismissCellarExample, hasDismissedCellarExample, cellarExampleVisible } from './lib/cellarExample'
 import {
@@ -202,7 +202,9 @@ import {
   saveLocalTastePrior,
   type TastePrior,
 } from './lib/tasteQuiz'
-import { loadHeldBackWines, saveHeldBackWines } from './lib/heldBackWines'
+import { loadHeldBackWines, plainWine, saveHeldBackWines, type HeldWine } from './lib/heldBackWines'
+import { arrivedImports, mergeHeld, withoutHeld } from './lib/heldImport'
+import { purchasePending } from './lib/pendingPurchase'
 import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
 import { rankPlacement, type RankPlacement } from './lib/rankReveal'
 import { discardLocalProgressIfReset } from './lib/progressReset'
@@ -365,6 +367,7 @@ export default function App() {
     onSignedOut: () => setUploadOffer(null),
     onDiscarded: (userId) => {
       saveHeldBackWines(userId, null)
+      unkeptWinesRef.current = null
       setProgressResetTick((tick) => tick + 1)
     },
     onLoaded: (userId, cloud, discarded) => {
@@ -433,6 +436,25 @@ export default function App() {
   // Set while the held-back device wines are uploading, so the Pro effect and
   // handleProUnlocked never send them twice.
   const heldBackUploadingRef = useRef(false)
+  /** Held wines the phone had no room for: they wait here, until the app closes (#877). */
+  const unkeptWinesRef = useRef<{ userId: string; wines: HeldWine[] } | null>(null)
+  /** How the wines of "Go Pro" on the open import sheet are doing; null when it wasn't tapped. */
+  const [importArrival, showImportArrival] = useState<ImportArrival | null>(null)
+  const importArrivalRef = useRef<ImportArrival | null>(null)
+  const setImportArrival = useCallback((next: ImportArrival | null) => {
+    importArrivalRef.current = next
+    showImportArrival(next)
+  }, [])
+  /** What the store said about linking, for after the import sheet: over it, it would hide what happened to the wines. */
+  const waitingSyncNoteRef = useRef<string | null>(null)
+  const closeHistoryImport = useCallback(() => {
+    // Wines that got in mean it is linked by now.
+    const note = importArrivalRef.current?.state === 'added' ? null : waitingSyncNoteRef.current
+    waitingSyncNoteRef.current = null
+    setHistoryImportOpen(false)
+    setImportArrival(null)
+    if (note) showToast(note, 'info', LONG_TOAST_MS)
+  }, [setImportArrival])
   /** Whose Social tab is on screen, loaded while there was a connection. */
   const socialSeenRef = useRef<string | null>(null)
   const [progressResetTick, setProgressResetTick] = useState(0)
@@ -446,6 +468,14 @@ export default function App() {
     setPlan(plan)
   }
   const pro = plan.pro
+  // The import on screen was picked for the account that was open (#877).
+  useEffect(
+    () => () => {
+      waitingSyncNoteRef.current = null
+      closeHistoryImport()
+    },
+    [accountId, closeHistoryImport],
+  )
   /** Read after a wait, when the plan may have changed. */
   const proRef = useRef(pro)
   proRef.current = pro
@@ -1359,7 +1389,9 @@ export default function App() {
       const sent = new Set(fits)
       const rest = local.filter((wine) => !sent.has(wine))
       // Saved on the device, not in memory: web checkout leaves the page.
-      saveHeldBackWines(cloudUser.id, holdRest && rest.length > 0 ? rest : null)
+      const restIds = new Set(rest.map((wine) => wine.id))
+      const others = heldWines(cloudUser.id).filter((wine) => !uploadedIds.has(wine.id) && !restIds.has(wine.id))
+      holdWines(cloudUser.id, holdRest ? [...others, ...rest] : others)
       answerGuestCarryOver(cloudUser.id)
       setUploadOffer(null)
       sendSoon()
@@ -1370,22 +1402,54 @@ export default function App() {
     }
   }
 
+  /** Everything that waits for Pro, whether the phone could keep it or not. */
+  function heldWines(userId: string): HeldWine[] {
+    if (unkeptWinesRef.current?.userId === userId) return unkeptWinesRef.current.wines
+    return loadHeldBackWines(userId) ?? []
+  }
+
+  /** False when the phone couldn't keep them all: then they wait only while the app is open. */
+  function holdWines(userId: string, held: HeldWine[]): boolean {
+    const kept = saveHeldBackWines(userId, held.slice(0, MAX_IMPORT_WINES)) && held.length <= MAX_IMPORT_WINES
+    unkeptWinesRef.current = kept ? null : { userId, wines: held }
+    return kept
+  }
+
+  /** The held wines didn't get in this time: say so on the import sheet that waits for them. */
+  function noteHeldWaiting(userId: string, count: number) {
+    if (importArrivalRef.current) setImportArrival({ state: 'waiting', count, kept: unkeptWinesRef.current?.userId !== userId })
+  }
+
   async function uploadHeldBackWines() {
-    if (!cloudUser || !accountOnlineRef.current || heldBackUploadingRef.current) return
+    if (!cloudUser || heldBackUploadingRef.current) return
     const userId = cloudUser.id
-    const held = loadHeldBackWines(userId)
-    if (!held) return
+    const held = heldWines(userId)
+    if (held.length === 0) return
+    if (!accountOnlineRef.current) return noteHeldWaiting(userId, held.length)
     heldBackUploadingRef.current = true
     const sentAt = performance.now()
+    // A second try of the same purchase doesn't take back what was just said.
+    if (importArrivalRef.current?.state === 'asked') setImportArrival({ state: 'sending' })
     try {
-      const added = await bulkUpsertWines(userId, held)
-      saveHeldBackWines(userId, null)
+      // An upload that was cut short got some of them in; they may have been edited since.
+      const inCellar = new Set(winesRef.current.map((wine) => wine.id))
+      const added = await bulkUpsertWines(userId, held.filter((wine) => !inCellar.has(wine.id)).map(plainWine))
+      const sent = new Set(held.map((wine) => wine.id))
+      holdWines(userId, heldWines(userId).filter((wine) => !sent.has(wine.id)))
+      if (accountRef.current !== userId) return
+      for (const { source, count } of arrivedImports(held)) {
+        track({ name: 'history_import_completed', props: { source, imported: count, held_back: 0, pro: true } })
+      }
+      if (importArrivalRef.current) setImportArrival({ state: 'added', count: held.length })
+      else showToast(`Added ${held.length === 1 ? '1 wine' : `${held.length.toLocaleString()} wines`} to your cellar.`)
       const addedIds = new Set(added.map((wine) => wine.id))
       // Merge into the current cellar: wines logged since the first upload stay.
       setWines((current) => [...current.filter((wine) => !addedIds.has(wine.id)), ...added])
     } catch (error) {
       // Kept on the device; the next Pro load tries again.
+      console.warn("Couldn't add the wines that waited for Pro", error)
       if (isFreeCellarFullError(error)) noteProRefused(userId, sentAt)
+      if (accountRef.current === userId) noteHeldWaiting(userId, held.length)
     } finally {
       heldBackUploadingRef.current = false
     }
@@ -3167,6 +3231,38 @@ export default function App() {
     setHistoryImportOpen(true)
   }
 
+  /**
+   * "Go Pro" on the import. The wines picked with it are held before the Pro sheet opens, so they go in
+   * whatever happens to the app during the purchase (#877). `picked` is null when they wait already.
+   */
+  function goProFromImport(picked: { wines: Wine[]; source: ImportSource } | null): { kept: boolean; added: string[] } {
+    let held = { kept: true, added: [] as string[] }
+    if (cloudUser && configured) {
+      if (picked) {
+        const { wines: all, added } = mergeHeld(heldWines(cloudUser.id), picked.wines, picked.source)
+        held = { kept: holdWines(cloudUser.id, all), added }
+      }
+      setImportArrival({ state: 'asked' })
+    } else closeHistoryImport()
+    openPaywall('history_import')
+    return held
+  }
+
+  /** "Choose a different file": what "Go Pro" held from this one goes, unless its payment still waits for approval. */
+  function dropPickedImport(added: string[]) {
+    setImportArrival(null)
+    if (!cloudUser || added.length === 0 || purchasePending()) return
+    const dropped = new Set(added)
+    holdWines(cloudUser.id, heldWines(cloudUser.id).filter((wine) => !dropped.has(wine.id)))
+  }
+
+  /** Try again, for wines the phone couldn't keep. */
+  async function retryImportArrival() {
+    setImportArrival({ state: 'sending' })
+    if (unlinkedRef.current) await linkPro()
+    await uploadHeldBackWines()
+  }
+
   /** Save wines brought in from Vivino, CellarTracker or a spreadsheet. */
   const [sharingTopList, setSharingTopList] = useState(false)
   async function handleShareTopList() {
@@ -3216,7 +3312,9 @@ export default function App() {
     track({ name: 'loved_wines_added', props: { count: saved.length, signed_in: Boolean(cloudUser) } })
   }
 
-  async function handleHistoryImport(now: Wine[], later: Wine[], preview: ImportPreview) {
+  /** `kept`: the phone holds the ones that didn't fit. */
+  async function handleHistoryImport(now: Wine[], later: Wine[], preview: ImportPreview): Promise<{ kept: boolean }> {
+    let kept = true
     const prepared = now.map((wine) => applyCompositeRating(wine, rankingPreference))
     let saved = prepared
     if (cloudUser) {
@@ -3233,13 +3331,12 @@ export default function App() {
             noteProRefused(cloudUser.id, sentAt)
             throw new Error('Your free cellar is full.')
           }
-          if (accountRef.current !== cloudUser.id) return
+          if (accountRef.current !== cloudUser.id) return { kept }
         }
       }
-      if (later.length > 0) {
-        const held = loadHeldBackWines(cloudUser.id) ?? []
-        saveHeldBackWines(cloudUser.id, [...held, ...later].slice(0, MAX_IMPORT_WINES))
-      }
+      // The ones that just went in may have been held from an earlier try.
+      const held = heldWines(cloudUser.id)
+      if (held.length > 0 || later.length > 0) kept = holdWines(cloudUser.id, mergeHeld(withoutHeld(held, now), later).wines)
     }
     if (saved.length > 0) {
       const savedIds = new Set(saved.map((wine) => wine.id))
@@ -3247,8 +3344,9 @@ export default function App() {
     }
     track({
       name: 'history_import_completed',
-      props: { source: preview.source, imported: saved.length, held_back: later.length, pro },
+      props: { source: preview.source, imported: saved.length, held_back: kept ? later.length : 0, pro },
     })
+    return { kept }
   }
 
   function handleImportClick() {
@@ -4063,6 +4161,23 @@ export default function App() {
         </Suspense>
       )}
 
+      {/* Before the Pro sheet, which opens over it and comes back to it (#877). */}
+      {historyImportOpen && (
+        <ImportHistorySheet
+          existing={wines}
+          pro={pro}
+          freeSlots={pro ? null : Math.max(0, FREE_WINE_LIMIT - triedCount(wines))}
+          canHoldBack={!!cloudUser}
+          covered={paywallSource !== null}
+          arrival={importArrival}
+          onImport={handleHistoryImport}
+          onGoPro={goProFromImport}
+          onDropPicked={dropPickedImport}
+          onRetry={() => void retryImportArrival()}
+          onClose={closeHistoryImport}
+        />
+      )}
+
       {paywallSource && (
         <ProPaywallSheet
           source={paywallSource}
@@ -4078,9 +4193,13 @@ export default function App() {
           onProUnlocked={(opts) => {
             void handleProUnlocked(opts)
             // The sheet closes itself, so the note goes over the screen behind it.
-            if (opts?.syncNote) showToast(opts.syncNote, 'info', LONG_TOAST_MS)
+            if (importArrivalRef.current) waitingSyncNoteRef.current = opts?.syncNote ?? null
+            else if (opts?.syncNote) showToast(opts.syncNote, 'info', LONG_TOAST_MS)
           }}
-          onMoreOptions={() => goToAccount(true)}
+          onMoreOptions={() => {
+            closeHistoryImport()
+            goToAccount(true)
+          }}
           onClose={closePaywall}
         />
       )}
@@ -4181,21 +4300,6 @@ export default function App() {
           />
         </Suspense>
       )}
-      {historyImportOpen && (
-        <ImportHistorySheet
-          existing={wines}
-          pro={pro}
-          freeSlots={pro ? null : Math.max(0, FREE_WINE_LIMIT - triedCount(wines))}
-          canHoldBack={!!cloudUser}
-          onImport={handleHistoryImport}
-          onUpgrade={() => {
-            setHistoryImportOpen(false)
-            openPaywall('history_import')
-          }}
-          onClose={() => setHistoryImportOpen(false)}
-        />
-      )}
-
       <input
         ref={importInputRef}
         type="file"
@@ -4248,9 +4352,9 @@ export default function App() {
           }}
         />
       )}
-      {/* Badges and points queue behind the rank reveal instead of stacking on it. */}
-      <BadgeUnlockToasts items={rankReveal || topShare ? [] : badgeToastItems} onDismiss={dismissBadgeToast} />
-      <XpFeedbackToasts items={rankReveal || topShare ? [] : xpToastItems} onDismiss={dismissXpToast} />
+      {/* Badges and points queue behind the rank reveal, and an import that waited for Pro, instead of stacking on them. */}
+      <BadgeUnlockToasts items={rankReveal || topShare || importArrival ? [] : badgeToastItems} onDismiss={dismissBadgeToast} />
+      <XpFeedbackToasts items={rankReveal || topShare || importArrival ? [] : xpToastItems} onDismiss={dismissXpToast} />
 
       {!isSupabaseConfigured && (
         <p className="auth-offline-note app-footer-note">

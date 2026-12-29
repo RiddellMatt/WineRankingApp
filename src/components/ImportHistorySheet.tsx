@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Wine } from '../types'
 import { track } from '../lib/analytics'
 import { formatScoreOutOf } from '../lib/scoreScale'
@@ -12,8 +12,11 @@ import {
   type ColumnChoice,
   type ColumnPick,
   type ImportPreview,
+  type ImportSource,
 } from '../lib/wineImport'
+import { stillNew } from '../lib/heldImport'
 import { readImportFile } from '../lib/importFile'
+import { lockAppScroll } from '../lib/lockAppScroll'
 import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 
@@ -31,6 +34,15 @@ const ACCEPT = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ].join(',')
 
+/**
+ * The wines of "Go Pro" on this sheet: waiting for the purchase, on their way,
+ * in the cellar, or not there yet although Pro is on. `kept`: the phone holds them.
+ */
+export type ImportArrival =
+  | { state: 'asked' | 'sending' }
+  | { state: 'added'; count: number }
+  | { state: 'waiting'; count: number; kept: boolean }
+
 interface Props {
   existing: readonly Wine[]
   pro: boolean
@@ -38,8 +50,16 @@ interface Props {
   freeSlots: number | null
   /** Whether wines that don't fit yet can be kept until the account goes Pro. */
   canHoldBack: boolean
-  onImport: (now: Wine[], later: Wine[], preview: ImportPreview) => Promise<void>
-  onUpgrade: () => void
+  /** The Pro sheet is open over this one. */
+  covered: boolean
+  arrival: ImportArrival | null
+  /** `kept`: the phone holds the ones for later. */
+  onImport: (now: Wine[], later: Wine[], preview: ImportPreview) => Promise<{ kept: boolean }>
+  /** Holds the picked wines (null: they wait already), then opens the Pro sheet. `added`: the ids that weren't held yet. */
+  onGoPro: (picked: { wines: Wine[]; source: ImportSource } | null) => { kept: boolean; added: string[] }
+  /** Another file is wanted: `added` are the ids this one's "Go Pro" held. */
+  onDropPicked: (added: string[]) => void
+  onRetry: () => void
   onClose: () => void
 }
 
@@ -51,12 +71,34 @@ const plural = (n: number, word = 'wine') => `${n.toLocaleString()} ${word}${n =
  * Bring a tasting history in from Vivino, CellarTracker or a spreadsheet.
  * Free accounts keep their best-rated wines now; the rest wait for Pro.
  */
-export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onImport, onUpgrade, onClose }: Props) {
+export function ImportHistorySheet({
+  existing,
+  pro,
+  freeSlots,
+  canHoldBack,
+  covered,
+  arrival,
+  onImport,
+  onGoPro,
+  onDropPicked,
+  onRetry,
+  onClose,
+}: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<Step>('pick')
   const [error, setError] = useState<string | null>(null)
-  const [preview, setPreview] = useState<ImportPreview | null>(null)
-  const [result, setResult] = useState<{ added: number; later: number } | null>(null)
+  const [picked, setPreview] = useState<ImportPreview | null>(null)
+  // What was held for Pro can arrive while the preview is open: those wines aren't new any more (#877).
+  const [cellarWhenRead, setCellarWhenRead] = useState<ReadonlySet<string>>(new Set())
+  const preview = useMemo(() => {
+    if (!picked || step !== 'preview') return picked
+    const wines = stillNew(picked.wines, existing, cellarWhenRead)
+    return { ...picked, wines, duplicates: picked.duplicates + picked.wines.length - wines.length }
+  }, [picked, existing, step, cellarWhenRead])
+  const [result, setResult] = useState<{ added: number; later: number; kept: boolean } | null>(null)
+  /** The ids "Go Pro" held from this file, and whether the phone could keep them. */
+  const heldIds = useRef<string[]>([])
+  const [notKept, setNotKept] = useState(false)
   const [reading, setReading] = useState(false)
   // Kept while asking which column is which, so the file isn't read twice.
   const [table, setTable] = useState<string[][] | null>(null)
@@ -103,6 +145,7 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
       return
     }
     setPreview(parsed.preview)
+    setCellarWhenRead(new Set(existing.map((wine) => wine.id)))
     setStep('preview')
     track({
       name: 'history_import_previewed',
@@ -146,12 +189,18 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
 
   async function confirm() {
     if (!preview || !split) return
+    setPreview(preview)
     setStep('saving')
     setError(null)
     const later = canHoldBack ? split.later : []
     try {
-      await onImport(split.now, later, preview)
-      setResult({ added: split.now.length, later: later.length })
+      const { kept } = await onImport(split.now, later, preview)
+      setNotKept(!kept)
+      if (!kept && split.now.length === 0) {
+        setStep('preview')
+        return
+      }
+      setResult({ added: split.now.length, later: later.length, kept })
       setStep('done')
     } catch (e) {
       setError(`Could not import your wines: ${(e as Error).message}`)
@@ -159,9 +208,30 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
     }
   }
 
+  function goPro() {
+    // On the last step they wait already.
+    const held = onGoPro(step === 'done' || !preview ? null : { wines: preview.wines, source: preview.source })
+    if (step === 'done') return
+    heldIds.current.push(...held.added)
+    setNotKept(!held.kept)
+  }
+
+  function chooseAnother() {
+    onDropPicked(heldIds.current)
+    heldIds.current = []
+    setNotKept(false)
+    setPreview(null)
+    setError(null)
+    setStep('pick')
+  }
+
+  useEffect(() => lockAppScroll(), [])
+
+  /** Pro came while its wines waited here: the sheet shows how they are doing instead. */
+  const arriving = pro ? arrival : null
   const busy = step === 'saving'
   const sheet = useSheetDismiss({ onClose, locked: busy })
-  useTabTap({ close: onClose, slideClose: () => void sheet.close(true), busy: () => busy })
+  useTabTap({ close: onClose, slideClose: () => void sheet.close(true), busy: () => busy, covered: () => covered })
   const closeSheet = () => void sheet.close()
   const sourceLabel = preview ? IMPORT_SOURCE_LABELS[preview.source] : ''
 
@@ -182,7 +252,9 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
       >
         <div className="share-sheet-grab" aria-hidden="true" {...sheet.dragHandleProps} />
 
-        {step === 'pick' && (
+        {arriving && <Arriving arrival={arriving} onRetry={onRetry} onClose={closeSheet} />}
+
+        {!arriving && step === 'pick' && (
           <>
             <div className="rank-reveal-body" ref={bodyRef}>
               <h2 id="import-title" className="rank-reveal-title">
@@ -250,7 +322,7 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
           </>
         )}
 
-        {step === 'columns' && choice && (
+        {!arriving && step === 'columns' && choice && (
           <>
             <h2 id="import-title" className="rank-reveal-title">
               Which columns are which?
@@ -306,7 +378,7 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
           </>
         )}
 
-        {(step === 'preview' || step === 'saving') && preview && split && (
+        {!arriving && (step === 'preview' || step === 'saving') && preview && split && (
           <>
             <h2 id="import-title" className="rank-reveal-title">
               {preview.wines.length > 0
@@ -332,7 +404,9 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
                 {split.now.length > 0
                   ? `Your free cellar has room for ${split.now.length} more, so we'll add your ${split.now.length} best-rated now.`
                   : 'Your free cellar is full.'}{' '}
-                {canHoldBack
+                {notKept
+                  ? "This phone has no room to keep the rest for later. Go Pro now to import them all, or choose this file again once you're Pro."
+                  : canHoldBack
                   ? split.later.length === 1
                     ? 'The other one stays on this device and goes in as soon as you go Pro.'
                     : `The other ${split.later.length.toLocaleString()} stay on this device and go in as soon as you go Pro.`
@@ -347,13 +421,13 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
             <div className="rank-reveal-actions">
               {split.later.length > 0 ? (
                 <>
-                  <button type="button" className="btn primary" disabled={busy} onClick={onUpgrade}>
+                  <button type="button" className="btn primary" disabled={busy} onClick={goPro}>
                     Go Pro, import all
                   </button>
                   <button
                     type="button"
                     className="btn ghost"
-                    disabled={busy || (split.now.length === 0 && !canHoldBack)}
+                    disabled={busy || (split.now.length === 0 && (!canHoldBack || notKept))}
                     onClick={() => void confirm()}
                   >
                     {busy ? 'Importing…' : split.now.length > 0 ? `Import ${split.now.length}` : 'Keep for later'}
@@ -374,17 +448,14 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
               type="button"
               className="link-btn rank-reveal-done"
               disabled={busy}
-              onClick={() => {
-                setPreview(null)
-                setStep('pick')
-              }}
+              onClick={chooseAnother}
             >
               Choose a different file
             </button>
           </>
         )}
 
-        {step === 'done' && result && (
+        {!arriving && step === 'done' && result && (
           <>
             <h2 id="import-title" className="rank-reveal-title">
               {result.added > 0 ? `Added ${plural(result.added)}` : 'Saved for later'}
@@ -392,12 +463,14 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
             <p className="rank-reveal-lead">
               {result.added > 0 ? 'They are ranked in your cellar now. ' : ''}
               {result.later > 0
-                ? `${plural(result.later)} will go in when you go Pro.`
+                ? result.kept
+                  ? `${plural(result.later)} will go in when you go Pro.`
+                  : `This phone has no room to keep the other ${plural(result.later)}. Go Pro now to add them, or choose the file again once you're Pro.`
                 : 'Taste details are filled in from each grape. You can fine-tune any of them.'}
             </p>
             <div className="rank-reveal-actions">
               {result.later > 0 && (
-                <button type="button" className="btn primary" onClick={onUpgrade}>
+                <button type="button" className="btn primary" onClick={goPro}>
                   Go Pro
                 </button>
               )}
@@ -413,6 +486,46 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
         )}
       </div>
     </div>
+  )
+}
+
+/** After "Go Pro": the wines go in by themselves, and this says how far they are. */
+function Arriving({ arrival, onRetry, onClose }: { arrival: ImportArrival; onRetry: () => void; onClose: () => void }) {
+  const lost = arrival.state === 'waiting' && !arrival.kept
+  let title = 'Importing…'
+  let text = 'Pro is on. Your wines are going into your cellar.'
+  if (arrival.state === 'added') {
+    title = `Added ${plural(arrival.count)}`
+    text = 'They are ranked in your cellar now. Taste details are filled in from each grape. You can fine-tune any of them.'
+  } else if (arrival.state === 'waiting') {
+    title = "Your wines aren't in yet"
+    text = lost
+      ? `Pro is on, but ${plural(arrival.count)} couldn't reach your account, and this phone has no room to keep them. Try again before you close Decanti.`
+      : `Pro is on, but ${plural(arrival.count)} couldn't reach your account. They're kept on this phone and go in by themselves. You don't need to choose the file again.`
+  }
+  return (
+    <>
+      <div role="status">
+        <h2 id="import-title" className="rank-reveal-title">
+          {title}
+        </h2>
+        <p className="rank-reveal-lead">{text}</p>
+      </div>
+      <div className="rank-reveal-actions">
+        {lost && (
+          <button type="button" className="btn primary" onClick={onRetry}>
+            Try again
+          </button>
+        )}
+        <button
+          type="button"
+          className={`btn ${lost ? 'ghost' : 'primary upload-local-single'}`}
+          onClick={onClose}
+        >
+          See my cellar
+        </button>
+      </div>
+    </>
   )
 }
 

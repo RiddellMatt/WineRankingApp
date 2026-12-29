@@ -88,3 +88,11 @@ test('any change to the wine form since it opened counts as unsaved (#657)', () 
   }
   assert.equal(hasUnsavedWine(opened, { ...opened, tastingTags: ['cherry', 'oak'], withFriendIds: ['b', 'a'] }), false, 'tapped off and on')
 })
+
+test('a sheet that opened another comes back: the tap closes only what is over it (#877)', async () => {
+  const sheets = (covered: boolean) => ({ import: { covered: () => covered }, pro: { slideClose: () => {} }, save: {} })
+  for (const current of [false, true]) assert.deepEqual((await tapOver(sheets(true), { current })).log, ['close save', 'slide pro', 'stay'])
+  assert.deepEqual((await tapOver(sheets(false))).log, ['close save', 'close pro', 'close import', 'go'])
+  // Still nothing while money moves.
+  assert.deepEqual((await tapOver({ import: { covered: yes }, pro: { busy: yes } })).log, ['stay'])
+})

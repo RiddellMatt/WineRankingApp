@@ -935,3 +935,90 @@ export async function scanMenuPhoto(page, mode, lines = WINE_LIST) {
   }, lines)
   await page.locator('.menu-scan input[type=file]').nth(mode === 'shelf' ? 1 : 0).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
 }
+
+const IMPORTED = 'Import Wine'
+/** A spreadsheet with `count` rated wines. */
+export const importFile = (count = 30, title = IMPORTED) => ({
+  name: 'wines.csv', mimeType: 'text/csv',
+  buffer: Buffer.from(`Winery,Wine name,Vintage,Region,Country,Wine type,Your rating\n${Array.from({ length: count }, (_, n) => `House ${n},${title} ${n},2019,Napa,United States,Red,${n % 2 ? 4 : 3.5}`).join('\n')}\n`),
+})
+/**
+ * A free account and its database for "Go Pro, import all" (#877): `cellar` tasted wines, and the
+ * rules the usual backend leaves out: one wine past the free cap is refused, and so is a batch with
+ * one id twice. `fail(n)` answers the nth save from now and all after it 503, until `fail(0)`.
+ */
+export function importServer({ account = 'free', cellar = 20 } = {}) {
+  const backend = createBackend({ account })
+  const ask = (method, path, body = null) => backend.handle({ method, url: `${BACKEND}${path}`, body, headers: {} })
+  const tried = () => ask('GET', `/rest/v1/wines?user_id=eq.${USER_ID}`).body.filter((row) => row.status === 'tried')
+  for (const row of tried().slice(cellar)) ask('DELETE', `/rest/v1/wines?id=eq.${row.id}`)
+  const second = (request) => Buffer.from(request.headers.authorization?.split('.')[1] ?? '', 'base64url').toString().includes(SECOND_USER_ID)
+  let failFrom = 0
+  const server = {
+    batches: 0,
+    faults: [],
+    fail: (n) => (failFrom = n),
+    /** How many of the file's wines are in the cellar, and how many different ones. */
+    imported: (title = IMPORTED) => {
+      const names = tried().map((row) => row.name).filter((each) => each.startsWith(title))
+      return [names.length, new Set(names).size]
+    },
+    total: () => tried().length,
+    remove: (name) => ask('DELETE', `/rest/v1/wines?id=eq.${tried().find((row) => row.name === name).id}`),
+    pro: (is_pro = true) => void ask('PATCH', `${PROFILES}?id=eq.${USER_ID}`, { is_pro }),
+    routes: {
+      [PROFILES]: (request) => (second(request) ? undefined : backend.handle(request)),
+      '/rest/v1/wines': (request) => {
+        if (second(request)) return undefined
+        if (request.method !== 'POST') return backend.handle(request)
+        server.batches++
+        if (failFrom && --failFrom === 0) {
+          failFrom = 1
+          return BUSY
+        }
+        const ids = [request.body].flat().map((row) => row.id)
+        if (new Set(ids).size < ids.length) {
+          server.faults.push('one id twice in a batch')
+          return { status: 500, body: { code: '21000', message: 'ON CONFLICT DO UPDATE command cannot affect row a second time' } }
+        }
+        const have = new Set(tried().map((row) => row.id))
+        const more = [request.body].flat().filter((row) => row.status === 'tried' && !have.has(row.id)).length
+        const pro = ask('GET', `${PROFILES}?id=eq.${USER_ID}`).body[0].is_pro
+        if (!pro && more > 0 && have.size + more > 20) return CELLAR_FULL
+        return backend.handle(request)
+      },
+    },
+  }
+  return server
+}
+/** Opens an iPhone with the stand-in store on an `importServer`. `linked`: the store's yes reaches the account. */
+export const withImport = ({ linked = true, server: given, ...options }, run) => {
+  const server = importServer(given)
+  return withApp({ account: given?.account ?? 'free', store: true, phone: 'ios', ...options, routes: { ...server.routes, ...options.routes } }, async (page) => {
+    if (linked) await page.exposeFunction('harnessStoreLink', () => server.pro())
+    await run(page, server)
+    assert.deepEqual(server.faults, [])
+  })
+}
+export const importSheet = (page) => page.getByRole('dialog').filter({ has: page.locator('#import-title') })
+export const proSheetOf = (page) => page.getByRole('dialog').filter({ has: page.locator('#pro-paywall-title') })
+export const importTitle = (page, words) => importSheet(page).getByRole('heading', { name: words, exact: true }).waitFor({ timeout: 10_000 })
+export async function pickImport(page, file = importFile()) {
+  if (!(await importSheet(page).count())) {
+    await page.getByRole('navigation').getByRole('button', { name: 'More', exact: true }).first().click()
+    await page.getByRole('button', { name: /^Import your wines/ }).click()
+  }
+  await importSheet(page).locator('input[type=file]').setInputFiles(file)
+  await importSheet(page).getByRole('button', { name: 'Choose a different file' }).waitFor()
+}
+export async function goProFromImport(page, button = 'Go Pro, import all') {
+  await importSheet(page).getByRole('button', { name: button, exact: true }).click()
+  await proSheetOf(page).waitFor()
+}
+export const buyPro = (page) => proSheetOf(page).locator('.pro-paywall-cta').click()
+export async function closePro(page) {
+  await proSheetOf(page).getByRole('button', { name: 'Close' }).click()
+  await proSheetOf(page).waitFor({ state: 'detached' })
+}
+/** Names of the wines waiting on the phone for Pro. */
+export const heldNames = (page, userId = USER_ID) => page.evaluate((id) => JSON.parse(localStorage.getItem(`decanti.held-back-wines.v1.${id}`) ?? '[]').map((wine) => wine.name), userId)

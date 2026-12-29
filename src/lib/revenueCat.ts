@@ -18,6 +18,7 @@ import {
   storeSubscriptionsUrl,
 } from './iapConfig'
 import { openExternalUrl } from './openUrl'
+import { notePaymentPending } from './pendingPurchase'
 import { friendlyRevenueCatError } from './revenueCatErrors'
 import { freeTrialLabel, trialPeriodDays } from './proTrial'
 
@@ -323,6 +324,7 @@ export async function purchaseDecantiPro(
       ;({ customerInfo } = await Purchases.purchasePackage({ aPackage: pkg }))
     } catch (packageErr) {
       if (isUserCancelled(packageErr)) throw packageErr
+      notePaymentPending(packageErr)
       const storeProduct = await fetchStoreProductById(productId)
       if (!storeProduct) throw packageErr
       ;({ customerInfo } = await Purchases.purchaseStoreProduct({ product: storeProduct }))
@@ -336,6 +338,7 @@ export async function purchaseDecantiPro(
     return { status: 'purchased', syncNote: `Decanti Pro is active on this phone. ${NOT_LINKED}` }
   } catch (err) {
     if (isUserCancelled(err)) return { status: 'cancelled' }
+    notePaymentPending(err)
     throw new Error(friendlyRevenueCatError(err))
   }
 }
