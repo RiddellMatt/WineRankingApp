@@ -70,6 +70,11 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] **Delete the branch `claude/648-negative-throwaway` on GitHub** (2026-12-28, day shift, #648). On the repository's Branches page, find it and press the bin. It holds one commit that breaks the app on purpose (the save wait set to 14 seconds) for the simulator run that had to fail; the run is done and a session can't delete branches from here. Can wait. Why: nobody should ever build or merge from it.
 
+### Merge #867, and OK the simulator re-run of the friend lookup flow (#648)
+
+- [ ] **Press Merge on pull request #867, or say "merge #867" in a chat** (2026-12-28, day shift, #648). The first real simulator run of `friend-not-found` failed because a fresh simulator covers the keyboard with iOS's slide-to-type introduction. #867 has the simulator script switch that introduction off before the app starts, has the flow dismiss it if it still shows, and names it when a run fails because of it. Test tooling only: nothing changes for people using the app, and nothing to apply or deploy. QA passed it and the gate labelled it `gate:auto`, but it changes `mobile/CODEMAGIC_SETUP.md` and a flow file, so only you merge it. Why: every later simulator flow that types needs this.
+- [ ] **Say "run the friend lookup flow again" in a chat** (2026-12-28, day shift, #648). The failed run (Codemagic 6b3308fb3bb6ddfaccf4b96e) used about 13 of the 25 build minutes a batch may use without asking. A second run takes about 13 to 14 more, so the batch would pass 25. It can run from #867's branch, before or after the merge. Why: until it passes, the #593 line (the "No account found" reply above the keyboard) stays a check on your phone.
+
 ### Email alert for user reports (#617)
 
 Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. Do these in order, after the pull request has merged. About 10 minutes at a computer, then one reply. How to handle a report: `docs/REPORTS.md`.
