@@ -945,14 +945,14 @@ export const importFile = (count = 30, title = IMPORTED) => ({
 /**
  * A free account and its database for "Go Pro, import all" (#877): `cellar` tasted wines, and the
  * rules the usual backend leaves out: one wine past the free cap is refused, and so is a batch with
- * one id twice. `fail(n)` answers the nth save from now and all after it 503, until `fail(0)`.
+ * one id twice. `userId`: whose it is; the other person's requests are left alone. `fail(n)` answers the nth save from now and all after it 503, until `fail(0)`.
  */
-export function importServer({ account = 'free', cellar = 20 } = {}) {
-  const backend = createBackend({ account })
+export function importServer({ account = 'free', cellar = 20, userId = USER_ID } = {}) {
+  const backend = createBackend({ account, userId })
   const ask = (method, path, body = null) => backend.handle({ method, url: `${BACKEND}${path}`, body, headers: {} })
-  const tried = () => ask('GET', `/rest/v1/wines?user_id=eq.${USER_ID}`).body.filter((row) => row.status === 'tried')
+  const tried = () => ask('GET', `/rest/v1/wines?user_id=eq.${userId}`).body.filter((row) => row.status === 'tried')
   for (const row of tried().slice(cellar)) ask('DELETE', `/rest/v1/wines?id=eq.${row.id}`)
-  const second = (request) => Buffer.from(request.headers.authorization?.split('.')[1] ?? '', 'base64url').toString().includes(SECOND_USER_ID)
+  const second = (request) => Buffer.from(request.headers.authorization?.split('.')[1] ?? '', 'base64url').toString().includes(SECOND_USER_ID) === (userId === USER_ID)
   let failFrom = 0
   const server = {
     batches: 0,
@@ -960,11 +960,12 @@ export function importServer({ account = 'free', cellar = 20 } = {}) {
     fail: (n) => (failFrom = n),
     /** Set to a function to see each request for the wines first: it can wait, or answer instead. */
     before: undefined,
-    /** Adds the file's nth wine as another phone would, with notes and a rating of its own. */
-    add: (n) => ask('POST', '/rest/v1/wines', {
+    /** Adds the file's nth wine as another phone would, with notes and a rating of its own. `more`: what else is different. */
+    add: (n, more) => ask('POST', '/rest/v1/wines', {
       ...tried()[0], id: crypto.randomUUID(), name: `${IMPORTED} ${n}`, winery: `House ${n}`, vintage: 2019, region: 'Napa, United States',
-      rating: 6, rating_enjoyment: 6, notes: 'Mine', added_at: Date.now(),
+      rating: 6, rating_enjoyment: 6, notes: 'Mine', added_at: Date.now(), ...more,
     }),
+    edit: (id, change) => ask('PATCH', `/rest/v1/wines?id=eq.${id}`, change),
     rows: (title = IMPORTED) => tried().filter((row) => row.name.startsWith(title)),
     /** How many of the file's wines are in the cellar, and how many different ones. */
     imported: (title = IMPORTED) => {
@@ -973,7 +974,7 @@ export function importServer({ account = 'free', cellar = 20 } = {}) {
     },
     total: () => tried().length,
     remove: (name) => ask('DELETE', `/rest/v1/wines?id=eq.${tried().find((row) => row.name === name).id}`),
-    pro: (is_pro = true) => void ask('PATCH', `${PROFILES}?id=eq.${USER_ID}`, { is_pro }),
+    pro: (is_pro = true) => void ask('PATCH', `${PROFILES}?id=eq.${userId}`, { is_pro }),
     routes: {
       [PROFILES]: (request) => (second(request) ? undefined : backend.handle(request)),
       '/rest/v1/wines': (request) => {
@@ -996,7 +997,7 @@ export function importServer({ account = 'free', cellar = 20 } = {}) {
     }
     const have = new Set(tried().map((row) => row.id))
     const more = [request.body].flat().filter((row) => row.status === 'tried' && !have.has(row.id)).length
-    const pro = ask('GET', `${PROFILES}?id=eq.${USER_ID}`).body[0].is_pro
+    const pro = ask('GET', `${PROFILES}?id=eq.${userId}`).body[0].is_pro
     if (!pro && more > 0 && have.size + more > 20) return CELLAR_FULL
     return backend.handle(request)
   }
@@ -1011,6 +1012,8 @@ export const withImport = ({ linked = true, server: given, ...options }, run) =>
     assert.deepEqual(server.faults, [])
   })
 }
+/** Two servers on one phone: the first person's, and the one an email or a second Google sign-in opens. */
+export const bothServers = (first, second) => Object.fromEntries(Object.keys(first.routes).map((path) => [path, async (request) => (await first.routes[path](request)) ?? second.routes[path](request)]))
 export const importSheet = (page) => page.getByRole('dialog').filter({ has: page.locator('#import-title') })
 export const proSheetOf = (page) => page.getByRole('dialog').filter({ has: page.locator('#pro-paywall-title') })
 export const importTitle = (page, words) => importSheet(page).getByRole('heading', { name: words, exact: true }).waitFor({ timeout: 10_000 })

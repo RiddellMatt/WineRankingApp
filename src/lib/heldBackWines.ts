@@ -2,10 +2,13 @@ import { STORAGE_PREFIX } from '../brand'
 import type { Wine } from '../types'
 import type { ImportSource } from './wineImport'
 
-/** Waits for Pro. `importedFrom`: picked with "Go Pro, import all", and from which kind of file, until it arrives (#877). */
+/** Waits for Pro (#877). */
 export type HeldWine = Wine & {
+  /** Picked from a file. Without it, someone recorded this wine, or an app from before the mark held it. */
+  fromFile?: true
+  /** Picked with "Go Pro, import all", and from which kind of file, until it arrives. */
   importedFrom?: ImportSource
-  /** Ids of wines from the same file that went in first and could be taken for this one, such as another vintage. */
+  /** Ids of the wines with this name that were brought in with it: it is none of them. */
   apartFrom?: string[]
 }
 
@@ -47,6 +50,7 @@ export function saveHeldBackWines(userId: string, wines: HeldWine[] | null): boo
 /** The wine itself, as the account takes it. */
 export function plainWine(held: HeldWine): Wine {
   const wine = { ...held }
+  delete wine.fromFile
   delete wine.importedFrom
   delete wine.apartFrom
   return wine

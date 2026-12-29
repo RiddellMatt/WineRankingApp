@@ -88,6 +88,25 @@ export const check = async () => {
     await once(page, server, seen)
   })
 
+  // Tried again by hand from the same file meanwhile: that error goes once the wines have arrived.
+  await withImport({}, async (page, server) => {
+    await buy(page, () => server.fail(1))
+    await seeCellar(page)
+    await importSheet(page).waitFor({ state: 'detached' })
+    await pickImport(page)
+    await importSheet(page).getByRole('button', { name: 'Import 30 wines', exact: true }).click()
+    const error = importSheet(page).locator('.import-error')
+    await error.waitFor()
+    await later(500)
+    assert.equal(await error.count(), 1, 'it stays until then')
+    server.fail(0)
+    await inFront(page, 'hidden')
+    await inFront(page, 'visible')
+    await importSheet(page).getByRole('heading', { name: /^Nothing new/ }).waitFor({ timeout: 20_000 })
+    assert.equal(await error.count(), 0)
+    assert.deepEqual([server.imported(), await heldNames(page)], [[30, 30], []])
+  })
+
   // The server missed the purchase: back in the app, it is linked and the wines follow.
   await withImport({ linked: false }, async (page, server) => {
     await page.exposeFunction('harnessReconcile', () => (server.linkable ? (server.pro(), 'confirmed') : 'unknown'))

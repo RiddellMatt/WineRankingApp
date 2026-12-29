@@ -1,6 +1,6 @@
 import { STORAGE_PREFIX } from '../brand'
 import type { Wine } from '../types'
-import { loadHeldBackWines, plainWine, saveHeldBackWines } from './heldBackWines'
+import { loadHeldBackWines, plainWine, saveHeldBackWines, type HeldWine } from './heldBackWines'
 
 /**
  * A guest who signs in to an existing account (instead of saving the guest
@@ -13,7 +13,7 @@ const KEY = `${STORAGE_PREFIX}.guest-carry-over.v1`
 
 interface CarryOver {
   fromUserId: string
-  wines: Wine[]
+  wines: HeldWine[]
   /** The account it was first offered to. */
   offeredTo?: string
   /** That account was a guest when it last loaded. */
@@ -49,12 +49,13 @@ function store(list: CarryOver[]): boolean {
   }
 }
 
-/** With the wines the guest picked to import that wait for Pro (#877). */
+/** With the wines that wait for Pro, which stay marked as picked from a file (#877). */
 export function saveGuestCarryOver(fromUserId: string, wines: Wine[]): void {
   const others = load().filter((c) => c.fromUserId !== fromUserId)
-  const withOnly = (carried: Wine[]) => (carried.length > 0 ? [...others, { fromUserId, wines: carried }] : others)
+  const withOnly = (carried: HeldWine[]) => (carried.length > 0 ? [...others, { fromUserId, wines: carried }] : others)
   const have = new Set(wines.map((wine) => wine.id))
-  const held = (loadHeldBackWines(fromUserId) ?? []).filter((wine) => !have.has(wine.id)).map(plainWine)
+  const held = (loadHeldBackWines(fromUserId) ?? []).filter((wine) => !have.has(wine.id))
+    .map((wine): HeldWine => (wine.fromFile ? { ...plainWine(wine), fromFile: true } : plainWine(wine)))
   // No room for both: the cellar matters more.
   if (!store(withOnly([...wines, ...held])) && held.length > 0) store(withOnly(wines))
 }
@@ -79,7 +80,7 @@ export function offerGuestCarryOver(
   forUserId: string,
   newId: () => string = () => crypto.randomUUID(),
   isGuest = false,
-): Wine[] | null {
+): HeldWine[] | null {
   const list = load()
   for (const carried of list) {
     if (carried.offeredTo === forUserId) carried.toGuest = isGuest

@@ -28,12 +28,13 @@ export function ensureWineId(wine: Wine): Wine {
   return { ...wine, id: crypto.randomUUID() }
 }
 
+const scaleFromRow = (row: Pick<WineRow, 'rating_scale'>) => (row.rating_scale === 10 ? 10 : 5)
+const enjoymentFromRow = (row: Pick<WineRow, 'rating' | 'rating_enjoyment' | 'rating_scale'>) =>
+  toTenPoint(row.rating_enjoyment != null ? Number(row.rating_enjoyment) : Number(row.rating), scaleFromRow(row))
+
 export function wineFromRow(row: WineRow): Wine {
-  const scale = row.rating_scale === 10 ? 10 : 5
-  const enjoyment = toTenPoint(
-    row.rating_enjoyment != null ? Number(row.rating_enjoyment) : Number(row.rating),
-    scale,
-  )
+  const scale = scaleFromRow(row)
+  const enjoyment = enjoymentFromRow(row)
   const wine: Wine = {
     id: row.id,
     name: row.name,
@@ -131,13 +132,15 @@ export async function fetchCellarWines(userId: string): Promise<CellarWine[]> {
     for (;;) {
       const { data, error } = await getSupabase()
         .from('wines')
-        .select('id, name, winery, vintage, region, status')
+        .select('id, name, winery, vintage, region, status, tried_on, rating, rating_enjoyment, rating_scale')
         .eq('user_id', userId)
         .order('id')
         .range(wines.length, wines.length + CELLAR_PAGE - 1)
         .abortSignal(signal)
       if (error) throw error
-      wines.push(...(data as CellarWine[]))
+      wines.push(...(data as WineRow[]).map(({ id, name, winery, vintage, region, status, ...row }) => ({
+        id, name, winery, vintage, region, status: wineStatusFromRow(status), triedOn: normalizeTriedOn(row.tried_on), ratingEnjoyment: enjoymentFromRow(row),
+      })))
       if (data.length !== CELLAR_PAGE) return wines
       waitAgain()
     }

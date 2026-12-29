@@ -99,6 +99,14 @@ export function ImportHistorySheet({
     const wines = stillNew(picked.wines, existing, cellarWhenRead)
     return { ...picked, wines, duplicates: picked.duplicates + picked.wines.length - wines.length }
   }, [picked, existing, step, cellarWhenRead])
+  // An import that failed says nothing about wines that got in since.
+  const listed = step === 'preview' ? preview?.wines.length : undefined
+  const listedBefore = useRef(listed)
+  useEffect(() => {
+    const before = listedBefore.current
+    listedBefore.current = listed
+    if (listed === 0 || (before !== undefined && listed !== undefined && listed < before)) setError(null)
+  }, [listed])
   const [result, setResult] = useState<{ added: number; later: number; kept: boolean } | null>(null)
   /** The ids "Go Pro" held from this file, and whether the phone could keep them. */
   const heldIds = useRef<string[]>([])

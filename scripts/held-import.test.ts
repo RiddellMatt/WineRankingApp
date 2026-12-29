@@ -3,17 +3,24 @@ import assert from 'node:assert/strict'
 import { after, beforeEach, test } from 'node:test'
 import { createServer } from 'vite'
 import type { Wine } from '../src/types'
+import type { HeldWine } from '../src/lib/heldBackWines'
 
 const vite = await createServer({
   configFile: false, envDir: false, logLevel: 'error', appType: 'custom', optimizeDeps: { noDiscovery: true },
   server: { middlewareMode: true, ws: false, watch: null },
+  plugins: [{
+    name: 'delete-account-answer', enforce: 'pre',
+    resolveId: (id) => (id === './invokeEdgeFunction' || id === './howWasIt' ? '\0stand-in' : undefined),
+    load: (id) => (id === '\0stand-in' ? 'export const invokeEdgeFunction = () => globalThis.deleteAccountAnswer(); export const cancelAllHowWasIt = () => {}' : undefined),
+  }],
 })
 after(() => vite.close())
-const { arrivedImports, compareHeld, importCompleted, mergeHeld, setApart, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
+const { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, setApart, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
 const store = (await vite.ssrLoadModule('/src/lib/heldBackWines.ts')) as typeof import('../src/lib/heldBackWines')
 const carry = (await vite.ssrLoadModule('/src/lib/guestCarryOver.ts')) as typeof import('../src/lib/guestCarryOver')
 const ended = (await vite.ssrLoadModule('/src/lib/endedAccount.ts')) as typeof import('../src/lib/endedAccount')
 const clear = (await vite.ssrLoadModule('/src/lib/clearLocalAccount.ts')) as typeof import('../src/lib/clearLocalAccount')
+const { deleteMyAccount } = (await vite.ssrLoadModule('/src/lib/deleteAccount.ts')) as typeof import('../src/lib/deleteAccount')
 const progress = (await vite.ssrLoadModule('/src/lib/progressStorage.ts')) as typeof import('../src/lib/progressStorage')
 const pending = (await vite.ssrLoadModule('/src/lib/pendingPurchase.ts')) as typeof import('../src/lib/pendingPurchase')
 
@@ -80,15 +87,15 @@ test('"Keep for later", then the same file again, whatever is tapped (criterion 
 test('two wines of one file are never taken for each other', () => {
   const picked = [wine('Barolo', { vintage: null }), wine('Barolo', { vintage: 2016 }), wine('Barolo', { vintage: 2018 }), wine('Barolo', { vintage: 2018, winery: 'Other' })]
   assert.equal(mergeHeld([], picked).wines.length, 4)
-  assert.equal(mergeHeld([picked[0]], picked.slice(1)).wines.length, 4)
+  assert.equal(mergeHeld(mergeHeld([], picked.slice(0, 1)).wines, picked.slice(1)).wines.length, 4)
   // A bottle to try is not the one that was tasted.
-  assert.equal(mergeHeld([wine('Chablis', { status: 'wishlist' })], file('Chablis')).wines.length, 2)
+  assert.equal(mergeHeld(mergeHeld([], [wine('Chablis', { status: 'wishlist' })]).wines, file('Chablis')).wines.length, 2)
 })
 
 test('without a producer, only the same row of the file is the same wine', () => {
   const cabernet = (ratingEnjoyment: number) => wine('Cabernet Sauvignon', { winery: '', vintage: null, ratingEnjoyment })
-  assert.equal(mergeHeld([cabernet(8)], [cabernet(8)]).wines.length, 1)
-  assert.equal(mergeHeld([cabernet(8)], [cabernet(6)]).wines.length, 2)
+  assert.equal(mergeHeld(mergeHeld([], [cabernet(8)]).wines, [cabernet(8)]).wines.length, 1)
+  assert.equal(mergeHeld(mergeHeld([], [cabernet(8)]).wines, [cabernet(6)]).wines.length, 2)
 })
 
 test('a corrected file picked again replaces what is held, under the held ids', () => {
@@ -103,31 +110,82 @@ test('a corrected file picked again replaces what is held, under the held ids', 
 
 test('a spreadsheet without producers can be corrected too', () => {
   const row = (name: string, ratingEnjoyment: number, triedOn: string | null = null) => wine(name, { winery: '', ratingEnjoyment, triedOn })
-  assert.deepEqual(mergeHeld([row('Tignanello', 8)], [row('Tignanello', 10)]).wines.map((each) => each.ratingEnjoyment), [10])
+  assert.deepEqual(mergeHeld(mergeHeld([], [row('Tignanello', 8)]).wines, [row('Tignanello', 10)]).wines.map((each) => each.ratingEnjoyment), [10])
   // A grape alone: the same day is the same tasting.
-  assert.deepEqual(mergeHeld([row('Merlot', 8, '2026-01-02')], [row('Merlot', 10, '2026-01-02')]).wines.map((each) => each.ratingEnjoyment), [10])
+  assert.deepEqual(mergeHeld(mergeHeld([], [row('Merlot', 8, '2026-01-02')]).wines, [row('Merlot', 10, '2026-01-02')]).wines.map((each) => each.ratingEnjoyment), [10])
 })
 
-test('held wines the cellar has are left out, as the importer does, and only the rest is missing', () => {
-  const [a, b, c, d] = mergeHeld([], file('Alba', 'Bruma', 'Cima', 'Dolina'), 'vivino').wines
-  // The first got in under its own id, the second from another phone with other capitals and no producer, the third is only on the wishlist.
-  const cellar = [a, wine('bruma', { winery: '' }), wine('Cima', { status: 'wishlist' })]
-  const { missing, sent, already } = compareHeld([a, b, c, d], cellar)
-  assert.deepEqual([names(missing), names(sent), names(already)], [['Cima', 'Dolina'], ['Alba'], ['Bruma']])
-  const grape = wine('Merlot', { winery: '' })
-  assert.deepEqual(names(compareHeld([grape], [wine('Merlot')]).missing), ['Merlot'], 'a grape with no producer can be anyone’s')
+/** A wine as "Go Pro, import all" or "Import N" holds it. */
+const picked = (...wines: Wine[]) => mergeHeld([], wines).wines
+const outcome = (held: readonly HeldWine[], cellar: readonly Wine[]) => {
+  const { missing, sent, already } = compareHeld(held, cellar)
+  return [names(missing), names(sent), names(already)]
+}
+
+test('a picked wine is left out when the cellar has exactly that wine from elsewhere', () => {
+  const held = picked(...file('Alba', 'Bruma', 'Cima', 'Dolina'))
+  // The first got in under its own id, the second from another phone in other capitals, the third is only on the wishlist.
+  assert.deepEqual(outcome(held, [held[0], wine('bruma', { winery: 'HOUSE', notes: 'mine' }), wine('Cima', { status: 'wishlist' })]), [['Cima', 'Dolina'], ['Alba'], ['Bruma']])
 })
 
-test('wines of one file are not taken for each other, whichever went in first', () => {
+test('a picked wine that only resembles one in the cellar goes in', () => {
+  const inCellar: Partial<Wine>[] = [{ vintage: null }, { vintage: 2018 }, { winery: '' }, { winery: 'Other' }]
+  for (const more of inCellar) assert.deepEqual(outcome(picked(wine('A')), [wine('A', more)]), [['A'], [], []], JSON.stringify(more))
+  assert.deepEqual(outcome(picked(wine('A', { vintage: null })), [wine('A')]), [['A'], [], []])
+  // A grape with no producer can be anyone's, except the same tasting.
+  const merlot = (triedOn: string | null, ratingEnjoyment: number) => wine('Merlot', { winery: '', vintage: null, triedOn, ratingEnjoyment })
+  for (const other of [merlot('2026-01-03', 8), merlot(null, 8)]) assert.deepEqual(outcome(picked(merlot('2026-01-02', 8)), [other]), [['Merlot'], [], []])
+  for (const same of [merlot('2026-01-02', 6), merlot(null, 8)]) assert.deepEqual(outcome(picked({ ...same, id: 'x' }), [same]), [[], [], ['Merlot']])
+})
+
+test('a wine someone recorded, or an older app held, goes in whatever the cellar has', () => {
+  const held = [wine('A', { notes: 'mine' }), wine('B')]
+  assert.deepEqual(outcome(held, file('A', 'B')), [['A', 'B'], [], []])
+  assert.deepEqual(outcome(held, [held[0]]), [['B'], ['A'], []], 'only its own id means it is there')
+})
+
+test('a file picked or imported later never replaces or removes a recorded wine that waits', () => {
+  const mine = wine('A', { notes: 'mine', ratingEnjoyment: 9 })
+  const merged = mergeHeld([mine], file('A'), 'vivino').wines
+  assert.deepEqual([merged[0], merged.length], [mine, 2])
+  assert.deepEqual(withoutHeld([mine], file('A')), [mine])
+  assert.deepEqual(withoutHeld([mine], [mine]), [], 'unless it is the one that went in')
+})
+
+test('wines of one file are not taken for each other, whichever went in first, also after one is edited', () => {
   const [nonVintage, y2012, y2015] = [wine('Cuvée', { vintage: null }), wine('Cuvée', { vintage: 2012 }), wine('Cuvée', { vintage: 2015 })]
   // The upload was cut off after the first.
-  assert.deepEqual(compareHeld([nonVintage, y2012], [nonVintage]).missing.length, 1)
-  // "Import 1", and the others wait.
+  assert.equal(compareHeld(picked(nonVintage, y2012), [nonVintage]).missing.length, 1)
+  // "Import 1", and the others wait. Then the one in the cellar is given a year that waits.
   const held = mergeHeld([], setApart([y2012, y2015], [nonVintage])).wines
-  assert.equal(compareHeld(held, [nonVintage]).missing.length, 2)
-  assert.equal('apartFrom' in store.plainWine(held[0]), false)
+  for (const vintage of [null, 2012]) assert.equal(compareHeld(held, [{ ...nonVintage, vintage }]).missing.length, 2)
+  // The same file picked again doesn't forget it.
+  const again = mergeHeld(held, [wine('Cuvée', { vintage: 2012 })]).wines
+  assert.equal(compareHeld(again, [{ ...nonVintage, vintage: 2012 }]).missing.length, 2)
   // The same year from elsewhere still counts.
-  assert.deepEqual(compareHeld(held, [nonVintage, wine('Cuvée', { vintage: 2012 })]).already.length, 1)
+  assert.equal(compareHeld(held, [nonVintage, wine('Cuvée', { vintage: 2012 })]).already.length, 1)
+  assert.deepEqual(['apartFrom', 'fromFile', 'importedFrom'].filter((mark) => mark in store.plainWine(held[0])), [])
+})
+
+test("a guest's wines that don't fit the next account wait there, and none is lost at Pro", () => {
+  // Picked first, then the guest records one of them as well.
+  store.saveHeldBackWines('guest', mergeHeld([], [wine('X'), wine('X', { vintage: null }), wine('Y'), wine('Z')], 'vivino').wines)
+  carry.saveGuestCarryOver('guest', [wine('Mine', { notes: 'mine' }), wine('Y', { notes: 'mine' })])
+  const offered = carry.offerGuestCarryOver('account')!
+  assert.deepEqual(offered.map((each) => each.fromFile ?? false), [false, false, true, true, true, true])
+  const [mine, recordedY, x, xNoYear, y, z] = offered
+  // The account held the same file already, and a wine of its own.
+  const before = [...picked(...file('X', 'Z')), wine('Z', { notes: 'older' })]
+  const held = holdOffered(before, offered, [recordedY, x])
+  assert.deepEqual(held.map((each) => [each.name, each.vintage, each.notes ?? '']), [
+    ['Mine', 2019, 'mine'], ['Z', 2019, ''], ['Z', 2019, 'older'], ['X', null, ''], ['Y', 2019, ''],
+  ])
+  // At Pro the cellar has what went in, and by then the same wines from another phone.
+  assert.deepEqual(outcome(held, [recordedY, x]), [['Mine', 'Z', 'Z', 'X', 'Y'], [], []])
+  assert.deepEqual(outcome(held, [recordedY, { ...x, vintage: null }, ...file('Mine', 'Z')]), [['Mine', 'Z', 'X', 'Y'], [], ['Z']])
+  // The upload was tried again after the wines had been held.
+  assert.deepEqual(names(holdOffered(held, offered, [recordedY, x])).sort(), names(held).sort())
+  assert.equal(new Set([mine, xNoYear, y, z].map((each) => each.id)).size, 4)
 })
 
 test('an import that brought nothing and kept nothing is not reported as completed', () => {
@@ -150,10 +208,34 @@ test('deleting the account clears its held wines and its copy for the next accou
   assert.deepEqual(names(carry.offerGuestCarryOver('next')!), ['B', 'A'])
 })
 
+test('an account whose session ends while it is being deleted is cleared too, and a deletion that failed removes nothing', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const page = globalThis as unknown as { deleteAccountAnswer: () => Promise<unknown> }
+  const ok = { data: { ok: true, appleAccess: 'removed' }, error: null }
+  const failed = { data: { error: 'No' }, error: null }
+  for (const [answer, next] of [[ok, null], [ok, 'other'], [failed, null]] as const) {
+    for (const id of ['me', 'other']) store.saveHeldBackWines(id, file('A'))
+    progress.setActiveProgressUser('me')
+    page.deleteAccountAnswer = async () => {
+      // The server's ending the session comes first; a guest's wines are set aside then.
+      ended.keepGuestWines('me')
+      progress.setActiveProgressUser(next)
+      return answer
+    }
+    const deleting = deleteMyAccount({ login: 'guest' })
+    if (answer === ok) await deleting
+    else await assert.rejects(deleting)
+    progress.setActiveProgressUser(null)
+    assert.equal(store.loadHeldBackWines('me')?.length ?? 0, answer === ok ? 0 : 1)
+    assert.equal(carry.offerGuestCarryOver('third')?.length ?? 0, answer === ok ? 0 : 1)
+    assert.equal(store.loadHeldBackWines('other')?.length, 1)
+  }
+})
+
 test('a preview leaves out what arrived while it was open, and nothing else', () => {
-  const [mine, picked, other] = file('A', 'A', 'B')
-  assert.equal(stillNew([picked, other], [mine], new Set([mine.id])).length, 2, 'the file reader let it through')
-  assert.deepEqual(names(stillNew([picked, other], [mine], new Set())), ['B'])
+  const [mine, again, other] = file('A', 'A', 'B')
+  assert.equal(stillNew([again, other], [mine], new Set([mine.id])).length, 2, 'the file reader let it through')
+  assert.deepEqual(names(stillNew([again, other], [mine], new Set())), ['B'])
 })
 
 test('"Choose a different file" drops only what the tap added (criterion 13)', () => {

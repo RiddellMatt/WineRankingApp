@@ -1,6 +1,7 @@
 import { FunctionsHttpError, type User } from '@supabase/supabase-js'
 import { clearLocalAccountData } from './clearLocalAccount'
 import { invokeEdgeFunction } from './invokeEdgeFunction'
+import { activeProgressUserId } from './progressStorage'
 
 interface DeleteAccountPayload {
   ok?: boolean
@@ -87,6 +88,8 @@ export const APPLE_ACCESS_LEFT =
  * afterwards, if anything. `deleteFailureMessage` words what it throws.
  */
 export async function deleteMyAccount({ login, code }: { login: DeleteLogin; code?: string }): Promise<string | undefined> {
+  // Asked now: the session can end before the answer comes (#877).
+  const userId = activeProgressUserId()
   const { data, error } = await invokeEdgeFunction<DeleteAccountPayload>('delete-account', {
     confirm: 'DELETE',
     ...(code && { appleCode: code }),
@@ -100,7 +103,7 @@ export async function deleteMyAccount({ login, code }: { login: DeleteLogin; cod
   if (data?.error && typeof data.error === 'string') throw new DeleteAccountError(data.error)
   if (!data?.ok) throw new Error('delete-account answered without ok')
 
-  clearLocalAccountData()
+  clearLocalAccountData(userId)
   void import('./howWasIt').then((m) => m.cancelAllHowWasIt())
   // A server from before #615 doesn't say: then nothing was removed from Apple.
   const left = data.appleAccess ? data.appleAccess !== 'removed' : login === 'apple'
