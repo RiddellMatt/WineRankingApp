@@ -69,15 +69,18 @@ test('reads an Excel workbook: first sheet, shared and inline text, dates, tidy 
 test("takes Vivino's zip as it arrives and finds full_wine_list.csv", async () => {
   const zip = zipSync({
     'vivino_data/user_prices.csv': strToU8('Wine,Price\nA,10'),
-    'vivino_data/full_wine_list.csv': strToU8('Winery,Wine name,Your rating\nCatena,Malbec,4.5'),
+    'vivino_data/full_wine_list.csv': strToU8('Winery,Wine name,Scan date,Scan/Review Location,Your rating\nCatena,Malbec,2024-05-01,Home,4.5'),
     '__MACOSX/vivino_data/._full_wine_list.csv': strToU8('junk'),
   })
   const read = await files.readImportFile(zip, 'vivino.zip')
   assert.deepEqual(read.table, [
-    ['Winery', 'Wine name', 'Your rating'],
-    ['Catena', 'Malbec', '4.5'],
+    ['Winery', 'Wine name', 'Scan date', 'Scan/Review Location', 'Your rating'],
+    ['Catena', 'Malbec', '2024-05-01', 'Home', '4.5'],
   ])
   assert.equal(lib.parseWineTable(read.table, [], opts).preview.source, 'vivino')
+  // With only titles anyone might type it counts as a spreadsheet (#872), and scores the same.
+  const { preview } = lib.parseWineTable([['Winery', 'Wine name', 'Your rating'], ['Catena', 'Malbec', '4.5']], [], opts)
+  assert.deepEqual([preview.source, preview.wines[0].ratingEnjoyment], ['spreadsheet', 9])
 })
 
 test('in any other zip, picks the file that has wines and ratings', async () => {

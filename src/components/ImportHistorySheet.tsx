@@ -191,7 +191,7 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
               <p className="rank-reveal-lead">
                 Use your own spreadsheet, or your export from Vivino or CellarTracker.
               </p>
-              {/* Titles the parser knows. Not "Your rating" or "Tasting date": those read as a Vivino or CellarTracker file. */}
+              {/* Titles the importer knows; scripts/wine-import.test.ts imports a file with exactly these. */}
               <dl className="import-fields">
                 <dt>Each wine needs</dt>
                 <dd>Wine name and Rating (out of 5, 10 or 100)</dd>

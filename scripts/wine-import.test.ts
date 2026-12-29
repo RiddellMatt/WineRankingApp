@@ -232,6 +232,44 @@ test('reads every column title the import sheet names, as a spreadsheet', () => 
   assert.ok(sheet.includes(`<dd>${optional.join(', ')}</dd>`))
 })
 
+test('a spreadsheet that shares a title with an export keeps its own rating scale (#872)', () => {
+  const scores = (csv: string) => {
+    const { preview } = lib.parseWineImport(csv, [], opts)
+    assert.equal(preview.source, 'spreadsheet', csv)
+    return preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment)
+  }
+  // The two files from the issue, out of 10.
+  assert.deepEqual(scores('Wine,Your rating\nAlpha,8\nBeta,4'), [8, 4])
+  assert.deepEqual(scores('Wine,Rating,Tasting date\nAlpha,8,2026-05-01\nBeta,4,2026-05-02'), [8, 4])
+  // The other titles that used to decide it alone, and the pairs people type.
+  assert.deepEqual(scores('Wine,Rating,Regional wine style\nAlpha,8,Rioja\nBeta,4,Rioja'), [8, 4])
+  assert.deepEqual(scores('Wine,Rating,Master varietal\nAlpha,8,Syrah\nBeta,4,Syrah'), [8, 4])
+  assert.deepEqual(scores('Wine,Your rating,Average rating,Tasting date,Tasting notes\nAlpha,8,4.1,2026-05-01,Good\nBeta,4,3.9,2026-05-02,Thin'), [8, 4])
+  // The other scales are still read from the numbers.
+  assert.deepEqual(scores('Wine,Your rating\nAlpha,4\nBeta,3.5'), [8, 7])
+  assert.deepEqual(scores('Wine,Rating,Tasting date\nAlpha,90,2026-05-01\nBeta,85,2026-05-02'), [8, 7])
+})
+
+test('still knows a Vivino or CellarTracker export by its titles (#872)', () => {
+  const source = (titles: string) => lib.detectImportSource(lib.parseCsv(titles)[0])
+  assert.equal(source(VIVINO.split('\n')[0]), 'vivino')
+  assert.equal(source(CELLARTRACKER.split('\r\n')[0]), 'cellartracker')
+  assert.equal(source(CELLARTRACKER_NOTES.split('\r\n')[0]), 'cellartracker')
+  // With columns removed.
+  assert.equal(source('Wine name,Rating,Scan/Review Location'), 'vivino')
+  assert.equal(source('Wine name,Regional wine style,Your rating'), 'vivino')
+  assert.equal(source('Wine name,Scan date,Your rating'), 'vivino')
+  assert.equal(source('iWine,Wine,Rating'), 'cellartracker')
+  assert.equal(source('iNote,Wine,Rating'), 'cellartracker')
+  assert.equal(source('Wine,MasterVarietal,TastingDate,Rating'), 'cellartracker')
+
+  // The scale follows: these numbers alone would be read as another one.
+  const vivino = lib.parseWineImport(`${VIVINO.split('\n')[0]}\nSample,One,2020,,,,4.0,,,4,,,Red Wine`, [], opts)
+  assert.equal(vivino.preview.wines[0].ratingEnjoyment, 8)
+  const cellartracker = lib.parseWineImport('iWine,Wine,Rating\n1,One,8', [], opts)
+  assert.equal(cellartracker.preview.wines[0].ratingEnjoyment, 0.25)
+})
+
 test('explains files it cannot use', () => {
   assert.deepEqual(lib.parseWineImport('', [], opts), { ok: false, error: 'empty' })
   assert.deepEqual(lib.parseWineImport('[{"id":1}]', [], opts), { ok: false, error: 'not_csv' })

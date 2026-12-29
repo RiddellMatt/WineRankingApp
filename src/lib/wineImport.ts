@@ -272,14 +272,20 @@ function findColumns(header: string[]): Columns {
   return columns
 }
 
+/**
+ * Which app wrote the file. The answer fixes the rating scale, so a title people
+ * also type in their own spreadsheet never decides it by itself (#872). A missed
+ * export costs little: its scale is then read from its numbers.
+ */
 export function detectImportSource(header: string[]): ImportSource {
   const keys = new Set(header.map(headerKey))
-  if (keys.has('scanreviewlocation') || keys.has('regionalwinestyle') || keys.has('yourrating')) {
-    return 'vivino'
-  }
-  if (keys.has('iwine') || keys.has('mastervarietal') || keys.has('tastingdate') || keys.has('inote')) {
-    return 'cellartracker'
-  }
+  const has = (title: string) => keys.has(headerKey(title))
+  // Enough alone: Vivino's "Scan/Review Location", and CellarTracker's record numbers.
+  if (has('Scan/Review Location')) return 'vivino'
+  if (has('iWine') || has('iNote')) return 'cellartracker'
+  // For an export with columns removed: two titles that belong together.
+  if (has('Your rating') && (has('Regional wine style') || has('Scan date'))) return 'vivino'
+  if (has('MasterVarietal') && has('TastingDate')) return 'cellartracker'
   return 'spreadsheet'
 }
 
