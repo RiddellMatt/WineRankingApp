@@ -337,14 +337,14 @@ const touchField = async (field, lowest) => {
   if (y < 20 || y + height > lowest) throw new Error(`a tap would miss ${field}: it is at ${y.toFixed(0)} to ${(y + height).toFixed(0)}`)
   await field.click()
 }
-const typeSignIn = async (page, { email, password }, flow) => {
+const typeSignIn = async (page, { email, password }, flow, beforePassword = (page) => page.keyboard.press('Enter')) => {
   await press(page.getByRole('button', { name: 'Continue with email' }))
   await touchField(page.getByLabel('Email', { exact: true }), 667)
   // The flow needs the keyboard up before it can tap its keys. Typed sooner, the page is scrolled as for nobody.
   await page.waitForTimeout(800)
   await page.keyboard.type(email)
   // The keyboard's "next", "go" and "send" are one key, Enter to the page.
-  await page.keyboard.press('Enter')
+  await beforePassword(page)
   await page.keyboard.type(password)
   await page.waitForTimeout(800)
   await picture(page, `${flow}-sign-in`)
@@ -387,13 +387,19 @@ const longReplyTooLow = (page, mode) => friendRequestFails(page, async (set) => 
   await page.addStyleTag({ content: '.friends-add .form-error{position:relative;top:200px}' })
   await page.evaluate(() => void (Element.prototype.scrollIntoView = () => {}))
 })
-const wayInUnreachable = async (page, mode) => {
+/** The keyboard put away, then the password field tapped. */
+const tapPassword = async (page) => {
+  await page.evaluate(() => document.activeElement.blur())
+  await touchField(page.getByLabel('Password', { exact: true }), 667)
+  await page.waitForTimeout(800)
+}
+const wayInUnreachable = async (page, mode, _seconds, beforePassword) => {
   await mode('drop')
   await press(page.getByRole('button', { name: 'Try it first, no account needed' }))
   await page.getByText('You need a connection to sign in or try Decanti.').waitFor()
   await page.waitForTimeout(1500)
   await picture(page, 'way-in-unreachable-welcome')
-  await typeSignIn(page, FRIEND_FLOW, 'way-in-unreachable')
+  await typeSignIn(page, FRIEND_FLOW, 'way-in-unreachable', beforePassword)
   await page.getByText("Couldn't reach Decanti.").waitFor()
   await page.waitForTimeout(1500)
   await picture(page, 'way-in-unreachable-form')
@@ -573,6 +579,9 @@ const proSheet = async (page, mode) => {
 const REFUSED = { flow: 'friend-request-fails', screen: 'welcome', steps: friendRequestFails, keyboard: 260 }
 const LARGEST = ':root{font-size:24px!important}'
 const WAY_IN = { flow: 'way-in-unreachable', screen: 'welcome', steps: wayInUnreachable, keyboard: 260, css: LARGEST }
+/** The same at the default text size, where the message was behind the keyboard on the simulator (#890). */
+const WAY_IN_DEFAULT = { ...WAY_IN, css: ':root{font-size:16px!important}', needs: needsOf('way-in-unreachable').map((check) => check.replace(/:24$/, ':16')) }
+const byPassword = (page, mode, seconds) => wayInUnreachable(page, mode, seconds, tapPassword)
 const UNSENT = { flow: 'unsent-comes-back', screen: 'welcome', steps: unsentComesBack }
 const PHOTO = { flow: 'photo-unreachable', screen: 'welcome', steps: photoUnreachable, keyboard: 260 }
 const OFFLINE = { flow: 'offline-welcome', screen: 'welcome-offline', steps: offlineWelcome, bottom: 0 }
@@ -668,8 +677,11 @@ const CASES = [
   { ...REFUSED, name: 'the request is sent twice', app: 'sends the friend request twice', says: /2 friend requests came, not 1/ },
   { ...REFUSED, name: 'the server stays in reach', modes: { 'drop&after-seen=friend-refused:keyboard-up': 'normal' }, fails: 'friend-dropped:keyboard-up', says: /no second try was dropped/ },
   { ...WAY_IN, name: 'as it is' },
+  { ...WAY_IN, name: 'the password field is tapped, not reached with "next"', steps: byPassword },
+  { ...WAY_IN_DEFAULT, name: 'the text is at its default size' },
+  { ...WAY_IN_DEFAULT, name: 'the default size, and the password field is tapped', steps: byPassword },
   { ...WAY_IN, name: 'the welcome screen’s message is under the clock', css: `${LARGEST}.auth-notice p{position:relative;top:-140px}`, fails: 'way-in-said:24', logsFail: true },
-  { ...WAY_IN, name: 'the form’s message is behind the keyboard', css: `${LARGEST}.auth-email-step .form-error{position:relative;top:60px}`, fails: 'email-said:keyboard-up:24', logsFail: true },
+  { ...WAY_IN, name: 'the form’s message is behind the keyboard', css: `${LARGEST}.auth-email-step{scroll-padding-bottom:0!important}`, fails: 'email-said:keyboard-up:24', logsFail: true },
   { ...WAY_IN, name: 'the welcome screen’s message is cut off inside its box', css: `${LARGEST}.auth-choices .auth-notice p{max-height:30px;overflow:hidden}`, fails: 'way-in-said:24', logsFail: true },
   { ...WAY_IN, name: 'the form’s message is cut off inside its box', css: `${LARGEST}.auth-email-step .form-error{max-height:30px;overflow:hidden}`, fails: 'email-said:keyboard-up:24', logsFail: true },
   { ...WAY_IN, name: 'the button says nothing', css: `${LARGEST}.auth-choices .auth-notice{display:none}`, fails: 'way-in-said:24' },

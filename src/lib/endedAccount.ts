@@ -1,6 +1,7 @@
 import { STORAGE_PREFIX } from '../brand'
 import { applyOutbox, loadCellarCache, loadOutbox } from './cellarSync'
 import { saveGuestCarryOver } from './guestCarryOver'
+import { loadHeldBackWines } from './heldBackWines'
 
 /**
  * The server ended a session that was open here, so the person is on the
@@ -19,8 +20,9 @@ const KEY = `${STORAGE_PREFIX}.session-ended.v1`
 /** Sets aside everything a guest saved, with their unsent changes, for the next account to be offered. */
 export function keepGuestWines(userId: string): boolean {
   const wines = applyOutbox(loadCellarCache(userId) ?? [], loadOutbox(userId))
-  if (wines.length > 0) saveGuestCarryOver(userId, wines)
-  return wines.length > 0
+  if (wines.length === 0 && !loadHeldBackWines(userId)) return false
+  saveGuestCarryOver(userId, wines)
+  return true
 }
 
 export function noteEndedAccount(account: { id: string; guest: boolean }): EndedAccount {
