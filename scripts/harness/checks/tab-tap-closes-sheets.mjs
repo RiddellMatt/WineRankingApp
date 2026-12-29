@@ -113,7 +113,7 @@ async function proSheet(options, where) {
 
     // From the import, and with it underneath.
     await tapTab(page, 'More')
-    await button(page, /^Import from Vivino/).click()
+    await button(page, /^Import your wines/).click()
     await page.locator('#import-title').waitFor()
     await page.locator('.modal, [role=dialog]').locator('input[type=file]').first().setInputFiles(HISTORY)
     await page.getByRole('button', { name: 'Go Pro, import all' }).click()
@@ -415,7 +415,7 @@ async function plainSheets(options, where) {
     assert.deepEqual(await kept(page), before, `${where}: the quiz isn't marked as skipped`)
 
     await tapTab(page, 'More')
-    await button(page, /^Import from Vivino/).click()
+    await button(page, /^Import your wines/).click()
     await page.locator('#import-title').waitFor()
     await closes(page, 'Stats', `${where}: the import, Pro`)
 

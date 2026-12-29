@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Wine } from '../types'
 import { track } from '../lib/analytics'
 import { formatScoreOutOf } from '../lib/scoreScale'
+import { scrollEdgeOf } from '../lib/scrollEdge'
 import {
   IMPORT_ERROR_MESSAGES,
   IMPORT_SOURCE_LABELS,
@@ -62,6 +63,24 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
   const [choice, setChoice] = useState<ColumnChoice | null>(null)
   const [pickedName, setPickedName] = useState<number | null>(null)
   const [pickedRating, setPickedRating] = useState<number | null>(null)
+
+  // At large text the first screen scrolls above its buttons: a fade says there is more to read.
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const [moreBelow, setMoreBelow] = useState(false)
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (step !== 'pick' || !body) return
+    const measure = () => setMoreBelow(scrollEdgeOf(body).moreBelow)
+    measure()
+    body.addEventListener('scroll', measure, { passive: true })
+    // The children too: opening the help can leave the box itself the same size.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    for (const part of [body, ...body.children]) observer?.observe(part)
+    return () => {
+      body.removeEventListener('scroll', measure)
+      observer?.disconnect()
+    }
+  }, [step])
 
   function fail(reason: string, message: string) {
     setError(message)
@@ -165,60 +184,69 @@ export function ImportHistorySheet({ existing, pro, freeSlots, canHoldBack, onIm
 
         {step === 'pick' && (
           <>
-            <h2 id="import-title" className="rank-reveal-title">
-              Import your wines
-            </h2>
-            <p className="rank-reveal-lead">
-              Pick your export from Vivino or CellarTracker, or any spreadsheet of wines you've rated.
-              Decanti reads it as it is and ranks them in your cellar.
-            </p>
-            {error && (
-              <p className="import-error" role="alert">
-                {error}
+            <div className="rank-reveal-body" ref={bodyRef}>
+              <h2 id="import-title" className="rank-reveal-title">
+                Import your wines
+              </h2>
+              <p className="rank-reveal-lead">
+                Use your own spreadsheet, or your export from Vivino or CellarTracker.
               </p>
-            )}
-            <input
-              ref={inputRef}
-              type="file"
-              accept={ACCEPT}
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) void readFile(file)
-                e.target.value = ''
-              }}
-            />
-            <div className="rank-reveal-actions">
-              <button
-                type="button"
-                className="btn primary upload-local-single"
-                disabled={reading}
-                onClick={() => inputRef.current?.click()}
-              >
-                {reading ? 'Reading…' : 'Choose file'}
+              {/* Titles the importer knows; scripts/wine-import.test.ts imports a file with exactly these. */}
+              <dl className="import-fields">
+                <dt>Each wine needs</dt>
+                <dd>Wine name and Rating (out of 5, 10 or 100)</dd>
+                <dt>Also read, if you have them</dt>
+                <dd>Producer, Vintage, Type, Grape, Region, Country, Date tasted, Place, Notes, Price</dd>
+              </dl>
+              <p className="import-fields-note">
+                In your own spreadsheet, use these as column titles. Wines without a rating are left out.
+              </p>
+              <details className="import-source import-help">
+                <summary>How do I get my file?</summary>
+                <ul>
+                  <li>
+                    <strong>Vivino:</strong> ask for a copy of your data in Vivino's privacy settings, then pick
+                    the zip file they email you.
+                  </li>
+                  <li>
+                    <strong>CellarTracker:</strong> on the CellarTracker website, export your tasting notes and
+                    pick that file.
+                  </li>
+                </ul>
+              </details>
+              <input
+                ref={inputRef}
+                type="file"
+                accept={ACCEPT}
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) void readFile(file)
+                  e.target.value = ''
+                }}
+              />
+            </div>
+            <div className={`rank-reveal-footer${moreBelow ? ' has-more-above' : ''}`}>
+              {/* By the button, so it shows however far the text above is scrolled. */}
+              {error && (
+                <p className="import-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="rank-reveal-actions">
+                <button
+                  type="button"
+                  className="btn primary upload-local-single"
+                  disabled={reading}
+                  onClick={() => inputRef.current?.click()}
+                >
+                  {reading ? 'Reading…' : 'Choose file'}
+                </button>
+              </div>
+              <button type="button" className="link-btn rank-reveal-done" onClick={closeSheet}>
+                Cancel
               </button>
             </div>
-            <details className="import-source import-help">
-              <summary>How do I get my file?</summary>
-              <ul>
-                <li>
-                  <strong>Vivino:</strong> ask for a copy of your data in Vivino's privacy settings, then pick
-                  the zip file they email you.
-                </li>
-                <li>
-                  <strong>CellarTracker:</strong> on the CellarTracker website, export your tasting notes and
-                  pick that file.
-                </li>
-                <li>
-                  <strong>Your own list:</strong> any Excel or CSV file with the wine and your rating (out of
-                  5, 10 or 100). Producer, vintage, grape, region, date and notes come along too.
-                </li>
-              </ul>
-              <p>Only wines with your own rating are imported.</p>
-            </details>
-            <button type="button" className="link-btn rank-reveal-done" onClick={closeSheet}>
-              Cancel
-            </button>
           </>
         )}
 

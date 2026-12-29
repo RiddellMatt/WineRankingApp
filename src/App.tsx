@@ -111,6 +111,7 @@ import {
   recapYearFor,
 } from './lib/yearInWine'
 import { CellarExample } from './components/CellarExample'
+import { CellarImportLink } from './components/CellarImportLink'
 import { ImportHistorySheet } from './components/ImportHistorySheet'
 import { refreshFreeScansLeft } from './lib/freeScans'
 import { MAX_IMPORT_WINES, type ImportPreview } from './lib/wineImport'
@@ -3846,13 +3847,7 @@ export default function App() {
                     >
                       Scan a label
                     </button>
-                    <button
-                      type="button"
-                      className="link-btn cellar-import-link"
-                      onClick={() => openHistoryImport('empty_cellar')}
-                    >
-                      Import from Vivino or CellarTracker
-                    </button>
+                    <CellarImportLink onClick={() => openHistoryImport('empty_cellar')} />
                   </section>
                   {tasteQuizPromptVisible && (
                     <TasteQuizPrompt onStart={openTasteQuiz} onDismiss={dismissTasteQuizPrompt} />

@@ -64,7 +64,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `ranking_preference_prompt_dismissed` | "Not now" on that question. Saves nothing; it comes back at most once every 7 days on that device until answered (#376) | `rated_count` |
 | `year_recap_opened` | "Your year in wine" opens | `source` (`profile`, `cellar_banner`), `year` |
 | `year_recap_shared` | The year card is shared | `format` (`story`, `post`) |
-| `history_import_opened` | The Vivino / CellarTracker import opens | `source` (`settings`, `empty_cellar`) |
+| `history_import_opened` | The Import your wines sheet opens | `source` (`settings`, `empty_cellar`) |
 | `history_import_previewed` | A file was read | `source` (`vivino`, `cellartracker`, `spreadsheet`), `wines`, `unrated`, `duplicates` |
 | `history_import_failed` | A file couldn't be used | `reason` (`empty`, `not_csv`, `no_name_column`, `no_rating_column`, `numbers_file`, `pick_columns`, `no_wines`, `too_big`, `unreadable`) |
 | `history_import_completed` | Imported wines were saved | `source`, `imported`, `held_back`, `pro` |

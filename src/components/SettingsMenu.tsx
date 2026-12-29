@@ -130,8 +130,8 @@ export function SettingsMenu({
           {
             kind: 'action' as const,
             id: 'import-history' as const,
-            label: 'Import from Vivino or CellarTracker',
-            detail: 'Bring the wines you have rated',
+            label: 'Import your wines',
+            detail: 'Spreadsheet, Vivino or CellarTracker',
             icon: <IconDoc />,
           },
         ]

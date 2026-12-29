@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createServer, type ViteDevServer } from 'vite'
 
@@ -205,6 +206,70 @@ test('reads a plain spreadsheet and guesses its rating scale', () => {
   assert.equal(tens.preview.wines[1].ratingEnjoyment, 9.5)
 })
 
+// The import sheet's first screen tells people to use exactly these titles.
+test('reads every column title the import sheet names, as a spreadsheet', () => {
+  const titles = 'Wine name,Rating,Producer,Vintage,Type,Grape,Region,Country,Date tasted,Place,Notes,Price'
+  const result = lib.parseWineImport(`${titles}\nHill Block,4.5,Sample Estate,2019,Red,Malbec,Mendoza,Argentina,2026-05-01,Corner Bistro,Dark fruit,24.50`, [], opts)
+  assert.equal(result.ok, true)
+  assert.equal(result.preview.source, 'spreadsheet')
+  assert.equal(result.preview.wines.length, 1)
+  const [wine] = result.preview.wines
+  assert.equal(wine.name, 'Hill Block')
+  assert.equal(wine.ratingEnjoyment, 9)
+  assert.equal(wine.winery, 'Sample Estate')
+  assert.equal(wine.vintage, 2019)
+  assert.equal(wine.type, 'Red')
+  assert.equal(wine.varietal, 'Malbec')
+  assert.equal(wine.region, 'Mendoza, Argentina')
+  assert.equal(wine.triedOn, '2026-05-01')
+  assert.equal(wine.purchasedAt, 'Corner Bistro')
+  assert.equal(wine.notes, 'Dark fruit')
+  assert.equal(wine.price, 24.5)
+
+  const sheet = readFileSync(new URL('../src/components/ImportHistorySheet.tsx', import.meta.url), 'utf8')
+  const [name, rating, ...optional] = titles.split(',')
+  assert.ok(sheet.includes(`<dd>${name} and ${rating} (out of 5, 10 or 100)</dd>`))
+  assert.ok(sheet.includes(`<dd>${optional.join(', ')}</dd>`))
+})
+
+test('a spreadsheet that shares a title with an export keeps its own rating scale (#872)', () => {
+  const scores = (csv: string) => {
+    const { preview } = lib.parseWineImport(csv, [], opts)
+    assert.equal(preview.source, 'spreadsheet', csv)
+    return preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment)
+  }
+  // The two files from the issue, out of 10.
+  assert.deepEqual(scores('Wine,Your rating\nAlpha,8\nBeta,4'), [8, 4])
+  assert.deepEqual(scores('Wine,Rating,Tasting date\nAlpha,8,2026-05-01\nBeta,4,2026-05-02'), [8, 4])
+  // The other titles that used to decide it alone, and the pairs people type.
+  assert.deepEqual(scores('Wine,Rating,Regional wine style\nAlpha,8,Rioja\nBeta,4,Rioja'), [8, 4])
+  assert.deepEqual(scores('Wine,Rating,Master varietal\nAlpha,8,Syrah\nBeta,4,Syrah'), [8, 4])
+  assert.deepEqual(scores('Wine,Your rating,Average rating,Tasting date,Tasting notes\nAlpha,8,4.1,2026-05-01,Good\nBeta,4,3.9,2026-05-02,Thin'), [8, 4])
+  // The other scales are still read from the numbers.
+  assert.deepEqual(scores('Wine,Your rating\nAlpha,4\nBeta,3.5'), [8, 7])
+  assert.deepEqual(scores('Wine,Rating,Tasting date\nAlpha,90,2026-05-01\nBeta,85,2026-05-02'), [8, 7])
+})
+
+test('still knows a Vivino or CellarTracker export by its titles (#872)', () => {
+  const source = (titles: string) => lib.detectImportSource(lib.parseCsv(titles)[0])
+  assert.equal(source(VIVINO.split('\n')[0]), 'vivino')
+  assert.equal(source(CELLARTRACKER.split('\r\n')[0]), 'cellartracker')
+  assert.equal(source(CELLARTRACKER_NOTES.split('\r\n')[0]), 'cellartracker')
+  // With columns removed.
+  assert.equal(source('Wine name,Rating,Scan/Review Location'), 'vivino')
+  assert.equal(source('Wine name,Regional wine style,Your rating'), 'vivino')
+  assert.equal(source('Wine name,Scan date,Your rating'), 'vivino')
+  assert.equal(source('iWine,Wine,Rating'), 'cellartracker')
+  assert.equal(source('iNote,Wine,Rating'), 'cellartracker')
+  assert.equal(source('Wine,MasterVarietal,TastingDate,Rating'), 'cellartracker')
+
+  // The scale follows: these numbers alone would be read as another one.
+  const vivino = lib.parseWineImport(`${VIVINO.split('\n')[0]}\nSample,One,2020,,,,4.0,,,4,,,Red Wine`, [], opts)
+  assert.equal(vivino.preview.wines[0].ratingEnjoyment, 8)
+  const cellartracker = lib.parseWineImport('iWine,Wine,Rating\n1,One,8', [], opts)
+  assert.equal(cellartracker.preview.wines[0].ratingEnjoyment, 0.25)
+})
+
 test('explains files it cannot use', () => {
   assert.deepEqual(lib.parseWineImport('', [], opts), { ok: false, error: 'empty' })
   assert.deepEqual(lib.parseWineImport('[{"id":1}]', [], opts), { ok: false, error: 'not_csv' })
@@ -230,4 +295,130 @@ test('a free account takes its best-rated wines first', () => {
   assert.deepEqual(split.later.map((w: { id: string }) => w.id), ['a'])
   assert.equal(lib.splitImportForPlan(wines, null).later.length, 0)
   assert.equal(lib.splitImportForPlan(wines, -3).now.length, 0)
+})
+
+const ratingsOf = (csv: string) => {
+  const { preview } = lib.parseWineImport(csv, [], opts)
+  return {
+    source: preview.source as string,
+    scores: preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment) as number[],
+  }
+}
+
+test('a rating above 5 overrules Vivino titles (#872)', () => {
+  const tens = { source: 'spreadsheet', scores: [8, 6] }
+  assert.deepEqual(ratingsOf('Wine,Regional wine style,Your rating\nA,Rioja,8\nB,Rioja,6'), tens)
+  assert.deepEqual(ratingsOf('Wine,Your rating,Scan date\nA,8,2026-05-01\nB,6,2026-05-02'), tens)
+  const full = VIVINO.split('\n')[0]
+  assert.deepEqual(ratingsOf(`${full}\nW,A,2020,,,,4.0,,,8,,,Red Wine\nW,B,2020,,,,4.0,,,6,,,Red Wine`), tens)
+  // Up to 5 they are still Vivino's.
+  assert.deepEqual(ratingsOf('Wine,Your rating,Scan date\nA,5,2026-05-01\nB,3,2026-05-02'), { source: 'vivino', scores: [10, 6] })
+})
+
+test('a CellarTracker title pair is overruled only when no rating is above 10 (#872)', () => {
+  const file = (a: string, b: string) => `Wine,Master varietal,Tasting date,Rating\nA,Syrah,2026-05-01,${a}\nB,Syrah,2026-05-02,${b}`
+  assert.deepEqual(ratingsOf(file('8', '6')), { source: 'spreadsheet', scores: [8, 6] })
+  // A real export with a very low score among ordinary ones.
+  assert.deepEqual(ratingsOf(file('8', '90')), { source: 'cellartracker', scores: [0.25, 8] })
+  // CellarTracker's record numbers settle it, whatever the scores are.
+  assert.deepEqual(ratingsOf('iWine,Wine,Master varietal,Tasting date,Rating\n1,A,Syrah,2026-05-01,8'), { source: 'cellartracker', scores: [0.25] })
+})
+
+test('a trimmed CellarTracker file does not save the comment count as a note', () => {
+  const notes = (csv: string) => lib.parseWineImport(csv, [], opts).preview.wines.map((w: { notes: string }) => w.notes)
+  assert.deepEqual(notes('Wine,MasterVarietal,Rating,Comments\nA,Syrah,90,0\nB,Syrah,85,2'), ['', ''])
+  // The same with the tasting date as the CellarTracker title that is left.
+  assert.deepEqual(notes('Wine,TastingDate,Rating,Comments\nA,3/1/2024,90,0\nB,3/1/2024,85,2'), ['', ''])
+  // Written comments are still notes, and so are numbers in a file with no CellarTracker column.
+  assert.deepEqual(notes('Wine,MasterVarietal,Rating,Comments\nA,Syrah,90,0\nB,Syrah,85,Lovely'), ['0', 'Lovely'])
+  assert.deepEqual(notes('Wine,TastingDate,Rating,Comments\nA,3/1/2024,90,Lovely\nB,3/1/2024,85,2 bottles left'), ['Lovely', '2 bottles left'])
+  assert.deepEqual(notes('Wine,Tasting date,Rating,Comments\nA,2026-05-01,8,Lovely'), ['Lovely'])
+  assert.deepEqual(notes('Wine,Rating,Comments\nA,8,2019'), ['2019'])
+})
+
+test('reads ratings written as fractions (#878)', () => {
+  const one = (rating: string) => ratingsOf(`Wine,Rating\nA,"${rating}"`).scores[0]
+  assert.equal(one('9/10'), 9)
+  assert.equal(one('4/5'), 8)
+  assert.equal(one('92/100'), lib.toDecantiScore('92', 100))
+  assert.equal(one('8 out of 10'), 8)
+  assert.equal(one('4,5 / 5'), 9)
+  assert.equal(one('4/5 stars'), 8)
+  assert.equal(one('90-92/100'), lib.toDecantiScore('91', 100))
+  // Ranges still average.
+  assert.equal(one('90-92'), lib.toDecantiScore('91', 100))
+})
+
+test('a denominator does not change the scale of the other ratings (#878)', () => {
+  const scores = (...ratings: string[]) =>
+    ratingsOf(['Wine,Rating', ...ratings.map((r, i) => `W${i},${r}`)].join('\n')).scores
+  assert.deepEqual(scores('4/5', '3'), [8, 6])
+  assert.deepEqual(scores('9/10', '4'), [9, 4])
+  assert.deepEqual(scores('92/100', '8', '6'), [lib.toDecantiScore('92', 100), 8, 6])
+  assert.deepEqual(scores('4/5', '8'), [8, 8])
+  assert.deepEqual(scores('8/10', '90'), [8, 8])
+  // Under an export's titles a fraction still says its own scale.
+  assert.deepEqual(ratingsOf('Wine,Your rating,Scan date\nA,8/10,2026-05-01\nB,4,2026-05-02'), { source: 'vivino', scores: [8, 8] })
+  assert.deepEqual(ratingsOf('iWine,Wine,Rating\n1,A,9/10'), { source: 'cellartracker', scores: [9] })
+})
+
+test('a few bad cells do not take a Vivino file off its scale (#872)', () => {
+  const full = VIVINO.split('\n')[0]
+  const file = (...ratings: string[]) =>
+    ratingsOf([full, ...ratings.map((r, i) => `W,N${i},2020,,,,4.0,2025-05-01,Home,${r},,,Red Wine`)].join('\n'))
+  // The bad cell may score anything; the others are out of 5 as before.
+  const rows: [string[], number[]][] = [
+    [['4.5', '4', '3.5', '45'], [9, 8, 7, 10]],
+    [['4.5', '4', '3.5', '8'], [9, 8, 7, 10]],
+    [['4.5', '4', '55'], [9, 8, 10]],
+    [['4.5', '4', '5.5'], [9, 8, 10]],
+    [['4.5', '4', '2019'], [9, 8, 10]],
+    [['4.5', '4', '2025-05-01'], [9, 8, 10]],
+    [['4.5', '4 better than 2018'], [9, 10]],
+    [['4.5', '18/20'], [9, 10]],
+    [['4.5', '4', '45', '8', '3'], [9, 8, 10, 10, 6]],
+  ]
+  for (const [ratings, scores] of rows) {
+    assert.deepEqual(file(...ratings), { source: 'vivino', scores }, ratings.join(' '))
+  }
+  assert.deepEqual(ratingsOf('Wine,Your rating,Scan date\nA,4.5,2025-05-01\nB,4,2025-05-01\nC,45,2025-05-01'), {
+    source: 'vivino',
+    scores: [9, 8, 10],
+  })
+})
+
+test('Vivino titles are overruled only when most ratings are above 5 (#872)', () => {
+  const file = (...ratings: string[]) =>
+    ratingsOf(['Wine,Your rating,Scan date', ...ratings.map((r, i) => `W${i},${r},2026-05-01`)].join('\n'))
+  assert.deepEqual(file('8', '6', '4'), { source: 'spreadsheet', scores: [8, 6, 4] })
+  // Exactly half is not most: the titles stand.
+  assert.deepEqual(file('8', '4'), { source: 'vivino', scores: [10, 8] })
+  // Cells with no score of their own do not count either way.
+  assert.deepEqual(file('8', '6', '', '0', '4/5'), { source: 'spreadsheet', scores: [8, 6, 8] })
+  // With one title only, it is not an export to begin with.
+  assert.deepEqual(ratingsOf('Wine,Your rating\nA,8\nB,4'), { source: 'spreadsheet', scores: [8, 4] })
+})
+
+test('plain ratings are not put on a smaller scale than a fraction out of 10 beside them (#878)', () => {
+  const scores = (...ratings: string[]) =>
+    ratingsOf(['Wine,Rating', ...ratings.map((r, i) => `W${i},${r}`)].join('\n')).scores
+  assert.deepEqual(scores('8/10', '3', '4', '5'), [8, 3, 4, 5])
+  assert.deepEqual(scores('10/10', '5', '4', '3'), [10, 5, 4, 3])
+  assert.deepEqual(scores('9/10', '4'), [9, 4])
+  assert.deepEqual(scores('7 out of 10', '2'), [7, 2])
+  // Out of 5 changes nothing, and out of 100 does not push small numbers to the bottom.
+  assert.deepEqual(scores('4/5', '3'), [8, 6])
+  assert.deepEqual(scores('92/100', '4'), [lib.toDecantiScore('92', 100), 8])
+  assert.deepEqual(scores('92/100', '8', '6'), [lib.toDecantiScore('92', 100), 8, 6])
+  // A date typed into a rating cell ends like a fraction, and is no evidence of one.
+  assert.equal(scores('4', '2026/5/10')[0], 8)
+})
+
+test('reads a denominator written with a decimal (#878)', () => {
+  const one = (rating: string) => ratingsOf(`Wine,Rating\nA,"${rating}"`).scores[0]
+  assert.equal(one('4.5/5.0'), 9)
+  assert.equal(one('3/5.0'), 6)
+  assert.equal(one('4,5/5,0'), 9)
+  assert.equal(one('8/10.0'), 8)
+  assert.equal(one('92/100.0'), lib.toDecantiScore('92', 100))
 })
