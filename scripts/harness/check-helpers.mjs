@@ -958,6 +958,14 @@ export function importServer({ account = 'free', cellar = 20 } = {}) {
     batches: 0,
     faults: [],
     fail: (n) => (failFrom = n),
+    /** Set to a function to see each request for the wines first: it can wait, or answer instead. */
+    before: undefined,
+    /** Adds the file's nth wine as another phone would, with notes and a rating of its own. */
+    add: (n) => ask('POST', '/rest/v1/wines', {
+      ...tried()[0], id: crypto.randomUUID(), name: `${IMPORTED} ${n}`, winery: `House ${n}`, vintage: 2019, region: 'Napa, United States',
+      rating: 6, rating_enjoyment: 6, notes: 'Mine', added_at: Date.now(),
+    }),
+    rows: (title = IMPORTED) => tried().filter((row) => row.name.startsWith(title)),
     /** How many of the file's wines are in the cellar, and how many different ones. */
     imported: (title = IMPORTED) => {
       const names = tried().map((row) => row.name).filter((each) => each.startsWith(title))
@@ -970,24 +978,27 @@ export function importServer({ account = 'free', cellar = 20 } = {}) {
       [PROFILES]: (request) => (second(request) ? undefined : backend.handle(request)),
       '/rest/v1/wines': (request) => {
         if (second(request)) return undefined
-        if (request.method !== 'POST') return backend.handle(request)
-        server.batches++
-        if (failFrom && --failFrom === 0) {
-          failFrom = 1
-          return BUSY
-        }
-        const ids = [request.body].flat().map((row) => row.id)
-        if (new Set(ids).size < ids.length) {
-          server.faults.push('one id twice in a batch')
-          return { status: 500, body: { code: '21000', message: 'ON CONFLICT DO UPDATE command cannot affect row a second time' } }
-        }
-        const have = new Set(tried().map((row) => row.id))
-        const more = [request.body].flat().filter((row) => row.status === 'tried' && !have.has(row.id)).length
-        const pro = ask('GET', `${PROFILES}?id=eq.${USER_ID}`).body[0].is_pro
-        if (!pro && more > 0 && have.size + more > 20) return CELLAR_FULL
-        return backend.handle(request)
+        return server.before ? Promise.resolve(server.before(request)).then((own) => own ?? answer(request)) : answer(request)
       },
     },
+  }
+  function answer(request) {
+    if (request.method !== 'POST') return backend.handle(request)
+    server.batches++
+    if (failFrom && --failFrom === 0) {
+      failFrom = 1
+      return BUSY
+    }
+    const ids = [request.body].flat().map((row) => row.id)
+    if (new Set(ids).size < ids.length) {
+      server.faults.push('one id twice in a batch')
+      return { status: 500, body: { code: '21000', message: 'ON CONFLICT DO UPDATE command cannot affect row a second time' } }
+    }
+    const have = new Set(tried().map((row) => row.id))
+    const more = [request.body].flat().filter((row) => row.status === 'tried' && !have.has(row.id)).length
+    const pro = ask('GET', `${PROFILES}?id=eq.${USER_ID}`).body[0].is_pro
+    if (!pro && more > 0 && have.size + more > 20) return CELLAR_FULL
+    return backend.handle(request)
   }
   return server
 }

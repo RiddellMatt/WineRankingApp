@@ -9,10 +9,12 @@ const vite = await createServer({
   server: { middlewareMode: true, ws: false, watch: null },
 })
 after(() => vite.close())
-const { arrivedImports, mergeHeld, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
+const { arrivedImports, compareHeld, importCompleted, mergeHeld, setApart, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
 const store = (await vite.ssrLoadModule('/src/lib/heldBackWines.ts')) as typeof import('../src/lib/heldBackWines')
 const carry = (await vite.ssrLoadModule('/src/lib/guestCarryOver.ts')) as typeof import('../src/lib/guestCarryOver')
 const ended = (await vite.ssrLoadModule('/src/lib/endedAccount.ts')) as typeof import('../src/lib/endedAccount')
+const clear = (await vite.ssrLoadModule('/src/lib/clearLocalAccount.ts')) as typeof import('../src/lib/clearLocalAccount')
+const progress = (await vite.ssrLoadModule('/src/lib/progressStorage.ts')) as typeof import('../src/lib/progressStorage')
 const pending = (await vite.ssrLoadModule('/src/lib/pendingPurchase.ts')) as typeof import('../src/lib/pendingPurchase')
 
 /** A phone's storage with room for `room` characters. */
@@ -25,6 +27,10 @@ Object.assign(globalThis, {
       phone.data.set(key, value)
     },
     removeItem: (key: string) => void phone.data.delete(key),
+    key: (index: number) => [...phone.data.keys()][index] ?? null,
+    get length() {
+      return phone.data.size
+    },
   },
 })
 beforeEach(() => {
@@ -83,6 +89,65 @@ test('without a producer, only the same row of the file is the same wine', () =>
   const cabernet = (ratingEnjoyment: number) => wine('Cabernet Sauvignon', { winery: '', vintage: null, ratingEnjoyment })
   assert.equal(mergeHeld([cabernet(8)], [cabernet(8)]).wines.length, 1)
   assert.equal(mergeHeld([cabernet(8)], [cabernet(6)]).wines.length, 2)
+})
+
+test('a corrected file picked again replaces what is held, under the held ids', () => {
+  const held = mergeHeld([], [wine('A', { ratingEnjoyment: 8, notes: 'old', price: 10 }), wine('B', { ratingEnjoyment: 7 })], 'vivino').wines
+  const again = [wine('A', { ratingEnjoyment: 10, notes: 'new', price: 12, triedOn: '2026-01-02' }), wine('B', { ratingEnjoyment: 7 })]
+  for (const from of ['spreadsheet', undefined] as const) {
+    const { wines, added } = mergeHeld(held, again, from)
+    assert.deepEqual([wines.map((each) => each.id), added], [held.map((each) => each.id), []])
+    assert.deepEqual([wines[0].ratingEnjoyment, wines[0].notes, wines[0].price, wines[0].triedOn, wines[0].importedFrom], [10, 'new', 12, '2026-01-02', from])
+  }
+})
+
+test('a spreadsheet without producers can be corrected too', () => {
+  const row = (name: string, ratingEnjoyment: number, triedOn: string | null = null) => wine(name, { winery: '', ratingEnjoyment, triedOn })
+  assert.deepEqual(mergeHeld([row('Tignanello', 8)], [row('Tignanello', 10)]).wines.map((each) => each.ratingEnjoyment), [10])
+  // A grape alone: the same day is the same tasting.
+  assert.deepEqual(mergeHeld([row('Merlot', 8, '2026-01-02')], [row('Merlot', 10, '2026-01-02')]).wines.map((each) => each.ratingEnjoyment), [10])
+})
+
+test('held wines the cellar has are left out, as the importer does, and only the rest is missing', () => {
+  const [a, b, c, d] = mergeHeld([], file('Alba', 'Bruma', 'Cima', 'Dolina'), 'vivino').wines
+  // The first got in under its own id, the second from another phone with other capitals and no producer, the third is only on the wishlist.
+  const cellar = [a, wine('bruma', { winery: '' }), wine('Cima', { status: 'wishlist' })]
+  const { missing, sent, already } = compareHeld([a, b, c, d], cellar)
+  assert.deepEqual([names(missing), names(sent), names(already)], [['Cima', 'Dolina'], ['Alba'], ['Bruma']])
+  const grape = wine('Merlot', { winery: '' })
+  assert.deepEqual(names(compareHeld([grape], [wine('Merlot')]).missing), ['Merlot'], 'a grape with no producer can be anyone’s')
+})
+
+test('wines of one file are not taken for each other, whichever went in first', () => {
+  const [nonVintage, y2012, y2015] = [wine('Cuvée', { vintage: null }), wine('Cuvée', { vintage: 2012 }), wine('Cuvée', { vintage: 2015 })]
+  // The upload was cut off after the first.
+  assert.deepEqual(compareHeld([nonVintage, y2012], [nonVintage]).missing.length, 1)
+  // "Import 1", and the others wait.
+  const held = mergeHeld([], setApart([y2012, y2015], [nonVintage])).wines
+  assert.equal(compareHeld(held, [nonVintage]).missing.length, 2)
+  assert.equal('apartFrom' in store.plainWine(held[0]), false)
+  // The same year from elsewhere still counts.
+  assert.deepEqual(compareHeld(held, [nonVintage, wine('Cuvée', { vintage: 2012 })]).already.length, 1)
+})
+
+test('an import that brought nothing and kept nothing is not reported as completed', () => {
+  assert.equal(importCompleted('vivino', 0, 0, false), null)
+  assert.deepEqual(importCompleted('vivino', 0, 3, false), { source: 'vivino', imported: 0, held_back: 3, pro: false })
+  assert.deepEqual(importCompleted('vivino', 5, 0, true), { source: 'vivino', imported: 5, held_back: 0, pro: true })
+})
+
+test('deleting the account clears its held wines and its copy for the next account, and nobody else’s', () => {
+  for (const id of ['me', 'other']) {
+    store.saveHeldBackWines(id, file('A'))
+    carry.saveGuestCarryOver(id, file('B'))
+  }
+  progress.setActiveProgressUser('me')
+  clear.clearLocalAccountData()
+  progress.setActiveProgressUser(null)
+  assert.equal(store.loadHeldBackWines('me'), null)
+  assert.equal(ended.keepGuestWines('me'), false)
+  assert.deepEqual(names(store.loadHeldBackWines('other')!), ['A'])
+  assert.deepEqual(names(carry.offerGuestCarryOver('next')!), ['B', 'A'])
 })
 
 test('a preview leaves out what arrived while it was open, and nothing else', () => {

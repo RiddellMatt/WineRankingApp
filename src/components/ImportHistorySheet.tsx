@@ -36,11 +36,12 @@ const ACCEPT = [
 
 /**
  * The wines of "Go Pro" on this sheet: waiting for the purchase, on their way,
- * in the cellar, or not there yet although Pro is on. `kept`: the phone holds them.
+ * in the cellar, or not there yet although Pro is on. `already`: left out, because
+ * the cellar had them. `kept`: the phone holds them.
  */
 export type ImportArrival =
   | { state: 'asked' | 'sending' }
-  | { state: 'added'; count: number }
+  | { state: 'added'; count: number; already: number }
   | { state: 'waiting'; count: number; kept: boolean }
 
 interface Props {
@@ -60,6 +61,8 @@ interface Props {
   /** Another file is wanted: `added` are the ids this one's "Go Pro" held. */
   onDropPicked: (added: string[]) => void
   onRetry: () => void
+  /** Shows the Cellar tab behind the sheet, which then closes. */
+  onSeeCellar: () => void
   onClose: () => void
 }
 
@@ -82,6 +85,7 @@ export function ImportHistorySheet({
   onGoPro,
   onDropPicked,
   onRetry,
+  onSeeCellar,
   onClose,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -233,6 +237,10 @@ export function ImportHistorySheet({
   const sheet = useSheetDismiss({ onClose, locked: busy })
   useTabTap({ close: onClose, slideClose: () => void sheet.close(true), busy: () => busy, covered: () => covered })
   const closeSheet = () => void sheet.close()
+  function seeCellar() {
+    onSeeCellar()
+    closeSheet()
+  }
   const sourceLabel = preview ? IMPORT_SOURCE_LABELS[preview.source] : ''
 
   return (
@@ -252,7 +260,7 @@ export function ImportHistorySheet({
       >
         <div className="share-sheet-grab" aria-hidden="true" {...sheet.dragHandleProps} />
 
-        {arriving && <Arriving arrival={arriving} onRetry={onRetry} onClose={closeSheet} />}
+        {arriving && <Arriving arrival={arriving} onRetry={onRetry} onSeeCellar={seeCellar} />}
 
         {!arriving && step === 'pick' && (
           <>
@@ -477,7 +485,7 @@ export function ImportHistorySheet({
               <button
                 type="button"
                 className={`btn ${result.later > 0 ? 'ghost' : 'primary upload-local-single'}`}
-                onClick={closeSheet}
+                onClick={seeCellar}
               >
                 See my cellar
               </button>
@@ -490,13 +498,17 @@ export function ImportHistorySheet({
 }
 
 /** After "Go Pro": the wines go in by themselves, and this says how far they are. */
-function Arriving({ arrival, onRetry, onClose }: { arrival: ImportArrival; onRetry: () => void; onClose: () => void }) {
+function Arriving({ arrival, onRetry, onSeeCellar }: { arrival: ImportArrival; onRetry: () => void; onSeeCellar: () => void }) {
   const lost = arrival.state === 'waiting' && !arrival.kept
   let title = 'Importing…'
   let text = 'Pro is on. Your wines are going into your cellar.'
-  if (arrival.state === 'added') {
+  if (arrival.state === 'added' && arrival.count === 0) {
+    title = 'Already in your cellar'
+    text = `${arrival.already === 1 ? 'That wine was' : `All ${plural(arrival.already)} were`} there before, so nothing was added.`
+  } else if (arrival.state === 'added') {
     title = `Added ${plural(arrival.count)}`
-    text = 'They are ranked in your cellar now. Taste details are filled in from each grape. You can fine-tune any of them.'
+    const left = arrival.already > 0 ? `${plural(arrival.already)} ${arrival.already === 1 ? 'was' : 'were'} there already. ` : ''
+    text = `They are ranked in your cellar now. ${left}Taste details are filled in from each grape. You can fine-tune any of them.`
   } else if (arrival.state === 'waiting') {
     title = "Your wines aren't in yet"
     text = lost
@@ -520,7 +532,7 @@ function Arriving({ arrival, onRetry, onClose }: { arrival: ImportArrival; onRet
         <button
           type="button"
           className={`btn ${lost ? 'ghost' : 'primary upload-local-single'}`}
-          onClick={onClose}
+          onClick={onSeeCellar}
         >
           See my cellar
         </button>

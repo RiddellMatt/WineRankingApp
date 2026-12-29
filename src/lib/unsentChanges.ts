@@ -77,6 +77,11 @@ export function createRetries(send: () => void) {
       waiting = true
       arm()
     },
+    /** Something else didn't arrive. The delays go on from where they were. */
+    wait() {
+      waiting = true
+      arm()
+    },
     /** The account closed: nothing of it is tried again. */
     reset() {
       step = 0

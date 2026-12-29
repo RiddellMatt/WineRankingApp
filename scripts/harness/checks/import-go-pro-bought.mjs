@@ -32,7 +32,6 @@ const cases = {
     await added(page, 30)
     assert.deepEqual(await page.evaluate(() => [...new Set(window.titles)]), ['30 wines from your spreadsheet', 'Importing…', 'Added 30 wines'])
     await inSheet(page, 'See my cellar').click()
-    await page.getByRole('navigation').getByRole('button', { name: 'Cellar', exact: true }).first().click()
     await wineCard(page, 'Import Wine 7').first().waitFor()
     return [30, 50]
   }],
@@ -82,6 +81,8 @@ const cases = {
     await inSheet(page, 'Keep for later').click()
     await importTitle(page, 'Saved for later')
     await inSheet(page, 'See my cellar').click()
+    // Opened from More, and this shows the Cellar.
+    await page.locator('.wine-card').first().waitFor()
     await pickImport(page)
     await goProFromImport(page)
     await buyPro(page)

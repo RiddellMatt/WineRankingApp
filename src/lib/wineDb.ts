@@ -12,7 +12,8 @@ import { normalizePours } from './winePours'
 import { resolveWinePrices } from './winePrice'
 import { persistWinePhotos, removeWinePhotoFolder } from './winePhotos'
 import { prepareReferralForSession, retryReferralQualification } from './referrals'
-import { SAVE_WAIT_MS, stopIfCancelled, withTimeLimit, type WaitAgain } from './timeLimit'
+import type { CellarWine } from './heldImport'
+import { photoWaitMs, SAVE_WAIT_MS, stopIfCancelled, withTimeLimit, type WaitAgain } from './timeLimit'
 
 function wineStatusFromRow(raw: string | null | undefined): WineStatus {
   return raw === 'wishlist' ? 'wishlist' : 'tried'
@@ -121,6 +122,28 @@ export async function fetchWines(userId: string): Promise<Wine[]> {
   })
 }
 
+const CELLAR_PAGE = 1000
+
+/** What the wines in the account are recognised by, all of them: a single read stops at the server's row limit. */
+export async function fetchCellarWines(userId: string): Promise<CellarWine[]> {
+  return withTimeLimit(SAVE_WAIT_MS, async (signal, waitAgain) => {
+    const wines: CellarWine[] = []
+    for (;;) {
+      const { data, error } = await getSupabase()
+        .from('wines')
+        .select('id, name, winery, vintage, region, status')
+        .eq('user_id', userId)
+        .order('id')
+        .range(wines.length, wines.length + CELLAR_PAGE - 1)
+        .abortSignal(signal)
+      if (error) throw error
+      wines.push(...(data as CellarWine[]))
+      if (data.length !== CELLAR_PAGE) return wines
+      waitAgain()
+    }
+  })
+}
+
 /** A rated bottle may be what an invite waits for. Asked once the wine is saved, and never holds up the next one for long. */
 export async function qualifyInvite(wine: Wine): Promise<void> {
   if (wine.status === 'wishlist' || !(Number(wine.rating) > 0)) return
@@ -214,22 +237,29 @@ export async function bulkUpsertWines(
   userId: string,
   wines: Wine[],
   pref?: RankingPreference,
+  { signal, waitAgain }: { signal?: AbortSignal; waitAgain?: WaitAgain } = {},
 ): Promise<Wine[]> {
   if (wines.length === 0) return []
   for (const wine of wines) assertCleanText(wine.notes)
   const prepared = wines.map(ensureWineId)
   const normalized: Wine[] = []
   for (const wine of prepared) {
-    normalized.push(await persistWinePhotos(userId, wine))
+    normalized.push(await persistWinePhotos(userId, wine, signal, waitAgain))
   }
   const resolved = pref ?? resolveRankingPreference()
   const rows = normalized.map((w) => wineToRow(userId, w, resolved))
   await prepareReferralForSession()
+  waitAgain?.()
   // Large imports go up in batches so no single request is too big.
   for (let i = 0; i < rows.length; i += UPSERT_BATCH) {
-    const { error } = await getSupabase().from('wines').upsert(rows.slice(i, i + UPSERT_BATCH))
+    stopIfCancelled(signal)
+    const batch = rows.slice(i, i + UPSERT_BATCH)
+    waitAgain?.(photoWaitMs(JSON.stringify(batch)))
+    const write = getSupabase().from('wines').upsert(batch)
+    const { error } = await (signal ? write.abortSignal(signal) : write)
     if (error) throw error
   }
+  waitAgain?.()
   if (rows.some((row) => row.status === 'tried' && Number(row.rating) > 0)) {
     try {
       await retryReferralQualification()

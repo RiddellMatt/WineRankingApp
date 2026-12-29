@@ -21,10 +21,14 @@ export function useUnsentChanges(options: {
   canSend: boolean
   /** Sends the open account's queue, because the timer asked. */
   resend: () => void
+  /** Whether something besides the queue waits for the next try: wines held for Pro (#877). */
+  alsoWaiting?: () => boolean
 }) {
   const { userId, canSend } = options
   const resend = useRef(options.resend)
   resend.current = options.resend
+  const alsoWaiting = useRef(options.alsoWaiting)
+  alsoWaiting.current = options.alsoWaiting
   const [retries] = useState(() => createRetries(() => resend.current()))
   const [unsent, setUnsent] = useState<Unsent>(NONE)
   const held = useRef(NONE)
@@ -88,6 +92,8 @@ export function useUnsentChanges(options: {
       setForPro(forProRef.current)
     }, []),
     sendStarted: retries.started,
+    /** What `alsoWaiting` is about didn't get in: tried again with the queue. */
+    othersWait: retries.wait,
     /**
      * The send of the queue is over. Without a connection it wasn't a try: the
      * reconnect is. Nor was it for a change still waiting for an older one to
@@ -96,7 +102,7 @@ export function useUnsentChanges(options: {
     sendEnded: useCallback(
       (owner: string, tried: boolean, waitsItsTurn: (wineId: string) => boolean = () => false) => {
         const failed = tried ? loadOutbox(owner).map(outboxEntryId).filter((id) => !waitsItsTurn(id)) : []
-        retries.ended(note(owner, failed) > 0)
+        retries.ended(note(owner, failed) > 0 || Boolean(alsoWaiting.current?.()))
       },
       [note, retries],
     ),

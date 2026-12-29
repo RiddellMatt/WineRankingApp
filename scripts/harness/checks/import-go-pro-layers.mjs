@@ -35,7 +35,7 @@ export const check = async () => {
   for (const { size, theme, textScale } of all) {
     const where = `${size}-${theme}-${textScale}`
     // The whole way, without the tab bar: it is drawn over everything here, and under the sheets on no phone.
-    await withImport({ size, theme, textScale, server: { cellar: 15 } }, async (page) => {
+    await withImport({ size, theme, textScale, server: { cellar: 15 } }, async (page, server) => {
       await pickImport(page)
       await shot(page, '1-preview', where)
       await goProFromImport(page)
@@ -45,11 +45,24 @@ export const check = async () => {
       await shot(page, '3-closed', where)
       assert.deepEqual(await faults(importSheet(page)), [], `${where}: back on the import`)
       await goProFromImport(page)
+      // One came in on another phone, so the sheet has the most to say.
+      server.add(7)
       await buyPro(page)
-      await importTitle(page, 'Added 30 wines')
+      await importTitle(page, 'Added 29 wines')
       assert.deepEqual(await hidden(page), [], `${where}: added`)
       await shot(page, '4-added', where)
       assert.deepEqual(await faults(importSheet(page)), [], `${where}: added`)
+    })
+    await withImport({ size, theme, textScale, server: { cellar: 15 } }, async (page, server) => {
+      await pickImport(page)
+      await goProFromImport(page)
+      server.pro()
+      for (let n = 0; n < 30; n++) server.add(n)
+      await buyPro(page)
+      await importTitle(page, 'Already in your cellar')
+      assert.deepEqual(await hidden(page), [], `${where}: already there`)
+      await shot(page, '6-already', where)
+      assert.deepEqual(await faults(importSheet(page)), [], `${where}: already there`)
     })
     await withImport({ size, theme, textScale, linked: false }, async (page) => {
       await pickImport(page)

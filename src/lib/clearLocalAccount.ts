@@ -10,10 +10,11 @@ import { forgetAiScanChoices } from './aiScanConsent'
 import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
 import { NAME_PROMPT_PREFIX } from './displayName'
 import { forgetFriendRequestAddresses } from './friendRequestAddresses'
+import { clearGuestCarryOver } from './guestCarryOver'
 import { heldBackWinesKey } from './heldBackWines'
 import { installSource } from './installSource'
 import { RANKING_PROMPT_SNOOZE_PREFIX, rankingPromptSnoozeKey } from './ranking'
-import { badgeTiersStorageKey, journeyCompletionsStorageKey } from './progressStorage'
+import { activeProgressUserId, badgeTiersStorageKey, journeyCompletionsStorageKey } from './progressStorage'
 
 /** On-device copies of the account. Theme, app icon, and the iOS 21+ shop confirmation stay; they are device preferences. */
 export const LOCAL_ACCOUNT_KEYS = [
@@ -92,4 +93,9 @@ export function clearLocalAccountData(): void {
   installSource.forgetAccounts()
   forgetAiScanChoices()
   removeCellarCopies()
+  // Only the deleted account's: someone else's wait for Pro on this phone too (#877).
+  const userId = activeProgressUserId()
+  if (!userId) return
+  removeKeys([heldBackWinesKey(userId)])
+  clearGuestCarryOver(userId)
 }
