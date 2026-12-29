@@ -439,6 +439,38 @@ test('a large cellar that keeps coming in parts is slow, not out of reach, and a
   assert.equal(app.cellar.cellarLoadFailed, null)
 })
 
+test('a part that comes after a long silence takes the line away, but not one from a replaced read (#900)', async (t) => {
+  for (const copy of [['1'], null]) {
+    store.clear()
+    if (copy) saveCellarCache('a', copy.map((id) => wine(id)))
+    t.mock.timers.reset()
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const app = await launch(t, { keepStorage: true })
+    const wait = (ms: number) => act(async () => t.mock.timers.tick(ms))
+    await app.render({ userId: 'a' })
+    await wait(11_000)
+    assert.equal(app.cellar.cellarLoadFailed, 'error')
+    await app.requests[0]!.page()
+    assert.deepEqual([app.cellar.cellarLoadFailed, app.cellar.cellarShown, ids(app.cellar.wines)], [null, !!copy, copy ?? []])
+    await wait(10_000)
+    assert.equal(app.cellar.cellarLoadFailed, 'error', 'silence after a part is told too')
+
+    // "Try again", and the new read gets no answer either.
+    await app.do((c) => c.retryCellar())
+    await wait(10_000)
+    assert.equal(app.cellar.cellarLoadFailed, 'error')
+    await app.requests[0]!.page()
+    assert.equal(app.cellar.cellarLoadFailed, 'error', 'the old read is not an answer to this one')
+    await app.requests[1]!.page()
+    assert.equal(app.cellar.cellarLoadFailed, null)
+    await wait(5000)
+    await app.requests[0]!.page()
+    await wait(5000)
+    assert.equal(app.cellar.cellarLoadFailed, 'error', 'nor does it put off telling of silence')
+    await app.close()
+  }
+})
+
 test('an account that is away never shows another one, whoever was here before (#452)', async (t) => {
   store.clear()
   saveCellarCache('a', [wine('a1')])

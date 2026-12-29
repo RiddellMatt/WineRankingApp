@@ -187,7 +187,11 @@ export function useAccountCellar(options: AccountCellarOptions) {
         answered()
         const waiting = loadOutbox(userId)
         const cloud = await fetchWines(userId, () => {
-          if (!cancelled) answered()
+          // A read that "Try again" has replaced says nothing about the new one.
+          if (cancelled) return
+          answered()
+          // It was quiet for too long, but the account is there after all.
+          setCellar((current) => (current.owner === userId && current.failed ? { ...current, failed: null } : current))
         })
         if (cancelled) return
         window.clearTimeout(slow)
