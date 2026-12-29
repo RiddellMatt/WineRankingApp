@@ -91,7 +91,7 @@ Added 2026-12-28 by the night shift (issue #617). When someone reports a person 
   1. In Supabase, open the project, then Settings > API Keys, and copy the **publishable** key. It starts with `sb_publishable_`. Don't copy the secret key.
   2. In Codemagic, open the Decanti app, then Environment variables, group `decanti_env`. Replace the value of `VITE_SUPABASE_ANON_KEY` with that key. The name stays the same.
   3. If you build on your own computer, change the same line in `.env.local`.
-  4. Tell Claude it's done.
+  4. Tell Claude it's done. You OK'd one TestFlight build for then (chat, 2026-12-28), so say it in that chat: Claude runs the short simulator check and starts it.
   Why: Supabase is retiring the old key in early 2027, and an installed app keeps the key it was built with. The store build has to carry the new one. Nothing changes on phones that already have the app.
 
 ### Push token clean-up (#619)
