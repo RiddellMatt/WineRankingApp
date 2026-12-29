@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createBackend } from '../backend.mjs'
+import { createBackend, withRows } from '../backend.mjs'
 import { showToast } from '../index.mjs'
 import { later, tab, withApp } from '../check-helpers.mjs'
 
@@ -11,7 +11,7 @@ const guestWines = (change) => {
   return {
     'GET /rest/v1/wines': async (request) => {
       const answer = await backend.handle(request)
-      return { ...answer, body: change(answer.body) }
+      return withRows(answer, change(answer.body))
     },
   }
 }

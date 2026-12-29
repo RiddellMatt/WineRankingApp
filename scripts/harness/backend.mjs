@@ -103,6 +103,12 @@ const RPC = {
   register_my_device: null, retry_referral_qualification: null, tagged_friend_names: [],
 }
 
+/**
+ * A wines answer with other rows. The count goes with them: the app takes rows
+ * short of the count for a cellar that didn't all come.
+ */
+export const withRows = (answer, rows) => ({ ...answer, body: rows, headers: { ...answer.headers, 'content-range': `*/${rows.length}` } })
+
 /** Edge functions with nothing to show. Scans have no default: pass the wines you want in `routes`. */
 const FUNCTIONS = new Set(['log-scan-correction', 'register-push-token'])
 
