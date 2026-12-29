@@ -20,10 +20,13 @@
  *   hang          takes each request and never answers it; leaving `hang` closes the connections it held
  *   drop          closes the connection without a word
  *   error         answers 503 to everything
+ *   offline       drops everything, and says so at `GET /stand-in/phone`: an app started on the screen
+ *                 `welcome-offline` then believes the phone has no connection. For layout only: it is
+ *                 the app that is told, never the phone
  *   short-token   answers, but each session it gives out ends after `&seconds=<n>` (100 by default:
  *                 supabase-js renews any with under 90 left, so a shorter one is renewed without a pause)
  *
- * What comes in while it hangs, drops or errs never counts as received: `record.lost` has it.
+ * What comes in while it hangs, drops, errs or is offline never counts as received: `record.lost` has it.
  * Three waits, as a flow has no clock: `&until=expired` changes the mode, then answers once every
  * token given out has ended. `&after-saves=<n>` changes it only once n tries to save a wine
  * were lost since the mode was last set. `&after-seen=<check>` changes it only once the app has
@@ -32,7 +35,7 @@
 import { createServer } from 'node:http'
 import { parseArgs } from 'node:util'
 import { TEST_SERVER_KEY } from '../../src/lib/testServer.ts'
-import { BACKEND, createBackend, SECOND_USER_ID } from './backend.mjs'
+import { BACKEND, createBackend, SECOND_USER_ID, wineRow } from './backend.mjs'
 
 export const HOST = '127.0.0.1'
 /** The wines the flows in mobile/flows type in, in this order. */
@@ -45,13 +48,15 @@ export const FRIEND_FLOW = { email: 'second@example.com', password: 'stand-in-on
 export const REFUSED_FRIEND = { email: 'refused@example.com', id: '33333333-3333-4333-8333-333333333333' }
 /** What photo-unreachable signs in with. This one already has a profile photo. */
 export const PHOTO_FLOW = { email: 'photo@example.com', password: 'stand-in-only' }
+/** What offline-badge signs in with. Two wines are on this one's Want to try, so one more earns Curator. */
+export const WISH_FLOW = { email: 'wishes@example.com', password: 'stand-in-only' }
 const AVATAR = `avatars/${SECOND_USER_ID}/avatar.jpg`
 /** How a JPEG begins. The app sends one inside a form. */
 const JPEG = Buffer.from([0xff, 0xd8, 0xff])
 const PUBLIC_PHOTO = '/storage/v1/object/public/'
-export const MODES = ['normal', 'hang', 'drop', 'error', 'short-token']
+export const MODES = ['normal', 'hang', 'drop', 'error', 'offline', 'short-token']
 /** The modes in which nothing gets through. */
-const BAD_MODES = ['hang', 'drop', 'error']
+const BAD_MODES = ['hang', 'drop', 'error', 'offline']
 /** The longest a flow may wait for tokens to end, or for tries to save. */
 const EXPIRY_WAIT_S = 120
 const SAVES_WAIT_S = 60
@@ -113,6 +118,9 @@ function onlySignedIn(typed, { guests, wines, signIns }) {
 }
 /** How often `what` came while the server dropped everything, the web view's permission request for it included. */
 const dropped = ({ lost }, what) => lost.filter((one) => one.mode === 'drop' && one.what === what).length
+
+/** Whether the app was ever told that the phone has no connection, and tried something then. */
+const triedOffline = ({ lost }) => lost.some(({ mode }) => mode === 'offline')
 
 /** What is wrong, per check, from the record alone. An empty list passes. */
 export const CHECKS = {
@@ -219,6 +227,31 @@ export const CHECKS = {
     if (saved !== 'the new one, then none') problems.push(`the profile's photo became ${saved || 'nothing else'}, not the new one, then none`)
     return [...problems, ...strangeIn(record)]
   },
+  /** #412: somebody without a connection looks at the welcome screen, twice, then gets one and makes one guest account. */
+  'offline-welcome'(record) {
+    const { guests, wines, signIns, phoneAsked } = record
+    const problems = []
+    if (guests.length !== 1) problems.push(`${guests.length} guest accounts were made, not 1`)
+    if (signIns.length) problems.push('somebody signed in')
+    if (wines.length) problems.push('a wine was changed')
+    if (phoneAsked.offline < 1) problems.push('the app never heard that the phone is offline')
+    return [...problems, ...strangeIn(record)]
+  },
+  /** #800: a third wine to try, saved while the app believes there is no connection, arrives once there is one. */
+  'offline-badge'(record) {
+    const { wines } = record
+    const problems = onlySignedIn(WISH_FLOW, { ...record, wines: [] })
+    if (wines.length !== 1) problems.push(`a wine arrived ${wines.length} times, not once`)
+    for (const { method, row, from } of wines) if (method !== 'POST' || row?.name !== FIRST_WINE || row?.status !== 'wishlist' || from !== SECOND_USER_ID) problems.push(`"${row?.name}" (${row?.status}) came by ${method}, not "${FIRST_WINE}" (wishlist) from this person`)
+    if (!triedOffline(record)) problems.push('nothing was tried without a connection')
+    return [...problems, ...strangeIn(record)]
+  },
+  /** #416, #390: somebody signed in looks at the plans, with and without a connection. Nothing is bought and nothing changes. */
+  'pro-sheet'(record) {
+    const problems = onlySignedIn(FRIEND_FLOW, record)
+    if (record.phoneAsked.offline < 1) problems.push('the app never heard that the phone is offline')
+    return [...problems, ...strangeIn(record)]
+  },
 }
 
 /** Whether a request names a person's rows other than `from`'s: any wines read, and any profile changed. */
@@ -243,9 +276,10 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
    * What was received. `guests` by id; `wines` one entry per write, each with the guest whose token it had.
    * `lost`: what a bad mode kept from being received, the web view's permission request for it included, and
    * how many writes to wines had arrived by then (`after`). `signIns` and `lookups` hold what was typed,
-   * `friendships` each write to them. `uploads` are the files sent, `photos` what the profile's photo became.
+   * `friendships` each write to them. `phoneAsked` counts what the app heard about the phone's connection.
+   * `uploads` are the files sent, `photos` what the profile's photo became.
    */
-  const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], others: [], sockets: 0, expired: 0, lost: [], signIns: [], lookups: [], friendships: [], uploads: [], photos: [] }
+  const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], others: [], sockets: 0, phoneAsked: { offline: 0, online: 0 }, expired: 0, lost: [], signIns: [], lookups: [], friendships: [], uploads: [], photos: [] }
   /** Every token given out: whose it is and when it ends. */
   const tokens = new Map()
   /**
@@ -341,6 +375,12 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     }
     const signsIn = path === '/auth/v1/token' && new URLSearchParams(search).get('grant_type') === 'password'
     if (signsIn && body?.email === PHOTO_FLOW.email) backend.emailProfile.avatar_url = `http://${headers.host}${PUBLIC_PHOTO}${AVATAR}?v=1`
+    if (signsIn && body?.email === WISH_FLOW.email) {
+      for (const n of [0, 1]) {
+        const row = wineRow(n, 'wishlist', SECOND_USER_ID, clock())
+        backend.emailWines.set(row.id, row)
+      }
+    }
     if (reachesOthers({ method, path, search, from })) record.others.push(`${what}${search}`)
     const answer = await backend.handle({ method, url: `${BACKEND}${path}${search}`, headers, body })
     if (!answer) {
@@ -395,6 +435,11 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
         seen.add(searchParams.get('check'))
         return send(204, CORS)
       }
+      if (path === '/stand-in/phone') {
+        const online = mode !== 'offline'
+        record.phoneAsked[online ? 'online' : 'offline'] += 1
+        return send(200, { 'content-type': 'application/json', ...CORS }, JSON.stringify({ online }))
+      }
       if (path === '/stand-in/mode') {
         const { ok, line } = await changeMode(searchParams)
         return send(ok ? 200 : 400, { 'content-type': 'text/plain' }, `${line}\n`)
@@ -409,7 +454,7 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
         log(`DECANTI_SERVER ${req.method} ${path} ${now}`)
         if (now === 'hang') hold(req.socket)
         for await (const chunk of req) void chunk
-        if (now === 'drop') req.socket.destroy()
+        if (now === 'drop' || now === 'offline') req.socket.destroy()
         if (now === 'error') send(503, { 'content-type': 'application/json', ...CORS }, JSON.stringify({ message: 'Service Unavailable' }))
         return
       }
@@ -447,7 +492,7 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     else record.unknown.push(`WebSocket ${path}`)
     socket.on('error', () => {})
     if (mode === 'hang') return hold(socket)
-    if (mode === 'drop') return socket.destroy()
+    if (mode === 'drop' || mode === 'offline') return socket.destroy()
     socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
   })
   return { server, record, check, listen: (port) => new Promise((done, failed) => server.once('error', failed).listen(port, HOST, () => done(server.address()))) }

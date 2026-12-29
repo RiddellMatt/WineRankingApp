@@ -48,6 +48,7 @@ const SCREENS = {
   quiz: '.taste-quiz-grape-name',
   'first-run': '#cellar-example-title',
   welcome: '.auth-welcome .auth-guest',
+  'welcome-offline': '.auth-welcome .auth-guest',
 } as const
 type SampleScreen = keyof typeof SCREENS
 
@@ -89,7 +90,7 @@ async function until(done: () => boolean, seconds: number): Promise<boolean> {
 export async function openSampleScreen(screen: SampleScreen, app: AppControls): Promise<boolean> {
   // The app as it opened by itself. Its empty cellar has no wine to sample below.
   // Opened again by a flow, it goes straight to the account's cellar.
-  if (screen === 'first-run' || screen === 'welcome') return until(() => isShowing(SCREENS[screen]) || (launchNumber() > 1 && isShowing('.cellar-segment-btn')), 30)
+  if (screen === 'first-run' || screen === 'welcome' || screen === 'welcome-offline') return until(() => isShowing(SCREENS[screen]) || (launchNumber() > 1 && isShowing('.cellar-segment-btn')), 30)
   const cellar = loadWines()
   const top = cellar.reduce((best, wine) => (compositeScore(wine, 'balanced') > compositeScore(best, 'balanced') ? wine : best))
   const reveal = (wine: Wine) =>

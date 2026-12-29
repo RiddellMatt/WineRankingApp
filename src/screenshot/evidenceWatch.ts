@@ -144,6 +144,18 @@ function unreachableAtEnd(el: HTMLElement | undefined, name: string): string | n
   return said
 }
 
+/** The same, once the box it scrolls in has brought it just above the tab bar. */
+function unreachableInView(el: HTMLElement, name: string): string | null {
+  const box = scrollerOf(el)
+  if (!box) return unreachable(el, name)
+  const was = box.scrollTop
+  box.scrollTop += Math.max(0, el.getBoundingClientRect().bottom + 8 - clearArea().bottom)
+  const said = unreachable(el, name)
+  box.scrollTop = was
+  putBack.set(box, box.scrollTop)
+  return said
+}
+
 function scrollerOf(el: HTMLElement | null): HTMLElement | null {
   for (let box = el?.parentElement ?? null; box; box = box.parentElement) {
     if (box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY)) return box
@@ -341,13 +353,17 @@ function menu(): Reading[] {
 function emptyCellar(): Reading[] {
   const example = one('.cellar-example')
   if (!isFirstRun() || !example || leaving(example, 'Cellar') || one('[role="dialog"]')) return []
+  // Someone who signed in to a cellar with wines to try is no new person.
+  if (localStorage.getItem(BY_EMAIL_KEY) && (!guest || loadCellarCache(guest)?.length !== 0)) return []
   const counts = all('.cellar-segment-btn').map((button) => button.textContent?.trim())
+  // Only the default text size has room for them without a scroll.
+  const buttonAt = rootPx() > 16 ? unreachableInView : unreachable
   return [{
     check: 'empty-cellar',
     problems: [
       counts.join() !== 'Tried (0),Want to try (0)' && `the lists say ${counts.join(', ')}`,
       unreachable(one('#cellar-example-title', example), 'the example'),
-      ...all('.cellar-example-actions .btn', example).map((button) => unreachable(button, `"${button.textContent}"`)),
+      ...all('.cellar-example-actions .btn', example).map((button) => buttonAt(button, `"${button.textContent}"`)),
     ],
   }]
 }
@@ -505,6 +521,7 @@ function watchFirstRun(): void {
   }, { capture: true })
   if (testServer()) {
     watchBackground()
+    watchPlans()
     // The forms on the welcome screen are the email ones.
     window.addEventListener('submit', (event) => {
       if ((event.target as Element).closest('.auth-welcome')) localStorage.setItem(BY_EMAIL_KEY, '1')
@@ -530,7 +547,7 @@ function watchFirstRun(): void {
     if (JSON.stringify(readings) === was) readings.forEach((reading) => log('DATA', reading))
     was = JSON.stringify(readings)
     // Measured here and not by `look`, which waits for a tab bar: the welcome screen has none.
-    const said = moving() ? [] : wayInSaid()
+    const said = moving() ? [] : [...wayInSaid(), ...offlinePages()]
     if (JSON.stringify(said) === saidWas) said.forEach((reading) => log('LAYOUT', reading))
     saidWas = JSON.stringify(said)
   }, 100)
@@ -704,6 +721,202 @@ function photoSaid(): Reading[] {
   }]
 }
 
+// ------------------------------------------- #412, #800: believing there is no connection
+
+/** The offline pill: whole, clear of the phone's own bars and of `others`. */
+function pillProblems(pill: HTMLElement, others: [HTMLElement | null, string][]): (string | false | null)[] {
+  const [box, area] = [pill.getBoundingClientRect(), clearArea()]
+  return [
+    box.top < area.top - 0.5 && `the pill is ${(area.top - box.top).toFixed(1)}px under the status bar`,
+    box.bottom > area.bottom + 0.5 && `the pill is ${(box.bottom - area.bottom).toFixed(1)}px under the tab bar`,
+    (box.left < -0.5 || box.right > innerWidth + 0.5) && 'the pill runs off the side',
+    opacityOf(pill) < 0.9 && 'the pill is see-through',
+    cutShort(pill, 'the pill'),
+    ...others.map(([el, name]) => {
+      const other = el?.getBoundingClientRect()
+      return Boolean(other && other.top < box.bottom - 0.5 && other.bottom > box.top + 0.5 && other.left < box.right && other.right > box.left) && `the pill meets ${name}`
+    }),
+  ]
+}
+const pillAt = (pill: HTMLElement) => `pill=${pill.getBoundingClientRect().top.toFixed(0)}-${pill.getBoundingClientRect().bottom.toFixed(0)} clock=${clearArea().top.toFixed(0)}`
+
+/**
+ * #412, with the pill up: every way in and both legal links on the welcome screen, as `welcome-offline:<launch>`,
+ * and every button of the guide, as `guide-offline:<step>`. No tab bar stands on the first, so `look` can't measure it.
+ */
+function offlinePages(): Reading[] {
+  const pill = one('.offline-banner')
+  if (!pill || !testServer() || one('.app-launch-overlay')) return []
+  const named = (elements: HTMLElement[]) => elements.map((el): [HTMLElement, string] => [el, `"${el.textContent?.trim()}"`])
+  const screen = one('.auth-choices')
+  if (screen) {
+    const ways = [...all('.btn.oauth', screen), ...all('.auth-guest', screen)]
+    const parts = named([...ways, ...all('.auth-legal a', screen)])
+    return [{
+      check: `welcome-offline:${launchNumber()}`,
+      problems: [(ways.length !== 4 || parts.length !== 6) && `${ways.length} ways in and ${parts.length - ways.length} legal links, not 4 and 2`, ...parts.map(([el, name]) => unreachable(el, name)), ...pillProblems(pill, parts)],
+      facts: pillAt(pill),
+    }]
+  }
+  const card = one('.user-guide-card')
+  if (!card || !barIsThere()) return []
+  const step = /^(\d) of (\d)$/.exec(one('.user-guide-kicker', card)?.textContent?.trim() ?? '')
+  const buttons = named(all('button', card))
+  return [{
+    check: `guide-offline:${step?.[1] ?? 'unknown'}`,
+    problems: [step?.[2] !== '6' && 'not a guide of 6 steps', buttons.length < 2 && 'a button is missing', ...buttons.map(([el, name]) => unreachable(el, name)), ...pillProblems(pill, [[card, 'the card'], ...buttons])],
+    facts: `${pillAt(pill)} buttons=${buttons.map(([el]) => el.textContent?.trim().replace(/\s+/g, '-')).join('/')}`,
+  }]
+}
+
+/** Where the badge toast stood with the pill under it, to tell that it came down after that. */
+let badgeOverPill = 0
+/**
+ * #800: "Curator unlocked" over what else is at the bottom of the screen, named in the check:
+ * `badge-toast:over-both`, and `badge-toast:came-down` once the pill has gone and left the message.
+ */
+function badgeToast(): Reading[] {
+  const badge = one('.badge-toast:not(.is-leaving)')
+  // Over an open form it isn't raised, on purpose (#843).
+  if (!badge || !testServer() || one('.wine-form-modal, .wine-detail-sheet, .is-leaving')) return []
+  const [message, pill] = [one('.toast-region .toast'), one('.offline-banner')]
+  if (!message) return []
+  const stack = [badge, message, ...(pill ? [pill] : [])]
+  const names = ['the badge toast', 'the message', 'the pill']
+  const box = badge.getBoundingClientRect()
+  const cameDown = !pill && badgeOverPill > 0
+  if (pill) badgeOverPill = box.bottom
+  const title = one('.badge-toast-title', badge)?.textContent?.trim()
+  return [{
+    check: `badge-toast:${pill ? 'over-both' : cameDown ? 'came-down' : 'over-message'}`,
+    problems: [
+      title !== 'Curator unlocked' && `it says "${title}"`,
+      unreachable(badge, names[0]),
+      ...stack.slice(1).map((el, i) => el.getBoundingClientRect().top < stack[i].getBoundingClientRect().bottom && `${names[i]} meets ${names[i + 1]}`),
+      ...(pill ? pillProblems(pill, []) : []),
+      cameDown && box.bottom <= badgeOverPill + 1 && 'the badge toast did not come down',
+    ],
+    facts: stack.map((el, i) => `${['badge', 'message', 'pill'][i]}=${el.getBoundingClientRect().top.toFixed(0)}-${el.getBoundingClientRect().bottom.toFixed(0)}`).join(' '),
+  }]
+}
+
+// ------------------------------------------------------- #416, #390
+
+const PRO_PARTS: [string, string, number][] = [
+  // What it is, where it is, and how many there have to be with the yearly plan and its trial chosen.
+  ['a benefit', '.pro-paywall-benefits li', 3], ['a trial step', '.pro-paywall-timeline li', 3], ['a plan', '.pro-paywall-plan', 2], ['the button', '.pro-paywall-cta', 1],
+  ['the terms', '.pro-paywall-terms > span', 1], ['Restore', '.pro-paywall-restore', 1], ['a link', '.pro-paywall-links > *', 3],
+]
+/** The plans before the plan was changed, and how far the change moved them. */
+let plansBefore = 0
+let plansMoved: { plan: string; by: number } | null = null
+let proWasOffline = false
+/** Said already: measuring them scrolls the sheet, which would stop the scroll a tap on the arrow began. */
+const partsSaid = new Set<string>()
+
+/** Every part, each scrolled to where a finger could take it: clear there of the bars, the header and the pill. */
+function proParts(sheet: HTMLElement): string[] {
+  const close = one('.sheet-close', sheet)
+  const header = one('.modal-header', sheet)!
+  const pill = one('.offline-banner')
+  const low = pill ? Math.min(clearArea().bottom, pill.getBoundingClientRect().top) : clearArea().bottom
+  const problems: string[] = []
+  // The app's own listener hears of it at once, so the arrow comes and goes as under a finger.
+  const scrollTo = (box: HTMLElement, top: number) => {
+    box.scrollTop = top
+    putBack.set(box, box.scrollTop)
+    box.dispatchEvent(new Event('scroll'))
+  }
+  for (const [name, selector, wanted] of PRO_PARTS) {
+    const parts = all(selector, sheet)
+    if (parts.length !== wanted) problems.push(`${parts.length} of ${name}, not ${wanted}`)
+    for (const part of parts) {
+      const said = `${name} ("${part.textContent?.trim().slice(0, 24)}")`
+      const box = scrollerOf(part)
+      const was = box?.scrollTop ?? 0
+      // Its start just under the header, or as near as the end of the sheet lets it.
+      if (box) scrollTo(box, was + part.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 4)
+      const at = part.getBoundingClientRect()
+      const wrong = unreachable(part, said) ?? (at.top < header.getBoundingClientRect().bottom - 0.5 ? `${said} is under the header` : at.bottom > low + 0.5 ? `${said} ends ${(at.bottom - low).toFixed(1)}px too low` : cutShort(part, said) || null)
+      if (wrong) problems.push(wrong)
+      const shut = unreachable(close, 'Close')
+      if (shut) problems.push(`with ${said} in view, ${shut}`)
+      if (box) scrollTo(box, was)
+    }
+  }
+  return problems
+}
+
+/** The price on each plan, whole and on one line. */
+const priceProblems = (sheet: HTMLElement): string[] => all('.pro-paywall-plan', sheet).flatMap((card) => {
+  const price = one('.pro-paywall-plan-price', card)
+  if (!price) return ['a plan has no price']
+  const range = document.createRange()
+  range.selectNodeContents(price)
+  const [words, box] = [range.getBoundingClientRect(), card.getBoundingClientRect()]
+  const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+  return [
+    lines > 1 && `"${price.textContent}" takes ${lines} lines`,
+    (words.left < box.left || words.right > box.right || words.bottom > box.bottom) && `"${price.textContent}" leaves its card`,
+    price.scrollWidth > price.clientWidth + 1 && `"${price.textContent}" is cut off`,
+  ].filter((problem) => problem !== false)
+})
+
+/**
+ * The Pro sheet with its real footer, whose prices come from the stand-in store. `<how>` is `online`, `offline`
+ * or, once the pill has gone again under an open sheet, `back`; `<root>` the text size, as only the largest settles it.
+ * `pro-close` is Close alone after that, `pro-top` the sheet as it opens, `pro-plans` with the plans in view, `pro-parts` all of it, `pro-chose` a plan chosen.
+ */
+function proSheet(): Reading[] {
+  const sheet = one('.pro-paywall')
+  if (!sheet) {
+    proWasOffline = false
+    plansMoved = null
+    return []
+  }
+  if (!testServer() || !one('.pro-paywall-restore', sheet)) return []
+  const pill = one('.offline-banner')
+  if (pill) proWasOffline = true
+  const how = `${pill ? 'offline' : proWasOffline ? 'back' : 'online'}:${rootPx()}`
+  const close = one('.sheet-close', sheet)
+  const plans = one('.pro-paywall-plans', sheet)!
+  const prices = all('.pro-paywall-plan-price', sheet).map((price) => price.textContent?.trim())
+  const wrongPrices = prices.join() !== '$59.99/year,$6.99/month' && `the prices are ${prices.join(' and ')}`
+  const always = [unreachable(close, 'Close'), ...(pill ? pillProblems(pill, [[one('.modal-header', sheet), 'the header']]) : [])]
+  const facts = `footer=${sheet.classList.contains('footer-unpinned') ? 'scrolls' : 'pinned'}${pill ? ` ${pillAt(pill)}` : ''}`
+  const readings: Reading[] = []
+  // Wherever the sheet stands by then: coming back online can move it.
+  if (how.startsWith('back')) readings.push({ check: `pro-close:${how}`, problems: always, facts: `${facts} scrolled=${sheet.scrollTop.toFixed(0)}` })
+  if (plansMoved) readings.push({ check: `pro-chose:${plansMoved.plan}:${how}`, problems: [Math.abs(plansMoved.by) > 0.5 && `the plans moved ${plansMoved.by.toFixed(1)}px`, ...always], facts })
+  const parts = `pro-parts:${how}`
+  if (!partsSaid.has(parts) && all('.pro-paywall-timeline li', sheet).length > 0) readings.push({ check: parts, problems: [wrongPrices, ...priceProblems(sheet), ...proParts(sheet)], facts })
+  const seen = plans.getBoundingClientRect()
+  if (sheet.scrollTop < 1) {
+    // Somebody has to see that there is more: the arrow, unless the prices are there already.
+    const cue = one('.pro-paywall-cue.is-below button', sheet)
+    const shown = all('.pro-paywall-plan-price', sheet).every((price) => !unreachable(price, 'a price'))
+    readings.push({ check: `pro-top:${how}`, problems: [unreachable(one('#pro-paywall-title', sheet), 'the title'), !shown && unreachable(cue, 'the way to the plans'), ...always], facts: `${facts} plans=${shown ? 'in-view' : 'below'}` })
+  } else if (seen.top >= one('.modal-header', sheet)!.getBoundingClientRect().bottom - 0.5) {
+    const cards = all('.pro-paywall-plan', sheet)
+    // The pill may lie over the end of a card here (#390): `pro-parts` says whether that scrolls clear of it.
+    const priced = pill ? all('.pro-paywall-plan-price', sheet) : cards
+    if (cards.some((card) => card.getBoundingClientRect().top < clearArea().bottom)) readings.push({ check: `pro-plans:${how}`, problems: [wrongPrices, ...priceProblems(sheet), ...priced.map((el) => unreachable(el, 'a plan')), ...always, ...(pill ? pillProblems(pill, priced.map((el) => [el, 'a price'])) : [])], facts })
+  }
+  return readings
+}
+/** How far choosing a plan moved the cards under the finger. */
+function watchPlans(): void {
+  window.addEventListener('click', (event) => {
+    const card = (event.target as Element).closest('.pro-paywall-plan')
+    if (!card) return
+    plansBefore = card.parentElement!.getBoundingClientRect().top
+    window.setTimeout(() => {
+      const plans = one('.pro-paywall-plans')
+      if (plans) plansMoved = { plan: one('.pro-paywall-plan-name', card as HTMLElement)?.firstChild?.textContent?.trim().toLowerCase() ?? '', by: plans.getBoundingClientRect().top - plansBefore }
+    }, 500)
+  }, { capture: true })
+}
+
 // -------------------------------------------------------- #348, #640
 
 let pendingIds: string[] = []
@@ -778,7 +991,7 @@ function tellServer(check: string): void {
 const moving = () =>
   document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number))
 
-const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets(), ...friendReply(), ...photoSaid()]
+const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets(), ...friendReply(), ...photoSaid(), ...badgeToast(), ...proSheet()]
 
 /** Both ways of reading the screen, as one. */
 function readTwice(): Reading[] {
@@ -832,7 +1045,10 @@ export function watchEvidence(): void {
     const readings = !barIsThere() || moving() || performance.now() - scrolled < 200 ? [] : read()
     // Two looks in a row have to agree, positions included.
     const now = JSON.stringify([readings, all('[role="dialog"], .menu-result').map((el) => el.getBoundingClientRect().top)])
-    if (now === last && readings.length > 0) readTwice().forEach((reading) => log('LAYOUT', reading))
+    if (now === last && readings.length > 0) readTwice().forEach((reading) => {
+      log('LAYOUT', reading)
+      if (reading.check.startsWith('pro-parts')) partsSaid.add(reading.check)
+    })
     last = now
     window.setTimeout(look, 250)
   }

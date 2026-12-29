@@ -73,7 +73,7 @@ const WISHLIST_FROM = 24
 
 const uuid = (kind, n) => `${String(kind).repeat(8)}-0000-4000-8000-${String(n).padStart(12, '0')}`
 
-function wineRow(n, status, userId, now) {
+export function wineRow(n, status, userId, now) {
   const tried = status === 'tried'
   const bottle = tried ? (n < WISHLIST_FROM ? WINES[n] : null) : WINES[WISHLIST_FROM + n]
   // The free limits come from src/config.ts, so they can outgrow the list.
@@ -255,6 +255,9 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
     session,
     /** What the email account's profile says, to change before that person signs in. */
     emailProfile: second && second.profile,
+    /** And what is in their cellar, by id. */
+    emailWines: second && second.wines,
+    wines,
     profile,
     handle({ method, url: rawUrl, headers = {}, body = null }) {
       const url = new URL(rawUrl)

@@ -53,7 +53,8 @@ def play(file, server):
     def send():
         while state["queue"]:
             wine, gone = state["queue"].pop(0)
-            if gone: ask("DELETE", "/rest/v1/wines?id=eq.%s&user_id=eq.%s" % (wine.replace(" ", "%20"), user), None, token())
+            if gone == "wish": ask("POST", "/rest/v1/wines", {"id": wine, "user_id": person, "name": wine, "type": "Red", "status": "wishlist"}, signed["in"])
+            elif gone: ask("DELETE", "/rest/v1/wines?id=eq.%s&user_id=eq.%s" % (wine.replace(" ", "%20"), user), None, token())
             else: ask("POST", "/rest/v1/wines", {"id": wine, "user_id": user, "name": wine, "type": "Red", "status": "tried"}, token())
     def change(wine, gone=False):
         state["queue"].append((wine, gone))
@@ -89,6 +90,7 @@ def play(file, server):
             if seen and seen.group(1) != env("FAKE_MISSING"): http.open(server + "/stand-in/seen?check=" + seen.group(1), timeout=8)
             # A second instead of 100, or the test would wait that long.
             http.open(server + "/stand-in/mode?set=" + wish.replace("short-token", "short-token&seconds=1"), timeout=8)
+            ask("GET", "/stand-in/phone")
             state["tries"] = 0
             state["mode"] = "normal" if wish.startswith(("normal", "short-token")) else wish
             if state["mode"] == "normal": send()
@@ -100,6 +102,7 @@ def play(file, server):
         elif step == '- tapOn: "Remove photo"': attempt(photo, False)
         elif step.startswith('- tapOn: "Photo, '): attempt(photo, True)
         elif step == '- tapOn: "Add to cellar"': change(state["name"])
+        elif step == '- tapOn: "Add to wishlist"': change(state["name"], "wish")
         elif step.startswith('- tapOn: "Delete '): change(step.split('"')[1][7:], True)
 if __name__ == "__main__":
     if sys.argv[1:] == ["look up"]: look_up()
@@ -186,7 +189,7 @@ elif a[0] == "launch":
         needs = {"menu": "menu-cards", "share": "share-open", "rank": "saved-buttons", "after-save": "saved-buttons", "wine": "wine-details", "first-run": "empty-cellar"}
         if env("FAKE_LATE_BAR"): subprocess.Popen(["/bin/sh", "-c", "/bin/sleep 0.1; echo 'DECANTI_LAYOUT PASS check=%s root=%s bar=583' >> '%s'; touch '%s/measured'" % (needs[screen], px, out, root)], stdin=-3, stdout=-3, stderr=-3)
         elif screen in needs and env("FAKE_MISSING") != needs[screen]: f.write("DECANTI_LAYOUT PASS check=%s root=%s bar=583\\n" % (needs[screen], px))
-        if screen == "welcome":
+        if screen in ("welcome", "welcome-offline"):
             import app
             if app.found is None or app.blocked(): f.write("DECANTI_DATA FAIL check=server-reached page=capacitor://localhost: no answer\\n")
             else:
@@ -252,7 +255,7 @@ function run(script: string, env: Record<string, string>, bins: Record<string, s
       [`${built}/Info.plist`]: '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>App</string></dict></plist>',
       [`${built}/public/index.html`]: env.FAKE_LEAK ? `http://127.0.0.1:${env.SERVER_PORT}` : 'no server', [`${built}/public/cordova.js`]: '', [`${built}/public/old.js`]: '',
       // Vite, for the second web bundle only.
-      'bin/npx': '#!/bin/sh\necho "npx $*" >> "$FAKE_ROOT/calls.log"\n[ -n "$FAKE_NO_WEB" ] || { mkdir -p "$6/assets" && echo "$VITE_TEST_SERVER" | tee "$6/assets/x.js" > "$6/index.html"; }\n',
+      'bin/npx': '#!/bin/sh\necho "npx $*" >> "$FAKE_ROOT/calls.log"\necho "store=$VITE_REVENUECAT_IOS_API_KEY"\n[ -n "$FAKE_NO_WEB" ] || { mkdir -p "$6/assets" && echo "$VITE_TEST_SERVER" | tee "$6/assets/x.js" > "$6/index.html"; }\n',
       'bin/app.py': APP, 'bin/xcrun': XCRUN, 'bin/sleep': '#!/bin/sh\nexec /bin/sleep 0.05\n', 'bin/codesign': '#!/bin/sh\n', 'bin/xattr': '#!/bin/sh\n',
       'bin/pgrep': '#!/bin/sh\n[ -z "$FAKE_NOT_RUNNING" ]\n',
       'build/maestro/maestro/bin/maestro': MAESTRO,
@@ -605,7 +608,7 @@ test('a flow that passes in a restarted app fails', () => {
   assert.deepEqual(out.flows, [`DECANTI_FLOW FAIL name=guest-save size=default device=${SE}`])
   assert.ok(out.logs.includes(`${SE}-flow-guest-save-crash.log`), out.logs.join(' '))
   // The check rests on this: Maestro only brings the running app forward.
-  const allowed: Record<string, number> = { 'app-icon': 4, 'save-no-answer': 1, 'expired-guest': 2, 'relaunch-unreachable': 1 }
+  const allowed: Record<string, number> = { 'app-icon': 4, 'save-no-answer': 1, 'expired-guest': 2, 'relaunch-unreachable': 1, 'offline-welcome': 1 }
   for (const flow of FLOWS) {
     const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
     // Only a flow that says so restarts the app, and as often as it says.
@@ -888,10 +891,13 @@ test('friend-not-found needs the reply measured with the keyboard up, and one lo
   }
 })
 
-/** The flows in which the server drops requests and the app is never closed: the modes each sets, and one line it can't do without. */
+/** The flows in which the server drops requests and the app stays open, but for one restart in offline-welcome: the modes each sets, and one line it can't do without. */
 const STAYS_OPEN: Record<string, { modes: string[]; needs: string; calm: string }> = {
   'friend-request-fails': { modes: ['drop'], needs: 'friend-dropped:keyboard-up', calm: 'no second try was dropped' },
   'photo-unreachable': { modes: ['drop', 'drop', 'normal', 'normal'], needs: 'photo-said:removed', calm: '0 photo changes were dropped, not 2 or more' },
+  'offline-badge': { modes: ['offline', 'normal'], needs: 'badge-toast:came-down', calm: 'nothing was tried without a connection' },
+  'offline-welcome': { modes: ['offline', 'offline', 'normal', ...Array<string>(7).fill('offline')], needs: 'guide-offline:6', calm: 'the app never heard that the phone is offline' },
+  'pro-sheet': { modes: ['normal', 'normal', 'normal', 'normal', 'offline', 'offline', 'offline', 'normal', 'normal'], needs: 'pro-parts:offline:24', calm: 'the app never heard that the phone is offline' },
   'unsent-comes-back': { modes: ['drop', 'normal', 'drop', 'normal'], needs: 'line-gone:1:after-background', calm: 'no try to save "Simulator Red" was dropped' },
   'way-in-unreachable': { modes: ['drop'], needs: 'email-said:keyboard-up:24', calm: 'no sign-in was dropped' },
 }
@@ -962,7 +968,7 @@ test('those flows may restart the app only as often as they say, and need each l
 test('the two apps can’t be mixed up, and a port in use is named', async () => {
   assert.match(withServer({ FAKE_LEAK: '1' }).output, /The ordinary simulator app has the stand-in server's address/)
   assert.match(withServer({ FAKE_NO_WEB: '1' }).output, /The second web bundle doesn't have the stand-in server's address/)
-  assert.match(run('sim-prepare.sh', { SIM_SCREENS: 'ocr welcome' }).output, /SIM_SCREENS can't have 'welcome'/)
+  for (const screen of ['welcome', 'welcome-offline']) assert.match(run('sim-prepare.sh', { SIM_SCREENS: `ocr ${screen}` }).output, /SIM_SCREENS can't have 'welcome'/)
   const taken = createServer().listen(0, '127.0.0.1')
   await once(taken, 'listening')
   const { port } = taken.address() as AddressInfo
@@ -979,6 +985,12 @@ test('a run without such a flow builds no second web bundle and starts no server
   const made = run('stand-in-bundle.sh', { SIM_FLOWS: 'guest-first-run' })
   assert.equal(made.status, 0, made.output)
   assert.match(made.calls[0], /^npx vite build --mode mobile --outDir \S+\/build\/stand-in\/web --emptyOutDir$/)
+  // Only a flow that asks for a stand-in store gets one, and shares its bundle with no other: whatever key the machine has.
+  const key = { VITE_REVENUECAT_IOS_API_KEY: 'appl_real' }
+  assert.match(run('stand-in-bundle.sh', { SIM_FLOWS: 'guest-first-run', ...key }).output, /^store=$/m)
+  assert.match(run('stand-in-bundle.sh', { SIM_FLOWS: 'pro-sheet', ...key }).output, /^store=appl_decanti-stand-in$/m)
+  assert.match(run('stand-in-bundle.sh', { SIM_FLOWS: 'pro-sheet first-run', ...key }).output, /^store=appl_decanti-stand-in$/m)
+  assert.match(run('sim-prepare.sh', { SIM_FLOWS: 'pro-sheet guest-first-run' }).output, /can't mix pro-sheet, which has a stand-in store/)
   const plain = shoot({ SIM_SCREENS: 'none', SIM_FLOWS: 'first-run' })
   assert.equal(plain.status, 0, plain.output)
   assert.ok(!plain.logs.includes('server.log') && !plain.calls.some((call) => call.startsWith('npx')) && !plain.flowLog.includes('SERVER'))
@@ -1034,7 +1046,7 @@ test('the sample screens are in a screenshot bundle and never in a release one',
   }
   try {
     // A wine on the sample menu, MenuScan's way in, the evidence lines and the module itself.
-    const marks = ['stand-in-launches', 'saved-here', 'Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch', 'DECANTI_DATA', 'start-empty', 'photo-picked', 'menu-read', 'friend-reply', 'friend-refused', 'way-in-said', 'email-said', 'photo-said', 'after-background', 'Moth and Lantern Merlot', 'Réserve Spéciale']
+    const marks = ['stand-in-launches', 'saved-here', 'Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch', 'DECANTI_DATA', 'start-empty', 'photo-picked', 'menu-read', 'friend-reply', 'friend-refused', 'way-in-said', 'email-said', 'photo-said', 'after-background', 'pretends to be ', 'stands in for the App Store', 'welcome-offline', 'guide-offline', 'badge-toast:', 'pro-parts', 'Moth and Lantern Merlot', 'Réserve Spéciale']
     const release = bundle('release', {})
     for (const mark of marks) assert.ok(!release.includes(mark), `${mark} is in a release bundle`)
     const screenshots = bundle('screenshots', { VITE_SCREENSHOT_MODE: '1' })

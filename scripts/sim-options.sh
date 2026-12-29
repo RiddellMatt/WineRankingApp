@@ -21,6 +21,7 @@ SERVER_PORT="${SERVER_PORT:-8787}"
 SERVER_URL="http://127.0.0.1:$SERVER_PORT"
 SERVER_WEB="${CM_BUILD_DIR:-$PWD}/build/stand-in/web"
 SERVER_FLOWS=""
+STORE_FLOWS=""  # And those that also have a stand-in for the App Store ("# store: yes").
 
 KNOWN_SIZES="extra-small small medium large extra-large extra-extra-large extra-extra-extra-large
 accessibility-medium accessibility-large accessibility-extra-large accessibility-extra-extra-large
@@ -36,10 +37,13 @@ for flow in $FLOWS; do
   photo=$(sed -n 's/^# photo: //p' "$FLOWS_DIR/$flow.yaml")
   [ -z "$photo" ] || [ -f "$PHOTOS_DIR/$photo" ] || stop "The flow '$flow' needs $PHOTOS_DIR/$photo, which isn't there."
   if grep -q '^# server: yes$' "$FLOWS_DIR/$flow.yaml"; then SERVER_FLOWS="$SERVER_FLOWS $flow"; fi
+  if grep -q '^# store: yes$' "$FLOWS_DIR/$flow.yaml"; then STORE_FLOWS="$STORE_FLOWS $flow"; fi
 done
+# One web bundle for them all: with the store in it, the others would no longer run as they passed.
+[ -z "$STORE_FLOWS" ] || [ "$STORE_FLOWS" = "$SERVER_FLOWS" ] || stop "SIM_FLOWS can't mix$STORE_FLOWS, which has a stand-in store, with other flows that use the server. Run them apart."
 # Only a flow reinstalls the app, and the screen before this one leaves its wines behind.
 [[ " $SCREENS " != *" first-run "* ]] || stop "SIM_SCREENS can't have 'first-run'. Use SIM_FLOWS=first-run, which installs the app afresh."
-[[ " $SCREENS " != *" welcome "* ]] || stop "SIM_SCREENS can't have 'welcome'. Use SIM_FLOWS=guest-first-run, which has the server it needs."
+[[ " $SCREENS " != *" welcome "* && " $SCREENS " != *" welcome-offline "* ]] || stop "SIM_SCREENS can't have 'welcome'. Use SIM_FLOWS=guest-first-run, which has the server it needs."
 for size in $TEXT_SIZES; do
   [ "$size" = default ] || grep -qx -- "$size" <<< "$(tr ' ' '\n' <<< "$KNOWN_SIZES")" \
     || stop "SIM_TEXT_SIZES: '$size' isn't a simulator text size. They are: $(tr '\n' ' ' <<< "$KNOWN_SIZES")"

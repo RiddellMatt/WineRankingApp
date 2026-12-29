@@ -1,0 +1,66 @@
+# "Curator unlocked" over the message and the offline pill, while the app believes the phone has no connection (#800, #648).
+# LAYOUT ONLY: the stand-in server tells the app so, and the simulator itself is online.
+# The email is one the server gives two wines to try, so the third earns the badge. With the pill gone, it comes down.
+# screen: welcome-offline
+# fresh: yes
+# server: yes
+# needs: server-reached start-empty welcome email-account badge-toast:over-both badge-toast:came-down
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- tapOn: "Continue with email"
+- tapOn: "Email"
+- inputText: "wishes@example.com"
+# The script switches off iOS's slide-to-type introduction, which lies over a new simulator's first keyboard.
+# If it shows anyway, this dismisses it. Its own "Continue" only: the ads consent form has one too.
+- runFlow:
+    when:
+      visible:
+        id: "UIContinuousPathIntroductionView"
+    commands:
+      - tapOn:
+          text: "Continue"
+          childOf:
+            id: "UIContinuousPathIntroductionView"
+# "next", "go" and "send" are keys of the software keyboard. Without one on the screen, the flow stops here.
+- tapOn: "[Nn]ext:?"
+- inputText: "stand-in-only"
+- tapOn: "[Gg]o"
+# In case iOS offers to save the password.
+- tapOn:
+    text: "Not Now"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 30000
+- tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible: "Tried ?\\(0\\)"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Want to try it later\\? Save to your wishlist"
+    timeout: 15000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline').ok}
+- extendedWaitUntil:
+    visible: "You.re offline\\. Some things won.t load.*"
+    timeout: 15000
+- tapOn: "Want to try it later\\? Save to your wishlist"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Simulator Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to wishlist"
+# The toasts stay 4.5 seconds. Nothing is waited for or photographed until the app has measured both places.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=badge-toast:over-both').ok}
+- takeScreenshot: came-down
+- extendedWaitUntil:
+    notVisible: "You.re offline\\. Some things won.t load.*"
+    timeout: 15000
