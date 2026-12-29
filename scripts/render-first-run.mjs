@@ -423,6 +423,13 @@ const unsentComesBack = async (page, mode, _seconds, leaveApp = inFront) => {
   await leaveApp(page, true)
   await lineGoes(page)
 }
+/** Left and returned to before the first tap, with nothing unsent: the app has nothing to tell, so the flow has to pass. */
+const leftFirst = (steps) => async (page, ...rest) => {
+  await page.getByRole('button', { name: 'Continue with email' }).waitFor()
+  await inFront(page, false)
+  await inFront(page, true)
+  await steps(page, ...rest)
+}
 const pickPhoto = async (page) => {
   const button = page.getByRole('button', { name: 'Change photo' })
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(button)])
@@ -543,18 +550,23 @@ const CASES = [
   { ...UNREACHABLE, name: 'the message never comes', steps: neverSaysSo, fails: 'line:2:unreachable' },
   { ...NO_FRIEND, name: 'as it is' },
   { ...NO_FRIEND, name: 'the reply stays behind the keyboard', css: '.content{scroll-padding-bottom:0!important}', fails: 'friend-reply:keyboard-up', logsFail: true },
+  { ...NO_FRIEND, name: 'the app is left and returned to first', steps: leftFirst(friendNotFound) },
+  { ...NO_FRIEND, name: 'the reply is cut off inside its box', css: '.friends-add .form-error{max-height:14px;overflow:hidden}', fails: 'friend-reply:keyboard-up', logsFail: true },
   { ...NO_FRIEND, name: 'no keyboard comes up', keyboard: 0, fails: 'friend-reply:keyboard-up' },
   { ...NO_FRIEND, name: 'only the thin bar of a hardware keyboard comes up', keyboard: 55, fails: 'friend-reply:keyboard-up' },
   { ...NO_FRIEND, name: 'the address is looked up twice', app: 'looks the address up twice', says: /2 addresses were looked up, not 1/ },
   { ...REFUSED, name: 'as it is' },
   { ...REFUSED, name: 'the reply stays behind the keyboard', css: '.content{scroll-padding-bottom:0!important}', fails: 'friend-refused:keyboard-up', logsFail: true },
   { ...REFUSED, name: 'only the longer reply stays behind the keyboard', steps: longReplyTooLow, fails: 'friend-dropped:keyboard-up', logsFail: true },
+  { ...REFUSED, name: 'the reply is cut off inside its box', css: '.friends-add .form-error{max-height:14px;overflow:hidden}', fails: 'friend-refused:keyboard-up', logsFail: true },
   { ...REFUSED, name: 'no keyboard comes up', keyboard: 0, fails: 'friend-refused:keyboard-up' },
   { ...REFUSED, name: 'the request is sent twice', app: 'sends the friend request twice', says: /2 friend requests came, not 1/ },
   { ...REFUSED, name: 'the server stays in reach', modes: { 'drop&after-seen=friend-refused:keyboard-up': 'normal' }, fails: 'friend-dropped:keyboard-up', says: /no second try was dropped/ },
   { ...WAY_IN, name: 'as it is' },
   { ...WAY_IN, name: 'the welcome screen’s message is under the clock', css: `${LARGEST}.auth-notice p{position:relative;top:-140px}`, fails: 'way-in-said:24', logsFail: true },
   { ...WAY_IN, name: 'the form’s message is behind the keyboard', css: `${LARGEST}.auth-email-step .form-error{position:relative;top:60px}`, fails: 'email-said:keyboard-up:24', logsFail: true },
+  { ...WAY_IN, name: 'the welcome screen’s message is cut off inside its box', css: `${LARGEST}.auth-choices .auth-notice p{max-height:30px;overflow:hidden}`, fails: 'way-in-said:24', logsFail: true },
+  { ...WAY_IN, name: 'the form’s message is cut off inside its box', css: `${LARGEST}.auth-email-step .form-error{max-height:30px;overflow:hidden}`, fails: 'email-said:keyboard-up:24', logsFail: true },
   { ...WAY_IN, name: 'the button says nothing', css: `${LARGEST}.auth-choices .auth-notice{display:none}`, fails: 'way-in-said:24' },
   { ...WAY_IN, name: 'the text is not at its largest', css: ':root{font-size:16px!important}', fails: 'way-in-said:24' },
   { ...WAY_IN, name: 'the server stays in reach', modes: { drop: 'normal' }, fails: 'way-in-said:24', says: /1 guest accounts were made/ },
@@ -562,15 +574,18 @@ const CASES = [
   { ...UNSENT, name: 'the server never comes back while the app is open', modes: { 'normal&after-seen=line:1:unsent:1': 'drop' }, fails: 'line-gone:1' },
   { ...UNSENT, name: 'the server never comes back while the app is away', modes: { normal: 'drop' }, fails: 'line-gone:1:after-background', says: /"Second Red" arrived 0 times, not once/ },
   { ...UNSENT, name: 'the app is never left', steps: (page, mode) => unsentComesBack(page, mode, 0, async () => {}), fails: 'background:1' },
+  { ...UNSENT, name: 'the app is left and returned to first', steps: leftFirst(unsentComesBack) },
   { ...UNSENT, name: 'a wine is sent twice', app: 'sends the wine twice', says: /"Simulator Red" arrived 2 times, not once/ },
   { ...UNSENT, name: 'the server stays in reach', modes: { drop: 'normal' }, fails: 'line:1:unsent:1', says: /no try to save "Simulator Red" was dropped/ },
   { ...PHOTO, name: 'as it is' },
   { ...PHOTO, name: 'the app is slow to say so', app: 'is slow to give up', fails: 'photo-said:remove-failed', logsFail: true },
   { ...PHOTO, name: 'the app does not know a lost connection when it sees one', app: 'loses the reason', fails: 'photo-said:unknown', logsFail: true },
   { ...PHOTO, name: 'the message is off the screen', css: '.account-flash{position:relative;top:-200px}', fails: 'photo-said:remove-failed', logsFail: true },
+  { ...PHOTO, name: 'the message is cut off inside its box', css: '.account-flash p{max-height:14px;overflow:hidden}', fails: 'photo-said:remove-failed', logsFail: true },
   { ...PHOTO, name: 'the new photo is sent twice', app: 'sends the photo twice', says: /2 photos came, not 1/ },
   { ...PHOTO, name: 'the server stays in reach', modes: { drop: 'normal' }, fails: 'photo-said:remove-failed', says: /0 photo changes were dropped/ },
   { ...GUEST, name: 'as it is' },
+  { ...GUEST, name: 'the app is left and returned to first', steps: leftFirst(firstRunAsGuest) },
   { ...GUEST, name: 'nothing is listening', steps: async () => {}, server: 'off', fails: 'server-reached' },
   { ...GUEST, name: 'the web view may not read the answers', steps: async () => {}, server: 'no permission', fails: 'server-reached', says: /only the web view's permission request/, asks: 'connection' },
   { ...GUEST, name: 'there is no way in without an account', steps: async () => {}, css: '.auth-guest{pointer-events:none}', fails: 'welcome' },

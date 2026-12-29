@@ -447,6 +447,8 @@ function watchBackground(): void {
     const { at, waiting, told } = left
     left = null
     cameBack = waiting > 0
+    // With nothing unsent there is nothing to have told: any flow may be left and returned to.
+    if (!cameBack) return
     log('DATA', { check: `background:${waiting}`, problems: [!told && 'no line above the cellar said so'], facts: `away=${((Date.now() - at) / 1000).toFixed(1)}s` })
   })
 }
@@ -626,6 +628,9 @@ function underKeyboard(el: HTMLElement, name: string): string | false {
   const past = el.getBoundingClientRect().bottom - (screen.height - keyboardHeight)
   return past > 0.5 && `${name} is ${past.toFixed(1)}px under the keyboard`
 }
+/** Why the message's own box doesn't hold all of it, or false: `textContent` and the box's edges can't tell. */
+const cutShort = (el: HTMLElement, name: string): string | false =>
+  el.scrollHeight > el.clientHeight + 1 && `${name} is cut off inside its box, by ${el.scrollHeight - el.clientHeight}px`
 const placeOf = (el: HTMLElement, name: string) => `${name}=${el.getBoundingClientRect().top.toFixed(0)}-${el.getBoundingClientRect().bottom.toFixed(0)} keyboard=${(screen.height - keyboardHeight).toFixed(0)}`
 const keyboardIs = () => (keyboardHeight > 0 ? 'keyboard-up' : 'keyboard-away')
 
@@ -642,7 +647,7 @@ function friendReply(): Reading[] {
   const said = reply.textContent?.trim() ?? ''
   return [{
     check: `${FRIEND_REPLIES[said] ?? 'friend-reply'}:${keyboardIs()}`,
-    problems: [!FRIEND_REPLIES[said] && `it says "${said}"`, unreachable(reply, 'the reply'), underKeyboard(reply, 'the reply')],
+    problems: [!FRIEND_REPLIES[said] && `it says "${said}"`, unreachable(reply, 'the reply'), cutShort(reply, 'the reply'), underKeyboard(reply, 'the reply')],
     facts: placeOf(reply, 'reply'),
   }]
 }
@@ -663,7 +668,7 @@ function wayInSaid(): Reading[] {
   const wanted = form ? "Couldn't reach Decanti. Check your connection and try again." : 'You need a connection to sign in or try Decanti. Try again when you have signal.'
   return [{
     check: form ? `email-said:${keyboardIs()}:${rootPx()}` : `way-in-said:${rootPx()}`,
-    problems: [said !== wanted && `it says "${said}"`, unreachable(message, 'the message'), underKeyboard(message, 'the message')],
+    problems: [said !== wanted && `it says "${said}"`, unreachable(message, 'the message'), cutShort(message, 'the message'), underKeyboard(message, 'the message')],
     facts: `${placeOf(message, 'message')} clock=${clearArea().top.toFixed(0)}`,
   }]
 }
@@ -694,7 +699,7 @@ function photoSaid(): Reading[] {
   if (!line || !photoWords || line.textContent?.trim() !== photoWords || one('.confirm-sheet')) return []
   return [{
     check: `photo-said:${PHOTO_WORDS[photoWords] ?? 'unknown'}`,
-    problems: [!PHOTO_WORDS[photoWords] && `it says "${photoWords}"`, photoTook > PHOTO_LIMIT_MS && 'it came too late', unreachable(line, 'the message')],
+    problems: [!PHOTO_WORDS[photoWords] && `it says "${photoWords}"`, photoTook > PHOTO_LIMIT_MS && 'it came too late', unreachable(line, 'the message'), cutShort(line, 'the message')],
     facts: `after=${(photoTook / 1000).toFixed(1)}s`,
   }]
 }
