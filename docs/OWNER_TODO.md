@@ -70,6 +70,10 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] **Delete the branch `claude/648-negative-throwaway` on GitHub** (2026-12-28, day shift, #648). On the repository's Branches page, find it and press the bin. It holds one commit that breaks the app on purpose (the save wait set to 14 seconds) for the simulator run that had to fail; the run is done and a session can't delete branches from here. Can wait. Why: nobody should ever build or merge from it.
 
+### Merge #864: a simulator flow for the friend lookup reply (#648)
+
+- [ ] **Press Merge on pull request #864, or say "merge #864" in a chat** (2026-12-28, day shift, #648). It adds one simulator flow, `friend-not-found`, that signs in on the stand-in server, looks up an address nobody uses from Add a friend, and measures that the "No account found" reply sits above the keyboard and the tab bar (the #593 check). Test tooling only: nothing changes for people using the app, and nothing to apply or deploy. QA passed it and the gate labelled it `gate:auto`, but it changes `mobile/CODEMAGIC_SETUP.md` and a flow file, so only you merge it. Why: the simulator run that would take #593 off your phone list can be started from the branch, but its record and the next slices of #648 build on this being on `main`.
+
 ### Email alert for user reports (#617)
 
 Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. Do these in order, after the pull request has merged. About 10 minutes at a computer, then one reply. How to handle a report: `docs/REPORTS.md`.
