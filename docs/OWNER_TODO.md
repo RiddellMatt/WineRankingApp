@@ -65,10 +65,10 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ## To do
 
-### Merge the four new simulator flows (#889), and say whether to run them all
+### Merge the four new simulator flows (#889), and say whether to run the rest
 
 - [ ] **Say "merge #889" in a chat, or press Merge on GitHub** (2026-12-29, night shift, #648). Pull request #889 adds four simulator flows on the stand-in server (`friend-request-fails` for #614, `way-in-unreachable` for #452 A, `unsent-comes-back` for #524, `photo-unreachable` for #447), their tests, and the guide's section 7. Test tooling only: QA found the release build byte for byte the same. The approval gate labelled it `gate:auto` at `41cf7ea6`; it waits for you only because `mobile/` and the flow files are yours to merge. Nothing to apply or deploy. Why: until it merges, the flows can only be run from the branch.
-- [ ] **Say whether the remaining simulator runs may go ahead** (2026-12-29, night shift, #648). Each flow needs its own build, about 15 to 19 Mac minutes, 60 to 75 in all by estimate, which is more than one standing 25-minute batch. Say "run the #889 flows" in a chat to allow them one after another. Why: these runs settle #614 and parts of #452 A, #524 and #447 without your phone.
+- [ ] **Say whether the remaining simulator runs may go ahead** (2026-12-29, night shift, #648; updated 5:30am). One of #889's four flows has run: `friend-request-fails` passed on iOS 16.4 in 9.1 Mac minutes (Codemagic build `6b33653f1c40c6dca8259c33`), which settles #614's check. Three remain (`way-in-unreachable`, `unsent-comes-back`, `photo-unreachable`), each its own build of about 9 to 19 minutes, so 30 to 55 in all, more than one standing 25-minute batch. Draft #892 queues three more flows (`offline-welcome`, `offline-badge`, `pro-sheet`, four builds); it is still in review, so those wait for its gate. Say "run the #889 flows" in a chat to allow the three one after another. Why: these runs settle parts of #452 A, #524 and #447 without your phone.
 
 ### Delete a throwaway branch (#648)
 
