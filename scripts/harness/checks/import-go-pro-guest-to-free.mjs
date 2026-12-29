@@ -51,6 +51,7 @@ export const check = async () => {
       account.add(21)
       const [first] = account.rows('Import Wine 0')
       account.edit(first.id, { vintage: null })
+      assert.deepEqual(account.rows('Import Wine 0').map((row) => row.vintage), [null], 'the edit reached the account')
       account.pro()
       await page.reload()
       await page.locator('.toast').filter({ hasText: 'Added 8 wines to your cellar.' }).waitFor({ timeout: 15_000 })

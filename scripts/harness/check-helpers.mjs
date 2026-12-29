@@ -965,7 +965,7 @@ export function importServer({ account = 'free', cellar = 20, userId = USER_ID }
       ...tried()[0], id: crypto.randomUUID(), name: `${IMPORTED} ${n}`, winery: `House ${n}`, vintage: 2019, region: 'Napa, United States',
       rating: 6, rating_enjoyment: 6, notes: 'Mine', added_at: Date.now(), ...more,
     }),
-    edit: (id, change) => ask('PATCH', `/rest/v1/wines?id=eq.${id}`, change),
+    edit: (id, change) => ask('PATCH', `/rest/v1/wines?user_id=eq.${userId}&id=eq.${id}`, change),
     rows: (title = IMPORTED) => tried().filter((row) => row.name.startsWith(title)),
     /** How many of the file's wines are in the cellar, and how many different ones. */
     imported: (title = IMPORTED) => {
