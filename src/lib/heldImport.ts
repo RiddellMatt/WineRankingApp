@@ -1,4 +1,5 @@
 import type { Wine } from '../types'
+import { freeRoom, winesWithinFreeCellar } from './cellarLimits'
 import type { HeldWine } from './heldBackWines'
 import { importIdentity, type ImportSource } from './wineImport'
 import { isGrapeOrRegionOnly } from './wineWords'
@@ -99,6 +100,21 @@ export function holdOffered(held: readonly HeldWine[], offered: readonly HeldWin
   const before = withoutHeld(held.filter((wine) => !offeredIds.has(wine.id)), went.filter((wine) => wine.fromFile))
   const recorded = rest.filter((wine) => !wine.fromFile)
   return mergeHeld([...recorded, ...before], setApart(rest.filter((wine) => wine.fromFile), went)).wines
+}
+
+/**
+ * A guest's offered wines against a free account's cellar (#897). `fits` goes in now and `waits` is held for Pro.
+ * The rest needs nothing: an earlier try got it in, or it was picked from a file and the cellar has exactly that wine.
+ */
+export function splitOffer(offered: readonly HeldWine[], cellar: readonly CellarWine[]): { fits: HeldWine[]; waits: HeldWine[] } {
+  const { missing } = compareHeld(offered, cellar)
+  const fits = winesWithinFreeCellar(missing, freeRoom(cellar))
+  return { fits, waits: missing.filter((wine) => !fits.includes(wine)) }
+}
+
+/** What happens to the ones that didn't go in. */
+export function othersWait(count: number): string {
+  return `${count === 1 ? 'The other one stays' : `The other ${count.toLocaleString()} stay`} on this device and ${count === 1 ? 'goes' : 'go'} in as soon as you go Pro.`
 }
 
 /** An import's wines without the ones that arrived in the cellar since the file was read. `before`: the ids it had then. */

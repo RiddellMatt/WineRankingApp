@@ -18,8 +18,8 @@ const HELD = `decanti.held-back-wines.v1.${SECOND_USER_ID}`
 export const check = async () => {
   for (const fullPhone of [false, true]) {
     const guest = importServer({ account: 'guest', cellar: 3 })
-    // A real free account takes 20: this one is empty, so 20 fit.
-    const account = importServer({ account: 'free', cellar: 0, userId: SECOND_USER_ID })
+    // A real free account takes 20: this one is empty, so 20 fit, and the guest's wishlist bottle.
+    const account = importServer({ account: 'free', cellar: 0, wishlist: 0, userId: SECOND_USER_ID })
     await withApp({ account: 'guest', emailAccount: 'free', store: true, phone: 'ios', routes: bothServers(guest, account) }, async (page) => {
       const recorded = guest.rows('')
       assert.equal(recorded.length, 3)

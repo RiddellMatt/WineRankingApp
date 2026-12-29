@@ -1,34 +1,41 @@
 import { useRef } from 'react'
+import { othersWait } from '../lib/heldImport'
 import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 
 interface Props {
-  /** Every wine saved on this device, tried and wishlist. */
+  /** Every wine saved on this device that the account doesn't have, tried and wishlist. */
   total: number
-  /** How many of them would fit in a free account. */
+  /** How many of them this free account has room for. */
   fitsFree: number
   pro: boolean
   busy?: boolean
   onUpload: () => void
   onUpgrade: () => void
-  /** "Not now": the wines aren't offered again. */
-  onDismiss: () => void
+  /** "Not now" or "Keep for later". `someWait`: the sheet said that some don't fit. */
+  onDismiss: (someWait: boolean) => void
   /** Closed without an answer, by a tab tap: they are offered again. */
   onLater: () => void
 }
 
 /**
- * Offered once someone signs in to an empty account while wines are saved on
- * this device. Says up front when a free account holds fewer than they have.
+ * Offered once someone signs in while wines are saved on this device: a guest's,
+ * or its own when the account is empty. Says up front when a free account has
+ * room for fewer than they have, or for none.
  */
 export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUpload, onUpgrade, onDismiss, onLater }: Props) {
   const overCap = !pro && fitsFree < total
+  const noRoom = overCap && fitsFree === 0
   const plural = (n: number) => `${n} wine${n === 1 ? '' : 's'}`
   const later = useRef(false)
-  const sheet = useSheetDismiss({ onClose: () => (later.current ? onLater() : onDismiss()), locked: busy })
+  const someWait = useRef(overCap)
+  const dismiss = () => onDismiss(someWait.current)
+  const sheet = useSheetDismiss({ onClose: () => (later.current ? onLater() : dismiss()), locked: busy })
+  // What was answered counts, even if the cellar changes while the sheet slides away.
+  if (!sheet.closing) someWait.current = overCap
   useTabTap({
     // Already sliding away after "Not now": that answer counts.
-    close: () => (sheet.closing ? onDismiss() : onLater()),
+    close: () => (sheet.closing ? dismiss() : onLater()),
     slideClose: () => {
       later.current = !sheet.closing
       void sheet.close(true)
@@ -57,9 +64,11 @@ export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUp
             Bring your wines with you?
           </h2>
           <p className="rank-reveal-lead">
-            {overCap
-              ? `You have ${plural(total)} on this device. A free account holds ${fitsFree}, so we'll bring those now. Go Pro to bring all ${total}.`
-              : `You have ${plural(total)} on this device. Add ${total === 1 ? 'it' : 'them'} to your account so ${total === 1 ? "it's" : "they're"} backed up and on every device you sign in to.`}
+            {noRoom
+              ? `You have ${plural(total)} on this device. Your free account has no room for ${total === 1 ? 'it' : 'them'}. ${total === 1 ? 'It stays' : 'They stay'} on this device and ${total === 1 ? 'goes' : 'go'} in as soon as you go Pro.`
+              : overCap
+                ? `You have ${plural(total)} on this device. Your free account has room for ${fitsFree}, so we'll bring ${fitsFree === 1 ? 'that one' : 'those'} now. ${othersWait(total - fitsFree)}`
+                : `You have ${plural(total)} on this device. Add ${total === 1 ? 'it' : 'them'} to your account so ${total === 1 ? "it's" : "they're"} backed up and on every device you sign in to.`}
           </p>
         </div>
         <div className="rank-reveal-footer">
@@ -69,9 +78,15 @@ export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUp
                 <button type="button" className="btn primary" disabled={busy} onClick={onUpgrade}>
                   Go Pro, bring all
                 </button>
-                <button type="button" className="btn ghost" disabled={busy} onClick={onUpload}>
-                  Bring {fitsFree}
-                </button>
+                {noRoom ? (
+                  <button type="button" className="btn ghost" disabled={busy} onClick={() => void sheet.close()}>
+                    Keep for later
+                  </button>
+                ) : (
+                  <button type="button" className="btn ghost" disabled={busy} onClick={onUpload}>
+                    Bring {fitsFree}
+                  </button>
+                )}
               </>
             ) : (
               <button type="button" className="btn primary upload-local-single" disabled={busy} onClick={onUpload}>
@@ -79,9 +94,11 @@ export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUp
               </button>
             )}
           </div>
-          <button type="button" className="link-btn rank-reveal-done" disabled={busy} onClick={() => void sheet.close()}>
-            Not now
-          </button>
+          {!noRoom && (
+            <button type="button" className="link-btn rank-reveal-done" disabled={busy} onClick={() => void sheet.close()}>
+              Not now
+            </button>
+          )}
         </div>
       </div>
     </div>

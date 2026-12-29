@@ -947,11 +947,13 @@ export const importFile = (count = 30, title = IMPORTED) => ({
  * rules the usual backend leaves out: one wine past the free cap is refused, and so is a batch with
  * one id twice. `userId`: whose it is; the other person's requests are left alone. `fail(n)` answers the nth save from now and all after it 503, until `fail(0)`.
  */
-export function importServer({ account = 'free', cellar = 20, userId = USER_ID } = {}) {
+export function importServer({ account = 'free', cellar = 20, wishlist = Infinity, userId = USER_ID } = {}) {
   const backend = createBackend({ account, userId })
   const ask = (method, path, body = null) => backend.handle({ method, url: `${BACKEND}${path}`, body, headers: {} })
-  const tried = () => ask('GET', `/rest/v1/wines?user_id=eq.${userId}`).body.filter((row) => row.status === 'tried')
-  for (const row of tried().slice(cellar)) ask('DELETE', `/rest/v1/wines?id=eq.${row.id}`)
+  const all = () => ask('GET', `/rest/v1/wines?user_id=eq.${userId}`).body
+  const tried = () => all().filter((row) => row.status === 'tried')
+  const [template] = tried()
+  for (const row of [...tried().slice(cellar), ...all().filter((row) => row.status === 'wishlist').slice(wishlist)]) ask('DELETE', `/rest/v1/wines?id=eq.${row.id}`)
   const second = (request) => Buffer.from(request.headers.authorization?.split('.')[1] ?? '', 'base64url').toString().includes(SECOND_USER_ID) === (userId === USER_ID)
   let failFrom = 0
   const server = {
@@ -962,7 +964,7 @@ export function importServer({ account = 'free', cellar = 20, userId = USER_ID }
     before: undefined,
     /** Adds the file's nth wine as another phone would, with notes and a rating of its own. `more`: what else is different. */
     add: (n, more) => ask('POST', '/rest/v1/wines', {
-      ...tried()[0], id: crypto.randomUUID(), name: `${IMPORTED} ${n}`, winery: `House ${n}`, vintage: 2019, region: 'Napa, United States',
+      ...template, id: crypto.randomUUID(), name: `${IMPORTED} ${n}`, winery: `House ${n}`, vintage: 2019, region: 'Napa, United States',
       rating: 6, rating_enjoyment: 6, notes: 'Mine', added_at: Date.now(), ...more,
     }),
     edit: (id, change) => ask('PATCH', `/rest/v1/wines?user_id=eq.${userId}&id=eq.${id}`, change),
@@ -973,7 +975,9 @@ export function importServer({ account = 'free', cellar = 20, userId = USER_ID }
       return [names.length, new Set(names).size]
     },
     total: () => tried().length,
-    remove: (name) => ask('DELETE', `/rest/v1/wines?id=eq.${tried().find((row) => row.name === name).id}`),
+    /** Every wine, the wishlist's too. */
+    all,
+    remove: (name) => ask('DELETE', `/rest/v1/wines?id=eq.${all().find((row) => row.name === name).id}`),
     pro: (is_pro = true) => void ask('PATCH', `${PROFILES}?id=eq.${userId}`, { is_pro }),
     routes: {
       [PROFILES]: (request) => (second(request) ? undefined : backend.handle(request)),
@@ -1036,3 +1040,63 @@ export async function closePro(page) {
 }
 /** Names of the wines waiting on the phone for Pro. */
 export const heldNames = (page, userId = USER_ID) => page.evaluate((id) => JSON.parse(localStorage.getItem(`decanti.held-back-wines.v1.${id}`) ?? '[]').map((wine) => wine.name), userId)
+
+export const guestOffer = (page) => page.getByRole('dialog').filter({ has: page.locator('#upload-local-title') })
+export const offerButton = (page, name) => guestOffer(page).getByRole('button', { name, exact: true })
+export const offerWords = async (page) => (await guestOffer(page).locator('.rank-reveal-lead').innerText()).replaceAll('\u2019', "'")
+/**
+ * A guest with `guest` wines signs in to a free account that has `cellar` tried wines and `wishlist` bottles, and is
+ * offered to bring theirs (#897). A guest's wine is a name, or a name and what else differs, oldest first.
+ * `prepare(account, page)` runs just before the sign-in. `run(page, account, everyWine)`: `everyWine(names)` makes the
+ * account Pro, opens the app again and checks that it has what it had, plus those names, once each, with nothing left waiting.
+ */
+export async function withGuestOffer({ guest: guestWines, cellar = 20, wishlist = 0, prepare, offered = true, ...options }, run) {
+  const guest = importServer({ account: 'guest', cellar: 0, wishlist: 0 })
+  guestWines.forEach((given, n) => {
+    const [title, more] = [given].flat()
+    guest.add(n, { name: title, winery: 'Guest', added_at: NOW - (100 - n) * DAY, ...more })
+  })
+  const account = importServer({ account: 'free', cellar: Math.min(cellar, 20), wishlist, userId: SECOND_USER_ID })
+  for (let n = 20; n < cellar; n++) account.add(n)
+  const names = () => account.all().map((row) => row.name).sort()
+  // `answered(request, answer)` sees each request for the account's wines with the server's answer, and may change it.
+  const usual = account.routes['/rest/v1/wines']
+  account.routes['/rest/v1/wines'] = async (request) => {
+    const answer = await usual(request)
+    return answer && account.answered ? account.answered(request, answer) : answer
+  }
+  await withApp({ account: 'guest', emailAccount: 'free', store: true, phone: 'ios', ...options, routes: bothServers(guest, account) }, async (page) => {
+    await page.exposeFunction('harnessStoreLink', () => account.pro())
+    await openSaveSheet(page)
+    await startSignIn(page, GOOGLE)
+    const signInTitle = await refuseLogin(page, GOOGLE)
+    await prepare?.(account, page)
+    const before = names()
+    await startSignIn(page, signInTitle)
+    await finishSignIn(page)
+    if (offered) await guestOffer(page).waitFor({ timeout: 15_000 })
+    await run(page, account, async (brought, had = before) => {
+      account.answered = undefined
+      account.before = undefined
+      account.pro()
+      await page.reload()
+      const expected = [...had, ...brought].sort()
+      const deadline = Date.now() + 15_000
+      while (Date.now() < deadline && (names().length < expected.length || (await heldNames(page, SECOND_USER_ID)).length > 0)) await later(200)
+      assert.deepEqual([names(), await heldNames(page, SECOND_USER_ID)], [expected, []], 'at Pro, every wine once')
+    })
+    assert.deepEqual(account.faults, [])
+  })
+}
+/** The names of the guest's wines that are in the account now. */
+export const broughtNames = (account) => account.all().filter((row) => row.winery === 'Guest').map((row) => row.name).sort()
+export async function offerGone(page) {
+  await guestOffer(page).waitFor({ state: 'detached' })
+}
+/** Opens the app again. The offer has had its time to come back. */
+export async function offeredAgain(page) {
+  await page.reload()
+  await page.locator('.wine-list .wine-card').first().waitFor({ timeout: 15_000 })
+  await later(1500)
+  return (await guestOffer(page).count()) > 0
+}
