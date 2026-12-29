@@ -23,7 +23,7 @@ export const check = async () => {
     account.add(1, { name: 'Elsewhere 1' })
     account.add(2, { name: 'Elsewhere 2' })
     await offerButton(page, 'Bring 2').click()
-    await toast(page, 'The other 3 stay on this device and go in as soon as you go Pro.')
+    await toast(page, 'Your free account is full now. The 3 wines stay on this device and go in as soon as you go Pro.')
     await offerGone(page)
     assert.deepEqual([broughtNames(account), await held(page), account.total()], [[], THREE, 20])
     await everyWine(THREE, [...had, 'Elsewhere 1', 'Elsewhere 2'])
@@ -46,6 +46,16 @@ export const check = async () => {
     assert.deepEqual([broughtNames(account), await held(page)], [[], THREE])
     assert.equal(await page.locator('.toast').filter({ hasText: 'stay' }).count(), 0, "nothing covers the Pro sheet's button")
     await everyWine(THREE, [...had, 'Elsewhere 1', 'Elsewhere 2'])
+  })
+
+  await withGuestOffer({ cellar: 19, guest: ['A'] }, async (page, account, everyWine) => {
+    const had = account.all().map((row) => row.name)
+    account.add(1, { name: 'Elsewhere' })
+    await offerButton(page, 'Add 1 wine').click()
+    await toast(page, 'Your free account is full now. The wine stays on this device and goes in as soon as you go Pro.')
+    await offerGone(page)
+    assert.deepEqual([broughtNames(account), await held(page)], [[], ['A']])
+    await everyWine(['A'], [...had, 'Elsewhere'])
   })
 
   // 7. The count changes between the read and the save: once, and every time.
@@ -120,7 +130,12 @@ export const check = async () => {
   })
 
   // 9. The cellar doesn't load: no offer, until it does.
-  await withGuestOffer({ cellar: 18, guest: THREE, offered: false, prepare: (account) => (account.before = (request) => (isLoad(request) ? BUSY : undefined)) }, async (page, account, everyWine) => {
+  let asked = 0
+  await withGuestOffer({ cellar: 18, guest: THREE, offered: false, prepare: (account) => (account.before = (request) => (isLoad(request) ? (asked++, BUSY) : undefined)) }, async (page, account, everyWine) => {
+    // The new account is open once the sign-in screen has gone and its cellar is asked for: a tab tap before that is lost.
+    await page.locator('.auth-screen').waitFor({ state: 'detached', timeout: 15_000 })
+    for (const until = Date.now() + 15_000; asked === 0 && Date.now() < until; ) await later(100)
+    assert.ok(asked > 0, "the account's cellar was asked for")
     await tab(page, 'Cellar')
     await page.locator('.cellar-load-error').waitFor({ timeout: 30_000 })
     await later(1000)

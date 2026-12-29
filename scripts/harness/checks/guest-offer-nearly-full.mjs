@@ -16,7 +16,7 @@ const noToast = async (page) => assert.equal(await page.locator('.toast').filter
 export const check = async () => {
   // 1. Nearly full: the 2 oldest go in, whatever order they were given in.
   await withGuestOffer({ cellar: 18, guest: [['New', { added_at: 3 }], ['Old', { added_at: 1 }], ['Middle', { added_at: 2 }]] }, async (page, account, everyWine) => {
-    assert.equal(await offerWords(page), `You have 3 wines on this device. Your free account has room for 2, so we'll bring those now. ${WAIT.one}`)
+    assert.equal(await offerWords(page), `You have 3 wines on this device. Your free cellar has room for 2, so we'll bring those now. ${WAIT.one}`)
     await offerButton(page, 'Bring 2').click()
     await offerGone(page)
     await noToast(page)
@@ -42,8 +42,8 @@ export const check = async () => {
     const guest = one ? ['A'] : ['A', 'B', 'C']
     await withGuestOffer({ cellar, guest }, async (page, account, everyWine) => {
       assert.equal(await offerWords(page), one
-        ? 'You have 1 wine on this device. Your free account has no room for it. It stays on this device and goes in as soon as you go Pro.'
-        : 'You have 3 wines on this device. Your free account has no room for them. They stay on this device and go in as soon as you go Pro.')
+        ? 'You have 1 wine on this device. Your free cellar has no room for it. It stays on this device and goes in as soon as you go Pro.'
+        : 'You have 3 wines on this device. Your free cellar has no room for them. They stay on this device and go in as soon as you go Pro.')
       assert.deepEqual(await guestOffer(page).getByRole('button').allInnerTexts(), ['Go Pro, bring all', 'Keep for later'])
       await ways[way](page)
       await offerGone(page)
@@ -56,7 +56,7 @@ export const check = async () => {
   // 3. "Go Pro, bring all", full and partly full: closed without buying, then bought from the same sheet in another run.
   for (const cellar of [20, 18]) for (const buys of [false, true]) {
     await withGuestOffer({ cellar, guest: FOUR }, async (page, account, everyWine) => {
-      if (cellar === 18) assert.equal(await offerWords(page), `You have 4 wines on this device. Your free account has room for 2, so we'll bring those now. ${WAIT.two}`)
+      if (cellar === 18) assert.equal(await offerWords(page), `You have 4 wines on this device. Your free cellar has room for 2, so we'll bring those now. ${WAIT.two}`)
       await offerButton(page, 'Go Pro, bring all').click()
       await proSheetOf(page).waitFor()
       const fits = FOUR.slice(0, 20 - cellar)
@@ -83,6 +83,8 @@ export const check = async () => {
     { cellar: 20, wishlist: 4, guest: [saved('S1'), saved('S2'), 'A'], fits: ['S1'], rest: ['A', 'S2'] },
     { cellar: 20, wishlist: 5, guest: [saved('S1')], fits: [], rest: ['S1'] },
   ]) await withGuestOffer({ cellar, wishlist, guest }, async (page, account, everyWine) => {
+    // With both kinds offered the count is of both, so it is the account's.
+    assert.match(await offerWords(page), guest.length === 1 ? /Your free wishlist has no room for it\./ : /Your free account has room for/)
     await offerButton(page, 'Go Pro, bring all').click()
     await proSheetOf(page).waitFor()
     titles.push(await paywallSays(page))
@@ -91,4 +93,26 @@ export const check = async () => {
   })
   assert.equal(titles[0], titles[2], 'only the wishlist overflows')
   assert.notEqual(titles[0], titles[1])
+
+  // Only the wishlist is short of room: it is named, with room for some or for none.
+  for (const [wishlist, words] of [[4, "Your free wishlist has room for 1, so we'll bring that one now."], [5, 'Your free wishlist has no room for them.']]) {
+    await withGuestOffer({ cellar: 3, wishlist, guest: [saved('S1'), saved('S2')] }, async (page) => {
+      assert.ok((await offerWords(page)).startsWith(`You have 2 wines on this device. ${words}`), await offerWords(page))
+    })
+  }
+
+  // The last row keeps clear of the native tab bar, where --safe-bottom ends at the bar's top edge.
+  for (const [cellar, textScale] of [[18, 100], [18, 150], [20, 100], [20, 150]]) {
+    await withGuestOffer({ cellar, guest: ['A', 'B', 'C'], textScale }, async (page) => {
+      const gap = await page.evaluate(async () => {
+        document.documentElement.classList.add('native-ios-tab-bar')
+        document.documentElement.style.setProperty('--safe-bottom', '83px')
+        const sheet = document.querySelector('.upload-local-sheet')
+        await Promise.all(sheet.getAnimations().map((rise) => rise.finished))
+        const lowest = Math.max(...[...sheet.querySelectorAll('button')].map((button) => button.getBoundingClientRect().bottom))
+        return window.innerHeight - 83 - lowest
+      })
+      assert.ok(gap >= 16, `room ${cellar}, text ${textScale}: ${gap}px above the tab bar`)
+    })
+  }
 }

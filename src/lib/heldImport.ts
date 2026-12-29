@@ -112,6 +112,21 @@ export function splitOffer(offered: readonly HeldWine[], cellar: readonly Cellar
   return { fits, waits: missing.filter((wine) => !fits.includes(wine)) }
 }
 
+/**
+ * What the offer calls the limit: the one list all its wines are for. With both kinds it is the account,
+ * because the count it gives is then of both.
+ */
+export function offerList({ fits, waits }: { fits: readonly HeldWine[]; waits: readonly HeldWine[] }): 'cellar' | 'wishlist' | 'account' {
+  const bottles = [...fits, ...waits].filter((wine) => wine.status === 'wishlist').length
+  if (bottles === 0) return 'cellar'
+  return bottles === fits.length + waits.length ? 'wishlist' : 'account'
+}
+
+/** The tap added none, because the account filled up after the sheet was drawn. */
+export function fullNow(count: number): string {
+  return `Your free account is full now. ${count === 1 ? 'The wine stays' : `The ${count.toLocaleString()} wines stay`} on this device and ${count === 1 ? 'goes' : 'go'} in as soon as you go Pro.`
+}
+
 /** What happens to the ones that didn't go in. */
 export function othersWait(count: number): string {
   return `${count === 1 ? 'The other one stays' : `The other ${count.toLocaleString()} stay`} on this device and ${count === 1 ? 'goes' : 'go'} in as soon as you go Pro.`

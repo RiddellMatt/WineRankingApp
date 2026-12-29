@@ -15,7 +15,7 @@ const vite = await createServer({
   }],
 })
 after(() => vite.close())
-const { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, othersWait, setApart, splitOffer, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
+const { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, setApart, splitOffer, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
 const store = (await vite.ssrLoadModule('/src/lib/heldBackWines.ts')) as typeof import('../src/lib/heldBackWines')
 const carry = (await vite.ssrLoadModule('/src/lib/guestCarryOver.ts')) as typeof import('../src/lib/guestCarryOver')
 const ended = (await vite.ssrLoadModule('/src/lib/endedAccount.ts')) as typeof import('../src/lib/endedAccount')
@@ -333,4 +333,18 @@ test('wines that an unanswered try got in need no more room and are not held (#8
 test('one and several waiting wines read right (#897)', () => {
   assert.equal(othersWait(1), 'The other one stays on this device and goes in as soon as you go Pro.')
   assert.equal(othersWait(3), 'The other 3 stay on this device and go in as soon as you go Pro.')
+})
+
+test('a tap that added none says the account filled up, for one wine and several (#897)', () => {
+  assert.equal(fullNow(1), 'Your free account is full now. The wine stays on this device and goes in as soon as you go Pro.')
+  assert.equal(fullNow(3), 'Your free account is full now. The 3 wines stay on this device and go in as soon as you go Pro.')
+})
+
+test('the offer names the one list its wines are for, and the account when they are of both kinds (#897)', () => {
+  const bottle = wine('Bottle', { status: 'wishlist' })
+  const tried = wine('Tried')
+  assert.equal(offerList({ fits: [tried], waits: [wine('Other')] }), 'cellar')
+  assert.equal(offerList({ fits: [], waits: [bottle] }), 'wishlist')
+  assert.equal(offerList({ fits: [bottle], waits: [tried] }), 'account')
+  assert.equal(offerList({ fits: [], waits: [bottle, tried] }), 'account')
 })

@@ -204,7 +204,7 @@ import {
   type TastePrior,
 } from './lib/tasteQuiz'
 import { loadHeldBackWines, plainWine, saveHeldBackWines, type HeldWine } from './lib/heldBackWines'
-import { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, othersWait, setApart, splitOffer, stillNew, withoutHeld, type CellarWine } from './lib/heldImport'
+import { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, setApart, splitOffer, stillNew, withoutHeld, type CellarWine } from './lib/heldImport'
 import { purchasePending } from './lib/pendingPurchase'
 import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
 import { rankPlacement, type RankPlacement } from './lib/rankReveal'
@@ -381,7 +381,8 @@ export default function App() {
       // A guest signed in to another account, or lost theirs: offer their wines here.
       const carried = offerGuestCarryOver(userId, undefined, isGuest)
       if (carried) {
-        setUploadOffer({ wines: carried, fromGuest: true })
+        // One that waits behind the Pro sheet stays behind it through this load.
+        setUploadOffer((offer) => ({ wines: carried, fromGuest: true, behindPro: offer?.behindPro }))
       } else if (cloud.length === 0 && local.length > 0) {
         // Ask in the app, not with a browser dialog. The account shows its own
         // (empty) cellar until the person decides; the device copy is kept.
@@ -1450,7 +1451,7 @@ export default function App() {
       if (becamePro) return void uploadHeldBackWines()
       // The Pro sheet says why by itself, and a toast would cover its button.
       if (goPro) openPaywall(proSourceFor(waits))
-      else if (saidWaiting !== null && waits.length > saidWaiting) showToast(othersWait(waits.length))
+      else if (saidWaiting !== null && waits.length > saidWaiting) showToast(uploaded.length > 0 ? othersWait(waits.length) : fullNow(waits.length))
     } catch (e) {
       showError(failureMessage("Couldn't upload your wines.", e), e)
     } finally {
@@ -4474,6 +4475,7 @@ export default function App() {
         <UploadLocalWinesSheet
           total={offerTotal}
           fitsFree={offerTotal - offerSplit.waits.length}
+          list={offerList(offerSplit)}
           pro={pro}
           busy={uploadBusy}
           onUpload={() => void bringOfferedWines(uploadOffer, false)}

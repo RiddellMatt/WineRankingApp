@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { SECOND_USER_ID, USER_ID } from '../backend.mjs'
-import { CELLAR_FULL, broughtNames, guestOffer, heldNames, offerButton, offerGone, offerWords, offeredAgain, proSheetOf, withGuestOffer } from '../check-helpers.mjs'
+import { CELLAR_FULL, broughtNames, guestOffer, heldNames, later, offerButton, offerGone, offerWords, offeredAgain, proSheetOf, withGuestOffer } from '../check-helpers.mjs'
 
 export const name = 'guest offer: a recorded wine is kept beside its twin, a picked one is not doubled, Pro takes all, and a phone that can\'t hold them offers them again (#897)'
 
@@ -45,15 +45,38 @@ export const check = async () => {
   })
 
   // 13. The phone can't keep the held list: the guest's copy stays, and is offered again.
+  const fillStorage = (page) => page.evaluate((key) => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) throw new Error('QuotaExceededError')
+      return set.call(this, name, value)
+    }
+  }, `decanti.held-back-wines.v1.${SECOND_USER_ID}`)
+  // The account has wines this phone hasn't shown, so "Go Pro" loads the cellar again: the offer stays behind the Pro sheet.
+  await withGuestOffer({ cellar: 18, guest: THREE }, async (page, account, everyWine) => {
+    const had = account.all().map((row) => row.name)
+    for (const n of [1, 2]) account.add(n, { name: `Elsewhere ${n}` })
+    await fillStorage(page)
+    let loads = 0
+    account.answered = (request, answer) => (request.method === 'GET' && !String(request.url).includes('winery') && loads++, answer)
+    await offerButton(page, 'Go Pro, bring all').click()
+    await proSheetOf(page).waitFor()
+    for (const until = Date.now() + 15_000; loads === 0 && Date.now() < until; ) await later(100)
+    assert.ok(loads > 0, 'the cellar was loaded again')
+    await later(1500)
+    assert.equal(await guestOffer(page).count(), 0, 'nothing covers the Pro sheet')
+    account.answered = undefined
+    await proSheetOf(page).getByRole('button', { name: 'Close' }).click()
+    await guestOffer(page).waitFor()
+    assert.deepEqual([await held(page), broughtNames(account)], [[], []])
+    assert.equal(await offeredAgain(page), true)
+    await offerButton(page, 'Keep for later').click()
+    await offerGone(page)
+    await everyWine(THREE, [...had, 'Elsewhere 1', 'Elsewhere 2'])
+  })
   for (const button of ['Keep for later', 'Not now', 'Go Pro, bring all']) {
     await withGuestOffer({ cellar: button === 'Not now' ? 18 : 20, guest: THREE }, async (page, account, everyWine) => {
-      await page.evaluate((key) => {
-        const set = Storage.prototype.setItem
-        Storage.prototype.setItem = function (name, value) {
-          if (name === key) throw new Error('QuotaExceededError')
-          return set.call(this, name, value)
-        }
-      }, `decanti.held-back-wines.v1.${SECOND_USER_ID}`)
+      await fillStorage(page)
       await offerButton(page, button).click()
       if (button === 'Go Pro, bring all') {
         await proSheetOf(page).waitFor()

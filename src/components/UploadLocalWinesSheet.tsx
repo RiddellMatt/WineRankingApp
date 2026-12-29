@@ -8,6 +8,8 @@ interface Props {
   total: number
   /** How many of them this free account has room for. */
   fitsFree: number
+  /** The limit they are short of. */
+  list: 'cellar' | 'wishlist' | 'account'
   pro: boolean
   busy?: boolean
   onUpload: () => void
@@ -23,7 +25,7 @@ interface Props {
  * or its own when the account is empty. Says up front when a free account has
  * room for fewer than they have, or for none.
  */
-export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUpload, onUpgrade, onDismiss, onLater }: Props) {
+export function UploadLocalWinesSheet({ total, fitsFree, list, pro, busy = false, onUpload, onUpgrade, onDismiss, onLater }: Props) {
   const overCap = !pro && fitsFree < total
   const noRoom = overCap && fitsFree === 0
   const plural = (n: number) => `${n} wine${n === 1 ? '' : 's'}`
@@ -53,7 +55,7 @@ export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUp
     >
       <div
         ref={sheet.sheetRef}
-        className="rank-reveal-panel"
+        className="rank-reveal-panel upload-local-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="upload-local-title"
@@ -65,9 +67,9 @@ export function UploadLocalWinesSheet({ total, fitsFree, pro, busy = false, onUp
           </h2>
           <p className="rank-reveal-lead">
             {noRoom
-              ? `You have ${plural(total)} on this device. Your free account has no room for ${total === 1 ? 'it' : 'them'}. ${total === 1 ? 'It stays' : 'They stay'} on this device and ${total === 1 ? 'goes' : 'go'} in as soon as you go Pro.`
+              ? `You have ${plural(total)} on this device. Your free ${list} has no room for ${total === 1 ? 'it' : 'them'}. ${total === 1 ? 'It stays' : 'They stay'} on this device and ${total === 1 ? 'goes' : 'go'} in as soon as you go Pro.`
               : overCap
-                ? `You have ${plural(total)} on this device. Your free account has room for ${fitsFree}, so we'll bring ${fitsFree === 1 ? 'that one' : 'those'} now. ${othersWait(total - fitsFree)}`
+                ? `You have ${plural(total)} on this device. Your free ${list} has room for ${fitsFree}, so we'll bring ${fitsFree === 1 ? 'that one' : 'those'} now. ${othersWait(total - fitsFree)}`
                 : `You have ${plural(total)} on this device. Add ${total === 1 ? 'it' : 'them'} to your account so ${total === 1 ? "it's" : "they're"} backed up and on every device you sign in to.`}
           </p>
         </div>
