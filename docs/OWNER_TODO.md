@@ -70,6 +70,10 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] **Delete the branch `claude/648-negative-throwaway` on GitHub** (2026-12-28, day shift, #648). On the repository's Branches page, find it and press the bin. It holds one commit that breaks the app on purpose (the save wait set to 14 seconds) for the simulator run that had to fail; the run is done and a session can't delete branches from here. Can wait. Why: nobody should ever build or merge from it.
 
+### Merge the simulator guide update (#883)
+
+- [ ] **Say "merge #883" in a chat, or press Merge on GitHub** (2026-12-28, day shift, #648). Pull request #883 changes words in `mobile/CODEMAGIC_SETUP.md` only: the `friend-not-found` flow is marked as passed on the iOS 16.4 simulator, with the build that proved it. The approval gate labelled it `gate:auto` at `5b84d7b2`; it waits for you only because files outside `docs/` are yours to merge. Nothing to decide, apply or deploy. Can wait. Why: until it merges, the guide still says that check has not passed.
+
 ### Email alert for user reports (#617)
 
 Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. Do these in order, after the pull request has merged. About 10 minutes at a computer, then one reply. How to handle a report: `docs/REPORTS.md`.
