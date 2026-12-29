@@ -66,7 +66,7 @@ await page.close() // the script ends once every page is closed
   `ads: 'eea'` or `'other'` makes the phone a fresh install that runs ads, in or outside the EEA. None are drawn: `window.harnessPhone.adCalls` lists the consent forms, tracking prompts and banners the app asked for. Google's consent check takes 400 ms (#558).
 
   Saving a guest keeps their id; any other sign-in opens the `emailAccount` person, so pass one. Apple takes the browser way, as on Android and older iOS builds, unless you pass `appleSheet: true`: then `window.harnessPhone.appleSheets` lists what each sheet was asked for, and `endAppleSheet(answer)` ends the one that is up, or closes it without an answer (#615). `appleLogin: true` gives the account an Apple login, `googleLogin: true` a Google one. The rest of the phone stays the browser's: no ads, push or native tab bar, and a "Keyboard plugin is not implemented" page error on each load. It proves what the app does with these events, not when a real phone sends them.
-- **Your own data:** `routes` answers single requests. A scan has no default answer, so give it one: To change the rows of the stand-in's own wines answer, use `withRows(answer, rows)` from `backend.mjs`: the app checks the rows against the answer's count (#900).
+- **Your own data:** `routes` answers single requests. A scan has no default answer, so give it one:
 
   ```js
   routes: {
@@ -75,7 +75,7 @@ await page.close() // the script ends once every page is closed
   }
   ```
 
-  For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example.
+  For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example. To change the rows of the stand-in's own wines answer, use `withRows(answer, rows)` from `backend.mjs`: the app checks the rows against the answer's count (#900).
 - **Pictures of only the app:** `tabBar: 'ios-empty'` lays the app out for the iOS tab bar but draws no stand-in, and `pixelRatio` sets the pixels per CSS px. The store screenshots use both, at their own sizes (`docs/store/SCREENSHOTS.md`). `pageErrors(page)` and `unansweredRequests()` say what has gone wrong so far.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
