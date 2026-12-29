@@ -1,1 +1,1 @@
-- [Make the repo private](#make-the-repo-private), just before Decanti's release: about $40 a month on GitHub.
+- [Make the repo private](#make-the-repo-private), just before Decanti's release: about $80 to $145 a month on GitHub at the pace of late December, less when work slows.
