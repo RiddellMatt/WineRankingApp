@@ -6,7 +6,7 @@
  * menu, a part of `menu-prices`. Chromium is not a phone: it
  * can't show the iOS photo picker or WebKit. Run by hand (needs Playwright):
  *
- *   node scripts/render-first-run.mjs [--out <folder>] [--flow <flow>]
+ *   node scripts/render-first-run.mjs [--out <folder>] [--flow <flow>] [--jobs <number>]
  *
  * A flow with `# server: yes` talks to the simulator's own stand-in server
  * (harness/standIn.mjs) over real HTTP, permission requests included, has it
@@ -14,12 +14,14 @@
  * Loading the page again stands for closing the app by force.
  *
  * Each flow then runs again once per deliberate break, and has to fail for it.
+ * Cases share nothing, so they run a few at a time, each in one of several
+ * processes with its own browser, builds and server port. `--jobs 1` runs them one by one.
  * Prints FIRST_RUN_REPLAY lines; exit code 1 when one isn't as it should be.
  */
-import { execFileSync, execSync } from 'node:child_process'
+import { execFileSync, execSync, fork } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,7 +31,7 @@ import { createStandIn, FRIEND_FLOW, PHOTO_FLOW, REFUSED_FRIEND, WISH_FLOW } fro
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const { chromium } = createRequire(import.meta.url)(join(execSync('npm root -g').toString().trim(), 'playwright'))
-const args = parseArgs({ options: { out: { type: 'string' }, flow: { type: 'string' } } }).values
+const args = parseArgs({ options: { out: { type: 'string' }, flow: { type: 'string' }, jobs: { type: 'string' }, worker: { type: 'string' } } }).values
 const out = args.out ?? mkdtempSync(join(tmpdir(), 'first-run-'))
 mkdirSync(out, { recursive: true })
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
@@ -785,98 +787,156 @@ async function serve(dist) {
   return files
 }
 
-let browser
-let files
-let shop
-let wrong = false
-const cases = CASES.filter(({ flow }) => !args.flow || flow === args.flow)
-if (cases.length === 0) throw new Error(`There is no flow '${args.flow}'.`)
-try {
-  const guests = cases.some(({ flow }) => served(flow))
-  const dist = cases.some(({ flow }) => !served(flow)) ? build() : ''
-  // Any free port, kept for every case: the address is in the bundle.
-  let port = 0
-  if (guests) {
-    const probe = createStandIn()
-    port = (await probe.listen(0)).port
-    await new Promise((done) => probe.server.close(done))
-    // As scripts/stand-in-bundle.sh makes them: only a flow with a stand-in store has that in its bundle.
-    if (cases.some(({ flow, store }) => served(flow) && !store)) files = await serve(build(`http://127.0.0.1:${port}`))
-    if (cases.some(({ store }) => store)) shop = await serve(build(`http://127.0.0.1:${port}`, 'appl_decanti-stand-in'))
+/** One of the processes: runs each case it is sent and says how it went. Its server's port is in its own builds, made when a case first needs them. */
+async function work(port) {
+  const sites = {}
+  let dist
+  const plain = () => (dist ??= build())
+  // As scripts/stand-in-bundle.sh makes them: only a flow with a stand-in store has that in its bundle.
+  const site = (store) => (sites[store ? 'shop' : 'files'] ??= serve(build(`http://127.0.0.1:${port}`, store ? 'appl_decanti-stand-in' : '')))
+  const browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] })
+  process.on('exit', () => dists.forEach((made) => rmSync(made, { recursive: true, force: true })))
+  process.on('disconnect', async () => {
+    await browser.close()
+    process.exit(0)
+  })
+  process.on('message', async (at) => {
+    let right = false
+    try {
+      right = await replay(CASES[at], { browser, port, plain, site })
+    } catch (error) {
+      console.log(`FIRST_RUN_REPLAY FAIL ${CASES[at].flow}, ${CASES[at].name}: ${error.message}`)
+    }
+    if (process.connected) process.send({ right })
+  })
+  process.send({ ready: true })
+}
+
+/** Runs one case and says whether it went as it should. */
+/** One case, and whatever happens in it, its page and its server are closed: the next case uses the same port. */
+async function replay(testCase, tools) {
+  const after = []
+  try {
+    return await replayCase(testCase, tools, after)
+  } finally {
+    for (const close of after.reverse()) await close()
   }
-  browser = await chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] })
-  for (const { flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', needs = needsOf(flow), server, modes = {}, seconds = 100, says, asks = flow, bottom = 84, ...phone } of cases) {
-    const own = served(flow)
-    const standIn = own && server !== 'off' ? createStandIn({ log: () => {} }) : null
-    if (standIn) {
-      breakServer(standIn, server)
-      await standIn.listen(port)
-    }
-    const context = await browser.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' })
-    const page = await context.newPage()
-    page.setDefaultTimeout(30_000)
-    await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 20, bottom } })
-    if (!own) await context.route('**/*', async (route) => {
-      const { pathname, host } = new URL(route.request().url())
-      if (host !== 'localhost' || (noReader && pathname.startsWith('/ocr/'))) return route.abort()
-      try {
-        if (late && pathname.includes(late)) await new Promise((done) => setTimeout(done, 5500))
-        let body = readFileSync(join(dist, pathname === '/' ? 'index.html' : pathname))
-        if (silentReader && pathname.includes('ScanHub')) body = body.toString().replace('Reading menu…', 'Working…')
-        await route.fulfill({ body, contentType: TYPES[extname(pathname)] ?? (pathname === '/' ? 'text/html' : 'application/octet-stream') })
-      } catch {
-        await route.fulfill({ status: 404 })
-      }
-    })
-    await page.addInitScript(pretendPhone, { screen, ...phone })
-    await page.goto(own ? `http://localhost:${(phone.store ? shop : files).address().port}/` : 'http://localhost/')
-    const log = async () => ((await page.evaluate(() => window.phoneFiles['screenshot-log.txt'])) ?? '').trim().split('\n')
-    const has = (lines, check) => lines.some((line) => /^DECANTI_[A-Z]+ PASS /.test(line) && line.split(' ')[2] === `check=${check}`)
-    let stopped = ''
-    const start = await page.waitForFunction((opened) => window.phoneFiles['screenshot-log.txt']?.includes(opened), `opened=${screen}`, { timeout: phone.seeded || phone.css ? 10_000 : 20_000 }).catch(() => null)
-    if (!start) stopped = `the screen '${screen}' never opened`
-    else {
-      await page.waitForTimeout(1500)
-      await page.screenshot({ path: join(out, `${flow}-start.png`) })
-      const mode = async (set) => {
-        const answer = await fetch(`http://127.0.0.1:${port}/stand-in/mode?set=${modes[set] ?? set}`)
-        if (!answer.ok) throw new Error((await answer.text()).trim())
-      }
-      await steps(page, mode, seconds).catch((error) => (stopped = error.message.split('\n')[0]))
-    }
-    // Nothing is measured before the launch screen has gone.
-    if (own) await page.locator('.app-launch-overlay').waitFor({ state: 'detached' }).catch(() => {})
-    await page.waitForTimeout(2000)
-    if (!fails && !says) await page.screenshot({ path: join(out, `${flow}-end.png`) })
-    // As scripts/sim-screenshots.sh does, each needed line has up to 10 s to come: the app logs some of them late.
-    // After one that never comes, the rest have had those 10 s too, so a broken case doesn't wait again for each.
-    for (const check of needs) {
-      const until = Date.now() + 10_000
-      while (!has(await log(), check) && Date.now() < until) await page.waitForTimeout(100)
-      if (!has(await log(), check)) break
-    }
-    const lines = await log()
-    // As scripts/sim-screenshots.sh decides it.
-    const missing = needs.filter((check) => !has(lines, check))
-    const failed = lines.filter((line) => /^DECANTI_(LAYOUT|NATIVE|DATA) FAIL /.test(line))
-    const heard = standIn ? await (await fetch(`http://127.0.0.1:${port}/stand-in/check?name=${asks}&wait=${says || fails ? 0 : 10}`)).text() : own ? 'the server never ran' : ''
-    const refused = own && !heard.startsWith(`DECANTI_SERVER_CHECK PASS name=${asks} `)
-    const verdict = missing.length || failed.length || stopped || refused ? 'FAIL' : 'PASS'
-    const right = says && !(refused && says.test(heard)) ? false : says && !fails ? verdict === 'FAIL' : fails ? verdict === 'FAIL' && ((!logsFail && missing.includes(fails)) || failed.some((line) => new RegExp(`check=${fails.replace(/[+$|/]/g, '\\$&')}[ :]`).test(line))) : verdict === 'PASS'
-    wrong ||= !right
-    console.log(`FIRST_RUN_REPLAY ${right ? 'PASS' : 'FAIL'} ${flow}, ${name}: the flow would ${verdict}${missing.length ? `; missing ${missing.join(' ')}` : ''}${failed.length ? `; ${failed.join('; ')}` : ''}${stopped ? `; ${stopped}` : ''}${refused ? `; ${heard.trim()}` : ''}`)
-    if ((!fails && !says) || !right) console.log([...lines, ...(own ? [heard.trim(), ...standIn?.record.asked.map(({ method, path }) => `  ${method} ${path}`) ?? [], ...standIn?.record.lost.map(({ mode, what, permission }) => `  ${what} (${mode}${permission ? ', asking permission' : ''})`) ?? []] : [])].map((line) => `    ${line}`).join('\n'))
-    await context.close()
-    if (standIn) await new Promise((done) => {
+}
+
+async function replayCase({ flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', needs = needsOf(flow), server, modes = {}, seconds = 100, says, asks = flow, bottom = 84, ...phone }, { browser, port, plain, site }, after) {
+  const own = served(flow)
+  const standIn = own && server !== 'off' ? createStandIn({ log: () => {} }) : null
+  if (standIn) {
+    breakServer(standIn, server)
+    after.push(() => new Promise((done) => {
       standIn.server.close(done)
       standIn.server.closeAllConnections()
-    })
+    }))
+    await standIn.listen(port)
   }
-} finally {
-  await browser?.close()
-  files?.close()
-  shop?.close()
-  for (const dist of dists) rmSync(dist, { recursive: true, force: true })
+  // Built before the page asks for it: a build that fails has to fail the case, not look like the break it puts in.
+  const files = own ? '' : plain()
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' })
+  after.push(() => context.close())
+  const page = await context.newPage()
+  page.setDefaultTimeout(30_000)
+  await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 20, bottom } })
+  if (!own) await context.route('**/*', async (route) => {
+    const { pathname, host } = new URL(route.request().url())
+    if (host !== 'localhost' || (noReader && pathname.startsWith('/ocr/'))) return route.abort()
+    try {
+      if (late && pathname.includes(late)) await new Promise((done) => setTimeout(done, 5500))
+      let body = readFileSync(join(files, pathname === '/' ? 'index.html' : pathname))
+      if (silentReader && pathname.includes('ScanHub')) body = body.toString().replace('Reading menu…', 'Working…')
+      await route.fulfill({ body, contentType: TYPES[extname(pathname)] ?? (pathname === '/' ? 'text/html' : 'application/octet-stream') })
+    } catch {
+      await route.fulfill({ status: 404 })
+    }
+  })
+  await page.addInitScript(pretendPhone, { screen, ...phone })
+  await page.goto(own ? `http://localhost:${(await site(phone.store)).address().port}/` : 'http://localhost/')
+  const log = async () => ((await page.evaluate(() => window.phoneFiles['screenshot-log.txt'])) ?? '').trim().split('\n')
+  const has = (lines, check) => lines.some((line) => /^DECANTI_[A-Z]+ PASS /.test(line) && line.split(' ')[2] === `check=${check}`)
+  let stopped = ''
+  const start = await page.waitForFunction((opened) => window.phoneFiles['screenshot-log.txt']?.includes(opened), `opened=${screen}`, { timeout: phone.seeded || phone.css ? 10_000 : 20_000 }).catch(() => null)
+  if (!start) stopped = `the screen '${screen}' never opened`
+  else {
+    await page.waitForTimeout(1500)
+    if (!fails && !says) await page.screenshot({ path: join(out, `${flow}-start.png`) })
+    const mode = async (set) => {
+      const answer = await fetch(`http://127.0.0.1:${port}/stand-in/mode?set=${modes[set] ?? set}`)
+      if (!answer.ok) throw new Error((await answer.text()).trim())
+    }
+    await steps(page, mode, seconds).catch((error) => (stopped = error.message.split('\n')[0]))
+  }
+  // Nothing is measured before the launch screen has gone.
+  if (own) await page.locator('.app-launch-overlay').waitFor({ state: 'detached' }).catch(() => {})
+  await page.waitForTimeout(2000)
+  if (!fails && !says) await page.screenshot({ path: join(out, `${flow}-end.png`) })
+  // As scripts/sim-screenshots.sh does, each needed line has up to 10 s to come: the app logs some of them late.
+  // After one that never comes, the rest have had those 10 s too, so a broken case doesn't wait again for each.
+  for (const check of needs) {
+    const until = Date.now() + 10_000
+    while (!has(await log(), check) && Date.now() < until) await page.waitForTimeout(100)
+    if (!has(await log(), check)) break
+  }
+  const lines = await log()
+  // As scripts/sim-screenshots.sh decides it.
+  const missing = needs.filter((check) => !has(lines, check))
+  const failed = lines.filter((line) => /^DECANTI_(LAYOUT|NATIVE|DATA) FAIL /.test(line))
+  const heard = standIn ? await (await fetch(`http://127.0.0.1:${port}/stand-in/check?name=${asks}&wait=${says || fails ? 0 : 10}`)).text() : own ? 'the server never ran' : ''
+  const refused = own && !heard.startsWith(`DECANTI_SERVER_CHECK PASS name=${asks} `)
+  const verdict = missing.length || failed.length || stopped || refused ? 'FAIL' : 'PASS'
+  const right = says && !(refused && says.test(heard)) ? false : says && !fails ? verdict === 'FAIL' : fails ? verdict === 'FAIL' && ((!logsFail && missing.includes(fails)) || failed.some((line) => new RegExp(`check=${fails.replace(/[+$|/]/g, '\\$&')}[ :]`).test(line))) : verdict === 'PASS'
+  console.log(`FIRST_RUN_REPLAY ${right ? 'PASS' : 'FAIL'} ${flow}, ${name}: the flow would ${verdict}${missing.length ? `; missing ${missing.join(' ')}` : ''}${failed.length ? `; ${failed.join('; ')}` : ''}${stopped ? `; ${stopped}` : ''}${refused ? `; ${heard.trim()}` : ''}`)
+  if ((!fails && !says) || !right) console.log([...lines, ...(own ? [heard.trim(), ...standIn?.record.asked.map(({ method, path }) => `  ${method} ${path}`) ?? [], ...standIn?.record.lost.map(({ mode, what, permission }) => `  ${what} (${mode}${permission ? ', asking permission' : ''})`) ?? []] : [])].map((line) => `    ${line}`).join('\n'))
+  return right
 }
-console.log(`Pictures: ${out}`)
-process.exitCode = wrong ? 1 : 0
+
+/** Ports nothing listens on, below the range the system hands out by itself, so nothing takes one between two cases. */
+async function freePorts(count) {
+  const ports = new Set()
+  while (ports.size < count) {
+    const port = 20_000 + Math.floor(Math.random() * 12_000)
+    const probe = createServer()
+    const free = await new Promise((done) => probe.once('error', () => done(false)).listen(port, '127.0.0.1', () => done(true)))
+    if (free) await new Promise((done) => probe.close(done))
+    if (free) ports.add(port)
+  }
+  return [...ports]
+}
+
+async function main() {
+  const queue = CASES.flatMap(({ flow }, at) => (!args.flow || flow === args.flow ? [at] : []))
+  if (queue.length === 0) throw new Error(`There is no flow '${args.flow}'.`)
+  // Twice the processors, up to 8: a case mostly waits on the app's own timers.
+  const jobs = args.jobs === undefined ? 2 * Math.min(4, availableParallelism()) : Number(args.jobs)
+  if (!Number.isInteger(jobs) || jobs < 1) throw new Error('--jobs needs a whole number, 1 or more.')
+  const total = queue.length
+  let passed = 0
+  await Promise.all((await freePorts(Math.min(jobs, total))).map((port) => new Promise((done) => {
+    let current = null
+    const child = fork(fileURLToPath(import.meta.url), ['--worker', String(port), '--out', out])
+    const next = () => {
+      current = queue.shift() ?? null
+      if (current === null) child.disconnect()
+      else child.send(current)
+    }
+    child.on('message', ({ right }) => {
+      if (right) passed++
+      next()
+    })
+    child.on('exit', (code, signal) => {
+      if (current !== null) console.log(`FIRST_RUN_REPLAY FAIL ${CASES[current].flow}, ${CASES[current].name}: its process ended early (${signal ?? `exit code ${code}`})`)
+      done()
+    })
+  })))
+  for (const at of queue) console.log(`FIRST_RUN_REPLAY FAIL ${CASES[at].flow}, ${CASES[at].name}: never ran, every process had ended`)
+  // Counted against every case asked for, so one that never ran fails the run too.
+  console.log(`FIRST_RUN_REPLAY ${passed} of ${total} as they should be`)
+  console.log(`Pictures: ${out}`)
+  process.exitCode = passed === total ? 0 : 1
+}
+
+if (args.worker) await work(Number(args.worker))
+else await main()
