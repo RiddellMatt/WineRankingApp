@@ -81,6 +81,22 @@ await page.close() // the script ends once every page is closed
 
 `npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- plan toast` runs just the checks with "plan" or "toast" in their file name or title. Each check is a file in `scripts/harness/checks/`; what they share is in `scripts/harness/check-helpers.mjs`. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in, opening without a connection). A full run takes about 14 minutes, four checks at a time (`--jobs <n>` changes that). While you work, run only the checks your change touches: the full run is done once per pull request, by the main session, before the gate.
 
+### On GitHub
+
+The full run can happen on GitHub's machines instead (`.github/workflows/harness.yml`), so a session can carry on meanwhile. Add the label `run:harness` to the pull request once its commit is final: `gh api repos/RiddellMatt/WineRankingApp/issues/<number>/labels -f 'labels[]=run:harness'`. It tests the pull request merged with `main`, in eight parts. For another run, take the label off and add it again.
+
+The result is the check named `harness` on the commit. Adding any other label later leaves skipped `harness` and `part` entries beside it: read the newest one that wasn't skipped. A failure is treated like any other: run that check alone here, and on `main`.
+
+**The switch** is the repository variable `HARNESS_ON_GITHUB` (on GitHub: Settings, Secrets and variables, Actions, Variables). Only Matt can change it.
+
+| Value | On GitHub |
+|---|---|
+| not set | On while the repo is public, when it is free. Turns itself off when the repo goes private |
+| `on` | Always on. Costs money in a private repo |
+| `off` | Always off |
+
+When it is off, the label only leaves skipped entries, which cost nothing. The main session then runs `npm run harness:check` itself, as before.
+
 When you add a check:
 
 - **Move the page's clock; don't wait in real time or set a tight time limit.** `use-another-account-asks-first` first waited for real: it took 3.5 minutes and failed on a busy machine while the app was right (#470). Moving the clock cut it to 42 seconds.
