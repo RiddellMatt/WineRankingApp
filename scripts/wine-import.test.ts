@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createServer, type ViteDevServer } from 'vite'
 
@@ -203,6 +204,32 @@ test('reads a plain spreadsheet and guesses its rating scale', () => {
 
   const tens = lib.parseWineImport('Wine,Rating\nA,7\nB,9.5', [], opts)
   assert.equal(tens.preview.wines[1].ratingEnjoyment, 9.5)
+})
+
+// The import sheet's first screen tells people to use exactly these titles.
+test('reads every column title the import sheet names, as a spreadsheet', () => {
+  const titles = 'Wine name,Rating,Producer,Vintage,Type,Grape,Region,Country,Date tasted,Place,Notes,Price'
+  const result = lib.parseWineImport(`${titles}\nHill Block,4.5,Sample Estate,2019,Red,Malbec,Mendoza,Argentina,2026-05-01,Corner Bistro,Dark fruit,24.50`, [], opts)
+  assert.equal(result.ok, true)
+  assert.equal(result.preview.source, 'spreadsheet')
+  assert.equal(result.preview.wines.length, 1)
+  const [wine] = result.preview.wines
+  assert.equal(wine.name, 'Hill Block')
+  assert.equal(wine.ratingEnjoyment, 9)
+  assert.equal(wine.winery, 'Sample Estate')
+  assert.equal(wine.vintage, 2019)
+  assert.equal(wine.type, 'Red')
+  assert.equal(wine.varietal, 'Malbec')
+  assert.equal(wine.region, 'Mendoza, Argentina')
+  assert.equal(wine.triedOn, '2026-05-01')
+  assert.equal(wine.purchasedAt, 'Corner Bistro')
+  assert.equal(wine.notes, 'Dark fruit')
+  assert.equal(wine.price, 24.5)
+
+  const sheet = readFileSync(new URL('../src/components/ImportHistorySheet.tsx', import.meta.url), 'utf8')
+  const [name, rating, ...optional] = titles.split(',')
+  assert.ok(sheet.includes(`<dd>${name} and ${rating} (out of 5, 10 or 100)</dd>`))
+  assert.ok(sheet.includes(`<dd>${optional.join(', ')}</dd>`))
 })
 
 test('explains files it cannot use', () => {

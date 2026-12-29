@@ -226,7 +226,7 @@ export const check = async () => {
       await missedMember({ extraRoutes: cap.routes }, async (page, store, server) => {
         await startMissed(page, store)
         await tab(page, 'More')
-        await page.getByRole('button', { name: /Import from Vivino or CellarTracker/ }).first().click()
+        await page.getByRole('button', { name: /^Import your wines/ }).first().click()
         await page.locator('.import-sheet input[type=file]').setInputFiles({ name: 'wines.csv', mimeType: 'text/csv', buffer: Buffer.from('Wine,Rating,Type\nImported One,4,Red\nImported Two,5,White\n') })
         await page.getByRole('button', { name: 'Import 2 wines' }).click()
         await page.getByText('Added 2 wines').waitFor()
