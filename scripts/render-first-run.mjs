@@ -813,14 +813,31 @@ async function work(port) {
 }
 
 /** Runs one case and says whether it went as it should. */
-async function replay({ flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', needs = needsOf(flow), server, modes = {}, seconds = 100, says, asks = flow, bottom = 84, ...phone }, { browser, port, plain, site }) {
+/** One case, and whatever happens in it, its page and its server are closed: the next case uses the same port. */
+async function replay(testCase, tools) {
+  const after = []
+  try {
+    return await replayCase(testCase, tools, after)
+  } finally {
+    for (const close of after.reverse()) await close()
+  }
+}
+
+async function replayCase({ flow, name, steps, fails, noReader, silentReader, late, logsFail, screen = 'first-run', needs = needsOf(flow), server, modes = {}, seconds = 100, says, asks = flow, bottom = 84, ...phone }, { browser, port, plain, site }, after) {
   const own = served(flow)
   const standIn = own && server !== 'off' ? createStandIn({ log: () => {} }) : null
   if (standIn) {
     breakServer(standIn, server)
+    after.push(() => new Promise((done) => {
+      standIn.server.close(done)
+      standIn.server.closeAllConnections()
+    }))
     await standIn.listen(port)
   }
+  // Built before the page asks for it: a build that fails has to fail the case, not look like the break it puts in.
+  const files = own ? '' : plain()
   const context = await browser.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' })
+  after.push(() => context.close())
   const page = await context.newPage()
   page.setDefaultTimeout(30_000)
   await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 20, bottom } })
@@ -829,7 +846,7 @@ async function replay({ flow, name, steps, fails, noReader, silentReader, late, 
     if (host !== 'localhost' || (noReader && pathname.startsWith('/ocr/'))) return route.abort()
     try {
       if (late && pathname.includes(late)) await new Promise((done) => setTimeout(done, 5500))
-      let body = readFileSync(join(plain(), pathname === '/' ? 'index.html' : pathname))
+      let body = readFileSync(join(files, pathname === '/' ? 'index.html' : pathname))
       if (silentReader && pathname.includes('ScanHub')) body = body.toString().replace('Reading menu…', 'Working…')
       await route.fulfill({ body, contentType: TYPES[extname(pathname)] ?? (pathname === '/' ? 'text/html' : 'application/octet-stream') })
     } catch {
@@ -873,11 +890,6 @@ async function replay({ flow, name, steps, fails, noReader, silentReader, late, 
   const right = says && !(refused && says.test(heard)) ? false : says && !fails ? verdict === 'FAIL' : fails ? verdict === 'FAIL' && ((!logsFail && missing.includes(fails)) || failed.some((line) => new RegExp(`check=${fails.replace(/[+$|/]/g, '\\$&')}[ :]`).test(line))) : verdict === 'PASS'
   console.log(`FIRST_RUN_REPLAY ${right ? 'PASS' : 'FAIL'} ${flow}, ${name}: the flow would ${verdict}${missing.length ? `; missing ${missing.join(' ')}` : ''}${failed.length ? `; ${failed.join('; ')}` : ''}${stopped ? `; ${stopped}` : ''}${refused ? `; ${heard.trim()}` : ''}`)
   if ((!fails && !says) || !right) console.log([...lines, ...(own ? [heard.trim(), ...standIn?.record.asked.map(({ method, path }) => `  ${method} ${path}`) ?? [], ...standIn?.record.lost.map(({ mode, what, permission }) => `  ${what} (${mode}${permission ? ', asking permission' : ''})`) ?? []] : [])].map((line) => `    ${line}`).join('\n'))
-  await context.close()
-  if (standIn) await new Promise((done) => {
-    standIn.server.close(done)
-    standIn.server.closeAllConnections()
-  })
   return right
 }
 
@@ -919,6 +931,7 @@ async function main() {
       done()
     })
   })))
+  for (const at of queue) console.log(`FIRST_RUN_REPLAY FAIL ${CASES[at].flow}, ${CASES[at].name}: never ran, every process had ended`)
   // Counted against every case asked for, so one that never ran fails the run too.
   console.log(`FIRST_RUN_REPLAY ${passed} of ${total} as they should be`)
   console.log(`Pictures: ${out}`)
