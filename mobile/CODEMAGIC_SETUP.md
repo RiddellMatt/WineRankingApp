@@ -197,6 +197,12 @@ Three waits, because a flow has no clock: `&until=expired` changes the mode, the
 
 They close the app and open it again (`relaunches:`), and the app counts its own starts, so a line says which start it is about. On iOS 16.4 (2026-12-28, `main` at `eeee2ce`), `save-no-answer` (build 6b32988edb3023a0fa24fd00) and `expired-guest` (6b329db1144a2f078ccf3b8e) passed and `relaunch-unreachable` failed on `line:2:unreachable`. The likely cause, inferred because the simulator log has no times, is that the server came back before the app had measured the message. It now waits for that (`after-seen`, above), and with the wait it passed (build 6b32d0b20d873c1e2ddee3dc, at `28edb7e8`). `expired-guest` has passed both before and after #857 changed its last step (6b329db1144a2f078ccf3b8e on `main`, 6b32d316812c940b9c9157c3 at `28edb7e8`).
 
+### Signed in, with the keyboard up (`friend-not-found`, iOS)
+
+No simulator has run it yet. It signs in with an email, because a guest has no Friends page, looks up an address nobody uses under Social > Friends, and presses Send on the keyboard (#593). The stand-in takes any email and password and opens one empty account; its verdict wants the made-up ones the flow types, exactly, then one lookup of the one address, and no friend request. The app measures the reply against the tab bar and against the keyboard, whose height iOS gives it (`friend-reply:keyboard-up`, below).
+
+Unproven until a run: that Maestro types into the sign-in fields, that the simulator shows its software keyboard, and that "next", "go" and "send" can be tapped on it by name. If one isn't so, the flow stops at that step, or `friend-reply:keyboard-up` is missing; it can't pass without them.
+
 ### Measurements (`DECANTI_LAYOUT`, `DECANTI_NATIVE`, `DECANTI_DATA`)
 
 A picture needs eyes, and Maestro calls covered text visible. So in these builds the app measures its own screens (`src/screenshot/evidenceWatch.ts`, left out of normal builds) and logs the answer, once a screen holds still:
@@ -225,6 +231,8 @@ DECANTI_LAYOUT FAIL check=saved-buttons root=24 bar=583: "Done" is 12.0px under 
 | `line:<start>:<unsent:n, unreachable or offline>`, `line-gone:<start>` | Stand-in server only: which message is above the cellar; and that it went away, with nothing left waiting |
 | `saved-here:<name>` | Stand-in server only: with no answer, the form closed within 13 seconds (the app's limit is 12) and said "Saved on this phone." |
 | `cut-off:<name>` | Stand-in server only: the app was closed while the form for this wine was still open and saving |
+| `email-account` | Stand-in server only: who is signed in is no guest, after an email sign-in on this install. `guest` says they are a guest, and fails when they aren't and no email was used, at any launch |
+| `friend-reply:<keyboard-up or keyboard-away>` | "No account found with that email.", word for word, clear of the tab bar, and above the keyboard while iOS says one is up. A keyboard under 150px counts as away, which takes in the thin bar iOS shows with a hardware keyboard |
 | `photo-picked` | First run only: the app was handed a picture, with its type and size in pixels |
 | `basic-scan` | First run only: "Reading menu… n%" showed, which only the on-device reader says |
 | `menu-read` | First run only: the results name the five wines printed on the sample menu (`src/screenshot/scannedMenu.ts`), whole, and no others; the first can be seen, and none is hidden (the later ones may be further down the list) |
@@ -274,6 +282,8 @@ python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTI
 # 9. expired-guest alone: 17.7 minutes (passed, build 6b329db1144a2f078ccf3b8e). It waits about 100 seconds
 #    for a session to run out, which is why FLOW_WAIT is longer.
 python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=expired-guest --var FLOW_WAIT=420 --out <scratchpad>/run-9
+# 10. iOS 16.4: someone signed in, and the keyboard's Send. Not run yet; about 10 to 14 minutes, an estimate.
+python3 scripts/codemagic/native_checks.py ios --branch <branch> --var SIM_RUNTIME=16.4 --var SIM_APPEARANCES=light --var SIM_SCREENS=none --var SIM_FLOWS=friend-not-found --var FLOW_WAIT=300 --out <scratchpad>/run-10
 ```
 
 The other minutes are estimates: a build has cost about 4 to 5 before its first screen, once 10 on a slow machine (6b2ec916) and once 11 (6b32988e), and a flow about 2 (five flows took 15.1, build 6b2e469dde917bfa14402e50; a 16.2 run 12.5, 6b2e8fa5). These flows are longer. Together they pass a batch's 25 minutes, so ask first or run them in separate batches. To run one slow part alone, name only that flow or screen.
@@ -299,6 +309,7 @@ What a PASS settles for the checks waiting in `docs/team/native-checks/waiting/`
 | `save-no-answer` on `ios-sim-old` (passed, iOS 16.4) | #525, #580 | Partly: with a server that never answers, the form closes in time and says where the wine is; the hung retry and a second wine; closing the app during "Saving…". Each wine reaches the server once | A photo, one or four; removing a wine on a dead connection (#658); a slow connection; the server taking a wine whose answer is then lost; opening the app while the server still hangs; a phone's own network |
 | `expired-guest` on `ios-sim-old` (passed, iOS 16.4) | #452 B, #428 | Partly, for a guest: with the session run out and connections dropped, the cellar opens and never the welcome screen; a wine added and one removed are still there after closing the app, and arrive once, from the same guest | Someone signed in with an email or Apple; airplane mode; a Wi-Fi that takes requests and never answers; the rest of both lines |
 | `relaunch-unreachable` on `ios-sim-old` (passed, iOS 16.4) | #429, #524 | Partly: opened with the server out of reach, all wines show, and the line goes by itself and the unsent wine arrives once when it is back | Airplane mode and its own message; a second relaunch; the reminder |
+| `friend-not-found` on `ios-sim-old` (not run yet) | #593 | In full, for an iPhone SE at the default text size: Send on the keyboard looks the address up once, and the reply is above the keyboard and the tab bar | Another keyboard (its height differs by language and kind), larger text, and what the real server answers, its daily limit included |
 | `menu-scan` on `ios-sim-old` (iOS 16.4) | #519 | The basic scan of a menu: the app's own button, the iPhone's photo picker and the on-device reader, ending in the five wines by name | A photo taken with the camera, and a real menu: this one is clean print. A store guest with free AI scans left gets the AI scan first, and the basic one through "Use basic scan" or once they are used up; the reader is the same, those ways to it aren't tried |
 | `ocr` on `ios-sim-old` (iOS 16.4) | #519 | Partly: both cores read the sample label | A menu |
 | the `pro` screen | #416 | Partly, by looking: the top of the sheet | Prices, plans, trial and Restore |
@@ -312,7 +323,7 @@ Limits:
 - The app is a web page inside the app shell, and Maestro's documentation doesn't cover that on iOS. The labels do work there: seven of the flows have passed on an iPhone SE with iOS 26.5 (#623).
 - `menu-scan` picks the photo by its date. The picture says June 15, 2021, which finds it with or without a year in the label; the simulator's own should be from March, August and October of 2018 or earlier. That iOS goes by the date in the picture is an assumption; if it goes by the day of the run, a label with the year still matches. It passed on iOS 16.4, picker included. The `source` and `picker` pictures show how far it got.
 - When a flow's step misses, `<device>-flow-<flow>-hierarchy.log` has everything Maestro could see then, one part per missed step, optional steps included. A flow stopped by `FLOW_WAIT` has only the steps that missed before: Maestro 2.14.0 writes nothing for the one it was stuck on. For that there is the picture taken after the stop, `<device>-flow-<flow>.png`. The cause printed above the `DECANTI_FLOW` line says whether the file is there.
-- `node scripts/render-first-run.mjs` replays the first-run flows and the three with a server that misbehaves in Chromium (`--flow <name>` for one) with the real reader and the same stand-in server, then breaks each piece of evidence once and shows the flow failing for it. It also has `first-run` and `menu-scan` leave a page for one that is slow to load, and saves a wine from the sample menu, which must pass. `node scripts/generate-sample-menu.mjs` redraws the menu.
+- `node scripts/render-first-run.mjs` replays the first-run flows, the three with a server that misbehaves and `friend-not-found` (with a pretend keyboard) in Chromium (`--flow <name>` for one) with the real reader and the same stand-in server, then breaks each piece of evidence once and shows the flow failing for it. It also has `first-run` and `menu-scan` leave a page for one that is slow to load, and saves a wine from the sample menu, which must pass. `node scripts/generate-sample-menu.mjs` redraws the menu.
 - `menu-reminder` runs as if someone were signed in, because without an account the app never cancels a reminder.
 - The app runs on the phone alone here, except in the flows with `server: yes`: no account, purchases, ads, camera or airplane mode.
 

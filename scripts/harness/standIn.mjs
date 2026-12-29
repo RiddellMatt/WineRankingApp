@@ -5,7 +5,7 @@
  *
  *   node --import tsx scripts/harness/standIn.mjs --port 8787
  *
- * It starts with nobody: "Try it first" makes the one guest. Each request is a
+ * It starts with nobody: "Try it first" makes the one guest, and any email and password open one empty account. Each request is a
  * `DECANTI_SERVER` line on stdout. `GET /stand-in/check?name=<check>&wait=<seconds>`
  * answers one line, from what was really received:
  *
@@ -32,13 +32,15 @@
 import { createServer } from 'node:http'
 import { parseArgs } from 'node:util'
 import { TEST_SERVER_KEY } from '../../src/lib/testServer.ts'
-import { BACKEND, createBackend } from './backend.mjs'
+import { BACKEND, createBackend, SECOND_USER_ID } from './backend.mjs'
 
 export const HOST = '127.0.0.1'
 /** The wines the flows in mobile/flows type in, in this order. */
 export const FIRST_WINE = 'Simulator Red'
 export const SECOND_WINE = 'Second Red'
 export const THIRD_WINE = 'Closed Early'
+/** What the flow friend-not-found types in: a sign-in, and an address nobody uses. All made up. */
+export const FRIEND_FLOW = { email: 'second@example.com', password: 'stand-in-only', friend: 'nobody@example.com' }
 export const MODES = ['normal', 'hang', 'drop', 'error', 'short-token']
 /** The modes in which nothing gets through. */
 const BAD_MODES = ['hang', 'drop', 'error']
@@ -140,6 +142,22 @@ export const CHECKS = {
     if (lostSaves(record, 'drop', 1) < 1) problems.push('no try to save the second wine was dropped')
     return problems
   },
+  /** #593: someone signed in with an email looks up one address nobody uses, once, and no request goes out. */
+  'friend-not-found'(record) {
+    const { guests, wines, signIns, lookups, friendships } = record
+    const problems = []
+    if (guests.length) problems.push(`${guests.length} guest accounts were made`)
+    if (signIns.length !== 1) problems.push(`${signIns.length} sign-ins, not 1`)
+    else if (signIns[0].email !== FRIEND_FLOW.email || signIns[0].password !== FRIEND_FLOW.password) problems.push(`the sign-in came as "${signIns[0].email}" with "${signIns[0].password}", not as typed`)
+    if (lookups.length !== 1) problems.push(`${lookups.length} addresses were looked up, not 1`)
+    for (const { email, from } of lookups) {
+      if (email !== FRIEND_FLOW.friend) problems.push(`"${email}" was looked up, not "${FRIEND_FLOW.friend}"`)
+      if (from !== SECOND_USER_ID) problems.push('the lookup came from someone else')
+    }
+    if (friendships) problems.push('a friend request was sent')
+    if (wines.length) problems.push('a wine was changed')
+    return [...problems, ...strangeIn(record)]
+  },
 }
 
 /** Whether a request names a person's rows other than `from`'s: any wines read, and any profile changed. */
@@ -154,13 +172,14 @@ const addressOf = (req) => (URL.canParse(req.url, `http://${HOST}`) ? new URL(re
 export function createStandIn({ log = console.log, clock = Date.now, settleMs = SETTLE_MS, savesWaitMs = SAVES_WAIT_S * 1000, seenWaitMs = SEEN_WAIT_S * 1000 } = {}) {
   let mode = 'normal'
   let sessionSeconds = DAY_S
-  const backend = createBackend({ account: 'signed-out', clock, newProfile: true, sessionSeconds: () => sessionSeconds })
+  const backend = createBackend({ account: 'signed-out', emailAccount: 'signed-out', clock, newProfile: true, sessionSeconds: () => sessionSeconds })
   /**
    * What was received. `guests` by id; `wines` one entry per write, each with the guest whose token it had.
    * `lost`: what a bad mode kept from being received, the web view's permission request for it included, and
-   * how many writes to wines had arrived by then (`after`).
+   * how many writes to wines had arrived by then (`after`). `signIns` and `lookups` hold what was typed,
+   * `friendships` how many writes there were to them.
    */
-  const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], others: [], sockets: 0, expired: 0, lost: [] }
+  const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], others: [], sockets: 0, expired: 0, lost: [], signIns: [], lookups: [], friendships: 0 }
   /** Every token given out: whose it is and when it ends. */
   const tokens = new Map()
   /**
@@ -261,6 +280,9 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     const { access_token: token, expires_at: ends, user } = answer.body ?? {}
     if (token) tokens.set(token, { user: user.id, ends: ends * 1000 })
     if (path === '/auth/v1/signup') record.guests.push(user.id)
+    if (path === '/auth/v1/token' && new URLSearchParams(search).get('grant_type') === 'password') record.signIns.push({ email: body?.email, password: body?.password })
+    if (path === '/functions/v1/find-friend') record.lookups.push({ email: body?.email, from })
+    if (path === '/rest/v1/friendships' && !['GET', 'HEAD'].includes(method)) record.friendships += 1
     if (path === '/rest/v1/wines' && !['GET', 'HEAD'].includes(method)) for (const row of [body].flat()) record.wines.push({ method, row, from, id: row?.id ?? new URLSearchParams(search).get('id')?.replace(/^eq\./, '') })
     return answer
   }

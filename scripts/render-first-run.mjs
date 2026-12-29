@@ -25,7 +25,7 @@ import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import sharp from 'sharp'
-import { createStandIn } from './harness/standIn.mjs'
+import { createStandIn, FRIEND_FLOW } from './harness/standIn.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const { chromium } = createRequire(import.meta.url)(join(execSync('npm root -g').toString().trim(), 'playwright'))
@@ -39,7 +39,7 @@ const SHORT_MENU = await sharp(MENU).composite([{ input: { create: { width: 1200
 const NO_MENU = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#5a7d4f' } }).jpeg().toBuffer()
 
 /** Runs before the app: the phone's file plugin and its tab bar. */
-function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app }) {
+function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css, loading, app, keyboard, noGuestWhenReopened }) {
   // Kept when a flow closes the app and opens it again, as a phone does.
   const stored = (name, start) => {
     const held = JSON.parse(sessionStorage.getItem(name)) ?? start
@@ -52,8 +52,9 @@ function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css
   window.phoneFiles = files
   window.webkit = { messageHandlers: { bridge: { postMessage() {} } } }
   const plugin = (name, ...methods) => ({ name, methods: methods.map((method) => ({ name: method, rtype: method === 'addListener' ? 'callback' : 'promise' })) })
+  const keyboardHears = {}
   window.Capacitor = {
-    PluginHeaders: [plugin('Filesystem', 'readFile', 'writeFile', 'appendFile'), plugin('Preferences', 'get', 'set', 'remove'), plugin('PushNotifications', 'checkPermissions', 'requestPermissions'), plugin('SplashScreen', 'hide'), plugin('TabBar', 'show', 'hide', 'setTabs', 'addListener', 'removeAllListeners')],
+    PluginHeaders: [plugin('Filesystem', 'readFile', 'writeFile', 'appendFile'), plugin('Preferences', 'get', 'set', 'remove'), plugin('PushNotifications', 'checkPermissions', 'requestPermissions'), plugin('SplashScreen', 'hide'), plugin('TabBar', 'show', 'hide', 'setTabs', 'addListener', 'removeAllListeners'), ...(keyboard === undefined ? [] : [plugin('Keyboard', 'addListener', 'setScroll', 'hide')])],
     nativePromise: async (name, method, { path, data, key, value } = {}) => {
       if (name === 'PushNotifications') {
         if (method === 'requestPermissions') window.notificationsAsked = (window.notificationsAsked ?? 0) + 1
@@ -68,8 +69,27 @@ function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css
     },
     nativeCallback: (name, method, options, callback) => {
       if (name === 'TabBar') window.tapTab = (id) => callback({ id, tabId: id, tab: { id } })
+      if (name === 'Keyboard') (keyboardHears[options.eventName] ??= []).push(callback)
       return Promise.resolve('1')
     },
+  }
+  // The phone's keyboard, `keyboard` px high: it covers the page and tells the app so, and the plugin shortens the body.
+  // iOS draws it over the web view, so nothing in the page can find it. 0 is a phone with a keyboard attached.
+  if (keyboard) {
+    const tell = (event) => keyboardHears[event]?.forEach((hears) => hears({ keyboardHeight: keyboard }))
+    let up = false
+    let timer
+    const typing = () => document.activeElement?.matches('input, textarea') ?? false
+    const settle = () => {
+      if (typing() === up) return
+      up = !up
+      tell(up ? 'keyboardWillShow' : 'keyboardWillHide')
+      setTimeout(() => {
+        document.body.style.height = up ? `${innerHeight - keyboard}px` : ''
+        tell(up ? 'keyboardDidShow' : 'keyboardDidHide')
+      }, 250)
+    }
+    for (const event of ['focusin', 'focusout']) addEventListener(event, () => { clearTimeout(timer); timer = setTimeout(settle, 20) })
   }
   // A fault in the app, as far as the server can tell: `change` sees each request to it.
   if (app) {
@@ -83,6 +103,7 @@ function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css
       'asks for something new': (at, init, go) => (at === 'POST /rest/v1/wines' ? go(init, '/rest/v1/brand_new_table').then(() => go()) : go()),
       'never sends the removal': (at, init, go) => (at === 'DELETE /rest/v1/wines' ? Promise.resolve(new Response(null, { status: 204 })) : go()),
       'removes it twice': (at, init, go) => (at === 'DELETE /rest/v1/wines' ? go().then(() => go()) : go()),
+      'looks the address up twice': (at, init, go) => (at === 'POST /functions/v1/find-friend' ? go().then(() => go()) : go()),
       'sends no token with the wine': (at, init, go) => {
         if (at !== 'POST /rest/v1/wines') return go()
         const headers = new Headers(init.headers)
@@ -100,6 +121,12 @@ function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css
   if (again && loseWhenClosed) {
     for (const key of Object.keys(localStorage)) if (key.includes(loseWhenClosed)) localStorage.removeItem(key)
     for (const key of Object.keys(kept)) if (key.includes(loseWhenClosed)) delete kept[key]
+  }
+  // The saved session stops saying it is a guest's.
+  if (again && noGuestWhenReopened) {
+    const changed = (value) => String(value).replaceAll('"is_anonymous":true', '"is_anonymous":false')
+    for (const key of Object.keys(localStorage)) localStorage.setItem(key, changed(localStorage.getItem(key)))
+    for (const key of Object.keys(kept)) kept[key] = changed(kept[key])
   }
   if (slowForm) {
     const wait = window.setTimeout.bind(window)
@@ -295,6 +322,39 @@ const neverSaysSo = async (page, mode) => {
   await reopen(page, () => mode('normal'))
   await mode(BACK_ONCE_SEEN)
 }
+/** As a finger does: only a field above the keyboard, where the last one left it up. */
+const touchField = async (field, lowest) => {
+  await field.waitFor()
+  await field.page().waitForTimeout(800)
+  const { y, height } = await field.boundingBox()
+  if (y < 20 || y + height > lowest) throw new Error(`a tap would miss ${field}: it is at ${y.toFixed(0)} to ${(y + height).toFixed(0)}`)
+  await field.click()
+}
+const friendNotFound = async (page) => {
+  await press(page.getByRole('button', { name: 'Continue with email' }))
+  await touchField(page.getByLabel('Email', { exact: true }), 667)
+  await page.keyboard.type(FRIEND_FLOW.email)
+  // The keyboard's "next", "go" and "send" are one key, Enter to the page.
+  await page.keyboard.press('Enter')
+  await page.keyboard.type(FRIEND_FLOW.password)
+  await page.waitForTimeout(800)
+  await picture(page, 'friend-not-found-sign-in')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.notificationsAsked === 1, null, { timeout: 15_000 })
+  await page.getByText('Tried (0)').waitFor()
+  await page.waitForTimeout(1500)
+  await page.evaluate(() => window.tapTab('friends'))
+  await press(page.getByRole('button', { name: 'Friends', exact: true }))
+  await page.getByText('Add a friend').waitFor()
+  await picture(page, 'friend-not-found-friends')
+  await touchField(page.getByPlaceholder('friend@example.com'), 583)
+  await page.keyboard.type(FRIEND_FLOW.friend)
+  await page.waitForTimeout(800)
+  await picture(page, 'friend-not-found-typed')
+  await page.keyboard.press('Enter')
+  await page.getByText('No account found with that email.').waitFor()
+}
+const NO_FRIEND = { flow: 'friend-not-found', screen: 'welcome', steps: friendNotFound, keyboard: 260 }
 const NO_ANSWER = { flow: 'save-no-answer', screen: 'welcome', steps: saveNoAnswer }
 const EXPIRED = { flow: 'expired-guest', screen: 'welcome', steps: expiredGuest }
 /** Renewed without a pause until it runs out, which a break can stand: it saves over a minute. */
@@ -357,16 +417,23 @@ const CASES = [
   { ...EXPIRED, name: 'as it is' },
   { ...EXPIRED_SOON, name: 'closing the app signs the guest out', loseWhenClosed: 'auth-token', fails: 'reopened:2', logsFail: true },
   { ...EXPIRED_SOON, name: 'the phone keeps no copy of the cellar', loseWhenClosed: 'cellar-cache', fails: 'kept:2:0:Simulator-Red' },
+  { ...EXPIRED_SOON, name: 'the guest is no guest once the app is opened again', noGuestWhenReopened: true, fails: 'guest', logsFail: true },
   { ...EXPIRED_SOON, name: 'the removal is never sent', app: 'never sends the removal', says: /"Simulator Red" was removed 0 times, not once/ },
   { ...EXPIRED_SOON, name: 'the removal is sent twice', app: 'removes it twice', says: /"Simulator Red" was removed 2 times, not once/ },
   { ...EXPIRED_SOON, name: 'the session does not run out', modes: { 'drop&until=expired': 'drop' }, seconds: 600, fails: 'reopened:2:expired' },
   { ...UNREACHABLE, name: 'as it is' },
+  { ...UNREACHABLE, name: 'the guest is no guest once the app is opened again', noGuestWhenReopened: true, fails: 'guest', logsFail: true },
   { ...UNREACHABLE, name: 'the server stays in reach', modes: { drop: 'normal' }, says: /no try to save the second wine was dropped/ },
   { ...UNREACHABLE, name: 'one wine is not drawn', css: '.wine-list li:last-child .wine-name{display:none}', fails: 'kept:2:1:Second-Red+Simulator-Red', logsFail: true },
   { ...UNREACHABLE, name: 'closing the app loses the unsent wine', loseWhenClosed: 'cellar-outbox', fails: 'kept:2:1:Second-Red+Simulator-Red', says: /"Second Red" arrived 0 times, not once/ },
   { ...UNREACHABLE, name: 'the server never comes back', modes: { [BACK_ONCE_SEEN]: 'drop' }, fails: 'line-gone:2' },
   { ...UNREACHABLE, name: 'the server is back before the launch screen has gone', modes: { [BACK_ONCE_SEEN]: 'normal' }, fails: 'line:2:unreachable' },
   { ...UNREACHABLE, name: 'the message never comes', steps: neverSaysSo, fails: 'line:2:unreachable' },
+  { ...NO_FRIEND, name: 'as it is' },
+  { ...NO_FRIEND, name: 'the reply stays behind the keyboard', css: '.content{scroll-padding-bottom:0!important}', fails: 'friend-reply:keyboard-up', logsFail: true },
+  { ...NO_FRIEND, name: 'no keyboard comes up', keyboard: 0, fails: 'friend-reply:keyboard-up' },
+  { ...NO_FRIEND, name: 'only the thin bar of a hardware keyboard comes up', keyboard: 55, fails: 'friend-reply:keyboard-up' },
+  { ...NO_FRIEND, name: 'the address is looked up twice', app: 'looks the address up twice', says: /2 addresses were looked up, not 1/ },
   { ...GUEST, name: 'as it is' },
   { ...GUEST, name: 'nothing is listening', steps: async () => {}, server: 'off', fails: 'server-reached' },
   { ...GUEST, name: 'the web view may not read the answers', steps: async () => {}, server: 'no permission', fails: 'server-reached', says: /only the web view's permission request/, asks: 'connection' },

@@ -382,13 +382,17 @@ function cellarList(): Reading[] {
 
 /** With a stand-in server: the welcome screen, with every way in clear to tap. There is no tab bar yet, so this isn't one of `read`'s. */
 function welcome(): Reading[] {
-  const screen = one('.auth-welcome')
+  // Not the step after "Continue with email", which has other ways in.
+  const screen = one('.auth-welcome:not(.auth-email-step)')
   if (!screen || !testServer() || one('.app-launch-overlay') || moving() || opacityOf(screen) < 1) return []
   const ways = [...all('.btn.oauth', screen), ...all('.auth-guest', screen)]
   const said = ways.map((button) => button.textContent?.trim())
   if (!ways.every((button) => button.matches(':enabled'))) return []
   return [{ check: 'welcome', problems: [ways.length !== 4 && `${ways.length} ways in, not 4`, ...ways.map((button, i) => unreachable(button, `"${said[i]}"`))], facts: `ways=${said.join('|')}` }]
 }
+
+/** Set once the person signs in with an email on this install, so that it still counts after the app is opened again. */
+const BY_EMAIL_KEY = 'decanti.stand-in-by-email'
 
 /** Whose cellar this is, with a stand-in server. */
 let guest: string | null = null
@@ -398,7 +402,10 @@ async function lookForGuest(): Promise<void> {
   const account = await getSavedAccount()
   if (!account?.id || guest) return
   guest = account.id
-  log('DATA', { check: 'guest', problems: [!account.guest && 'the account is not a guest’s'], facts: `id=${account.id}` })
+  // An account that is no guest's is only right where an email was used to sign in. Anywhere else it is a FAIL, at
+  // whichever launch it turns up: a PASS for `guest` from an earlier one would otherwise still count.
+  const byEmail = !account.guest && localStorage.getItem(BY_EMAIL_KEY) !== null
+  log('DATA', { check: byEmail ? 'email-account' : 'guest', problems: [!account.guest && !byEmail && 'the account is not a guest’s'], facts: `id=${account.id}` })
 }
 
 // ------------------------------- a server that is out of reach (#648)
@@ -476,6 +483,10 @@ function watchFirstRun(): void {
       .then((pixels) => log('DATA', { check: 'photo-picked', problems: [pixels === 'unreadable' && 'it is not a picture'], facts: `type=${file.type} bytes=${file.size} pixels=${pixels}` }))
   }, { capture: true })
   if (testServer()) {
+    // The forms on the welcome screen are the email ones.
+    window.addEventListener('submit', (event) => {
+      if ((event.target as Element).closest('.auth-welcome')) localStorage.setItem(BY_EMAIL_KEY, '1')
+    }, { capture: true })
     window.addEventListener('click', (event) => {
       const form = (event.target as Element).closest('.wine-form-submit') && one('.wine-form-modal')
       if (!form) return
@@ -568,6 +579,38 @@ function sheets(): Reading[] {
   return readings
 }
 
+// --------------------------------------------------------------- #593
+
+/**
+ * The least that counts as the software keyboard. With a hardware keyboard iOS shows only a thin bar, and on an
+ * iPhone the plugin reports its real height, about 55px. The keyboard itself is over 200px.
+ */
+const KEYBOARD_UP_PX = 150
+/** How much of the screen iOS says its keyboard takes, from the bottom. 0 when it is away, or only that thin bar is up. */
+let keyboardHeight = 0
+async function watchKeyboard(): Promise<void> {
+  const { Keyboard } = await import('@capacitor/keyboard')
+  await Keyboard.addListener('keyboardDidShow', (info) => void (keyboardHeight = info.keyboardHeight >= KEYBOARD_UP_PX ? info.keyboardHeight : 0))
+  await Keyboard.addListener('keyboardDidHide', () => void (keyboardHeight = 0))
+}
+
+/** The line under "Send request": above the tab bar, and above the keyboard while that is up. */
+function friendReply(): Reading[] {
+  const reply = one('.friends-add .form-error')
+  if (!reply) return []
+  const [edge, { top, bottom }] = [screen.height - keyboardHeight, reply.getBoundingClientRect()]
+  const said = reply.textContent?.trim()
+  return [{
+    check: `friend-reply:${keyboardHeight > 0 ? 'keyboard-up' : 'keyboard-away'}`,
+    problems: [
+      said !== 'No account found with that email.' && `it says "${said}"`,
+      unreachable(reply, 'the reply'),
+      bottom > edge + 0.5 && `the reply is ${(bottom - edge).toFixed(1)}px under the keyboard`,
+    ],
+    facts: `reply=${top.toFixed(0)}-${bottom.toFixed(0)} keyboard=${edge.toFixed(0)}`,
+  }]
+}
+
 // -------------------------------------------------------- #348, #640
 
 let pendingIds: string[] = []
@@ -642,7 +685,7 @@ function tellServer(check: string): void {
 const moving = () =>
   document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number))
 
-const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets()]
+const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets(), ...friendReply()]
 
 /** Both ways of reading the screen, as one. */
 function readTwice(): Reading[] {
@@ -703,6 +746,7 @@ export function watchEvidence(): void {
   look()
 
   if (nativePlatform() !== 'ios') return
+  void watchKeyboard()
   void icon().then((readings) => readings.forEach((reading) => log('NATIVE', reading)))
   const ask = () => void reminders()
     .then((readings) => readings.forEach((reading) => log('NATIVE', reading)))
