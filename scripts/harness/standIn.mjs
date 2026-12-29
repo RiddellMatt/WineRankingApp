@@ -41,6 +41,14 @@ export const SECOND_WINE = 'Second Red'
 export const THIRD_WINE = 'Closed Early'
 /** What the flow friend-not-found types in: a sign-in, and an address nobody uses. All made up. */
 export const FRIEND_FLOW = { email: 'second@example.com', password: 'stand-in-only', friend: 'nobody@example.com' }
+/** What friend-request-fails types in: the same sign-in, and somebody the server finds but takes no request for. */
+export const REFUSED_FRIEND = { email: 'refused@example.com', id: '33333333-3333-4333-8333-333333333333' }
+/** What photo-unreachable signs in with. This one already has a profile photo. */
+export const PHOTO_FLOW = { email: 'photo@example.com', password: 'stand-in-only' }
+const AVATAR = `avatars/${SECOND_USER_ID}/avatar.jpg`
+/** How a JPEG begins. The app sends one inside a form. */
+const JPEG = Buffer.from([0xff, 0xd8, 0xff])
+const PUBLIC_PHOTO = '/storage/v1/object/public/'
 export const MODES = ['normal', 'hang', 'drop', 'error', 'short-token']
 /** The modes in which nothing gets through. */
 const BAD_MODES = ['hang', 'drop', 'error']
@@ -93,6 +101,18 @@ function onlyThese(names, record) {
 const SAVE_BEGINS = 'POST /storage/v1/object/list/wine-photos'
 /** Tries to save a wine that the server didn't take, while `after` changes to wines had arrived. */
 const lostSaves = ({ lost }, mode, after) => lost.filter((one) => one.mode === mode && one.what === SAVE_BEGINS && one.after === after).length
+
+/** One email sign-in, as `typed`, and nothing done as a guest or to a wine. */
+function onlySignedIn(typed, { guests, wines, signIns }) {
+  const problems = []
+  if (guests.length) problems.push(`${guests.length} guest accounts were made`)
+  if (signIns.length !== 1) problems.push(`${signIns.length} sign-ins, not 1`)
+  else if (signIns[0].email !== typed.email || signIns[0].password !== typed.password) problems.push(`the sign-in came as "${signIns[0].email}" with "${signIns[0].password}", not as typed`)
+  if (wines.length) problems.push('a wine was changed')
+  return problems
+}
+/** How often `what` came while the server dropped everything, the web view's permission request for it included. */
+const dropped = ({ lost }, what) => lost.filter((one) => one.mode === 'drop' && one.what === what).length
 
 /** What is wrong, per check, from the record alone. An empty list passes. */
 export const CHECKS = {
@@ -154,8 +174,49 @@ export const CHECKS = {
       if (email !== FRIEND_FLOW.friend) problems.push(`"${email}" was looked up, not "${FRIEND_FLOW.friend}"`)
       if (from !== SECOND_USER_ID) problems.push('the lookup came from someone else')
     }
-    if (friendships) problems.push('a friend request was sent')
+    if (friendships.length) problems.push('a friend request was sent')
     if (wines.length) problems.push('a wine was changed')
+    return [...problems, ...strangeIn(record)]
+  },
+  /** #614: one request to somebody the server finds is refused, and a second try never gets here. */
+  'friend-request-fails'(record) {
+    const { lookups, friendships } = record
+    const problems = onlySignedIn(FRIEND_FLOW, record)
+    if (lookups.length !== 1) problems.push(`${lookups.length} addresses were looked up, not 1`)
+    for (const { email } of lookups) if (email !== REFUSED_FRIEND.email) problems.push(`"${email}" was looked up, not "${REFUSED_FRIEND.email}"`)
+    if (friendships.length !== 1) problems.push(`${friendships.length} friend requests came, not 1`)
+    for (const { method, to, from } of friendships) if (method !== 'POST' || to !== REFUSED_FRIEND.id || from !== SECOND_USER_ID) problems.push('a friend request is not from this person to the one they typed')
+    if (dropped(record, 'POST /functions/v1/find-friend') < 1) problems.push('no second try was dropped')
+    return [...problems, ...strangeIn(record)]
+  },
+  /** #452 A: neither "Try it first" nor the email form gets through, so nobody is signed in and no guest is made. */
+  'way-in-unreachable'(record) {
+    const { guests, signIns } = record
+    const problems = []
+    if (guests.length) problems.push(`${guests.length} guest accounts were made`)
+    if (signIns.length) problems.push('somebody signed in')
+    if (dropped(record, 'GET /auth/v1/settings') < 1) problems.push('no connection check was dropped, so "Try it first" was never refused')
+    if (dropped(record, 'POST /auth/v1/token') < 1) problems.push('no sign-in was dropped')
+    if (dropped(record, 'POST /auth/v1/signup')) problems.push('a guest account was asked for without a connection')
+    return [...problems, ...strangeIn(record)]
+  },
+  /** #524: two wines are saved with the server out of reach, one after the other, and each arrives once with the app left open. */
+  'unsent-comes-back'(record) {
+    const problems = onlyThese([FIRST_WINE, SECOND_WINE], record)
+    if (record.wines.some(({ method }) => method === 'DELETE')) problems.push('a wine was removed')
+    for (const [after, name] of [[0, FIRST_WINE], [1, SECOND_WINE]]) if (lostSaves(record, 'drop', after) < 1) problems.push(`no try to save "${name}" was dropped`)
+    return problems
+  },
+  /** #447: a photo is neither removed nor changed with the server out of reach. Then it is changed and removed, once each. */
+  'photo-unreachable'(record) {
+    const { uploads, photos } = record
+    const problems = onlySignedIn(PHOTO_FLOW, record)
+    const tries = dropped(record, 'GET /auth/v1/user')
+    if (tries < 2) problems.push(`${tries} photo changes were dropped, not 2 or more`)
+    if (uploads.length !== 1) problems.push(`${uploads.length} photos came, not 1`)
+    for (const { path, jpeg, bytes } of uploads) if (path !== AVATAR || !jpeg || bytes < 1000) problems.push(`the photo came as ${path} (${jpeg ? '' : 'no '}JPEG, ${bytes} bytes)`)
+    const saved = photos.map((url) => (url === null ? 'none' : String(url).includes(`${PUBLIC_PHOTO}${AVATAR}?`) ? 'the new one' : url)).join(', then ')
+    if (saved !== 'the new one, then none') problems.push(`the profile's photo became ${saved || 'nothing else'}, not the new one, then none`)
     return [...problems, ...strangeIn(record)]
   },
 }
@@ -172,14 +233,19 @@ const addressOf = (req) => (URL.canParse(req.url, `http://${HOST}`) ? new URL(re
 export function createStandIn({ log = console.log, clock = Date.now, settleMs = SETTLE_MS, savesWaitMs = SAVES_WAIT_S * 1000, seenWaitMs = SEEN_WAIT_S * 1000 } = {}) {
   let mode = 'normal'
   let sessionSeconds = DAY_S
-  const backend = createBackend({ account: 'signed-out', emailAccount: 'signed-out', clock, newProfile: true, sessionSeconds: () => sessionSeconds })
+  const routes = {
+    'POST /functions/v1/find-friend': ({ body }) => (body?.email === REFUSED_FRIEND.email ? { status: 200, body: { profile: { id: REFUSED_FRIEND.id, display_name: 'Robin Refused', avatar_url: null } } } : undefined),
+    // It takes no friend request from anyone.
+    'POST /rest/v1/friendships': () => ({ status: 500, body: { message: 'made up: this server takes no friend requests' } }),
+  }
+  const backend = createBackend({ account: 'signed-out', emailAccount: 'signed-out', clock, newProfile: true, sessionSeconds: () => sessionSeconds, routes })
   /**
    * What was received. `guests` by id; `wines` one entry per write, each with the guest whose token it had.
    * `lost`: what a bad mode kept from being received, the web view's permission request for it included, and
    * how many writes to wines had arrived by then (`after`). `signIns` and `lookups` hold what was typed,
-   * `friendships` how many writes there were to them.
+   * `friendships` each write to them. `uploads` are the files sent, `photos` what the profile's photo became.
    */
-  const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], others: [], sockets: 0, expired: 0, lost: [], signIns: [], lookups: [], friendships: 0 }
+  const record = { asked: [], preflights: 0, guests: [], wines: [], unknown: [], strays: [], others: [], sockets: 0, expired: 0, lost: [], signIns: [], lookups: [], friendships: [], uploads: [], photos: [] }
   /** Every token given out: whose it is and when it ends. */
   const tokens = new Map()
   /**
@@ -255,9 +321,11 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
   }
 
   /** One request, answered and recorded. */
-  async function respond({ method, path, search, headers, body }) {
+  async function respond({ method, path, search, headers, body, raw }) {
     const what = `${method} ${path}`
     record.asked.push({ method, path, origin: headers.origin ?? null })
+    // A public photo is read by the page itself, which has no key or token to send.
+    if (method === 'GET' && path.startsWith(PUBLIC_PHOTO)) return backend.handle({ method, url: `${BACKEND}${path}`, headers, body })
     if (headers.apikey !== TEST_SERVER_KEY) {
       record.unknown.push(`${what} (another key)`)
       return { status: 401, body: { message: 'Invalid API key' } }
@@ -271,6 +339,8 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
       record.strays.push(what)
       return { status: 401, body: { code: 'PGRST301', message: 'No suitable key or wrong key type' } }
     }
+    const signsIn = path === '/auth/v1/token' && new URLSearchParams(search).get('grant_type') === 'password'
+    if (signsIn && body?.email === PHOTO_FLOW.email) backend.emailProfile.avatar_url = `http://${headers.host}${PUBLIC_PHOTO}${AVATAR}?v=1`
     if (reachesOthers({ method, path, search, from })) record.others.push(`${what}${search}`)
     const answer = await backend.handle({ method, url: `${BACKEND}${path}${search}`, headers, body })
     if (!answer) {
@@ -280,9 +350,11 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
     const { access_token: token, expires_at: ends, user } = answer.body ?? {}
     if (token) tokens.set(token, { user: user.id, ends: ends * 1000 })
     if (path === '/auth/v1/signup') record.guests.push(user.id)
-    if (path === '/auth/v1/token' && new URLSearchParams(search).get('grant_type') === 'password') record.signIns.push({ email: body?.email, password: body?.password })
+    if (signsIn) record.signIns.push({ email: body?.email, password: body?.password })
     if (path === '/functions/v1/find-friend') record.lookups.push({ email: body?.email, from })
-    if (path === '/rest/v1/friendships' && !['GET', 'HEAD'].includes(method)) record.friendships += 1
+    if (path === '/rest/v1/friendships' && !['GET', 'HEAD'].includes(method)) record.friendships.push({ method, to: body?.addressee_id, from })
+    if (path.startsWith('/storage/v1/object/avatars/') && ['POST', 'PUT'].includes(method)) record.uploads.push({ path: path.slice('/storage/v1/object/'.length), jpeg: raw.includes(JPEG), bytes: raw.length })
+    if (path === '/rest/v1/profiles' && method === 'PATCH' && body && Object.hasOwn(body, 'avatar_url')) record.photos.push(body.avatar_url)
     if (path === '/rest/v1/wines' && !['GET', 'HEAD'].includes(method)) for (const row of [body].flat()) record.wines.push({ method, row, from, id: row?.id ?? new URLSearchParams(search).get('id')?.replace(/^eq\./, '') })
     return answer
   }
@@ -347,17 +419,18 @@ export function createStandIn({ log = console.log, clock = Date.now, settleMs = 
       }
       const chunks = []
       for await (const chunk of req) chunks.push(chunk)
-      let body = Buffer.concat(chunks).toString() || null
+      const raw = Buffer.concat(chunks)
+      let body = raw.toString() || null
       try {
         body = JSON.parse(body)
       } catch {
         // Not JSON, such as a photo.
       }
-      const answer = await respond({ method: req.method, path, search, headers: req.headers, body })
+      const answer = await respond({ method: req.method, path, search, headers: req.headers, body, raw })
       const status = answer.status ?? 200
       log(`DECANTI_SERVER ${req.method} ${path} ${status}`)
-      const raw = typeof answer.body === 'string' || Buffer.isBuffer(answer.body)
-      send(status, { 'content-type': 'application/json', ...CORS, ...answer.headers }, status === 204 ? undefined : raw ? answer.body : JSON.stringify(answer.body ?? null))
+      const ready = typeof answer.body === 'string' || Buffer.isBuffer(answer.body)
+      send(status, { 'content-type': 'application/json', ...CORS, ...answer.headers }, status === 204 ? undefined : ready ? answer.body : JSON.stringify(answer.body ?? null))
     } catch (error) {
       // Closed by the app before all of it had come: nothing was received.
       if (req.destroyed && !req.complete) return
