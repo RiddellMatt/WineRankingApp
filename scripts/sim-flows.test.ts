@@ -20,7 +20,7 @@ const SE = 'iPhone-SE-3rd-generation'
 // The app with a stand-in server, as far as that server can tell: real requests to
 // the real one (scripts/harness/standIn.mjs), at the address in the installed app.
 const APP = `
-import glob, json, os, plistlib, re, sys, urllib.request
+import glob, json, os, plistlib, re, sys, urllib.error, urllib.request
 root, env = os.environ["FAKE_ROOT"], os.environ.get
 app = open(root + "/installed").read()
 found = re.search(r"http://127[.]0[.]0[.]1:[0-9]+", open(app + "/public/index.html").read())
@@ -59,6 +59,25 @@ def play(file, server):
         state["queue"].append((wine, gone))
         if state["mode"] == "normal": send()
         else: lost()
+    # Someone signed in: the token, once there is one. What the server drops is an app that says so.
+    signed = {"in": None}
+    def sign_in():
+        signed["in"] = ask("POST", "/auth/v1/token?grant_type=password", {"email": state["email"], "password": state["name"]})["access_token"]
+    def befriend():
+        found = ask("POST", "/functions/v1/find-friend", {"email": state["name"]}, signed["in"])["profile"]
+        for _ in range(int(env("FAKE_REQUESTS", "1"))):
+            try: ask("POST", "/rest/v1/friendships", {"requester_id": person, "addressee_id": found["id"]}, signed["in"])
+            except urllib.error.HTTPError: pass
+    def photo(kept):
+        ask("GET", "/auth/v1/user", None, signed["in"])
+        path = "/storage/v1/object/avatars/%s/avatar.jpg" % person
+        if kept: urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(found.group() + path, b"\\xff\\xd8\\xff" + b"0" * 2000, {"apikey": "sb_publishable_decanti-stand-in", "Authorization": "Bearer " + signed["in"]}, method="POST"), timeout=5).read()
+        url = found.group() + path.replace("/object/", "/object/public/") + "?v=2" if kept else None
+        ask("PATCH", "/rest/v1/profiles?id=eq." + person, {"avatar_url": url}, signed["in"])
+    person = "22222222-2222-4222-8222-222222222222"
+    def attempt(what, *given):
+        try: what(*given)
+        except OSError: pass
     for step in open(file).read().split("\\n---\\n")[1].splitlines():
         mode = re.search(r"SERVER [+] '/stand-in/mode[?]set=([^']+)'", step)
         if mode and not env("FAKE_NO_MODES"):
@@ -73,8 +92,13 @@ def play(file, server):
             state["tries"] = 0
             state["mode"] = "normal" if wish.startswith(("normal", "short-token")) else wish
             if state["mode"] == "normal": send()
+        elif "Try it first" in step and state["mode"] != "normal": attempt(opened)
         elif "Try it first" in step: user = ask("POST", "/auth/v1/signup", {})["user"]["id"]
-        elif "inputText" in step: state["name"] = step.split('"')[1]
+        elif "inputText" in step: state["email"], state["name"] = state["name"], step.split('"')[1]
+        elif step == '- tapOn: "[Gg]o"': attempt(sign_in)
+        elif step == '- tapOn: "[Ss]end"': attempt(befriend)
+        elif step == '- tapOn: "Remove photo"': attempt(photo, False)
+        elif step.startswith('- tapOn: "Photo, '): attempt(photo, True)
         elif step == '- tapOn: "Add to cellar"': change(state["name"])
         elif step.startswith('- tapOn: "Delete '): change(step.split('"')[1][7:], True)
 if __name__ == "__main__":
@@ -588,7 +612,11 @@ test('a flow that passes in a restarted app fails', () => {
     const restarts = Number(body.match(/^# relaunches: (\d+)$/m)?.[1] ?? 0)
     assert.equal(restarts, allowed[flow] ?? 0, flow)
     assert.equal(body.match(/stopApp: true/g)?.length ?? 0, restarts, flow)
-    assert.equal(body.match(/launchApp/g)?.length, 1 + restarts, flow)
+    // One leaves the app for the home screen and comes back: forward again, which is no restart.
+    const left = body.match(/^- pressKey: Home$/gm)?.length ?? 0
+    assert.equal(left, flow === 'unsent-comes-back' ? 1 : 0, flow)
+    assert.equal(body.match(/launchApp/g)?.length, 1 + restarts + left, flow)
+    assert.equal(body.match(/stopApp: false/g)?.length, 1 + left, flow)
     assert.ok(!/- (killApp|clearState|openLink)/.test(body), flow)
     // Closed while it saves, with the server put right before it opens again.
     assert.equal(body.match(/^- stopApp$/gm)?.length ?? 0, flow === 'save-no-answer' ? 1 : 0, flow)
@@ -721,7 +749,7 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
     // Under a name only where the flow has already brought that name on screen.
     for (const [, anchor] of body.matchAll(/below: "(.*)"/g)) assert.ok(['Not enough to score this one', 'Fortified'].includes(anchor), `${flow}: ${anchor}`)
     // The iPhone's photo picker isn't the app's, so its photo is named by the flow alone.
-    for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) if (!(flow === 'menu-scan' && anchor.startsWith('Photo, '))) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
+    for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) if (!(['menu-scan', 'photo-unreachable'].includes(flow) && anchor.startsWith('Photo, '))) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
     // Maestro takes the match nearest to the anchor. A menu card behind the form has this button too, and can be nearer (run 1 of #648).
     assert.ok(!/text: "Add to cellar"\n +below: "Fortified"/.test(body), `${flow}: may tap a card behind the form`)
   }
@@ -860,9 +888,33 @@ test('friend-not-found needs the reply measured with the keyboard up, and one lo
   }
 })
 
+/** The flows in which the server drops requests and the app is never closed: the modes each sets, and one line it can't do without. */
+const STAYS_OPEN: Record<string, { modes: string[]; needs: string; calm: string }> = {
+  'friend-request-fails': { modes: ['drop'], needs: 'friend-dropped:keyboard-up', calm: 'no second try was dropped' },
+  'photo-unreachable': { modes: ['drop', 'drop', 'normal', 'normal'], needs: 'photo-said:removed', calm: '0 photo changes were dropped, not 2 or more' },
+  'unsent-comes-back': { modes: ['drop', 'normal', 'drop', 'normal'], needs: 'line-gone:1:after-background', calm: 'no try to save "Simulator Red" was dropped' },
+  'way-in-unreachable': { modes: ['drop'], needs: 'email-said:keyboard-up:24', calm: 'no sign-in was dropped' },
+}
+for (const [flow, { modes, needs, calm }] of Object.entries(STAYS_OPEN)) {
+  test(`${flow} passes on its own steps, and fails without a line of the app's or with a server that never drops anything`, () => {
+    const good = withServer({ FLOW_WAIT: '400' }, flow)
+    assert.equal(good.status, 0, good.output)
+    assert.match(good.server[2], new RegExp(`^DECANTI_SERVER_CHECK PASS name=${flow} `))
+    assert.deepEqual([...good.serverLog.matchAll(/^DECANTI_SERVER_MODE (.*)$/gm)].map(([, mode]) => mode), modes)
+    for (const [bad, why] of [[{ FAKE_MISSING: needs }, `never logged a PASS for: ${needs}.`], [{ FAKE_NO_MODES: '1' }, calm]] as const) {
+      const out = withServer({ FLOW_WAIT: '400', ...bad }, flow)
+      assert.equal(out.status, 1, out.output)
+      assert.deepEqual(out.flows, [`DECANTI_FLOW FAIL name=${flow} size=default device=${SE}`])
+      assert.ok(out.output.includes(why), out.output)
+    }
+  })
+}
+
 test('the flows in which the server hangs or drops requests switch it themselves, and what they do is what its verdict asks for', () => {
-  const flows = FLOWS.filter((flow) => /stand-in\/mode/.test(readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')))
-  assert.deepEqual(flows.sort(), ['expired-guest', 'relaunch-unreachable', 'save-no-answer'])
+  const flows = ['expired-guest', 'relaunch-unreachable', 'save-no-answer']
+  // The app stays open in the others, which have a test of their own, next.
+  const all = FLOWS.filter((flow) => /stand-in\/mode/.test(readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')))
+  assert.deepEqual(all.sort(), [...flows, ...Object.keys(STAYS_OPEN)].sort())
   // The fake "sleep" is short, so this is some 20 seconds, not 400.
   const slow = { FLOW_WAIT: '400' }
   const out = withServer(slow, flows.join(' '))
@@ -982,7 +1034,7 @@ test('the sample screens are in a screenshot bundle and never in a release one',
   }
   try {
     // A wine on the sample menu, MenuScan's way in, the evidence lines and the module itself.
-    const marks = ['stand-in-launches', 'saved-here', 'Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch', 'DECANTI_DATA', 'start-empty', 'photo-picked', 'menu-read', 'friend-reply', 'Moth and Lantern Merlot', 'Réserve Spéciale']
+    const marks = ['stand-in-launches', 'saved-here', 'Quarry Lane Number Seven', 'decanti:screenshot-menu', 'DECANTI_TEXT', 'DECANTI_SCREEN', 'sampleScreens', 'share-closed-by-', 'reminders-', 'decanti.screenshot-launch', 'DECANTI_DATA', 'start-empty', 'photo-picked', 'menu-read', 'friend-reply', 'friend-refused', 'way-in-said', 'email-said', 'photo-said', 'after-background', 'Moth and Lantern Merlot', 'Réserve Spéciale']
     const release = bundle('release', {})
     for (const mark of marks) assert.ok(!release.includes(mark), `${mark} is in a release bundle`)
     const screenshots = bundle('screenshots', { VITE_SCREENSHOT_MODE: '1' })

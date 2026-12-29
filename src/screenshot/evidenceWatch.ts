@@ -433,6 +433,26 @@ function keptCellar(): Reading[] {
 }
 
 let lineShown = false
+/** The app was left with a change still unsent, and is in front again. */
+let cameBack = false
+/** Leaving the app (#524): what waited on the phone, and that the person had been told, when it went to the background. */
+function watchBackground(): void {
+  let left: { at: number; waiting: number; told: boolean } | null = null
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      left = { at: Date.now(), waiting: guest ? loadOutbox(guest).length : 0, told: one('.cellar-load-error .load-error-message') !== null }
+      return
+    }
+    if (!left) return
+    const { at, waiting, told } = left
+    left = null
+    cameBack = waiting > 0
+    // With nothing unsent there is nothing to have told: any flow may be left and returned to.
+    if (!cameBack) return
+    log('DATA', { check: `background:${waiting}`, problems: [!told && 'no line above the cellar said so'], facts: `away=${((Date.now() - at) / 1000).toFixed(1)}s` })
+  })
+}
+
 /** The line above the cellar that says what is wrong, and that it went again once nothing waits. */
 function cellarLine(): Reading[] {
   if (!guest || !one('.cellar-segment-btn')) return []
@@ -443,7 +463,7 @@ function cellarLine(): Reading[] {
     const what = unsent ? `unsent:${unsent}` : /^Couldn't reach your account/.test(said) ? 'unreachable' : /^You're offline/.test(said) ? 'offline' : ''
     return [{ check: `line:${launchNumber()}:${what || 'unknown'}`, problems: [!what && `it says "${said}"`] }]
   }
-  return lineShown && loadOutbox(guest).length === 0 ? [{ check: `line-gone:${launchNumber()}`, problems: [] }] : []
+  return lineShown && loadOutbox(guest).length === 0 ? [{ check: `line-gone:${launchNumber()}${cameBack ? ':after-background' : ''}`, problems: [] }] : []
 }
 
 /** What a form may take to close when nobody answers: SAVE_WAIT_MS, and a second for the phone. */
@@ -479,15 +499,18 @@ function watchFirstRun(): void {
   window.addEventListener('change', (event) => {
     const file = (event.target as HTMLInputElement).files?.[0]
     if (!file) return
+    photoAsked = performance.now()
     void createImageBitmap(file).then((image) => `${image.width}x${image.height}`, () => 'unreadable')
       .then((pixels) => log('DATA', { check: 'photo-picked', problems: [pixels === 'unreadable' && 'it is not a picture'], facts: `type=${file.type} bytes=${file.size} pixels=${pixels}` }))
   }, { capture: true })
   if (testServer()) {
+    watchBackground()
     // The forms on the welcome screen are the email ones.
     window.addEventListener('submit', (event) => {
       if ((event.target as Element).closest('.auth-welcome')) localStorage.setItem(BY_EMAIL_KEY, '1')
     }, { capture: true })
     window.addEventListener('click', (event) => {
+      if (one('.account-hero') && (event.target as Element).closest('.confirm-sheet')) photoAsked = performance.now()
       const form = (event.target as Element).closest('.wine-form-submit') && one('.wine-form-modal')
       if (!form) return
       saving = { name: form.querySelector<HTMLInputElement>('input[placeholder^="e.g. Barolo"]')?.value ?? '', at: performance.now() }
@@ -495,15 +518,21 @@ function watchFirstRun(): void {
     }, { capture: true })
   }
   let was = ''
+  let saidWas = ''
   window.setInterval(() => {
     savedHere()
     // Only the on-device reader says this; the AI scan has a screen of its own.
     if (/^Reading menu… \d+%$/.test(one('.scan-hub-row-detail')?.textContent ?? '')) log('DATA', { check: 'basic-scan', problems: [] })
     void lookForGuest()
+    timePhotoWords()
     const readings = [...welcome(), ...cellarList(), ...keptCellar(), ...cellarLine()]
     // Twice in a row, so a save caught halfway isn't taken for a fault.
     if (JSON.stringify(readings) === was) readings.forEach((reading) => log('DATA', reading))
     was = JSON.stringify(readings)
+    // Measured here and not by `look`, which waits for a tab bar: the welcome screen has none.
+    const said = moving() ? [] : wayInSaid()
+    if (JSON.stringify(said) === saidWas) said.forEach((reading) => log('LAYOUT', reading))
+    saidWas = JSON.stringify(said)
   }, 100)
 }
 
@@ -579,7 +608,7 @@ function sheets(): Reading[] {
   return readings
 }
 
-// --------------------------------------------------------------- #593
+// --------------------------------------------------------- #593, #614
 
 /**
  * The least that counts as the software keyboard. With a hardware keyboard iOS shows only a thin bar, and on an
@@ -594,20 +623,84 @@ async function watchKeyboard(): Promise<void> {
   await Keyboard.addListener('keyboardDidHide', () => void (keyboardHeight = 0))
 }
 
+/** Why the message can't be read whole, or null: also when it ends behind the keyboard, which nothing in the page can find. */
+function underKeyboard(el: HTMLElement, name: string): string | false {
+  const past = el.getBoundingClientRect().bottom - (screen.height - keyboardHeight)
+  return past > 0.5 && `${name} is ${past.toFixed(1)}px under the keyboard`
+}
+/** Why the message's own box doesn't hold all of it, or false: `textContent` and the box's edges can't tell. */
+const cutShort = (el: HTMLElement, name: string): string | false =>
+  el.scrollHeight > el.clientHeight + 1 && `${name} is cut off inside its box, by ${el.scrollHeight - el.clientHeight}px`
+const placeOf = (el: HTMLElement, name: string) => `${name}=${el.getBoundingClientRect().top.toFixed(0)}-${el.getBoundingClientRect().bottom.toFixed(0)} keyboard=${(screen.height - keyboardHeight).toFixed(0)}`
+const keyboardIs = () => (keyboardHeight > 0 ? 'keyboard-up' : 'keyboard-away')
+
+/** What the line under "Send request" may say, whole, and the check each is. */
+const FRIEND_REPLIES: Record<string, string> = {
+  'No account found with that email.': 'friend-reply',
+  "Couldn't send the request. Please try again.": 'friend-refused',
+  "Couldn't send the request. You're offline or the connection dropped. Try again when you're back online.": 'friend-dropped',
+}
 /** The line under "Send request": above the tab bar, and above the keyboard while that is up. */
 function friendReply(): Reading[] {
   const reply = one('.friends-add .form-error')
   if (!reply) return []
-  const [edge, { top, bottom }] = [screen.height - keyboardHeight, reply.getBoundingClientRect()]
-  const said = reply.textContent?.trim()
+  const said = reply.textContent?.trim() ?? ''
   return [{
-    check: `friend-reply:${keyboardHeight > 0 ? 'keyboard-up' : 'keyboard-away'}`,
-    problems: [
-      said !== 'No account found with that email.' && `it says "${said}"`,
-      unreachable(reply, 'the reply'),
-      bottom > edge + 0.5 && `the reply is ${(bottom - edge).toFixed(1)}px under the keyboard`,
-    ],
-    facts: `reply=${top.toFixed(0)}-${bottom.toFixed(0)} keyboard=${edge.toFixed(0)}`,
+    check: `${FRIEND_REPLIES[said] ?? 'friend-reply'}:${keyboardIs()}`,
+    problems: [!FRIEND_REPLIES[said] && `it says "${said}"`, unreachable(reply, 'the reply'), cutShort(reply, 'the reply'), underKeyboard(reply, 'the reply')],
+    facts: placeOf(reply, 'reply'),
+  }]
+}
+
+// ------------------------------------------------------------- #452 A
+
+/**
+ * Why a way in didn't work, with the text size in the check's name: only the largest settles it.
+ * `way-in-said` is the welcome screen's message, `email-said` the email form's.
+ */
+function wayInSaid(): Reading[] {
+  const page = one('.auth-welcome')
+  if (!page || !testServer() || one('.app-launch-overlay')) return []
+  const form = page.matches('.auth-email-step')
+  const message = one(form ? '.form-error, .auth-notice p' : '.auth-notice p', page)
+  if (!message) return []
+  const said = message.textContent?.trim() ?? ''
+  const wanted = form ? "Couldn't reach Decanti. Check your connection and try again." : 'You need a connection to sign in or try Decanti. Try again when you have signal.'
+  return [{
+    check: form ? `email-said:${keyboardIs()}:${rootPx()}` : `way-in-said:${rootPx()}`,
+    problems: [said !== wanted && `it says "${said}"`, unreachable(message, 'the message'), cutShort(message, 'the message'), underKeyboard(message, 'the message')],
+    facts: `${placeOf(message, 'message')} clock=${clearArea().top.toFixed(0)}`,
+  }]
+}
+
+// --------------------------------------------------------------- #447
+
+/** What Edit profile says after a photo change, word for word, and the check each is. */
+const PHOTO_WORDS: Record<string, string> = {
+  "Couldn't remove your profile photo. You're offline or the connection dropped. Try again when you're back online.": 'remove-failed',
+  "Couldn't update your profile photo. You're offline or the connection dropped. Try again when you're back online.": 'change-failed',
+  'Profile photo updated.': 'changed',
+  'Profile photo removed.': 'removed',
+}
+/** "At once", with a moment for a slow simulator. */
+const PHOTO_LIMIT_MS = 5000
+/** When the photo picked, or the removal confirmed, set the app to work. */
+let photoAsked = 0
+let photoWords = ''
+let photoTook = 0
+/** Times each message as it comes; `photoSaid` measures it once the page holds still. */
+function timePhotoWords(): void {
+  const said = one('.account-hero') ? one('.account-flash p')?.textContent?.trim() ?? '' : ''
+  if (said !== photoWords) photoTook = performance.now() - photoAsked
+  photoWords = said
+}
+function photoSaid(): Reading[] {
+  const line = one('.account-flash p')
+  if (!line || !photoWords || line.textContent?.trim() !== photoWords || one('.confirm-sheet')) return []
+  return [{
+    check: `photo-said:${PHOTO_WORDS[photoWords] ?? 'unknown'}`,
+    problems: [!PHOTO_WORDS[photoWords] && `it says "${photoWords}"`, photoTook > PHOTO_LIMIT_MS && 'it came too late', unreachable(line, 'the message'), cutShort(line, 'the message')],
+    facts: `after=${(photoTook / 1000).toFixed(1)}s`,
   }]
 }
 
@@ -669,7 +762,7 @@ function log(tag: 'LAYOUT' | 'NATIVE' | 'DATA', { check, problems, facts }: Read
   const line = `DECANTI_${tag} ${wrong.length ? 'FAIL' : 'PASS'} check=${check}${where}${facts ? ` ${facts}` : ''}${wrong.length ? `: ${wrong.join('; ')}` : ''}`
   if (logged.get(check) === line) return
   logged.set(check, line)
-  void logEvidence(line).then(() => { if (tag === 'DATA' && !wrong.length) tellServer(check) })
+  void logEvidence(line).then(() => { if (!wrong.length) tellServer(check) })
 }
 
 /**
@@ -685,7 +778,7 @@ function tellServer(check: string): void {
 const moving = () =>
   document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number))
 
-const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets(), ...friendReply()]
+const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets(), ...friendReply(), ...photoSaid()]
 
 /** Both ways of reading the screen, as one. */
 function readTwice(): Reading[] {
