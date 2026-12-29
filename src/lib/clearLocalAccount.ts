@@ -9,11 +9,13 @@ import {
 import { forgetAiScanChoices } from './aiScanConsent'
 import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
 import { NAME_PROMPT_PREFIX } from './displayName'
+import { forgetEndedAccount } from './endedAccount'
 import { forgetFriendRequestAddresses } from './friendRequestAddresses'
+import { clearGuestCarryOver } from './guestCarryOver'
 import { heldBackWinesKey } from './heldBackWines'
 import { installSource } from './installSource'
 import { RANKING_PROMPT_SNOOZE_PREFIX, rankingPromptSnoozeKey } from './ranking'
-import { badgeTiersStorageKey, journeyCompletionsStorageKey } from './progressStorage'
+import { activeProgressUserId, badgeTiersStorageKey, journeyCompletionsStorageKey } from './progressStorage'
 
 /** On-device copies of the account. Theme, app icon, and the iOS 21+ shop confirmation stay; they are device preferences. */
 export const LOCAL_ACCOUNT_KEYS = [
@@ -86,10 +88,17 @@ function removeCellarCopies(): void {
   }
 }
 
-export function clearLocalAccountData(): void {
+/** `userId`: the deleted account. Its session may have ended by now, so the caller says whose it was. */
+export function clearLocalAccountData(userId = activeProgressUserId()): void {
   removeKeys(LOCAL_ACCOUNT_KEYS)
   forgetFriendRequestAddresses()
   installSource.forgetAccounts()
   forgetAiScanChoices()
   removeCellarCopies()
+  // Only the deleted account's: someone else's wait for Pro on this phone too (#877).
+  if (!userId) return
+  removeKeys([heldBackWinesKey(userId)])
+  clearGuestCarryOver(userId)
+  // It may say that a guest's wines are still on the phone.
+  forgetEndedAccount()
 }

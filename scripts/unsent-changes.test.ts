@@ -82,6 +82,22 @@ test('nothing is tried while hidden, offline or away, with nothing waiting, or d
   assert.deepEqual(sent, [], 'nothing waits')
 })
 
+test('wines held for Pro wait on the same schedule, and a try of theirs never starts it over (#877)', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const sent: number[] = []
+  const retries = createRetries(() => {
+    sent.push(Date.now() / 1000)
+    retries.started(true)
+    retries.ended(true)
+    // Their own try fails after the queue's.
+    retries.wait()
+  })
+  retries.setActive(true)
+  retries.wait()
+  for (let s = 0; s < 400; s++) t.mock.timers.tick(1000)
+  assert.deepEqual(sent, [5, 20, 80, 380])
+})
+
 test('no timer outlives the account', (t) => {
   const { retries, sent, pass } = failing(t)
   retries.failed()

@@ -588,9 +588,10 @@ function stripProducer(name: string, winery: string): string {
   return name
 }
 
-function identity(wine: Pick<Wine, 'name' | 'winery' | 'vintage'>): string {
-  const norm = (s: string) =>
-    s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/** What makes two rows of a file the same wine. */
+export function importIdentity(wine: Pick<Wine, 'name' | 'winery' | 'vintage'>): string {
+  const norm = (s: string | undefined) =>
+    (s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   return `${norm(wine.name)}|${norm(wine.winery)}|${wine.vintage ?? ''}`
 }
 
@@ -721,7 +722,7 @@ export function parseWineTable(
       winery: titleCaseIfShouting(winery),
       vintage: parseVintage(cell(row, 'vintage')),
     }
-    const key = identity(draft)
+    const key = importIdentity(draft)
     const tasting = { triedOn, score, notes }
     const known = byIdentity.get(key)
     if (known) {
