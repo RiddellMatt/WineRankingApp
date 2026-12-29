@@ -517,6 +517,14 @@ const offlineBadge = async (page, mode) => {
   await mode('normal&after-seen=badge-toast:over-both')
   await pill(page, 'hidden')
 }
+/** offline-badge, with the toast naming another badge from the moment it shows. */
+const otherBadge = async (page, mode) => {
+  await page.evaluate(() => new MutationObserver(() => {
+    const title = document.querySelector('.badge-toast-title')
+    if (title && title.textContent !== 'First Pour unlocked') title.textContent = 'First Pour unlocked'
+  }).observe(document, { subtree: true, childList: true, characterData: true }))
+  await offlineBadge(page, mode)
+}
 /** A fault that comes only once the flow has got this far. */
 const onceAfter = (page, mode, at, content) => async (next) => {
   await mode(next)
@@ -688,6 +696,7 @@ const CASES = [
   { ...OFFLINE, name: 'the pill lies over the last step’s buttons', steps: (page, mode) => offlineWelcome(page, onceAfter(page, mode, 'offline&after-seen=guide-offline:5', 'html.is-offline.user-guide-open .offline-banner{top:300px!important;bottom:auto!important}')), fails: 'guide-offline:6', logsFail: true },
   { ...OFFLINE, name: 'two guests are made', app: 'makes two guests', says: /2 guest accounts were made/ },
   { ...BADGE, name: 'as it is' },
+  { ...BADGE, name: 'another badge is in its place', steps: otherBadge, fails: 'badge-toast:over-both' },
   { ...BADGE, name: 'the badge lies over the message', css: '.badge-toast-stack{transform:translateX(-50%)!important}', fails: 'badge-toast:over-both', logsFail: true },
   { ...BADGE, name: 'the badge stays up once the pill has gone', css: '.badge-toast-stack{bottom:284px!important;transform:translateX(-50%)!important}', fails: 'badge-toast:came-down', logsFail: true },
   { ...BADGE, name: 'the app is never told', modes: { offline: 'normal' }, fails: 'badge-toast:over-both', says: /nothing was tried without a connection/ },

@@ -774,11 +774,14 @@ let badgeOverPill = 0
 /**
  * #800: "Curator unlocked" over what else is at the bottom of the screen, named in the check:
  * `badge-toast:over-both`, and `badge-toast:came-down` once the pill has gone and left the message.
+ * Another badge is another flow's, such as a guest's "First Pour", and isn't measured; in offline-badge
+ * it leaves the needed lines unlogged, so that flow fails.
  */
 function badgeToast(): Reading[] {
   const badge = one('.badge-toast:not(.is-leaving)')
   // Over an open form it isn't raised, on purpose (#843).
   if (!badge || !testServer() || one('.wine-form-modal, .wine-detail-sheet, .is-leaving')) return []
+  if (one('.badge-toast-title', badge)?.textContent?.trim() !== 'Curator unlocked') return []
   const [message, pill] = [one('.toast-region .toast'), one('.offline-banner')]
   if (!message) return []
   const stack = [badge, message, ...(pill ? [pill] : [])]
@@ -786,11 +789,9 @@ function badgeToast(): Reading[] {
   const box = badge.getBoundingClientRect()
   const cameDown = !pill && badgeOverPill > 0
   if (pill) badgeOverPill = box.bottom
-  const title = one('.badge-toast-title', badge)?.textContent?.trim()
   return [{
     check: `badge-toast:${pill ? 'over-both' : cameDown ? 'came-down' : 'over-message'}`,
     problems: [
-      title !== 'Curator unlocked' && `it says "${title}"`,
       unreachable(badge, names[0]),
       ...stack.slice(1).map((el, i) => el.getBoundingClientRect().top < stack[i].getBoundingClientRect().bottom && `${names[i]} meets ${names[i + 1]}`),
       ...(pill ? pillProblems(pill, []) : []),
