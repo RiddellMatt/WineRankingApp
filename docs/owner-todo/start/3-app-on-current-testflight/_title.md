@@ -1,1 +1,1 @@
-**In the app, on the current TestFlight build** (started 2026-12-22, evening; from `3e714a34`)
+**In the app, on the current TestFlight build** (130, 2026-12-28; from `b39856d8`)
