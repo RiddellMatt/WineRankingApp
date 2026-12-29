@@ -1,0 +1,57 @@
+name: Render harness
+
+# Every render harness check (docs/RENDER_HARNESS.md) on GitHub's machines, in four parts at once,
+# so a session doesn't wait for it. Runs only when asked: add the label `run:harness` to a pull
+# request (take it off and add it again for another run).
+#
+# The switch is the repository variable HARNESS_ON_GITHUB (Settings, Secrets and variables, Actions, Variables):
+#   not set  on while the repo is public, when these machines are free; off by itself once it is private
+#   on       always on, private too, which costs money
+#   off      always off
+# When it is off the jobs are skipped, which is free, and sessions run `npm run harness:check` themselves.
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The label is in the name so that another label doesn't cancel a run.
+concurrency:
+  group: harness-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+jobs:
+  part:
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.label.name == 'run:harness') && vars.HARNESS_ON_GITHUB != 'off' && (vars.HARNESS_ON_GITHUB == 'on' || !github.event.repository.private) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Global, as the harness looks for it, and the version sessions have.
+      - run: npm install --global playwright@1.63.0 && playwright install --with-deps chromium
+      - run: npm run harness:check -- --part ${{ matrix.part }}/4
+
+  # One result to look for, whatever the number of parts.
+  harness:
+    needs: part
+    if: ${{ always() && needs.part.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.part.result }}
+        run: |
+          echo "The four parts together: $RESULT"
+          test "$RESULT" = success
