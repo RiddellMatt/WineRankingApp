@@ -16,7 +16,8 @@ export interface AccountCellarOptions {
   discardIfReset: (userId: string) => Promise<boolean>
   /** Sends changes waiting on this phone, so the cellar that is fetched next has them. True when any of them left the queue. */
   sendQueued: (userId: string) => Promise<boolean>
-  fetchWines: (userId: string) => Promise<Wine[]>
+  /** The whole cellar, or a failure. `onPage` hears of each part that came, with more to follow. */
+  fetchWines: (userId: string, onPage: () => void) => Promise<Wine[]>
   onSignedOut: () => void
   onDiscarded: (userId: string) => void
   /** The account answered. `cloud` is its cellar, without queued changes. */
@@ -185,7 +186,13 @@ export function useAccountCellar(options: AccountCellarOptions) {
         if (cancelled) return
         answered()
         const waiting = loadOutbox(userId)
-        const cloud = await fetchWines(userId)
+        const cloud = await fetchWines(userId, () => {
+          // A read that "Try again" has replaced says nothing about the new one.
+          if (cancelled) return
+          answered()
+          // It was quiet for too long, but the account is there after all.
+          setCellar((current) => (current.owner === userId && current.failed ? { ...current, failed: null } : current))
+        })
         if (cancelled) return
         window.clearTimeout(slow)
         window.clearTimeout(quiet)

@@ -1,0 +1,1 @@
+- [ ] iOS and Android · #900 · an account with about 5,000 wines opens, scrolls, and shows all of them again after a force-quit in airplane mode · if wrong: large importers see an old or short cellar offline · added 2026-12-29
