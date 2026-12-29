@@ -83,7 +83,7 @@ await page.close() // the script ends once every page is closed
 
 ### On GitHub
 
-The full run can happen on GitHub's machines instead (`.github/workflows/harness.yml`), so a session can carry on meanwhile. Add the label `run:harness` to the pull request once its commit is final: `gh api repos/RiddellMatt/WineRankingApp/issues/<number>/labels -f 'labels[]=run:harness'`. It tests the pull request merged with `main`, in four parts. For another run, take the label off and add it again.
+The full run can happen on GitHub's machines instead (`.github/workflows/harness.yml`), so a session can carry on meanwhile. Add the label `run:harness` to the pull request once its commit is final: `gh api repos/RiddellMatt/WineRankingApp/issues/<number>/labels -f 'labels[]=run:harness'`. It tests the pull request merged with `main`, in eight parts. For another run, take the label off and add it again.
 
 The result is the check named `harness` on the commit. Adding any other label later leaves skipped `harness` and `part` entries beside it: read the newest one that wasn't skipped. A failure is treated like any other: run that check alone here, and on `main`.
 

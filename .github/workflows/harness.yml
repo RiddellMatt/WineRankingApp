@@ -1,6 +1,6 @@
 name: Render harness
 
-# Every render harness check (docs/RENDER_HARNESS.md) on GitHub's machines, in four parts at once,
+# Every render harness check (docs/RENDER_HARNESS.md) on GitHub's machines, in eight parts at once,
 # so a session doesn't wait for it. Runs only when asked: add the label `run:harness` to a pull
 # request (take it off and add it again for another run).
 #
@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,7 +41,8 @@ jobs:
       - run: npm ci
       # Global, as the harness looks for it, and the version sessions have.
       - run: npm install --global playwright@1.63.0 && playwright install --with-deps chromium
-      - run: npm run harness:check -- --part ${{ matrix.part }}/4
+      # Two at a time: with four, checks that depend on timing failed (#906).
+      - run: npm run harness:check -- --part ${{ matrix.part }}/8 --jobs 2
 
   # One result to look for, whatever the number of parts.
   harness:
@@ -53,5 +54,5 @@ jobs:
       - env:
           RESULT: ${{ needs.part.result }}
         run: |
-          echo "The four parts together: $RESULT"
+          echo "The parts together: $RESULT"
           test "$RESULT" = success
