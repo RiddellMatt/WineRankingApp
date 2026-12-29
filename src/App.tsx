@@ -4,7 +4,7 @@ import { computeTastingRhythm } from './lib/tastingRhythm'
 import { WINE_TYPES, type RankingPreference, type SortKey, type Wine, type WineDraft, type WineType } from './types'
 import { loadWines, saveWines } from './storage'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from './config'
-import { canAddTriedWine, isFreeCellarFullError, winesWithinFreeCellar } from './lib/cellarLimits'
+import { canAddTriedWine, isFreeCellarFullError } from './lib/cellarLimits'
 import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
 import { applyProfilePlan, createProfileOrder, hasSavedPlan, loadSavedPro, noteUnconfirmedOpen, planFromProfile, saveUnlockedPro } from './pro'
@@ -204,7 +204,7 @@ import {
   type TastePrior,
 } from './lib/tasteQuiz'
 import { loadHeldBackWines, plainWine, saveHeldBackWines, type HeldWine } from './lib/heldBackWines'
-import { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, setApart, stillNew, withoutHeld } from './lib/heldImport'
+import { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, setApart, splitOffer, stillNew, withoutHeld, type CellarWine } from './lib/heldImport'
 import { purchasePending } from './lib/pendingPurchase'
 import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
 import { rankPlacement, type RankPlacement } from './lib/rankReveal'
@@ -291,6 +291,11 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
 
 type View = 'cellar' | 'scan' | 'insights' | 'friends' | 'more' | 'profile'
 type CellarSegment = 'tried' | 'wishlist'
+/**
+ * Wines to bring into the account. `fromGuest`: kept for it since a guest left them; otherwise this device's own.
+ * `behindPro`: comes back when the Pro sheet closes, because the phone couldn't hold them.
+ */
+type WineOffer = { wines: HeldWine[]; fromGuest: boolean; behindPro?: true }
 
 const VIEW_PAGE_TITLES: Record<View, string> = {
   cellar: 'Cellar',
@@ -376,11 +381,12 @@ export default function App() {
       // A guest signed in to another account, or lost theirs: offer their wines here.
       const carried = offerGuestCarryOver(userId, undefined, isGuest)
       if (carried) {
-        setUploadOffer(carried)
+        // One that waits behind the Pro sheet stays behind it through this load.
+        setUploadOffer((offer) => ({ wines: carried, fromGuest: true, behindPro: offer?.behindPro }))
       } else if (cloud.length === 0 && local.length > 0) {
         // Ask in the app, not with a browser dialog. The account shows its own
         // (empty) cellar until the person decides; the device copy is kept.
-        setUploadOffer(local)
+        setUploadOffer({ wines: local, fromGuest: false })
       }
       void flushCellarOutboxRef.current()
     },
@@ -437,7 +443,10 @@ export default function App() {
   const [friendCellarLoading, setFriendCellarLoading] = useState(false)
   const [lovedWinesOpen, setLovedWinesOpen] = useState(false)
   // Wines saved on this device when someone signs in to an empty account.
-  const [uploadOffer, setUploadOffer] = useState<HeldWine[] | null>(null)
+  const [uploadOffer, setUploadOffer] = useState<WineOffer | null>(null)
+  /** The last try to bring the offered wines didn't work: "Not now" then doesn't drop them. */
+  const offerFailedRef = useRef(false)
+  const offerSplit = useMemo(() => uploadOffer && splitOffer(uploadOffer.wines, wines), [uploadOffer, wines])
   const [historyImportOpen, setHistoryImportOpen] = useState(false)
   const [uploadBusy, setUploadBusy] = useState(false)
   // Each by account: one that is left while its wines are on their way never touches the next one's (#877).
@@ -1374,40 +1383,112 @@ export default function App() {
     retryProfile()
   }
 
-  /** Upload the wines saved on this device. A free account takes what fits. */
-  async function uploadLocalWines(local: HeldWine[]) {
-    if (!cloudUser || refuseWithoutConnection()) return
+  /**
+   * "Bring", "Add" and "Go Pro, bring all" on the offer. A free account takes what it has room for
+   * now, and the rest waits for Pro (#897). No wine leaves the offer until it is in the cellar or held.
+   */
+  async function bringOfferedWines(offer: WineOffer, goPro: boolean) {
+    if (!cloudUser) return
+    offerFailedRef.current = true
+    if (refuseWithoutConnection()) return
+    const userId = cloudUser.id
+    const offered = offer.wines
+    const saidWaiting = pro ? null : splitOffer(offered, wines).waits.length
     setUploadBusy(true)
-    const sentAt = performance.now()
+    let waits: HeldWine[] = []
     try {
-      let fits = pro ? local : winesWithinFreeCellar(local, false)
-      let uploaded: Wine[]
-      try {
-        uploaded = await bulkUpsertWines(cloudUser.id, fits.map(plainWine))
-      } catch (error) {
-        if (!isFreeCellarFullError(error)) throw error
-        noteProRefused(cloudUser.id, sentAt)
-        fits = winesWithinFreeCellar(local, false)
-        uploaded = await bulkUpsertWines(cloudUser.id, fits.map(plainWine))
+      let uploaded: Wine[] = []
+      let cellar: readonly CellarWine[] = []
+      let asPro = pro
+      for (let retried = false; ; retried = true) {
+        let fits = offered
+        if (!asPro) {
+          // Asked now: another phone may have added or removed some since this one loaded the cellar.
+          cellar = applyOutbox((await fetchCellarWines(userId)) as Wine[], loadOutbox(userId))
+          ;({ fits, waits } = splitOffer(offered, cellar))
+        }
+        if (accountRef.current !== userId) return
+        const sentAt = performance.now()
+        try {
+          uploaded = await bulkUpsertWines(userId, fits.map(plainWine))
+          break
+        } catch (error) {
+          if (retried || !isFreeCellarFullError(error)) throw error
+          noteProRefused(userId, sentAt)
+          asPro = false
+        }
       }
       // Keep anything already in the account (for example a wine logged while
       // the offer was open); the upload only adds or replaces its own ids.
       const uploadedIds = new Set(uploaded.map((wine) => wine.id))
       setWines((current) => [...current.filter((wine) => !uploadedIds.has(wine.id)), ...uploaded])
-      // Hold back only the wines that did not go up, so a later Pro upload
-      // never brings back a bottle the person has deleted since.
-      // Saved on the device, not in memory: web checkout leaves the page.
-      const kept = holdWines(cloudUser.id, holdOffered(heldWines(cloudUser.id), local, fits))
-      answerGuestCarryOver(cloudUser.id)
-      // The copy that was offered took the room.
-      if (!kept) holdWines(cloudUser.id, heldWines(cloudUser.id))
+      // The account has wines this phone hasn't shown.
+      const shown = new Set(winesRef.current.map((wine) => wine.id))
+      if (cellar.some((wine) => !shown.has(wine.id))) retryCellar()
+      const becamePro = !pro && proRef.current
+      if (uploaded.length === 0 && waits.length > 0) {
+        // Nothing went in: the offer is all there is of them until they are held.
+        if (!holdWholeOffer(userId, offered, waits)) {
+          if (goPro && !becamePro) {
+            setUploadOffer({ ...offer, behindPro: true })
+            openPaywall(proSourceFor(waits))
+          } else showError("Couldn't upload your wines. Please try again.")
+          return
+        }
+      } else {
+        // Hold back only the wines that did not go up, so a later Pro upload
+        // never brings back a bottle the person has deleted since.
+        // Saved on the device, not in memory: web checkout leaves the page.
+        const kept = holdWines(userId, holdOffered(heldWines(userId), offered, offered.filter((wine) => !waits.includes(wine))))
+        answerGuestCarryOver(userId)
+        // The copy that was offered took the room.
+        if (!kept) holdWines(userId, heldWines(userId))
+      }
+      if (accountRef.current !== userId) return
+      offerFailedRef.current = false
       setUploadOffer(null)
       sendSoon()
+      if (becamePro) return void uploadHeldBackWines()
+      // The Pro sheet says why by itself, and a toast would cover its button.
+      if (goPro) openPaywall(proSourceFor(waits))
+      else if (saidWaiting !== null && waits.length > saidWaiting) showToast(uploaded.length > 0 ? othersWait(waits.length) : fullNow(waits.length))
     } catch (e) {
       showError(failureMessage("Couldn't upload your wines.", e), e)
     } finally {
       setUploadBusy(false)
     }
+  }
+
+  /** What the sheet counts: a free account isn't told about wines it has already, unless it has them all. */
+  const offerTotal = (!pro && offerSplit && offerSplit.fits.length + offerSplit.waits.length) || (uploadOffer?.wines.length ?? 0)
+
+  /** The limit that keeps these out of a free account. */
+  function proSourceFor(waits: readonly HeldWine[]): PaywallSource {
+    return waits.length > 0 && waits.every((wine) => wine.status === 'wishlist') ? 'wishlist_full' : 'cellar_full'
+  }
+
+  /** Holds `waits`, with nothing of the offer going in. False when the phone can't: then the guest's copy stays, to be offered again. */
+  function holdWholeOffer(userId: string, offered: HeldWine[], waits: HeldWine[]): boolean {
+    const held = holdOffered(heldWines(userId), offered, offered.filter((wine) => !waits.includes(wine)))
+    if (held.length > MAX_IMPORT_WINES || !saveHeldBackWines(userId, held)) return false
+    unkeptWinesRef.current.delete(userId)
+    answerGuestCarryOver(userId)
+    return true
+  }
+
+  /** "Not now" or "Keep for later". `someWait`: the sheet said that some don't fit. */
+  function dismissOffer(offer: WineOffer, someWait: boolean) {
+    if (!cloudUser) return
+    const { fits, waits } = splitOffer(offer.wines, wines)
+    // This device's own wines stay on it after "Not now". Where nothing fits, "Keep for later" promises Pro.
+    if (someWait && (offer.fromGuest || fits.length === 0)) {
+      // Held: also when Pro came while the sheet was closing. Not held: the next launch offers them again.
+      if (holdWholeOffer(cloudUser.id, offer.wines, [...fits, ...waits])) {
+        offerFailedRef.current = false
+        if (proRef.current) void uploadHeldBackWines()
+      }
+    } else if (!offerFailedRef.current) answerGuestCarryOver(cloudUser.id)
+    setUploadOffer(null)
   }
 
   /** Everything that waits for Pro, whether the phone could keep it or not. */
@@ -4390,20 +4471,16 @@ export default function App() {
           e.target.value = ''
         }}
       />
-      {uploadOffer && (
+      {uploadOffer && offerSplit && !(uploadOffer.behindPro && paywallSource) && (
         <UploadLocalWinesSheet
-          total={uploadOffer.length}
-          fitsFree={winesWithinFreeCellar(uploadOffer, false).length}
+          total={offerTotal}
+          fitsFree={offerTotal - offerSplit.waits.length}
+          list={offerList(offerSplit)}
           pro={pro}
           busy={uploadBusy}
-          onUpload={() => void uploadLocalWines(uploadOffer)}
-          onUpgrade={() => {
-            void uploadLocalWines(uploadOffer).then(() => openPaywall('cellar_full'))
-          }}
-          onDismiss={() => {
-            if (cloudUser) answerGuestCarryOver(cloudUser.id)
-            setUploadOffer(null)
-          }}
+          onUpload={() => void bringOfferedWines(uploadOffer, false)}
+          onUpgrade={() => void bringOfferedWines(uploadOffer, true)}
+          onDismiss={(someWait) => dismissOffer(uploadOffer, someWait)}
           onLater={() => setUploadOffer(null)}
         />
       )}

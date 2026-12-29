@@ -10295,6 +10295,12 @@ html.native-ios-tab-bar .user-guide-card {
   grid-column: 1 / -1;
 }
 
+/* --safe-bottom already ends at the native tab bar's top edge, so the offer's
+   last row needs its own room above the bar (#897). */
+html.native-ios-tab-bar .upload-local-sheet {
+  padding-bottom: calc(var(--safe-bottom) + 1.1rem - var(--text-growth));
+}
+
 /* ── Cellar: one-line summary, search row, filter chips ─────────────── */
 
 .cellar-summary {

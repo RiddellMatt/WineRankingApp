@@ -15,7 +15,7 @@ const vite = await createServer({
   }],
 })
 after(() => vite.close())
-const { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, setApart, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
+const { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, setApart, splitOffer, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
 const store = (await vite.ssrLoadModule('/src/lib/heldBackWines.ts')) as typeof import('../src/lib/heldBackWines')
 const carry = (await vite.ssrLoadModule('/src/lib/guestCarryOver.ts')) as typeof import('../src/lib/guestCarryOver')
 const ended = (await vite.ssrLoadModule('/src/lib/endedAccount.ts')) as typeof import('../src/lib/endedAccount')
@@ -288,4 +288,63 @@ test("a phone too full for the held wines still brings the guest's cellar", () =
 test('a payment waiting for approval is told apart from one that failed', () => {
   for (const error of [{ code: '20', message: 'The payment is pending.' }, new Error('The payment is pending.')]) assert.equal(pending.isPaymentPending(error), true)
   for (const error of [new Error('The store is down.'), { code: '1' }, null]) assert.equal(pending.isPaymentPending(error), false)
+})
+
+const cellarOf = (tried: number, wishlist = 0) => [
+  ...Array.from({ length: tried }, (_, n) => wine(`Mine ${n}`)),
+  ...Array.from({ length: wishlist }, (_, n) => wine(`Saved ${n}`, { status: 'wishlist' })),
+]
+const at = (addedAt: number, more: Partial<HeldWine> = {}) => ({ addedAt, ...more })
+const split = (offered: HeldWine[], cellar: Wine[]) => {
+  const { fits, waits } = splitOffer(offered, cellar)
+  return [names(fits), names(waits)]
+}
+
+test('a guest offer fills the room the account has left, oldest first, and the rest waits (#897)', () => {
+  const offered = [wine('New', at(3)), wine('Old', at(1)), wine('Middle', at(2))]
+  assert.deepEqual(split(offered, cellarOf(17)), [['New', 'Old', 'Middle'], []])
+  assert.deepEqual(split(offered, cellarOf(18)), [['Old', 'Middle'], ['New']])
+  for (const full of [20, 23]) assert.deepEqual(split(offered, cellarOf(full)), [[], ['New', 'Old', 'Middle']])
+})
+
+test('the wishlist has its own room (#897)', () => {
+  const bottles = [wine('Later', at(2, { status: 'wishlist' })), wine('First', at(1, { status: 'wishlist' })), wine('Tried', at(3))]
+  assert.deepEqual(split(bottles, cellarOf(0, 4)), [['First', 'Tried'], ['Later']])
+  assert.deepEqual(split(bottles, cellarOf(20, 4)), [['First'], ['Later', 'Tried']])
+  assert.deepEqual(split(bottles, cellarOf(20, 3)), [['Later', 'First'], ['Tried']])
+  assert.deepEqual(split(bottles, cellarOf(19, 7)), [['Tried'], ['Later', 'First']])
+})
+
+test('a recorded wine is offered whatever the account has; a picked one it has exactly is not, and takes no room (#897)', () => {
+  const picked = { fromFile: true as const }
+  const offered = [wine('Mine 0', at(1)), wine('Mine 1', at(2, picked)), wine('Mine 2', at(3, { ...picked, vintage: 2012 })), wine('Mine 3', at(4, { ...picked, winery: 'Other' }))]
+  assert.deepEqual(split(offered, cellarOf(18)), [['Mine 0', 'Mine 2'], ['Mine 3']])
+  assert.deepEqual(split(offered, cellarOf(20)), [[], ['Mine 0', 'Mine 2', 'Mine 3']])
+})
+
+test('wines that an unanswered try got in need no more room and are not held (#897)', () => {
+  const offered = [wine('A', at(1)), wine('B', at(2, { fromFile: true })), wine('C', at(3))]
+  const cellar = [...cellarOf(18), offered[0], { ...offered[1], name: 'Edited since' }]
+  assert.deepEqual(split(offered, cellar), [[], ['C']])
+  const { waits } = splitOffer(offered, cellar)
+  assert.deepEqual(names(holdOffered([], offered, offered.filter((each) => !waits.includes(each)))), ['C'])
+})
+
+test('one and several waiting wines read right (#897)', () => {
+  assert.equal(othersWait(1), 'The other one stays on this device and goes in as soon as you go Pro.')
+  assert.equal(othersWait(3), 'The other 3 stay on this device and go in as soon as you go Pro.')
+})
+
+test('a tap that added none says the account filled up, for one wine and several (#897)', () => {
+  assert.equal(fullNow(1), 'Your free account is full now. The wine stays on this device and goes in as soon as you go Pro.')
+  assert.equal(fullNow(3), 'Your free account is full now. The 3 wines stay on this device and go in as soon as you go Pro.')
+})
+
+test('the offer names the one list its wines are for, and the account when they are of both kinds (#897)', () => {
+  const bottle = wine('Bottle', { status: 'wishlist' })
+  const tried = wine('Tried')
+  assert.equal(offerList({ fits: [tried], waits: [wine('Other')] }), 'cellar')
+  assert.equal(offerList({ fits: [], waits: [bottle] }), 'wishlist')
+  assert.equal(offerList({ fits: [bottle], waits: [tried] }), 'account')
+  assert.equal(offerList({ fits: [], waits: [bottle, tried] }), 'account')
 })

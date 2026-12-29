@@ -111,14 +111,12 @@ test('the last free menu scan hides the reasons, and twenty wines fill the free 
       { status: 'tried', addedAt: 1, name: 'oldest' },
       { status: 'tried', addedAt: 2, name: 'middle' },
     ],
-    false,
-    2,
+    { tried: 2, wishlist: 5 },
   )
   assert.deepEqual(
     synced.map((wine: { name: string }) => wine.name),
     ['later', 'oldest', 'middle'],
   )
-  assert.equal(cellar.winesWithinFreeCellar(synced, true, 1).length, 3)
 })
 
 test('a new top bottle prompts a share, and editing that bottle does not', () => {
