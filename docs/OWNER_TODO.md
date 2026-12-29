@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
-- [ ] [#896](https://github.com/RiddellMatt/WineRankingApp/pull/896): Import: "Go Pro, import all" brings the picked wines in after buying (#877)
 
 ### Do now, on your phone
 
@@ -55,6 +54,8 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Waiting for the next TestFlight build
 
+1. [Buy Pro from the import](#buy-pro-from-the-import-877), about 5 minutes. It checks that someone who pays there gets their wines.
+
 ### Can wait
 
 - [Renew the Apple sign-in secret by 2027-05-26](#apple-sign-in-secret-for-android-and-web-637), or Continue with Apple stops on Android and the web in late June.
@@ -64,6 +65,17 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Buy Pro from the import (#877)
+
+- [ ] **Make one Sandbox purchase from "Go Pro, import all"** (2026-12-29, issue #877). On the first TestFlight build that has this change; about 5 minutes. TestFlight purchases are free.
+  1. Ask Claude in chat for the test spreadsheet (30 rated wines) and save it to Files on the iPhone.
+  2. In Decanti, make a new account, so it is on the free plan.
+  3. More, "Import your wines", "Choose file", and pick the spreadsheet.
+  4. Tap "Go Pro, import all", start the purchase, and cancel in Apple's sheet. Close the Pro sheet. The list of wines should still be there, with nothing added to the cellar.
+  5. Tap "Go Pro, import all" again and buy. It should say "Added 30 wines", and the cellar should have each wine once.
+  6. Tell Claude what you saw, with a screenshot if anything differs.
+  Why: someone who pays from this button used to get none of their wines. It is tested with a stand-in store only; Apple's real purchase sheet needs a phone and a tap from you.
 
 ### Delete a throwaway branch (#648)
 
