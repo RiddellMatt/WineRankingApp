@@ -15,6 +15,17 @@ appId: com.northline.decanti
 - tapOn: "Continue with email"
 - tapOn: "Email"
 - inputText: "second@example.com"
+# The script switches off iOS's slide-to-type introduction, which lies over a new simulator's first keyboard.
+# If it shows anyway, this dismisses it. Its own "Continue" only: the ads consent form has one too.
+- runFlow:
+    when:
+      visible:
+        id: "UIContinuousPathIntroductionView"
+    commands:
+      - tapOn:
+          text: "Continue"
+          childOf:
+            id: "UIContinuousPathIntroductionView"
 # "next", "go" and "send" are keys of the software keyboard. Without one on the screen, the flow stops here.
 - tapOn: "[Nn]ext:?"
 - inputText: "stand-in-only"
