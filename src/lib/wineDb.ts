@@ -12,7 +12,8 @@ import { normalizePours } from './winePours'
 import { resolveWinePrices } from './winePrice'
 import { persistWinePhotos, removeWinePhotoFolder } from './winePhotos'
 import { prepareReferralForSession, retryReferralQualification } from './referrals'
-import { SAVE_WAIT_MS, stopIfCancelled, withTimeLimit, type WaitAgain } from './timeLimit'
+import type { CellarWine } from './heldImport'
+import { photoWaitMs, SAVE_WAIT_MS, stopIfCancelled, withTimeLimit, type WaitAgain } from './timeLimit'
 
 function wineStatusFromRow(raw: string | null | undefined): WineStatus {
   return raw === 'wishlist' ? 'wishlist' : 'tried'
@@ -27,12 +28,13 @@ export function ensureWineId(wine: Wine): Wine {
   return { ...wine, id: crypto.randomUUID() }
 }
 
+const scaleFromRow = (row: Pick<WineRow, 'rating_scale'>) => (row.rating_scale === 10 ? 10 : 5)
+const enjoymentFromRow = (row: Pick<WineRow, 'rating' | 'rating_enjoyment' | 'rating_scale'>) =>
+  toTenPoint(row.rating_enjoyment != null ? Number(row.rating_enjoyment) : Number(row.rating), scaleFromRow(row))
+
 export function wineFromRow(row: WineRow): Wine {
-  const scale = row.rating_scale === 10 ? 10 : 5
-  const enjoyment = toTenPoint(
-    row.rating_enjoyment != null ? Number(row.rating_enjoyment) : Number(row.rating),
-    scale,
-  )
+  const scale = scaleFromRow(row)
+  const enjoyment = enjoymentFromRow(row)
   const wine: Wine = {
     id: row.id,
     name: row.name,
@@ -118,6 +120,30 @@ export async function fetchWines(userId: string): Promise<Wine[]> {
       .order('added_at', { ascending: false })
     if (error) throw error
     return (data as WineRow[]).map(wineFromRow)
+  })
+}
+
+const CELLAR_PAGE = 1000
+
+/** What the wines in the account are recognised by, all of them: a single read stops at the server's row limit. */
+export async function fetchCellarWines(userId: string): Promise<CellarWine[]> {
+  return withTimeLimit(SAVE_WAIT_MS, async (signal, waitAgain) => {
+    const wines: CellarWine[] = []
+    for (;;) {
+      const { data, error } = await getSupabase()
+        .from('wines')
+        .select('id, name, winery, vintage, region, status, tried_on, rating, rating_enjoyment, rating_scale')
+        .eq('user_id', userId)
+        .order('id')
+        .range(wines.length, wines.length + CELLAR_PAGE - 1)
+        .abortSignal(signal)
+      if (error) throw error
+      wines.push(...(data as WineRow[]).map(({ id, name, winery, vintage, region, status, ...row }) => ({
+        id, name, winery, vintage, region, status: wineStatusFromRow(status), triedOn: normalizeTriedOn(row.tried_on), ratingEnjoyment: enjoymentFromRow(row),
+      })))
+      if (data.length !== CELLAR_PAGE) return wines
+      waitAgain()
+    }
   })
 }
 
@@ -214,22 +240,29 @@ export async function bulkUpsertWines(
   userId: string,
   wines: Wine[],
   pref?: RankingPreference,
+  { signal, waitAgain }: { signal?: AbortSignal; waitAgain?: WaitAgain } = {},
 ): Promise<Wine[]> {
   if (wines.length === 0) return []
   for (const wine of wines) assertCleanText(wine.notes)
   const prepared = wines.map(ensureWineId)
   const normalized: Wine[] = []
   for (const wine of prepared) {
-    normalized.push(await persistWinePhotos(userId, wine))
+    normalized.push(await persistWinePhotos(userId, wine, signal, waitAgain))
   }
   const resolved = pref ?? resolveRankingPreference()
   const rows = normalized.map((w) => wineToRow(userId, w, resolved))
   await prepareReferralForSession()
+  waitAgain?.()
   // Large imports go up in batches so no single request is too big.
   for (let i = 0; i < rows.length; i += UPSERT_BATCH) {
-    const { error } = await getSupabase().from('wines').upsert(rows.slice(i, i + UPSERT_BATCH))
+    stopIfCancelled(signal)
+    const batch = rows.slice(i, i + UPSERT_BATCH)
+    waitAgain?.(photoWaitMs(JSON.stringify(batch)))
+    const write = getSupabase().from('wines').upsert(batch)
+    const { error } = await (signal ? write.abortSignal(signal) : write)
     if (error) throw error
   }
+  waitAgain?.()
   if (rows.some((row) => row.status === 'tried' && Number(row.rating) > 0)) {
     try {
       await retryReferralQualification()

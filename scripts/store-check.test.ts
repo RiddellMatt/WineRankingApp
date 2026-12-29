@@ -302,3 +302,15 @@ test('a purchase or restore the server answers "not Pro" to says it is not linke
   fake.sync = async () => ({ synced: true, isPro: true })
   assert.deepEqual(await both(), [{ status: 'purchased' }, { restored: true }])
 })
+
+test('a payment waiting for approval is noted, also when the second way to buy then fails another way (#877)', async () => {
+  const pending = async () => ((await vite.ssrLoadModule('/src/lib/pendingPurchase.ts')) as typeof import('../src/lib/pendingPurchase.ts')).purchasePending()
+  const failing = async (error: unknown) => {
+    const store = await start()
+    fake.before.purchasePackage = () => { throw error }
+    await assert.rejects(store.purchaseDecantiPro('annual'))
+    return pending()
+  }
+  assert.equal(await failing(Object.assign(new Error('The payment is pending.'), { code: '20' })), true)
+  assert.equal(await failing(new Error('The store is down.')), false)
+})
