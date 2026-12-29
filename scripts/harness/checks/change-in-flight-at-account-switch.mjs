@@ -19,6 +19,8 @@ export const check = async () => {
     } }
     await withApp({ account: 'free', emailAccount: 'pro', routes }, async (page) => {
       await deleteWine(page, 'Barolo Riserva')
+      // Gone before the connection is: still queued, it would be the first entry, where the typed wine is looked for.
+      await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key) ?? '[]').length === 0, `decanti.cellar-outbox.v1.${USER_ID}`, { timeout: 15_000 })
       await page.context().route('**/storage/v1/object/wine-photos/**', async (route) => {
         if (stuck === 'photo' && route.request().method() === 'POST') await hold()
         return route.fallback()

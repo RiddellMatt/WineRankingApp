@@ -81,6 +81,8 @@ export const check = async () => {
         await fillOutbox(page, [NAME_21])
         await page.reload()
         await page.locator('.toast').filter({ hasText: "didn't fit in your free cellar" }).waitFor()
+        // The list has to be drawn first: before that, the refused wine is missing too and the count is 0.
+        await wineCard(page, 'Offline Malbec').waitFor()
         await wineCard(page, NAME_21).waitFor({ state: 'detached' })
         assert.deepEqual([await outbox(page), (await segments(page))[0]], [[], `Tried (${OVER})`], 'a queued new wine')
 
