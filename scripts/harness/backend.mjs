@@ -253,6 +253,9 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
 
   return {
     session,
+    /** What the email account's profile says, to change before that person signs in. */
+    emailProfile: second && second.profile,
+    profile,
     handle({ method, url: rawUrl, headers = {}, body = null }) {
       const url = new URL(rawUrl)
       const request = { method, url, headers, body }

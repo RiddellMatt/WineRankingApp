@@ -25,7 +25,7 @@ import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import sharp from 'sharp'
-import { createStandIn, FRIEND_FLOW } from './harness/standIn.mjs'
+import { createStandIn, FRIEND_FLOW, PHOTO_FLOW, REFUSED_FRIEND } from './harness/standIn.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const { chromium } = createRequire(import.meta.url)(join(execSync('npm root -g').toString().trim(), 'playwright'))
@@ -104,6 +104,10 @@ function pretendPhone({ screen, seeded, loseWines, loseWhenClosed, slowForm, css
       'never sends the removal': (at, init, go) => (at === 'DELETE /rest/v1/wines' ? Promise.resolve(new Response(null, { status: 204 })) : go()),
       'removes it twice': (at, init, go) => (at === 'DELETE /rest/v1/wines' ? go().then(() => go()) : go()),
       'looks the address up twice': (at, init, go) => (at === 'POST /functions/v1/find-friend' ? go().then(() => go()) : go()),
+      'sends the friend request twice': (at, init, go) => (at === 'POST /rest/v1/friendships' ? go().then(() => go()) : go()),
+      'sends the photo twice': (at, init, go) => (at.startsWith('POST /storage/v1/object/avatars/') ? go().then(() => go()) : go()),
+      'is slow to give up': (at, init, go) => go().catch((error) => new Promise((_, fail) => setTimeout(() => fail(error), 6000))),
+      'loses the reason': (at, init, go) => go().catch(() => Promise.reject(new TypeError('Something else'))),
       'sends no token with the wine': (at, init, go) => {
         if (at !== 'POST /rest/v1/wines') return go()
         const headers = new Headers(init.headers)
@@ -330,30 +334,145 @@ const touchField = async (field, lowest) => {
   if (y < 20 || y + height > lowest) throw new Error(`a tap would miss ${field}: it is at ${y.toFixed(0)} to ${(y + height).toFixed(0)}`)
   await field.click()
 }
-const friendNotFound = async (page) => {
+const typeSignIn = async (page, { email, password }, flow) => {
   await press(page.getByRole('button', { name: 'Continue with email' }))
   await touchField(page.getByLabel('Email', { exact: true }), 667)
-  await page.keyboard.type(FRIEND_FLOW.email)
+  // The flow needs the keyboard up before it can tap its keys. Typed sooner, the page is scrolled as for nobody.
+  await page.waitForTimeout(800)
+  await page.keyboard.type(email)
   // The keyboard's "next", "go" and "send" are one key, Enter to the page.
   await page.keyboard.press('Enter')
-  await page.keyboard.type(FRIEND_FLOW.password)
+  await page.keyboard.type(password)
   await page.waitForTimeout(800)
-  await picture(page, 'friend-not-found-sign-in')
+  await picture(page, `${flow}-sign-in`)
   await page.keyboard.press('Enter')
+}
+const signedInEmpty = async (page) => {
   await page.waitForFunction(() => window.notificationsAsked === 1, null, { timeout: 15_000 })
   await page.getByText('Tried (0)').waitFor()
   await page.waitForTimeout(1500)
+}
+const askFriend = async (page, address, flow) => {
+  await typeSignIn(page, FRIEND_FLOW, flow)
+  await signedInEmpty(page)
   await page.evaluate(() => window.tapTab('friends'))
   await press(page.getByRole('button', { name: 'Friends', exact: true }))
   await page.getByText('Add a friend').waitFor()
-  await picture(page, 'friend-not-found-friends')
+  await picture(page, `${flow}-friends`)
   await touchField(page.getByPlaceholder('friend@example.com'), 583)
-  await page.keyboard.type(FRIEND_FLOW.friend)
+  await page.keyboard.type(address)
   await page.waitForTimeout(800)
-  await picture(page, 'friend-not-found-typed')
+  await picture(page, `${flow}-typed`)
   await page.keyboard.press('Enter')
+}
+const friendNotFound = async (page) => {
+  await askFriend(page, FRIEND_FLOW.friend, 'friend-not-found')
   await page.getByText('No account found with that email.').waitFor()
 }
+const friendRequestFails = async (page, mode) => {
+  await askFriend(page, REFUSED_FRIEND.email, 'friend-request-fails')
+  await page.getByText("Couldn't send the request. Please try again.").waitFor()
+  await page.waitForTimeout(1500)
+  await picture(page, 'friend-request-fails-refused')
+  await mode('drop&after-seen=friend-refused:keyboard-up')
+  await page.keyboard.press('Enter')
+  await page.getByText("Couldn't send the request. You're offline or the connection dropped.").waitFor()
+}
+/** The app moves the shorter reply into view, but not the longer one that takes its place. */
+const longReplyTooLow = (page, mode) => friendRequestFails(page, async (set) => {
+  await mode(set)
+  await page.addStyleTag({ content: '.friends-add .form-error{position:relative;top:200px}' })
+  await page.evaluate(() => void (Element.prototype.scrollIntoView = () => {}))
+})
+const wayInUnreachable = async (page, mode) => {
+  await mode('drop')
+  await press(page.getByRole('button', { name: 'Try it first, no account needed' }))
+  await page.getByText('You need a connection to sign in or try Decanti.').waitFor()
+  await page.waitForTimeout(1500)
+  await picture(page, 'way-in-unreachable-welcome')
+  await typeSignIn(page, FRIEND_FLOW, 'way-in-unreachable')
+  await page.getByText("Couldn't reach Decanti.").waitFor()
+  await page.waitForTimeout(1500)
+  await picture(page, 'way-in-unreachable-form')
+}
+/** The home screen, and back. The page can't tell this from the real thing; a phone also stops it running meanwhile. */
+const inFront = (page, yes) => page.evaluate((state) => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' })
+  document.dispatchEvent(new Event('visibilitychange'))
+}, yes ? 'visible' : 'hidden')
+const unsentComesBack = async (page, mode, _seconds, leaveApp = inFront) => {
+  await tryItFirst(page)
+  await mode('drop')
+  await typeIn(page, 'Simulator Red')
+  await addToCellar(page)
+  await savedAndDone(page)
+  await line(page, "1 change hasn't reached your account yet")
+  await picture(page, 'unsent-comes-back-unsent')
+  await mode('normal&after-seen=line:1:unsent:1')
+  await lineGoes(page)
+  await mode('drop&after-seen=cellar:1:Simulator-Red')
+  await typeIn(page, 'Second Red')
+  await addToCellar(page)
+  await savedAndDone(page)
+  await line(page, "1 change hasn't reached your account yet")
+  await page.waitForTimeout(1000)
+  await leaveApp(page, false)
+  await mode('normal')
+  await page.waitForTimeout(3000)
+  await leaveApp(page, true)
+  await lineGoes(page)
+}
+/** Left and returned to before the first tap, with nothing unsent: the app has nothing to tell, so the flow has to pass. */
+const leftFirst = (steps) => async (page, ...rest) => {
+  await page.getByRole('button', { name: 'Continue with email' }).waitFor()
+  await inFront(page, false)
+  await inFront(page, true)
+  await steps(page, ...rest)
+}
+const pickPhoto = async (page) => {
+  const button = page.getByRole('button', { name: 'Change photo' })
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(button)])
+  await chooser.setFiles({ name: 'IMG_0007.jpeg', mimeType: 'image/jpeg', buffer: MENU })
+}
+const removePhoto = async (page) => {
+  await press(page.getByRole('button', { name: 'Remove', exact: true }))
+  await press(page.getByRole('button', { name: 'Remove photo' }))
+}
+const photoUnreachable = async (page, mode) => {
+  await typeSignIn(page, PHOTO_FLOW, 'photo-unreachable')
+  await signedInEmpty(page)
+  await page.evaluate(() => window.tapTab('more'))
+  // As the flow's swipes do: a fifth of the screen at a time, until the row three below shows.
+  const row = page.getByRole('button', { name: /^App tour/ })
+  await row.waitFor()
+  for (let n = 0; n < 15 && (await row.boundingBox()).y > 660; n++) await page.evaluate(() => document.querySelector('.settings-menu').closest('.content').scrollBy(0, 133))
+  await press(page.getByRole('button', { name: /^Edit profile/ }))
+  await page.getByRole('button', { name: 'Change photo' }).waitFor()
+  await mode('drop')
+  await removePhoto(page)
+  await page.getByText("Couldn't remove your profile photo. You're offline").waitFor()
+  await page.waitForTimeout(1500)
+  await picture(page, 'photo-unreachable-remove')
+  await mode('drop&after-seen=photo-said:remove-failed')
+  await pickPhoto(page)
+  await page.getByText("Couldn't update your profile photo. You're offline").waitFor()
+  await page.waitForTimeout(1500)
+  await picture(page, 'photo-unreachable-change')
+  await mode('normal&after-seen=photo-said:change-failed')
+  await pickPhoto(page)
+  await page.getByText('Profile photo updated.').waitFor()
+  await page.waitForTimeout(1500)
+  await picture(page, 'photo-unreachable-changed')
+  await mode('normal&after-seen=photo-said:changed')
+  await removePhoto(page)
+  await page.getByText('Profile photo removed.').waitFor()
+}
+const REFUSED = { flow: 'friend-request-fails', screen: 'welcome', steps: friendRequestFails, keyboard: 260 }
+const LARGEST = ':root{font-size:24px!important}'
+const WAY_IN = { flow: 'way-in-unreachable', screen: 'welcome', steps: wayInUnreachable, keyboard: 260, css: LARGEST }
+const UNSENT = { flow: 'unsent-comes-back', screen: 'welcome', steps: unsentComesBack }
+const PHOTO = { flow: 'photo-unreachable', screen: 'welcome', steps: photoUnreachable, keyboard: 260 }
 const NO_FRIEND = { flow: 'friend-not-found', screen: 'welcome', steps: friendNotFound, keyboard: 260 }
 const NO_ANSWER = { flow: 'save-no-answer', screen: 'welcome', steps: saveNoAnswer }
 const EXPIRED = { flow: 'expired-guest', screen: 'welcome', steps: expiredGuest }
@@ -431,10 +550,42 @@ const CASES = [
   { ...UNREACHABLE, name: 'the message never comes', steps: neverSaysSo, fails: 'line:2:unreachable' },
   { ...NO_FRIEND, name: 'as it is' },
   { ...NO_FRIEND, name: 'the reply stays behind the keyboard', css: '.content{scroll-padding-bottom:0!important}', fails: 'friend-reply:keyboard-up', logsFail: true },
+  { ...NO_FRIEND, name: 'the app is left and returned to first', steps: leftFirst(friendNotFound) },
+  { ...NO_FRIEND, name: 'the reply is cut off inside its box', css: '.friends-add .form-error{max-height:14px;overflow:hidden}', fails: 'friend-reply:keyboard-up', logsFail: true },
   { ...NO_FRIEND, name: 'no keyboard comes up', keyboard: 0, fails: 'friend-reply:keyboard-up' },
   { ...NO_FRIEND, name: 'only the thin bar of a hardware keyboard comes up', keyboard: 55, fails: 'friend-reply:keyboard-up' },
   { ...NO_FRIEND, name: 'the address is looked up twice', app: 'looks the address up twice', says: /2 addresses were looked up, not 1/ },
+  { ...REFUSED, name: 'as it is' },
+  { ...REFUSED, name: 'the reply stays behind the keyboard', css: '.content{scroll-padding-bottom:0!important}', fails: 'friend-refused:keyboard-up', logsFail: true },
+  { ...REFUSED, name: 'only the longer reply stays behind the keyboard', steps: longReplyTooLow, fails: 'friend-dropped:keyboard-up', logsFail: true },
+  { ...REFUSED, name: 'the reply is cut off inside its box', css: '.friends-add .form-error{max-height:14px;overflow:hidden}', fails: 'friend-refused:keyboard-up', logsFail: true },
+  { ...REFUSED, name: 'no keyboard comes up', keyboard: 0, fails: 'friend-refused:keyboard-up' },
+  { ...REFUSED, name: 'the request is sent twice', app: 'sends the friend request twice', says: /2 friend requests came, not 1/ },
+  { ...REFUSED, name: 'the server stays in reach', modes: { 'drop&after-seen=friend-refused:keyboard-up': 'normal' }, fails: 'friend-dropped:keyboard-up', says: /no second try was dropped/ },
+  { ...WAY_IN, name: 'as it is' },
+  { ...WAY_IN, name: 'the welcome screen’s message is under the clock', css: `${LARGEST}.auth-notice p{position:relative;top:-140px}`, fails: 'way-in-said:24', logsFail: true },
+  { ...WAY_IN, name: 'the form’s message is behind the keyboard', css: `${LARGEST}.auth-email-step .form-error{position:relative;top:60px}`, fails: 'email-said:keyboard-up:24', logsFail: true },
+  { ...WAY_IN, name: 'the welcome screen’s message is cut off inside its box', css: `${LARGEST}.auth-choices .auth-notice p{max-height:30px;overflow:hidden}`, fails: 'way-in-said:24', logsFail: true },
+  { ...WAY_IN, name: 'the form’s message is cut off inside its box', css: `${LARGEST}.auth-email-step .form-error{max-height:30px;overflow:hidden}`, fails: 'email-said:keyboard-up:24', logsFail: true },
+  { ...WAY_IN, name: 'the button says nothing', css: `${LARGEST}.auth-choices .auth-notice{display:none}`, fails: 'way-in-said:24' },
+  { ...WAY_IN, name: 'the text is not at its largest', css: ':root{font-size:16px!important}', fails: 'way-in-said:24' },
+  { ...WAY_IN, name: 'the server stays in reach', modes: { drop: 'normal' }, fails: 'way-in-said:24', says: /1 guest accounts were made/ },
+  { ...UNSENT, name: 'as it is' },
+  { ...UNSENT, name: 'the server never comes back while the app is open', modes: { 'normal&after-seen=line:1:unsent:1': 'drop' }, fails: 'line-gone:1' },
+  { ...UNSENT, name: 'the server never comes back while the app is away', modes: { normal: 'drop' }, fails: 'line-gone:1:after-background', says: /"Second Red" arrived 0 times, not once/ },
+  { ...UNSENT, name: 'the app is never left', steps: (page, mode) => unsentComesBack(page, mode, 0, async () => {}), fails: 'background:1' },
+  { ...UNSENT, name: 'the app is left and returned to first', steps: leftFirst(unsentComesBack) },
+  { ...UNSENT, name: 'a wine is sent twice', app: 'sends the wine twice', says: /"Simulator Red" arrived 2 times, not once/ },
+  { ...UNSENT, name: 'the server stays in reach', modes: { drop: 'normal' }, fails: 'line:1:unsent:1', says: /no try to save "Simulator Red" was dropped/ },
+  { ...PHOTO, name: 'as it is' },
+  { ...PHOTO, name: 'the app is slow to say so', app: 'is slow to give up', fails: 'photo-said:remove-failed', logsFail: true },
+  { ...PHOTO, name: 'the app does not know a lost connection when it sees one', app: 'loses the reason', fails: 'photo-said:unknown', logsFail: true },
+  { ...PHOTO, name: 'the message is off the screen', css: '.account-flash{position:relative;top:-200px}', fails: 'photo-said:remove-failed', logsFail: true },
+  { ...PHOTO, name: 'the message is cut off inside its box', css: '.account-flash p{max-height:14px;overflow:hidden}', fails: 'photo-said:remove-failed', logsFail: true },
+  { ...PHOTO, name: 'the new photo is sent twice', app: 'sends the photo twice', says: /2 photos came, not 1/ },
+  { ...PHOTO, name: 'the server stays in reach', modes: { drop: 'normal' }, fails: 'photo-said:remove-failed', says: /0 photo changes were dropped/ },
   { ...GUEST, name: 'as it is' },
+  { ...GUEST, name: 'the app is left and returned to first', steps: leftFirst(firstRunAsGuest) },
   { ...GUEST, name: 'nothing is listening', steps: async () => {}, server: 'off', fails: 'server-reached' },
   { ...GUEST, name: 'the web view may not read the answers', steps: async () => {}, server: 'no permission', fails: 'server-reached', says: /only the web view's permission request/, asks: 'connection' },
   { ...GUEST, name: 'there is no way in without an account', steps: async () => {}, css: '.auth-guest{pointer-events:none}', fails: 'welcome' },

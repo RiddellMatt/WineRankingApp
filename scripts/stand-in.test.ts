@@ -7,7 +7,7 @@ import { after, test } from 'node:test'
 import { createServer } from 'vite'
 import { TEST_SERVER_KEY } from '../src/lib/testServer.ts'
 import { SECOND_USER_ID } from './harness/backend.mjs'
-import { createStandIn, FRIEND_FLOW } from './harness/standIn.mjs'
+import { createStandIn, FRIEND_FLOW, PHOTO_FLOW, REFUSED_FRIEND } from './harness/standIn.mjs'
 
 // The simulator's stand-in server (#648) over real HTTP, and what decides
 // whether a build of the app may use one.
@@ -363,6 +363,115 @@ test('friend-not-found passes on one sign-in and one lookup as typed, and fails 
   const flow = readFileSync(new URL('../mobile/flows/friend-not-found.yaml', import.meta.url), 'utf8')
   assert.deepEqual([...flow.matchAll(/^- inputText: "(.*)"$/gm)].map(([, typed]) => typed), [FRIEND_FLOW.email, FRIEND_FLOW.password, FRIEND_FLOW.friend])
   assert.ok(!/tapOn: ".*(request|Sign in)/.test(flow))
+})
+
+// ------------------------------ the flows that keep the app open (#648, second part)
+
+type Person = { token: string; id: string }
+const signIn = async (server: Server, { email, password } = FRIEND_FLOW as { email: string; password: string }): Promise<Person> => {
+  const { access_token: token, user } = await (await server.ask('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } })).json() as { access_token: string; user: { id: string } }
+  return { token, id: user.id }
+}
+const find = (server: Server, { token }: Person, email = REFUSED_FRIEND.email) => server.ask('/functions/v1/find-friend', { method: 'POST', token, body: { email } })
+const request = (server: Server, { token, id }: Person, to = REFUSED_FRIEND.id) => server.ask('/rest/v1/friendships', { method: 'POST', token, body: { requester_id: id, addressee_id: to } })
+const who = (server: Server, { token }: Person) => outcome(server.ask('/auth/v1/user', { token }))
+const PHOTO_AT = `avatars/${SECOND_USER_ID}/avatar.jpg`
+const upload = (server: Server, { token }: Person, { path = PHOTO_AT, starts = [0xff, 0xd8, 0xff], size = 2000 } = {}) =>
+  fetch(`${server.at}/storage/v1/object/${path}`, { method: 'POST', body: Buffer.concat([Buffer.from(starts), Buffer.alloc(size)]), headers: { apikey: TEST_SERVER_KEY, authorization: `Bearer ${token}` } })
+const setPhoto = (server: Server, { token, id }: Person, url: string | null) => server.ask(`/rest/v1/profiles?id=eq.${id}`, { method: 'PATCH', token, body: { avatar_url: url } })
+const newPhoto = (server: Server) => `${server.at}/storage/v1/object/public/${PHOTO_AT}?v=2`
+
+type Step = (server: Server, person: Person) => Promise<unknown>
+const OPEN_STORIES: Record<string, { begin: (server: Server) => Promise<Person>; steps: Record<string, Step>; breaks: [string, Record<string, Step>, RegExp][] }> = {
+  'friend-request-fails': {
+    begin: (server) => signIn(server),
+    steps: { find, request, drop: (server) => server.mode('drop'), again: (server, person) => outcome(find(server, person)) },
+    breaks: [
+      ['the request never came', { request: async () => {} }, /: 0 friend requests came, not 1$/],
+      ['it came twice', { request: async (server, person) => { await request(server, person); await request(server, person) } }, /: 2 friend requests came, not 1$/],
+      ['it was for someone else', { request: (server, person) => request(server, person, SECOND_USER_ID) }, /: a friend request is not from this person to the one they typed$/],
+      ['another address', { find: (server, person) => find(server, person, 'nobody@example.com') }, /: "nobody@example\.com" was looked up, not "refused@example\.com"$/],
+      ['no second try', { again: async () => {} }, /: no second try was dropped$/],
+      ['a wine changed', { request: async (server, person) => { await request(server, person); await server.save(person) } }, /: a wine was changed$/],
+    ],
+  },
+  'way-in-unreachable': {
+    begin: async () => ({ token: '', id: '' }),
+    steps: { drop: (server) => server.mode('drop'), tryIt: (server) => outcome(server.ask('/auth/v1/settings')), signIn: (server) => signIn(server).catch(() => {}) },
+    breaks: [
+      ['never out of reach', { drop: async () => {} }, /: somebody signed in; no connection check was dropped, so "Try it first" was never refused; no sign-in was dropped$/],
+      ['no sign-in', { signIn: async () => {} }, /: no sign-in was dropped$/],
+      ['Try it first not tapped', { tryIt: async () => {} }, /: no connection check was dropped, so "Try it first" was never refused$/],
+      ['a guest asked for all the same', { tryIt: async (server) => { await outcome(server.ask('/auth/v1/settings')); await outcome(server.ask('/auth/v1/signup', { method: 'POST', body: {} })) } }, /: a guest account was asked for without a connection$/],
+      ['a guest made', { drop: async (server) => { await server.guest(); await server.mode('drop') } }, /: 1 guest accounts were made$/],
+    ],
+  },
+  'unsent-comes-back': {
+    begin: (server) => server.guest(),
+    steps: {
+      drop: (server) => server.mode('drop'), try: (server, person) => outcome(server.beginSave(person)), back: (server) => server.mode('normal'), first: (server, person) => wine(server, person as Guest, 'w1', 'Simulator Red'),
+      dropAgain: (server) => server.mode('drop'), tryAgain: (server, person) => outcome(server.beginSave(person)), backAgain: (server) => server.mode('normal'), second: (server, person) => wine(server, person as Guest, 'w2', 'Second Red'),
+    },
+    breaks: [
+      ['the first wine never came', { first: async () => {} }, /"Simulator Red" arrived 0 times, not once/],
+      ['the second came twice', { second: async (server, person) => { await wine(server, person as Guest, 'w2', 'Second Red'); await wine(server, person as Guest, 'w2', 'Second Red') } }, /: "Second Red" arrived 2 times, not once$/],
+      ['the first save got through', { try: async () => {} }, /: no try to save "Simulator Red" was dropped$/],
+      ['the second save got through', { tryAgain: async () => {} }, /: no try to save "Second Red" was dropped$/],
+      ['a wine removed', { second: async (server, person) => { await wine(server, person as Guest, 'w2', 'Second Red'); await removeWine(server, person as Guest, 'w1') } }, /: a wine was removed$/],
+    ],
+  },
+  'photo-unreachable': {
+    begin: (server) => signIn(server, PHOTO_FLOW),
+    steps: {
+      drop: (server) => server.mode('drop'), remove: who, change: who, back: (server) => server.mode('normal'),
+      upload, saved: (server, person) => setPhoto(server, person, newPhoto(server)), removed: (server, person) => setPhoto(server, person, null),
+    },
+    breaks: [
+      ['one change got no further than the phone', { change: async () => {} }, /: 1 photo changes were dropped, not 2 or more$/],
+      ['two photos', { upload: async (server, person) => { await upload(server, person); await upload(server, person) } }, /: 2 photos came, not 1$/],
+      ['no JPEG', { upload: (server, person) => upload(server, person, { starts: [1, 2, 3] }) }, /: the photo came as avatars\/\S+\/avatar\.jpg \(no JPEG, 2003 bytes\)$/],
+      ['an empty one', { upload: (server, person) => upload(server, person, { size: 0 }) }, /\(JPEG, 3 bytes\)$/],
+      ['someone else’s place', { upload: (server, person) => upload(server, person, { path: 'avatars/someone/avatar.jpg' }) }, /: the photo came as avatars\/someone\/avatar\.jpg \(JPEG, 2003 bytes\)$/],
+      ['the profile never changed', { saved: async () => {} }, /: the profile's photo became none, not the new one, then none$/],
+      ['the photo never removed', { removed: async () => {} }, /: the profile's photo became the new one, not the new one, then none$/],
+      ['another address for it', { saved: (server, person) => setPhoto(server, person, 'https://example.com/x.jpg') }, /: the profile's photo became https:\/\/example\.com\/x\.jpg, then none, not the new one, then none$/],
+    ],
+  },
+}
+
+test('each flow that keeps the app open passes on what the server should see, and fails by name on anything else', async () => {
+  const play = async (flow: string, instead: Record<string, Step> = {}) => {
+    const server = await standIn()
+    assert.match(await server.verdict(flow), /^DECANTI_SERVER_CHECK FAIL /, `${flow} passes before anything happened`)
+    const person = await OPEN_STORIES[flow].begin(server)
+    for (const step of Object.values({ ...OPEN_STORIES[flow].steps, ...instead })) await step(server, person)
+    return server.verdict(flow)
+  }
+  await Promise.all(Object.entries(OPEN_STORIES).flatMap(([flow, { steps, breaks }]) => [
+    play(flow).then((line) => assert.match(line, new RegExp(`^DECANTI_SERVER_CHECK PASS name=${flow} `))),
+    ...breaks.map(async ([name, instead, says]) => {
+      for (const step of Object.keys(instead)) assert.ok(step in steps, step)
+      const line = await play(flow, instead)
+      assert.match(line, /^DECANTI_SERVER_CHECK FAIL /, `${flow}, ${name}`)
+      assert.match(line, says, `${flow}, ${name}`)
+    }),
+  ]))
+})
+
+test('those flows type in what the server knows, and only photo-unreachable’s person has a photo', async () => {
+  const typed = (flow: string) => [...readFileSync(new URL(`../mobile/flows/${flow}.yaml`, import.meta.url), 'utf8').matchAll(/^- inputText: "(.*)"$/gm)].map(([, text]) => text)
+  assert.deepEqual(typed('friend-request-fails'), [FRIEND_FLOW.email, FRIEND_FLOW.password, REFUSED_FRIEND.email])
+  assert.deepEqual(typed('way-in-unreachable'), [FRIEND_FLOW.email, FRIEND_FLOW.password])
+  assert.deepEqual(typed('photo-unreachable'), [PHOTO_FLOW.email, PHOTO_FLOW.password])
+  assert.deepEqual(typed('unsent-comes-back'), ['Simulator Red', 'Second Red'])
+  for (const [flow, photo] of [[PHOTO_FLOW, true], [FRIEND_FLOW, false]] as const) {
+    const server = await standIn()
+    const person = await signIn(server, flow)
+    const [profile] = await (await server.ask(`/rest/v1/profiles?select=*&id=eq.${person.id}`, { token: person.token })).json() as { avatar_url: string | null }[]
+    assert.equal(Boolean(profile.avatar_url), photo)
+    // The page reads it with neither key nor token, and it is a picture.
+    if (profile.avatar_url) assert.equal((await fetch(profile.avatar_url)).status, 200)
+  }
 })
 
 test('it answers the web view’s permission request, and tells that apart from the request itself', async () => {

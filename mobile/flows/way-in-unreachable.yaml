@@ -1,0 +1,48 @@
+# Signed out, with the server out of reach (#452 A, #648): "Try it first" says why it did nothing, and so does the email
+# form with the keyboard up. Each message has to be whole on the screen, below the clock and above the keyboard.
+# Only the largest text settles this: SIM_TEXT_SIZES=accessibility-extra-extra-extra-large.
+# screen: welcome
+# fresh: yes
+# server: yes
+# needs: server-reached start-empty welcome way-in-said:24 email-said:keyboard-up:24
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=drop').ok}
+- tapOn: "Try it first, no account needed"
+- extendedWaitUntil:
+    visible: "You need a connection to sign in or try Decanti\\..*"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: welcome
+- tapOn: "Continue with email"
+- tapOn: "Email"
+- inputText: "second@example.com"
+# The script switches off iOS's slide-to-type introduction, which lies over a new simulator's first keyboard.
+# If it shows anyway, this dismisses it. Its own "Continue" only: the ads consent form has one too.
+- runFlow:
+    when:
+      visible:
+        id: "UIContinuousPathIntroductionView"
+    commands:
+      - tapOn:
+          text: "Continue"
+          childOf:
+            id: "UIContinuousPathIntroductionView"
+# "next", "go" and "send" are keys of the software keyboard. Without one on the screen, the flow stops here.
+- tapOn: "[Nn]ext:?"
+- inputText: "stand-in-only"
+- takeScreenshot: sign-in
+- tapOn: "[Gg]o"
+# Maestro would call it visible behind the keyboard too: what counts is email-said, which the app measures.
+- extendedWaitUntil:
+    visible: "Couldn.t reach Decanti\\..*"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: form
