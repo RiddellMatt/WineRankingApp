@@ -484,7 +484,9 @@ function ratingScale(source: ImportSource, ratings: string[]): 5 | 10 | 100 {
   if (source === 'vivino') return 5
   if (source === 'cellartracker') return 100
   const highest = highestPlainRating(ratings)
-  if (highest <= 5 && !ratings.some((rating) => splitRating(rating).outOf === 10)) return 5
+  // "2026/5/10" is a date: a slash before the last one gives it away.
+  const outOfTen = ratings.map(splitRating).some(({ score, outOf }) => outOf === 10 && !score.includes('/'))
+  if (highest <= 5 && !outOfTen) return 5
   if (highest <= 10) return 10
   return 100
 }

@@ -410,6 +410,8 @@ test('plain ratings are not put on a smaller scale than a fraction out of 10 bes
   assert.deepEqual(scores('4/5', '3'), [8, 6])
   assert.deepEqual(scores('92/100', '4'), [lib.toDecantiScore('92', 100), 8])
   assert.deepEqual(scores('92/100', '8', '6'), [lib.toDecantiScore('92', 100), 8, 6])
+  // A date typed into a rating cell ends like a fraction, and is no evidence of one.
+  assert.equal(scores('4', '2026/5/10')[0], 8)
 })
 
 test('reads a denominator written with a decimal (#878)', () => {
