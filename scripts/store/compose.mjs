@@ -30,15 +30,17 @@ const MIN_CARD = 4
 /** Every finished file, in store order. */
 export const FILES = [
   ...SETS.flatMap((set) => SHOTS.map((shot) => ({
-    file: `${set.id}/${shot.id}.png`, set: set.id, shot: shot.id, theme: themeOf(shot.id), width: set.width, height: set.height,
+    file: `${set.id}/${shot.id}.png`, set: set.id, shot: shot.id, account: shot.account, theme: themeOf(shot.id), width: set.width, height: set.height,
     caption: shot.caption, lines: LINES[shot.id], ...(shot.note ? { note: shot.note } : {}), ...(set.id === 'play' ? { alt: shot.alt } : {}),
   }))),
   { file: `play/${FEATURE.id}.png`, set: 'play', shot: FEATURE.id, theme: 'white', width: FEATURE.width, height: FEATURE.height, caption: SHOTS[0].caption, lines: FEATURE.lines, alt: FEATURE.alt },
 ]
 
 /** What is wrong with the words before anything is drawn. */
-export function wordProblems({ caption, lines, alt, set, shot }) {
+export function wordProblems({ caption, lines, alt, set, shot, account, note }) {
   const problems = []
+  // A Pro account shows no "Pro" markers, so the picture has to say it (App Review guideline 2.3.2).
+  if (account === 'pro' && !/Decanti Pro/.test(note ?? '')) problems.push('is a Pro account without a note that says what needs Decanti Pro')
   if (lines.join(' ') !== caption) problems.push(`has the caption "${lines.join(' ')}", not "${caption}"`)
   if (shot !== FEATURE.id && lines.length > 2) problems.push(`has a caption of ${lines.length} lines`)
   if (set === 'play' && (!alt || alt.length > MAX_ALT || /^(photo|image) of/i.test(alt))) problems.push(`needs alt text of 1 to ${MAX_ALT} characters that doesn't start with "photo of" or "image of"`)
@@ -135,6 +137,19 @@ export function captionProblems({ left, top, right, bottom, solid, contrast: rat
   return problems
 }
 
+/**
+ * Why the note under a caption can't be read, or nothing. `measured` is the note
+ * alone, from captionFacts; `box` is where the page puts it.
+ */
+export function noteProblems(measured, box, { width, block }) {
+  if (!measured.solid) return ["has a note that can't be seen"]
+  const problems = []
+  if (box.size < MIN_NOTE * width) problems.push(`has a ${box.size}px note, under ${percent(MIN_NOTE)} of the width`)
+  if (measured.contrast < MIN_CONTRAST) problems.push(`has a note with a contrast of ${measured.contrast.toFixed(2)}, under ${MIN_CONTRAST}`)
+  if (box.bottom > block) problems.push('has a note that runs off its label')
+  return problems
+}
+
 const dataUrl = (path, type) => `data:${type};base64,${readFileSync(join(ROOT, path)).toString('base64')}`
 const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 
@@ -207,21 +222,25 @@ export async function compose(from, folder, { report = console.log, ...read } = 
           const captionLines = [...text.querySelectorAll('span')]
           const small = document.getElementById('note')
           const tops = new Set(captionLines.flatMap((line) => [...line.getClientRects()]).map((box) => Math.round(box.top)))
-          return { note: small && { text: small.textContent, size: parseFloat(getComputedStyle(small).fontSize) }, text: captionLines.map((line) => line.textContent).join(' '), lines: tops.size, size: parseFloat(getComputedStyle(text).fontSize), font: [...document.fonts].every((font) => font.status === 'loaded'), colour: getComputedStyle(text).color.match(/\d+/g).slice(0, 3).map(Number) }
+          return { note: small && { text: small.textContent, size: parseFloat(getComputedStyle(small).fontSize), bottom: small.getBoundingClientRect().bottom, colour: getComputedStyle(small).color.match(/\d+/g).slice(0, 3).map(Number) }, text: captionLines.map((line) => line.textContent).join(' '), lines: tops.size, size: parseFloat(getComputedStyle(text).fontSize), font: [...document.fonts].every((font) => font.status === 'loaded'), colour: getComputedStyle(text).color.match(/\d+/g).slice(0, 3).map(Number) }
         })
         if (drawn.text !== caption) problems.push(`shows the caption "${drawn.text}"`)
         if ((drawn.note?.text ?? null) !== (note ?? null)) problems.push(`shows the note "${drawn.note?.text ?? ''}"`)
-        if (drawn.note && drawn.note.size < MIN_NOTE * width) problems.push(`has a ${drawn.note.size}px note, under ${percent(MIN_NOTE)} of the width`)
         if (!drawn.font) problems.push("didn't load the caption's font")
         const layer = view ? [{ input: await appLayer(capture, view), left: 0, top: view.top }] : []
         const picture = async () => sharp(await sharp(await page.screenshot()).composite(layer).png().toBuffer()).removeAlpha().png({ compressionLevel: 9, palette: false }).toBuffer()
         const png = await picture()
+        const finished = await raw(png)
+        const block = view?.top ?? height
+        if (drawn.note) {
+          await page.addStyleTag({ content: '#note { visibility: hidden !important }' })
+          problems.push(...noteProblems(captionFacts(finished, await raw(await picture()), { width, height }, drawn.note.colour), drawn.note, { width, block }))
+        }
         await page.addStyleTag({ content: '#caption { color: transparent !important }' })
-        const [finished, without] = [await raw(png), await raw(await picture())]
+        const without = await raw(await picture())
         await page.close()
 
         const measured = captionFacts(finished, without, { width, height }, drawn.colour)
-        const block = view?.top ?? height
         problems.push(
           ...captionProblems({ ...measured, lines: drawn.lines, size: feature ? null : drawn.size }, { width, height, block }, lines.length),
           ...pngProblems(png, { width, height }),

@@ -40,10 +40,10 @@ export const SHOTS = [
   {
     id: '01-menu-scan',
     account: 'pro',
-    note: 'Likely scores and saving from a scan need Decanti Pro.',
+    note: 'Likely scores and “Save to try” need Decanti Pro.',
     scroll: { 'ios-6.3': 11 },
     caption: 'Scan a wine list. See what matches your taste.',
-    alt: 'Wine list scan: bottles with match percentages, reasons and your likely score. Likely scores and saving from a scan need Decanti Pro.',
+    alt: 'Wine list scan: bottles with match percentages, reasons and your likely score. Likely scores and “Save to try” need Decanti Pro.',
     async open(page) {
       await goTo(page, 'Add')
       await page.locator('.menu-scan input[type=file]').first().setInputFiles({ name: 'list.png', mimeType: 'image/png', buffer: PHOTO })
