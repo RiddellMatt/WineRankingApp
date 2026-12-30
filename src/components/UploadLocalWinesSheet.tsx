@@ -11,6 +11,8 @@ interface Props {
   /** The limit they are short of. */
   list: 'cellar' | 'wishlist' | 'account'
   pro: boolean
+  /** Offered before, and an earlier tap to add them didn't get them in. */
+  again?: boolean
   busy?: boolean
   onUpload: () => void
   onUpgrade: () => void
@@ -25,7 +27,7 @@ interface Props {
  * or its own when the account is empty. Says up front when a free account has
  * room for fewer than they have, or for none.
  */
-export function UploadLocalWinesSheet({ total, fitsFree, list, pro, busy = false, onUpload, onUpgrade, onDismiss, onLater }: Props) {
+export function UploadLocalWinesSheet({ total, fitsFree, list, pro, again = false, busy = false, onUpload, onUpgrade, onDismiss, onLater }: Props) {
   const overCap = !pro && fitsFree < total
   const noRoom = overCap && fitsFree === 0
   const plural = (n: number) => `${n} wine${n === 1 ? '' : 's'}`
@@ -66,6 +68,7 @@ export function UploadLocalWinesSheet({ total, fitsFree, list, pro, busy = false
             Bring your wines with you?
           </h2>
           <p className="rank-reveal-lead">
+            {again && (total === 1 ? "Your wine wasn't added last time. " : "Your wines weren't added last time. ")}
             {noRoom
               ? `You have ${plural(total)} on this device. Your free ${list} has no room for ${total === 1 ? 'it' : 'them'}. ${total === 1 ? 'It stays' : 'They stay'} on this device and ${total === 1 ? 'goes' : 'go'} in as soon as you go Pro.`
               : overCap

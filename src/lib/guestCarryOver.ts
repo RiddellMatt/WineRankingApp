@@ -22,7 +22,14 @@ interface CarryOver {
   acceptedBy?: string
 }
 
+/** The list as the app has it, after a change the phone had no room to save. It counts while the app is open. */
+let unsaved: CarryOver[] | null = null
+/** Who tapped to add since the app opened, and who then said "Not now" (#946). */
+const tapped = new Set<string>()
+const putOff = new Set<string>()
+
 function load(): CarryOver[] {
+  if (unsaved) return unsaved.map((c) => ({ ...c }))
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '[]') as CarryOver | CarryOver[]
     // Older builds kept one, not a list.
@@ -33,22 +40,29 @@ function load(): CarryOver[] {
 }
 
 /** False when the phone couldn't keep them. */
-function store(list: CarryOver[]): boolean {
+function write(list: CarryOver[]): boolean {
   try {
     if (list.length === 0) localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, JSON.stringify(list))
+    unsaved = null
     return true
   } catch {
     // Too full for photos that were never uploaded: the wines matter more.
     const light = list.map((c) => ({ ...c, wines: c.wines.map((w) => ({ ...w, photos: w.photos?.filter((url) => !url.startsWith('data:')) })) }))
     try {
       localStorage.setItem(KEY, JSON.stringify(light))
+      unsaved = null
       return true
     } catch {
       // Storage blocked: the wines stay on the guest account.
       return false
     }
   }
+}
+
+/** A change to what is kept already: a phone too full to save it must not undo it (#946). */
+function store(list: CarryOver[]): void {
+  if (!write(list)) unsaved = list
 }
 
 /** With the wines that wait for Pro, which stay marked as picked from a file (#877). */
@@ -59,7 +73,7 @@ export function saveGuestCarryOver(fromUserId: string, wines: Wine[]): void {
   const held = (loadHeldBackWines(fromUserId) ?? []).filter((wine) => !have.has(wine.id))
     .map((wine): HeldWine => (wine.fromFile ? { ...plainWine(wine), fromFile: true } : plainWine(wine)))
   // No room for both: the cellar matters more.
-  if (!store(withOnly([...wines, ...held])) && held.length > 0) store(withOnly(wines))
+  if (!write(withOnly([...wines, ...held])) && held.length > 0) write(withOnly(wines))
 }
 
 const goneListeners = new Set<(wineIds: ReadonlySet<string>) => void>()
@@ -92,6 +106,8 @@ export function forgetDeletedAccount(userId: string): void {
 
 /** This account tapped to add what it was offered. Noted before anything is sent, which may fail or never be answered (#946). */
 export function acceptGuestCarryOver(forUserId: string): void {
+  tapped.add(forUserId)
+  putOff.delete(forUserId)
   store(load().map((c) => (c.offeredTo === forUserId ? { ...c, acceptedBy: forUserId } : c)))
 }
 
@@ -120,10 +136,18 @@ export function offerGuestCarryOver(
     // Friends tagged by the guest can't exist (guests can't add friends), so drop the tags.
     carried.wines = carried.wines.map((wine) => ({ ...wine, id: newId(), withFriendIds: [] }))
   }
-  const offered = list.filter((c) => c.offeredTo === forUserId).flatMap((c) => c.wines)
-  if (offered.length === 0) return null
+  const mine = list.filter((c) => c.offeredTo === forUserId)
+  if (mine.length === 0) return null
   store(list)
-  return offered
+  const offered = mine.filter((c) => !(putOff.has(forUserId) && c.acceptedBy === forUserId)).flatMap((c) => c.wines)
+  return offered.length > 0 ? offered : null
+}
+
+/** Offered again: it tapped to add all of these before the app was last closed, and they didn't get in (#946). */
+export function isRepeatOffer(forUserId: string): boolean {
+  if (tapped.has(forUserId)) return false
+  const mine = load().filter((c) => c.offeredTo === forUserId)
+  return mine.length > 0 && mine.every((c) => c.acceptedBy === forUserId)
 }
 
 function drop(isDone: (carried: CarryOver) => boolean): void {
@@ -137,7 +161,12 @@ export function answerGuestCarryOver(forUserId: string): void {
   drop((c) => c.offeredTo === forUserId)
 }
 
-/** "Not now". Wines it tapped to add before, and that didn't get in, are offered again on the next launch. */
+/**
+ * "Not now". Straight after a tap to add that didn't work, those wines are offered again on the next
+ * launch. On that later offer, as on any other, it ends the offer.
+ */
 export function declineGuestCarryOver(forUserId: string): void {
-  drop((c) => c.offeredTo === forUserId && c.acceptedBy !== forUserId)
+  const later = tapped.delete(forUserId)
+  if (later) putOff.add(forUserId)
+  drop((c) => c.offeredTo === forUserId && !(later && c.acceptedBy === forUserId))
 }

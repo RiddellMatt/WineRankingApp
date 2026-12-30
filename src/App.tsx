@@ -179,7 +179,7 @@ import {
 } from './lib/profileDb'
 import { answeredRead, nameLoad, startedRead, unansweredRead, type ProfileRead } from './lib/nameLoad'
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
-import { acceptGuestCarryOver, answerGuestCarryOver, clearGuestCarryOver, declineGuestCarryOver, keepOfferFor, offerGuestCarryOver, onGuestCopyForgotten, saveGuestCarryOver } from './lib/guestCarryOver'
+import { acceptGuestCarryOver, answerGuestCarryOver, clearGuestCarryOver, declineGuestCarryOver, isRepeatOffer, keepOfferFor, offerGuestCarryOver, onGuestCopyForgotten, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
 import { deleteLoginOf } from './lib/deleteAccount'
 import { unsentChangesQuestion } from './lib/endedAccount'
@@ -295,7 +295,7 @@ type CellarSegment = 'tried' | 'wishlist'
  * Wines to bring into the account. `fromGuest`: kept for it since a guest left them; otherwise this device's own.
  * `behindPro`: comes back when the Pro sheet closes, because the phone couldn't hold them.
  */
-type WineOffer = { wines: HeldWine[]; fromGuest: boolean; behindPro?: true }
+type WineOffer = { wines: HeldWine[]; fromGuest: boolean; behindPro?: true; again?: boolean }
 
 const VIEW_PAGE_TITLES: Record<View, string> = {
   cellar: 'Cellar',
@@ -379,10 +379,17 @@ export default function App() {
     onLoaded: (userId, cloud, discarded) => {
       const local = discarded ? [] : loadWines()
       // A guest signed in to another account, or lost theirs: offer their wines here.
-      const carried = offerGuestCarryOver(userId, undefined, isGuest)
-      if (carried) {
-        // One that waits behind the Pro sheet stays behind it through this load.
-        setUploadOffer((offer) => ({ wines: carried, fromGuest: true, behindPro: offer?.behindPro }))
+      const kept = offerGuestCarryOver(userId, undefined, isGuest)
+      // Without those the account has: an earlier tap may have saved them, and only the answer was lost (#946).
+      const has = new Set(cloud.map((wine) => wine.id))
+      const carried = kept?.filter((wine) => !has.has(wine.id))
+      if (kept && carried?.length === 0) {
+        answerGuestCarryOver(userId)
+        setUploadOffer(null)
+      } else if (carried) {
+        const again = isRepeatOffer(userId)
+        // One that waits behind the Pro sheet stays behind it through this load, and one that is open reads as it did.
+        setUploadOffer((offer) => ({ wines: carried, fromGuest: true, behindPro: offer?.behindPro, again: offer?.fromGuest ? offer.again : again }))
       } else if (cloud.length === 0 && local.length > 0) {
         // Ask in the app, not with a browser dialog. The account shows its own
         // (empty) cellar until the person decides; the device copy is kept.
@@ -4490,6 +4497,7 @@ export default function App() {
           fitsFree={offerTotal - offerSplit.waits.length}
           list={offerList(offerSplit)}
           pro={pro}
+          again={uploadOffer.again}
           busy={uploadBusy}
           onUpload={() => void bringOfferedWines(uploadOffer, false)}
           onUpgrade={() => void bringOfferedWines(uploadOffer, true)}

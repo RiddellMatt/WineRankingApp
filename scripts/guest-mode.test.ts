@@ -65,21 +65,92 @@ test('a guest who saved their account keeps the offer, whoever signs in next (#4
   assert.equal(offerGuestCarryOver('second')?.length, 1)
 })
 
-test('"Not now" drops an offer, but not wines the account tapped to add and that did not get in (#946)', () => {
-  saveGuestCarryOver('first', [wine])
-  offerGuestCarryOver('ann', () => 'for-ann')
-  declineGuestCarryOver('ann')
-  assert.equal(offerGuestCarryOver('ann'), null)
+/** The module as a newly opened app has it: what the phone keeps, and nothing from memory. */
+let launches = 0
+const relaunch = (): Promise<typeof import('../src/lib/guestCarryOver')> => import(`../src/lib/guestCarryOver?launch=${++launches}`)
 
-  saveGuestCarryOver('first', [wine])
-  offerGuestCarryOver('ann', () => 'for-ann')
-  acceptGuestCarryOver('ann')
-  forgetDeletedAccount('first')
-  declineGuestCarryOver('ann')
-  assert.deepEqual(offerGuestCarryOver('ann', () => 'other')?.map((w) => w.id), ['for-ann'], 'with the same ids, so none goes in twice')
-  assert.equal(offerGuestCarryOver('bob'), null)
-  answerGuestCarryOver('ann')
-  assert.equal(offerGuestCarryOver('ann'), null, 'in the cellar: done')
+const ids = (offered: { id: string }[] | null) => offered?.map((w) => w.id) ?? null
+
+test('"Not now" straight after a failed Add keeps the wines for the next launch, and there it ends the offer (#946)', async () => {
+  let app = await relaunch()
+  app.saveGuestCarryOver('first', [wine])
+  app.offerGuestCarryOver('ann', () => 'for-ann')
+  app.declineGuestCarryOver('ann')
+  assert.equal((await relaunch()).offerGuestCarryOver('ann'), null, 'never tapped: no')
+
+  app.saveGuestCarryOver('first', [wine])
+  app.offerGuestCarryOver('ann', () => 'for-ann')
+  app.acceptGuestCarryOver('ann')
+  assert.equal(app.isRepeatOffer('ann'), false, 'the sheet that was tapped on')
+  app.forgetDeletedAccount('first')
+  app.declineGuestCarryOver('ann')
+  assert.equal(app.offerGuestCarryOver('ann'), null, 'not again before the next launch')
+  assert.equal(app.offerGuestCarryOver('bob'), null)
+
+  app = await relaunch()
+  assert.deepEqual(ids(app.offerGuestCarryOver('ann', () => 'other')), ['for-ann'], 'with the same ids, so none goes in twice')
+  assert.equal(app.isRepeatOffer('ann'), true)
+  app.declineGuestCarryOver('ann')
+  assert.equal((await relaunch()).offerGuestCarryOver('ann'), null, 'a clear answer')
+})
+
+test('a guest met after "Not now" is still offered to the same account, without what was put off (#946)', async () => {
+  const app = await relaunch()
+  app.saveGuestCarryOver('first', [wine])
+  app.offerGuestCarryOver('ann', () => 'for-ann')
+  app.acceptGuestCarryOver('ann')
+  app.declineGuestCarryOver('ann')
+  app.saveGuestCarryOver('third', [wine])
+  assert.deepEqual(ids(app.offerGuestCarryOver('ann', () => 'new')), ['new'])
+})
+
+/** A phone with no room left for anything more. */
+async function whileFull(run: () => unknown) {
+  const { setItem } = localStorage
+  localStorage.setItem = () => {
+    throw new Error('QuotaExceededError')
+  }
+  try {
+    await run()
+  } finally {
+    localStorage.setItem = setItem
+  }
+}
+
+test('a tap the phone has no room to save still counts while the app is open (#946)', async () => {
+  for (const fullAtTheOffer of [false, true]) {
+    store.clear()
+    const app = await relaunch()
+    const heard: string[] = []
+    app.onGuestCopyForgotten((gone) => heard.push(...gone))
+    app.saveGuestCarryOver('first', [wine])
+    if (!fullAtTheOffer) app.offerGuestCarryOver('ann', () => 'for-ann')
+    await whileFull(() => {
+      if (fullAtTheOffer) app.offerGuestCarryOver('ann', () => 'for-ann')
+      app.acceptGuestCarryOver('ann')
+      app.clearGuestCarryOver('first')
+      app.forgetDeletedAccount('first')
+      assert.deepEqual(heard, [], 'the sheet stays')
+      assert.deepEqual(ids(app.offerGuestCarryOver('ann')), ['for-ann'])
+      app.declineGuestCarryOver('ann')
+    })
+    assert.equal(app.offerGuestCarryOver('ann'), null)
+    // With nothing deleted, what the phone has is offered at the next launch.
+    if (!fullAtTheOffer) continue
+    app.answerGuestCarryOver('ann')
+    assert.equal((await relaunch()).offerGuestCarryOver('ann'), null)
+  }
+})
+
+test('"Not now" on a full phone loses nothing at the next launch (#946)', async () => {
+  const app = await relaunch()
+  app.saveGuestCarryOver('first', [wine])
+  app.offerGuestCarryOver('ann', () => 'for-ann')
+  await whileFull(() => {
+    app.acceptGuestCarryOver('ann')
+    app.declineGuestCarryOver('ann')
+  })
+  assert.deepEqual(ids((await relaunch()).offerGuestCarryOver('ann')), ['for-ann'])
 })
 
 test('wines one account accepted are not the next one\u2019s until it accepts them too, and go when their account is deleted (#946)', () => {

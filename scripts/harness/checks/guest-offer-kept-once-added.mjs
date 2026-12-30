@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { SECOND_USER_ID } from '../backend.mjs'
-import { BUSY, NEEDS_CONNECTION, broughtNames, guestOffer, heldNames, later, offerButton, offerGone, offeredAgain, offeredWhileDeleting } from '../check-helpers.mjs'
+import { BUSY, NEEDS_CONNECTION, broughtNames, guestOffer, heldNames, later, offerButton, offerGone, offerWords, offeredAgain, offeredWhileDeleting, withGuestOffer } from '../check-helpers.mjs'
 
 export const name = 'guest offer: wines someone tapped Add on are not lost when the add did not go through and the guest account is then deleted (#946)'
 
 const MINE = ['Mine 1', 'Mine 2']
 const ADD = 'Add 2 wines'
+const REPEAT = /^Your wines weren't added last time\. You have /
 const held = async (page) => (await heldNames(page, SECOND_USER_ID)).sort()
 const isSave = ({ method }) => method === 'POST'
 const toast = (page, words) => page.locator('.toast').filter({ hasText: words }).first().waitFor({ timeout: 10_000 })
@@ -29,6 +30,23 @@ async function notNow(page) {
   await offerButton(page, 'Not now').click()
   await offerGone(page)
 }
+/** Fills the phone's storage to the last character, or empties that again. */
+const fill = (page, full) =>
+  page.evaluate((on) => {
+    localStorage.removeItem('filler')
+    if (!on) return
+    let kept = ''
+    for (let size = 1 << 22; size >= 1; size = Math.floor(size / 2)) {
+      for (;;) {
+        try {
+          localStorage.setItem('filler', kept + 'x'.repeat(size))
+          kept += 'x'.repeat(size)
+        } catch {
+          break
+        }
+      }
+    }
+  }, full)
 /** Trying again brings each wine once, and then there is nothing left to offer. */
 async function addAgain(page, account, where) {
   await offerButton(page, ADD).click()
@@ -64,9 +82,7 @@ export const check = async () => {
         const at = `${where}, ${leave}`
         if (leave === 'Not now' && (await guestOffer(page).count())) await notNow(page)
         if (!(await offeredAgain(page))) return void lost.push(at)
-        // Nor by "Not now" after opening the app again.
-        await notNow(page)
-        if (!(await offeredAgain(page))) return void lost.push(`${at}, Not now`)
+        assert.match(await offerWords(page), REPEAT, at)
         await addAgain(page, account, at)
       })
     }
@@ -85,20 +101,67 @@ export const check = async () => {
     assert.equal(await offeredAgain(page), true)
     await addAgain(page, account, 'closed while sending')
   })
-  // They were saved, and only the answer was lost: "Not now" has nothing left to keep, and adding again doubles none.
-  for (const again of [true, false]) {
+  // They were saved, and only the answer was lost: the account has them, so there is nothing to offer.
+  // With one removed there since, only that one is offered, and "Not now" then ends it.
+  for (const removed of [false, true]) {
     await offeredWhileDeleting({}, async (page, account, land) => {
       account.answered = (request, answer) => (isSave(request) ? null : answer)
       await offerButton(page, ADD).click()
       await toast(page, "Couldn't upload your wines")
       await land()
       account.answered = undefined
-      assert.equal(await offeredAgain(page), true)
-      if (again) await addAgain(page, account, 'answer lost')
-      else {
-        await notNow(page)
-        assert.deepEqual([await offeredAgain(page), broughtNames(account)], [false, MINE])
-      }
+      if (removed) account.remove('Mine 1')
+      assert.equal(await offeredAgain(page), removed, 'offered when the account lacks one')
+      if (!removed) return assert.deepEqual(broughtNames(account), MINE)
+      assert.match(await offerWords(page), /^Your wine wasn't added last time\. You have 1 wine /)
+      await notNow(page)
+      assert.deepEqual([await offeredAgain(page), broughtNames(account)], [false, ['Mine 2']])
+    })
+  }
+  // "Not now" straight after a failed Add waits for the next launch; there it ends the offer.
+  await withGuestOffer({ cellar: 3, guest: MINE }, async (page, account) => {
+    assert.doesNotMatch(await offerWords(page), REPEAT)
+    await addRefused(page, account)
+    await notNow(page)
+    assert.equal(await offeredAgain(page), true)
+    assert.match(await offerWords(page), REPEAT)
+    await notNow(page)
+    assert.deepEqual([await offeredAgain(page), broughtNames(account)], [false, []])
+  })
+  // A phone with no room to save the tap: the open app keeps them all the same.
+  for (const [where, run] of [
+    ['full, refused, Not now', async (page, account) => {
+      await addRefused(page, account)
+      await notNow(page)
+      await fill(page, false)
+      assert.equal(await offeredAgain(page), true, 'full, refused, Not now')
+    }],
+    ['full, offline, then deleted', async (page, account, land) => {
+      await addOffline(page)
+      await land()
+      await later(700)
+      assert.equal(await guestOffer(page).count(), 1, 'full, offline, then deleted')
+      await fill(page, false)
+    }],
+    ['full, deleted while it was sent, then refused', async (page, account, land) => {
+      const sent = Promise.withResolvers()
+      const go = Promise.withResolvers()
+      account.before = async (request) => (isSave(request) ? (sent.resolve(), await go.promise, BUSY) : undefined)
+      await offerButton(page, ADD).click()
+      await sent.promise
+      await land()
+      await later(500)
+      assert.equal(await guestOffer(page).count(), 1, 'full, deleted while it was sent')
+      go.resolve()
+      await toast(page, "Couldn't upload your wines")
+      account.before = undefined
+      await fill(page, false)
+    }],
+  ]) {
+    await offeredWhileDeleting({}, async (page, account, land) => {
+      await fill(page, true)
+      await run(page, account, land)
+      await addAgain(page, account, where)
     })
   }
   // A free account with room for one: the limit holds, and the other waits for Pro.
@@ -106,6 +169,7 @@ export const check = async () => {
     await addOffline(page, 'Bring 1')
     await land()
     assert.equal(await offeredAgain(page), true)
+    assert.match(await offerWords(page), REPEAT)
     await offerButton(page, 'Bring 1').click()
     await offerGone(page)
     assert.deepEqual([broughtNames(account).length, (await held(page)).length, account.total()], [1, 1, 20])

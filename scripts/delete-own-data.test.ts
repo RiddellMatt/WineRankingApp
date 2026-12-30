@@ -251,5 +251,6 @@ test('wines B tapped to add stay when A is deleted, with no trace of A, and the 
   assert.equal(heard, 0)
   noTraceOfA()
   carry.declineGuestCarryOver(B)
-  assert.deepEqual(carry.offerGuestCarryOver(B), offered)
+  const relaunched: typeof carry = await import(`../src/lib/guestCarryOver?${'launch'}`)
+  assert.deepEqual(relaunched.offerGuestCarryOver(B), offered)
 })
