@@ -1,6 +1,6 @@
 # 3. Data rules
 
-Checked 2026-12-24. What the proof words mean: [README](README.md). The public promise is the [privacy policy](../../public/privacy.html).
+Checked 2026-12-24, and brought up to date 2026-12-30. What the proof words mean: [README](README.md). The public promise is the [privacy policy](../../public/privacy.html).
 
 ## What is kept, and for how long
 
@@ -17,7 +17,7 @@ The database and photos are in Supabase's Canada (Central) region (Live). "Accou
 | Push token, phone's time zone, a random ID for the install (used for invites) | Account; the token and time zone go sooner if Apple or Google says the token no longer works | Live: `push_device_tokens`, `profile_devices`. Code: `register-push-token`, `dispatch-notification-push` |
 | Trial dates, Pro status, promo code used | Account | Live: `pro_trials`, `promo_code_redemptions` |
 | Guest accounts nobody comes back to | No clean-up | Live: job list |
-| Database backups | Unknown | Not checked: Supabase dashboard only |
+| Database backups | Made daily, kept 7 days. Photos aren't in them, so a lost photo can't be brought back | Record: Matt read the Supabase dashboard on 2026-12-29 |
 
 Photos are redrawn before upload, which drops hidden details such as where they were taken (Code: [`imageResize.ts`](../../src/lib/imageResize.ts)).
 
@@ -32,7 +32,7 @@ Photos are redrawn before upload, which drops hidden details such as where they 
 | RevenueCat, Apple, Google | Purchases, with the account ID. On iPhone, Apple's token for which App Store ad led to the install (it doesn't name the person) | Code: [`revenueCat.ts`](../../src/lib/revenueCat.ts) |
 | Google AdMob (free accounts) | Device ID and ad data, after consent and tracking choices | Code: [`bannerAds.ts`](../../src/lib/bannerAds.ts), `ad-start.test.ts` |
 | Photon, run by Komoot | Place searches; the phone's position only after "Use current location" | Code: [`placeSearch.ts`](../../src/lib/placeSearch.ts) |
-| Resend | Email address, for account emails. Not live yet (#617): for each alert about a new report, its ID, reason and time and the week's count, with no name and no note | Record: 2026-12-12. Code: `report-alert-database` test |
+| Resend | Email address, for account emails. Since 2026-12-29 (#617), for each alert about a new report, its ID, reason and time and the week's count, with no name and no note | Record: 2026-12-12. Live: `report_alert` applied 2026-12-29, and its test email arrived. Code: `report-alert-database` test |
 | Cloudflare Pages | Visits to decantiwine.com | Code: [`deploy.yml`](../../.github/workflows/deploy.yml) |
 
 **Gemini tier.** The key was on Google's Free tier with no billing on 2026-12-12 (Record), and #597 says the same on 2026-12-24. Matt turned billing on on 2026-12-26, with a prepaid $25 cap (Record: #597). On the Free tier Google may use photos to improve its products, and people may review them; on a paid tier it doesn't use them that way ([Google's terms](https://aistudio.google.com/docs/terms), read 2026-12-24). The key's project, WineRankingApp, shows Tier 1, a paid tier (Record: Matt read it in AI Studio on 2026-12-26).
@@ -45,7 +45,7 @@ The same terms say only Paid Services may be used when making an app available t
 - The copies on the phone. Code: [`clearLocalAccount.ts`](../../src/lib/clearLocalAccount.ts).
 - **It leaves:** the wine, badge or journey name in notices friends already got, wines friends saved from the person's cellar (their note can carry the person's name; Code: [`wishlist.ts`](../../src/lib/wishlist.ts)) and cards friends shared of those wines (Code: [`ActivityFeed.tsx`](../../src/components/ActivityFeed.tsx), [`wineShare.ts`](../../src/lib/wineShare.ts)), the bare account ID in friends' wines that tagged the person (Live: table links), PostHog events (removed on request), entries in the sign-in log (#621, next line), and purchase records at RevenueCat, Apple and Google. Code: nothing in `delete-account` contacts them, except Apple about Sign in with Apple (last line). A full deletion wasn't run for this page.
 - **The sign-in log** (#621): Supabase keeps its own logs of sign-in events and, until 2026-12-27, also wrote a copy to our database. Matt switched the copy off that day and the one-time clean-up was applied (Live: a test sign-in at 04:46 UTC on 2026-12-28 wrote no entry; `auth.audit_log_entries` held 1,491 entries before `clear_sign_in_log` and 0 after. Code: `sign-in-log-cleanup` test). Our database now keeps none; Supabase's own logs still do (Live: Matt saw the test sign-in on the dashboard's Auth Logs page the same day), and deleting an account doesn't clear those. For how long: Not checked, Supabase dashboard only.
-- **Sign in with Apple** (#615): on iPhone, Apple's sheet confirms the deletion and the server asks Apple to revoke Decanti's access. No Apple token is stored. If that can't be confirmed (Android, a closed sheet, an error), the account is still deleted and the app says how to remove Decanti from the Apple Account. Code: [`appleRevoke.ts`](../../supabase/functions/_shared/appleRevoke.ts), `delete-account-apple.test.ts`, with Apple faked. Not checked: the real Apple, on an iPhone. Not live until the secrets, the function and a new build are out.
+- **Sign in with Apple** (#615): on iPhone, Apple's sheet confirms the deletion and the server asks Apple to revoke Decanti's access. No Apple token is stored. If that can't be confirmed (Android, a closed sheet, an error), the account is still deleted and the app says how to remove Decanti from the Apple Account. Code: [`appleRevoke.ts`](../../supabase/functions/_shared/appleRevoke.ts), `delete-account-apple.test.ts`, with Apple faked. Not checked: the real Apple, on an iPhone. The secrets are set, the function is live and TestFlight build 131 has the app's part.
 
 ## Where this and the public promises differ
 
@@ -53,7 +53,7 @@ The same terms say only Paid Services may be used when making an app available t
 
 ## Privacy laws that may apply
 
-**Not legal advice.** General knowledge, not checked by a lawyer or against the current law. Which countries the app will be sold in: Not checked, App Store Connect only.
+**Not legal advice.** General knowledge, not checked by a lawyer or against the current law. Decanti is set to be sold in the United States only (Record: Matt changed it from all countries on 2026-12-29).
 
 | Where | Law | Why it may matter |
 |---|---|---|
