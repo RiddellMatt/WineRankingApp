@@ -11,7 +11,7 @@ import { forgetAnalyticsAccount } from './analytics'
 import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
 import { forgetEndedAccount } from './endedAccount'
 import { forgetFriendRequestAddressesOf } from './friendRequestAddresses'
-import { clearGuestCarryOver } from './guestCarryOver'
+import { forgetDeletedAccount } from './guestCarryOver'
 import { heldBackWinesKey } from './heldBackWines'
 import { PROGRESS_GENERATION_KEY } from './progressGeneration'
 import { rankingPromptSnoozeKey } from './ranking'
@@ -111,7 +111,7 @@ export function clearLocalAccountData(userId: string | null, othersOpened = fals
     forgetAiScanChoice(userId)
     forgetFriendRequestAddressesOf(userId)
     forgetAnalyticsAccount(userId)
-    clearGuestCarryOver(userId)
+    forgetDeletedAccount(userId)
     if (savedProOwner() === userId) removeKeys([PRO_STORAGE_KEY, PRO_PLAN_STORAGE_KEY])
   }
   if (othersOpened) return
