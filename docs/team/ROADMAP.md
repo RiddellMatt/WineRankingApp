@@ -54,7 +54,13 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 ## Shipped
 
+- 2026-12-30: #947 photos of wines brought from a guest account are copied into the account that has them (PR #1020, merged on Matt's OK; QA pass). The migration is applied, and `delete-account` 15 and `clean-scan-uploads` 8 are live, checked with two throwaway guests. The app half ships with the next build and is not checked on a phone yet (queued with the native checks). Leftovers: #1023, #1029, #1030.
+- 2026-12-30: #957 and #1000 a free AI scan the app couldn't show no longer counts (PR #990, merged on Matt's OK; QA pass, UX fixes done). The migration is applied and `scan-menu` 55 and `scan-label` 54 are live, each checked with one real scan. The app half ships with the next build. Giving a free scan back is not checked live. Leftovers: #1008, #1010, #1011, #1012.
+- 2026-12-30: #946 guest wines someone tapped Add on are kept until they are in the account (PR #966, merged on Matt's OK after four rounds; QA pass). Leftovers: #972, #1007, #967.
+- 2026-12-30: #936 a menu scan keeps the list when one wine fails to rank (PR #954, merged on Matt's OK). A check of the new error report from a real build is queued.
+- 2026-12-30: #879 the import never saves a rating or price it had to guess (PR #955, merged on Matt's OK). A phone check at the largest text is queued.
 - 2026-12-30: #994 Stats opens with what your prices and ratings show, with one dot per priced wine and fewer boxes (PR #1005, merged on Matt's OK; QA pass, UX no must-fix). Not checked on a phone. Leftovers: the small items on #994, and #1006 (p3). The same comparison now runs screen by screen: `docs/team/SCREEN_AUDIT.md`.
+- 2026-12-30: #858 with a working connection, the Cellar no longer says "You're offline" when it is Decanti's server that can't be reached (PR #978, `gate:auto`).
 - 2026-12-30: #918 when guests who each picked the same wine bring it to an account that already holds it for Pro, every tasting is kept (PR #977, `gate:auto`; QA pass). Leftovers: #979, and #975 (a question for Matt).
 - 2026-12-30: #789 checked, no app change: restoring a backup again after the app was closed partway brings every wine back once, with its own photo (PR #974, `gate:auto`; QA pass). Leftover: #976 (p3).
 - 2026-12-30: #939, first half: a tried wine without a rating says "Not rated" and offers "Rate it", and Stats no longer shows it as 0/10 (PR #968, `gate:auto`; QA pass, UX must-fix fixed). Two native checks queued. The import half waits for #955.
