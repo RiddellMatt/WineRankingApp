@@ -1,4 +1,4 @@
-import { createReadStream, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
+import { cpSync, createReadStream, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path'
@@ -63,8 +63,10 @@ function decantiSite(): Plugin {
         return readFileSync(new URL('./site/index.html', import.meta.url), 'utf8')
       },
     },
-    // Once a listing is live: its store badge, and the iOS Smart App Banner.
+    // The home page's pictures, which the app never ships. Once a listing is live: its
+    // store badge, and the iOS Smart App Banner.
     closeBundle() {
+      cpSync(new URL('./site/home', import.meta.url), join(outDir, 'home'), { recursive: true })
       if (badges.length > 0) mkdirSync(join(outDir, 'badges'), { recursive: true })
       for (const { file, source } of badges) writeFileSync(join(outDir, 'badges', file), source)
       const appId = APP_STORE_URL.match(/\/id(\d+)/)?.[1]

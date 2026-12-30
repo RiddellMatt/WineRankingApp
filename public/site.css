@@ -32,6 +32,10 @@
   --fs-24: 1.5rem;
   --fs-28: 1.75rem;
   --fs-34: 2.125rem;
+  /* The home page's headlines. A phone at large text caps them, so no word is cut in two. */
+  --headline-hero: clamp(min(3rem, 13vw), 7.2vw, 5.75rem);
+  --headline-poster: clamp(min(2.75rem, 12vw), 6vw, 4.75rem);
+  --headline-section: clamp(min(2.125rem, 10vw), 3.6vw, 3.125rem);
 }
 
 * {
@@ -200,16 +204,6 @@ button.btn {
   border: 1px solid var(--border);
 }
 
-/* ── Hero ── */
-
-.hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: 3rem;
-  align-items: center;
-  padding: 2rem 0 3.5rem;
-}
-
 .kicker {
   margin: 0;
   color: var(--gold);
@@ -217,14 +211,6 @@ button.btn {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-}
-
-.hero h1 {
-  margin: 0.5rem 0 1rem;
-  font-size: clamp(2.4rem, 6vw, 3.8rem);
-  line-height: 1.02;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
 }
 
 .lead {
@@ -272,265 +258,6 @@ button.btn {
   margin: 1rem 0 0;
   color: var(--text-faint);
   font-size: var(--fs-15);
-}
-
-/* ── Phone mockup ── */
-
-.phone {
-  /* A grid, so the frame keeps its shape but grows when its content needs more. */
-  display: grid;
-  justify-self: center;
-  width: min(20rem, 100%);
-  aspect-ratio: 9 / 18.5;
-  padding: 0.7rem;
-  border-radius: 2.6rem;
-  background: linear-gradient(145deg, #3a2029, #1a0d12);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.06),
-    0 30px 80px rgba(0, 0, 0, 0.55),
-    0 0 120px rgba(196, 30, 58, 0.18);
-  transform: rotate(2deg);
-}
-
-.phone-screen {
-  min-width: 0;
-  padding: 2.2rem 0.9rem 1rem;
-  border-radius: 2rem;
-  background: linear-gradient(180deg, var(--bg-soft) 0%, var(--bg) 100%);
-}
-
-.phone-title {
-  margin: 0 0 0.7rem 0.2rem;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: var(--fs-22);
-}
-
-.phone-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.45rem;
-}
-
-.phone-list li {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.55rem 0.65rem;
-  border-radius: 0.8rem;
-  background: var(--surface);
-  border: 1px solid rgba(74, 40, 52, 0.6);
-}
-
-.rank {
-  width: 1.3rem;
-  color: var(--gold);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: var(--fs-15);
-  text-align: center;
-}
-
-.dot {
-  flex: none;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-}
-
-.dot--red {
-  background: #b3243f;
-}
-
-.dot--white {
-  background: #e9d98f;
-}
-
-.dot--rose {
-  background: #f0899c;
-}
-
-.dot--sparkling {
-  background: #f4d58d;
-  box-shadow: 0 0 0 2px rgba(244, 213, 141, 0.25);
-}
-
-.wine {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
-.wine b {
-  font-size: var(--fs-13);
-  font-weight: 600;
-}
-
-.wine small {
-  color: var(--text-faint);
-  font-size: var(--fs-11);
-}
-
-.score {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: var(--fs-15);
-}
-
-.phone-card {
-  margin-top: 0.8rem;
-  padding: 0.7rem 0.8rem;
-  border-radius: 0.8rem;
-  border: 1px dashed rgba(232, 176, 75, 0.45);
-  background: rgba(232, 176, 75, 0.06);
-}
-
-.phone-card p {
-  margin: 0;
-}
-
-.phone-card-kicker {
-  color: var(--text-faint);
-  font-size: var(--fs-11);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.phone-card-name {
-  font-size: var(--fs-13);
-  font-weight: 600;
-}
-
-.phone-card-pred {
-  color: var(--text-dim);
-  font-size: var(--fs-12);
-}
-
-.phone-card-pred b {
-  color: var(--gold);
-}
-
-/* ── Features, pricing, FAQ ── */
-
-.features {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-  padding: 1rem 0 3rem;
-}
-
-.features article {
-  padding: 1.4rem 1.4rem 1.2rem;
-  border: 1px solid var(--border);
-  border-radius: 1.1rem;
-  background: rgba(38, 20, 28, 0.55);
-}
-
-.features h2 {
-  margin: 0 0 0.5rem;
-  font-size: var(--fs-20);
-}
-
-.features p {
-  margin: 0;
-  color: var(--text-dim);
-}
-
-.pricing,
-.faq {
-  max-width: 46rem;
-  margin: 0 auto;
-  padding: 1.5rem 0 2.5rem;
-}
-
-.pricing > h2,
-.faq > h2 {
-  margin: 0 0 1.2rem;
-  font-size: var(--fs-28);
-  text-align: center;
-}
-
-.plans {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
-
-.plan {
-  padding: 1.4rem;
-  border: 1px solid var(--border);
-  border-radius: 1.1rem;
-  background: rgba(38, 20, 28, 0.55);
-}
-
-.plan--pro {
-  border-color: rgba(232, 176, 75, 0.55);
-  background: linear-gradient(160deg, rgba(232, 176, 75, 0.1), rgba(38, 20, 28, 0.6));
-}
-
-.plan h3 {
-  margin: 0;
-  font-size: var(--fs-17);
-}
-
-.plan-price {
-  margin: 0.3rem 0 0;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: var(--fs-34);
-}
-
-.plan-price span {
-  display: inline-block;
-  color: var(--text-dim);
-  font-size: var(--fs-16);
-  font-weight: 600;
-}
-
-.plan-note {
-  margin: 0;
-  color: var(--gold);
-  font-size: var(--fs-15);
-  font-weight: 600;
-}
-
-/* A price moves to the next line as one piece. */
-.plan-note span {
-  display: inline-block;
-}
-
-.plan ul {
-  margin: 1rem 0 0;
-  padding-left: 1.1rem;
-  color: var(--text-dim);
-}
-
-.plan li + li {
-  margin-top: 0.3rem;
-}
-
-.faq details {
-  padding: 0.25rem 0;
-  border-top: 1px solid var(--border);
-}
-
-.faq details:last-of-type {
-  border-bottom: 1px solid var(--border);
-}
-
-.faq summary {
-  padding: 0.65rem 0;
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.faq details p {
-  margin: 0 0 0.8rem;
-  color: var(--text-dim);
 }
 
 .guides {
@@ -761,58 +488,597 @@ button.btn {
   }
 }
 
-/* 760px at the default text size. In em, so larger text gets one column sooner. */
-@media (max-width: 47.5em) {
-  .hero {
-    grid-template-columns: 1fr;
-    gap: 2.5rem;
-    padding-top: 1rem;
-  }
-
-  .phone {
-    width: min(17rem, 100%);
-    padding: 0.55rem;
-    transform: none;
-  }
-
-  .phone-screen {
-    padding: 1.8rem 0.65rem 0.8rem;
-  }
-
-  .phone-list li {
-    padding: 0.55rem;
-  }
-
-  .features,
-  .plans {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* A phone at about double text size: the drawn phone keeps whole words by dropping its
-   rank numbers, colour dots and most of its padding. */
+/* So "available" stays whole on a phone at about double text size. */
 @media (max-width: 15em) {
-  .phone {
-    padding: 0.25rem;
-  }
-
-  .phone-screen {
-    padding: 1rem 0.35rem 0.5rem;
-  }
-
-  .phone .rank,
-  .phone .dot {
-    display: none;
-  }
-
-  /* So "available" stays whole. */
   .doc .share-title {
     font-size: var(--fs-24);
   }
+}
 
-  /* So "$59.99/year" and "$6.99/month" stay whole. */
-  .plan {
-    padding-inline: 0.75rem;
+/* ── Home page: full-width bands, each with its own ground, around the real app ── */
+
+.home {
+  --paper: #fbf5f7;
+  --paper-2: #f3e8ec;
+  --ink: #12080c;
+  --ink-dim: #4f3b43;
+  --rule: #d9c6cd;
+  --edge: max(min(1.25rem, 6.25vw), calc((100% - 68rem) / 2 + 1.25rem));
+  --band: clamp(3rem, 8vw, 6.5rem);
+  color-scheme: light;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* The bands run edge to edge; their text starts where every page's does. */
+.home .site-bar,
+.home main,
+.home .site-foot {
+  max-width: none;
+}
+
+.home main {
+  padding: 0;
+}
+
+.home .site-bar,
+.home main > section,
+.home .site-foot {
+  padding-left: var(--edge);
+  padding-right: var(--edge);
+}
+
+.home h2,
+.home h3,
+.home p {
+  margin: 0;
+}
+
+.home h2 {
+  max-width: 18ch;
+  font-size: var(--headline-section);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.home h3 {
+  font-size: var(--fs-20);
+  line-height: 1.25;
+}
+
+.home .lead {
+  margin-top: 1.25rem;
+  max-width: 34ch;
+  color: inherit;
+  font-size: var(--fs-20);
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.home figure {
+  margin: 0;
+}
+
+/* A picture of the real app: whole at the top, cropped at the bottom. */
+.shot {
+  overflow: hidden;
+  overflow: clip;
+  border-radius: 1.75rem;
+}
+
+.shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.home :focus-visible {
+  outline-color: currentColor;
+}
+
+/* Crimson: the header, notices, first screen and footer. */
+.home .site-bar,
+.home .notice,
+.home .hero,
+.home .site-foot {
+  background: var(--accent);
+  color: #fff;
+}
+
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.site-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.site-nav a:hover {
+  text-decoration: underline;
+}
+
+/* A message for this visit, on dark so it stands out from the crimson around it. */
+.home main > .notice {
+  margin: 0;
+  padding-top: 1.25rem;
+  padding-bottom: 1.25rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.home .notice h2 {
+  max-width: none;
+  margin-bottom: 0.35rem;
+  font-size: var(--fs-20);
+  letter-spacing: -0.02em;
+}
+
+.home .notice .btn {
+  margin-top: 0.9rem;
+}
+
+.home .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+  gap: 3.5rem;
+  min-height: min(calc(100svh - 5.25rem), 47rem);
+}
+
+.hero-copy {
+  align-self: center;
+  padding: 2rem 0 4rem;
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: var(--headline-hero);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.home .store-row {
+  margin: 2rem 0 0;
+}
+
+.home .store-badge {
+  color: inherit;
+}
+
+.home .soon {
+  color: inherit;
+  font-size: var(--fs-20);
+}
+
+.home .fine {
+  margin-top: 0.75rem;
+  color: inherit;
+  font-size: var(--fs-16);
+}
+
+.notice:not([hidden]) ~ .hero {
+  padding-top: 1.5rem;
+}
+
+/* As tall as the text beside it, whatever its own height. */
+.hero .shot {
+  height: 0;
+  min-height: 100%;
+  border-radius: 1.75rem 1.75rem 0 0;
+}
+
+.menu,
+.friends {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+  gap: 3rem 5rem;
+  align-items: center;
+  padding-top: var(--band);
+  padding-bottom: var(--band);
+}
+
+.menu {
+  background: var(--paper-2);
+}
+
+/* Read after the words, shown before them where there is room. */
+@media (min-width: 52.01em) {
+  .menu {
+    grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
+  }
+
+  .menu figure {
+    order: -1;
+  }
+}
+
+.menu .shot {
+  aspect-ratio: 900 / 1431;
+}
+
+.home figcaption {
+  margin-top: 0.9rem;
+  color: var(--ink-dim);
+  font-size: var(--fs-15);
+}
+
+.friends .shot {
+  aspect-ratio: 900 / 1380;
+  border: 1px solid var(--rule);
+}
+
+.bottle {
+  padding-top: var(--band);
+  padding-bottom: var(--band);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.bottle-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 1.25rem 3rem;
+  align-items: end;
+}
+
+.home .bottle-head .lead {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.bottle-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25rem) minmax(0, 1fr);
+  gap: 2rem 3.5rem;
+  margin-top: 3.5rem;
+}
+
+.bottle .shot {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  aspect-ratio: 900 / 1283;
+  border: 1px solid var(--border);
+}
+
+.note {
+  align-self: center;
+  padding-top: 0.9rem;
+  border-top: 2px solid var(--gold);
+}
+
+.home .note p {
+  margin-top: 0.35rem;
+  color: var(--text-dim);
+}
+
+.passport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 33rem);
+  gap: 3rem;
+  align-items: center;
+  padding-top: var(--band);
+  background: var(--gold);
+}
+
+.home .passport h2 {
+  max-width: 9ch;
+  font-size: var(--headline-poster);
+  line-height: 0.98;
+}
+
+.passport > div {
+  padding-bottom: var(--band);
+}
+
+.passport .shot {
+  aspect-ratio: 900 / 1115;
+  border-radius: 1.75rem 1.75rem 0 0;
+}
+
+.home .pricing {
+  padding-bottom: var(--band);
+}
+
+.pricing table {
+  width: 100%;
+  margin-top: 2.5rem;
+  border-collapse: collapse;
+}
+
+.pricing th,
+.pricing td {
+  padding: 1rem 1.25rem 1rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.pricing tr > :last-child {
+  padding-right: 0;
+}
+
+.pricing tr > :first-child {
+  width: 36%;
+}
+
+.pricing tr > :nth-child(2) {
+  width: 24%;
+}
+
+.pricing thead > tr > * {
+  border-color: var(--ink);
+}
+
+.pricing thead th,
+.pricing tbody th {
+  font-weight: 600;
+}
+
+.pricing td {
+  color: var(--ink-dim);
+}
+
+.pricing b {
+  display: block;
+  margin-top: 0.25rem;
+  font-family: var(--font-display);
+  font-size: var(--fs-34);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+/* A price moves to the next line as one piece. */
+.pricing thead span {
+  display: inline-block;
+}
+
+.pricing b span {
+  font-family: var(--font-body);
+  font-size: var(--fs-16);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.pricing small {
+  display: block;
+  margin-top: 0.4rem;
+  color: var(--ink-dim);
+  font-size: var(--fs-15);
+}
+
+.faq {
+  display: grid;
+  grid-template-columns: minmax(0, 0.55fr) minmax(0, 1fr);
+  gap: 1.5rem 3rem;
+  padding-bottom: var(--band);
+}
+
+.faq details {
+  border-bottom: 1px solid var(--rule);
+}
+
+.faq summary {
+  padding: 1.05rem 0;
+  font-size: var(--fs-17);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home .faq details p {
+  max-width: 62ch;
+  padding-bottom: 1.25rem;
+  color: var(--ink-dim);
+}
+
+.faq a {
+  color: var(--accent);
+}
+
+.home .guides {
+  justify-content: flex-start;
+  gap: 0 1.75rem;
+  padding-top: 1.75rem;
+  padding-bottom: 1.75rem;
+  background: var(--paper-2);
+}
+
+.home .guides a {
+  color: inherit;
+  font-weight: 600;
+}
+
+.home .guides p {
+  flex-basis: 100%;
+  color: var(--ink-dim);
+  font-size: var(--fs-15);
+}
+
+.home .site-foot {
+  padding-top: 2rem;
+  border: 0;
+}
+
+.home .site-foot a {
+  color: inherit;
+}
+
+.home .legal {
+  margin-top: 0.75rem;
+  max-width: 75ch;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 832px at the default text size. In em, so larger text gets one column sooner. */
+@media (max-width: 52em) {
+  .home .hero,
+  .menu,
+  .friends,
+  .bottle-head,
+  .passport,
+  .faq {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .home .hero {
+    min-height: 0;
+  }
+
+  .hero-copy {
+    padding: 1rem 0 0;
+  }
+
+  .home .hero .lead {
+    margin-top: 1rem;
+  }
+
+  .home .store-row {
+    margin-top: 1.25rem;
+  }
+
+  .home .soon {
+    font-size: var(--fs-17);
+  }
+
+  .home .fine {
+    margin-top: 0.35rem;
+  }
+
+  .home .shot {
+    width: 100%;
+    max-width: 26rem;
+    margin: 0 auto;
+  }
+
+  .hero .shot {
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 900 / 1040;
+  }
+
+  .menu .shot {
+    aspect-ratio: 900 / 1130;
+  }
+
+  .friends .shot {
+    aspect-ratio: 900 / 1150;
+  }
+
+  .bottle-head {
+    gap: 1.25rem;
+  }
+
+  .bottle-body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem 1.25rem;
+    margin-top: 2rem;
+  }
+
+  .bottle .shot {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    aspect-ratio: 900 / 1120;
+  }
+
+  .note {
+    align-self: start;
+  }
+
+  .home .passport h2 {
+    max-width: 12ch;
+  }
+
+  .passport > div {
+    padding-bottom: 0;
+  }
+
+  .passport .shot {
+    aspect-ratio: 900 / 930;
+  }
+
+  .pricing table {
+    margin-top: 1.5rem;
+  }
+
+  .pricing th,
+  .pricing td {
+    padding: 0.85rem 0.75rem 0.85rem 0;
+  }
+
+  .pricing tr > :first-child {
+    width: 34%;
+  }
+
+  .pricing b {
+    font-size: var(--fs-24);
+  }
+}
+
+/* A phone at large text: each row's name gets its own line, and the notes one column. */
+@media (max-width: 20em) {
+  .pricing tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .pricing tr > :nth-child(n) {
+    width: auto;
+    border: 0;
+  }
+
+  .pricing tr > :first-child {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+
+  .bottle-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* At about double text size, prices and "Included" stay whole. */
+@media (max-width: 13em) {
+  .pricing tr {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+
+  .pricing tr > :nth-child(n) {
+    padding-right: 0.25rem;
+  }
+
+  .pricing td,
+  .pricing small {
+    font-size: var(--fs-12);
+  }
+
+  .pricing b {
+    font-size: var(--fs-20);
   }
 }
 
@@ -836,10 +1102,15 @@ button.btn {
   body,
   .notice,
   .btn,
-  .features article,
-  .plan,
   .doc .top-list li,
   .top-list li[value] .top-list-rank {
+    background: none;
+    color: var(--text);
+  }
+
+  .home,
+  .home.home > *,
+  .home.home main > * {
     background: none;
     color: var(--text);
   }
@@ -858,8 +1129,10 @@ button.btn {
     print-color-adjust: exact;
   }
 
-  /* On-screen only: the drawn phone and the jump to "Get the app". */
-  .phone,
+  /* On-screen only: the links within the home page and its pictures of the app. */
+  .site-nav,
+  .shot,
+  .home figcaption,
   .site-bar-link {
     display: none;
   }
