@@ -3571,8 +3571,11 @@ export default function App() {
     const prepared = going.map((wine) => applyCompositeRating(wine, rankingPreference))
     let saved = prepared
     if (cloudUser) {
-      if (awayRef.current) queueChange(cloudUser.id, ...prepared)
-      else if (prepared.length > 0) {
+      if (awayRef.current) {
+        queueChange(cloudUser.id, ...prepared)
+        // A full phone keeps no queue: a waiting score stays waiting (#1024).
+        if (!prepared.every((wine) => isQueued(cloudUser.id, wine.id))) throw new Error('This phone has no room to keep them.')
+      } else if (prepared.length > 0) {
         const sentAt = performance.now()
         const madeUnderPro = proRef.current
         try {

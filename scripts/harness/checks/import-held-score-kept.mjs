@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { buyPro, closePro, goProFromImport, heldNames, importSheet, importTitle, later, pickImport, withImport } from '../check-helpers.mjs'
+import { expireSession } from '../index.mjs'
+import { buyPro, closePro, goProFromImport, heldNames, importSheet, importTitle, later, outbox, pickImport, withImport } from '../check-helpers.mjs'
 
 export const name = 'import: a score that waits for Pro is never lost to a file without ratings, before or after the wine is in the cellar (#939)'
 
@@ -103,5 +104,37 @@ export const check = async () => {
     assert.equal(await importSheet(page).locator('.rank-reveal-lead').innerText(), 'Your scores are on 3 wines that were already in your cellar.')
     await later(1500)
     assert.deepEqual([said(server), server.total()], [ALL, 20])
+  })
+
+  // Offline with the phone's storage full, the queue can't be written: the score keeps waiting and nothing is said to be added (#1024).
+  await withImport({ server: { cellar: 18 } }, async (page, server) => {
+    await holdThree(page)
+    // Opened without signal, with a session that ran out: the account's changes wait on the phone.
+    await expireSession(page)
+    await page.context().setOffline(true)
+    await page.reload()
+    await page.locator('.wine-list .wine-card').first().waitFor({ timeout: 15_000 })
+    await page.evaluate(() => {
+      const set = Storage.prototype.setItem
+      window.freeRoom = () => { Storage.prototype.setItem = set }
+      Storage.prototype.setItem = function (key, value) {
+        if (key.includes('cellar-outbox')) throw new DOMException('full', 'QuotaExceededError')
+        set.call(this, key, value)
+      }
+    })
+    await pickImport(page, BARE)
+    await button(page, 'Import 2 wines').click()
+    await importSheet(page).getByText('Could not import your wines: This phone has no room to keep them.', { exact: true }).waitFor({ timeout: 10_000 })
+    assert.equal(await importSheet(page).getByRole('heading', { name: /^Added/ }).count(), 0)
+    assert.deepEqual([await heldNames(page), await outbox(page)], [['Harness One', 'Harness Two', 'Harness Three'], []])
+    // Room again: the same button takes them in, and signal sends them, once.
+    await page.evaluate(() => window.freeRoom())
+    await button(page, 'Import 2 wines').click()
+    await importTitle(page, 'Added 2 wines')
+    assert.deepEqual([await heldNames(page), await outbox(page)], [['Harness Three'], ['upsert Harness One', 'upsert Harness Two']])
+    await page.context().setOffline(false)
+    for (let i = 0; i < 100 && (await outbox(page)).length > 0; i++) await later(100)
+    await later(1500)
+    assert.deepEqual([said(server), server.total()], [[ALL[0], ALL[2]], 20])
   })
 }
