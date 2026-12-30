@@ -18,6 +18,7 @@ import { CloseButton } from './CloseButton'
 import { ProviderButton, type SignInProvider } from './ProviderButton'
 import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
 import { RESET_CODE_LENGTH } from '../lib/passwordReset'
+import { MIN_PASSWORD_LENGTH } from '../lib/passwordRule'
 import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import {
@@ -817,7 +818,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                       aria-invalid={fieldErrors.password ? true : undefined}
                       autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                       enterKeyHint="go"
-                      minLength={6}
+                      minLength={mode === 'signup' ? MIN_PASSWORD_LENGTH : undefined}
                       required
                       aria-describedby={
                         [fieldErrors.password && 'auth-password-error', mode === 'signup' && !fieldErrors.password && 'auth-password-hint']
@@ -832,7 +833,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                     )}
                     {mode === 'signup' && !fieldErrors.password && (
                       <span id="auth-password-hint" className="auth-field-hint">
-                        At least 6 characters
+                        At least {MIN_PASSWORD_LENGTH} characters
                       </span>
                     )}
                   </label>

@@ -310,11 +310,14 @@ export const watchForFree = (page) => page.addInitScript((signs) => {
 }, FREE_SIGNS)
 export const assertNeverFree = async (page) => assert.deepEqual(await page.evaluate(() => window.freeSeen), [], 'a free-plan sign was drawn')
 
-/** Every request for account data from now on, in order (`GET /rest/v1/wines`), with the body for a write. */
-export function recordData(page) {
+/** Every request for account data from now on (or only once the next page has loaded: `fromNextLoad`), in order (`GET /rest/v1/wines`), with the body for a write. */
+export function recordData(page, { fromNextLoad = false } = {}) {
   const sent = []
+  // On a busy machine the page being left can still send its last requests just before it goes (#938).
+  let recording = !fromNextLoad
+  if (fromNextLoad) page.on('framenavigated', (frame) => (recording ||= frame === page.mainFrame()))
   page.on('request', (request) => {
-    if (request.method() !== 'OPTIONS' && isAccountData(request.url())) sent.push({ what: `${request.method()} ${new URL(request.url()).pathname}`, url: request.url(), body: request.postData() })
+    if (recording && request.method() !== 'OPTIONS' && isAccountData(request.url())) sent.push({ what: `${request.method()} ${new URL(request.url()).pathname}`, url: request.url(), body: request.postData() })
   })
   return sent
 }

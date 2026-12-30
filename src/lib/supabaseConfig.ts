@@ -1,4 +1,5 @@
 import { isTestServer, testServer } from './testServer'
+import { MIN_PASSWORD_LENGTH } from './passwordRule'
 
 const PLACEHOLDER_KEY = 'your-anon-key-here'
 const PLACEHOLDER_URL = 'YOUR_PROJECT_REF'
@@ -126,7 +127,7 @@ export function friendlyEmailAuthError(message: string): string {
     return 'There is already an account with this email. Sign in instead.'
   }
   if (/password should be at least|password.*(short|characters)/i.test(message)) {
-    return 'Use at least 6 characters for your password.'
+    return `Use at least ${MIN_PASSWORD_LENGTH} characters for your password.`
   }
   if (/rate limit|too many requests|for security purposes/i.test(message)) {
     return 'Too many tries in a row. Wait a minute, then try again.'
