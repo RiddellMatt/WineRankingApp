@@ -16,6 +16,8 @@ interface CarryOver {
   wines: HeldWine[]
   /** The account it was first offered to. */
   offeredTo?: string
+  /** The same, saved on a phone with no room for the offer (#946). The wines have no ids: those made room for it. */
+  to?: string
   /** That account was a guest when it last loaded. */
   toGuest?: boolean
   /** The account that tapped to add them. They are its own from then on, and wait here until they are in (#946). */
@@ -35,7 +37,10 @@ type Shown = readonly Pick<Wine, 'id'>[]
 const idsOf = (wines: Shown): ReadonlySet<string> => new Set(wines.map((wine) => wine.id))
 
 function load(): CarryOver[] {
-  if (unsaved) return unsaved.map((c) => ({ ...c }))
+  return unsaved ? unsaved.map((c) => ({ ...c })) : loadSaved()
+}
+
+function loadSaved(): CarryOver[] {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '[]') as CarryOver | CarryOver[]
     // Older builds kept one, not a list.
@@ -65,6 +70,18 @@ function light(list: CarryOver[], keep: ReadonlySet<string>): CarryOver[] {
 /** A change to what is kept already: a phone too full to save it must not undo it (#946). */
 function store(list: CarryOver[]): void {
   if (!write(list)) unsaved = list
+}
+
+/**
+ * Whose the wines are has to outlast the app, or another account is offered them after a restart (#946). With no
+ * room for the whole list, only that is noted, on the saved copy. False when not even that fits: nothing changed.
+ */
+function storeOwner(mark: (carried: CarryOver) => CarryOver, open = (carried: CarryOver) => carried): boolean {
+  const list = load().map(mark).map(open)
+  if (write(list)) return true
+  if (!write(loadSaved().map(mark))) return false
+  unsaved = list
+  return true
 }
 
 /** With the wines that wait for Pro, which stay marked as picked from a file (#877). */
@@ -124,13 +141,15 @@ export function acceptGuestCarryOver(forUserId: string, shown: Shown, refused = 
 
 /** A guest saved their account: it can be opened again, so what it was offered stays with it. */
 export function keepOfferFor(userId: string): void {
-  store(load().map((c) => (c.offeredTo === userId ? { ...c, toGuest: false } : c)))
+  const mark = (c: CarryOver): CarryOver => ((c.offeredTo ?? c.to) === userId ? { ...c, toGuest: undefined } : c)
+  if (!storeOwner(mark)) store(load().map(mark))
 }
 
 /**
  * The guests' wines to offer this account, or null. They get new ids so they
  * never collide with the rows still owned by the guest user, the same ones
- * every time, so an upload that was cut short adds nothing twice. Never offered
+ * every time, so an upload that was cut short adds nothing twice. Offered only
+ * once it is saved that they are this account's (#946). Never offered
  * to the guest account itself (a sign-in that failed). Without those it put off until the next launch.
  */
 export function offerGuestCarryOver(
@@ -138,18 +157,21 @@ export function offerGuestCarryOver(
   newId: () => string = () => crypto.randomUUID(),
   isGuest = false,
 ): HeldWine[] | null {
-  const list = load()
-  for (const carried of list) {
-    if (carried.offeredTo === forUserId) carried.toGuest = isGuest
-    if (carried.fromUserId === forUserId || (carried.offeredTo && (carried.offeredTo === forUserId || !carried.toGuest))) continue
-    carried.offeredTo = forUserId
-    carried.toGuest = isGuest
+  const toGuest = isGuest || undefined
+  const mark = (c: CarryOver): CarryOver => {
+    const owner = c.offeredTo ?? c.to
+    if (owner === forUserId) return { ...c, toGuest }
+    if (c.fromUserId === forUserId || (owner && !c.toGuest)) return c
     // Friends tagged by the guest can't exist (guests can't add friends), so drop the tags.
-    carried.wines = carried.wines.map((wine) => ({ ...wine, id: newId(), withFriendIds: [] }))
+    const wines = c.wines.map((wine) => ({ ...wine, id: undefined, withFriendIds: undefined }) as unknown as HeldWine)
+    return { ...c, offeredTo: undefined, to: forUserId, toGuest, wines }
   }
-  const mine = list.filter((c) => c.offeredTo === forUserId)
-  if (mine.length === 0) return null
-  store(list)
+  const open = (c: CarryOver): CarryOver =>
+    c.to === forUserId ? { ...c, to: undefined, offeredTo: forUserId, wines: c.wines.map((wine) => ({ ...wine, id: newId(), withFriendIds: [] })) } : c
+  if (!load().map(mark).some((c) => (c.offeredTo ?? c.to) === forUserId)) return null
+  // Not even room to note whose they are: they stay as they are, for a later launch. Those already noted are offered.
+  if (!storeOwner(mark, open)) unsaved = load().map(open)
+  const mine = load().filter((c) => c.offeredTo === forUserId)
   const offered = mine.flatMap((c) => c.wines).filter((wine) => !putOff.has(wine.id))
   return offered.length > 0 ? offered : null
 }

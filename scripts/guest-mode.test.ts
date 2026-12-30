@@ -166,28 +166,20 @@ async function whileFull(run: () => unknown) {
 }
 
 test('a tap the phone has no room to save still counts while the app is open (#946)', async () => {
-  for (const fullAtTheOffer of [false, true]) {
-    store.clear()
-    const app = await relaunch()
-    const heard: string[] = []
-    app.onGuestCopyForgotten((gone) => heard.push(...gone))
-    app.saveGuestCarryOver('first', [wine])
-    if (!fullAtTheOffer) app.offerGuestCarryOver('ann', () => 'for-ann')
-    await whileFull(() => {
-      if (fullAtTheOffer) app.offerGuestCarryOver('ann', () => 'for-ann')
-      app.acceptGuestCarryOver('ann', shown)
-      app.clearGuestCarryOver('first')
-      app.forgetDeletedAccount('first')
-      assert.deepEqual(heard, [], 'the sheet stays')
-      assert.deepEqual(ids(app.offerGuestCarryOver('ann')), ['for-ann'])
-      app.declineGuestCarryOver('ann', shown)
-    })
-    assert.equal(app.offerGuestCarryOver('ann'), null)
-    // With nothing deleted, what the phone has is offered at the next launch.
-    if (!fullAtTheOffer) continue
-    app.answerGuestCarryOver('ann', shown)
-    assert.equal((await relaunch()).offerGuestCarryOver('ann'), null)
-  }
+  const app = await relaunch()
+  const heard: string[] = []
+  app.onGuestCopyForgotten((gone) => heard.push(...gone))
+  app.saveGuestCarryOver('first', [wine])
+  app.offerGuestCarryOver('ann', () => 'for-ann')
+  await whileFull(() => {
+    app.acceptGuestCarryOver('ann', shown)
+    app.clearGuestCarryOver('first')
+    app.forgetDeletedAccount('first')
+    assert.deepEqual(heard, [], 'the sheet stays')
+    assert.deepEqual(ids(app.offerGuestCarryOver('ann')), ['for-ann'])
+    app.declineGuestCarryOver('ann', shown)
+  })
+  assert.equal(app.offerGuestCarryOver('ann'), null)
 })
 
 test('"Not now" on a full phone loses nothing at the next launch (#946)', async () => {
@@ -317,6 +309,82 @@ test('no answer on an almost full phone costs a photo that was never uploaded (#
       assert.deepEqual(next?.map((w) => w.photos), [[photo('A'), 'https://photos/uploaded']], at)
     }
   }
+})
+
+const GUEST_ID = '11111111-1111-4111-8111-111111111111'
+const ANN = '22222222-2222-4222-8222-222222222222'
+const BOB = '77777777-7777-4777-8777-777777777777'
+const guestWine = (n: number, more: Partial<Wine> = {}): Wine => ({ ...wine, id: `0000000${n}-0000-4000-8000-000000000000`, name: `Wine ${n}`, withFriendIds: undefined, ...more })
+const namesAndPhotos = (offered: readonly Wine[] | null) => offered?.map((w) => [w.name, w.photos])
+
+test('on a full phone, whose a guest\u2019s wines are is saved before they are offered (#946)', async () => {
+  type App = typeof import('../src/lib/guestCarryOver')
+  const answers: Record<string, (app: App, offered: Wine[]) => void> = {
+    'no answer': () => {},
+    'Add, cut off': (app, offered) => void app.acceptGuestCarryOver(ANN, offered),
+    'Add, refused, Not now': (app, offered) => {
+      app.acceptGuestCarryOver(ANN, offered)
+      app.acceptGuestCarryOver(ANN, offered, true)
+      app.declineGuestCarryOver(ANN, offered)
+    },
+    'the guest\u2019s deletion succeeds after Add': (app, offered) => {
+      app.acceptGuestCarryOver(ANN, offered)
+      app.clearGuestCarryOver(GUEST_ID)
+      app.forgetDeletedAccount(GUEST_ID)
+    },
+  }
+  for (const wines of [[guestWine(1)], [guestWine(1, { photos: [photo('A')] })], [guestWine(1, { photos: [photo('A')] }), guestWine(2)]]) {
+    for (const [answer, run] of Object.entries(answers)) {
+      for (const spare of [0, 1, 7, 20, 45, 60, 100, 400]) {
+        const at = `${wines.length} wines, ${answer}, room for ${spare}`
+        store.clear()
+        const app = await relaunch()
+        app.saveGuestCarryOver(GUEST_ID, wines)
+        await withRoomFor(spare, async () => {
+          const offered = app.offerGuestCarryOver(ANN)
+          assert.deepEqual(namesAndPhotos(offered), namesAndPhotos(wines), at)
+          assert.ok(offered?.every((w) => w.id && !wines.some(({ id }) => id === w.id)), `${at}: ids of their own`)
+          run(app, offered!)
+          assert.equal((await relaunch()).offerGuestCarryOver(BOB), null, `${at}: still full`)
+        })
+        assert.equal((await relaunch()).offerGuestCarryOver(BOB), null, `${at}: with room again`)
+        const again = (await relaunch()).offerGuestCarryOver(ANN)
+        assert.deepEqual(namesAndPhotos(again), namesAndPhotos(wines), at)
+        assert.deepEqual(ids((await relaunch()).offerGuestCarryOver(ANN)), ids(again), `${at}: ids that stay, once there is room`)
+      }
+    }
+  }
+})
+
+test('on a full phone, a guest who saves their account keeps what they were offered (#946)', async () => {
+  for (const spare of [0, 20, 60, 100]) {
+    store.clear()
+    const app = await relaunch()
+    app.saveGuestCarryOver(GUEST_ID, [guestWine(1, { photos: [photo('A')] }), guestWine(2)])
+    await withRoomFor(spare, () => {
+      assert.equal(app.offerGuestCarryOver(ANN, undefined, true)?.length, 2)
+      app.keepOfferFor(ANN)
+    })
+    assert.equal((await relaunch()).offerGuestCarryOver(BOB), null, `room for ${spare}`)
+    assert.equal((await relaunch()).offerGuestCarryOver(ANN)?.length, 2)
+  }
+})
+
+test('with no room to save whose they are, the wines are not offered and stay as they were (#946)', async () => {
+  const app = await relaunch()
+  app.saveGuestCarryOver(GUEST_ID, [guestWine(1)])
+  app.offerGuestCarryOver(ANN)
+  app.saveGuestCarryOver('second', [guestWine(2, { photos: [photo('A')] })])
+  const before = store.get(KEY)
+  await whileFull(async () => {
+    for (const launch of [app, await relaunch()]) {
+      assert.deepEqual(launch.offerGuestCarryOver(ANN)?.map((w) => w.name), ['Wine 1'], 'only the one already noted as hers')
+      assert.equal(launch.offerGuestCarryOver(BOB), null)
+    }
+  })
+  assert.equal(store.get(KEY), before)
+  assert.deepEqual(namesAndPhotos((await relaunch()).offerGuestCarryOver(ANN)), [['Wine 2', [photo('A')]], ['Wine 1', undefined]].reverse())
+  assert.equal((await relaunch()).offerGuestCarryOver(BOB), null)
 })
 
 test('a guest\u2019s wines that don\u2019t fit give up their own photos before those kept already (#946)', async () => {
