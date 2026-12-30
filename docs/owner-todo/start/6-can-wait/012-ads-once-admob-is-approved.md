@@ -1,0 +1,1 @@
+- Once Google approves the AdMob account: [ads before launch](#ads-before-launch-558), then the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495).

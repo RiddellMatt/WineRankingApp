@@ -1,1 +1,1 @@
-[Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
+[Say whether a Google Play listing exists](#store-screenshots-514). The store pictures are checked; uploading them waits for the release build.
