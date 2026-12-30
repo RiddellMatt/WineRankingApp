@@ -1775,10 +1775,15 @@ export default function App() {
           }
           if (active) {
             // The store or the server just confirmed Pro, so a failed second read doesn't undo it.
-            // Confirmed by the server but started over since: a read made meanwhile may know more.
-            ticket = cancelled && !unlinked ? asked : profileOrder.start()
+            // Confirmed by the server but started over since: a "free" that comes after this still
+            // counts, but not one the new load read before it and hasn't used yet (#908).
+            const late = cancelled && !unlinked
+            if (late && accountRef.current === userId) profileOrder.serverConfirmed(userId, asked)
+            ticket = late ? asked : profileOrder.start()
             p = { ...p, isPro: true }
             hear(p, ticket, true)
+            // Something newer was used already. The server may have been told since, so it is asked.
+            if (late && shown !== p && accountRef.current === userId) void refreshProfile()
           }
           if (active && !cancelled) {
             const next = profileOrder.start()

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { DOWN, PROFILES, RUN_OUT, assertConfirmed, clockStarted, goOnline, holdReads, isFree, isPro, later, openEditProfile, planServer, setPlan, withApp } from '../check-helpers.mjs'
 
-export const name = 'plan: a paid answer survives "online" starting the load over (#475)'
+export const name = 'plan: a paid answer survives "online", which starts the load over only if none had come (#475)'
+
+const isWholeProfile = (request) => request.method() === 'GET' && request.url().includes(PROFILES) && request.url().includes('referral_code')
 
 /**
  * Closes the app, on a blank page that keeps its storage. On a busy machine the first
@@ -17,14 +19,17 @@ async function closeApp(page) {
 
 export const check = async () => {
   await Promise.all([
-    // It had already come.
+    // It had already come, so "online" leaves the load running, and its last read then fails.
     async (page, server, held, launch) => {
       held.at(2)
       await launch()
       await held.asked
       server.down = DOWN
+      let asked = 0
+      page.on('request', (request) => (asked += isWholeProfile(request) ? 1 : 0))
       await goOnline(page)
       await later(1000)
+      assert.equal(asked, 0, 'the load was started over')
       await held.release(true)
     },
     // It comes after the new load has failed.
@@ -45,7 +50,7 @@ export const check = async () => {
       await held.asked
       let fail
       server.down = new Promise((resolve) => (fail = resolve))
-      const askedAgain = page.waitForRequest((request) => request.url().includes(PROFILES) && request.url().includes('referral_code'))
+      const askedAgain = page.waitForRequest(isWholeProfile)
       await goOnline(page)
       await askedAgain
       await held.release()
