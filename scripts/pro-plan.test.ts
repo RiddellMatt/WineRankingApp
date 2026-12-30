@@ -251,7 +251,7 @@ test('a progress reset keeps the plan and its record; deleting the account remov
   // Compared before anything reads the plan: a lost record would be adopted again from the flag.
   assert.deepEqual([...store], before)
   assert.deepEqual(before.map(([key]) => key).sort(), [PLAN, FLAG])
-  clearLocalAccountData()
+  clearLocalAccountData('a')
   assert.equal(store.size, 0)
 })
 

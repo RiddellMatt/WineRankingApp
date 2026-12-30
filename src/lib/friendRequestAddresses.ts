@@ -54,6 +54,16 @@ export function forgetFriendRequestAddress(userId: string, friendshipIds: string
   }
 }
 
+/** Once the account is deleted. Another account's stay. */
+export function forgetFriendRequestAddressesOf(userId: string): void {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
+    if (saved?.userId === userId) forgetFriendRequestAddresses()
+  } catch {
+    // Unreadable: the next look at them drops them.
+  }
+}
+
 export function forgetFriendRequestAddresses(): void {
   try {
     localStorage.removeItem(KEY)

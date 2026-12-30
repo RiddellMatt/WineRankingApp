@@ -179,7 +179,7 @@ import {
 } from './lib/profileDb'
 import { answeredRead, nameLoad, startedRead, unansweredRead, type ProfileRead } from './lib/nameLoad'
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
-import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } from './lib/guestCarryOver'
+import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, onGuestCopyForgotten, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
 import { deleteLoginOf } from './lib/deleteAccount'
 import { unsentChangesQuestion } from './lib/endedAccount'
@@ -447,6 +447,18 @@ export default function App() {
   /** The last try to bring the offered wines didn't work: "Not now" then doesn't drop them. */
   const offerFailedRef = useRef(false)
   const offerSplit = useMemo(() => uploadOffer && splitOffer(uploadOffer.wines, wines), [uploadOffer, wines])
+  // The guest has deleted their account: their wines are no longer offered (#768). Not once "Bring" or "Go Pro"
+  // was tapped, or while the sheet slides away on its answer: those are this account's.
+  useEffect(
+    () => onGuestCopyForgotten((gone) => {
+      if (offerFailedRef.current || document.querySelector('.is-closing > .upload-local-sheet')) return
+      setUploadOffer((offer) => {
+        const left = offer?.wines.filter((wine) => !gone.has(wine.id)) ?? []
+        return offer && left.length > 0 ? { ...offer, wines: left } : null
+      })
+    }),
+    [],
+  )
   const [historyImportOpen, setHistoryImportOpen] = useState(false)
   const [uploadBusy, setUploadBusy] = useState(false)
   // Each by account: one that is left while its wines are on their way never touches the next one's (#877).

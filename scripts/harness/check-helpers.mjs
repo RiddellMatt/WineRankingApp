@@ -1050,10 +1050,10 @@ export const offerWords = async (page) => (await guestOffer(page).locator('.rank
 /**
  * A guest with `guest` wines signs in to a free account that has `cellar` tried wines and `wishlist` bottles, and is
  * offered to bring theirs (#897). A guest's wine is a name, or a name and what else differs, oldest first.
- * `prepare(account, page)` runs just before the sign-in. `run(page, account, everyWine)`: `everyWine(names)` makes the
+ * `first(page)` runs as the guest, before the sign-in is begun. `prepare(account, page)` runs just before the sign-in. `run(page, account, everyWine)`: `everyWine(names)` makes the
  * account Pro, opens the app again and checks that it has what it had, plus those names, once each, with nothing left waiting.
  */
-export async function withGuestOffer({ guest: guestWines, cellar = 20, wishlist = 0, prepare, offered = true, ...options }, run) {
+export async function withGuestOffer({ guest: guestWines, cellar = 20, wishlist = 0, first, prepare, offered = true, ...options }, run) {
   const guest = importServer({ account: 'guest', cellar: 0, wishlist: 0 })
   guestWines.forEach((given, n) => {
     const [title, more] = [given].flat()
@@ -1070,6 +1070,7 @@ export async function withGuestOffer({ guest: guestWines, cellar = 20, wishlist 
   }
   await withApp({ account: 'guest', emailAccount: 'free', store: true, phone: 'ios', ...options, routes: bothServers(guest, account) }, async (page) => {
     await page.exposeFunction('harnessStoreLink', () => account.pro())
+    await first?.(page)
     await openSaveSheet(page)
     await startSignIn(page, GOOGLE)
     const signInTitle = await refuseLogin(page, GOOGLE)
