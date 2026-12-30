@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { withApp } from '../check-helpers.mjs'
 
-export const name = 'import: the preview says how ratings were read and what was left out or blank, and still fits; a file with a quantity asks (#879)'
+export const name = 'import: the preview says how ratings were read and what was left out or blank, and still fits; a file with a quantity asks, with its buttons in reach (#879)'
 
 const LOOKS = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => [100, 150].map((textScale) => ({ size, theme, textScale }))))
 const FILE = [
@@ -16,7 +16,7 @@ const FILE = [
 ].join('\n')
 const LINES = [
   'Ratings read as out of 5.',
-  "Left out: 1 wine without your rating, a note with words we don't allow, 3 with a rating we couldn't read, such as “A-”.",
+  "Left out: 1 wine without your rating, a note with words we don't allow, 3 wines with a rating we couldn't read, such as “A-”.",
   "2 prices we couldn't read are blank.",
 ]
 
@@ -48,9 +48,13 @@ export const check = async () => {
       for (const button of [main, sheet.getByRole('button', { name: 'Choose a different file' })]) {
         assert.ok(await onScreen(button), `${at}: a button isn't on screen`)
       }
-      const last = sheet.locator('.import-skipped').last()
+      // Nobody taps Import without the warnings on screen, at any text size.
+      const warnings = [...await sheet.locator('.import-skipped').all(), ...await sheet.locator('.rank-reveal-lead').all()]
+      assert.equal(warnings.length, account === 'free' ? 4 : 3, at)
+      for (const line of warnings) assert.ok(await onScreen(line), `${at}: "${await line.innerText()}" needs scrolling`)
+      const last = sheet.locator('.import-top li').last()
       await last.evaluate((element) => element.scrollIntoView({ block: 'end' }))
-      assert.ok(await onScreen(last), `${at}: the last line can't be reached`)
+      assert.ok(await onScreen(last), `${at}: the last wine can't be reached`)
 
       // One price, and nothing else to say about it.
       await sheet.getByRole('button', { name: 'Choose a different file' }).click()
@@ -62,7 +66,41 @@ export const check = async () => {
       await pick('Wine,Quantity\nHill Block,3\nCreek Bend,12')
       await sheet.getByText('Which columns are which?').waitFor()
       assert.deepEqual(await sheet.locator('select').evaluateAll((all) => all.map((one) => one.selectedOptions[0].text)), ['Wine', 'Quantity'], at)
+      const lead = sheet.locator('.rank-reveal-lead')
+      assert.equal(await lead.innerText(), "We couldn't tell from the column titles, so the rating column is our guess. Check that it's right.", at)
+      assert.ok(await onScreen(lead), `${at}: the guess isn't on screen`)
+      const reachable = async (what) => {
+        for (const name of ['Continue', 'Choose a different file']) {
+          const button = sheet.getByRole('button', { name })
+          assert.ok(await onScreen(button), `${at}: ${name} isn't on screen ${what}`)
+        }
+      }
+      await page.waitForTimeout(100)
+      await reachable('on opening')
       await shot('columns')
+      const examples = sheet.locator('.import-column-examples').last()
+      await examples.evaluate((element) => element.scrollIntoView({ block: 'end' }))
+      assert.ok(await onScreen(examples), `${at}: the end of the columns can't be reached`)
+      await sheet.locator('select').last().selectOption({ label: 'Wine' })
+      await sheet.getByRole('alert').filter({ hasText: 'Pick two different columns.' }).waitFor()
+      await reachable('with two columns the same')
+
+      // Without titles, both are guesses.
+      await sheet.getByRole('button', { name: 'Choose a different file' }).click()
+      await pick('Hill Block,92 points\nCreek Bend,88')
+      await lead.filter({ hasText: "so both columns are our guess. Check that they're right." }).waitFor()
+
+      // A column nobody can read: the long error leaves the buttons where they are.
+      await sheet.getByRole('button', { name: 'Choose a different file' }).click()
+      await pick('Wine,Quantity,Verdict\nHill Block,3,A-\nCreek Bend,12,B+')
+      await sheet.getByText('Which columns are which?').waitFor()
+      await sheet.locator('select').last().selectOption({ label: 'Verdict' })
+      await sheet.getByRole('button', { name: 'Continue' }).click()
+      const error = sheet.getByRole('alert').filter({ hasText: "We couldn't read the ratings in that file" })
+      await error.waitFor()
+      assert.ok(await onScreen(error), `${at}: the error isn't on screen`)
+      await reachable('with the error')
+      await shot('columns-error')
     })))
   }
 }

@@ -183,3 +183,65 @@ test('more column titles are recognised without guessing', () => {
   assert.equal(lib.looksLikeWineTable([['Bottle', 'Stars']]), true)
   assert.equal(lib.looksLikeWineTable([['Cuvée', 'Grade']]), true)
 })
+
+test('a list without titles never loses its first wine (#879)', () => {
+  const rows: [string, string[], number, [number, number]][] = [
+    ['92 points', ['88', '92', '85'], 4, [0, 0]],
+    ['4 stars', ['4', '3', '5'], 4, [0, 0]],
+    ['90+', ['88', '92', '85'], 4, [0, 0]],
+    ['92 points', ['88 points', '90 pts'], 3, [0, 0]],
+    ['****', ['***', '**'], 3, [0, 0]],
+    ['', ['88', '92'], 2, [1, 0]],
+    ['NR', ['88', '92'], 2, [1, 0]],
+    ['A-', ['8', '9'], 2, [0, 1]],
+  ]
+  for (const [first, others, wines, leftOut] of rows) {
+    const table = [['Hill Block', first], ...others.map((rating, i) => [`Creek Bend ${i}`, rating])]
+    const asked = lib.parseWineTable(table, [], opts)
+    assert.equal(asked.error, 'pick_columns', first)
+    assert.equal(asked.choice.examples[0][0], 'Hill Block', first)
+    assert.deepEqual([asked.choice.nameGuessed, asked.choice.ratingGuessed], [true, true], first)
+    const { preview } = lib.parseWineTable(table, [], { ...opts, columns: { name: 0, rating: 1 } })
+    assert.equal(preview.wines.length, wines, first)
+    assert.deepEqual([preview.unrated, preview.unreadable], leftOut, first)
+  }
+  // Titles stay titles.
+  for (const titles of [['Wine', '5 points'], ['Wine', ''], ['Drink', '5 star rating'], ['Drink', '2026']]) {
+    const answered = lib.parseWineTable([titles, ['Hill Block', '4'], ['Creek Bend', '3']], [], { ...opts, columns: { name: 0, rating: 1 } })
+    assert.deepEqual([answered.preview.wines.length, answered.preview.unrated, answered.preview.unreadable], [2, 0, 0], titles.join())
+  }
+})
+
+test('scores with their own scale are found in a column with any title (#879)', () => {
+  for (const values of [['18/20', '14/20'], ['****', '***'], ['4 stars', '3.5 stars'], ['8 out of 10', '9/10']]) {
+    const table = (title: string) => [['Wine', title], ...values.map((value, i) => [`Hill Block ${i}`, value])]
+    const asked = lib.parseWineTable(table('Verdict'), [], opts)
+    assert.equal(asked.error, 'pick_columns', values[0])
+    assert.deepEqual([asked.choice.name, asked.choice.rating, asked.choice.nameGuessed, asked.choice.ratingGuessed], [0, 1, false, true])
+    assert.equal(lib.parseWineTable(table('How many points'), [], opts).preview.wines.length, 2, values[0])
+  }
+  assert.deepEqual(
+    lib.parseWineTable([['Wine', 'Out of 20'], ['A', '18/20'], ['B', '14/20']], [], opts).preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment),
+    [9, 7],
+  )
+})
+
+test('only whole rating words make a title a rating title (#879)', () => {
+  const asks = (title: string) => !lib.parseWineTable([['Wine', title], ['Hill Block', '8'], ['Creek Bend', '10']], [], opts).ok
+  for (const title of ['Serving temperature', 'Market value', 'Duration', 'Start', 'Remarks', 'Out of stock']) assert.equal(asks(title), true, title)
+  const words = ['Star rating', 'Stars (mine)', 'My ratings', 'WineRating', 'winescore', 'my_score', 'Scored', 'Points given', 'Pts.', 'Final grade', 'Marks', 'How much I liked it', 'How I rate it']
+  for (const title of words) assert.equal(asks(title), false, title)
+})
+
+test('an Excel price with three decimals is a price, not thousands (#879)', async () => {
+  const cell = (ref: string, value: string | number) =>
+    typeof value === 'number' ? `<c r="${ref}"><v>${value}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`
+  const rows = [['Wine', 'Rating', 'Price'], ['Hill Block', 8, 24.125], ['Creek Bend', 9, '24.125']]
+  const read = await files.readImportFile(zipSync({
+    'xl/workbook.xml': strToU8('<workbook/>'),
+    'xl/worksheets/sheet1.xml': strToU8(`<worksheet><sheetData>${rows.map((row, r) => `<row r="${r + 1}">${row.map((value, c) => cell('ABC'[c] + (r + 1), value)).join('')}</row>`).join('')}</sheetData></worksheet>`),
+  }), 'cellar.xlsx')
+  const { preview } = lib.parseWineTable(read.table, [], opts)
+  // Typed as text, it could still be 24125.
+  assert.deepEqual([preview.wines.map((w: { price: number }) => w.price), preview.unreadPrices.length], [[24.13, null], 1])
+})

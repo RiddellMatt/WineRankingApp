@@ -540,3 +540,57 @@ test('reads prices with thousands, and leaves blank what it cannot read (#879)',
   }
   for (const written of ['', '0', '$0.00', '-', '?']) assert.deepEqual(price(written), [null, 0], written)
 })
+
+const importOf = (file: string, existing: unknown[] = []) => lib.parseWineImport(file, existing, opts)
+const prices = (...written: string[]) => {
+  const { preview } = importOf(['Wine;Rating;Price', ...written.map((price, i) => `Hill Block ${i};8;${price}`)].join('\n'))
+  return [preview.wines.map((w: Wineish) => w.price), preview.unreadPrices.length]
+}
+
+test('the other prices of a column say what a comma is (#879)', () => {
+  assert.deepEqual(prices('24,125', '12,50'), [[24.13, 12.5], 0])
+  assert.deepEqual(prices('12,500', '1.200,50 €', '9,9'), [[12.5, 1200.5, 9.9], 0])
+  assert.deepEqual(prices('24,125', '1 200,50'), [[24.13, 1200.5], 0])
+  // Nothing settles it, or the comma marks thousands.
+  assert.deepEqual(prices('12,500', '1,200', '24.50'), [[12500, 1200, 24.5], 0])
+  assert.deepEqual(prices('12,500', '1,200.00'), [[12500, 1200], 0])
+  // Both kinds in one column: blank and counted.
+  assert.deepEqual(prices('24,125', '1,200.00', '12,50'), [[null, 1200, 12.5], 1])
+})
+
+test('never saves part of a number: fractions and shortened thousands (#879)', () => {
+  assert.deepEqual(readAs('3¾', '4½', '4¼', '3⅓', '3.5½', '3¾/5').scores, [7.5, 9, 8.5, null, null, 7.5])
+  assert.deepEqual(prices('$1.2k', '$1-2k', '2 thousand', '12½', '250 Kč', '20 kr'), [[null, null, null, null, 250, 20], 4])
+})
+
+test('the scale in the title of the rating column is the one used (#879)', () => {
+  const read = (title: string, ...ratings: string[]) => {
+    const result = importOf([`Wine,${title}`, ...ratings.map((r, i) => `Hill Block ${i},${r}`)].join('\n'))
+    assert.equal(result.ok, true, title)
+    return [result.preview.scale, result.preview.wines.map((w: Wineish) => w.ratingEnjoyment), result.preview.unreadable]
+  }
+  assert.deepEqual(read('Out of 20', '9', '10', '14', '18/20', '25'), [20, [4.5, 5, 7, 9], 1])
+  for (const title of ['Out of 10', 'My score /10', 'Rating (1-10)', 'Score (10)', 'Out of ten', '10-point score']) {
+    assert.deepEqual(read(title, '4', '3', '5'), [10, [4, 3, 5], 0], title)
+  }
+  assert.deepEqual(read('Rating /100', '92', '8', '9'), [100, [8.5], 2])
+  assert.deepEqual(read('5 star rating', '4', '3', '8'), [5, [8, 6], 1])
+  // Two scales, or a date, name none.
+  assert.deepEqual(read('Score out of 5 or out of 10', '8', '9'), [10, [8, 9], 0])
+  assert.deepEqual(read('Rating 5/10/2026', '4', '3'), [5, [8, 6], 0])
+  // A scale we don't read isn't taken for another.
+  assert.equal(importOf('Wine,Out of 50\nA,9\nB,8').error, 'unreadable_ratings')
+  // An export whose rating column someone retitled is their own list now.
+  assert.deepEqual(importOf('Wine,Rating out of 10,Scan/Review Location\nA,4,\nB,3,').preview.wines.map((w: Wineish) => w.ratingEnjoyment), [4, 3])
+})
+
+test('compares only wines of the same name with the cellar (#879)', () => {
+  // Counted, not timed: 400 unrated wines against 300 once read each cellar name 120,000 times.
+  let reads = 0
+  const existing = Array.from({ length: 300 }, (_, i) => ({
+    id: `x${i}`, winery: '', vintage: null, status: 'tried', get name() { reads++; return `Cellar ${i}` },
+  }))
+  const { preview } = importOf(['Wine,Rating', 'Hill Block,8', ...Array.from({ length: 400 }, (_, i) => `Cellar ${i},`)].join('\n'), existing)
+  assert.equal(preview.unrated, 100)
+  assert.ok(reads < 3000, `${reads} reads`)
+})

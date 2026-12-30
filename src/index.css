@@ -11401,6 +11401,7 @@ button.predicted-score.is-locked {
 
 .import-sheet {
   max-height: 90dvh;
+  padding-top: calc(0.65rem - var(--text-growth) * 0.6);
   overflow-y: auto;
 }
 
@@ -11432,8 +11433,32 @@ button.predicted-score.is-locked {
   margin-top: 0.6rem;
 }
 
+/* At large text the gaps give way, so what was left out shows above the buttons. */
 .import-sheet > .rank-reveal-footer {
   position: relative;
+  padding-top: calc(1rem - var(--text-growth) * 2);
+}
+
+.import-sheet > .share-sheet-grab {
+  margin-bottom: calc(0.85rem - var(--text-growth) * 1.5);
+}
+
+.import-sheet > .rank-reveal-footer > .rank-reveal-actions {
+  gap: calc(0.6rem - var(--text-growth) * 0.8);
+}
+
+.import-sheet > .rank-reveal-footer .btn {
+  min-height: calc(3rem - var(--text-growth) * 3);
+  padding-block: calc(0.6rem - var(--text-growth) * 0.8);
+}
+
+.import-sheet > .rank-reveal-footer > .rank-reveal-done {
+  margin-top: calc(0.8rem - var(--text-growth));
+}
+
+.import-sheet :is(.rank-reveal-lead, .import-skipped) {
+  margin-bottom: calc(0.85rem - var(--text-growth) * 1.2);
+  line-height: 1.35;
 }
 
 .import-fields-note {
@@ -11535,8 +11560,8 @@ button.predicted-score.is-locked {
   font-size: var(--fs-13);
 }
 
-.import-skipped + .import-skipped {
-  margin-top: -0.55rem;
+.import-sheet .import-skipped + .import-skipped {
+  margin-top: calc(var(--text-growth) * 1.2 - 0.55rem);
 }
 
 .import-error {
