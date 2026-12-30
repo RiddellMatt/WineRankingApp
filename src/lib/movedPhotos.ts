@@ -22,7 +22,7 @@ export interface PhotoMove {
   isOpen: () => boolean
   /** Its cellar with what is on screen. Null until the account itself has answered. */
   wines: () => Wine[] | null
-  /** What waits for Pro on this phone. Null while it is being sent. */
+  /** What waits for Pro on this phone. Null while it is being sent, when nothing is known about any of it. */
   held: () => Wine[] | null
   /** Anything of this account's is on its way: that goes first. */
   sending: () => boolean
@@ -122,9 +122,12 @@ export function createPhotoMover(api: MovedPhotosApi = movedPhotosApi, wait = pa
     return null
   }
 
-  /** Until no change to this wine is on its way. False when that takes too long, or the account has closed. */
+  /**
+   * Until no change to this wine is on its way, nor what waits for Pro. False when that takes too long,
+   * or the account has closed.
+   */
   async function settled(move: PhotoMove, wineId: string): Promise<boolean> {
-    for (let polls = 0; move.busy(wineId); polls++) {
+    for (let polls = 0; move.busy(wineId) || move.held() === null; polls++) {
       if (polls >= POLLS || !move.isOpen()) return false
       await wait(POLL_MS)
     }
@@ -135,16 +138,27 @@ export function createPhotoMover(api: MovedPhotosApi = movedPhotosApi, wait = pa
     const { userId } = move
     const own = ownCopyOf(userId, id, url)!
     const photosNow = () => (held ? move.held() : move.wines())?.find((wine) => wine.id === id)?.photos ?? []
+    /**
+     * Whether it has waited for Pro at any time during this copy, or may have. Then a send of it
+     * can have taken the copy before its row is there to say so, and the copy stays.
+     */
+    let waitedForPro = held
+    const lookForPro = () => {
+      waitedForPro ||= move.held()?.some((wine) => wine.id === id) ?? true
+    }
+    lookForPro()
     const photo = await api.download(url)
-    if (photo === 'gone') {
+    // The original has gone. A copy made before may still be there.
+    if (photo === 'gone' && (await api.download(own.url)) === 'gone') {
       gone.add(url)
       notBefore.set(keyOf(id, url), Infinity)
       return
     }
     // Removed, or sent, while it was loading.
     if (!move.isOpen() || !photosNow().includes(url)) return
-    const isNew = (await api.upload(own.path, photo)) === 'uploaded'
-    /** Nothing names the copy that was just made. */
+    const isNew = photo !== 'gone' && (await api.upload(own.path, photo)) === 'uploaded'
+    lookForPro()
+    /** Nothing names the copy that was just made, and nothing is going to. */
     const undo = () => (isNew ? api.remove(own.path).catch(() => {}) : undefined)
     if (!move.isOpen()) return
     if (held && photosNow().includes(url)) {
@@ -160,12 +174,17 @@ export function createPhotoMover(api: MovedPhotosApi = movedPhotosApi, wait = pa
         return
       }
       if (!move.isOpen()) return
+      lookForPro()
       const stored = await api.storedPhotos(userId, id)
       if (!stored?.includes(url)) {
         if (stored?.includes(own.url)) {
           // Another phone was first.
           if (move.isOpen()) move.onMoved(id, url, own.url)
-        } else if (move.isOpen() && !move.held()?.some((wine) => wine.id === id)) await undo()
+        } else if (move.isOpen()) {
+          lookForPro()
+          // A spare copy does no harm. A wine left pointing at a removed one has lost its photo.
+          if (!waitedForPro && !move.busy(id)) await undo()
+        }
         return
       }
       photos = stored

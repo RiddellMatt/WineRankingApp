@@ -380,6 +380,129 @@ test('wines that wait for Pro are copied on the phone, and go in with photos of 
   assert.ok(!asked.some((what) => what.includes('wines')))
 })
 
+/** Where the copy of the first photo may be when the phone does something about what waits for Pro. */
+const STEPS = ['before the download', 'after the download', 'before the upload', 'after the upload', 'before the row is read', 'while the row is read', 'after the row is read', 'after the copy'] as const
+
+/** As the app sends a held wine: not told of while it goes, its photos first, then the row, and only then off the list. */
+function proSend() {
+  const sending = [...held]
+  let saved: Wine[] = []
+  let isSending = true
+  move.held = () => (isSending ? null : held)
+  return {
+    async list() {
+      saved = await Promise.all(sending.map((w) => persistWinePhotos(ME, w)))
+    },
+    end(row: boolean) {
+      if (row) {
+        for (const w of saved) rows.set(w.id, { user_id: ME, photo_urls: w.photos! })
+        held = []
+        cellar = [...cellar, ...saved]
+      }
+      isSending = false
+    },
+  }
+}
+
+/** The send starts at `starts`, lists the photos at `lists`, and is through, with the row or without, at `ends`. */
+async function proArrives(starts: number, lists: number, ends: number, row: boolean) {
+  const when = `starts ${STEPS[starts]}, lists ${STEPS[lists]}, ends ${STEPS[ends]}`
+  kept.clear()
+  rows.clear()
+  photos = new Map([[path(GUEST, 11, 21), 'photo 21']])
+  const early: string[] = []
+  tables = {
+    finish_guest_move: () => {
+      early.push(...[...inAccount().flat(), ...held.flatMap((w) => w.photos!)].filter((url) => url.includes(GUEST)))
+      return true
+    },
+  }
+  tickets.keepGuestTicket(GUEST, T)
+  tickets.claimGuestTickets([GUEST], ME)
+  tickets.noteTicketHanded(T)
+  cellar = []
+  held = [wine(111, [at(path(GUEST, 11, 21))])]
+  move.held = () => held
+  let send: ReturnType<typeof proSend> | undefined
+  let next = 0
+  /** Everything up to `step` has happened. */
+  async function reached(step: (typeof STEPS)[number]) {
+    while (next <= STEPS.indexOf(step)) {
+      const now = next++
+      if (now === starts) send = proSend()
+      if (now === lists) await send!.list()
+      if (now === ends) send!.end(row)
+    }
+  }
+  let downloads = 0
+  let uploads = 0
+  let reads = 0
+  const api: typeof movedPhotosApi = {
+    ...movedPhotosApi,
+    download: async (url) => {
+      const first = ++downloads === 1
+      if (first) await reached('before the download')
+      const photo = await movedPhotosApi.download(url)
+      if (first) await reached('after the download')
+      return photo
+    },
+    upload: async (to, photo) => {
+      const first = ++uploads === 1
+      if (first) await reached('before the upload')
+      const said = await movedPhotosApi.upload(to, photo)
+      if (first) await reached('after the upload')
+      return said
+    },
+    storedPhotos: async (userId, wineId) => {
+      const first = ++reads === 1
+      if (first) await reached('before the row is read')
+      const answer = await movedPhotosApi.storedPhotos(userId, wineId)
+      if (first) await reached('while the row is read')
+      if (first) await reached('after the row is read')
+      return answer
+    },
+  }
+  // A copier that waits for the send sees it end while it waits.
+  const one = createPhotoMover(api, async () => {
+    await reached('after the copy')
+    clock += 1000
+  }, () => clock)
+  const loads = () => {
+    for (const url of [...inAccount(), ...held.map((w) => w.photos!), ...cellar.map((w) => w.photos!)].flat()) {
+      assert.ok(photos.has(url.slice(PUBLIC.length + 1)), `${when}: no file at ${url}`)
+    }
+  }
+  await one.tend(move)
+  await reached('after the copy')
+  loads()
+  assert.deepEqual(early, [], `${when}: finished early`)
+  clock += 5 * 60_000
+  await one.tend(move)
+  loads()
+  assert.deepEqual(early, [], `${when}: finished early`)
+  const all = [...inAccount(), ...held.map((w) => w.photos!)]
+  assert.deepEqual(all, [[at(path(ME, 111, 21))]], `${when}: the next pass finishes the move`)
+}
+
+for (const row of [true, false]) {
+  for (const starts of [0, 1, 2, 3]) {
+    test(`Pro arrives ${STEPS[starts]} and the send ${row ? 'saves the wine' : 'fails'}: no photo is lost, and nothing is finished early, however far the copy is by then (11)`, async () => {
+      for (let lists = starts; lists < STEPS.length; lists++) {
+        for (let ends = lists; ends < STEPS.length; ends++) await proArrives(starts, lists, ends, row)
+      }
+    })
+  }
+}
+
+test('a wine whose original is gone but whose copy is there is pointed at the copy (7)', async () => {
+  takenOver()
+  photos.delete(path(GUEST, 11, 21))
+  photos.set(path(ME, 111, 21), 'photo 21')
+  await mover().tend(move)
+  assert.deepEqual(inAccount(), MOVED)
+  assert.deepEqual(onPhone(), MOVED)
+})
+
 // The tickets.
 
 const T = 'a'.repeat(64)
