@@ -313,11 +313,12 @@ Deno.serve(async (req) => {
           winery,
           name,
           price: w.price != null && String(w.price).trim() ? String(w.price).trim() : null,
+          // Left out when there is none: builds up to 131 fail the whole scan on a null (#932).
           description: shelf
-            ? shelfDescription(w)
+            ? (shelfDescription(w) ?? undefined)
             : w.description != null && String(w.description).trim()
               ? String(w.description).trim()
-              : null,
+              : undefined,
           // The shelf's are in its description, which is what the app reads for a shelf.
           ...(shelf ? {} : menuDetails(w)),
         }

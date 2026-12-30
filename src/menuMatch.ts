@@ -32,7 +32,8 @@ export interface ParsedMenuWine {
   name: string
   winery?: string
   price: string | null
-  description?: string
+  /** The menu's blurb. A `scan-menu` from before #932 sends null when there is none. */
+  description?: string | null
   /** Grape and region, when the AI scan read them. An older `scan-menu` sends neither (#537). */
   varietal?: string | null
   region?: string | null
@@ -751,7 +752,8 @@ export function matchParsedMenuWines(
   for (const wine of parsed) {
     const { winery, name: wineName } = normalizeMenuWineFields(wine.winery, wine.name)
     const displayLine = formatMenuWineLine(wine.vintage, winery, wineName)
-    const searchText = `${winery} ${wineName} ${displayLine} ${wine.description ?? ''}`.toLowerCase()
+    const description = wine.description || undefined
+    const searchText = `${winery} ${wineName} ${displayLine} ${description ?? ''}`.toLowerCase()
 
     // The fields as they were read: the split above can guess the producer wrong.
     const menuVintage = /^\d{4}$/.test(wine.vintage.trim()) ? Number(wine.vintage) : null
@@ -764,7 +766,7 @@ export function matchParsedMenuWines(
         : undefined
 
     // The grape and region can come from the scan's own fields too, not only the printed line.
-    const words = menuScoreWords({ scanned: wine, line: displayLine, wineName, description: wine.description })
+    const words = menuScoreWords({ scanned: wine, line: displayLine, wineName, description })
     const grapeText = `${words.varietal} ${searchText}`
     const varietalHit = words.grapeType === null ? undefined : findPhrase(grapeText, VARIETALS)
     const regionHit = findRegion(`${words.region} ${searchText}`, REGIONS)
@@ -848,7 +850,7 @@ export function matchParsedMenuWines(
       winery: winery || undefined,
       wineName,
       vintage: wine.vintage,
-      description: wine.description || undefined,
+      description,
       price: wine.price,
       score: Math.round(Math.min(score, 100)),
       reasons,

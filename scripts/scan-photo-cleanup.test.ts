@@ -265,7 +265,7 @@ test('scan-menu returns grape, region and type, and what older apps read is unch
   const older = body.wines.map(({ varietal: _v, region: _r, type: _t, ...wine }: Record<string, unknown>) => wine)
   assert.deepEqual(older.slice(0, 2), [
     { vintage: '2022', winery: 'Vacheron', name: 'Sancerre', price: '$90', description: 'White peach and flint' },
-    { vintage: '2019', winery: '', name: 'Opus One', price: '$450', description: null },
+    { vintage: '2019', winery: '', name: 'Opus One', price: '$450' },
   ])
   assert.deepEqual(body.wines.map((w: Record<string, unknown>) => [w.varietal, w.region, w.type]), [
     ['Sauvignon Blanc', 'Loire', 'White'],
@@ -273,10 +273,16 @@ test('scan-menu returns grape, region and type, and what older apps read is unch
     [null, null, 'Rosé'],
     [null, null, null],
   ])
+  // Builds up to 131 fail the whole scan on a null description (#932).
+  assert.deepEqual(body.wines.map((w: Record<string, unknown>) => 'description' in w), [true, false, false, false])
 
   gemini(200, JSON.stringify({ wines: [{ vintage: '2021', winery: 'Zuccardi', name: 'Serie A', price: null, varietal: 'Malbec', region: 'Mendoza', type: 'Red' }] }))
   const shelf = await runScan('scan-menu', { body: { mimeType: 'image/jpeg', storagePath: PHOTO, mode: 'shelf' } })
   assert.deepEqual(shelf.body.wines, [{ vintage: '2021', winery: 'Zuccardi', name: 'Serie A', price: null, description: 'Malbec · Mendoza · Red' }])
+
+  gemini(200, JSON.stringify({ wines: [{ vintage: 'NV', winery: 'Zuccardi', name: 'Serie A', price: null }] }))
+  const plain = await runScan('scan-menu', { body: { mimeType: 'image/jpeg', storagePath: PHOTO, mode: 'shelf' } })
+  assert.deepEqual(plain.body.wines, [{ vintage: 'NV', winery: 'Zuccardi', name: 'Serie A', price: null }])
 })
 
 test('only a file directly in the caller’s own folder is an upload path', () => {
