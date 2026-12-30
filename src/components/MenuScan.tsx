@@ -56,7 +56,7 @@ import { MenuUpdateOffer } from './MenuUpdateOffer'
 import { ScanFailedCard } from './ScanFailedCard'
 import { menuMatchShareInput } from '../lib/menuShare'
 import { freeScansLeft, setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
-import { giveBackScan, scanReturnsWaiting, settleScanReturns } from '../lib/scanReturns'
+import { giveBackScan, scanReturnsWaiting, settleScanReturns, useScanReturnPending } from '../lib/scanReturns'
 import { menuScanDetailsLocked } from '../lib/menuPaywall'
 import { SCREENSHOT_MENU_EVENT } from '../lib/screenshotMode'
 import { SAVED_LABEL, useTightCards } from '../lib/tightCards'
@@ -147,9 +147,11 @@ export function MenuScan({
   const shelfInputRef = useRef<HTMLInputElement>(null)
   // The shelf being added to: more photos of it join the same results.
   const appendShelfRef = useRef(false)
-  const freeRemaining = useFreeScansLeft()
+  /** Null until it is known: no number is shown, and the server decides a scan. */
+  const freeRemaining = useFreeScansLeft(userId)
+  const returnPending = useScanReturnPending(userId)
   const [shareInput, setShareInput] = useState<ShareWineCardInput | null>(null)
-  const aiAvailable = signedIn && cloudConfigured && (pro || freeRemaining > 0)
+  const aiAvailable = signedIn && cloudConfigured && (pro || freeRemaining !== 0)
   // They could use AI scans but turned them down: no photo leaves the phone (#616).
   const aiOff = useAiScanConsent(userId) === 'off' && aiAvailable
   const [asking, setAsking] = useState<Asking | null>(null)
@@ -181,8 +183,8 @@ export function MenuScan({
   // bar and the offline banner. Bring it to the middle of the screen so the
   // person sees what went wrong and the next step.
   const failure = state.phase === 'failed' ? state.failure : null
-  // The card's own words don't change with the plan or the free count, but what it offers does.
-  const failedCard = failure && failureOnPlan(failure, pro, freeRemaining)
+  // What the card offers changes with the plan and the free count, and so do its words about them.
+  const failedCard = failure && failureOnPlan(failure, pro, freeRemaining, returnPending)
   const offersPro = failedCard?.offerPro === true
   useEffect(() => {
     if (!failure || session.broughtTo === failure) return
@@ -280,8 +282,8 @@ export function MenuScan({
     track({ name: 'scan_fallback_basic', props: { kind: 'menu' } })
     try {
       await runBasicScan(file, true)
-      const freeLeft = freeScansAfterBasicFallback(freeRemaining, pro)
-      if (freeLeft != null) setFreeScansLeft(freeLeft)
+      const freeLeft = freeScansAfterBasicFallback(freeRemaining ?? 0, pro)
+      if (freeLeft != null) setFreeScansLeft(userId, freeLeft)
     } catch (err) {
       console.warn('Menu scan failed on this device', err)
       setState({ phase: 'failed', failure: deviceFailure(), mode: 'menu', viaAi: false })
@@ -300,7 +302,7 @@ export function MenuScan({
     /** The server has read the photo, so what fails from here on is the app. */
     let answered = false
     const scanId = crypto.randomUUID()
-    const freeBefore = freeScansLeft()
+    const freeBefore = freeScansLeft(userId)
     /** This scan wasn't shown: asks for it back, and is true when it is certain not to count (#957). Pro doesn't use the free scans. */
     const giveBack = async (reason: string) =>
       !pro && userId !== undefined && (await giveBackScan(userId, { id: scanId, kind: mode, reason }, freeBefore))
@@ -310,7 +312,7 @@ export function MenuScan({
         if (controller.signal.aborted) return
         // No live subscription after all: the free plan's card. The server has already said no free scan is left.
         if (linked === 'free') {
-          setFreeScansLeft(0)
+          setFreeScansLeft(userId, 0)
           setState({ phase: 'failed', failure: scanRequestFailure(mode, { message: '', code: 'pro_required' }, true, false), mode, retry: file, viaAi: true })
           return
         }
@@ -324,7 +326,7 @@ export function MenuScan({
       answered = true
       // Before anything can fail: the server has counted this scan.
       const freeLeft = freeScansAfter({ kind: 'answered', remaining }, pro)
-      if (freeLeft != null) setFreeScansLeft(freeLeft)
+      if (freeLeft != null) setFreeScansLeft(userId, freeLeft)
       setState({ phase: 'scanning', pct: 85, mode: 'ai' })
       const results = withPhoto(append, parsed, basisRef.current)
       if (mode === 'shelf') {
@@ -358,7 +360,7 @@ export function MenuScan({
       if (answered || unreadable) {
         console.warn('Could not show the scanned wines', err)
         reportScanError(err, unreadable ? "The scan's answer had no list of wines" : "The scan's answer could not be shown")
-        if (unreadable?.remaining !== undefined && !pro) setFreeScansLeft(unreadable.remaining)
+        if (unreadable?.remaining !== undefined && !pro) setFreeScansLeft(userId, unreadable.remaining)
         const { reason } = appFailure(mode)
         track({ name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed', props: { reason } })
         const kept = await giveBack(reason)
@@ -402,7 +404,7 @@ export function MenuScan({
         if (controller.signal.aborted) return
       }
       const freeLeft = freeScansAfter({ kind: 'failed', code: scanError?.code }, proNow)
-      if (freeLeft != null) setFreeScansLeft(freeLeft)
+      if (freeLeft != null) setFreeScansLeft(userId, freeLeft)
       if (failure.reason === 'pro_required' && proNow) onProRefused?.(sentAt)
       // On another tab the card says it when they come back: no sheet over what they are doing.
       if (scanError?.code === 'pro_required' && !proNow && session.onScreen()) onUpgrade(mode === 'shelf' ? 'shelf_scan' : 'menu_scan')
@@ -442,7 +444,7 @@ export function MenuScan({
     const consent = aiScanConsent(userId)
     if (!pro && userId && consent === 'allowed' && scanReturnsWaiting(userId) && !(await settleReturns(userId))) return
     // As it is now: a scan may just have been given back.
-    const aiAvailable = signedIn && cloudConfigured && (pro || freeScansLeft() > 0)
+    const aiAvailable = signedIn && cloudConfigured && (pro || freeScansLeft(userId) !== 0)
     try {
       if (aiAvailable && consent === 'off' && mode === 'menu') {
         await runBasicScan(file)
@@ -522,9 +524,9 @@ export function MenuScan({
   // Free scans are counted for every kind of scan, so that count is the live one. Pro's is known only from a scan made on Pro.
   const scansLeft = pro ? (state.phase === 'results' && state.pro ? state.remaining : null) : freeRemaining
   const showQuota = aiAvailable && !aiOff && state.phase === 'results' && state.remaining != null && scansLeft != null
-  const showFreeNote = aiAvailable && !aiOff && !pro && !showQuota
+  const showFreeNote = aiAvailable && !aiOff && !pro && !showQuota && freeRemaining !== null
   // One way to Pro at a time: the card's button stands in for the line.
-  const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining <= 0 && !offersPro
+  const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining === 0 && !offersPro
   const showSignIn = !signedIn && cloudConfigured
   const showOcrNote = !aiAvailable && pro && signedIn
   // Under a menu read on this phone; the shelf's own card says it.

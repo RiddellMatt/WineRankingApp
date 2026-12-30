@@ -985,6 +985,8 @@ export const failNextList = (page) => page.evaluate(() => {
   }
 })
 export const KEPT = "This didn't use up a free scan."
+export const CHECKING = "We're still checking your free scan."
+export const NONE_LEFT = 'You have no free AI scans left.'
 /** The free scans the Add screen says are left. */
 export const scansShown = async (page) => Number((await page.getByText(/\d+ free AI scans? left/).first().innerText()).match(/\d+/)[0])
 

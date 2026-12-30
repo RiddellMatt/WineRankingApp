@@ -170,8 +170,13 @@ test('no free scans left: Go Pro on the card, until the plan is Pro, then the sa
   for (const failure of [menu, shelf, counted]) {
     assert.equal(f.failureOnPlan(failure, false, 0), failure)
     assert.deepEqual(f.failureOnPlan(failure, true, 0), { ...failure, offerPro: false, retrySame: true, retryLeads: true })
-    // Free scans again, such as a guest who saved the account: the same as going Pro.
-    assert.deepEqual(f.failureOnPlan(failure, false, 3), f.failureOnPlan(failure, true, 0))
+    // Free scans again, given back or from saving the account: the same offer, and it stops saying none are left (#957).
+    const again = f.failureOnPlan(failure, false, 3)
+    assert.deepEqual(again, { ...f.failureOnPlan(failure, true, 0), title: 'Ready to scan again', detail: 'Your photo is still here. Tap Try again to scan it with AI.' })
+    // One may still come back.
+    assert.deepEqual(f.failureOnPlan(failure, false, 0, true), { ...failure, note: "We're still checking your free scan." })
+    // The count isn't known: nothing new to say.
+    assert.equal(f.failureOnPlan(failure, false, null), failure)
   }
   // No other card offers Pro, on either plan.
   const others = [
@@ -207,9 +212,27 @@ test('an app failure offers the same photo again, or what is left without a free
     const out = f.failureOnPlan(failure, false, 0)
     assert.deepEqual([out.retrySame, out.offerPro, out.basicFallback, out.scanKept], [false, true, basic, false], mode)
     assert.equal(out.title, failure.title)
+    assert.equal(out.note, 'You have no free AI scans left.')
+    assert.deepEqual(f.failureOnPlan(failure, false, 0, true), { ...out, note: "We're still checking your free scan." })
+    assert.deepEqual(f.failureOnPlan(failure, false, 1, true), failure, 'nothing to explain while Try again is there')
     assert.equal(out.detail, 'Your photo was fine. Something went wrong in the app.')
   }
   assert.equal(f.appFailure('menu', true).scanKept, true)
   assert.equal(f.labelNetworkFailure(true, true).scanKept, true)
   assert.equal(f.labelNetworkFailure(true).scanKept, false)
+})
+
+test('a label app failure says the fault was ours, and without a free scan no label card offers "Try again"', () => {
+  const app = f.labelAppFailure()
+  assert.equal(app.title, "Couldn't fill in the details")
+  assert.equal(app.detail, 'Your photo was fine. Something went wrong in the app. Try again in a moment.')
+  assert.equal(f.labelAppFailure(true).scanKept, true)
+  for (const failure of [app, f.labelNetworkFailure(true), f.labelNetworkFailure(false), f.labelNoneLeftFailure()]) {
+    assert.equal(f.failureOnPlan(failure, false, 1).retrySame, true, failure.title)
+    const out = f.failureOnPlan(failure, false, 0)
+    assert.deepEqual([out.retrySame, out.basicFallback, Boolean(out.offerPro)], [false, true, false], failure.title)
+    assert.equal([out.title, out.note].filter((words) => /no free AI scans left/i.test(words)).length, 1, `${failure.title}: says why, once`)
+    assert.equal(f.failureOnPlan(failure, false, 0, true).note, "We're still checking your free scan.")
+    assert.equal(f.failureOnPlan(failure, true, 0), failure, 'Pro')
+  }
 })

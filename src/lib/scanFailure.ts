@@ -26,7 +26,9 @@ export interface ScanFailure {
   offerPro?: boolean
   /** "Try again" leads, ahead of the basic scan: an AI scan of this photo is open again. Set by `failureOnPlan`. */
   retryLeads?: boolean
-  /** What the card offers instead while the free AI scans are used up (#957). Read it through `failureOnPlan`. */
+  /** One more line: where the free scans stand. Set by `failureOnPlan`. */
+  note?: string
+  /** What the card says and offers instead while the free AI scans are used up (#957). Read it through `failureOnPlan`. */
   whenOut?: Partial<ScanFailure>
 }
 
@@ -184,16 +186,31 @@ export function shelfNeedsProFailure(): ScanFailure {
   return { ...limitFailure('No free AI scans left', 'Pro includes shelf scans.', 'pro_required'), offerPro: true }
 }
 
+/** On a card that can't offer another AI scan: why, or that one may still come back (#957). */
+export const NONE_LEFT_NOTE = 'You have no free AI scans left.'
+export const STILL_CHECKING_NOTE = "We're still checking your free scan."
+
+/** A card that said none are left, once one is again: given back, or a guest saved the account. */
+const SCANS_AGAIN = {
+  title: 'Ready to scan again',
+  detail: 'Your photo is still here. Tap Try again to scan it with AI.',
+}
+
 /**
  * The failure as the card offers it right now: someone who has gone Pro since,
- * or has free scans again (a guest who saved the account), is offered the same
- * photo again instead of Pro. An app failure is the other way round: it offers
- * the same photo again, unless no free scan is left to read it with.
+ * or has free scans again (one given back, or a guest who saved the account), is
+ * offered the same photo again instead of Pro. An app failure is the other way
+ * round: it offers the same photo again, unless no free scan is left to read it
+ * with. `freeLeft` is null while the count isn't known. `pending`: a scan that
+ * couldn't be shown may still be given back.
  */
-export function failureOnPlan(failure: ScanFailure, pro: boolean, freeLeft: number): ScanFailure {
-  if (failure.whenOut && !pro && freeLeft <= 0) return { ...failure, ...failure.whenOut }
-  if (!failure.offerPro || (!pro && freeLeft <= 0)) return failure
-  return { ...failure, offerPro: false, retrySame: true, retryLeads: true }
+export function failureOnPlan(failure: ScanFailure, pro: boolean, freeLeft: number | null, pending = false): ScanFailure {
+  if (!pro && freeLeft === 0) {
+    if (!failure.whenOut && !(failure.offerPro && pending)) return failure
+    return { ...failure, ...failure.whenOut, ...(pending && { note: STILL_CHECKING_NOTE }) }
+  }
+  if (!failure.offerPro || (!pro && freeLeft === null)) return failure
+  return { ...failure, ...(!pro && SCANS_AGAIN), offerPro: false, retrySame: true, retryLeads: true }
 }
 
 /** The reason on the card below; the card then offers to turn AI scan on. */
@@ -218,10 +235,33 @@ export function appFailure(mode: ScanFailureMode, scanKept = false): ScanFailure
     reason: 'app_error',
     whenOut: {
       detail: 'Your photo was fine. Something went wrong in the app.',
+      note: NONE_LEFT_NOTE,
       retrySame: false,
       offerPro: true,
       basicFallback: mode === 'menu',
     },
+  }
+}
+
+/** The same for a label scan, which has no "Go Pro" of its own. */
+export function labelAppFailure(scanKept = false): ScanFailure {
+  const { whenOut, ...failure } = appFailure('menu', scanKept)
+  return { ...failure, title: "Couldn't fill in the details", whenOut: { ...whenOut, offerPro: false } }
+}
+
+const LABEL_BASIC = 'A basic scan reads the label on this phone instead.'
+
+/** "Try again" on a label card, when it turns out that no free AI scan is left: never a basic scan unasked (#957). */
+export function labelNoneLeftFailure(): ScanFailure {
+  return {
+    ...SCANS_AGAIN,
+    anotherPhoto: false,
+    retrySame: true,
+    retryLeads: true,
+    scanKept: false,
+    reason: 'pro_required',
+    basicFallback: true,
+    whenOut: { title: 'No free AI scans left', detail: LABEL_BASIC, retrySame: false },
   }
 }
 
@@ -246,12 +286,13 @@ export function deviceFailure(): ScanFailure {
 export function labelNetworkFailure(online: boolean, scanKept = false): ScanFailure {
   return {
     title: online ? "Couldn't connect" : "You're offline",
-    detail: 'AI label scans need a connection. A basic scan reads the label on this phone instead.',
+    detail: `AI label scans need a connection. ${LABEL_BASIC}`,
     anotherPhoto: false,
     retrySame: true,
     scanKept,
     reason: online ? 'network_error' : 'offline',
     basicFallback: true,
+    whenOut: { retrySame: false, note: NONE_LEFT_NOTE },
   }
 }
 

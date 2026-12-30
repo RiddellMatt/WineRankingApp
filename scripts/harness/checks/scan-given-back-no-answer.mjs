@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cardFaults, KEPT, later, looks, scanCard, scanCounter, scanMenuPhoto, scansShown, withApp } from '../check-helpers.mjs'
+import { cardFaults, CHECKING, comeBack, KEPT, later, looks, NONE_LEFT, scanCard, scanCounter, scanMenuPhoto, scansShown, withApp } from '../check-helpers.mjs'
 
 export const name = "scan: one that got no answer, and a label the app couldn't fill in, are given back, now or once the connection returns (#957)"
 
@@ -25,6 +25,24 @@ async function scanLabelPhoto(page) {
 }
 const shot = async (page, what, look) => {
   if (process.env.HARNESS_SHOTS) await page.screenshot({ path: `${process.env.HARNESS_SHOTS}/957-${what}-${Object.values(look).join('-')}.png` })
+}
+
+const words = (page) => formCard(page).locator('p').allInnerTexts()
+const labels = (page) => formCard(page).locator('button').allInnerTexts()
+const button = (page, label) => formCard(page).getByRole('button', { name: label, exact: true })
+const FINE = 'Your photo was fine. Something went wrong in the app.'
+const OURS = "Couldn't fill in the details"
+const DOWN = { status: 500, body: { message: 'down' } }
+/** As it opens, without a scroll: nothing cut off, and its first button wholly above the pinned "Add to cellar". At the usual text size, all of them. */
+async function inReach(page, look, where) {
+  await later(900)
+  assert.deepEqual(await cardFaults(formCard(page)), [], where)
+  const form = await page.locator('.wine-form-body').boundingBox()
+  const all = await formCard(page).getByRole('button').all()
+  for (const each of look.textScale > 100 ? all.slice(0, 1) : all) {
+    const box = await each.boundingBox()
+    assert.ok(box.y >= form.y && box.y + box.height <= form.y + form.height, `${where}: ${await each.innerText()} is at ${box.y}-${box.y + box.height}, the form shows ${form.y}-${form.y + form.height}`)
+  }
 }
 
 export const check = async () => {
@@ -81,26 +99,92 @@ export const check = async () => {
       await withApp({ account: 'guest', ...look, tabBar: 'ios', routes: server.routes }, async (page) => {
         await scanLabelPhoto(page)
         await formCard(page).getByText(KEPT).waitFor()
-        await later(400)
-        await formCard(page).scrollIntoViewIfNeeded()
-        assert.deepEqual(await cardFaults(formCard(page)), [], where)
+        await inReach(page, look, where)
         await shot(page, 'label', look)
         assert.equal(server.left(), 2, where)
       })
     }),
 
-    // 3, 5: a label the app fails on, and an answer without one: today's words, and the scan is back.
-    ...[{ label: { ...LABEL, varietal: 7 } }, {}].map((body) => async () => {
-      const where = JSON.stringify(body)
+    // 3, 5: a label the app fails on, and an answer without one: the fault is ours, and the scan is back.
+    ...looks.flatMap((look) => [{ label: { ...LABEL, varietal: 7 } }, {}].map((body) => async () => {
+      const where = `${JSON.stringify(body)}, ${Object.values(look).join(' ')}`
       const server = scanCounter({ allowance: 2, used: 1, answer: (n, remaining) => ({ ...(n === 1 ? body : { label: LABEL }), remaining }) })
-      await withApp({ account: 'guest', routes: server.routes }, async (page) => {
+      await withApp({ account: 'guest', ...look, tabBar: 'ios', routes: server.routes }, async (page) => {
         await scanLabelPhoto(page)
-        const failed = page.locator('.scan-summary-error')
-        await failed.getByText("Couldn't read that photo. Try again in a moment.").waitFor()
+        await formCard(page).waitFor()
+        assert.deepEqual([await words(page), await labels(page)], [[OURS, `${FINE} Try again in a moment.`, KEPT], ['Try again']], where)
         assert.deepEqual([server.left(), server.asked.length], [1, 1], where)
-        await failed.getByRole('button').click()
+        await inReach(page, look, where)
+        await shot(page, 'label-ours', look)
+        await button(page, 'Try again').click()
         await page.getByText(/from AI label scan\.|nothing to add/).waitFor()
         assert.equal(server.scans, 2, `${where}: an AI scan again`)
+      })
+    })),
+
+    // None left: not answered yet, then no give-back. "Use basic scan", never a "Try again" that would be one.
+    ...looks.map((look) => async () => {
+      const where = `label, none left, ${Object.values(look).join(' ')}`
+      const server = scanCounter({ allowance: 2, used: 1, cap: 0, answer: (_, remaining) => ({ remaining }), asks: (n) => (n === 1 ? DOWN : undefined) })
+      await withApp({ account: 'guest', ...look, tabBar: 'ios', routes: server.routes }, async (page) => {
+        await scanLabelPhoto(page)
+        await formCard(page).waitFor()
+        assert.deepEqual([await words(page), await labels(page)], [[OURS, FINE, CHECKING], ['Use basic scan']], where)
+        await inReach(page, look, where)
+        await shot(page, 'label-checking', look)
+        await comeBack(page)
+        await formCard(page).getByText(NONE_LEFT).waitFor()
+        assert.deepEqual([await words(page), await labels(page)], [[OURS, FINE, NONE_LEFT], ['Use basic scan']], where)
+        await inReach(page, look, where)
+        await shot(page, 'label-out', look)
+        await button(page, 'Use basic scan').click()
+        await page.locator('.scan-box').getByText(/Basic scan on this phone|Couldn't read that label|nothing to add/).waitFor({ timeout: 60_000 })
+        assert.equal(server.scans, 1, `${where}: read here`)
+      })
+    }),
+
+    // The same when no answer came, or a gateway's.
+    ...[
+      [() => null, "Couldn't connect", 'AI label scans need a connection. A basic scan reads the label on this phone instead.'],
+      [() => ({ status: 504, headers: { 'content-type': 'text/html' }, body: '<html></html>' })],
+    ].map(([answer, ...said]) => async () => {
+      const server = scanCounter({ allowance: 2, used: 1, cap: 0, answer })
+      await withApp({ account: 'guest', routes: server.routes }, async (page) => {
+        await scanLabelPhoto(page)
+        const box = page.locator('.scan-box .scan-failed-card, .scan-box .scan-summary-error')
+        await box.waitFor()
+        assert.deepEqual(await box.locator('p').allInnerTexts(), said.length ? [...said, NONE_LEFT] : [`Couldn't read that photo. ${NONE_LEFT}`])
+        assert.deepEqual((await box.locator('button').allInnerTexts()).map((label) => label.trim()), ['Use basic scan', ...(said.length ? ['Try another photo'] : [])])
+      })
+    }),
+
+    // The give-back isn't answered, so this phone still counts the scan, and "Try again" is refused: it says so, and reads nothing by itself.
+    ...looks.map((look) => async () => {
+      const where = `label, refused, ${Object.values(look).join(' ')}`
+      let down = true
+      const server = scanCounter({
+        allowance: 2, used: 1, asks: () => (down ? DOWN : undefined),
+        answer: (n, remaining) => {
+          if (n !== 2) return n === 1 ? null : { label: LABEL, remaining }
+          server.rows.pop()
+          return { status: 403, body: { error: "You've used your free AI scans.", code: 'pro_required', remaining: 0 } }
+        },
+      })
+      await withApp({ account: 'guest', ...look, tabBar: 'ios', routes: server.routes }, async (page) => {
+        await scanLabelPhoto(page)
+        await button(page, 'Try again').click()
+        await formCard(page).getByText('No free AI scans left').waitFor()
+        assert.deepEqual([await words(page), await labels(page)], [['No free AI scans left', 'A basic scan reads the label on this phone instead.', CHECKING], ['Use basic scan']], where)
+        await inReach(page, look, where)
+        await shot(page, 'label-refused', look)
+        down = false
+        await comeBack(page)
+        await button(page, 'Try again').waitFor()
+        assert.deepEqual([(await words(page))[0], await labels(page)], ['Ready to scan again', ['Try again', 'Use basic scan']], where)
+        await inReach(page, look, where)
+        await shot(page, 'label-again', look)
+        await button(page, 'Try again').click()
+        await page.getByText(/from AI label scan\.|nothing to add/).waitFor()
       })
     }),
   ]

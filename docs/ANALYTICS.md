@@ -43,7 +43,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `label_scan_completed` | AI label scan returns | `pro` |
 | `ai_scan_consent` | Someone allows or turns down sending scan photos to Google, on the sheet before the first AI scan or with the switch in Edit profile (#616). Closing the sheet sends nothing | `choice` (`allow`, `decline`), `from` (`sheet`, `settings`), `kind` (`menu`, `shelf`, `label`; absent from settings) |
 | `scan_returned` | The app asked for a free scan it couldn't show not to count, and was answered (#957). Not sent offline, for Pro, or for a retry that fails again | `kind` (`menu`, `shelf`, `label`), `reason` (as in the failure: `app_error`, `network_error`, `offline`, `error` when a gateway answered), `result` (`returned`; `already`: it didn't count anyway; `none`: the server doesn't know the scan; `cap`: no give-backs left, so it counts; `failed`: no answer, asked again later), `late` (true from a retry). No ids |
-| `scan_fallback_basic` | Someone taps "Use basic scan" after an AI scan failed offline or on the network, or was refused for want of Pro: no free scans left, or a member whose Pro the server has missed (menu only) (#334, #564, #775) | `kind` (`menu`, `label`) |
+| `scan_fallback_basic` | Someone taps "Use basic scan" after an AI scan failed offline or on the network, or was refused for want of Pro: no free scans left, or a member whose Pro the server has missed (menu only), or, with no free scans left, after a scan the app couldn't show (#334, #564, #775, #957) | `kind` (`menu`, `label`) |
 | `wine_shared` | A share card is published | `context` (card format) |
 | `invite_shared` | An invite link is shared | |
 | `friend_request_sent` | A friend request is sent | |

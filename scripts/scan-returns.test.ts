@@ -91,11 +91,11 @@ beforeEach(() => {
 
 test('given back at once: the count is what it was before the scan, and nothing is kept', async () => {
   const app = await open()
-  app.setFreeScansLeft(1)
+  app.setFreeScansLeft('ann', 1)
   assert.equal(await app.giveBackScan('ann', scan(), 2), true)
-  assert.equal(app.freeScansLeft(), 2)
+  assert.equal(app.freeScansLeft('ann'), 2)
   await settle()
-  assert.equal(app.freeScansLeft(), 2, 'and the server agrees')
+  assert.equal(app.freeScansLeft('ann'), 2, 'and the server agrees')
   assert.deepEqual([kept(), asked], [[], ['one']])
   assert.deepEqual(events, [{ name: 'scan_returned', props: { kind: 'menu', reason: 'app_error', result: 'returned', late: false } }])
 })
@@ -112,9 +112,9 @@ test('at the cap the card gets the real count, no promise, and nothing is asked 
   answers = ['cap']
   used = 2
   const app = await open()
-  app.setFreeScansLeft(1)
+  app.setFreeScansLeft('ann', 1)
   assert.equal(await app.giveBackScan('ann', scan(), 1), false)
-  assert.equal(app.freeScansLeft(), 0)
+  assert.equal(app.freeScansLeft('ann'), 0)
   assert.deepEqual([kept(), app.scanReturnsWaiting('ann')], [[], false])
 })
 
@@ -126,13 +126,13 @@ test('offline nothing is asked; the scan is kept for its account and asked for a
   assert.deepEqual([asked, results(), kept().length, first.scanReturnsWaiting('ann')], [[], [], 1, false])
 
   const app = await open()
-  app.setFreeScansLeft(1)
+  app.setFreeScansLeft('ann', 1)
   phone.onLine = true
   assert.deepEqual([app.scanReturnsWaiting('ann'), app.scanReturnsWaiting('ben'), app.scanReturnsWaiting(null)], [true, false, false])
   await app.retryScanReturns('ben')
   assert.deepEqual(asked, [])
   await app.retryScanReturns('ann')
-  assert.deepEqual([asked, results(), kept(), app.freeScansLeft()], [['one'], [['returned', true]], [], 2])
+  assert.deepEqual([asked, results(), kept(), app.freeScansLeft('ann')], [['one'], [['returned', true]], [], 2])
 })
 
 test("another account signed in: this one's scan is not asked for, and stays", async () => {
@@ -182,7 +182,7 @@ test('an answer after the wait gives no line, and still puts the count right', a
   let answer = (_: string) => {}
   answers = [new Promise<string>((resolve) => (answer = resolve))]
   const app = await open()
-  app.setFreeScansLeft(1)
+  app.setFreeScansLeft('ann', 1)
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const given = app.giveBackScan('ann', scan(), 2)
   const before = app.settleScanReturns('ann')
@@ -190,11 +190,73 @@ test('an answer after the wait gives no line, and still puts the count right', a
   t.mock.timers.tick(app.RETURN_WAIT_MS)
   assert.equal(await given, false)
   await before
-  assert.deepEqual([app.freeScansLeft(), kept().length], [1, 1])
+  assert.deepEqual([app.freeScansLeft('ann'), kept().length], [1, 1])
   t.mock.timers.reset()
   answer('returned')
   await settle()
-  assert.deepEqual([app.freeScansLeft(), kept()], [2, []])
+  assert.deepEqual([app.freeScansLeft('ann'), kept()], [2, []])
+})
+
+/** An answer that comes when it is given. */
+function later() {
+  const held = Promise.withResolvers<unknown>()
+  answers = [held.promise, 'returned']
+  return held.resolve
+}
+
+test('the signal drops and returns while an ask is out: once that one fails, it is asked again', async () => {
+  const answer = later()
+  const app = await open()
+  app.setFreeScansLeft('ann', 1)
+  const given = app.giveBackScan('ann', scan(), 2)
+  await settle()
+  // Two events for one reconnect: `online`, and the app coming back.
+  const back = [app.retryScanReturns('ann'), app.retryScanReturns('ann')]
+  await settle()
+  answer(new Error('the old connection'))
+  assert.equal(await given, false)
+  await Promise.all(back)
+  assert.deepEqual([asked, kept(), app.freeScansLeft('ann')], [['one', 'one'], [], 2])
+  assert.deepEqual(results(), [['failed', false], ['returned', true]])
+})
+
+test('an ask that fails is not repeated by itself, nor while there is no signal', async () => {
+  const answer = later()
+  const app = await open()
+  const given = app.giveBackScan('ann', scan(), 2)
+  await settle()
+  const back = app.retryScanReturns('ann')
+  phone.onLine = false
+  answer(new Error('down'))
+  await Promise.all([given, back])
+  assert.deepEqual([asked.length, kept().length], [1, 1])
+  phone.onLine = true
+  answers = [new Error('down')]
+  await app.retryScanReturns('ann')
+  assert.deepEqual([asked.length, kept().length], [2, 1])
+})
+
+test("after an account switch the new account never sees the old one's count", async () => {
+  const answer = later()
+  const app = await open()
+  app.setFreeScansLeft('ann', 4)
+  const given = app.giveBackScan('ann', scan(), 5)
+  await settle()
+  signedIn = { id: 'ben', is_anonymous: false }
+  assert.equal(app.freeScansLeft('ben'), null, 'not known yet')
+  app.setFreeScansLeft('ben', 0)
+  answer('returned')
+  await given
+  await settle()
+  assert.deepEqual([app.freeScansLeft('ben'), app.freeScansLeft('ann')], [0, 5])
+})
+
+test('a count that was not known before the scan is read, not guessed', async () => {
+  used = 2
+  const app = await open()
+  assert.equal(app.freeScansLeft('ann'), null)
+  assert.equal(await app.giveBackScan('ann', scan(), null), true)
+  assert.equal(app.freeScansLeft('ann'), 1)
 })
 
 test('several waiting are asked for together, and damaged storage is nothing waiting', async () => {
@@ -202,7 +264,7 @@ test('several waiting are asked for together, and damaged storage is nothing wai
   store.set('decanti.scan-returns.v1.ann', JSON.stringify([scan('one'), null, { id: 7 }, scan('two')]))
   const app = await open()
   await app.retryScanReturns('ann')
-  assert.deepEqual([asked, kept(), app.freeScansLeft()], [['one', 'two'], [], 2])
+  assert.deepEqual([asked, kept(), app.freeScansLeft('ann')], [['one', 'two'], [], 2])
   store.set('decanti.scan-returns.v1.ann', '{')
   assert.equal(app.scanReturnsWaiting('ann'), false)
 })
@@ -216,13 +278,13 @@ test('a count read earlier never replaces a later one', async () => {
     select: () => ({ eq: () => ({ eq: async () => (await wait, { count, error: null }), maybeSingle: async () => ({ data: null, error: null }) }) }),
   })
   fakeSupabase.from = answer(1, slow.promise)
-  const early = app.refreshFreeScansLeft('ann', false)
+  const early = app.refreshFreeScansLeft('ann', true)
   fakeSupabase.from = answer(0)
-  await app.refreshFreeScansLeft('ann', false)
+  await app.refreshFreeScansLeft('ann', true)
   slow.resolve()
   await early
   fakeSupabase.from = from
-  assert.equal(app.freeScansLeft(), 5)
+  assert.equal(app.freeScansLeft('ann'), 2)
 })
 
 type Failed = { code?: string; lost: boolean; unreadable?: { remaining?: number } }

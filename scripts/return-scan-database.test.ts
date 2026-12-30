@@ -57,7 +57,7 @@ async function scan(person: string, kind: Kind = 'menu', { free = true, counted 
   await db.query(`insert into public.${kind}_scan_usage (user_id, free, counted, client_ref) values ($1, $2, $3, $4)`, [person, free, counted, ref])
   return ref as string
 }
-const rowsOf = async (kind: Kind) => (await db.query<Row>(`select * from public.${kind}_scan_usage order by created_at, id`)).rows
+const rowsOf = async (kind: Kind) => (await db.query<Row>(`select * from public.${kind}_scan_usage order by created_at, client_ref, id`)).rows
 const all = async () => [...(await rowsOf('menu')), ...(await rowsOf('label'))]
 const countedOf = async (person: string) => (await all()).filter((row) => row.user_id === person && row.counted).length
 

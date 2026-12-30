@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { assertClearOfTabBar, pageErrors } from '../index.mjs'
-import { cardFaults, comeBack, failNextList, KEPT, later, looks, scanCard, scanCounter, scanMenuPhoto, scansShown, withApp } from '../check-helpers.mjs'
+import { cardFaults, CHECKING, comeBack, failNextList, KEPT, later, looks, NONE_LEFT, scanCard, scanCounter, scanMenuPhoto, scansShown, withApp } from '../check-helpers.mjs'
 
 export const name = "scan: one the app couldn't show doesn't use up a free scan, and with none left the card offers what still works (#957)"
 
@@ -68,10 +68,10 @@ export const check = async () => {
         await scanMenuPhoto(page, mode)
         await scanCard(page).waitFor()
         await later(600)
-        assert.deepEqual(await words(page), ["Couldn't show your wines", FINE], where)
+        assert.deepEqual(await words(page), ["Couldn't show your wines", FINE, NONE_LEFT], where)
         assert.deepEqual(await labels(page), mode === 'menu' ? ['Use basic scan', 'Go Pro'] : ['Go Pro'], where)
         assert.equal(await sheet(page).count(), 0, `${where}: no sheet by itself`)
-        assert.doesNotMatch(await page.locator('.menu-scan').innerText(), /free AI scans? left|for more AI menu/, where)
+        assert.doesNotMatch(await page.locator('.menu-scan').innerText(), /\d free AI scans? left|for more AI menu/, where)
         await looksRight(page, look, where)
         await shot(page, `out-${mode}`, look)
         await button(page, 'Go Pro').click()
@@ -85,6 +85,86 @@ export const check = async () => {
         assert.deepEqual([server.scans, server.asked.length], [1, 1], `${where}: nothing more was sent`)
       })
     })),
+
+    // The last scan, not answered yet: the card says it is being checked, until the answer comes.
+    ...looks.flatMap((look) => ['menu', 'shelf'].map((mode) => async () => {
+      const where = `not answered yet, ${mode}, ${Object.values(look).join(' ')}`
+      const back = look.theme === 'red'
+      const held = Promise.withResolvers()
+      const server = scanCounter({ used: 4, cap: back ? 5 : 0, answer: wines, asks: (n) => (n === 1 ? { status: 500, body: { message: 'down' } } : n === 2 ? held.promise : undefined) })
+      await withApp({ account: 'free', ...look, tabBar: 'ios', routes: server.routes }, async (page) => {
+        await failNextList(page)
+        await scanMenuPhoto(page, mode)
+        await scanCard(page).waitFor()
+        await comeBack(page)
+        await later(600)
+        assert.deepEqual(await words(page), ["Couldn't show your wines", FINE, CHECKING], where)
+        assert.deepEqual(await labels(page), mode === 'menu' ? ['Use basic scan', 'Go Pro'] : ['Go Pro'], where)
+        await looksRight(page, look, where)
+        await shot(page, `checking-${mode}`, look)
+        // What the server would have answered at once.
+        if (back) server.rows[0].counted = false
+        held.resolve({ status: 200, body: back ? '"returned"' : '"cap"', headers: { 'content-type': 'application/json' } })
+        await scanCard(page).getByText(CHECKING).waitFor({ state: 'detached' })
+        assert.deepEqual(await words(page), ["Couldn't show your wines", ...(back ? [`${FINE} Try again in a moment.`] : [FINE, NONE_LEFT])], where)
+        if (back) assert.deepEqual([await labels(page), await scansShown(page)], [['Try again'], 1], where)
+      })
+    })),
+
+    // The answer and the give-back are both lost, so Try again is refused. Once the scan is back, the card no longer says none are left.
+    ...looks.flatMap((look) => ['menu', 'shelf'].map((mode) => async () => {
+      const where = `refused, then given back, ${mode}, ${Object.values(look).join(' ')}`
+      let down = true
+      const server = scanCounter({
+        used: 4,
+        answer: (n, remaining) => {
+          if (n !== 2) return n === 1 ? null : wines(n, remaining)
+          server.rows.pop()
+          return { status: 403, body: { error: "You've used your free AI scans.", code: 'pro_required', remaining: 0 } }
+        },
+        asks: () => (down ? { status: 500, body: { message: 'down' } } : undefined),
+      })
+      await withApp({ account: 'free', ...look, tabBar: 'ios', routes: server.routes }, async (page) => {
+        await scanMenuPhoto(page, mode)
+        await scanCard(page).getByText("Couldn't connect").waitFor()
+        await button(page, 'Try again').click()
+        await scanCard(page).getByText('No free AI scans left').waitFor()
+        await sheet(page).getByRole('button', { name: 'Close' }).click()
+        await sheet(page).waitFor({ state: 'detached' })
+        assert.deepEqual(await words(page), ['No free AI scans left', "You've used your free AI scans.", CHECKING], where)
+        await looksRight(page, look, where)
+        await shot(page, `refused-${mode}`, look)
+        down = false
+        await comeBack(page)
+        await button(page, 'Try again').waitFor()
+        assert.deepEqual(await words(page), ['Ready to scan again', 'Your photo is still here. Tap Try again to scan it with AI.'], where)
+        assert.deepEqual([await scansShown(page), await labels(page)], [1, mode === 'menu' ? ['Try again', 'Use basic scan'] : ['Try again']], where)
+        await looksRight(page, look, where)
+        await shot(page, `again-${mode}`, look)
+        await button(page, 'Try again').click()
+        await page.locator('.menu-result').first().waitFor()
+      })
+    })),
+
+    // Opened with a give-back waiting and a slow server: no number until the real one is known.
+    async () => {
+      const held = Promise.withResolvers()
+      const server = scanCounter({ allowance: 2, used: 1, answer: wines, asks: (n) => (n === 1 ? { status: 500, body: { message: 'down' } } : held.promise) })
+      await withApp({ account: 'guest', routes: server.routes }, async (page) => {
+        await failNextList(page)
+        await scanMenuPhoto(page, 'menu')
+        await scanCard(page).waitFor()
+        await page.reload()
+        await page.locator('.wine-list').first().waitFor()
+        await openAdd(page)
+        await page.locator('.menu-scan').waitFor()
+        while (server.asked.length < 2) await later(50)
+        for (let n = 0; n < 10; n++, await later(200)) assert.doesNotMatch(await page.locator('main, #root').first().innerText(), /\d free AI scan/, 'a number before the count is known')
+        server.rows[0].counted = false
+        held.resolve({ status: 200, body: '"returned"', headers: { 'content-type': 'application/json' } })
+        await page.getByText('1 free AI scan left').waitFor()
+      })
+    },
 
     // The server can't be asked: no promise. Coming back to the app asks again, and Try again returns.
     ...['menu', 'shelf'].map((mode) => async () => {
