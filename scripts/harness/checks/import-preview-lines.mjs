@@ -73,9 +73,9 @@ export const check = async () => {
       await sheet.getByRole('button', { name: 'Choose a different file' }).click()
       await pick('Wine,Body\nHill Block,3\nCreek Bend,12')
       await sheet.getByText('Which columns are which?').waitFor()
-      assert.deepEqual(await sheet.locator('select').evaluateAll((all) => all.map((one) => one.selectedOptions[0].text)), ['Wine', 'Body'], at)
+      assert.deepEqual(await sheet.locator('select').evaluateAll((all) => all.map((one) => one.selectedOptions[0].text)), ['Wine', "They aren't in this file"], at)
       const lead = sheet.locator('.rank-reveal-lead')
-      assert.equal(await lead.innerText(), "We couldn't tell from the column titles, so the rating column is our guess. Check that it's right.", at)
+      assert.equal(await lead.innerText(), "We didn't find a ratings column. If your ratings are in this file, pick their column.", at)
       assert.ok(await onScreen(lead), `${at}: the guess isn't on screen`)
       const reachable = async (what) => {
         for (const name of ['Continue', 'Choose a different file']) {

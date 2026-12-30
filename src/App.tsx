@@ -114,7 +114,7 @@ import { CellarExample } from './components/CellarExample'
 import { CellarImportLink } from './components/CellarImportLink'
 import { ImportHistorySheet, type ImportArrival } from './components/ImportHistorySheet'
 import { refreshFreeScansLeft } from './lib/freeScans'
-import { MAX_IMPORT_WINES, type ImportPreview, type ImportSource } from './lib/wineImport'
+import { isUnrated, MAX_IMPORT_WINES, type ImportPreview, type ImportSource } from './lib/wineImport'
 import { UserGuide } from './components/UserGuide'
 import { dismissCellarExample, hasDismissedCellarExample, cellarExampleVisible } from './lib/cellarExample'
 import {
@@ -204,7 +204,7 @@ import {
   type TastePrior,
 } from './lib/tasteQuiz'
 import { loadHeldBackWines, plainWine, saveHeldBackWines, type HeldWine } from './lib/heldBackWines'
-import { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, setApart, splitOffer, stillNew, withoutHeld, type CellarWine } from './lib/heldImport'
+import { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, ratedOnto, setApart, splitOffer, stillNew, takeWaiting, type CellarWine } from './lib/heldImport'
 import { purchasePending } from './lib/pendingPurchase'
 import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
 import { rankPlacement, type RankPlacement } from './lib/rankReveal'
@@ -1526,9 +1526,9 @@ export default function App() {
 
   /**
    * Sends what waits for Pro, except what the account's cellar has by now. One at a time, and never
-   * beside an import that is being saved: that one calls this when it is through. `justImported`: how many it added.
+   * beside an import that is being saved: that one calls this when it is through. `justImported`: what it added.
    */
-  async function uploadHeldBackWines(justImported = 0) {
+  async function uploadHeldBackWines(justImported: Wine[] = []) {
     if (!cloudUser) return
     const userId = cloudUser.id
     if (heldUploadsRef.current.has(userId) || importsSavingRef.current.has(userId)) return
@@ -1541,7 +1541,7 @@ export default function App() {
   }
 
   /** The held wines that are in the cellar now. */
-  async function sendHeldWines(userId: string, justImported: number): Promise<HeldWine[]> {
+  async function sendHeldWines(userId: string, justImported: Wine[]): Promise<HeldWine[]> {
     const sentAt = performance.now()
     // A second try of the same purchase doesn't take back what was just said.
     if (importArrivalRef.current?.state === 'asked') setImportArrival({ state: 'sending' })
@@ -1561,7 +1561,19 @@ export default function App() {
       if (accountRef.current !== userId) return []
       const held = heldWines(userId)
       const cellar = applyOutbox(cloud as Wine[], loadOutbox(userId))
-      const { missing, sent, already } = compareHeld(held, cellar)
+      const { missing, sent, already, rate } = compareHeld(held, cellar)
+      if (rate.length > 0) {
+        // The cellar has these unrated: the scores that waited go onto them, queued as an edit is (#939).
+        const full = await withTimeLimit(SAVE_WAIT_MS, () => fetchWines(userId))
+        if (accountRef.current !== userId) return []
+        const scored = ratedOnto(rate, applyOutbox(full, loadOutbox(userId)))
+        queueChange(userId, ...scored)
+        // A full phone keeps no queue: then they go on waiting as they are.
+        const queued = loadOutbox(userId)
+        if (scored.some((wine) => !queued.some((e) => e.op === 'upsert' && e.wine.id === wine.id && !isUnrated(e.wine)))) throw new Error('No room to queue the scores')
+        setWines((current) => current.map((wine) => scored.find((each) => each.id === wine.id) ?? wine))
+        sendSoon()
+      }
       const added = await withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) =>
         bulkUpsertWines(userId, missing.map(plainWine), undefined, { signal, waitAgain }),
       )
@@ -1574,7 +1586,8 @@ export default function App() {
         track({ name: 'history_import_completed', props: { source, imported: count, held_back: 0, pro: true } })
       }
       const count = arrived.length
-      if (importArrivalRef.current) setImportArrival({ state: 'added', count: count + justImported, already: already.length })
+      const unrated = [...justImported, ...missing, ...cellar.filter((wine) => sent.some((each) => each.id === wine.id))].filter(isUnrated).length
+      if (importArrivalRef.current) setImportArrival({ state: 'added', count: count + justImported.length, already: already.length + rate.length, unrated })
       else if (count > 0) showToast(`Added ${count === 1 ? '1 wine' : `${count.toLocaleString()} wines`} to your cellar.`)
       const addedIds = new Set(added.map((wine) => wine.id))
       // Merge into the current cellar: wines logged since the first upload stay.
@@ -3469,17 +3482,17 @@ export default function App() {
   }
 
   /** `kept`: the phone holds the ones that didn't fit. */
-  async function handleHistoryImport(now: Wine[], later: Wine[], preview: ImportPreview): Promise<{ kept: boolean }> {
+  async function handleHistoryImport(now: Wine[], later: Wine[], preview: ImportPreview): Promise<{ kept: boolean; unrated: number }> {
     const userId = cloudUser?.id ?? ''
     importsSavingRef.current.add(userId)
-    let imported = 0
+    let imported: Wine[] = []
     try {
       // The same wines may be on their way from an earlier "Go Pro".
       const arrived = (await heldUploadsRef.current.get(userId)) ?? []
       const fresh = (wines: Wine[]) => stillNew(wines, arrived, new Set())
       const result = await saveHistoryImport(fresh(now), fresh(later), preview)
       imported = result.imported
-      return result
+      return { kept: result.kept, unrated: imported.filter(isUnrated).length }
     } finally {
       importsSavingRef.current.delete(userId)
       // Pro came while these were being saved.
@@ -3487,9 +3500,11 @@ export default function App() {
     }
   }
 
-  async function saveHistoryImport(now: Wine[], later: Wine[], preview: ImportPreview): Promise<{ kept: boolean; imported: number }> {
+  async function saveHistoryImport(now: Wine[], later: Wine[], preview: ImportPreview): Promise<{ kept: boolean; imported: Wine[] }> {
     let kept = true
-    const prepared = now.map((wine) => applyCompositeRating(wine, rankingPreference))
+    // A wine that waits with a score goes in where the file has it without one (#939).
+    const going = cloudUser ? takeWaiting(heldWines(cloudUser.id), now).now : now
+    const prepared = going.map((wine) => applyCompositeRating(wine, rankingPreference))
     let saved = prepared
     if (cloudUser) {
       if (awayRef.current) queueChange(cloudUser.id, ...prepared)
@@ -3505,12 +3520,12 @@ export default function App() {
             noteProRefused(cloudUser.id, sentAt)
             throw new Error('Your free cellar is full.')
           }
-          if (accountRef.current !== cloudUser.id) return { kept, imported: 0 }
+          if (accountRef.current !== cloudUser.id) return { kept, imported: [] }
         }
       }
       // The ones that just went in may have been held from an earlier try.
       const held = heldWines(cloudUser.id)
-      if (held.length > 0 || later.length > 0) kept = holdWines(cloudUser.id, mergeHeld(withoutHeld(held, now), setApart(later, now)).wines)
+      if (held.length > 0 || later.length > 0) kept = holdWines(cloudUser.id, mergeHeld(takeWaiting(held, now).left, setApart(later, going)).wines)
     }
     if (saved.length > 0) {
       const savedIds = new Set(saved.map((wine) => wine.id))
@@ -3518,7 +3533,7 @@ export default function App() {
     }
     const completed = importCompleted(preview.source, saved.length, kept ? later.length : 0, pro)
     if (completed) track({ name: 'history_import_completed', props: completed })
-    return { kept, imported: saved.length }
+    return { kept, imported: saved }
   }
 
   function handleImportClick() {

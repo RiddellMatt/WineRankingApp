@@ -15,7 +15,7 @@ const vite = await createServer({
   }],
 })
 after(() => vite.close())
-const { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, setApart, splitOffer, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
+const { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, ratedOnto, setApart, splitOffer, stillNew, takeWaiting, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
 const store = (await vite.ssrLoadModule('/src/lib/heldBackWines.ts')) as typeof import('../src/lib/heldBackWines')
 const carry = (await vite.ssrLoadModule('/src/lib/guestCarryOver.ts')) as typeof import('../src/lib/guestCarryOver')
 const ended = (await vite.ssrLoadModule('/src/lib/endedAccount.ts')) as typeof import('../src/lib/endedAccount')
@@ -442,4 +442,74 @@ test('the same wines without a rating, picked again, are held once and never rep
   assert.equal(after.wines[0].importedFrom, undefined)
   // The other way round it gets its score.
   assert.deepEqual(mergeHeld(first, [wine('A', { ratingEnjoyment: 8, rating: 8 })]).wines.map((each) => each.ratingEnjoyment), [8, 0])
+})
+
+test('a file without ratings never deletes a score that waits (#939)', () => {
+  const waiting = picked(wine('A', { ratingEnjoyment: 9, rating: 9, triedOn: '2026-01-02', notes: 'kept' }))
+  const bare = wine('A', { ratingEnjoyment: 0, rating: 0, triedOn: null, notes: '' })
+  // The unrated copy went in: the rated one still waits, and isn't taken for it at Pro.
+  const left = withoutHeld(waiting, [bare])
+  assert.deepEqual(notes(left), ['kept'])
+  assert.deepEqual(names(compareHeld(left, [bare]).already), [])
+})
+
+const scored = (more: Partial<Wine> = {}) => wine('A', { ratingEnjoyment: 9, rating: 9, triedOn: '2026-01-02', notes: 'kept', pours: [], ...more })
+const unrated = (more: Partial<Wine> = {}) => wine('A', { ratingEnjoyment: 0, rating: 0, triedOn: null, notes: '', pours: [], ...more })
+const what = (wines: readonly Wine[]) => wines.map((each) => [each.ratingEnjoyment, each.triedOn, each.notes])
+
+test('a wine that waits with a score goes in where a file has it without one (#939)', () => {
+  for (const held of [picked(scored()), [scored()]]) {
+    const taken = takeWaiting(held, [unrated()])
+    assert.deepEqual([what(taken.now), taken.left], [[[9, '2026-01-02', 'kept']], []])
+    assert.equal(taken.now[0].id, held[0].id)
+    assert.equal('fromFile' in taken.now[0], false)
+  }
+  // Its own note and day come along.
+  const both = takeWaiting(picked(scored()), [unrated({ notes: 'bare', triedOn: '2026-02-03' })]).now[0]
+  assert.deepEqual([both.notes, both.triedOn, both.pours], ['kept\n\nbare', '2026-01-02', [{ triedOn: '2026-02-03' }]])
+  // Two that wait: one place, one score, and the other still waits.
+  const two = takeWaiting(picked(scored(), scored({ ratingEnjoyment: 6, notes: 'other' })), [unrated()])
+  assert.deepEqual([what(two.now), what(two.left)], [[[9, '2026-01-02', 'kept']], [[6, '2026-01-02', 'other']]])
+})
+
+test('the other way round, a held note and day come with the rated wine (#939)', () => {
+  const taken = takeWaiting(picked(unrated({ notes: 'held', triedOn: '2026-02-03' })), [scored({ notes: '', triedOn: null })])
+  assert.deepEqual([what(taken.now), taken.left], [[[9, '2026-02-03', 'held']], []])
+})
+
+test('both wait: one wine, with the score and both notes, in either order and twice (#939)', () => {
+  const bare = unrated({ notes: 'bare' })
+  for (const [first, second] of [[scored(), bare], [bare, scored()]]) {
+    const once = mergeHeld(mergeHeld([], [first]).wines, [second]).wines
+    const again = mergeHeld(once, [second]).wines
+    for (const held of [once, again]) {
+      assert.deepEqual([held.length, held[0].ratingEnjoyment, held[0].triedOn], [1, 9, '2026-01-02'])
+      assert.deepEqual(held[0].notes!.split('\n\n').sort(), ['bare', 'kept'])
+    }
+  }
+  assert.deepEqual(what(mergeHeld(picked(unrated({ notes: 'bare' })), [unrated()]).wines), [[0, null, 'bare']])
+})
+
+test('at Pro, a held score goes onto the cellar’s unrated copy, once (#939)', () => {
+  const held = picked(scored())
+  const cellar = [unrated({ notes: 'typed since', photos: ['p'] as never })]
+  const { missing, already, rate } = compareHeld(held, cellar)
+  assert.deepEqual([missing.length, already.length, rate.map((each) => each.onto)], [0, 0, [cellar[0].id]])
+  const [rated] = ratedOnto(rate, cellar)
+  assert.deepEqual([rated.id, rated.ratingEnjoyment, rated.rating, rated.triedOn, rated.notes, rated.photos], [cellar[0].id, 9, 9, '2026-01-02', 'kept\n\ntyped since', ['p']])
+  assert.deepEqual(names(compareHeld(held, [rated]).already), ['A'])
+  // Rated since on the cellar's: that score stands.
+  assert.deepEqual(ratedOnto(rate, [{ ...cellar[0], ratingEnjoyment: 5 }]), [])
+  assert.throws(() => ratedOnto(rate, []))
+  // Two that wait against one in the cellar: the second goes in as its own.
+  const two = compareHeld(picked(scored(), scored({ ratingEnjoyment: 6, notes: 'other' })), cellar)
+  assert.deepEqual([two.rate.length, what(two.missing)], [1, [[6, '2026-01-02', 'other']]])
+})
+
+test('a guest’s score isn’t left out for the account’s unrated copy (#939)', () => {
+  const offered = picked(scored())
+  const { fits, waits } = splitOffer(offered, [unrated()])
+  assert.deepEqual([what(fits), waits], [[[9, '2026-01-02', 'kept']], []])
+  // The guest has it unrated, the account holds it rated: the score still waits.
+  assert.deepEqual(what(holdOffered(picked(scored()), [unrated({ fromFile: true } as never)], [{ ...unrated(), fromFile: true } as Wine])), [[9, '2026-01-02', 'kept']])
 })

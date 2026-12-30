@@ -44,7 +44,7 @@ const ACCEPT = [
  */
 export type ImportArrival =
   | { state: 'asked' | 'sending' }
-  | { state: 'added'; count: number; already: number }
+  | { state: 'added'; count: number; already: number; unrated: number }
   | { state: 'waiting'; count: number; kept: boolean }
 
 interface Props {
@@ -57,8 +57,8 @@ interface Props {
   /** The Pro sheet is open over this one. */
   covered: boolean
   arrival: ImportArrival | null
-  /** `kept`: the phone holds the ones for later. */
-  onImport: (now: Wine[], later: Wine[], preview: ImportPreview) => Promise<{ kept: boolean }>
+  /** `kept`: the phone holds the ones for later. `unrated`: how many of those that went in have no rating. */
+  onImport: (now: Wine[], later: Wine[], preview: ImportPreview) => Promise<{ kept: boolean; unrated: number }>
   /** Holds the picked wines (null: they wait already), then opens the Pro sheet. `added`: the ids that weren't held yet. */
   onGoPro: (picked: { wines: Wine[]; source: ImportSource } | null) => { kept: boolean; added: string[] }
   /** Another file is wanted: `added` are the ids this one's "Go Pro" held. */
@@ -248,13 +248,13 @@ export function ImportHistorySheet({
     setError(null)
     const later = canHoldBack ? split.later : []
     try {
-      const { kept } = await onImport(split.now, later, preview)
+      const { kept, unrated } = await onImport(split.now, later, preview)
       setNotKept(!kept)
       if (!kept && split.now.length === 0) {
         setStep('preview')
         return
       }
-      setResult({ added: split.now.length, unrated: split.now.filter(isUnrated).length, later: later.length, kept })
+      setResult({ added: split.now.length, unrated, later: later.length, kept })
       setStep('done')
     } catch (e) {
       setError(`Could not import your wines: ${(e as Error).message}`)
@@ -352,9 +352,9 @@ export function ImportHistorySheet({
               {/* Titles the importer knows; scripts/wine-import.test.ts imports a file with exactly these. */}
               <dl className="import-fields">
                 <dt>Each wine needs</dt>
-                <dd>Wine name and Rating (out of 5, 10 or 100)</dd>
+                <dd>Wine name</dd>
                 <dt>Also read, if you have them</dt>
-                <dd>Producer, Vintage, Type, Grape, Region, Country, Date tasted, Place, Notes, Price</dd>
+                <dd>Rating (out of 5, 10 or 100), Producer, Vintage, Type, Grape, Region, Country, Date tasted, Place, Notes, Price</dd>
               </dl>
               <p className="import-fields-note">
                 In your own spreadsheet, use these as column titles. You can add wines without a rating too.
@@ -527,7 +527,9 @@ export function ImportHistorySheet({
               )}
               {onlyUnrated && preview.noRatings && (
                 <p className="rank-reveal-lead">
-                  We didn't find a ratings column.{' '}
+                  {preview.noRatings.emptyColumn
+                    ? `The “${preview.noRatings.emptyColumn}” column has no ratings.`
+                    : "We didn't find a ratings column."}{' '}
                   <button type="button" className="link-btn import-pick-ratings" disabled={busy} onClick={pickRatings}>
                     Pick the column
                   </button>
@@ -540,11 +542,18 @@ export function ImportHistorySheet({
                 <ul className="import-top" aria-label="Your top rated">
                   {topImportedWines(preview.wines).map((wine) => (
                     <li key={wine.id}>
-                      <span className="import-top-name">
-                        {[wine.winery, wine.name].filter(Boolean).join(' ')}
-                        {wine.vintage ? ` ${wine.vintage}` : ''}
-                      </span>
+                      <span className="import-top-name">{wineLabel(wine)}</span>
                       <span className="import-top-score">{formatScoreOutOf(wine.ratingEnjoyment)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {/* No scores to show: the names, so a badly read one is seen before importing. */}
+              {onlyUnrated && (
+                <ul className="import-top" aria-label="First wines in the file">
+                  {preview.unratedWines.slice(0, 3).map((wine) => (
+                    <li key={wine.id}>
+                      <span className="import-top-name">{wineLabel(wine)}</span>
                     </li>
                   ))}
                 </ul>
@@ -624,9 +633,7 @@ export function ImportHistorySheet({
             </h2>
             <p className="rank-reveal-lead">
               {result.added > 0 && result.unrated === 0 ? 'They are ranked in your cellar now. ' : ''}
-              {result.unrated > 0
-                ? `${plural(result.unrated)} ${result.unrated === 1 ? "isn't rated yet. Open it" : "aren't rated yet. Open one"} and tap Rate it. `
-                : ''}
+              {result.unrated > 0 ? `${notRatedYet(result.unrated)} ` : ''}
               {result.later > 0
                 ? result.kept
                   ? `${plural(result.later)} will go in when you go Pro.`
@@ -668,6 +675,7 @@ function Arriving({ arrival, onRetry, onSeeCellar }: { arrival: ImportArrival; o
     title = `Added ${plural(arrival.count)}`
     const left = arrival.already > 0 ? `${plural(arrival.already)} ${arrival.already === 1 ? 'was' : 'were'} there already. ` : ''
     text = `They are in your cellar now. ${left}Taste details are filled in from each grape. You can fine-tune any of them.`
+    if (arrival.unrated > 0) text += ` ${notRatedYet(arrival.unrated)}`
   } else if (arrival.state === 'waiting') {
     title = "Your wines aren't in yet"
     text = lost
@@ -698,6 +706,14 @@ function Arriving({ arrival, onRetry, onSeeCellar }: { arrival: ImportArrival; o
       </div>
     </>
   )
+}
+
+function wineLabel(wine: Wine): string {
+  return [wine.winery, wine.name, wine.vintage].filter(Boolean).join(' ')
+}
+
+function notRatedYet(count: number): string {
+  return `${plural(count)} ${count === 1 ? "isn't rated yet. Open it" : "aren't rated yet. Open one"} and tap Rate it.`
 }
 
 /** "your 5 best-rated now", or what is true when wines without a rating are among them. */

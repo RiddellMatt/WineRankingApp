@@ -137,10 +137,11 @@ test('asks about a list with no header row, and keeps its first row', () => {
 
 test('a column picked from its contents needs a title that suggests ratings, or is asked about (#879)', () => {
   const table = (title: string, values: string[]) => [['Wine', title], ...values.map((value, i) => [`Hill Block ${'ABC'[i]}`, value])]
-  for (const title of ['Verdict', 'Body', '', '10']) {
+  // In a file with titles nothing is picked for them; a "10" over numbers is a list without titles.
+  for (const [title, filled] of [['Verdict', 'none'], ['Body', 'none'], ['', 'none'], ['10', 1]] as const) {
     const asked = lib.parseWineTable(table(title, ['3', '1', '6']), [], opts)
     assert.equal(asked.error, 'pick_columns', title)
-    assert.deepEqual([asked.choice.name, asked.choice.rating], [0, 1], title)
+    assert.deepEqual([asked.choice.name, asked.choice.rating], [0, filled], title)
   }
   for (const title of ['Out of 10', 'Mine /10', 'Wine points']) {
     assert.equal(lib.parseWineTable(table(title, ['3', '1', '6']), [], opts).ok, true, title)
@@ -153,7 +154,7 @@ test('a column picked from its contents needs a title that suggests ratings, or 
   )
   const asked = lib.parseWineTable(table('Verdict', stars), [], opts)
   assert.equal(asked.error, 'pick_columns')
-  assert.equal(asked.choice.rating, 1)
+  assert.equal(asked.choice.rating, 'none')
 })
 
 test('asks which column is which when the contents leave two choices, then uses the answer', () => {
@@ -217,7 +218,7 @@ test('scores with their own scale are found in a column with any title (#879)', 
     const table = (title: string) => [['Wine', title], ...values.map((value, i) => [`Hill Block ${i}`, value])]
     const asked = lib.parseWineTable(table('Verdict'), [], opts)
     assert.equal(asked.error, 'pick_columns', values[0])
-    assert.deepEqual([asked.choice.name, asked.choice.rating, asked.choice.nameGuessed, asked.choice.ratingGuessed], [0, 1, false, true])
+    assert.deepEqual([asked.choice.name, asked.choice.rating, asked.choice.nameGuessed, asked.choice.ratingGuessed], [0, 'none', false, false])
     assert.equal(lib.parseWineTable(table('How many points'), [], opts).preview.wines.length, 2, values[0])
   }
   assert.deepEqual(
@@ -233,7 +234,7 @@ test('a scale in a title makes it the rating only with a rating word, or alone (
   for (const title of scales) {
     const asked = lib.parseWineTable(file(title), [], opts)
     assert.equal(asked.error, 'pick_columns', title)
-    assert.deepEqual([asked.choice.name, asked.choice.rating, asked.choice.ratingGuessed], [0, 1, true], title)
+    assert.deepEqual([asked.choice.name, asked.choice.rating, asked.choice.ratingGuessed], [0, 'none', false], title)
     for (const other of ['Voto', 'Verdict']) assert.equal(lib.parseWineTable(file(title, other), [], opts).error, 'pick_columns', `${title}, ${other}`)
     // A real rating title beside it wins.
     assert.deepEqual(lib.parseWineTable(file(title, 'Score (10)'), [], opts).preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment), [8, 9, 6], title)

@@ -1,6 +1,6 @@
 import type { Wine } from '../types'
 import { freeRoom, winesWithinFreeCellar } from './cellarLimits'
-import type { HeldWine } from './heldBackWines'
+import { plainWine, type HeldWine } from './heldBackWines'
 import { importIdentity, isUnrated, type ImportSource } from './wineImport'
 import { isGrapeOrRegionOnly } from './wineWords'
 
@@ -10,12 +10,32 @@ import { isGrapeOrRegionOnly } from './wineWords'
  * is exactly the same: name, producer and vintage, and for a grape or region
  * with no producer the same tasting. A wine someone recorded always goes in, and
  * so does one held before there was a mark (`fromFile`). When in doubt, twice is better than lost.
+ * A score that waits is never lost to the same wine without one (#939).
  */
 function wineKey(wine: Wine): string {
   const key = `${wine.status === 'wishlist' ? 'wishlist' : 'tried'}|${importIdentity(wine)}`
   if (wine.winery?.trim() || !isGrapeOrRegionOnly(wine.name, wine.region)) return key
   // "Cabernet Sauvignon" with no producer can be anyone's: only the same tasting is the same wine.
   return `${key}|${wine.triedOn ?? wine.ratingEnjoyment}`
+}
+
+/** `wine` with what `other`, the same wine, says and it doesn't: its date, its notes and the days it was tried. */
+function alsoSaid<T extends Wine>(wine: T, other: Wine): T {
+  const [mine, theirs] = [wine.notes?.trim() ?? '', other.notes?.trim() ?? '']
+  const notes = mine.includes(theirs) ? wine.notes : theirs.includes(mine) ? other.notes : `${wine.notes}\n\n${other.notes}`
+  const triedOn = wine.triedOn || other.triedOn || null
+  const days = new Set([triedOn, ...(wine.pours ?? []).map((pour) => pour.triedOn)])
+  const more = [other.triedOn, ...(other.pours ?? []).map((pour) => pour.triedOn)].filter((day) => day && !days.has(day))
+  return { ...wine, notes, triedOn, pours: [...(wine.pours ?? []), ...[...new Set(more)].map((day) => ({ triedOn: day! }))] }
+}
+
+/** Which of two picks of one wine is kept: the rated one, else what the file says now. A blank takes nothing away. */
+function keptOf<T extends Wine>(before: T, now: T): T {
+  if (isUnrated(before) !== isUnrated(now)) return isUnrated(now) ? alsoSaid(before, now) : alsoSaid(now, before)
+  // A note that is already among the ones before: they stay together.
+  const note = now.notes?.trim()
+  const notes = note && !before.notes?.split('\n\n').includes(note) ? now.notes : before.notes
+  return { ...now, notes, triedOn: now.triedOn || before.triedOn, pours: now.pours?.length ? now.pours : before.pours }
 }
 
 /** What was said about the wine. The same for two rows means the file says nothing new. */
@@ -57,7 +77,7 @@ function heldPlaces(held: readonly HeldWine[], picked: readonly HeldWine[]): Map
 
 /**
  * Adds an import's wines to the ones already held. One that replaces a held wine (`heldPlaces`) keeps the held
- * id and takes what the file says now, unless that would lose its score. Two wines of the same pick are never matched with each other.
+ * id and takes what the file says now (`keptOf`). Two wines of the same pick are never matched with each other.
  * `from` marks them as picked with "Go Pro, import all"; without it that mark
  * goes, because the import itself has reported them. `added`: the new ids.
  */
@@ -72,12 +92,25 @@ export function mergeHeld(held: readonly HeldWine[], picked: readonly HeldWine[]
       added.push(wine.id)
     } else {
       const apartFrom = [...(wines[index].apartFrom ?? []), ...(wine.apartFrom ?? [])]
-      // A file without ratings never takes away a score that waits (#939).
-      const kept = isUnrated(wine) && !isUnrated(wines[index]) ? wines[index] : wine
-      wines[index] = { ...kept, id: wines[index].id, fromFile: true, importedFrom: from, ...(apartFrom.length > 0 && { apartFrom }) }
+      wines[index] = { ...keptOf(wines[index], wine), id: wines[index].id, fromFile: true, importedFrom: from, ...(apartFrom.length > 0 && { apartFrom }) }
     }
   }
   return { wines, added }
+}
+
+/** A held score, and the unrated wine of the cellar it goes onto. */
+export type Rating = { held: HeldWine; onto: string }
+
+/** The cellar's wines of `rate`, each with the held score, date and notes, unless rated since. Throws when one isn't there any more. */
+export function ratedOnto(rate: readonly Rating[], cellar: readonly Wine[]): Wine[] {
+  return rate.flatMap(({ held, onto }) => {
+    const wine = cellar.find((each) => each.id === onto)
+    if (!wine) throw new Error('The wine to rate is gone')
+    if (!isUnrated(wine)) return []
+    const { ratingEnjoyment, rating, ratingValue, ratingBuyAgain, triedOn, notes, pours } = held
+    const scored = { ...wine, ratingEnjoyment, rating, ratingValue: wine.ratingValue ?? ratingValue, ratingBuyAgain: wine.ratingBuyAgain ?? ratingBuyAgain, triedOn, notes, pours }
+    return [alsoSaid(scored, wine)]
+  })
 }
 
 /** What a cellar's wine is recognised by. */
@@ -87,9 +120,10 @@ export type CellarWine = Pick<Wine, 'id' | 'name' | 'winery' | 'vintage' | 'regi
  * Held wines against the account's cellar.
  * `sent`: an upload that was cut short got them in, so they aren't sent over
  * what was changed since. `already`: picked from a file, and the cellar has
- * exactly that wine, not brought in with it.
+ * exactly that wine, not brought in with it. `rate`: the cellar has it without
+ * a score and the held one has one, so it goes onto that wine (`ratedOnto`).
  */
-export function compareHeld(held: readonly HeldWine[], cellar: readonly CellarWine[]): { missing: HeldWine[]; sent: HeldWine[]; already: HeldWine[] } {
+export function compareHeld(held: readonly HeldWine[], cellar: readonly CellarWine[]): { missing: HeldWine[]; sent: HeldWine[]; already: HeldWine[]; rate: Rating[] } {
   const inCellar = new Set(cellar.map((wine) => wine.id))
   const heldIds = new Set(held.map((wine) => wine.id))
   const same = new Map<string, Wine[]>()
@@ -98,11 +132,22 @@ export function compareHeld(held: readonly HeldWine[], cellar: readonly CellarWi
     const key = wineKey(wine)
     same.set(key, [...(same.get(key) ?? []), wine])
   }
-  const result = { missing: [] as HeldWine[], sent: [] as HeldWine[], already: [] as HeldWine[] }
+  const result = { missing: [] as HeldWine[], sent: [] as HeldWine[], already: [] as HeldWine[], rate: [] as Rating[] }
+  const taken = new Set<string>()
   for (const wine of held) {
+    const others = (wine.fromFile && same.get(wineKey(wine))?.filter((other) => !wine.apartFrom?.includes(other.id))) || []
     if (inCellar.has(wine.id)) result.sent.push(wine)
-    else if (wine.fromFile && same.get(wineKey(wine))?.some((other) => !wine.apartFrom?.includes(other.id))) result.already.push(wine)
-    else result.missing.push(wine)
+    else if (others.length === 0) result.missing.push(wine)
+    else if (isUnrated(wine) || others.some((other) => !isUnrated(other))) result.already.push(wine)
+    else {
+      // Each of the cellar's takes one score: another held one goes in as its own.
+      const free = others.find((other) => !taken.has(other.id))
+      if (!free) result.missing.push(wine)
+      else {
+        taken.add(free.id)
+        result.rate.push({ held: wine, onto: free.id })
+      }
+    }
   }
   return result
 }
@@ -118,11 +163,33 @@ export function setApart(later: readonly HeldWine[], now: readonly Wine[]): Held
   })
 }
 
-/** Without the picked wines of a file that just went into the cellar. */
+/** Without the picked wines of a file that just went into the cellar. A score stays when they went in without one. */
 export function withoutHeld(held: readonly HeldWine[], gone: readonly Wine[]): HeldWine[] {
   const ids = new Set(gone.map((wine) => wine.id))
   const keys = new Set(gone.map(wineKey))
-  return held.filter((wine) => !ids.has(wine.id) && !(wine.fromFile && keys.has(wineKey(wine))))
+  const rated = new Set(gone.filter((wine) => !isUnrated(wine)).map(wineKey))
+  return held.filter((wine) => {
+    const key = wineKey(wine)
+    return !ids.has(wine.id) && !(wine.fromFile && keys.has(key) && (isUnrated(wine) || rated.has(key)))
+  })
+}
+
+/**
+ * What an import puts into the cellar now, and what still waits. Where one of its wines has no rating and
+ * the same wine waits with one, the waiting wine goes in, in its place (#939).
+ */
+export function takeWaiting(held: readonly HeldWine[], now: readonly Wine[]): { now: Wine[]; left: HeldWine[] } {
+  const taken = new Set<HeldWine>()
+  const going = now.map((wine) => {
+    const same = held.filter((each) => !taken.has(each) && wineKey(each) === wineKey(wine))
+    const rated = isUnrated(wine) ? same.filter((each) => !isUnrated(each)) : []
+    const waiting = rated.find((each) => each.fromFile) ?? rated[0]
+    if (waiting) taken.add(waiting)
+    // The ones that are left out from here on: what they said and this one doesn't comes along.
+    const gone = same.filter((each) => each.fromFile && each !== waiting && (isUnrated(each) || !isUnrated(wine)))
+    return gone.reduce<Wine>((kept, each) => keptOf(plainWine(each), kept), waiting ? alsoSaid<Wine>(plainWine(waiting), wine) : wine)
+  })
+  return { now: going, left: withoutHeld(held.filter((each) => !taken.has(each)), now) }
 }
 
 /**
@@ -142,9 +209,12 @@ export function holdOffered(held: readonly HeldWine[], offered: readonly HeldWin
  * The rest needs nothing: an earlier try got it in, or it was picked from a file and the cellar has exactly that wine.
  */
 export function splitOffer(offered: readonly HeldWine[], cellar: readonly CellarWine[]): { fits: HeldWine[]; waits: HeldWine[] } {
-  const { missing } = compareHeld(offered, cellar)
-  const fits = winesWithinFreeCellar(missing, freeRoom(cellar))
-  return { fits, waits: missing.filter((wine) => !fits.includes(wine)) }
+  const { missing, rate } = compareHeld(offered, cellar)
+  // A score the account's copy lacks isn't left out: here it goes in as a wine of its own.
+  const scores = new Set(rate.map((each) => each.held))
+  const wanted = offered.filter((wine) => missing.includes(wine) || scores.has(wine))
+  const fits = winesWithinFreeCellar(wanted, freeRoom(cellar))
+  return { fits, waits: wanted.filter((wine) => !fits.includes(wine)) }
 }
 
 /**

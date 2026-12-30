@@ -87,6 +87,8 @@ export interface ColumnChoice {
   firstRowUnclear: boolean[]
   /** The same with no rating column at all. */
   firstRowUnclearWithout: boolean
+  /** The title of the column read as the ratings, when it has none. Only on a preview's `noRatings`. */
+  emptyColumn?: string
 }
 
 /** Which column is which, when the person picked them, and what the first row is when that was asked. */
@@ -438,18 +440,42 @@ function isRatingTitle(title: string): boolean {
 
 /** Never a rating, whatever else the title says: "Quantity", "WineID", "Rating count", "ExchangeRate". */
 const COUNT_WORD = /^(?:(?:wine|bottle|item|record|user)?ids?|qty|quantit\p{L}*|counts?|anzahl|menge|cantidad|exchange)$/iu
-/** The same, unless the title also has a rating word ("Bottle score") or, for a number, a scale ("Number (1-10)"). */
+/** The same, unless the title also has a rating word ("Bottle score"). */
 const STORAGE_WORD =
   /^(?:bottles|cases?|units?|pcs|stock|inventory|pending|remaining|bins?|shelf|shelves|rack|row|slot|sizes?|volumes?|vol|ml|cl|abv|alcohol|barcode|sku|upc|ean|index)$/iu
-const NUMBER_WORD = /^(?:numbers?|num|no|nr|numero|número|numéro)$/iu
 
-/** A title that says the column counts, numbers or stores bottles, so its numbers aren't ratings (#982). */
+/** A title that says the column is an ID, or counts or stores bottles, so its numbers aren't ratings (#982). */
 function isCountTitle(title: string): boolean {
   if (/^i(?:wine|note)$|(?:number|no\.?|#) of (?:ratings|scores|reviews|votes|likes)\b/i.test(title)) return true
   const words = title.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').match(/\p{L}+/gu) ?? []
   if (words.some((word) => COUNT_WORD.test(word))) return true
   if (isRatingTitle(title)) return false
-  return words.some((word) => STORAGE_WORD.test(word)) || (titleScale(title) == null && (/#|^n[°º]/i.test(title) || words.some((word) => NUMBER_WORD.test(word))))
+  return words.some((word) => STORAGE_WORD.test(word)) || (titleScale(title) == null && /#|^n[°º]/i.test(title))
+}
+
+const LETTER_GRADE = /^[a-f][+−-]?$/i
+/** A title about somebody else's ratings, or about the rating rather than the rating itself. */
+const NOT_THEIR_RATING = /\b(?:critic|community|average|avg|date|by|comments?|notes?)\b/i
+
+/**
+ * A column of the person's own ratings that we can't read, going by its title ("My grade") or its cells
+ * ("A-", "B+"), and its first such cell. A file that has one isn't a file without ratings (#939).
+ */
+function unreadColumn(header: string[], body: string[][], taken: Set<number>): { index: number; example: string } | null {
+  const rows = body.slice(0, 300)
+  const width = Math.max(header.length, ...rows.map((row) => row.length))
+  for (let index = 0; index < width; index++) {
+    const title = clean(header[index])
+    if (taken.has(index) || isCountTitle(title) || NOT_THEIR_RATING.test(title)) continue
+    const values = rows.map((row) => clean(row[index])).filter(Boolean)
+    const asterisks = areAsterisks(values)
+    const unread = values.filter((value) => readRating(value, asterisks).kind === 'unreadable' && !parseImportDate(value))
+    if (unread.length === 0) continue
+    // Grades have a plus or a minus somewhere; "A" and "B" alone could be anything.
+    const grades = values.every((value) => LETTER_GRADE.test(value)) && values.some((value) => value.length > 1)
+    if (isRatingTitle(title) || grades) return { index, example: unread[0] }
+  }
+  return null
 }
 
 interface ColumnStats {
@@ -517,6 +543,8 @@ interface ColumnGuess {
   nameSure: boolean
   nameGuessed: boolean
   ratingGuessed: boolean
+  /** Numbers that could be ratings, under a title that doesn't say so: ask, with no rating picked. */
+  askRating?: true
 }
 
 /**
@@ -524,8 +552,9 @@ interface ColumnGuess {
  * titles we don't recognise. A rating column is mostly numbers no higher than
  * 100 that aren't years or prices; the wine column is the longest, most varied
  * text. Titles that hint at either (Stars, Bottle…) break ties. A rating column
- * whose title doesn't suggest ratings is never sure: numbers may be a quantity.
- * One whose title says that they are is never suggested.
+ * whose title doesn't suggest ratings is never sure: numbers may be a quantity,
+ * and in a file with titles it isn't filled in. One titled as an ID or a
+ * quantity is never suggested.
  */
 export function guessColumns(
   header: string[],
@@ -1024,6 +1053,9 @@ export function parseWineTable(
     if (guess) guess = { ...guess, sure: false, ratingGuessed: columns.rating == null && guess.rating != null }
     // Never settled by us: the wine would be lost, or the titles saved as one.
     if (!answer && guess && options.columns) return { ok: false, error: 'pick_columns', choice: columnChoice(header, body, guess, firstRow) }
+  } else if (guess?.ratingGuessed) {
+    // In a file with titles, only a title that suggests ratings fills the rating in (#982).
+    guess = { ...guess, rating: null, ratingGuessed: false, sure: false, askRating: true }
   }
 
   if (options.columns) {
@@ -1037,14 +1069,14 @@ export function parseWineTable(
     // Nothing that could be a wine name: asking wouldn't help.
     if (guess.name == null) return { ok: false, error: 'no_name_column' }
     // With no ratings the preview shows no wine, so a wine column that is only our guess is asked about.
-    const settled = guess.rating == null ? first !== 'unclear' && guess.nameSure && !guess.nameGuessed : guess.sure
-    if (!settled) return { ok: false, error: 'pick_columns', choice: columnChoice(header, body, guess, firstRow) }
+    const settled = guess.rating == null ? !guess.askRating && first !== 'unclear' && guess.nameSure && !guess.nameGuessed : guess.sure
+    if (!settled) {
+      // Ratings we can't read, beside other numbers: that column is the one to start on.
+      const unread = guess.askRating ? unreadColumn(header, body, new Set([...Object.values(columns), guess.name ?? -1])) : null
+      return { ok: false, error: 'pick_columns', choice: columnChoice(header, body, unread ? { ...guess, rating: unread.index } : guess, firstRow) }
+    }
     columns = { ...columns, name: guess.name, rating: guess.rating ?? undefined }
   }
-  const noRatings =
-    columns.rating == null
-      ? columnChoice(header, body, { name: columns.name ?? null, rating: null, nameGuessed: false, ratingGuessed: false }, firstRow)
-      : null
   const cell = (row: string[], field: Field) => {
     const index = columns[field]
     return index == null ? '' : clean(row[index])
@@ -1063,6 +1095,19 @@ export function parseWineTable(
   }
   const asterisks = areAsterisks(ratings)
   const readings = ratings.map((rating) => readRating(rating, asterisks))
+  // No rating anywhere in the column that was read, or no such column.
+  const blank = readings.every((reading) => reading.kind === 'none')
+  if (blank && !options.columns) {
+    const unread = unreadColumn(header, body, new Set(Object.values(columns)))
+    if (unread) return { ok: false, error: 'unreadable_ratings', example: quoted(unread.example) }
+  }
+  let noRatings: ColumnChoice | null = null
+  if (blank) {
+    const choice = columnChoice(header, body, { name: columns.name ?? null, rating: null, nameGuessed: false, ratingGuessed: false }, firstRow)
+    if (columns.rating == null) noRatings = choice
+    // Beside an empty ratings column, only worth offering when there is another one to pick.
+    else if (choice.labels.length > 2) noRatings = { ...choice, emptyColumn: choice.labels[columns.rating] }
+  }
   // On a scale we don't know ("Out of 50") no plain number is read.
   const stated = isScale(statedScale) ? statedScale : null
   const scale = statedScale != null ? stated : source === 'vivino' ? 5 : spreadsheetScale(readings)

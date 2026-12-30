@@ -228,8 +228,9 @@ test('reads every column title the import sheet names, as a spreadsheet', () => 
 
   const sheet = readFileSync(new URL('../src/components/ImportHistorySheet.tsx', import.meta.url), 'utf8')
   const [name, rating, ...optional] = titles.split(',')
-  assert.ok(sheet.includes(`<dd>${name} and ${rating} (out of 5, 10 or 100)</dd>`))
-  assert.ok(sheet.includes(`<dd>${optional.join(', ')}</dd>`))
+  // Only the wine name is needed (#939).
+  assert.ok(sheet.includes(`<dd>${name}</dd>`))
+  assert.ok(sheet.includes(`<dd>${rating} (out of 5, 10 or 100), ${optional.join(', ')}</dd>`))
 })
 
 test('a spreadsheet that shares a title with an export keeps its own rating scale (#872)', () => {
@@ -729,7 +730,7 @@ test('without ratings, a wine column or first row that is only our guess is aske
 
 test('"They aren\'t in this file" is taken at its word (#939)', () => {
   const table = lib.parseCsv('Wine,Body\nHill Block,3\nCreek Bend,12')
-  assert.deepEqual([lib.parseWineTable(table, [], opts).error, lib.parseWineTable(table, [], opts).choice.rating], ['pick_columns', 1])
+  assert.deepEqual([lib.parseWineTable(table, [], opts).error, lib.parseWineTable(table, [], opts).choice.rating], ['pick_columns', 'none'])
   const { preview } = lib.parseWineTable(table, [], { ...opts, columns: { name: 0, rating: 'none' } })
   assert.deepEqual([preview.wines.length, preview.unratedWines.length, preview.noRatings.rating], [0, 2, 'none'])
 })
@@ -760,22 +761,22 @@ test('a column titled as an ID, a quantity or a count is never suggested as the 
   const file = (title: string, other?: string) => ['Wine', title, other].filter((cell) => cell != null).join(',') +
     ['\nHill Block,3,8', '\nCreek Bend,1,9', '\nStone Row,2,7'].map((row) => (other == null ? row.slice(0, -2) : row)).join('')
   const titles = [
-    'ID', 'WineID', 'Wine ID', 'iWine', 'Qty', 'Quantity', 'My quantity', 'Quantity (5)', 'Qty 5*', 'Count', 'Rating count', 'Number of ratings', '#', '# bottles', 'No.', 'Nr', 'N°', 'Number',
+    'ID', 'WineID', 'Wine ID', 'iWine', 'Qty', 'Quantity', 'My quantity', 'Quantity (5)', 'Qty 5*', 'Count', 'Rating count', 'Number of ratings', '#', '# bottles', 'N°',
     'Bottles', 'Bottles left', 'Bottles out of 50', 'In stock', 'Out of stock', 'Pending', 'Cases', 'Bin', 'Bin (20)', 'Shelf', 'Size', 'Alcohol', 'ExchangeRate', 'Anzahl', 'Quantité',
   ]
   for (const title of titles) {
     const alone = importOf(file(title))
     assert.equal(alone.ok, true, title)
     assert.deepEqual([alone.preview.wines.length, alone.preview.unratedWines.length, alone.preview.noRatings.rating], [0, 3, 'none'], title)
-    // A better candidate beside it is the one suggested.
-    assert.equal(importOf(file(title, 'Verdict')).choice.rating, 2, title)
+    // Another number column beside it is asked about, and this one is still not picked.
+    assert.equal(importOf(file(title, 'Verdict')).choice.rating, 'none', title)
     // And it can still be picked by hand.
     const picked = lib.parseWineTable(lib.parseCsv(file(title)), [], { ...opts, columns: { name: 0, rating: 1 } })
     if (title === 'Bottles out of 50') assert.equal(picked.error, 'unreadable_ratings')
     else assert.equal(picked.preview.wines.length, 3, title)
   }
   // Rating titles that only look like one.
-  for (const title of ['Bottle score', 'Stock rating', 'Number (1-10)', 'Number of stars', 'Mark']) {
+  for (const title of ['Bottle score', 'Stock rating', 'Number of stars', 'Mark']) {
     const result = importOf(file(title))
     assert.equal(result.ok ? result.preview.wines.length : result.choice.rating, result.ok ? 3 : 1, title)
   }
@@ -800,4 +801,41 @@ test('unrated wines take the free room after the rated ones, and never the place
   const rows = (count: number, name: string, rating: string) => Array.from({ length: count }, (_, i) => `${name} ${i},${rating}`)
   const big = importOf(['Wine,Rating', ...rows(40, 'Creek Bend', ''), ...rows(lib.MAX_IMPORT_WINES - 10, 'Hill Block', '8')].join('\n')).preview
   assert.deepEqual([big.wines.length, big.unratedWines.length, big.unrated], [lib.MAX_IMPORT_WINES - 10, 10, 40])
+})
+
+test('ratings we can’t read are never "no ratings", whatever the column is called (#939)', () => {
+  for (const [title, ...cells] of [
+    ['My grade', 'A-', 'B+', 'A'],
+    ['Wine rating', 'great', 'fine', 'good'],
+    ['Personal rating', 'loved it', 'meh', 'superb'],
+    ['Our stars', 'three', 'four', 'five'],
+    ['Mine', 'A-', 'B+', 'A'],
+  ]) {
+    const result = importOf([`Wine,${title}`, ...cells.map((cell, i) => `Hill ${i},${cell}`)].join('\n'))
+    assert.deepEqual([result.ok, result.error, result.example], [false, 'unreadable_ratings', cells[0]], title)
+  }
+  // Also beside an empty "Rating" column.
+  assert.equal(importOf('Wine,Rating,My grade\nHill,,A-\nCreek,,B+').error, 'unreadable_ratings')
+  // Somebody else's grades, a date, and words that aren't ratings stay as they were.
+  for (const file of ['Wine,Critic grade\nHill,A-\nCreek,B+', 'Wine,Rating date\nHill,2025-01-02\nCreek,2025-02-03', 'Wine,Body\nHill,A\nCreek,B']) {
+    assert.equal(importOf(file).preview.unratedWines.length, 2, file)
+  }
+})
+
+test('in a file with titles only a ratings title is filled in; any other number column is asked about, unpicked (#982)', () => {
+  const cellar = 'iWine,Type,Size,Currency,Value,Price,TotalQuantity,Quantity,Pending,Vintage,Wine,Locale,Producer\n1,Red,750ml,USD,45,40,2,2,0,2015,Margaux,France,Chateau M\n2,Red,750ml,USD,80,70,1,1,0,2016,Opus One,USA,Opus'
+  const titles = ['Value', 'Valuation', 'CT', 'My number', 'Nr', 'How many', 'On hand', 'Amount', 'In cellar', 'Total', 'Bouteilles', 'Flaschen']
+  for (const file of [cellar, ...titles.map((title) => `Wine,${title}\nHill Block,8\nCreek Bend,9`)]) {
+    const { error, choice } = importOf(file)
+    assert.deepEqual([error, choice?.rating], ['pick_columns', 'none'], file)
+  }
+  for (const title of ['Quantity', 'WineID', 'ID', 'Qty', 'Count', 'Bin']) {
+    assert.equal(importOf(`Wine,${title}\nHill Block,8\nCreek Bend,9`).preview.unratedWines.length, 2, title)
+  }
+})
+
+test('"Pick the column" is offered beside an empty ratings column when there is another one', () => {
+  const { preview } = importOf('Wine,Rating,Stars\nHill,,4\nCreek,,5')
+  assert.deepEqual([preview.unratedWines.length, preview.noRatings?.rating, preview.noRatings?.emptyColumn, preview.noRatings?.labels], [2, 'none', 'Rating', ['Wine', 'Rating', 'Stars']])
+  assert.equal(importOf('Wine,Rating\nHill,\nCreek,').preview.noRatings, null)
 })

@@ -89,7 +89,7 @@ export const check = async () => {
     await goProFromImport(page)
     await buyPro(page)
     await importTitle(page, 'Added 7 wines')
-    assert.match(await lead(page), /^They are in your cellar now\. /)
+    assert.match(await lead(page), /^They are in your cellar now\. .* 4 wines aren't rated yet\. Open one and tap Rate it\.$/)
     assert.deepEqual([server.imported('Harness'), await heldNames(page)], [[7, 7], []])
 
     // One was rated since: the same file again finds nothing new and sends nothing.
