@@ -102,7 +102,7 @@ const RPC = {
   attach_referral_code: null, claim_signup_event: false, friend_profiles: [], list_my_blocks: [],
   // No ticket, so nothing of a guest's is ever handed in (#947). A check that wants one answers these itself.
   request_guest_move_ticket: null, hand_in_guest_move: false, finish_guest_move: false,
-  register_my_device: null, retry_referral_qualification: null, tagged_friend_names: [],
+  register_my_device: null, retry_referral_qualification: null, return_scan: '"none"', tagged_friend_names: [],
 }
 
 /**

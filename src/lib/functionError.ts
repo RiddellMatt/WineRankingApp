@@ -65,6 +65,14 @@ export async function readFunctionError(
 }
 
 /**
+ * Nothing came back from the function itself: no answer, or one from a gateway
+ * on the way. Whatever it was asked to do may have been done.
+ */
+export function wasNotAnswered(code: string | undefined): boolean {
+  return code === undefined || code === 'network_error'
+}
+
+/**
  * The message to show for a failed scan: the server's own words when they are
  * meant for people, otherwise a plain sentence. The original goes to the console.
  */
