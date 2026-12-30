@@ -89,7 +89,7 @@ test('deleting the account clears its answer', async () => {
   const clear = await server.ssrLoadModule('/src/lib/clearLocalAccount.ts')
   const me = someone('Wine lover')
   prompt.snoozeNamePrompt(me.id, NOW)
-  clear.clearLocalAccountData()
+  clear.clearLocalAccountData(me.id)
   assert.equal(stored.has(prompt.namePromptKey(me.id)), false)
 })
 

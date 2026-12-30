@@ -68,7 +68,7 @@ const FAKES: Record<string, string> = {
   './howWasIt': 'export const cancelAllHowWasIt = () => void globalThis.__app.remindersOff++',
   './mobileOAuth': 'export const startNativeOAuth = async () => null',
   './platform': "export const nativePlatform = () => 'ios'",
-  './supabase': 'export const getSupabase = () => ({})',
+  './supabase': 'export const getSupabase = () => ({}); export const getSavedAccount = async () => null',
   './profileDb': "export const PROFILE_CHANGED_EVENT = 'x'; export const updateDisplayName = async () => {}",
 }
 const server = await createServer({

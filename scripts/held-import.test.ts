@@ -199,9 +199,7 @@ test('deleting the account clears its held wines and its copy for the next accou
     store.saveHeldBackWines(id, file('A'))
     carry.saveGuestCarryOver(id, file('B'))
   }
-  progress.setActiveProgressUser('me')
-  clear.clearLocalAccountData()
-  progress.setActiveProgressUser(null)
+  clear.clearLocalAccountData('me')
   assert.equal(store.loadHeldBackWines('me'), null)
   assert.equal(ended.keepGuestWines('me'), false)
   assert.deepEqual(names(store.loadHeldBackWines('other')!), ['A'])
