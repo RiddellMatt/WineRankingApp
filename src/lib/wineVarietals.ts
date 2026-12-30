@@ -145,11 +145,18 @@ export function varietalsForType(type: WineType): string[] {
   })
 }
 
-/** Custom text is always kept. A listed grape must belong to the wine type. */
+/** Styles made from red and white grapes alike: Champagne from Pinot Noir, Port from Touriga Nacional (#745). */
+const ANY_GRAPE: readonly WineType[] = ['Sparkling', 'Fortified', 'Dessert']
+
+/**
+ * Custom text is always kept. A listed grape must belong to the wine type. Wider than
+ * the dropdown (`varietalsForType`), which doesn't offer every grape a style can have.
+ */
 export function varietalFitsType(value: string, type: WineType): boolean {
   const trimmed = value.trim()
   if (!trimmed || !isListedVarietal(trimmed)) return true
   const grapeType = typeForVarietal(trimmed)
   if (!grapeType) return true
+  if (ANY_GRAPE.includes(type) && (grapeType === 'Red' || grapeType === 'White')) return true
   return catalogTypesFor(type).includes(grapeType)
 }
