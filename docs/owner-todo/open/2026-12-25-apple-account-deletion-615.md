@@ -1,8 +1,8 @@
 ### Apple sign-in and account deletion (#615)
 
-Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). The three secrets are in and the server function is live since 2026-12-26 (version 11). Do these in order.
+Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). The three secrets are in and the server function is live since 2026-12-26 (version 11). Only the phone check is left.
 
-- [ ] **Ask for an iPhone build** (2026-12-25, issue #615). Apple's confirmation sheet at deletion is new native code, so it needs a new TestFlight build.
+- [x] **Ask for an iPhone build** (2026-12-25, issue #615). Done: TestFlight build 131 (2026-12-29) has it.
 - [ ] **Check it once on your iPhone, before the App Store submission** (2026-12-25, issue #615). Use a throwaway account made with Continue with Apple, never your own:
   1. More → Edit profile → Delete account, type DELETE, tap Delete account. Apple's sheet opens. Close it: nothing is deleted.
   2. Tap Try again and confirm. The welcome screen opens and says nothing about Apple.
