@@ -359,7 +359,8 @@ test('the daily job turns away calls without the secret', async () => {
   const call = (headers: Record<string, string>, method = 'POST') =>
     clean(new Request('https://project.supabase.co/functions/v1/clean-scan-uploads', { method, headers }))
   const store = fakeStorage([{ bucket: 'ai-scan-uploads', path: PHOTO, created_at: '2020-01-01T00:00:00Z' }])
-  client = store
+  // A database without the guest photo clean-up (#947).
+  client = { ...store, rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'no such function' } }) }
 
   assert.equal((await call({})).status, 401)
   assert.equal((await call({ 'x-push-dispatch-secret': 'wrong' })).status, 401)
@@ -368,7 +369,7 @@ test('the daily job turns away calls without the secret', async () => {
 
   const ok = await call({ 'x-push-dispatch-secret': SECRET })
   assert.equal(ok.status, 200)
-  assert.deepEqual(await ok.json(), { ok: true, checked: 1, deleted: 1 })
+  assert.deepEqual(await ok.json(), { ok: true, checked: 1, deleted: 1, guestPhotos: 0 })
 })
 
 test('the daily job turns everyone away when the secret is unset or blank', async () => {

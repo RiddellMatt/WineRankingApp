@@ -100,6 +100,8 @@ const MAX_ROWS = 1000
 
 const RPC = {
   attach_referral_code: null, claim_signup_event: false, friend_profiles: [], list_my_blocks: [],
+  // No ticket, so nothing of a guest's is ever handed in (#947). A check that wants one answers these itself.
+  request_guest_move_ticket: null, hand_in_guest_move: false, finish_guest_move: false,
   register_my_device: null, retry_referral_qualification: null, return_scan: '"none"', tagged_friend_names: [],
 }
 
@@ -216,6 +218,9 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
       }
       if (method === 'PATCH') {
         const stored = filter('user_id') === `eq.${userId}` && wines.get(filter('id')?.replace(/^eq\./, ''))
+        // Only while the photos are still these: how a copied photo's address is changed (#947).
+        const photos = filter('photo_urls')
+        if (stored && photos && photos !== `eq.{${stored.photo_urls.map((url) => `"${url}"`).join(',')}}`) return rows(request, [])
         return rows(request, stored ? [Object.assign(stored, body)] : [])
       }
       if (method === 'DELETE') {

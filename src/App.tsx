@@ -204,6 +204,7 @@ import {
   saveLocalTastePrior,
   type TastePrior,
 } from './lib/tasteQuiz'
+import { photoMover, withPhotoMoved, type PhotoMove } from './lib/movedPhotos'
 import { loadHeldBackWines, plainWine, saveHeldBackWines, type HeldWine } from './lib/heldBackWines'
 import { addedToast, arrivedImports, asNow, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, notAdded, offerList, othersWait, ratedOnto, setApart, splitOffer, stillNew, takeWaiting, waitingScores, type CellarWine, type Rating } from './lib/heldImport'
 import { purchasePending } from './lib/pendingPurchase'
@@ -280,6 +281,8 @@ const SAVED_UNTIL_PRO = 'Saved on this phone. It reaches your account once Pro i
 const REMOVED_ON_PHONE = "Removed on this phone. It comes off your account when you're back online."
 /** "Trying…" shows for at least this long after a tap on Try again. */
 const TRYING_MS = 600
+/** Copying photos starts this long after the last change to the cellar (#947). */
+const COPY_PHOTOS_AFTER_MS = 3000
 const NO_COPY = "Your cellar will show when you're back online."
 
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
@@ -1666,6 +1669,37 @@ export default function App() {
     if (!unlinkedRef.current) void uploadHeldBackWines()
     // The server would refuse them. Once the purchase is linked, they are sent.
     else if (navigator.onLine !== false && mayCheckLink(linkAskedAtRef.current)) void linkPro()
+  }
+
+  // A guest's app gets the ticket its wines may travel with. Any account copies the photos that came
+  // with wines from another one, once the cellar has settled (#947).
+  useEffect(() => {
+    if (!cloudUser || !accountOnline || !phoneOnline || cellarSource !== 'account' || cellarLoading) return
+    const userId = cloudUser.id
+    if (isGuest) void photoMover.askTicket(userId, wines)
+    void photoMover.handIn(userId)
+    const timer = window.setTimeout(() => void photoMover.tend(photoMoveFor(userId)), COPY_PHOTOS_AFTER_MS)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudUser?.id, accountOnline, phoneOnline, isGuest, cellarSource, cellarLoading, wines, uploadOffer])
+
+  function photoMoveFor(userId: string): PhotoMove {
+    return {
+      userId,
+      isOpen: () => accountRef.current === userId && accountOnlineRef.current && navigator.onLine !== false,
+      wines: () => (accountRef.current === userId && cellarSourceRef.current === 'account' && !cellarLoadingRef.current ? winesRef.current : null),
+      held: () => (heldUploadsRef.current.has(userId) || importsSavingRef.current.has(userId) ? null : heldWines(userId)),
+      sending: () => flushingOutboxRef.current.has(userId) || directSendsRef.current.size > 0,
+      busy: (wineId) => isQueued(userId, wineId) || isSentDirectly(userId, wineId) || noRoomRef.current.has(wineId),
+      onMoved: (wineId, from, to) => {
+        if (accountRef.current !== userId) return
+        const change = (list: Wine[]) => list.map((wine) => (wine.id === wineId && wine.photos?.includes(from) ? { ...wine, photos: withPhotoMoved(wine.photos, from, to) } : wine))
+        winesRef.current = change(winesRef.current)
+        setWines(change)
+      },
+      onHeldMoved: (wineId, from, to) =>
+        void holdWines(userId, heldWines(userId).map((wine) => (wine.id === wineId && wine.photos ? { ...wine, photos: withPhotoMoved(wine.photos, from, to) } : wine))),
+    }
   }
 
   // Free AI scans are shared by label, menu and shelf scans; show the real count,
@@ -4470,7 +4504,9 @@ export default function App() {
             reason: saveAccountReason,
             onClose: () => setSaveAccountReason(null),
             onBeforeSignIn: () => {
-              if (cloudUser) saveGuestCarryOver(cloudUser.id, wines)
+              if (!cloudUser) return
+              saveGuestCarryOver(cloudUser.id, wines)
+              void photoMover.askTicket(cloudUser.id, wines)
             },
           }}
         />
