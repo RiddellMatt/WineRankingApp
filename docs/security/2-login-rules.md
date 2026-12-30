@@ -9,8 +9,8 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). How sign-in 
 | Three ways to sign in: email and password, Google, Apple. All three are in use. | Code: [`AuthContext.tsx`](../../src/context/AuthContext.tsx). Live: account records |
 | "Try it first" makes a guest account with no email. Saving it later keeps the same account and wines. | Code: `AuthContext.tsx` (`signInAnonymously`, `linkIdentity`), `guest-mode.test.ts` |
 | A guest has the same data rules as anyone else, but can't send friend requests and gets 2 free AI scans instead of 5. | Live: policies. Code: `scanQuota.ts`, `guest-mode.test.ts` |
-| The app asks for a password of at least 6 characters. | Code: [`authEntry.ts`](../../src/lib/authEntry.ts), `NewPasswordScreen.tsx` |
-| The server's own shortest password. | Not checked: Supabase dashboard only |
+| A new password needs at least 8 characters. Signing in takes any length, so older, shorter passwords still work. | Code: [`passwordRule.ts`](../../src/lib/passwordRule.ts), `auth-entry.test.ts` |
+| The server's own shortest password is 8 characters too. | Record: read in the Supabase dashboard on 2026-12-29 |
 | Passwords known from other sites' leaks are refused. | Live: Supabase's advisor no longer warns that this is off. Record: turned on by 2026-12-12 |
 | A password reset uses a 6-digit code or a link sent by email. | Code: [`passwordReset.ts`](../../src/lib/passwordReset.ts), `password-reset.test.ts` |
 | How long a reset code works, and whether a new email must be confirmed. | Not checked: Supabase dashboard only |
