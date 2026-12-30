@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createBackend, SECOND_USER_ID, USER_ID } from '../backend.mjs'
-import { ACCOUNT_STAYS, DEAD, EMAIL_FORMS, GUEST_STAYS, LEAVE, PASSWORD_SIGN_IN, countEmail, fillEmail, later, renewing, savedRefreshToken, savedUser, shownCellar, skipAhead, submit, welcomeWithSaved, withApp } from '../check-helpers.mjs'
+import { ACCOUNT_STAYS, DEAD, EMAIL_FORMS, GUEST_STAYS, LEAVE, PASSWORD_SIGN_IN, countEmail, fillEmail, later, renewing, savedRefreshToken, savedUser, shownCellar, skipAhead, submit, withApp } from '../check-helpers.mjs'
+import { loadedCellar, welcomeWithSaved } from '../settled.mjs'
 
 export const name = 'email at once after reconnecting: the saved account opens with a toast, or a dead one gives way (#452)'
 
@@ -22,7 +23,7 @@ export const check = async () => {
         await page.locator('.toast').filter({ hasText: words }).waitFor({ timeout: 20_000 })
         await page.locator('.tabs-dock').waitFor()
         assert.deepEqual([sent, await savedUser(page)], [[], USER_ID], `${account}, ${button}`)
-        assert.deepEqual(await shownCellar(page), cellar)
+        assert.deepEqual(await loadedCellar(page), cellar)
       })
     }))
   }
