@@ -1,5 +1,6 @@
 import { STORAGE_PREFIX } from '../brand'
 import type { Wine } from '../types'
+import { claimGuestTickets, dropTicketsForRoom, forgetGuestTicket, forgetTicketsOf } from './guestTickets'
 import { loadHeldBackWines, plainWine, saveHeldBackWines, type HeldWine } from './heldBackWines'
 
 /**
@@ -52,14 +53,18 @@ function loadSaved(): CarryOver[] {
 
 /** False when the phone couldn't keep them: what it had saved is still there, as it was. */
 function write(list: CarryOver[]): boolean {
-  try {
-    if (list.length === 0) localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, JSON.stringify(list))
-    unsaved = null
-    return true
-  } catch {
-    return false
+  const save = () => {
+    try {
+      if (list.length === 0) localStorage.removeItem(KEY)
+      else localStorage.setItem(KEY, JSON.stringify(list))
+      unsaved = null
+      return true
+    } catch {
+      return false
+    }
   }
+  // The wines come before the tickets for their old photos (#947).
+  return save() || dropTicketsForRoom(save)
 }
 
 /** Without the photos that were never uploaded, apart from those in `keep`. */
@@ -115,6 +120,7 @@ function forget(list: CarryOver[], isGone: (carried: CarryOver) => boolean): voi
 
 /** Forgets one guest's copy, unless another account has accepted it. */
 export function clearGuestCarryOver(fromUserId: string): void {
+  forgetGuestTicket(fromUserId)
   forget(load(), (c) => c.fromUserId === fromUserId && !c.acceptedBy)
 }
 
@@ -123,6 +129,7 @@ export function clearGuestCarryOver(fromUserId: string): void {
  * another account accepted from it stays, without its id.
  */
 export function forgetDeletedAccount(userId: string): void {
+  forgetTicketsOf(userId)
   const list = load().map((c) => (c.fromUserId === userId && c.acceptedBy ? { ...c, fromUserId: '' } : c))
   forget(list, (c) => c.fromUserId === userId || c.acceptedBy === userId)
 }
@@ -203,7 +210,11 @@ function drop(forUserId: string, done: ReadonlySet<string>): void {
 
 /** These are in this account's cellar, or held for it, or it has answered about them. */
 export function answerGuestCarryOver(forUserId: string, wines: Shown): void {
-  drop(forUserId, idsOf(wines))
+  const ids = idsOf(wines)
+  const from = load().filter((c) => c.offeredTo === forUserId && c.wines.some((wine) => ids.has(wine.id))).map((c) => c.fromUserId)
+  // First, while it is still known whose they were (#947).
+  if (from.length > 0) claimGuestTickets(from, forUserId)
+  drop(forUserId, ids)
 }
 
 /**

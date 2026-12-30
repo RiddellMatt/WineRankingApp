@@ -2,12 +2,16 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1
 import { requireUser } from '../_shared/auth.ts'
 import { appleIdsOf, revokeAppleAccess, type AppleFailure } from '../_shared/appleRevoke.ts'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
+import { cleanGuestPhotos } from '../_shared/guestPhotoCleanup.ts'
 import { captureServerError } from '../_shared/posthog.ts'
 
 /** Folders are `{userId}/{file}`. Postgres rows cascade from auth.users; these objects do not. */
 const BUCKETS = ['avatars', 'wine-photos', 'ai-scan-uploads', 'share-cards']
 /** How long a finished deletion may wait for the failure report to be sent. */
 const REPORT_MS = 2000
+/** The same for the photos left by guests whose wines this account took over. The daily job does the rest. */
+const GUEST_PHOTOS_MS = 5000
+const GUEST_PHOTOS_ROUNDS = 5
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -58,6 +62,8 @@ Deno.serve(async (req) => {
       )
     }
 
+    // Its wines are gone by now, so only someone else's can still need those files (#947).
+    await Promise.race([removeGuestPhotos(admin, user.id), new Promise((resolve) => setTimeout(resolve, GUEST_PHOTOS_MS))])
     if (reported) await Promise.race([reported, new Promise((resolve) => setTimeout(resolve, REPORT_MS))])
     // Older builds ignore appleAccess. Without an Apple login it isn't there.
     return jsonResponse(appleIds ? { ok: true, appleAccess: appleFailure ? 'not_removed' : 'removed' } : { ok: true })
@@ -67,6 +73,14 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Could not delete the account.' }, 500)
   }
 })
+
+/** The account is deleted, whatever becomes of this. What fails is tried again by clean-scan-uploads. */
+async function removeGuestPhotos(admin: SupabaseClient, userId: string): Promise<void> {
+  const { errors, kept } = await cleanGuestPhotos(admin, GUEST_PHOTOS_ROUNDS, userId)
+  if (errors.length === 0 && kept === 0) return
+  console.error('delete-account: guest photos not all removed:', kept, errors)
+  await captureServerError('delete-account', new Error(errors[0] ?? 'Guest in use again, photos kept'), { step: 'guest_photos', kept })
+}
 
 /** Only what AppleFailure holds: the step, the HTTP status and Apple's error name. */
 async function reportAppleFailure({ step, status, error }: AppleFailure): Promise<void> {

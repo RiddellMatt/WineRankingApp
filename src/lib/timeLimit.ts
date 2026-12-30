@@ -16,7 +16,10 @@ const SLOWEST_UPLOAD = 3
  * is answered, and gets the time its size needs.
  */
 export function photoWaitMs(dataUrl: string): number {
-  return PHOTO_WAIT_MS + Math.ceil((dataUrl.length * 3) / 4 / SLOWEST_UPLOAD)
+  return bytesWaitMs((dataUrl.length * 3) / 4)
+}
+export function bytesWaitMs(bytes: number): number {
+  return PHOTO_WAIT_MS + Math.ceil(bytes / SLOWEST_UPLOAD)
 }
 /**
  * How long the screen waits for the launch's store check (#564). It only stops the

@@ -53,6 +53,8 @@ g.__createClient = () => ({
       },
     },
   },
+  // A database without the guest photo clean-up (#947).
+  rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'no such function' } }),
   storage: { from: (bucket: string) => ({ list: async () => (happened.push(`files ${bucket}`), { data: [], error: null }) }) },
 })
 /** The app's modules read their Supabase session and native plugin from here. */
