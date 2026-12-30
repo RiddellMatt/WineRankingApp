@@ -100,6 +100,41 @@ test('an address is not a Port, and a Port is', () => {
   assert.equal(labelStyleType('Ramato\nPinot Grigio'), 'Orange')
 })
 
+/** Both QA reports' labels that name a style, and others laid out like them: the style, then the producer and the grape. */
+const STYLED: [string, WineType][] = [
+  ['Champagne Bollinger\nPinot Noir', 'Sparkling'],
+  ['Champagne Veuve Clicquot Brut\nChardonnay', 'Sparkling'],
+  ['Cava Juve y Camps\nChardonnay', 'Sparkling'],
+  ['Moet et Chandon Champagne\nPinot Noir', 'Sparkling'],
+  ['Champagne Drappier Pinot Noir', 'Sparkling'],
+  ['Champagne Ruinart\n100% Chardonnay', 'Sparkling'],
+  ['Champagne Gosset Brut\nPinot Noir, Chardonnay', 'Sparkling'],
+  ['Champagne Bollinger\nReims\nPinot Noir', 'Sparkling'],
+  ['Champagne de Venoge\nPinot Noir', 'Sparkling'],
+  ['Champagne Mumm\nCordon Rouge\nPinot Noir', 'Sparkling'],
+  ['Crémant de Bourgogne Louis Bouillot\nPinot Noir', 'Sparkling'],
+  ['Rosé Château Minuty\nGrenache', 'Rosé'],
+  ['Late Harvest Selection Santa Carolina\nSauvignon Blanc', 'Dessert'],
+  // Initials, "et Fils", and the wine's own name after the producer's.
+  ['Champagne A. Margaine\nChardonnay', 'Sparkling'],
+  ['G.H. Mumm Champagne\nPinot Noir', 'Sparkling'],
+  ['Champagne Pierre Gimonnet et Fils\nChardonnay', 'Sparkling'],
+  ['Champagne Moutard Père et Fils\nPinot Noir', 'Sparkling'],
+  ['Champagne Clos des Goisses Philipponnat\nPinot Noir', 'Sparkling'],
+  ['Champagne Billecart-Salmon Brut Sous Bois\nPinot Noir', 'Sparkling'],
+  ['Louis Roederer Champagne Cristal\nPinot Noir', 'Sparkling'],
+  // Other styles that take a name.
+  ['Prosecco Rosé Zonin\nPinot Noir', 'Sparkling'],
+  ['Franciacorta Bellavista\nChardonnay', 'Sparkling'],
+  ['Schramsberg Sparkling Wine North Coast\nChardonnay', 'Sparkling'],
+  ['Nicolas Feuillatte Brut Réserve Exclusive\nPinot Noir', 'Sparkling'],
+  ['Château Minuty Rosé Prestige\nGrenache', 'Rosé'],
+  ['Rosado Marqués de Cáceres\nGarnacha', 'Rosé'],
+  ['Hill\nSkin Contact\nPinot Gris', 'Orange'],
+  ['Fino\nJerez', 'Fortified'],
+  ['Korbel Extra Dry\nCalifornia Champagne\nChenin Blanc', 'Sparkling'],
+]
+
 /** A still wine, and words about it that name a style: a note, an address, an importer or a name. */
 const STILL: [string, WineType][] = [
   // From the review of the first build.
@@ -121,6 +156,28 @@ const STILL: [string, WineType][] = [
   ['Bodega Cava Alta\nMalbec', 'Red'],
   ['Domaine Fino\nMalbec', 'Red'],
   ['Touriga Nacional\nDouro\nVila Nova de Gaia - Porto', 'Red'],
+  // Laid out like a Champagne or a Cava, but a place, a company, a cellar or a note.
+  ['Champagne Creek Estate Reserve\nChardonnay', 'White'],
+  ['Champagne Creek\nShiraz', 'Red'],
+  ['Shiraz\nImported by\nABC Champagne & Wine Co.', 'Red'],
+  ['Chardonnay\nABC Champagne Imports', 'White'],
+  ['Pinot Noir\n12 Avenue de Champagne, Épernay', 'Red'],
+  ['Chardonnay\nCRISP APPLE, CHAMPAGNE TOAST, LEMON', 'White'],
+  ['Pinot Noir\nChampagne Clone Selection', 'Red'],
+  ['Chardonnay\nChampagne Cask Finish', 'White'],
+  ['Coteaux Champenois\nChampagne Bollinger\nPinot Noir', 'Red'],
+  ['Hill Cava\nMalbec', 'Red'],
+  ['Cava Alta\nMalbec', 'Red'],
+  ['Cava Negra\nChardonnay\nMendoza', 'White'],
+  ['Vinos de la Cava\nGarnacha\nRioja', 'Red'],
+  ['Prosecco Hill\nMerlot', 'Red'],
+  ['Brut de Cuve\nSyrah', 'Red'],
+  ['Rose Hill\nSyrah', 'Red'],
+  ['Black Rose\nCabernet Sauvignon', 'Red'],
+  ['Quinta do Porto\nTouriga Nacional', 'Red'],
+  ['Rose Rock\nChardonnay', 'White'],
+  ['Late Harvest Moon Vineyard\nChardonnay', 'White'],
+  ['Merlot\nCerise et Porto', 'Red'],
   // English.
   ['Merlot\nAromas of dried orange and sherry', 'Red'],
   ['Pinot Noir\nLong skin contact.', 'Red'],
@@ -153,6 +210,16 @@ test('a note, an address, an importer or a name leaves a still wine the grape’
     assert.equal(phone(text).type, type, text)
     assert.equal(phone(text.toUpperCase()).type, type, `${text}, in capitals`)
   }
+})
+
+test('a style word followed by the producer keeps the style when a grape is named', () => {
+  for (const [text, type] of STYLED) {
+    assert.equal(phone(text).type, type, text)
+    assert.equal(phone(text.toUpperCase()).type, type, `${text}, in capitals`)
+  }
+  // The reader can lose the accent. Before an estate the word is still a rosé.
+  assert.equal(phone('Rose Chateau Minuty\nGrenache').type, 'Rosé')
+  assert.equal(phone('Champagne Bollinger\nPinot Noir').varietal, 'Pinot Noir')
 })
 
 test('a list of flavours is a description', () => {

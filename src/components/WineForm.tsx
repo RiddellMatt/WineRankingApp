@@ -542,7 +542,10 @@ export function WineForm({
     const unsure = uncertain.filter((field) => found.includes(field) || (field === 'type' && !initial && scanned.type != null))
     setUnsureFields(unsure)
     if (unsure.some((field) => field !== 'name' && field !== 'type')) setDetailsOpen(true)
-    const read = scan.name || scan.winery || scan.vintage || scan.region || scan.varietal || scan.type
+    // The on-device reader makes a name out of stray letters too: there it counts only when it is one already in the form.
+    const typed = [name, winery].map((each) => each.trim().toLowerCase())
+    const readName = [scan.name, scan.winery].some((each) => each && (mode === 'ai' || typed.includes(each.toLowerCase())))
+    const read = readName || scan.vintage || scan.region || scan.varietal || scan.type
     if (found.length === 0 && unsure.length === 0 && read) {
       // It was read, but the form has everything it says already.
       setScanState('done')

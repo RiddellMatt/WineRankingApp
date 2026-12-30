@@ -34,6 +34,14 @@ const PRINTED = [
   [['Oak Ridge', 'Pinot Noir', 'Extended skin contact gives', 'deep colour'], 'Red', 'Pinot Noir'],
   [['Bodega Sur', 'Malbec', 'Vino Fino Tinto', 'Mendoza'], 'Red', 'Malbec'],
   [['Tenuta Alta', 'Sangiovese', 'Fino a 18 mesi in botte'], 'Red', 'Sangiovese'],
+  // The producer after the style, with the grape named.
+  [['Champagne Bollinger', 'Pinot Noir'], 'Sparkling', 'Pinot Noir'],
+  [['Champagne Veuve Clicquot Brut', 'Chardonnay'], 'Sparkling', 'Chardonnay'],
+  [['Cava Juve y Camps', 'Chardonnay'], 'Sparkling', 'Chardonnay'],
+  [['Moet et Chandon Champagne', 'Pinot Noir'], 'Sparkling', 'Pinot Noir'],
+  [['Rosé Château Minuty', 'Grenache'], 'Rosé', 'Grenache'],
+  [['Late Harvest Selection', 'Santa Carolina', 'Sauvignon Blanc'], 'Dessert', 'Sauvignon Blanc'],
+  [['Champagne Creek', 'Chardonnay'], 'White', 'Chardonnay'],
   // Below the two lines kept as winery and name.
   [['Hill House', 'Cuvee Anna', 'Pinot Noir', 'Brut'], 'Sparkling', 'Pinot Noir'],
 ]
@@ -217,6 +225,17 @@ export const check = async () => {
       assert.deepEqual(await shown(page), [type, varietal], lines.join(', '))
       await closeForm(page)
     }
+    // A photo the phone can't read gives stray letters, which are not a label it read.
+    await openForm(page)
+    await nameField(page).fill('Cuvee Anna')
+    await shown(page)
+    await page.getByLabel(/Winery|Producer/).first().fill('Hill House')
+    await scan(page, ['Wlk vnr etq', 'Jrrd ooa lm'])
+    assert.match(await summary(page).innerText(), /^Couldn't read anything useful/, 'unreadable, with name and winery filled in')
+    await scan(page, ['Hill House', 'Cuvee Anna'])
+    assert.equal(await summary(page).innerText(), 'The scan had nothing to add to what you entered.')
+    await closeForm(page)
+
     // Criterion 2: tapped before, and while the phone is reading.
     await openForm(page)
     await tapType(page, 'White')
