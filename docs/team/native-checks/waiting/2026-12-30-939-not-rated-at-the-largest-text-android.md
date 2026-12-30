@@ -1,0 +1,1 @@
+- [ ] Android (no run of its own) · #939 · with the phone's font size at its largest, look at the card of a wine you've had but not rated: "Not rated" leaves the wine's name readable · if wrong: large-text readers see the name cut short · added 2026-12-30
