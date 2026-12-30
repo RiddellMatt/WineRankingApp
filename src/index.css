@@ -5313,7 +5313,8 @@ html.app-scroll-locked.native-app .content {
 .price-band-label {
   align-self: end;
   padding: 0.6rem 0.1rem 0;
-  font-size: var(--fs-12);
+  /* Five columns share the width: past 3.5vw a range would break in two. */
+  font-size: min(var(--fs-12), 3.5vw);
   color: var(--text-dim);
 }
 
@@ -5377,6 +5378,14 @@ html.app-scroll-locked.native-app .content {
   gap: 0.2rem 1rem;
   font-size: var(--fs-13);
   color: var(--text-dim);
+}
+
+.insight-plot-title + .price-plot {
+  margin-top: 0;
+}
+
+.insight-key .insight-mark {
+  flex: none;
 }
 
 .insight-key > span {
@@ -5582,6 +5591,11 @@ html.app-scroll-locked.native-app .content {
 .insight-table .is-figure {
   width: 21%;
   text-align: right;
+}
+
+.insight-table th.is-figure,
+.insight-table td.is-figure {
+  padding-left: 0.5rem;
 }
 
 .insight-table tbody th,

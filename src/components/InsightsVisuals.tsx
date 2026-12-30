@@ -63,7 +63,7 @@ export function PriceScorePlot({
           </div>
         ))}
       </div>
-      <ol className="price-plot-bands" aria-label="Average enjoyment by bottle price">
+      <ol role="list" className="price-plot-bands" aria-label="Average enjoyment by bottle price">
         {bands.map((band) => (
           <li className={`price-band${band.label === sweetSpot ? ' is-sweet' : ''}`} key={band.label}>
             <div className="price-band-plot" aria-hidden="true">
@@ -71,19 +71,23 @@ export function PriceScorePlot({
               {band.avg != null && band.count > 1 && (
                 <span className="price-average" style={{ bottom: at(band.avg) }} />
               )}
-              {dotOffsets(band.wines).map(({ wine, offset }) => (
-                <span
-                  className={`price-dot${wine.id === splurgeId ? ' is-splurge' : wine.id === valueId ? ' is-value' : ''}`}
-                  style={{ bottom: at(wine.enjoyment), left: `calc(50% + ${offset}px)` }}
-                  key={wine.id}
-                />
-              ))}
+              {dotOffsets(band.wines).map(({ wine, offset }) => {
+                // One wine can be both: it gets both marks.
+                const marks = [wine.id === splurgeId && ' is-splurge', wine.id === valueId && ' is-value'].filter(Boolean)
+                return (marks.length ? marks : ['']).map((mark) => (
+                  <span
+                    className={`price-dot${mark}`}
+                    style={{ bottom: at(wine.enjoyment), left: `calc(50% + ${offset}px)` }}
+                    key={`${wine.id}${mark}`}
+                  />
+                ))
+              })}
             </div>
             <span className="price-band-label">{band.label}</span>
             <span className="price-band-avg">
               {band.avg != null && (
                 <>
-                  {band.avg.toFixed(1)}
+                  {band.count === 1 ? formatAverageNumber(band.wines[0]!.enjoyment) : band.avg.toFixed(1)}
                   <span className="visually-hidden">
                     {band.label === sweetSpot ? ' out of 10, your sweet spot,' : ' out of 10,'}
                   </span>
@@ -105,6 +109,7 @@ export function ScoreColumns({ spread, showPeaks }: { spread: ScoreSpread; showP
   const room = Math.min(most * 26, 104)
   return (
     <ol
+      role="list"
       className="score-columns"
       aria-label="Wines on each score"
       style={{ '--column-room': `${room}px` } as CSSProperties}
@@ -209,11 +214,11 @@ export function AverageTable({
                 <td className="is-scale">
                   {d.rated > 0 && (
                     <>
-                      <span
+                      {shown !== '0.0' && <span
                         className={`average-bar${gap < 0 ? ' is-below' : ''}${d.rated === 1 ? ' is-single' : ''}`}
                         style={{ width: `${Math.min(Math.abs(gap) / reach, 1) * 46}%` }}
                         aria-hidden="true"
-                      />
+                      />}
                       <span className="visually-hidden">
                         {shown === '0.0' ? 'the same' : `${shown} ${gap < 0 ? 'below' : 'above'}`}
                       </span>

@@ -62,8 +62,9 @@ type RatedBand = BottlePriceBand & { avg: number }
 /**
  * The cheapest price range that scores within half a point of the best one:
  * where paying more stops adding much. Null when too few ranges have enough
- * wines to compare, or when only the priciest range qualifies, which would
- * just say "spend more".
+ * wines to compare, when only the priciest range qualifies, which would just
+ * say "spend more", or when a range with a wine or two scores higher still:
+ * the chart shows that average, so a "best range" beside it would read as wrong.
  */
 export function bottleSweetSpot(bands: BottlePriceBand[]): { band: RatedBand; best: RatedBand } | null {
   const compared = bands.filter(
@@ -72,6 +73,7 @@ export function bottleSweetSpot(bands: BottlePriceBand[]): { band: RatedBand; be
   if (compared.length < 2) return null
   // Cheapest first, so a tie for best goes to the cheaper range.
   const best = compared.reduce((top, band) => (band.avg > top.avg ? band : top))
+  if (bands.some((band) => band.avg != null && band.avg > best.avg)) return null
   const band = compared.find((row) => best.avg - row.avg <= SWEET_SPOT_WITHIN + 1e-9)!
   return band === compared[compared.length - 1] ? null : { band, best }
 }
@@ -94,7 +96,10 @@ const SAME_WITHIN = 0.3
 const TYPE_PLURALS: Record<string, string> = { Red: 'reds', White: 'whites', Rosé: 'rosés' }
 const typePlural = (type: string) => TYPE_PLURALS[type] ?? `${type.toLowerCase()} wines`
 
-/** "You like reds best". Null until two types have enough scored wines to compare. */
+/**
+ * "You like reds best". Null until two types have enough scored wines to
+ * compare, or when a type with fewer wines averages higher than the "best".
+ */
 export function likedTypes(byType: { label: string; rated: number; avg: number }[]): string | null {
   const types = byType
     .filter((row) => row.rated >= LIKED_MIN_IN_TYPE)
@@ -102,6 +107,8 @@ export function likedTypes(byType: { label: string; rated: number; avg: number }
     .sort((a, b) => b.avg - a.avg || b.rated - a.rated)
   if (types.length < 2) return null
   const top = types.filter((row) => types[0]!.avg - row.avg < SAME_WITHIN - 1e-9)
+  const beaten = byType.some((row) => row.rated > 0 && Math.round(row.avg * 10) / 10 > types[0]!.avg)
+  if (top.length === 1 && beaten) return null
   if (top.length === 1) return `You like ${typePlural(top[0]!.label)} best`
   if (top.length > 2) return 'You like several types about the same'
   return `You like ${typePlural(top[0]!.label)} and ${typePlural(top[1]!.label)} alike`

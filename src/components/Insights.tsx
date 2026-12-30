@@ -58,7 +58,8 @@ function breakdownNote(noun: string, total: number, shown: GroupDatum[], compare
   }
   const parts = []
   if (some) parts.push(`${some}, most tasted first.`)
-  if (compares && shown.some((d) => d.rated === 1)) parts.push('An outlined bar rests on one wine.')
+  if (compares) parts.push('Bars to the right are above your average.')
+  if (compares && shown.some((d) => d.rated === 1)) parts.push('An outlined one rests on a single wine.')
   return parts.join(' ')
 }
 
@@ -78,10 +79,11 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
       .filter((d) => d.rated > 0)
       .map((d) => Math.abs(d.avg - overall))
     const byValue = topInsightWines(wines, 'value', rankingPreference, 2)
+    const bySplurge = topInsightWines(wines, 'splurge', rankingPreference, 2)
     return {
-      // The best of one is no claim: it takes a second priced wine.
+      // The best or dearest of one is no claim: it takes a second priced wine.
       bestValue: byValue.length > 1 ? byValue[0] : undefined,
-      splurge: topInsightWines(wines, 'splurge', rankingPreference, 1)[0],
+      splurge: bySplurge.length > 1 ? bySplurge[0] : undefined,
       byType,
       byRegion,
       byVarietal,
@@ -109,7 +111,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
   )
   const spread = useMemo(() => scoreSpread(wines, rankingPreference), [wines, rankingPreference])
   const verdict = useMemo(() => priceVerdict(wines), [wines])
-  const forLess = useMemo(() => greatForLess(wines, 'region'), [wines])
+  const forLess = useMemo(() => greatForLess(wines, 'region', rankingPreference), [wines, rankingPreference])
 
   const leadersWines = useMemo(
     () => (leadersOpen ? topInsightWines(wines, leadersOpen, rankingPreference, 3) : []),
@@ -132,6 +134,14 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
 
   const { bestValue, splurge, liked, table } = insights
   const pricedCount = priceBands.reduce((sum, band) => sum + band.count, 0)
+  const marked = (wine: Wine) => priceBands.some((band) => band.wines.some((dot) => dot.id === wine.id))
+  // The chart marks a wine at its enjoyment; say so when its cellar score is another number.
+  const enjoymentAside = (wine: Wine) => {
+    const enjoyment = wineEnjoyment(wine)
+    return enjoyment > 0 && formatScoreOutOf(enjoyment) !== formatScoreOutOf(compositeScore(wine, rankingPreference))
+      ? ` (${formatAverageNumber(enjoyment)} for enjoyment)`
+      : ''
+  }
   const unrated = wines.length - spread.rated
   const compares = spread.rated >= 3
   const showPeaks = spread.rated >= 5 && spread.peaks.length <= 2
@@ -144,11 +154,11 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
   const placesNote =
     insights.placeCount === 0
       ? 'Add regions when you log wines.'
-      : breakdownNote('places', insights.placeCount, insights.byRegion, compares)
+      : breakdownNote('places', insights.placeCount, insights.byRegion, compares && insights.byRegion.length > 1)
   const grapesNote =
     insights.grapeCount === 0
       ? 'Add varietals when you log wines.'
-      : breakdownNote('grapes', insights.grapeCount, insights.byVarietal, compares)
+      : breakdownNote('grapes', insights.grapeCount, insights.byVarietal, compares && insights.byVarietal.length > 1)
 
   return (
     <div className="insights">
@@ -189,13 +199,17 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
             <p className="insight-note">
               {pricedCount < VALUE_MIN_PRICED
                 ? `It takes ${VALUE_MIN_PRICED} scored wines with a bottle price. You have ${pricedCount === 0 ? 'none yet' : pricedCount}.`
-                : 'Your bottles are too close in price to compare.'}
+                : 'It takes three cheaper and three pricier wines, and too many of yours cost the same.'}
             </p>
           </div>
         )}
 
         {pricedCount >= PLOT_MIN_PRICED && (
           <>
+            <p className="insight-note insight-plot-title">
+              Your scores by bottle price
+              {priceDiffers && ', on enjoyment alone: your value ratings are left out here'}
+            </p>
             <PriceScorePlot
               bands={priceBands}
               sweetSpot={sweetSpot?.band.label ?? null}
@@ -213,6 +227,18 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
                   Average
                 </span>
               )}
+              {bestValue && marked(bestValue) && (
+                <span>
+                  <i className="insight-mark is-value" />
+                  Best value
+                </span>
+              )}
+              {splurge && marked(splurge) && (
+                <span>
+                  <i className="insight-mark is-splurge" />
+                  Biggest splurge
+                </span>
+              )}
               {sweetSpot && (
                 <span>
                   <i className="insight-key-sweet" />
@@ -228,9 +254,6 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
                   : `It scores within half a point of ${sweetSpot.best.label}, your best range, for less.`}
               </p>
             )}
-            {priceDiffers && (
-              <p className="insight-note">Prices are compared on enjoyment alone, without your value ratings.</p>
-            )}
           </>
         )}
 
@@ -244,6 +267,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
                   <span className="insight-pick-why">
                     Best value · {formatInsightWinePrice(bestValue, 'value')},{' '}
                     {formatScoreOutOf(compositeScore(bestValue, rankingPreference))}
+                    {enjoymentAside(bestValue)}
                   </span>
                 </span>
                 <IconChevron size={18} />
@@ -254,7 +278,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
                 <span className="insight-mark is-splurge" aria-hidden="true" />
                 <span>
                   <span className="insight-pick-name">{splurge.name}</span>
-                  <span className="insight-pick-why">Biggest splurge · {splurgeLabel(splurge, rankingPreference)}</span>
+                  <span className="insight-pick-why">Biggest splurge · {splurgeLabel(splurge, rankingPreference)}{enjoymentAside(splurge)}</span>
                 </span>
                 <IconChevron size={18} />
               </button>
@@ -289,7 +313,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
                     <span className="insight-table-count">{wineCount(g.count)}</span>
                   </th>
                   <td className="is-figure">${g.avgPrice}</td>
-                  <td className="is-figure">{g.avg.toFixed(1)}</td>
+                  <td className="is-figure">{formatAverageNumber(g.avg)}</td>
                 </tr>
               ))}
             </tbody>

@@ -107,6 +107,16 @@ test('a range with two wines is not compared', () => {
   assert.equal(hero.bottleSweetSpot(priced([[18, 6], [20, 6], [22, 6], [90, 9], [95, 9]])), null)
 })
 
+test('no sweet spot while a range with a wine or two scores higher', () => {
+  assert.equal(hero.bottleSweetSpot(priced([[18, 8], [20, 8], [22, 8], [28, 7], [30, 7], [34, 7], [90, 9.5], [95, 9.5]])), null)
+  assert.equal(hero.bottleSweetSpot(priced([[18, 8], [20, 8], [22, 8], [28, 9.5], [30, 9.5], [80, 8.5], [90, 8.5], [95, 8.5]])), null)
+})
+
+test('no best type while one with fewer wines averages higher', () => {
+  const rows = [{ label: 'Red', rated: 3, avg: 8 }, { label: 'White', rated: 3, avg: 7 }, { label: 'Sparkling', rated: 2, avg: 9.5 }]
+  assert.equal(hero.likedTypes(rows), null)
+})
+
 test('a favorite type is named only when two types have three scored wines', () => {
   const type = (label: string, rated: number, avg: number) => ({ label, rated, avg })
   assert.equal(hero.likedTypes([type('Red', 9, 8), type('White', 2, 9)]), null)
