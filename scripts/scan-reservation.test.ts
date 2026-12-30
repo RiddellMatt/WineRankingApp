@@ -4,15 +4,17 @@ import {
   DEFAULT_FREE_SCAN_DAILY_CAP,
   freeScanCapAllows,
   reserveScan,
+  scanIdFrom,
   ScanPreflightError,
   type ScanQuotaResult,
 } from '../supabase/functions/_shared/scanPreflight'
 import { DAILY_SCAN_ATTEMPTS, reservationAllowed } from '../supabase/functions/_shared/scanQuota'
 
-type Row = { id: string; user_id: string; created_at: string; counted: boolean }
+type Row = { id: string; user_id: string; created_at: string; counted: boolean; client_ref?: string }
 
-/** Just enough of the Supabase client for the usage tables, in memory. */
-function fakeAdmin(seed: Partial<Record<string, Row[]>> = {}) {
+/** Just enough of the Supabase client for the usage tables, in memory. `failCount`: that count, from 1, fails. */
+function fakeAdmin(seed: Partial<Record<string, Row[]>> = {}, { failCount = 0 } = {}) {
+  let counts = 0
   const tables: Record<string, Row[]> = {
     menu_scan_usage: [...(seed.menu_scan_usage ?? [])],
     label_scan_usage: [...(seed.label_scan_usage ?? [])],
@@ -30,8 +32,8 @@ function fakeAdmin(seed: Partial<Record<string, Row[]>> = {}) {
           eq: (col: keyof Row, v: unknown) => (filters.push((r) => r[col] === v), q),
           gte: (col: keyof Row, v: string) => (filters.push((r) => String(r[col]) >= v), q),
           lt: (col: keyof Row, v: string) => (filters.push((r) => String(r[col]) < v), q),
-          then: (done: (res: { count: number; error: null }) => void) =>
-            tick().then(() => done({ count: rows.filter((r) => filters.every((f) => f(r))).length, error: null })),
+          then: (done: (res: { count: number | null; error: Error | null }) => void) =>
+            ++counts === failCount ? tick().then(() => done({ count: null, error: new Error('timeout') })) : tick().then(() => done({ count: rows.filter((r) => filters.every((f) => f(r))).length, error: null })),
         }
         return q
       },
@@ -127,4 +129,24 @@ test('the free-scan cap lets scans through until the day is used up', () => {
   assert.equal(freeScanCapAllows(0, DEFAULT_FREE_SCAN_DAILY_CAP), true)
   assert.equal(freeScanCapAllows(DEFAULT_FREE_SCAN_DAILY_CAP - 1, DEFAULT_FREE_SCAN_DAILY_CAP), true)
   assert.equal(freeScanCapAllows(DEFAULT_FREE_SCAN_DAILY_CAP, DEFAULT_FREE_SCAN_DAILY_CAP), false)
+})
+
+// #957
+test('criterion 9: a recheck that fails after the scan is held releases it', async () => {
+  // The first four counts come before the row is stored; the recheck counts both tables.
+  for (const failCount of [5, 6]) {
+    const { admin, tables } = fakeAdmin({}, { failCount })
+    await assert.rejects(reserve(admin, freeQuota(2)), /timeout/)
+    assert.deepEqual(tables.menu_scan_usage.map((r) => r.counted), [false], `count ${failCount}`)
+  }
+})
+
+test("the app's id is stored on the row; anything else is left out", async () => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+  assert.equal(scanIdFrom(id.toUpperCase()), id)
+  for (const raw of [undefined, null, '', 'x', 7, {}, [id], `${id} `, `${id}0`]) assert.equal(scanIdFrom(raw), null, String(raw))
+  const { admin, tables } = fakeAdmin()
+  await reserveScan(admin, 'u1', 'menu_scan_usage', freeQuota(5), 'pro_required', 'quota_exceeded', id)
+  await reserve(admin, freeQuota(5))
+  assert.deepEqual(tables.menu_scan_usage.map((r) => r.client_ref), [id, undefined])
 })

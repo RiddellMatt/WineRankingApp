@@ -114,6 +114,7 @@ import { CellarExample } from './components/CellarExample'
 import { CellarImportLink } from './components/CellarImportLink'
 import { ImportHistorySheet, type ImportArrival } from './components/ImportHistorySheet'
 import { refreshFreeScansLeft } from './lib/freeScans'
+import { retryScanReturns, settleScanReturns } from './lib/scanReturns'
 import { MAX_IMPORT_WINES, type ImportPreview, type ImportSource } from './lib/wineImport'
 import { UserGuide } from './components/UserGuide'
 import { dismissCellarExample, hasDismissedCellarExample, cellarExampleVisible } from './lib/cellarExample'
@@ -1622,10 +1623,17 @@ export default function App() {
     else if (navigator.onLine !== false && mayCheckLink(linkAskedAtRef.current)) void linkPro()
   }
 
-  // Free AI scans are shared by label, menu and shelf scans; show the real count.
+  // Free AI scans are shared by label, menu and shelf scans; show the real count,
+  // once the ones the app couldn't show have been asked for again (#957).
   useEffect(() => {
-    if (!cloudUser || !accountOnline || pro) return
-    void refreshFreeScansLeft(cloudUser.id, isGuest)
+    if (!cloudUser || !accountOnline) return
+    let current = true
+    void settleScanReturns(cloudUser.id).then(() => {
+      if (current && !pro) void refreshFreeScansLeft(cloudUser.id, isGuest)
+    })
+    return () => {
+      current = false
+    }
   }, [cloudUser, accountOnline, pro, isGuest])
 
   // A guest who saves the account keeps the same user id. Finish the parts
@@ -2356,10 +2364,12 @@ export default function App() {
       if (awayRef.current) return
       flush()
       retryProfile()
+      void retryScanReturns(userId)
     }
     const onVisible = () => {
       if (document.visibilityState !== 'visible' || awayRef.current) return
       flush()
+      void retryScanReturns(userId)
       if (profileLoadRef.current?.state === 'failed') retryProfile()
       // Someone may have blocked, removed or accepted this person meanwhile.
       if (accountOnlineRef.current) void friendCircle.catchUp(userId)

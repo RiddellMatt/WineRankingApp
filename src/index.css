@@ -12368,9 +12368,16 @@ button.predicted-score.is-locked {
   margin-top: 0.5rem;
 }
 
-/* The same card under Scan the label, when the AI request couldn't connect (#334). */
+/* The same card under Scan the label (#334). At large text its space gives way, so its
+   first button stays above the form's pinned one on a small phone (#957). */
 .scan-box .scan-failed-card {
+  gap: calc(0.3rem - var(--text-growth) * 0.6);
   margin: 0.5rem 0 0;
+  padding: calc(0.9rem - var(--text-growth) * 1.4) calc(1rem - var(--text-growth) * 1.25) calc(1rem - var(--text-growth));
+}
+
+.scan-box .scan-failed-actions {
+  margin-top: calc(0.6rem - var(--text-growth) * 0.8);
 }
 
 .feed-invite {

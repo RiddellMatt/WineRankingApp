@@ -1,0 +1,1 @@
+- [ ] iOS · #957 · free or guest account, airplane mode on just after "Scanning…" starts, then off (once in the open app, once after closing and reopening it) · if wrong: the count under Choosing a wine doesn't go back to what it was, so a lost scan was used up · needs the migration and both scan functions live · added 2026-12-30

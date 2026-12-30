@@ -941,6 +941,57 @@ export async function scanMenuPhoto(page, mode, lines = WINE_LIST) {
   await page.locator('.menu-scan input[type=file]').nth(mode === 'shelf' ? 1 : 0).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
 }
 
+/**
+ * A server that counts scans and gives them back as `return_scan` does (#957).
+ * `used`: scans counted before. `cap`: give-backs left. `answer(n)` is what the
+ * n-th scan gets, once it is counted: a body, a full answer, or null for none.
+ * `asks`: what giving back answers instead, when it returns something.
+ */
+export function scanCounter({ used = 0, cap = 5, allowance = 5, answer, asks = () => undefined }) {
+  const server = { rows: [], asked: [], scans: 0, answer, asks }
+  const counted = () => used + server.rows.filter((row) => row.counted).length
+  const scan = (body) => {
+    server.scans++
+    server.rows.push({ id: body.scanId, counted: true })
+    const given = server.answer(server.scans, Math.max(0, allowance - counted()))
+    return given === null || given instanceof Promise || given.status ? given : { status: 200, body: given }
+  }
+  server.left = () => allowance - counted()
+  server.routes = {
+    'HEAD /rest/v1/menu_scan_usage': () => ({ status: 200, headers: { 'content-range': `*/${counted()}` }, body: '' }),
+    'HEAD /rest/v1/label_scan_usage': () => ({ status: 200, headers: { 'content-range': '*/0' }, body: '' }),
+    'POST /functions/v1/scan-menu': ({ body }) => scan(body),
+    'POST /functions/v1/scan-label': ({ body }) => scan(body),
+    'POST /rest/v1/rpc/return_scan': ({ body }) => {
+      server.asked.push(body.scan_id)
+      const instead = server.asks(server.asked.length)
+      if (instead !== undefined) return instead
+      const row = server.rows.find(({ id }) => id === body.scan_id)
+      const result = !row ? 'none' : !row.counted ? 'already' : cap <= 0 ? 'cap' : 'returned'
+      if (result === 'returned') {
+        row.counted = false
+        cap--
+      }
+      return { status: 200, body: JSON.stringify(result), headers: { 'content-type': 'application/json' } }
+    },
+  }
+  return server
+}
+/** Makes the app fail on the next list of scanned wines, after the server's answer (#936). */
+export const failNextList = (page) => page.evaluate(() => {
+  const { sort } = Array.prototype
+  Array.prototype.sort = function (...order) {
+    if (this[0]?.scanned === undefined) return sort.apply(this, order)
+    Array.prototype.sort = sort
+    throw new TypeError('forced by the check')
+  }
+})
+export const KEPT = "This didn't use up a free scan."
+export const CHECKING = "We're still checking your free scan."
+export const NONE_LEFT = 'You have no free AI scans left.'
+/** The free scans the Add screen says are left. */
+export const scansShown = async (page) => Number((await page.getByText(/\d+ free AI scans? left/).first().innerText()).match(/\d+/)[0])
+
 const IMPORTED = 'Import Wine'
 /** A spreadsheet with `count` rated wines. */
 export const importFile = (count = 30, title = IMPORTED) => ({
