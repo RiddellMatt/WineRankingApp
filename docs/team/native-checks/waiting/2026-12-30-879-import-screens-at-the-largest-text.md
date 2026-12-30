@@ -1,0 +1,1 @@
+- [ ] iOS · #879 · largest text: swipe the import preview and the columns screen; they scroll and the sheet stays open · if wrong: a large-text reader can't reach the wines or the pickers · added 2026-12-30. No run of its own
