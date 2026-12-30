@@ -54,6 +54,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 ## Shipped
 
+- 2026-12-30: #947 photos of wines brought from a guest account are copied into the account that has them (PR #1020, merged on Matt's OK; QA pass). The migration is applied, and `delete-account` 15 and `clean-scan-uploads` 8 are live, checked with two throwaway guests. The app half ships with the next build and is not checked on a phone yet (queued with the native checks). Leftovers: #1023, #1029, #1030.
 - 2026-12-30: #957 and #1000 a free AI scan the app couldn't show no longer counts (PR #990, merged on Matt's OK; QA pass, UX fixes done). The migration is applied and `scan-menu` 55 and `scan-label` 54 are live, each checked with one real scan. The app half ships with the next build. Giving a free scan back is not checked live. Leftovers: #1008, #1010, #1011, #1012.
 - 2026-12-30: #946 guest wines someone tapped Add on are kept until they are in the account (PR #966, merged on Matt's OK after four rounds; QA pass). Leftovers: #972, #1007, #967.
 - 2026-12-30: #936 a menu scan keeps the list when one wine fails to rank (PR #954, merged on Matt's OK). A check of the new error report from a real build is queued.
