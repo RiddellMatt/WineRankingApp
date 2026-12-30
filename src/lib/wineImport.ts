@@ -491,7 +491,9 @@ function isMoneyOrQuantityTitle(title: string): boolean {
   return !isRatingTitle(title) && (/[$€£¥]/.test(title) || titleWords(title).some((word) => MONEY_OR_QUANTITY_WORD.test(word)))
 }
 
-const FIRST_PERSON = /^(?:my|mine|your|mio|mia|miei|mie|mon|ma|mes|mi|mis|meine?|meu|minha)$/i
+/** The person speaking of their own: "my", and "our" in each language. */
+const FIRST_PERSON =
+  /^(?:my|mine|your|mio|mia|miei|mie|mon|ma|mes|mi|mis|meine?|meu|minha|ours?|nostr[oaie]|notre|nos|nuestr[oa]s?|unsere?|noss[oa]s?)$/i
 const OTHERS_WORD =
   /^(?:critics?|critiques?|critic[ao]|kritik(?:er)?|experts?|community|comunita|communaute|comunidade?|average|avg|mean|moyen(?:ne)?|medi[ao]|promedio|durchschnitt\p{L}*|parker|suckling|galloni|jancis|advocate|spectator|vinous|enthusiast|decanter|vivino|cellartracker)$/iu
 /** Critics and sites by their initials. In capitals only: "we" and "ct" are words. */
@@ -504,8 +506,10 @@ const OTHERS_TITLE = /^(?:cscore|likevotes|likepercent)$/
  * person's own and never asked about, only theirs to pick (#996). "My average rating" is their own.
  */
 function isOthersScoreTitle(title: string): boolean {
+  // Here only, capitals before a capitalised word are one of their own: "CTScore" is "CT Score".
+  const split = unaccented(title).replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, '$1 $2')
   // As written too: "CellarTracker" is one word, "AvgRating" two.
-  const words = [...titleWords(title), ...(unaccented(title).match(/\p{L}+/gu) ?? [])]
+  const words = [...titleWords(split), ...(unaccented(title).match(/\p{L}+/gu) ?? [])]
   if (words.some((word) => FIRST_PERSON.test(word))) return false
   return OTHERS_TITLE.test(headerKey(title)) || words.some((word) => OTHERS_WORD.test(word) || OTHERS_INITIALS.test(word))
 }

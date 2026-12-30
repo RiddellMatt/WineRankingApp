@@ -928,6 +928,7 @@ test('a column of somebody else’s scores is never the person’s rating, asked
   const titles = [
     'Critic score', 'Community rating', 'Avg rating', 'Average rating', 'CScore', 'LikeVotes', 'LikePercent', 'CT', 'Vivino rating', 'WS points', 'RP score',
     'Parker points', 'Punteggio critico', 'Voto medio', 'Note moyenne', 'Puntuación media', 'Durchschnittsbewertung', 'Critic', 'critic_score', 'AvgRating', 'CellarTracker score', 'cellartracker rating', 'Expert score',
+    'CTScore', 'WSPoints', 'RPScore', 'WS SCORE',
   ]
   for (const title of titles) {
     for (const [hill, creek] of [['92', '88'], ['92/100', '88/100'], ['4 stars', '3 stars'], ['92', 'NR']]) {
@@ -954,7 +955,12 @@ test('the person’s own ratings are read beside somebody else’s, and never fi
   const { preview } = importOf(others('Wine,Rating,CScore', '90,95', ',91'))
   assert.deepEqual([namesOf(preview.wines), namesOf(preview.unratedWines)], [['Hill'], ['Creek']])
   assert.deepEqual(without(others('Wine,Rating,CScore', ',95', ',91')), [0, 2, ['CScore'], 'Rating'])
-  for (const title of ['My average rating', 'Il mio voto medio']) assert.deepEqual(filledIn(others(`Wine,${title}`, '92', '88')), [8.5, 7.5], title)
+  const theirOwn = [
+    'My average rating', 'Il mio voto medio', 'Our average rating', 'Il nostro voto medio', 'Nuestra puntuación media', 'MYScore',
+    // "Our" in each form.
+    ...['Our', 'Ours', 'Nostro', 'Nostra', 'Nostri', 'Nostre', 'Notre', 'Nos', 'Nuestro', 'Nuestra', 'Nuestros', 'Nuestras', 'Unser', 'Unsere', 'Nosso', 'Nossa', 'Nossos', 'Nossas'].map((our) => `${our} average rating`),
+  ]
+  for (const title of theirOwn) assert.deepEqual(filledIn(others(`Wine,${title}`, '92', '88')), [8.5, 7.5], title)
 })
 
 test('somebody else’s scores beside other numbers, and under titles we don’t know (#996)', () => {
