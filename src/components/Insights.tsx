@@ -1,17 +1,13 @@
 import { useMemo, useState } from 'react'
-import { bottlePriceBands, buildInsightHero } from '../lib/insightHero'
+import { bottlePriceBands, bottleSweetSpot, cellarCounts, likedTypes, scoreSpread } from '../lib/insightHero'
+import { allSingles, wineCount, type GroupDatum } from '../lib/insightGroups'
 import { compositeScore, wineEnjoyment } from '../lib/ranking'
-import { formatScore, formatScoreAverage } from '../lib/scoreScale'
-import { VALUE_MIN_PRICED, greatForLess, priceVerdict } from '../lib/valueInsights'
+import { formatAverageNumber, formatScoreOutOf } from '../lib/scoreScale'
+import { VALUE_MIN_PRICED, formatPrice, greatForLess, priceVerdict } from '../lib/valueInsights'
 import { formatInsightWinePrice, splurgeLabel, topInsightWines, type InsightsLeaderKind } from '../lib/insightsLeaders'
 import { InsightsLeadersModal } from './InsightsLeadersModal'
-import {
-  BottlePriceBands,
-  RankedBreakdown,
-  RatingLineChart,
-  TypeMixDonut,
-  type GroupDatum,
-} from './InsightsVisuals'
+import { AverageTable, PriceScorePlot, ScoreColumns, TypeMixBar } from './InsightsVisuals'
+import { IconChevron } from './icons/UiIcons'
 import type { RankingPreference, Wine } from '../types'
 
 interface Props {
@@ -37,6 +33,7 @@ function groupBy(
       return {
         label,
         count: ws.length,
+        rated: rated.length,
         avg:
           rated.length === 0
             ? 0
@@ -45,42 +42,72 @@ function groupBy(
     })
     // Most-tasted first; ties go to the higher average.
     .sort((a, b) => b.count - a.count || b.avg - a.avg)
-    .slice(0, 6)
+}
+
+/** Priced wines the chart needs: one or two dots compare nothing. */
+const PLOT_MIN_PRICED = 3
+
+/** Places and grapes shown: the rest would be a list of single wines. */
+const GROUPS_SHOWN = 6
+
+/** "6 of 24 places, most tasted first." with what the hollow bars mean, when there are any. */
+function breakdownNote(noun: string, total: number, shown: GroupDatum[], compares: boolean): string {
+  const some = total > shown.length ? `${shown.length} of ${total} ${noun}` : ''
+  if (noun !== 'types' && allSingles(shown)) {
+    return some ? `${some}, one wine each so far, highest score first.` : 'One wine each so far.'
+  }
+  const parts = []
+  if (some) parts.push(`${some}, most tasted first.`)
+  if (compares && shown.some((d) => d.rated === 1)) parts.push('An outlined bar rests on one wine.')
+  return parts.join(' ')
 }
 
 export function Insights({ wines, rankingPreference, onLogWine }: Props) {
   const [leadersOpen, setLeadersOpen] = useState<InsightsLeaderKind | null>(null)
 
   const insights = useMemo(() => {
-    const topValue = topInsightWines(wines, 'value', rankingPreference, 1)[0]
-    const topSplurge = topInsightWines(wines, 'splurge', rankingPreference, 1)[0]
-
-    const histogram: { label: string; value: number; display: string }[] = []
-    // Low to high, left to right, like any other axis.
-    for (let band = 1; band <= 10; band += 1) {
-      const count = wines.filter(
-        (w) => Math.round(compositeScore(w, rankingPreference)) === band,
-      ).length
-      histogram.push({ label: String(band), value: count, display: `${count}` })
-    }
-
+    const rated = wines.filter((w) => compositeScore(w, rankingPreference) > 0)
+    const byType = groupBy(wines, (w) => w.type, rankingPreference)
+    const places = groupBy(wines, (w) => w.region, rankingPreference)
+    const grapes = groupBy(wines, (w) => w.varietal, rankingPreference)
+    const byRegion = places.slice(0, GROUPS_SHOWN)
+    const byVarietal = grapes.slice(0, GROUPS_SHOWN)
+    const overall =
+      rated.length === 0 ? 0 : rated.reduce((sum, w) => sum + compositeScore(w, rankingPreference), 0) / rated.length
+    const gaps = [...byType, ...byRegion, ...byVarietal]
+      .filter((d) => d.rated > 0)
+      .map((d) => Math.abs(d.avg - overall))
+    const byValue = topInsightWines(wines, 'value', rankingPreference, 2)
     return {
-      bestValue: topValue,
-      splurge: topSplurge,
-      histogram,
-      byType: groupBy(wines, (w) => w.type, rankingPreference),
-      byRegion: groupBy(wines, (w) => w.region, rankingPreference),
-      byVarietal: groupBy(wines, (w) => w.varietal, rankingPreference),
+      // The best of one is no claim: it takes a second priced wine.
+      bestValue: byValue.length > 1 ? byValue[0] : undefined,
+      splurge: topInsightWines(wines, 'splurge', rankingPreference, 1)[0],
+      byType,
+      byRegion,
+      byVarietal,
+      placeCount: places.length,
+      grapeCount: grapes.length,
+      liked: likedTypes(byType),
+      // At least a point each way, so small differences look small.
+      table: { overall, ratedTotal: rated.length, reach: Math.max(1, ...gaps) },
     }
   }, [wines, rankingPreference])
 
-  const typeTotal = useMemo(
-    () => insights.byType.reduce((s, d) => s + d.count, 0),
-    [insights.byType],
-  )
-
-  const hero = useMemo(() => buildInsightHero(wines), [wines])
   const priceBands = useMemo(() => bottlePriceBands(wines), [wines])
+  const sweetSpot = useMemo(() => bottleSweetSpot(priceBands), [priceBands])
+  const counts = useMemo(() => cellarCounts(wines), [wines])
+  // A value rating shifts a wine's cellar score, so price is compared on enjoyment alone.
+  const priceDiffers = useMemo(
+    () =>
+      priceBands.some((band) =>
+        band.wines.some(({ id, enjoyment }) => {
+          const wine = wines.find((w) => w.id === id)
+          return wine != null && compositeScore(wine, rankingPreference) !== compositeScore({ ratingEnjoyment: enjoyment })
+        }),
+      ),
+    [priceBands, wines, rankingPreference],
+  )
+  const spread = useMemo(() => scoreSpread(wines, rankingPreference), [wines, rankingPreference])
   const verdict = useMemo(() => priceVerdict(wines), [wines])
   const forLess = useMemo(() => greatForLess(wines, 'region'), [wines])
 
@@ -103,109 +130,218 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
     )
   }
 
-  const maxHist = Math.max(...insights.histogram.map((d) => d.value), 1)
+  const { bestValue, splurge, liked, table } = insights
+  const pricedCount = priceBands.reduce((sum, band) => sum + band.count, 0)
+  const unrated = wines.length - spread.rated
+  const compares = spread.rated >= 3
+  const showPeaks = spread.rated >= 5 && spread.peaks.length <= 2
+  const typesNote = breakdownNote(
+    'types',
+    insights.byType.length,
+    insights.byType,
+    compares && insights.byType.length > 1,
+  )
+  const placesNote =
+    insights.placeCount === 0
+      ? 'Add regions when you log wines.'
+      : breakdownNote('places', insights.placeCount, insights.byRegion, compares)
+  const grapesNote =
+    insights.grapeCount === 0
+      ? 'Add varietals when you log wines.'
+      : breakdownNote('grapes', insights.grapeCount, insights.byVarietal, compares)
 
   return (
     <div className="insights">
-      <p className="insights-lead">{wines.length} wines in your cellar.</p>
+      <section className="insight-section insight-answer">
+        <p className="insight-lead">
+          {wineCount(wines.length)} in your cellar.
+          {spread.rated > 0 && (
+            <>
+              {' '}
+              {spread.rated === 1 ? 'Your one score so far is' : 'Your usual score is'} <strong>{formatAverageNumber(table.overall)}</strong>.
+            </>
+          )}
+        </p>
 
-      <section className="stats">
-        <div className="stat">
-          <span className="stat-value">{hero.usual.value}</span>
-          <span className="stat-label">{hero.usual.label}</span>
-        </div>
-        <div className="stat">
-          <span className="stat-value">{hero.secondary.value}</span>
-          <span className="stat-label">{hero.secondary.label}</span>
-        </div>
-        <button
-          type="button"
-          className="stat stat-link stat-feature"
-          onClick={() => setLeadersOpen('value')}
-        >
-          <span className="stat-value stat-best">{insights.bestValue?.name ?? '—'}</span>
-          <span className="stat-label">
-            Best value
-            {insights.bestValue &&
-              ` · ${formatScore(compositeScore(insights.bestValue, rankingPreference))}/10 at ${formatInsightWinePrice(insights.bestValue, 'value')}`}
-          </span>
-        </button>
-        <button
-          type="button"
-          className="stat stat-link stat-feature"
-          onClick={() => setLeadersOpen('splurge')}
-        >
-          <span className="stat-value stat-best">{insights.splurge?.name ?? '—'}</span>
-          <span className="stat-label">
-            Biggest splurge
-            {insights.splurge &&
-              ` · ${splurgeLabel(insights.splurge, rankingPreference)}`}
-          </span>
-        </button>
-      </section>
-
-      <div className="insight-hero">
-        <section className="insight-card insight-card-ratings">
-          <h3>Your ratings</h3>
-          <RatingLineChart histogram={insights.histogram} maxValue={maxHist} />
-        </section>
-
-        <section className="insight-card insight-card-type">
-          <h3>Cellar mix</h3>
-          <TypeMixDonut data={insights.byType} total={typeTotal} />
-        </section>
-      </div>
-
-      <section className="insight-card">
-        <h3>By bottle price</h3>
-        <p className="insight-card-lead">Average enjoyment in each range, even from a single bottle.</p>
-        <BottlePriceBands bands={priceBands} />
-      </section>
-
-      <section className="insight-card insight-value">
-        <h3>Value</h3>
         {verdict ? (
           <>
-            <p className="insight-value-verdict">{verdict.sentence}</p>
-            {forLess.length > 0 && (
-              <>
-                <p className="insight-card-lead">Great wine for less: places you score at or above your average, cheapest first.</p>
-                <ol className="insight-value-list">
-                  {forLess.map((g) => (
-                    <li key={g.label}>
-                      <span className="insight-value-label">{g.label}</span>
-                      <span className="insight-value-meta">
-                        {formatScoreAverage(g.avg)} · about ${g.avgPrice} · {g.count} wines
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            )}
+            <h2>{verdict.sentence}</h2>
+            <dl className="insight-versus">
+              <div>
+                <dt>
+                  average under ${formatPrice(verdict.split)}
+                  <span>{wineCount(verdict.cheaperCount)}</span>
+                </dt>
+                <dd>{verdict.cheaperAvg.toFixed(1)}</dd>
+              </div>
+              <div>
+                <dt>
+                  average at ${formatPrice(verdict.split)} and up
+                  <span>{wineCount(verdict.pricierCount)}</span>
+                </dt>
+                <dd>{verdict.pricierAvg.toFixed(1)}</dd>
+              </div>
+            </dl>
           </>
         ) : (
-          <p className="insight-empty-copy">
-            Add bottle prices to {VALUE_MIN_PRICED} or more wines to see whether spending more pays off for you.
-          </p>
+          <div className="insight-head">
+            <h2>Too early to say if spending more pays off</h2>
+            <p className="insight-note">
+              {pricedCount < VALUE_MIN_PRICED
+                ? `It takes ${VALUE_MIN_PRICED} scored wines with a bottle price. You have ${pricedCount === 0 ? 'none yet' : pricedCount}.`
+                : 'Your bottles are too close in price to compare.'}
+            </p>
+          </div>
+        )}
+
+        {pricedCount >= PLOT_MIN_PRICED && (
+          <>
+            <PriceScorePlot
+              bands={priceBands}
+              sweetSpot={sweetSpot?.band.label ?? null}
+              valueId={bestValue?.id}
+              splurgeId={splurge?.id}
+            />
+            <div className="insight-key" aria-hidden="true">
+              <span>
+                <i className="insight-key-dot" />
+                One wine
+              </span>
+              {priceBands.some((band) => band.count > 1) && (
+                <span>
+                  <i className="insight-key-average" />
+                  Average
+                </span>
+              )}
+              {sweetSpot && (
+                <span>
+                  <i className="insight-key-sweet" />
+                  Sweet spot
+                </span>
+              )}
+            </div>
+            {sweetSpot && (
+              <p className="insight-sweet">
+                <strong>Your sweet spot is {sweetSpot.band.label.replace('Under', 'under')}.</strong>{' '}
+                {sweetSpot.band === sweetSpot.best
+                  ? 'No pricier range scores higher for you.'
+                  : `It scores within half a point of ${sweetSpot.best.label}, your best range, for less.`}
+              </p>
+            )}
+            {priceDiffers && (
+              <p className="insight-note">Prices are compared on enjoyment alone, without your value ratings.</p>
+            )}
+          </>
+        )}
+
+        {(bestValue || splurge) && (
+          <div className="insight-picks">
+            {bestValue && (
+              <button type="button" className="stat-feature" onClick={() => setLeadersOpen('value')}>
+                <span className="insight-mark is-value" aria-hidden="true" />
+                <span>
+                  <span className="insight-pick-name">{bestValue.name}</span>
+                  <span className="insight-pick-why">
+                    Best value · {formatInsightWinePrice(bestValue, 'value')},{' '}
+                    {formatScoreOutOf(compositeScore(bestValue, rankingPreference))}
+                  </span>
+                </span>
+                <IconChevron size={18} />
+              </button>
+            )}
+            {splurge && (
+              <button type="button" className="stat-feature" onClick={() => setLeadersOpen('splurge')}>
+                <span className="insight-mark is-splurge" aria-hidden="true" />
+                <span>
+                  <span className="insight-pick-name">{splurge.name}</span>
+                  <span className="insight-pick-why">Biggest splurge · {splurgeLabel(splurge, rankingPreference)}</span>
+                </span>
+                <IconChevron size={18} />
+              </button>
+            )}
+          </div>
         )}
       </section>
 
-      <div className="insight-grid insight-grid-breakdowns">
-        <section className="insight-card">
-          <h3>Places</h3>
-          <RankedBreakdown
-            title="Top regions"
-            data={insights.byRegion}
-            emptyHint="Add regions when you log wines."
-          />
+      {forLess.length > 0 && (
+        <section className="insight-section">
+          <div className="insight-head">
+            <h2>Great wine for less</h2>
+            <p className="insight-note">Places you score at or above your average, cheapest first.</p>
+          </div>
+          <table className="insight-table">
+            <thead>
+              <tr>
+                <th scope="col">Place</th>
+                <th scope="col" className="is-figure">
+                  Bottle, about
+                </th>
+                <th scope="col" className="is-figure">
+                  Average
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {forLess.map((g) => (
+                <tr key={g.label}>
+                  <th scope="row">
+                    {g.label}
+                    <span className="insight-table-count">{wineCount(g.count)}</span>
+                  </th>
+                  <td className="is-figure">${g.avgPrice}</td>
+                  <td className="is-figure">{g.avg.toFixed(1)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </section>
-        <section className="insight-card">
-          <h3>Grapes</h3>
-          <RankedBreakdown
-            title="Top varietals"
-            data={insights.byVarietal}
-            emptyHint="Add varietals when you log wines."
-          />
+      )}
+
+      <section className="insight-section">
+        <div className="insight-head">
+          <h2>
+            {showPeaks
+              ? `You score ${spread.peaks.join(' and ')} most often`
+              : 'How you score'}
+          </h2>
+          <p className="insight-note">
+            {spread.rated === 0
+              ? 'None of your wines has a score yet.'
+              : `${wineCount(spread.rated)}, ${spread.rated === 1 ? '' : 'each '}rounded to the nearest whole score.`}
+            {spread.rated > 0 && unrated > 0 && ` ${unrated} more ${unrated === 1 ? 'has' : 'have'} no score yet.`}
+            {counts && ` ${counts}.`}
+          </p>
+        </div>
+        {spread.rated > 0 && <ScoreColumns spread={spread} showPeaks={showPeaks} />}
+      </section>
+
+      <section className="insight-section">
+        <div className="insight-head">
+          <h2>{liked ?? 'What you drink'}</h2>
+          {typesNote && <p className="insight-note">{typesNote}</p>}
+        </div>
+        <TypeMixBar data={insights.byType} />
+        <AverageTable name="Type" caption="Wine types" data={insights.byType} swatches {...table} />
+      </section>
+
+      <div className="insight-breakdowns">
+        <section className="insight-section">
+          <div className="insight-head">
+            <h2>Where your wines come from</h2>
+            {placesNote && <p className="insight-note">{placesNote}</p>}
+          </div>
+          {insights.placeCount > 0 && (
+            <AverageTable name="Place" caption="Top regions" data={insights.byRegion} {...table} />
+          )}
+        </section>
+        <section className="insight-section">
+          <div className="insight-head">
+            <h2>Grapes you drink</h2>
+            {grapesNote && <p className="insight-note">{grapesNote}</p>}
+          </div>
+          {insights.grapeCount > 0 && (
+            <AverageTable name="Grape" caption="Top varietals" data={insights.byVarietal} {...table} />
+          )}
         </section>
       </div>
 

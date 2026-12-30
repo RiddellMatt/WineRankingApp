@@ -9,6 +9,8 @@ import type { Wine } from '../types'
  */
 export const VALUE_MIN_PRICED = 6
 export const VALUE_MIN_IN_GROUP = 2
+/** Wines needed on each side of the price split before comparing them. */
+export const VERDICT_MIN_PER_SIDE = 3
 
 interface Priced {
   wine: Wine
@@ -36,6 +38,7 @@ export interface PriceVerdict {
   pricierAvg: number
   cheaperCount: number
   pricierCount: number
+  /** The finding alone: the averages and counts behind it stand next to it. */
   sentence: string
 }
 
@@ -44,29 +47,25 @@ export function priceVerdict(wines: Wine[]): PriceVerdict | null {
   const rows = priced(wines).sort((a, b) => a.price - b.price)
   if (rows.length < VALUE_MIN_PRICED) return null
   const middle = rows[Math.floor(rows.length / 2)]!.price
-  // A round number people read easily, and never one that puts everything on one side.
+  // A round number people read easily, unless it leaves too few wines on one side.
   let split = Math.max(5, Math.round(middle / 5) * 5)
   let cheaper = rows.filter((r) => r.price < split)
   let pricier = rows.filter((r) => r.price >= split)
-  if (!cheaper.length || !pricier.length) {
+  const thin = () => cheaper.length < VERDICT_MIN_PER_SIDE || pricier.length < VERDICT_MIN_PER_SIDE
+  if (thin()) {
     split = middle
     cheaper = rows.filter((r) => r.price < split)
     pricier = rows.filter((r) => r.price >= split)
   }
-  if (cheaper.length < VALUE_MIN_IN_GROUP || pricier.length < VALUE_MIN_IN_GROUP) return null
+  if (thin()) return null
   const cheaperAvg = round1(mean(cheaper.map((r) => r.enjoyment)))
   const pricierAvg = round1(mean(pricier.map((r) => r.enjoyment)))
   const gap = round1(pricierAvg - cheaperAvg)
-  const price = `$${formatPrice(split)}`
-  const under = `under ${price}`
-  const over = `${price} and up`
-  const c = cheaperAvg.toFixed(1)
-  const p = pricierAvg.toFixed(1)
   let sentence: string
-  if (gap <= -0.3) sentence = `You enjoy cheaper bottles more: ${c} on average ${under}, ${p} for ${over}.`
-  else if (gap < 0.3) sentence = `You enjoy bottles ${under} as much as pricier ones: ${c} against ${p}.`
-  else if (gap < 1) sentence = `Pricier bottles score a little higher for you: ${p} for ${over}, ${c} ${under}.`
-  else sentence = `Spending more pays off for you: ${p} on average for ${over}, ${c} ${under}.`
+  if (gap <= -0.3) sentence = 'You enjoy cheaper bottles more'
+  else if (gap < 0.3) sentence = `You enjoy bottles under $${formatPrice(split)} as much as pricier ones`
+  else if (gap < 1) sentence = 'Pricier bottles score a little higher for you'
+  else sentence = 'Spending more pays off for you'
   return {
     split,
     cheaperAvg,
@@ -86,12 +85,14 @@ export interface ValueGroup {
 
 /**
  * Regions or grapes where this person scores wines at or above their own
- * average, cheapest first: "great wine for less".
+ * average and pay less than their average price, cheapest first: "great wine
+ * for less".
  */
 export function greatForLess(wines: Wine[], by: 'region' | 'varietal', limit = 3): ValueGroup[] {
   const rows = priced(wines)
   if (rows.length < VALUE_MIN_PRICED) return []
   const overall = mean(rows.map((r) => r.enjoyment))
+  const overallPrice = mean(rows.map((r) => r.price))
   const groups = new Map<string, Priced[]>()
   for (const row of rows) {
     const label = (by === 'region' ? row.wine.region : row.wine.varietal).trim()
@@ -106,7 +107,7 @@ export function greatForLess(wines: Wine[], by: 'region' | 'varietal', limit = 3
       avg: round1(mean(list.map((r) => r.enjoyment))),
       avgPrice: Math.round(mean(list.map((r) => r.price))),
     }))
-    .filter((g) => g.avg >= overall)
+    .filter((g) => g.avg >= overall && g.avgPrice < overallPrice)
     .sort((a, b) => a.avgPrice - b.avgPrice || b.avg - a.avg)
     .slice(0, limit)
 }

@@ -38,9 +38,10 @@ test('spending more pays off', () => {
   const v = priceVerdict([wine(10, 5), wine(12, 6), wine(14, 5), wine(50, 9), wine(60, 8), wine(70, 9)])
   assert.ok(v)
   assert.match(v.sentence, /Spending more pays off/)
+  assert.deepEqual([v.cheaperAvg, v.cheaperCount, v.pricierAvg, v.pricierCount], [5.3, 3, 8.7, 3])
 })
 
-test('great for less lists above-average groups, cheapest first', () => {
+test('great for less lists above-average groups that cost less than average', () => {
   const wines = [
     wine(15, 9, 'Mendoza, Argentina'),
     wine(18, 8.5, 'Mendoza, Argentina'),
@@ -51,9 +52,10 @@ test('great for less lists above-average groups, cheapest first', () => {
   ]
   assert.deepEqual(
     greatForLess(wines, 'region').map((g) => [g.label, g.avgPrice]),
-    [
-      ['Mendoza, Argentina', 17],
-      ['Napa Valley, USA', 85],
-    ],
+    [['Mendoza, Argentina', 17]],
   )
+})
+
+test('no verdict from fewer than three wines on a side', () => {
+  assert.equal(priceVerdict([wine(20, 7), wine(20, 7), wine(20, 7), wine(20, 7), wine(60, 9), wine(70, 9)]), null)
 })
