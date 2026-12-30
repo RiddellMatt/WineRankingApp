@@ -131,11 +131,25 @@ export interface ScanReservation {
   release: () => Promise<void>
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The app's id for this scan, or null: builds before #957 send none, and anything else isn't one. */
+export function scanIdFrom(raw: unknown): string | null {
+  return typeof raw === 'string' && UUID.test(raw) ? raw.toLowerCase() : null
+}
+
+/** The database doesn't have this column yet: PostgREST's own answer, or Postgres's. */
+function lacksColumn(error: { code?: string; message: string }, column: string): boolean {
+  return (error.code === 'PGRST204' || error.code === '42703') && error.message.includes(column)
+}
+
 /**
  * Holds a scan before Gemini is called, so parallel requests can't all pass
  * the quota check. Inserts a counted usage row, then lets it through only if
  * fewer than `limit` counted rows came before it. Every attempt, counted or
  * not, also counts toward a daily cap, which bounds what retries can cost.
+ * `scanId` goes on the row, so that the app can give back a scan it couldn't
+ * show (`return_scan`, #957).
  */
 export async function reserveScan(
   admin: SupabaseClient,
@@ -144,6 +158,7 @@ export async function reserveScan(
   quota: ScanQuotaResult,
   proRequiredCode: string,
   quotaExceededCode: string,
+  scanId: string | null = null,
 ): Promise<ScanReservation> {
   const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
   const attempts = await countUsage(admin, userId, ['label_scan_usage', 'menu_scan_usage'], {
@@ -162,22 +177,19 @@ export async function reserveScan(
     }
   }
 
-  let inserted = await admin
-    .from(usageTable)
-    .insert({ user_id: userId, counted: true, free })
-    .select('id, created_at')
-    .single()
+  const insert = (row: Record<string, unknown>) =>
+    admin.from(usageTable).insert(row).select('id, created_at').single()
+  const row = { user_id: userId, counted: true, free }
+  let inserted = await insert(scanId ? { ...row, client_ref: scanId } : row)
+  // Before the `client_ref` column's migration, insert without it: the scan runs, and can't be given back.
+  if (scanId && inserted.error && lacksColumn(inserted.error, 'client_ref')) inserted = await insert(row)
   // Before the `free` column's migration, insert without it.
   if (inserted.error && /free/.test(inserted.error.message)) {
-    inserted = await admin
-      .from(usageTable)
-      .insert({ user_id: userId, counted: true })
-      .select('id, created_at')
-      .single()
+    inserted = await insert({ user_id: userId, counted: true })
   }
   const { data, error } = inserted
   if (error || !data) throw new Error(error?.message ?? 'Could not reserve a scan')
-  const row = data as { id: string; created_at: string }
+  const held = data as { id: string; created_at: string }
 
   let released = false
   const release = async () => {
@@ -186,14 +198,21 @@ export async function reserveScan(
     const { error: updateError } = await admin
       .from(usageTable)
       .update({ counted: false })
-      .eq('id', row.id)
+      .eq('id', held.id)
     if (updateError) console.error('scan reservation: release failed', updateError.message)
   }
 
-  const before = await countUsage(admin, userId, quota.tables, {
-    since: quota.since,
-    before: row.created_at,
-  })
+  let before: number
+  try {
+    before = await countUsage(admin, userId, quota.tables, {
+      since: quota.since,
+      before: held.created_at,
+    })
+  } catch (e) {
+    // The scan won't run, so it can't stay held (#957).
+    await release()
+    throw e
+  }
   if (!reservationAllowed(before, quota.limit)) {
     await release()
     throw new ScanPreflightError(

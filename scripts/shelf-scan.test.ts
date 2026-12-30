@@ -44,10 +44,12 @@ test('free scans are one lifetime allowance, plus any invite bonus', () => {
   assert.equal(free.remainingFreeScans(4), 1)
   assert.equal(free.remainingFreeScans(9), 0)
   assert.equal(free.remainingFreeScans(5, 3), 3)
-  free.setFreeScansLeft(2)
-  assert.equal(free.freeScansLeft(), 2)
-  free.setFreeScansLeft(-1)
-  assert.equal(free.freeScansLeft(), 0)
+  assert.equal(free.freeScansLeft('ann'), null, 'not known yet')
+  free.setFreeScansLeft('ann', 2)
+  assert.equal(free.freeScansLeft('ann'), 2)
+  free.setFreeScansLeft('ann', -1)
+  assert.equal(free.freeScansLeft('ann'), 0)
+  assert.equal(free.freeScansLeft('ben'), null, 'counts are kept by account')
 })
 
 test('the shelf paywall talks about shops', () => {

@@ -15,7 +15,7 @@ const vite = await createServer({
   }],
 })
 after(() => vite.close())
-const { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, setApart, splitOffer, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
+const { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, notAdded, offerList, othersWait, setApart, splitOffer, stillNew, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
 const store = (await vite.ssrLoadModule('/src/lib/heldBackWines.ts')) as typeof import('../src/lib/heldBackWines')
 const carry = (await vite.ssrLoadModule('/src/lib/guestCarryOver.ts')) as typeof import('../src/lib/guestCarryOver')
 const ended = (await vite.ssrLoadModule('/src/lib/endedAccount.ts')) as typeof import('../src/lib/endedAccount')
@@ -342,7 +342,7 @@ test("a guest's held wines are offered to the next account with their cellar (cr
   assert.deepEqual(names(offered), ['A', 'B', 'C'])
   once(offered)
   assert.ok(offered.every((each) => !('importedFrom' in each)))
-  carry.answerGuestCarryOver('account')
+  carry.answerGuestCarryOver('account', offered)
   assert.equal(store.loadHeldBackWines('guest'), null, 'answered: the guest no longer needs them')
 })
 
@@ -413,6 +413,16 @@ test('one and several waiting wines read right (#897)', () => {
 test('a tap that added none says the account filled up, for one wine and several (#897)', () => {
   assert.equal(fullNow(1), 'Your free account is full now. The wine stays on this device and goes in as soon as you go Pro.')
   assert.equal(fullNow(3), 'Your free account is full now. The 3 wines stay on this device and go in as soon as you go Pro.')
+})
+
+test('"Not now" after a failed try says what happens to the wines, and nothing that may not be so (#946)', () => {
+  assert.equal(notAdded(2, false, 'asked'), "Your wines weren't added. We'll ask again next time you open Decanti.")
+  assert.equal(notAdded(1, false, 'asked'), "Your wine wasn't added. We'll ask again next time you open Decanti.")
+  assert.equal(notAdded(2, false, null), "Your wines weren't added.", 'the phone could not save it')
+  assert.equal(notAdded(2, true, 'asked'), "We couldn't tell if your wines were added. If not, we'll ask again next time you open Decanti.")
+  assert.equal(notAdded(1, true, null), "We couldn't tell if your wine was added.")
+  assert.equal(notAdded(1, false, 'pro'), "Your wine wasn't added. It goes in as soon as you go Pro.")
+  assert.equal(notAdded(2, false, 'here'), "Your wines weren't added. They're still on this device.")
 })
 
 test('the offer names the one list its wines are for, and the account when they are of both kinds (#897)', () => {

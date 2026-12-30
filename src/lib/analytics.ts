@@ -91,6 +91,15 @@ export type AnalyticsEvent =
   | { name: 'label_scan_completed'; props: { pro: boolean } }
   | { name: 'scan_fallback_basic'; props: { kind: 'menu' | 'label' } }
   | {
+      name: 'scan_returned'
+      props: {
+        kind: 'menu' | 'shelf' | 'label'
+        reason: string
+        result: 'returned' | 'already' | 'none' | 'cap' | 'failed'
+        late: boolean
+      }
+    }
+  | {
       name: 'ai_scan_consent'
       props: { choice: 'allow' | 'decline'; from: 'sheet' | 'settings'; kind?: 'menu' | 'shelf' | 'label' }
     }
