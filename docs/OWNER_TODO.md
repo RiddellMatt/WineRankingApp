@@ -14,7 +14,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
 - [ ] [#925](https://github.com/RiddellMatt/WineRankingApp/pull/925): Pro: a paid answer that comes late is no longer lost to an older "free" (#908)
-- [ ] [#933](https://github.com/RiddellMatt/WineRankingApp/pull/933): Passwords need 8 characters, and a menu scan survives a wine with no description
 
 ### Do now, on your phone
 
