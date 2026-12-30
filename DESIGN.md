@@ -44,6 +44,7 @@ Store screenshots are the exception for the accent: their captions stand in `--o
 
 - Card radius: `--radius` (14px). Pills and chips: 999px.
 - Cards are flat: a surface colour and a 1px border. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the story-style year recap and scroll-edge fades (a short fade to the surface colour at the edge of a scroll box, only while more content is below).
+- **Stats sections sit on the page, not on cards.** Each opens with its finding as the heading; a card there means it can be tapped. Counts are columns, comparisons are distances from the person's average, and a figure resting on one wine is drawn hollow (`src/components/InsightsVisuals.tsx`).
 
 ## Icons
 
