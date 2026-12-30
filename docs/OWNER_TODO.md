@@ -14,6 +14,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
 - [ ] [#966](https://github.com/RiddellMatt/WineRankingApp/pull/966): Guest wines someone tapped Add on are kept until they are in (#946)
+- [ ] [#990](https://github.com/RiddellMatt/WineRankingApp/pull/990): A free AI scan the app couldn't show doesn't count
 - [ ] [#995](https://github.com/RiddellMatt/WineRankingApp/pull/995): Render checks and the expired-guest flow wait for the state they need (#556)
 - [ ] [#1005](https://github.com/RiddellMatt/WineRankingApp/pull/1005): Stats: lead with the finding and chart every priced wine (#994)
 
