@@ -1,6 +1,6 @@
 # 3. Data rules
 
-Checked 2026-12-24. What the proof words mean: [README](README.md). The public promise is the [privacy policy](../../public/privacy.html).
+Checked 2026-12-24, and brought up to date 2026-12-30. What the proof words mean: [README](README.md). The public promise is the [privacy policy](../../public/privacy.html).
 
 ## What is kept, and for how long
 

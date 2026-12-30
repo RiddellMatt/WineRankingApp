@@ -39,7 +39,7 @@ Issue #642, 2026-12-25. Words and declarations only: what the app collects, stor
 | 9 | Fixed in words: a "What stays" list. Our database's copy of the sign-in log was switched off and cleared on 2026-12-27 (#621). Supabase's own logs stay | Delete-account page, policy |
 | 10 | Fixed 2026-12-26 by #616 (#639). Phones ask since TestFlight build 131 | App, policy |
 | 11 | Fixed: "Share usage stats". Phones show it since TestFlight build 131 | App, policy |
-| 12 | Fixed for what could be checked. Not stated: how long backups, the sign-in log and PostHog events are kept (Not checked, dashboards only) | Policy |
+| 12 | Fixed for what could be checked. Not stated in the policy: database backups are kept 7 days (Record: Matt read the dashboard on 2026-12-29). Not checked: how long PostHog events and Supabase's own logs are kept | Policy |
 | 13 | Fixed. Phones show it since TestFlight build 131 | `Info.plist` |
 
 Two more answers, not among the 13, went into the manifest and the planned answers on 2026-12-25 ([#645](https://github.com/RiddellMatt/WineRankingApp/pull/645)): **Contacts** for the friends list (App Functionality, linked, not tracking), and the **Analytics** purpose for **Device ID**, because PostHog keeps a random ID for each install.

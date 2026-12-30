@@ -1,6 +1,6 @@
 # 2. Login rules
 
-Checked 2026-12-24. What the proof words mean: [README](README.md). How sign-in is built: [architecture map](../ARCHITECTURE.md), Auth.
+Checked 2026-12-24, and brought up to date 2026-12-30. What the proof words mean: [README](README.md). How sign-in is built: [architecture map](../ARCHITECTURE.md), Auth.
 
 ## Signing in
 
