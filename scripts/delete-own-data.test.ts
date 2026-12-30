@@ -239,3 +239,17 @@ test('an offer hears which wines went with the guest, and another guest’s stay
   assert.deepEqual(heard, ['of A'])
   assert.deepEqual(carry.offerGuestCarryOver(B)!.map(({ name }) => name), ['of C'])
 })
+
+test('wines B tapped to add stay when A is deleted, with no trace of A, and the offer hears nothing (#946)', async () => {
+  carry.saveGuestCarryOver(A, [wine('of A')])
+  const offered = carry.offerGuestCarryOver(B)!
+  carry.acceptGuestCarryOver(B)
+  let heard = 0
+  const stop = carry.onGuestCopyForgotten(() => heard++)
+  await deleteA(open(B))
+  stop()
+  assert.equal(heard, 0)
+  noTraceOfA()
+  carry.declineGuestCarryOver(B)
+  assert.deepEqual(carry.offerGuestCarryOver(B), offered)
+})

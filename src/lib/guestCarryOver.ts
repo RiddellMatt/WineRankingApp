@@ -18,6 +18,8 @@ interface CarryOver {
   offeredTo?: string
   /** That account was a guest when it last loaded. */
   toGuest?: boolean
+  /** The account that tapped to add them. They are its own from then on, and wait here until they are in (#946). */
+  acceptedBy?: string
 }
 
 function load(): CarryOver[] {
@@ -68,12 +70,29 @@ export function onGuestCopyForgotten(listener: (wineIds: ReadonlySet<string>) =>
   return () => void goneListeners.delete(listener)
 }
 
-/** Forgets one guest's copy. */
-export function clearGuestCarryOver(fromUserId: string): void {
-  const list = load()
-  const gone = new Set(list.filter((c) => c.fromUserId === fromUserId).flatMap((c) => c.wines.map((wine) => wine.id)))
-  store(list.filter((c) => c.fromUserId !== fromUserId))
+function forget(list: CarryOver[], isGone: (carried: CarryOver) => boolean): void {
+  const gone = new Set(list.filter(isGone).flatMap((c) => c.wines.map((wine) => wine.id)))
+  store(list.filter((c) => !isGone(c)))
   if (gone.size > 0) for (const listener of goneListeners) listener(gone)
+}
+
+/** Forgets one guest's copy, unless another account has accepted it. */
+export function clearGuestCarryOver(fromUserId: string): void {
+  forget(load(), (c) => c.fromUserId === fromUserId && !c.acceptedBy)
+}
+
+/**
+ * The account was deleted: its copy goes, and so does what it accepted from another guest. What
+ * another account accepted from it stays, without its id.
+ */
+export function forgetDeletedAccount(userId: string): void {
+  const list = load().map((c) => (c.fromUserId === userId && c.acceptedBy ? { ...c, fromUserId: '' } : c))
+  forget(list, (c) => c.fromUserId === userId || c.acceptedBy === userId)
+}
+
+/** This account tapped to add what it was offered. Noted before anything is sent, which may fail or never be answered (#946). */
+export function acceptGuestCarryOver(forUserId: string): void {
+  store(load().map((c) => (c.offeredTo === forUserId ? { ...c, acceptedBy: forUserId } : c)))
 }
 
 /** A guest saved their account: it can be opened again, so what it was offered stays with it. */
@@ -107,9 +126,18 @@ export function offerGuestCarryOver(
   return offered
 }
 
-/** This account uploaded the wines it was offered, or said not now. */
-export function answerGuestCarryOver(forUserId: string): void {
+function drop(isDone: (carried: CarryOver) => boolean): void {
   const list = load()
-  for (const carried of list) if (carried.offeredTo === forUserId) saveHeldBackWines(carried.fromUserId, null)
-  store(list.filter((c) => c.offeredTo !== forUserId))
+  for (const carried of list) if (isDone(carried)) saveHeldBackWines(carried.fromUserId, null)
+  store(list.filter((c) => !isDone(c)))
+}
+
+/** The wines this account was offered are in its cellar, or held for it. */
+export function answerGuestCarryOver(forUserId: string): void {
+  drop((c) => c.offeredTo === forUserId)
+}
+
+/** "Not now". Wines it tapped to add before, and that didn't get in, are offered again on the next launch. */
+export function declineGuestCarryOver(forUserId: string): void {
+  drop((c) => c.offeredTo === forUserId && c.acceptedBy !== forUserId)
 }

@@ -1092,6 +1092,39 @@ export async function withGuestOffer({ guest: guestWines, cellar = 20, wishlist 
     assert.deepEqual(account.faults, [])
   })
 }
+export const GUEST_COPY = 'decanti.guest-carry-over.v1'
+/** The guest's deletion waits for `land()`, and they sign in to a free account meanwhile. `other`: another guest's wine waits on the phone too. */
+export async function offeredWhileDeleting({ other = false, ...options }, run) {
+  const answer = Promise.withResolvers()
+  let asked = 0
+  const first = async (page) => {
+    await page.context().route('**/functions/v1/delete-account', async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fallback()
+      asked++
+      await answer.promise
+      return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { ok: true } })
+    })
+    if (other) {
+      await page.evaluate(([key, fromUserId]) => localStorage.setItem(key, JSON.stringify([{ fromUserId, wines: [{ id: 'theirs', name: 'Theirs', winery: 'Guest', vintage: 2018, type: 'red', varietal: '', region: 'Napa, United States', price: null, rating: 7, ratingEnjoyment: 7, notes: '', purchasedAt: '', taste: {}, photos: [], status: 'tried', addedAt: 1 }] }])), [GUEST_COPY, '33333333-3333-4333-8333-333333333333'])
+    }
+    await openEditProfile(page)
+    await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
+    await page.getByLabel('Type DELETE to confirm').fill('DELETE')
+    await page.locator('.account-delete-form').getByRole('button', { name: 'Delete account' }).click()
+    for (let i = 0; i < 50 && !asked; i++) await later(100)
+    assert.equal(asked, 1)
+    await tab(page, 'Cellar')
+  }
+  await withGuestOffer({ cellar: 3, guest: ['Mine 1', 'Mine 2'], first, ...options }, async (page, account, everyWine) => {
+    const land = async () => {
+      const heard = page.waitForResponse((response) => response.url().endsWith('/delete-account'))
+      answer.resolve()
+      await heard
+    }
+    await run(page, account, land, everyWine)
+    assert.equal(await savedUser(page), SECOND_USER_ID, 'still signed in')
+  })
+}
 /** The names of the guest's wines that are in the account now. */
 export const broughtNames = (account) => account.all().filter((row) => row.winery === 'Guest').map((row) => row.name).sort()
 export async function offerGone(page) {

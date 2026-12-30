@@ -179,7 +179,7 @@ import {
 } from './lib/profileDb'
 import { answeredRead, nameLoad, startedRead, unansweredRead, type ProfileRead } from './lib/nameLoad'
 import { prepareReferralForSession, retryReferralQualification } from './lib/referrals'
-import { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, onGuestCopyForgotten, saveGuestCarryOver } from './lib/guestCarryOver'
+import { acceptGuestCarryOver, answerGuestCarryOver, clearGuestCarryOver, declineGuestCarryOver, keepOfferFor, offerGuestCarryOver, onGuestCopyForgotten, saveGuestCarryOver } from './lib/guestCarryOver'
 import { NEEDS_CONNECTION, refuseWithoutConnection } from './lib/accountAway'
 import { deleteLoginOf } from './lib/deleteAccount'
 import { unsentChangesQuestion } from './lib/endedAccount'
@@ -444,14 +444,12 @@ export default function App() {
   const [lovedWinesOpen, setLovedWinesOpen] = useState(false)
   // Wines saved on this device when someone signs in to an empty account.
   const [uploadOffer, setUploadOffer] = useState<WineOffer | null>(null)
-  /** The last try to bring the offered wines didn't work: "Not now" then doesn't drop them. */
-  const offerFailedRef = useRef(false)
   const offerSplit = useMemo(() => uploadOffer && splitOffer(uploadOffer.wines, wines), [uploadOffer, wines])
-  // The guest has deleted their account: their wines are no longer offered (#768). Not once "Bring" or "Go Pro"
-  // was tapped, or while the sheet slides away on its answer: those are this account's.
+  // The guest has deleted their account: their wines are no longer offered (#768). Never those
+  // this account tapped to add (#946), nor while the sheet slides away on its answer.
   useEffect(
     () => onGuestCopyForgotten((gone) => {
-      if (offerFailedRef.current || document.querySelector('.is-closing > .upload-local-sheet')) return
+      if (document.querySelector('.is-closing > .upload-local-sheet')) return
       setUploadOffer((offer) => {
         const left = offer?.wines.filter((wine) => !gone.has(wine.id)) ?? []
         return offer && left.length > 0 ? { ...offer, wines: left } : null
@@ -1401,7 +1399,7 @@ export default function App() {
    */
   async function bringOfferedWines(offer: WineOffer, goPro: boolean) {
     if (!cloudUser) return
-    offerFailedRef.current = true
+    if (offer.fromGuest) acceptGuestCarryOver(cloudUser.id)
     if (refuseWithoutConnection()) return
     const userId = cloudUser.id
     const offered = offer.wines
@@ -1457,7 +1455,6 @@ export default function App() {
         if (!kept) holdWines(userId, heldWines(userId))
       }
       if (accountRef.current !== userId) return
-      offerFailedRef.current = false
       setUploadOffer(null)
       sendSoon()
       if (becamePro) return void uploadHeldBackWines()
@@ -1495,11 +1492,10 @@ export default function App() {
     // This device's own wines stay on it after "Not now". Where nothing fits, "Keep for later" promises Pro.
     if (someWait && (offer.fromGuest || fits.length === 0)) {
       // Held: also when Pro came while the sheet was closing. Not held: the next launch offers them again.
-      if (holdWholeOffer(cloudUser.id, offer.wines, [...fits, ...waits])) {
-        offerFailedRef.current = false
-        if (proRef.current) void uploadHeldBackWines()
-      }
-    } else if (!offerFailedRef.current) answerGuestCarryOver(cloudUser.id)
+      if (!holdWholeOffer(cloudUser.id, offer.wines, [...fits, ...waits])) acceptGuestCarryOver(cloudUser.id)
+      else if (proRef.current) void uploadHeldBackWines()
+    } else if (fits.length + waits.length === 0) answerGuestCarryOver(cloudUser.id)
+    else declineGuestCarryOver(cloudUser.id)
     setUploadOffer(null)
   }
 

@@ -10,7 +10,7 @@ const store = new Map<string, string>()
 }
 
 const { guestNudgeDue, GUEST_NUDGE_EVERY, GUEST_NUDGE_FROM } = await import('../src/lib/guestNudge')
-const { answerGuestCarryOver, clearGuestCarryOver, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } = await import('../src/lib/guestCarryOver')
+const { acceptGuestCarryOver, answerGuestCarryOver, clearGuestCarryOver, declineGuestCarryOver, forgetDeletedAccount, keepOfferFor, offerGuestCarryOver, saveGuestCarryOver } = await import('../src/lib/guestCarryOver')
 
 beforeEach(() => store.clear())
 
@@ -63,4 +63,50 @@ test('a guest who saved their account keeps the offer, whoever signs in next (#4
   keepOfferFor('second')
   assert.equal(offerGuestCarryOver('ann'), null)
   assert.equal(offerGuestCarryOver('second')?.length, 1)
+})
+
+test('"Not now" drops an offer, but not wines the account tapped to add and that did not get in (#946)', () => {
+  saveGuestCarryOver('first', [wine])
+  offerGuestCarryOver('ann', () => 'for-ann')
+  declineGuestCarryOver('ann')
+  assert.equal(offerGuestCarryOver('ann'), null)
+
+  saveGuestCarryOver('first', [wine])
+  offerGuestCarryOver('ann', () => 'for-ann')
+  acceptGuestCarryOver('ann')
+  forgetDeletedAccount('first')
+  declineGuestCarryOver('ann')
+  assert.deepEqual(offerGuestCarryOver('ann', () => 'other')?.map((w) => w.id), ['for-ann'], 'with the same ids, so none goes in twice')
+  assert.equal(offerGuestCarryOver('bob'), null)
+  answerGuestCarryOver('ann')
+  assert.equal(offerGuestCarryOver('ann'), null, 'in the cellar: done')
+})
+
+test('wines one account accepted are not the next one\u2019s until it accepts them too, and go when their account is deleted (#946)', () => {
+  const acceptedByAGuest = () => {
+    saveGuestCarryOver('first', [wine])
+    offerGuestCarryOver('second', () => 'for-second', true)
+    acceptGuestCarryOver('second')
+    forgetDeletedAccount('first')
+  }
+  // Saving the second guest's account isn't deleting it.
+  acceptedByAGuest()
+  clearGuestCarryOver('second')
+  keepOfferFor('second')
+  assert.equal(offerGuestCarryOver('second')?.length, 1)
+  // Deleted on purpose: nobody is offered them.
+  forgetDeletedAccount('second')
+  assert.equal(offerGuestCarryOver('ann'), null)
+
+  acceptedByAGuest()
+  assert.equal(offerGuestCarryOver('ann', () => 'for-ann')?.length, 1)
+  acceptGuestCarryOver('ann')
+  forgetDeletedAccount('second')
+  assert.equal(offerGuestCarryOver('ann')?.length, 1, 'Ann accepted them since')
+  answerGuestCarryOver('ann')
+
+  acceptedByAGuest()
+  offerGuestCarryOver('ann', () => 'for-ann')
+  declineGuestCarryOver('ann')
+  assert.equal(offerGuestCarryOver('ann'), null, 'her first answer is no')
 })
