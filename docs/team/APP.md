@@ -53,6 +53,7 @@ Roles, the skeptic included, have raised each of these as a missing feature. The
 
 - **Head-to-head ranking is same-night only.** "Which did you like more?" is asked only about bottles from the same night or the same week (`src/lib/sameNight.ts`, `COMPARE_WINDOW_DAYS`). A restaurant is a distinct memory; a wine from a month ago isn't, so a comparison across nights is a guess. The ranked list comes from each wine's score, nudged by those answers. Don't propose Beli-style comparisons across the whole cellar, and don't describe Decanti as "Beli for wine" in store or ad copy (`docs/DESIGN_REVIEW.md`; Matt, 2026-12-23).
 - **Wine only.** Decanti doesn't add beer or spirits. Being built only for wine is part of the pitch against Untappd, which added wine in October 2026 (Matt, 2026-12-23).
+- **Guest bugs before launch** (Matt, 2026-12-30): only fix one that permanently loses data, exposes private data, or stops someone trying the app or signing up. Moving a guest's wines into an account that already exists is rare, and nobody has needed it yet: its other bugs wait, labelled `next:later`, until real people use it after launch.
 
 ## Positioning (2026-12-23 research)
 
