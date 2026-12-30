@@ -42,11 +42,15 @@ function WineScore({
   score,
   taste,
   value,
+  unrated = null,
 }: {
   score: number
   taste: number
   value?: number | null
+  /** What stands in for the score of a wine they've had and not scored yet. */
+  unrated?: ReactNode
 }) {
+  if (unrated) return <div style={{ display: 'grid', gap: '0.5rem', justifyItems: 'start' }}>{unrated}</div>
   const showParts = taste > 0 && (value ?? 0) > 0
 
   return (
@@ -125,6 +129,8 @@ export function WineCard({
   const meta = [wine.varietal, wine.region].filter(Boolean).join(' · ')
   const score = compositeScore(wine, rankingPreference)
   const favorited = isWineFavorite(wine)
+  // A friend's cellar shows their wishlist on these cards too: nothing to rate there.
+  const unrated = wine.status !== 'wishlist' && score <= 0
 
   const reference = lookupTaste(wine.varietal, wine.name, wine.type)
   const ownTaste = hasTaste(wine.taste)
@@ -302,6 +308,18 @@ export function WineCard({
           score={score}
           taste={wine.ratingEnjoyment}
           value={wine.ratingValue}
+          unrated={
+            unrated && (
+              // Large text stacks the two words, so the name keeps the room it has beside a score.
+              // One line up to about 115%.
+              <p
+                className="wine-detail-meta"
+                style={{ minWidth: 'min-content', maxWidth: 'calc(6rem - var(--text-growth) * 16)', textAlign: 'right' }}
+              >
+                Not rated
+              </p>
+            )
+          }
         />
         <WinePriceLines wine={wine} />
       </div>
@@ -310,6 +328,7 @@ export function WineCard({
           <WineDetailSheet
             wine={wine}
             score={score}
+            unrated={unrated}
             meta={meta}
             readOnly={readOnly}
             shareAttribution={shareAttribution}
@@ -337,6 +356,7 @@ export function WineCard({
 interface DetailSheetProps {
   wine: Wine
   score: number
+  unrated: boolean
   meta: string
   readOnly: boolean
   shareAttribution?: string
@@ -353,6 +373,7 @@ interface DetailSheetProps {
 function WineDetailSheet({
   wine,
   score,
+  unrated,
   meta,
   readOnly,
   shareAttribution,
@@ -406,7 +427,23 @@ function WineDetailSheet({
 
         <div className="wine-detail-body">
           <div className="wine-detail-summary">
-            <WineScore score={score} taste={wine.ratingEnjoyment} value={wine.ratingValue} />
+            <WineScore
+              score={score}
+              taste={wine.ratingEnjoyment}
+              value={wine.ratingValue}
+              unrated={
+                unrated && (
+                  <>
+                    <p className="wine-detail-meta">Not rated yet</p>
+                    {!readOnly && (
+                      <button type="button" className="btn primary small" onClick={onEdit}>
+                        Rate it
+                      </button>
+                    )}
+                  </>
+                )
+              }
+            />
             <div className="wine-detail-facts">
               <WineTypePill type={wine.type} />
               {meta && <p className="wine-detail-meta">{meta}</p>}

@@ -10,7 +10,7 @@ import { fetchFriendTastePrior } from '../lib/profileDb'
 import type { TastePrior } from '../lib/tasteQuiz'
 import { WineCard } from './WineCard'
 import { computePlayerLevel } from '../lib/playerLevel'
-import { compareByRank, isWineFavorite } from '../lib/ranking'
+import { compareByRank, compositeScore, isWineFavorite } from '../lib/ranking'
 import { triedWines, wishlistIdentityKey, wishlistWines } from '../lib/wishlist'
 import { formatWithFriendsNames } from '../lib/wineWithFriends'
 import type { RankingPreference, Wine } from '../types'
@@ -73,7 +73,8 @@ export function FriendCellarView({
   const [favoritesOpen, setFavoritesOpen] = useState(false)
   const [earnedBadges, setEarnedBadges] = useState<BadgeTierSnapshot>(() => lockedBadgeSnapshot())
   const rankById = useMemo(() => {
-    const tried = triedWines(wines)
+    // No score, no rank, as in your own cellar.
+    const tried = triedWines(wines).filter((wine) => compositeScore(wine, rankingPreference) > 0)
     const ordered = sortWinesByRating(tried, rankingPreference)
     return new Map(ordered.map((w, i) => [w.id, i + 1]))
   }, [wines, rankingPreference])

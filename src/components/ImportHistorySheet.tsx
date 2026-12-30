@@ -9,6 +9,7 @@ import {
   parseWineTable,
   splitImportForPlan,
   topImportedWines,
+  unreadableRatingsMessage,
   type ColumnChoice,
   type ColumnPick,
   type ImportPreview,
@@ -117,13 +118,17 @@ export function ImportHistorySheet({
   const [choice, setChoice] = useState<ColumnChoice | null>(null)
   const [pickedName, setPickedName] = useState<number | null>(null)
   const [pickedRating, setPickedRating] = useState<number | null>(null)
+  const [pickedFirstRow, setPickedFirstRow] = useState<ColumnPick['firstRow']>(null)
+  const asksFirstRow = pickedRating != null && choice?.firstRowUnclear[pickedRating] === true
+  const columnsReady =
+    pickedName != null && pickedRating != null && pickedName !== pickedRating && (!asksFirstRow || pickedFirstRow != null)
 
-  // At large text the first screen scrolls above its buttons: a fade says there is more to read.
+  // These screens scroll above their buttons: a fade says there is more to read.
   const bodyRef = useRef<HTMLDivElement>(null)
   const [moreBelow, setMoreBelow] = useState(false)
   useLayoutEffect(() => {
     const body = bodyRef.current
-    if (step !== 'pick' || !body) return
+    if (!body) return
     const measure = () => setMoreBelow(scrollEdgeOf(body).moreBelow)
     measure()
     body.addEventListener('scroll', measure, { passive: true })
@@ -135,6 +140,14 @@ export function ImportHistorySheet({
       observer?.disconnect()
     }
   }, [step])
+
+  // The rating column is what an error on that step is about: bring it, and the error under it, into view.
+  const ratingRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (step !== 'columns' || !error || !body || !ratingRef.current) return
+    body.scrollTop += ratingRef.current.getBoundingClientRect().top - body.getBoundingClientRect().top
+  }, [step, error])
 
   function fail(reason: string, message: string) {
     setError(message)
@@ -149,8 +162,13 @@ export function ImportHistorySheet({
         setChoice(parsed.choice)
         setPickedName(parsed.choice.name)
         setPickedRating(parsed.choice.rating)
+        setPickedFirstRow(null)
         setStep('columns')
         track({ name: 'history_import_failed', props: { reason: 'pick_columns' } })
+        return
+      }
+      if (parsed.error === 'unreadable_ratings') {
+        fail('no_wines', unreadableRatingsMessage(parsed.example))
         return
       }
       fail(parsed.error, IMPORT_ERROR_MESSAGES[parsed.error])
@@ -192,9 +210,9 @@ export function ImportHistorySheet({
   }
 
   function confirmColumns() {
-    if (!table || pickedName == null || pickedRating == null || pickedName === pickedRating) return
+    if (!table || pickedName == null || pickedRating == null || !columnsReady) return
     setError(null)
-    applyTable(table, { name: pickedName, rating: pickedRating })
+    applyTable(table, { name: pickedName, rating: pickedRating, firstRow: pickedFirstRow })
   }
 
   const split = preview ? splitImportForPlan(preview.wines, pro ? null : freeSlots) : null
@@ -288,6 +306,7 @@ export function ImportHistorySheet({
               </dl>
               <p className="import-fields-note">
                 In your own spreadsheet, use these as column titles. Wines without a rating are left out.
+                Scores out of 20 work when written like 18/20.
               </p>
               <details className="import-source import-help">
                 <summary>How do I get my file?</summary>
@@ -340,134 +359,174 @@ export function ImportHistorySheet({
 
         {!arriving && step === 'columns' && choice && (
           <>
-            <h2 id="import-title" className="rank-reveal-title">
-              Which columns are which?
-            </h2>
-            <p className="rank-reveal-lead">
-              We couldn't tell from the column titles. Pick the one with the wine and the one with your
-              rating.
-            </p>
-            <ColumnSelect
-              label="Wine"
-              choice={choice}
-              value={pickedName}
-              onChange={setPickedName}
-            />
-            <ColumnSelect
-              label="Your rating"
-              choice={choice}
-              value={pickedRating}
-              onChange={setPickedRating}
-            />
-            {pickedName != null && pickedName === pickedRating && (
-              <p className="import-error" role="alert">
-                Pick two different columns.
+            <div className="rank-reveal-body" ref={bodyRef}>
+              <h2 id="import-title" className="rank-reveal-title">
+                Which columns are which?
+              </h2>
+              <p className="rank-reveal-lead">
+                {columnsLead(choice)}
               </p>
-            )}
-            {error && (
-              <p className="import-error" role="alert">
-                {error}
-              </p>
-            )}
-            <div className="rank-reveal-actions">
+              {/* First, so it shows at any text size: Continue waits for it. */}
+              {asksFirstRow && (
+                <label className="import-column">
+                  <span className="import-column-label">First row</span>
+                  <select
+                    value={pickedFirstRow ?? ''}
+                    onChange={(e) => {
+                      setPickedFirstRow((e.target.value || null) as ColumnPick['firstRow'])
+                      setError(null)
+                    }}
+                  >
+                    <option value="">Wine or titles?</option>
+                    <option value="wine">A wine</option>
+                    <option value="titles">Column titles</option>
+                  </select>
+                  <span className="import-column-examples">
+                    {[pickedName, pickedRating].map((index) => index != null && choice.examples[index]?.[0]).filter(Boolean).join(' · ')}
+                  </span>
+                </label>
+              )}
+              <ColumnSelect
+                label="Wine"
+                choice={choice}
+                value={pickedName}
+                onChange={(index) => {
+                  setPickedName(index)
+                  setError(null)
+                }}
+              />
+              <div ref={ratingRef}>
+                <ColumnSelect
+                  label="Your rating"
+                  choice={choice}
+                  value={pickedRating}
+                  onChange={(index) => {
+                    setPickedRating(index)
+                    setError(null)
+                  }}
+                />
+                {error && (
+                  <p className="import-error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className={`rank-reveal-footer${moreBelow ? ' has-more-above' : ''}`}>
+              {pickedName != null && pickedName === pickedRating && (
+                <p className="import-error" role="alert">
+                  Pick two different columns.
+                </p>
+              )}
+              <div className="rank-reveal-actions">
+                <button
+                  type="button"
+                  className="btn primary upload-local-single"
+                  disabled={!columnsReady}
+                  onClick={confirmColumns}
+                >
+                  Continue
+                </button>
+              </div>
               <button
                 type="button"
-                className="btn primary upload-local-single"
-                disabled={pickedName == null || pickedRating == null || pickedName === pickedRating}
-                onClick={confirmColumns}
+                className="link-btn rank-reveal-done"
+                onClick={() => {
+                  setStep('pick')
+                  setChoice(null)
+                  setTable(null)
+                  setError(null)
+                }}
               >
-                Continue
+                Choose a different file
               </button>
             </div>
-            <button
-              type="button"
-              className="link-btn rank-reveal-done"
-              onClick={() => {
-                setStep('pick')
-                setChoice(null)
-                setTable(null)
-                setError(null)
-              }}
-            >
-              Choose a different file
-            </button>
           </>
         )}
 
         {!arriving && (step === 'preview' || step === 'saving') && preview && split && (
           <>
-            <h2 id="import-title" className="rank-reveal-title">
-              {preview.wines.length > 0
-                ? `${plural(preview.wines.length)} from ${sourceLabel}`
-                : `Nothing new in ${sourceLabel}`}
-            </h2>
-            {preview.wines.length > 0 && (
-              <ul className="import-top" aria-label="Your top rated">
-                {topImportedWines(preview.wines).map((wine) => (
-                  <li key={wine.id}>
-                    <span className="import-top-name">
-                      {[wine.winery, wine.name].filter(Boolean).join(' ')}
-                      {wine.vintage ? ` ${wine.vintage}` : ''}
-                    </span>
-                    <span className="import-top-score">{formatScoreOutOf(wine.ratingEnjoyment)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <ImportSkipped preview={preview} />
-            {split.later.length > 0 && (
-              <p className="rank-reveal-lead">
-                {split.now.length > 0
-                  ? `Your free cellar has room for ${split.now.length} more, so we'll add your ${split.now.length} best-rated now.`
-                  : 'Your free cellar is full.'}{' '}
-                {notKept
-                  ? "This phone has no room to keep the rest for later. Go Pro now to import them all, or choose this file again once you're Pro."
-                  : canHoldBack
-                  ? split.later.length === 1
-                    ? 'The other one stays on this device and goes in as soon as you go Pro.'
-                    : `The other ${split.later.length.toLocaleString()} stay on this device and go in as soon as you go Pro.`
-                  : `Go Pro to import all ${preview.wines.length.toLocaleString()}.`}
-              </p>
-            )}
-            {error && (
-              <p className="import-error" role="alert">
-                {error}
-              </p>
-            )}
-            <div className="rank-reveal-actions">
-              {split.later.length > 0 ? (
-                <>
-                  <button type="button" className="btn primary" disabled={busy} onClick={goPro}>
-                    Go Pro, import all
-                  </button>
+            <div className="rank-reveal-body" ref={bodyRef}>
+              <h2 id="import-title" className="rank-reveal-title">
+                {preview.wines.length > 0
+                  ? `${plural(preview.wines.length)} from ${sourceLabel}`
+                  : `Nothing new in ${sourceLabel}`}
+              </h2>
+              {/* Above the wines: at large text only the first lines show without scrolling. */}
+              {split.later.length > 0 && (
+                <p className="rank-reveal-lead">
+                  {split.now.length > 0
+                    ? `Your free cellar has room for ${split.now.length} more, so we'll add your ${split.now.length} best-rated now.`
+                    : 'Your free cellar is full.'}{' '}
+                  {notKept
+                    ? "This phone has no room to keep the rest for later. Go Pro now to import them all, or choose this file again once you're Pro."
+                    : canHoldBack
+                    ? split.now.length === 0
+                      ? `${split.later.length === 1 ? 'It waits' : `All ${split.later.length.toLocaleString()} wait`} on this device for Pro.`
+                      : split.later.length === 1
+                      ? 'The other one stays on this device and goes in as soon as you go Pro.'
+                      : `The other ${split.later.length.toLocaleString()} stay on this device and go in as soon as you go Pro.`
+                    : `Go Pro to import all ${preview.wines.length.toLocaleString()}.`}
+                </p>
+              )}
+              {preview.scale != null && <p className="import-skipped">Ratings read as out of {preview.scale}.</p>}
+              <ImportSkipped preview={preview} />
+              <UnreadPrices preview={preview} />
+              {preview.wines.length > 0 && (
+                <ul className="import-top" aria-label="Your top rated">
+                  {topImportedWines(preview.wines).map((wine) => (
+                    <li key={wine.id}>
+                      <span className="import-top-name">
+                        {[wine.winery, wine.name].filter(Boolean).join(' ')}
+                        {wine.vintage ? ` ${wine.vintage}` : ''}
+                      </span>
+                      <span className="import-top-score">{formatScoreOutOf(wine.ratingEnjoyment)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className={`rank-reveal-footer${moreBelow ? ' has-more-above' : ''}`}>
+              {error && (
+                <p className="import-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="rank-reveal-actions">
+                {split.later.length > 0 ? (
+                  <>
+                    <button type="button" className="btn primary" disabled={busy} onClick={goPro}>
+                      Go Pro, import all
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      disabled={busy || (split.now.length === 0 && (!canHoldBack || notKept))}
+                      onClick={() => void confirm()}
+                    >
+                      {busy ? 'Importing…' : split.now.length > 0 ? `Import ${split.now.length}` : 'Keep for later'}
+                    </button>
+                  </>
+                ) : preview.wines.length > 0 ? (
                   <button
                     type="button"
-                    className="btn ghost"
-                    disabled={busy || (split.now.length === 0 && (!canHoldBack || notKept))}
+                    className="btn primary upload-local-single"
+                    disabled={busy}
                     onClick={() => void confirm()}
                   >
-                    {busy ? 'Importing…' : split.now.length > 0 ? `Import ${split.now.length}` : 'Keep for later'}
+                    {busy ? 'Importing…' : `Import ${plural(preview.wines.length)}`}
                   </button>
-                </>
-              ) : preview.wines.length > 0 ? (
-                <button
-                  type="button"
-                  className="btn primary upload-local-single"
-                  disabled={busy}
-                  onClick={() => void confirm()}
-                >
-                  {busy ? 'Importing…' : `Import ${plural(preview.wines.length)}`}
-                </button>
-              ) : null}
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="link-btn rank-reveal-done"
+                disabled={busy}
+                onClick={chooseAnother}
+              >
+                Choose a different file
+              </button>
             </div>
-            <button
-              type="button"
-              className="link-btn rank-reveal-done"
-              disabled={busy}
-              onClick={chooseAnother}
-            >
-              Choose a different file
-            </button>
           </>
         )}
 
@@ -556,8 +615,35 @@ function ImportSkipped({ preview }: { preview: ImportPreview }) {
   if (preview.notesRemoved > 0) {
     parts.push(`${preview.notesRemoved === 1 ? 'a note' : `${preview.notesRemoved} notes`} with words we don't allow`)
   }
+  // Last, so the example it ends with isn't read as part of the list.
+  if (preview.unreadable > 0) {
+    parts.push(`${plural(preview.unreadable)} with a rating we couldn't read, such as “${preview.unreadableExample}”`)
+  }
   if (parts.length === 0) return null
   return <p className="import-skipped">Left out: {parts.join(', ')}.</p>
+}
+
+function UnreadPrices({ preview }: { preview: ImportPreview }) {
+  // Counted from the wines still listed: some may have reached the cellar since.
+  const unread = new Set(preview.unreadPrices)
+  const count = preview.wines.filter((wine) => unread.has(wine.id)).length
+  if (count === 0) return null
+  return (
+    <p className="import-skipped">
+      {count === 1 ? "1 price we couldn't read is blank." : `${count.toLocaleString()} prices we couldn't read are blank.`}
+    </p>
+  )
+}
+
+/** Says which columns are only our guess, at the top, where it shows before Continue at any text size. */
+function columnsLead({ nameGuessed, ratingGuessed }: ColumnChoice): string {
+  if (nameGuessed && ratingGuessed) {
+    return "We couldn't tell from the column titles, so both columns are our guess. Check that they're right."
+  }
+  if (nameGuessed || ratingGuessed) {
+    return `We couldn't tell from the column titles, so the ${ratingGuessed ? 'rating' : 'wine'} column is our guess. Check that it's right.`
+  }
+  return "We couldn't tell from the column titles. Pick the one with the wine and the one with your rating."
 }
 
 function ColumnSelect({

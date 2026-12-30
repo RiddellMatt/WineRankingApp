@@ -51,6 +51,13 @@ const copyOf = (userId: string) => {
 /** Everything ever written to one account's copy, oldest first. */
 const writesTo = (userId: string) => writes.filter((w) => w.key === cellarCacheKey(userId)).map((w) => ids(JSON.parse(w.value) as Wine[]))
 
+/** What the phone says about its connection. Node says nothing, which counts as connected. */
+function phoneOnline(t: TestContext, online: boolean) {
+  t.after(() => void Reflect.deleteProperty(navigator, 'onLine'))
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: online })
+  return act(async () => void events.dispatchEvent(new Event(online ? 'online' : 'offline')))
+}
+
 type Cellar = ReturnType<typeof useAccountCellar>
 interface Loaded { userId: string; cloud: string[]; discarded: boolean }
 
@@ -187,6 +194,7 @@ test('offline launches show the saved wines with queued changes on top, and leav
   saveCellarCache('a', [wine('1'), wine('2'), wine('3', 'wishlist')])
   saveOutbox('a', queueDelete(queueUpsert([], wine('new')), '2'))
   const before = store.get(cellarCacheKey('a'))
+  await phoneOnline(t, false)
   for (let launches = 0; launches < 3; launches++) {
     const app = await launch(t, { keepStorage: true })
     await app.render({ userId: null })
@@ -197,6 +205,71 @@ test('offline launches show the saved wines with queued changes on top, and leav
     assert.equal(store.get(cellarCacheKey('a')), before)
     await app.close()
   }
+})
+
+/** The words `isNetworkError` knows, a server that is down, and a web page where data was due. */
+const NO_ANSWERS = ['Failed to fetch', 'Load failed', 'The request timed out', 'down', `Unexpected token '<', "<html>" is not valid JSON`]
+
+test('with a connection, an account out of reach is never called offline, whether sign-in or the cellar load fails first (#858)', async (t) => {
+  await phoneOnline(t, true)
+  for (const message of NO_ANSWERS) for (const first of ['load', 'sign-in'] as const) {
+    store.clear()
+    saveCellarCache('a', [wine('1'), wine('2'), wine('3', 'wishlist')])
+    saveOutbox('a', queueDelete(queueUpsert([], wine('new')), '2'))
+    const app = await launch(t, { keepStorage: true })
+    const shown = () => [app.cellar.cellarLoadFailed, ids(app.cellar.wines), app.cellar.cellarReady, copyOf('a'), loadOutbox('a').length]
+    const expected = ['error', ['new', '1', '3'], true, ['1', '2', '3'], 2]
+    await app.render({ userId: null })
+    await app.render({ userId: 'a' })
+    assert.equal(app.cellar.cellarLoadFailed, null, 'still loading')
+    // Each side is held until the other has failed, so neither order is left to chance.
+    const steps = [() => app.requests[0]!.fail(message), () => app.render({ userId: 'a', away: 'unreachable' })]
+    for (const step of first === 'load' ? steps : steps.reverse()) {
+      await step()
+      assert.deepEqual(shown(), expected, `${message}, ${first} first`)
+    }
+    await app.close()
+  }
+})
+
+test('the line follows the phone: a connection that comes back or goes changes it, without another load (#858)', async (t) => {
+  for (const by of ['load', 'sign-in'] as const) {
+    store.clear()
+    saveCellarCache('a', [wine('1')])
+    await phoneOnline(t, false)
+    const app = await launch(t, { keepStorage: true })
+    await app.render({ userId: 'a', away: by === 'load' ? null : 'offline' })
+    if (by === 'load') await app.requests[0]!.fail('Failed to fetch')
+    const asked = app.requests.length
+    assert.equal(app.cellar.cellarLoadFailed, 'offline', by)
+    await phoneOnline(t, true)
+    assert.equal(app.cellar.cellarLoadFailed, 'error', `${by}: connected, and the account hasn't answered`)
+    await phoneOnline(t, false)
+    assert.equal(app.cellar.cellarLoadFailed, 'offline', by)
+    assert.deepEqual([ids(app.cellar.wines), app.requests.length], [['1'], asked], by)
+    await app.close()
+  }
+})
+
+test('a try that works clears the line, and no answer at all follows the phone too (#858)', async (t) => {
+  store.clear()
+  saveCellarCache('a', [wine('1')])
+  await phoneOnline(t, true)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const app = await launch(t, { keepStorage: true })
+  await app.render({ userId: 'a' })
+  await act(async () => t.mock.timers.tick(10_000))
+  assert.equal(app.cellar.cellarLoadFailed, 'error')
+  await phoneOnline(t, false)
+  assert.equal(app.cellar.cellarLoadFailed, 'offline')
+  await phoneOnline(t, true)
+  await app.requests[0]!.fail('Failed to fetch')
+  assert.equal(app.cellar.cellarLoadFailed, 'error')
+  await app.do((c) => c.retryCellar())
+  await app.requests[1]!.answer([wine('1')])
+  assert.equal(app.cellar.cellarLoadFailed, null)
+  await phoneOnline(t, false)
+  assert.equal(app.cellar.cellarLoadFailed, null, 'nothing failed, so nothing is said')
 })
 
 test('a profile request that returns 500 shows the saved wines', async (t) => {
@@ -343,6 +416,7 @@ test('an account that cannot be reached shows its saved wines and asks for nothi
     store.clear()
     saveCellarCache('a', [wine('1'), wine('2'), wine('3', 'wishlist')])
     saveOutbox('a', queueDelete(queueUpsert([], wine('new')), '2'))
+    await phoneOnline(t, away !== 'offline')
     const app = await launch(t, { keepStorage: true })
     await app.render({ userId: null })
     await app.render({ userId: 'a', away })
@@ -360,6 +434,7 @@ test('an account that cannot be reached shows its saved wines and asks for nothi
 
 test('with no saved copy the cellar is not empty, only unknown, and never saved as if it were whole (#452)', async (t) => {
   store.clear()
+  await phoneOnline(t, false)
   const app = await launch(t, { keepStorage: true })
   await app.render({ userId: 'a', away: 'offline' })
   assert.deepEqual([app.cellar.wines, app.cellar.cellarShown, app.cellar.cellarLoadFailed], [[], false, 'offline'])

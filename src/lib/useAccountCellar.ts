@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState, type SetStateAction } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type SetStateAction } from 'react'
 import { loadWines } from '../storage'
 import type { Wine } from '../types'
 import { applyOutbox, loadCellarCache, loadOutbox, outboxEntryId, saveCellarCache } from './cellarSync'
-import { isNetworkError } from './feedback'
 import type { Away } from './accountAway'
 
 export interface AccountCellarOptions {
@@ -52,12 +51,23 @@ interface CellarState {
   answered: boolean
   loading: boolean
   /** The account's cellar couldn't load; the wines on this phone are shown instead. */
-  failed: 'offline' | 'error' | null
+  failed: boolean
   /** The list as it came from the saved copy, which needs no saving until it changes. */
   fromCopy: Wine[] | null
 }
 
 const NO_WINES: Wine[] = []
+
+/** Only the phone's own word counts: a request that fails can't tell a phone without signal from a server that is down (#858). */
+const phoneOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
+function onConnectionChange(changed: () => void) {
+  window.addEventListener('online', changed)
+  window.addEventListener('offline', changed)
+  return () => {
+    window.removeEventListener('online', changed)
+    window.removeEventListener('offline', changed)
+  }
+}
 
 /**
  * Loads the cellar for whoever is signed in, and keeps the copy of it on the
@@ -77,7 +87,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
     arrived: false,
     answered: false,
     loading: false,
-    failed: null,
+    failed: false,
     fromCopy: null,
   }))
   const [retry, setRetry] = useState(0)
@@ -88,7 +98,9 @@ export function useAccountCellar(options: AccountCellarOptions) {
   const mine = cellar.owner === userId
   const wines = mine ? cellar.wines : NO_WINES
   const cellarLoading = mine ? cellar.loading : userId !== null
-  const cellarLoadFailed = mine ? cellar.failed : null
+  const offline = useSyncExternalStore(onConnectionChange, phoneOffline)
+  /** Why the wines on this phone are shown instead, as the phone has it now, not when the load failed. */
+  const cellarLoadFailed = !mine || !cellar.failed ? null : offline ? 'offline' : 'error'
   const cellarReady = mine && cellar.arrived && !cellar.loading
 
   let cellarSource: CellarSource = 'none'
@@ -115,7 +127,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
         arrived: deviceOnly,
         answered: false,
         loading: false,
-        failed: null,
+        failed: false,
         fromCopy: null,
       })
       onSignedOut()
@@ -125,7 +137,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
     let queued = loadOutbox(userId)
     const withQueue = (wines: Wine[]) => applyOutbox(applyOutbox(wines, queued), loadOutbox(userId))
     /** What the phone has: the last copy of this account's cellar, not the device-only cellar, with unsent changes. */
-    const showCopy = (failed: 'offline' | 'error' | null, loading: boolean) => {
+    const showCopy = (failed: boolean, loading: boolean) => {
       const copy = loadCellarCache(userId)
       setCellar((current) => {
         const mine = current.owner === userId
@@ -147,23 +159,23 @@ export function useAccountCellar(options: AccountCellarOptions) {
     }
     if (away) {
       setBehind(userId)
-      if (away === 'connecting') showCopy(null, true)
-      else showCopy(away === 'offline' ? 'offline' : 'error', false)
+      if (away === 'connecting') showCopy(false, true)
+      else showCopy(true, false)
       return
     }
     // A retry keeps the wines on screen.
     setCellar((current) =>
       current.owner === userId
-        ? { ...current, loading: true, failed: null }
-        : { owner: userId, wines: NO_WINES, arrived: false, answered: false, loading: true, failed: null, fromCopy: null },
+        ? { ...current, loading: true, failed: false }
+        : { owner: userId, wines: NO_WINES, arrived: false, answered: false, loading: true, failed: false, fromCopy: null },
     )
     let cancelled = false
-    const slow = window.setTimeout(showCopy, SHOW_COPY_MS, null, true)
+    const slow = window.setTimeout(showCopy, SHOW_COPY_MS, false, true)
     let quiet = 0
     const answered = () => {
       window.clearTimeout(quiet)
       quiet = window.setTimeout(() => {
-        setCellar((current) => (current.owner === userId && current.loading ? { ...current, failed: 'error' } : current))
+        setCellar((current) => (current.owner === userId && current.loading ? { ...current, failed: true } : current))
       }, QUIET_MS)
     }
     answered()
@@ -191,7 +203,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
           if (cancelled) return
           answered()
           // It was quiet for too long, but the account is there after all.
-          setCellar((current) => (current.owner === userId && current.failed ? { ...current, failed: null } : current))
+          setCellar((current) => (current.owner === userId && current.failed ? { ...current, failed: false } : current))
         })
         if (cancelled) return
         window.clearTimeout(slow)
@@ -205,7 +217,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
           const still = new Set(loadOutbox(userId).map(outboxEntryId))
           if (waiting.some((entry) => !still.has(outboxEntryId(entry)))) retryCellar()
         }
-        setCellar({ owner: userId, wines: loaded, arrived: true, answered: true, loading: false, failed: null, fromCopy: null })
+        setCellar({ owner: userId, wines: loaded, arrived: true, answered: true, loading: false, failed: false, fromCopy: null })
         setBehind(null)
         onLoaded(userId, cloud, discarded)
       } catch (e) {
@@ -214,11 +226,10 @@ export function useAccountCellar(options: AccountCellarOptions) {
         window.clearTimeout(slow)
         window.clearTimeout(quiet)
         setBehind(null)
-        const failed = isNetworkError(e) ? 'offline' : 'error'
         const copy = loadCellarCache(userId)
         const saved = copy && withQueue(copy)
         setCellar((current) => {
-          const settled = { ...current, loading: false, failed } as const
+          const settled = { ...current, loading: false, failed: true } as const
           // A failed retry. After a reset only the copy is safe: the reset
           // cleared it, so whatever it holds was added since.
           if (current.arrived && !discarded) return settled
