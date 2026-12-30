@@ -14,7 +14,7 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). How sign-in 
 | Passwords known from other sites' leaks are refused. | Live: Supabase's advisor no longer warns that this is off. Record: turned on by 2026-12-12 |
 | A password reset uses a 6-digit code or a link sent by email. | Code: [`passwordReset.ts`](../../src/lib/passwordReset.ts), `password-reset.test.ts` |
 | A reset code works for 1 hour. | Record: Matt read the Supabase dashboard on 2026-12-29 |
-| A new account's email address is **not** confirmed: anyone can sign up with an address that isn't theirs. Changing the address later does need confirming. | Record: Matt read the Supabase dashboard on 2026-12-29. Open in #931 |
+| Changing an account's email address needs confirming. | Record: Matt read the Supabase dashboard on 2026-12-29. Also open: #931 |
 | Google, and Apple on Android, open in the phone's browser, not inside the app. Apple on iPhone uses Apple's own sheet. | Code: [`mobileOAuth.ts`](../../src/lib/mobileOAuth.ts), [`appleSignIn.ts`](../../src/lib/appleSignIn.ts) |
 | There is no second sign-in step (two-factor) for users. | Code: none in `src/`. Live: no account has one |
 
@@ -29,7 +29,7 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). How sign-in 
 | Android doesn't put the session in backups. | Code: `allowBackup="false"` in [`AndroidManifest.xml`](../../android/app/src/main/AndroidManifest.xml) |
 | Deleting the account ends all its sessions. | Code and live: `delete-account` signs out everywhere before it removes the account; the deployed copy matches |
 
-Open around signing in and out: #463, #589, #590, and #615 until its secrets are set, the function is deployed and an iPhone has shown it working.
+Open around signing in and out: #463, #590, #931, and #615 until an iPhone has shown it working.
 
 ## Who can see what
 

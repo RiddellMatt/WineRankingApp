@@ -1,6 +1,6 @@
 # 5. Launch checklist: security and privacy
 
-State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS.md) and are not repeated here.
+State on 2026-12-30. Release steps are in [launch readiness](../LAUNCH_READINESS.md) and are not repeated here.
 
 ## In place
 
@@ -22,8 +22,8 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 
 | Issue | About | State |
 |---|---|---|
-| #592 | Capacitor update | Done: on phones since TestFlight build 131 (2026-12-29), where launch, sign-in and links worked on an iPhone. The Android look is still in the native check queue |
-| #593 | Friends' profile fields and lookup limit | First migration live and `find-friend` deployed; the app change is in build 131. Left: a look at friends on that build, then the second migration on Matt's OK, once every tester has it |
+| #592 | Capacitor update | Done: on phones since TestFlight build 131 (2026-12-29), where launch, signing out and in, "Find a bottle" and the privacy policy worked on an iPhone. Reset and invite links weren't part of that look. The Android look is still in the native check queue |
+| #593 | Friends' profile fields and lookup limit | First migration live and `find-friend` deployed; the app change is in build 131, where Matt checked friends on 2026-12-29. Left: the second migration, on Matt's OK |
 | #608 | Wine photo addresses | Done: migration live since 2026-12-26 (`wine_photo_urls_own_storage`) |
 | #597 | AI scan billing tier; Google's terms also bear on countries ([Data rules](3-data-rules.md#who-receives-it)) | Done 2026-12-26: a paid tier with a $25 prepaid cap. The countries question is settled for launch: United States only (2026-12-29) |
 | #595 | Secret scanning and dependency alerts | Done 2026-12-29: secret scanning, push protection and Dependabot alerts are on; the first secret scan found nothing |
@@ -44,7 +44,7 @@ State on 2026-12-24. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #817 | Notices: the app can change only the read mark | Done: migration live since 2026-12-28 (`notification-read-mark` tests) |
 | #618, #694 | [Security audit](../SECURITY_AUDIT.md) finding 8 | Done, live since 2026-12-26 |
 | Privacy mismatches | [The list](6-privacy-mismatches.md#mismatches-for-matt), 13 items | 12 fixed in words (#642), the Gemini one by #616. Matt published the App Privacy answers on 2026-12-29 |
-| #931 | A new account's email address isn't confirmed | Decided 2026-12-29 to turn it on; needs building and testing first |
+| #931 | Signing up | Decided 2026-12-29; needs building and testing first |
 | Photos aren't in the backups | [Data rules](3-data-rules.md#what-is-kept-and-for-how-long) | Known gap; 8 files on 2026-12-29 |
 
 Left before the public release: the second step of #593, the iPhone check for #615, and the lawyer's answers for #617 (#828), or Matt's decision to launch without them. #615 and #617 are possible App Review risks.
