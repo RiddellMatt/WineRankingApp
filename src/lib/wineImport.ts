@@ -28,8 +28,16 @@ export interface ImportPreview {
   wines: Wine[]
   /** Data rows in the file. */
   rows: number
-  /** Rows with no rating of your own. */
+  /** Wines not in the cellar yet that have no rating of your own: an empty cell, "0", "NR". */
   unrated: number
+  /** Wines not in the cellar yet whose rating is there but can't be read, such as "A-". */
+  unreadable: number
+  /** One of those ratings, as written. */
+  unreadableExample: string
+  /** The scale a spreadsheet's plain numbers were read on; null when it has none, or an app wrote the file. */
+  scale: 5 | 10 | 100 | null
+  /** Ids of the wines whose price is there but can't be read: it is left blank. */
+  unreadPrices: string[]
   /** Wines already in the cellar. */
   duplicates: number
   /** Rows without a wine name. */
@@ -45,6 +53,13 @@ export type ImportError =
   | 'no_rating_column'
   | 'no_wines'
   | 'numbers_file'
+
+/** No rating could be read, and `example` is one of them. */
+export interface UnreadableRatings {
+  ok: false
+  error: 'unreadable_ratings'
+  example: string
+}
 
 /**
  * The column titles didn't say which column is the wine and which the rating,
@@ -69,6 +84,7 @@ export type ImportResult =
   | { ok: true; preview: ImportPreview }
   | { ok: false; error: ImportError }
   | { ok: false; error: 'pick_columns'; choice: ColumnChoice }
+  | UnreadableRatings
 
 export const IMPORT_ERROR_MESSAGES: Record<ImportError, string> = {
   empty: 'That file is empty.',
@@ -78,6 +94,10 @@ export const IMPORT_ERROR_MESSAGES: Record<ImportError, string> = {
   no_wines: 'There were no rated wines in that file.',
   numbers_file:
     "That's a Numbers file. In Numbers, choose File → Export To → Excel or CSV, then pick the new file.",
+}
+
+export function unreadableRatingsMessage(example: string): string {
+  return `We couldn't read the ratings in that file, such as “${example}”. Use numbers out of 5, 10 or 100, or write scores out of 20 like 18/20.`
 }
 
 /** Most wines one import takes. */
@@ -283,9 +303,8 @@ export function detectImportSource(header: string[], ratings: string[] = []): Im
   const has = (title: string) => keys.has(headerKey(title))
   // Vivino rates out of 5, so a file rated mostly higher isn't one. A few such
   // cells are mistakes in a real export, and the titles stand.
-  const plain = ratings.filter((rating) => splitRating(rating).outOf == null)
-  const values = plain.map(ratingValue).filter((value): value is number => value != null && value > 0)
-  const vivinoScale = values.filter((value) => value > 5).length * 2 <= values.length
+  const plain = plainRatings(ratings.map((rating) => readRating(rating)))
+  const vivinoScale = plain.filter(({ low, high }) => (low + high) / 2 > 5).length * 2 <= plain.length
   // Enough alone: Vivino's "Scan/Review Location", and CellarTracker's record numbers.
   if (has('Scan/Review Location') && vivinoScale) return 'vivino'
   if (has('iWine') || has('iNote')) return 'cellartracker'
@@ -293,8 +312,7 @@ export function detectImportSource(header: string[], ratings: string[] = []): Im
   if (has('Your rating') && (has('Regional wine style') || has('Scan date')) && vivinoScale) return 'vivino'
   // On 100 points, everything up to 50 is the lowest score there is. A file with
   // nothing above 10 is far more likely someone's own list out of 10.
-  const highest = highestPlainRating(ratings)
-  const outOfTen = highest > 0 && highest <= 10
+  const outOfTen = plain.length > 0 && plain.every(({ high }) => high <= 10)
   if (has('MasterVarietal') && has('TastingDate') && !outOfTen) return 'cellartracker'
   return 'spreadsheet'
 }
@@ -315,9 +333,21 @@ function isScoreLike(value: string): boolean {
   return /^\d{1,3}(?:[.,]\d+)?(?:\s*[-–]\s*\d{1,3})?$/.test(value)
 }
 
+/** A cell that can only be a rating, so a row holding one isn't the row of titles. */
+function isRatingCell(value: string): boolean {
+  return isScoreLike(value) || starCount(value) != null || /^\d+(?:[.,]\d+)?\s*(?:\/|out of)\s*\d+$/i.test(value)
+}
+
+/** Whether a title suggests ratings: "Stars", "My points", "Out of 10", "Wine /10". */
+function isRatingTitle(title: string): boolean {
+  if (isRatingCell(title)) return false
+  return RATING_WORDS.test(headerKey(title)) || /out of|\/\s*(?:5|10|20|100)\b/i.test(title)
+}
+
 interface ColumnStats {
   index: number
   key: string
+  ratingTitle: boolean
   /** Share of rows with a value. */
   fill: number
   /** Share of values that look like a score. */
@@ -337,13 +367,15 @@ function columnStats(header: string[], body: string[][], skip: Set<number>): Col
     if (skip.has(index)) continue
     const values = rows.map((row) => clean(row[index])).filter(Boolean)
     if (values.length === 0) continue
-    const numbers = values.filter(isScoreLike).flatMap(numbersIn)
+    const stars = values.map(starCount).filter((count): count is number => count != null)
+    const numbers = [...values.filter(isScoreLike).flatMap(numbersIn), ...stars]
     const averageLength = values.reduce((sum, v) => sum + v.length, 0) / values.length
     stats.push({
       index,
       key: headerKey(header[index] ?? ''),
+      ratingTitle: isRatingTitle(clean(header[index])),
       fill: values.length / rows.length,
-      scoreShare: values.filter(isScoreLike).length / values.length,
+      scoreShare: (values.filter(isScoreLike).length + stars.length) / values.length,
       highest: numbers.length ? Math.max(...numbers) : 0,
       years: numbers.length > 0 && numbers.every((n) => Number.isInteger(n) && n >= 1900 && n <= 2100),
       money: values.some((v) => /[$€£¥]/.test(v)),
@@ -367,7 +399,8 @@ function pick<T>(ranked: { item: T; strong: boolean; weight: number }[]): { item
  * Work out the wine and rating columns from what's in them, for files whose
  * titles we don't recognise. A rating column is mostly numbers no higher than
  * 100 that aren't years or prices; the wine column is the longest, most varied
- * text. Titles that hint at either (Stars, Bottle…) break ties.
+ * text. Titles that hint at either (Stars, Bottle…) break ties. A rating column
+ * whose title doesn't suggest ratings is never sure: numbers may be a quantity.
  */
 export function guessColumns(
   header: string[],
@@ -384,8 +417,9 @@ export function guessColumns(
     rating = pick(
       stats
         .filter((c) => c.fill >= 0.2 && c.scoreShare >= 0.8 && !c.years && !c.money && c.highest > 0 && c.highest <= 100)
-        .map((c) => ({ item: c.index, strong: RATING_WORDS.test(c.key), weight: c.fill })),
+        .map((c) => ({ item: c.index, strong: c.ratingTitle, weight: c.fill })),
     )
+    if (!stats.find((c) => c.index === rating.item)?.ratingTitle) rating.sure = false
   }
   let name = { item: known.name ?? null, sure: known.name != null }
   if (known.name == null) {
@@ -433,6 +467,85 @@ function numbersIn(value: string): number[] {
   return (value.replace(/,(\d)/g, '.$1').match(/\d+(?:\.\d+)?/g) ?? []).map(Number)
 }
 
+type Scale = 5 | 10 | 20 | 100
+
+/** What a rating cell says. */
+type RatingReading =
+  /** No rating: empty, 0, "NR". */
+  | { kind: 'none' }
+  /** A score that names its own scale: "18/20", "★★★★☆". */
+  | { kind: 'own'; score: number; outOf: Scale }
+  /** A number, or a range like 90-92, on the file's scale. */
+  | { kind: 'plain'; low: number; high: number }
+  /** Something is there, but not a score we can be sure of. */
+  | { kind: 'unreadable' }
+
+const NO_RATING = /^(?:[-–—?]+|nr|n\/a|not rated|unrated)$/i
+const NUMBER = '(\\d+(?:\\.\\d+)?)'
+const RANGE_TO = '\\s*(?:[-–—]|to)\\s*'
+const PLAIN_RATING = new RegExp(`^(\\D*)${NUMBER}(?:${RANGE_TO}${NUMBER})?\\D*$`, 'i')
+/** "9/10", "4 stars out of 5", "90-92/100", "8/10-9/10". */
+const FRACTION = new RegExp(
+  `^(\\D*)${NUMBER}(?:(?:\\s*\\/\\s*${NUMBER})?${RANGE_TO}${NUMBER})?[^\\d/]*?(?:\\/|out of)\\s*${NUMBER}(.*)$`,
+  'i',
+)
+/** "4-Mar" and "May 4": what a spreadsheet makes of 3/4. */
+const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+const MONTH_DATE = new RegExp(`\\d(?:st|nd|rd|th)?[\\s./-]*${MONTH}\\b|\\b${MONTH}[\\s./-]*\\d`, 'i')
+
+/** Stars out of 5 written as symbols ("★★★½☆"), or null. */
+function starCount(value: string): number | null {
+  const text = value.replace(/[\s\uFE0F]/g, '')
+  const match = /^((?:★|⭐|🌟)+)(½?)(☆*)$/u.exec(text)
+  if (!match || [...text].length > 5) return null
+  return [...match[1]].length + (match[2] ? 0.5 : 0)
+}
+
+const ASTERISKS = /^\*{1,5}$/
+
+/** `asterisks`: the whole column is written that way, so "****" is 4 stars and not a mark. */
+function readRating(raw: string, asterisks = false): RatingReading {
+  const unreadable: RatingReading = { kind: 'unreadable' }
+  const text = raw
+    .trim()
+    .replace(/,(\d)/g, '.$1')
+    .replace(/(\d)\s*½/g, '$1.5')
+  if (!text || NO_RATING.test(text)) return { kind: 'none' }
+  const stars = starCount(text) ?? (asterisks && ASTERISKS.test(text) ? text.length : null)
+  if (stars != null) return { kind: 'own', score: stars, outOf: 5 }
+  if (MONTH_DATE.test(text)) return unreadable
+
+  const fraction = FRACTION.exec(text)
+  if (fraction) {
+    const [, before, first, firstOutOf, second, last, after] = fraction
+    const outOf = Number(last)
+    // More of a date ("5/10/2026"), of a range or a second score follows. A year or a remark may.
+    const goesOn = /^\s*[/.]\s*\d|^[-–—]\d|^\s*(?:[-–—]|to)\s*\d{1,3}(?!\d)|\d\s*(?:\/|out of)/i.test(after)
+    if (startsMidNumber(before) || goesOn || (firstOutOf && Number(firstOutOf) !== outOf)) return unreadable
+    if (outOf !== 5 && outOf !== 10 && outOf !== 20 && outOf !== 100) return unreadable
+    const low = Number(first)
+    const high = Number(second ?? first)
+    if (low > outOf || high > outOf) return unreadable
+    return low + high === 0 ? { kind: 'none' } : { kind: 'own', score: (low + high) / 2, outOf }
+  }
+
+  const plain = PLAIN_RATING.exec(text)
+  if (!plain || startsMidNumber(plain[1])) return unreadable
+  const low = Number(plain[2])
+  const high = Number(plain[3] ?? plain[2])
+  if (low + high === 0) return { kind: 'none' }
+  return { kind: 'plain', low: Math.min(low, high), high: Math.max(low, high) }
+}
+
+/** The text before a number ends in a minus sign or a decimal point: "-5", ".5". */
+function startsMidNumber(before: string): boolean {
+  return /(?:^|[^\p{L}])[.,]$|[-−]$/u.test(before)
+}
+
+function plainRatings(readings: RatingReading[]) {
+  return readings.filter((reading) => reading.kind === 'plain')
+}
+
 /** The scale a fraction names: "9/10", "92/100", "8 out of 10". A date like 4/5/2026 isn't one. */
 const OUT_OF = /(?:\/|out of)\s*(100|10|5)(?:\.0+)?(?!\.?\d|\s*\/)/i
 
@@ -445,12 +558,6 @@ function splitRating(raw: string): { score: string; outOf: 5 | 10 | 100 | null }
   return { score, outOf: Number(match[1]) as 5 | 10 | 100 }
 }
 
-/** The highest rating written without its own scale: what the file's scale is read from. */
-function highestPlainRating(ratings: string[]): number {
-  const plain = ratings.filter((rating) => splitRating(rating).outOf == null)
-  return Math.max(0, ...plain.flatMap(numbersIn))
-}
-
 /** The number a score stands for. A range like "90-92" counts as its middle. */
 function ratingValue(score: string): number | null {
   const values = numbersIn(score).slice(0, 2)
@@ -458,37 +565,59 @@ function ratingValue(score: string): number | null {
 }
 
 /**
- * Turn a rating into Decanti's 0–10 scale.
- * Vivino rates out of 5. CellarTracker uses 100 points, where 80 is "good"
- * and 100 is perfect, so 80 → 6, 90 → 8, 100 → 10. A fraction is read on its
- * own scale, not the file's.
+ * A score on Decanti's 0–10 scale. Vivino rates out of 5. CellarTracker uses
+ * 100 points, where 80 is "good" and 100 is perfect, so 80 → 6, 90 → 8, 100 → 10.
  */
-export function toDecantiScore(raw: string, scale: 5 | 10 | 100): number | null {
-  const { score: written, outOf } = splitRating(raw)
-  const value = ratingValue(written)
-  if (value == null || !Number.isFinite(value) || value <= 0) return null
-  const from = outOf ?? scale
+function onDecantiScale(value: number, from: Scale): number {
   let score: number
   if (from === 5) score = value * 2
   else if (from === 10) score = value
+  else if (from === 20) score = value / 2
   else score = (value - 50) / 5
   if (score <= 0) score = 0.25
   return snapScore(Math.min(10, score))
 }
 
 /**
- * The scale a source uses, or for a spreadsheet the smallest one its numbers
- * fit. A fraction out of 10 beside them means they aren't out of 5.
+ * Turn a rating into Decanti's scale, reading whatever number is in it. Only
+ * CellarTracker's export is read this loosely: every rating in it is a number
+ * out of 100. A fraction is read on its own scale.
  */
-function ratingScale(source: ImportSource, ratings: string[]): 5 | 10 | 100 {
-  if (source === 'vivino') return 5
-  if (source === 'cellartracker') return 100
-  const highest = highestPlainRating(ratings)
-  // "2026/5/10" is a date: a slash before the last one gives it away.
-  const outOfTen = ratings.map(splitRating).some(({ score, outOf }) => outOf === 10 && !score.includes('/'))
-  if (highest <= 5 && !outOfTen) return 5
-  if (highest <= 10) return 10
-  return 100
+export function toDecantiScore(raw: string, scale: 5 | 10 | 100): number | null {
+  const { score: written, outOf } = splitRating(raw)
+  const value = ratingValue(written)
+  if (value == null || !Number.isFinite(value) || value <= 0) return null
+  return onDecantiScale(value, outOf ?? scale)
+}
+
+/**
+ * The scale of a spreadsheet's plain numbers, or null when they don't settle it.
+ * Most must fit, so one mistyped number never rescales the others. A fraction
+ * out of 10 beside them means they aren't out of 5.
+ */
+function spreadsheetScale(readings: RatingReading[]): 5 | 10 | 100 | null {
+  const plain = plainRatings(readings)
+  if (plain.length === 0) return null
+  if (plain.filter(({ low, high }) => low > 50 && high <= 100).length * 2 > plain.length) return 100
+  const small = plain.filter(({ high }) => high <= 10)
+  if (small.length * 2 < plain.length) return null
+  const outOfTen = readings.some((reading) => reading.kind === 'own' && reading.outOf === 10)
+  return !outOfTen && small.every(({ high }) => high <= 5) ? 5 : 10
+}
+
+/** A reading as a Decanti score, or null when it doesn't fit the file's scale. */
+function readingScore(reading: RatingReading, scale: 5 | 10 | 100 | null): number | null {
+  if (reading.kind === 'own') return onDecantiScale(reading.score, reading.outOf)
+  if (reading.kind !== 'plain' || scale == null) return null
+  const { low, high } = reading
+  if (high > scale || (scale === 100 && low <= 50)) return null
+  return onDecantiScale((low + high) / 2, scale)
+}
+
+/** A cell as quoted on screen: long ones are cut. */
+function quoted(cell: string): string {
+  const letters = [...cell]
+  return letters.length > 24 ? `${letters.slice(0, 23).join('').trimEnd()}…` : cell
 }
 
 function pad(n: number): string {
@@ -537,10 +666,39 @@ function parseVintage(raw: string): number | null {
   return year <= new Date().getFullYear() + 1 ? year : null
 }
 
-function parsePrice(raw: string): number | null {
-  const [value] = numbersIn(raw)
-  if (value == null || !Number.isFinite(value) || value <= 0 || value > 100000) return null
-  return Math.round(value * 100) / 100
+/** An amount as written, thousands and decimals told apart. "1.200" could be either: null. */
+function amountOf(written: string): number | null {
+  // 1,200.00 · 1.200,50 and 1.200.000 · 1 200 and 1'200
+  if (/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(written)) return Number(written.replace(/,/g, ''))
+  if (/^[1-9]\d{0,2}(?:(?:\.\d{3})+,\d+|(?:\.\d{3}){2,})$/.test(written)) {
+    return Number(written.replace(/\./g, '').replace(',', '.'))
+  }
+  if (/^[1-9]\d{0,2}(?:[ '’]\d{3})+(?:[.,]\d{1,2})?$/.test(written)) {
+    return Number(written.replace(/[ '’]/g, '').replace(',', '.'))
+  }
+  if (/^[1-9]\d{0,2}\.\d{3}$/.test(written)) return null
+  return /^\d+(?:[.,]\d+)?$/.test(written) ? Number(written.replace(',', '.')) : null
+}
+
+const PRICE = /^(\D*)(\d+(?:[.,'’]\d+| \d{3}(?!\d))*)(.*)$/
+/** The end of a range ("$15-20"), whose first number is the price. */
+const PRICE_RANGE_END = /^\s*(?:[-–—]|to)\s*[^\d\s]{0,4}\s*\d[\d.,'’ ]*\D*$/i
+/** The number counted bottles or their size: "12 bottles", "750 ml". */
+const NOT_MONEY = /^\s*(?:x|bottles?|btls?|ml|cl|l|lit(?:er|re)s?)\b/i
+
+/** `unread`: something is there, but not one amount we can be sure of. */
+function parsePrice(raw: string): { price: number | null; unread: boolean } {
+  if (!raw || NO_RATING.test(raw)) return { price: null, unread: false }
+  const unread = { price: null, unread: true }
+  const match = PRICE.exec(raw)
+  if (!match) return unread
+  const [, before, written, after] = match
+  if (startsMidNumber(before) || NOT_MONEY.test(after)) return unread
+  if (/\d/.test(after) && !PRICE_RANGE_END.test(after)) return unread
+  const value = amountOf(written)
+  if (value === 0) return { price: null, unread: false }
+  if (value == null || value > 100000) return unread
+  return { price: Math.round(value * 100) / 100, unread: false }
 }
 
 /** CellarTracker types look like "White - Sparkling" or "Red - Fortified"; Vivino's like "Red wine". */
@@ -635,9 +793,16 @@ export function parseWineTable(
   let header = table[headerIndex]
   let columns: Columns = findColumns(header)
   let body = table.slice(headerIndex + 1)
+  // No header row at all: the first row already holds a score where the rating goes.
+  const keepFirstRow = (rating: number | null) => {
+    if (rating == null || headerIndex !== 0 || !isRatingCell(clean(header[rating]))) return
+    body = table
+    header = []
+  }
 
   if (options.columns) {
     const { name, rating } = options.columns
+    keepFirstRow(rating)
     for (const field of Object.keys(columns) as Field[]) {
       if (columns[field] === name || columns[field] === rating) delete columns[field]
     }
@@ -647,11 +812,7 @@ export function parseWineTable(
       .filter(([field]) => field !== 'name' && field !== 'rating')
       .map(([, index]) => index as number)
     const guess = guessColumns(header, body, { name: columns.name, rating: columns.rating, taken })
-    // No header row at all: the first row already holds a score where the rating goes.
-    if (guess.rating != null && headerIndex === 0 && isScoreLike(clean(header[guess.rating]))) {
-      body = table
-      header = []
-    }
+    keepFirstRow(guess.rating)
     // Nothing that could be a wine name, or a rating: asking wouldn't help.
     if (guess.name == null) return { ok: false, error: 'no_name_column' }
     if (guess.rating == null) return { ok: false, error: 'no_rating_column' }
@@ -671,26 +832,42 @@ export function parseWineTable(
     const counts = body.every((row) => /^\d*$/.test(cell(row, 'note')))
     if (source === 'cellartracker' || (trimmed && counts)) delete columns.note
   }
-  const scale = ratingScale(source, ratings)
+  const written = ratings.filter((rating) => readRating(rating).kind !== 'none')
+  const asterisks = written.length > 0 && written.every((rating) => ASTERISKS.test(rating))
+  const readings = ratings.map((rating) => readRating(rating, asterisks))
+  const scale = source === 'vivino' ? 5 : spreadsheetScale(readings)
+  const scoreOf = (index: number) =>
+    source === 'cellartracker' ? toDecantiScore(ratings[index], 100) : readingScore(readings[index], scale)
 
-  let unrated = 0
   let invalid = 0
   let notesRemoved = 0
+  // Wines with a row we got no score from. One that another row did rate isn't left out.
+  const withoutScore = new Map<string, { draft: Pick<Wine, 'name' | 'winery' | 'vintage'>; unreadable: string | null }>()
+  const rated = new Set<string>()
+  const unreadPriceIds = new Set<string>()
   const byIdentity = new Map<string, { wine: Wine; tastings: { triedOn: string | null; score: number; notes: string }[] }>()
 
-  for (const row of body) {
+  for (const [index, row] of body.entries()) {
     const rawName = cell(row, 'name')
     if (!rawName) {
       invalid++
       continue
     }
-    const score = toDecantiScore(cell(row, 'rating'), scale)
-    if (score == null) {
-      unrated++
-      continue
-    }
     const winery = cell(row, 'winery')
     const name = stripProducer(rawName, winery)
+    const draft = {
+      name: titleCaseIfShouting(name),
+      winery: titleCaseIfShouting(winery),
+      vintage: parseVintage(cell(row, 'vintage')),
+    }
+    const key = importIdentity(draft)
+    const score = scoreOf(index)
+    if (score == null) {
+      const unreadable = readings[index].kind === 'none' ? null : ratings[index]
+      withoutScore.set(key, { draft, unreadable: withoutScore.get(key)?.unreadable ?? unreadable })
+      continue
+    }
+    rated.add(key)
     const style = cell(row, 'style')
     const varietalText = cell(row, 'varietal')
     const varietal =
@@ -717,12 +894,6 @@ export function parseWineTable(
       notesRemoved++
     }
 
-    const draft = {
-      name: titleCaseIfShouting(name),
-      winery: titleCaseIfShouting(winery),
-      vintage: parseVintage(cell(row, 'vintage')),
-    }
-    const key = importIdentity(draft)
     const tasting = { triedOn, score, notes }
     const known = byIdentity.get(key)
     if (known) {
@@ -731,7 +902,7 @@ export function parseWineTable(
     }
     if (byIdentity.size >= MAX_IMPORT_WINES) continue
 
-    const price = parsePrice(cell(row, 'price'))
+    const { price, unread: priceUnread } = parsePrice(cell(row, 'price'))
     // Style names like "Champagne" match a place, not a grape: don't repeat the region.
     const varietalName =
       varietal?.name && !(varietalText === '' && region.toLowerCase().includes(varietal.name.toLowerCase()))
@@ -763,6 +934,7 @@ export function parseWineTable(
       status: 'tried',
       addedAt: 0,
     }
+    if (priceUnread) unreadPriceIds.add(wine.id)
     byIdentity.set(key, { wine, tastings: [tasting] })
   }
 
@@ -794,14 +966,27 @@ export function parseWineTable(
     order++
   }
 
-  if (wines.length === 0 && duplicates === 0) return { ok: false, error: 'no_wines' }
+  const leftOut = [...withoutScore].filter(([key]) => !rated.has(key)).map(([, wine]) => wine)
+  if (wines.length === 0 && duplicates === 0) {
+    const example = leftOut.find((wine) => wine.unreadable != null)?.unreadable
+    if (example != null) return { ok: false, error: 'unreadable_ratings', example: quoted(example) }
+    return { ok: false, error: 'no_wines' }
+  }
+  const missing = leftOut.filter(({ draft }) => !findCellarDuplicate(existing, { ...draft, id: '', status: 'tried' }))
+  const unreadable = missing.flatMap((wine) => wine.unreadable ?? [])
+  // Said only when a plain number was read on it.
+  const plainRead = readings.some((reading) => reading.kind === 'plain' && readingScore(reading, scale) != null)
   return {
     ok: true,
     preview: {
       source,
       wines,
       rows: body.length,
-      unrated,
+      unrated: missing.length - unreadable.length,
+      unreadable: unreadable.length,
+      unreadableExample: quoted(unreadable[0] ?? ''),
+      scale: source === 'spreadsheet' && plainRead ? scale : null,
+      unreadPrices: wines.filter((wine) => unreadPriceIds.has(wine.id)).map((wine) => wine.id),
       duplicates,
       invalid,
       notesRemoved,

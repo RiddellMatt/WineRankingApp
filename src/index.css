@@ -11535,6 +11535,10 @@ button.predicted-score.is-locked {
   font-size: var(--fs-13);
 }
 
+.import-skipped + .import-skipped {
+  margin-top: -0.55rem;
+}
+
 .import-error {
   margin: 0 0 0.85rem;
   color: var(--danger);

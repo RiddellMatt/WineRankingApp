@@ -13,7 +13,7 @@ const FIRST_SCREEN = [
   'Wine name and Rating (out of 5, 10 or 100)',
   'Also read, if you have them',
   'Producer, Vintage, Type, Grape, Region, Country, Date tasted, Place, Notes, Price',
-  'In your own spreadsheet, use these as column titles. Wines without a rating are left out.',
+  'In your own spreadsheet, use these as column titles. Wines without a rating are left out. Scores out of 20 work when written like 18/20.',
   'How do I get my file?',
   'Choose file',
   'Cancel',
@@ -23,6 +23,7 @@ const ERRORS = [
   [{ name: 'wines.csv', content: ' ' }, 'That file is empty.'],
   [{ name: 'wines.csv', content: '[{"id":1}]' }, "That file isn't a CSV export. Save it as CSV and try again."],
   [{ name: 'wines.csv', content: 'Wine,Rating\nA,\nB,' }, 'There were no rated wines in that file.'],
+  [{ name: 'wines.csv', content: 'Wine,Rating\nA,A-\nB,B+' }, "We couldn't read the ratings in that file, such as “A-”. Use numbers out of 5, 10 or 100, or write scores out of 20 like 18/20."],
   [{ name: 'wines.csv', content: Buffer.alloc(20 * 1024 * 1024 + 1) }, 'That file is too big. Exports are usually well under 20 MB.'],
   [{ name: 'wines.numbers', content: 'x' }, NUMBERS],
 ]

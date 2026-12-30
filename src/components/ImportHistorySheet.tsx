@@ -9,6 +9,7 @@ import {
   parseWineTable,
   splitImportForPlan,
   topImportedWines,
+  unreadableRatingsMessage,
   type ColumnChoice,
   type ColumnPick,
   type ImportPreview,
@@ -118,12 +119,12 @@ export function ImportHistorySheet({
   const [pickedName, setPickedName] = useState<number | null>(null)
   const [pickedRating, setPickedRating] = useState<number | null>(null)
 
-  // At large text the first screen scrolls above its buttons: a fade says there is more to read.
+  // The first screen and the preview scroll above their buttons: a fade says there is more to read.
   const bodyRef = useRef<HTMLDivElement>(null)
   const [moreBelow, setMoreBelow] = useState(false)
   useLayoutEffect(() => {
     const body = bodyRef.current
-    if (step !== 'pick' || !body) return
+    if (!body) return
     const measure = () => setMoreBelow(scrollEdgeOf(body).moreBelow)
     measure()
     body.addEventListener('scroll', measure, { passive: true })
@@ -151,6 +152,10 @@ export function ImportHistorySheet({
         setPickedRating(parsed.choice.rating)
         setStep('columns')
         track({ name: 'history_import_failed', props: { reason: 'pick_columns' } })
+        return
+      }
+      if (parsed.error === 'unreadable_ratings') {
+        fail('no_wines', unreadableRatingsMessage(parsed.example))
         return
       }
       fail(parsed.error, IMPORT_ERROR_MESSAGES[parsed.error])
@@ -288,6 +293,7 @@ export function ImportHistorySheet({
               </dl>
               <p className="import-fields-note">
                 In your own spreadsheet, use these as column titles. Wines without a rating are left out.
+                Scores out of 20 work when written like 18/20.
               </p>
               <details className="import-source import-help">
                 <summary>How do I get my file?</summary>
@@ -396,78 +402,84 @@ export function ImportHistorySheet({
 
         {!arriving && (step === 'preview' || step === 'saving') && preview && split && (
           <>
-            <h2 id="import-title" className="rank-reveal-title">
-              {preview.wines.length > 0
-                ? `${plural(preview.wines.length)} from ${sourceLabel}`
-                : `Nothing new in ${sourceLabel}`}
-            </h2>
-            {preview.wines.length > 0 && (
-              <ul className="import-top" aria-label="Your top rated">
-                {topImportedWines(preview.wines).map((wine) => (
-                  <li key={wine.id}>
-                    <span className="import-top-name">
-                      {[wine.winery, wine.name].filter(Boolean).join(' ')}
-                      {wine.vintage ? ` ${wine.vintage}` : ''}
-                    </span>
-                    <span className="import-top-score">{formatScoreOutOf(wine.ratingEnjoyment)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <ImportSkipped preview={preview} />
-            {split.later.length > 0 && (
-              <p className="rank-reveal-lead">
-                {split.now.length > 0
-                  ? `Your free cellar has room for ${split.now.length} more, so we'll add your ${split.now.length} best-rated now.`
-                  : 'Your free cellar is full.'}{' '}
-                {notKept
-                  ? "This phone has no room to keep the rest for later. Go Pro now to import them all, or choose this file again once you're Pro."
-                  : canHoldBack
-                  ? split.later.length === 1
-                    ? 'The other one stays on this device and goes in as soon as you go Pro.'
-                    : `The other ${split.later.length.toLocaleString()} stay on this device and go in as soon as you go Pro.`
-                  : `Go Pro to import all ${preview.wines.length.toLocaleString()}.`}
-              </p>
-            )}
-            {error && (
-              <p className="import-error" role="alert">
-                {error}
-              </p>
-            )}
-            <div className="rank-reveal-actions">
-              {split.later.length > 0 ? (
-                <>
-                  <button type="button" className="btn primary" disabled={busy} onClick={goPro}>
-                    Go Pro, import all
-                  </button>
+            <div className="rank-reveal-body" ref={bodyRef}>
+              <h2 id="import-title" className="rank-reveal-title">
+                {preview.wines.length > 0
+                  ? `${plural(preview.wines.length)} from ${sourceLabel}`
+                  : `Nothing new in ${sourceLabel}`}
+              </h2>
+              {preview.wines.length > 0 && (
+                <ul className="import-top" aria-label="Your top rated">
+                  {topImportedWines(preview.wines).map((wine) => (
+                    <li key={wine.id}>
+                      <span className="import-top-name">
+                        {[wine.winery, wine.name].filter(Boolean).join(' ')}
+                        {wine.vintage ? ` ${wine.vintage}` : ''}
+                      </span>
+                      <span className="import-top-score">{formatScoreOutOf(wine.ratingEnjoyment)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {preview.scale != null && <p className="import-skipped">Ratings read as out of {preview.scale}.</p>}
+              <ImportSkipped preview={preview} />
+              <UnreadPrices preview={preview} />
+              {split.later.length > 0 && (
+                <p className="rank-reveal-lead">
+                  {split.now.length > 0
+                    ? `Your free cellar has room for ${split.now.length} more, so we'll add your ${split.now.length} best-rated now.`
+                    : 'Your free cellar is full.'}{' '}
+                  {notKept
+                    ? "This phone has no room to keep the rest for later. Go Pro now to import them all, or choose this file again once you're Pro."
+                    : canHoldBack
+                    ? split.later.length === 1
+                      ? 'The other one stays on this device and goes in as soon as you go Pro.'
+                      : `The other ${split.later.length.toLocaleString()} stay on this device and go in as soon as you go Pro.`
+                    : `Go Pro to import all ${preview.wines.length.toLocaleString()}.`}
+                </p>
+              )}
+            </div>
+            <div className={`rank-reveal-footer${moreBelow ? ' has-more-above' : ''}`}>
+              {error && (
+                <p className="import-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="rank-reveal-actions">
+                {split.later.length > 0 ? (
+                  <>
+                    <button type="button" className="btn primary" disabled={busy} onClick={goPro}>
+                      Go Pro, import all
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      disabled={busy || (split.now.length === 0 && (!canHoldBack || notKept))}
+                      onClick={() => void confirm()}
+                    >
+                      {busy ? 'Importing…' : split.now.length > 0 ? `Import ${split.now.length}` : 'Keep for later'}
+                    </button>
+                  </>
+                ) : preview.wines.length > 0 ? (
                   <button
                     type="button"
-                    className="btn ghost"
-                    disabled={busy || (split.now.length === 0 && (!canHoldBack || notKept))}
+                    className="btn primary upload-local-single"
+                    disabled={busy}
                     onClick={() => void confirm()}
                   >
-                    {busy ? 'Importing…' : split.now.length > 0 ? `Import ${split.now.length}` : 'Keep for later'}
+                    {busy ? 'Importing…' : `Import ${plural(preview.wines.length)}`}
                   </button>
-                </>
-              ) : preview.wines.length > 0 ? (
-                <button
-                  type="button"
-                  className="btn primary upload-local-single"
-                  disabled={busy}
-                  onClick={() => void confirm()}
-                >
-                  {busy ? 'Importing…' : `Import ${plural(preview.wines.length)}`}
-                </button>
-              ) : null}
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="link-btn rank-reveal-done"
+                disabled={busy}
+                onClick={chooseAnother}
+              >
+                Choose a different file
+              </button>
             </div>
-            <button
-              type="button"
-              className="link-btn rank-reveal-done"
-              disabled={busy}
-              onClick={chooseAnother}
-            >
-              Choose a different file
-            </button>
           </>
         )}
 
@@ -556,8 +568,24 @@ function ImportSkipped({ preview }: { preview: ImportPreview }) {
   if (preview.notesRemoved > 0) {
     parts.push(`${preview.notesRemoved === 1 ? 'a note' : `${preview.notesRemoved} notes`} with words we don't allow`)
   }
+  // Last, so the example it ends with isn't read as part of the list.
+  if (preview.unreadable > 0) {
+    parts.push(`${preview.unreadable.toLocaleString()} with a rating we couldn't read, such as “${preview.unreadableExample}”`)
+  }
   if (parts.length === 0) return null
   return <p className="import-skipped">Left out: {parts.join(', ')}.</p>
+}
+
+function UnreadPrices({ preview }: { preview: ImportPreview }) {
+  // Counted from the wines still listed: some may have reached the cellar since.
+  const unread = new Set(preview.unreadPrices)
+  const count = preview.wines.filter((wine) => unread.has(wine.id)).length
+  if (count === 0) return null
+  return (
+    <p className="import-skipped">
+      {count === 1 ? "1 price we couldn't read is blank." : `${count.toLocaleString()} prices we couldn't read are blank.`}
+    </p>
+  )
 }
 
 function ColumnSelect({

@@ -122,10 +122,38 @@ test('works out unfamiliar columns from what is in them', () => {
   )
 })
 
-test('reads a list with no header row', () => {
-  const parsed = lib.parseWineTable([['Barolo Cannubi', '9'], ['Sancerre', '8']], [], opts)
-  assert.equal(parsed.ok, true)
-  assert.equal(parsed.preview.wines.length, 2)
+test('asks about a list with no header row, and keeps its first row', () => {
+  for (const first of ['9', '★★★★½']) {
+    const table = [['Barolo Cannubi', first], ['Sancerre', '8'], ['Rioja', '7']]
+    if (first !== '9') table.splice(1, 2, ['Sancerre', '★★★★'], ['Rioja', '★★★½'])
+    const asked = lib.parseWineTable(table, [], opts)
+    assert.equal(asked.error, 'pick_columns')
+    assert.deepEqual([asked.choice.name, asked.choice.rating], [0, 1])
+    assert.deepEqual(asked.choice.labels, ['Column A', 'Column B'])
+    const answered = lib.parseWineTable(table, [], { ...opts, columns: { name: 0, rating: 1 } })
+    assert.deepEqual(answered.preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment), [9, 8, 7])
+  }
+})
+
+test('a column picked from its contents needs a title that suggests ratings, or is asked about (#879)', () => {
+  const table = (title: string, values: string[]) => [['Wine', title], ...values.map((value, i) => [`Hill Block ${'ABC'[i]}`, value])]
+  for (const title of ['Quantity', 'Bin', '', '10']) {
+    const asked = lib.parseWineTable(table(title, ['3', '1', '6']), [], opts)
+    assert.equal(asked.error, 'pick_columns', title)
+    assert.deepEqual([asked.choice.name, asked.choice.rating], [0, 1], title)
+  }
+  for (const title of ['Out of 10', 'Mine /10', 'Wine points']) {
+    assert.equal(lib.parseWineTable(table(title, ['3', '1', '6']), [], opts).ok, true, title)
+  }
+  // Star symbols are found too, under either kind of title.
+  const stars = ['★★★★☆', '★★★½', '⭐⭐⭐']
+  assert.deepEqual(
+    lib.parseWineTable(table('How many stars', stars), [], opts).preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment),
+    [8, 7, 6],
+  )
+  const asked = lib.parseWineTable(table('Verdict', stars), [], opts)
+  assert.equal(asked.error, 'pick_columns')
+  assert.equal(asked.choice.rating, 1)
 })
 
 test('asks which column is which when the contents leave two choices, then uses the answer', () => {
