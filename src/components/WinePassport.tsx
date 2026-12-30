@@ -195,7 +195,7 @@ export function WinePassport({
         />
         <section className="passport-empty-state">
           <span className="empty-icon" aria-hidden="true">
-            🌍
+            <MilestoneGlyph icon="🌍" />
           </span>
           <p>Log wines to collect country stamps and journey seals.</p>
         </section>
