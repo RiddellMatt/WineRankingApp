@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { withApp } from '../check-helpers.mjs'
 
-export const name = 'import: the preview says how ratings were read and what was left out or blank, and still fits; a file with a quantity asks, with its buttons in reach (#879)'
+export const name = 'import: the preview says how ratings were read and what was left out or blank, and still fits; a file with numbers of an unknown kind asks, with its buttons in reach (#879)'
 
 const LOOKS = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => [100, 150].map((textScale) => ({ size, theme, textScale }))))
 const FILE = [
@@ -71,9 +71,9 @@ export const check = async () => {
       assert.deepEqual(await sheet.locator('.import-skipped').allInnerTexts(), ["1 price we couldn't read is blank."], at)
 
       await sheet.getByRole('button', { name: 'Choose a different file' }).click()
-      await pick('Wine,Quantity\nHill Block,3\nCreek Bend,12')
+      await pick('Wine,Body\nHill Block,3\nCreek Bend,12')
       await sheet.getByText('Which columns are which?').waitFor()
-      assert.deepEqual(await sheet.locator('select').evaluateAll((all) => all.map((one) => one.selectedOptions[0].text)), ['Wine', 'Quantity'], at)
+      assert.deepEqual(await sheet.locator('select').evaluateAll((all) => all.map((one) => one.selectedOptions[0].text)), ['Wine', 'Body'], at)
       const lead = sheet.locator('.rank-reveal-lead')
       assert.equal(await lead.innerText(), "We couldn't tell from the column titles, so the rating column is our guess. Check that it's right.", at)
       assert.ok(await onScreen(lead), `${at}: the guess isn't on screen`)
@@ -100,7 +100,7 @@ export const check = async () => {
 
       // A column nobody can read: the long error leaves the buttons where they are.
       await sheet.getByRole('button', { name: 'Choose a different file' }).click()
-      await pick('Wine,Quantity,Verdict\nHill Block,3,A-\nCreek Bend,12,B+')
+      await pick('Wine,Body,Verdict\nHill Block,3,A-\nCreek Bend,12,B+')
       await sheet.getByText('Which columns are which?').waitFor()
       await sheet.locator('select').last().selectOption({ label: 'Verdict' })
       await sheet.getByRole('button', { name: 'Continue' }).click()
@@ -113,7 +113,7 @@ export const check = async () => {
       assert.ok(await onScreen(sheet.getByText('Your rating', { exact: true })), `${at}: the label "Your rating" isn't on screen with the error`)
       await reachable('with the error')
       await shot('columns-error')
-      await rating.selectOption({ label: 'Quantity' })
+      await rating.selectOption({ label: 'Body' })
       await error.waitFor({ state: 'detached' })
 
       // A first row that could be a wine or the titles: asked, and nothing goes on until it is answered.

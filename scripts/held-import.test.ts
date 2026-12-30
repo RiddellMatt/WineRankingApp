@@ -423,3 +423,23 @@ test('the offer names the one list its wines are for, and the account when they 
   assert.equal(offerList({ fits: [bottle], waits: [tried] }), 'account')
   assert.equal(offerList({ fits: [], waits: [bottle, tried] }), 'account')
 })
+
+test('the same wines without a rating, picked again, are held once and never replace a score (#939)', () => {
+  const unrated = () => ['A', 'B'].map((name) => wine(name, { ratingEnjoyment: 0, rating: 0 }))
+  const first = mergeHeld([], unrated(), 'spreadsheet').wines
+  const twice = mergeHeld(first, unrated(), 'spreadsheet')
+  assert.deepEqual([names(twice.wines), twice.added], [['A', 'B'], []])
+  // Rated since in the cellar: left out at Pro, so the score stays.
+  const cellar = [wine('A', { ratingEnjoyment: 9, rating: 9 })]
+  const { missing, already } = compareHeld(twice.wines, cellar)
+  assert.deepEqual([names(missing), names(already)], [['B'], ['A']])
+
+  // Held with a score, then a list without scores: the score stays, and no wine is lost or doubled.
+  const rated = mergeHeld([], [wine('A', { ratingEnjoyment: 8, rating: 8, notes: 'Plum' })], 'vivino').wines
+  const after = mergeHeld(rated, unrated())
+  assert.deepEqual(after.wines.map((each) => [each.name, each.ratingEnjoyment, each.notes]), [['A', 8, 'Plum'], ['B', 0, undefined]])
+  assert.equal(after.wines[0].id, rated[0].id)
+  assert.equal(after.wines[0].importedFrom, undefined)
+  // The other way round it gets its score.
+  assert.deepEqual(mergeHeld(first, [wine('A', { ratingEnjoyment: 8, rating: 8 })]).wines.map((each) => each.ratingEnjoyment), [8, 0])
+})

@@ -137,7 +137,7 @@ test('asks about a list with no header row, and keeps its first row', () => {
 
 test('a column picked from its contents needs a title that suggests ratings, or is asked about (#879)', () => {
   const table = (title: string, values: string[]) => [['Wine', title], ...values.map((value, i) => [`Hill Block ${'ABC'[i]}`, value])]
-  for (const title of ['Quantity', 'Bin', '', '10']) {
+  for (const title of ['Verdict', 'Body', '', '10']) {
     const asked = lib.parseWineTable(table(title, ['3', '1', '6']), [], opts)
     assert.equal(asked.error, 'pick_columns', title)
     assert.deepEqual([asked.choice.name, asked.choice.rating], [0, 1], title)
@@ -229,7 +229,7 @@ test('scores with their own scale are found in a column with any title (#879)', 
 test('a scale in a title makes it the rating only with a rating word, or alone (#879)', () => {
   const file = (title: string, other?: string) =>
     [['Wine', title, ...(other ? [other] : [])], ...[['2', '8'], ['3', '9'], ['5', '6']].map((row, i) => [`Hill Block ${i}`, ...row.slice(0, other ? 2 : 1)])]
-  const scales = ['Body (1-5)', 'Sweetness (1-5)', 'Oak (5)', 'Acidity 1-10', 'Bin (20)', 'Quantity (5)', 'Qty 5*', 'Oak (5 points)', 'Body /10', 'Tannin out of 5', 'Bottles out of 50']
+  const scales = ['Body (1-5)', 'Sweetness (1-5)', 'Oak (5)', 'Acidity 1-10', 'Oak (5 points)', 'Body /10', 'Tannin out of 5']
   for (const title of scales) {
     const asked = lib.parseWineTable(file(title), [], opts)
     assert.equal(asked.error, 'pick_columns', title)
@@ -278,7 +278,7 @@ test('a first row that could be a wine or the titles is asked about (#879)', () 
 
 test('only whole rating words make a title a rating title (#879)', () => {
   const asks = (title: string) => !lib.parseWineTable([['Wine', title], ['Hill Block', '8'], ['Creek Bend', '10']], [], opts).ok
-  for (const title of ['Serving temperature', 'Market value', 'Duration', 'Start', 'Remarks', 'Out of stock']) assert.equal(asks(title), true, title)
+  for (const title of ['Serving temperature', 'Market value', 'Duration', 'Start', 'Remarks']) assert.equal(asks(title), true, title)
   const words = ['Star rating', 'Stars (mine)', 'My ratings', 'WineRating', 'winescore', 'my_score', 'Scored', 'Points given', 'Pts.', 'Final grade', 'Marks', 'How much I liked it', 'How I rate it']
   for (const title of words) assert.equal(asks(title), false, title)
 })

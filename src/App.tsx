@@ -4222,7 +4222,7 @@ export default function App() {
             )}
             {cellarSegment === 'tried' &&
               !(tagFilter || favoriteFilter || search.trim() || typeFilter !== 'All' || priceFilter != null) &&
-              cellarTried.length >= TOP_LIST_MIN && (
+              ratedTriedCount >= TOP_LIST_MIN && (
               <div className="cellar-share-top">
                 <button
                   type="button"
@@ -4231,7 +4231,7 @@ export default function App() {
                   onClick={() => void handleShareTopList()}
                 >
                   <IconShare size={16} />
-                  {sharingTopList ? 'Preparing…' : `Share my top ${Math.min(cellarTried.length, TOP_LIST_SIZE)}`}
+                  {sharingTopList ? 'Preparing…' : `Share my top ${Math.min(ratedTriedCount, TOP_LIST_SIZE)}`}
                 </button>
               </div>
             )}

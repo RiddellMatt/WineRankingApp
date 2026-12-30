@@ -6,6 +6,7 @@ import { scrollEdgeOf } from '../lib/scrollEdge'
 import {
   IMPORT_ERROR_MESSAGES,
   IMPORT_SOURCE_LABELS,
+  isUnrated,
   parseWineTable,
   splitImportForPlan,
   topImportedWines,
@@ -14,6 +15,7 @@ import {
   type ColumnPick,
   type ImportPreview,
   type ImportSource,
+  type RatingColumn,
 } from '../lib/wineImport'
 import { stillNew } from '../lib/heldImport'
 import { readImportFile } from '../lib/importFile'
@@ -98,17 +100,28 @@ export function ImportHistorySheet({
   const preview = useMemo(() => {
     if (!picked || step !== 'preview') return picked
     const wines = stillNew(picked.wines, existing, cellarWhenRead)
-    return { ...picked, wines, duplicates: picked.duplicates + picked.wines.length - wines.length }
+    const unratedWines = stillNew(picked.unratedWines, existing, cellarWhenRead)
+    const arrived = picked.wines.length + picked.unratedWines.length - wines.length - unratedWines.length
+    return { ...picked, wines, unratedWines, unrated: picked.unrated - picked.unratedWines.length + unratedWines.length, duplicates: picked.duplicates + arrived }
   }, [picked, existing, step, cellarWhenRead])
+  const [addUnrated, setAddUnrated] = useState(false)
+  /** Nothing else is new, so there is nothing to choose: the wines without a rating are the import (#939). */
+  const onlyUnrated = preview != null && preview.wines.length === 0 && preview.unratedWines.length > 0
+  const withUnrated = onlyUnrated || addUnrated
+  /** What the import adds. */
+  const adding = useMemo(
+    () => (!preview ? [] : withUnrated ? [...preview.wines, ...preview.unratedWines] : preview.wines),
+    [preview, withUnrated],
+  )
   // An import that failed says nothing about wines that got in since.
-  const listed = step === 'preview' ? preview?.wines.length : undefined
+  const listed = step === 'preview' && preview ? preview.wines.length + preview.unratedWines.length : undefined
   const listedBefore = useRef(listed)
   useEffect(() => {
     const before = listedBefore.current
     listedBefore.current = listed
     if (listed === 0 || (before !== undefined && listed !== undefined && listed < before)) setError(null)
   }, [listed])
-  const [result, setResult] = useState<{ added: number; later: number; kept: boolean } | null>(null)
+  const [result, setResult] = useState<{ added: number; unrated: number; later: number; kept: boolean } | null>(null)
   /** The ids "Go Pro" held from this file, and whether the phone could keep them. */
   const heldIds = useRef<string[]>([])
   const [notKept, setNotKept] = useState(false)
@@ -117,9 +130,10 @@ export function ImportHistorySheet({
   const [table, setTable] = useState<string[][] | null>(null)
   const [choice, setChoice] = useState<ColumnChoice | null>(null)
   const [pickedName, setPickedName] = useState<number | null>(null)
-  const [pickedRating, setPickedRating] = useState<number | null>(null)
+  const [pickedRating, setPickedRating] = useState<RatingColumn | null>(null)
   const [pickedFirstRow, setPickedFirstRow] = useState<ColumnPick['firstRow']>(null)
-  const asksFirstRow = pickedRating != null && choice?.firstRowUnclear[pickedRating] === true
+  const asksFirstRow =
+    pickedRating === 'none' ? choice?.firstRowUnclearWithout === true : pickedRating != null && choice?.firstRowUnclear[pickedRating] === true
   const columnsReady =
     pickedName != null && pickedRating != null && pickedName !== pickedRating && (!asksFirstRow || pickedFirstRow != null)
 
@@ -149,6 +163,13 @@ export function ImportHistorySheet({
     body.scrollTop += ratingRef.current.getBoundingClientRect().top - body.getBoundingClientRect().top
   }, [step, error])
 
+  // The lines above the switch change with it: at large text it would leave the screen. It is last, so stay at the end.
+  const switched = useRef(false)
+  useLayoutEffect(() => {
+    if (switched.current && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
+    switched.current = false
+  }, [addUnrated])
+
   function fail(reason: string, message: string) {
     setError(message)
     track({ name: 'history_import_failed', props: { reason } })
@@ -156,9 +177,9 @@ export function ImportHistorySheet({
 
   function applyTable(rows: string[][], columns?: ColumnPick) {
     const parsed = parseWineTable(rows, existing, { columns })
+    setTable(rows)
     if (!parsed.ok) {
       if (parsed.error === 'pick_columns') {
-        setTable(rows)
         setChoice(parsed.choice)
         setPickedName(parsed.choice.name)
         setPickedRating(parsed.choice.rating)
@@ -175,6 +196,7 @@ export function ImportHistorySheet({
       return
     }
     setPreview(parsed.preview)
+    setAddUnrated(false)
     setCellarWhenRead(new Set(existing.map((wine) => wine.id)))
     setStep('preview')
     track({
@@ -212,10 +234,12 @@ export function ImportHistorySheet({
   function confirmColumns() {
     if (!table || pickedName == null || pickedRating == null || !columnsReady) return
     setError(null)
+    // They may have been held from the preview this step was opened from.
+    dropHeld()
     applyTable(table, { name: pickedName, rating: pickedRating, firstRow: pickedFirstRow })
   }
 
-  const split = preview ? splitImportForPlan(preview.wines, pro ? null : freeSlots) : null
+  const split = preview ? splitImportForPlan(adding, pro ? null : freeSlots) : null
 
   async function confirm() {
     if (!preview || !split) return
@@ -230,7 +254,7 @@ export function ImportHistorySheet({
         setStep('preview')
         return
       }
-      setResult({ added: split.now.length, later: later.length, kept })
+      setResult({ added: split.now.length, unrated: split.now.filter(isUnrated).length, later: later.length, kept })
       setStep('done')
     } catch (e) {
       setError(`Could not import your wines: ${(e as Error).message}`)
@@ -240,16 +264,44 @@ export function ImportHistorySheet({
 
   function goPro() {
     // On the last step they wait already.
-    const held = onGoPro(step === 'done' || !preview ? null : { wines: preview.wines, source: preview.source })
+    const held = onGoPro(step === 'done' || !preview ? null : { wines: adding, source: preview.source })
     if (step === 'done') return
     heldIds.current.push(...held.added)
     setNotKept(!held.kept)
+  }
+
+  /** Lets go of what "Go Pro" held from this file, or only of these wines. */
+  function dropHeld(wines?: readonly Wine[]) {
+    const drop = wines ? new Set(wines.map((wine) => wine.id)) : null
+    const dropped = heldIds.current.filter((id) => !drop || drop.has(id))
+    if (dropped.length > 0) onDropPicked(dropped)
+    heldIds.current = heldIds.current.filter((id) => !dropped.includes(id))
+    setNotKept(false)
+  }
+
+  function chooseUnrated(add: boolean) {
+    switched.current = true
+    setAddUnrated(add)
+    // "Go Pro" may have held them while the switch was on.
+    if (!add && preview) dropHeld(preview.unratedWines)
+  }
+
+  /** From the preview: there is a ratings column after all. */
+  function pickRatings() {
+    if (!preview?.noRatings) return
+    setChoice(preview.noRatings)
+    setPickedName(preview.noRatings.name)
+    setPickedRating('none')
+    setError(null)
+    setStep('columns')
   }
 
   function chooseAnother() {
     onDropPicked(heldIds.current)
     heldIds.current = []
     setNotKept(false)
+    setChoice(null)
+    setTable(null)
     setPreview(null)
     setError(null)
     setStep('pick')
@@ -305,7 +357,7 @@ export function ImportHistorySheet({
                 <dd>Producer, Vintage, Type, Grape, Region, Country, Date tasted, Place, Notes, Price</dd>
               </dl>
               <p className="import-fields-note">
-                In your own spreadsheet, use these as column titles. Wines without a rating are left out.
+                In your own spreadsheet, use these as column titles. You can add wines without a rating too.
                 Scores out of 20 work when written like 18/20.
               </p>
               <details className="import-source import-help">
@@ -382,7 +434,7 @@ export function ImportHistorySheet({
                     <option value="titles">Column titles</option>
                   </select>
                   <span className="import-column-examples">
-                    {[pickedName, pickedRating].map((index) => index != null && choice.examples[index]?.[0]).filter(Boolean).join(' · ')}
+                    {[pickedName, pickedRating].map((index) => typeof index === 'number' && choice.examples[index]?.[0]).filter(Boolean).join(' · ')}
                   </span>
                 </label>
               )}
@@ -391,6 +443,7 @@ export function ImportHistorySheet({
                 choice={choice}
                 value={pickedName}
                 onChange={(index) => {
+                  if (index === 'none') return
                   setPickedName(index)
                   setError(null)
                 }}
@@ -398,6 +451,7 @@ export function ImportHistorySheet({
               <div ref={ratingRef}>
                 <ColumnSelect
                   label="Your rating"
+                  orNone
                   choice={choice}
                   value={pickedRating}
                   onChange={(index) => {
@@ -431,12 +485,7 @@ export function ImportHistorySheet({
               <button
                 type="button"
                 className="link-btn rank-reveal-done"
-                onClick={() => {
-                  setStep('pick')
-                  setChoice(null)
-                  setTable(null)
-                  setError(null)
-                }}
+                onClick={chooseAnother}
               >
                 Choose a different file
               </button>
@@ -448,15 +497,15 @@ export function ImportHistorySheet({
           <>
             <div className="rank-reveal-body" ref={bodyRef}>
               <h2 id="import-title" className="rank-reveal-title">
-                {preview.wines.length > 0
-                  ? `${plural(preview.wines.length)} from ${sourceLabel}`
+                {adding.length > 0
+                  ? `${plural(adding.length)} from ${sourceLabel}`
                   : `Nothing new in ${sourceLabel}`}
               </h2>
               {/* Above the wines: at large text only the first lines show without scrolling. */}
               {split.later.length > 0 && (
                 <p className="rank-reveal-lead">
                   {split.now.length > 0
-                    ? `Your free cellar has room for ${split.now.length} more, so we'll add your ${split.now.length} best-rated now.`
+                    ? `Your free cellar has room for ${split.now.length} more, so we'll add ${addedNow(split.now)}.`
                     : 'Your free cellar is full.'}{' '}
                   {notKept
                     ? "This phone has no room to keep the rest for later. Go Pro now to import them all, or choose this file again once you're Pro."
@@ -466,12 +515,27 @@ export function ImportHistorySheet({
                       : split.later.length === 1
                       ? 'The other one stays on this device and goes in as soon as you go Pro.'
                       : `The other ${split.later.length.toLocaleString()} stay on this device and go in as soon as you go Pro.`
-                    : `Go Pro to import all ${preview.wines.length.toLocaleString()}.`}
+                    : `Go Pro to import all ${adding.length.toLocaleString()}.`}
                 </p>
               )}
-              {preview.scale != null && <p className="import-skipped">Ratings read as out of {preview.scale}.</p>}
-              <ImportSkipped preview={preview} />
-              <UnreadPrices preview={preview} />
+              {onlyUnrated && (
+                <p className="rank-reveal-lead">
+                  {preview.unratedWines.length === 1
+                    ? "This one doesn't have your rating. It'll go in as a wine you've had, not rated yet."
+                    : "None of these have your rating. They'll go in as wines you've had, not rated yet."}
+                </p>
+              )}
+              {onlyUnrated && preview.noRatings && (
+                <p className="rank-reveal-lead">
+                  We didn't find a ratings column.{' '}
+                  <button type="button" className="link-btn import-pick-ratings" disabled={busy} onClick={pickRatings}>
+                    Pick the column
+                  </button>
+                </p>
+              )}
+              {preview.scale != null && !onlyUnrated && <p className="import-skipped">Ratings read as out of {preview.scale}.</p>}
+              <ImportSkipped preview={preview} withUnrated={withUnrated} />
+              <UnreadPrices preview={preview} adding={adding} />
               {preview.wines.length > 0 && (
                 <ul className="import-top" aria-label="Your top rated">
                   {topImportedWines(preview.wines).map((wine) => (
@@ -484,6 +548,29 @@ export function ImportHistorySheet({
                     </li>
                   ))}
                 </ul>
+              )}
+              {/* Last: how the ratings were read shows first at any text size (#955). */}
+              {preview.wines.length > 0 && preview.unratedWines.length > 0 && (
+                <label className="push-settings-row import-unrated">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="settings-switch"
+                    aria-labelledby="import-unrated-label"
+                    aria-describedby="import-unrated-detail"
+                    checked={addUnrated}
+                    disabled={busy}
+                    onChange={(e) => chooseUnrated(e.target.checked)}
+                  />
+                  <span>
+                    <span id="import-unrated-label">Also add {plural(preview.unratedWines.length)} without a rating</span>
+                    <span id="import-unrated-detail" className="push-settings-detail">
+                      {preview.unratedWines.length === 1
+                        ? "It goes in as a wine you've had, not rated yet."
+                        : "They go in as wines you've had, not rated yet."}
+                    </span>
+                  </span>
+                </label>
               )}
             </div>
             <div className={`rank-reveal-footer${moreBelow ? ' has-more-above' : ''}`}>
@@ -507,14 +594,14 @@ export function ImportHistorySheet({
                       {busy ? 'Importing…' : split.now.length > 0 ? `Import ${split.now.length}` : 'Keep for later'}
                     </button>
                   </>
-                ) : preview.wines.length > 0 ? (
+                ) : adding.length > 0 ? (
                   <button
                     type="button"
                     className="btn primary upload-local-single"
                     disabled={busy}
                     onClick={() => void confirm()}
                   >
-                    {busy ? 'Importing…' : `Import ${plural(preview.wines.length)}`}
+                    {busy ? 'Importing…' : `Import ${plural(adding.length)}`}
                   </button>
                 ) : null}
               </div>
@@ -536,11 +623,16 @@ export function ImportHistorySheet({
               {result.added > 0 ? `Added ${plural(result.added)}` : 'Saved for later'}
             </h2>
             <p className="rank-reveal-lead">
-              {result.added > 0 ? 'They are ranked in your cellar now. ' : ''}
+              {result.added > 0 && result.unrated === 0 ? 'They are ranked in your cellar now. ' : ''}
+              {result.unrated > 0
+                ? `${plural(result.unrated)} ${result.unrated === 1 ? "isn't rated yet. Open it" : "aren't rated yet. Open one"} and tap Rate it. `
+                : ''}
               {result.later > 0
                 ? result.kept
                   ? `${plural(result.later)} will go in when you go Pro.`
                   : `This phone has no room to keep the other ${plural(result.later)}. Go Pro now to add them, or choose the file again once you're Pro.`
+                : result.unrated > 0
+                ? ''
                 : 'Taste details are filled in from each grape. You can fine-tune any of them.'}
             </p>
             <div className="rank-reveal-actions">
@@ -575,7 +667,7 @@ function Arriving({ arrival, onRetry, onSeeCellar }: { arrival: ImportArrival; o
   } else if (arrival.state === 'added') {
     title = `Added ${plural(arrival.count)}`
     const left = arrival.already > 0 ? `${plural(arrival.already)} ${arrival.already === 1 ? 'was' : 'were'} there already. ` : ''
-    text = `They are ranked in your cellar now. ${left}Taste details are filled in from each grape. You can fine-tune any of them.`
+    text = `They are in your cellar now. ${left}Taste details are filled in from each grape. You can fine-tune any of them.`
   } else if (arrival.state === 'waiting') {
     title = "Your wines aren't in yet"
     text = lost
@@ -608,12 +700,22 @@ function Arriving({ arrival, onRetry, onSeeCellar }: { arrival: ImportArrival; o
   )
 }
 
-function ImportSkipped({ preview }: { preview: ImportPreview }) {
+/** "your 5 best-rated now", or what is true when wines without a rating are among them. */
+function addedNow(now: readonly Wine[]): string {
+  const unrated = now.filter(isUnrated).length
+  if (unrated === 0) return `your ${now.length} best-rated now`
+  return unrated === now.length ? `${now.length} now` : `${now.length} now, your best-rated first`
+}
+
+function ImportSkipped({ preview, withUnrated }: { preview: ImportPreview; withUnrated: boolean }) {
   const parts: string[] = []
   if (preview.duplicates > 0) parts.push(`${plural(preview.duplicates)} already in your cellar`)
-  if (preview.unrated > 0) parts.push(`${plural(preview.unrated)} without your rating`)
-  if (preview.notesRemoved > 0) {
-    parts.push(`${preview.notesRemoved === 1 ? 'a note' : `${preview.notesRemoved} notes`} with words we don't allow`)
+  // More than one import takes (`MAX_IMPORT_WINES`) stay out with the others in.
+  const unrated = preview.unrated - (withUnrated ? preview.unratedWines.length : 0)
+  if (unrated > 0) parts.push(`${plural(unrated)} without your rating`)
+  const notes = preview.notesRemoved + (withUnrated ? preview.unratedNotesRemoved : 0)
+  if (notes > 0) {
+    parts.push(`${notes === 1 ? 'a note' : `${notes} notes`} with words we don't allow`)
   }
   // Last, so the example it ends with isn't read as part of the list.
   if (preview.unreadable > 0) {
@@ -623,10 +725,10 @@ function ImportSkipped({ preview }: { preview: ImportPreview }) {
   return <p className="import-skipped">Left out: {parts.join(', ')}.</p>
 }
 
-function UnreadPrices({ preview }: { preview: ImportPreview }) {
+function UnreadPrices({ preview, adding }: { preview: ImportPreview; adding: readonly Wine[] }) {
   // Counted from the wines still listed: some may have reached the cellar since.
   const unread = new Set(preview.unreadPrices)
-  const count = preview.wines.filter((wine) => unread.has(wine.id)).length
+  const count = adding.filter((wine) => unread.has(wine.id)).length
   if (count === 0) return null
   return (
     <p className="import-skipped">
@@ -636,7 +738,10 @@ function UnreadPrices({ preview }: { preview: ImportPreview }) {
 }
 
 /** Says which columns are only our guess, at the top, where it shows before Continue at any text size. */
-function columnsLead({ nameGuessed, ratingGuessed }: ColumnChoice): string {
+function columnsLead({ nameGuessed, ratingGuessed, rating }: ColumnChoice): string {
+  if (rating === 'none') {
+    return `We didn't find a ratings column. If your ratings are in this file, pick their column.${nameGuessed ? " The wine column is our guess. Check that it's right." : ''}`
+  }
   if (nameGuessed && ratingGuessed) {
     return "We couldn't tell from the column titles, so both columns are our guess. Check that they're right."
   }
@@ -648,24 +753,28 @@ function columnsLead({ nameGuessed, ratingGuessed }: ColumnChoice): string {
 
 function ColumnSelect({
   label,
+  orNone = false,
   choice,
   value,
   onChange,
 }: {
   label: string
+  /** The file may not have this column. */
+  orNone?: boolean
   choice: ColumnChoice
-  value: number | null
-  onChange: (index: number | null) => void
+  value: RatingColumn | null
+  onChange: (index: RatingColumn | null) => void
 }) {
-  const examples = value != null ? choice.examples[value] ?? [] : []
+  const examples = typeof value === 'number' ? choice.examples[value] ?? [] : []
   return (
     <label className="import-column">
       <span className="import-column-label">{label}</span>
       <select
         value={value ?? ''}
-        onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
+        onChange={(e) => onChange(e.target.value === '' ? null : e.target.value === 'none' ? 'none' : Number(e.target.value))}
       >
         <option value="">Choose a column</option>
+        {orNone && <option value="none">They aren't in this file</option>}
         {choice.labels.map((columnLabel, index) => (
           <option key={index} value={index}>
             {columnLabel}

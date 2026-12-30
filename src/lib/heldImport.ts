@@ -1,7 +1,7 @@
 import type { Wine } from '../types'
 import { freeRoom, winesWithinFreeCellar } from './cellarLimits'
 import type { HeldWine } from './heldBackWines'
-import { importIdentity, type ImportSource } from './wineImport'
+import { importIdentity, isUnrated, type ImportSource } from './wineImport'
 import { isGrapeOrRegionOnly } from './wineWords'
 
 /**
@@ -57,7 +57,7 @@ function heldPlaces(held: readonly HeldWine[], picked: readonly HeldWine[]): Map
 
 /**
  * Adds an import's wines to the ones already held. One that replaces a held wine (`heldPlaces`) keeps the held
- * id and takes what the file says now. Two wines of the same pick are never matched with each other.
+ * id and takes what the file says now, unless that would lose its score. Two wines of the same pick are never matched with each other.
  * `from` marks them as picked with "Go Pro, import all"; without it that mark
  * goes, because the import itself has reported them. `added`: the new ids.
  */
@@ -72,7 +72,9 @@ export function mergeHeld(held: readonly HeldWine[], picked: readonly HeldWine[]
       added.push(wine.id)
     } else {
       const apartFrom = [...(wines[index].apartFrom ?? []), ...(wine.apartFrom ?? [])]
-      wines[index] = { ...wine, id: wines[index].id, fromFile: true, importedFrom: from, ...(apartFrom.length > 0 && { apartFrom }) }
+      // A file without ratings never takes away a score that waits (#939).
+      const kept = isUnrated(wine) && !isUnrated(wines[index]) ? wines[index] : wine
+      wines[index] = { ...kept, id: wines[index].id, fromFile: true, importedFrom: from, ...(apartFrom.length > 0 && { apartFrom }) }
     }
   }
   return { wines, added }
