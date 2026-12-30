@@ -273,12 +273,12 @@ async function steadyPicture(page) {
 export async function captureAll(folder, report = console.log, { sets = SETS, themes = THEMES, css = '' } = {}) {
   const captures = []
   const failures = []
-  for (const set of sets) for (const theme of themes) {
-    const page = await openApp({ account: 'free', theme, size: set.size, pixelRatio: set.pixelRatio, tabBar: set.tabBar, routes: routes(set.id) })
+  for (const set of sets) for (const theme of themes) for (const account of ['free', 'pro']) {
+    const page = await openApp({ account, theme, size: set.size, pixelRatio: set.pixelRatio, tabBar: set.tabBar, routes: routes(set.id, { pro: account === 'pro' }) })
     try {
       // Only scripts/store/sabotage.mjs passes `css`, to prove the checks catch it.
       if (css) await page.addStyleTag({ content: css })
-      for (const shot of SHOTS) {
+      for (const shot of SHOTS.filter((one) => (one.account ?? 'free') === account)) {
         const file = `${set.id}/${theme}/${shot.id}.png`
         let problems
         try {

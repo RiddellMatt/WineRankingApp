@@ -27,6 +27,8 @@ export const LINES = {
   '04-wine': ['Keep the price, place', 'and tasting notes.'],
   '05-passport': ['Your wine passport,', 'stamped as you taste.'],
 }
+/** The line under a caption that says what needs Pro, as shares of the caption's size. `drop` moves both down, clear of the top edge. */
+export const NOTE = { size: 0.52, weight: 600, gap: 0.2, drop: 0.3 }
 export const TYPE = { weight: 800, lineHeight: 1.18, letterSpacing: '-0.02em' }
 
 /**
@@ -46,6 +48,9 @@ export const LAYOUT = {
  * ends 2px above its fourth card's bottom border, which draws a line along the edge.
  */
 export const SKIP = { 'play/03-friends': 0 }
+
+/** A taller label for one picture only: the scan has a note under its caption, and ends above the second card's reasons. */
+export const BAND = { 'play/01-menu-scan': 368 }
 
 /** The Play feature graphic: the wordmark on a pale tint, the first caption on the label. */
 export const FEATURE = {
