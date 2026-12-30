@@ -30,7 +30,6 @@ function priced(wines: Wine[]): Priced[] {
 }
 
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length
-const round1 = (x: number) => Math.round(x * 10) / 10
 
 export interface PriceVerdict {
   /** Bottles under this price are "cheaper", the rest "pricier". */
@@ -61,7 +60,8 @@ export function priceVerdict(wines: Wine[]): PriceVerdict | null {
   const pricier = rows.filter((r) => r.price >= split)
   const cheaperAvg = shownAverage(mean(cheaper.map((r) => r.enjoyment)))
   const pricierAvg = shownAverage(mean(pricier.map((r) => r.enjoyment)))
-  const gap = round1(pricierAvg - cheaperAvg)
+  // To the hundredth: averages can sit on a quarter step, so 0.25 must not round up to 0.3.
+  const gap = Math.round((pricierAvg - cheaperAvg) * 100) / 100
   let sentence: string
   if (gap <= -0.3) sentence = 'You enjoy cheaper bottles more'
   else if (gap < 0.3) sentence = `You enjoy bottles under $${formatPrice(split)} as much as pricier ones`

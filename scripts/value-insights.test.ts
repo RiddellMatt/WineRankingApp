@@ -76,3 +76,13 @@ test('averages are the ones the screen shows: a quarter step stays exact', () =>
   const v = priceVerdict([10, 10, 10].map((p) => wine(p, 8.25)).concat([50, 50, 50].map((p) => wine(p, 9.25))))
   assert.deepEqual([v?.cheaperAvg, v?.pricierAvg], [8.25, 9.25])
 })
+
+test('a quarter-point gap is no difference, either way round', () => {
+  const at = (cheap: number, dear: number) =>
+    priceVerdict([10, 10, 10].map((p) => wine(p, cheap)).concat([50, 50, 50].map((p) => wine(p, dear))))?.sentence ?? ''
+  assert.match(at(8.25, 8.5), /as much as/)
+  assert.match(at(8.5, 8.25), /as much as/)
+  assert.match(at(8, 8.5), /a little higher/)
+  assert.match(at(8.5, 8), /cheaper bottles more/)
+  assert.match(at(5, 6), /pays off/)
+})
