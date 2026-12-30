@@ -1,0 +1,1 @@
+- [ ] iOS · #936 · in a build with a forced scan failure, the error report arrives in PostHog with code positions in its stack and no menu text · if wrong: a scan failure is counted but we cannot see where it happened · added 2026-12-30
