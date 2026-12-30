@@ -54,6 +54,10 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 ## Shipped
 
+- 2026-12-30: #918 when guests who each picked the same wine bring it to an account that already holds it for Pro, every tasting is kept (PR #977, `gate:auto`; QA pass). Leftovers: #979, and #975 (a question for Matt).
+- 2026-12-30: #789 checked, no app change: restoring a backup again after the app was closed partway brings every wine back once, with its own photo (PR #974, `gate:auto`; QA pass). Leftover: #976 (p3).
+- 2026-12-30: #939, first half: a tried wine without a rating says "Not rated" and offers "Rate it", and Stats no longer shows it as 0/10 (PR #968, `gate:auto`; QA pass, UX must-fix fixed). Two native checks queued. The import half waits for #955.
+- 2026-12-30: #745 a scanned Champagne stays Sparkling when the label names its grape (PR #941, `gate:auto`; QA pass after fixes). Native check queued.
 - 2026-12-29: #877 someone who buys Pro from "Go Pro, import all" now gets the wines they picked, including after a lost connection; backing out leaves the list as it was. Deleting an account also clears its wines waiting for Pro from the phone (PR #896, `gate:board`, merged on Matt's OK; QA pass, UX no must-fix). Two rare cases can still add a wine twice (listed in the PR). Not checked with Apple's real purchase: on Matt's to-do list and queued as a native check. Leftovers: #897 and #900 (p1, before launch), #898, #902.
 - 2026-12-29: #869, #872 and #878 the import says spreadsheets work and lists the fields it needs and reads, and keeps the ratings right: a spreadsheet titled "Your rating" or "Tasting date" keeps its own scale, and "9/10", "4/5" and "8 out of 10" come in as written (PR #875, `gate:board`, merged on Matt's OK; QA and UX pass). Not checked on a phone: picking a file is queued. Leftovers: #879, #880, #881, #887, #888.
 - 2026-12-28: #648 a flow can wait until the app has measured a message before the stand-in server comes back, which was why `relaunch-unreachable` failed on the simulator (PR #857, `gate:auto`, merged on Matt's OK; QA pass). Leftovers: #858, #860 (p2).
