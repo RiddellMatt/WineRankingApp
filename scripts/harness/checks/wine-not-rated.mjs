@@ -32,6 +32,13 @@ const fits = async (locator, where) => assert.equal(
     return part.width > 0 && (part.right > whole.right + 0.5 || part.left < whole.left - 0.5)
   }).map((el) => el.textContent).join(', ')), '', `${where}: cut off`)
 
+/** At 150% text the words take no more width than the heart under them, as main's dash did, so the name keeps its room. */
+async function leavesTheName(wine, look, where) {
+  if (look.textScale !== 150) return
+  const [side, heart] = await wine.evaluate((box) => ['.wine-side', '.wine-favorite-btn'].map((part) => box.querySelector(part).getBoundingClientRect().width))
+  assert.ok(side <= heart + 0.5, `${where}: "Not rated" takes ${side}px of the card, the heart ${heart}px`)
+}
+
 export const check = async () => {
   const shows = [...looks]
   const walk = async (look) => {
@@ -44,6 +51,7 @@ export const check = async () => {
       await port.scrollIntoViewIfNeeded()
       assert.equal(await port.locator('.wine-side p').innerText(), 'Not rated', where)
       await fits(port, where)
+      await leavesTheName(port, look, where)
       await port.evaluate((element) => element.scrollIntoView({ block: 'center' }))
       await shot(page, '1-card')
       await noZero(page, `${where}, cellar`)
@@ -90,6 +98,7 @@ export const check = async () => {
       await openFriend(page)
       await port.waitFor()
       assert.equal(await port.locator('.wine-side p').innerText(), 'Not rated', `${where}, friend`)
+      await leavesTheName(port, look, `${where}, friend`)
       assert.deepEqual(await page.locator('.wine-card .rank-badge').allInnerTexts(), ['1', '–'], `${where}, friend: no rank without a score`)
       await noZero(page, `${where}, friend`)
       await port.locator('.wine-main').click()

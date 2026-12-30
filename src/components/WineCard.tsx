@@ -308,7 +308,18 @@ export function WineCard({
           score={score}
           taste={wine.ratingEnjoyment}
           value={wine.ratingValue}
-          unrated={unrated && <p className="wine-detail-meta">Not rated</p>}
+          unrated={
+            unrated && (
+              // Large text stacks the two words, so the name keeps the room it has beside a score.
+              // One line up to about 115%.
+              <p
+                className="wine-detail-meta"
+                style={{ minWidth: 'min-content', maxWidth: 'calc(6rem - var(--text-growth) * 16)', textAlign: 'right' }}
+              >
+                Not rated
+              </p>
+            )
+          }
         />
         <WinePriceLines wine={wine} />
       </div>
