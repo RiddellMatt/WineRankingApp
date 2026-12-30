@@ -231,6 +231,8 @@ export function WineForm({
   const typeFieldRef = useRef<HTMLDivElement>(null)
   /** A menu or shelf wine nobody could read the type of: this form is here to ask for it. */
   const askType = Boolean(initial && !initial.type)
+  /** Read from the saved wine, so moving the slider doesn't change it. */
+  const awaitsRating = editingExisting && !wishlistForm && initial?.status !== 'wishlist' && !((initial?.ratingEnjoyment ?? initial?.rating ?? 0) > 0)
   const ratingRef = useRef<HTMLDivElement>(null)
   const scanAbortRef = useRef<AbortController | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
@@ -715,6 +717,11 @@ export function WineForm({
   useLayoutEffect(() => {
     if (askType && formBodyRef.current && typeFieldRef.current) return showWhileOpening(formBodyRef.current, typeFieldRef.current)
   }, [askType])
+
+  // A wine they've had and not scored yet: the score is what's missing, so the form opens on it (#939).
+  useLayoutEffect(() => {
+    if (awaitsRating && formBodyRef.current && ratingRef.current) return showWhileOpening(formBodyRef.current, ratingRef.current)
+  }, [awaitsRating])
 
   function reportError(message: string) {
     setError(message)

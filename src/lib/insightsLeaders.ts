@@ -1,4 +1,5 @@
 import { compositeScore, wineEnjoyment, wineValueScore } from './ranking'
+import { formatScoreOutOf } from './scoreScale'
 import { formatDollars, resolveWinePrices, type WinePriceServing } from './winePrice'
 import type { RankingPreference, Wine } from '../types'
 
@@ -50,6 +51,13 @@ export function formatInsightWinePrice(wine: Wine, kind: InsightsLeaderKind): st
   const price = insightWinePrice(wine, kind)
   if (!price) return '—'
   return `${formatDollars(price.amount)} ${price.serving}`
+}
+
+/** "$140 bottle, 9.25/10", or the price alone while the wine has no score. */
+export function splurgeLabel(wine: Wine, rankingPreference: RankingPreference): string {
+  const price = formatInsightWinePrice(wine, 'splurge')
+  const score = compositeScore(wine, rankingPreference)
+  return score > 0 ? `${price}, ${formatScoreOutOf(score)}` : price
 }
 
 export function topInsightWines(
