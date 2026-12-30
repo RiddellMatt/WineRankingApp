@@ -1,0 +1,1 @@
+- [ ] iOS and Android · #930 · on the "choose a new password" screen from a reset link, typing 7 characters and saving says at least 8 are needed, readable and not hidden by the keyboard, and 8 characters saves · if wrong: someone resetting a password can't tell why it was refused · added 2026-12-30. The message is the phone's own, so Chromium can't show it.

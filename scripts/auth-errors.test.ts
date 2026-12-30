@@ -18,7 +18,7 @@ test('Supabase email errors read as plain sentences', () => {
     ['Invalid login credentials', /email and password don't match/],
     ['Email not confirmed', /Confirm your email first/],
     ['User already registered', /already an account/],
-    ['Password should be at least 6 characters.', /at least 6 characters/],
+    ['Password should be at least 8 characters.', /^Use at least 8 characters/],
     ['email rate limit exceeded', /Too many tries/],
     ['For security purposes, you can only request this after 42 seconds.', /Too many tries/],
     ['TypeError: Failed to fetch', /Check your connection/],

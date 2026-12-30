@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { APP_NAME } from '../brand'
 import { DecantiLogo, usesThemeWordmarkLogo } from './DecantiLogo'
+import { MIN_PASSWORD_LENGTH } from '../lib/passwordRule'
 import { useAppTheme } from '../lib/useAppTheme'
 
 /** Opens after a password reset link or code, signed in, before the rest of the app. */
@@ -66,13 +67,13 @@ export function NewPasswordScreen() {
                     autoCorrect="off"
                     spellCheck={false}
                     enterKeyHint="done"
-                    minLength={6}
+                    minLength={MIN_PASSWORD_LENGTH}
                     required
                     autoFocus
                     aria-describedby="new-password-hint"
                   />
                   <span id="new-password-hint" className="auth-field-hint">
-                    At least 6 characters
+                    At least {MIN_PASSWORD_LENGTH} characters
                   </span>
                 </label>
                 <button

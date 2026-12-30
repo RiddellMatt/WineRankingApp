@@ -6,18 +6,18 @@ import {
   STORAGE_PREFIX,
   WINE_STORAGE_KEY,
 } from '../brand'
-import { forgetAiScanChoices } from './aiScanConsent'
+import { forgetAiScanChoice } from './aiScanConsent'
+import { forgetAnalyticsAccount } from './analytics'
 import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
-import { NAME_PROMPT_PREFIX } from './displayName'
 import { forgetEndedAccount } from './endedAccount'
-import { forgetFriendRequestAddresses } from './friendRequestAddresses'
+import { forgetFriendRequestAddressesOf } from './friendRequestAddresses'
 import { clearGuestCarryOver } from './guestCarryOver'
 import { heldBackWinesKey } from './heldBackWines'
-import { installSource } from './installSource'
-import { RANKING_PROMPT_SNOOZE_PREFIX, rankingPromptSnoozeKey } from './ranking'
-import { activeProgressUserId, badgeTiersStorageKey, journeyCompletionsStorageKey } from './progressStorage'
+import { PROGRESS_GENERATION_KEY } from './progressGeneration'
+import { rankingPromptSnoozeKey } from './ranking'
+import { badgeTiersStorageKey, journeyCompletionsStorageKey } from './progressStorage'
 
-/** On-device copies of the account. Theme, app icon, and the iOS 21+ shop confirmation stay; they are device preferences. */
+/** Kept on the phone with no account id on them. Theme, app icon, and the iOS 21+ shop confirmation stay; they are device preferences. */
 export const LOCAL_ACCOUNT_KEYS = [
   WINE_STORAGE_KEY,
   LEGACY_WINE_STORAGE_KEY,
@@ -65,40 +65,58 @@ export function clearLocalProgressData(userId?: string | null): void {
   ])
 }
 
-/**
- * Signed-in cellar copies and unsent changes (`cellarSync.ts`), and the ranking
- * question's snoozes (`ranking.ts`) and the name card's (`namePrompt.ts`), for every account on this phone.
- */
-function removeCellarCopies(): void {
+/** Whose Pro is saved on this phone. Null: nobody's, or a build that kept no record saved it. */
+function savedProOwner(): string | null {
   try {
-    const prefixes = [
-      `${STORAGE_PREFIX}.cellar-cache.v1.`,
-      `${STORAGE_PREFIX}.cellar-outbox.v1.`,
-      RANKING_PROMPT_SNOOZE_PREFIX,
-      NAME_PROMPT_PREFIX,
-    ]
-    const keys: string[] = []
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i)
-      if (key && prefixes.some((p) => key.startsWith(p))) keys.push(key)
-    }
-    removeKeys(keys)
+    const plan = JSON.parse(localStorage.getItem(PRO_PLAN_STORAGE_KEY) ?? 'null') as { accountId?: unknown } | null
+    return typeof plan?.accountId === 'string' ? plan.accountId : null
+  } catch {
+    return null
+  }
+}
+
+/** Everything kept under the account's own id: its cellar, unsent changes, badges, answers to cards and so on. */
+function removeKeysOf(userId: string): void {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+    removeKeys(keys.filter((key) => key !== null && key.startsWith(`${STORAGE_PREFIX}.`) && key.endsWith(`.${userId}`)) as string[])
   } catch {
     // Private mode or a blocked storage API.
   }
 }
 
-/** `userId`: the deleted account. Its session may have ended by now, so the caller says whose it was. */
-export function clearLocalAccountData(userId = activeProgressUserId()): void {
-  removeKeys(LOCAL_ACCOUNT_KEYS)
-  forgetFriendRequestAddresses()
-  installSource.forgetAccounts()
-  forgetAiScanChoices()
-  removeCellarCopies()
-  // Only the deleted account's: someone else's wait for Pro on this phone too (#877).
-  if (!userId) return
-  removeKeys([heldBackWinesKey(userId)])
-  clearGuestCarryOver(userId)
+/** Its progress generation, in the list of every account's. */
+function forgetProgressGeneration(userId: string): void {
+  try {
+    const { [userId]: mine, ...others } = JSON.parse(localStorage.getItem(PROGRESS_GENERATION_KEY) ?? '{}') as Record<string, unknown>
+    if (mine === undefined) return
+    if (Object.keys(others).length === 0) localStorage.removeItem(PROGRESS_GENERATION_KEY)
+    else localStorage.setItem(PROGRESS_GENERATION_KEY, JSON.stringify(others))
+  } catch {
+    // Unreadable or blocked: nothing of the account can be told apart.
+  }
+}
+
+/**
+ * After an account was deleted: removes what is its own, never what is another
+ * account's, signed in or not (#768). `userId`: its session may have ended by
+ * now, so the caller says whose it was. `othersOpened`: someone else has used
+ * the app since the deletion was sent, so what the phone keeps without an owner
+ * may be theirs and stays. A new store that several accounts share needs a line here.
+ */
+export function clearLocalAccountData(userId: string | null, othersOpened = false): void {
+  if (userId) {
+    removeKeysOf(userId)
+    forgetProgressGeneration(userId)
+    forgetAiScanChoice(userId)
+    forgetFriendRequestAddressesOf(userId)
+    forgetAnalyticsAccount(userId)
+    clearGuestCarryOver(userId)
+    if (savedProOwner() === userId) removeKeys([PRO_STORAGE_KEY, PRO_PLAN_STORAGE_KEY])
+  }
+  if (othersOpened) return
+  removeKeys([...LOCAL_PROGRESS_KEYS, LEGACY_PRO_STORAGE_KEY, rankingPromptSnoozeKey(null)])
+  if (savedProOwner() === null) removeKeys([PRO_STORAGE_KEY, PRO_PLAN_STORAGE_KEY])
   // It may say that a guest's wines are still on the phone.
   forgetEndedAccount()
 }

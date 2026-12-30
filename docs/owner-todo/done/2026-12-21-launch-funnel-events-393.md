@@ -1,10 +1,11 @@
 ### Launch funnel events (#393)
 
-- [ ] **On the next TestFlight build, make one new account right after signing out** (2026-12-21, updated 2026-12-26, #393). About 2 minutes; no purchase needed.
+- [x] **On the next TestFlight build, make one new account right after signing out** (2026-12-21, updated 2026-12-26, #393). About 2 minutes; no purchase needed.
   1. In Decanti, go to More > Sign out. Don't close the app.
   2. Create an account by email with a new `testdecanti+<suffix>@gmail.com` address, such as `testdecanti+tf2@gmail.com`. It's tagged as a test user by itself, so it doesn't count toward the 500.
   3. Tell Claude the address. It checks that `signed_up` arrived with `app_env = release`.
   Why: on 2026-12-26 a sign-up made right after a sign-out had no release label and didn't count toward the 500-user target. #750 fixes it and needs one look on a phone.
+  **Done 2026-12-29:** a sign-up right after a sign-out on build 131 arrived as `signed_up` with `app_env = release`.
 
 **The trial purchase no longer blocks the release** (Matt, 2026-12-26). It is an accepted risk: Claude checks the first real trial instead, which may be Apple's reviewer (`trial_started` in PostHog, a row in `pro_trials`, and the webhook's log).
 - Seen on TestFlight, 2026-12-26: `user_intent_set`, `paywall_viewed`, `checkout_started` with `trial = true`, and the 14-day trial on the button. A yearly Sandbox purchase without a trial reached the live webhook the same day and got 200.

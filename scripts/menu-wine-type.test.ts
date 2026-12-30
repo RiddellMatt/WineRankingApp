@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { menuWineKind } from '../src/lib/menuWineType.ts'
 import { matchMenu, matchParsedMenuWines, parseMenuWines, type MenuMatch, type ParsedMenuWine } from '../src/menuMatch.ts'
 import { hasType, menuMatchTaste, menuMatchToTriedDraft, menuMatchToWishlist } from '../src/lib/wishlist.ts'
 
@@ -284,4 +285,8 @@ test('the menu prompt asks for grape, region and type, and never for headings as
   assert.match(prompt, /Use the section heading the wine sits under/)
   assert.match(prompt, /never guess/)
   assert.match(prompt, /Section headings are never wines: do not return them/)
+})
+
+test('no blurb, sent as null or left out, reads as an empty one (#932)', () => {
+  for (const blurb of [null, undefined, '']) assert.equal(menuWineKind({ name: 'Special Selection', blurb }).type, null)
 })

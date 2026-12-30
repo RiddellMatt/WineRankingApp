@@ -12,7 +12,7 @@ export const check = async () => {
       const cellar = await shownCellar(page)
       const copy = await savedCopy(page)
       await watchLaunch(page)
-      const sent = recordData(page)
+      const sent = recordData(page, { fromNextLoad: true })
       await expireSession(page)
       await page.context().setOffline(true)
       for (let launch = 1; launch <= 3; launch++) {

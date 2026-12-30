@@ -60,9 +60,20 @@ export function saveGuestCarryOver(fromUserId: string, wines: Wine[]): void {
   if (!store(withOnly([...wines, ...held])) && held.length > 0) store(withOnly(wines))
 }
 
+const goneListeners = new Set<(wineIds: ReadonlySet<string>) => void>()
+
+/** Hears which wines can no longer be offered, because the guest's copy was forgotten. Returns the way to stop. */
+export function onGuestCopyForgotten(listener: (wineIds: ReadonlySet<string>) => void): () => void {
+  goneListeners.add(listener)
+  return () => void goneListeners.delete(listener)
+}
+
 /** Forgets one guest's copy. */
 export function clearGuestCarryOver(fromUserId: string): void {
-  store(load().filter((c) => c.fromUserId !== fromUserId))
+  const list = load()
+  const gone = new Set(list.filter((c) => c.fromUserId === fromUserId).flatMap((c) => c.wines.map((wine) => wine.id)))
+  store(list.filter((c) => c.fromUserId !== fromUserId))
+  if (gone.size > 0) for (const listener of goneListeners) listener(gone)
 }
 
 /** A guest saved their account: it can be opened again, so what it was offered stays with it. */

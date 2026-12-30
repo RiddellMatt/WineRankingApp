@@ -13,80 +13,62 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
-- [ ] [#925](https://github.com/RiddellMatt/WineRankingApp/pull/925): Pro: a paid answer that comes late is no longer lost to an older "free" (#908)
+- [ ] [#944](https://github.com/RiddellMatt/WineRankingApp/pull/944): Store screenshots: menu scan as Pro (#514); security pages brought up to date (#594)
+- [ ] [#954](https://github.com/RiddellMatt/WineRankingApp/pull/954): Menu scan: one wine that fails to rank no longer loses the list (#936)
 
 ### Do now, on your phone
 
 **Reply to Claude in chat**
 
-1. [Look at the store images next to your iPhone](#store-screenshots-514), and say whether a Play listing exists. The Growth agent chose the order: ranked cellar first.
-2. Does AdMob show Decanti as verified? The next build [uses real ads](#consent-and-tracking-prompts-with-real-ads-495), so don't tap them. While you're there, [which privacy messages are published](#googles-ad-consent-messages-558)?
-3. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
+1. [Say whether a Google Play listing exists](#store-screenshots-514). The store pictures are checked; uploading them waits for the release build.
+2. Accept the [Apple and Google badge terms](#website-badges-and-icon-515) after reading them.
 
 **In your phone's browser or mail**
 
-4. Watch admin@lowcountrylabs.app for the D-U-N-S number, and answer unknown calls. Everything in the Apple and Google accounts waits on it.
-5. Watch for Apple's [privacy manifest email](#privacy-manifest): build 130 was uploaded on 2026-12-28.
-6. [Vivino export: attach the zip when it arrives](#vivino-export-for-the-importer-test-231). Release blocker; started 2026-12-26.
+3. Watch admin@lowcountrylabs.app for D&B's answer (proof sent 2026-12-29) and the City portal's approval, and answer unknown calls. Everything in the Apple and Google accounts waits on the D-U-N-S number.
+4. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
+5. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
+6. [Ask a lawyer three questions about reports](#email-alert-for-user-reports-617), or tell Claude you accept launching without the answers.
 7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Build 130 is out, so the invites can go.
+8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Build 131 is out, so the invites can go.
 
-**In the app, on the current TestFlight build** (130, 2026-12-28; from `b39856d8`)
+**In the app, on the current TestFlight build** (131, 2026-12-29; from `9345655a`)
 
-9. [Open and sign in on the Capacitor security update](#capacitor-security-update-one-look-on-your-iphone): two minutes, first thing on this build.
-10. [Make one new account right after signing out](#launch-funnel-events-393), about 2 minutes. It checks that every sign-up counts toward the 500-user target.
-11. [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497), the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495).
-12. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-13. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-14. Start the app once after the [push token clean-up](#push-token-clean-up-619), then tell Claude.
+9. [Friends on build 131](#friends-see-only-what-the-app-needs-593), about 3 minutes: names, photos, one friend request sent and cancelled. The second friends migration waits for it.
+10. [Delete a throwaway account made with Apple](#apple-sign-in-and-account-deletion-615), about 5 minutes. Needed before the App Store submission.
+11. [Signing out turns off notifications](#signing-out-turns-off-notifications-646), about 10 minutes, with a second account.
+12. [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497).
+13. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+14. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
 15. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
-2. [Email alert for user reports](#email-alert-for-user-reports-617): save a Resend key in Supabase, then OK the migration in chat and say whether the test email arrived.
-3. [Turn on GitHub secret scanning and dependency alerts](#github-secret-scanning-595), about 3 minutes.
-4. [Put the new Supabase key in Codemagic](#publishable-key-in-codemagic-747), before the next TestFlight build: about 3 minutes.
-5. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-6. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
-7. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
-8. [Old image links](#website-badges-and-icon-515) in the emails and listings.
-9. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
-10. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+2. [City business license](#company-and-store-accounts) (under 3a), once the City approves your portal account. Doesn't block the app, but the City requires it.
+3. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
+4. [Old image links](#website-badges-and-icon-515) in the remaining email templates and the store listings.
+5. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
 
 ### Waiting for the next TestFlight build
-
-1. [Buy Pro from the import](#buy-pro-from-the-import-877), about 5 minutes. It checks that someone who pays there gets their wines.
 
 ### Can wait
 
 - [Renew the Apple sign-in secret by 2027-05-26](#apple-sign-in-secret-for-android-and-web-637), or Continue with Apple stops on Android and the web in late June.
 - [Make the repo private](#make-the-repo-private), just before Decanti's release: about $80 to $145 a month on GitHub at the pace of late December, less when work slows.
-- Optional or tidying: [Supabase deploy token](#deploys), [delete the retired function](#remove-a-retired-function-411), [old promo secret](#promo-codes), [Codemagic cap](#codemagic), [lower the App Store key](#app-store-connect-access-for-claude), [agent testers trial](#agent-testers-trial).
+- Optional or tidying: [Supabase deploy token](#deploys), [Codemagic cap](#codemagic), [lower the App Store key](#app-store-connect-access-for-claude), [agent testers trial](#agent-testers-trial).
+- Once Google approves the AdMob account: [ads before launch](#ads-before-launch-558), then the [tracking prompt with real ads](#consent-and-tracking-prompts-with-real-ads-495).
 - After release, before any paid ad: [start the installs report, make the first campaign link, and turn on Apple Ads in RevenueCat](#where-installs-come-from-538).
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
 
-### Buy Pro from the import (#877)
+### Ads before launch (#558)
 
-- [ ] **Make one Sandbox purchase from "Go Pro, import all"** (2026-12-29, issue #877). On the first TestFlight build that has this change; about 5 minutes. TestFlight purchases are free.
-  1. Ask Claude in chat for the test spreadsheet (30 rated wines) and save it to Files on the iPhone.
-  2. In Decanti, make a new account, so it is on the free plan.
-  3. More, "Import your wines", "Choose file", and pick the spreadsheet.
-  4. Tap "Go Pro, import all", start the purchase, and cancel in Apple's sheet. Close the Pro sheet. The list of wines should still be there, with nothing added to the cellar.
-  5. Tap "Go Pro, import all" again and buy. It should say "Added 30 wines", and the cellar should have each wine once.
-  6. Tell Claude what you saw, with a screenshot if anything differs.
-  Why: someone who pays from this button used to get none of their wines. It is tested with a stand-in store only; Apple's real purchase sheet needs a phone and a tap from you.
-
-### GitHub secret scanning (#595)
-
-- [ ] **Turn on GitHub's secret scanning and dependency alerts** (2026-12-29, issue #595). At a computer; about 3 minutes, free for a public repo.
-  1. Open the `WineRankingApp` repo on GitHub, then Settings, then the code security page in the left menu ("Advanced Security" or "Code security").
-  2. Turn on "Dependabot alerts". Leave "Dependabot security updates" off, or it opens pull requests by itself.
-  3. Turn on secret scanning ("Secret Protection"), then "Push protection" under it.
-  4. Tell Claude it's done. A session checks the settings and goes through any alert.
-  Why: the repo is public, and all of these were still off on 2026-12-29. A key committed by mistake would be visible at once, and nothing would warn us.
+- [ ] **Decide on the US states message, and check the ad partners** (2026-12-29, issue #558, to-do session). About 5 minutes in AdMob, once the account is approved and before launch.
+  1. Privacy & messaging, **US states**: no message exists. The launch is in the United States only, and some states give people a right to refuse ad tracking. Ask Claude for the recommendation and the steps first; don't publish one before that.
+  2. Privacy & messaging, **European regulations**: the message says "shared with 0 partners". Send Claude a screenshot of the ad partners setting. It only matters before Decanti is sold in Europe.
+  Why: these decide which ads may be shown, and what people are asked first.
 
 ### Delete a throwaway branch (#648)
 
@@ -94,28 +76,9 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Email alert for user reports (#617)
 
-Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. Do these in order, after the pull request has merged. About 10 minutes at a computer, then one reply. How to handle a report: `docs/REPORTS.md`.
+Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. The alert has worked since 2026-12-29; only the lawyer question is left. How to handle a report: `docs/REPORTS.md`.
 
-- [ ] **1. Make a Resend key that can only send** (2026-12-28, #617). In Resend, open Domains and check that `decantiwine.com` itself says Verified; if only a subdomain is listed, stop and tell Claude which, because the alert is sent from reports@decantiwine.com. Then API Keys > Create API Key: name `report-alert`, permission "Sending access", domain `decantiwine.com`. Copy the key. Never paste it into a chat. Why: a key that can only send can't read or change anything else in Resend.
-- [ ] **2. Save the key in Supabase Vault** (2026-12-28, #617). In the Supabase dashboard: Integrations > Vault > Add new secret, name exactly `report_alert_resend_key`, value the key from step 1. Nothing changes yet. Why: without it a report is saved but no email is sent.
-- [ ] **3. Reply "apply the report alert migration", and stay in the chat** (2026-12-28, #617). Claude checks that the Vault secret exists, by name only, applies `20270109_report_alert.sql`, and checks that no app account can run the new function or read the key. Then it sends one report between the two test accounts. Why: today nothing tells you about a report, and App Review expects quick action on them.
-- [ ] **4. Say whether the test email arrived** (2026-12-28, #617). It should reach info@decantiwine.com within 5 minutes, from "Decanti reports"; look in spam too. Claude then deletes the test report. Why: the database can't see whether Resend accepted the email, so only your inbox proves it works.
 - [ ] **5. Ask a lawyer about reports of sexual content involving a child** (2026-12-28, #617, #828). Three questions: what we must report and to whom, how fast, and how long to keep the files. `docs/REPORTS.md` has a stopgap until then. Tell Claude the answers, or that you accept launching without them. Why: the review process isn't finished without it, and a private place for such files (#828) is specced from the answer.
-
-### Publishable key in Codemagic (#747)
-
-- [ ] **Before the next TestFlight build: put the new Supabase key in Codemagic** (2026-12-27, step 2 of #747). About 3 minutes, at a computer. It works whether or not the step 1 pull request has merged.
-  1. In Supabase, open the project, then Settings > API Keys, and copy the **publishable** key. It starts with `sb_publishable_`. Don't copy the secret key.
-  2. In Codemagic, open the Decanti app, then Environment variables, group `decanti_env`. Replace the value of `VITE_SUPABASE_ANON_KEY` with that key. The name stays the same.
-  3. If you build on your own computer, change the same line in `.env.local`.
-  4. Tell Claude it's done. You OK'd one TestFlight build for then (chat, 2026-12-28), so say it in that chat: Claude runs the short simulator check and starts it.
-  Why: Supabase is retiring the old key in early 2027, and an installed app keeps the key it was built with. The store build has to carry the new one. Nothing changes on phones that already have the app.
-
-### Push token clean-up (#619)
-
-Added 2026-12-27 by the day shift (issue #619). The clean-up migration was applied on 2026-12-27: the 4 push tokens saved without an install secret are gone, and each phone saves its own again. What is left is one start of the app.
-
-- [ ] **Start the app once on your iPhone** (2026-12-27, #619). Swipe Decanti away in the app switcher, open it again signed in, with notifications allowed, and tell Claude. Claude checks for a protected token saved after you opened the app. The count of protected tokens goes up only if your phone's old row was one of those deleted; if your phone already had a protected token, that row is just updated. Only bringing it back from the background may not be enough. Why: only a real phone can prove a phone saves its token again, and it brings your notices back if your row was deleted.
 
 ### Apple sign-in secret for Android and web (#637)
 
@@ -124,32 +87,17 @@ Added 2026-12-27 by the day shift (issue #619). The clean-up migration was appli
   2. Tell Claude the new "Valid until" date.
   Why: when it expires, Continue with Apple stops working on Android and in the browser, with nothing to warn us. The iPhone app's own Apple sign-in isn't affected.
 
-### Vivino export for the importer test (#231)
-
-Release blocker: the import has never been tested with a real Vivino file. CellarTracker's is done.
-
-- [ ] **Attach the Vivino export when it arrives** (2026-12-26, issue #231). Matt rated 3 wines and started the export on 2026-12-26.
-  1. Attach the zip to the chat without unzipping it. Never commit it or attach it to an issue: the repo is public.
-  2. If nothing has come in a few days, ask through https://www.vivino.com/contact.
-  Why: Vivino doesn't document its columns, so only a real file shows whether the import reads them.
-
 ### Signing out turns off notifications (#646)
 
-Nothing to deploy or apply: the change is only in the app, so it needs a build from `main` after it merges.
+Nothing to deploy or apply: the change is only in the app, and build 131 (2026-12-29) has it.
 
-- [ ] **Check it on your iPhone, on the next TestFlight build** (2026-12-26, #646). You need a second account to send friend requests from. Use a test account on the phone, with notifications allowed. (1) Sign out, send that account a friend request from the other one: nothing should arrive. (2) Sign in again and send another: it should arrive, and the phone shouldn't ask about notifications again. (3) Turn on Airplane Mode, sign out, close the app, turn Airplane Mode off and send one more: nothing should arrive. (4) Sign in to a different account on the phone, and send a request to each account: only the one signed in now should arrive. (5) If you have an iPhone that still has the older build: sign out there, install the new build, open the app once on the welcome screen, then send that account a request: nothing should arrive. Tell Claude what you saw. Why: a shared, lent or sold phone must not go on showing someone's notifications, and only a real iPhone can prove it.
-
-### The question before the first AI scan (#616)
-
-- [ ] **Run one real AI scan on a phone** (2026-12-25, issue #616), on the next TestFlight build. The question merged on 2026-12-26 (#639) and billing is on (#597).
-  1. In the app, scan a menu, tap "Allow AI scan" and check that wines come back.
-  Why: tests use a stand-in for Google, so this is the first real scan through the new question.
+- [ ] **Check it on your iPhone, on TestFlight build 131 or later** (2026-12-26, #646). You need a second account to send friend requests from. Use a test account on the phone, with notifications allowed. (1) Sign out, send that account a friend request from the other one: nothing should arrive. (2) Sign in again and send another: it should arrive, and the phone shouldn't ask about notifications again. (3) Turn on Airplane Mode, sign out, close the app, turn Airplane Mode off and send one more: nothing should arrive. (4) Sign in to a different account on the phone, and send a request to each account: only the one signed in now should arrive. (5) If you have an iPhone that still has the older build: sign out there, install the new build, open the app once on the welcome screen, then send that account a request: nothing should arrive. Tell Claude what you saw. Why: a shared, lent or sold phone must not go on showing someone's notifications, and only a real iPhone can prove it.
 
 ### Apple sign-in and account deletion (#615)
 
-Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). The three secrets are in and the server function is live since 2026-12-26 (version 11). Do these in order.
+Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (#649). The three secrets are in and the server function is live since 2026-12-26 (version 11). Only the phone check is left.
 
-- [ ] **Ask for an iPhone build** (2026-12-25, issue #615). Apple's confirmation sheet at deletion is new native code, so it needs a new TestFlight build.
+- [x] **Ask for an iPhone build** (2026-12-25, issue #615). Done: TestFlight build 131 (2026-12-29) has it.
 - [ ] **Check it once on your iPhone, before the App Store submission** (2026-12-25, issue #615). Use a throwaway account made with Continue with Apple, never your own:
   1. More → Edit profile → Delete account, type DELETE, tap Delete account. Apple's sheet opens. Close it: nothing is deleted.
   2. Tap Try again and confirm. The welcome screen opens and says nothing about Apple.
@@ -170,10 +118,6 @@ Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (
   1. Open decantiwine.com/privacy.html and read **How you found the app**. It says the app asks Apple or Google Play when it first opens, before anyone can turn usage data off, that PostHog, our analytics provider, receives the answer, and that turning usage data off stops this from the next launch.
   2. If you'd rather nothing is asked before the person can choose, tell Claude in chat, before the build with #538 goes to review. The app would then have to ask permission or wait, and some ad installs would go uncounted.
   Why: it is new public text about people's data, and it promises what the app does.
-- [ ] **Match the App Privacy answer to the new data** (2026-12-25, issue #538). About 3 minutes, at a computer, before the build with #538 goes to review.
-  1. App Store Connect → Decanti → App Privacy → **Usage Data → Advertising Data**. If you haven't filled in App Privacy yet, use `docs/LAUNCH_READINESS.md` section 2, which includes this.
-  2. Under what it's used for, keep **Third-Party Advertising** and add **Analytics**. It stays linked to the user. Leave the tracking answer as it is.
-  Why: the app now records which ad or link led to an install, next to the account. Apple can reject a build whose answers leave data out.
 - [ ] **Say OK in chat to start Apple's installs report** (2026-12-25, issue #538). Once the app is on the App Store. It is one write to App Store Connect, so Claude shows you the exact request first.
   1. Reply "start the installs report". Claude sends it once; the first files come 1 to 2 days later.
   Why: installs from the website, QR codes and the Instagram bio show up only there, and Apple has nothing for the weekly brief until someone asks.
@@ -193,19 +137,11 @@ Added 2026-12-24 by the day shift (10:10am ET; log on #457).
 
 - [ ] **Say how a phone check should make the server miss a Sandbox purchase** (open since #525; also asked under the night shift's #564 item below). Until then the phone check for this change, queued in `docs/team/NATIVE_CHECKS.md`, can't be run, and it ships tested in Chromium only.
 
-### Capacitor security update: one look on your iPhone
-
-- [ ] **On the first TestFlight build that has the Capacitor update, open the app and sign in** (2026-12-24, issue #592). The update changes the native layer every screen runs on, and a browser can't show that.
-  1. Open the build from TestFlight. It should reach the welcome screen or your cellar as fast as before.
-  2. Sign out, then sign in the way you normally do. Your wines and their photos should load.
-  3. Tap "Find a bottle" on a wine, then "Privacy policy" in Settings. Both should open and close as before.
-  Why: if the update broke sign-in or launch, every iPhone user would hit it.
-
 ### Friends see only what the app needs (#593)
 
 Added 2026-12-24 by the night shift, order changed the same night. Two database changes (migrations) with one server function between them. The first migration is applied and the `find-friend` function is deployed (2026-12-25). Claude applies the second after your OK in chat.
 
-- [ ] **Then put the merged change on phones** (2026-12-24, PR #607). Ask Claude for a TestFlight build whenever you next want one; it doesn't need its own. Claude checks first that the migration is in and `find-friend` is deployed: any build made from `main` after the merge needs both. On that build, signed in: open Social, check the feed and your friends show names and photos, open a friend's cellar, and send and cancel one friend request (the address you typed shows under the name). Why: the second migration must wait for this build.
+- [ ] **Check friends on build 131** (2026-12-24, PR #607; build 131 of 2026-12-29 has the change). Signed in: open Social, check the feed and your friends show names and photos, open a friend's cellar, and send and cancel one friend request (the address you typed shows under the name). Why: the second migration must wait for this build.
 - [ ] **OK the second migration, `20261227_profiles_owner_only.sql`, once every tester has that build** (2026-12-24, PR #607). In App Store Connect, TestFlight, check that nobody still uses an older build (expire the older ones if unsure), and the same for any Android testers. Then reply "apply the second friends migration". Claude applies it and checks it with both test accounts; open Social once more afterwards. Someone on an older build would see friends without names and an empty friend feed, and couldn't add anyone by email, until they update; their own cellar, scans and purchases keep working. Why: this is the step that makes profiles private to their owner and the lookup limit complete, so it should be in before the public release.
 
 ### Make the repo private
@@ -232,17 +168,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   1. Open https://github.com/RiddellMatt/WineRankingApp/blob/main/docs/security/5-launch-checklist.md and read it, then any of the other four pages you want.
   2. Tell Claude in chat "signed", with the open items you accept for launch. Claude fills in the sign-off line with your name and the date.
   Why: it records what you knew was open when Decanti went public.
-- [ ] **Read the settings Claude can't see** (2026-12-24, issue #594 pull request). About 15 minutes. Change nothing; send Claude the values or screenshots, never a secret itself.
-  1. Supabase → Authentication → Sign In / Providers → Email: shortest password, "Confirm email", and how long the email code works.
-  2. Supabase → Authentication → Rate Limits: every number. Then Sessions: time limits. Then Multi-Factor. Then Attack Protection: CAPTCHA.
-  3. Supabase → Authentication → JWT settings: how long an access token lasts.
-  4. Supabase → Edge Functions → Secrets: the names only, and whether `FREE_SCAN_DAILY_CAP` is there.
-  5. Supabase → Database → Backups: how many days are kept.
-  6. RevenueCat → Integrations → Webhooks: that an Authorization header is set (yes or no).
-  7. Codemagic → the app → Environment variables: the names in `decanti_env`.
-  8. App Store Connect → Decanti → App Privacy: what is filled in today, and under Pricing and Availability, which countries.
-  The AI scan tier has its own item (issue #597), and the ad consent messages are in [Google's ad consent messages](#googles-ad-consent-messages-558).
-  Why: the security pages say "not checked" for each of these.
 
 ### Wake a shift when you comment on GitHub (2026-12-24)
 
@@ -275,10 +200,10 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 ### Consent and tracking prompts with real ads (#495)
 
-- [ ] **Check the consent and tracking prompts on the next TestFlight build** (2026-12-23, issue #495, item 1).
+- [ ] **Check the consent and tracking prompts once Google approves the AdMob account** (2026-12-23, issue #495, item 1).
   1. ~~Read `VITE_ADMOB_TEST_MODE` in Codemagic.~~ Done 2026-12-24: you read `false`, so builds use real ads.
   2. `false` means real ads. Missing, or anything else, means Google's test ads, which skip both the consent form and Apple's tracking prompt. (From #558 on, test-ad builds ask both too.)
-  3. Tell Claude whether AdMob shows the app as verified. `false` is meant only for a verified app (`docs/LAUNCH_READINESS.md`).
+  3. **On hold, 2026-12-29:** AdMob says the account is still being verified, and both apps say "Requires review". Until it is approved, a missing ad or consent form proves nothing. Tell Claude when AdMob or an email says it is approved.
   4. On a build with real ads, delete Decanti, install it again and open it on a free account: the tracking prompt should appear once, then the banner. Don't tap the ads, because they are live.
   Why: this is the only way to see that people are still asked, and that ads still load, after the change to how ads stop.
 
@@ -290,15 +215,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   3. Claude then writes a deploy script and uses it for the next deploy. Deploys no longer need your OK each time (2026-12-24).
   Why: the Supabase connector takes each file as typed text, so Claude retyped about 63 KB by hand for `scan-menu` and nothing compares the deployed code with the repo. The token can deploy and delete functions on your account, so treat it like a password; you can revoke it on the same page.
 
-### Google's ad consent messages (#558)
-
-- [ ] **Tell Claude which privacy messages are published in AdMob** (2026-12-23, issue #558). About 5 minutes, on a phone or computer.
-  1. Open https://admob.google.com and choose **Privacy & messaging**.
-  2. Look at **European regulations** and at **US states**. For each, note whether a message is published, and for which Decanti app (iPhone, Android).
-  3. Open **Apps** → Decanti (iPhone, then Android) → **Ad units** → the banner, and note whether **Automatic refresh** is on. Don't change it.
-  4. Send Claude both answers, or screenshots. Don't publish anything new yet: the build with #558 should be out first.
-  Why: if a European message is live, the shipped app is missing the link Google requires for changing or withdrawing consent. If none is live, European users get no consent form and the new row never shows. Refresh decides whether Google keeps requesting ads by itself while a banner is up, which matters when someone's refusal arrives late.
-
 ### Menu scan wine types (#537)
 
 - [ ] **Scan three or four real menus on the next TestFlight build, including one that lists whites by place** (2026-12-23, issue #537). After the deploy above:
@@ -309,12 +225,10 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
 
 ### Store screenshots (#514)
 
-- [ ] **Look at the 16 finished store images and compare them with your iPhone** (2026-12-23, issue #514).
-  Checked by Claude on 2026-12-26: rebuilt from that day's `main`, all 16 images show no visible change, and none says "8 wines". Only the comparison with a real iPhone is left.
-  1. Open the images in the pull request, folder `docs/store/screenshots/` (or ask Claude for the contact sheet).
-  2. On your iPhone, open the same five screens: a wine list scan, Cellar, Social, a wine's details, and your profile's passport. Look for a line that wraps very differently and for how the flags and the three reaction emoji look. The tab bar, status bar and ads are missing in the pictures on purpose.
-  3. Reply in chat: fine, or what to change. Also say whether Google Play Console has a Decanti listing yet.
-  4. After the rebuild on the release commit, drag them into App Store Connect (Decanti → version 1.0 → Previews and Screenshots), both iPhone sizes, in this order: cellar, menu scan, wine, passport, friends. You left the order and upload method to the Growth agent on 2026-12-24.
+- [ ] **Upload the store pictures once the release build is chosen** (2026-12-23, issue #514).
+  Done 2026-12-29: Matt compared the pictures with the iPhone. Only the reaction emoji differ slightly, which is expected and stays. The menu scan picture was retaken as a Pro account, with a line saying what needs Pro.
+  1. Tell Claude whether Google Play Console has a Decanti listing yet.
+  2. After the rebuild on the release commit, drag them into App Store Connect (Decanti → version 1.0 → Previews and Screenshots), both iPhone sizes, in this order: cellar, menu scan, wine, passport, friends. You left the order and upload method to the Growth agent on 2026-12-24.
   Why: version 1.0 can't be submitted without a screenshot set, and the pictures come from a browser, and only a phone shows Apple's own fonts for flags and emoji.
 
 ### Website badges and icon (#515)
@@ -328,7 +242,7 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   2. Tell Claude in chat "I accept Google Play's badge terms for the company", with the date, and whether the download needed a sign-in or a form. If it did, Claude stops and asks you how to supply the file.
   Why: the same as Apple's, for the Google Play switch.
 - [ ] **Look for old image links outside the repo** (2026-12-23, issue #515; the website pull request merged the same day, so the old files are now gone). Claude has no connection that shows these.
-  1. Supabase → Authentication → Emails: open each template's source and look for `favicon`, `/brand/` or `/icons/`.
+  1. Supabase → Authentication → Emails: open each template's source and look for `favicon`, `/brand/` or `/icons/`. Done 2026-12-29 for "Confirm sign up" and "Reset password": none. The other templates are left.
   2. App Store Connect and Play Console: look for the same in the listing text.
   3. Tell Claude about any you find. None is the expected answer.
   Why: the pull request deletes old logo files from decantiwine.com, and an email still pointing at one would show a broken image.
@@ -353,19 +267,15 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   1. Search "Decanti" and "Wine Journal" in the USPTO trademark search (tmsearch.uspto.gov), in the classes for software and mobile apps.
   2. If anything close turns up, tell Claude; the name is one `asc-ops` change to put back or alter.
   Why: a name conflict found after release means a rename, and the name is the strongest search field.
-- [ ] **Check the Small Business Program rate is applied** (2026-12-22, found while reading prices for #421). App Store Connect shows first-year proceeds of $42.00 on the $59.99 yearly plan, a 30% cut. The company targets assume 15%.
-  1. App Store Connect → Business (Agreements, Tax and Banking): see whether the App Store Small Business Program shows as enrolled.
-  2. If not, enrol at developer.apple.com/app-store/small-business-program (the Account Holder has to do it).
+- [ ] **Tell Claude when Apple confirms the Small Business Program** (2026-12-22, found while reading prices for #421). App Store Connect shows first-year proceeds of $42.00 on the $59.99 yearly plan, a 30% cut. The company targets assume 15%.
+  1. ~~Enrol.~~ You applied on 2026-12-29.
+  2. Watch for Apple's confirmation email (Gmail or Yahoo) and tell Claude. Check again after the move to the company account that it carried over.
   Why: at 30% a yearly subscriber nets about $3.50 a month instead of $4.25, which changes how many subscribers the $10,000 target needs.
 
 ### Minimum version (#454)
 
 - [ ] **Later: the same screen on Android** (2026-12-22, issue #454), on a Google Play internal build. Claude sets the block and gives the steps.
 - [ ] **Later, only when an old build stops working: approve a minimum version** (2026-12-22, issue #454). Nothing to do now. Claude asks with the exact build number, following `mobile/MINIMUM_VERSION.md`; before you say yes, check that build has been public in that store for at least 24 hours. Why: a wrong number locks out everyone on that platform.
-
-### Remove a retired function (#411)
-
-- [ ] **Delete `tmp-resave-avatars` in Supabase** (2026-12-22, issue #411). Dashboard > Edge Functions > `tmp-resave-avatars` > Delete. Why it matters: only tidiness. It was a one-off that re-saved two profile photos, and it now does nothing (needs a sign-in, then answers 410). Claude can't delete functions through the connector.
 
 ### Same-wine matching (#404)
 
@@ -381,21 +291,6 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   2. ~~App Store: change the support link~~ (done 2026-12-26: Matt approved it, and App Store Connect reads back `https://decantiwine.com/support.html`).
   3. Google Play: when the listing exists, put the same address in Play Console → Store settings → Store listing contact details → Website.
   Why: Apple requires a support link that gets people help. Only Google Play is left.
-
-### Launch funnel events (#393)
-
-- [ ] **On the next TestFlight build, make one new account right after signing out** (2026-12-21, updated 2026-12-26, #393). About 2 minutes; no purchase needed.
-  1. In Decanti, go to More > Sign out. Don't close the app.
-  2. Create an account by email with a new `testdecanti+<suffix>@gmail.com` address, such as `testdecanti+tf2@gmail.com`. It's tagged as a test user by itself, so it doesn't count toward the 500.
-  3. Tell Claude the address. It checks that `signed_up` arrived with `app_env = release`.
-  Why: on 2026-12-26 a sign-up made right after a sign-out had no release label and didn't count toward the 500-user target. #750 fixes it and needs one look on a phone.
-
-**The trial purchase no longer blocks the release** (Matt, 2026-12-26). It is an accepted risk: Claude checks the first real trial instead, which may be Apple's reviewer (`trial_started` in PostHog, a row in `pro_trials`, and the webhook's log).
-- Seen on TestFlight, 2026-12-26: `user_intent_set`, `paywall_viewed`, `checkout_started` with `trial = true`, and the 14-day trial on the button. A yearly Sandbox purchase without a trial reached the live webhook the same day and got 200.
-- Tested without a phone: the real `revenuecat-webhook` code for a trial starting, being cancelled, converting and ending (`scripts/revenuecat-webhook.test.ts`). The live database accepted the same writes for a test account, then they were undone.
-- Never seen: Apple and RevenueCat sending a real trial.
-
-If a Mac is ever at hand, the full test is: connect the iPhone to a Mac with Xcode once, so Settings > Privacy & Security shows Developer Mode, and turn it on. Sign out under Settings > your name > Media & Purchases (TestFlight uses that login until you do). Sign in with the Sandbox tester under Settings > Developer > Sandbox Apple Account, buy Yearly, then sign back in under Media & Purchases. Typing the tester's login into the purchase pop-up instead failed with "iTunes account creation not allowed".
 
 ### Launch day
 
@@ -441,18 +336,9 @@ If a Mac is ever at hand, the full test is: connect the iPhone to a Mac with Xco
 ### Privacy manifest
 
 - [ ] **Check the privacy manifest after the next TestFlight upload** (2026-12-19, issue #323, privacy manifest PR)
-  1. After the next upload, look for an App Store Connect email with "ITMS-91053" or "Missing API declaration" (it may go to your Yahoo address). If one comes, paste its list of APIs to Claude.
-  2. When you fill in App Privacy in App Store Connect, use the answers in `docs/LAUNCH_READINESS.md` section 2. The manifest declares the same things, so keep them matching. If you answer differently (for example, location as coarse), tell Claude so the manifest can be changed to match.
+  1. Build 131 was uploaded on 2026-12-29. Look for an App Store Connect email with "ITMS-91053" or "Missing API declaration" (it may go to your Yahoo address). If one comes, paste its list of APIs to Claude.
+  2. ~~Fill in App Privacy.~~ Done 2026-12-29 from `docs/LAUNCH_READINESS.md` section 2. The manifest declares the same things, so keep them matching. If you answer differently (for example, location as coarse), tell Claude so the manifest can be changed to match.
   Why: Apple checks the app's own manifest at upload and can reject a build if it's missing an API reason or disagrees with the App Privacy answers.
-
-### Promo codes
-
-- [ ] **Move promo codes into the capped table, then deploy redeem-pro** (2026-12-19, promo code cap PR). Steps 1 to 3 are done; step 4 is yours.
-  1. ~~Apply migration `20261220_promo_code_caps.sql`~~ Done 2026-12-19: Claude applied it with your OK. The tables are empty, and signed-in users can't read them.
-  2. ~~Add the current codes~~ Done 2026-12-19: a one-off function copied the 1 code in `PRO_UNLOCK_CODES` server-side with a cap of 50 and no expiry, so it was never shown in chat. To add more later: `insert into promo_codes (code, max_redemptions, expires_at, note) values ('FRIENDS2027', 50, '2027-03-31', 'friends and family');` (null = no cap or no expiry; stored upper case). To switch one off: `update promo_codes set active = false where code = '...';`
-  3. ~~Deploy `redeem-pro`~~ Done 2026-12-19 (version 31, with your OK). A request without a session gets the function's own "Invalid session" error. Tried signed in the same day, from the free test account: five wrong codes each returned "That code is not valid.", the sixth "Too many tries. Try again tomorrow." The real code wasn't tried; `redeemed_count` is still 0 of 50.
-  4. Once it's live, in Supabase → Edge Functions: delete the `PRO_UNLOCK_CODES` secret, and delete the retired `import-promo-codes` function (it only returns 410 now).
-  Why: any current code unlocks Pro for unlimited accounts, so one public post gives Pro away for good.
 
 ### Basic scan offline
 
@@ -526,7 +412,7 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
   **2. Buy the domain**: done 2026-12-13, active with auto-renew on: **lowcountrylabs.app** at Cloudflare Registrar ($8.20 the first year, then $14.20 a year; privacy included). Confirm the verification email within 15 days. Once the LLC exists, set the registrant Organization to Lowcountry Labs Software LLC (Cloudflare, Domain Registration, Manage). Apple's organisation membership wants a public website and an email on the company's own domain (https://developer.apple.com/programs/enroll/).
 
   **3a. Get a Charleston business address with a suite number** (before filing; about $10–$25 a month). Signed up 2026-12-13: **iPostal1, 78 Folly Road Blvd, Ste B9 #1439, Charleston, SC 29407-7551** (USPS's standard spelling, checked 2026-12-16; use it exactly for D-U-N-S, Apple and Google, writing "Ste B9 1439" where a form refuses #). USPS flags it as a commercial mail receiving agency, so D&B or Apple may ask for more proof: send the Bluevine bank letter and the Articles first, and fall back to a virtual office only if they still refuse. Always include "#1439", or mail can be returned. It's a Standard location, paid monthly; switch to yearly once D-U-N-S and Apple accept it. USPS Form 1583 (personal use) notarised 2026-12-13; **mailbox approved 2026-12-15**. Until the business step below is done, address mail to "Lowcountry Labs Software LLC, c/o" your name.
-  - [ ] **City of Charleston business license and Home Occupation Application** (added 2026-12-20, LLC setup). Daniel Island is inside city limits, and the City says "Any home occupation within the City of Charleston limits requires a Home Occupation Application & Business License" (charleston-sc.gov/138/Home-Occupation). Apply online in the City's Customer Self-Service portal (charleston-sc.gov/css: Licenses, pick the application, Apply), or with the Business License Application and Home Occupation Application PDFs from charleston-sc.gov/134. Choose NAICS 511210 (software publishers; 513210 in newer lists). That code is in the City's special class 9.8 (City Code ch. 17, as published 2025-10-24): $10 minimum on the first $2,000 of gross income, then $0.55 per $1,000 up to $1 million; the City says it adjusted fees for the 2027 license year, so confirm the figure on the application. First-year fee is based on projected gross for the rest of the calendar year. Licenses expire April 30; renewal fee due May 1, payable by May 31, with penalties after. Questions: Permit Center, (843) 724-3711, Businesslicense@charleston-sc.gov. Why: operating without one risks back fees and penalties, and some verifiers ask for it.
+  - [ ] **City of Charleston business license and Home Occupation Application** (added 2026-12-20, LLC setup). Daniel Island is inside city limits, and the City says "Any home occupation within the City of Charleston limits requires a Home Occupation Application & Business License" (charleston-sc.gov/138/Home-Occupation). Apply online in the City's Customer Self-Service portal (charleston-sc.gov/css: Licenses, pick the application, Apply), or with the Business License Application and Home Occupation Application PDFs from charleston-sc.gov/134. Choose NAICS 511210 (software publishers; 513210 in newer lists). That code is in the City's special class 9.8 (City Code ch. 17, as published 2025-10-24): $10 minimum on the first $2,000 of gross income, then $0.55 per $1,000 up to $1 million; the City says it adjusted fees for the 2027 license year, so confirm the figure on the application. First-year fee is based on projected gross for the rest of the calendar year. Licenses expire April 30; renewal fee due May 1, payable by May 31, with penalties after. Questions: Permit Center, (843) 724-3711, Businesslicense@charleston-sc.gov. **Status 2026-12-29:** the portal account is made (admin@lowcountrylabs.app) and waits for the City's approval; it won't take an application until then. When the approval email comes, choose **"Home-Based Business License physically in City limits"**. No email in a few business days: call. Once you have the license, put the April 30 renewal in your calendar. Why: operating without one risks back fees and penalties, and some verifiers ask for it.
   - [x] **Add the LLC to the mailbox**: done 2026-12-22. Mailbox upgraded to Business Green Plan 30 Yearly ($149 a year, renews 2027-12-20). iPostal1 support (ticket 3357453) confirmed no new Form 1583 is needed and Lowcountry Labs Software LLC is cleared to receive mail at #1439; keep that email as proof.
   - Northwest's own suite addresses (Full Identity) aren't offered in South Carolina, and their shared agent address won't verify for D-U-N-S, Apple or Google (Northwest confirmed on 2026-12-13). So the business address comes from a separate provider in Charleston.
   - Start with a virtual mailbox (iPostal1 or Anytime Mailbox, Charleston location; or a UPS Store mailbox). Expect USPS Form 1583 with an online notary, which takes a day or two. If D&B, Apple or Google rejects it as a virtual mailbox, move up to a virtual office (Regus or Davinci Virtual, about $50–$100 a month), which comes with a service agreement as proof.
@@ -554,13 +440,14 @@ Grouped by where you do it. Re-checked 2026-12-12: Claude confirmed what it can 
 
   **7. Business email, phone and website**
   - **Email: done 2026-12-14.** Zoho Mail on lowcountrylabs.app. The account is **admin@lowcountrylabs.app** with **hello@** as an alias, display name "Lowcountry Labs", your personal Gmail as the recovery address. Cloudflare has the MX, SPF and DKIM records (added by Zoho's automatic setup) and a DMARC record (`_dmarc`, `p=none`). Tested both ways. Left to do:
-    - Two-factor sign-in on; plan confirmed as **Mail Lite 5 GB, yearly, renews 2027-12-14** (move billing to the business card from step 6 before then).
+    - Two-factor sign-in: on since 2026-12-29, confirmed in Zoho. Plan confirmed as **Mail Lite 5 GB, yearly, renews 2027-12-14** (move billing to the business card from step 6 before then).
     - Use admin@ for Apple, Google Play, D&B, the bank, the IRS, Northwest, iPostal1, Cloudflare and Codemagic; use hello@ on the website and as the public contact.
   - **Phone: done 2026-12-16.** Google Voice on your personal Google account (the new business Google account was refused twice): **(843) 732-0817**, verified with your mobile. Use it as the public business number for D&B, the EU App Store trader details and Google Play. Set call forwarding and screening, a "Lowcountry Labs" voicemail greeting and voicemail transcripts by email if you haven't. Make a call or send a text every couple of months, or Google can reclaim it. Don't use it for security codes; keep your real mobile for two-step sign-in.
   - **Website: live 2026-12-15 at https://lowcountrylabs.app** (and www). Repo RiddellMatt/lowcountrylabs-site (private); Cloudflare Pages project `lowcountrylabs-site`; every push to `main` deploys through GitHub Actions using the repo secret `CLOUDFLARE_API_TOKEN`. Cloudflare also has a user API token "lowcountrylabs site deploy" (Pages edit, no expiry) saved on this Claude environment for checks; delete it in Cloudflare (My Profile, API Tokens) if you'd rather Claude not have it.
 
   **8. Get a D-U-N-S number** (free; Apple says allow up to 5 business days, Google says up to 30 days)
   - **Requested 2026-12-23** through Apple's D-U-N-S lookup, with the USPS spelling of the mailbox address, (843) 732-0817, lowcountrylabs.app and admin@lowcountrylabs.app. Waiting on D&B's email with the 9-digit number (expect early January with the holidays). Answer unknown calls in case D&B phones to verify; if they ask for proof, send the Articles, the EIN letter and the Bluevine letter. Apple can take 2 more business days to recognise a new number.
+  - **2026-12-29:** D&B asked for proof. You sent the Articles, the EIN letter and the Bluevine letter from admin@ the same day. Waiting for their answer there.
   - Use Apple's lookup tool: https://developer.apple.com/support/D-U-N-S/. If the company isn't found, it links to Dun & Bradstreet's free request for Apple developers. Don't pay D&B for faster processing.
   - The legal name and address you give D&B must match the Articles exactly, including "LLC", and use the 3a business address. Apple and Google read the name and address from D&B, so any later change happens at D&B first.
 
@@ -647,8 +534,60 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Make one Sandbox purchase from "Go Pro, import all"** (2026-12-29, issue #877). On TestFlight build 131 or later; about 5 minutes. TestFlight purchases are free.
+  1. Ask Claude in chat for the test spreadsheet (30 rated wines) and save it to Files on the iPhone.
+  2. In Decanti, make a new account, so it is on the free plan.
+  3. More, "Import your wines", "Choose file", and pick the spreadsheet.
+  4. Tap "Go Pro, import all", start the purchase, and cancel in Apple's sheet. Close the Pro sheet. The list of wines should still be there, with nothing added to the cellar.
+  5. Tap "Go Pro, import all" again and buy. It should say "Added 30 wines", and the cellar should have each wine once.
+  6. Tell Claude what you saw, with a screenshot if anything differs.
+  Why: someone who pays from this button used to get none of their wines. It is tested with a stand-in store only; Apple's real purchase sheet needs a phone and a tap from you.
+  **Done 2026-12-29:** worked on build 131 for Matt, cancel first and then buy. In the database the new account is Pro and has 30 wines, each once. RevenueCat shows the test subscription from 2026-12-26 was still active and moved to the new account, so this was not a first-time purchase on that Apple ID; `purchase_completed` arrived and the import ran after it.
+- [x] **Turn on GitHub's secret scanning and dependency alerts** (2026-12-29, issue #595). At a computer; about 3 minutes, free for a public repo.
+  1. Open the `WineRankingApp` repo on GitHub, then Settings, then the code security page in the left menu ("Advanced Security" or "Code security").
+  2. Turn on "Dependabot alerts". Leave "Dependabot security updates" off, or it opens pull requests by itself.
+  3. Turn on secret scanning ("Secret Protection"), then "Push protection" under it.
+  4. Tell Claude it's done. A session checks the settings and goes through any alert.
+  Why: the repo is public, and all of these were still off on 2026-12-29. A key committed by mistake would be visible at once, and nothing would warn us.
+  **Done 2026-12-29:** secret scanning, push protection and Dependabot alerts are on, and automatic security updates are off (read through GitHub).
+  The first secret scan showed no alerts (Matt, 2026-12-29). Dependabot lists 16, none in the app people install (#609).
 - [x] **Say "merge #889" in a chat, or press Merge on GitHub** (2026-12-29, night shift, #648). Pull request #889 adds four simulator flows on the stand-in server (`friend-request-fails` for #614, `way-in-unreachable` for #452 A, `unsent-comes-back` for #524, `photo-unreachable` for #447), their tests, and the guide's section 7. Test tooling only: QA found the release build byte for byte the same. The approval gate labelled it `gate:auto` at `41cf7ea6`; it waits for you only because `mobile/` and the flow files are yours to merge. Nothing to apply or deploy. Why: until it merges, the flows can only be run from the branch.
 - [x] **Say whether the remaining simulator runs may go ahead** (2026-12-29, night shift, #648; updated 5:30am). One of #889's four flows has run: `friend-request-fails` passed on iOS 16.4 in 9.1 Mac minutes (Codemagic build `6b33653f1c40c6dca8259c33`), which settles #614's check. Three remain (`way-in-unreachable`, `unsent-comes-back`, `photo-unreachable`), each its own build of about 9 to 19 minutes, so 30 to 55 in all, more than one standing 25-minute batch. Draft #892 queues three more flows (`offline-welcome`, `offline-badge`, `pro-sheet`, four builds); it is still in review, so those wait for its gate. Say "run the #889 flows" in a chat to allow the three one after another. Why: these runs settle parts of #452 A, #524 and #447 without your phone.
+- [x] **1. Make a Resend key that can only send** (2026-12-28, #617). In Resend, open Domains and check that `decantiwine.com` itself says Verified; if only a subdomain is listed, stop and tell Claude which, because the alert is sent from reports@decantiwine.com. Then API Keys > Create API Key: name `report-alert`, permission "Sending access", domain `decantiwine.com`. Copy the key. Never paste it into a chat. Why: a key that can only send can't read or change anything else in Resend.
+  **Done 2026-12-29:** key made.
+
+- [x] **2. Save the key in Supabase Vault** (2026-12-28, #617). In the Supabase dashboard: Integrations > Vault > Add new secret, name exactly `report_alert_resend_key`, value the key from step 1. Nothing changes yet. Why: without it a report is saved but no email is sent.
+  **Done 2026-12-29:** saved; checked by name only.
+
+- [x] **3. Reply "apply the report alert migration", and stay in the chat** (2026-12-28, #617). Claude checks that the Vault secret exists, by name only, applies `20270109_report_alert.sql`, and checks that no app account can run the new function or read the key. Then it sends one report between the two test accounts. Why: today nothing tells you about a report, and App Review expects quick action on them.
+  **Done 2026-12-29:** migration applied and read back; no app account can run the function.
+
+- [x] **4. Say whether the test email arrived** (2026-12-28, #617). It should reach info@decantiwine.com within 5 minutes, from "Decanti reports"; look in spam too. Claude then deletes the test report. Why: the database can't see whether Resend accepted the email, so only your inbox proves it works.
+  **Done 2026-12-29:** it arrived. The test report was deleted.
+- [x] **Read the settings Claude can't see** (2026-12-24, issue #594 pull request). About 15 minutes. Change nothing; send Claude the values or screenshots, never a secret itself.
+  1. Supabase → Authentication → Sign In / Providers → Email: shortest password, "Confirm email", and how long the email code works.
+  2. Supabase → Authentication → Rate Limits: every number. Then Sessions: time limits. Then Multi-Factor. Then Attack Protection: CAPTCHA.
+  3. Supabase → Authentication → JWT settings: how long an access token lasts.
+  4. Supabase → Edge Functions → Secrets: the names only, and whether `FREE_SCAN_DAILY_CAP` is there.
+  5. Supabase → Database → Backups: how many days are kept.
+  6. RevenueCat → Integrations → Webhooks: that an Authorization header is set (yes or no).
+  7. Codemagic → the app → Environment variables: the names in `decanti_env`.
+  8. App Store Connect → Decanti → App Privacy: what is filled in today, and under Pricing and Availability, which countries.
+  The AI scan tier has its own item (issue #597), and the ad consent messages are in Google's ad consent messages.
+  Why: the security pages say "not checked" for each of these.
+  **Done 2026-12-29:** Matt sent every value, and they go into `docs/security/` in their own pull request. Matt also raised two limits (emails to 100 an hour, new guests to 30 an hour) and set the App Store to the United States only.
+- [x] **Import your Vivino zip in the app** (2026-12-29, issue #231, to-do session). About 5 minutes, on TestFlight build 131 or later.
+  1. Save the zip from Vivino's email to Files, without unzipping it. Never put it in the repo or an issue: the repo is public.
+  2. In Decanti, open Settings, "Import your wines", and choose the zip. The preview should find 3 wines with your ratings.
+  3. Finish, check the cellar, then import it again: nothing should be added.
+  4. Tell Claude what you saw. A sparkling rosé may show "Rosé" as its grape; that one is known.
+  Why: the import code reads this file, but nobody has tried it through the iPhone's file picker.
+  **Done 2026-12-29:** imported on the iPhone (build 130) into the test account. All 3 wines are there with the right ratings, notes and types (read in the database). Not repeated on the phone: a second import, which the import code handles in a test with the same file.
+- [x] **Match the App Privacy answer to the new data** (2026-12-25, issue #538). About 3 minutes, at a computer, before the build with #538 goes to review.
+  1. App Store Connect → Decanti → App Privacy → **Usage Data → Advertising Data**. If you haven't filled in App Privacy yet, use `docs/LAUNCH_READINESS.md` section 2, which includes this.
+  2. Under what it's used for, keep **Third-Party Advertising** and add **Analytics**. It stays linked to the user. Leave the tracking answer as it is.
+  Why: the app now records which ad or link led to an install, next to the account. Apple can reject a build whose answers leave data out.
+  **Done 2026-12-29:** all 12 data types were filled in, checked by screenshot against `docs/LAUNCH_READINESS.md`, and published by Matt.
 Added 2026-12-28 by the engineer (issue #802). If two phones send the same badge or journey at the same moment, friends could see it twice and be told twice. It hasn't happened yet. The fix is one small migration; it needs no app build.
 
 - [x] **OK the double-entry migration** (2026-12-28, #802), once its pull request has merged. Tell Claude in chat, "apply the double-entry migration", and stay in the chat while it runs, about 2 minutes. Claude does the rest:
@@ -717,6 +656,17 @@ Added 2026-12-27 by the engineer (issue #614). You approved the limits on 2026-1
   Afterwards a repeat notice about the same thing within 24 hours isn't sent, including when someone only changes their reaction, and nobody can have more than 50 friend requests waiting.
   Why: App Review expects protection from unwanted contact, and until this runs only friend lookups are limited.
   Done 2026-12-28: you said "proceed with all your recommended steps" in chat; #815 merged and the migration was applied. Both triggers are on, the app can't call the three functions, and `dispatch-notification-push` version 30 is live. Not proven: a real push with a long or blocked name on a phone.
+- [x] **Before the next TestFlight build: put the new Supabase key in Codemagic** (2026-12-27, step 2 of #747). About 3 minutes, at a computer. It works whether or not the step 1 pull request has merged.
+  1. In Supabase, open the project, then Settings > API Keys, and copy the **publishable** key. It starts with `sb_publishable_`. Don't copy the secret key.
+  2. In Codemagic, open the Decanti app, then Environment variables, group `decanti_env`. Replace the value of `VITE_SUPABASE_ANON_KEY` with that key. The name stays the same.
+  3. If you build on your own computer, change the same line in `.env.local`.
+  4. Tell Claude it's done. You OK'd one TestFlight build for then (chat, 2026-12-28), so say it in that chat: Claude runs the short simulator check and starts it.
+  Why: Supabase is retiring the old key in early 2027, and an installed app keeps the key it was built with. The store build has to carry the new one. Nothing changes on phones that already have the app.
+  **Done 2026-12-29:** the saved value matches the live Supabase publishable key, and TestFlight build 131 was made with it.
+Added 2026-12-27 by the day shift (issue #619). The clean-up migration was applied on 2026-12-27: the 4 push tokens saved without an install secret are gone, and each phone saves its own again. What is left is one start of the app.
+
+- [x] **Start the app once on your iPhone** (2026-12-27, #619). Swipe Decanti away in the app switcher, open it again signed in, with notifications allowed, and tell Claude. Claude checks for a protected token saved after you opened the app. The count of protected tokens goes up only if your phone's old row was one of those deleted; if your phone already had a protected token, that row is just updated. Only bringing it back from the background may not be enough. Why: only a real phone can prove a phone saves its token again, and it brings your notices back if your row was deleted.
+  **Done 2026-12-29:** Matt started the app and the phone saved its token again.
 - [x] **OK the clean-up migration** (2026-12-27, #619). Tell Claude in chat, "apply the push token clean-up", on any day but Friday: on a Friday a phone could get a second dinner notice. Claude counts the tokens, applies `20270104_push_tokens_without_install_secret.sql` and counts again. The deleted rows can't be restored, and a phone whose row is deleted gets no notices until its next start. Why: every saved token should be protected on release day. **Done 2026-12-27:** Matt said "apply 784 migration" in the day shift's chat; applied at 15:36 UTC as `push_tokens_without_install_secret`. Tokens without a secret: 4 before, 0 after; with a secret: 2, unchanged.
 Added 2026-12-27 by the day shift (issue #621). You chose to stop keeping a copy of the sign-in log in our database and to clear what is there. Do these in order. The switch comes first: if the log is cleared while it's still on, new entries are written again.
 
@@ -749,6 +699,13 @@ Added 2026-12-26 by the night shift (issue #613). One database rule changes, so 
   Done 2026-12-27: Matt chose both recommended answers in the day shift's chat ("709 your recommendations"); recorded on the issue.
 - [x] **Turn on billing for the AI scans (Gemini) and run a real scan** (2026-12-12, issue #597). Done 2026-12-26: Matt turned billing on and ran two label scans, both answered on the first try (server log, 1:33pm and 1:34pm ET). Cap: $25 a month, prepaid. The project was confirmed the same day.
 - [x] **Check that billing is on the right project** (2026-12-26, issue #597). Done 2026-12-26: Matt read in AI Studio that Decanti's key is in the project WineRankingApp, on Tier 1 (paid).
+Release blocker: the import has never been tested with a real Vivino file. CellarTracker's is done.
+
+- [x] **Attach the Vivino export when it arrives** (2026-12-26, issue #231). Matt rated 3 wines and started the export on 2026-12-26.
+  1. Attach the zip to the chat without unzipping it. Never commit it or attach it to an issue: the repo is public.
+  2. If nothing has come in a few days, ask through https://www.vivino.com/contact.
+  Why: Vivino doesn't document its columns, so only a real file shows whether the import reads them.
+  **Done 2026-12-29:** Matt sent the zip. The app's own import code reads it: 3 wines with the right ratings, and nothing added the second time.
 - [x] **OK the migration `20261228_neutral_default_name.sql`** (2026-12-25, issue #610). Applied 2026-12-26 UTC after Matt approved it in the Decisions chat. Both functions match the file, and no existing profile changed.
 - [x] **Let Claude deploy `dispatch-notification-push`** (2026-12-25, issue #610). Deployed 2026-12-26 UTC as version 22, after pull request #667 merged. A real call answered 200, and the log shows no errors.
 - [x] **Change the profiles that still have the old default, once** (2026-12-25, issue #610). Done 2026-12-26 UTC, after Matt's yes in the Decisions chat: 4 profiles are now "Wine lover", and no other name changed.
@@ -770,6 +727,11 @@ Done 2026-12-26, with Matt in chat: #706 merged, `dispatch-notification-push` ve
 - [x] **OK a live check on the free test account** (2026-12-25, #581, criterion 12). Done 2026-12-26 on `testdecanti+free@gmail.com`, inside a transaction that was rolled back: with 21 tried wines and no Pro, an edit saved, a new tried wine was refused ("Free cellar is full."), and a wishlist bottle could not be moved in. The account is as it was: free, no wines.
 - [x] **OK the migration `20261231_milestone_reaction_notifications.sql`** (2026-12-25, #622). Done 2026-12-26, after Matt's approval in the night shift's chat: applied before #693 merged. One trigger calls the private function; nothing is left in `public`.
 - [x] **OK a live check between the two test accounts** (2026-12-25, #622). Done 2026-12-26: Freetester reacted to a test badge event on Testuser, Testuser got exactly one notice, and the push function (version 23, with #691's wording) answered 200 and sent to Testuser's Android token. The reaction, both notices, the test event and the friendship were removed afterwards. Not seen: the push arriving on a phone.
+- [x] **Run one real AI scan on a phone** (2026-12-25, issue #616), on the next TestFlight build. The question merged on 2026-12-26 (#639) and billing is on (#597).
+  1. In the app, scan a menu, tap "Allow AI scan" and check that wines come back.
+  **2026-12-29:** the scan went through to Google, but the app then failed on wines with no description (#932). The fix is live since that evening (`scan-menu` version 54, checked with a real scan), so scan the same menu again.
+  Why: tests use a stand-in for Google, so this is the first real scan through the new question.
+  **Done 2026-12-29:** Matt scanned the same menu on build 131 and the wines appeared. The server logged 40 wines in 5 seconds.
 Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
 
 - [x] **Decide on an outside penetration test** (2026-12-24, issue #594 pull request). Answer: after launch.
@@ -786,6 +748,12 @@ Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
   Why: until then shifts can't merge their own to-do and docs updates, so those keep waiting for you.
   Done 2026-12-26: the edit was refused from other chats, so both tasks were remade with the two approved edits and the old ones turned off (Matt, in chat: "remake it if needed").
 - [x] **OK the migration `20261230_wine_photo_urls_own_storage.sql`** (2026-12-25, #608). Done 2026-12-26, after Matt's approval in the night shift's chat: 0 of 54 wines failed the rule before, the rule is on and validated, and 54 wines remain. Checked on a Testuser wine inside a transaction that was rolled back: an outside address and an empty entry were refused, an address in our own storage was accepted. Not done: adding a photo through the app itself.
+- [x] **On the first TestFlight build that has the Capacitor update, open the app and sign in** (2026-12-24, issue #592). The update changes the native layer every screen runs on, and a browser can't show that.
+  1. Open the build from TestFlight. It should reach the welcome screen or your cellar as fast as before.
+  2. Sign out, then sign in the way you normally do. Your wines and their photos should load.
+  3. Tap "Find a bottle" on a wine, then "Privacy policy" in Settings. Both should open and close as before.
+  Why: if the update broke sign-in or launch, every iPhone user would hit it.
+  **Done 2026-12-29:** launch, sign-out and sign-in, "Find a bottle" and the privacy policy all worked on build 131 (Matt).
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
 Added 2026-12-24 by the day shift (10:10am ET; log on #457).
@@ -808,6 +776,13 @@ Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
 - [x] **Answer the launch plan** (2026-12-23, issue #547). Matt answered in chat on 2026-12-24: move the release date if the Apple organisation account isn't ready on 2027-01-15, and release iPhone without waiting for Android.
 - [x] **Choose the store image order and how they get uploaded** (2026-12-23, issue #514). Matt left it to the Growth agent on 2026-12-24: cellar, menu scan, wine, passport, friends, dragged into App Store Connect by hand. Nothing is uploaded yet.
 - [x] **Decide three things about the store screenshots** (2026-12-23, issue #514). Matt answered in chat on 2026-12-23: direction B, Terracotta Label; the fifth caption is "Your wine passport, stamped as you taste.", the other four stay; the iPhone shots go without the tab bar, on Claude's recommendation, with no fake bar and no simulator run. The set is built from those answers (`docs/store/SCREENSHOTS.md`).
+- [x] **Tell Claude which privacy messages are published in AdMob** (2026-12-23, issue #558). About 5 minutes, on a phone or computer.
+  1. Open https://admob.google.com and choose **Privacy & messaging**.
+  2. Look at **European regulations** and at **US states**. For each, note whether a message is published, and for which Decanti app (iPhone, Android).
+  3. Open **Apps** → Decanti (iPhone, then Android) → **Ad units** → the banner, and note whether **Automatic refresh** is on. Don't change it.
+  4. Send Claude both answers, or screenshots. Don't publish anything new yet: the build with #558 should be out first.
+  Why: if a European message is live, the shipped app is missing the link Google requires for changing or withdrawing consent. If none is live, European users get no consent form and the new row never shows. Refresh decides whether Google keeps requesting ads by itself while a banner is up, which matters when someone's refusal arrives late.
+  **Done 2026-12-29:** a European message is published for the iPhone and Android apps, now with "Do not consent" beside "Consent". No US states message. Banner automatic refresh is "Google optimized". What follows from this is in "Ads before launch".
 - [x] **Set up Google Search Console for decantiwine.com** (2026-12-23, issue #547; click-by-click directions are in [#598](https://github.com/RiddellMatt/WineRankingApp/issues/598), as you asked on 2026-12-24). Free, about 10 minutes, before release.
   1. Go to https://search.google.com/search-console and add a property of type **Domain**: `decantiwine.com`.
   2. Google shows a TXT record. Add it in Cloudflare, which hosts this domain's DNS since 2026-12-26 (decantiwine.com, DNS, add a record of type TXT, name `@`), then press Verify.
@@ -825,7 +800,22 @@ Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
 - [x] **No TestFlight or Play build until #462 is merged** (2026-12-22, from PR #461). Done: PR #471 merged on 2026-12-22 (`98413b5`), so this no longer holds builds back (the native checks queue still does). As merged: paid Pro lasts 7 days from the first app open that couldn't confirm the plan (your choice); buying, restoring or a promo code clears that clock; a profile load with no answer after 10 seconds counts as unconfirmed; a clock reset before every open is stopped at 140 unconfirmed opens. Tell Claude if you want any of the last three changed: `saveUnlockedPro` and the constants at the top of `src/pro.ts`.
 - [x] **Read and approve the App Store listing draft** (2026-12-22, issue #421, Growth trial run 1). Matt approved the exact before → after in chat. Claude sent it in one `asc-ops` run and read it back: name "Decanti: Wine Journal & Cellar", subtitle "Menu scanner & bottle ratings", keywords, promotional text, description (with the yearly price as $59.99, which is what the store charges), Food & Drink and Lifestyle, support and marketing links to decantiwine.com, and the privacy link moved to decantiwine.com. Nothing was submitted for review. Follow-ups: #439 (the app's "$60" label), #440 (support page and site copy).
 - [x] **Read the second licence inside Apple's logo download, and say it's fine** (2026-12-22, PR #489). Matt accepted the "Apple Design Resources License" file in chat on 2026-12-23, together with the merge of #489 and the fact that every app build now depends on Apple's download matching the recorded hash. If Apple changes that file, app builds stop until someone checks the new file and its licence and updates the hash.
+- [x] **Delete `tmp-resave-avatars` in Supabase** (2026-12-22, issue #411). Dashboard > Edge Functions > `tmp-resave-avatars` > Delete. Why it matters: only tidiness. It was a one-off that re-saved two profile photos, and it now does nothing (needs a sign-in, then answers 410). Claude can't delete functions through the connector.
+  **Done 2026-12-29:** Matt deleted it; the live function list no longer has it.
 - [x] **Decide: does an offline "Use basic scan" use up a free AI scan?** (2026-12-21, issue #334, PR #391) Decided 2026-12-21: no. Matt approved it as built in chat, along with the `scan_fallback_basic` analytics event (its only property is `kind`).
+- [x] **On the next TestFlight build, make one new account right after signing out** (2026-12-21, updated 2026-12-26, #393). About 2 minutes; no purchase needed.
+  1. In Decanti, go to More > Sign out. Don't close the app.
+  2. Create an account by email with a new `testdecanti+<suffix>@gmail.com` address, such as `testdecanti+tf2@gmail.com`. It's tagged as a test user by itself, so it doesn't count toward the 500.
+  3. Tell Claude the address. It checks that `signed_up` arrived with `app_env = release`.
+  Why: on 2026-12-26 a sign-up made right after a sign-out had no release label and didn't count toward the 500-user target. #750 fixes it and needs one look on a phone.
+  **Done 2026-12-29:** a sign-up right after a sign-out on build 131 arrived as `signed_up` with `app_env = release`.
+
+**The trial purchase no longer blocks the release** (Matt, 2026-12-26). It is an accepted risk: Claude checks the first real trial instead, which may be Apple's reviewer (`trial_started` in PostHog, a row in `pro_trials`, and the webhook's log).
+- Seen on TestFlight, 2026-12-26: `user_intent_set`, `paywall_viewed`, `checkout_started` with `trial = true`, and the 14-day trial on the button. A yearly Sandbox purchase without a trial reached the live webhook the same day and got 200.
+- Tested without a phone: the real `revenuecat-webhook` code for a trial starting, being cancelled, converting and ending (`scripts/revenuecat-webhook.test.ts`). The live database accepted the same writes for a test account, then they were undone.
+- Never seen: Apple and RevenueCat sending a real trial.
+
+If a Mac is ever at hand, the full test is: connect the iPhone to a Mac with Xcode once, so Settings > Privacy & Security shows Developer Mode, and turn it on. Sign out under Settings > your name > Media & Purchases (TestFlight uses that login until you do). Sign in with the Sandbox tester under Settings > Developer > Sandbox Apple Account, buy Yearly, then sign back in under Media & Purchases. Typing the tester's login into the purchase pop-up instead failed with "iTunes account creation not allowed".
 - [x] **OK and apply the `signed_up` claim migration** (2026-12-21, issue #396, PR #398). Matt approved it in chat. Claude applied `20261224_signup_event_claim.sql` to production through the Supabase connector and checked it: 0 of 19 profiles without the flag, `claim_signup_event` is security definer, anon can't run it, authenticated can, and the profile guard locks the column. It was applied before any build that includes the PR, as the order required.
 - [x] **Say OK to put the upload fixes live** (2026-12-21, issue #407, PR #408). Done by Claude on 2026-12-22 with your OK in chat. `share-cards` takes only PNGs up to 5 MB (an HTML upload got 415, a real card and its share page work). `scan-label` v47 and `scan-menu` v46 match `main`; live scans worked, and the photo was deleted after a scan and after a refused one. `clean-scan-uploads` answers 401 without the secret and is scheduled daily at 08:30 UTC. A first run by hand deleted the 7 scan photos over 24 hours old; the other 29 go in the scheduled run once they pass that age. The 2 profile photos stored before the fix were re-saved without camera metadata the same day (#411); neither had a location in it.
 - [x] **Add the Lowcountry roles plugin to your claude.ai account** (2026-12-20, claude-roles #16 and its pull request). Cloud sessions ignore the marketplace that `.claude/settings.json` declares: adding it needs the workspace trust dialog, which cloud sessions never show. So the `lowcountry` roles have never loaded in a cloud session, and every session falls back to running the role files by hand. Done 2026-12-21: a new WineRankingApp session listed the `lowcountry:*` agents and skills as plugin agents (synced from claude.ai), and `company-context` printed no setup warnings.
@@ -833,6 +823,13 @@ Added 2026-12-24 by the day shift (10:10pm ET; log on #457).
 - [x] **Merge PR #378** (2026-12-20, issue #375) Merged by Claude on 2026-12-20 at your request in chat; `main` now has the migration and regression test that match production.
 - [x] **Stripe cleanup: apply the migration and redeploy revenuecat-webhook** (2026-12-20, issue #367, PR #368) Done by Claude on 2026-12-20 with your OK: `20261221_drop_stripe_leftovers.sql` applied (no `stripe` columns or indexes left; `pro_trials` accepts `app_store`, `play_store`, `other`), and `revenuecat-webhook` deployed as v33 from `main` (JWT check still off; it answers 405 to GET and 401 to a POST without the secret).
 - [x] **Check that merging to `main` doesn't start a Codemagic build** (2026-12-19, spend guard PR) You saw no new builds on the dashboard after merging #333, and Claude's check of the build list a minute after the merge saw none either.
+- [x] **Move promo codes into the capped table, then deploy redeem-pro** (2026-12-19, promo code cap PR). Steps 1 to 3 are done; step 4 is yours.
+  1. ~~Apply migration `20261220_promo_code_caps.sql`~~ Done 2026-12-19: Claude applied it with your OK. The tables are empty, and signed-in users can't read them.
+  2. ~~Add the current codes~~ Done 2026-12-19: a one-off function copied the 1 code in `PRO_UNLOCK_CODES` server-side with a cap of 50 and no expiry, so it was never shown in chat. To add more later: `insert into promo_codes (code, max_redemptions, expires_at, note) values ('FRIENDS2027', 50, '2027-03-31', 'friends and family');` (null = no cap or no expiry; stored upper case). To switch one off: `update promo_codes set active = false where code = '...';`
+  3. ~~Deploy `redeem-pro`~~ Done 2026-12-19 (version 31, with your OK). A request without a session gets the function's own "Invalid session" error. Tried signed in the same day, from the free test account: five wrong codes each returned "That code is not valid.", the sixth "Too many tries. Try again tomorrow." The real code wasn't tried; `redeemed_count` is still 0 of 50.
+  4. Once it's live, in Supabase → Edge Functions: delete the `PRO_UNLOCK_CODES` secret, and delete the retired `import-promo-codes` function (it only returns 410 now).
+  Why: any current code unlocks Pro for unlimited accounts, so one public post gives Pro away for good.
+  **Done 2026-12-29:** Matt deleted the secret and the function. The live function list no longer has `import-promo-codes`; the secret's deletion is on Matt's word.
 - [x] **Start sessions that touch Codemagic or App Store Connect in the "WineRankingApp" environment** (2026-12-19, follow-up session) Confirmed 2026-12-19: this session ran there. Codemagic answered, `DECANTI_TEST_PASSWORD` was set, and the iOS simulator check, the asc-ops role probe and the test-account sign-in all ran (push-trigger removal PR).
 - [x] **Turn on Codemagic billing for Android emulator checks** (2026-12-19, issue #336) You turned it on (pay-as-you-go; Linux $0.045 a minute, 250 free Mac minutes a month stay). Claude hasn't yet re-run the Android check.
 - [x] **Confirm whether merging to `main` starts a Codemagic build** (2026-12-18, agent system setup, PR #320) Confirmed it doesn't, on 2026-12-19, from GitHub. Codemagic posts a check to the commit for every build it runs: the manual simulator and emulator runs on #351 and #333 show up. None of the 15 merges from #320 to #355 has an `ios-testflight` or `android-play-internal` check. The `triggering` blocks are still in `codemagic.yaml`, so a push webhook added in Codemagic later would start builds. Removed on 2026-12-19 (push-trigger removal PR), so a webhook can't start them either; builds start only through `native_checks.py`.

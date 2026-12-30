@@ -203,12 +203,13 @@ test('a progress reset clears that account\'s snooze, and leaves other accounts\
   assert.equal(memory.has('decanti.ranking-prompt-snoozed.guest'), false)
 })
 
-test('clearing the account on this phone drops every ranking snooze', () => {
+test('clearing the account on this phone drops its ranking snooze and the signed-out one, not another account’s (#768)', () => {
   memory.clear()
   ranking.snoozeRankingPrompt('user-a', T0)
+  ranking.snoozeRankingPrompt('user-b', T0)
   ranking.snoozeRankingPrompt(null, T0)
   memory.set('decanti.theme', 'classic')
-  clearLocal.clearLocalAccountData()
-  assert.deepEqual([...memory.keys()].filter((k) => k.includes('ranking-prompt')), [])
+  clearLocal.clearLocalAccountData('user-a')
+  assert.deepEqual([...memory.keys()].filter((k) => k.includes('ranking-prompt')), ['decanti.ranking-prompt-snoozed.user-b'])
   assert.equal(memory.get('decanti.theme'), 'classic')
 })

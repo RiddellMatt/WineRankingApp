@@ -793,9 +793,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     close()
     if (notice) setEndedNotice(notice)
     setPasswordRecovery(false)
-    void import('../lib/howWasIt').then((m) => m.cancelAllHowWasIt())
-    forgetFriendRequestAddresses()
-    resetAnalyticsUser()
+    // Deleting the account has already cleared what was its own; the rest is someone else's (#768).
+    if (!accountDeleted) {
+      void import('../lib/howWasIt').then((m) => m.cancelAllHowWasIt())
+      forgetFriendRequestAddresses()
+    }
+    resetAnalyticsUser(accountDeleted)
     await syncRevenueCatUser(null).catch(() => {})
   }
 

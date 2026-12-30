@@ -48,8 +48,24 @@ test('an empty sign-in names both missing fields in plain words', () => {
 test('a mistyped email and a short new password are caught before sending', () => {
   assert.deepEqual(
     authEntry.authFieldErrors({ mode: 'signup', displayName: 'Sam', email: 'sam@example', password: 'abc' }),
-    { email: 'Check the email address.', password: 'Use at least 6 characters.' },
+    { email: 'Check the email address.', password: 'Use at least 8 characters.' },
   )
+})
+
+test('a new password needs 8 characters: 7 is stopped, 8 goes through', () => {
+  const signUp = (password: string) =>
+    authEntry.authFieldErrors({ mode: 'signup', displayName: 'Sam', email: 'sam@example.com', password })
+  assert.deepEqual(signUp('a'.repeat(7)), { password: 'Use at least 8 characters.' })
+  assert.deepEqual(signUp('a'.repeat(8)), {})
+})
+
+test('signing in with an older, shorter password is not stopped', () => {
+  for (const length of [6, 7]) {
+    assert.deepEqual(
+      authEntry.authFieldErrors({ mode: 'signin', displayName: '', email: 'sam@example.com', password: 'a'.repeat(length) }),
+      {},
+    )
+  }
 })
 
 test('a password reset only needs the email', () => {

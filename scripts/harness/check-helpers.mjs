@@ -310,11 +310,14 @@ export const watchForFree = (page) => page.addInitScript((signs) => {
 }, FREE_SIGNS)
 export const assertNeverFree = async (page) => assert.deepEqual(await page.evaluate(() => window.freeSeen), [], 'a free-plan sign was drawn')
 
-/** Every request for account data from now on, in order (`GET /rest/v1/wines`), with the body for a write. */
-export function recordData(page) {
+/** Every request for account data from now on (or only once the next page has loaded: `fromNextLoad`), in order (`GET /rest/v1/wines`), with the body for a write. */
+export function recordData(page, { fromNextLoad = false } = {}) {
   const sent = []
+  // On a busy machine the page being left can still send its last requests just before it goes (#938).
+  let recording = !fromNextLoad
+  if (fromNextLoad) page.on('framenavigated', (frame) => (recording ||= frame === page.mainFrame()))
   page.on('request', (request) => {
-    if (request.method() !== 'OPTIONS' && isAccountData(request.url())) sent.push({ what: `${request.method()} ${new URL(request.url()).pathname}`, url: request.url(), body: request.postData() })
+    if (recording && request.method() !== 'OPTIONS' && isAccountData(request.url())) sent.push({ what: `${request.method()} ${new URL(request.url()).pathname}`, url: request.url(), body: request.postData() })
   })
   return sent
 }
@@ -1047,10 +1050,10 @@ export const offerWords = async (page) => (await guestOffer(page).locator('.rank
 /**
  * A guest with `guest` wines signs in to a free account that has `cellar` tried wines and `wishlist` bottles, and is
  * offered to bring theirs (#897). A guest's wine is a name, or a name and what else differs, oldest first.
- * `prepare(account, page)` runs just before the sign-in. `run(page, account, everyWine)`: `everyWine(names)` makes the
+ * `first(page)` runs as the guest, before the sign-in is begun. `prepare(account, page)` runs just before the sign-in. `run(page, account, everyWine)`: `everyWine(names)` makes the
  * account Pro, opens the app again and checks that it has what it had, plus those names, once each, with nothing left waiting.
  */
-export async function withGuestOffer({ guest: guestWines, cellar = 20, wishlist = 0, prepare, offered = true, ...options }, run) {
+export async function withGuestOffer({ guest: guestWines, cellar = 20, wishlist = 0, first, prepare, offered = true, ...options }, run) {
   const guest = importServer({ account: 'guest', cellar: 0, wishlist: 0 })
   guestWines.forEach((given, n) => {
     const [title, more] = [given].flat()
@@ -1067,6 +1070,7 @@ export async function withGuestOffer({ guest: guestWines, cellar = 20, wishlist 
   }
   await withApp({ account: 'guest', emailAccount: 'free', store: true, phone: 'ios', ...options, routes: bothServers(guest, account) }, async (page) => {
     await page.exposeFunction('harnessStoreLink', () => account.pro())
+    await first?.(page)
     await openSaveSheet(page)
     await startSignIn(page, GOOGLE)
     const signInTitle = await refuseLogin(page, GOOGLE)
