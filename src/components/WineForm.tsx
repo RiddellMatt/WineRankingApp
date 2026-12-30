@@ -44,7 +44,8 @@ import {
   releaseKeyboardFrameSoon,
   shouldDismissKeyboardOnScroll,
 } from '../lib/keyboardInset'
-import { canonicalVarietal, isListedVarietal, typeForVarietal, varietalFitsType } from '../lib/wineVarietals'
+import { labelTypeAndGrape } from '../lib/labelScanType'
+import { varietalFitsType } from '../lib/wineVarietals'
 import { guessWineType } from '../lib/wineTypeGuess'
 import { IconCamera } from './icons/UiIcons'
 import { wineTypePillClass } from '../lib/wineTypePill'
@@ -163,6 +164,8 @@ export function WineForm({
   const [type, setType] = useState<WineType | null>(initial?.type ?? null)
   // A prefilled wine without a type had nothing to guess from, so it isn't guessed again here (#537).
   const [typeTouched, setTypeTouched] = useState(Boolean(initial))
+  /** The type the person tapped: a scan never changes it, even one that was already reading (#745). */
+  const tappedTypeRef = useRef<WineType | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(editingExisting)
   const [varietal, setVarietal] = useState(initial?.varietal ?? '')
   const [region, setRegion] = useState(initial?.region ?? '')
@@ -518,48 +521,31 @@ export function WineForm({
       setVintage(String(scan.vintage))
       found.push('vintage')
     }
-    const scannedVarietal = !varietal.trim()
-      ? scan.varietal
-        ? canonicalVarietal(scan.varietal)
-        : scan.name && isListedVarietal(scan.name)
-          ? canonicalVarietal(scan.name)
-          : ''
-      : ''
     if (scan.region && !region.trim()) {
       setRegion(scan.region)
       found.push('region')
     }
-    let nextType = type
-    if (scan.type && !initial) {
-      nextType = scan.type
-      found.push('type')
-    } else if (!initial && !scan.type && scannedVarietal) {
-      const inferred = typeForVarietal(scannedVarietal)
-      if (inferred) {
-        nextType = inferred
-        found.push('type')
-      }
-    }
-    if (!initial && scannedVarietal && nextType && !varietalFitsType(scannedVarietal, nextType)) {
-      const inferred = typeForVarietal(scannedVarietal)
-      if (inferred) nextType = inferred
-    }
-    const varietalToApply =
-      scannedVarietal && (!nextType || varietalFitsType(scannedVarietal, nextType)) ? scannedVarietal : ''
-    if (varietalToApply) {
-      setVarietal(varietalToApply)
-      found.push('varietal')
-    }
-    if (nextType !== type) {
-      setType(nextType)
+    const keptType = initial ? type : tappedTypeRef.current
+    const scanned = labelTypeAndGrape({ scan, fromAi: mode === 'ai', keptType, hasGrape: Boolean(varietal.trim()) })
+    if (!initial && scanned.type) {
+      setType(scanned.type)
       // The label said what it is. Keep it unless the person changes it.
-      if (nextType) setTypeTouched(true)
+      setTypeTouched(true)
+      found.push('type')
+    }
+    if (scanned.varietal) {
+      setVarietal(scanned.varietal)
+      found.push('varietal')
     }
     // Only flag what this scan actually filled in.
     const unsure = uncertain.filter((field) => found.includes(field))
     setUnsureFields(unsure)
     if (unsure.some((field) => field !== 'name' && field !== 'type')) setDetailsOpen(true)
-    if (found.length === 0) {
+    if (found.length === 0 && tappedTypeRef.current && (scan.type || scan.varietal || scan.name)) {
+      // It was read, but everything it says was typed or tapped already.
+      setScanState('done')
+      setScanSummary('The scan had nothing to add to what you entered.')
+    } else if (found.length === 0) {
       setScanState('failed')
       setScanSummary("Couldn't read anything useful — try a straighter, closer photo in good light.")
     } else {
@@ -1080,6 +1066,7 @@ export function WineForm({
                   className={`type-chip${type === t ? ` selected ${wineTypePillClass(t)}` : ''}`}
                   onClick={() => {
                     setType(t)
+                    tappedTypeRef.current = t
                     setTypeTouched(true)
                     clearUnsure('type')
                     setVarietal((current) => (varietalFitsType(current, t) ? current : ''))
