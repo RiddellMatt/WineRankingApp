@@ -277,8 +277,8 @@ export async function bulkUpsertWines(
     const batch = rows.slice(i, i + UPSERT_BATCH)
     waitAgain?.(photoWaitMs(JSON.stringify(batch)))
     const write = getSupabase().from('wines').upsert(batch)
-    const { error } = await (signal ? write.abortSignal(signal) : write)
-    if (error) throw error
+    const { error, status } = await (signal ? write.abortSignal(signal) : write)
+    if (error) throw Object.assign(error, { status })
   }
   waitAgain?.()
   if (rows.some((row) => row.status === 'tried' && Number(row.rating) > 0)) {

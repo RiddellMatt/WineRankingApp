@@ -11,9 +11,9 @@ interface Props {
   /** The limit they are short of. */
   list: 'cellar' | 'wishlist' | 'account'
   pro: boolean
-  /** Offered before, and an earlier tap to add them didn't get them in. */
-  again?: boolean
-  /** "Not now" ends this offer. */
+  /** Offered before: an earlier tap to add them was refused, or nobody knows. */
+  again?: 'refused' | 'unanswered'
+  /** Closing the sheet, however that is done, ends the offer of some of them. */
   last?: boolean
   busy?: boolean
   onUpload: () => void
@@ -29,7 +29,7 @@ interface Props {
  * or its own when the account is empty. Says up front when a free account has
  * room for fewer than they have, or for none.
  */
-export function UploadLocalWinesSheet({ total, fitsFree, list, pro, again = false, last = false, busy = false, onUpload, onUpgrade, onDismiss, onLater }: Props) {
+export function UploadLocalWinesSheet({ total, fitsFree, list, pro, again, last = false, busy = false, onUpload, onUpgrade, onDismiss, onLater }: Props) {
   const overCap = !pro && fitsFree < total
   const noRoom = overCap && fitsFree === 0
   const plural = (n: number) => `${n} wine${n === 1 ? '' : 's'}`
@@ -70,13 +70,14 @@ export function UploadLocalWinesSheet({ total, fitsFree, list, pro, again = fals
             Bring your wines with you?
           </h2>
           <p className="rank-reveal-lead">
-            {again && (total === 1 ? "Your wine wasn't added last time. " : "Your wines weren't added last time. ")}
+            {again === 'refused' && (total === 1 ? "Your wine wasn't added last time. " : "Your wines weren't added last time. ")}
+            {again === 'unanswered' && `We couldn't tell if your ${total === 1 ? 'wine was' : 'wines were'} added last time. `}
             {noRoom
               ? `You have ${plural(total)} on this device. Your free ${list} has no room for ${total === 1 ? 'it' : 'them'}. ${total === 1 ? 'It stays' : 'They stay'} on this device and ${total === 1 ? 'goes' : 'go'} in as soon as you go Pro.`
               : overCap
                 ? `You have ${plural(total)} on this device. Your free ${list} has room for ${fitsFree}, so we'll bring ${fitsFree === 1 ? 'that one' : 'those'} now. ${othersWait(total - fitsFree)}`
                 : `You have ${plural(total)} on this device. Add ${total === 1 ? 'it' : 'them'} to your account so ${total === 1 ? "it's" : "they're"} backed up and on every device you sign in to.`}
-            {last && !noRoom && ' If you choose "Not now", we won\'t ask again.'}
+            {last && !noRoom && ` If you close this without adding ${total === 1 ? 'it' : 'them'}, we won't ask again.`}
           </p>
         </div>
         <div className="rank-reveal-footer">

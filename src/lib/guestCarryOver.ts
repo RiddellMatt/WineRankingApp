@@ -20,6 +20,8 @@ interface CarryOver {
   toGuest?: boolean
   /** The account that tapped to add them. They are its own from then on, and wait here until they are in (#946). */
   acceptedBy?: string
+  /** That tap got none of them in, for certain. Without it, nobody knows. */
+  refused?: true
 }
 
 /** The list as the app has it, after a change the phone had no room to save. It counts while the app is open. */
@@ -43,7 +45,7 @@ function load(): CarryOver[] {
   }
 }
 
-/** False when the phone couldn't keep them. */
+/** False when the phone couldn't keep them: what it had saved is still there, as it was. */
 function write(list: CarryOver[]): boolean {
   try {
     if (list.length === 0) localStorage.removeItem(KEY)
@@ -51,17 +53,13 @@ function write(list: CarryOver[]): boolean {
     unsaved = null
     return true
   } catch {
-    // Too full for photos that were never uploaded: the wines matter more.
-    const light = list.map((c) => ({ ...c, wines: c.wines.map((w) => ({ ...w, photos: w.photos?.filter((url) => !url.startsWith('data:')) })) }))
-    try {
-      localStorage.setItem(KEY, JSON.stringify(light))
-      unsaved = null
-      return true
-    } catch {
-      // Storage blocked: the wines stay on the guest account.
-      return false
-    }
+    return false
   }
+}
+
+/** Without the photos that were never uploaded, apart from those in `keep`. */
+function light(list: CarryOver[], keep: ReadonlySet<string>): CarryOver[] {
+  return list.map((c) => ({ ...c, wines: c.wines.map((w) => ({ ...w, photos: w.photos?.filter((url) => !url.startsWith('data:') || keep.has(url)) })) }))
 }
 
 /** A change to what is kept already: a phone too full to save it must not undo it (#946). */
@@ -71,13 +69,17 @@ function store(list: CarryOver[]): void {
 
 /** With the wines that wait for Pro, which stay marked as picked from a file (#877). */
 export function saveGuestCarryOver(fromUserId: string, wines: Wine[]): void {
-  const others = load().filter((c) => c.fromUserId !== fromUserId)
+  const before = load()
+  const others = before.filter((c) => c.fromUserId !== fromUserId)
   const withOnly = (carried: HeldWine[]) => (carried.length > 0 ? [...others, { fromUserId, wines: carried }] : others)
   const have = new Set(wines.map((wine) => wine.id))
   const held = (loadHeldBackWines(fromUserId) ?? []).filter((wine) => !have.has(wine.id))
     .map((wine): HeldWine => (wine.fromFile ? { ...plainWine(wine), fromFile: true } : plainWine(wine)))
+  // Too full for photos that were never uploaded: the wines matter more. Photos kept here already go last.
+  const saved = new Set(before.flatMap((c) => c.wines.flatMap((wine) => wine.photos ?? [])))
+  const keep = (list: CarryOver[]) => write(list) || write(light(list, saved)) || write(light(list, new Set()))
   // No room for both: the cellar matters more.
-  if (!write(withOnly([...wines, ...held])) && held.length > 0) write(withOnly(wines))
+  if (!keep(withOnly([...wines, ...held])) && held.length > 0) keep(withOnly(wines))
 }
 
 const goneListeners = new Set<(wineIds: ReadonlySet<string>) => void>()
@@ -110,12 +112,13 @@ export function forgetDeletedAccount(userId: string): void {
 
 /**
  * This account tapped to add the wines it was shown. Noted before anything is sent, which may fail or never be
- * answered (#946). False when the phone had no room to save that.
+ * answered (#946). Noted again with `refused` when it is certain that none got in. False when the phone had no
+ * room to save that.
  */
-export function acceptGuestCarryOver(forUserId: string, shown: Shown): boolean {
+export function acceptGuestCarryOver(forUserId: string, shown: Shown, refused = false): boolean {
   const ids = idsOf(shown)
   for (const id of ids) tapped.add(id)
-  store(load().map((c) => (c.offeredTo === forUserId && c.wines.some((wine) => ids.has(wine.id)) ? { ...c, acceptedBy: forUserId } : c)))
+  store(load().map((c) => (c.offeredTo === forUserId && c.wines.some((wine) => ids.has(wine.id)) ? { ...c, acceptedBy: forUserId, refused: refused || undefined } : c)))
   return unsaved === null
 }
 
@@ -151,10 +154,17 @@ export function offerGuestCarryOver(
   return offered.length > 0 ? offered : null
 }
 
-/** Offered again: it tapped to add all of these before the app was last closed, and they didn't get in (#946). */
-export function isRepeatOffer(forUserId: string, shown: Shown): boolean {
-  const accepted = new Set(load().filter((c) => c.offeredTo === forUserId && c.acceptedBy === forUserId).flatMap((c) => c.wines.map((wine) => wine.id)))
-  return shown.length > 0 && shown.every(({ id }) => accepted.has(id) && !tapped.has(id))
+/**
+ * What the sheet says about earlier launches (#946). `again`: it tapped to add all of these then, and they were
+ * refused, or nobody knows. `last`: some were tapped then or since, and closing the sheet ends the offer of at least one.
+ */
+export function earlierTries(forUserId: string, shown: Shown): { again?: 'refused' | 'unanswered'; last: boolean } {
+  const accepted = new Map(load().filter((c) => c.offeredTo === forUserId && c.acceptedBy === forUserId).flatMap((c) => c.wines.map((wine) => [wine.id, c.refused])))
+  const again = shown.length > 0 && shown.every(({ id }) => accepted.has(id) && !tapped.has(id))
+  return {
+    again: again ? (shown.every(({ id }) => accepted.get(id)) ? 'refused' : 'unanswered') : undefined,
+    last: shown.some(({ id }) => accepted.has(id)) && shown.some(({ id }) => !tapped.has(id)),
+  }
 }
 
 /** Takes these wines out of what is kept for this account. The rest stays as it is. */

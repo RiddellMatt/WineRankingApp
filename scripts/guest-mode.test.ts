@@ -83,7 +83,7 @@ test('"Not now" straight after a failed Add keeps the wines for the next launch,
   app.saveGuestCarryOver('first', [wine])
   app.offerGuestCarryOver('ann', () => 'for-ann')
   app.acceptGuestCarryOver('ann', shown)
-  assert.equal(app.isRepeatOffer('ann', shown), false, 'the sheet that was tapped on')
+  assert.deepEqual(app.earlierTries('ann', shown), { again: undefined, last: false }, 'the sheet that was tapped on')
   app.forgetDeletedAccount('first')
   app.declineGuestCarryOver('ann', shown)
   assert.equal(app.offerGuestCarryOver('ann'), null, 'not again before the next launch')
@@ -91,7 +91,7 @@ test('"Not now" straight after a failed Add keeps the wines for the next launch,
 
   app = await relaunch()
   assert.deepEqual(ids(app.offerGuestCarryOver('ann', () => 'other')), ['for-ann'], 'with the same ids, so none goes in twice')
-  assert.equal(app.isRepeatOffer('ann', shown), true)
+  assert.deepEqual(app.earlierTries('ann', shown), { again: 'unanswered', last: true })
   app.declineGuestCarryOver('ann', shown)
   assert.equal((await relaunch()).offerGuestCarryOver('ann'), null, 'a clear answer')
 })
@@ -138,7 +138,7 @@ test('an answer to a second guest\u2019s offer leaves the wines put off in the s
     app = await relaunch()
     const left = app.offerGuestCarryOver('ann')
     assert.deepEqual(ids(left), answer.includes('failed') ? ['for-ann', 'second'] : ['for-ann'], `${answer}: at the next launch`)
-    assert.equal(app.isRepeatOffer('ann', left!), true)
+    assert.equal(app.earlierTries('ann', left!).again, 'unanswered')
   }
 })
 
@@ -228,4 +228,108 @@ test('wines one account accepted are not the next one\u2019s until it accepts th
   offerGuestCarryOver('ann', () => 'for-ann')
   declineGuestCarryOver('ann', shown)
   assert.equal(offerGuestCarryOver('ann'), null, 'her first answer is no')
+})
+
+test('the next launch says "weren\u2019t added" only when that is certain for all of them (#946)', async () => {
+  for (const [taps, again] of [
+    [[false], 'unanswered'], // sent, and the app was closed
+    [[false, true], 'refused'],
+    [[false, true, false], 'unanswered'], // tapped again after that
+  ] as const) {
+    store.clear()
+    let app = await relaunch()
+    app.saveGuestCarryOver('first', [wine])
+    app.offerGuestCarryOver('ann', () => 'for-ann')
+    for (const refused of taps) app.acceptGuestCarryOver('ann', shown, refused)
+    app = await relaunch()
+    assert.deepEqual(app.earlierTries('ann', shown), { again, last: true })
+  }
+})
+
+test('the last line is for any sheet with wines tapped before, where closing it ends the offer of one (#946)', async () => {
+  let app = await relaunch()
+  app.saveGuestCarryOver('first', [wine])
+  app.offerGuestCarryOver('ann', () => 'for-ann')
+  assert.deepEqual(app.earlierTries('ann', shown), { again: undefined, last: false }, 'a first offer reads as it did')
+  app.acceptGuestCarryOver('ann', shown)
+  app.declineGuestCarryOver('ann', shown)
+  app.saveGuestCarryOver('third', [wine])
+  app.offerGuestCarryOver('ann', () => 'new')
+  app = await relaunch()
+  const mixed = app.offerGuestCarryOver('ann')!
+  assert.deepEqual(ids(mixed), ['for-ann', 'new'])
+  assert.deepEqual(app.earlierTries('ann', mixed), { again: undefined, last: true })
+  app.acceptGuestCarryOver('ann', mixed)
+  assert.equal(app.earlierTries('ann', mixed).last, false, 'after a tap they are asked about again')
+})
+
+const KEY = 'decanti.guest-carry-over.v1'
+const photo = (of: string) => `data:image/jpeg;base64,${of.repeat(4000)}`
+const withPhoto = (of: string): Wine => ({ ...wine, photos: [photo(of), 'https://photos/uploaded'] })
+/** What the phone itself has, whatever the open app has in memory. */
+const savedPhotos = () => (JSON.parse(store.get(KEY) ?? '[]') as { wines: Wine[] }[]).flatMap((c) => c.wines.map((w) => w.photos))
+
+/** A phone with room for `spare` more characters than it holds now. */
+async function withRoomFor(spare: number, run: () => unknown) {
+  const { setItem } = localStorage
+  const size = () => [...store].reduce((sum, [key, value]) => sum + key.length + value.length, 0)
+  const most = size() + spare
+  localStorage.setItem = (key: string, value: string) => {
+    if (size() - (store.has(key) ? key.length + store.get(key)!.length : 0) + key.length + value.length > most) throw new Error('QuotaExceededError')
+    store.set(key, value)
+  }
+  try {
+    await run()
+  } finally {
+    localStorage.setItem = setItem
+  }
+}
+
+test('no answer on an almost full phone costs a photo that was never uploaded (#946)', async () => {
+  type App = typeof import('../src/lib/guestCarryOver')
+  const steps: Record<string, (app: App) => void> = {
+    'the offer itself': (app) => void app.offerGuestCarryOver('ann', () => 'for-ann'),
+    'the offer, to a guest': (app) => void app.offerGuestCarryOver('ann', () => 'for-ann', true),
+    'Add, cut off': (app) => void app.acceptGuestCarryOver('ann', shown),
+    'Add, refused': (app) => {
+      app.acceptGuestCarryOver('ann', shown)
+      app.acceptGuestCarryOver('ann', shown, true)
+    },
+    'Add, refused, Not now': (app) => {
+      app.acceptGuestCarryOver('ann', shown)
+      app.acceptGuestCarryOver('ann', shown, true)
+      app.declineGuestCarryOver('ann', shown)
+    },
+    'the guest saves their account': (app) => app.keepOfferFor('ann'),
+    'another guest is deleted': (app) => app.forgetDeletedAccount('someone'),
+    'an answer about other wines': (app) => app.answerGuestCarryOver('ann', [{ id: 'other' }]),
+  }
+  for (const [step, run] of Object.entries(steps)) {
+    for (const spare of [0, 1, 10, 20, 40, 60, 100, 200, 1000]) {
+      store.clear()
+      const app = await relaunch()
+      app.saveGuestCarryOver('first', [withPhoto('A')])
+      if (!step.startsWith('the offer')) app.offerGuestCarryOver('ann', () => 'for-ann')
+      await withRoomFor(spare, () => run(app))
+      const at = `${step}, room for ${spare}`
+      assert.deepEqual(savedPhotos(), [[photo('A'), 'https://photos/uploaded']], at)
+      const next = (await relaunch()).offerGuestCarryOver('ann')
+      assert.deepEqual(next?.map((w) => w.photos), [[photo('A'), 'https://photos/uploaded']], at)
+    }
+  }
+})
+
+test('a guest\u2019s wines that don\u2019t fit give up their own photos before those kept already (#946)', async () => {
+  const both = async (spare: number) => {
+    store.clear()
+    const app = await relaunch()
+    app.saveGuestCarryOver('first', [withPhoto('A')])
+    await withRoomFor(spare, () => app.saveGuestCarryOver('second', [withPhoto('B')]))
+    return savedPhotos()
+  }
+  const uploaded = 'https://photos/uploaded'
+  assert.deepEqual(await both(9000), [[photo('A'), uploaded], [photo('B'), uploaded]])
+  assert.deepEqual(await both(1000), [[photo('A'), uploaded], [uploaded]])
+  // Or the second guest's wines would be lost.
+  assert.deepEqual(await both(0), [[uploaded], [uploaded]])
 })

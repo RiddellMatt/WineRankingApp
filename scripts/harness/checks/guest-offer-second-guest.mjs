@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { SECOND_USER_ID } from '../backend.mjs'
-import { BUSY, GOOGLE, broughtNames, heldNames, nextGuest, offerButton, offerGone, offerWords, offeredAgain, proSheetOf, signOut, startSignIn, guestOffer, withGuestOffer } from '../check-helpers.mjs'
+import { GOOGLE, REFUSED, broughtNames, heldNames, nextGuest, offerButton, offerGone, offerWords, offeredAgain, proSheetOf, signOut, startSignIn, guestOffer, tab, withGuestOffer } from '../check-helpers.mjs'
 import { finishSignIn } from '../index.mjs'
 import { WINE_STORAGE_KEY } from '../../../src/brand.ts'
 
@@ -13,7 +13,7 @@ const names = (account, wines) => account.all().map((row) => row.name).filter((e
 
 /** "Add" is refused, then "Not now". */
 async function putOff(page, account) {
-  account.before = ({ method }) => (method === 'POST' ? BUSY : undefined)
+  account.before = ({ method }) => (method === 'POST' ? REFUSED : undefined)
   await offerButton(page, 'Add 2 wines').click()
   await page.locator('.toast').filter({ hasText: "Couldn't upload your wines" }).first().waitFor({ timeout: 10_000 })
   account.before = undefined
@@ -49,6 +49,19 @@ export const check = async () => {
       assert.deepEqual([broughtNames(account), await offeredAgain(page)], [FIRST, false], answer)
     })
   }
+  // Closed with a tab tap instead, both guests' wines are on one sheet next time. Closing that one is final for the new one.
+  await withGuestOffer({ cellar: 3, guest: FIRST }, async (page, account) => {
+    await putOff(page, account)
+    await nextGuest(page, ['New 1'])
+    assert.ok(!(await offerWords(page)).includes("won't ask again"), 'a first offer reads as it did')
+    await tab(page, 'Cellar')
+    await offerGone(page)
+    assert.equal(await offeredAgain(page), true)
+    assert.match(await offerWords(page), /^You have 3 wines .* If you close this without adding them, we won't ask again\.$/)
+    await offerButton(page, 'Not now').click()
+    await offerGone(page)
+    assert.equal(await offeredAgain(page), false)
+  })
   // The offer of this device's own wines, to the same account while it is empty.
   for (const answer of ['Not now', 'Add 1 wine']) {
     await withGuestOffer({ cellar: 0, guest: FIRST }, async (page, account) => {

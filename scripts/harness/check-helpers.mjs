@@ -439,6 +439,8 @@ export const expectWaitingForPro = (page, count, timeout = 12_000) => page.locat
 export const SAVED_UNTIL_PRO = 'Saved on this phone. It reaches your account once Pro is linked.'
 export const unsentGone = (page, timeout = 12_000) => unsentLine(page).waitFor({ state: 'detached', timeout })
 export const BUSY = { status: 503, body: { message: 'Service Unavailable' } }
+/** The database itself says no: nothing was saved. */
+export const REFUSED = { status: 400, body: { code: '23514', message: 'violates check constraint' } }
 /** Notes which wine and photo requests the app cancelled, and each time it says points were earned. */
 export const watchSends = (page) => page.evaluate(() => {
   window.cancelled = []
