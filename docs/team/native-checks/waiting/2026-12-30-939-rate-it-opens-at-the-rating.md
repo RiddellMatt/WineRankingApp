@@ -1,0 +1,1 @@
+- [ ] iOS, then Android (no run of its own) · #939 · open a tried wine with no score and tap Rate it: the form comes up with the whole rating in view and doesn't jump · if wrong: people land at the top of the form or past the rating · added 2026-12-30.
