@@ -28,7 +28,7 @@ Exported share cards (wine and year) are always the Red look, whatever the app's
 
 Status messages are neutral grey, never gold or red, so they don't read as errors.
 
-The website (`public/site.css`) is the exception for gold: its text links are `--gold-soft` and underlined, because the accent red is too dark to read as text on its dark background. Its buttons still use `--accent`, and footer links stay dim (`--text-dim`).
+The website (`public/site.css`) is the exception for gold: its text links are `--gold-soft` and underlined, because the accent red is too dark to read as text on its dark background. Its buttons still use `--accent`, and footer links stay dim (`--text-dim`). The home page is the exception to the dark ground: full-width bands in `--accent`, `--gold`, `--bg` and a pale pink, with its own three headline sizes (`--headline-*`) and cropped pictures of the real app, never drawn ones. Gold is a ground there, always with dark text.
 
 Store screenshots are the exception for the accent: their captions stand in `--on-accent` on a solid band of the White theme's `--accent` (`docs/store/SCREENSHOTS.md`). No screen in the app uses a fill that large.
 
@@ -44,6 +44,7 @@ Store screenshots are the exception for the accent: their captions stand in `--o
 
 - Card radius: `--radius` (14px). Pills and chips: 999px.
 - Cards are flat: a surface colour and a 1px border. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the story-style year recap and scroll-edge fades (a short fade to the surface colour at the edge of a scroll box, only while more content is below).
+- **Stats sections sit on the page, not on cards.** Each opens with its finding as the heading; a card there means it can be tapped. Counts are columns, comparisons are distances from the person's average, and a figure resting on one wine is drawn hollow (`src/components/InsightsVisuals.tsx`).
 
 ## Icons
 

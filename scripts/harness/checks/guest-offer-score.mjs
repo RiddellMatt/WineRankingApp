@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { SECOND_USER_ID, USER_ID } from '../backend.mjs'
-import { BUSY, DOWN, guestOffer, heldNames, later, offerButton, offerGone, withGuestOffer } from '../check-helpers.mjs'
+import { BUSY, DOWN, guestOffer, heldNames, later, offerButton, offerGone, offeredAgain, withGuestOffer } from '../check-helpers.mjs'
 
 export const name = 'guest offer: a picked score goes onto the account’s unrated copy, with no second wine and no free place, whatever fails or changes meanwhile (#939)'
 
@@ -45,6 +45,20 @@ export const check = async () => {
     assert.equal(await guestOffer(page).count(), 1)
     assert.deepEqual(copies(account), [[id, 0, null, 'theirs']])
     down = false
+    await bring(page)
+    await offerGone(page)
+    await settled(page, account, scored(id))
+  })
+
+  // Failed, then "Not now": a score is still something to add, so it is offered again at the next launch (#946).
+  await offer(async (page, account, id) => {
+    account.before = (request) => (rateRead(request) ? DOWN : undefined)
+    await bring(page)
+    await later(2000)
+    await offerButton(page, 'Not now').click()
+    await offerGone(page)
+    account.before = undefined
+    assert.equal(await offeredAgain(page), true)
     await bring(page)
     await offerGone(page)
     await settled(page, account, scored(id))

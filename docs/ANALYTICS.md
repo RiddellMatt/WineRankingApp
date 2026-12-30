@@ -12,7 +12,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
    - Codemagic `decanti_env` group (iOS and Android builds)
 5. EU project only: also set `VITE_POSTHOG_HOST=https://eu.i.posthog.com` in the same places.
 6. **Trial results (server).** Trial starts, cancellations and trial-to-paid happen in the App Store, so the `revenuecat-webhook` function sends them. Add the same `phc_…` key as a Supabase function secret: **Supabase → Edge Functions → Secrets → `POSTHOG_KEY`** (and `POSTHOG_HOST` for an EU project). Then redeploy `revenuecat-webhook`. Without the secret these events are simply not sent.
-7. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too. Edge functions send their failures as `$exception` with `platform = server` and `function` (the function's name) through `captureServerError` in `supabase/functions/_shared/posthog.ts`. They carry no user id or person profile, so they're sent whatever the opt-out. They need the `POSTHOG_KEY` secret too. Two alerts email you: **Error spike** (more than 3 errors of any kind in an hour) and **Edge function failed** (any server error in an hour).
+7. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too. When the app fails on a scan's answer (#936), it sends one handled error with `source = scan_results`: the error's kind, where in the code it was thrown, and how many wines were read and failed (`wines`, `wines_failed`). The original message is never sent, because it can quote the menu (`src/lib/scanErrorReport.ts`). Edge functions send their failures as `$exception` with `platform = server` and `function` (the function's name) through `captureServerError` in `supabase/functions/_shared/posthog.ts`. They carry no user id or person profile, so they're sent whatever the opt-out. They need the `POSTHOG_KEY` secret too. Two alerts email you: **Error spike** (more than 3 errors of any kind in an hour) and **Edge function failed** (any server error in an hour).
 
 ## Events
 
@@ -37,7 +37,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `purchase_restored` | Restore purchases finds Pro | `store` |
 | `promo_redeemed` | A promo code unlocks Pro | |
 | `menu_scan_completed` | AI menu scan returns | `pro`, `wines_found`, `free_remaining` |
-| `menu_scan_failed` | AI menu scan errors | `reason` (`pro_required`, `quota_exceeded`, …) |
+| `menu_scan_failed` | AI menu scan errors | `reason` (`pro_required`, `quota_exceeded`, …; `app_error` when the server answered and the app then failed) |
 | `shelf_scan_completed` | AI shop-shelf scan returns | `pro`, `wines_found` (this photo), `more_photos` (added to an earlier shelf photo), `free_remaining` |
 | `shelf_scan_failed` | AI shop-shelf scan errors | `reason` |
 | `label_scan_completed` | AI label scan returns | `pro` |

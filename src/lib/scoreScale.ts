@@ -57,6 +57,11 @@ export function formatAverageNumber(value: number): string {
   return (Math.round(value * 10) / 10).toFixed(1)
 }
 
+/** The average as people see it, so comparisons never disagree with the screen. */
+export function shownAverage(value: number): number {
+  return Number(formatAverageNumber(value))
+}
+
 /** Averages are not forced onto a quarter step. */
 export function formatScoreAverage(value: number): string {
   if (!(value > 0)) return '—'

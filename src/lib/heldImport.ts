@@ -256,6 +256,22 @@ export function fullNow(count: number): string {
   return `Your free account is full now. ${count === 1 ? 'The wine stays' : `The ${count.toLocaleString()} wines stay`} on this device and ${count === 1 ? 'goes' : 'go'} in as soon as you go Pro.`
 }
 
+/**
+ * After a try that failed and then "Not now" on the offer (#946). `unsure`: no answer came, so some may be in.
+ * `next`: they are offered again at the next launch, wait for Pro, or stay here; null when none of that is certain.
+ */
+export function notAdded(count: number, unsure: boolean, next: 'asked' | 'pro' | 'here' | null): string {
+  const one = count === 1
+  const said = unsure ? `We couldn't tell if your ${one ? 'wine was' : 'wines were'} added.` : `Your ${one ? "wine wasn't" : "wines weren't"} added.`
+  const what = next === 'asked'
+    ? "we'll ask again next time you open Decanti."
+    : next === 'pro'
+      ? `${one ? 'it goes' : 'they go'} in as soon as you go Pro.`
+      : next === 'here' ? `${one ? "it's" : "they're"} still on this device.` : null
+  if (what === null) return said
+  return unsure ? `${said} If not, ${what}` : `${said} ${what[0].toUpperCase()}${what.slice(1)}`
+}
+
 /** What happens to the ones that didn't go in. */
 export function othersWait(count: number): string {
   return `${count === 1 ? 'The other one stays' : `The other ${count.toLocaleString()} stay`} on this device and ${count === 1 ? 'goes' : 'go'} in as soon as you go Pro.`

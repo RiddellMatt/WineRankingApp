@@ -200,6 +200,21 @@ export function aiScanOffFailure(): ScanFailure {
   return limitFailure(AI_SCAN_CONSENT_COPY.shelfOffTitle, AI_SCAN_CONSENT_COPY.shelfOffDetail, AI_SCAN_OFF)
 }
 
+/**
+ * The server read the photo, then the app failed on its answer (#936): not the
+ * photo's fault, and not the connection's.
+ */
+export function appFailure(): ScanFailure {
+  return {
+    title: "Couldn't show your wines",
+    detail: 'Your photo was fine. Something went wrong in the app. Try again in a moment.',
+    anotherPhoto: false,
+    retrySame: true,
+    scanKept: false,
+    reason: 'app_error',
+  }
+}
+
 /** The on-device reader itself failed (not a connection problem). */
 export function deviceFailure(): ScanFailure {
   return {

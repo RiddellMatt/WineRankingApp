@@ -39,7 +39,7 @@ Before you build, restyle, polish or review any screen, sheet, component or styl
 
 ## Reviewing design and dev reels
 
-When reviewing a reel or video, use the `reel-review` skill (`.claude/skills/reel-review/`). It lists what to check against. Judge suggestions by how they'd feel on an iPhone.
+When reviewing a reel or video, use the `reel-review` skill (`.claude/skills/reel-review/`). It lists what to check against. Judge suggestions for all current and future work, not only Decanti, and try a promising free tool before turning it down for our own version. Judge app UI by how it would feel on an iPhone.
 
 ## Scouting Reddit for ideas
 

@@ -35,6 +35,7 @@ import { ShopForWine } from './ShopForWine'
 import { MenuScanError, scanMenuWithAi, type MenuScanMode } from '../lib/menuScanApi'
 import {
   aiScanOffFailure,
+  appFailure,
   deviceFailure,
   failureOnPlan,
   freeScansAfter,
@@ -45,6 +46,7 @@ import {
   scanRequestFailure,
   shelfNeedsProFailure,
 } from '../lib/scanFailure'
+import { reportScanError } from '../lib/scanErrorReport'
 import { aiScanConsent, useAiScanConsent } from '../lib/aiScanConsent'
 import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
 import { chooseAiScan } from '../lib/aiScanConsentSync'
@@ -291,6 +293,8 @@ export function MenuScan({
     session.beforeScan = state.phase === 'results' ? state : { phase: 'idle' }
     setState({ phase: 'scanning', pct: 15, mode: 'ai', linking: link })
     let sentAt = 0
+    /** The server has read the photo, so what fails from here on is the app. */
+    let answered = false
     try {
       if (link) {
         const linked = await onLinkPro?.()
@@ -308,10 +312,12 @@ export function MenuScan({
       sentAt = performance.now()
       const { wines: parsed, remaining } = await scanMenuWithAi(file, mode, controller.signal)
       if (controller.signal.aborted) return
-      setState({ phase: 'scanning', pct: 85, mode: 'ai' })
-      const results = withPhoto(append, parsed, basisRef.current)
+      answered = true
+      // Before anything can fail: the server has counted this scan.
       const freeLeft = freeScansAfter({ kind: 'answered', remaining }, pro)
       if (freeLeft != null) setFreeScansLeft(freeLeft)
+      setState({ phase: 'scanning', pct: 85, mode: 'ai' })
+      const results = withPhoto(append, parsed, basisRef.current)
       if (mode === 'shelf') {
         track({
           name: 'shelf_scan_completed',
@@ -338,6 +344,14 @@ export function MenuScan({
     } catch (err) {
       // Cancelled: the state is already back where it was.
       if (controller.signal.aborted) return
+      if (answered) {
+        console.warn('Could not show the scanned wines', err)
+        reportScanError(err, "The scan's answer could not be shown")
+        const failure = appFailure()
+        track({ name: mode === 'shelf' ? 'shelf_scan_failed' : 'menu_scan_failed', props: { reason: failure.reason } })
+        setState({ phase: 'failed', failure, mode, retry: file, viaAi: true })
+        return
+      }
       const online = isOnline()
       const scanError = err instanceof MenuScanError ? err : null
       if (scanError?.code === 'not_configured' && online) {
