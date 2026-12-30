@@ -393,3 +393,74 @@ test('the store saying no ends what it said before, but not a purchase made sinc
   order.storeSaysFree('a', asked)
   assert.equal(order.answer('a', FREE).isPro, true)
 })
+
+/** A launch load asks the store, is started over, and the new load reads "free". */
+function startedOver() {
+  const order = createProfileOrder()
+  const asked = order.start()
+  const free = order.start()
+  order.heardFree('a', free)
+  return { order, asked, free }
+}
+
+test('the server confirming the store check outranks a "free" it gave before and nobody has used yet (#908)', () => {
+  const { order, asked, free } = startedOver()
+  const inFlight = order.start()
+  assert.equal(order.take('a', asked, true), false, 'without the confirmation')
+  order.serverConfirmed('a', asked)
+  assert.equal(order.take('a', asked, true), true)
+  assert.equal(order.take('a', free), false)
+  assert.equal(order.take('b', free), true, 'another account')
+  // One that comes after it counts, even if it was asked for before.
+  order.heardFree('a', inFlight)
+  assert.equal(order.take('a', asked, true), false)
+  assert.equal(order.take('a', inFlight), true)
+  assert.equal(order.take('a', order.start()), true)
+})
+
+test('a confirmation asked for before a later answer that settled it changes nothing (#908)', () => {
+  for (const since of ['paid', 'inactive', 'signed out', 'used'] as const) {
+    const { order, asked, free } = startedOver()
+    if (since === 'paid') order.answer('a', PAID)
+    if (since === 'inactive') order.storeSaysFree('a', order.start())
+    if (since === 'signed out') order.forgetStore()
+    if (since === 'used') order.take('a', free)
+    order.serverConfirmed('a', asked)
+    assert.equal(order.take('a', asked, true), false, since)
+    assert.equal(order.take('a', free), true, since)
+  }
+})
+
+test('a later store check that says no brings the "free" back, an earlier one does not (#908)', () => {
+  const { order, asked, free } = startedOver()
+  const later = order.start()
+  order.serverConfirmed('a', asked)
+  order.storeSaysFree('a', asked - 1)
+  assert.equal(order.take('a', free), false)
+  order.storeSaysFree('a', later)
+  assert.equal(order.take('a', asked, true), false)
+  assert.equal(order.take('a', free), true)
+})
+
+test('three loads: whichever confirmation comes, every "free" from before it is out of date (#908)', () => {
+  for (const which of [0, 1]) {
+    const { order, asked, free } = startedOver()
+    const checks = [asked, order.start()]
+    const third = order.start()
+    order.heardFree('a', third)
+    order.serverConfirmed('a', checks[which])
+    assert.equal(order.take('a', checks[which], true), true)
+    assert.deepEqual([order.take('a', free), order.take('a', third)], [false, false])
+  }
+})
+
+test('Pro the server confirmed late still runs out like any other (#908)', () => {
+  const { order, asked } = startedOver()
+  order.serverConfirmed('a', asked)
+  assert.equal(applyProfilePlan('a', order.answer('a', { isPro: true, proUntil: iso(-1) }, false), NOW), true)
+  noteUnconfirmedOpen('a', true, NOW)
+  assert.deepEqual([saved('a', at(PRO_TRUST_DAYS)), saved('a', at(PRO_TRUST_DAYS + 1))], [true, false])
+  // Not a purchase the server hasn't heard of: its next "free" ends it, a trial or invite that is over included.
+  assert.equal(applyProfilePlan('a', order.answer('a', { isPro: false, proUntil: iso(-1) }), NOW), false)
+  assert.equal(store.size, 0)
+})
