@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { DOWN, RUN_OUT, assertConfirmed, holdReads, isPro, later, openEditProfile, planServer, setPlan, withApp } from '../check-helpers.mjs'
+import { closeApp } from '../settled.mjs'
 
 export const name = 'plan: a later step that fails takes nothing back, nor does it undo a name saved meanwhile (#475)'
 
@@ -8,9 +9,10 @@ export const check = async () => {
     const server = planServer('pro')
     const held = holdReads(server)
     await withApp({ account: 'pro', routes: server.routes }, async (page) => {
+      const open = await closeApp(page)
       await setPlan(page, RUN_OUT)
       held.at(2)
-      await page.reload()
+      await open()
       await held.asked
       await isPro(page)
       const input = await openEditProfile(page)

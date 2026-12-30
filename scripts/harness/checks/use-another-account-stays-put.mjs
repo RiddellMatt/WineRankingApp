@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { DEAD, EMAIL_FORMS, LEFT, WAYS_IN, fillEmail, later, renewing, skipAhead, spots, strangersAt, waitToLeave, welcomeWithSaved, withApp } from '../check-helpers.mjs'
+import { DEAD, EMAIL_FORMS, LEFT, WAYS_IN, fillEmail, later, renewing, skipAhead, spots, strangersAt, waitToLeave, withApp } from '../check-helpers.mjs'
+import { welcomeWithSaved } from '../settled.mjs'
 
 export const name = 'the message, "Use another account" and the line after leaving never move the button that was tapped, or put another in its place (#452)'
 
