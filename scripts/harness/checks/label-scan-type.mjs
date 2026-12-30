@@ -30,6 +30,10 @@ const PRINTED = [
   [['Cabernet Sauvignon', 'Imported by Hill Wines', 'Port Washington, NY'], 'Red', 'Cabernet Sauvignon'],
   [['Cascina delle Rose', 'Barbaresco', 'Nebbiolo'], 'Red', 'Nebbiolo'],
   [['Château Cheval Blanc', 'Merlot', 'Cabernet Franc'], 'Red', 'Cabernet Franc'],
+  // Words about the wine that name a style leave the grape's type.
+  [['Oak Ridge', 'Pinot Noir', 'Extended skin contact gives', 'deep colour'], 'Red', 'Pinot Noir'],
+  [['Bodega Sur', 'Malbec', 'Vino Fino Tinto', 'Mendoza'], 'Red', 'Malbec'],
+  [['Tenuta Alta', 'Sangiovese', 'Fino a 18 mesi in botte'], 'Red', 'Sangiovese'],
   // Below the two lines kept as winery and name.
   [['Hill House', 'Cuvee Anna', 'Pinot Noir', 'Brut'], 'Sparkling', 'Pinot Noir'],
 ]
@@ -112,6 +116,23 @@ export const check = async () => {
     assert.doesNotMatch(await summary(page).innerText(), /type|varietal|grape/)
     assert.equal(await typeMarked(page), 0, 'no mark on Type')
     // Nothing left for a second scan to fill in, but it did read the label.
+    await scan(page)
+    assert.equal(await summary(page).innerText(), 'The scan had nothing to add to what you entered.')
+    await closeForm(page)
+
+    // A rescan that changes nothing says so, with no type tapped.
+    await openForm(page)
+    label = { type: 'Red', varietal: 'Merlot' }
+    await scan(page)
+    await scan(page)
+    assert.equal(await summary(page).innerText(), 'The scan had nothing to add to what you entered.')
+    await closeForm(page)
+    // A winery typed first, and a scan that reads only that.
+    await openForm(page)
+    await shown(page)
+    await tapType(page, 'White')
+    await page.getByLabel(/Winery|Producer/).first().fill('Hill Estate')
+    label = { name: null }
     await scan(page)
     assert.equal(await summary(page).innerText(), 'The scan had nothing to add to what you entered.')
     await closeForm(page)

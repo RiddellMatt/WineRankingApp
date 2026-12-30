@@ -531,21 +531,23 @@ export function WineForm({
       setType(scanned.type)
       // The label said what it is. Keep it unless the person changes it.
       setTypeTouched(true)
-      found.push('type')
+      if (scanned.type !== type) found.push('type')
     }
     if (scanned.varietal) {
       setVarietal(scanned.varietal)
       found.push('varietal')
     }
     // Only flag what this scan actually filled in.
-    const unsure = uncertain.filter((field) => found.includes(field))
+    // A type the scan states again stays marked, though it changed nothing.
+    const unsure = uncertain.filter((field) => found.includes(field) || (field === 'type' && !initial && scanned.type != null))
     setUnsureFields(unsure)
     if (unsure.some((field) => field !== 'name' && field !== 'type')) setDetailsOpen(true)
-    if (found.length === 0 && tappedTypeRef.current && (scan.type || scan.varietal || scan.name)) {
-      // It was read, but everything it says was typed or tapped already.
+    const read = scan.name || scan.winery || scan.vintage || scan.region || scan.varietal || scan.type
+    if (found.length === 0 && unsure.length === 0 && read) {
+      // It was read, but the form has everything it says already.
       setScanState('done')
       setScanSummary('The scan had nothing to add to what you entered.')
-    } else if (found.length === 0) {
+    } else if (found.length === 0 && unsure.length === 0) {
       setScanState('failed')
       setScanSummary("Couldn't read anything useful — try a straighter, closer photo in good light.")
     } else {

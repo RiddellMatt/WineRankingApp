@@ -100,6 +100,88 @@ test('an address is not a Port, and a Port is', () => {
   assert.equal(labelStyleType('Ramato\nPinot Grigio'), 'Orange')
 })
 
+/** A still wine, and words about it that name a style: a note, an address, an importer or a name. */
+const STILL: [string, WineType][] = [
+  // From the review of the first build.
+  ['Oak Ridge\nPinot Noir\nExtended skin contact gives\ndeep colour', 'Red'],
+  ['Bodega Sur\nMalbec\nVino Fino Tinto\nMendoza', 'Red'],
+  ['Tenuta Alta\nSangiovese\nFino a 18 mesi in botte', 'Red'],
+  ['Sauvignon Blanc\nBright, sparkling acidity', 'White'],
+  ['Chardonnay\nFrom chalk soils like those of Champagne', 'White'],
+  ['Ripasso\nCorvina\nRefermented on the skins of Amarone and Recioto', 'Red'],
+  ['Zinfandel\nwith a port-like finish', 'Red'],
+  ['Grillo\nImbottigliato da Feudo Alto, Marsala (TP), Italia', 'White'],
+  ['Merlot\nProduzido por Serra Alta, Porto Alegre', 'Red'],
+  ['Shiraz\nImported by ABC Champagne & Wine Co.', 'Red'],
+  ['Champagne Creek\nChardonnay', 'White'],
+  ['Old Port Road\nSyrah', 'Red'],
+  ['Tenuta Porto\nPrimitivo', 'Red'],
+  ['Nebbiolo\nnotes of tar, rose, and cherry', 'Red'],
+  ['Cabernet Sauvignon\npairs well with a Port wine sauce', 'Red'],
+  ['Bodega Cava Alta\nMalbec', 'Red'],
+  ['Domaine Fino\nMalbec', 'Red'],
+  ['Touriga Nacional\nDouro\nVila Nova de Gaia - Porto', 'Red'],
+  // English.
+  ['Merlot\nAromas of dried orange and sherry', 'Red'],
+  ['Pinot Noir\nLong skin contact.', 'Red'],
+  ['Pinot Noir\nThe palate is silky, with\nChampagne-like lift', 'Red'],
+  ['Syrah\nDecant like a fine old Port', 'Red'],
+  ['Merlot\nsparkling acidity', 'Red'],
+  ['Cabernet Sauvignon\nMadeira Valley', 'Red'],
+  ['Merlot\nSherry Lane Vineyard', 'Red'],
+  ['Syrah\nBest with\nsherry trifle', 'Red'],
+  // Italian.
+  ['Barbera\nAffinato in botti fino alla primavera', 'Red'],
+  ['Sangiovese\nPerfetto con formaggi e vin santo', 'Red'],
+  ['Merlot\nIdeale con\ncantucci e vin santo', 'Red'],
+  ['Chardonnay\nPiù elegante di uno spumante', 'White'],
+  ['Merlot\nVia Marsala 12, Verona', 'Red'],
+  // Spanish and Portuguese.
+  ['Tempranillo\nCriado en cava durante 12 meses', 'Red'],
+  ['Tempranillo\nSabor fino y elegante', 'Red'],
+  ['Albariño\nVino fino de Rías Baixas', 'White'],
+  ['Garnacha\nElaborado por Bodegas Cava Sur, Zaragoza', 'Red'],
+  ['Grenache\nEstagio de seis meses em\nmadeira.', 'Red'],
+  // French.
+  ['Syrah\nÉlevé en fûts, une finale de porto', 'Red'],
+  ['Cabernet Franc\nCuvée des Amis\nComme un vieux porto', 'Red'],
+  ['Pinot Gris\nMis en bouteille par Maison Champagne Frères', 'White'],
+]
+
+test('a note, an address, an importer or a name leaves a still wine the grape’s type', () => {
+  for (const [text, type] of STILL) {
+    assert.equal(phone(text).type, type, text)
+    assert.equal(phone(text.toUpperCase()).type, type, `${text}, in capitals`)
+  }
+})
+
+test('a list of flavours is a description', () => {
+  assert.equal(phone('Nebbiolo\ncherry, rose, violet').type, 'Red')
+  assert.equal(phone('Nebbiolo\nfruta madura, rose y violeta').type, 'Red')
+})
+
+test('a label that names its style is still read', () => {
+  for (const [text, type] of [
+    ['Hill\nSkin Contact\nPinot Gris', 'Orange'],
+    ['Fino\nJerez', 'Fortified'],
+    ['Prosecco Superiore DOCG\nValdobbiadene', 'Sparkling'],
+    ['Moët & Chandon\nChampagne\nPinot Noir', 'Sparkling'],
+    ['Louis Roederer Champagne', 'Sparkling'],
+    ['Taylor’s 10 Year Old Tawny Port', 'Fortified'],
+    ['Crémant de Loire\nChenin Blanc', 'Sparkling'],
+    ['Vin Santo del Chianti', 'Dessert'],
+    ['Recioto della Valpolicella\nCorvina', 'Dessert'],
+    ['Cava Brut Nature\nPenedès', 'Sparkling'],
+    ['Manzanilla\nSanlúcar de Barrameda', 'Fortified'],
+    ['Florio\nMarsala Superiore', 'Fortified'],
+    ['Château Doisy\nSauternes', 'Dessert'],
+    ['Inniskillin\nVidal Icewine', 'Dessert'],
+    ['Gran Feudo\nRosado', 'Rosé'],
+    ['Rosé of Pinot Noir', 'Rosé'],
+    ['Korbel Extra Dry\nCalifornia Champagne', 'Sparkling'],
+  ] as const) assert.equal(phone(text).type, type, text)
+})
+
 test('a type the person tapped is not touched, and a grape that does not fit it is left out', () => {
   for (const scan of [(kept: WineType) => ai({ type: 'Red', varietal: 'Merlot' }, kept), (kept: WineType) => phone('Hill House\nMerlot', kept)]) {
     assert.deepEqual(scan('White'), { type: null, varietal: '' })
