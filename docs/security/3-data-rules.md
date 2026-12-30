@@ -17,7 +17,7 @@ The database and photos are in Supabase's Canada (Central) region (Live). "Accou
 | Push token, phone's time zone, a random ID for the install (used for invites) | Account; the token and time zone go sooner if Apple or Google says the token no longer works | Live: `push_device_tokens`, `profile_devices`. Code: `register-push-token`, `dispatch-notification-push` |
 | Trial dates, Pro status, promo code used | Account | Live: `pro_trials`, `promo_code_redemptions` |
 | Guest accounts nobody comes back to | No clean-up | Live: job list |
-| Database backups | Unknown | Not checked: Supabase dashboard only |
+| Database backups | Made daily, kept 7 days. Photos aren't in them, so a lost photo can't be brought back | Record: Matt read the Supabase dashboard on 2026-12-29 |
 
 Photos are redrawn before upload, which drops hidden details such as where they were taken (Code: [`imageResize.ts`](../../src/lib/imageResize.ts)).
 
@@ -53,7 +53,7 @@ The same terms say only Paid Services may be used when making an app available t
 
 ## Privacy laws that may apply
 
-**Not legal advice.** General knowledge, not checked by a lawyer or against the current law. Which countries the app will be sold in: Not checked, App Store Connect only.
+**Not legal advice.** General knowledge, not checked by a lawyer or against the current law. Decanti is set to be sold in the United States only (Record: Matt changed it from all countries on 2026-12-29).
 
 | Where | Law | Why it may matter |
 |---|---|---|

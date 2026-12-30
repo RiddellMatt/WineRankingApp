@@ -13,7 +13,8 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). How sign-in 
 | The server's own shortest password is 8 characters too. | Record: read in the Supabase dashboard on 2026-12-29 |
 | Passwords known from other sites' leaks are refused. | Live: Supabase's advisor no longer warns that this is off. Record: turned on by 2026-12-12 |
 | A password reset uses a 6-digit code or a link sent by email. | Code: [`passwordReset.ts`](../../src/lib/passwordReset.ts), `password-reset.test.ts` |
-| How long a reset code works, and whether a new email must be confirmed. | Not checked: Supabase dashboard only |
+| A reset code works for 1 hour. | Record: Matt read the Supabase dashboard on 2026-12-29 |
+| A new account's email address is **not** confirmed: anyone can sign up with an address that isn't theirs. Changing the address later does need confirming. | Record: Matt read the Supabase dashboard on 2026-12-29. Open in #931 |
 | Google, and Apple on Android, open in the phone's browser, not inside the app. Apple on iPhone uses Apple's own sheet. | Code: [`mobileOAuth.ts`](../../src/lib/mobileOAuth.ts), [`appleSignIn.ts`](../../src/lib/appleSignIn.ts) |
 | There is no second sign-in step (two-factor) for users. | Code: none in `src/`. Live: no account has one |
 
@@ -23,7 +24,7 @@ Checked 2026-12-24. What the proof words mean: [README](README.md). How sign-in 
 |---|---|
 | A session is kept in the app's own storage on the phone and renews by itself, so people stay signed in until they sign out or the server ends it. | Code: [`capacitorAuthStorage.ts`](../../src/lib/capacitorAuthStorage.ts), [`savedSession.ts`](../../src/lib/savedSession.ts) |
 | No session has a fixed end date today. | Live: `auth.sessions` |
-| How long each pass lasts before it renews, and any limit on idle time. | Not checked: Supabase dashboard only |
+| Each pass lasts 1 hour before it renews. There is no limit on idle time, and a renewal key used twice is caught. | Record: Matt read the Supabase dashboard on 2026-12-29 |
 | Signing out ends the session on every device. If the phone is offline it leaves the phone at once and the server is told later. | Code: `endSession(everywhere = true)` in `AuthContext.tsx`, `savedSession.ts`, `auth-sign-out.test.ts` |
 | Android doesn't put the session in backups. | Code: `allowBackup="false"` in [`AndroidManifest.xml`](../../android/app/src/main/AndroidManifest.xml) |
 | Deleting the account ends all its sessions. | Code and live: `delete-account` signs out everywhere before it removes the account; the deployed copy matches |

@@ -4,7 +4,7 @@ Checked 2026-12-24 and 2026-12-25. What the proof words mean: [README](README.md
 
 ## Mismatches for Matt
 
-Between the app and the policy, the [privacy manifest](../../ios/App/App/PrivacyInfo.xcprivacy) or the App Privacy answers planned in [launch readiness](../LAUNCH_READINESS.md) (section b.2). The list is as found; [where each stands](#where-each-stands) says what was done. What is entered in App Store Connect: Not checked, no record of it here.
+Between the app and the policy, the [privacy manifest](../../ios/App/App/PrivacyInfo.xcprivacy) or the App Privacy answers planned in [launch readiness](../LAUNCH_READINESS.md) (section b.2). The list is as found; [where each stands](#where-each-stands) says what was done. App Store Connect: 12 data types published on 2026-12-29, matching launch readiness (Record: checked by screenshot).
 
 1. **Photos.** The manifest says they aren't linked to the person. Wine and profile photos are stored under the account.
 2. **Location.** The manifest and answers say coarse. "Use current location" sends the position unrounded, which Apple counts as precise at three or more decimals.
