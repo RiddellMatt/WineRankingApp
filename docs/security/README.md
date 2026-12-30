@@ -13,7 +13,7 @@ Five short pages for launch (issue #594), plus the list of privacy mismatches. E
 
 ## How to read the proof
 
-Everything was checked on the night of 2026-12-24 against `main` at `ddd8587`; corrections after review were checked on 2026-12-25. Each proof starts with one of these words:
+Everything was checked on the night of 2026-12-24 against `main` at `ddd8587`; corrections after review were checked on 2026-12-25. Lines that changed since were checked on 2026-12-29 and 2026-12-30, against GitHub, the live migration and function lists, and the settings Matt read out. Each proof starts with one of these words:
 
 - **Code:** read in the named file, or shown by the named test.
 - **Live:** read that night from the running service, without changing anything: the Supabase project, the PostHog project settings or GitHub.

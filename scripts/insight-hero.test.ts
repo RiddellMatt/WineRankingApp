@@ -144,3 +144,16 @@ test('biggest splurge can be a glass when that pour cost more', () => {
   assert.equal(splurge.name, 'Rare pour')
   assert.equal(leaders.formatInsightWinePrice(splurge, 'splurge'), '$45 glass')
 })
+
+test('biggest splurge gives the price alone while the wine has no score (#939)', () => {
+  const label = (partial: Partial<Wine>) => leaders.splurgeLabel(wine({ id: 'a', name: 'A', bottlePrice: 140, ...partial }), 'balanced')
+  assert.equal(label({ ratingEnjoyment: 0 }), '$140 bottle')
+  assert.equal(label({ ratingEnjoyment: 0, ratingValue: 8 }), '$140 bottle')
+  assert.equal(label({ ratingEnjoyment: 9.25 }), '$140 bottle, 9.25/10')
+})
+
+test('a wine with no score stays out of the averages until it is rated (#939)', () => {
+  const rated = wine({ id: 'a', name: 'A', ratingEnjoyment: 6 })
+  assert.equal(hero.usualEnjoyment([rated, wine({ id: 'b', name: 'B', ratingEnjoyment: 0 })]), 6)
+  assert.equal(hero.usualEnjoyment([rated, wine({ id: 'b', name: 'B', ratingEnjoyment: 9 })]), 7.5)
+})

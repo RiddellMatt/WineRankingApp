@@ -16,7 +16,7 @@ import { COMPLETED_REGIONS, DETAIL_WINE, INVENTED, MENU, routes, SCANS_LEFT } fr
 // @ts-expect-error plain JavaScript, no types
 import { SETS, SHOTS, THEMES, UNWANTED } from './store/shots.mjs'
 // @ts-expect-error plain JavaScript, no types
-import { captionFacts, captionProblems, contrast, FILES, holdsCapture, windowOf, windowProblems, wordProblems } from './store/compose.mjs'
+import { captionFacts, captionProblems, contrast, FILES, holdsCapture, noteProblems, windowOf, windowProblems, wordProblems } from './store/compose.mjs'
 // @ts-expect-error plain JavaScript, no types
 import { COLOURS, LAYOUT } from './store/direction.mjs'
 // @ts-expect-error plain JavaScript, no types
@@ -162,7 +162,7 @@ test('the committed store set is whole, and the stores would take it (#514)', ()
   const expected = [...['ios-6.3', 'ios-6.9', 'play'].flatMap((set) => names.map((name) => `${set}/${name}`)), 'play/feature-graphic.png']
   const found = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => statSync(join(folder, name)).isFile()).sort()
   assert.deepEqual(found, ['manifest.json', ...expected].sort())
-  type Entry = { file: string; commit: string; theme: string; width: number; height: number; caption: string; alt?: string; sha256: string }
+  type Entry = { file: string; commit: string; theme: string; width: number; height: number; caption: string; note?: string; alt?: string; sha256: string }
   const manifest = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { clean: boolean; files: Entry[] }
   assert.equal(manifest.clean, true)
   assert.deepEqual(manifest.files.map(({ file }) => file).sort(), expected.sort())
@@ -175,9 +175,9 @@ test('the committed store set is whole, and the stores would take it (#514)', ()
     assert.equal(sha256(png), entry.sha256, `${entry.file} was changed by hand: run npm run store:screenshots`)
     assert.deepEqual([entry.width, entry.height], [width, height])
     assert.match(entry.commit, /^[0-9a-f]{40}$/)
-    // A caption or alt text changed in the code needs a new set.
+    // A caption, note or alt text changed in the code needs a new set.
     const now = FILES.find((one: Entry) => one.file === entry.file)
-    assert.deepEqual([entry.theme, entry.caption, entry.alt], [now.theme, now.caption, now.alt], `${entry.file} is older than its caption, theme or alt text`)
+    assert.deepEqual([entry.theme, entry.caption, entry.note, entry.alt], [now.theme, now.caption, now.note, now.alt], `${entry.file} is older than its caption, note, theme or alt text`)
   }
 })
 
@@ -188,6 +188,19 @@ test("a finished store image's words are the approved ones, on two lines, with a
   assert.match(wordProblems({ ...play, lines: ['Scan a wine list.', 'See what matches your tastes.'] })[0], /has the caption/)
   assert.match(wordProblems({ ...play, lines: ['Scan a wine list.', 'See what matches', 'your taste.'] })[0], /3 lines/)
   for (const alt of [undefined, 'Photo of a cellar', 'x'.repeat(141)]) assert.match(wordProblems({ ...play, alt })[0], /needs alt text/)
+  for (const note of [undefined, 'Likely scores cost extra.']) assert.match(wordProblems({ ...play, note })[0], /says what needs Decanti Pro/)
+})
+
+test('the note under a caption must be seen, readable and on its label (#514)', () => {
+  const seen = { solid: 40, contrast: 5.36 }
+  const box = { size: 3, bottom: 16 }
+  const problems = (measured: object, where: object = {}) => noteProblems({ ...seen, ...measured }, { ...box, ...where }, { width: 100, block: 17 }).join('; ')
+  assert.equal(problems({}), '')
+  // Hidden, in the label's colour or wholly under the app's picture: no pixel of it is left.
+  assert.match(problems({ solid: 0 }), /can't be seen/)
+  assert.match(problems({ contrast: 4.4 }), /contrast of 4.40/)
+  assert.match(problems({}, { size: 2.7 }), /under 2.8% of the width/)
+  assert.match(problems({}, { bottom: 18 }), /note that runs off its label/)
 })
 
 test('a finished store image may not cut what its caption is about, a line of text, or show the tab bar (#514)', () => {

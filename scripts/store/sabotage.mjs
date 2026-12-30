@@ -20,7 +20,7 @@ const CASES = [
   ['a price with visibility hidden', '.wine-price { visibility: hidden !important }', /04-wine.*\.wine-price 1 is hidden/],
   ['notes at opacity 0', '.wine-notes { opacity: 0 !important }', /04-wine.*\.wine-notes 1 is hidden or at opacity 0/],
   ['scores in transparent text', '.score-readout-num { color: transparent !important }', /02-cellar.*score-readout-num 1 can't be seen/],
-  ['the paid lock with visibility hidden', '.predicted-score.is-locked { visibility: hidden !important }', /01-menu-scan.*is-locked 1 is hidden/],
+  ['the likely score with visibility hidden', '.predicted-score { visibility: hidden !important }', /01-menu-scan.*predicted-score 1 is hidden/],
   ['wine names with their lower half clipped away', '.wine-name { clip-path: inset(0 0 50% 0) !important }', /02-cellar.*wine-name 1 can't be seen/],
   ['a price with something over its top half', '.wine-price { position: relative } .wine-price::after { content: ""; position: absolute; inset: 0 0 50% 0; background: var(--surface) }', /04-wine.*\.wine-price 1 can't be seen/],
   ['cards that run off the right', '.wine-card { width: calc(100% + 60px) !important; max-width: none !important }', /02-cellar.*a side cuts through/],
