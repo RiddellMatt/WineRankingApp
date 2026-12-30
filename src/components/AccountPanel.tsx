@@ -223,7 +223,7 @@ export function AccountPanel({
     onInfo: setProfileInfo,
   })
   const { path, storeIap, canCheckout, restoreBusy } = checkout
-  const freeScans = useFreeScansLeft()
+  const freeScans = useFreeScansLeft(userId)
   const iapSetupHint = checkout.setupHint
   const visibleCodeError = codeError || checkout.error
   const [myTrial, setMyTrial] = useState<MyTrial | null>(null)
@@ -928,7 +928,7 @@ export function AccountPanel({
                     </div>
                   </>
                 )}
-                {signedIn && (
+                {signedIn && freeScans !== null && (
                   <div className="sub-usage-row">
                     <span>Free AI scans</span>
                     <span>

@@ -8,6 +8,7 @@ import { freeAiScansFor } from '../_shared/scanQuota.ts'
 import {
   assertProAndScanQuota,
   reserveScan,
+  scanIdFrom,
   ScanPreflightError,
   type ScanReservation,
 } from '../_shared/scanPreflight.ts'
@@ -192,6 +193,7 @@ Deno.serve(async (req) => {
         quota,
         'pro_required',
         'quota_exceeded',
+        scanIdFrom(body?.scanId),
       )
       metrics.durationMsPreflight = Date.now() - preflightStart
       metrics.durationMsImage = Date.now() - preflightStart

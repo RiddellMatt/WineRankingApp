@@ -13,9 +13,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
-- [ ] [#990](https://github.com/RiddellMatt/WineRankingApp/pull/990): A free AI scan the app couldn't show doesn't count
 - [ ] [#995](https://github.com/RiddellMatt/WineRankingApp/pull/995): Render checks and the expired-guest flow wait for the state they need (#556)
-- [ ] [#1019](https://github.com/RiddellMatt/WineRankingApp/pull/1019): A clearer sign-off page for the screen-by-screen design audit
 
 ### Do now, on your phone
 
@@ -69,6 +67,13 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] **Look through the list of email accounts** (2026-12-30, #931, night shift). About 3 minutes, before the App Store release. Supabase → Authentication → Users: check that you recognise every account that signs in by email. Tell Claude about any you don't; don't delete one yourself. Why: Confirm email has been off so far, so nobody had to show that an address was theirs.
 - [ ] **Resend: turn off tracking and check the plan** (2026-12-30, #931, night shift). About 3 minutes. Resend → Domains → your domain: turn off click tracking and open tracking. Then check which plan you're on: the free one allows 100 emails a day, which is enough for testing but may not be for launch day. Why: tracking can break the links and codes in sign-in emails, and past the limit people can't sign up by email or reset a password.
 - The other steps (the two email templates, then the switch itself) wait for the app change in #931. Claude lists them when it's ready.
+
+### The new Stats screen on your iPhone (#994)
+
+- [ ] **Look at Stats in the next TestFlight build** (2026-12-30, PR #1005). About 2 minutes, in a build made after 2026-12-30.
+  1. Open Profile, then Stats, with your own cellar.
+  2. Check that the headline matches the numbers under it, the dots are easy to read, and tapping best value and biggest splurge opens their lists.
+  Why: it was checked in a browser at both iPhone sizes, never on a real phone, and some of your averages will differ from the old screen.
 
 ### Ads before launch (#558)
 
