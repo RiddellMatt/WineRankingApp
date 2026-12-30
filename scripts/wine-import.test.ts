@@ -548,14 +548,38 @@ const prices = (...written: string[]) => {
 }
 
 test('the other prices of a column say what a comma is (#879)', () => {
-  assert.deepEqual(prices('24,125', '12,50'), [[24.13, 12.5], 0])
-  assert.deepEqual(prices('12,500', '1.200,50 €', '9,9'), [[12.5, 1200.5, 9.9], 0])
-  assert.deepEqual(prices('24,125', '1 200,50'), [[24.13, 1200.5], 0])
-  // Nothing settles it, or the comma marks thousands.
-  assert.deepEqual(prices('12,500', '1,200', '24.50'), [[12500, 1200, 24.5], 0])
-  assert.deepEqual(prices('12,500', '1,200.00'), [[12500, 1200], 0])
-  // Both kinds in one column: blank and counted.
-  assert.deepEqual(prices('24,125', '1,200.00', '12,50'), [[null, 1200, 12.5], 1])
+  // [column, saved]: null is left blank, and every null is counted.
+  const mixes: [string, string[], (number | null)[]][] = [
+    ['one kind only: thousands', ['12,500', '1,200', '24.50', '950'], [12500, 1200, 24.5, 950]],
+    ['one kind only: decimals', ['12,50', '9,9', '1.200,50 €', '30'], [12.5, 9.9, 1200.5, 30]],
+    ['one with three digits beside a decimal', ['24,125', '12,50'], [24.13, 12.5]],
+    ['the same, beside a thousands space', ['24,125', '1 200,50'], [24.13, 1200.5]],
+    ['mostly decimal, one with three digits', ['12,50', '9,90', '24,125', '14,25', '20'], [12.5, 9.9, 24.13, 14.25, 20]],
+    ['mostly decimal, one that reads as thousands', ['12,50', '9,90', '1,200', '14,25'], [12.5, 9.9, null, 14.25]],
+    ['the same, not ending in 0', ['12,50', '9,90', '1,275', '14,25'], [12.5, 9.9, null, 14.25]],
+    ['mostly decimal, two with three digits', ['12,50', '9,90', '24,125', '31,375', '14,25'], [12.5, 9.9, null, null, 14.25]],
+    ['mostly decimal, one that settles itself', ['12,50', '9,90', '1,200.00', '24,125'], [12.5, 9.9, 1200, null]],
+    ['mostly thousands, one decimal', ['$1,200', '$950', '$3,400', '€12,50'], [null, 950, null, 12.5]],
+    ['mostly thousands, one of them clear', ['1,200.00', '3,400', '24,125', '12,50'], [1200, null, null, 12.5]],
+    ['mostly thousands, one a decimal point', ['1,200', '3,400', '24.50'], [1200, 3400, 24.5]],
+    ['a decimal comma and a decimal point', ['24,125', '24.50', '12,50'], [null, 24.5, 12.5]],
+    ['evenly split', ['1,200', '12,50', '3,400', '9,90'], [null, 12.5, null, 9.9]],
+    ['one of each', ['1,200', '12,50'], [null, 12.5]],
+    ['a range with a decimal', ['1,200', '10,5-12'], [null, 10.5]],
+    ['millions', ['1,200,000', '24,125', '12,50'], [null, null, 12.5]],
+    // Volumes and notes say nothing about the others.
+    ...['$20 (0,75l)', '1,75 L', '45 (3,5)', '0,75 cl', '2 x 12,50'].map((note): [string, string[], (number | null)[]] => [note, ['1,200', '24,125', note], [1200, 24125, null]]),
+    ['see invoice 4,2', ['1,200', '24,125', 'see invoice 4,2'], [1200, 24125, 4.2]],
+    ['13,5 % vol', ['1,200', '13,5 % vol'], [1200, 13.5]],
+    // Money with words around it does.
+    ['words', ['24,125', 'about 12,50 € a bottle'], [24.13, 12.5]],
+    ['currency', ['24,125', 'CHF 12,50'], [24.13, 12.5]],
+  ]
+  for (const [what, column, saved] of mixes) {
+    assert.deepEqual(prices(...column), [saved, saved.filter((price) => price == null).length], what)
+    // The order of the rows doesn't matter.
+    assert.deepEqual(prices(...[...column].reverse()), [[...saved].reverse(), saved.filter((price) => price == null).length], `${what}, reversed`)
+  }
 })
 
 test('never saves part of a number: fractions and shortened thousands (#879)', () => {
@@ -575,6 +599,12 @@ test('the scale in the title of the rating column is the one used (#879)', () =>
   }
   assert.deepEqual(read('Rating /100', '92', '8', '9'), [100, [8.5], 2])
   assert.deepEqual(read('5 star rating', '4', '3', '8'), [5, [8, 6], 1])
+  // A year, or "with": the slash isn't "out of".
+  for (const title of ['Rating/2026', 'Rating (FY/24)', 'Rating FY/20', 'Rating /25', 'Score w/5 friends']) {
+    assert.deepEqual(read(title, '4', '3', '8'), [10, [4, 3, 8], 0], title)
+  }
+  assert.equal(importOf('Wine,Rating /50\nA,9\nB,8').error, 'unreadable_ratings')
+  assert.equal(importOf('Wine,Score out of twenty-five\nA,9\nB,8').error, 'unreadable_ratings')
   // Two scales, or a date, name none.
   assert.deepEqual(read('Score out of 5 or out of 10', '8', '9'), [10, [8, 9], 0])
   assert.deepEqual(read('Rating 5/10/2026', '4', '3'), [5, [8, 6], 0])

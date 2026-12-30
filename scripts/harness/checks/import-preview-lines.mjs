@@ -52,6 +52,14 @@ export const check = async () => {
       const warnings = [...await sheet.locator('.import-skipped').all(), ...await sheet.locator('.rank-reveal-lead').all()]
       assert.equal(warnings.length, account === 'free' ? 4 : 3, at)
       for (const line of warnings) assert.ok(await onScreen(line), `${at}: "${await line.innerText()}" needs scrolling`)
+      // And so is the best-rated wine with its score, whatever else there is to say (#955).
+      const best = sheet.locator('.import-top li').first()
+      for (const part of ['.import-top-name', '.import-top-score']) assert.ok(await onScreen(best.locator(part)), `${at}: the best-rated wine needs scrolling`)
+      const [bestEnd, footerTop] = await sheet.evaluate((element) => [
+        element.querySelector('.import-top-name').getBoundingClientRect().bottom,
+        element.querySelector('.rank-reveal-footer').getBoundingClientRect().top,
+      ])
+      assert.ok(footerTop - bestEnd >= 0, `${at}: the best-rated wine is cut off`)
       const last = sheet.locator('.import-top li').last()
       await last.evaluate((element) => element.scrollIntoView({ block: 'end' }))
       assert.ok(await onScreen(last), `${at}: the last wine can't be reached`)
@@ -99,8 +107,30 @@ export const check = async () => {
       const error = sheet.getByRole('alert').filter({ hasText: "We couldn't read the ratings in that file" })
       await error.waitFor()
       assert.ok(await onScreen(error), `${at}: the error isn't on screen`)
+      // With the column to change beside it, no scrolling needed.
+      const rating = sheet.locator('select').last()
+      assert.ok(await onScreen(rating), `${at}: "Your rating" isn't on screen with the error`)
+      assert.ok(await onScreen(sheet.getByText('Your rating', { exact: true })), `${at}: the label "Your rating" isn't on screen with the error`)
       await reachable('with the error')
       await shot('columns-error')
+      await rating.selectOption({ label: 'Quantity' })
+      await error.waitFor({ state: 'detached' })
+
+      // A first row that could be a wine or the titles: asked, and nothing goes on until it is answered.
+      for (const [answer, wines] of [['Column titles', 3], ['A wine', 4]]) {
+        await sheet.getByRole('button', { name: 'Choose a different file' }).click()
+        await pick('Drink,10 pt\nHill Block,4\nCreek Bend,3\nStone Row,5')
+        const firstRow = sheet.getByLabel('First row')
+        await firstRow.waitFor()
+        await page.waitForTimeout(100)
+        await shot('columns-first-row')
+        assert.equal(await sheet.getByRole('button', { name: 'Continue' }).isDisabled(), true, at)
+        assert.ok(await onScreen(firstRow), `${at}: "First row" isn't on screen, and Continue waits for it`)
+        await firstRow.selectOption({ label: answer })
+        await reachable('with the first row asked')
+        await sheet.getByRole('button', { name: 'Continue' }).click()
+        await sheet.getByText(`${wines} wines from your spreadsheet`).waitFor()
+      }
     })))
   }
 }

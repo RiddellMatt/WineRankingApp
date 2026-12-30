@@ -226,6 +226,56 @@ test('scores with their own scale are found in a column with any title (#879)', 
   )
 })
 
+test('a scale in a title makes it the rating only with a rating word, or alone (#879)', () => {
+  const file = (title: string, other?: string) =>
+    [['Wine', title, ...(other ? [other] : [])], ...[['2', '8'], ['3', '9'], ['5', '6']].map((row, i) => [`Hill Block ${i}`, ...row.slice(0, other ? 2 : 1)])]
+  const scales = ['Body (1-5)', 'Sweetness (1-5)', 'Oak (5)', 'Acidity 1-10', 'Bin (20)', 'Quantity (5)', 'Qty 5*', 'Oak (5 points)', 'Body /10', 'Tannin out of 5', 'Bottles out of 50']
+  for (const title of scales) {
+    const asked = lib.parseWineTable(file(title), [], opts)
+    assert.equal(asked.error, 'pick_columns', title)
+    assert.deepEqual([asked.choice.name, asked.choice.rating, asked.choice.ratingGuessed], [0, 1, true], title)
+    for (const other of ['Voto', 'Verdict']) assert.equal(lib.parseWineTable(file(title, other), [], opts).error, 'pick_columns', `${title}, ${other}`)
+    // A real rating title beside it wins.
+    assert.deepEqual(lib.parseWineTable(file(title, 'Score (10)'), [], opts).preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment), [8, 9, 6], title)
+  }
+  // Once it is picked, its scale counts.
+  const picked = lib.parseWineTable(file('Overall (10)'), [], { ...opts, columns: { name: 0, rating: 1 } })
+  assert.deepEqual(picked.preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment), [2, 3, 5])
+  for (const title of ['Out of 20', '(1-5)', '1-10', '10 pt', '/100', 'Mine /10', 'My 5 points', 'Points (100)', 'Rating (1-5)', '5 star rating']) {
+    assert.notEqual(lib.parseWineTable(file(title), [], opts).error, 'pick_columns', title)
+  }
+})
+
+test('a first row that could be a wine or the titles is asked about (#879)', () => {
+  const pick = { name: 0, rating: 1 }
+  const rows = [['Creek Bend Vineyard', '4'], ['Old Oak Reserve', '3'], ['Elm Tree Cuvee', '5']]
+  const scores = (table: string[][], columns: object) =>
+    lib.parseWineTable(table, [], { ...opts, columns }).preview.wines.map((w: { name: string; ratingEnjoyment: number }) => [w.name, w.ratingEnjoyment])
+  const named = (values: number[]) => rows.map(([name], i) => [name, values[i]])
+  for (const [title, asTitles, first] of [
+    ['10 pt', [4, 3, 5], 10], ['10 = best', [8, 6, 10], 10], ['10 max', [8, 6, 10], 10], ['5 stars', [8, 6, 10], 10], ['5-point', [8, 6, 10], 10],
+    ['5 point system', [8, 6, 10], 10], ['5 ★', [8, 6, 10], 10], ['4 point', [8, 6, 10], 8],
+  ] as [string, number[], number][]) {
+    const table = [['Drink', title], ...rows]
+    const asked = lib.parseWineTable(table, [], opts)
+    assert.equal(asked.error, 'pick_columns', title)
+    assert.equal(asked.choice.firstRowUnclear[1], true, title)
+    assert.deepEqual([asked.choice.examples[0][0], asked.choice.examples[1][0]], ['Drink', title])
+    // Without an answer it asks again: neither a wine too many nor one lost.
+    assert.equal(lib.parseWineTable(table, [], { ...opts, columns: pick }).error, 'pick_columns', title)
+    assert.deepEqual(scores(table, { ...pick, firstRow: 'titles' }), named(asTitles), title)
+    const asWine = scores(table, { ...pick, firstRow: 'wine' })
+    assert.equal(asWine.length, 4, title)
+    assert.deepEqual(asWine[0], ['Drink', first], title)
+  }
+  // Clear ones aren't asked about, whatever the answer says.
+  for (const [first, unclear] of [['92 points', false], ['4 stars', false], ['90+', false], ['9/10, lovely', false], ['5 star rating', false], ['2026', false]]) {
+    assert.equal(lib.parseWineTable([['Hill Block', first], ...rows], [], opts).choice?.firstRowUnclear[1] ?? false, unclear, String(first))
+  }
+  // With a title we know, "1-5" is one too.
+  assert.deepEqual(scores([['Wine', '1-5'], ...rows], pick), named([8, 6, 10]))
+})
+
 test('only whole rating words make a title a rating title (#879)', () => {
   const asks = (title: string) => !lib.parseWineTable([['Wine', title], ['Hill Block', '8'], ['Creek Bend', '10']], [], opts).ok
   for (const title of ['Serving temperature', 'Market value', 'Duration', 'Start', 'Remarks', 'Out of stock']) assert.equal(asks(title), true, title)

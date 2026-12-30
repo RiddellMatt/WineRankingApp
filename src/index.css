@@ -11448,7 +11448,7 @@ button.predicted-score.is-locked {
 }
 
 .import-sheet > .rank-reveal-footer .btn {
-  min-height: calc(3rem - var(--text-growth) * 3);
+  min-height: calc(3rem - var(--text-growth) * 3.5);
   padding-block: calc(0.6rem - var(--text-growth) * 0.8);
 }
 
@@ -11457,8 +11457,8 @@ button.predicted-score.is-locked {
 }
 
 .import-sheet :is(.rank-reveal-lead, .import-skipped) {
-  margin-bottom: calc(0.85rem - var(--text-growth) * 1.2);
-  line-height: 1.35;
+  margin-bottom: calc(0.85rem - var(--text-growth) * 1.6);
+  line-height: calc(1.35em - var(--text-growth) * 0.12);
 }
 
 .import-fields-note {
@@ -11540,6 +11540,12 @@ button.predicted-score.is-locked {
   border-radius: 10px;
   background: var(--bg-soft);
   border: 1px solid var(--border);
+}
+
+/* At large text the rows are tighter, so the best-rated wine shows above the buttons. */
+.import-sheet .import-top li {
+  padding-block: calc(0.55rem - var(--text-growth) * 1.5);
+  line-height: calc(1.5em - var(--text-growth) * 0.6);
 }
 
 .import-top-name {

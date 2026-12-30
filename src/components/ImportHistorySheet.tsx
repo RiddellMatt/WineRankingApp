@@ -118,6 +118,10 @@ export function ImportHistorySheet({
   const [choice, setChoice] = useState<ColumnChoice | null>(null)
   const [pickedName, setPickedName] = useState<number | null>(null)
   const [pickedRating, setPickedRating] = useState<number | null>(null)
+  const [pickedFirstRow, setPickedFirstRow] = useState<ColumnPick['firstRow']>(null)
+  const asksFirstRow = pickedRating != null && choice?.firstRowUnclear[pickedRating] === true
+  const columnsReady =
+    pickedName != null && pickedRating != null && pickedName !== pickedRating && (!asksFirstRow || pickedFirstRow != null)
 
   // These screens scroll above their buttons: a fade says there is more to read.
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -137,6 +141,14 @@ export function ImportHistorySheet({
     }
   }, [step])
 
+  // The rating column is what an error on that step is about: bring it, and the error under it, into view.
+  const ratingRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (step !== 'columns' || !error || !body || !ratingRef.current) return
+    body.scrollTop += ratingRef.current.getBoundingClientRect().top - body.getBoundingClientRect().top
+  }, [step, error])
+
   function fail(reason: string, message: string) {
     setError(message)
     track({ name: 'history_import_failed', props: { reason } })
@@ -150,6 +162,7 @@ export function ImportHistorySheet({
         setChoice(parsed.choice)
         setPickedName(parsed.choice.name)
         setPickedRating(parsed.choice.rating)
+        setPickedFirstRow(null)
         setStep('columns')
         track({ name: 'history_import_failed', props: { reason: 'pick_columns' } })
         return
@@ -197,9 +210,9 @@ export function ImportHistorySheet({
   }
 
   function confirmColumns() {
-    if (!table || pickedName == null || pickedRating == null || pickedName === pickedRating) return
+    if (!table || pickedName == null || pickedRating == null || !columnsReady) return
     setError(null)
-    applyTable(table, { name: pickedName, rating: pickedRating })
+    applyTable(table, { name: pickedName, rating: pickedRating, firstRow: pickedFirstRow })
   }
 
   const split = preview ? splitImportForPlan(preview.wines, pro ? null : freeSlots) : null
@@ -353,18 +366,51 @@ export function ImportHistorySheet({
               <p className="rank-reveal-lead">
                 {columnsLead(choice)}
               </p>
+              {/* First, so it shows at any text size: Continue waits for it. */}
+              {asksFirstRow && (
+                <label className="import-column">
+                  <span className="import-column-label">First row</span>
+                  <select
+                    value={pickedFirstRow ?? ''}
+                    onChange={(e) => {
+                      setPickedFirstRow((e.target.value || null) as ColumnPick['firstRow'])
+                      setError(null)
+                    }}
+                  >
+                    <option value="">Wine or titles?</option>
+                    <option value="wine">A wine</option>
+                    <option value="titles">Column titles</option>
+                  </select>
+                  <span className="import-column-examples">
+                    {[pickedName, pickedRating].map((index) => index != null && choice.examples[index]?.[0]).filter(Boolean).join(' · ')}
+                  </span>
+                </label>
+              )}
               <ColumnSelect
                 label="Wine"
                 choice={choice}
                 value={pickedName}
-                onChange={setPickedName}
+                onChange={(index) => {
+                  setPickedName(index)
+                  setError(null)
+                }}
               />
-              <ColumnSelect
-                label="Your rating"
-                choice={choice}
-                value={pickedRating}
-                onChange={setPickedRating}
-              />
+              <div ref={ratingRef}>
+                <ColumnSelect
+                  label="Your rating"
+                  choice={choice}
+                  value={pickedRating}
+                  onChange={(index) => {
+                    setPickedRating(index)
+                    setError(null)
+                  }}
+                />
+                {error && (
+                  <p className="import-error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
             </div>
             <div className={`rank-reveal-footer${moreBelow ? ' has-more-above' : ''}`}>
               {pickedName != null && pickedName === pickedRating && (
@@ -372,16 +418,11 @@ export function ImportHistorySheet({
                   Pick two different columns.
                 </p>
               )}
-              {error && (
-                <p className="import-error" role="alert">
-                  {error}
-                </p>
-              )}
               <div className="rank-reveal-actions">
                 <button
                   type="button"
                   className="btn primary upload-local-single"
-                  disabled={pickedName == null || pickedRating == null || pickedName === pickedRating}
+                  disabled={!columnsReady}
                   onClick={confirmColumns}
                 >
                   Continue
@@ -420,7 +461,9 @@ export function ImportHistorySheet({
                   {notKept
                     ? "This phone has no room to keep the rest for later. Go Pro now to import them all, or choose this file again once you're Pro."
                     : canHoldBack
-                    ? split.later.length === 1
+                    ? split.now.length === 0
+                      ? `${split.later.length === 1 ? 'It waits' : `All ${split.later.length.toLocaleString()} wait`} on this device for Pro.`
+                      : split.later.length === 1
                       ? 'The other one stays on this device and goes in as soon as you go Pro.'
                       : `The other ${split.later.length.toLocaleString()} stay on this device and go in as soon as you go Pro.`
                     : `Go Pro to import all ${preview.wines.length.toLocaleString()}.`}
