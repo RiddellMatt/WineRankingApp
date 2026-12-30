@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 
 // Issue #642: the privacy manifest, the planned App Privacy answers, the policy, the
@@ -81,4 +81,27 @@ test('the analytics doc gives usage events and crash reports the manifest’s pu
     const said = Object.entries(PURPOSES).filter(([, words]) => sentence.includes(`*${words}*`)).map(([key]) => key).sort()
     assert.deepEqual(said, purposes, `${type}: purposes`)
   }
+})
+
+test('no page or screen says friends see less than the policy says they do (#926)', () => {
+  const flat = (path: string) => read(path).replace(/\s+/g, ' ')
+  const whole = /whole cellar and wish list, including/
+  assert.match(flat('public/privacy.html'), whole)
+
+  const pages = ['site', 'public'].flatMap((folder) =>
+    readdirSync(new URL(`../${folder}`, import.meta.url), { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.html'))
+      .map((file) => `${folder}/${file}`),
+  )
+  const about = /\b(notes?|bottles?|wines?|cellar|wish list)\b/i
+  const promise = /\bprivate\b|choose to share|until you share/i
+  for (const page of pages.filter((path) => path !== 'public/privacy.html')) {
+    const claims = flat(page).split(/[.<>"]/).filter((sentence) => about.test(sentence) && promise.test(sentence))
+    assert.deepEqual(claims, [], page)
+  }
+  for (const page of ['site/index.html', 'public/cellar-tracker.html']) assert.match(flat(page), whole, page)
+
+  const preview = read('src/components/ProfilePublicPreview.tsx')
+  assert.doesNotMatch(preview, /only see/i)
+  assert.match(preview, /Friends can see your whole cellar and wish list\./)
 })

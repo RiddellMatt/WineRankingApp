@@ -53,7 +53,7 @@ export function ProfilePublicPreview({
         userId={profile.id}
         wines={wines}
         rankingPreference={rankingPreference}
-        emptyMessage="You haven't logged any wines yet. Friends only see rated bottles from your cellar."
+        emptyMessage="You haven't logged any wines yet. Friends can see your whole cellar and wish list."
       />
     </div>
   )
