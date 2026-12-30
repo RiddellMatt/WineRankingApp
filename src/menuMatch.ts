@@ -24,6 +24,7 @@ import {
 } from './lib/menuWords'
 import { headingType, lineDisputes, type HeadingType } from './lib/menuWineType'
 import { sameBottleFinder } from './lib/sameBottle'
+import { reportScanError } from './lib/scanErrorReport'
 import { quizFit, type TastePrior } from './lib/tasteQuiz'
 import { menuScoreWords } from './lib/wishlist'
 
@@ -64,6 +65,8 @@ export interface MenuMatch {
   fallback?: boolean
   /** The reason that only says there is nothing to go on, like "New territory for your cellar". Also in `reasons`. */
   standInReason?: string
+  /** Ranking this wine failed (#936). It is shown from its own words; nothing may read `scanned` for it again. */
+  unscored?: boolean
 }
 
 interface ParsedWine {
@@ -710,12 +713,65 @@ function withType(hit: readonly [string, WineType], grape: string, type: WineTyp
   return `${type === 'Orange' ? 'an' : 'a'} ${type.toLowerCase()} ${grape}`
 }
 
+/** Wines whose failure has been reported: the same list is scored again as the page changes. */
+const reportedWines = new WeakSet<ParsedMenuWine>()
+
+/** Every wine read, best first. One that can't be ranked is still there, last and without a score (#936). */
 export function matchParsedMenuWines(
   parsed: ParsedMenuWine[],
   tried: Wine[],
   rankingPreference: RankingPreference = 'balanced',
   tastePrior: TastePrior | null = null,
 ): MenuMatch[] {
+  const failed: ParsedMenuWine[] = []
+  let firstError: unknown
+  let rank: ReturnType<typeof wineRanker> | undefined
+  const matches = parsed.map((wine) => {
+    try {
+      // Made in here, so a cellar that can't be read costs the scores, not the list.
+      rank ??= wineRanker(tried, rankingPreference, tastePrior)
+      return rank(wine)
+    } catch (error) {
+      if (failed.length === 0) firstError = error
+      failed.push(wine)
+      return unscoredMatch(wine)
+    }
+  })
+
+  if (failed.some((wine) => !reportedWines.has(wine))) {
+    for (const wine of failed) if (wine) reportedWines.add(wine)
+    console.warn('Could not rank every wine', firstError)
+    reportScanError(firstError, 'A scanned wine could not be ranked', { wines: parsed.length, wines_failed: failed.length })
+  }
+  return matches.sort(bestFirst)
+}
+
+/** A wine that couldn't be ranked, from the words that can be read. It must not fail, whatever the scan sent. */
+function unscoredMatch(wine: ParsedMenuWine): MenuMatch {
+  const words = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '')
+  const [vintage, winery, name] = [words(wine?.vintage), words(wine?.winery), words(wine?.name)]
+  const wineName = name || winery || 'Unnamed wine'
+  return {
+    line: [/^nv$/i.test(vintage) ? '' : vintage, name && winery, wineName].filter(Boolean).join(' '),
+    winery: (name && winery) || undefined,
+    wineName,
+    vintage,
+    description: words(wine?.description) || undefined,
+    price: words(wine?.price) || null,
+    score: 50,
+    reasons: [],
+    scanned: wine,
+    fallback: true,
+    unscored: true,
+  }
+}
+
+/** Reads the cellar once, and gives what scores one menu wine by it. */
+function wineRanker(
+  tried: Wine[],
+  rankingPreference: RankingPreference,
+  tastePrior: TastePrior | null,
+): (wine: ParsedMenuWine) => MenuMatch {
   // A bottle still waiting for its score says nothing about what they like.
   const cellar = tried.filter((w) => compositeScore(w, rankingPreference) > 0)
   // Keyed by the grape, and by the grape and the rated wine's type.
@@ -747,9 +803,8 @@ export function matchParsedMenuWines(
   }
 
   const findSameBottle = sameBottleFinder(tried)
-  const matches: MenuMatch[] = []
 
-  for (const wine of parsed) {
+  return (wine) => {
     const { winery, name: wineName } = normalizeMenuWineFields(wine.winery, wine.name)
     const displayLine = formatMenuWineLine(wine.vintage, winery, wineName)
     const description = wine.description || undefined
@@ -845,7 +900,7 @@ export function matchParsedMenuWines(
       }
     }
 
-    matches.push({
+    return {
       line: displayLine,
       winery: winery || undefined,
       wineName,
@@ -860,10 +915,8 @@ export function matchParsedMenuWines(
       scanned: wine,
       fallback: fallback || undefined,
       standInReason,
-    })
+    }
   }
-
-  return matches.sort(bestFirst)
 }
 
 /** Best first. A stand-in 50 says nothing about the wine, so it comes after every real score, low ones too (#510). */
