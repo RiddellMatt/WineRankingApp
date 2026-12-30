@@ -115,6 +115,83 @@ test('a spreadsheet without producers can be corrected too', () => {
   assert.deepEqual(mergeHeld(mergeHeld([], [row('Merlot', 8, '2026-01-02')]).wines, [row('Merlot', 10, '2026-01-02')]).wines.map((each) => each.ratingEnjoyment), [10])
 })
 
+/** One wine with a tasting of its own, as two guests can each have picked it (#918). */
+const said = (note: string, more: Partial<Wine> = {}) => wine('A', { ratingEnjoyment: note.length, triedOn: `2026-01-0${note.length}`, notes: note, pours: [], ...more })
+const notes = (wines: readonly Wine[]) => wines.map((each) => each.notes).sort()
+const bothOrders = (wines: Wine[]) => [wines, [...wines].reverse()]
+
+test('two picks of one wine over one held: every tasting stays, in either order (#918)', () => {
+  for (const status of ['tried', 'wishlist'] as const) {
+    const one = (note: string) => said(note, { status })
+    for (const [before, first, second, after] of [
+      ['x', 'x', 'x', ['x', 'x']],
+      ['x', 'x', 'yy', ['x', 'yy']],
+      ['x', 'yy', 'yy', ['x', 'yy', 'yy']],
+      ['x', 'yy', 'zzz', ['x', 'yy', 'zzz']],
+      [null, 'yy', 'zzz', ['yy', 'zzz']],
+    ] as const) {
+      const held = before ? mergeHeld([], [one(before)]).wines : []
+      for (const pair of bothOrders([one(first), one(second)])) {
+        const { wines, added } = mergeHeld(held, pair, 'vivino')
+        assert.deepEqual(notes(wines), after, `${status}: ${before} + ${first}, ${second}`)
+        for (const each of wines) assert.deepEqual([each.ratingEnjoyment, each.triedOn], [each.notes!.length, `2026-01-0${each.notes!.length}`])
+        assert.deepEqual(wines.slice(0, held.length).map((each) => each.id), held.map((each) => each.id))
+        assert.deepEqual(added, wines.slice(held.length).map((each) => each.id), 'only the new ones')
+        // The same two again, read from the file anew.
+        const again = mergeHeld(wines, pair.map((each) => ({ ...each, id: `again-${each.id}` })))
+        assert.deepEqual([notes(again.wines), again.added], [after, []])
+      }
+    }
+  }
+})
+
+test('each part of a tasting tells two picks apart (#918)', () => {
+  const base = { ratingEnjoyment: 8, triedOn: '2026-01-02', notes: 'x', pours: [{ triedOn: '2026-02-02' }] }
+  const held = mergeHeld([], [wine('A', base)]).wines
+  for (const more of [{ ratingEnjoyment: 6 }, { triedOn: '2026-01-03' }, { notes: 'y' }, { pours: [{ triedOn: '2026-02-03' }] }]) {
+    for (const pair of bothOrders([wine('A', base), wine('A', { ...base, ...more })])) {
+      assert.equal(mergeHeld(held, pair).added.length, 1, JSON.stringify(more))
+    }
+  }
+})
+
+test('the pick with the held id takes its place before any other match (#918)', () => {
+  const held = mergeHeld([], [said('x')]).wines
+  for (const pair of bothOrders([said('yy', { id: held[0].id }), said('x')])) {
+    const { wines, added } = mergeHeld(held, pair)
+    assert.deepEqual([wines[0].id, wines[0].notes, notes(wines)], [held[0].id, 'yy', ['x', 'yy']])
+    assert.equal(added.length, 1)
+  }
+})
+
+test('one pick over several held of that wine replaces only the same tasting (#918)', () => {
+  const held = picked(said('x'), said('yy'))
+  const same = mergeHeld(held, [said('yy', { price: 12 })])
+  assert.deepEqual([same.wines.map((each) => [each.id, each.notes, each.price]), same.added], [[[held[0].id, 'x', undefined], [held[1].id, 'yy', 12]], []])
+  const other = mergeHeld(held, [said('zzz')])
+  assert.deepEqual([notes(other.wines), other.added.length], [['x', 'yy', 'zzz'], 1])
+})
+
+test('a pick left over beside another pair does not replace the held wine left over (#918)', () => {
+  const held = picked(said('x'), said('yy'))
+  assert.deepEqual(notes(mergeHeld(held, [said('x'), said('x')]).wines), ['x', 'x', 'yy'])
+  assert.deepEqual(notes(mergeHeld(held, [said('x'), said('zzz')]).wines), ['x', 'yy', 'zzz'])
+  // Nor when the other pair is one by id.
+  assert.deepEqual(notes(mergeHeld(held, [said('zzz', { id: held[0].id }), said('zzz')]).wines), ['yy', 'zzz', 'zzz'])
+})
+
+test('two guests with the same picked wine, brought to an account that holds it, keep all three (#918)', () => {
+  for (const [id, note] of [['guest-1', 'yy'], ['guest-2', 'zzz']]) {
+    store.saveHeldBackWines(id, picked(said(note)))
+    carry.saveGuestCarryOver(id, [])
+  }
+  const offered = carry.offerGuestCarryOver('account')!
+  const held = holdOffered(picked(said('x')), offered, [])
+  assert.deepEqual(notes(held), ['x', 'yy', 'zzz'])
+  assert.deepEqual(notes(holdOffered(held, offered, [])), ['x', 'yy', 'zzz'], 'the same offer again adds nothing')
+  assert.equal(compareHeld(held, []).missing.length, 3, 'all go in at Pro')
+})
+
 /** A wine as "Go Pro, import all" or "Import N" holds it. */
 const picked = (...wines: Wine[]) => mergeHeld([], wines).wines
 const outcome = (held: readonly HeldWine[], cellar: readonly Wine[]) => {
