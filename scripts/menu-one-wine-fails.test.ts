@@ -129,7 +129,7 @@ test('what is sent keeps the kind of error and where it was thrown, on Android a
 })
 
 test('an error in the app after the answer does not blame the photo or the connection', () => {
-  const failure = appFailure()
+  const failure = appFailure('menu')
   assert.doesNotMatch(`${failure.title} ${failure.detail}`, /couldn't read|closer|another photo|offline|connection/i)
   assert.deepEqual([failure.anotherPhoto, failure.retrySame, failure.scanKept, failure.reason], [false, true, false, 'app_error'])
 })

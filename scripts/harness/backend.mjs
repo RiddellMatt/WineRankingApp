@@ -100,7 +100,7 @@ const MAX_ROWS = 1000
 
 const RPC = {
   attach_referral_code: null, claim_signup_event: false, friend_profiles: [], list_my_blocks: [],
-  register_my_device: null, retry_referral_qualification: null, tagged_friend_names: [],
+  register_my_device: null, retry_referral_qualification: null, return_scan: '"none"', tagged_friend_names: [],
 }
 
 /**

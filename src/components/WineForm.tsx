@@ -22,7 +22,8 @@ import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
 import { chooseAiScan } from '../lib/aiScanConsentSync'
 import { AiScanConsentSheet, AiScanOffLine, type AiScanAnswer } from './AiScanConsentSheet'
 import { ScanFailedCard } from './ScanFailedCard'
-import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
+import { freeScansLeft, setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
+import { giveBackScan, scanReturnsWaiting, settleScanReturns } from '../lib/scanReturns'
 import {
   baselineFromAiLabel,
   reportLabelScanCorrection,
@@ -604,12 +605,12 @@ export function WineForm({
     }
   }
 
-  /** The AI request couldn't reach the server. Nothing is counted on this phone. */
-  function showNetworkFailure(file: File, online: boolean) {
+  /** The AI request couldn't reach the server. Nothing is counted on this phone. `scanKept`: the server doesn't count it either (#957). */
+  function showNetworkFailure(file: File, online: boolean, scanKept = false) {
     setScanState('failed')
     setScanSummary('')
     setScanRetryFile(file)
-    setScanNetworkFailure(labelNetworkFailure(online))
+    setScanNetworkFailure(labelNetworkFailure(online, scanKept))
   }
 
   async function runAiScan(file: File) {
@@ -625,9 +626,17 @@ export function WineForm({
     setUnsureFields([])
     const controller = new AbortController()
     scanAbortRef.current = controller
+    /** The server has read the photo, so what fails from here on is the app. */
+    let answered = false
+    const scanId = crypto.randomUUID()
+    const freeBefore = freeScansLeft()
+    /** This scan wasn't shown: asks for it back, and is true when it is certain not to count (#957). Pro doesn't use the free scans. */
+    const giveBack = async (reason: string) =>
+      !pro && userId !== undefined && (await giveBackScan(userId, { id: scanId, kind: 'label', reason }, freeBefore))
     try {
-      const { label, remaining } = await scanLabelWithAi(file, controller.signal)
+      const { label, remaining } = await scanLabelWithAi(file, controller.signal, scanId)
       if (controller.signal.aborted) return
+      answered = true
       if (!pro) setFreeScansLeft(remaining)
       track({ name: 'label_scan_completed', props: { pro: Boolean(pro) } })
       setScanPct(100)
@@ -637,7 +646,8 @@ export function WineForm({
       // Cancelled: the form is already back as it was.
       if (controller.signal.aborted) return
       const online = isOnline()
-      if (err instanceof LabelScanError) {
+      const unreadable = err instanceof LabelScanError ? err.unreadable : undefined
+      if (err instanceof LabelScanError && !unreadable) {
         if (err.code === 'not_configured') {
           await runBasicScan(file)
           return
@@ -653,8 +663,13 @@ export function WineForm({
           return
         }
         if (isLabelNetworkError(err.code, online)) {
-          showNetworkFailure(file, online)
+          const kept = err.lost && (await giveBack(labelNetworkFailure(online).reason))
+          if (!controller.signal.aborted) showNetworkFailure(file, online, kept)
           return
+        }
+        if (err.lost) {
+          await giveBack('error')
+          if (controller.signal.aborted) return
         }
         setScanState('failed')
         setScanSummary(scanErrorMessage(err.message, err.code))
@@ -662,7 +677,11 @@ export function WineForm({
         return
       }
       console.warn('Label scan failed', err)
-      if (isLabelNetworkError(undefined, online)) {
+      if (answered || unreadable) {
+        if (unreadable?.remaining !== undefined && !pro) setFreeScansLeft(unreadable.remaining)
+        await giveBack('app_error')
+        if (controller.signal.aborted) return
+      } else if (isLabelNetworkError(undefined, online)) {
         showNetworkFailure(file, online)
         return
       }
@@ -676,8 +695,23 @@ export function WineForm({
     }
   }
 
+  /** Scans that wait to be given back go first, so this one starts from the real count (#957). False when cancelled meanwhile. */
+  async function settleReturns(account: string): Promise<boolean> {
+    const controller = new AbortController()
+    scanAbortRef.current = controller
+    setScanMode('ai')
+    setScanState('scanning')
+    setScanPct(5)
+    await settleScanReturns(account)
+    if (scanAbortRef.current === controller) scanAbortRef.current = null
+    return !controller.signal.aborted
+  }
+
   async function handleScanFile(file: File) {
     const consent = aiScanConsent(userId)
+    if (!pro && userId && consent === 'allowed' && scanReturnsWaiting(userId) && !(await settleReturns(userId))) return
+    // As it is now: a scan may just have been given back.
+    const aiAvailable = signedIn && cloudConfigured && (pro || freeScansLeft() > 0)
     try {
       if (aiAvailable && consent === 'off') {
         setScanRetryFile(null)
@@ -993,7 +1027,7 @@ export function WineForm({
             {scanNetworkFailure && scanState === 'failed' && scanRetryFile ? (
               <ScanFailedCard
                 failure={scanNetworkFailure}
-                showScanKept={false}
+                showScanKept={!pro}
                 anotherPhotoWithBasic
                 onAnotherPhoto={() => scanInputRef.current?.click()}
                 onRetrySame={() => void handleScanFile(scanRetryFile)}

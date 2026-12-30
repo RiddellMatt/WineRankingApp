@@ -2,11 +2,16 @@ import type { ScanResult } from '../scanner'
 import type { WineType } from '../types'
 import { WINE_TYPES } from '../types'
 import { buildAiScanInvokeBody } from './aiScanRequest'
-import { readFunctionError } from './functionError'
+import { accountAway } from './accountAway'
+import { readFunctionError, wasNotAnswered } from './functionError'
 import { invokeEdgeFunction } from './invokeEdgeFunction'
 
 export class LabelScanError extends Error {
   code?: string
+  /** Sent, and no answer came: the scan may have been counted (#957). */
+  lost = false
+  /** Answered, by something the app can't read as a label: the scan was counted. `remaining`: the scans the server says are left. */
+  unreadable?: { remaining?: number }
 
   constructor(message: string, code?: string) {
     super(message)
@@ -103,15 +108,19 @@ export function aiLabelToScanResult(label: AiLabelScan): ScanResult {
   }
 }
 
-export async function scanLabelWithAi(file: File, signal?: AbortSignal): Promise<LabelScanResult> {
+/** `scanId`: this scan's own id, so it can be given back if it can't be shown (`scanReturns.ts`). */
+export async function scanLabelWithAi(file: File, signal?: AbortSignal, scanId?: string): Promise<LabelScanResult> {
   const body = await buildAiScanInvokeBody(file)
   if (signal?.aborted) throw new LabelScanError('Scan cancelled.', 'cancelled')
-  const { data, error } = await invokeEdgeFunction<ScanLabelPayload>('scan-label', body, undefined, signal)
+  const sent = !accountAway()
+  const { data, error } = await invokeEdgeFunction<ScanLabelPayload>('scan-label', { ...body, scanId }, undefined, signal)
   if (signal?.aborted) throw new LabelScanError('Scan cancelled.', 'cancelled')
 
   if (error) {
     const { message, code } = await readFunctionError(error, data)
-    throw new LabelScanError(message, code)
+    const failed = new LabelScanError(message, code)
+    failed.lost = sent && wasNotAnswered(code)
+    throw failed
   }
 
   const payload = parsePayload(data)
@@ -119,7 +128,12 @@ export async function scanLabelWithAi(file: File, signal?: AbortSignal): Promise
     throw new LabelScanError(payload.error, payload.code)
   }
 
-  const raw = payload.label ?? {}
+  const raw = payload.label
+  if (!raw || typeof raw !== 'object') {
+    const failed = new LabelScanError('The answer has no label.', 'unreadable')
+    failed.unreadable = { remaining: typeof payload.remaining === 'number' ? payload.remaining : undefined }
+    throw failed
+  }
   return {
     label: {
       name: raw.name ?? null,

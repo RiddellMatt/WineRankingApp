@@ -26,6 +26,8 @@ export interface ScanFailure {
   offerPro?: boolean
   /** "Try again" leads, ahead of the basic scan: an AI scan of this photo is open again. Set by `failureOnPlan`. */
   retryLeads?: boolean
+  /** What the card offers instead while the free AI scans are used up (#957). Read it through `failureOnPlan`. */
+  whenOut?: Partial<ScanFailure>
 }
 
 export type ScanFailureMode = 'menu' | 'shelf'
@@ -185,9 +187,11 @@ export function shelfNeedsProFailure(): ScanFailure {
 /**
  * The failure as the card offers it right now: someone who has gone Pro since,
  * or has free scans again (a guest who saved the account), is offered the same
- * photo again instead of Pro.
+ * photo again instead of Pro. An app failure is the other way round: it offers
+ * the same photo again, unless no free scan is left to read it with.
  */
 export function failureOnPlan(failure: ScanFailure, pro: boolean, freeLeft: number): ScanFailure {
+  if (failure.whenOut && !pro && freeLeft <= 0) return { ...failure, ...failure.whenOut }
   if (!failure.offerPro || (!pro && freeLeft <= 0)) return failure
   return { ...failure, offerPro: false, retrySame: true, retryLeads: true }
 }
@@ -202,16 +206,22 @@ export function aiScanOffFailure(): ScanFailure {
 
 /**
  * The server read the photo, then the app failed on its answer (#936): not the
- * photo's fault, and not the connection's.
+ * photo's fault, and not the connection's. `scanKept`: the scan was given back (#957).
  */
-export function appFailure(): ScanFailure {
+export function appFailure(mode: ScanFailureMode, scanKept = false): ScanFailure {
   return {
     title: "Couldn't show your wines",
     detail: 'Your photo was fine. Something went wrong in the app. Try again in a moment.',
     anotherPhoto: false,
     retrySame: true,
-    scanKept: false,
+    scanKept,
     reason: 'app_error',
+    whenOut: {
+      detail: 'Your photo was fine. Something went wrong in the app.',
+      retrySame: false,
+      offerPro: true,
+      basicFallback: mode === 'menu',
+    },
   }
 }
 
@@ -231,15 +241,15 @@ export function deviceFailure(): ScanFailure {
  * A label scan whose AI request couldn't reach the server: the phone is
  * offline (`online` false) or the request failed on the network. Offers the
  * same photo again and a basic scan on this phone. Other label failures keep
- * their own messages in WineForm.
+ * their own messages in WineForm. `scanKept`: the scan was given back (#957).
  */
-export function labelNetworkFailure(online: boolean): ScanFailure {
+export function labelNetworkFailure(online: boolean, scanKept = false): ScanFailure {
   return {
     title: online ? "Couldn't connect" : "You're offline",
     detail: 'AI label scans need a connection. A basic scan reads the label on this phone instead.',
     anotherPhoto: false,
     retrySame: true,
-    scanKept: false,
+    scanKept,
     reason: online ? 'network_error' : 'offline',
     basicFallback: true,
   }

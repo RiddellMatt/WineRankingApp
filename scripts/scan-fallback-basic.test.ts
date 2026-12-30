@@ -167,7 +167,7 @@ test('the basic fallback only runs from the button, never on its own', () => {
 
   assert.equal((formSrc.match(/runBasicScan\(file, true\)/g) ?? []).length, 1)
   assert.equal((formSrc.match(/runBasicFallback\(/g) ?? []).length, 2)
-  const show = functionBody(formSrc, 'function showNetworkFailure(file: File, online: boolean)')
+  const show = functionBody(formSrc, 'function showNetworkFailure(file: File, online: boolean, scanKept = false)')
   assert.doesNotMatch(show, /runBasicScan|runBasicFallback/)
 })
 

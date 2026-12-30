@@ -197,3 +197,19 @@ test('a refused scan opens Pro only for someone not shown as Pro, on the Add tab
   assert.equal((block.match(/onUpgrade\(/g) ?? []).length, 1)
   assert.match(block, /if \(scanError\?\.code === 'pro_required' && !proNow && session\.onScreen\(\)\) onUpgrade\(/)
 })
+
+// #957
+test('an app failure offers the same photo again, or what is left without a free scan', () => {
+  for (const [mode, basic] of [['menu', true], ['shelf', false]] as const) {
+    const failure = f.appFailure(mode)
+    assert.deepEqual(f.failureOnPlan(failure, false, 1), failure, mode)
+    assert.deepEqual(f.failureOnPlan(failure, true, 0), failure, `${mode}, Pro`)
+    const out = f.failureOnPlan(failure, false, 0)
+    assert.deepEqual([out.retrySame, out.offerPro, out.basicFallback, out.scanKept], [false, true, basic, false], mode)
+    assert.equal(out.title, failure.title)
+    assert.equal(out.detail, 'Your photo was fine. Something went wrong in the app.')
+  }
+  assert.equal(f.appFailure('menu', true).scanKept, true)
+  assert.equal(f.labelNetworkFailure(true, true).scanKept, true)
+  assert.equal(f.labelNetworkFailure(true).scanKept, false)
+})

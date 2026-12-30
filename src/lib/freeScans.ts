@@ -35,8 +35,12 @@ export function remainingFreeScans(used: number, bonus = 0, isGuest = false): nu
   return Math.max(0, freeAiScansFor(isGuest) + Math.max(0, bonus) - Math.max(0, used))
 }
 
-/** Read the account's scan history to show the right number before the first scan. */
+let reads = 0
+let shownRead = 0
+
+/** Read the account's scan history to show the right number: before the first scan, and once one was given back (#957). */
 export async function refreshFreeScansLeft(userId: string, isGuest = false): Promise<void> {
+  const read = ++reads
   const supabase = getSupabase()
   const countRows = async (table: 'label_scan_usage' | 'menu_scan_usage') => {
     const query = () =>
@@ -56,6 +60,9 @@ export async function refreshFreeScansLeft(userId: string, isGuest = false): Pro
       supabase.from('profiles').select('bonus_menu_scans').eq('id', userId).maybeSingle(),
     ])
     const bonus = profile.error ? 0 : Number(profile.data?.bonus_menu_scans ?? 0)
+    // One that was asked for later has answered already.
+    if (read < shownRead) return
+    shownRead = read
     setFreeScansLeft(remainingFreeScans(labels + menus, bonus, isGuest))
   } catch {
     // Keep the last known number; the server still decides each scan.
