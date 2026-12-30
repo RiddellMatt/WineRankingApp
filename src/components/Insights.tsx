@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { bottlePriceBands, bottleSweetSpot, cellarCounts, likedTypes, scoreSpread } from '../lib/insightHero'
-import { allSingles, wineCount, type GroupDatum } from '../lib/insightGroups'
+import { allSingles, gapText, wineCount, type GroupDatum } from '../lib/insightGroups'
 import { compositeScore, wineEnjoyment } from '../lib/ranking'
 import { formatAverageNumber, formatScoreOutOf } from '../lib/scoreScale'
 import { VALUE_MIN_PRICED, formatPrice, greatForLess, priceVerdict } from '../lib/valueInsights'
@@ -44,6 +44,9 @@ function groupBy(
     .sort((a, b) => b.count - a.count || b.avg - a.avg)
 }
 
+/** A value rating already counts the price, so price is compared without it. */
+const ENJOYMENT_ONLY = 'Prices are compared on enjoyment alone, without your value ratings.'
+
 /** Priced wines the chart needs: one or two dots compare nothing. */
 const PLOT_MIN_PRICED = 3
 
@@ -51,15 +54,16 @@ const PLOT_MIN_PRICED = 3
 const GROUPS_SHOWN = 6
 
 /** "6 of 24 places, most tasted first." with what the hollow bars mean, when there are any. */
-function breakdownNote(noun: string, total: number, shown: GroupDatum[], compares: boolean): string {
+function breakdownNote(noun: string, total: number, shown: GroupDatum[], compares: boolean, overall: number): string {
+  const bars = compares ? shown.filter((d) => d.rated > 0 && gapText(d.avg, overall) !== '0.0') : []
   const some = total > shown.length ? `${shown.length} of ${total} ${noun}` : ''
   if (noun !== 'types' && allSingles(shown)) {
     return some ? `${some}, one wine each so far, highest score first.` : 'One wine each so far.'
   }
   const parts = []
   if (some) parts.push(`${some}, most tasted first.`)
-  if (compares) parts.push('Bars to the right are above your average.')
-  if (compares && shown.some((d) => d.rated === 1)) parts.push('An outlined one rests on a single wine.')
+  if (bars.length > 0) parts.push('Bars to the right are above your average.')
+  if (bars.some((d) => d.rated === 1)) parts.push('An outlined one rests on a single wine.')
   return parts.join(' ')
 }
 
@@ -150,15 +154,16 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
     insights.byType.length,
     insights.byType,
     compares && insights.byType.length > 1,
+    table.overall,
   )
   const placesNote =
     insights.placeCount === 0
       ? 'Add regions when you log wines.'
-      : breakdownNote('places', insights.placeCount, insights.byRegion, compares && insights.byRegion.length > 1)
+      : breakdownNote('places', insights.placeCount, insights.byRegion, compares && insights.byRegion.length > 1, table.overall)
   const grapesNote =
     insights.grapeCount === 0
       ? 'Add varietals when you log wines.'
-      : breakdownNote('grapes', insights.grapeCount, insights.byVarietal, compares && insights.byVarietal.length > 1)
+      : breakdownNote('grapes', insights.grapeCount, insights.byVarietal, compares && insights.byVarietal.length > 1, table.overall)
 
   return (
     <div className="insights">
@@ -176,20 +181,21 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
         {verdict ? (
           <>
             <h2>{verdict.sentence}</h2>
+            {priceDiffers && <p className="insight-note">{ENJOYMENT_ONLY}</p>}
             <dl className="insight-versus">
               <div>
                 <dt>
                   average under ${formatPrice(verdict.split)}
                   <span>{wineCount(verdict.cheaperCount)}</span>
                 </dt>
-                <dd>{verdict.cheaperAvg.toFixed(1)}</dd>
+                <dd>{formatAverageNumber(verdict.cheaperAvg)}</dd>
               </div>
               <div>
                 <dt>
                   average at ${formatPrice(verdict.split)} and up
                   <span>{wineCount(verdict.pricierCount)}</span>
                 </dt>
-                <dd>{verdict.pricierAvg.toFixed(1)}</dd>
+                <dd>{formatAverageNumber(verdict.pricierAvg)}</dd>
               </div>
             </dl>
           </>
@@ -208,7 +214,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
           <>
             <p className="insight-note insight-plot-title">
               Your scores by bottle price
-              {priceDiffers && ', on enjoyment alone: your value ratings are left out here'}
+              {priceDiffers && !verdict && `. ${ENJOYMENT_ONLY}`}
             </p>
             <PriceScorePlot
               bands={priceBands}

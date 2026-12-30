@@ -5372,6 +5372,17 @@ html.app-scroll-locked.native-app .content {
   transform: translate(-50%, 50%) rotate(45deg);
 }
 
+/* One wine with both marks: the ring goes round the diamond. */
+.price-dot.is-value.is-both {
+  width: 21px;
+  height: 21px;
+  border-width: 2.5px;
+}
+
+.price-dot.is-splurge.is-both {
+  z-index: 3;
+}
+
 .insight-key {
   display: flex;
   flex-wrap: wrap;
@@ -5593,8 +5604,9 @@ html.app-scroll-locked.native-app .content {
   text-align: right;
 }
 
-.insight-table th.is-figure,
-.insight-table td.is-figure {
+/* Two figure columns side by side need a gap, and the room for it. */
+.insight-table .is-figure + .is-figure {
+  width: 26%;
   padding-left: 0.5rem;
 }
 

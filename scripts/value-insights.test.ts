@@ -71,3 +71,8 @@ test('great for less uses the same average as the rest of Stats', () => {
   const wines = [wine(10, 7, region), wine(12, 7, region), ...[50, 60, 70, 80].map((p) => wine(p, 6)), ...Array.from({ length: 10 }, () => wine(null, 9.5))]
   assert.deepEqual(greatForLess(wines, 'region', 'balanced'), [], 'below the usual score, so not great')
 })
+
+test('averages are the ones the screen shows: a quarter step stays exact', () => {
+  const v = priceVerdict([10, 10, 10].map((p) => wine(p, 8.25)).concat([50, 50, 50].map((p) => wine(p, 9.25))))
+  assert.deepEqual([v?.cheaperAvg, v?.pricierAvg], [8.25, 9.25])
+})

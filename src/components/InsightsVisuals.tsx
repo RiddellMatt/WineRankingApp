@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { BottlePriceBand, PricedBottle, ScoreSpread } from '../lib/insightHero'
-import { allSingles, wineCount, type GroupDatum } from '../lib/insightGroups'
+import { allSingles, gapText, wineCount, type GroupDatum } from '../lib/insightGroups'
 import { formatAverageNumber } from '../lib/scoreScale'
 
 const TYPE_COLORS: Record<string, string> = {
@@ -76,7 +76,7 @@ export function PriceScorePlot({
                 const marks = [wine.id === splurgeId && ' is-splurge', wine.id === valueId && ' is-value'].filter(Boolean)
                 return (marks.length ? marks : ['']).map((mark) => (
                   <span
-                    className={`price-dot${mark}`}
+                    className={`price-dot${mark}${marks.length > 1 ? ' is-both' : ''}`}
                     style={{ bottom: at(wine.enjoyment), left: `calc(50% + ${offset}px)` }}
                     key={`${wine.id}${mark}`}
                   />
@@ -87,7 +87,7 @@ export function PriceScorePlot({
             <span className="price-band-avg">
               {band.avg != null && (
                 <>
-                  {band.count === 1 ? formatAverageNumber(band.wines[0]!.enjoyment) : band.avg.toFixed(1)}
+                  {formatAverageNumber(band.avg)}
                   <span className="visually-hidden">
                     {band.label === sweetSpot ? ' out of 10, your sweet spot,' : ' out of 10,'}
                   </span>
@@ -195,7 +195,7 @@ export function AverageTable({
       <tbody>
         {data.map((d) => {
           const gap = d.avg - overall
-          const shown = Math.abs(gap).toFixed(1)
+          const shown = gapText(d.avg, overall)
           return (
             <tr key={d.label}>
               <th scope="row">

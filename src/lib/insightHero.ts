@@ -1,5 +1,6 @@
 import { compositeScore, isWineFavorite, wineEnjoyment } from './ranking'
 import { timesTried } from './winePours'
+import { shownAverage } from './scoreScale'
 import { resolveWinePrices } from './winePrice'
 import type { RankingPreference, Wine } from '../types'
 
@@ -15,7 +16,7 @@ const BOTTLE_BANDS: { label: string; min: number; max: number }[] = [
 export interface BottlePriceBand {
   label: string
   count: number
-  /** Mean enjoyment. Null when the band has no rated bottles. */
+  /** Mean enjoyment, as shown. Null when the band has no rated bottles. */
   avg: number | null
   /** The wines behind the average, for the chart. */
   wines: PricedBottle[]
@@ -51,7 +52,7 @@ export function bottlePriceBands(wines: Wine[]): BottlePriceBand[] {
     return {
       label: band.label,
       count: inBand.length,
-      avg: Math.round(mean * 10) / 10,
+      avg: shownAverage(mean),
       wines: inBand,
     }
   })
@@ -103,11 +104,11 @@ const typePlural = (type: string) => TYPE_PLURALS[type] ?? `${type.toLowerCase()
 export function likedTypes(byType: { label: string; rated: number; avg: number }[]): string | null {
   const types = byType
     .filter((row) => row.rated >= LIKED_MIN_IN_TYPE)
-    .map((row) => ({ ...row, avg: Math.round(row.avg * 10) / 10 }))
+    .map((row) => ({ ...row, avg: shownAverage(row.avg) }))
     .sort((a, b) => b.avg - a.avg || b.rated - a.rated)
   if (types.length < 2) return null
   const top = types.filter((row) => types[0]!.avg - row.avg < SAME_WITHIN - 1e-9)
-  const beaten = byType.some((row) => row.rated > 0 && Math.round(row.avg * 10) / 10 > types[0]!.avg)
+  const beaten = byType.some((row) => row.rated > 0 && shownAverage(row.avg) > types[0]!.avg)
   if (top.length === 1 && beaten) return null
   if (top.length === 1) return `You like ${typePlural(top[0]!.label)} best`
   if (top.length > 2) return 'You like several types about the same'

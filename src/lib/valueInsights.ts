@@ -1,4 +1,5 @@
 import { compositeScore, wineEnjoyment } from './ranking'
+import { shownAverage } from './scoreScale'
 import { resolveWinePrices } from './winePrice'
 import type { RankingPreference, Wine } from '../types'
 
@@ -58,8 +59,8 @@ export function priceVerdict(wines: Wine[]): PriceVerdict | null {
   if (split == null) return null
   const cheaper = rows.filter((r) => r.price < split)
   const pricier = rows.filter((r) => r.price >= split)
-  const cheaperAvg = round1(mean(cheaper.map((r) => r.enjoyment)))
-  const pricierAvg = round1(mean(pricier.map((r) => r.enjoyment)))
+  const cheaperAvg = shownAverage(mean(cheaper.map((r) => r.enjoyment)))
+  const pricierAvg = shownAverage(mean(pricier.map((r) => r.enjoyment)))
   const gap = round1(pricierAvg - cheaperAvg)
   let sentence: string
   if (gap <= -0.3) sentence = 'You enjoy cheaper bottles more'
