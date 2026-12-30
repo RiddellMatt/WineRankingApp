@@ -268,7 +268,7 @@ test('signing out or deleting the account leaves no account id behind, and keeps
     const kept = () => phone.get('decanti.installSource.v1') ?? ''
     assert.match(kept(), /u1/)
     if (leave === 'signOut') analytics.resetAnalyticsUser()
-    else clearLocalAccountData()
+    else clearLocalAccountData('u1')
     assert.deepEqual(JSON.parse(kept()), { launches: 1, answer: FROM_AD }, leave)
   }
 })

@@ -28,12 +28,12 @@ Tested against a local Postgres 16 with stub tables. The migration runs cleanly 
 
 ## Still open: owner action or a decision
 
-**Status on 2026-12-26.** Finding 6 is still open; the other five are closed.
+**Status on 2026-12-30.** All six are closed.
 
 | # | Status | Proof |
 |---|---|---|
 | 5 | Closed 2026-12-12 | The `wine_shares` table and `share-cards` bucket are live, and the migration is in the live list |
-| 6 | Open | Tracked in #593, built as PR #607 (not merged, migrations not applied) |
+| 6 | Done | #593: PR #607 merged, both migrations live (the second on 2026-12-30) |
 | 7 | Closed 2026-12-12 | The Supabase security advisor no longer lists it (read again 2026-12-24) |
 | 8 | Fixed and live, 2026-12-26 | `20270101_push_secret_from_vault.sql` (#694, #618), applied with Matt. A test notice and a clean-up run both answered 200 |
 | 9 | Closed in the code | `allowMixedContent: false` in `capacitor.config.ts`. Not checked on an Android device |
@@ -46,7 +46,7 @@ Finding 3 has a follow-up for wine photos: #608. Later findings are in the [laun
 | # | Severity | Finding | Recommendation |
 |---|---|---|---|
 | 5 | Medium | **Share links are broken.** `20261127_organic_shares.sql` was never applied: the live database has no `wine_shares` table and no `share-cards` bucket, but `wine-share` is deployed. | Apply the migration (listed in `OWNER_TODO.md`). |
-| 6 | Medium | **Friends' profiles and friend lookup shared more than the app needs.** | **Fixed in code (#593), pending the migrations.** Friends and pending requests get only id, name and photo (accepted friends also the taste quiz result, shown on their cellar page), and a profile row is readable only by its owner. Lookup returns no email and allows 20 tries per account a day, each counted before it is answered (the `find-friend` edge function). Complete only when `20261227_profiles_owner_only.sql` is in; until then installed builds keep the access they need. The order of the two migrations, the function and the app build is in `docs/owner-todo/`. Checked by `scripts/friend-profile-access.test.ts` (who can read what) and `scripts/friend-lookup-http.test.ts` (the limit). |
+| 6 | Medium | **Friends' profiles and friend lookup shared more than the app needs.** | **Fixed (#593), live since 2026-12-30.** Friends and pending requests get only id, name and photo (accepted friends also the taste quiz result, shown on their cellar page), and a profile row is readable only by its owner. Lookup returns no email and allows 20 tries per account a day, each counted before it is answered (the `find-friend` edge function). Builds older than TestFlight 131 can no longer show friends' names. Checked by `scripts/friend-profile-access.test.ts` (who can read what) and `scripts/friend-lookup-http.test.ts` (the limit). |
 | 7 | Low | **Leaked-password protection is off** (Supabase security advisor). | Already in `OWNER_TODO.md`. |
 | 8 | Low | **How the push webhook is set up.** #618, with #694. | **Fixed and live since 2026-12-26.** The trigger and the three timed jobs read the push secret from Supabase Vault on each call (`20270101_push_secret_from_vault.sql`). Checked by `scripts/push-secret-database.test.ts`. |
 | 9 | Low | **Android sets `allowMixedContent: true`** in `capacitor.config.ts`, which lets the WebView load `http://` content inside the app. | Turn it off and check AdMob and images on an Android device. |

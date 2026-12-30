@@ -10,6 +10,8 @@ import { STORAGE_PREFIX } from '../brand'
  */
 let activeUserId: string | null = null
 let signedInCacheFresh = false
+/** Every account opened since the app started, in order. */
+const opened: string[] = []
 
 export const LEGACY_BADGE_TIERS_KEY = `${STORAGE_PREFIX}.badge-tiers.v1`
 export const LEGACY_JOURNEY_COMPLETIONS_KEY = `${STORAGE_PREFIX}.journey-completions.v1`
@@ -19,6 +21,7 @@ export function setActiveProgressUser(userId: string | null): void {
   activeUserId = userId
   signedInCacheFresh = false
   if (!userId) return
+  opened.push(userId)
   try {
     localStorage.removeItem(LEGACY_BADGE_TIERS_KEY)
     localStorage.removeItem(LEGACY_JOURNEY_COMPLETIONS_KEY)
@@ -29,6 +32,12 @@ export function setActiveProgressUser(userId: string | null): void {
 
 export function activeProgressUserId(): string | null {
   return activeUserId
+}
+
+/** From now on: whether any account but `userId` has been open here, even if it has signed out again (#768). */
+export function watchForOtherAccounts(userId: string | null): () => boolean {
+  const from = opened.length
+  return () => opened.slice(from).some((id) => id !== userId)
 }
 
 export function signedInProgressCacheIsFresh(): boolean {

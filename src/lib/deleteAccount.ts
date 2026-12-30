@@ -1,7 +1,8 @@
 import { FunctionsHttpError, type User } from '@supabase/supabase-js'
 import { clearLocalAccountData } from './clearLocalAccount'
 import { invokeEdgeFunction } from './invokeEdgeFunction'
-import { activeProgressUserId } from './progressStorage'
+import { activeProgressUserId, watchForOtherAccounts } from './progressStorage'
+import { getSavedAccount } from './supabase'
 
 interface DeleteAccountPayload {
   ok?: boolean
@@ -83,13 +84,15 @@ export const APPLE_ACCESS_LEFT =
   'Your account was deleted. Your Apple Account may still list Decanti. To remove it, open Settings on an iPhone or iPad and tap your name, or sign in at account.apple.com and go to Sign-In & Security. Then choose Sign in with Apple and remove Decanti.'
 
 /**
- * Deletes the signed-in account on the server, then drops the on-device cellar
- * copy. `code` is Apple's, when the person confirmed. Resolves with what to say
- * afterwards, if anything. `deleteFailureMessage` words what it throws.
+ * Deletes the signed-in account on the server, then drops what this phone kept
+ * of it, and of nobody else (#768). `code` is Apple's, when the person
+ * confirmed. Resolves with what to say afterwards, if anything.
+ * `deleteFailureMessage` words what it throws.
  */
 export async function deleteMyAccount({ login, code }: { login: DeleteLogin; code?: string }): Promise<string | undefined> {
   // Asked now: the session can end before the answer comes (#877).
   const userId = activeProgressUserId()
+  const othersOpened = watchForOtherAccounts(userId)
   const { data, error } = await invokeEdgeFunction<DeleteAccountPayload>('delete-account', {
     confirm: 'DELETE',
     ...(code && { appleCode: code }),
@@ -103,8 +106,12 @@ export async function deleteMyAccount({ login, code }: { login: DeleteLogin; cod
   if (data?.error && typeof data.error === 'string') throw new DeleteAccountError(data.error)
   if (!data?.ok) throw new Error('delete-account answered without ok')
 
-  clearLocalAccountData(userId)
-  void import('./howWasIt').then((m) => m.cancelAllHowWasIt())
+  // Someone may have signed in this very moment, before any screen shows it.
+  const saved = await getSavedAccount().catch(() => null)
+  const others = othersOpened() || Boolean(saved && saved.id !== userId)
+  clearLocalAccountData(userId, others)
+  // The reminders don't say whose they are.
+  if (!others) void import('./howWasIt').then((m) => m.cancelAllHowWasIt())
   // A server from before #615 doesn't say: then nothing was removed from Apple.
   const left = data.appleAccess ? data.appleAccess !== 'removed' : login === 'apple'
   return left ? APPLE_ACCESS_LEFT : undefined

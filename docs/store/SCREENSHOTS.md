@@ -32,20 +32,20 @@ Two runs from one commit on one machine give the same bytes. Another machine can
 
 ## What is checked
 
-**On each capture:** what carries the caption is whole, uncovered, not cut short and really painted (its text is made transparent for a second shot, and at least four fifths of each letter's own rows and columns must change). No line, chip or button is cut at the header, a sheet's footer or a side, none in the picture ends in "…", and no card leaves a line under the header. The "Pro" markers show. No toast, error, loading, empty or promo state, no page error or unanswered request, and no other app's name, Decanti price or "You lead".
+**On each capture:** what carries the caption is whole, uncovered, not cut short and really painted (its text is made transparent for a second shot, and at least four fifths of each letter's own rows and columns must change). No line, chip or button is cut at the header, a sheet's footer or a side, none in the picture ends in "…", and no card leaves a line under the header. What carries the caption includes the likely scores on shot 1. No toast, error, loading, empty or promo state, no page error or unanswered request, and no other app's name, Decanti price or "You lead".
 
-**On each finished image:** exact size, 8-bit RGB without alpha, under 8 MB. The caption is the approved text, on at most two lines, at least 6.4% of the width, at 4.5:1 or more against every pixel behind it, and 4% or more from every edge. The label is at most 20% of the image. What carries the caption and the Pro markers are inside the picture, its bottom edge cuts no line, chip or button, no card's bottom border lands on or within 4 CSS px of that edge, no bottom border of a button, icon, or filled or outlined box 64 CSS px tall or less is painted on it or sliced by it (one ending within about a CSS px above the edge fails too, as Chromium can paint it lower than the box ends), and neither Android's dock nor the iPhone tab bar's space shows. The app's pixels are the capture's own, at 1:1. A divider line on the bottom edge, or an outline drawn with `box-shadow`, is not checked: look at the pictures.
+**On each finished image:** exact size, 8-bit RGB without alpha, under 8 MB. The caption is the approved text, on at most two lines, at least 6.4% of the width (a note under it 2.8%, measured on its own: seen, 4.5:1 and wholly on its label), at 4.5:1 or more against every pixel behind it, and 4% or more from every edge. The label is at most 20% of the image. What carries the caption and the Pro markers are inside the picture, its bottom edge cuts no line, chip or button, no card's bottom border lands on or within 4 CSS px of that edge, no bottom border of a button, icon, or filled or outlined box 64 CSS px tall or less is painted on it or sliced by it (one ending within about a CSS px above the edge fails too, as Chromium can paint it lower than the box ends), and neither Android's dock nor the iPhone tab bar's space shows. The app's pixels are the capture's own, at 1:1. A divider line on the bottom edge, or an outline drawn with `box-shadow`, is not checked: look at the pictures.
 
 ## When a run fails after the app changed
 
-The run names what is cut. The bottom edge of the picture has to fall between two lines on every shot, so these are tuned by hand: `scroll` in `shots.mjs` (how far a shot is scrolled per size), `LAYOUT` in `direction.mjs` (a few pixels of label height, for a whole size), `SKIP` there (how much of the header's empty top one picture leaves out) and the length of the wines' names and notes in the fixture. `BY_SET` in the fixture changes two wines on the 6.9" size only.
+The run names what is cut. The bottom edge of the picture has to fall between two lines on every shot, so these are tuned by hand: `scroll` in `shots.mjs` (how far a shot is scrolled per size), `LAYOUT` in `direction.mjs` (a few pixels of label height, for a whole size), `SKIP` and `BAND` there (one picture's own header crop or label height) and the length of the wines' names and notes in the fixture. `BY_SET` in the fixture changes two wines on the 6.9" size only.
 
 ## Another direction
 
 `readCaptures(folder)` returns every capture, checked (each size, theme and shot once, from this commit), so the look can change without touching the capture half. Per capture, in the file's pixels:
 
 - `claim`: boxes that must stay whole and uncovered, because the caption is about them.
-- `pro`: boxes of the app's own "Pro" markers on shot 1. A crop that keeps the paid button must keep its marker (App Review guideline 2.3.2).
+- `pro`: boxes of the app's own "Pro" markers on a shot, none today. A crop that keeps a paid button must keep its marker (App Review guideline 2.3.2).
 - `parts`: every line of text, chip, button, icon and card, so a crop can be checked without the app.
 - `sheet`: where shot 4's sheet starts, and its corner radius. `floor`: where the list ends above Android's dock.
 - `tabBarSpace`: the strip at the bottom of an iPhone capture where the phone draws its tab bar. Never draw a bar there. 0 on Play.
@@ -57,7 +57,7 @@ The scale is at most 1 of the file's own pixels: a detail shown larger needs a h
 - **Open each screen as a brand-new guest first,** for a listing line as well as a picture. Shot 1 shows 96% matches with reasons; a new guest's first scan has nothing to rank by (#514, #530).
 - **Look at the last rows of every finished image** even when the script passes. A hairline or sliced border got through three times (#521, #529; the gap left is #531).
 - **The scan is real.** On 2026-12-23 the fixture's wine list was drawn as a menu and scanned once with the live `scan-menu` function on the Pro test account. All six wines came back with the same fields and text; a wine without a year comes back as "NV", which the fixture now says too.
-- **Shot 1's reasons and save buttons** show only while the free account has scans left (true for scans 1 to 4 of 5).
+- **Shot 1 is a Pro account** (Matt, 2026-12-29), so it shows the likely score where a free account sees a lock. A Pro account has no "Pro" markers, so the line under its caption (`note` in `shots.mjs`) says what needs Pro (App Review guideline 2.3.2). Never crop or drop it. The other shots are the free account.
 - **The clinking-glasses reaction** is on shot 3 as the app's small unused button. No friend in the picture used it, because the stores want images fit for ages 4 and up.
 - **Shot 2 is scrolled past the search and filters**, so the ranking starts at the top.
 - **Flags and emoji** come from the capture machine's font: compare with a real iPhone before upload.
@@ -66,7 +66,7 @@ The scale is at most 1 of the file's own pixels: a detail shown larger needs a h
 
 - **iPhone:** Apple's glass tab bar (Matt accepted the pictures without it on 2026-12-23), the status bar and Dynamic Island, and the app's header starting lower to clear them.
 - **Android:** the dock. The app is shown at its own size, so the picture ends above it.
-- **Free accounts:** an ad banner above the tab bar or dock. These captures show a free account without it.
+- **Free accounts:** an ad banner above the tab bar or dock. Shots 2 to 5 show a free account without it.
 - **Engine:** Chromium, not WebKit or Android's WebView. A line can wrap in another place, and flags and emoji are drawn differently.
 
 Before upload, Matt compares shots 1 to 5 with his iPhone.

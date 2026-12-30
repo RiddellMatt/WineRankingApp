@@ -13,7 +13,8 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
-- [ ] [#944](https://github.com/RiddellMatt/WineRankingApp/pull/944): Store screenshots: menu scan as Pro (#514); security pages brought up to date (#594)
+- [ ] [#954](https://github.com/RiddellMatt/WineRankingApp/pull/954): Menu scan: one wine that fails to rank no longer loses the list (#936)
+- [ ] [#955](https://github.com/RiddellMatt/WineRankingApp/pull/955): Import: never save a rating or price we had to guess (#879)
 
 ### Do now, on your phone
 
@@ -28,12 +29,12 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 4. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
 5. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
 6. [Ask a lawyer three questions about reports](#email-alert-for-user-reports-617), or tell Claude you accept launching without the answers.
-7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Build 131 is out, so the invites can go.
+7. [Look through the email accounts and turn off Resend's tracking](#email-sign-up-before-confirm-email-goes-on-931) (6 minutes).
+8. [Search the app name for trademarks](#app-store-listing-421).
+9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Build 131 is out, so the invites can go.
 
 **In the app, on the current TestFlight build** (131, 2026-12-29; from `9345655a`)
 
-9. [Friends on build 131](#friends-see-only-what-the-app-needs-593), about 3 minutes: names, photos, one friend request sent and cancelled. The second friends migration waits for it.
 10. [Delete a throwaway account made with Apple](#apple-sign-in-and-account-deletion-615), about 5 minutes. Needed before the App Store submission.
 11. [Signing out turns off notifications](#signing-out-turns-off-notifications-646), about 10 minutes, with a second account.
 12. [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497).
@@ -61,6 +62,12 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Email sign-up, before Confirm email goes on (#931)
+
+- [ ] **Look through the list of email accounts** (2026-12-30, #931, night shift). About 3 minutes, before the App Store release. Supabase → Authentication → Users: check that you recognise every account that signs in by email. Tell Claude about any you don't; don't delete one yourself. Why: Confirm email has been off so far, so nobody had to show that an address was theirs.
+- [ ] **Resend: turn off tracking and check the plan** (2026-12-30, #931, night shift). About 3 minutes. Resend → Domains → your domain: turn off click tracking and open tracking. Then check which plan you're on: the free one allows 100 emails a day, which is enough for testing but may not be for launch day. Why: tracking can break the links and codes in sign-in emails, and past the limit people can't sign up by email or reset a password.
+- The other steps (the two email templates, then the switch itself) wait for the app change in #931. Claude lists them when it's ready.
 
 ### Ads before launch (#558)
 
@@ -135,13 +142,6 @@ Added 2026-12-25 by the day shift. The app change was merged on 2026-12-26 UTC (
 Added 2026-12-24 by the day shift (10:10am ET; log on #457).
 
 - [ ] **Say how a phone check should make the server miss a Sandbox purchase** (open since #525; also asked under the night shift's #564 item below). Until then the phone check for this change, queued in `docs/team/NATIVE_CHECKS.md`, can't be run, and it ships tested in Chromium only.
-
-### Friends see only what the app needs (#593)
-
-Added 2026-12-24 by the night shift, order changed the same night. Two database changes (migrations) with one server function between them. The first migration is applied and the `find-friend` function is deployed (2026-12-25). Claude applies the second after your OK in chat.
-
-- [ ] **Check friends on build 131** (2026-12-24, PR #607; build 131 of 2026-12-29 has the change). Signed in: open Social, check the feed and your friends show names and photos, open a friend's cellar, and send and cancel one friend request (the address you typed shows under the name). Why: the second migration must wait for this build.
-- [ ] **OK the second migration, `20261227_profiles_owner_only.sql`, once every tester has that build** (2026-12-24, PR #607). In App Store Connect, TestFlight, check that nobody still uses an older build (expire the older ones if unsure), and the same for any Android testers. Then reply "apply the second friends migration". Claude applies it and checks it with both test accounts; open Social once more afterwards. Someone on an older build would see friends without names and an empty friend feed, and couldn't add anyone by email, until they update; their own cellar, scans and purchases keep working. Why: this is the step that makes profiles private to their owner and the lookup limit complete, so it should be in before the public release.
 
 ### Make the repo private
 
@@ -755,6 +755,11 @@ Matt, in chat, 2026-12-25: "I approve all of your recommended actions".
   **Done 2026-12-29:** launch, sign-out and sign-in, "Find a bottle" and the privacy policy all worked on build 131 (Matt).
 - [x] **Decide #559, #553 and the price label** (2026-12-24, "Start here"). Matt said yes in chat to all three: both pull requests merged, and the yearly label becomes $59.99 (#439).
 - [x] **Decide how the menu scan shows an unknown wine and a tie** (2026-12-24, issue #537, left open when PR #553 merged). Matt said yes to both in chat on 2026-12-24: a wine Decanti knows nothing about says "Not enough to score this one" instead of "50% match", and "Top pick" shows only when one wine leads. Built in #565.
+Added 2026-12-24 by the night shift, order changed the same night. Two database changes (migrations) with one server function between them. The first migration is applied and the `find-friend` function is deployed (2026-12-25). Claude applies the second after your OK in chat.
+
+- [x] **Check friends on build 131** (2026-12-24, PR #607; build 131 of 2026-12-29 has the change). Signed in: open Social, check the feed and your friends show names and photos, open a friend's cellar, and send and cancel one friend request (the address you typed shows under the name). Why: the second migration must wait for this build.
+- [x] **OK the second migration, `20261227_profiles_owner_only.sql`, once every tester has that build** (2026-12-24, PR #607). In App Store Connect, TestFlight, check that nobody still uses an older build (expire the older ones if unsure), and the same for any Android testers. Then reply "apply the second friends migration". Claude applies it and checks it with both test accounts; open Social once more afterwards. Someone on an older build would see friends without names and an empty friend feed, and couldn't add anyone by email, until they update; their own cellar, scans and purchases keep working. Why: this is the step that makes profiles private to their owner and the lookup limit complete, so it should be in before the public release.
+  **Done 2026-12-29:** friends checked on build 131, then the second migration applied on Matt's OK (2026-12-30 03:44 UTC). A signed-in test account reads only its own profile row, and Matt saw friends' names and photos in Social afterwards.
 Added 2026-12-24 by the day shift (10:10am ET; log on #457).
 
 - [x] **Say whether a failed name load should get its own message.** After a failed profile read while online, Edit profile fades the name field and says nothing. The UX tester suggests "Couldn't load your name." with Try again. That is new wording, so it waits for you; it would be a small follow-up pull request. Answered by Matt in chat, 2026-12-25: yes, with that wording (#643).

@@ -32,7 +32,7 @@ const app = {
 
 const FAKES: Record<string, string> = {
   './accountAway': 'export const accountAway = () => globalThis.__app.away',
-  './supabase': 'const app = globalThis.__app; export const getSupabase = () => ({ auth: { getSession: () => app.getSession() }, functions: app.functions }); export const hasSavedSession = async () => app.savedSession',
+  './supabase': 'const app = globalThis.__app; export const getSupabase = () => ({ auth: { getSession: () => app.getSession() }, functions: app.functions }); export const hasSavedSession = async () => app.savedSession; export const getSavedAccount = async () => null',
   './clearLocalAccount': 'export const clearLocalAccountData = () => void globalThis.__app.cleared++',
   './howWasIt': 'export const cancelAllHowWasIt = () => {}',
 }

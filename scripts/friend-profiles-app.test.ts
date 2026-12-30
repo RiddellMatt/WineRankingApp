@@ -165,7 +165,9 @@ test('typed addresses stay on this phone, for one account, while the request wai
   assert.deepEqual(addresses.friendRequestAddresses(ME), {}, 'and the first account\'s are gone')
 
   addresses.rememberFriendRequestAddress(ME, 'f1', 'sam@example.com', [])
-  clearLocal.clearLocalAccountData()
+  clearLocal.clearLocalAccountData(ALEX)
+  assert.equal(stored.size, 1, 'not with someone else’s')
+  clearLocal.clearLocalAccountData(ME)
   assert.equal(stored.size, 0, 'cleared with the account')
 
   stored.set('decanti.friend-request-addresses.v1', '{broken')

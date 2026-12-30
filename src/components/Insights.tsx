@@ -3,7 +3,7 @@ import { bottlePriceBands, buildInsightHero } from '../lib/insightHero'
 import { compositeScore, wineEnjoyment } from '../lib/ranking'
 import { formatScore, formatScoreAverage } from '../lib/scoreScale'
 import { VALUE_MIN_PRICED, greatForLess, priceVerdict } from '../lib/valueInsights'
-import { formatInsightWinePrice, topInsightWines, type InsightsLeaderKind } from '../lib/insightsLeaders'
+import { formatInsightWinePrice, splurgeLabel, topInsightWines, type InsightsLeaderKind } from '../lib/insightsLeaders'
 import { InsightsLeadersModal } from './InsightsLeadersModal'
 import {
   BottlePriceBands,
@@ -139,7 +139,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
           <span className="stat-label">
             Biggest splurge
             {insights.splurge &&
-              ` · ${formatInsightWinePrice(insights.splurge, 'splurge')}, ${formatScore(compositeScore(insights.splurge, rankingPreference))}/10`}
+              ` · ${splurgeLabel(insights.splurge, rankingPreference)}`}
           </span>
         </button>
       </section>

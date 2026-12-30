@@ -32,21 +32,27 @@ const PHOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  * app's layout and these need finding again. `alt` is Play's description of the
  * finished image (140 characters or less). `pro` lists the app's own Pro markers that must stay
  * visible (App Review guideline 2.3.2): a direction may not crop them away.
+ * A shot with `account: 'pro'` has no such markers, so its `note` says under the
+ * caption what needs Pro.
  * The caption text is fixed; changing it needs Matt.
  */
 export const SHOTS = [
   {
     id: '01-menu-scan',
+    account: 'pro',
+    note: 'Likely scores and “Save to try” need Decanti Pro.',
     scroll: { 'ios-6.3': 11 },
     caption: 'Scan a wine list. See what matches your taste.',
-    alt: 'Wine list scan: two bottles with match percentages and reasons. Your personal score is locked, and saving it to try later is a Pro feature.',
+    alt: 'Wine list scan: bottles with match percentages, reasons and your likely score. Likely scores and “Save to try” need Decanti Pro.',
     async open(page) {
       await goTo(page, 'Add')
       await page.locator('.menu-scan input[type=file]').first().setInputFiles({ name: 'list.png', mimeType: 'image/png', buffer: PHOTO })
       await page.locator('.menu-result').first().waitFor()
     },
-    claim: [1, 2].flatMap((n) => ['.menu-score', '.menu-line', '.menu-reasons'].map((part) => ({ selector: `.menu-result:nth-child(${n}) ${part}`, count: 1 }))),
-    pro: ['.menu-result:nth-child(1) .predicted-score.is-locked', '.menu-result:nth-child(1) .menu-save-btn:has-text("Pro")'],
+    // The second card's reasons are below the picture on Play.
+    claim: [...['.menu-score', '.menu-line', '.predicted-score', '.menu-reasons'].map((part) => [1, part]), ...['.menu-score', '.menu-line', '.predicted-score'].map((part) => [2, part])]
+      .map(([n, part]) => ({ selector: `.menu-result:nth-child(${n}) ${part}`, count: 1 })),
+    pro: [],
   },
   {
     id: '02-cellar',

@@ -18,22 +18,55 @@ function wineKey(wine: Wine): string {
   return `${key}|${wine.triedOn ?? wine.ratingEnjoyment}`
 }
 
+/** What was said about the wine. The same for two rows means the file says nothing new. */
+function tasting({ ratingEnjoyment, triedOn, notes, pours }: Wine): string {
+  return JSON.stringify([ratingEnjoyment ?? null, triedOn || null, notes?.trim() ?? '', (pours ?? []).map((pour) => pour.triedOn || null)])
+}
+
 /**
- * Adds an import's wines to the ones already held. One picked from a file before
- * keeps its id and takes what the file says now. Two wines of the same pick are never matched with each other.
+ * Which held wine each picked one replaces, by index (#918). Only a clear pair counts, in this order: the same id;
+ * the same wine and tasting; one held and one picked of that wine in all, as in a corrected file. The rest are new.
+ */
+function heldPlaces(held: readonly HeldWine[], picked: readonly HeldWine[]): Map<HeldWine, number> {
+  const places = new Map<HeldWine, number>()
+  const byId = new Map(held.map((wine, index) => [wine.id, index]))
+  const picks = new Map<string, HeldWine[]>()
+  for (const wine of picked) {
+    const index = byId.get(wine.id)
+    if (index !== undefined) places.set(wine, index)
+    const key = wineKey(wine)
+    picks.set(key, [...(picks.get(key) ?? []), wine])
+  }
+  const taken = new Set(places.values())
+  const matches = new Map<string, number[]>()
+  held.forEach((wine, index) => {
+    if (wine.fromFile) matches.set(wineKey(wine), [...(matches.get(wineKey(wine)) ?? []), index])
+  })
+  for (const [key, same] of picks) {
+    const all = matches.get(key) ?? []
+    const open = all.filter((index) => !taken.has(index))
+    const onlyTwo = all.length === 1 && same.length === 1
+    for (const wine of same) {
+      if (places.has(wine)) continue
+      const at = open.findIndex((index) => onlyTwo || tasting(held[index]) === tasting(wine))
+      if (at >= 0) places.set(wine, open.splice(at, 1)[0])
+    }
+  }
+  return places
+}
+
+/**
+ * Adds an import's wines to the ones already held. One that replaces a held wine (`heldPlaces`) keeps the held
+ * id and takes what the file says now. Two wines of the same pick are never matched with each other.
  * `from` marks them as picked with "Go Pro, import all"; without it that mark
  * goes, because the import itself has reported them. `added`: the new ids.
  */
 export function mergeHeld(held: readonly HeldWine[], picked: readonly HeldWine[], from?: ImportSource): { wines: HeldWine[]; added: string[] } {
   const wines = [...held]
-  const at = new Map<string, number>()
-  held.forEach((wine, index) => {
-    if (wine.fromFile && !at.has(wineKey(wine))) at.set(wineKey(wine), index)
-    at.set(wine.id, index)
-  })
+  const places = heldPlaces(held, picked)
   const added: string[] = []
   for (const wine of picked) {
-    const index = at.get(wine.id) ?? at.get(wineKey(wine))
+    const index = places.get(wine)
     if (index === undefined) {
       wines.push({ ...wine, fromFile: true, importedFrom: from })
       added.push(wine.id)

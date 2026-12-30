@@ -1,9 +1,6 @@
-import { STORAGE_PREFIX } from '../brand'
 import { clearLocalProgressData } from './clearLocalAccount'
-import { progressGenerationIsNewer } from './progressGeneration'
+import { PROGRESS_GENERATION_KEY, progressGenerationIsNewer } from './progressGeneration'
 import { getSupabase } from './supabase'
-
-const GENERATION_KEY = `${STORAGE_PREFIX}.progress-generation.v1`
 
 interface GenerationMap {
   [userId: string]: number
@@ -17,7 +14,7 @@ const discardedThisPageLoad = new Set<string>()
 
 function readMap(): GenerationMap {
   try {
-    const raw = localStorage.getItem(GENERATION_KEY)
+    const raw = localStorage.getItem(PROGRESS_GENERATION_KEY)
     if (!raw) return {}
     const parsed = JSON.parse(raw) as GenerationMap
     return parsed && typeof parsed === 'object' ? parsed : {}
@@ -35,7 +32,7 @@ function writeLocalGeneration(userId: string, generation: number): void {
   try {
     const map = readMap()
     map[userId] = generation
-    localStorage.setItem(GENERATION_KEY, JSON.stringify(map))
+    localStorage.setItem(PROGRESS_GENERATION_KEY, JSON.stringify(map))
   } catch {
     // Private mode. The server rows are already gone; the next launch retries.
   }
