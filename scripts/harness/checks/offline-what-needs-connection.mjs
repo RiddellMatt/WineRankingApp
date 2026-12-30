@@ -17,7 +17,7 @@ export const check = async () => {
     await withApp({ account, routes: { [SETTINGS]: fail, [TOKEN]: fail } }, async (page) => {
       const name = `${account}, ${how}`
       await watchLaunch(page)
-      const sent = recordData(page)
+      const sent = recordData(page, { fromNextLoad: true })
       await reopenLater(page, how === 'offline' ? null : () => { down = true })
       if (account === 'guest') {
         await refused(page, () => tap(page, 'Save account'))
