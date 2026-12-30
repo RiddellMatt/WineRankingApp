@@ -366,24 +366,24 @@ test('a few bad cells do not take a Vivino file off its scale (#872)', () => {
   const full = VIVINO.split('\n')[0]
   const file = (...ratings: string[]) =>
     ratingsOf([full, ...ratings.map((r, i) => `W,N${i},2020,,,,4.0,2025-05-01,Home,${r},,,Red Wine`)].join('\n'))
-  // The bad cell may score anything; the others are out of 5 as before.
+  // The bad cell is left out (#879); the others are out of 5 as before.
   const rows: [string[], number[]][] = [
-    [['4.5', '4', '3.5', '45'], [9, 8, 7, 10]],
-    [['4.5', '4', '3.5', '8'], [9, 8, 7, 10]],
-    [['4.5', '4', '55'], [9, 8, 10]],
-    [['4.5', '4', '5.5'], [9, 8, 10]],
-    [['4.5', '4', '2019'], [9, 8, 10]],
-    [['4.5', '4', '2025-05-01'], [9, 8, 10]],
-    [['4.5', '4 better than 2018'], [9, 10]],
-    [['4.5', '18/20'], [9, 10]],
-    [['4.5', '4', '45', '8', '3'], [9, 8, 10, 10, 6]],
+    [['4.5', '4', '3.5', '45'], [9, 8, 7]],
+    [['4.5', '4', '3.5', '8'], [9, 8, 7]],
+    [['4.5', '4', '55'], [9, 8]],
+    [['4.5', '4', '5.5'], [9, 8]],
+    [['4.5', '4', '2019'], [9, 8]],
+    [['4.5', '4', '2025-05-01'], [9, 8]],
+    [['4.5', '4 better than 2018'], [9]],
+    [['4.5', '18/20'], [9, 9]],
+    [['4.5', '4', '45', '8', '3'], [9, 8, 6]],
   ]
   for (const [ratings, scores] of rows) {
     assert.deepEqual(file(...ratings), { source: 'vivino', scores }, ratings.join(' '))
   }
   assert.deepEqual(ratingsOf('Wine,Your rating,Scan date\nA,4.5,2025-05-01\nB,4,2025-05-01\nC,45,2025-05-01'), {
     source: 'vivino',
-    scores: [9, 8, 10],
+    scores: [9, 8],
   })
 })
 
@@ -392,7 +392,7 @@ test('Vivino titles are overruled only when most ratings are above 5 (#872)', ()
     ratingsOf(['Wine,Your rating,Scan date', ...ratings.map((r, i) => `W${i},${r},2026-05-01`)].join('\n'))
   assert.deepEqual(file('8', '6', '4'), { source: 'spreadsheet', scores: [8, 6, 4] })
   // Exactly half is not most: the titles stand.
-  assert.deepEqual(file('8', '4'), { source: 'vivino', scores: [10, 8] })
+  assert.deepEqual(file('8', '4'), { source: 'vivino', scores: [8] })
   // Cells with no score of their own do not count either way.
   assert.deepEqual(file('8', '6', '', '0', '4/5'), { source: 'spreadsheet', scores: [8, 6, 8] })
   // With one title only, it is not an export to begin with.
@@ -421,4 +421,206 @@ test('reads a denominator written with a decimal (#878)', () => {
   assert.equal(one('4,5/5,0'), 9)
   assert.equal(one('8/10.0'), 8)
   assert.equal(one('92/100.0'), lib.toDecantiScore('92', 100))
+})
+
+interface Wineish { name: string; ratingEnjoyment: number; price: number | null }
+/** Each rating's score, with null for one that was left out. */
+const readAs = (...ratings: string[]) => {
+  const result = lib.parseWineImport(['Wine,Rating', ...ratings.map((r, i) => `Hill Block ${i},"${r}"`)].join('\n'), [], opts)
+  if (!result.ok) return { result, scores: ratings.map(() => null) }
+  const byName = new Map(result.preview.wines.map((w: Wineish) => [w.name, w.ratingEnjoyment]))
+  return { result, scores: ratings.map((_, i) => byName.get(`Hill Block ${i}`) ?? null) }
+}
+
+test('reads a rating only when it is sure of it (#879)', () => {
+  const rows: [string[], (number | null)[]][] = [
+    [['4', '45', '5', '3', '4.5'], [8, null, 10, 6, 9]],
+    [['4', '45'], [8, null]],
+    [['8', '9', '85'], [8, 9, null]],
+    [['92', '88', '8'], [8.5, 7.5, null]],
+    [['18', '14', '16.5'], [null, null, null]],
+    [['18/20', '14/20', '15.5 out of 20'], [9, 7, 7.75]],
+    [['18/20', '8'], [9, 8]],
+    [['8/10-9/10'], [8.5]],
+    [['3/4', '8'], [null, 8]],
+    [['3/4/2026', '8', '7'], [null, 8, 7]],
+    [['★★★★☆', '★★★½', '⭐⭐⭐'], [8, 7, 6]],
+    [['****', '**'], [8, 4]],
+    [['4 stars', '3.5 stars'], [8, 7]],
+    [['A-', 'B+'], [null, null]],
+    // Asterisks are stars only when the whole column is written that way; empty cells don't count.
+    [['****', '', 'NR', '**'], [8, null, null, 4]],
+    [['***', '8'], [null, 8]],
+    // Dates in other forms, one of them what a spreadsheet makes of 3/4, and ones that start like a fraction.
+    [['4-Mar', 'May 4', '2026-05-01', '5/10/2026', '3.4.2026', '8'], [null, null, null, null, null, 8]],
+    // More than its own scale, two scores, and numbers that aren't a score.
+    [['6/5', '25/20', '8/10 nose, 7/10 palate', '4 better than 2018', '-5', '8'], [null, null, null, null, null, 8]],
+    [['★★★★★★', '☆☆☆', '8'], [null, null, 8]],
+    // Still read with words around them.
+    [['9/10, better than 2018', '8.5/10 (2 glasses)', '4 stars out of 5', '7½', '8 or so'], [9, 8.5, 8, 7.5, 8]],
+    // Half of the numbers over 50 isn't most, and a range counts by both ends.
+    [['92', '8'], [null, 8]],
+    [['7-8', '8-12'], [7.5, null]],
+    [['90', '92', '48-52'], [8, 8.5, null]],
+  ]
+  for (const [ratings, scores] of rows) assert.deepEqual(readAs(...ratings).scores, scores, ratings.join(' | '))
+})
+
+test('says which scale the plain numbers were read on (#879)', () => {
+  const scale = (...ratings: string[]) => readAs(...ratings).result.preview.scale
+  assert.equal(scale('4', '45'), 5)
+  assert.equal(scale('8', '4'), 10)
+  assert.equal(scale('92', '88'), 100)
+  // Nothing plain was read, or an app wrote the file.
+  assert.equal(scale('18/20', '★★★'), null)
+  assert.equal(scale('18/20', '18'), null)
+  assert.equal(lib.parseWineImport(VIVINO, [], opts).preview.scale, null)
+  assert.equal(lib.parseWineImport(CELLARTRACKER, [], opts).preview.scale, null)
+})
+
+test('tells no rating from a rating it could not read (#879)', () => {
+  const { preview } = readAs('8', '', '0', '-', '—', '?', 'NR', 'N/A', 'not rated', 'Unrated', 'A-', '85').result
+  assert.deepEqual([preview.unrated, preview.unreadable, preview.unreadableExample], [9, 2, 'A-'])
+  // The same in the exports.
+  const vivino = lib.parseWineImport('Wine,Your rating,Scan/Review Location\nA,4,\nB,45,\nC,,\nD,4.5,', [], opts).preview
+  assert.deepEqual([vivino.source, vivino.unrated, vivino.unreadable, vivino.unreadableExample], ['vivino', 1, 1, '45'])
+  const cellartracker = lib.parseWineImport('iWine,Wine,Rating\n1,A,90\n2,B,0\n3,C,A-', [], opts).preview
+  assert.deepEqual([cellartracker.unrated, cellartracker.unreadable], [1, 1])
+  // A long cell is cut for the screen.
+  assert.equal(readAs('8', 'lovely with the lamb we had in May').result.preview.unreadableExample, 'lovely with the lamb we…')
+})
+
+test('counts what is left out by wine, not row, and not what the cellar has (#879)', () => {
+  const file = [
+    'Wine,Vintage,Rating,Date tasted',
+    // The latest rating is a letter: the latest one we can read counts.
+    'Hill Block,2019,7,2026-01-01',
+    'Hill Block,2019,8,2026-02-01',
+    'Hill Block,2019,A-,2026-03-01',
+    'Creek Bend,2020,B+,2026-01-01',
+    'Creek Bend,2020,,2026-02-01',
+    'Stone Row,2021,,2026-01-01',
+    'Stone Row,2021,NR,2026-02-01',
+    'Far Field,2018,C,2026-01-01',
+    'Low Gate,2018,,2026-01-01',
+  ].join('\n')
+  const existing = [
+    { id: 'x', name: 'Far Field', winery: '', vintage: 2018, status: 'tried' },
+    { id: 'y', name: 'Low Gate', winery: '', vintage: 2018, status: 'tried' },
+  ]
+  const { preview } = lib.parseWineImport(file, existing, opts)
+  assert.deepEqual(preview.wines.map((w: Wineish) => [w.name, w.ratingEnjoyment]), [['Hill Block', 8]])
+  assert.deepEqual([preview.unrated, preview.unreadable, preview.unreadableExample], [1, 1, 'B+'])
+})
+
+test('explains a file whose ratings it cannot read (#879)', () => {
+  assert.deepEqual(readAs('A-', '', 'B+').result, { ok: false, error: 'unreadable_ratings', example: 'A-' })
+  assert.deepEqual(readAs('18', '14', '16.5').result, { ok: false, error: 'unreadable_ratings', example: '18' })
+  assert.deepEqual(readAs('NR', '', '0').result, { ok: false, error: 'no_wines' })
+  assert.equal(
+    lib.unreadableRatingsMessage('A-'),
+    "We couldn't read the ratings in that file, such as “A-”. Use numbers out of 5, 10 or 100, or write scores out of 20 like 18/20.",
+  )
+})
+
+test('reads prices with thousands, and leaves blank what it cannot read (#879)', () => {
+  const price = (written: string) => {
+    const { preview } = lib.parseWineImport(`Wine,Rating,Price\nHill Block,8,"${written}"`, [], opts)
+    assert.equal(preview.wines.length, 1, written)
+    return [preview.wines[0].price, preview.unreadPrices.length]
+  }
+  const read: [string, number][] = [
+    ['$1,200.00', 1200], ['€1.200,50', 1200.5], ['1 200', 1200], ['1\u00a0200', 1200], ["1'200", 1200], ['1,200', 1200],
+    ['USD 1,200', 1200], ['12,500', 12500], ['12,50', 12.5], ['1,5', 1.5], ['24.50', 24.5], ['$15-20', 15],
+    ['$1,200 - $1,500', 1200], ['1 200,50 €', 1200.5], ['0,500', 0.5], ['24.583333333', 24.58], ['Rs. 500', 500], ['CHF 20.-', 20], ['$20 a bottle', 20],
+  ]
+  for (const [written, value] of read) assert.deepEqual(price(written), [value, 0], written)
+  for (const written of ['1.200', '2 x $20', '6 for $90', '$20 (2019)', '$20 750ml', '3/4/2026', '12 bottles', '-20', 'gift', '250000']) {
+    assert.deepEqual(price(written), [null, 1], written)
+  }
+  for (const written of ['', '0', '$0.00', '-', '?']) assert.deepEqual(price(written), [null, 0], written)
+})
+
+const importOf = (file: string, existing: unknown[] = []) => lib.parseWineImport(file, existing, opts)
+const prices = (...written: string[]) => {
+  const { preview } = importOf(['Wine;Rating;Price', ...written.map((price, i) => `Hill Block ${i};8;${price}`)].join('\n'))
+  return [preview.wines.map((w: Wineish) => w.price), preview.unreadPrices.length]
+}
+
+test('the other prices of a column say what a comma is (#879)', () => {
+  // [column, saved]: null is left blank, and every null is counted.
+  const mixes: [string, string[], (number | null)[]][] = [
+    ['one kind only: thousands', ['12,500', '1,200', '24.50', '950'], [12500, 1200, 24.5, 950]],
+    ['one kind only: decimals', ['12,50', '9,9', '1.200,50 €', '30'], [12.5, 9.9, 1200.5, 30]],
+    ['one with three digits beside a decimal', ['24,125', '12,50'], [24.13, 12.5]],
+    ['the same, beside a thousands space', ['24,125', '1 200,50'], [24.13, 1200.5]],
+    ['mostly decimal, one with three digits', ['12,50', '9,90', '24,125', '14,25', '20'], [12.5, 9.9, 24.13, 14.25, 20]],
+    ['mostly decimal, one that reads as thousands', ['12,50', '9,90', '1,200', '14,25'], [12.5, 9.9, null, 14.25]],
+    ['the same, not ending in 0', ['12,50', '9,90', '1,275', '14,25'], [12.5, 9.9, null, 14.25]],
+    ['mostly decimal, two with three digits', ['12,50', '9,90', '24,125', '31,375', '14,25'], [12.5, 9.9, null, null, 14.25]],
+    ['mostly decimal, one that settles itself', ['12,50', '9,90', '1,200.00', '24,125'], [12.5, 9.9, 1200, null]],
+    ['mostly thousands, one decimal', ['$1,200', '$950', '$3,400', '€12,50'], [null, 950, null, 12.5]],
+    ['mostly thousands, one of them clear', ['1,200.00', '3,400', '24,125', '12,50'], [1200, null, null, 12.5]],
+    ['mostly thousands, one a decimal point', ['1,200', '3,400', '24.50'], [1200, 3400, 24.5]],
+    ['a decimal comma and a decimal point', ['24,125', '24.50', '12,50'], [null, 24.5, 12.5]],
+    ['evenly split', ['1,200', '12,50', '3,400', '9,90'], [null, 12.5, null, 9.9]],
+    ['one of each', ['1,200', '12,50'], [null, 12.5]],
+    ['a range with a decimal', ['1,200', '10,5-12'], [null, 10.5]],
+    ['millions', ['1,200,000', '24,125', '12,50'], [null, null, 12.5]],
+    // Volumes and notes say nothing about the others.
+    ...['$20 (0,75l)', '1,75 L', '45 (3,5)', '0,75 cl', '2 x 12,50'].map((note): [string, string[], (number | null)[]] => [note, ['1,200', '24,125', note], [1200, 24125, null]]),
+    ['see invoice 4,2', ['1,200', '24,125', 'see invoice 4,2'], [1200, 24125, 4.2]],
+    ['13,5 % vol', ['1,200', '13,5 % vol'], [1200, 13.5]],
+    // Money with words around it does.
+    ['words', ['24,125', 'about 12,50 € a bottle'], [24.13, 12.5]],
+    ['currency', ['24,125', 'CHF 12,50'], [24.13, 12.5]],
+  ]
+  for (const [what, column, saved] of mixes) {
+    assert.deepEqual(prices(...column), [saved, saved.filter((price) => price == null).length], what)
+    // The order of the rows doesn't matter.
+    assert.deepEqual(prices(...[...column].reverse()), [[...saved].reverse(), saved.filter((price) => price == null).length], `${what}, reversed`)
+  }
+})
+
+test('never saves part of a number: fractions and shortened thousands (#879)', () => {
+  assert.deepEqual(readAs('3¾', '4½', '4¼', '3⅓', '3.5½', '3¾/5').scores, [7.5, 9, 8.5, null, null, 7.5])
+  assert.deepEqual(prices('$1.2k', '$1-2k', '2 thousand', '12½', '250 Kč', '20 kr'), [[null, null, null, null, 250, 20], 4])
+})
+
+test('the scale in the title of the rating column is the one used (#879)', () => {
+  const read = (title: string, ...ratings: string[]) => {
+    const result = importOf([`Wine,${title}`, ...ratings.map((r, i) => `Hill Block ${i},${r}`)].join('\n'))
+    assert.equal(result.ok, true, title)
+    return [result.preview.scale, result.preview.wines.map((w: Wineish) => w.ratingEnjoyment), result.preview.unreadable]
+  }
+  assert.deepEqual(read('Out of 20', '9', '10', '14', '18/20', '25'), [20, [4.5, 5, 7, 9], 1])
+  for (const title of ['Out of 10', 'My score /10', 'Rating (1-10)', 'Score (10)', 'Out of ten', '10-point score']) {
+    assert.deepEqual(read(title, '4', '3', '5'), [10, [4, 3, 5], 0], title)
+  }
+  assert.deepEqual(read('Rating /100', '92', '8', '9'), [100, [8.5], 2])
+  assert.deepEqual(read('5 star rating', '4', '3', '8'), [5, [8, 6], 1])
+  // A year, or "with": the slash isn't "out of".
+  for (const title of ['Rating/2026', 'Rating (FY/24)', 'Rating FY/20', 'Rating /25', 'Score w/5 friends']) {
+    assert.deepEqual(read(title, '4', '3', '8'), [10, [4, 3, 8], 0], title)
+  }
+  assert.equal(importOf('Wine,Rating /50\nA,9\nB,8').error, 'unreadable_ratings')
+  assert.equal(importOf('Wine,Score out of twenty-five\nA,9\nB,8').error, 'unreadable_ratings')
+  // Two scales, or a date, name none.
+  assert.deepEqual(read('Score out of 5 or out of 10', '8', '9'), [10, [8, 9], 0])
+  assert.deepEqual(read('Rating 5/10/2026', '4', '3'), [5, [8, 6], 0])
+  // A scale we don't read isn't taken for another.
+  assert.equal(importOf('Wine,Out of 50\nA,9\nB,8').error, 'unreadable_ratings')
+  // An export whose rating column someone retitled is their own list now.
+  assert.deepEqual(importOf('Wine,Rating out of 10,Scan/Review Location\nA,4,\nB,3,').preview.wines.map((w: Wineish) => w.ratingEnjoyment), [4, 3])
+})
+
+test('compares only wines of the same name with the cellar (#879)', () => {
+  // Counted, not timed: 400 unrated wines against 300 once read each cellar name 120,000 times.
+  let reads = 0
+  const existing = Array.from({ length: 300 }, (_, i) => ({
+    id: `x${i}`, winery: '', vintage: null, status: 'tried', get name() { reads++; return `Cellar ${i}` },
+  }))
+  const { preview } = importOf(['Wine,Rating', 'Hill Block,8', ...Array.from({ length: 400 }, (_, i) => `Cellar ${i},`)].join('\n'), existing)
+  assert.equal(preview.unrated, 100)
+  assert.ok(reads < 3000, `${reads} reads`)
 })
