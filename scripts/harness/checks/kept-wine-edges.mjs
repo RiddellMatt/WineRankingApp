@@ -239,10 +239,12 @@ export const check = async () => {
         store.answer(2, 'unconfirmed')
         await expectWaitingForPro(page, 2)
         for (const one of ['Imported One', 'Imported Two']) await wineCard(page, one).waitFor()
-        cap.full = false
-        server.set({ is_pro: true })
+        // Room is made only once the tap has asked the store: before that, the app's own retry would
+        // send both wines and take the line, and its button, away.
         await unsentLine(page).getByRole('button', { name: 'Try again' }).click()
         await store.asked(3)
+        cap.full = false
+        server.set({ is_pro: true })
         store.answer(3, 'confirmed')
         await unsentGone(page)
         await later(1000)

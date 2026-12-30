@@ -47,6 +47,13 @@ def play(file, server):
     state = {"mode": "normal", "tries": 0, "name": "", "queue": []}
     http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     def token(): return ask("POST", "/auth/v1/token?grant_type=refresh_token", {})["access_token"]
+    # The token here lasts a second, and a busy machine can take that long to use it. It is renewed and
+    # the request sent again, as the app never sends with one that ran out. Anything else is not.
+    def mine(method, path, body=None):
+        for left in reversed(range(20)):
+            try: return ask(method, path, body, token())
+            except urllib.error.HTTPError as e:
+                if not left or e.code != 401 or b"JWT expired" not in e.read(): raise
     def lost():
         try: ask("POST", "/storage/v1/object/list/wine-photos", {}, timeout=0.3)
         except OSError: state["tries"] += 1
@@ -54,8 +61,8 @@ def play(file, server):
         while state["queue"]:
             wine, gone = state["queue"].pop(0)
             if gone == "wish": ask("POST", "/rest/v1/wines", {"id": wine, "user_id": person, "name": wine, "type": "Red", "status": "wishlist"}, signed["in"])
-            elif gone: ask("DELETE", "/rest/v1/wines?id=eq.%s&user_id=eq.%s" % (wine.replace(" ", "%20"), user), None, token())
-            else: ask("POST", "/rest/v1/wines", {"id": wine, "user_id": user, "name": wine, "type": "Red", "status": "tried"}, token())
+            elif gone: mine("DELETE", "/rest/v1/wines?id=eq.%s&user_id=eq.%s" % (wine.replace(" ", "%20"), user))
+            else: mine("POST", "/rest/v1/wines", {"id": wine, "user_id": user, "name": wine, "type": "Red", "status": "tried"})
     def change(wine, gone=False):
         state["queue"].append((wine, gone))
         if state["mode"] == "normal": send()
