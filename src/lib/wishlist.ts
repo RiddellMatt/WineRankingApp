@@ -124,12 +124,12 @@ function shelfType(description: string | undefined): WineType | null {
 }
 
 /** A menu wine as read, before it has a score. */
-type MenuWineLine = Pick<MenuMatch, 'scanned' | 'line' | 'wineName' | 'description'>
+type MenuWineLine = Pick<MenuMatch, 'scanned' | 'line' | 'wineName' | 'description' | 'unscored'>
 
 /** Red, White and so on, or null when nothing on the menu says (#537). */
 function menuMatchKind(match: MenuWineLine): MenuWineKind {
   const scan = match.scanned
-  if (scan?.unsure) return { type: null, basis: '' }
+  if (match.unscored || scan?.unsure) return { type: null, basis: '' }
   // A producer split off the name by `normalizeMenuWineFields` can be the wine, so only the scan's own counts as one.
   const producer = scan?.winery?.trim()
   // The scan's own words: `line` has lost its commas, which tell "Donnafugata, Marsala" from "Florio Marsala".
@@ -149,6 +149,17 @@ function menuMatchFields(match: MenuMatch): {
   price: number | null
   type: WineType | null
 } {
+  // Splitting its name may be what failed, so it is saved as it was read.
+  if (match.unscored) {
+    return {
+      name: match.wineName || match.line,
+      winery: match.winery ?? '',
+      vintage: parseVintageToken(match.vintage),
+      price: parseMenuPrice(match.price),
+      type: null,
+    }
+  }
+
   let winery = match.winery?.trim() ?? ''
   let wineName = match.wineName?.trim() ?? ''
 
