@@ -1,10 +1,10 @@
 # 6. Privacy mismatches
 
-Checked 2026-12-24 and 2026-12-25. What the proof words mean: [README](README.md). What the app does is in [Data rules](3-data-rules.md).
+Checked 2026-12-24 and 2026-12-25, and brought up to date 2026-12-30. What the proof words mean: [README](README.md). What the app does is in [Data rules](3-data-rules.md).
 
 ## Mismatches for Matt
 
-Between the app and the policy, the [privacy manifest](../../ios/App/App/PrivacyInfo.xcprivacy) or the App Privacy answers planned in [launch readiness](../LAUNCH_READINESS.md) (section b.2). The list is as found; [where each stands](#where-each-stands) says what was done. What is entered in App Store Connect: Not checked, no record of it here.
+Between the app and the policy, the [privacy manifest](../../ios/App/App/PrivacyInfo.xcprivacy) or the App Privacy answers planned in [launch readiness](../LAUNCH_READINESS.md) (section b.2). The list is as found; [where each stands](#where-each-stands) says what was done. App Store Connect: 12 data types published on 2026-12-29, matching launch readiness (Record: checked by screenshot).
 
 1. **Photos.** The manifest says they aren't linked to the person. Wine and profile photos are stored under the account.
 2. **Location.** The manifest and answers say coarse. "Use current location" sends the position unrounded, which Apple counts as precise at three or more decimals.
@@ -33,15 +33,15 @@ Issue #642, 2026-12-25. Words and declarations only: what the app collects, stor
 | 3 | Fixed: Other User Content added | Manifest, planned answers |
 | 4 | Fixed: Name and User ID added | Manifest, planned answers, policy |
 | 5 | Fixed: App Functionality added to Device ID | Manifest, planned answers, policy |
-| 6 | Fixed in the policy. The share sheet's own notice is still #550 | Policy |
+| 6 | Fixed in the policy. The app says a link is public since #550 | Policy |
 | 7 | Fixed | Policy |
 | 8 | Fixed: Resend, the website host (Cloudflare since 2026-12-26), install ID, time zone, blocks and reports | Policy |
 | 9 | Fixed in words: a "What stays" list. Our database's copy of the sign-in log was switched off and cleared on 2026-12-27 (#621). Supabase's own logs stay | Delete-account page, policy |
-| 10 | Fixed 2026-12-26 by #616 (#639). Phones ask from the next build | App, policy |
-| 11 | Fixed: "Share usage stats". Phones show it from the next build | App, policy |
-| 12 | Fixed for what could be checked. Not stated: how long backups, the sign-in log and PostHog events are kept (Not checked, dashboards only) | Policy |
-| 13 | Fixed. Phones show it from the next build | `Info.plist` |
+| 10 | Fixed 2026-12-26 by #616 (#639). Phones ask since TestFlight build 131 | App, policy |
+| 11 | Fixed: "Share usage stats". Phones show it since TestFlight build 131 | App, policy |
+| 12 | Fixed for what could be checked. Not stated in the policy: database backups are kept 7 days (Record: Matt read the dashboard on 2026-12-29). Not checked: how long PostHog events and Supabase's own logs are kept | Policy |
+| 13 | Fixed. Phones show it since TestFlight build 131 | `Info.plist` |
 
 Two more answers, not among the 13, went into the manifest and the planned answers on 2026-12-25 ([#645](https://github.com/RiddellMatt/WineRankingApp/pull/645)): **Contacts** for the friends list (App Functionality, linked, not tracking), and the **Analytics** purpose for **Device ID**, because PostHog keeps a random ID for each install.
 
-App Store Connect was not touched. Matt enters the answers from launch readiness when he fills in App Privacy ([to-do list](../OWNER_TODO.md), "Privacy manifest").
+Matt entered the answers from launch readiness in App Store Connect and published them on 2026-12-29 (Record: checked by screenshot).
