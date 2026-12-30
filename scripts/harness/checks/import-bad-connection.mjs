@@ -374,10 +374,17 @@ cases['too big to keep, and edited while it is on its way: the edit goes up next
 }
 
 const digest = (dataUrl) => createHash('sha256').update(dataUrl.slice(dataUrl.indexOf(',') + 1)).digest('hex')
-/** Notes what each photo upload holds, by its path: the stand-in keeps no files. Takes hold at the next load. */
+/**
+ * Notes what each photo upload holds, by its path: the stand-in keeps no files. Takes hold at the next load.
+ * The upload of the photo whose digest is `uploads.hold` is never sent, and `uploads.holding` says it got that far.
+ */
 async function watchUploads(page) {
-  const held = new Map()
-  await page.exposeFunction('uploaded', (path, data) => void held.set(path, digest(data)))
+  const uploads = new Map()
+  await page.exposeFunction('uploaded', (path, data) => {
+    if (digest(data) !== uploads.hold) return void uploads.set(path, digest(data))
+    uploads.holding = true
+    return 'hold'
+  })
   await page.addInitScript(() => {
     const send = window.fetch
     window.fetch = async (input, init) => {
@@ -386,12 +393,12 @@ async function watchUploads(page) {
       if (file) {
         const reader = new FileReader()
         await new Promise((resolve) => Object.assign(reader, { onloadend: resolve }).readAsDataURL(file))
-        await window.uploaded(path, reader.result)
+        if (await window.uploaded(path, reader.result) === 'hold') await new Promise(() => {})
       }
       return send(input, init)
     }
   })
-  return held
+  return uploads
 }
 cases['closed while wines too big to keep are on their way: restoring the file again gets every one in once, with its photo (#789)'] = async () => {
   // Each photo differs, so one in another's place shows. The last two don't fit on the phone.
@@ -402,7 +409,8 @@ cases['closed while wines too big to keep are on their way: restoring the file a
     { when: 'neither had arrived', last: 'Big One', answer: (rows) => (hasRow(rows, 'Big One') ? never() : undefined), arrived: [0, 0] },
     { when: 'one had arrived', last: 'Big Two', answer: (rows) => (hasRow(rows, 'Big Two') ? never() : undefined), arrived: [1, 0] },
     { when: 'one had arrived, unanswered', last: 'Big One', answer: (rows, save) => (hasRow(rows, 'Big One') ? (save(), never()) : undefined), arrived: [1, 0] },
-  ].map(async ({ when, last, answer, arrived }) => {
+    { when: 'the first big photo was uploading', uploading: 'Big One', arrived: [0, 0] },
+  ].map(async ({ when, last, uploading, answer = () => undefined, arrived }) => {
     const server = wineServer()
     server.answer = answer
     const file = [
@@ -415,13 +423,23 @@ cases['closed while wines too big to keep are on their way: restoring the file a
       const uploads = await watchUploads(page)
       await relaunch(page)
       const before = server.wines().length
+      uploads.hold = uploading && digest(file.find(({ name }) => name === uploading).photos[0])
       await pick(page, file)
-      for (let i = 0; i < 100 && !server.sent.includes(last); i++) await later(100)
-      assert.ok(server.sent.includes(last), `${when}: ${last} on its way`)
+      const onItsWay = () => (uploading ? uploads.holding : server.sent.includes(last))
+      for (let i = 0; i < 100 && !onItsWay(); i++) await later(100)
+      assert.ok(onItsWay(), `${when}: ${uploading ?? last} on its way`)
       assert.deepEqual([server.named('Big One').length, server.named('Big Two').length], arrived, `${when}: in the account at the close`)
       assert.deepEqual((await outbox(page)).filter((entry) => entry.includes('Big ')), [], `${when}: the phone doesn't keep them`)
       server.answer = () => undefined
+      uploads.hold = undefined
       await relaunch(page)
+      // What the phone kept goes up by itself. Anything else waits for the file.
+      await queueEmpty(page, 30_000)
+      await later(5000)
+      const there = [1, 1, ...arrived]
+      assert.deepEqual(file.map(({ name }) => [name, server.named(name).length]), file.map(({ name }, n) => [name, there[n]]), `${when}: in the account before the second restore`)
+      assert.equal(server.wines().length, before + there.reduce((sum, n) => sum + n), `${when}: and nothing else yet`)
+      for (const [n, { name }] of file.entries()) assert.equal(await shown(page, name), there[n], `${when}: ${name} on screen before the second restore`)
       await pick(page, file)
       await inAccount(server, /^Big /, 2)
       await queueEmpty(page, 30_000)
