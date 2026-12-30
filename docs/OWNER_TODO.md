@@ -29,17 +29,18 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 4. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
 5. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
 6. [Ask a lawyer three questions about reports](#email-alert-for-user-reports-617), or tell Claude you accept launching without the answers.
-7. [Search the app name for trademarks](#app-store-listing-421).
-8. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Build 131 is out, so the invites can go.
+7. [Look through the email accounts and turn off Resend's tracking](#email-sign-up-before-confirm-email-goes-on-931) (6 minutes).
+8. [Search the app name for trademarks](#app-store-listing-421).
+9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Build 131 is out, so the invites can go.
 
 **In the app, on the current TestFlight build** (131, 2026-12-29; from `9345655a`)
 
-9. [Delete a throwaway account made with Apple](#apple-sign-in-and-account-deletion-615), about 5 minutes. Needed before the App Store submission.
-10. [Signing out turns off notifications](#signing-out-turns-off-notifications-646), about 10 minutes, with a second account.
-11. [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497).
-12. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
-13. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-14. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
+10. [Delete a throwaway account made with Apple](#apple-sign-in-and-account-deletion-615), about 5 minutes. Needed before the App Store submission.
+11. [Signing out turns off notifications](#signing-out-turns-off-notifications-646), about 10 minutes, with a second account.
+12. [Menus that list whites by place](#menu-scan-wine-types-537), the [basic scan on 3 printed lists](#basic-menu-scan-497).
+13. Airplane mode, all in one go: [basic scan offline](#basic-scan-offline), [failed menu scan](#menu-scan), and offline saves under [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12).
+14. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+15. A few minutes each, any time: [profile saves](#profile-saves-42p17), [quiz question](#taste-quiz-what-brings-you-to-decanti), [badges, White theme, password reset](#iphone-on-any-testflight-build-from-292-on), [Siri, swipe-back, top 10](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -61,6 +62,12 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - After release, or with Android: [store links on launch day](#launch-day), [Android icon switch](#android-icon-switch), [home-screen widget](#apple-developer-xcode-and-codemagic), [bottles at home](#collectors-bottles-at-home).
 
 ## To do
+
+### Email sign-up, before Confirm email goes on (#931)
+
+- [ ] **Look through the list of email accounts** (2026-12-30, #931, night shift). About 3 minutes, before the App Store release. Supabase → Authentication → Users: check that you recognise every account that signs in by email. Tell Claude about any you don't; don't delete one yourself. Why: Confirm email has been off so far, so nobody had to show that an address was theirs.
+- [ ] **Resend: turn off tracking and check the plan** (2026-12-30, #931, night shift). About 3 minutes. Resend → Domains → your domain: turn off click tracking and open tracking. Then check which plan you're on: the free one allows 100 emails a day, which is enough for testing but may not be for launch day. Why: tracking can break the links and codes in sign-in emails, and past the limit people can't sign up by email or reset a password.
+- The other steps (the two email templates, then the switch itself) wait for the app change in #931. Claude lists them when it's ready.
 
 ### Ads before launch (#558)
 
