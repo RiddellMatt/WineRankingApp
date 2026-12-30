@@ -27,7 +27,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 4. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
 5. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
 6. [Ask a lawyer three questions about reports](#email-alert-for-user-reports-617), or tell Claude you accept launching without the answers.
-7. [Look through the email accounts and turn off Resend's tracking](#email-sign-up-before-confirm-email-goes-on-931) (6 minutes).
+7. [Turn off Resend's tracking and check the plan](#email-sign-up-before-confirm-email-goes-on-931) (3 minutes).
 8. [Search the app name for trademarks](#app-store-listing-421).
 9. Text 5 to 10 wine drinkers to ask if they'd [test the app](#an-outside-group-on-testflight-strategy-session-2026-12-23). Build 131 is out, so the invites can go.
 
@@ -63,7 +63,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Email sign-up, before Confirm email goes on (#931)
 
-- [ ] **Look through the list of email accounts** (2026-12-30, #931, night shift). About 3 minutes, before the App Store release. Supabase → Authentication → Users: check that you recognise every account that signs in by email. Tell Claude about any you don't; don't delete one yourself. Why: Confirm email has been off so far, so nobody had to show that an address was theirs.
 - [ ] **Resend: turn off tracking and check the plan** (2026-12-30, #931, night shift). About 3 minutes. Resend → Domains → your domain: turn off click tracking and open tracking. Then check which plan you're on: the free one allows 100 emails a day, which is enough for testing but may not be for launch day. Why: tracking can break the links and codes in sign-in emails, and past the limit people can't sign up by email or reset a password.
 - The other steps (the two email templates, then the switch itself) wait for the app change in #931. Claude lists them when it's ready.
 
@@ -538,6 +537,7 @@ The build started 2026-12-12 at 21:37 UTC is from #301, so these need the next b
 
 ## Done
 
+- [x] **Look through the list of email accounts** (2026-12-30, #931, night shift). Matt said in chat on 2026-12-30 that he knows every account, so no clean-up is needed.
 - [x] **Make one Sandbox purchase from "Go Pro, import all"** (2026-12-29, issue #877). On TestFlight build 131 or later; about 5 minutes. TestFlight purchases are free.
   1. Ask Claude in chat for the test spreadsheet (30 rated wines) and save it to Files on the iPhone.
   2. In Decanti, make a new account, so it is on the free plan.
