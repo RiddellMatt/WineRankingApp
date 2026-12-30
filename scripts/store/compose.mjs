@@ -11,12 +11,14 @@ import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { loadPlaywright } from '../harness/index.mjs'
 import { pngProblems, readCaptures, sha256 } from './captures.mjs'
-import { COLOURS, FEATURE, LAYOUT, LINES, NAME, SKIP, TYPE, themeOf } from './direction.mjs'
+import { BAND, COLOURS, FEATURE, LAYOUT, LINES, NAME, NOTE, SKIP, TYPE, themeOf } from './direction.mjs'
 import { SETS, SHOTS } from './shots.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 /** The limits in #514's criteria 5 to 8, as shares of the image. */
 const MIN_TYPE = 0.064
+/** The note under a caption: small, but still read on a phone. */
+const MIN_NOTE = 0.028
 const MAX_BLOCK = 0.2
 const MIN_EDGE = 0.04
 const MIN_CONTRAST = 4.5
@@ -29,7 +31,7 @@ const MIN_CARD = 4
 export const FILES = [
   ...SETS.flatMap((set) => SHOTS.map((shot) => ({
     file: `${set.id}/${shot.id}.png`, set: set.id, shot: shot.id, theme: themeOf(shot.id), width: set.width, height: set.height,
-    caption: shot.caption, lines: LINES[shot.id], ...(set.id === 'play' ? { alt: shot.alt } : {}),
+    caption: shot.caption, lines: LINES[shot.id], ...(shot.note ? { note: shot.note } : {}), ...(set.id === 'play' ? { alt: shot.alt } : {}),
   }))),
   { file: `play/${FEATURE.id}.png`, set: 'play', shot: FEATURE.id, theme: 'white', width: FEATURE.width, height: FEATURE.height, caption: SHOTS[0].caption, lines: FEATURE.lines, alt: FEATURE.alt },
 ]
@@ -43,13 +45,15 @@ export function wordProblems({ caption, lines, alt, set, shot }) {
   return problems
 }
 
+const bandOf = (set, shot) => BAND[`${set}/${shot}`] ?? LAYOUT[set].band
+
 /**
  * Which part of a capture is in the picture, and where: rows `from` to `to` of
  * the file, at `top` of the picture. A sheet starts at its own top edge, so what
  * it dims behind it is left out; if it is shorter than the space, the label is taller.
  */
 export function windowOf(capture) {
-  const { band } = LAYOUT[capture.set]
+  const band = bandOf(capture.set, capture.shot)
   const skip = SKIP[`${capture.set}/${capture.shot}`] ?? LAYOUT[capture.set].skip
   const from = capture.sheet ? capture.sheet.top : skip
   const top = Math.max(band, capture.sheet?.top ?? 0)
@@ -135,19 +139,21 @@ const dataUrl = (path, type) => `data:${type};base64,${readFileSync(join(ROOT, p
 const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 
 /** The page behind one picture: the label, its caption, and nothing of the app. */
-function pageFor({ shot, set, width, height, lines }) {
+function pageFor({ shot, set, width, height, lines, note }) {
   const feature = shot === FEATURE.id
   const { left, size } = feature ? FEATURE : LAYOUT[set]
-  const band = feature ? height : LAYOUT[set].band
+  const band = feature ? height : bandOf(set, shot)
   const { wordmark } = FEATURE
   return `<!doctype html><style>
 @font-face { font-family: Display; src: url(${dataUrl('public/fonts/plus-jakarta-sans-latin-wght-normal.woff2', 'font/woff2')}); font-weight: 200 800 }
 body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden; position: relative; background: ${COLOURS.band} }
 #caption { position: absolute; left: ${left}px; top: 0; height: ${band}px; display: flex; flex-direction: column; justify-content: center; white-space: nowrap;
   font: ${TYPE.weight} ${size}px/${TYPE.lineHeight} Display; letter-spacing: ${TYPE.letterSpacing}; color: ${COLOURS.caption} }
+#caption:has(#note) { box-sizing: border-box; padding-top: ${NOTE.drop}em }
+#note { margin-top: ${NOTE.gap / NOTE.size}em; font-size: ${NOTE.size}em; font-weight: ${NOTE.weight}; letter-spacing: 0 }
 #mark { position: absolute; inset: 0 auto 0 0; width: ${FEATURE.split}px; background: linear-gradient(${COLOURS.tint}, ${COLOURS.tint}), ${COLOURS.page} }
 #mark img { position: absolute; left: ${wordmark.left}px; top: 50%; translate: 0 -50%; width: ${wordmark.width}px }
-</style>${feature ? `<div id="mark"><img src="${dataUrl(wordmark.file, 'image/png')}"></div>` : ''}<div id="caption">${lines.map((line) => `<span>${escape(line)}</span>`).join('')}</div>`
+</style>${feature ? `<div id="mark"><img src="${dataUrl(wordmark.file, 'image/png')}"></div>` : ''}<div id="caption">${lines.map((line) => `<span>${escape(line)}</span>`).join('')}${note ? `<small id="note">${escape(note)}</small>` : ''}</div>`
 }
 
 const raw = (input) => sharp(input).removeAlpha().raw().toBuffer()
@@ -185,7 +191,7 @@ export async function compose(from, folder, { report = console.log, ...read } = 
   const browser = await loadPlaywright().chromium.launch({ args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND'] })
   try {
     for (const entry of FILES) {
-      const { file, set, shot, theme, width, height, caption, lines, alt } = entry
+      const { file, set, shot, theme, width, height, caption, lines, note, alt } = entry
       const problems = wordProblems(entry)
       const feature = shot === FEATURE.id
       const capture = captures.find((one) => one.set === set && one.theme === theme && one.shot === shot)
@@ -198,10 +204,14 @@ export async function compose(from, folder, { report = console.log, ...read } = 
         const drawn = await page.evaluate(async () => {
           await document.fonts.ready
           const text = document.getElementById('caption')
-          const tops = new Set([...text.children].flatMap((line) => [...line.getClientRects()]).map((box) => Math.round(box.top)))
-          return { text: [...text.children].map((line) => line.textContent).join(' '), lines: tops.size, size: parseFloat(getComputedStyle(text).fontSize), font: [...document.fonts].every((font) => font.status === 'loaded'), colour: getComputedStyle(text).color.match(/\d+/g).slice(0, 3).map(Number) }
+          const captionLines = [...text.querySelectorAll('span')]
+          const small = document.getElementById('note')
+          const tops = new Set(captionLines.flatMap((line) => [...line.getClientRects()]).map((box) => Math.round(box.top)))
+          return { note: small && { text: small.textContent, size: parseFloat(getComputedStyle(small).fontSize) }, text: captionLines.map((line) => line.textContent).join(' '), lines: tops.size, size: parseFloat(getComputedStyle(text).fontSize), font: [...document.fonts].every((font) => font.status === 'loaded'), colour: getComputedStyle(text).color.match(/\d+/g).slice(0, 3).map(Number) }
         })
         if (drawn.text !== caption) problems.push(`shows the caption "${drawn.text}"`)
+        if ((drawn.note?.text ?? null) !== (note ?? null)) problems.push(`shows the note "${drawn.note?.text ?? ''}"`)
+        if (drawn.note && drawn.note.size < MIN_NOTE * width) problems.push(`has a ${drawn.note.size}px note, under ${percent(MIN_NOTE)} of the width`)
         if (!drawn.font) problems.push("didn't load the caption's font")
         const layer = view ? [{ input: await appLayer(capture, view), left: 0, top: view.top }] : []
         const picture = async () => sharp(await sharp(await page.screenshot()).composite(layer).png().toBuffer()).removeAlpha().png({ compressionLevel: 9, palette: false }).toBuffer()
@@ -221,7 +231,7 @@ export async function compose(from, folder, { report = console.log, ...read } = 
         facts = `: type ${percent(drawn.size / width)} of the width, ${drawn.lines} lines, contrast ${measured.contrast.toFixed(2)}, text ${percent(((measured.right - measured.left) * (measured.bottom - measured.top)) / (width * height))} of the image${view ? `, label ${percent(view.top / height)}` : ''}, nearest edge ${percent(Math.min(measured.left / width, 1 - measured.right / width, measured.top / height))}, ${Math.round(png.length / 1024)} KB`
         mkdirSync(dirname(join(folder, file)), { recursive: true })
         writeFileSync(join(folder, file), png)
-        files.push({ file, commit, theme, width, height, caption, ...(alt ? { alt } : {}), sha256: sha256(png) })
+        files.push({ file, commit, theme, width, height, caption, ...(note ? { note } : {}), ...(alt ? { alt } : {}), sha256: sha256(png) })
       }
       report(`STORE_IMAGE ${problems.length ? 'FAIL' : 'PASS'} ${file}${facts}${problems.map((problem) => `\n  ${problem}`).join('')}`)
       failures.push(...problems.map((problem) => `${file}: ${problem}`))
