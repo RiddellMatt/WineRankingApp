@@ -27,7 +27,7 @@ export const check = async () => {
         assert.match(await card.innerText(), /Couldn't show your wines\s+Your photo was fine\./, where)
         assert.deepEqual(await card.locator('button').allInnerTexts(), ['Try again'], where)
         assert.deepEqual(await cardFaults(card), [], where)
-        assert.match(await page.locator('.menu-scan-status').innerText(), /^2 free AI scans left/, `${where}: the scan is counted`)
+        assert.match(await page.locator('.menu-scan-status').innerText(), /^2 free AI scans left/, `${where}: the scan is counted, as this server can't give it back`)
         await shot(page, `card-${mode}`, look)
 
         await card.getByRole('button', { name: 'Try again' }).click()

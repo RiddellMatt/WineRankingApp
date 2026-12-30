@@ -11,7 +11,7 @@ interface Props {
   showScanKept: boolean
   onAnotherPhoto: () => void
   onRetrySame?: () => void
-  /** Read the same photo on this phone instead (offline, network and refused-for-want-of-Pro failures only). */
+  /** Read the same photo on this phone instead (offline, network, app and refused-for-want-of-Pro failures only). */
   onBasicScan?: () => void
   /** The free AI scans are used up: opens the Pro sheet (#775). */
   onGoPro?: () => void
@@ -42,6 +42,7 @@ export function ScanFailedCard({ ref, failure, showScanKept, onAnotherPhoto, onR
       className={`scan-failed-card${failure.reason === 'offline' ? ' offline' : ''}`} role="alert">
       <p className="scan-failed-title">{failure.title}</p>
       <p className="scan-failed-detail">{failure.detail}</p>
+      {failure.note && <p className="scan-failed-kept">{failure.note}</p>}
       {showScanKept && failure.scanKept && (
         <p className="scan-failed-kept">This didn't use up a free scan.</p>
       )}
