@@ -206,8 +206,10 @@ export function applyProfilePlan(
 export function createProfileOrder() {
   let issued = 0
   const newest = new Map<string, number>()
-  /** The newest read that said free, which may still be waiting to be used. */
-  const newestFree = new Map<string, number>()
+  /** The reads that said free, which may still be waiting to be used. */
+  const heardFree = new Map<string, Set<number>>()
+  /** Those the server has gone back on since, and when the store check that made it do so was asked. */
+  const overruled = new Map<string, { asked: number; reads: Set<number> }>()
   /** Accounts the store says are Pro while the server doesn't, and since which ticket. */
   const fromStore = new Map<string, number>()
   /** The last ticket out when the server said paid, or the store said no. A store check asked by then is out of date. */
@@ -218,14 +220,31 @@ export function createProfileOrder() {
     start: (): number => ++issued,
     /** A read said free. A launch uses that only at its end, but from now on no older `pro` answer counts. */
     heardFree(accountId: string, ticket: number): void {
-      newestFree.set(accountId, Math.max(ticket, newestFree.get(accountId) ?? 0))
+      heardFree.set(accountId, (heardFree.get(accountId) ?? new Set()).add(ticket))
     },
     /** Whether the answer to this read is still current. If so, older ones no longer are. */
     take(accountId: string, ticket: number, pro = false): boolean {
       if (ticket < (newest.get(accountId) ?? 0)) return false
-      if (pro && ticket < (newestFree.get(accountId) ?? 0)) return false
+      if (pro && ticket < Math.max(0, ...(heardFree.get(accountId) ?? []))) return false
+      if (!pro && overruled.get(accountId)?.reads.has(ticket)) return false
       newest.set(accountId, ticket)
       return true
+    },
+    /**
+     * The launch's store check, asked at `asked`, had the server answer that the account
+     * is paid. A "free" that came before that and still waits for the end of its load is
+     * out of date, even if it was read after `asked` (#908). One that comes later counts.
+     * Nothing changes if an answer newer than `asked` was used already, the server or a
+     * later store check settled it, or someone signed out since.
+     */
+    serverConfirmed(accountId: string, asked: number): void {
+      if (asked < (newest.get(accountId) ?? 0) || asked <= Math.max(signedOut, settled.get(accountId) ?? 0)) return
+      const before = overruled.get(accountId)
+      overruled.set(accountId, {
+        asked: Math.max(asked, before?.asked ?? 0),
+        reads: new Set([...(before?.reads ?? []), ...(heardFree.get(accountId) ?? [])]),
+      })
+      heardFree.delete(accountId)
     },
     /**
      * A purchase, restore or code: every read already on its way is out of date.
@@ -252,6 +271,11 @@ export function createProfileOrder() {
     storeSaysFree(accountId: string, asked: number): boolean {
       settled.set(accountId, Math.max(asked, settled.get(accountId) ?? 0))
       if ((fromStore.get(accountId) ?? Infinity) <= asked) fromStore.delete(accountId)
+      const then = overruled.get(accountId)
+      if (then && then.asked <= asked) {
+        overruled.delete(accountId)
+        heardFree.set(accountId, new Set([...then.reads, ...(heardFree.get(accountId) ?? [])]))
+      }
       return !fromStore.has(accountId)
     },
     /**

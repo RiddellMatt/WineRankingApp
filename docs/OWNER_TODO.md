@@ -13,6 +13,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#832](https://github.com/RiddellMatt/WineRankingApp/pull/832): Terms and privacy policy: cover the report review process and the alert email (draft for Matt)
+- [ ] [#933](https://github.com/RiddellMatt/WineRankingApp/pull/933): Passwords need 8 characters, and a menu scan survives a wine with no description
 
 ### Do now, on your phone
 
@@ -44,13 +45,14 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
 2. [Email alert for user reports](#email-alert-for-user-reports-617): save a Resend key in Supabase, then OK the migration in chat and say whether the test email arrived.
-3. [Put the new Supabase key in Codemagic](#publishable-key-in-codemagic-747), before the next TestFlight build: about 3 minutes.
-4. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
-5. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
-6. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
-7. [Old image links](#website-badges-and-icon-515) in the emails and listings.
-8. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
-9. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
+3. [Turn on GitHub secret scanning and dependency alerts](#github-secret-scanning-595), about 3 minutes.
+4. [Put the new Supabase key in Codemagic](#publishable-key-in-codemagic-747), before the next TestFlight build: about 3 minutes.
+5. [City business license](#company-and-store-accounts) (under 3a). Doesn't block the app, but the City requires it.
+6. [Small Business Program rate](#app-store-listing-421): 15% or 30% of every sale.
+7. Check the App Store screenshots for any leftover ["8 wines"](#free-cellar-raised-to-20-wines). The text is fine.
+8. [Old image links](#website-badges-and-icon-515) in the emails and listings.
+9. [Security checklist](#security-documents-594): read it and sign before the release build, and send the settings Claude can't see.
+10. [App Privacy: one more purpose for Advertising Data](#where-installs-come-from-538), before the next build goes to review.
 
 ### Waiting for the next TestFlight build
 
@@ -76,6 +78,15 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   5. Tap "Go Pro, import all" again and buy. It should say "Added 30 wines", and the cellar should have each wine once.
   6. Tell Claude what you saw, with a screenshot if anything differs.
   Why: someone who pays from this button used to get none of their wines. It is tested with a stand-in store only; Apple's real purchase sheet needs a phone and a tap from you.
+
+### GitHub secret scanning (#595)
+
+- [ ] **Turn on GitHub's secret scanning and dependency alerts** (2026-12-29, issue #595). At a computer; about 3 minutes, free for a public repo.
+  1. Open the `WineRankingApp` repo on GitHub, then Settings, then the code security page in the left menu ("Advanced Security" or "Code security").
+  2. Turn on "Dependabot alerts". Leave "Dependabot security updates" off, or it opens pull requests by itself.
+  3. Turn on secret scanning ("Secret Protection"), then "Push protection" under it.
+  4. Tell Claude it's done. A session checks the settings and goes through any alert.
+  Why: the repo is public, and all of these were still off on 2026-12-29. A key committed by mistake would be visible at once, and nothing would warn us.
 
 ### Delete a throwaway branch (#648)
 
