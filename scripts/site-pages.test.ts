@@ -185,8 +185,7 @@ test("site.css uses the Red theme's colours and the type scale", () => {
   for (const step of [11, 12, 13, 15, 16, 17, 20, 22, 24, 28, 34]) assert.equal(token(css, `--fs-${step}`), token(app, `--fs-${step}`))
   // The first --name in site.css is the screen's; print sets its own, below it.
   const sizes = [...css.matchAll(/font-size: ([^;]+);/g)].map((m) => m[1]).filter((size) => !/^var\(--fs-\d+\)$/.test(size))
-  assert.equal(sizes.length, 1, `only the hero headline is off the scale: ${sizes.join(', ')}`)
-  assert.match(sizes[0], /^clamp\(/)
+  assert.deepEqual(sizes.sort(), ['var(--headline-hero)', 'var(--headline-poster)', 'var(--headline-section)'], "only the home page's headlines are off the scale")
   assert.doesNotMatch(css, /Georgia|(?<!sans-)serif|prefers-color-scheme/)
 })
 
