@@ -84,8 +84,8 @@ export function StatsTeaser({ wines, rankingPreference, onUpgrade, onLogWine }: 
         <div className="stats-teaser-card">
           <h2>Your taste profile</h2>
           <p className="stats-teaser-sub">
-            Rate {STATS_TEASER_MIN_RATED} wines and we'll show what you love, your sweet-spot price and your best-value
-            bottles.
+            Rate {STATS_TEASER_MIN_RATED} wines and we'll show what you love, how your scores compare by price and your
+            best-value bottles.
           </p>
           <div
             className="stats-teaser-progress"
