@@ -243,14 +243,14 @@ test('an offer hears which wines went with the guest, and another guest’s stay
 test('wines B tapped to add stay when A is deleted, with no trace of A, and the offer hears nothing (#946)', async () => {
   carry.saveGuestCarryOver(A, [wine('of A')])
   const offered = carry.offerGuestCarryOver(B)!
-  carry.acceptGuestCarryOver(B)
+  carry.acceptGuestCarryOver(B, offered)
   let heard = 0
   const stop = carry.onGuestCopyForgotten(() => heard++)
   await deleteA(open(B))
   stop()
   assert.equal(heard, 0)
   noTraceOfA()
-  carry.declineGuestCarryOver(B)
+  carry.declineGuestCarryOver(B, offered)
   const relaunched: typeof carry = await import(`../src/lib/guestCarryOver?${'launch'}`)
   assert.deepEqual(relaunched.offerGuestCarryOver(B), offered)
 })

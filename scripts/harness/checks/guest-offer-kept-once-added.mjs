@@ -6,7 +6,9 @@ export const name = 'guest offer: wines someone tapped Add on are not lost when 
 
 const MINE = ['Mine 1', 'Mine 2']
 const ADD = 'Add 2 wines'
+const ASKED = "Your wines weren't added. We'll ask again next time you open Decanti."
 const REPEAT = /^Your wines weren't added last time\. You have /
+const LAST = 'If you choose "Not now", we won\'t ask again.'
 const held = async (page) => (await heldNames(page, SECOND_USER_ID)).sort()
 const isSave = ({ method }) => method === 'POST'
 const toast = (page, words) => page.locator('.toast').filter({ hasText: words }).first().waitFor({ timeout: 10_000 })
@@ -26,9 +28,13 @@ async function addRefused(page, account) {
   await toast(page, "Couldn't upload your wines")
   account.before = undefined
 }
-async function notNow(page) {
+/** `says`: the message after it, when a try before it failed. */
+async function notNow(page, says) {
   await offerButton(page, 'Not now').click()
   await offerGone(page)
+  if (!says) return
+  await toast(page, says)
+  assert.deepEqual((await page.locator('.toast').allInnerTexts()).map((words) => words.replaceAll('\u2019', "'").split('\n')[0]), [says])
 }
 /** Fills the phone's storage to the last character, or empties that again. */
 const fill = (page, full) =>
@@ -80,9 +86,10 @@ export const check = async () => {
           await later(500)
         }
         const at = `${where}, ${leave}`
-        if (leave === 'Not now' && (await guestOffer(page).count())) await notNow(page)
+        if (leave === 'Not now' && (await guestOffer(page).count())) await notNow(page, ASKED)
         if (!(await offeredAgain(page))) return void lost.push(at)
         assert.match(await offerWords(page), REPEAT, at)
+        assert.ok((await offerWords(page)).endsWith(LAST), at)
         await addAgain(page, account, at)
       })
     }
@@ -121,18 +128,41 @@ export const check = async () => {
   // "Not now" straight after a failed Add waits for the next launch; there it ends the offer.
   await withGuestOffer({ cellar: 3, guest: MINE }, async (page, account) => {
     assert.doesNotMatch(await offerWords(page), REPEAT)
+    assert.ok(!(await offerWords(page)).includes(LAST))
     await addRefused(page, account)
-    await notNow(page)
+    await notNow(page, ASKED)
     assert.equal(await offeredAgain(page), true)
     assert.match(await offerWords(page), REPEAT)
+    // After another failed try "Not now" isn't final, and the sheet no longer says so.
+    await addRefused(page, account)
+    assert.match(await offerWords(page), REPEAT)
+    assert.ok(!(await offerWords(page)).includes(LAST))
+    await notNow(page, ASKED)
+    assert.equal(await offeredAgain(page), true)
+    assert.ok((await offerWords(page)).endsWith(LAST))
     await notNow(page)
     assert.deepEqual([await offeredAgain(page), broughtNames(account)], [false, []])
+  })
+  // The save got through and its answer was lost: nobody can say yet that they weren't added.
+  await withGuestOffer({ cellar: 3, guest: MINE }, async (page, account) => {
+    account.answered = (request, answer) => (isSave(request) ? null : answer)
+    await offerButton(page, ADD).click()
+    await toast(page, "Couldn't upload your wines")
+    account.answered = undefined
+    await notNow(page, "We couldn't tell if your wines were added. If not, we'll ask again next time you open Decanti.")
+    assert.deepEqual([await offeredAgain(page), broughtNames(account)], [false, MINE])
+  })
+  // Where some wait for Pro, "Not now" holds them: they are not asked about again.
+  await withGuestOffer({ cellar: 19, guest: MINE }, async (page) => {
+    await addOffline(page, 'Bring 1')
+    await notNow(page, "Your wines weren't added. They go in as soon as you go Pro.")
+    assert.deepEqual([await offeredAgain(page), await held(page)], [false, MINE])
   })
   // A phone with no room to save the tap: the open app keeps them all the same.
   for (const [where, run] of [
     ['full, refused, Not now', async (page, account) => {
       await addRefused(page, account)
-      await notNow(page)
+      await notNow(page, "Your wines weren't added.")
       await fill(page, false)
       assert.equal(await offeredAgain(page), true, 'full, refused, Not now')
     }],

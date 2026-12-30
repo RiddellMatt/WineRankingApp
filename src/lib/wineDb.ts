@@ -251,7 +251,8 @@ export async function deleteWine(userId: string, wineId: string): Promise<void> 
   }
 }
 
-const UPSERT_BATCH = 500
+/** Wines saved in one request. With more, a try that fails may have saved the first ones. */
+export const UPSERT_BATCH = 500
 
 export async function bulkUpsertWines(
   userId: string,

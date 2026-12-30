@@ -1125,6 +1125,39 @@ export async function offeredWhileDeleting({ other = false, ...options }, run) {
     assert.equal(await savedUser(page), SECOND_USER_ID, 'still signed in')
   })
 }
+/**
+ * After an offer, in the same run: signs out, then a second guest tries the app, types in `wines` and signs in to
+ * the same account. The stand-in server knows one guest, so this one is that guest with an id of their own.
+ */
+export async function nextGuest(page, wines) {
+  await signOut(page)
+  const sure = page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' })
+  if (await sure.waitFor({ timeout: 1000 }).then(() => true, () => false)) await sure.click()
+  const id = '44444444-4444-4444-8444-444444444444'
+  const { body } = await createBackend({ account: 'guest' }).handle({ method: 'POST', url: `${BACKEND}/auth/v1/signup`, body: {}, headers: {} })
+  const session = JSON.parse(JSON.stringify(body).replaceAll(USER_ID, id))
+  const [head, claims, signature] = session.access_token.split('.')
+  session.access_token = [head, Buffer.from(Buffer.from(claims, 'base64url').toString().replaceAll(USER_ID, id)).toString('base64url'), signature].join('.')
+  const path = /auth\/v1\/(signup|user)$/
+  const asThem = (route) => (route.request().method() === 'OPTIONS'
+    ? route.fallback()
+    : route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: route.request().url().endsWith('/user') ? session.user : session }))
+  await page.context().route(path, asThem)
+  await page.getByRole('button', { name: 'Try it first, no account needed' }).click()
+  await page.locator('.tabs-dock').waitFor()
+  await later(1000)
+  assert.equal(await savedUser(page), id)
+  for (const wine of wines) {
+    await typeWine(page, wine)
+    await saveWine(page)
+  }
+  await openSaveSheet(page)
+  await page.context().unroute(path, asThem)
+  await startSignIn(page, GOOGLE)
+  await startSignIn(page, await refuseLogin(page, GOOGLE))
+  await finishSignIn(page)
+  await guestOffer(page).waitFor({ timeout: 15_000 })
+}
 /** The names of the guest's wines that are in the account now. */
 export const broughtNames = (account) => account.all().filter((row) => row.winery === 'Guest').map((row) => row.name).sort()
 export async function offerGone(page) {

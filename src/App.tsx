@@ -94,7 +94,7 @@ import { TasteQuiz } from './components/TasteQuiz'
 import { TasteQuizPrompt } from './components/TasteQuizPrompt'
 import { formatAverageNumber } from './lib/scoreScale'
 import { handleTabTap, SheetLoading } from './lib/tabTap'
-import { askConfirm, failureMessage, LONG_TOAST_MS, isNetworkError, isTemporaryFailure, mayBeThisChange, showError, showToast } from './lib/feedback'
+import { askConfirm, dismissToast, failureMessage, LONG_TOAST_MS, isNetworkError, isTemporaryFailure, mayBeThisChange, showError, showToast } from './lib/feedback'
 import { YearInWine } from './components/YearInWine'
 import { YearRecapEntry } from './components/YearRecapEntry'
 import { buildYearProgress } from './lib/yearProgress'
@@ -122,7 +122,7 @@ import {
   shouldOpenUserGuide,
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
-import { bulkUpsertWines, deleteWine, ensureWineId, fetchCellarWines, fetchFriendsTriedWines, fetchWines, qualifyInvite, upsertWine, upsertWinesTogether } from './lib/wineDb'
+import { bulkUpsertWines, deleteWine, ensureWineId, fetchCellarWines, fetchFriendsTriedWines, fetchWines, qualifyInvite, UPSERT_BATCH, upsertWine, upsertWinesTogether } from './lib/wineDb'
 import { NoAnswerError, LINK_WAIT_MS, SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
@@ -204,7 +204,7 @@ import {
   type TastePrior,
 } from './lib/tasteQuiz'
 import { loadHeldBackWines, plainWine, saveHeldBackWines, type HeldWine } from './lib/heldBackWines'
-import { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, setApart, splitOffer, stillNew, withoutHeld, type CellarWine } from './lib/heldImport'
+import { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, notAdded, offerList, othersWait, setApart, splitOffer, stillNew, withoutHeld, type CellarWine } from './lib/heldImport'
 import { purchasePending } from './lib/pendingPurchase'
 import { UploadLocalWinesSheet } from './components/UploadLocalWinesSheet'
 import { rankPlacement, type RankPlacement } from './lib/rankReveal'
@@ -294,8 +294,9 @@ type CellarSegment = 'tried' | 'wishlist'
 /**
  * Wines to bring into the account. `fromGuest`: kept for it since a guest left them; otherwise this device's own.
  * `behindPro`: comes back when the Pro sheet closes, because the phone couldn't hold them.
+ * `failed`: a tap to add them didn't work since the sheet opened; `unanswered`: some may be in all the same.
  */
-type WineOffer = { wines: HeldWine[]; fromGuest: boolean; behindPro?: true; again?: boolean }
+type WineOffer = { wines: HeldWine[]; fromGuest: boolean; behindPro?: true; again?: boolean; failed?: 'refused' | 'unanswered' }
 
 const VIEW_PAGE_TITLES: Record<View, string> = {
   cellar: 'Cellar',
@@ -378,22 +379,20 @@ export default function App() {
     },
     onLoaded: (userId, cloud, discarded) => {
       const local = discarded ? [] : loadWines()
-      // A guest signed in to another account, or lost theirs: offer their wines here.
-      const kept = offerGuestCarryOver(userId, undefined, isGuest)
-      // Without those the account has: an earlier tap may have saved them, and only the answer was lost (#946).
+      // An earlier tap may have saved some of them, and only the answer was lost: those are done (#946).
+      answerGuestCarryOver(userId, cloud)
       const has = new Set(cloud.map((wine) => wine.id))
-      const carried = kept?.filter((wine) => !has.has(wine.id))
-      if (kept && carried?.length === 0) {
-        answerGuestCarryOver(userId)
-        setUploadOffer(null)
-      } else if (carried) {
-        const again = isRepeatOffer(userId)
+      setUploadOffer((offer) => (offer?.fromGuest && offer.wines.every((wine) => has.has(wine.id)) ? null : offer))
+      // A guest signed in to another account, or lost theirs: offer their wines here.
+      const carried = offerGuestCarryOver(userId, undefined, isGuest)
+      if (carried) {
+        const again = isRepeatOffer(userId, carried)
         // One that waits behind the Pro sheet stays behind it through this load, and one that is open reads as it did.
-        setUploadOffer((offer) => ({ wines: carried, fromGuest: true, behindPro: offer?.behindPro, again: offer?.fromGuest ? offer.again : again }))
+        setUploadOffer((offer) => ({ again, ...(offer?.fromGuest && { again: offer.again, failed: offer.failed }), wines: carried, fromGuest: true, behindPro: offer?.behindPro }))
       } else if (cloud.length === 0 && local.length > 0) {
         // Ask in the app, not with a browser dialog. The account shows its own
         // (empty) cellar until the person decides; the device copy is kept.
-        setUploadOffer({ wines: local, fromGuest: false })
+        setUploadOffer((offer) => ({ wines: local, fromGuest: false, failed: offer?.fromGuest ? undefined : offer?.failed }))
       }
       void flushCellarOutboxRef.current()
     },
@@ -1406,13 +1405,15 @@ export default function App() {
    */
   async function bringOfferedWines(offer: WineOffer, goPro: boolean) {
     if (!cloudUser) return
-    if (offer.fromGuest) acceptGuestCarryOver(cloudUser.id)
-    if (refuseWithoutConnection()) return
+    if (offer.fromGuest) acceptGuestCarryOver(cloudUser.id, offer.wines)
+    const failed = (how: WineOffer['failed']) => setUploadOffer((open) => open && { ...open, failed: open.failed === 'unanswered' ? open.failed : how })
+    if (refuseWithoutConnection()) return failed('refused')
     const userId = cloudUser.id
     const offered = offer.wines
     const saidWaiting = pro ? null : splitOffer(offered, wines).waits.length
     setUploadBusy(true)
     let waits: HeldWine[] = []
+    let sent = false
     try {
       let uploaded: Wine[] = []
       let cellar: readonly CellarWine[] = []
@@ -1426,6 +1427,7 @@ export default function App() {
         }
         if (accountRef.current !== userId) return
         const sentAt = performance.now()
+        sent = true
         try {
           uploaded = await bulkUpsertWines(userId, fits.map(plainWine))
           break
@@ -1446,8 +1448,9 @@ export default function App() {
       if (uploaded.length === 0 && waits.length > 0) {
         // Nothing went in: the offer is all there is of them until they are held.
         if (!holdWholeOffer(userId, offered, waits)) {
+          failed('refused')
           if (goPro && !becamePro) {
-            setUploadOffer({ ...offer, behindPro: true })
+            setUploadOffer((open) => ({ ...(open ?? offer), behindPro: true }))
             openPaywall(proSourceFor(waits))
           } else showError("Couldn't upload your wines. Please try again.")
           return
@@ -1457,7 +1460,7 @@ export default function App() {
         // never brings back a bottle the person has deleted since.
         // Saved on the device, not in memory: web checkout leaves the page.
         const kept = holdWines(userId, holdOffered(heldWines(userId), offered, offered.filter((wine) => !waits.includes(wine))))
-        answerGuestCarryOver(userId)
+        answerGuestCarryOver(userId, offered)
         // The copy that was offered took the room.
         if (!kept) holdWines(userId, heldWines(userId))
       }
@@ -1469,6 +1472,8 @@ export default function App() {
       if (goPro) openPaywall(proSourceFor(waits))
       else if (saidWaiting !== null && waits.length > saidWaiting) showToast(uploaded.length > 0 ? othersWait(waits.length) : fullNow(waits.length))
     } catch (e) {
+      // With no answer, or some of it sent, part of them may be in.
+      if (accountRef.current === userId) failed(sent && (isNetworkError(e) || offered.length > UPSERT_BATCH) ? 'unanswered' : 'refused')
       showError(failureMessage("Couldn't upload your wines.", e), e)
     } finally {
       setUploadBusy(false)
@@ -1488,7 +1493,7 @@ export default function App() {
     const held = holdOffered(heldWines(userId), offered, offered.filter((wine) => !waits.includes(wine)))
     if (held.length > MAX_IMPORT_WINES || !saveHeldBackWines(userId, held)) return false
     unkeptWinesRef.current.delete(userId)
-    answerGuestCarryOver(userId)
+    answerGuestCarryOver(userId, offered)
     return true
   }
 
@@ -1496,14 +1501,24 @@ export default function App() {
   function dismissOffer(offer: WineOffer, someWait: boolean) {
     if (!cloudUser) return
     const { fits, waits } = splitOffer(offer.wines, wines)
+    /** What happens to them after a try that failed. Undefined: they are in, or on their way. */
+    let next: Parameters<typeof notAdded>[2] | undefined
     // This device's own wines stay on it after "Not now". Where nothing fits, "Keep for later" promises Pro.
     if (someWait && (offer.fromGuest || fits.length === 0)) {
       // Held: also when Pro came while the sheet was closing. Not held: the next launch offers them again.
-      if (!holdWholeOffer(cloudUser.id, offer.wines, [...fits, ...waits])) acceptGuestCarryOver(cloudUser.id)
-      else if (proRef.current) void uploadHeldBackWines()
-    } else if (fits.length + waits.length === 0) answerGuestCarryOver(cloudUser.id)
-    else declineGuestCarryOver(cloudUser.id)
+      if (holdWholeOffer(cloudUser.id, offer.wines, [...fits, ...waits])) {
+        if (proRef.current) void uploadHeldBackWines()
+        else next = 'pro'
+      } else if (offer.fromGuest) next = acceptGuestCarryOver(cloudUser.id, offer.wines) ? 'asked' : null
+      else next = 'here'
+    } else if (fits.length + waits.length === 0) answerGuestCarryOver(cloudUser.id, offer.wines)
+    else if (offer.fromGuest) next = declineGuestCarryOver(cloudUser.id, offer.wines) ? 'asked' : null
+    else next = 'here'
     setUploadOffer(null)
+    if (!offer.failed) return
+    // The sheet has gone, and with it the button that "Please try again" was about (#946).
+    if (next === undefined) dismissToast()
+    else showToast(notAdded(offerTotal, offer.failed === 'unanswered', next), 'info', LONG_TOAST_MS)
   }
 
   /** Everything that waits for Pro, whether the phone could keep it or not. */
@@ -4498,6 +4513,7 @@ export default function App() {
           list={offerList(offerSplit)}
           pro={pro}
           again={uploadOffer.again}
+          last={uploadOffer.again && !uploadOffer.failed}
           busy={uploadBusy}
           onUpload={() => void bringOfferedWines(uploadOffer, false)}
           onUpgrade={() => void bringOfferedWines(uploadOffer, true)}

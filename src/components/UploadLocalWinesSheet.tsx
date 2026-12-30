@@ -13,6 +13,8 @@ interface Props {
   pro: boolean
   /** Offered before, and an earlier tap to add them didn't get them in. */
   again?: boolean
+  /** "Not now" ends this offer. */
+  last?: boolean
   busy?: boolean
   onUpload: () => void
   onUpgrade: () => void
@@ -27,7 +29,7 @@ interface Props {
  * or its own when the account is empty. Says up front when a free account has
  * room for fewer than they have, or for none.
  */
-export function UploadLocalWinesSheet({ total, fitsFree, list, pro, again = false, busy = false, onUpload, onUpgrade, onDismiss, onLater }: Props) {
+export function UploadLocalWinesSheet({ total, fitsFree, list, pro, again = false, last = false, busy = false, onUpload, onUpgrade, onDismiss, onLater }: Props) {
   const overCap = !pro && fitsFree < total
   const noRoom = overCap && fitsFree === 0
   const plural = (n: number) => `${n} wine${n === 1 ? '' : 's'}`
@@ -74,6 +76,7 @@ export function UploadLocalWinesSheet({ total, fitsFree, list, pro, again = fals
               : overCap
                 ? `You have ${plural(total)} on this device. Your free ${list} has room for ${fitsFree}, so we'll bring ${fitsFree === 1 ? 'that one' : 'those'} now. ${othersWait(total - fitsFree)}`
                 : `You have ${plural(total)} on this device. Add ${total === 1 ? 'it' : 'them'} to your account so ${total === 1 ? "it's" : "they're"} backed up and on every device you sign in to.`}
+            {last && !noRoom && ' If you choose "Not now", we won\'t ask again.'}
           </p>
         </div>
         <div className="rank-reveal-footer">
