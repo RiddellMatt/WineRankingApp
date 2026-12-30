@@ -113,6 +113,32 @@ export function ratedOnto(rate: readonly Rating[], cellar: readonly Wine[]): Win
   })
 }
 
+/** `read` from the account, with what this phone changed while it was on its way: an edit is kept, a removed wine is gone. */
+export function asNow(read: readonly Wine[], before: readonly Wine[], now: readonly Wine[]): Wine[] {
+  const then = new Map(before.map((wine) => [wine.id, wine]))
+  const current = new Map(now.map((wine) => [wine.id, wine]))
+  return read.flatMap((wine) => {
+    const here = current.get(wine.id)
+    if (!here) return then.has(wine.id) ? [] : [wine]
+    return [here === then.get(wine.id) ? wine : here]
+  })
+}
+
+/** How many of a file's wines without a rating wait for Pro with a score, which goes in with them (`takeWaiting`). */
+export function waitingScores(held: readonly HeldWine[], wines: readonly Wine[]): number {
+  return takeWaiting(held, wines).now.filter((wine, i) => isUnrated(wines[i]) && !isUnrated(wine)).length
+}
+
+const yourScores = (count: number) => (count === 1 ? 'your score' : 'your scores')
+
+/** Said when scores went onto wines that were in the cellar already, with or without new ones. */
+export function addedToast(added: number, scored: number): string {
+  const wines = (count: number) => (count === 1 ? '1 wine' : `${count.toLocaleString()} wines`)
+  if (scored === 0) return `Added ${wines(added)} to your cellar.`
+  if (added === 0) return `Added ${yourScores(scored)} to ${wines(scored)} in your cellar.`
+  return `Added ${wines(added)} to your cellar, and ${yourScores(scored)} to ${scored.toLocaleString()} already there.`
+}
+
 /** What a cellar's wine is recognised by. */
 export type CellarWine = Pick<Wine, 'id' | 'name' | 'winery' | 'vintage' | 'region' | 'status' | 'triedOn' | 'ratingEnjoyment'>
 
@@ -206,15 +232,13 @@ export function holdOffered(held: readonly HeldWine[], offered: readonly HeldWin
 
 /**
  * A guest's offered wines against a free account's cellar (#897). `fits` goes in now and `waits` is held for Pro.
+ * `rate`: picked scores for wines the cellar has without one. They go onto those, and take no place (#939).
  * The rest needs nothing: an earlier try got it in, or it was picked from a file and the cellar has exactly that wine.
  */
-export function splitOffer(offered: readonly HeldWine[], cellar: readonly CellarWine[]): { fits: HeldWine[]; waits: HeldWine[] } {
+export function splitOffer(offered: readonly HeldWine[], cellar: readonly CellarWine[]): { fits: HeldWine[]; waits: HeldWine[]; rate: Rating[] } {
   const { missing, rate } = compareHeld(offered, cellar)
-  // A score the account's copy lacks isn't left out: here it goes in as a wine of its own.
-  const scores = new Set(rate.map((each) => each.held))
-  const wanted = offered.filter((wine) => missing.includes(wine) || scores.has(wine))
-  const fits = winesWithinFreeCellar(wanted, freeRoom(cellar))
-  return { fits, waits: wanted.filter((wine) => !fits.includes(wine)) }
+  const fits = winesWithinFreeCellar(missing, freeRoom(cellar))
+  return { fits, waits: missing.filter((wine) => !fits.includes(wine)), rate }
 }
 
 /**

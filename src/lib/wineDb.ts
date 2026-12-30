@@ -153,6 +153,23 @@ export async function fetchWines(userId: string, onPage?: () => void): Promise<W
   })
 }
 
+/** These wines whole, without the rest of the cellar: a large one takes long to read (#939). */
+export async function fetchWinesById(userId: string, ids: readonly string[]): Promise<Wine[]> {
+  return withSupabaseAuthRetry(() =>
+    withTimeLimit(SAVE_WAIT_MS, async (signal, waitAgain) => {
+      const rows: WineRow[] = []
+      // A request's address has room for this many ids.
+      for (let i = 0; i < ids.length; i += 100) {
+        waitAgain()
+        const { data, error } = await getSupabase().from('wines').select('*').eq('user_id', userId).in('id', ids.slice(i, i + 100)).abortSignal(signal)
+        if (error) throw error
+        rows.push(...(data as unknown as WineRow[]))
+      }
+      return rows.map(wineFromRow)
+    }),
+  )
+}
+
 /** What the wines in the account are recognised by. */
 export async function fetchCellarWines(userId: string): Promise<CellarWine[]> {
   return withTimeLimit(SAVE_WAIT_MS, async (signal, waitAgain) => {

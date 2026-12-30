@@ -152,9 +152,10 @@ test('a column picked from its contents needs a title that suggests ratings, or 
     lib.parseWineTable(table('How many stars', stars), [], opts).preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment),
     [8, 7, 6],
   )
+  // Stars say what they are out of: under another title they stay filled in, and are asked about (#939).
   const asked = lib.parseWineTable(table('Verdict', stars), [], opts)
   assert.equal(asked.error, 'pick_columns')
-  assert.equal(asked.choice.rating, 'none')
+  assert.equal(asked.choice.rating, 1)
 })
 
 test('asks which column is which when the contents leave two choices, then uses the answer', () => {
@@ -218,7 +219,7 @@ test('scores with their own scale are found in a column with any title (#879)', 
     const table = (title: string) => [['Wine', title], ...values.map((value, i) => [`Hill Block ${i}`, value])]
     const asked = lib.parseWineTable(table('Verdict'), [], opts)
     assert.equal(asked.error, 'pick_columns', values[0])
-    assert.deepEqual([asked.choice.name, asked.choice.rating, asked.choice.nameGuessed, asked.choice.ratingGuessed], [0, 'none', false, false])
+    assert.deepEqual([asked.choice.name, asked.choice.rating, asked.choice.nameGuessed, asked.choice.ratingGuessed], [0, 1, false, true])
     assert.equal(lib.parseWineTable(table('How many points'), [], opts).preview.wines.length, 2, values[0])
   }
   assert.deepEqual(
@@ -235,7 +236,9 @@ test('a scale in a title makes it the rating only with a rating word, or alone (
     const asked = lib.parseWineTable(file(title), [], opts)
     assert.equal(asked.error, 'pick_columns', title)
     assert.deepEqual([asked.choice.name, asked.choice.rating, asked.choice.ratingGuessed], [0, 'none', false], title)
-    for (const other of ['Voto', 'Verdict']) assert.equal(lib.parseWineTable(file(title, other), [], opts).error, 'pick_columns', `${title}, ${other}`)
+    assert.equal(lib.parseWineTable(file(title, 'Verdict'), [], opts).error, 'pick_columns', title)
+    // A rating title in Italian wins too (#939).
+    assert.deepEqual(lib.parseWineTable(file(title, 'Voto'), [], opts).preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment), [8, 9, 6], title)
     // A real rating title beside it wins.
     assert.deepEqual(lib.parseWineTable(file(title, 'Score (10)'), [], opts).preview.wines.map((w: { ratingEnjoyment: number }) => w.ratingEnjoyment), [8, 9, 6], title)
   }

@@ -145,4 +145,16 @@ export const check = async () => {
     while (Date.now() < deadline && server.imported('Harness')[0] < 7) await later(200)
     assert.deepEqual(ratings(server).map(([, rating]) => rating), [0, 0, 0, 0, 8, 8, 8])
   })
+
+  // A ratings title in another language is read. Numbers under another title are asked about, and named if left (#939).
+  await withImport({ server: { account: 'pro' } }, async (page) => {
+    await pickImport(page, csv('Wine,Producer,Punti', 'Harness Punti,House,18/20'))
+    assert.match(await importSheet(page).locator('.import-top').innerText(), /9(\.0)?\/10/)
+    await button(page, 'Choose a different file').click()
+    await importSheet(page).locator('input[type=file]').setInputFiles(csv('Wine,Producer,My number', 'Harness Number,House,8'))
+    await importTitle(page, 'Which columns are which?')
+    await button(page, 'Continue').click()
+    await importTitle(page, '1 wine from your spreadsheet')
+    assert.match(await lead(page), / \| We didn't use “My number” as your rating\. Pick the column$/)
+  })
 }

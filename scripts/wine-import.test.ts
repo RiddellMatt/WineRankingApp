@@ -839,3 +839,78 @@ test('"Pick the column" is offered beside an empty ratings column when there is 
   assert.deepEqual([preview.unratedWines.length, preview.noRatings?.rating, preview.noRatings?.emptyColumn, preview.noRatings?.labels], [2, 'none', 'Rating', ['Wine', 'Rating', 'Stars']])
   assert.equal(importOf('Wine,Rating\nHill,\nCreek,').preview.noRatings, null)
 })
+
+const list = (title: string, ...cells: string[]) => [`Wine,${title}`, ...cells.map((cell, i) => `Hill ${i},${cell}`)].join('\n')
+/** The scores a file is read to without a question, or the question's filled-in column. */
+const filledIn = (text: string) => {
+  const result = importOf(text)
+  if (result.ok) return result.preview.wines.map((w: Wineish) => w.ratingEnjoyment)
+  return result.error === 'pick_columns' ? `asks ${result.choice.rating}` : result.error
+}
+
+test('a ratings title in Italian, French, German, Spanish or Portuguese fills the rating in (#939)', () => {
+  const titles = [
+    'Punti', 'Voto', 'Voti', 'Punteggio', 'Valutazione', 'Stelle', 'Il mio voto',
+    'Notation', 'Points', 'Étoiles', 'Mes points', 'Évaluation',
+    'Punkte', 'Bewertung', 'Wertung', 'Sterne', 'Meine Punkte',
+    'Puntos', 'Puntuación', 'Calificación', 'Valoración', 'Estrellas', 'Mi puntuación',
+    'Pontos', 'Pontuação', 'Avaliação', 'Classificação', 'Estrelas', 'Minha nota',
+    'Nota', 'Note', 'Note /20', 'Nota /20', 'Punkte (100)', 'Punti su 100', 'Note sur 20',
+  ]
+  for (const title of titles) {
+    const cells = /100/.test(title) ? ['92', '88'] : /20/.test(title) ? ['18', '16'] : ['4', '3']
+    const scores = /100/.test(title) ? [8.5, 7.5] : /20/.test(title) ? [9, 8] : [8, 6]
+    assert.deepEqual(filledIn(list(title, ...cells)), scores, title)
+  }
+  assert.deepEqual(filledIn('Vino,Punti\nColle Alto,4\nRiva Bassa,3'), [8, 6])
+})
+
+test('cells that state a scale or stars fill the rating in, whatever the title; an odd title is still asked about (#939)', () => {
+  for (const cells of [['18/20', '16/20'], ['4 stars', '3 stars'], ['★★★★', '★★★'], ['*****', '***'], ['9/10', '8/10']]) {
+    for (const title of ['My number', 'CT', 'Critic', 'Verdict']) {
+      assert.equal(filledIn(list(title, ...cells)), 'asks 1', `${title} ${cells[0]}`)
+    }
+    assert.equal(filledIn(list('Nota', ...cells)).length, 2, cells[0])
+  }
+  // Also in the notes column, when nothing but scores is in it.
+  assert.equal(filledIn(list('Tasting notes', '18/20', '16/20')), 'asks 1')
+})
+
+test('"Note" and "Nota" are a rating only when the cells are scores (#939)', () => {
+  for (const title of ['Note', 'Nota', 'Notes', 'Notas']) {
+    const result = importOf(list(title, 'Ciliegia e spezie', 'Un po’ corto'))
+    assert.equal(result.ok, true, title)
+    assert.deepEqual([result.preview.wines.length, result.preview.unratedWines.length, result.preview.noRatings.unused], [0, 2, []], title)
+  }
+  // One remark among the numbers: not read as ratings by itself, and asked about.
+  assert.equal(filledIn(list('Note', '4', '3', '5', '4', 'corked')), 'asks none')
+  // Beside a ratings column it stays the note.
+  assert.equal(importOf('Wine,Rating,Note\nHill,8,2\nCreek,9,3').preview.wines[0].notes, '2')
+})
+
+test('no ID, quantity, count or money column is filled in as a rating, whatever its cells say (#982)', () => {
+  const titles = [
+    'ID', 'WineID', 'Qty', 'Quantity', 'Count', 'Rating count', 'Bottles', 'Bin', 'Size', 'Bouteilles', 'Flaschen', 'Bottiglie', 'Botellas', 'Garrafas', 'Quantità', 'Quantidade', 'Cantidad', 'Menge',
+    'Value', 'Valuation', 'Cost price', 'Paid', 'Total', 'Valeur', 'Prix d’achat', 'Valore', 'Prezzo', 'Wert', 'Preis', 'Valor', 'Precio', 'Preço', 'Price EUR', 'Value (€)',
+    'Nombre de notes', 'Numero di voti', 'Número de puntuaciones', 'Número de avaliações',
+  ]
+  for (const title of titles) {
+    for (const cells of [['4', '3'], ['4 stars', '3 stars'], ['8/10', '9/10']]) {
+      const result = importOf(list(title, ...cells))
+      const filled = result.ok ? result.preview.wines.length : result.choice?.rating === 1
+      assert.ok(!filled, `${title} ${cells[0]}: ${JSON.stringify(result.ok ? result.preview.wines.length : result.choice?.rating)}`)
+    }
+  }
+})
+
+test('a column of numbers the person goes on without is named in the preview (#939)', () => {
+  const unusedOf = (text: string, columns = { name: 0, rating: 'none' as const }) => lib.parseWineTable(lib.parseCsv(text), [], { ...opts, columns }).preview.noRatings?.unused
+  assert.deepEqual(unusedOf(list('My number', '8', '9')), ['My number'])
+  assert.deepEqual(unusedOf('Wine,Value,CT,Qty\nHill,45,91,2\nCreek,80,88,1'), ['Value', 'CT'])
+  // Mostly empty: still asked about, and named.
+  const sparse = list('My number', '8', '', '', '', '', '', '', '', '', '')
+  assert.equal(filledIn(sparse), 'asks none')
+  assert.deepEqual(unusedOf(sparse), ['My number'])
+  // Beside an empty ratings column, offered by the preview by name.
+  assert.deepEqual(importOf('Wine,Rating,My number\nHill,,8\nCreek,,9').preview.noRatings.unused, ['My number'])
+})

@@ -89,6 +89,8 @@ export interface ColumnChoice {
   firstRowUnclearWithout: boolean
   /** The title of the column read as the ratings, when it has none. Only on a preview's `noRatings`. */
   emptyColumn?: string
+  /** Columns of numbers that could be ratings and weren't used as them. Only on a preview's `noRatings`. */
+  unused?: string[]
 }
 
 /** Which column is which, when the person picked them, and what the first row is when that was asked. */
@@ -355,6 +357,23 @@ export function looksLikeWineTable(table: string[][]): boolean {
   })
 }
 
+/** The same words without accents: "Puntuación" is "Puntuacion". */
+function unaccented(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '')
+}
+
+function titleWords(title: string): string[] {
+  return unaccented(title).replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').match(/\p{L}+/gu) ?? []
+}
+
+/** A word that means ratings in Italian, French, German, Spanish or Portuguese. */
+const FOREIGN_RATING_WORD =
+  /^(?:punti|voto|voti|punteggio|valutazion[ei]|stelle|notation|etoiles|evaluation|punkte|punktzahl|bewertung(?:en)?|wertung|sterne|puntos|puntuacion(?:es)?|calificacion(?:es)?|valoracion(?:es)?|estrellas|pontos|pontuacao|avaliacao|classificacao|estrelas)$/i
+/** "Note" is a rating in French and German, "Nota" in Italian, Spanish and Portuguese. Both also mean a note. */
+const NOTE_OR_RATING = /^(?:notes?|notas?|noten)$/i
+/** What may stand beside one of those in a title that can still mean ratings: "Ma note", "Meine Note". */
+const MINE = /^(?:my|mine|mio|mia|il|la|mi|mon|ma|mes|meine?|meu|minha)$/i
+
 /** One word of a title that means ratings. Whole words: "Duration", "Market value" and "Remarks" aren't ratings. */
 const RATING_WORD =
   /^(?:my)?(?:stars?|starred|rat|rates?|rated|scor\p{L}*|points?|pointage|pts?|grad(?:es?|ed|ing)|mark(?:s|ed|ing)?|lik(?:es?|ed|ing|e?ability))$|(?:ratings?|scores?|points|stars)$/iu
@@ -402,7 +421,7 @@ function firstRowIs(value: string): FirstRow {
 const SCALE_WORDS: Record<string, string> = { five: '5', ten: '10', twenty: '20', hundred: '100' }
 /** "Out of 20", "Mine /10", "Rating (1-5)", "Points (100)", "20-point score". */
 const TITLE_SCALE =
-  /(?:out of|(?:^|[^\d\s/])\s*\/)\s*(\d+)(?!\d|[.,/]\d)|(?:^|[^\d/.-])[01]\s*(?:[-–—]|to)\s*(5|10|20|100)(?!\d|[.,/-]\d)|\((5|10|20|100)\)|\b(5|10|20|100)[\s-]*(?:(?:stars?|points?|pts?)\b|\*)/gi
+  /(?:out of|\b(?:sur|su|von|sobre)\b|(?:^|[^\d\s/])\s*\/)\s*(\d+)(?!\d|[.,/]\d)|(?:^|[^\d/.-])[01]\s*(?:[-–—]|to)\s*(5|10|20|100)(?!\d|[.,/-]\d)|\((5|10|20|100)\)|\b(5|10|20|100)[\s-]*(?:(?:stars?|points?|pts?)\b|\*)/gi
 /** "Rating/2026", "Rating (FY/24)", "Score w/5 friends": the slash isn't "out of". "/20" and "/50" are. */
 const NOT_OUT_OF = /\b(?:fy|w)\s*\/|\/\s*(?=(?:(?:19|20)\d\d|1[5-9]|2[1-9])(?!\d))/gi
 
@@ -431,15 +450,24 @@ function isScale(value: number | null): value is Scale {
  */
 function isRatingTitle(title: string): boolean {
   if (isRatingCell(title)) return false
-  const wordsOf = (text: string) => text.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').match(/\p{L}+/gu) ?? []
-  // (The letter before "/10" belongs to its word.) A scale's own "points" or "stars" doesn't say what is scored.
-  const others = wordsOf(scaleText(title).replace(TITLE_SCALE, (scale) => (/^\p{L}(?=\s*\/)/u.exec(scale)?.[0] ?? '') + ' '))
-  if (others.some((word) => RATING_WORD.test(word))) return true
+  const others = wordsBesideScale(title)
+  if (others.some((word) => RATING_WORD.test(word) || FOREIGN_RATING_WORD.test(word))) return true
   return titleScale(title) != null && others.every((word) => /^(?:my|mine)$/i.test(word))
 }
 
+function wordsBesideScale(title: string): string[] {
+  // (The letter before "/10" belongs to its word.) A scale's own "points" or "stars" doesn't say what is scored.
+  return titleWords(scaleText(title).replace(TITLE_SCALE, (scale) => (/^\p{L}(?=\s*\/)/u.exec(scale)?.[0] ?? '') + ' '))
+}
+
+/** "Note", "Nota", "Note /20": ratings only when the cells are scores. */
+function isNoteOrRatingTitle(title: string): boolean {
+  const words = wordsBesideScale(title)
+  return words.some((word) => NOTE_OR_RATING.test(word)) && words.every((word) => NOTE_OR_RATING.test(word) || MINE.test(word))
+}
+
 /** Never a rating, whatever else the title says: "Quantity", "WineID", "Rating count", "ExchangeRate". */
-const COUNT_WORD = /^(?:(?:wine|bottle|item|record|user)?ids?|qty|quantit\p{L}*|counts?|anzahl|menge|cantidad|exchange)$/iu
+const COUNT_WORD = /^(?:(?:wine|bottle|item|record|user)?ids?|qty|quantit\p{L}*|quantidade|counts?|anzahl|menge|cantidad|exchange)$/iu
 /** The same, unless the title also has a rating word ("Bottle score"). */
 const STORAGE_WORD =
   /^(?:bottles|cases?|units?|pcs|stock|inventory|pending|remaining|bins?|shelf|shelves|rack|row|slot|sizes?|volumes?|vol|ml|cl|abv|alcohol|barcode|sku|upc|ean|index)$/iu
@@ -447,10 +475,25 @@ const STORAGE_WORD =
 /** A title that says the column is an ID, or counts or stores bottles, so its numbers aren't ratings (#982). */
 function isCountTitle(title: string): boolean {
   if (/^i(?:wine|note)$|(?:number|no\.?|#) of (?:ratings|scores|reviews|votes|likes)\b/i.test(title)) return true
+  // "Nombre de notes", "Numero di voti".
+  if (/\b(?:numero|nombre) (?:de |di |d['’] ?)(?:notes|votes|voti|valutazioni|puntuaciones|calificaciones|avaliacoes|pontuacoes)\b/i.test(unaccented(title))) return true
   const words = title.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').match(/\p{L}+/gu) ?? []
   if (words.some((word) => COUNT_WORD.test(word))) return true
   if (isRatingTitle(title)) return false
   return words.some((word) => STORAGE_WORD.test(word)) || (titleScale(title) == null && /#|^n[°º]/i.test(title))
+}
+
+/** Money, or bottles counted in another language: such a column is asked about at most, never filled in (#982). */
+const MONEY_OR_QUANTITY_WORD =
+  /^(?:price|cost|value|valuation|paid|worth|msrp|amount|total|eur|usd|gbp|chf|prix|valeur|prezzo|valore|costo|preis|wert|kosten|precio|valor|coste|preco|custo|bottiglie|bouteilles|flaschen|botellas|garrafas|stuck)$/i
+
+function isMoneyOrQuantityTitle(title: string): boolean {
+  return !isRatingTitle(title) && (/[$€£¥]/.test(title) || titleWords(title).some((word) => MONEY_OR_QUANTITY_WORD.test(word)))
+}
+
+/** The cell says what it is out of: "18/20", "4 stars", "★★★★". */
+function statesScale(value: string, asterisks: boolean): boolean {
+  return readRating(value, asterisks).kind === 'own' || /^\d{1,3}(?:[.,]\d+)?\s*stars?\.?$/i.test(value)
 }
 
 const LETTER_GRADE = /^[a-f][+−-]?$/i
@@ -473,7 +516,11 @@ function unreadColumn(header: string[], body: string[][], taken: Set<number>): {
     if (unread.length === 0) continue
     // Grades have a plus or a minus somewhere; "A" and "B" alone could be anything.
     const grades = values.every((value) => LETTER_GRADE.test(value)) && values.some((value) => value.length > 1)
-    if (isRatingTitle(title) || grades) return { index, example: unread[0] }
+    // Under a title in another language, sentences are tasting notes, not ratings we failed to read.
+    const prose =
+      titleWords(title).some((word) => FOREIGN_RATING_WORD.test(word)) &&
+      unread.filter((value) => value.split(' ').length > 3).length * 2 > unread.length
+    if ((isRatingTitle(title) && !prose) || grades) return { index, example: unread[0] }
   }
   return null
 }
@@ -483,6 +530,10 @@ interface ColumnStats {
   key: string
   countTitle: boolean
   ratingTitle: boolean
+  /** Money or a quantity: never filled in as the rating. */
+  barred: boolean
+  /** The cells say what they are out of. */
+  stated: boolean
   /** Share of rows with a value. */
   fill: number
   /** Share of values that look like a score. */
@@ -508,21 +559,35 @@ function columnStats(header: string[], body: string[][], skip: Set<number>): Col
     const scores = values.map((value) => scoresIn(value, asterisks)).filter((found) => found != null)
     const numbers = scores.flat()
     const title = clean(header[index])
+    const written = values.filter((value) => !NO_RATING.test(value) && value !== '0')
+    const stated = written.length > 0 && written.filter((value) => statesScale(value, asterisks)).length >= written.length * 0.8
+    const years = numbers.length > 0 && numbers.every((n) => Number.isInteger(n) && n >= 1900 && n <= 2100)
+    const money = values.some((v) => /[$€£¥]/.test(v))
+    const highest = numbers.length ? Math.max(...numbers) : 0
+    const allScores =
+      !years && !money && highest > 0 && highest <= 100 && written.every((value) => scoresIn(value, asterisks) != null)
     const averageLength = values.reduce((sum, v) => sum + v.length, 0) / values.length
     stats.push({
       index,
       key: headerKey(header[index] ?? ''),
       countTitle: isCountTitle(title) && (titled || !NO_RATING.test(title)),
-      ratingTitle: isRatingTitle(title),
+      ratingTitle: isRatingTitle(title) || (allScores && isNoteOrRatingTitle(title)),
+      barred: isMoneyOrQuantityTitle(title),
+      stated,
       fill: values.length / rows.length,
       scoreShare: scores.length / values.length,
-      highest: numbers.length ? Math.max(...numbers) : 0,
-      years: numbers.length > 0 && numbers.every((n) => Number.isInteger(n) && n >= 1900 && n <= 2100),
-      money: values.some((v) => /[$€£¥]/.test(v)),
+      highest,
+      years,
+      money,
       nameWeight: averageLength * (new Set(values.map((v) => v.toLowerCase())).size / values.length),
     })
   }
   return stats
+}
+
+/** Numbers that could be somebody's scores, whatever the title says. */
+function looksLikeScores(c: ColumnStats): boolean {
+  return !c.countTitle && c.scoreShare >= 0.8 && !c.years && !c.money && c.highest > 0 && c.highest <= 100
 }
 
 /** The best candidate, and whether it clearly beats the next one. */
@@ -543,6 +608,8 @@ interface ColumnGuess {
   nameSure: boolean
   nameGuessed: boolean
   ratingGuessed: boolean
+  /** Guessed, but its cells state a scale or stars: it stays filled in. */
+  ratingStated: boolean
   /** Numbers that could be ratings, under a title that doesn't say so: ask, with no rating picked. */
   askRating?: true
 }
@@ -568,16 +635,17 @@ export function guessColumns(
 
   let rating = { item: known.rating ?? null, sure: known.rating != null }
   if (known.rating == null) {
-    rating = pick(
-      stats
-        .filter((c) => !c.countTitle && c.fill >= 0.2 && c.scoreShare >= 0.8 && !c.years && !c.money && c.highest > 0 && c.highest <= 100)
-        .map((c) => ({ item: c.index, strong: c.ratingTitle, weight: c.fill })),
-    )
+    const candidates = stats.filter((c) => c.fill >= 0.2 && looksLikeScores(c))
+    // A ratings title says more than a stated scale.
+    const titled = candidates.some((c) => c.ratingTitle)
+    rating = pick(candidates.map((c) => ({ item: c.index, strong: titled ? c.ratingTitle : c.stated && !c.barred, weight: c.fill })))
     // Few or odd ratings under a title that says so: ask, rather than say there are none.
     const named = stats.find((c) => c.ratingTitle && !c.countTitle && !c.years && !c.money && c.scoreShare > 0)
     if (rating.item == null && named) rating = { item: named.index, sure: false }
   }
-  const ratingGuessed = known.rating == null && rating.item != null && !stats.find((c) => c.index === rating.item)?.ratingTitle
+  const chosen = stats.find((c) => c.index === rating.item)
+  const ratingGuessed = known.rating == null && rating.item != null && !chosen?.ratingTitle
+  const ratingStated = ratingGuessed && chosen?.stated === true && !chosen.barred
   if (ratingGuessed) rating.sure = false
   let name = { item: known.name ?? null, sure: known.name != null }
   if (known.name == null) {
@@ -588,7 +656,7 @@ export function guessColumns(
     )
   }
   const nameGuessed = known.name == null && name.item != null && !NAME_WORDS.test(headerKey(header[name.item] ?? ''))
-  return { name: name.item, rating: rating.item, sure: name.sure && rating.sure, nameSure: name.sure, nameGuessed, ratingGuessed }
+  return { name: name.item, rating: rating.item, sure: name.sure && rating.sure, nameSure: name.sure, nameGuessed, ratingGuessed, ratingStated }
 }
 
 function columnLetter(index: number): string {
@@ -602,7 +670,7 @@ function columnLetter(index: number): string {
 function columnChoice(
   header: string[],
   body: string[][],
-  { name, rating, nameGuessed, ratingGuessed }: Omit<ColumnGuess, 'sure' | 'nameSure'>,
+  { name, rating, nameGuessed, ratingGuessed }: Omit<ColumnGuess, 'sure' | 'nameSure' | 'ratingStated'>,
   firstRow: (rating: RatingColumn) => FirstRow,
 ): ColumnChoice {
   const width = Math.max(header.length, ...body.slice(0, 50).map((row) => row.length))
@@ -1023,10 +1091,17 @@ export function parseWineTable(
   let columns: Columns = findColumns(header)
   let body = table.slice(headerIndex + 1)
   let guess: ColumnGuess | null = null
-  if (columns.name == null || columns.rating == null) {
-    const taken = Object.entries(columns)
-      .filter(([field]) => field !== 'name' && field !== 'rating')
+  /** The columns read as something else. A notes column that holds scores can still be the rating. */
+  const takenBy = (read: Columns) => {
+    const scores = columnStats(header, body, new Set()).filter(
+      (c) => (c.index === read.note || c.index === read.review) && looksLikeScores(c) && (c.stated || isNoteOrRatingTitle(clean(header[c.index]))),
+    )
+    return Object.entries(read)
+      .filter(([field, index]) => field !== 'name' && field !== 'rating' && !(read.rating == null && scores.some((c) => c.index === index)))
       .map(([, index]) => index as number)
+  }
+  if (columns.name == null || columns.rating == null) {
+    const taken = takenBy(columns)
     guess = guessColumns(header, body, { name: columns.name, rating: columns.rating, taken })
   }
   // No header row at all: the first row already holds a wine, going by the cell where the rating is.
@@ -1053,9 +1128,18 @@ export function parseWineTable(
     if (guess) guess = { ...guess, sure: false, ratingGuessed: columns.rating == null && guess.rating != null }
     // Never settled by us: the wine would be lost, or the titles saved as one.
     if (!answer && guess && options.columns) return { ok: false, error: 'pick_columns', choice: columnChoice(header, body, guess, firstRow) }
-  } else if (guess?.ratingGuessed) {
-    // In a file with titles, only a title that suggests ratings fills the rating in (#982).
+  } else if (guess?.ratingGuessed && !guess.ratingStated) {
+    // In a file with titles, numbers alone don't fill the rating in (#982).
     guess = { ...guess, rating: null, ratingGuessed: false, sure: false, askRating: true }
+  }
+  /** Columns that could be the ratings, beside the ones read as something. */
+  const couldBeRatings = (read: Columns) => {
+    const taken = new Set([...takenBy(read), read.name ?? -1, read.rating ?? -1])
+    return columnStats(header, body, taken).filter(looksLikeScores).map((c) => c.index)
+  }
+  // Even a column with a number here and there is asked about, not dropped.
+  if (guess && guess.rating == null && answer === 'titles' && couldBeRatings({ ...columns, name: guess.name ?? undefined }).length > 0) {
+    guess = { ...guess, askRating: true }
   }
 
   if (options.columns) {
@@ -1074,6 +1158,10 @@ export function parseWineTable(
       // Ratings we can't read, beside other numbers: that column is the one to start on.
       const unread = guess.askRating ? unreadColumn(header, body, new Set([...Object.values(columns), guess.name ?? -1])) : null
       return { ok: false, error: 'pick_columns', choice: columnChoice(header, body, unread ? { ...guess, rating: unread.index } : guess, firstRow) }
+    }
+    // A notes column read as the rating isn't the note as well.
+    for (const field of Object.keys(columns) as Field[]) {
+      if (columns[field] === guess.rating) delete columns[field]
     }
     columns = { ...columns, name: guess.name, rating: guess.rating ?? undefined }
   }
@@ -1104,9 +1192,10 @@ export function parseWineTable(
   let noRatings: ColumnChoice | null = null
   if (blank) {
     const choice = columnChoice(header, body, { name: columns.name ?? null, rating: null, nameGuessed: false, ratingGuessed: false }, firstRow)
-    if (columns.rating == null) noRatings = choice
+    const unused = couldBeRatings(columns).map((index) => choice.labels[index])
+    if (columns.rating == null) noRatings = { ...choice, unused }
     // Beside an empty ratings column, only worth offering when there is another one to pick.
-    else if (choice.labels.length > 2) noRatings = { ...choice, emptyColumn: choice.labels[columns.rating] }
+    else if (choice.labels.length > 2) noRatings = { ...choice, unused, emptyColumn: choice.labels[columns.rating] }
   }
   // On a scale we don't know ("Out of 50") no plain number is read.
   const stated = isScale(statedScale) ? statedScale : null

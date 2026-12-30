@@ -44,7 +44,7 @@ const ACCEPT = [
  */
 export type ImportArrival =
   | { state: 'asked' | 'sending' }
-  | { state: 'added'; count: number; already: number; unrated: number }
+  | { state: 'added'; count: number; already: number; rated: number; unrated: number }
   | { state: 'waiting'; count: number; kept: boolean }
 
 interface Props {
@@ -61,6 +61,8 @@ interface Props {
   onImport: (now: Wine[], later: Wine[], preview: ImportPreview) => Promise<{ kept: boolean; unrated: number }>
   /** Holds the picked wines (null: they wait already), then opens the Pro sheet. `added`: the ids that weren't held yet. */
   onGoPro: (picked: { wines: Wine[]; source: ImportSource } | null) => { kept: boolean; added: string[] }
+  /** How many of these wines without a rating wait for Pro with a score, which goes in with them. */
+  waitingScores: (wines: Wine[]) => number
   /** Another file is wanted: `added` are the ids this one's "Go Pro" held. */
   onDropPicked: (added: string[]) => void
   onRetry: () => void
@@ -86,6 +88,7 @@ export function ImportHistorySheet({
   arrival,
   onImport,
   onGoPro,
+  waitingScores,
   onDropPicked,
   onRetry,
   onSeeCellar,
@@ -108,6 +111,8 @@ export function ImportHistorySheet({
   /** Nothing else is new, so there is nothing to choose: the wines without a rating are the import (#939). */
   const onlyUnrated = preview != null && preview.wines.length === 0 && preview.unratedWines.length > 0
   const withUnrated = onlyUnrated || addUnrated
+  // What they wait with is part of what the preview says of these wines (#939).
+  const waiting = step === 'preview' && preview ? waitingScores(preview.unratedWines) : 0
   /** What the import adds. */
   const adding = useMemo(
     () => (!preview ? [] : withUnrated ? [...preview.wines, ...preview.unratedWines] : preview.wines),
@@ -519,17 +524,11 @@ export function ImportHistorySheet({
                 </p>
               )}
               {onlyUnrated && (
-                <p className="rank-reveal-lead">
-                  {preview.unratedWines.length === 1
-                    ? "This one doesn't have your rating. It'll go in as a wine you've had, not rated yet."
-                    : "None of these have your rating. They'll go in as wines you've had, not rated yet."}
-                </p>
+                <p className="rank-reveal-lead">{unratedLead(preview.unratedWines.length, waiting)}</p>
               )}
               {onlyUnrated && preview.noRatings && (
                 <p className="rank-reveal-lead">
-                  {preview.noRatings.emptyColumn
-                    ? `The “${preview.noRatings.emptyColumn}” column has no ratings.`
-                    : "We didn't find a ratings column."}{' '}
+                  {noRatingsLine(preview.noRatings)}{' '}
                   <button type="button" className="link-btn import-pick-ratings" disabled={busy} onClick={pickRatings}>
                     Pick the column
                   </button>
@@ -574,9 +573,7 @@ export function ImportHistorySheet({
                   <span>
                     <span id="import-unrated-label">Also add {plural(preview.unratedWines.length)} without a rating</span>
                     <span id="import-unrated-detail" className="push-settings-detail">
-                      {preview.unratedWines.length === 1
-                        ? "It goes in as a wine you've had, not rated yet."
-                        : "They go in as wines you've had, not rated yet."}
+                      {unratedDetail(preview.unratedWines.length, waiting)}
                     </span>
                   </span>
                 </label>
@@ -668,13 +665,20 @@ function Arriving({ arrival, onRetry, onSeeCellar }: { arrival: ImportArrival; o
   const lost = arrival.state === 'waiting' && !arrival.kept
   let title = 'Importing…'
   let text = 'Pro is on. Your wines are going into your cellar.'
-  if (arrival.state === 'added' && arrival.count === 0) {
+  if (arrival.state === 'added' && arrival.count === 0 && arrival.rated > 0) {
+    title = arrival.rated === 1 ? 'Score added' : 'Scores added'
+    text = arrival.rated === 1 ? 'Your score is on a wine that was already in your cellar.' : `Your scores are on ${plural(arrival.rated)} that were already in your cellar.`
+    if (arrival.already > 0) text += ` ${thereAlready(arrival.already)}`
+    if (arrival.unrated > 0) text += ` ${notRatedYet(arrival.unrated)}`
+  } else if (arrival.state === 'added' && arrival.count === 0) {
     title = 'Already in your cellar'
     text = `${arrival.already === 1 ? 'That wine was' : `All ${plural(arrival.already)} were`} there before, so nothing was added.`
   } else if (arrival.state === 'added') {
     title = `Added ${plural(arrival.count)}`
-    const left = arrival.already > 0 ? `${plural(arrival.already)} ${arrival.already === 1 ? 'was' : 'were'} there already. ` : ''
-    text = `They are in your cellar now. ${left}Taste details are filled in from each grape. You can fine-tune any of them.`
+    const scored =
+      arrival.rated === 0 ? '' : `Your ${arrival.rated === 1 ? 'score was' : 'scores were'} added to ${plural(arrival.rated)} that ${arrival.rated === 1 ? 'was' : 'were'} already there. `
+    const left = arrival.already > 0 ? `${thereAlready(arrival.already)} ` : ''
+    text = `They are in your cellar now. ${scored}${left}Taste details are filled in from each grape. You can fine-tune any of them.`
     if (arrival.unrated > 0) text += ` ${notRatedYet(arrival.unrated)}`
   } else if (arrival.state === 'waiting') {
     title = "Your wines aren't in yet"
@@ -710,6 +714,47 @@ function Arriving({ arrival, onRetry, onSeeCellar }: { arrival: ImportArrival; o
 
 function wineLabel(wine: Wine): string {
   return [wine.winery, wine.name, wine.vintage].filter(Boolean).join(' ')
+}
+
+function thereAlready(count: number): string {
+  return `${plural(count)} ${count === 1 ? 'was' : 'were'} there already.`
+}
+
+/** With nothing else new in the file: what its wines go in as. `waiting` of them have a score waiting for Pro. */
+function unratedLead(count: number, waiting: number): string {
+  if (waiting === 0) {
+    return count === 1
+      ? "This one doesn't have your rating. It'll go in as a wine you've had, not rated yet."
+      : "None of these have your rating. They'll go in as wines you've had, not rated yet."
+  }
+  const scores = waiting === 1 ? 'your score, which goes in with it' : 'your scores, which go in with them'
+  if (waiting === count) return `${count === 1 ? 'This one is' : `These ${count.toLocaleString()} are`} waiting for Pro with ${scores}.`
+  const rest = count - waiting
+  return `${waiting.toLocaleString()} of these ${waiting === 1 ? 'is' : 'are'} waiting for Pro with ${scores}. ${
+    rest === 1
+      ? "The other one doesn't have your rating, and goes in as a wine you've had, not rated yet."
+      : `The other ${rest.toLocaleString()} don't have your rating, and go in as wines you've had, not rated yet.`
+  }`
+}
+
+/** Why there are no ratings, naming any column of numbers that wasn't used as them (#939). */
+function noRatingsLine({ emptyColumn, unused = [] }: ColumnChoice): string {
+  const empty = emptyColumn ? `The “${emptyColumn}” column has no ratings.` : ''
+  if (unused.length === 0) return empty || "We didn't find a ratings column."
+  const names = unused.map((name) => `“${name}”`)
+  const listed = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`
+  return `${empty ? `${empty} ` : ''}We didn't use ${listed} as your rating.`
+}
+
+/** Under the switch. */
+function unratedDetail(count: number, waiting: number): string {
+  if (waiting === 0) return count === 1 ? "It goes in as a wine you've had, not rated yet." : "They go in as wines you've had, not rated yet."
+  const scores = waiting === 1 ? 'your score' : 'your scores'
+  if (waiting === count) return `${count === 1 ? 'It is' : 'They are'} waiting for Pro with ${scores}, which ${count === 1 ? 'goes' : 'go'} in too.`
+  const rest = count - waiting
+  return `${waiting.toLocaleString()} ${waiting === 1 ? 'is' : 'are'} waiting for Pro with ${scores}. ${
+    rest === 1 ? "The other goes in as a wine you've had" : "The rest go in as wines you've had"
+  }, not rated yet.`
 }
 
 function notRatedYet(count: number): string {

@@ -25,6 +25,8 @@ export const check = async () => {
   await withImport({ server: { cellar: 18 } }, async (page, server) => {
     await holdThree(page)
     await pickImport(page, BARE)
+    // True about the ones that wait: they have a score.
+    assert.deepEqual(await importSheet(page).locator('.rank-reveal-lead').allInnerTexts(), ['These 2 are waiting for Pro with your scores, which go in with them.', "We didn't find a ratings column. Pick the column"])
     await button(page, 'Import 2 wines').click()
     await importTitle(page, 'Added 2 wines')
     assert.doesNotMatch(await importSheet(page).locator('.rank-reveal-lead').innerText(), /rated yet/)
@@ -72,10 +74,34 @@ export const check = async () => {
     await goProFromImport(page)
     await buyPro(page)
     await importTitle(page, 'Added 2 wines')
-    assert.equal(await importSheet(page).locator('.rank-reveal-lead').innerText(), 'They are in your cellar now. 1 wine was there already. Taste details are filled in from each grape. You can fine-tune any of them.')
+    assert.equal(await importSheet(page).locator('.rank-reveal-lead').innerText(), 'They are in your cellar now. Your score was added to 1 wine that was already there. Taste details are filled in from each grape. You can fine-tune any of them.')
     await later(1500)
     assert.deepEqual(said(server), ALL)
     assert.equal(server.rows('Harness One')[0].id, id)
     assert.deepEqual(await heldNames(page), [])
+  })
+
+  // One of the file's wines waits with a score and one doesn't: both are said, and so is the switch.
+  await withImport({ server: { cellar: 18 } }, async (page) => {
+    await holdThree(page)
+    await pickImport(page, csv('Wine,Producer', 'Harness One,House', 'Harness Nine,House'))
+    assert.equal(await importSheet(page).locator('.rank-reveal-lead').first().innerText(),
+      "1 of these is waiting for Pro with your score, which goes in with it. The other one doesn't have your rating, and goes in as a wine you've had, not rated yet.")
+    await button(page, 'Choose a different file').click()
+    await importSheet(page).locator('input[type=file]').setInputFiles(csv('Wine,Producer,Rating', 'Harness One,House,', 'Harness Nine,House,', 'Harness Ten,House,5'))
+    assert.equal(await importSheet(page).locator('#import-unrated-detail').innerText(), "1 is waiting for Pro with your score. The other goes in as a wine you've had, not rated yet.")
+  })
+
+  // Another phone adds all three unrated while the Pro sheet is open: only scores are added, and it says so (#939).
+  await withImport({ server: { cellar: 20 } }, async (page, server) => {
+    await pickImport(page, RATED)
+    await goProFromImport(page)
+    server.rows('').slice(0, 3).forEach(({ id }, n) =>
+      server.edit(id, { name: `Harness ${['One', 'Two', 'Three'][n]}`, winery: 'House', vintage: null, rating: 0, rating_enjoyment: 0, notes: '', tried_on: null, status: 'tried' }))
+    await buyPro(page)
+    await importTitle(page, 'Scores added')
+    assert.equal(await importSheet(page).locator('.rank-reveal-lead').innerText(), 'Your scores are on 3 wines that were already in your cellar.')
+    await later(1500)
+    assert.deepEqual([said(server), server.total()], [ALL, 20])
   })
 }

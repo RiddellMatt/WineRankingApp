@@ -15,7 +15,7 @@ const vite = await createServer({
   }],
 })
 after(() => vite.close())
-const { arrivedImports, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, ratedOnto, setApart, splitOffer, stillNew, takeWaiting, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
+const { addedToast, arrivedImports, asNow, compareHeld, holdOffered, importCompleted, mergeHeld, fullNow, offerList, othersWait, ratedOnto, setApart, splitOffer, stillNew, takeWaiting, waitingScores, withoutHeld } = (await vite.ssrLoadModule('/src/lib/heldImport.ts')) as typeof import('../src/lib/heldImport')
 const store = (await vite.ssrLoadModule('/src/lib/heldBackWines.ts')) as typeof import('../src/lib/heldBackWines')
 const carry = (await vite.ssrLoadModule('/src/lib/guestCarryOver.ts')) as typeof import('../src/lib/guestCarryOver')
 const ended = (await vite.ssrLoadModule('/src/lib/endedAccount.ts')) as typeof import('../src/lib/endedAccount')
@@ -508,8 +508,34 @@ test('at Pro, a held score goes onto the cellar’s unrated copy, once (#939)', 
 
 test('a guest’s score isn’t left out for the account’s unrated copy (#939)', () => {
   const offered = picked(scored())
-  const { fits, waits } = splitOffer(offered, [unrated()])
-  assert.deepEqual([what(fits), waits], [[[9, '2026-01-02', 'kept']], []])
+  const cellar = [unrated()]
+  const { fits, waits, rate } = splitOffer(offered, cellar)
+  // It goes onto the account's wine: no second one, and no free place used (also in a full cellar).
+  assert.deepEqual([fits, waits, rate.map((each) => [each.held.id, each.onto])], [[], [], [[offered[0].id, cellar[0].id]]])
+  // A wine the guest recorded themselves goes in beside its twin, as before (#897).
+  assert.deepEqual([splitOffer([scored()], cellar).fits.length, splitOffer([scored()], cellar).rate], [1, []])
   // The guest has it unrated, the account holds it rated: the score still waits.
   assert.deepEqual(what(holdOffered(picked(scored()), [unrated({ fromFile: true } as never)], [{ ...unrated(), fromFile: true } as Wine])), [[9, '2026-01-02', 'kept']])
+})
+
+test('the wines of a file that wait with a score are counted, so the preview is true about them (#939)', () => {
+  const held = picked(scored(), wine('B', { ratingEnjoyment: 0, rating: 0 }))
+  assert.equal(waitingScores(held, [unrated(), wine('B', { ratingEnjoyment: 0 }), wine('C', { ratingEnjoyment: 0 })]), 1)
+  // One held score counts once, and a wine the file rates isn't counted.
+  assert.equal(waitingScores(held, [unrated(), unrated()]), 1)
+  assert.equal(waitingScores(held, [scored()]), 0)
+})
+
+test('what this phone changed while the wines to rate were read is kept (#939)', () => {
+  const [kept, edited, gone, elsewhere] = [unrated(), unrated(), unrated(), unrated()]
+  const changed = { ...edited, notes: 'typed meanwhile' }
+  // Unchanged here: what was just read. Edited here: the edit. Removed here: gone. Never shown here: as read.
+  const read = [{ ...kept, notes: 'newer' }, edited, gone, elsewhere]
+  assert.deepEqual(asNow(read, [kept, edited, gone], [kept, changed]), [read[0], changed, elsewhere])
+})
+
+test('the toast says a score that went onto a wine already there as that (#939)', () => {
+  assert.equal(addedToast(2, 0), 'Added 2 wines to your cellar.')
+  assert.equal(addedToast(0, 1), 'Added your score to 1 wine in your cellar.')
+  assert.equal(addedToast(1, 3), 'Added 1 wine to your cellar, and your scores to 3 already there.')
 })
