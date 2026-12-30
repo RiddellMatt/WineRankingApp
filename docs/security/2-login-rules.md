@@ -37,7 +37,7 @@ From the live access rules on 2026-12-24. "Friend" means an accepted request. A 
 
 | | Owner | Friend | Pending request | Stranger | Blocked, either way | Signed out |
 |---|---|---|---|---|---|---|
-| Profile | Yes | See #593 | See #593 | See #593 | No | No |
+| Profile | Yes | Name, photo and taste quiz result | Name and photo | No, except name and photo by exact email | No | No |
 | Wines: ratings, notes, places, prices | Yes | Yes, view only | No | No | No | No |
 | Journeys and activity | Yes | Yes | No | No | No | No |
 | Reactions on someone's wines or milestones | No, see below | Yes | No | No | No | No |
@@ -54,6 +54,6 @@ Who can leave or change a reaction: only an accepted friend, with no block eithe
 
 Badge levels follow blocks like the rows above them since #613 (Live: the migration `20270103_badge_levels_follow_blocks.sql` was applied on 2026-12-27, and the rule read back the same as the one for journeys. Code: `badge-levels-blocks` test, which tries that row as each kind of person). The same test fails if any read rule for friends stops checking blocks.
 
-Changes with #593 (PR #607).
+Live since 2026-12-30 (#593): a signed-in test account could read one profile row, its own, and was refused the older email lookup. Friends and pending requests get a name and photo through `friend_profiles()`, and accepted friends the taste quiz result too. Code: `friend-profile-access.test.ts`.
 
 When a friend tags someone in a wine, that friend's other friends can see the tagged person's name (Live: `tagged_friend_names`).

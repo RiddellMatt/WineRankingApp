@@ -23,7 +23,7 @@ State on 2026-12-30. Release steps are in [launch readiness](../LAUNCH_READINESS
 | Issue | About | State |
 |---|---|---|
 | #592 | Capacitor update | Done: on phones since TestFlight build 131 (2026-12-29), where launch, signing out and in, "Find a bottle" and the privacy policy worked on an iPhone. Reset and invite links weren't part of that look. The Android look is still in the native check queue |
-| #593 | Friends' profile fields and lookup limit | First migration live and `find-friend` deployed; the app change is in build 131, where Matt checked friends on 2026-12-29. Left: the second migration, on Matt's OK |
+| #593 | Friends' profile fields and lookup limit | Done 2026-12-30: both migrations are live, `find-friend` is deployed and the app change is in build 131 |
 | #608 | Wine photo addresses | Done: migration live since 2026-12-26 (`wine_photo_urls_own_storage`) |
 | #597 | AI scan billing tier; Google's terms also bear on countries ([Data rules](3-data-rules.md#who-receives-it)) | Done 2026-12-26: a paid tier with a $25 prepaid cap. The countries question is settled for launch: United States only (2026-12-29) |
 | #595 | Secret scanning and dependency alerts | Done 2026-12-29: secret scanning, push protection and Dependabot alerts are on; the first secret scan found nothing |
@@ -47,7 +47,7 @@ State on 2026-12-30. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #931 | Signing up | Decided 2026-12-29; needs building and testing first |
 | Photos aren't in the backups | [Data rules](3-data-rules.md#what-is-kept-and-for-how-long) | Known gap; 8 files on 2026-12-29 |
 
-Left before the public release: the second step of #593, the iPhone check for #615, and the lawyer's answers for #617 (#828), or Matt's decision to launch without them. #615 and #617 are possible App Review risks.
+Left before the public release: the iPhone check for #615, and the lawyer's answers for #617 (#828), or Matt's decision to launch without them. #615 and #617 are possible App Review risks.
 
 ## Outside penetration test
 
