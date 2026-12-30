@@ -24,8 +24,12 @@ export const IMPORT_SOURCE_LABELS: Record<ImportSource, string> = {
 
 export interface ImportPreview {
   source: ImportSource
-  /** New wines, ready to save. Repeats of one wine in the file are merged into pours. */
+  /** New wines with a rating, ready to save. Repeats of one wine in the file are merged into pours. */
   wines: Wine[]
+  /** New wines without a rating of your own, just as ready, if the person wants them too (#939). */
+  unratedWines: Wine[]
+  /** Set when no column was read as the ratings: what to ask when there is one after all. */
+  noRatings: ColumnChoice | null
   /** Data rows in the file. */
   rows: number
   /** Wines not in the cellar yet that have no rating of your own: an empty cell, "0", "NR". */
@@ -38,21 +42,25 @@ export interface ImportPreview {
   scale: Scale | null
   /** Ids of the wines whose price is there but can't be read: it is left blank. */
   unreadPrices: string[]
-  /** Wines already in the cellar. */
+  /** Wines already in the cellar, rated in the file or not. */
   duplicates: number
   /** Rows without a wine name. */
   invalid: number
   /** Notes left out because they contained blocked words. */
   notesRemoved: number
+  /** The same, for `unratedWines`. */
+  unratedNotesRemoved: number
 }
 
 export type ImportError =
   | 'empty'
   | 'not_csv'
   | 'no_name_column'
-  | 'no_rating_column'
   | 'no_wines'
   | 'numbers_file'
+
+/** The rating column, or that the file has none. */
+export type RatingColumn = number | 'none'
 
 /** No rating could be read, and `example` is one of them. */
 export interface UnreadableRatings {
@@ -71,18 +79,24 @@ export interface ColumnChoice {
   /** Up to three example values per column. */
   examples: string[][]
   name: number | null
-  rating: number | null
+  rating: RatingColumn
   /** Filled in from what the column holds: its title doesn't say it is the wine, or the rating. */
   nameGuessed: boolean
   ratingGuessed: boolean
   /** Per column: with it as the rating, the first row could be a wine or the titles ("5 stars"), so ask that too. */
   firstRowUnclear: boolean[]
+  /** The same with no rating column at all. */
+  firstRowUnclearWithout: boolean
+  /** The title of the column read as the ratings, when it has none. Only on a preview's `noRatings`. */
+  emptyColumn?: string
+  /** Columns of numbers that could be ratings and weren't used as them. Only on a preview's `noRatings`. */
+  unused?: string[]
 }
 
 /** Which column is which, when the person picked them, and what the first row is when that was asked. */
 export interface ColumnPick {
   name: number
-  rating: number
+  rating: RatingColumn
   firstRow?: 'wine' | 'titles' | null
 }
 
@@ -96,8 +110,7 @@ export const IMPORT_ERROR_MESSAGES: Record<ImportError, string> = {
   empty: 'That file is empty.',
   not_csv: "That file isn't a CSV export. Save it as CSV and try again.",
   no_name_column: "We couldn't find a column with wine names in that file.",
-  no_rating_column: "We couldn't find your ratings in that file. Only rated wines can be imported.",
-  no_wines: 'There were no rated wines in that file.',
+  no_wines: 'There were no wines in that file.',
   numbers_file:
     "That's a Numbers file. In Numbers, choose File → Export To → Excel or CSV, then pick the new file.",
 }
@@ -186,7 +199,20 @@ export function parseCsv(text: string): string[][] {
     row.push(field)
     rows.push(row)
   }
-  return rows.filter((r) => r.some((cell) => cell.trim() !== ''))
+  const filled = rows.filter((r) => r.some((cell) => cell.trim() !== ''))
+  return isPlainList(filled) ? filled.map((r) => [r.join(delimiter)]) : filled
+}
+
+/** A list of names under the one title "Wine": a comma in "Margaux, 2015" is part of the name, unless ratings follow it. */
+function isPlainList(rows: string[][]): boolean {
+  const [titles, ...body] = rows
+  return (
+    titles?.length === 1 &&
+    findColumns(titles).name != null &&
+    body.some((row) => row.length > 1) &&
+    !body.slice(0, 4).some((row) => findColumns(row).name != null) &&
+    guessColumns(titles, body, { name: 0 }).rating == null
+  )
 }
 
 const NAMED_CODES: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' }
@@ -331,6 +357,23 @@ export function looksLikeWineTable(table: string[][]): boolean {
   })
 }
 
+/** The same words without accents: "Puntuación" is "Puntuacion". */
+function unaccented(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '')
+}
+
+function titleWords(title: string): string[] {
+  return unaccented(title).replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').match(/\p{L}+/gu) ?? []
+}
+
+/** A word that means ratings in Italian, French, German, Spanish or Portuguese. */
+const FOREIGN_RATING_WORD =
+  /^(?:punti|voto|voti|punteggio|valutazion[ei]|stelle|notation|etoiles|evaluation|punkte|punktzahl|bewertung(?:en)?|wertung|sterne|puntos|puntuacion(?:es)?|calificacion(?:es)?|valoracion(?:es)?|estrellas|pontos|pontuacao|avaliacao|classificacao|estrelas)$/i
+/** "Note" is a rating in French and German, "Nota" in Italian, Spanish and Portuguese. Both also mean a note. */
+const NOTE_OR_RATING = /^(?:notes?|notas?|noten)$/i
+/** What may stand beside one of those in a title that can still mean ratings: "Ma note", "Meine Note". */
+const MINE = /^(?:my|mine|mio|mia|il|la|mi|mon|ma|mes|meine?|meu|minha)$/i
+
 /** One word of a title that means ratings. Whole words: "Duration", "Market value" and "Remarks" aren't ratings. */
 const RATING_WORD =
   /^(?:my)?(?:stars?|starred|rat|rates?|rated|scor\p{L}*|points?|pointage|pts?|grad(?:es?|ed|ing)|mark(?:s|ed|ing)?|lik(?:es?|ed|ing|e?ability))$|(?:ratings?|scores?|points|stars)$/iu
@@ -378,7 +421,7 @@ function firstRowIs(value: string): FirstRow {
 const SCALE_WORDS: Record<string, string> = { five: '5', ten: '10', twenty: '20', hundred: '100' }
 /** "Out of 20", "Mine /10", "Rating (1-5)", "Points (100)", "20-point score". */
 const TITLE_SCALE =
-  /(?:out of|(?:^|[^\d\s/])\s*\/)\s*(\d+)(?!\d|[.,/]\d)|(?:^|[^\d/.-])[01]\s*(?:[-–—]|to)\s*(5|10|20|100)(?!\d|[.,/-]\d)|\((5|10|20|100)\)|\b(5|10|20|100)[\s-]*(?:(?:stars?|points?|pts?)\b|\*)/gi
+  /(?:out of|\b(?:sur|su|von|sobre)\b|(?:^|[^\d\s/])\s*\/)\s*(\d+)(?!\d|[.,/]\d)|(?:^|[^\d/.-])[01]\s*(?:[-–—]|to)\s*(5|10|20|100)(?!\d|[.,/-]\d)|\((5|10|20|100)\)|\b(5|10|20|100)[\s-]*(?:(?:stars?|points?|pts?)\b|\*)/gi
 /** "Rating/2026", "Rating (FY/24)", "Score w/5 friends": the slash isn't "out of". "/20" and "/50" are. */
 const NOT_OUT_OF = /\b(?:fy|w)\s*\/|\/\s*(?=(?:(?:19|20)\d\d|1[5-9]|2[1-9])(?!\d))/gi
 
@@ -407,17 +450,90 @@ function isScale(value: number | null): value is Scale {
  */
 function isRatingTitle(title: string): boolean {
   if (isRatingCell(title)) return false
-  const wordsOf = (text: string) => text.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').match(/\p{L}+/gu) ?? []
-  // (The letter before "/10" belongs to its word.) A scale's own "points" or "stars" doesn't say what is scored.
-  const others = wordsOf(scaleText(title).replace(TITLE_SCALE, (scale) => (/^\p{L}(?=\s*\/)/u.exec(scale)?.[0] ?? '') + ' '))
-  if (others.some((word) => RATING_WORD.test(word))) return true
+  const others = wordsBesideScale(title)
+  if (others.some((word) => RATING_WORD.test(word) || FOREIGN_RATING_WORD.test(word))) return true
   return titleScale(title) != null && others.every((word) => /^(?:my|mine)$/i.test(word))
+}
+
+function wordsBesideScale(title: string): string[] {
+  // (The letter before "/10" belongs to its word.) A scale's own "points" or "stars" doesn't say what is scored.
+  return titleWords(scaleText(title).replace(TITLE_SCALE, (scale) => (/^\p{L}(?=\s*\/)/u.exec(scale)?.[0] ?? '') + ' '))
+}
+
+/** "Note", "Nota", "Note /20": ratings only when the cells are scores. */
+function isNoteOrRatingTitle(title: string): boolean {
+  const words = wordsBesideScale(title)
+  return words.some((word) => NOTE_OR_RATING.test(word)) && words.every((word) => NOTE_OR_RATING.test(word) || MINE.test(word))
+}
+
+/** Never a rating, whatever else the title says: "Quantity", "WineID", "Rating count", "ExchangeRate". */
+const COUNT_WORD = /^(?:(?:wine|bottle|item|record|user)?ids?|qty|quantit\p{L}*|quantidade|counts?|anzahl|menge|cantidad|exchange)$/iu
+/** The same, unless the title also has a rating word ("Bottle score"). */
+const STORAGE_WORD =
+  /^(?:bottles|cases?|units?|pcs|stock|inventory|pending|remaining|bins?|shelf|shelves|rack|row|slot|sizes?|volumes?|vol|ml|cl|abv|alcohol|barcode|sku|upc|ean|index)$/iu
+
+/** A title that says the column is an ID, or counts or stores bottles, so its numbers aren't ratings (#982). */
+function isCountTitle(title: string): boolean {
+  if (/^i(?:wine|note)$|(?:number|no\.?|#) of (?:ratings|scores|reviews|votes|likes)\b/i.test(title)) return true
+  // "Nombre de notes", "Numero di voti".
+  if (/\b(?:numero|nombre) (?:de |di |d['’] ?)(?:notes|votes|voti|valutazioni|puntuaciones|calificaciones|avaliacoes|pontuacoes)\b/i.test(unaccented(title))) return true
+  const words = title.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').match(/\p{L}+/gu) ?? []
+  if (words.some((word) => COUNT_WORD.test(word))) return true
+  if (isRatingTitle(title)) return false
+  return words.some((word) => STORAGE_WORD.test(word)) || (titleScale(title) == null && /#|^n[°º]/i.test(title))
+}
+
+/** Money, or bottles counted in another language: such a column is asked about at most, never filled in (#982). */
+const MONEY_OR_QUANTITY_WORD =
+  /^(?:price|cost|value|valuation|paid|worth|msrp|amount|total|eur|usd|gbp|chf|prix|valeur|prezzo|valore|costo|preis|wert|kosten|precio|valor|coste|preco|custo|bottiglie|bouteilles|flaschen|botellas|garrafas|stuck)$/i
+
+function isMoneyOrQuantityTitle(title: string): boolean {
+  return !isRatingTitle(title) && (/[$€£¥]/.test(title) || titleWords(title).some((word) => MONEY_OR_QUANTITY_WORD.test(word)))
+}
+
+/** The cell says what it is out of: "18/20", "4 stars", "★★★★". */
+function statesScale(value: string, asterisks: boolean): boolean {
+  return readRating(value, asterisks).kind === 'own' || /^\d{1,3}(?:[.,]\d+)?\s*stars?\.?$/i.test(value)
+}
+
+const LETTER_GRADE = /^[a-f][+−-]?$/i
+/** A title about somebody else's ratings, or about the rating rather than the rating itself. */
+const NOT_THEIR_RATING = /\b(?:critic|community|average|avg|date|by|comments?|notes?)\b/i
+
+/**
+ * A column of the person's own ratings that we can't read, going by its title ("My grade") or its cells
+ * ("A-", "B+"), and its first such cell. A file that has one isn't a file without ratings (#939).
+ */
+function unreadColumn(header: string[], body: string[][], taken: Set<number>): { index: number; example: string } | null {
+  const rows = body.slice(0, 300)
+  const width = Math.max(header.length, ...rows.map((row) => row.length))
+  for (let index = 0; index < width; index++) {
+    const title = clean(header[index])
+    if (taken.has(index) || isCountTitle(title) || NOT_THEIR_RATING.test(title)) continue
+    const values = rows.map((row) => clean(row[index])).filter(Boolean)
+    const asterisks = areAsterisks(values)
+    const unread = values.filter((value) => readRating(value, asterisks).kind === 'unreadable' && !parseImportDate(value))
+    if (unread.length === 0) continue
+    // Grades have a plus or a minus somewhere; "A" and "B" alone could be anything.
+    const grades = values.every((value) => LETTER_GRADE.test(value)) && values.some((value) => value.length > 1)
+    // Under a title in another language, sentences are tasting notes, not ratings we failed to read.
+    const prose =
+      titleWords(title).some((word) => FOREIGN_RATING_WORD.test(word)) &&
+      unread.filter((value) => value.split(' ').length > 3).length * 2 > unread.length
+    if ((isRatingTitle(title) && !prose) || grades) return { index, example: unread[0] }
+  }
+  return null
 }
 
 interface ColumnStats {
   index: number
   key: string
+  countTitle: boolean
   ratingTitle: boolean
+  /** Money or a quantity: never filled in as the rating. */
+  barred: boolean
+  /** The cells say what they are out of. */
+  stated: boolean
   /** Share of rows with a value. */
   fill: number
   /** Share of values that look like a score. */
@@ -432,6 +548,8 @@ interface ColumnStats {
 function columnStats(header: string[], body: string[][], skip: Set<number>): ColumnStats[] {
   const rows = body.slice(0, 300)
   const width = Math.max(header.length, ...rows.map((row) => row.length))
+  // In a list without titles, "NR" over the ratings is the first wine's.
+  const titled = Object.keys(findColumns(header)).length > 0
   const stats: ColumnStats[] = []
   for (let index = 0; index < width; index++) {
     if (skip.has(index)) continue
@@ -440,20 +558,36 @@ function columnStats(header: string[], body: string[][], skip: Set<number>): Col
     const asterisks = areAsterisks(values)
     const scores = values.map((value) => scoresIn(value, asterisks)).filter((found) => found != null)
     const numbers = scores.flat()
+    const title = clean(header[index])
+    const written = values.filter((value) => !NO_RATING.test(value) && value !== '0')
+    const stated = written.length > 0 && written.filter((value) => statesScale(value, asterisks)).length >= written.length * 0.8
+    const years = numbers.length > 0 && numbers.every((n) => Number.isInteger(n) && n >= 1900 && n <= 2100)
+    const money = values.some((v) => /[$€£¥]/.test(v))
+    const highest = numbers.length ? Math.max(...numbers) : 0
+    const allScores =
+      !years && !money && highest > 0 && highest <= 100 && written.every((value) => scoresIn(value, asterisks) != null)
     const averageLength = values.reduce((sum, v) => sum + v.length, 0) / values.length
     stats.push({
       index,
       key: headerKey(header[index] ?? ''),
-      ratingTitle: isRatingTitle(clean(header[index])),
+      countTitle: isCountTitle(title) && (titled || !NO_RATING.test(title)),
+      ratingTitle: isRatingTitle(title) || (allScores && isNoteOrRatingTitle(title)),
+      barred: isMoneyOrQuantityTitle(title),
+      stated,
       fill: values.length / rows.length,
       scoreShare: scores.length / values.length,
-      highest: numbers.length ? Math.max(...numbers) : 0,
-      years: numbers.length > 0 && numbers.every((n) => Number.isInteger(n) && n >= 1900 && n <= 2100),
-      money: values.some((v) => /[$€£¥]/.test(v)),
+      highest,
+      years,
+      money,
       nameWeight: averageLength * (new Set(values.map((v) => v.toLowerCase())).size / values.length),
     })
   }
   return stats
+}
+
+/** Numbers that could be somebody's scores, whatever the title says. */
+function looksLikeScores(c: ColumnStats): boolean {
+  return !c.countTitle && c.scoreShare >= 0.8 && !c.years && !c.money && c.highest > 0 && c.highest <= 100
 }
 
 /** The best candidate, and whether it clearly beats the next one. */
@@ -469,9 +603,15 @@ function pick<T>(ranked: { item: T; strong: boolean; weight: number }[]): { item
 interface ColumnGuess {
   name: number | null
   rating: number | null
+  /** Both are settled; `nameSure` says it of the wine column alone. */
   sure: boolean
+  nameSure: boolean
   nameGuessed: boolean
   ratingGuessed: boolean
+  /** Guessed, but its cells state a scale or stars: it stays filled in. */
+  ratingStated: boolean
+  /** Numbers that could be ratings, under a title that doesn't say so: ask, with no rating picked. */
+  askRating?: true
 }
 
 /**
@@ -479,7 +619,9 @@ interface ColumnGuess {
  * titles we don't recognise. A rating column is mostly numbers no higher than
  * 100 that aren't years or prices; the wine column is the longest, most varied
  * text. Titles that hint at either (Stars, Bottle…) break ties. A rating column
- * whose title doesn't suggest ratings is never sure: numbers may be a quantity.
+ * whose title doesn't suggest ratings is never sure: numbers may be a quantity,
+ * and in a file with titles it isn't filled in. One titled as an ID or a
+ * quantity is never suggested.
  */
 export function guessColumns(
   header: string[],
@@ -493,13 +635,17 @@ export function guessColumns(
 
   let rating = { item: known.rating ?? null, sure: known.rating != null }
   if (known.rating == null) {
-    rating = pick(
-      stats
-        .filter((c) => c.fill >= 0.2 && c.scoreShare >= 0.8 && !c.years && !c.money && c.highest > 0 && c.highest <= 100)
-        .map((c) => ({ item: c.index, strong: c.ratingTitle, weight: c.fill })),
-    )
+    const candidates = stats.filter((c) => c.fill >= 0.2 && looksLikeScores(c))
+    // A ratings title says more than a stated scale.
+    const titled = candidates.some((c) => c.ratingTitle)
+    rating = pick(candidates.map((c) => ({ item: c.index, strong: titled ? c.ratingTitle : c.stated && !c.barred, weight: c.fill })))
+    // Few or odd ratings under a title that says so: ask, rather than say there are none.
+    const named = stats.find((c) => c.ratingTitle && !c.countTitle && !c.years && !c.money && c.scoreShare > 0)
+    if (rating.item == null && named) rating = { item: named.index, sure: false }
   }
-  const ratingGuessed = known.rating == null && rating.item != null && !stats.find((c) => c.index === rating.item)?.ratingTitle
+  const chosen = stats.find((c) => c.index === rating.item)
+  const ratingGuessed = known.rating == null && rating.item != null && !chosen?.ratingTitle
+  const ratingStated = ratingGuessed && chosen?.stated === true && !chosen.barred
   if (ratingGuessed) rating.sure = false
   let name = { item: known.name ?? null, sure: known.name != null }
   if (known.name == null) {
@@ -510,7 +656,7 @@ export function guessColumns(
     )
   }
   const nameGuessed = known.name == null && name.item != null && !NAME_WORDS.test(headerKey(header[name.item] ?? ''))
-  return { name: name.item, rating: rating.item, sure: name.sure && rating.sure, nameGuessed, ratingGuessed }
+  return { name: name.item, rating: rating.item, sure: name.sure && rating.sure, nameSure: name.sure, nameGuessed, ratingGuessed, ratingStated }
 }
 
 function columnLetter(index: number): string {
@@ -524,8 +670,8 @@ function columnLetter(index: number): string {
 function columnChoice(
   header: string[],
   body: string[][],
-  { name, rating, nameGuessed, ratingGuessed }: ColumnGuess,
-  firstRow: (rating: number) => FirstRow,
+  { name, rating, nameGuessed, ratingGuessed }: Omit<ColumnGuess, 'sure' | 'nameSure' | 'ratingStated'>,
+  firstRow: (rating: RatingColumn) => FirstRow,
 ): ColumnChoice {
   const width = Math.max(header.length, ...body.slice(0, 50).map((row) => row.length))
   const labels: string[] = []
@@ -540,7 +686,10 @@ function columnChoice(
     )
   }
   const firstRowUnclear = labels.map((_, i) => firstRow(i) === 'unclear')
-  return { labels, examples, name, rating, nameGuessed, ratingGuessed, firstRowUnclear }
+  return {
+    labels, examples, name, rating: rating ?? 'none', nameGuessed, ratingGuessed, firstRowUnclear,
+    firstRowUnclearWithout: firstRow('none') === 'unclear',
+  }
 }
 
 // ── Values ──────────────────────────────────────────────────────────────────
@@ -931,7 +1080,10 @@ export function parseWineTable(
   const newId = options.newId ?? (() => crypto.randomUUID())
   table = table.filter((row) => row.some((cell) => cell.trim() !== '')).map((row) => row.map(decodeTextCodes))
   if (table.length === 0) return { ok: false, error: 'empty' }
-  if (Math.max(...table.slice(0, 20).map((row) => row.length)) < 2) return { ok: false, error: 'not_csv' }
+  // One column can still be a list of wines, if its title says so (#939).
+  const oneColumn = Math.max(...table.slice(0, 20).map((row) => row.length)) < 2
+  const listed = table.slice(0, 5).some((row) => findColumns(row).name != null) || NAME_WORDS.test(headerKey(table[0][0]))
+  if (oneColumn && !listed) return { ok: false, error: 'not_csv' }
 
   // Some exports put a title line above the header: use the first row with a name column.
   const headerIndex = Math.max(0, table.findIndex((row, i) => i < 5 && findColumns(row).name != null))
@@ -939,19 +1091,29 @@ export function parseWineTable(
   let columns: Columns = findColumns(header)
   let body = table.slice(headerIndex + 1)
   let guess: ColumnGuess | null = null
-  if (columns.name == null || columns.rating == null) {
-    const taken = Object.entries(columns)
-      .filter(([field]) => field !== 'name' && field !== 'rating')
+  /** The columns read as something else. A notes column that holds scores can still be the rating. */
+  const takenBy = (read: Columns) => {
+    const scores = columnStats(header, body, new Set()).filter(
+      (c) => (c.index === read.note || c.index === read.review) && looksLikeScores(c) && (c.stated || isNoteOrRatingTitle(clean(header[c.index]))),
+    )
+    return Object.entries(read)
+      .filter(([field, index]) => field !== 'name' && field !== 'rating' && !(read.rating == null && scores.some((c) => c.index === index)))
       .map(([, index]) => index as number)
+  }
+  if (columns.name == null || columns.rating == null) {
+    const taken = takenBy(columns)
     guess = guessColumns(header, body, { name: columns.name, rating: columns.rating, taken })
   }
   // No header row at all: the first row already holds a wine, going by the cell where the rating is.
   const titled = Object.keys(columns).length > 0
   const guessedRating = guess?.rating
   const top = header
-  const firstRow = (picked: number | undefined): FirstRow => {
+  const firstRow = (picked: RatingColumn | undefined): FirstRow => {
     if (headerIndex !== 0) return 'titles'
-    const says = [picked, guessedRating].filter((rating) => rating != null).map((rating) => {
+    const cells = [picked, guessedRating].filter((rating) => typeof rating === 'number')
+    // Nothing tells a wine from a title we don't know when no column has ratings.
+    if (cells.length === 0) return titled ? 'titles' : 'unclear'
+    const says = cells.map((rating) => {
       const first = clean(top[rating])
       if (titled) return isRatingCell(first) ? 'wine' : 'titles'
       return firstRowIs(first)
@@ -963,23 +1125,45 @@ export function parseWineTable(
   if (answer !== 'titles') {
     body = table
     header = []
-    if (guess) guess = { ...guess, sure: false, ratingGuessed: columns.rating == null }
+    if (guess) guess = { ...guess, sure: false, ratingGuessed: columns.rating == null && guess.rating != null }
     // Never settled by us: the wine would be lost, or the titles saved as one.
     if (!answer && guess && options.columns) return { ok: false, error: 'pick_columns', choice: columnChoice(header, body, guess, firstRow) }
+  } else if (guess?.ratingGuessed && !guess.ratingStated) {
+    // In a file with titles, numbers alone don't fill the rating in (#982).
+    guess = { ...guess, rating: null, ratingGuessed: false, sure: false, askRating: true }
+  }
+  /** Columns that could be the ratings, beside the ones read as something. */
+  const couldBeRatings = (read: Columns) => {
+    const taken = new Set([...takenBy(read), read.name ?? -1, read.rating ?? -1])
+    return columnStats(header, body, taken).filter(looksLikeScores).map((c) => c.index)
+  }
+  // Even a column with a number here and there is asked about, not dropped.
+  if (guess && guess.rating == null && answer === 'titles' && couldBeRatings({ ...columns, name: guess.name ?? undefined }).length > 0) {
+    guess = { ...guess, askRating: true }
   }
 
   if (options.columns) {
     const { name, rating } = options.columns
+    if (rating === 'none') delete columns.rating
     for (const field of Object.keys(columns) as Field[]) {
       if (columns[field] === name || columns[field] === rating) delete columns[field]
     }
-    columns = { ...columns, name, rating }
+    columns = { ...columns, name, rating: rating === 'none' ? undefined : rating }
   } else if (guess) {
-    // Nothing that could be a wine name, or a rating: asking wouldn't help.
+    // Nothing that could be a wine name: asking wouldn't help.
     if (guess.name == null) return { ok: false, error: 'no_name_column' }
-    if (guess.rating == null) return { ok: false, error: 'no_rating_column' }
-    if (!guess.sure) return { ok: false, error: 'pick_columns', choice: columnChoice(header, body, guess, firstRow) }
-    columns = { ...columns, name: guess.name, rating: guess.rating }
+    // With no ratings the preview shows no wine, so a wine column that is only our guess is asked about.
+    const settled = guess.rating == null ? !guess.askRating && first !== 'unclear' && guess.nameSure && !guess.nameGuessed : guess.sure
+    if (!settled) {
+      // Ratings we can't read, beside other numbers: that column is the one to start on.
+      const unread = guess.askRating ? unreadColumn(header, body, new Set([...Object.values(columns), guess.name ?? -1])) : null
+      return { ok: false, error: 'pick_columns', choice: columnChoice(header, body, unread ? { ...guess, rating: unread.index } : guess, firstRow) }
+    }
+    // A notes column read as the rating isn't the note as well.
+    for (const field of Object.keys(columns) as Field[]) {
+      if (columns[field] === guess.rating) delete columns[field]
+    }
+    columns = { ...columns, name: guess.name, rating: guess.rating ?? undefined }
   }
   const cell = (row: string[], field: Field) => {
     const index = columns[field]
@@ -999,6 +1183,20 @@ export function parseWineTable(
   }
   const asterisks = areAsterisks(ratings)
   const readings = ratings.map((rating) => readRating(rating, asterisks))
+  // No rating anywhere in the column that was read, or no such column.
+  const blank = readings.every((reading) => reading.kind === 'none')
+  if (blank && !options.columns) {
+    const unread = unreadColumn(header, body, new Set(Object.values(columns)))
+    if (unread) return { ok: false, error: 'unreadable_ratings', example: quoted(unread.example) }
+  }
+  let noRatings: ColumnChoice | null = null
+  if (blank) {
+    const choice = columnChoice(header, body, { name: columns.name ?? null, rating: null, nameGuessed: false, ratingGuessed: false }, firstRow)
+    const unused = couldBeRatings(columns).map((index) => choice.labels[index])
+    if (columns.rating == null) noRatings = { ...choice, unused }
+    // Beside an empty ratings column, only worth offering when there is another one to pick.
+    else if (choice.labels.length > 2) noRatings = { ...choice, unused, emptyColumn: choice.labels[columns.rating] }
+  }
   // On a scale we don't know ("Out of 50") no plain number is read.
   const stated = isScale(statedScale) ? statedScale : null
   const scale = statedScale != null ? stated : source === 'vivino' ? 5 : spreadsheetScale(readings)
@@ -1009,11 +1207,14 @@ export function parseWineTable(
 
   let invalid = 0
   let notesRemoved = 0
-  // Wines with a row we got no score from. One that another row did rate isn't left out.
-  const withoutScore = new Map<string, { draft: Pick<Wine, 'name' | 'winery' | 'vintage'>; unreadable: string | null }>()
+  // Wines with a rating we couldn't read. One that another row did rate isn't left out.
+  const unreadableRatings = new Map<string, { draft: Pick<Wine, 'name' | 'winery' | 'vintage'>; example: string }>()
   const rated = new Set<string>()
   const unreadPriceIds = new Set<string>()
-  const byIdentity = new Map<string, { wine: Wine; tastings: { triedOn: string | null; score: number; notes: string }[] }>()
+  type Entry = { wine: Wine; tastings: { triedOn: string | null; score: number; notes: string }[]; notesRemoved: number }
+  const byIdentity = new Map<string, Entry>()
+  /** Wines with a row without a rating. The ones that aren't in `rated` or `unreadableRatings` too can go in unrated. */
+  const withoutRating = new Map<string, Entry>()
 
   for (const [index, row] of body.entries()) {
     const rawName = cell(row, 'name')
@@ -1030,12 +1231,12 @@ export function parseWineTable(
     }
     const key = importIdentity(draft)
     const score = scoreOf(index)
-    if (score == null) {
-      const unreadable = readings[index].kind === 'none' ? null : ratings[index]
-      withoutScore.set(key, { draft, unreadable: withoutScore.get(key)?.unreadable ?? unreadable })
+    if (score == null && readings[index].kind !== 'none') {
+      if (!unreadableRatings.has(key)) unreadableRatings.set(key, { draft, example: ratings[index] })
       continue
     }
-    rated.add(key)
+    if (score != null) rated.add(key)
+    const group = score == null ? withoutRating : byIdentity
     const style = cell(row, 'style')
     const varietalText = cell(row, 'varietal')
     const varietal =
@@ -1057,18 +1258,20 @@ export function parseWineTable(
     let notes = [...new Set(noteIndexes.map((i) => (row[i] ?? '').trim()).filter(Boolean))]
       .join('\n\n')
       .slice(0, MAX_NOTES)
-    if (notes && containsBlockedPhrase(notes)) {
+    const blocked = notes !== '' && containsBlockedPhrase(notes)
+    if (blocked) {
       notes = ''
-      notesRemoved++
+      if (score != null) notesRemoved++
     }
 
-    const tasting = { triedOn, score, notes }
-    const known = byIdentity.get(key)
+    const tasting = { triedOn, score: score ?? 0, notes }
+    const known = group.get(key)
     if (known) {
       known.tastings.push(tasting)
+      if (blocked) known.notesRemoved++
       continue
     }
-    if (byIdentity.size >= MAX_IMPORT_WINES) continue
+    if (score != null && byIdentity.size >= MAX_IMPORT_WINES) continue
 
     const { price, unread: priceUnread } = parsePrice(cell(row, 'price'), comma)
     // Style names like "Champagne" match a place, not a grape: don't repeat the region.
@@ -1085,11 +1288,11 @@ export function parseWineTable(
       glassPrice: null,
       bottlePrice: price,
       price,
-      ratingEnjoyment: score,
+      ratingEnjoyment: tasting.score,
       ratingValue: null,
       ratingScale: 10,
       ratingBuyAgain: null,
-      rating: score,
+      rating: tasting.score,
       notes: '',
       tastingTags: [],
       withFriendIds: [],
@@ -1103,45 +1306,54 @@ export function parseWineTable(
       addedAt: 0,
     }
     if (priceUnread) unreadPriceIds.add(wine.id)
-    byIdentity.set(key, { wine, tastings: [tasting] })
+    group.set(key, { wine, tastings: [tasting], notesRemoved: Number(blocked) })
   }
 
   let duplicates = 0
-  const wines: Wine[] = []
   const nowMs = now.getTime()
-  let order = 0
-  for (const { wine, tastings } of byIdentity.values()) {
-    if (inCellar(wine)) {
-      duplicates++
-      continue
+  /** The wines the cellar doesn't have. */
+  const newWines = (entries: Entry[]): Wine[] => {
+    const added: Wine[] = []
+    for (const { wine, tastings } of entries) {
+      if (inCellar(wine)) {
+        duplicates++
+        continue
+      }
+      // Oldest tasting first; the latest rating is the one that counts.
+      const sorted = [...tastings].sort((a, b) => (a.triedOn ?? '9999').localeCompare(b.triedOn ?? '9999'))
+      const latest = [...sorted].reverse().find((t) => t.triedOn) ?? sorted[sorted.length - 1]
+      const first = sorted[0]
+      const notes = [...new Set(sorted.map((t) => t.notes).filter(Boolean))].join('\n\n').slice(0, MAX_NOTES)
+      const firstDate = first.triedOn ? new Date(`${first.triedOn}T12:00:00`).getTime() : NaN
+      added.push({
+        ...wine,
+        ratingEnjoyment: latest.score,
+        rating: latest.score,
+        notes,
+        triedOn: first.triedOn,
+        pours: sorted.slice(1, 51).map((t) => ({ triedOn: t.triedOn })),
+        // Dated wines sort by when they were tasted; undated ones keep file order.
+        addedAt: Number.isFinite(firstDate) ? Math.min(firstDate, nowMs) : nowMs - 1000 * (entries.length - added.length),
+      })
     }
-    // Oldest tasting first; the latest rating is the one that counts.
-    const sorted = [...tastings].sort((a, b) => (a.triedOn ?? '9999').localeCompare(b.triedOn ?? '9999'))
-    const latest = [...sorted].reverse().find((t) => t.triedOn) ?? sorted[sorted.length - 1]
-    const first = sorted[0]
-    const notes = [...new Set(sorted.map((t) => t.notes).filter(Boolean))].join('\n\n').slice(0, MAX_NOTES)
-    const firstDate = first.triedOn ? new Date(`${first.triedOn}T12:00:00`).getTime() : NaN
-    wines.push({
-      ...wine,
-      ratingEnjoyment: latest.score,
-      rating: latest.score,
-      notes,
-      triedOn: first.triedOn,
-      pours: sorted.slice(1, 51).map((t) => ({ triedOn: t.triedOn })),
-      // Dated wines sort by when they were tasted; undated ones keep file order.
-      addedAt: Number.isFinite(firstDate) ? Math.min(firstDate, nowMs) : nowMs - 1000 * (byIdentity.size - order),
-    })
-    order++
+    return added
   }
+  const wines = newWines([...byIdentity.values()])
+  const unratedEntries = [...withoutRating].filter(([key]) => !rated.has(key) && !unreadableRatings.has(key)).map(([, entry]) => entry)
+  const unrated = newWines(unratedEntries)
+  // Rated wines have the room first.
+  const unratedWines = unrated.slice(0, MAX_IMPORT_WINES - wines.length)
+  const unratedIds = new Set(unratedWines.map((wine) => wine.id))
 
-  const leftOut = [...withoutScore].filter(([key]) => !rated.has(key)).map(([, wine]) => wine)
+  const leftOut = [...unreadableRatings].filter(([key]) => !rated.has(key)).map(([, wine]) => wine)
   if (wines.length === 0 && duplicates === 0) {
-    const example = leftOut.find((wine) => wine.unreadable != null)?.unreadable
-    if (example != null) return { ok: false, error: 'unreadable_ratings', example: quoted(example) }
-    return { ok: false, error: 'no_wines' }
+    // Ratings that mostly can't be read are the problem to fix, not a reason to add the few without one.
+    if (leftOut.length > 0 && leftOut.length >= unrated.length) {
+      return { ok: false, error: 'unreadable_ratings', example: quoted(leftOut[0].example) }
+    }
+    if (unrated.length === 0) return { ok: false, error: 'no_wines' }
   }
-  const missing = leftOut.filter(({ draft }) => !inCellar({ ...draft, id: '', status: 'tried' }))
-  const unreadable = missing.flatMap((wine) => wine.unreadable ?? [])
+  const unreadable = leftOut.filter(({ draft }) => !inCellar({ ...draft, id: '', status: 'tried' }))
   // Said only when a plain number was read on it.
   const plainRead = readings.some((reading) => reading.kind === 'plain' && readingScore(reading, scale) != null)
   return {
@@ -1149,15 +1361,18 @@ export function parseWineTable(
     preview: {
       source,
       wines,
+      unratedWines,
+      noRatings,
       rows: body.length,
-      unrated: missing.length - unreadable.length,
+      unrated: unrated.length,
       unreadable: unreadable.length,
-      unreadableExample: quoted(unreadable[0] ?? ''),
+      unreadableExample: quoted(unreadable[0]?.example ?? ''),
       scale: source === 'spreadsheet' && plainRead ? scale : null,
-      unreadPrices: wines.filter((wine) => unreadPriceIds.has(wine.id)).map((wine) => wine.id),
+      unreadPrices: [...wines, ...unratedWines].filter((wine) => unreadPriceIds.has(wine.id)).map((wine) => wine.id),
       duplicates,
       invalid,
       notesRemoved,
+      unratedNotesRemoved: unratedEntries.reduce((sum, { wine, notesRemoved: removed }) => sum + (unratedIds.has(wine.id) ? removed : 0), 0),
     },
   }
 }
@@ -1171,8 +1386,8 @@ function titleCaseIfShouting(value: string): string {
 }
 
 /**
- * Split an import for a free account: the best-rated wines that fit now,
- * and the rest to keep until the account goes Pro.
+ * Split an import for a free account: the best-rated wines that fit now, any
+ * without a rating last, and the rest to keep until the account goes Pro.
  */
 export function splitImportForPlan(
   wines: Wine[],
@@ -1188,7 +1403,15 @@ export function splitImportForPlan(
   }
 }
 
+/** Without a score yet: 0 is how the app stores that. */
+export function isUnrated(wine: Pick<Wine, 'ratingEnjoyment'>): boolean {
+  return !(wine.ratingEnjoyment > 0)
+}
+
 /** The best few, for the preview. */
 export function topImportedWines(wines: Wine[], count = 3): Wine[] {
-  return [...wines].sort((a, b) => b.ratingEnjoyment - a.ratingEnjoyment).slice(0, count)
+  return wines
+    .filter((wine) => !isUnrated(wine))
+    .sort((a, b) => b.ratingEnjoyment - a.ratingEnjoyment)
+    .slice(0, count)
 }
