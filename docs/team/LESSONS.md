@@ -17,4 +17,3 @@ Rules learned the hard way in Decanti, so roles don't repeat mistakes. One line 
 - 2026-12-22: Before asking Matt to approve a change to users' stored files, work out how it will be done and ask for both at once. #411 needed a temporary edge function, so he approved it twice.
 - 2026-12-20: Give a fresh-account reproduction on production a cap: one guest per scenario, ids written down as they are made. The #376 repro made 18 guests, 11 of them by mistake.
 - 2026-12-18: When a change removes a network dependency, search for offline and error copy that assumed it (#333 left "Menu scans need a connection" behind).
-- 2026-12-12: Check invisible hit areas (`::after`) before reporting a small touch target (`docs/DEVELOPMENT_PLAN.md`, items 15–16).
