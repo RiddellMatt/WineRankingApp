@@ -54,6 +54,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 ## Shipped
 
+- 2026-12-30: #994 Stats opens with what your prices and ratings show, with one dot per priced wine and fewer boxes (PR #1005, merged on Matt's OK; QA pass, UX no must-fix). Not checked on a phone. Leftovers: the small items on #994, and #1006 (p3). The same comparison now runs screen by screen: `docs/team/SCREEN_AUDIT.md`.
 - 2026-12-30: #918 when guests who each picked the same wine bring it to an account that already holds it for Pro, every tasting is kept (PR #977, `gate:auto`; QA pass). Leftovers: #979, and #975 (a question for Matt).
 - 2026-12-30: #789 checked, no app change: restoring a backup again after the app was closed partway brings every wine back once, with its own photo (PR #974, `gate:auto`; QA pass). Leftover: #976 (p3).
 - 2026-12-30: #939, first half: a tried wine without a rating says "Not rated" and offers "Rate it", and Stats no longer shows it as 0/10 (PR #968, `gate:auto`; QA pass, UX must-fix fixed). Two native checks queued. The import half waits for #955.
