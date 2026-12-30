@@ -206,8 +206,9 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
       if (method === 'GET') {
         if (filter('user_id') !== `eq.${userId}`) return rows(request, [])
         const after = filter('id')?.match(/^gt\.(.+)$/)?.[1] ?? ''
+        const only = filter('id')?.match(/^in\.\((.*)\)$/)?.[1].replaceAll('"', '').split(',')
         const byId = filter('order')?.startsWith('id')
-        const asked = [...wines.values()].filter((row) => row.id > after).sort((a, b) => (byId ? (a.id < b.id ? -1 : 1) : b.added_at - a.added_at))
+        const asked = [...wines.values()].filter((row) => row.id > after && (!only || only.includes(row.id))).sort((a, b) => (byId ? (a.id < b.id ? -1 : 1) : b.added_at - a.added_at))
         const answer = rows(request, asked.slice(0, Math.min(Number(filter('limit') ?? MAX_ROWS), MAX_ROWS)))
         return { ...answer, headers: { 'content-range': `*/${asked.length}` } }
       }
