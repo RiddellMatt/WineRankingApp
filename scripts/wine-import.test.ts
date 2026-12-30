@@ -990,3 +990,44 @@ test('somebody else’s scores can be picked on purpose (#996)', () => {
   const { preview } = lib.parseWineTable(table, [], { ...opts, columns: { name: 0, rating: 1 } })
   assert.deepEqual([preview.wines.map((w: Wineish) => w.ratingEnjoyment), preview.scale], [[8.5, 7.5], 100])
 })
+
+/** A list without titles, read with no columns picked, then with the rating column picked or "not in this file". */
+const headerless = (file: string, rating?: number | 'none') => {
+  const columns = rating == null ? {} : { columns: { name: 0, rating } }
+  const result = lib.parseWineTable(lib.parseCsv(file), [], { ...opts, ...columns })
+  if (!result.ok) return result.error === 'pick_columns' ? [result.choice.labels[0], result.choice.rating] : result.error
+  return namesOf([...result.preview.wines, ...result.preview.unratedWines]).sort()
+}
+
+test('a first row with a score of its own stays a wine beside a column that opens like somebody else’s (#996)', () => {
+  const all = ['Creek Bend', 'Hill Block']
+  // [the file, the column of the person's own scores]
+  const files: [string, number, string[]][] = [
+    ['Hill Block,8,WS 92\nCreek Bend,9,90', 1, all],
+    ['Hill Block,8,Vivino\nCreek Bend,9,4', 1, all],
+    ['Hill Block,8,Decanter Gold\nCreek Bend,9,\nOak,7,95', 1, [...all, 'Oak']],
+    // The other way round.
+    ['Hill Block,WS 92,8\nCreek Bend,90,9', 2, all],
+    ['Hill Block,Vivino,8\nCreek Bend,4,9', 2, all],
+    ['Hill Block,Decanter Gold,8\nCreek Bend,,9\nOak,95,7', 2, [...all, 'Oak']],
+    // Beside a vintage, or a count of bottles.
+    ['Hill Block,2015,8,WS 92\nCreek Bend,2016,9,90', 2, all],
+    ['Hill Block,WS 92,2015,8\nCreek Bend,90,2016,9', 3, all],
+    ['Hill Block,2,WS 92\nCreek Bend,3,90', 1, all],
+  ]
+  for (const [file, own, names] of files) {
+    assert.deepEqual(headerless(file), ['Column A', own], file)
+    assert.deepEqual(headerless(file, own), names, file)
+    assert.deepEqual(headerless(file, 'none'), names, file)
+  }
+  // No score of their own yet: the row is kept too.
+  assert.deepEqual(headerless('Hill Block,,WS 92\nCreek Bend,9,90'), ['Column A', 1])
+  assert.deepEqual(headerless('Hill Block,,WS 92\nCreek Bend,9,90', 'none'), all)
+})
+
+test('with only a vintage beside somebody else’s scores, the first row is read as before (#996)', () => {
+  const file = 'Hill Block,2015,WS 92\nCreek Bend,2016,90'
+  // Nothing in the row is a score of theirs: the columns are asked about, under the row's own words.
+  assert.deepEqual(headerless(file), ['Hill Block', 'none'])
+  assert.deepEqual(headerless(file, 'none'), ['Creek Bend'])
+})

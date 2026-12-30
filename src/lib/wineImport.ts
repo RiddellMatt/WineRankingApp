@@ -563,8 +563,6 @@ interface ColumnStats {
   fill: number
   /** Share of values that look like a score. */
   scoreShare: number
-  /** Every value is a score, or says there is none. */
-  allScores: boolean
   highest: number
   years: boolean
   money: boolean
@@ -605,7 +603,6 @@ function columnStats(header: string[], body: string[][], skip: Set<number>): Col
       stated,
       fill: values.length / rows.length,
       scoreShare: scores.length / values.length,
-      allScores,
       highest,
       years,
       money,
@@ -661,12 +658,13 @@ interface ColumnGuess {
 export function guessColumns(
   header: string[],
   body: string[][],
-  known: { name?: number; rating?: number; taken?: number[] } = {},
+  known: { name?: number; rating?: number; taken?: number[]; anyones?: boolean } = {},
 ): ColumnGuess {
   const taken = new Set(known.taken ?? [])
   if (known.name != null) taken.add(known.name)
   if (known.rating != null) taken.add(known.rating)
-  const stats = columnStats(header, body, taken)
+  // With `anyones`, no column is set aside as somebody else's.
+  const stats = columnStats(header, body, taken).map((c) => (known.anyones ? { ...c, others: false } : c))
 
   let rating = { item: known.rating ?? null, sure: known.rating != null }
   if (known.rating == null) {
@@ -1143,11 +1141,12 @@ export function parseWineTable(
   const titled = Object.keys(columns).length > 0
   const guessedRating = guess?.rating
   const top = header
-  // "Punteggio critico" over scores is a title, so the first row is the titles even when we know none of them.
-  const othersTitled = !titled && columnStats(header, body, new Set()).some((c) => c.others && (c.allScores || looksLikeScores(c)))
+  // A list without titles: a column that looks like somebody else's may be a wine's own cells ("WS 92"), so the
+  // first row is judged with no column set aside, and is a wine too if our own rating column has a score there (#996).
+  const anyonesRating = titled ? null : guessColumns(header, body, { anyones: true }).rating
   const firstRow = (picked: RatingColumn | undefined): FirstRow => {
-    if (headerIndex !== 0 || othersTitled) return 'titles'
-    const cells = [picked, guessedRating].filter((rating) => typeof rating === 'number')
+    if (headerIndex !== 0) return 'titles'
+    const cells = [picked, titled ? guessedRating : anyonesRating].filter((rating) => typeof rating === 'number')
     // Nothing tells a wine from a title we don't know when no column has ratings.
     if (cells.length === 0) return titled ? 'titles' : 'unclear'
     const says = cells.map((rating) => {
@@ -1155,6 +1154,8 @@ export function parseWineTable(
       if (titled) return isRatingCell(first) ? 'wine' : 'titles'
       return firstRowIs(first)
     })
+    const own = titled || guessedRating == null ? '' : clean(top[guessedRating])
+    if (own && firstRowIs(own) === 'wine') return 'wine'
     return says.includes('wine') ? 'wine' : says.includes('unclear') ? 'unclear' : 'titles'
   }
   const first = firstRow(options.columns?.rating)
