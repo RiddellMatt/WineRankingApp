@@ -6,7 +6,7 @@
   2. If anything close turns up, tell Claude; the name is one `asc-ops` change to put back or alter.
   Why: a name conflict found after release means a rename, and the name is the strongest search field.
   **Done 2026-12-30** (Matt, USPTO search): no result for "Decanti". There are live registrations for close names, so the next step is a lawyer.
-- [ ] **Ask a trademark lawyer about the name before launch** (2026-12-30, #421). Claude drafted the message in chat. Ask whether the name is safe for a wine app, and whether to file for it. Tell Claude the answer. Why: a new name is cheap before release and expensive after it.
+- [x] **Decide on the name** (2026-12-30, #421). **Decided 2026-12-30:** Matt keeps "Decanti", after Claude read the public USPTO records with them. No lawyer for now; ask one if anyone objects, or when filing to register the name.
 - [ ] **Tell Claude when Apple confirms the Small Business Program** (2026-12-22, found while reading prices for #421). App Store Connect shows first-year proceeds of $42.00 on the $59.99 yearly plan, a 30% cut. The company targets assume 15%.
   1. ~~Enrol.~~ You applied on 2026-12-29.
   2. Watch for Apple's confirmation email (Gmail or Yahoo) and tell Claude. Check again after the move to the company account that it carried over.
