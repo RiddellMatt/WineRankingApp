@@ -40,9 +40,9 @@ export function WishlistCard({
         <PredictedScore prediction={prediction} locked={predictionLocked} onUpgrade={onUpgrade} compact />
       </div>
 
-      {/* One main action, one secondary, then edit and remove as icons. */}
+      {/* None is red: with a row per wine, that would be a red button on every one. */}
       <div className="wishlist-actions">
-        <button type="button" className="btn primary small" onClick={onMarkTried}>
+        <button type="button" className="btn ghost small" onClick={onMarkTried}>
           Mark as tried
         </button>
         <ShopForWine target={wine} wineName={wine.name} variant="button" />

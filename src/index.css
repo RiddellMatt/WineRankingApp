@@ -11013,7 +11013,7 @@ button.predicted-score.is-locked {
 }
 
 .wishlist-actions-end .icon-btn {
-  min-width: 2.25rem;
+  min-width: 44px;
   min-height: 2.25rem;
   padding: 0.3rem;
   position: relative;
@@ -13287,7 +13287,8 @@ p.push-settings-detail {
   align-items: center;
   gap: 0.5rem;
   height: calc(var(--cellar-bar-height) - 8px);
-  max-width: 8rem;
+  /* Large text gives its second line a turn before the search field loses its word. */
+  max-width: calc(8rem - var(--text-growth) * 5);
   padding: 0 0.75rem;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -13460,6 +13461,11 @@ p.push-settings-detail {
   font-variant-numeric: tabular-nums;
 }
 
+/* 5 to 6 out of 10 is a yellow: a little darker, it reaches 4.5:1 on the white page. */
+[data-theme='light'] .wine-side {
+  --score-text-amount: 40%;
+}
+
 /* The rank is a figure in the margin; only the first three wear a medal. */
 .wine-card .rank-badge {
   grid-area: rank;
@@ -13560,8 +13566,27 @@ p.push-settings-detail {
   padding-block: 0.8rem;
 }
 
-.wishlist-actions {
+.wishlist-card .wishlist-meta {
+  margin-top: 0.3rem;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+/* The likely score is a fact on the row, not a card in it. Locked, it is a button. */
+.wishlist-card .predicted-score:not(.is-locked) {
   margin-top: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.wishlist-card .wishlist-actions {
+  margin-top: 0.5rem;
+}
+
+/* Beside the red one, or with none: the page's own text colour. */
+:is(.wishlist-actions, .cellar-no-match, .cellar-foot, .cellar-view-footer) .btn.ghost {
+  color: var(--text);
 }
 
 .cellar-foot {
@@ -13640,7 +13665,7 @@ p.push-settings-detail {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0 0.75rem 0 1rem;
+  padding: 0 0.75rem 0.25rem 1rem;
 }
 
 .cellar-view-header h2 {
