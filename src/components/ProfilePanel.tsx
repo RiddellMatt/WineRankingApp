@@ -3,7 +3,7 @@ import { Avatar } from './Avatar'
 import { BadgeGrid } from './BadgeGrid'
 import { BadgeTiersModal } from './BadgeTiersModal'
 import { OwnActivityFeed } from './OwnActivityFeed'
-import { WinePassport } from './WinePassport'
+import { PassportEntry } from './PassportEntry'
 import { mergeOwnActivity } from '../lib/activityFeed'
 import { fetchUserMilestoneEvents, type ActivityEventRow } from '../lib/activityEventsDb'
 import { enrichActivityWithFriends } from '../lib/wineWithFriends'
@@ -26,7 +26,7 @@ import type { UserProfile } from '../lib/profileDb'
 import type { RankingPreference, Wine } from '../types'
 import { askConfirm } from '../lib/feedback'
 
-type ProfileTab = 'activity' | 'badges' | 'passport'
+export type ProfileTab = 'activity' | 'badges'
 
 interface Props {
   profile: UserProfile
@@ -37,7 +37,9 @@ interface Props {
   wines: Wine[]
   completedJourneys: Set<string>
   rankingPreference: RankingPreference
-  onViewFriendCellar: (friendId: string, friendName: string, avatarUrl?: string) => void
+  onOpenPassport: () => void
+  tab: ProfileTab
+  onTabChange: (tab: ProfileTab) => void
   tastePrior?: TastePrior | null
   onTakeTasteQuiz?: () => void
   /** Set when there's a year worth recapping. */
@@ -55,14 +57,15 @@ export function ProfilePanel({
   wines,
   completedJourneys,
   rankingPreference,
-  onViewFriendCellar,
+  onOpenPassport,
+  tab,
+  onTabChange: setTab,
   tastePrior = null,
   onTakeTasteQuiz,
   yearRecap = null,
   onOpenYearRecap,
   namePrompt = null,
 }: Props) {
-  const [tab, setTab] = useState<ProfileTab>('activity')
   const [friendCount, setFriendCount] = useState(0)
   const [friendProfiles, setFriendProfiles] = useState<Map<string, FriendProfile>>(() => new Map())
   const [milestoneRows, setMilestoneRows] = useState<ActivityEventRow[]>([])
@@ -172,6 +175,8 @@ export function ProfilePanel({
 
       {namePrompt}
 
+      <PassportEntry wines={wines} completedJourneys={completedJourneys} onOpen={onOpenPassport} />
+
       {yearRecap && onOpenYearRecap && (
         <YearRecapEntry year={yearRecap.year} soFar={yearRecap.soFar} onOpen={onOpenYearRecap} />
       )}
@@ -193,13 +198,6 @@ export function ProfilePanel({
           onClick={() => setTab('badges')}
         >
           Badges
-        </button>
-        <button
-          type="button"
-          className={`friends-tab ${tab === 'passport' ? 'active' : ''}`}
-          onClick={() => setTab('passport')}
-        >
-          Passport
         </button>
       </section>
 
@@ -233,21 +231,6 @@ export function ProfilePanel({
               Reset badge progress (testing)
             </button>
           )}
-        </section>
-      )}
-
-      {tab === 'passport' && (
-        <section className="profile-tab-panel">
-          <WinePassport
-            userId={profile.id}
-            wines={wines}
-            completedJourneys={completedJourneys}
-            rankingPreference={rankingPreference}
-            viewerEmail={profile.email ?? email}
-            viewerAvatarUrl={profile.avatarUrl}
-            inviteCode={profile.referralCode}
-            onViewCellar={onViewFriendCellar}
-          />
         </section>
       )}
     </div>

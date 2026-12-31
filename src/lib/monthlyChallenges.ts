@@ -20,7 +20,7 @@ export type MonthlyChallengeKind =
 export interface MonthlyChallengeDefinition {
   id: string
   kind: MonthlyChallengeKind
-  /** Stored key for MilestoneGlyph, which draws it as a line icon. */
+  /** A key MilestoneGlyph can draw. Nothing shows it at the moment. */
   icon: string
   title: string
   description: string
@@ -157,10 +157,6 @@ export function monthKey(date: Date = new Date()): string {
   const y = date.getFullYear()
   const m = String(date.getMonth() + 1).padStart(2, '0')
   return `${y}-${m}`
-}
-
-export function monthDisplayLabel(date: Date = new Date()): string {
-  return date.toLocaleString(undefined, { month: 'long', year: 'numeric' })
 }
 
 export function challengeForMonth(date: Date = new Date()): MonthlyChallengeDefinition {
