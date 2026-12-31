@@ -1,19 +1,14 @@
-import { JOURNEY_DEFINITIONS, matchingJourneyWines } from './journeys'
-import type { PassportStamp } from './passportAtlas'
+import { triedAt } from './passportAtlas'
 import { wineOriginCountry } from './wineGeo'
 import { triedWines } from './wishlist'
 import type { Wine } from '../types'
 
-export function winesForPassportStamp(stamp: PassportStamp, wines: Wine[]): Wine[] {
-  const tried = triedWines(wines)
-  if (stamp.kind === 'country') {
-    return tried
-      .filter((w) => wineOriginCountry(w) === stamp.label)
-      .sort((a, b) => b.addedAt - a.addedAt)
-  }
+/** The last tried first, by the date each shows. */
+export const newestTried = (a: Wine, b: Wine) => triedAt(b) - triedAt(a) || b.addedAt - a.addedAt
 
-  const journeyId = stamp.id.replace(/^journey-/, '')
-  const def = JOURNEY_DEFINITIONS.find((j) => j.id === journeyId)
-  if (!def) return []
-  return matchingJourneyWines(tried, def).sort((a, b) => b.addedAt - a.addedAt)
+/** The wines behind a country's stamp. */
+export function winesForCountry(country: string, wines: Wine[]): Wine[] {
+  return triedWines(wines)
+    .filter((wine) => wineOriginCountry(wine) === country)
+    .sort(newestTried)
 }

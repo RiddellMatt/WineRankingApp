@@ -4545,6 +4545,20 @@ html.app-scroll-locked.native-app .content {
   overflow: hidden;
 }
 
+/* A sheet's action stays in view while its wines scroll under it, at any text size. */
+.modal-backdrop > .modal.modal.stamp-wines-modal {
+  padding-bottom: 0;
+}
+
+.stamp-wines-modal .modal-actions {
+  position: sticky;
+  bottom: 0;
+  margin-top: 0.6rem;
+  padding: 0.7rem 0 1.25rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
 .stamp-wines-modal-icon {
   font-size: var(--fs-20);
 }
@@ -4568,6 +4582,18 @@ html.app-scroll-locked.native-app .content {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--bg-soft);
+}
+
+/* A stamp's or a journey's wines are rows between thin lines. */
+.stamp-wines-list {
+  gap: 0;
+}
+
+.stamp-wine-row {
+  padding-inline: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .stamp-wine-copy,
@@ -7256,383 +7282,615 @@ html.show-banner-ad .account-panel {
 
 /* ── Wine passport ───────────────────────────────────── */
 
-.wine-passport {
+/* The cover, on Profile. */
+.passport-entry {
   display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.wine-passport-atlas {
-  gap: 1.1rem;
-}
-
-.passport-atlas-summary {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.65rem;
-}
-
-.passport-atlas-metric {
-  display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: 0.75rem 0.6rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  gap: 0.9rem;
+  width: 100%;
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
   border-radius: var(--radius);
+  background: color-mix(in srgb, var(--gold) 7%, var(--surface));
+  color: var(--text);
+  font: inherit;
+  text-align: left;
 }
 
-.passport-atlas-metric-value {
-  font-size: var(--fs-24);
-  font-weight: 700;
-  font-family: var(--font-display);
-}
-
-.passport-atlas-metric-label {
-  font-size: var(--fs-12);
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.passport-active-journey {
-  padding: 1.1rem 1.15rem;
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--border));
-  background: color-mix(in srgb, var(--gold) 6%, var(--surface));
-}
-
-.passport-active-journey-head {
+.passport-entry-cover {
   display: flex;
-  gap: 0.85rem;
-  align-items: flex-start;
-}
-
-.passport-active-journey-icon {
-  display: flex;
-  font-size: 2rem; /* display size, outside the type scale */
-  line-height: 1;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 3.6rem;
+  border: 1px solid var(--gold);
+  border-left-width: 4px;
+  border-radius: 3px 7px 7px 3px;
   color: var(--gold);
+  font-size: var(--fs-24);
 }
 
-.passport-active-journey-eyebrow {
-  margin: 0;
-  font-size: var(--fs-12);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+.passport-entry-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.passport-entry-title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.passport-entry-detail {
+  display: block;
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.passport-entry-chevron {
+  flex: 0 0 auto;
   color: var(--text-faint);
 }
 
-.passport-active-journey-title {
-  margin: 0.15rem 0 0;
-  font-size: var(--fs-17);
-  font-family: var(--font-display);
+.wine-passport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.25rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.passport-active-journey-desc {
-  margin: 0.25rem 0 0;
-  font-size: var(--fs-13);
-  color: var(--text-dim);
-}
-
-.passport-active-journey-nudge {
-  margin: 0.75rem 0 0.5rem;
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--gold);
-}
-
-.monthly-challenge-card {
-  border-color: color-mix(in srgb, var(--gold) 35%, var(--border));
-  background: color-mix(in srgb, var(--gold) 6%, var(--surface));
-}
-
-.monthly-challenge-head {
-  display: flex;
-  gap: 0.85rem;
-  align-items: flex-start;
-}
-
-.monthly-challenge-icon {
-  display: flex;
-  font-size: var(--fs-28);
-  line-height: 1;
-  color: var(--gold);
-}
-
-.monthly-challenge-eyebrow {
+.wine-passport h2,
+.wine-passport h3,
+.wine-passport p {
   margin: 0;
-  font-size: var(--fs-12);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+  overflow-wrap: break-word;
 }
 
-.monthly-challenge-head h3 {
-  margin: 0.15rem 0 0;
-  font-size: var(--fs-17);
+.wine-passport h2 {
   font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
-.monthly-challenge-desc {
-  margin: 0.35rem 0 0;
+.passport-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.passport-head {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.passport-note {
   font-size: var(--fs-13);
+  line-height: 1.45;
   color: var(--text-dim);
+  text-wrap: pretty;
 }
 
-.monthly-challenge-progress-row {
-  margin-top: 0.85rem;
+/* The stamps lie on a passport page: tinted paper with its fine printed
+   lines, from edge to edge of the screen. */
+.passport-page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 0 calc(max(0.85rem, var(--safe-left)) * -1);
+  padding: 0.75rem max(0.85rem, var(--safe-left)) 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--gold) 5%, var(--bg-soft));
 }
 
-.monthly-challenge-track {
-  margin-bottom: 0.35rem;
-}
-
-.monthly-challenge-fill.complete {
+.passport-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: var(--gold);
+  opacity: 0.13;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='32' viewBox='0 0 60 32' fill='none' stroke='%23000' stroke-width='.7'%3E%3Cpath d='M-10 -4Q5 -13 20 -4T50 -4T80 -4'/%3E%3Cpath d='M-10 0Q5 -9 20 0T50 0T80 0'/%3E%3Cpath d='M-10 4Q5 -5 20 4T50 4T80 4'/%3E%3Cpath d='M-10 8Q5 -1 20 8T50 8T80 8'/%3E%3Cpath d='M-10 12Q5 3 20 12T50 12T80 12'/%3E%3Cpath d='M-10 16Q5 7 20 16T50 16T80 16'/%3E%3Cpath d='M-10 20Q5 11 20 20T50 20T80 20'/%3E%3Cpath d='M-10 24Q5 15 20 24T50 24T80 24'/%3E%3Cpath d='M-10 28Q5 19 20 28T50 28T80 28'/%3E%3Cpath d='M-10 32Q5 23 20 32T50 32T80 32'/%3E%3Cpath d='M-10 36Q5 27 20 36T50 36T80 36'/%3E%3C/svg%3E") 0 0 / 60px 32px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='32' viewBox='0 0 60 32' fill='none' stroke='%23000' stroke-width='.7'%3E%3Cpath d='M-10 -4Q5 -13 20 -4T50 -4T80 -4'/%3E%3Cpath d='M-10 0Q5 -9 20 0T50 0T80 0'/%3E%3Cpath d='M-10 4Q5 -5 20 4T50 4T80 4'/%3E%3Cpath d='M-10 8Q5 -1 20 8T50 8T80 8'/%3E%3Cpath d='M-10 12Q5 3 20 12T50 12T80 12'/%3E%3Cpath d='M-10 16Q5 7 20 16T50 16T80 16'/%3E%3Cpath d='M-10 20Q5 11 20 20T50 20T80 20'/%3E%3Cpath d='M-10 24Q5 15 20 24T50 24T80 24'/%3E%3Cpath d='M-10 28Q5 19 20 28T50 28T80 28'/%3E%3Cpath d='M-10 32Q5 23 20 32T50 32T80 32'/%3E%3Cpath d='M-10 36Q5 27 20 36T50 36T80 36'/%3E%3C/svg%3E") 0 0 / 60px 32px;
+  pointer-events: none;
 }
 
-.monthly-challenge-done {
-  margin: 0.5rem 0 0;
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--gold);
+.wine-passport .passport-title {
+  font-size: var(--fs-28);
+  line-height: 1.15;
 }
 
-.monthly-challenge-friends {
-  margin-top: 1rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--border);
-}
-
-.monthly-challenge-friends-label {
-  margin: 0 0 0.5rem;
-  font-size: var(--fs-12);
-  font-weight: 600;
-  color: var(--text-dim);
-}
-
-.monthly-challenge-standings {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.monthly-challenge-standing {
+/* What is closest to finished: a row on the page, between two thin lines. */
+.passport-next {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  font-size: var(--fs-13);
+  gap: 0.85rem;
+  width: 100%;
+  padding: 0.65rem 0;
+  border: 1px solid color-mix(in srgb, var(--text-faint) 45%, transparent);
+  border-width: 1px 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
 }
 
-.monthly-challenge-standing.is-you {
-  font-weight: 600;
-}
-
-.monthly-challenge-standing-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.monthly-challenge-standing-pct {
-  font-variant-numeric: tabular-nums;
+.passport-next .ui-icon,
+.passport-standing .ui-icon {
+  flex: 0 0 auto;
   color: var(--text-dim);
 }
 
-.monthly-challenge-standing.complete .monthly-challenge-standing-pct {
-  color: var(--gold);
+.passport-next-copy {
+  display: grid;
+  flex: 1;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.passport-next-step {
+  font-size: var(--fs-15);
   font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.passport-next-progress {
+  font-size: var(--fs-13);
+  line-height: 1.45;
 }
 
 .passport-stamp-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55rem;
-  list-style: none;
-  margin: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(6.25rem, 100%), 1fr));
+  gap: 0.75rem 0.7rem;
+  margin: 0.15rem 0 0;
   padding: 0;
+  list-style: none;
 }
 
+.passport-stamp-grid > li {
+  display: grid;
+}
+
+/* The ink is the wine's colour, moved toward the text colour until it reads. */
 .passport-stamp {
+  --stamp-ink: color-mix(in srgb, var(--ink) 58%, var(--text));
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.65rem 0.35rem 0.55rem;
-  border-radius: 12px;
-  border: 1px dashed var(--border);
-  background: var(--bg-soft);
-  min-height: 5.25rem;
-  text-align: center;
-}
-
-.passport-stamp-journey {
-  border-style: solid;
-  border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
-  background: color-mix(in srgb, var(--gold) 10%, var(--bg-soft));
-}
-
-.passport-stamp-icon {
-  display: flex;
   justify-content: center;
-  font-size: var(--fs-24);
-  line-height: 1;
-  color: var(--gold);
+  width: 100%;
+  min-height: 6.1rem;
+  padding: 0.6rem 0.65rem;
+  border: 0;
+  background: transparent;
+  color: var(--stamp-ink);
+  font: inherit;
+  text-align: center;
+  transform: rotate(var(--tilt));
+  -webkit-tap-highlight-color: transparent;
+}
+
+.passport-stamp-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--ink);
+  fill-opacity: 0.09;
+  stroke: var(--ink);
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.passport-stamp-frame path {
+  stroke-width: 2.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.passport-stamp-frame path + path {
+  fill: none;
+  stroke-width: 0.9;
+}
+
+.passport-stamp > span {
+  position: relative;
+}
+
+.passport-stamp-flag {
+  font-size: var(--fs-17);
+  line-height: 1.1;
 }
 
 .passport-stamp-label {
-  font-size: var(--fs-12);
-  font-weight: 600;
-  line-height: 1.25;
+  font-family: var(--font-display);
+  font-size: var(--fs-13);
+  font-weight: 800;
+  line-height: 1.1;
   overflow-wrap: anywhere;
 }
 
-.passport-stamp-detail {
+.passport-stamp-date {
+  margin-top: 0.15rem;
   font-size: var(--fs-11);
-  color: var(--text-muted);
+  line-height: 1.25;
 }
 
-.passport-stamp-badge {
-  position: absolute;
-  top: 0.35rem;
-  right: 0.35rem;
-  font-size: 0.65rem;
-  color: var(--gold);
+.passport-stamp-count {
+  font-size: var(--fs-11);
   font-weight: 700;
+  line-height: 1.25;
 }
 
-.passport-social-hook .passport-social-message {
-  margin: 0 0 0.75rem;
+.passport-ink-key span {
+  white-space: nowrap;
+}
+
+.passport-ink-key span:not(:last-child)::after {
+  content: ', ';
+  white-space: normal;
+}
+
+.passport-ink-key i {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.25rem;
+  border-radius: 50%;
+}
+
+/* Nothing stamped yet: the places the first three will go. */
+.passport-blank {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.passport-blank span {
+  height: 5.5rem;
+  border: 1.5px dashed color-mix(in srgb, var(--text-faint) 70%, transparent);
+  border-radius: 6px;
+}
+
+.passport-blank span:nth-child(1) {
+  transform: rotate(-3deg);
+}
+
+.passport-blank span:nth-child(2) {
+  border-radius: 50%;
+}
+
+.passport-blank span:nth-child(3) {
+  transform: rotate(2.5deg);
+}
+
+.passport-first {
+  width: 100%;
+}
+
+/* Journeys: a seal each, its ring drawn a part at a time. */
+.passport-seals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(4.9rem, 100%), 1fr));
+  gap: 1rem 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.passport-seal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.passport-seal-title {
+  margin-top: 0.4rem;
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.passport-seal-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-top: 0.1rem;
+  font-size: var(--fs-12);
+  line-height: 1.25;
+}
+
+.passport-seal-progress .ui-icon {
+  color: var(--text-dim);
+}
+
+.journey-seal {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  color: var(--text-dim);
+  font-size: var(--fs-24);
+}
+
+.journey-seal > svg:first-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.journey-seal .milestone-glyph {
+  position: relative;
+}
+
+.journey-seal > svg:first-child circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-faint) 45%, transparent);
+  stroke-width: 2;
+}
+
+.journey-seal > svg:first-child circle.is-inked {
+  stroke: var(--gold);
+  stroke-width: 4;
+}
+
+.journey-seal.is-done {
+  color: var(--bg);
+}
+
+.journey-seal.is-done > svg:first-child path {
+  fill: var(--gold);
+}
+
+/* A plain row that shows the rest of a list. */
+.passport-more {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 0.75rem 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
   font-size: var(--fs-15);
-  line-height: 1.45;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--text-faint);
+  text-underline-offset: 4px;
 }
 
-.passport-social-hook .passport-social-message.leads {
-  color: var(--gold);
+/* The month: one row of dots per person. */
+.passport-standings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.passport-standing {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.4rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-15);
+  text-align: left;
+}
+
+/* Room for the chevron a friend's row has, so the dots line up. */
+.passport-standing.is-you {
+  padding-right: calc(18px + 0.7rem);
   font-weight: 600;
 }
 
-.passport-social-share {
-  margin: 0 0 0.85rem;
+/* Alone, with no list of friends to line up with. */
+.passport-standing.is-you:only-child {
+  padding-right: 0;
 }
 
-.passport-friend-avatar-btn {
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  border-radius: 999px;
+.passport-standing.is-more {
+  font-weight: 600;
 }
 
-.passport-details {
-  border-top: 1px solid var(--border);
-  padding-top: 0.85rem;
-  margin-top: 0.25rem;
-}
-
-.passport-details-heading {
-  margin: 0 0 0.75rem;
-  font-family: var(--font-display);
-  font-size: var(--fs-17);
-  color: var(--text);
-}
-
-.passport-stamp-btn {
-  width: 100%;
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-}
-
-.passport-stamp-btn:hover {
-  border-color: var(--accent);
-  background: var(--surface-hover);
-}
-
-.passport-stamp-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.journey-list-compact .journey-card {
-  padding: 0.55rem 0.65rem;
-}
-
-.journey-list-compact .journey-title {
-  font-size: var(--fs-15);
-}
-
-.journey-list-compact .journey-requirement {
-  margin: 0.12rem 0 0;
-  font-size: var(--fs-12);
-  color: var(--text-dim);
-  line-height: 1.35;
-}
-
-.wine-passport-atlas,
-.profile-panel,
-.passport-card,
-.monthly-challenge-card,
-.friends-panel {
-  max-width: 100%;
+/* At large text the dots and the count go under the name. */
+.passport-standing-copy {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.7rem;
   min-width: 0;
 }
 
-.passport-all-journeys-done {
-  padding: 0.85rem 1rem;
+.passport-marks {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.7rem;
 }
 
-.passport-empty-state {
-  text-align: center;
-  padding: 2rem 1rem;
-  color: var(--text-muted);
+.passport-standing-name {
+  flex: 1 1 6.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.passport-highlight {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding: 1rem 1.1rem;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+.passport-standing-count {
+  flex: 0 0 auto;
+  min-width: 2.6rem;
+  font-size: var(--fs-13);
+  text-align: right;
 }
 
-.passport-highlight p {
+.passport-friends {
   margin: 0;
-  line-height: 1.45;
+  padding: 0;
+  list-style: none;
 }
 
-.passport-highlight-icon {
+.passport-friends li {
+  border-top: 1px solid var(--border);
+}
+
+.passport-friends li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.passport-friends-failed,
+.passport-compare {
   display: flex;
-  font-size: var(--fs-22);
-  color: var(--gold);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
 }
 
-.passport-grid {
-  display: grid;
-  gap: 0.85rem;
+.passport-compare p {
+  flex: 1 1 11rem;
+  font-size: var(--fs-15);
+  line-height: 1.4;
+  text-wrap: pretty;
 }
 
-.passport-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1rem 1.1rem;
+.passport-compare .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
 }
 
-.passport-card h3 {
-  margin: 0 0 0.75rem;
-  font-size: var(--fs-16);
+.wine-passport .btn {
+  min-height: 44px;
+}
+
+/* Plain ground and a thin line, in the text's full strength. */
+.wine-passport .btn.ghost {
+  border-color: var(--text-faint);
+  color: var(--text);
+}
+
+.passport-dots {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 0.25rem;
+}
+
+.passport-dots i {
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 1.5px solid var(--gold);
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+.passport-dots i.is-open {
+  border-color: var(--text-faint);
+  background: transparent;
+}
+
+/* Where they come from, and where they were drunk: a name and its count. */
+.passport-ledger {
+  margin: 0;
+}
+
+.passport-ledger > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-15);
+}
+
+.passport-ledger dt {
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.passport-ledger dd {
+  flex: none;
+  margin: 0;
+}
+
+/* The month's rule, points and last day. */
+.passport-note.passport-rule {
+  font-size: var(--fs-15);
+  color: var(--text);
+}
+
+.passport-singles {
+  font-size: var(--fs-15);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.passport-singles > span {
+  color: var(--text-dim);
+}
+
+/* Parts of a whole: one bar, one step paler for each place. */
+.passport-split {
+  display: flex;
+  gap: 2px;
+  height: 1.25rem;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.passport-split > span {
+  flex-basis: 0;
+  min-width: 3px;
+}
+
+.passport-split > span,
+.passport-swatch {
+  background: color-mix(in srgb, var(--gold) calc(100% - var(--step, 0) * 15%), var(--bg));
+}
+
+.passport-split > .is-rest,
+.passport-swatch.is-rest {
+  background: var(--text-faint);
+}
+
+.passport-swatch {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.5rem;
+  border-radius: 2px;
+}
+
+.profile-panel,
+.friends-panel {
+  max-width: 100%;
+  min-width: 0;
 }
 
 .passport-empty {
@@ -7642,53 +7900,81 @@ html.show-banner-ad .account-panel {
   line-height: 1.45;
 }
 
-.passport-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
+.wine-passport button:focus-visible,
+.passport-entry:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 
-.passport-bar-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) 1fr auto;
-  gap: 0.5rem;
-  align-items: center;
+.passport-friends button:focus-visible {
+  outline-offset: -3px;
 }
 
-.passport-bar-label {
-  font-size: var(--fs-15);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Each stamp lands on the page, the first eight one after another. */
+@media (prefers-reduced-motion: no-preference) {
+  .passport-entry,
+  .passport-next,
+  .passport-seal,
+  .passport-stamp {
+    transition: transform var(--dur-fast) var(--ease-spring);
+  }
+
+  .passport-entry:active,
+  .passport-next:active {
+    transform: scale(var(--press-scale-card));
+  }
+
+  .passport-seal:active {
+    transform: scale(var(--press-scale));
+  }
+
+  .passport-stamp:active {
+    transform: rotate(var(--tilt)) scale(var(--press-scale));
+  }
+
+  .passport-stamp-grid > li {
+    animation: passport-stamp-in var(--dur-base) var(--ease-out) calc(7 * var(--stagger-step)) backwards;
+  }
+
+  .passport-stamp-grid > li:nth-child(1) {
+    animation-delay: 0ms;
+  }
+
+  .passport-stamp-grid > li:nth-child(2) {
+    animation-delay: calc(1 * var(--stagger-step));
+  }
+
+  .passport-stamp-grid > li:nth-child(3) {
+    animation-delay: calc(2 * var(--stagger-step));
+  }
+
+  .passport-stamp-grid > li:nth-child(4) {
+    animation-delay: calc(3 * var(--stagger-step));
+  }
+
+  .passport-stamp-grid > li:nth-child(5) {
+    animation-delay: calc(4 * var(--stagger-step));
+  }
+
+  .passport-stamp-grid > li:nth-child(6) {
+    animation-delay: calc(5 * var(--stagger-step));
+  }
+
+  .passport-stamp-grid > li:nth-child(7) {
+    animation-delay: calc(6 * var(--stagger-step));
+  }
+
+  @keyframes passport-stamp-in {
+    from {
+      opacity: 0;
+      transform: scale(1.25);
+    }
+  }
 }
 
-.passport-bar-track {
-  height: 0.45rem;
+.passport-next:active,
+.passport-friends button:active {
   background: var(--surface-hover);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.passport-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--gold);
-}
-
-.passport-bar-value {
-  font-size: var(--fs-13);
-  font-weight: 600;
-  min-width: 1.25rem;
-  text-align: right;
-}
-
-.passport-friend-avatars {
-  list-style: none;
-  margin: 0.85rem 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
 }
 
 /* ── Badges (metallic tiers) ─────────────────────────── */
@@ -7811,105 +8097,9 @@ html.show-banner-ad .account-panel {
 }
 
 @media (min-width: 720px) {
-  .passport-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .badge-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .journey-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* ── Passport journeys ───────────────────────────────── */
-
-.journey-list {
-  display: grid;
-  gap: 0.65rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.journey-card {
-  display: flex;
-  gap: 0.75rem;
-  align-items: flex-start;
-  padding: 0.75rem;
-  border-radius: 12px;
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
-}
-
-.journey-card.complete {
-  border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
-  background: color-mix(in srgb, var(--gold) 8%, var(--surface-hover));
-}
-
-.journey-icon {
-  display: flex;
-  font-size: var(--fs-24);
-  line-height: 1;
-  color: var(--text-faint);
-}
-
-.journey-card.complete .journey-icon {
-  color: var(--gold);
-}
-
-.journey-copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.journey-title {
-  margin: 0;
-  font-size: var(--fs-15);
-}
-
-.journey-desc {
-  margin: 0.2rem 0 0.5rem;
-  font-size: var(--fs-13);
-  color: var(--text-muted);
-}
-
-.journey-nudge {
-  margin: 0 0 0.45rem;
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--gold);
-}
-
-.journey-progress-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.journey-progress-track {
-  flex: 1;
-  height: 6px;
-  border-radius: 999px;
-  /* The same track as the level bar, so it shows on a card in both themes. */
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-
-.journey-progress-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--gold);
-}
-
-.journey-progress-label {
-  font-size: var(--fs-12);
-  font-weight: 600;
-  color: var(--gold);
-  white-space: nowrap;
 }
 
 .varietal-select {
@@ -11351,7 +11541,7 @@ button.predicted-score.is-locked {
   position: relative;
 }
 
-/* Segmented controls: Tried / Want to try, Feed / Friends, Activity / Badges / Passport. */
+/* Segmented controls: Tried / Want to try, Feed / Friends, Activity / Badges. */
 .cellar-segment-btn,
 .friends-tab {
   min-height: 44px;

@@ -4,9 +4,9 @@ import {
   JOURNEY_DEFINITIONS,
   computeJourneyProgress,
   journeyFormHints,
-  journeyPassportNudge,
   wineMatchesJourney,
 } from '../src/lib/journeys.ts'
+import { journeyNextStep } from '../src/lib/passportAtlas.ts'
 import { WISHLIST_TRIED_XP, xpForWine } from '../src/lib/playerLevel.ts'
 import { triedFromWishlist } from '../src/lib/wishlist.ts'
 import type { Wine } from '../src/types.ts'
@@ -42,11 +42,11 @@ test('three wines of the grape finish its journey', () => {
   assert.equal(riesling.matchOn, 'grape')
 })
 
-test('the nudge and the form hint speak about the grape', () => {
+test('the next step and the form hint speak about the grape', () => {
   const chardonnay = computeJourneyProgress([], new Set()).find((j) => j.id === 'chardonnay')!
-  assert.equal(journeyPassportNudge(chardonnay), 'Log 3 tried Chardonnay wines to finish')
+  assert.equal(journeyNextStep(chardonnay), 'Three Chardonnay wines finish Chardonnay Circle')
   const tuscany = computeJourneyProgress([], new Set()).find((j) => j.id === 'tuscany')!
-  assert.equal(journeyPassportNudge(tuscany), 'Add Tuscany on 3 tried wines to finish')
+  assert.equal(journeyNextStep(tuscany), 'Three wines from Tuscany finish Tuscan Trail')
 
   const cellar = [1, 2].map(() => wine({ varietal: 'Chardonnay' }))
   const hints = journeyFormHints({ region: '', varietal: 'Chardonnay' }, cellar, new Set())

@@ -27,11 +27,6 @@ export interface JourneyProgress {
   requiredWines: number
   current: number
   completed: boolean
-  /** Permanent completion from earned ledger */
-  earnedComplete: boolean
-  progressLabel: string
-  /** Short in-progress line for passport cards */
-  nudge: string | null
   matchingWines: Wine[]
 }
 
@@ -227,23 +222,6 @@ function countTowardJourney(
   return count
 }
 
-export function journeyPassportNudge(progress: Pick<
-  JourneyProgress,
-  'earnedComplete' | 'current' | 'requiredWines' | 'regionLabel' | 'title' | 'matchOn'
->): string | null {
-  if (progress.earnedComplete) return null
-  const { current, requiredWines, regionLabel, title } = progress
-  if (current === 0) {
-    return progress.matchOn === 'grape'
-      ? `Log ${requiredWines} tried ${regionLabel} wines to finish`
-      : `Add ${regionLabel} on ${requiredWines} tried wines to finish`
-  }
-  const remaining = requiredWines - current
-  if (remaining <= 0) return null
-  if (remaining === 1) return `One more ${regionLabel} wine finishes ${title}`
-  return `${current}/${requiredWines} logged — ${remaining} to go`
-}
-
 export function journeyCompleteMessage(journey: JourneyDefinition): string {
   return JOURNEY_COMPLETE_LINES[journey.id] ?? `${journey.title} complete!`
 }
@@ -291,15 +269,8 @@ export function computeJourneyProgress(
     const matchingWines = matchingJourneyWines(wines, def)
     const current = matchingWines.length
     const liveComplete = current >= def.requiredWines
-    const earnedComplete = earnedCompletions.has(def.id)
-    const completed = earnedComplete || liveComplete
-    const progressLabel = earnedComplete
-      ? 'Complete ✓'
-      : completed
-        ? 'Complete ✓'
-        : `${Math.min(current, def.requiredWines)} / ${def.requiredWines}`
-
-    const base = {
+    const completed = earnedCompletions.has(def.id) || liveComplete
+    return {
       id: def.id,
       title: def.title,
       description: def.description,
@@ -309,15 +280,9 @@ export function computeJourneyProgress(
       requiredWines: def.requiredWines,
       current,
       completed,
-      earnedComplete,
-      progressLabel,
       matchingWines,
     }
 
-    return {
-      ...base,
-      nudge: journeyPassportNudge(base),
-    }
   })
 }
 

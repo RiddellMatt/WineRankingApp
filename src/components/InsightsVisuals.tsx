@@ -2,18 +2,7 @@ import type { CSSProperties } from 'react'
 import type { BottlePriceBand, PricedBottle, ScoreSpread } from '../lib/insightHero'
 import { allSingles, gapText, wineCount, type GroupDatum } from '../lib/insightGroups'
 import { formatAverageNumber } from '../lib/scoreScale'
-
-const TYPE_COLORS: Record<string, string> = {
-  Red: 'var(--type-red)',
-  White: 'var(--type-white)',
-  'Rosé': 'var(--type-rose)',
-  Sparkling: 'var(--type-sparkling)',
-  Orange: 'var(--type-orange)',
-  Dessert: 'var(--type-dessert)',
-  Fortified: 'var(--type-fortified)',
-}
-
-const typeColor = (label: string) => TYPE_COLORS[label] ?? 'var(--text-faint)'
+import { typeColor } from '../lib/wineTypeColor'
 
 /** Distance between two dots on the same score, and the room a range has for them (px). */
 const DOT_PITCH = 9.5
