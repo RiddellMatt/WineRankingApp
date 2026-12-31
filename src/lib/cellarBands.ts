@@ -54,7 +54,7 @@ export function cellarBands(sorted: readonly Wine[], sort: SortKey, preference: 
   const bands: CellarBand[] = []
   for (const wine of sorted) {
     const label = bandLabel(wine, sort, preference)
-    const last = bands.at(-1)
+    const last = bands[bands.length - 1]
     if (last?.label === label) last.wines.push(wine)
     else bands.push({ label, wines: [wine] })
   }
