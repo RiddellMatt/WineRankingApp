@@ -15,6 +15,7 @@ const WIRED: Record<string, number> = {
   'components/AiScanConsentSheet.tsx': 1,
   'components/AuthScreen.tsx': 1,
   'components/BadgeTiersModal.tsx': 1,
+  'components/CellarFilterBar.tsx': 1,
   'components/DuplicateWineDialog.tsx': 1,
   'components/FeedbackHost.tsx': 1,
   'components/ImportHistorySheet.tsx': 1,

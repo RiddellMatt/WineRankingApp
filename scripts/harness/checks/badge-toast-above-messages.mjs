@@ -75,7 +75,7 @@ const hold = (page) => page.evaluate(() => (window.harnessHoldToasts = true))
 
 async function saveWish(page) {
   await tab(page, 'Add')
-  await page.getByRole('button', { name: /Save to your wishlist/ }).click()
+  await page.getByRole('button', { name: /Save to your want-to-try list/ }).click()
   await page.getByPlaceholder('e.g. Barolo Riserva').fill('Third Wish')
   await page.locator('.wine-form-modal .type-chips').getByText('Red', { exact: true }).click()
   await page.locator('.wine-form-submit').click()

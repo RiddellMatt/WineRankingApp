@@ -476,7 +476,7 @@ export async function finishSignIn(page, { error = null } = {}) {
 
 /** Opens the Pro sheet from the cellar, the way a guest or free account does. */
 export async function openPaywall(page) {
-  const entry = page.locator('.cellar-summary-limit, .limit-banner button')
+  const entry = page.locator('.cellar-free-used, .limit-banner button')
   const { account } = opened.get(page) ?? {}
   // After a reload the cellar may still be drawing, longest on a busy machine.
   if (account !== 'pro' && account !== 'signed-out') await entry.first().waitFor({ timeout: 10_000 }).catch(() => {})

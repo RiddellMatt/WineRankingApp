@@ -241,7 +241,7 @@ export const renewing = (refuse) => ({
 })
 
 /** Everything that shows a free plan (#462). */
-export const FREE_SIGNS = '.limit-banner, .cellar-summary-limit, .predicted-score.is-locked, .stats-teaser, .pro-paywall, [aria-label="Stats (Pro feature)"]'
+export const FREE_SIGNS = '.limit-banner, .cellar-free-used, .predicted-score.is-locked, .stats-teaser, .pro-paywall, [aria-label="Stats (Pro feature)"]'
 export const PROFILES = '/rest/v1/profiles'
 export const DOWN = { status: 500, body: { message: 'down' } }
 
@@ -352,13 +352,12 @@ export const outbox = (page, userId = USER_ID) => page.evaluate((id) => JSON.par
  *  a tap lands on it (not its box, which a clipped or covered tap layer overstates). */
 export async function shortTaps(page) {
   return page.evaluate(() => {
-    const parts = ['.load-error-retry', '.limit-banner .btn', '.cellar-segment-btn', '.cellar-search-input', '.cellar-sort-trigger--bar', '.cellar-chip', '.cellar-summary-item', '.cellar-summary-limit']
+    const parts = ['.load-error-retry', '.limit-banner .btn', '.cellar-segment-btn', '.cellar-search-input', '.cellar-order-btn', '.cellar-free-used']
     const small = parts.flatMap((part) => [...document.querySelectorAll(part)].flatMap((element) => {
       const box = element.getBoundingClientRect()
       const x = box.left + Math.min(box.width / 2, 30)
-      // Running off the side of the chip row, or a top wine the free counter has
-      // squeezed to no width at all (as on main).
-      if (box.right > innerWidth || box.width < 1) return []
+      // The free counter can sit at the end of the list, off the screen.
+      if (box.top > innerHeight) return []
       const hit = (y) => element.contains(document.elementFromPoint(x, y))
       let top = box.top + box.height / 2
       let bottom = top
@@ -382,21 +381,6 @@ export async function shortTaps(page) {
         }
       }
       if (taken.length) small.push(`the tab "${tab.textContent}" loses ${taken.length} edge points to ${[...new Set(taken)].join(', ')}`)
-    }
-    // Aiming at the top wine and landing just low must not open a sales sheet.
-    const best = document.querySelector('.cellar-summary-best')
-    const upgrade = document.querySelector('.limit-banner .btn')
-    if (best && upgrade) {
-      const words = document.createRange()
-      words.selectNodeContents(best)
-      const text = words.getBoundingClientRect()
-      const box = best.getBoundingClientRect()
-      for (let x = box.left + 1; x < box.right; x += 3) {
-        if (upgrade.contains(document.elementFromPoint(x, text.bottom + 8))) {
-          small.push('a tap just under the top wine lands on Upgrade')
-          break
-        }
-      }
     }
     return small
   })

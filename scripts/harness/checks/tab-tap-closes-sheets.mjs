@@ -238,6 +238,11 @@ async function wineForm(options, where) {
     await page.getByRole('dialog').filter({ hasText: /already/i }).waitFor()
     await asks(page, 'Cellar', 'Discard this wine?', values(page, '.wine-form-modal'), `${where}: the same wine twice`)
 
+    await tapTab(page, 'Cellar')
+    await page.locator('.cellar-order-btn').click()
+    await page.locator('.cellar-view-sheet').waitFor()
+    await closes(page, 'Stats', `${where}: sort and filter`)
+
     // Editing: untouched closes with its details, changed asks.
     for (const changed of [false, true]) {
       await tapTab(page, 'Cellar')
