@@ -491,13 +491,36 @@ function isMoneyOrQuantityTitle(title: string): boolean {
   return !isRatingTitle(title) && (/[$€£¥]/.test(title) || titleWords(title).some((word) => MONEY_OR_QUANTITY_WORD.test(word)))
 }
 
+/** The person speaking of their own: "my", and "our" in each language. */
+const FIRST_PERSON =
+  /^(?:my|mine|your|mio|mia|miei|mie|mon|ma|mes|mi|mis|meine?|meu|minha|ours?|nostr[oaie]|notre|nos|nuestr[oa]s?|unsere?|noss[oa]s?)$/i
+const OTHERS_WORD =
+  /^(?:critics?|critiques?|critic[ao]|kritik(?:er)?|experts?|community|comunita|communaute|comunidade?|average|avg|mean|moyen(?:ne)?|medi[ao]|promedio|durchschnitt\p{L}*|parker|suckling|galloni|jancis|advocate|spectator|vinous|enthusiast|decanter|vivino|cellartracker)$/iu
+/** Critics and sites by their initials. In capitals only: "we" and "ct" are words. */
+const OTHERS_INITIALS = /^(?:RP|WA|WS|WE|JS|JR|BH|JH|IWC|CT)$/
+/** CellarTracker's own titles for its community's scores and likes. */
+const OTHERS_TITLE = /^(?:cscore|likevotes|likepercent)$/
+
+/**
+ * Somebody else's score, going by the title: "Critic score", "Voto medio", "WS points". Never read as the
+ * person's own and never asked about, only theirs to pick (#996). "My average rating" is their own.
+ */
+function isOthersScoreTitle(title: string): boolean {
+  // Here only, capitals before a capitalised word are one of their own: "CTScore" is "CT Score".
+  const split = unaccented(title).replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, '$1 $2')
+  // As written too: "CellarTracker" is one word, "AvgRating" two.
+  const words = [...titleWords(split), ...(unaccented(title).match(/\p{L}+/gu) ?? [])]
+  if (words.some((word) => FIRST_PERSON.test(word))) return false
+  return OTHERS_TITLE.test(headerKey(title)) || words.some((word) => OTHERS_WORD.test(word) || OTHERS_INITIALS.test(word))
+}
+
 /** The cell says what it is out of: "18/20", "4 stars", "★★★★". */
 function statesScale(value: string, asterisks: boolean): boolean {
   return readRating(value, asterisks).kind === 'own' || /^\d{1,3}(?:[.,]\d+)?\s*stars?\.?$/i.test(value)
 }
 
 const LETTER_GRADE = /^[a-f][+−-]?$/i
-/** A title about somebody else's ratings, or about the rating rather than the rating itself. */
+/** With `isOthersScoreTitle`: a title about the rating rather than the rating itself, or about somebody else's. */
 const NOT_THEIR_RATING = /\b(?:critic|community|average|avg|date|by|comments?|notes?)\b/i
 
 /**
@@ -509,7 +532,7 @@ function unreadColumn(header: string[], body: string[][], taken: Set<number>): {
   const width = Math.max(header.length, ...rows.map((row) => row.length))
   for (let index = 0; index < width; index++) {
     const title = clean(header[index])
-    if (taken.has(index) || isCountTitle(title) || NOT_THEIR_RATING.test(title)) continue
+    if (taken.has(index) || isCountTitle(title) || isOthersScoreTitle(title) || NOT_THEIR_RATING.test(title)) continue
     const values = rows.map((row) => clean(row[index])).filter(Boolean)
     const asterisks = areAsterisks(values)
     const unread = values.filter((value) => readRating(value, asterisks).kind === 'unreadable' && !parseImportDate(value))
@@ -532,6 +555,8 @@ interface ColumnStats {
   ratingTitle: boolean
   /** Money or a quantity: never filled in as the rating. */
   barred: boolean
+  /** Somebody else's scores: never filled in, and no reason to ask. */
+  others: boolean
   /** The cells say what they are out of. */
   stated: boolean
   /** Share of rows with a value. */
@@ -573,6 +598,8 @@ function columnStats(header: string[], body: string[][], skip: Set<number>): Col
       countTitle: isCountTitle(title) && (titled || !NO_RATING.test(title)),
       ratingTitle: isRatingTitle(title) || (allScores && isNoteOrRatingTitle(title)),
       barred: isMoneyOrQuantityTitle(title),
+      // In a list without titles, "92/100 WS" over the ratings is the first wine's.
+      others: isOthersScoreTitle(title) && (titled || (firstRowIs(title) === 'titles' && readRating(title).kind !== 'own')),
       stated,
       fill: values.length / rows.length,
       scoreShare: scores.length / values.length,
@@ -588,6 +615,11 @@ function columnStats(header: string[], body: string[][], skip: Set<number>): Col
 /** Numbers that could be somebody's scores, whatever the title says. */
 function looksLikeScores(c: ColumnStats): boolean {
   return !c.countTitle && c.scoreShare >= 0.8 && !c.years && !c.money && c.highest > 0 && c.highest <= 100
+}
+
+/** Somebody else's scores to name as not used: a number here and there is enough. */
+function hasOthersScores(c: ColumnStats): boolean {
+  return c.others && c.scoreShare > 0 && !c.countTitle && !c.years && !c.money && c.highest <= 100
 }
 
 /** The best candidate, and whether it clearly beats the next one. */
@@ -621,26 +653,27 @@ interface ColumnGuess {
  * text. Titles that hint at either (Stars, Bottle…) break ties. A rating column
  * whose title doesn't suggest ratings is never sure: numbers may be a quantity,
  * and in a file with titles it isn't filled in. One titled as an ID or a
- * quantity is never suggested.
+ * quantity is never suggested, nor is one of somebody else's scores (#996).
  */
 export function guessColumns(
   header: string[],
   body: string[][],
-  known: { name?: number; rating?: number; taken?: number[] } = {},
+  known: { name?: number; rating?: number; taken?: number[]; anyones?: boolean } = {},
 ): ColumnGuess {
   const taken = new Set(known.taken ?? [])
   if (known.name != null) taken.add(known.name)
   if (known.rating != null) taken.add(known.rating)
-  const stats = columnStats(header, body, taken)
+  // With `anyones`, no column is set aside as somebody else's.
+  const stats = columnStats(header, body, taken).map((c) => (known.anyones ? { ...c, others: false } : c))
 
   let rating = { item: known.rating ?? null, sure: known.rating != null }
   if (known.rating == null) {
-    const candidates = stats.filter((c) => c.fill >= 0.2 && looksLikeScores(c))
+    const candidates = stats.filter((c) => !c.others && c.fill >= 0.2 && looksLikeScores(c))
     // A ratings title says more than a stated scale.
     const titled = candidates.some((c) => c.ratingTitle)
     rating = pick(candidates.map((c) => ({ item: c.index, strong: titled ? c.ratingTitle : c.stated && !c.barred, weight: c.fill })))
     // Few or odd ratings under a title that says so: ask, rather than say there are none.
-    const named = stats.find((c) => c.ratingTitle && !c.countTitle && !c.years && !c.money && c.scoreShare > 0)
+    const named = stats.find((c) => c.ratingTitle && !c.others && !c.countTitle && !c.years && !c.money && c.scoreShare > 0)
     if (rating.item == null && named) rating = { item: named.index, sure: false }
   }
   const chosen = stats.find((c) => c.index === rating.item)
@@ -1108,9 +1141,12 @@ export function parseWineTable(
   const titled = Object.keys(columns).length > 0
   const guessedRating = guess?.rating
   const top = header
+  // A list without titles: a column that looks like somebody else's may be a wine's own cells ("WS 92"), so the
+  // first row is judged with no column set aside, and is a wine too if our own rating column has a score there (#996).
+  const anyonesRating = titled ? null : guessColumns(header, body, { anyones: true }).rating
   const firstRow = (picked: RatingColumn | undefined): FirstRow => {
     if (headerIndex !== 0) return 'titles'
-    const cells = [picked, guessedRating].filter((rating) => typeof rating === 'number')
+    const cells = [picked, titled ? guessedRating : anyonesRating].filter((rating) => typeof rating === 'number')
     // Nothing tells a wine from a title we don't know when no column has ratings.
     if (cells.length === 0) return titled ? 'titles' : 'unclear'
     const says = cells.map((rating) => {
@@ -1118,6 +1154,8 @@ export function parseWineTable(
       if (titled) return isRatingCell(first) ? 'wine' : 'titles'
       return firstRowIs(first)
     })
+    const own = titled || guessedRating == null ? '' : clean(top[guessedRating])
+    if (own && firstRowIs(own) === 'wine') return 'wine'
     return says.includes('wine') ? 'wine' : says.includes('unclear') ? 'unclear' : 'titles'
   }
   const first = firstRow(options.columns?.rating)
@@ -1132,13 +1170,10 @@ export function parseWineTable(
     // In a file with titles, numbers alone don't fill the rating in (#982).
     guess = { ...guess, rating: null, ratingGuessed: false, sure: false, askRating: true }
   }
-  /** Columns that could be the ratings, beside the ones read as something. */
-  const couldBeRatings = (read: Columns) => {
-    const taken = new Set([...takenBy(read), read.name ?? -1, read.rating ?? -1])
-    return columnStats(header, body, taken).filter(looksLikeScores).map((c) => c.index)
-  }
+  /** The columns beside the ones read as something. */
+  const otherColumns = (read: Columns) => columnStats(header, body, new Set([...takenBy(read), read.name ?? -1, read.rating ?? -1]))
   // Even a column with a number here and there is asked about, not dropped.
-  if (guess && guess.rating == null && answer === 'titles' && couldBeRatings({ ...columns, name: guess.name ?? undefined }).length > 0) {
+  if (guess && guess.rating == null && answer === 'titles' && otherColumns({ ...columns, name: guess.name ?? undefined }).some((c) => looksLikeScores(c) && !c.others)) {
     guess = { ...guess, askRating: true }
   }
 
@@ -1192,7 +1227,7 @@ export function parseWineTable(
   let noRatings: ColumnChoice | null = null
   if (blank) {
     const choice = columnChoice(header, body, { name: columns.name ?? null, rating: null, nameGuessed: false, ratingGuessed: false }, firstRow)
-    const unused = couldBeRatings(columns).map((index) => choice.labels[index])
+    const unused = otherColumns(columns).filter((c) => looksLikeScores(c) || hasOthersScores(c)).map((c) => choice.labels[c.index])
     if (columns.rating == null) noRatings = { ...choice, unused }
     // Beside an empty ratings column, only worth offering when there is another one to pick.
     else if (choice.labels.length > 2) noRatings = { ...choice, unused, emptyColumn: choice.labels[columns.rating] }

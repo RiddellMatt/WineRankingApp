@@ -824,7 +824,7 @@ test('ratings we can’t read are never "no ratings", whatever the column is cal
 
 test('in a file with titles only a ratings title is filled in; any other number column is asked about, unpicked (#982)', () => {
   const cellar = 'iWine,Type,Size,Currency,Value,Price,TotalQuantity,Quantity,Pending,Vintage,Wine,Locale,Producer\n1,Red,750ml,USD,45,40,2,2,0,2015,Margaux,France,Chateau M\n2,Red,750ml,USD,80,70,1,1,0,2016,Opus One,USA,Opus'
-  const titles = ['Value', 'Valuation', 'CT', 'My number', 'Nr', 'How many', 'On hand', 'Amount', 'In cellar', 'Total', 'Bouteilles', 'Flaschen']
+  const titles = ['Value', 'Valuation', 'My number', 'Nr', 'How many', 'On hand', 'Amount', 'In cellar', 'Total', 'Bouteilles', 'Flaschen']
   for (const file of [cellar, ...titles.map((title) => `Wine,${title}\nHill Block,8\nCreek Bend,9`)]) {
     const { error, choice } = importOf(file)
     assert.deepEqual([error, choice?.rating], ['pick_columns', 'none'], file)
@@ -867,7 +867,7 @@ test('a ratings title in Italian, French, German, Spanish or Portuguese fills th
 
 test('cells that state a scale or stars fill the rating in, whatever the title; an odd title is still asked about (#939)', () => {
   for (const cells of [['18/20', '16/20'], ['4 stars', '3 stars'], ['★★★★', '★★★'], ['*****', '***'], ['9/10', '8/10']]) {
-    for (const title of ['My number', 'CT', 'Critic', 'Verdict']) {
+    for (const title of ['My number', 'Verdict']) {
       assert.equal(filledIn(list(title, ...cells)), 'asks 1', `${title} ${cells[0]}`)
     }
     assert.equal(filledIn(list('Nota', ...cells)).length, 2, cells[0])
@@ -913,4 +913,121 @@ test('a column of numbers the person goes on without is named in the preview (#9
   assert.deepEqual(unusedOf(sparse), ['My number'])
   // Beside an empty ratings column, offered by the preview by name.
   assert.deepEqual(importOf('Wine,Rating,My number\nHill,,8\nCreek,,9').preview.noRatings.unused, ['My number'])
+})
+
+/** What the preview of a file without ratings says, or how else it ended. */
+const without = (text: string) => {
+  const result = importOf(text)
+  if (!result.ok) return result.error
+  const { wines, unratedWines, noRatings } = result.preview
+  return [wines.length, unratedWines.length, noRatings?.unused, noRatings?.emptyColumn]
+}
+const others = (titles: string, hill: string, creek: string) => `${titles}\nHill,${hill}\nCreek,${creek}`
+
+test('a column of somebody else’s scores is never the person’s rating, asked about or not (#996)', () => {
+  const titles = [
+    'Critic score', 'Community rating', 'Avg rating', 'Average rating', 'CScore', 'LikeVotes', 'LikePercent', 'CT', 'Vivino rating', 'WS points', 'RP score',
+    'Parker points', 'Punteggio critico', 'Voto medio', 'Note moyenne', 'Puntuación media', 'Durchschnittsbewertung', 'Critic', 'critic_score', 'AvgRating', 'CellarTracker score', 'cellartracker rating', 'Expert score',
+    'CTScore', 'WSPoints', 'RPScore', 'WS SCORE',
+  ]
+  for (const title of titles) {
+    for (const [hill, creek] of [['92', '88'], ['92/100', '88/100'], ['4 stars', '3 stars'], ['92', 'NR']]) {
+      const file = others(`Wine,${title}`, hill, creek)
+      assert.deepEqual(without(file), [0, 2, [title], undefined], file)
+    }
+  }
+  assert.deepEqual(without(others('Wine,Critic score,Community rating', '92,4.1', '88,3.9')), [0, 2, ['Critic score', 'Community rating'], undefined])
+  // Not scores we can read: still a file without ratings, not an error.
+  assert.deepEqual(without(others('Wine,Critic score', 'A-', 'B+')), [0, 2, [], undefined])
+  assert.deepEqual(without(others('Wine,Community rating', 'great', 'fine')), [0, 2, [], undefined])
+  // A small "we" or "ct" is a word, not a critic.
+  assert.deepEqual(filledIn(others('Wine,Score we gave', '92', '88')), [8.5, 7.5])
+})
+
+test('the person’s own ratings are read beside somebody else’s, and never filled up from them (#996)', () => {
+  for (const own of ['Rating', 'Score', 'Points', 'My rating', 'Voto']) {
+    for (const other of ['Critic score', 'Community rating', 'CScore']) {
+      assert.deepEqual(filledIn(others(`Wine,${own},${other}`, '90,95', '85,91')), [8, 7], `${own}, ${other}`)
+      assert.deepEqual(filledIn(others(`Wine,${other},${own}`, '95,90', '91,85')), [8, 7], `${other}, ${own}`)
+    }
+  }
+  assert.equal(importOf(others('Wine,Rating,Critic score', '90,95', '85,91')).preview.noRatings, null)
+  const { preview } = importOf(others('Wine,Rating,CScore', '90,95', ',91'))
+  assert.deepEqual([namesOf(preview.wines), namesOf(preview.unratedWines)], [['Hill'], ['Creek']])
+  assert.deepEqual(without(others('Wine,Rating,CScore', ',95', ',91')), [0, 2, ['CScore'], 'Rating'])
+  const theirOwn = [
+    'My average rating', 'Il mio voto medio', 'Our average rating', 'Il nostro voto medio', 'Nuestra puntuación media', 'MYScore',
+    // "Our" in each form.
+    ...['Our', 'Ours', 'Nostro', 'Nostra', 'Nostri', 'Nostre', 'Notre', 'Nos', 'Nuestro', 'Nuestra', 'Nuestros', 'Nuestras', 'Unser', 'Unsere', 'Nosso', 'Nossa', 'Nossos', 'Nossas'].map((our) => `${our} average rating`),
+  ]
+  for (const title of theirOwn) assert.deepEqual(filledIn(others(`Wine,${title}`, '92', '88')), [8.5, 7.5], title)
+})
+
+test('somebody else’s scores beside other numbers, and under titles we don’t know (#996)', () => {
+  const table = lib.parseCsv(others('Wine,Critic score,My number', '92,8', '88,9'))
+  const asked = lib.parseWineTable(table, [], opts)
+  assert.deepEqual([asked.error, asked.choice.rating], ['pick_columns', 'none'])
+  const { preview } = lib.parseWineTable(table, [], { ...opts, columns: { name: 0, rating: 'none' } })
+  assert.deepEqual(preview.noRatings.unused, ['Critic score', 'My number'])
+
+  // The first row is the titles, also beside a column without one.
+  for (const [titles, hill, creek] of [['Vino,Punteggio critico', '92', '88'], ['Vino,Punteggio critico', '92', 'NR'], ['Vino,Punteggio critico,', '92,3', '88,1']]) {
+    const foreign = lib.parseCsv(others(titles, hill, creek))
+    const { error, choice } = lib.parseWineTable(foreign, [], opts)
+    assert.deepEqual([error, choice.name, choice.rating, choice.firstRowUnclearWithout, choice.firstRowUnclear.includes(true)], ['pick_columns', 0, 'none', false, false], titles)
+    const went = lib.parseWineTable(foreign, [], { ...opts, columns: { name: 0, rating: 'none' } }).preview
+    assert.deepEqual(namesOf(went.unratedWines), ['Hill', 'Creek'], titles)
+  }
+  // In a list without titles a critic's name is part of the first wine, which is never lost.
+  assert.equal(importOf('Parker Estate Shiraz,Australia\nCreek Bend,Spain').choice.firstRowUnclearWithout, true)
+  const bare = importOf('Hill Block,92/100 WS\nCreek Bend,88/100 WS')
+  assert.deepEqual([bare.choice.rating, bare.choice.labels], [1, ['Column A', 'Column B']])
+})
+
+test('somebody else’s scores can be picked on purpose (#996)', () => {
+  const table = lib.parseCsv(others('Wine,Critic score', '92', '88'))
+  assert.deepEqual(lib.parseWineTable(table, [], opts).preview.noRatings.labels, ['Wine', 'Critic score'])
+  const { preview } = lib.parseWineTable(table, [], { ...opts, columns: { name: 0, rating: 1 } })
+  assert.deepEqual([preview.wines.map((w: Wineish) => w.ratingEnjoyment), preview.scale], [[8.5, 7.5], 100])
+})
+
+/** A list without titles, read with no columns picked, then with the rating column picked or "not in this file". */
+const headerless = (file: string, rating?: number | 'none') => {
+  const columns = rating == null ? {} : { columns: { name: 0, rating } }
+  const result = lib.parseWineTable(lib.parseCsv(file), [], { ...opts, ...columns })
+  if (!result.ok) return result.error === 'pick_columns' ? [result.choice.labels[0], result.choice.rating] : result.error
+  return namesOf([...result.preview.wines, ...result.preview.unratedWines]).sort()
+}
+
+test('a first row with a score of its own stays a wine beside a column that opens like somebody else’s (#996)', () => {
+  const all = ['Creek Bend', 'Hill Block']
+  // [the file, the column of the person's own scores]
+  const files: [string, number, string[]][] = [
+    ['Hill Block,8,WS 92\nCreek Bend,9,90', 1, all],
+    ['Hill Block,8,Vivino\nCreek Bend,9,4', 1, all],
+    ['Hill Block,8,Decanter Gold\nCreek Bend,9,\nOak,7,95', 1, [...all, 'Oak']],
+    // The other way round.
+    ['Hill Block,WS 92,8\nCreek Bend,90,9', 2, all],
+    ['Hill Block,Vivino,8\nCreek Bend,4,9', 2, all],
+    ['Hill Block,Decanter Gold,8\nCreek Bend,,9\nOak,95,7', 2, [...all, 'Oak']],
+    // Beside a vintage, or a count of bottles.
+    ['Hill Block,2015,8,WS 92\nCreek Bend,2016,9,90', 2, all],
+    ['Hill Block,WS 92,2015,8\nCreek Bend,90,2016,9', 3, all],
+    ['Hill Block,2,WS 92\nCreek Bend,3,90', 1, all],
+  ]
+  for (const [file, own, names] of files) {
+    assert.deepEqual(headerless(file), ['Column A', own], file)
+    assert.deepEqual(headerless(file, own), names, file)
+    assert.deepEqual(headerless(file, 'none'), names, file)
+  }
+  // No score of their own yet: the row is kept too.
+  assert.deepEqual(headerless('Hill Block,,WS 92\nCreek Bend,9,90'), ['Column A', 1])
+  assert.deepEqual(headerless('Hill Block,,WS 92\nCreek Bend,9,90', 'none'), all)
+})
+
+test('with only a vintage beside somebody else’s scores, the first row is read as before (#996)', () => {
+  const file = 'Hill Block,2015,WS 92\nCreek Bend,2016,90'
+  // Nothing in the row is a score of theirs: the columns are asked about, under the row's own words.
+  assert.deepEqual(headerless(file), ['Hill Block', 'none'])
+  assert.deepEqual(headerless(file, 'none'), ['Creek Bend'])
 })
