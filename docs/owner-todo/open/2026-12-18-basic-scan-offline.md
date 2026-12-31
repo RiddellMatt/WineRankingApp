@@ -5,3 +5,4 @@
   2. Turn on Airplane Mode. Add a wine → scan a label: the progress bar should run and fill in fields. Then Add → Scan a menu: it should read the menu text.
   3. If you can, do the same on an Android phone (internal track build).
   Why: the engine used to download from cdn.jsdelivr.net and now ships inside the app. Claude ran it offline in Chrome, but couldn't check the iOS WebView loading its worker from `capacitor://localhost` or an older iPhone without WebAssembly SIMD.
+  **So far (2026-12-30, build 131, iPhone):** the menu part runs offline (Matt), so the bundled reader loads. It read that page badly, which is #1038, not this check. Left: which fields the label scan filled in, and Android.

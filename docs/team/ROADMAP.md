@@ -8,13 +8,13 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 - **Store accounts and submission, #321 (p0, Matt).** The critical path: D-U-N-S requested 2026-12-23 (answer expected in early January), then the Apple and Google organisation accounts. If the Apple account isn't ready on 2027-01-15, the date moves, and iPhone releases without waiting for Android (Matt, 2026-12-24).
 - **Waiting for Matt's decision:**
-  - #615 (p0) Deleting an account asks Apple to revoke Sign in with Apple (PR #649, merged 2026-12-26 on Matt's OK). The three secrets are set and `delete-account` version 11 is live (2026-12-26). Whether Apple accepts them is not proven: that needs a new iPhone build and one check with a throwaway Apple-login account.
+  - #615 (p0) Deleting an account asks Apple to revoke Sign in with Apple (PR #649, merged 2026-12-26 on Matt's OK). The three secrets are set and `delete-account` version 11 is live (2026-12-26). On 2026-12-30 an account made with Apple was deleted on an iPhone (build 131) with no Apple warning. Left: confirm that Decanti leaves the iPhone's Sign in with Apple list.
   - #616 (p0) Ask before the first AI scan sends a photo to Google: merged 2026-12-26 on Matt's OK (PR #639), with Gemini billing on and the key on a paid tier (#597). Phones get it with the next build; one real scan on a phone is left.
   - **From the night shift of 2026-12-27, eight pull requests waiting.** Order matters for the first two.
     - #817 (p1) An account can change only the read mark on its own notices (PR #820, `gate:board`, one migration). Apply this migration before #815's, or in the same sitting.
     - #614 (p1) Limits on friend requests and notices, and safe names in pushes (PR #815, `gate:board`, one migration and a `dispatch-notification-push` deploy). Leftovers: #818, #819, #821 (p2).
-    - #617 (p1) An email to Matt when a report is made, and how to handle one (PR #823, `gate:board`, one migration, a Resend key in Vault, and the decisions in `docs/REPORTS.md`). Leftovers: #826, #827 (p2); #828 (p1, a lawyer question for Matt).
-    - #825 (p1) The Terms and privacy policy cover the report process (draft PR #832, `gate:board`: public legal text, five questions and five wording points for Matt, no lawyer has read it). Its privacy line must be live no later than the day #823's migration is applied.
+    - #617 (p1) An email to Matt when a report is made, and how to handle one (PR #823, `gate:board`, one migration, a Resend key in Vault, and the decisions in `docs/REPORTS.md`). Leftovers: #826, #827 (p2); #828 (p1, private storage for reported files, needed before launch).
+    - #825 Done 2026-12-30: the Terms, privacy policy and delete-account page cover the report process and the alert email (PR #832, merged on Matt's OK, checked live). Matt published them without a lawyer. Left: one line in the policy about sharing with NCMEC (#1046).
     - #586 (p1) A wine added online by a paying member the server has missed is kept, not refused (PR #824, `gate:board`, no migration or deploy; not proven on a phone). Leftovers: #829, #830, #831 (p2).
     - #801 (p2) The account-reset script keeps the badge-tier permission the activity guard needs (PR #839, `gate:board`: a protected script; nothing to apply or deploy, production already matches).
     - #800 (p2) A badge or journey toast shows above the offline message instead of behind it (PR #842, `gate:board`: at 430x932 and 150% text it briefly covers the "Type it in" label, #847; merge with that as a follow-up, or fix it first). Leftovers: #844, #845, #847.
@@ -23,7 +23,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 - **Specced, waiting on Matt (p1):** #727 the official store badges on the website; #547 the launch plan. #657 and #581 are closed.
 - **Merged, not finished:**
   - #593 (p1) Friends share only the profile fields the app needs: done 2026-12-30: both migrations and `find-friend` are live (PR #607).
-  - #537 (p0) Menu scan wine types: all parts merged (PRs #544, #551, #553, #567, #577) and `scan-menu` deployed; Matt is testing it on real menus.
+  - #537 (p0) Menu scan wine types: all parts merged (PRs #544, #551, #553, #567, #577) and `scan-menu` deployed; a real page of 24 white Burgundies read right on build 131 (2026-12-30). Closed; more real menus stay under #404.
   - #393 (p1) Launch funnel events: checked on a dev build (PR #394). `checkout_started` and `purchase_completed` arrived from release builds. `signed_up` needs one look on the next build (#750). A real `trial_started` is an accepted risk, not a release blocker (Matt, 2026-12-26): check the first real trial.
   - #747 (p1) New Supabase API keys: step 1 is merged (PR #777) and all 15 edge functions are live on the new keys since 2026-12-27, with the legacy keys as fallback. Left: the three cron functions' first runs (trial reminders daily, upload cleanup daily, dinner nudges 2027-01-01), then Matt puts the publishable key in Codemagic (`docs/OWNER_TODO.md`), a build, and the legacy keys go off once the logs are clean for 3 days.
   - #570 (p2) The launch-crash check needs one more simulator run, not before 2027-01-01 (Matt, 2026-12-25).
@@ -36,7 +36,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 - **Checkpoints, agreed by Matt on 2026-12-23 (#539).** Research estimates until our own numbers replace them; the weekly brief reports against them.
   - Matt's hours: about 6 a week until release, about 3 after.
-  - Before release: one outside group of 5 to 10 on TestFlight (`docs/OWNER_TODO.md`); read week three from PostHog.
+  - Before release: no outside TestFlight group (Matt, 2026-12-30: two steady testers instead). The first read on a real group comes after release.
   - Day 45 (about 2027-03-17): at least 35% of installers scan a list or log 3 wines, and at least 15% of those return in week 4. Under about 150 installs, record "not found yet", not "bad product". The 500-sign-up target (2027-03-18) stays as well.
   - Day 90 (about 2027-05-01): at least 1,000 installs in total, 20 paying, and 150 installs in the last 30 days; otherwise maintenance mode (about an hour a week).
   - Paid ads: none for the first 4 to 6 weeks. Then Apple search ads only, $500 to $750 for a sample, hard cap $2,000; stop if an install costs over $7 after $300 or there are fewer than 5 trials after $750; continue only while a trial costs $20 or less. Install-source tracking is merged (#538) but must pass its phone check first. Every spend still needs Matt's approval of that campaign.

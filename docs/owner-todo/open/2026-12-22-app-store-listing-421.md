@@ -1,9 +1,11 @@
 ### App Store listing (#421)
 
-- [ ] **Check the app name against trademarks** (2026-12-22, issue #421). The listing now uses "Decanti: Wine Journal & Cellar". Nobody has checked it against existing marks.
+- [x] **Check the app name against trademarks** (2026-12-22, issue #421). The listing now uses "Decanti: Wine Journal & Cellar". Nobody has checked it against existing marks.
   1. Search "Decanti" and "Wine Journal" in the USPTO trademark search (tmsearch.uspto.gov), in the classes for software and mobile apps.
   2. If anything close turns up, tell Claude; the name is one `asc-ops` change to put back or alter.
   Why: a name conflict found after release means a rename, and the name is the strongest search field.
+  **Done 2026-12-30** (Matt, USPTO search): no result for "Decanti".
+- [x] **Decide on the name** (2026-12-30, #421). **Decided 2026-12-30:** Matt keeps "Decanti".
 - [ ] **Tell Claude when Apple confirms the Small Business Program** (2026-12-22, found while reading prices for #421). App Store Connect shows first-year proceeds of $42.00 on the $59.99 yearly plan, a 30% cut. The company targets assume 15%.
   1. ~~Enrol.~~ You applied on 2026-12-29.
   2. Watch for Apple's confirmation email (Gmail or Yahoo) and tell Claude. Check again after the move to the company account that it carried over.
