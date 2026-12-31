@@ -36,25 +36,36 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
     /** One answer to the next request of a kind: `'lost'` does the work but the answer never arrives, null drops the request, or an answer. */
     next: {},
     minute: () => void (time += 61_000),
+    wait: (seconds) => void (time += seconds * 1000),
     code: (email) => mail.sent.filter((one) => one.to === email).at(-1)?.code,
     /** The person with this address or id. */
     find: (who) => [...people.values()].find((one) => one.user.id === who || (one.user.email && one.user.email === who)),
   }
 
-  const session = (person) => {
+  /** `method`: how they signed in, as Supabase writes it in the token; a renewal keeps it. */
+  const session = (person, method = person.method) => {
+    person.method = method
     const exp = Math.floor(clock() / 1000) + 86_400
     const { id, is_anonymous } = person.user
-    return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated', is_anonymous: Boolean(is_anonymous) })}.sig`, refresh_token: `mail.${id}.${++sessions}`, token_type: 'bearer', expires_in: 86_400, expires_at: exp, user: structuredClone(person.user) }
+    return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated', is_anonymous: Boolean(is_anonymous), amr: [{ method: method ?? 'anonymous', timestamp: exp - 86_400 }] })}.sig`, refresh_token: `mail.${id}.${++sessions}`, token_type: 'bearer', expires_in: 86_400, expires_at: exp, user: structuredClone(person.user) }
   }
   const whose = ({ headers = {} }) => {
     const token = (headers.authorization ?? headers.Authorization ?? '').split('.')[1]
     return token ? people.get(JSON.parse(Buffer.from(token, 'base64url').toString()).sub) : undefined
   }
+  const tooSoon = (sentAt) => (sentAt != null && time - sentAt < 60_000
+    ? refuse(429, 'over_email_send_rate_limit', `For security purposes, you can only request this after ${Math.ceil((60_000 - time + sentAt) / 1000)} seconds.`)
+    : null)
+  const give = (person, to, flow) => {
+    person.code = { flow, to, digits: String(++codes) }
+    mail.sent.push({ to, flow, code: person.code.digits })
+  }
   /** Null once sent; a refusal within a minute of the last one, whatever its address. */
   function send(person, to, flow) {
-    if (person.sentAt !== null && time - person.sentAt < 60_000) return refuse(429, 'over_email_send_rate_limit', `For security purposes, you can only request this after ${Math.ceil((60_000 - time + person.sentAt) / 1000)} seconds.`)
-    Object.assign(person, { sentAt: time, code: { flow, to, digits: String(++codes) } })
-    mail.sent.push({ to, flow, code: person.code.digits })
+    const refused = tooSoon(person.sentAt)
+    if (refused) return refused
+    person.sentAt = time
+    give(person, to, flow)
     return null
   }
   const confirm = (person, email) => {
@@ -78,8 +89,7 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
         add(id, { password: body.password, confirmed: false, user: { email, is_anonymous: false, user_metadata: body.data ?? {} } })
         person = people.get(id)
       }
-      // An address that signed up before keeps its first password and name.
-      if (!mail.on) return confirm(person, email), reply(session(person))
+      if (!mail.on) return confirm(person, email), reply(session(person, 'password'))
       const refused = send(person, email, 'signup')
       if (refused && person.sentAt === null) people.delete(person.user.id)
       return refused ?? reply({ ...person.user, identities: [{ provider: 'email', id: 'mail' }] })
@@ -90,11 +100,23 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
       return send(person, person.user.email, 'signup') ?? reply({})
     },
     'POST verify': ({ body }) => {
-      const flow = { email: 'signup', email_change: 'guest_save' }[body.type]
+      const flow = { email: 'signup', email_change: 'guest_save', recovery: 'recovery' }[body.type]
       const person = [...people.values()].find(({ code }) => code && code.flow === flow && code.to === body.email.toLowerCase() && code.digits === body.token)
       if (!person) return refuse(403, 'otp_expired', 'Token has expired or is invalid')
+      // As the server does.
+      if (flow === 'recovery' && !person.confirmed) person.password = null
       confirm(person, person.code.to)
-      return reply(session(person))
+      return reply(session(person, 'otp'))
+    },
+    // Its email works for anyone who has an account here, confirmed or not, and its limit is its own.
+    'POST recover': ({ body }) => {
+      const person = mail.find(body.email.toLowerCase())
+      if (!person) return reply({})
+      const refused = tooSoon(person.resetAt)
+      if (refused) return refused
+      person.resetAt = time
+      give(person, person.user.email, 'recovery')
+      return reply({})
     },
     'POST token': ({ url, body }) => {
       const grant = new URL(url).searchParams.get('grant_type')
@@ -105,7 +127,7 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
       if (grant !== 'password') return undefined
       const person = mail.find(body.email.toLowerCase())
       if (!person || person.password !== body.password) return refuse(400, 'invalid_credentials', 'Invalid login credentials')
-      return person.confirmed ? reply(session(person)) : refuse(400, 'email_not_confirmed', 'Email not confirmed')
+      return person.confirmed ? reply(session(person, 'password')) : refuse(400, 'email_not_confirmed', 'Email not confirmed')
     },
     'GET user': (request) => (whose(request) ? reply(structuredClone(whose(request).user)) : undefined),
     'PUT user': (request) => {

@@ -1,0 +1,1 @@
+- [ ] iOS · #931 · once "Confirm email" is on in Supabase: on an iPhone SE, saving a guest by email, the number pad is up and the sheet's title, Close and address still show · if wrong: people can't see where the code went · added 2026-12-30

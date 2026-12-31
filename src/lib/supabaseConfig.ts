@@ -163,6 +163,12 @@ export function friendlyEmailCodeError(error: { message: string; code?: string }
   return words === error.message ? GUEST_FAILED : words
 }
 
+/** Seconds until Supabase sends this person another email, when that is why it refused. Null for any other answer. */
+export function secondsUntilNextEmail(error: { message: string } | null): number | null {
+  const seconds = /only request this after (\d+) seconds?/i.exec(error?.message ?? '')?.[1]
+  return seconds === undefined ? null : Number(seconds)
+}
+
 /** The password sent is the one the account has already. */
 export function isSamePassword(error: { message: string; code?: string } | null): boolean {
   return error !== null && (error.code === 'same_password' || /different from the old password/i.test(error.message))

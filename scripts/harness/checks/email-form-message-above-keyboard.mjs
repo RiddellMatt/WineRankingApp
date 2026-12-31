@@ -1,25 +1,10 @@
 import assert from 'node:assert/strict'
-import { SIGN_UP, TOKEN, fillEmail, later, tap, withApp } from '../check-helpers.mjs'
+import { KEYBOARD_PX, SIGN_UP, TOKEN, fillEmail, later, pretendKeyboard, tap, withApp } from '../check-helpers.mjs'
 
 export const name = 'the email forms say what happened above the keyboard, and that they are working until then (#890)'
 
-const KEYBOARD_PX = 260
 const LOST = "Couldn't reach Decanti. Check your connection and try again."
 const RECOVER = 'POST /auth/v1/recover'
-
-/** A keyboard over the bottom of the page while a field has the focus, 250 ms after it. Only the visual viewport tells, as in a browser on a phone. */
-const pretendKeyboard = (page) => page.evaluate((px) => {
-  const view = window.visualViewport
-  let up = false
-  Object.defineProperty(view, 'height', { get: () => innerHeight - (up ? px : 0) })
-  const settle = () => setTimeout(() => {
-    const typing = document.activeElement.matches('input')
-    if (typing === up) return
-    up = typing
-    view.dispatchEvent(new Event('resize'))
-  }, 250)
-  for (const event of ['focusin', 'focusout']) document.addEventListener(event, settle)
-}, KEYBOARD_PX)
 
 /** Throws unless all of it is on the screen and above the keyboard. */
 async function inView(page, selector, what) {

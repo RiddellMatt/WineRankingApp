@@ -22,13 +22,19 @@ function bearerOf(input: RequestInfo | URL, init?: RequestInit): string | null {
 }
 
 /** What a token says about itself: when it runs out, and whose it is. */
-function claims(token: string): { exp?: number; sub?: string } {
+function claims(token: string): { exp?: number; sub?: string; amr?: { method?: string }[] } {
   try {
     const body = token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')
-    return (JSON.parse(atob(body)) as { exp?: number; sub?: string } | null) ?? {}
+    return (JSON.parse(atob(body)) as ReturnType<typeof claims> | null) ?? {}
   } catch {
     return {}
   }
+}
+
+/** How its session was signed in, in the server's words: 'password', 'oauth' (Google and Apple) or 'otp' (an emailed code). */
+export const signedInBy = (token: string): string[] => {
+  const { amr } = claims(token)
+  return Array.isArray(amr) ? amr.flatMap(({ method }) => method ?? []) : []
 }
 
 /** When a token runs out by its own word, in ms. 0 when it doesn't say. */

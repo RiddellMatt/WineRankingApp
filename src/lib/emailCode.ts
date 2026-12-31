@@ -19,6 +19,12 @@ export interface EmailCode {
   userId?: string
   /** They closed the code screen: a card offers it instead of the screen opening by itself. */
   closed?: true
+  /** The guest then entered another address, so this one was a mistake: nothing leads back to it. */
+  mistyped?: true
+  /** A code that was sent off and got no answer: it may have been accepted, and each works once. */
+  unanswered?: string
+  /** The last code came from "Forgot password?"'s email, because the first may have been used up. */
+  byReset?: true
 }
 
 /** Supabase sends one code a minute. */
@@ -48,6 +54,32 @@ export function saveEmailCode(code: EmailCode | null): void {
     localStorage.removeItem(KEY)
   } catch {
     // Storage blocked: nothing was kept either.
+  }
+}
+
+const PASSWORD_KEY = `${STORAGE_PREFIX}.choose-password.v1`
+
+/** The address whose password still has to be set on this phone after a sign-up code, also after a restart. */
+export function loadPasswordPending(): string | null {
+  try {
+    return localStorage.getItem(PASSWORD_KEY) || null
+  } catch {
+    return null
+  }
+}
+
+export function savePasswordPending(email: string | null): void {
+  try {
+    if (email === null) return localStorage.removeItem(PASSWORD_KEY)
+    try {
+      localStorage.setItem(PASSWORD_KEY, email)
+    } catch {
+      // Too full: this matters more than finding the code screen again.
+      localStorage.removeItem(KEY)
+      localStorage.setItem(PASSWORD_KEY, email)
+    }
+  } catch {
+    // Storage blocked: it holds until the app closes.
   }
 }
 

@@ -344,6 +344,7 @@ export default function App() {
     exitOffline,
     configured,
     passwordRecovery,
+    passwordPending,
     isGuest,
     emailCode,
     setEmailCodeOpen,
@@ -824,7 +825,7 @@ export default function App() {
 
   const mainAppShell =
     !authLoading && (offlineMode || !configured || Boolean(user))
-  const authGateScreen = configured && !offlineMode && !user
+  const authGateScreen = configured && !offlineMode && (!user || passwordPending)
 
   // Right after signing in, `profileLoaded` and `profile` still speak for whoever was here before.
   const ownProfile = accountId !== null && profile?.id === accountId ? profile : null
@@ -3827,7 +3828,7 @@ export default function App() {
     return <AuthScreen />
   }
 
-  if (configured && !offlineMode && passwordRecovery) {
+  if (configured && !offlineMode && (passwordRecovery || passwordPending)) {
     return <NewPasswordScreen />
   }
 

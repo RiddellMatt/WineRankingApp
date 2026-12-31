@@ -51,10 +51,21 @@ export const check = async () => {
     await sheet(page).locator('[name="displayName"]').fill('Gus')
     await sheet(page).locator('[name="email"]').fill('gus@example.com')
     await sheet(page).locator('[name="password"]').fill('grapes78')
+    // Too soon after the last email: it says when, counting down, and the card stops naming the wrong address.
+    mail.wait(20)
+    await submit(page)
+    await sheet(page).getByText('We can send one email a minute. Try again in 40 seconds.').waitFor()
+    await sheet(page).getByText(/Try again in 3\d seconds\./).waitFor()
+    assert.equal(await card(page).count(), 0)
     mail.minute()
+    // The answer gets lost, the email doesn't: trying again leads to its code.
+    mail.next['PUT user'] = 'lost'
+    await submit(page)
+    await sheet(page).getByText("Couldn't reach Decanti.").waitFor()
     await submit(page)
     await heading(page).waitFor()
     assert.match(await sheet(page).innerText(), /gus@example\.com/)
+    assert.equal(mail.sent.length, 2)
 
     // Closed by the phone while the screen was open: back to it.
     await page.reload()

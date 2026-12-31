@@ -68,12 +68,16 @@ export const check = async () => {
     assert.equal(mail.sent.length, 3)
 
     await enter(page, mail.code('ann@example.com'))
+    // The app was closed, so it no longer has the password (email-code-choose-password).
+    await page.locator('.auth-form input').fill('not-a-secret')
+    await tap(page, 'Save password')
+    await tap(page, 'Continue to Decanti')
     await page.locator('.tabs-dock').waitFor()
     assert.deepEqual(await page.evaluate(() => [localStorage.getItem('decanti.email-code.v1'), window.harnessPhone.opened]), [null, []], 'in, without a browser')
     assert.equal(mail.find('ann@example.com').user.email, 'ann@example.com')
     await signOut(page)
     await page.locator('.auth-choices').waitFor()
-    // The password typed at sign-up works.
+    // That password works.
     await fillEmail(page)
     await page.locator('[name="email"]').fill('ann@example.com')
     await submit(page)
