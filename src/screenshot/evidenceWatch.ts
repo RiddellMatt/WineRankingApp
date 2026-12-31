@@ -1,14 +1,14 @@
 import { IOS_ALTERNATE_RED } from '../lib/nativeAppIcon'
 import { loadStoredAppIcon } from '../lib/appIcon'
-import { loadCellarCache, loadOutbox } from '../lib/cellarSync'
+import { applyOutbox, loadCellarCache, loadOutbox } from '../lib/cellarSync'
 import { nativePlatform } from '../lib/platform'
 import { logEvidence, logTextSize } from '../lib/screenshotEvidence'
-import { getSupabase } from '../lib/supabase'
+import { getSavedAccount } from '../lib/supabase'
 import { testServer } from '../lib/testServer'
 import { SAVED_LABEL } from '../lib/tightCards'
 import { loadWines } from '../storage'
 import { scanProblems } from './scannedMenu'
-import { isFirstRun } from './startCellar'
+import { isFirstRun, launchNumber, SAVING_KEY } from './startCellar'
 
 /**
  * Screenshot builds only, like sampleScreens.ts. Watches the screens the
@@ -138,6 +138,18 @@ function unreachableAtEnd(el: HTMLElement | undefined, name: string): string | n
   if (!el || !box) return unreachable(el ?? null, name)
   const was = box.scrollTop
   box.scrollTop = box.scrollHeight
+  const said = unreachable(el, name)
+  box.scrollTop = was
+  putBack.set(box, box.scrollTop)
+  return said
+}
+
+/** The same, once the box it scrolls in has brought it just above the tab bar. */
+function unreachableInView(el: HTMLElement, name: string): string | null {
+  const box = scrollerOf(el)
+  if (!box) return unreachable(el, name)
+  const was = box.scrollTop
+  box.scrollTop += Math.max(0, el.getBoundingClientRect().bottom + 8 - clearArea().bottom)
   const said = unreachable(el, name)
   box.scrollTop = was
   putBack.set(box, box.scrollTop)
@@ -341,13 +353,17 @@ function menu(): Reading[] {
 function emptyCellar(): Reading[] {
   const example = one('.cellar-example')
   if (!isFirstRun() || !example || leaving(example, 'Cellar') || one('[role="dialog"]')) return []
+  // Someone who signed in to a cellar with wines to try is no new person.
+  if (localStorage.getItem(BY_EMAIL_KEY) && (!guest || loadCellarCache(guest)?.length !== 0)) return []
   const counts = all('.cellar-segment-btn').map((button) => button.textContent?.trim())
+  // Only the default text size has room for them without a scroll.
+  const buttonAt = rootPx() > 16 ? unreachableInView : unreachable
   return [{
     check: 'empty-cellar',
     problems: [
       counts.join() !== 'Tried (0),Want to try (0)' && `the lists say ${counts.join(', ')}`,
       unreachable(one('#cellar-example-title', example), 'the example'),
-      ...all('.cellar-example-actions .btn', example).map((button) => unreachable(button, `"${button.textContent}"`)),
+      ...all('.cellar-example-actions .btn', example).map((button) => buttonAt(button, `"${button.textContent}"`)),
     ],
   }]
 }
@@ -366,7 +382,7 @@ function scanned(list: HTMLElement): Reading[] {
   return [{ check: 'menu-read', problems, facts: `wines=${named.join('|')}` }]
 }
 
-/** The cellar on the screen, by name, once it holds a wine. What the phone has saved has to match. */
+/** The cellar on the screen, by name (A to Z), once it holds a wine. What the phone has saved has to match. */
 function cellarList(): Reading[] {
   const shown = all('.wine-list .wine-name').map((name) => name.textContent?.trim() ?? '')
   if (shown.length === 0) return []
@@ -375,14 +391,15 @@ function cellarList(): Reading[] {
   const wines = guest ? loadCellarCache(guest) ?? [] : loadWines()
   const saved = wines.map((wine) => wine.name)
   return [{
-    check: `cellar:${shown.length}:${shown.join('+').replace(/\s+/g, '-')}`,
+    check: `cellar:${shown.length}:${[...shown].sort().join('+').replace(/\s+/g, '-')}`,
     problems: [[...saved].sort().join('|') !== [...shown].sort().join('|') && `the phone has saved ${saved.join(', ') || 'nothing'}`],
   }]
 }
 
 /** With a stand-in server: the welcome screen, with every way in clear to tap. There is no tab bar yet, so this isn't one of `read`'s. */
 function welcome(): Reading[] {
-  const screen = one('.auth-welcome')
+  // Not the step after "Continue with email", which has other ways in.
+  const screen = one('.auth-welcome:not(.auth-email-step)')
   if (!screen || !testServer() || one('.app-launch-overlay') || moving() || opacityOf(screen) < 1) return []
   const ways = [...all('.btn.oauth', screen), ...all('.auth-guest', screen)]
   const said = ways.map((button) => button.textContent?.trim())
@@ -390,15 +407,106 @@ function welcome(): Reading[] {
   return [{ check: 'welcome', problems: [ways.length !== 4 && `${ways.length} ways in, not 4`, ...ways.map((button, i) => unreachable(button, `"${said[i]}"`))], facts: `ways=${said.join('|')}` }]
 }
 
+/** Set once the person signs in with an email on this install, so that it still counts after the app is opened again. */
+const BY_EMAIL_KEY = 'decanti.stand-in-by-email'
+
 /** Whose cellar this is, with a stand-in server. */
 let guest: string | null = null
 async function lookForGuest(): Promise<void> {
   if (guest || !testServer() || !one('.content')) return
-  const { data } = await getSupabase().auth.getSession()
-  const user = data.session?.user
-  if (!user || guest) return
-  guest = user.id
-  log('DATA', { check: 'guest', problems: [!user.is_anonymous && 'the account is not a guest’s'], facts: `id=${user.id}` })
+  // As saved on the phone: asking for the session would renew one that ran out, and wait for that.
+  const account = await getSavedAccount()
+  if (!account?.id || guest) return
+  guest = account.id
+  // An account that is no guest's is only right where an email was used to sign in. Anywhere else it is a FAIL, at
+  // whichever launch it turns up: a PASS for `guest` from an earlier one would otherwise still count.
+  const byEmail = !account.guest && localStorage.getItem(BY_EMAIL_KEY) !== null
+  log('DATA', { check: byEmail ? 'email-account' : 'guest', problems: [!account.guest && !byEmail && 'the account is not a guest’s'], facts: `id=${account.id}` })
+}
+
+// ------------------------------- a server that is out of reach (#648)
+
+let hiddenSince = 0
+/**
+ * The cellar on the screen while changes wait on the phone, or after the app was
+ * closed and opened again: all the wines, as `kept:<launch>:<changes waiting>:<names, A to Z>`.
+ */
+function keptCellar(): Reading[] {
+  // A wine on its way is on the phone before it is on the list behind the form.
+  if (!guest || one('.wine-form-modal')) return []
+  const waiting = loadOutbox(guest)
+  const shown = all('.wine-list .wine-name').map((name) => name.textContent?.trim() ?? '').sort()
+  if (shown.length === 0 || (waiting.length === 0 && launchNumber() === 1)) return []
+  const saved = applyOutbox(loadCellarCache(guest) ?? [], waiting).map((wine) => wine.name).sort()
+  const hidden = all('.wine-list .wine-name').filter(undrawn).map((name) => `"${name.textContent?.trim()}" is hidden`)
+  // The list fades in when the app opens: only a wine that stays hidden is wrong.
+  hiddenSince = hidden.length === 0 ? 0 : hiddenSince || performance.now()
+  if (hiddenSince && performance.now() - hiddenSince < 2000) return []
+  return [{
+    check: `kept:${launchNumber()}:${waiting.length}:${shown.join('+').replace(/\s+/g, '-')}`,
+    problems: [saved.join('|') !== shown.join('|') && `the phone has saved ${saved.join(', ') || 'nothing'}`, ...hidden],
+  }]
+}
+
+let lineShown = false
+/** The app was left with a change still unsent, and is in front again. */
+let cameBack = false
+/** Leaving the app (#524): what waited on the phone, and that the person had been told, when it went to the background. */
+function watchBackground(): void {
+  let left: { at: number; waiting: number; told: boolean } | null = null
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      left = { at: Date.now(), waiting: guest ? loadOutbox(guest).length : 0, told: one('.cellar-load-error .load-error-message') !== null }
+      return
+    }
+    if (!left) return
+    const { at, waiting, told } = left
+    left = null
+    cameBack = waiting > 0
+    // With nothing unsent there is nothing to have told: any flow may be left and returned to.
+    if (!cameBack) return
+    log('DATA', { check: `background:${waiting}`, problems: [!told && 'no line above the cellar said so'], facts: `away=${((Date.now() - at) / 1000).toFixed(1)}s` })
+  })
+}
+
+/** The line above the cellar that says what is wrong, and that it went again once nothing waits. */
+function cellarLine(): Reading[] {
+  if (!guest || !one('.cellar-segment-btn')) return []
+  const said = one('.cellar-load-error .load-error-message')?.textContent ?? ''
+  if (said) {
+    lineShown = true
+    const unsent = /^(\d+) changes? ha(?:sn't|ven't) reached your account yet/.exec(said)?.[1]
+    const what = unsent ? `unsent:${unsent}` : /^Couldn't reach your account/.test(said) ? 'unreachable' : /^You're offline/.test(said) ? 'offline' : ''
+    return [{ check: `line:${launchNumber()}:${what || 'unknown'}`, problems: [!what && `it says "${said}"`] }]
+  }
+  return lineShown && loadOutbox(guest).length === 0 ? [{ check: `line-gone:${launchNumber()}${cameBack ? ':after-background' : ''}`, problems: [] }] : []
+}
+
+/** What a form may take to close when nobody answers: SAVE_WAIT_MS, and a second for the phone. */
+const FORM_LIMIT_MS = 13_000
+let saving: { name: string; at: number; closed?: number } | null = null
+/** A save that got no answer: when the form closed, and that the person was told where the wine is (#525). */
+function savedHere(): void {
+  if (!saving) return
+  if (!saving.closed) {
+    if (one('.wine-form-modal')) return
+    saving.closed = performance.now()
+    localStorage.removeItem(SAVING_KEY)
+    return
+  }
+  const told = all('.toast').some((toast) => /^Saved on this phone\./.test(toast.textContent ?? ''))
+  const took = saving.closed - saving.at
+  // A save that worked says nothing of the kind, and closes at once.
+  if (!told && performance.now() - saving.closed < 2000) return
+  const late = took > FORM_LIMIT_MS
+  if (told || late) {
+    log('DATA', {
+      check: `saved-here:${saving.name.replace(/\s+/g, '-')}`,
+      problems: [late && 'the form closed too late', !told && 'nothing said that the wine is on this phone'],
+      facts: `form-closed-after=${(took / 1000).toFixed(1)}s`,
+    })
+  }
+  saving = null
 }
 
 /** What the taps of a first run did. Not measurements, so they don't wait for the screen to hold still. */
@@ -407,18 +515,41 @@ function watchFirstRun(): void {
   window.addEventListener('change', (event) => {
     const file = (event.target as HTMLInputElement).files?.[0]
     if (!file) return
+    photoAsked = performance.now()
     void createImageBitmap(file).then((image) => `${image.width}x${image.height}`, () => 'unreadable')
       .then((pixels) => log('DATA', { check: 'photo-picked', problems: [pixels === 'unreadable' && 'it is not a picture'], facts: `type=${file.type} bytes=${file.size} pixels=${pixels}` }))
   }, { capture: true })
+  if (testServer()) {
+    watchBackground()
+    watchPlans()
+    // The forms on the welcome screen are the email ones.
+    window.addEventListener('submit', (event) => {
+      if ((event.target as Element).closest('.auth-welcome')) localStorage.setItem(BY_EMAIL_KEY, '1')
+    }, { capture: true })
+    window.addEventListener('click', (event) => {
+      if (one('.account-hero') && (event.target as Element).closest('.confirm-sheet')) photoAsked = performance.now()
+      const form = (event.target as Element).closest('.wine-form-submit') && one('.wine-form-modal')
+      if (!form) return
+      saving = { name: form.querySelector<HTMLInputElement>('input[placeholder^="e.g. Barolo"]')?.value ?? '', at: performance.now() }
+      localStorage.setItem(SAVING_KEY, saving.name)
+    }, { capture: true })
+  }
   let was = ''
+  let saidWas = ''
   window.setInterval(() => {
+    savedHere()
     // Only the on-device reader says this; the AI scan has a screen of its own.
     if (/^Reading menu… \d+%$/.test(one('.scan-hub-row-detail')?.textContent ?? '')) log('DATA', { check: 'basic-scan', problems: [] })
     void lookForGuest()
-    const readings = [...welcome(), ...cellarList()]
+    timePhotoWords()
+    const readings = [...welcome(), ...cellarList(), ...keptCellar(), ...cellarLine()]
     // Twice in a row, so a save caught halfway isn't taken for a fault.
     if (JSON.stringify(readings) === was) readings.forEach((reading) => log('DATA', reading))
     was = JSON.stringify(readings)
+    // Measured here and not by `look`, which waits for a tab bar: the welcome screen has none.
+    const said = moving() ? [] : [...wayInSaid(), ...offlinePages()]
+    if (JSON.stringify(said) === saidWas) said.forEach((reading) => log('LAYOUT', reading))
+    saidWas = JSON.stringify(said)
   }, 100)
 }
 
@@ -494,6 +625,299 @@ function sheets(): Reading[] {
   return readings
 }
 
+// --------------------------------------------------------- #593, #614
+
+/**
+ * The least that counts as the software keyboard. With a hardware keyboard iOS shows only a thin bar, and on an
+ * iPhone the plugin reports its real height, about 55px. The keyboard itself is over 200px.
+ */
+const KEYBOARD_UP_PX = 150
+/** How much of the screen iOS says its keyboard takes, from the bottom. 0 when it is away, or only that thin bar is up. */
+let keyboardHeight = 0
+async function watchKeyboard(): Promise<void> {
+  const { Keyboard } = await import('@capacitor/keyboard')
+  await Keyboard.addListener('keyboardDidShow', (info) => void (keyboardHeight = info.keyboardHeight >= KEYBOARD_UP_PX ? info.keyboardHeight : 0))
+  await Keyboard.addListener('keyboardDidHide', () => void (keyboardHeight = 0))
+}
+
+/** Why the message can't be read whole, or null: also when it ends behind the keyboard, which nothing in the page can find. */
+function underKeyboard(el: HTMLElement, name: string): string | false {
+  const past = el.getBoundingClientRect().bottom - (screen.height - keyboardHeight)
+  return past > 0.5 && `${name} is ${past.toFixed(1)}px under the keyboard`
+}
+/** Why the message's own box doesn't hold all of it, or false: `textContent` and the box's edges can't tell. */
+const cutShort = (el: HTMLElement, name: string): string | false =>
+  el.scrollHeight > el.clientHeight + 1 && `${name} is cut off inside its box, by ${el.scrollHeight - el.clientHeight}px`
+const placeOf = (el: HTMLElement, name: string) => `${name}=${el.getBoundingClientRect().top.toFixed(0)}-${el.getBoundingClientRect().bottom.toFixed(0)} keyboard=${(screen.height - keyboardHeight).toFixed(0)}`
+const keyboardIs = () => (keyboardHeight > 0 ? 'keyboard-up' : 'keyboard-away')
+
+/** What the line under "Send request" may say, whole, and the check each is. */
+const FRIEND_REPLIES: Record<string, string> = {
+  'No account found with that email.': 'friend-reply',
+  "Couldn't send the request. Please try again.": 'friend-refused',
+  "Couldn't send the request. You're offline or the connection dropped. Try again when you're back online.": 'friend-dropped',
+}
+/** The line under "Send request": above the tab bar, and above the keyboard while that is up. */
+function friendReply(): Reading[] {
+  const reply = one('.friends-add .form-error')
+  if (!reply) return []
+  const said = reply.textContent?.trim() ?? ''
+  return [{
+    check: `${FRIEND_REPLIES[said] ?? 'friend-reply'}:${keyboardIs()}`,
+    problems: [!FRIEND_REPLIES[said] && `it says "${said}"`, unreachable(reply, 'the reply'), cutShort(reply, 'the reply'), underKeyboard(reply, 'the reply')],
+    facts: placeOf(reply, 'reply'),
+  }]
+}
+
+// ------------------------------------------------------------- #452 A
+
+/**
+ * Why a way in didn't work, with the text size in the check's name: only the largest settles it.
+ * `way-in-said` is the welcome screen's message, `email-said` the email form's.
+ */
+function wayInSaid(): Reading[] {
+  const page = one('.auth-welcome')
+  if (!page || !testServer() || one('.app-launch-overlay')) return []
+  const form = page.matches('.auth-email-step')
+  const message = one(form ? '.form-error, .auth-notice p' : '.auth-notice p', page)
+  if (!message) return []
+  const said = message.textContent?.trim() ?? ''
+  const wanted = form ? "Couldn't reach Decanti. Check your connection and try again." : 'You need a connection to sign in or try Decanti. Try again when you have signal.'
+  return [{
+    check: form ? `email-said:${keyboardIs()}:${rootPx()}` : `way-in-said:${rootPx()}`,
+    problems: [said !== wanted && `it says "${said}"`, unreachable(message, 'the message'), cutShort(message, 'the message'), underKeyboard(message, 'the message')],
+    facts: `${placeOf(message, 'message')} clock=${clearArea().top.toFixed(0)}`,
+  }]
+}
+
+// --------------------------------------------------------------- #447
+
+/** What Edit profile says after a photo change, word for word, and the check each is. */
+const PHOTO_WORDS: Record<string, string> = {
+  "Couldn't remove your profile photo. You're offline or the connection dropped. Try again when you're back online.": 'remove-failed',
+  "Couldn't update your profile photo. You're offline or the connection dropped. Try again when you're back online.": 'change-failed',
+  'Profile photo updated.': 'changed',
+  'Profile photo removed.': 'removed',
+}
+/** "At once", with a moment for a slow simulator. */
+const PHOTO_LIMIT_MS = 5000
+/** When the photo picked, or the removal confirmed, set the app to work. */
+let photoAsked = 0
+let photoWords = ''
+let photoTook = 0
+/** Times each message as it comes; `photoSaid` measures it once the page holds still. */
+function timePhotoWords(): void {
+  const said = one('.account-hero') ? one('.account-flash p')?.textContent?.trim() ?? '' : ''
+  if (said !== photoWords) photoTook = performance.now() - photoAsked
+  photoWords = said
+}
+function photoSaid(): Reading[] {
+  const line = one('.account-flash p')
+  if (!line || !photoWords || line.textContent?.trim() !== photoWords || one('.confirm-sheet')) return []
+  return [{
+    check: `photo-said:${PHOTO_WORDS[photoWords] ?? 'unknown'}`,
+    problems: [!PHOTO_WORDS[photoWords] && `it says "${photoWords}"`, photoTook > PHOTO_LIMIT_MS && 'it came too late', unreachable(line, 'the message'), cutShort(line, 'the message')],
+    facts: `after=${(photoTook / 1000).toFixed(1)}s`,
+  }]
+}
+
+// ------------------------------------------- #412, #800: believing there is no connection
+
+/** The offline pill: whole, clear of the phone's own bars and of `others`. */
+function pillProblems(pill: HTMLElement, others: [HTMLElement | null, string][]): (string | false | null)[] {
+  const [box, area] = [pill.getBoundingClientRect(), clearArea()]
+  return [
+    box.top < area.top - 0.5 && `the pill is ${(area.top - box.top).toFixed(1)}px under the status bar`,
+    box.bottom > area.bottom + 0.5 && `the pill is ${(box.bottom - area.bottom).toFixed(1)}px under the tab bar`,
+    (box.left < -0.5 || box.right > innerWidth + 0.5) && 'the pill runs off the side',
+    opacityOf(pill) < 0.9 && 'the pill is see-through',
+    cutShort(pill, 'the pill'),
+    ...others.map(([el, name]) => {
+      const other = el?.getBoundingClientRect()
+      return Boolean(other && other.top < box.bottom - 0.5 && other.bottom > box.top + 0.5 && other.left < box.right && other.right > box.left) && `the pill meets ${name}`
+    }),
+  ]
+}
+const pillAt = (pill: HTMLElement) => `pill=${pill.getBoundingClientRect().top.toFixed(0)}-${pill.getBoundingClientRect().bottom.toFixed(0)} clock=${clearArea().top.toFixed(0)}`
+
+/**
+ * #412, with the pill up: every way in and both legal links on the welcome screen, as `welcome-offline:<launch>`,
+ * and every button of the guide, as `guide-offline:<step>`. No tab bar stands on the first, so `look` can't measure it.
+ */
+function offlinePages(): Reading[] {
+  const pill = one('.offline-banner')
+  if (!pill || !testServer() || one('.app-launch-overlay')) return []
+  const named = (elements: HTMLElement[]) => elements.map((el): [HTMLElement, string] => [el, `"${el.textContent?.trim()}"`])
+  const screen = one('.auth-choices')
+  if (screen) {
+    const ways = [...all('.btn.oauth', screen), ...all('.auth-guest', screen)]
+    const parts = named([...ways, ...all('.auth-legal a', screen)])
+    return [{
+      check: `welcome-offline:${launchNumber()}`,
+      problems: [(ways.length !== 4 || parts.length !== 6) && `${ways.length} ways in and ${parts.length - ways.length} legal links, not 4 and 2`, ...parts.map(([el, name]) => unreachable(el, name)), ...pillProblems(pill, parts)],
+      facts: pillAt(pill),
+    }]
+  }
+  const card = one('.user-guide-card')
+  if (!card || !barIsThere()) return []
+  const step = /^(\d) of (\d)$/.exec(one('.user-guide-kicker', card)?.textContent?.trim() ?? '')
+  const buttons = named(all('button', card))
+  return [{
+    check: `guide-offline:${step?.[1] ?? 'unknown'}`,
+    problems: [step?.[2] !== '6' && 'not a guide of 6 steps', buttons.length < 2 && 'a button is missing', ...buttons.map(([el, name]) => unreachable(el, name)), ...pillProblems(pill, [[card, 'the card'], ...buttons])],
+    facts: `${pillAt(pill)} buttons=${buttons.map(([el]) => el.textContent?.trim().replace(/\s+/g, '-')).join('/')}`,
+  }]
+}
+
+/** Where the badge toast stood with the pill under it, to tell that it came down after that. */
+let badgeOverPill = 0
+/**
+ * #800: "Curator unlocked" over what else is at the bottom of the screen, named in the check:
+ * `badge-toast:over-both`, and `badge-toast:came-down` once the pill has gone and left the message.
+ * Another badge is another flow's, such as a guest's "First Pour", and isn't measured; in offline-badge
+ * it leaves the needed lines unlogged, so that flow fails.
+ */
+function badgeToast(): Reading[] {
+  const badge = one('.badge-toast:not(.is-leaving)')
+  // Over an open form it isn't raised, on purpose (#843).
+  if (!badge || !testServer() || one('.wine-form-modal, .wine-detail-sheet, .is-leaving')) return []
+  if (one('.badge-toast-title', badge)?.textContent?.trim() !== 'Curator unlocked') return []
+  const [message, pill] = [one('.toast-region .toast'), one('.offline-banner')]
+  if (!message) return []
+  const stack = [badge, message, ...(pill ? [pill] : [])]
+  const names = ['the badge toast', 'the message', 'the pill']
+  const box = badge.getBoundingClientRect()
+  const cameDown = !pill && badgeOverPill > 0
+  if (pill) badgeOverPill = box.bottom
+  return [{
+    check: `badge-toast:${pill ? 'over-both' : cameDown ? 'came-down' : 'over-message'}`,
+    problems: [
+      unreachable(badge, names[0]),
+      ...stack.slice(1).map((el, i) => el.getBoundingClientRect().top < stack[i].getBoundingClientRect().bottom && `${names[i]} meets ${names[i + 1]}`),
+      ...(pill ? pillProblems(pill, []) : []),
+      cameDown && box.bottom <= badgeOverPill + 1 && 'the badge toast did not come down',
+    ],
+    facts: stack.map((el, i) => `${['badge', 'message', 'pill'][i]}=${el.getBoundingClientRect().top.toFixed(0)}-${el.getBoundingClientRect().bottom.toFixed(0)}`).join(' '),
+  }]
+}
+
+// ------------------------------------------------------- #416, #390
+
+const PRO_PARTS: [string, string, number][] = [
+  // What it is, where it is, and how many there have to be with the yearly plan and its trial chosen.
+  ['a benefit', '.pro-paywall-benefits li', 3], ['a trial step', '.pro-paywall-timeline li', 3], ['a plan', '.pro-paywall-plan', 2], ['the button', '.pro-paywall-cta', 1],
+  ['the terms', '.pro-paywall-terms > span', 1], ['Restore', '.pro-paywall-restore', 1], ['a link', '.pro-paywall-links > *', 3],
+]
+/** The plans before the plan was changed, and how far the change moved them. */
+let plansBefore = 0
+let plansMoved: { plan: string; by: number } | null = null
+let proWasOffline = false
+/** Said already: measuring them scrolls the sheet, which would stop the scroll a tap on the arrow began. */
+const partsSaid = new Set<string>()
+
+/** Every part, each scrolled to where a finger could take it: clear there of the bars, the header and the pill. */
+function proParts(sheet: HTMLElement): string[] {
+  const close = one('.sheet-close', sheet)
+  const header = one('.modal-header', sheet)!
+  const pill = one('.offline-banner')
+  const low = pill ? Math.min(clearArea().bottom, pill.getBoundingClientRect().top) : clearArea().bottom
+  const problems: string[] = []
+  // The app's own listener hears of it at once, so the arrow comes and goes as under a finger.
+  const scrollTo = (box: HTMLElement, top: number) => {
+    box.scrollTop = top
+    putBack.set(box, box.scrollTop)
+    box.dispatchEvent(new Event('scroll'))
+  }
+  for (const [name, selector, wanted] of PRO_PARTS) {
+    const parts = all(selector, sheet)
+    if (parts.length !== wanted) problems.push(`${parts.length} of ${name}, not ${wanted}`)
+    for (const part of parts) {
+      const said = `${name} ("${part.textContent?.trim().slice(0, 24)}")`
+      const box = scrollerOf(part)
+      const was = box?.scrollTop ?? 0
+      // Its start just under the header, or as near as the end of the sheet lets it.
+      if (box) scrollTo(box, was + part.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 4)
+      const at = part.getBoundingClientRect()
+      const wrong = unreachable(part, said) ?? (at.top < header.getBoundingClientRect().bottom - 0.5 ? `${said} is under the header` : at.bottom > low + 0.5 ? `${said} ends ${(at.bottom - low).toFixed(1)}px too low` : cutShort(part, said) || null)
+      if (wrong) problems.push(wrong)
+      const shut = unreachable(close, 'Close')
+      if (shut) problems.push(`with ${said} in view, ${shut}`)
+      if (box) scrollTo(box, was)
+    }
+  }
+  return problems
+}
+
+/** The price on each plan, whole and on one line. */
+const priceProblems = (sheet: HTMLElement): string[] => all('.pro-paywall-plan', sheet).flatMap((card) => {
+  const price = one('.pro-paywall-plan-price', card)
+  if (!price) return ['a plan has no price']
+  const range = document.createRange()
+  range.selectNodeContents(price)
+  const [words, box] = [range.getBoundingClientRect(), card.getBoundingClientRect()]
+  const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+  return [
+    lines > 1 && `"${price.textContent}" takes ${lines} lines`,
+    (words.left < box.left || words.right > box.right || words.bottom > box.bottom) && `"${price.textContent}" leaves its card`,
+    price.scrollWidth > price.clientWidth + 1 && `"${price.textContent}" is cut off`,
+  ].filter((problem) => problem !== false)
+})
+
+/**
+ * The Pro sheet with its real footer, whose prices come from the stand-in store. `<how>` is `online`, `offline`
+ * or, once the pill has gone again under an open sheet, `back`; `<root>` the text size, as only the largest settles it.
+ * `pro-close` is Close alone after that, `pro-top` the sheet as it opens, `pro-plans` with the plans in view, `pro-parts` all of it, `pro-chose` a plan chosen.
+ */
+function proSheet(): Reading[] {
+  const sheet = one('.pro-paywall')
+  if (!sheet) {
+    proWasOffline = false
+    plansMoved = null
+    return []
+  }
+  if (!testServer() || !one('.pro-paywall-restore', sheet)) return []
+  const pill = one('.offline-banner')
+  if (pill) proWasOffline = true
+  const how = `${pill ? 'offline' : proWasOffline ? 'back' : 'online'}:${rootPx()}`
+  const close = one('.sheet-close', sheet)
+  const plans = one('.pro-paywall-plans', sheet)!
+  const prices = all('.pro-paywall-plan-price', sheet).map((price) => price.textContent?.trim())
+  const wrongPrices = prices.join() !== '$59.99/year,$6.99/month' && `the prices are ${prices.join(' and ')}`
+  const always = [unreachable(close, 'Close'), ...(pill ? pillProblems(pill, [[one('.modal-header', sheet), 'the header']]) : [])]
+  const facts = `footer=${sheet.classList.contains('footer-unpinned') ? 'scrolls' : 'pinned'}${pill ? ` ${pillAt(pill)}` : ''}`
+  const readings: Reading[] = []
+  // Wherever the sheet stands by then: coming back online can move it.
+  if (how.startsWith('back')) readings.push({ check: `pro-close:${how}`, problems: always, facts: `${facts} scrolled=${sheet.scrollTop.toFixed(0)}` })
+  if (plansMoved) readings.push({ check: `pro-chose:${plansMoved.plan}:${how}`, problems: [Math.abs(plansMoved.by) > 0.5 && `the plans moved ${plansMoved.by.toFixed(1)}px`, ...always], facts })
+  const parts = `pro-parts:${how}`
+  if (!partsSaid.has(parts) && all('.pro-paywall-timeline li', sheet).length > 0) readings.push({ check: parts, problems: [wrongPrices, ...priceProblems(sheet), ...proParts(sheet)], facts })
+  const seen = plans.getBoundingClientRect()
+  if (sheet.scrollTop < 1) {
+    // Somebody has to see that there is more: the arrow, unless the prices are there already.
+    const cue = one('.pro-paywall-cue.is-below button', sheet)
+    const shown = all('.pro-paywall-plan-price', sheet).every((price) => !unreachable(price, 'a price'))
+    readings.push({ check: `pro-top:${how}`, problems: [unreachable(one('#pro-paywall-title', sheet), 'the title'), !shown && unreachable(cue, 'the way to the plans'), ...always], facts: `${facts} plans=${shown ? 'in-view' : 'below'}` })
+  } else if (seen.top >= one('.modal-header', sheet)!.getBoundingClientRect().bottom - 0.5) {
+    const cards = all('.pro-paywall-plan', sheet)
+    // The pill may lie over the end of a card here (#390): `pro-parts` says whether that scrolls clear of it.
+    const priced = pill ? all('.pro-paywall-plan-price', sheet) : cards
+    if (cards.some((card) => card.getBoundingClientRect().top < clearArea().bottom)) readings.push({ check: `pro-plans:${how}`, problems: [wrongPrices, ...priceProblems(sheet), ...priced.map((el) => unreachable(el, 'a plan')), ...always, ...(pill ? pillProblems(pill, priced.map((el) => [el, 'a price'])) : [])], facts })
+  }
+  return readings
+}
+/** How far choosing a plan moved the cards under the finger. */
+function watchPlans(): void {
+  window.addEventListener('click', (event) => {
+    const card = (event.target as Element).closest('.pro-paywall-plan')
+    if (!card) return
+    plansBefore = card.parentElement!.getBoundingClientRect().top
+    window.setTimeout(() => {
+      const plans = one('.pro-paywall-plans')
+      if (plans) plansMoved = { plan: one('.pro-paywall-plan-name', card as HTMLElement)?.firstChild?.textContent?.trim().toLowerCase() ?? '', by: plans.getBoundingClientRect().top - plansBefore }
+    }, 500)
+  }, { capture: true })
+}
+
 // -------------------------------------------------------- #348, #640
 
 let pendingIds: string[] = []
@@ -552,14 +976,23 @@ function log(tag: 'LAYOUT' | 'NATIVE' | 'DATA', { check, problems, facts }: Read
   const line = `DECANTI_${tag} ${wrong.length ? 'FAIL' : 'PASS'} check=${check}${where}${facts ? ` ${facts}` : ''}${wrong.length ? `: ${wrong.join('; ')}` : ''}`
   if (logged.get(check) === line) return
   logged.set(check, line)
-  void logEvidence(line)
+  void logEvidence(line).then(() => { if (!wrong.length) tellServer(check) })
+}
+
+/**
+ * A flow sees the cellar through the launch screen, seconds before anything is measured here. So before it changes
+ * what the server does, it can have the server wait for a PASS (`after-seen`, scripts/harness/standIn.mjs).
+ */
+function tellServer(check: string): void {
+  const server = testServer()
+  if (server) fetch(`${server.url}/stand-in/seen?check=${encodeURIComponent(check)}`).catch(() => {})
 }
 
 /** Still sliding or fading: what is measured now isn't where it ends up. */
 const moving = () =>
   document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime as number))
 
-const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets()]
+const read = () => [...ranking(), ...emptyCellar(), ...menu(), ...sheets(), ...friendReply(), ...photoSaid(), ...badgeToast(), ...proSheet()]
 
 /** Both ways of reading the screen, as one. */
 function readTwice(): Reading[] {
@@ -613,13 +1046,17 @@ export function watchEvidence(): void {
     const readings = !barIsThere() || moving() || performance.now() - scrolled < 200 ? [] : read()
     // Two looks in a row have to agree, positions included.
     const now = JSON.stringify([readings, all('[role="dialog"], .menu-result').map((el) => el.getBoundingClientRect().top)])
-    if (now === last && readings.length > 0) readTwice().forEach((reading) => log('LAYOUT', reading))
+    if (now === last && readings.length > 0) readTwice().forEach((reading) => {
+      log('LAYOUT', reading)
+      if (reading.check.startsWith('pro-parts')) partsSaid.add(reading.check)
+    })
     last = now
     window.setTimeout(look, 250)
   }
   look()
 
   if (nativePlatform() !== 'ios') return
+  void watchKeyboard()
   void icon().then((readings) => readings.forEach((reading) => log('NATIVE', reading)))
   const ask = () => void reminders()
     .then((readings) => readings.forEach((reading) => log('NATIVE', reading)))

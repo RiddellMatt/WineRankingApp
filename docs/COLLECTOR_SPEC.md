@@ -92,7 +92,7 @@ Stay inside `DESIGN.md`: existing tokens, type scale, chips and sheets. Render a
 `lib/wineImport.ts` reads tasting history today: name, type, varietal, vintage, region, rating, date, place, notes, price. A CellarTracker **cellar** export (My Cellar → export, as opposed to tasting notes) also has columns for quantity and the drinking window. In the CellarTracker exports seen so far, they're `Quantity`, `BeginConsume` and `EndConsume`. Check them against a real file before building.
 
 - Add aliases: `bottlesAtHome: ['quantity', 'qty', 'bottles', 'bottles at home']`, `drinkFrom: ['beginconsume', 'drink from', 'drink after']`, `drinkUntil: ['endconsume', 'drink until', 'drink by', 'drink before']`.
-- A row with a quantity and no rating imports as `wishlist` with that many `bottlesAtHome`. Today, unrated rows are skipped and reported as `unrated`. Keep that for tasting-history files, where a row without a rating has nothing to import.
+- A row with a quantity and no rating imports as `wishlist` with that many `bottlesAtHome`. Since #939, a file can add its unrated wines as tried and not rated yet, if the person says so; before, they were skipped.
 - A row with both a quantity and a rating imports as `tried` with the bottles. Two rows for the same wine (CellarTracker lists each lot separately) are added together.
 - Fixtures: add a cellar export to `scripts/import-file.test.ts`, covering lots added together, the window read and unrated rows becoming wishlist.
 

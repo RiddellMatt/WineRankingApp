@@ -94,6 +94,12 @@ export function isNetworkError(error: unknown): boolean {
   return /failed to fetch|networkerror|network request failed|load failed|internet connection|timed? ?out/i.test(message)
 }
 
+/** No answer from the server itself: a dropped connection, a timeout, or a gateway in front of it. The change may have been saved. */
+export function isUnanswered(error: unknown): boolean {
+  const { status } = (error ?? {}) as { status?: unknown }
+  return isNetworkError(error) || status === 0 || status === 408 || Number(status) >= 502
+}
+
 /**
  * True when a change should wait and be sent again, not be given up: the
  * connection dropped, the sign-in needs renewing, or the server is busy, down or

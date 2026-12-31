@@ -36,6 +36,7 @@ export const SUPABASE = `
     id uuid primary key, email text, raw_user_meta_data jsonb default '{}',
     is_anonymous boolean not null default false, created_at timestamptz default now()
   );
+  create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users on delete cascade, created_at timestamptz default now(), refreshed_at timestamp);
   create table auth.audit_log_entries (
     instance_id uuid, id uuid primary key, payload json, created_at timestamptz, ip_address varchar(64) not null default ''
   );
@@ -45,7 +46,7 @@ export const SUPABASE = `
   create function auth.uid() returns uuid language sql stable
     as $$ select (auth.jwt() ->> 'sub')::uuid $$;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, created_at timestamptz default now(), updated_at timestamptz default now());
   alter table storage.objects enable row level security;
   create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name, '/') $$;
   grant usage on schema auth, storage, public to anon, authenticated, service_role;

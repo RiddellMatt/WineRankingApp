@@ -18,6 +18,7 @@ import { CloseButton } from './CloseButton'
 import { ProviderButton, type SignInProvider } from './ProviderButton'
 import { ResetCodeField, type ResetCodeStatus } from './ResetCodeField'
 import { RESET_CODE_LENGTH } from '../lib/passwordReset'
+import { MIN_PASSWORD_LENGTH } from '../lib/passwordRule'
 import { useTabTap } from '../lib/tabTap'
 import { useSheetDismiss } from '../lib/useSheetDismiss'
 import {
@@ -130,8 +131,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const hasTaken = useRef(false)
   /** The save sheet's tapped provider button, and where it was before the sheet's content changed. */
   const held = useRef<{ button: Element; top: number } | null>(null)
-  /** The save sheet's error, when the email form isn't open to show it. */
-  const saveErrorRef = useRef<HTMLParagraphElement>(null)
+  /** The email form's error or confirmation, or the save sheet's error while that form isn't open. */
+  const saidRef = useRef<HTMLParagraphElement>(null)
   const screenRef = useRef<HTMLDivElement>(null)
   /** The button a message must not move: the form's own, or the last of the choices. */
   const stillRef = useRef<HTMLButtonElement>(null)
@@ -223,10 +224,15 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     }
     held.current = null
   }, [takenProviders, notice, messageBelow])
-  // At large text the sheet scrolls, and an error can start below the screen.
+  // Sent from the keyboard, "Please wait…" would be behind it. Scroll once the last answer has gone:
+  // with it still there the button sits lower, and the form would stay that much too high (#890).
   useLayoutEffect(() => {
-    if (error) saveErrorRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [error])
+    if (busy && !tapped) stillRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [busy, tapped])
+  // It can start behind the keyboard, or below the screen at large text (#890).
+  useLayoutEffect(() => {
+    if (error || info) saidRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [error, info])
 
   // A reset link that failed lands here, ready to send a new one.
   useEffect(() => {
@@ -812,7 +818,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                       aria-invalid={fieldErrors.password ? true : undefined}
                       autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                       enterKeyHint="go"
-                      minLength={6}
+                      minLength={mode === 'signup' ? MIN_PASSWORD_LENGTH : undefined}
                       required
                       aria-describedby={
                         [fieldErrors.password && 'auth-password-error', mode === 'signup' && !fieldErrors.password && 'auth-password-hint']
@@ -827,7 +833,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                     )}
                     {mode === 'signup' && !fieldErrors.password && (
                       <span id="auth-password-hint" className="auth-field-hint">
-                        At least 6 characters
+                        At least {MIN_PASSWORD_LENGTH} characters
                       </span>
                     )}
                   </label>
@@ -841,8 +847,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                     Forgot password?
                   </button>
                 )}
-                {error && <p className="form-error">{error}</p>}
-                {info && <p className="auth-info">{info}</p>}
+                {error && <p ref={saidRef} className="form-error">{error}</p>}
+                {info && <p ref={saidRef} className="auth-info">{info}</p>}
                 {unconfirmedEmail && mode === 'signin' && (
                   <button
                     type="button"
@@ -905,7 +911,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             </button>
           )}
           {!save && !showEmail && error && <p className="form-error">{error}</p>}
-          {save && !showEmail && error && <p ref={saveErrorRef} className="form-error" role="alert">{error}</p>}
+          {save && !showEmail && error && <p ref={saidRef} className="form-error" role="alert">{error}</p>}
           {save && !showEmail && noticeSlot}
           {save && (
             <button

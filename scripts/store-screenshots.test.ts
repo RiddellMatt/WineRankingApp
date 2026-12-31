@@ -10,13 +10,13 @@ import { FREE_AI_SCANS } from '../supabase/functions/_shared/scanQuota.ts'
 // @ts-expect-error plain JavaScript, no types
 import { USER_ID } from './harness/backend.mjs'
 // @ts-expect-error plain JavaScript, no types
-import { pngProblems, readCaptures, sha256 } from './store/captures.mjs'
+import { paintedBottom, pngProblems, readCaptures, sha256 } from './store/captures.mjs'
 // @ts-expect-error plain JavaScript, no types
 import { COMPLETED_REGIONS, DETAIL_WINE, INVENTED, MENU, routes, SCANS_LEFT } from './store/fixture.mjs'
 // @ts-expect-error plain JavaScript, no types
 import { SETS, SHOTS, THEMES, UNWANTED } from './store/shots.mjs'
 // @ts-expect-error plain JavaScript, no types
-import { captionFacts, captionProblems, contrast, FILES, holdsCapture, windowOf, windowProblems, wordProblems } from './store/compose.mjs'
+import { captionFacts, captionProblems, contrast, FILES, holdsCapture, noteProblems, windowOf, windowProblems, wordProblems } from './store/compose.mjs'
 // @ts-expect-error plain JavaScript, no types
 import { COLOURS, LAYOUT } from './store/direction.mjs'
 // @ts-expect-error plain JavaScript, no types
@@ -162,7 +162,7 @@ test('the committed store set is whole, and the stores would take it (#514)', ()
   const expected = [...['ios-6.3', 'ios-6.9', 'play'].flatMap((set) => names.map((name) => `${set}/${name}`)), 'play/feature-graphic.png']
   const found = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => statSync(join(folder, name)).isFile()).sort()
   assert.deepEqual(found, ['manifest.json', ...expected].sort())
-  type Entry = { file: string; commit: string; theme: string; width: number; height: number; caption: string; alt?: string; sha256: string }
+  type Entry = { file: string; commit: string; theme: string; width: number; height: number; caption: string; note?: string; alt?: string; sha256: string }
   const manifest = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { clean: boolean; files: Entry[] }
   assert.equal(manifest.clean, true)
   assert.deepEqual(manifest.files.map(({ file }) => file).sort(), expected.sort())
@@ -175,9 +175,9 @@ test('the committed store set is whole, and the stores would take it (#514)', ()
     assert.equal(sha256(png), entry.sha256, `${entry.file} was changed by hand: run npm run store:screenshots`)
     assert.deepEqual([entry.width, entry.height], [width, height])
     assert.match(entry.commit, /^[0-9a-f]{40}$/)
-    // A caption or alt text changed in the code needs a new set.
+    // A caption, note or alt text changed in the code needs a new set.
     const now = FILES.find((one: Entry) => one.file === entry.file)
-    assert.deepEqual([entry.theme, entry.caption, entry.alt], [now.theme, now.caption, now.alt], `${entry.file} is older than its caption, theme or alt text`)
+    assert.deepEqual([entry.theme, entry.caption, entry.note, entry.alt], [now.theme, now.caption, now.note, now.alt], `${entry.file} is older than its caption, note, theme or alt text`)
   }
 })
 
@@ -188,6 +188,19 @@ test("a finished store image's words are the approved ones, on two lines, with a
   assert.match(wordProblems({ ...play, lines: ['Scan a wine list.', 'See what matches your tastes.'] })[0], /has the caption/)
   assert.match(wordProblems({ ...play, lines: ['Scan a wine list.', 'See what matches', 'your taste.'] })[0], /3 lines/)
   for (const alt of [undefined, 'Photo of a cellar', 'x'.repeat(141)]) assert.match(wordProblems({ ...play, alt })[0], /needs alt text/)
+  for (const note of [undefined, 'Likely scores cost extra.']) assert.match(wordProblems({ ...play, note })[0], /says what needs Decanti Pro/)
+})
+
+test('the note under a caption must be seen, readable and on its label (#514)', () => {
+  const seen = { solid: 40, contrast: 5.36 }
+  const box = { size: 3, bottom: 16 }
+  const problems = (measured: object, where: object = {}) => noteProblems({ ...seen, ...measured }, { ...box, ...where }, { width: 100, block: 17 }).join('; ')
+  assert.equal(problems({}), '')
+  // Hidden, in the label's colour or wholly under the app's picture: no pixel of it is left.
+  assert.match(problems({ solid: 0 }), /can't be seen/)
+  assert.match(problems({ contrast: 4.4 }), /contrast of 4.40/)
+  assert.match(problems({}, { size: 2.7 }), /under 2.8% of the width/)
+  assert.match(problems({}, { bottom: 18 }), /note that runs off its label/)
 })
 
 test('a finished store image may not cut what its caption is about, a line of text, or show the tab bar (#514)', () => {
@@ -207,6 +220,20 @@ test('a finished store image may not cut what its caption is about, a line of te
   // QA on #529: a card that ends just past the edge, or just inside it, leaves its bottom border as a line along it.
   for (const past of [-11, -1, 0, 2, 11]) assert.match(card(view.to - 300 + past), /puts the bottom line of a card on the bottom edge/, `ends ${past}px past the edge`)
   for (const past of [-12, 12]) assert.equal(card(view.to - 300 + past), '', `ends ${past}px past the edge`)
+  // QA on #531: a bordered button, 64 CSS px tall or less, got a letter's pixel of slack, which sliced its border.
+  const small = (past: number, lined: boolean) => problems({ parts: [{ ...box, y: view.to - 96 + past, height: 96, what: 'a button', card: false, lined, paintedBottom: view.to + past }] })
+  for (const past of [0, 1]) assert.equal(small(past, true), 'puts the bottom line of a button on the bottom edge', `ends ${past}px past the edge`)
+  for (const past of [2, 48, 94]) assert.equal(small(past, true), 'cuts through a button at the bottom', `ends ${past}px past the edge`)
+  for (const past of [-11, -1, 96]) assert.equal(small(past, true), '', `ends ${past}px past the edge`)
+  // QA on #856: at a fractional position the border is painted lower than the recorded box ends.
+  for (const bottom of [view.to - 1, view.to - 0.41, view.to, view.to + 0.4]) {
+    const css = bottom / 3
+    const part = { ...box, y: Math.round((css - 32) * 3), height: 96, what: 'a button', card: false, lined: true, paintedBottom: paintedBottom(css, 3) }
+    assert.equal(problems({ parts: [part] }), 'puts the bottom line of a button on the bottom edge', `bottom at ${bottom}`)
+  }
+  // Painted rows never end below what `paintedBottom` says, for any fraction of a CSS pixel.
+  for (const ratio of [3, 2.5]) for (let css = 100; css < 101; css += 1 / 64) assert.ok(paintedBottom(css, ratio) >= Math.ceil(Math.round(css) * ratio), `at ${css} x${ratio}`)
+  for (const past of [0, 1]) assert.equal(small(past, false), '', 'what has no border keeps its pixel of slack')
   assert.match(problems({}, { ...view, to: 2700 }), /reaches the tab bar/)
   assert.match(problems({ floor: 2000 }), /reaches the tab bar/)
   assert.match(problems({ sheet: { top: 700, radius: 60 } }, windowOf({ ...capture, sheet: { top: 700, radius: 60 } })), /gives the label 24.4% of the image/)

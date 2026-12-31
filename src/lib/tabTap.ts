@@ -18,6 +18,8 @@ export interface TabTapRule {
   unsaved?: () => boolean
   /** The question's title, when it isn't about changes in general. */
   discardTitle?: string
+  /** Another sheet was opened from this one and goes back to it: the tap closes only what is on top. */
+  covered?: () => boolean
   /** A question waiting for an answer: the tap counts as its Cancel, which `close` gives. */
   question?: boolean
 }
@@ -108,6 +110,13 @@ export function handleTabTap({ isCurrent, go, stay }: TabTap): void {
   }
 
   const leave = () => {
+    const rules = openRules()
+    const base = rules.map((rule) => rule.covered?.() ?? false).lastIndexOf(true)
+    if (base >= 0) {
+      for (const rule of rules.slice(base + 1).reverse()) (rule.slideClose ?? rule.close)()
+      stay()
+      return
+    }
     const current = isCurrent()
     // The top one first. A tap that closes something does not also scroll or go back.
     for (const rule of openRules().reverse()) (current && rule.slideClose ? rule.slideClose : rule.close)()

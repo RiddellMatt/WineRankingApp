@@ -69,6 +69,7 @@ export function menuPrediction(
   rankingPreference: RankingPreference,
   tastePrior: TastePrior | null,
 ): ScorePrediction | null {
+  if (m.unscored) return null
   const ratedBottle = m.cellarWine && compositeScore(m.cellarWine, rankingPreference) > 0 ? m.cellarWine : null
   const wine = { ...menuMatchToTriedDraft(m), ...menuScoreWords(m) }
   return predictScore(wine, wines, rankingPreference, tastePrior, ratedBottle)

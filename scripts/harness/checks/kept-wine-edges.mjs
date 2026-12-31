@@ -226,7 +226,7 @@ export const check = async () => {
       await missedMember({ extraRoutes: cap.routes }, async (page, store, server) => {
         await startMissed(page, store)
         await tab(page, 'More')
-        await page.getByRole('button', { name: /Import from Vivino or CellarTracker/ }).first().click()
+        await page.getByRole('button', { name: /^Import your wines/ }).first().click()
         await page.locator('.import-sheet input[type=file]').setInputFiles({ name: 'wines.csv', mimeType: 'text/csv', buffer: Buffer.from('Wine,Rating,Type\nImported One,4,Red\nImported Two,5,White\n') })
         await page.getByRole('button', { name: 'Import 2 wines' }).click()
         await page.getByText('Added 2 wines').waitFor()
@@ -239,10 +239,12 @@ export const check = async () => {
         store.answer(2, 'unconfirmed')
         await expectWaitingForPro(page, 2)
         for (const one of ['Imported One', 'Imported Two']) await wineCard(page, one).waitFor()
-        cap.full = false
-        server.set({ is_pro: true })
+        // Room is made only once the tap has asked the store: before that, the app's own retry would
+        // send both wines and take the line, and its button, away.
         await unsentLine(page).getByRole('button', { name: 'Try again' }).click()
         await store.asked(3)
+        cap.full = false
+        server.set({ is_pro: true })
         store.answer(3, 'confirmed')
         await unsentGone(page)
         await later(1000)

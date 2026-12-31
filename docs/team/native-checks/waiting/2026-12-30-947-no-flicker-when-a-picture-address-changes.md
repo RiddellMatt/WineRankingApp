@@ -1,0 +1,1 @@
+- [ ] iOS and Android · #947 · as a guest add several wines with photos, sign in to a test account and tap Add, open one of those wines at once and watch for a few seconds: no picture flickers, blanks or changes, in the thumbnails or full screen · if wrong: pictures blink or break while their address changes · added 2026-12-30

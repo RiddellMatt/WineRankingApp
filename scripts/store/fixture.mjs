@@ -6,6 +6,7 @@
  * that name came up (INVENTED below). Add a name here only after the same search.
  *
  * It's a free account: 17 of 20 wines, so no limit card, and AI scans left.
+ * The wine list scan alone is taken as a Pro account with the same wines (`pro`).
  * The harness answers the app's requests from `routes()`; the app itself works
  * out the ranking, the match percentages, the reasons and the country stamps.
  */
@@ -173,7 +174,7 @@ const wanted = (request, column) => (request.url.searchParams.get(column) ?? '')
 const answer = (rows) => ({ status: 200, headers: { 'content-range': `*/${rows.length}` }, body: rows })
 
 /** Answers for the harness's `routes` option. `set` is a store size, for what BY_SET changes there. */
-export function routes(set) {
+export function routes(set, { pro = false } = {}) {
   const wines = [
     ...CELLAR.map((wine, n) => ({ ...wineRow(5, n, USER_ID, wine), ...BY_SET[set]?.[wine[0]] })),
     ...WISHLIST.map((wine, n) => wineRow(4, n, USER_ID, wine)),
@@ -181,7 +182,7 @@ export function routes(set) {
     ...MAREN_EARLIER.map(([name, winery, vintage, type, grape, region, place = ''], n) =>
       wineRow(3, n, MAREN.id, [name, winery, vintage, type, grape, region, 24, 8, 20 + n * 6, { purchased_at: place }])),
   ].sort((a, b) => b.added_at - a.added_at)
-  const profiles = [profileRow(USER_ID, INVENTED.people[0]), ...FRIENDS.map(({ id, name }) => profileRow(id, name))]
+  const profiles = [{ ...profileRow(USER_ID, INVENTED.people[0]), is_pro: pro }, ...FRIENDS.map(({ id, name }) => profileRow(id, name))]
   const since = new Date(NOW - 150 * DAY).toISOString()
   const reactions = REACTIONS.map(([reactor, n, type], i) => ({
     id: wineId(8, i), reactor_id: reactor, target_user_id: FRIEND_WINES[n][0].id, target_wine_id: wineId(6, n), event_type: 'logged', reaction_type: type, created_at: since,

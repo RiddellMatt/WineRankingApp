@@ -12,7 +12,8 @@ import { normalizePours } from './winePours'
 import { resolveWinePrices } from './winePrice'
 import { persistWinePhotos, removeWinePhotoFolder } from './winePhotos'
 import { prepareReferralForSession, retryReferralQualification } from './referrals'
-import { SAVE_WAIT_MS, stopIfCancelled, withTimeLimit, type WaitAgain } from './timeLimit'
+import type { CellarWine } from './heldImport'
+import { photoWaitMs, SAVE_WAIT_MS, stopIfCancelled, withTimeLimit, type WaitAgain } from './timeLimit'
 
 function wineStatusFromRow(raw: string | null | undefined): WineStatus {
   return raw === 'wishlist' ? 'wishlist' : 'tried'
@@ -27,12 +28,13 @@ export function ensureWineId(wine: Wine): Wine {
   return { ...wine, id: crypto.randomUUID() }
 }
 
+const scaleFromRow = (row: Pick<WineRow, 'rating_scale'>) => (row.rating_scale === 10 ? 10 : 5)
+const enjoymentFromRow = (row: Pick<WineRow, 'rating' | 'rating_enjoyment' | 'rating_scale'>) =>
+  toTenPoint(row.rating_enjoyment != null ? Number(row.rating_enjoyment) : Number(row.rating), scaleFromRow(row))
+
 export function wineFromRow(row: WineRow): Wine {
-  const scale = row.rating_scale === 10 ? 10 : 5
-  const enjoyment = toTenPoint(
-    row.rating_enjoyment != null ? Number(row.rating_enjoyment) : Number(row.rating),
-    scale,
-  )
+  const scale = scaleFromRow(row)
+  const enjoyment = enjoymentFromRow(row)
   const wine: Wine = {
     id: row.id,
     name: row.name,
@@ -109,15 +111,73 @@ export function wineToRow(
   }
 }
 
-export async function fetchWines(userId: string): Promise<Wine[]> {
-  return withSupabaseAuthRetry(async () => {
-    const { data, error } = await getSupabase()
-      .from('wines')
-      .select('*')
-      .eq('user_id', userId)
-      .order('added_at', { ascending: false })
+const CELLAR_PAGE = 1000
+
+/**
+ * Every wine in a cellar, however many: one request stops at the server's row
+ * limit (#900). Pages follow the id, which never changes, so a wine added or
+ * removed meanwhile can't make another one come twice or be passed over. Each
+ * answer says how many are left, so a smaller limit on the server ends nothing
+ * early, and a page that doesn't come fails the whole read.
+ */
+async function readCellar(
+  userId: string,
+  columns: string,
+  { signal, onPage }: { signal?: AbortSignal; onPage?: () => void } = {},
+): Promise<WineRow[]> {
+  const wines: WineRow[] = []
+  let left = 0
+  for (;;) {
+    let page = getSupabase().from('wines').select(columns, { count: 'exact' }).eq('user_id', userId)
+    const last = wines[wines.length - 1]
+    if (last) page = page.gt('id', last.id)
+    page = page.order('id').limit(CELLAR_PAGE)
+    const { data, error, count } = await (signal ? page.abortSignal(signal) : page)
     if (error) throw error
-    return (data as WineRow[]).map(wineFromRow)
+    const rows = data as unknown as WineRow[]
+    // There were more a moment ago. None at all is what someone else's sign-in would get.
+    if (left > 0 && rows.length === 0) throw new Error('The rest of the cellar did not come')
+    wines.push(...rows)
+    // Without a count (null or NaN), a full page may have more behind it.
+    if (count ? rows.length >= count : rows.length < CELLAR_PAGE) return wines
+    left = count ? count - rows.length : 0
+    onPage?.()
+  }
+}
+
+/** `onPage` hears of each part of a large cellar that came, with more to follow. */
+export async function fetchWines(userId: string, onPage?: () => void): Promise<Wine[]> {
+  return withSupabaseAuthRetry(async () => {
+    const rows = await readCellar(userId, '*', { onPage })
+    return rows.map(wineFromRow).sort((a, b) => b.addedAt - a.addedAt)
+  })
+}
+
+/** These wines whole, without the rest of the cellar: a large one takes long to read (#939). */
+export async function fetchWinesById(userId: string, ids: readonly string[]): Promise<Wine[]> {
+  return withSupabaseAuthRetry(() =>
+    withTimeLimit(SAVE_WAIT_MS, async (signal, waitAgain) => {
+      const rows: WineRow[] = []
+      // A request's address has room for this many ids.
+      for (let i = 0; i < ids.length; i += 100) {
+        waitAgain()
+        const { data, error } = await getSupabase().from('wines').select('*').eq('user_id', userId).in('id', ids.slice(i, i + 100)).abortSignal(signal)
+        if (error) throw error
+        rows.push(...(data as unknown as WineRow[]))
+      }
+      return rows.map(wineFromRow)
+    }),
+  )
+}
+
+/** What the wines in the account are recognised by. */
+export async function fetchCellarWines(userId: string): Promise<CellarWine[]> {
+  return withTimeLimit(SAVE_WAIT_MS, async (signal, waitAgain) => {
+    const columns = 'id, name, winery, vintage, region, status, tried_on, rating, rating_enjoyment, rating_scale'
+    const rows = await readCellar(userId, columns, { signal, onPage: waitAgain })
+    return rows.map(({ id, name, winery, vintage, region, status, ...row }) => ({
+      id, name, winery, vintage, region, status: wineStatusFromRow(status), triedOn: normalizeTriedOn(row.tried_on), ratingEnjoyment: enjoymentFromRow(row),
+    }))
   })
 }
 
@@ -208,28 +268,36 @@ export async function deleteWine(userId: string, wineId: string): Promise<void> 
   }
 }
 
-const UPSERT_BATCH = 500
+/** Wines saved in one request. With more, a try that fails may have saved the first ones. */
+export const UPSERT_BATCH = 500
 
 export async function bulkUpsertWines(
   userId: string,
   wines: Wine[],
   pref?: RankingPreference,
+  { signal, waitAgain }: { signal?: AbortSignal; waitAgain?: WaitAgain } = {},
 ): Promise<Wine[]> {
   if (wines.length === 0) return []
   for (const wine of wines) assertCleanText(wine.notes)
   const prepared = wines.map(ensureWineId)
   const normalized: Wine[] = []
   for (const wine of prepared) {
-    normalized.push(await persistWinePhotos(userId, wine))
+    normalized.push(await persistWinePhotos(userId, wine, signal, waitAgain))
   }
   const resolved = pref ?? resolveRankingPreference()
   const rows = normalized.map((w) => wineToRow(userId, w, resolved))
   await prepareReferralForSession()
+  waitAgain?.()
   // Large imports go up in batches so no single request is too big.
   for (let i = 0; i < rows.length; i += UPSERT_BATCH) {
-    const { error } = await getSupabase().from('wines').upsert(rows.slice(i, i + UPSERT_BATCH))
-    if (error) throw error
+    stopIfCancelled(signal)
+    const batch = rows.slice(i, i + UPSERT_BATCH)
+    waitAgain?.(photoWaitMs(JSON.stringify(batch)))
+    const write = getSupabase().from('wines').upsert(batch)
+    const { error, status } = await (signal ? write.abortSignal(signal) : write)
+    if (error) throw Object.assign(error, { status })
   }
+  waitAgain?.()
   if (rows.some((row) => row.status === 'tried' && Number(row.rating) > 0)) {
     try {
       await retryReferralQualification()

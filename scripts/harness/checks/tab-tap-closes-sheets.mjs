@@ -113,12 +113,17 @@ async function proSheet(options, where) {
 
     // From the import, and with it underneath.
     await tapTab(page, 'More')
-    await button(page, /^Import from Vivino/).click()
+    await button(page, /^Import your wines/).click()
     await page.locator('#import-title').waitFor()
     await page.locator('.modal, [role=dialog]').locator('input[type=file]').first().setInputFiles(HISTORY)
     await page.getByRole('button', { name: 'Go Pro, import all' }).click()
     await pro(page).waitFor()
-    await closes(page, 'Stats', `${where}: Pro over the import`)
+    // The first tap closes only the Pro sheet: the picked file is still there (#877).
+    await tapTab(page, 'Stats')
+    await pro(page).waitFor({ state: 'detached' })
+    await later(300)
+    assert.deepEqual([await page.locator('#import-title').count(), (await seen(page)).bar], [1, 'More'], `${where}: Pro over the import`)
+    await closes(page, 'Stats', `${where}: the import after it`)
 
     // A purchase and a restore held open, ended each way.
     const during = { purchase: '.pro-paywall-footer .btn.primary', restore: /restore/i }
@@ -415,7 +420,7 @@ async function plainSheets(options, where) {
     assert.deepEqual(await kept(page), before, `${where}: the quiz isn't marked as skipped`)
 
     await tapTab(page, 'More')
-    await button(page, /^Import from Vivino/).click()
+    await button(page, /^Import your wines/).click()
     await page.locator('#import-title').waitFor()
     await closes(page, 'Stats', `${where}: the import, Pro`)
 

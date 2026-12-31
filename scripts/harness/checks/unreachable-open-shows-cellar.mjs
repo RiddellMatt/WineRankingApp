@@ -16,7 +16,7 @@ export const check = async () => {
       return withApp({ account, routes }, async (page) => {
         const cellar = await shownCellar(page)
         await watchLaunch(page)
-        const sent = recordData(page)
+        const sent = recordData(page, { fromNextLoad: true })
         await reopenLater(page, () => { down = true })
         await page.locator('.cellar-load-error').filter({ hasText: UNREACHABLE_CELLAR }).waitFor()
         await page.locator('.wine-list .wine-name').first().waitFor()

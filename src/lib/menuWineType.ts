@@ -129,7 +129,7 @@ export interface MenuWineWords {
   /** A producer the scan named separately: only a grape or a place in it counts, never a colour. */
   producer?: string
   /** The menu's blurb. Only a grape in it counts: "white peach and rose petals" isn't a type. */
-  blurb?: string
+  blurb?: string | null
   /** What the scan says: the heading above the wine, or the type the AI returned. */
   section?: WineType | null
 }
@@ -140,7 +140,7 @@ export interface MenuWineKind {
   basis: string
 }
 
-export function menuWineKind({ name, producer = '', blurb = '', section = null }: MenuWineWords): MenuWineKind {
+export function menuWineKind({ name, producer = '', blurb, section = null }: MenuWineWords): MenuWineKind {
   const still = section === 'Red' || section === 'White'
   const wine = name.replace(MARSALA_PLACE, '').replace(still ? PORTO_PLACE : /$^/, '')
   const text = takeAll(plainWords(wine), NAMES).rest
@@ -156,7 +156,7 @@ export function menuWineKind({ name, producer = '', blurb = '', section = null }
   const styles = takeAll(text, STYLES).hits.filter(([phrase]) => (phrase !== 'champagne' || !place) && !(sure && phrase === 'port'))
   // "Cava Rosado" is sparkling first.
   const style = styles.find(([, type]) => type === 'Sparkling') ?? styles[0]
-  const blurbGrape = grapes.length === 0 ? grapesIn(plainWords(blurb)) : null
+  const blurbGrape = grapes.length === 0 ? grapesIn(plainWords(blurb ?? '')) : null
 
   const decide = (): WineType | null => {
     if (style) return style[1]

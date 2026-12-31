@@ -73,7 +73,7 @@ const WISHLIST_FROM = 24
 
 const uuid = (kind, n) => `${String(kind).repeat(8)}-0000-4000-8000-${String(n).padStart(12, '0')}`
 
-function wineRow(n, status, userId, now) {
+export function wineRow(n, status, userId, now) {
   const tried = status === 'tried'
   const bottle = tried ? (n < WISHLIST_FROM ? WINES[n] : null) : WINES[WISHLIST_FROM + n]
   // The free limits come from src/config.ts, so they can outgrow the list.
@@ -95,10 +95,21 @@ const EMPTY_TABLES = new Set([
   'top_list_shares', 'user_badge_tiers', 'user_blocks', 'user_journey_completions', 'user_reports', 'wine_shares',
 ])
 
+/** The most rows Supabase's API gives in one answer, by default (#900). */
+const MAX_ROWS = 1000
+
 const RPC = {
   attach_referral_code: null, claim_signup_event: false, friend_profiles: [], list_my_blocks: [],
-  register_my_device: null, retry_referral_qualification: null, tagged_friend_names: [],
+  // No ticket, so nothing of a guest's is ever handed in (#947). A check that wants one answers these itself.
+  request_guest_move_ticket: null, hand_in_guest_move: false, finish_guest_move: false,
+  register_my_device: null, retry_referral_qualification: null, return_scan: '"none"', tagged_friend_names: [],
 }
+
+/**
+ * A wines answer with other rows. The count goes with them: the app takes rows
+ * short of the count for a cellar that didn't all come.
+ */
+export const withRows = (answer, rows) => ({ ...answer, body: rows, headers: { ...answer.headers, 'content-range': `*/${rows.length}` } })
 
 /** Edge functions with nothing to show. Scans have no default: pass the wines you want in `routes`. */
 const FUNCTIONS = new Set(['log-scan-correction', 'register-push-token'])
@@ -118,13 +129,14 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  * password or browser sign-in opens theirs, and each request is answered for whoever sent it.
  *
  * `clock` is the server's time: the harness's own by default, `Date.now` for a real phone (standIn.mjs).
+ * `sessionSeconds` is asked for each session: how long its token lasts, a day by default.
  * `newProfile` leaves the profile as the database makes it for a new guest, with nothing answered.
  * `aiScan` is what the first account said about scan photos going to Google (#616):
  * 'allowed', so scans run as before, 'off', or 'unset', which asks. The second person has said nothing.
  */
-export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false, googleLogin = false, clock = () => NOW, newProfile = false, aiScan = 'allowed' }) {
+export function createBackend({ account, routes = {}, emailAccount = null, userId = USER_ID, appleLogin = false, googleLogin = false, clock = () => NOW, sessionSeconds = () => 86_400, newProfile = false, aiScan = 'allowed' }) {
   const state = ACCOUNTS[account]
-  const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID, aiScan: 'unset' })
+  const second = emailAccount && createBackend({ account: emailAccount, userId: SECOND_USER_ID, aiScan: 'unset', clock, sessionSeconds })
   const guest = userId === USER_ID && (account === 'guest' || account === 'signed-out')
   const wines = new Map()
   for (let n = 0; n < state.tried; n++) wines.set(uuid(2, n + 1), wineRow(n, 'tried', userId, clock()))
@@ -146,10 +158,11 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
   if (newProfile) Object.assign(profile, { display_name: 'Wine lover', ranking_preference: null })
   const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
   const session = () => {
-    const exp = Math.floor(clock() / 1000) + 86_400
+    const lasts = sessionSeconds()
+    const exp = Math.floor(clock() / 1000) + lasts
     return {
       access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: userId, exp, role: 'authenticated', is_anonymous: user.is_anonymous })}.sig`,
-      refresh_token: `harness-${userId[0]}-${++sessionsGiven}`, token_type: 'bearer', expires_in: 86_400, expires_at: exp, user,
+      refresh_token: `harness-${userId[0]}-${++sessionsGiven}`, token_type: 'bearer', expires_in: lasts, expires_at: exp, user,
     }
   }
 
@@ -191,8 +204,13 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
     }
     if (name === 'wines') {
       if (method === 'GET') {
-        const mine = filter('user_id') === `eq.${userId}`
-        return rows(request, mine ? [...wines.values()].sort((a, b) => b.added_at - a.added_at) : [])
+        if (filter('user_id') !== `eq.${userId}`) return rows(request, [])
+        const after = filter('id')?.match(/^gt\.(.+)$/)?.[1] ?? ''
+        const only = filter('id')?.match(/^in\.\((.*)\)$/)?.[1].replaceAll('"', '').split(',')
+        const byId = filter('order')?.startsWith('id')
+        const asked = [...wines.values()].filter((row) => row.id > after && (!only || only.includes(row.id))).sort((a, b) => (byId ? (a.id < b.id ? -1 : 1) : b.added_at - a.added_at))
+        const answer = rows(request, asked.slice(0, Math.min(Number(filter('limit') ?? MAX_ROWS), MAX_ROWS)))
+        return { ...answer, headers: { 'content-range': `*/${asked.length}` } }
       }
       if (method === 'POST') {
         for (const row of [body].flat()) wines.set(row.id, { ...wines.get(row.id), ...row })
@@ -200,6 +218,9 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
       }
       if (method === 'PATCH') {
         const stored = filter('user_id') === `eq.${userId}` && wines.get(filter('id')?.replace(/^eq\./, ''))
+        // Only while the photos are still these: how a copied photo's address is changed (#947).
+        const photos = filter('photo_urls')
+        if (stored && photos && photos !== `eq.{${stored.photo_urls.map((url) => `"${url}"`).join(',')}}`) return rows(request, [])
         return rows(request, stored ? [Object.assign(stored, body)] : [])
       }
       if (method === 'DELETE') {
@@ -251,6 +272,12 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
 
   return {
     session,
+    /** What the email account's profile says, to change before that person signs in. */
+    emailProfile: second && second.profile,
+    /** And what is in their cellar, by id. */
+    emailWines: second && second.wines,
+    wines,
+    profile,
     handle({ method, url: rawUrl, headers = {}, body = null }) {
       const url = new URL(rawUrl)
       const request = { method, url, headers, body }

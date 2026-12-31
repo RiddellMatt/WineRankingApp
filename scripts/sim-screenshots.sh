@@ -66,7 +66,13 @@
 #                                 (scripts/harness/standIn.mjs). Before anything else, the run
 #                                 shows that this phone can reach it, or names why not, and
 #                                 fails these flows unrun. Afterwards the server has to log
-#                                 "DECANTI_SERVER_CHECK PASS name=<flow>" as well.
+#                                 "DECANTI_SERVER_CHECK PASS name=<flow>" as well. Such a flow can make
+#                                 the server hang, drop, err or give out short sessions:
+#                                   - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=hang').ok}
+#   # store: yes                  with "server: yes": a stand-in for the App Store too, so the Pro
+#                                 sheet has prices. Can't be mixed with other server flows.
+# A flow whose screen is "welcome-offline" can also set the mode "offline", and the app then
+# believes the phone has no connection. That checks layout, never what a phone does.
 # Any DECANTI_LAYOUT, DECANTI_NATIVE or DECANTI_DATA FAIL fails a flow or a screen. A sample
 # screen with a measurement of its own also has to log its PASS.
 # SIM_RUNTIME: run on this iOS version (16.2) and no other.
@@ -285,7 +291,7 @@ check_text() {
 measured() {
   local check missing="" failed
   for check in $1; do
-    wait_for "^DECANTI_[A-Z]+ PASS check=$(sed 's/[$|.]/\\&/g' <<< "$check")${2:+ root=$2}( |\$)" "${MEASURE_WAIT:-10}" || missing="$missing $check"
+    wait_for "^DECANTI_[A-Z]+ PASS check=$(sed 's/[$|.+]/\\&/g' <<< "$check")${2:+ root=$2}( |\$)" "${MEASURE_WAIT:-10}" || missing="$missing $check"
   done
   failed=$(evidence | grep -E '^DECANTI_(LAYOUT|NATIVE|DATA) FAIL ' | tr '\n' ' ' || true)
   [ -z "$missing" ] || PROBLEM="${PROBLEM:+$PROBLEM; }the app never logged a PASS${2:+ at root $2} for:$missing"
@@ -304,7 +310,7 @@ screen_needs() {
     badge-tiers) echo badge-tiers ;;
     quiz) echo quiz-grapes ;;
     first-run) echo empty-cellar ;;
-    welcome) echo welcome ;;
+    welcome | welcome-offline) echo welcome ;;
   esac
 }
 
@@ -342,7 +348,12 @@ resize_open_app() {
 # exactly $2 more times, never crashed, and is running now. $1 names the report.
 relaunched() {
   local opened first="$APP_PID" said=""
-  opened=$(grep -c '^DECANTI_SCREEN opened=' "${EVIDENCE_LOG:-/dev/null}" || true)
+  # The app says so a few seconds after its last start, which can be after the last tap.
+  for _ in $(seq "$OPEN_WAIT"); do
+    opened=$(grep -c '^DECANTI_SCREEN opened=' "${EVIDENCE_LOG:-/dev/null}" || true)
+    [ "$opened" -le "$2" ] || break
+    sleep 1
+  done
   APP_PID=""  # a crash of any of its processes counts
   if CRASH_WAIT=5 crash_report "$OUT/$1-crash.log" > /dev/null; then
     said="the app crashed during the flow ($1-crash.log)"
@@ -534,6 +545,25 @@ keep_hierarchy() {
   PROBLEM="$PROBLEM; what was on screen when a step missed is in $2"
 }
 
+# A simulator that has never typed puts iOS's slide-to-type introduction over its
+# first keyboard, and no key can be tapped (build 6b3308fb3bb6ddfaccf4b96e, iOS 16.4).
+# Before any launch: mark it as shown, and turn slide-to-type off (the setting
+# fastlane's "disable_slide_to_type" writes). Apple documents neither, so this says
+# what it set and goes on: a flow that meets it anyway dismisses it, or names it.
+quiet_keyboard() {
+  local setting domain key value got
+  for setting in "com.apple.keyboard.preferences DidShowContinuousPathIntroduction true" \
+    "com.apple.keyboard.ContinuousPath KeyboardContinuousPathEnabled false"; do
+    read -r domain key value <<< "$setting"
+    if run_limited 60 xcrun simctl spawn "$UDID" defaults write "$domain" "$key" -bool "$value"; then
+      got=$(run_limited 60 xcrun simctl spawn "$UDID" defaults read "$domain" "$key" 2>/dev/null) || got=""
+      echo "$NAME keyboard: set $domain $key to $value, reads back ${got:-nothing}"
+    else
+      echo "$NAME keyboard: couldn't set $domain $key to $value"
+    fi
+  done 2>&1 | tee -a "$OUT/keyboard.log"
+}
+
 # One Maestro flow, $1, at text size $2. Ends in one DECANTI_FLOW line.
 STUCK=0
 run_flow() {
@@ -594,6 +624,9 @@ run_flow() {
         PROBLEM="Maestro stopped with exit code $code; its log is $label.log"
       fi
       [ "$code" -eq 0 ] || keep_hierarchy "$dir" "$label-hierarchy.log"
+      if grep -qF UIContinuousPathIntroductionView "$OUT/$label-hierarchy.log" 2>/dev/null; then
+        PROBLEM="$PROBLEM; iOS's slide-to-type introduction (UIContinuousPathIntroductionView) was over the keyboard when a step missed, so no key under it could be tapped"
+      fi
       # Each flow's launchApp only brings the running app forward, but it would
       # start one that had quit, and the flow could then pass. Only a flow that
       # says how often it restarts the app itself has another rule.
@@ -624,7 +657,7 @@ run_flow() {
 run_maestro() {
   cd "$1"
   export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DISABLE_UPDATE_CHECK=true
-  "$MAESTRO_DIR/maestro/bin/maestro" --device "$UDID" --no-ansi test --test-output-dir "$1" "$2"
+  "$MAESTRO_DIR/maestro/bin/maestro" --device "$UDID" --no-ansi test -e "SERVER=$SERVER_URL" --test-output-dir "$1" "$2"
 }
 
 # For file names: nothing at the default size, so default runs keep their names.
@@ -806,6 +839,7 @@ for want in "${WANTED[@]}"; do
     || stop "The simulator $NAME didn't boot within $BOOT_WAIT seconds, so nothing was checked."
   xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
   INSTALLED=""
+  [ -z "$FLOWS" ] || quiet_keyboard
   # First of all, as it costs least and decides the most.
   if [ -n "$SERVER_FLOWS" ]; then
     prove_server  # Each screen or flow below then installs the app it needs.

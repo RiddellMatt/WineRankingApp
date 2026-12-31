@@ -29,7 +29,7 @@ The UX tester walks each change as each person who would plausibly meet it. The 
 - **Checks before a pull request:** `npx tsc -b`, `npm test`, `npm run lint` (warnings must not go up), `npm run build`.
 - **Screen sizes and themes:** 375×667 and 430×932, in the Red and White themes.
 - **Render harness:** `scripts/harness/` opens the real app in Chromium with a fake backend, in any account state, theme, size, text size, offline, with the iOS tab bar, a toast or the Pro sheet's price footer. Use it instead of writing your own set-up: `docs/RENDER_HARNESS.md`.
-- **Slow suite:** `npm run harness:check` runs every harness check, about 14 minutes. Roles run only the checks a change touches (`npm run harness:check -- <words from their names>`). The main session runs the full suite once per pull request, before the gate, and only when the change can affect the app or the harness.
+- **Slow suite:** `npm run harness:check` runs every harness check, about 14 minutes. Roles run only the checks a change touches (`npm run harness:check -- <words from their names>`). The main session has the full suite run once per pull request, before the gate, and only when the change can affect the app or the harness: on GitHub, by adding the label `run:harness` to the pull request, or itself when that is switched off (`docs/RENDER_HARNESS.md`, "On GitHub").
 - **Design rules:** `DESIGN.md`, and the `no-ui-slop` skill for any UI work (`CLAUDE.md`).
 - **Test account:** `testdecanti@gmail.com` (Pro, seeded cellar). Password from the `DECANTI_TEST_PASSWORD` environment variable; never write it anywhere. Ask Matt before resetting or reseeding it.
 - **Free test account:** `testdecanti+free@gmail.com` ("Freetester"; free plan, AI scans used up) for the basic on-device scan and the free-plan limits. Its password is stored nowhere: a session that needs it sets a fresh random one through Supabase SQL and keeps it in the scratchpad only (`CLAUDE.md`, "Test account"). Never write it anywhere.
@@ -53,6 +53,7 @@ Roles, the skeptic included, have raised each of these as a missing feature. The
 
 - **Head-to-head ranking is same-night only.** "Which did you like more?" is asked only about bottles from the same night or the same week (`src/lib/sameNight.ts`, `COMPARE_WINDOW_DAYS`). A restaurant is a distinct memory; a wine from a month ago isn't, so a comparison across nights is a guess. The ranked list comes from each wine's score, nudged by those answers. Don't propose Beli-style comparisons across the whole cellar, and don't describe Decanti as "Beli for wine" in store or ad copy (`docs/DESIGN_REVIEW.md`; Matt, 2026-12-23).
 - **Wine only.** Decanti doesn't add beer or spirits. Being built only for wine is part of the pitch against Untappd, which added wine in October 2026 (Matt, 2026-12-23).
+- **Guest bugs before launch** (Matt, 2026-12-30): only fix one that permanently loses data, exposes private data, or stops someone trying the app or signing up. Moving a guest's wines into an account that already exists is rare, and nobody has needed it yet: its other bugs wait, labelled `next:later`, until real people use it after launch.
 
 ## Positioning (2026-12-23 research)
 

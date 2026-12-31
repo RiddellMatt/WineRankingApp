@@ -1,169 +1,134 @@
-import { useState } from 'react'
-import type { BottlePriceBand } from '../lib/insightHero'
-import { formatScoreAverage } from '../lib/scoreScale'
+import type { CSSProperties } from 'react'
+import type { BottlePriceBand, PricedBottle, ScoreSpread } from '../lib/insightHero'
+import { allSingles, gapText, wineCount, type GroupDatum } from '../lib/insightGroups'
+import { formatAverageNumber } from '../lib/scoreScale'
 
-export interface GroupDatum {
-  label: string
-  count: number
-  avg: number
+const TYPE_COLORS: Record<string, string> = {
+  Red: 'var(--type-red)',
+  White: 'var(--type-white)',
+  'Rosé': 'var(--type-rose)',
+  Sparkling: 'var(--type-sparkling)',
+  Orange: 'var(--type-orange)',
+  Dessert: 'var(--type-dessert)',
+  Fortified: 'var(--type-fortified)',
 }
 
-const TYPE_CHART_COLORS: Record<string, string> = {
-  Red: '#c44d66',
-  White: '#d4c48a',
-  'Rosé': '#e89ab0',
-  Sparkling: '#9ec4e8',
-  Orange: '#e8a86a',
-  Dessert: '#c9a0dc',
-  Fortified: '#8b7355',
-}
+const typeColor = (label: string) => TYPE_COLORS[label] ?? 'var(--text-faint)'
 
-const FALLBACK_SLICE_COLOR = '#6a4a52'
+/** Distance between two dots on the same score, and the room a range has for them (px). */
+const DOT_PITCH = 9.5
+const DOT_ROOM = 44
 
-function sliceColor(label: string): string {
-  return TYPE_CHART_COLORS[label] ?? FALLBACK_SLICE_COLOR
-}
-
-export function TypeMixDonut({ data, total }: { data: GroupDatum[]; total: number }) {
-  if (total === 0) {
-    return <p className="insight-empty-copy">Log wines with a type to see your mix.</p>
-  }
-
-  let cursor = 0
-  const stops = data
-    .filter((d) => d.count > 0)
-    .map((d) => {
-      const pct = (d.count / total) * 100
-      const start = cursor
-      cursor += pct
-      return `${sliceColor(d.label)} ${start}% ${cursor}%`
-    })
-
-  const gradient = stops.length > 0 ? `conic-gradient(from -90deg, ${stops.join(', ')})` : undefined
-
-  return (
-    <div className="type-mix-chart">
-      <div
-        className="type-mix-donut"
-        style={gradient ? { background: gradient } : undefined}
-        role="img"
-        aria-label={`Wine types: ${data.map((d) => `${d.label} ${d.count}`).join(', ')}`}
-      >
-        <div className="type-mix-donut-hole">
-          <span className="type-mix-total">{total}</span>
-          <span className="type-mix-total-label">bottles</span>
-        </div>
-      </div>
-      <ul className="type-mix-legend">
-        {data.map((d) => (
-          <li key={d.label}>
-            <span className="type-mix-swatch" style={{ background: sliceColor(d.label) }} aria-hidden />
-            <span className="type-mix-legend-label">{d.label}</span>
-            <span className="type-mix-legend-value">
-              {d.count}
-              <span className="type-mix-legend-avg">{formatScoreAverage(d.avg)} avg</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
+/** Wines with the same score sit side by side, closer together when there are many. */
+function dotOffsets(wines: PricedBottle[]): { wine: PricedBottle; offset: number }[] {
+  const byScore = new Map<number, PricedBottle[]>()
+  for (const wine of wines) byScore.set(wine.enjoyment, [...(byScore.get(wine.enjoyment) ?? []), wine])
+  return [...byScore.values()].flatMap((row) => {
+    const pitch = Math.min(DOT_PITCH, DOT_ROOM / Math.max(row.length - 1, 1))
+    return row
+      .sort((a, b) => a.price - b.price)
+      .map((wine, index) => ({ wine, offset: (index - (row.length - 1) / 2) * pitch }))
+  })
 }
 
 /**
- * How many wines landed on each whole score, 1–10, as a line: the shape of
- * your ratings (usually a hump around your typical score) reads at a glance.
- * Tap a point to read its count; until then the readout names the peak.
+ * Every priced and scored wine as a dot over its price range, with each range's
+ * average. The scale starts near the lowest score and says so on the axis:
+ * dots compare by position, so it needs no zero.
  */
-export function RatingLineChart({
-  histogram,
-  maxValue,
+export function PriceScorePlot({
+  bands,
+  sweetSpot,
+  valueId,
+  splurgeId,
 }: {
-  histogram: { label: string; value: number; display: string }[]
-  maxValue: number
+  bands: BottlePriceBand[]
+  sweetSpot: string | null
+  valueId?: string
+  splurgeId?: string
 }) {
-  const [selected, setSelected] = useState<number | null>(null)
-  const total = histogram.reduce((sum, d) => sum + d.value, 0)
-  const peakIndex = histogram.reduce(
-    (best, d, i) => (d.value > histogram[best].value ? i : best),
-    0,
-  )
-  const n = histogram.length
-  // Percent coordinates; the top 12% stays clear so the peak dot isn't clipped.
-  const points = histogram.map((d, i) => ({
-    x: ((i + 0.5) / n) * 100,
-    y: 100 - (maxValue > 0 ? (d.value / maxValue) * 88 : 0),
-  }))
-  const line = points.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x},${pt.y}`).join(' ')
-  const area = `${line} L${points[n - 1].x},100 L${points[0].x},100 Z`
-
-  const wines = (count: number) => (count === 1 ? '1 wine' : `${count} wines`)
-  const shown = selected ?? peakIndex
-  const readout =
-    total === 0
-      ? 'No ratings yet'
-      : selected == null
-        ? `Most often ${histogram[peakIndex].label} · ${wines(histogram[peakIndex].value)}`
-        : `Rated ${histogram[selected].label} · ${wines(histogram[selected].value)}`
+  const lowest = Math.min(...bands.flatMap((band) => band.wines.map((wine) => wine.enjoyment)))
+  const step = lowest >= 6 ? 1 : 2
+  const floor = Math.min(6, Math.floor(lowest / step) * step)
+  const at = (score: number) => `${((score - floor) / (10 - floor)) * 100}%`
+  const ticks: number[] = []
+  for (let tick = floor; tick <= 10; tick += step) ticks.push(tick)
 
   return (
-    <div className="rating-line-chart">
-      <p className="rating-line-readout" aria-live="polite">
-        {readout}
-      </p>
-      <div className="rating-line-plot">
-        <svg
-          className="rating-line-svg"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <line className="rating-line-baseline" x1="0" y1="100" x2="100" y2="100" />
-          {total > 0 && <path className="rating-line-area" d={area} />}
-          <path className="rating-line-path" d={line} />
-        </svg>
-        {histogram.map((d, i) => (
-          <button
-            type="button"
-            key={d.label}
-            className={`rating-line-point${i === shown && total > 0 ? ' is-shown' : ''}${
-              d.value === 0 ? ' is-zero' : ''
-            }`}
-            style={{ left: `${points[i].x}%`, top: `${points[i].y}%`, width: `${100 / n}%` }}
-            aria-label={`Rated ${d.label}: ${wines(d.value)}`}
-            aria-pressed={selected === i}
-            onClick={() => setSelected((cur) => (cur === i ? null : i))}
-          >
-            <span className="rating-line-dot" aria-hidden="true" />
-          </button>
+    <div className="price-plot">
+      <div className="price-plot-grid" aria-hidden="true">
+        {ticks.map((tick) => (
+          <div className="price-plot-line" style={{ bottom: at(tick) }} key={tick}>
+            <span>{tick}</span>
+          </div>
         ))}
       </div>
-      <div className="rating-line-labels" aria-hidden="true">
-        {histogram.map((d) => (
-          <span key={d.label}>{d.label}</span>
+      <ol role="list" className="price-plot-bands" aria-label="Average enjoyment by bottle price">
+        {bands.map((band) => (
+          <li className={`price-band${band.label === sweetSpot ? ' is-sweet' : ''}`} key={band.label}>
+            <div className="price-band-plot" aria-hidden="true">
+              {/* One wine is not an average: its dot says it all. */}
+              {band.avg != null && band.count > 1 && (
+                <span className="price-average" style={{ bottom: at(band.avg) }} />
+              )}
+              {dotOffsets(band.wines).map(({ wine, offset }) => {
+                // One wine can be both: it gets both marks.
+                const marks = [wine.id === splurgeId && ' is-splurge', wine.id === valueId && ' is-value'].filter(Boolean)
+                return (marks.length ? marks : ['']).map((mark) => (
+                  <span
+                    className={`price-dot${mark}${marks.length > 1 ? ' is-both' : ''}`}
+                    style={{ bottom: at(wine.enjoyment), left: `calc(50% + ${offset}px)` }}
+                    key={`${wine.id}${mark}`}
+                  />
+                ))
+              })}
+            </div>
+            <span className="price-band-label">{band.label}</span>
+            <span className="price-band-avg">
+              {band.avg != null && (
+                <>
+                  {formatAverageNumber(band.avg)}
+                  <span className="visually-hidden">
+                    {band.label === sweetSpot ? ' out of 10, your sweet spot,' : ' out of 10,'}
+                  </span>
+                </>
+              )}
+            </span>
+            <span className="price-band-count">{band.count === 0 ? 'No wines' : wineCount(band.count)}</span>
+          </li>
         ))}
-      </div>
+      </ol>
     </div>
   )
 }
 
-export function BottlePriceBands({ bands }: { bands: BottlePriceBand[] }) {
+/** How many wines landed on each whole score, 1 to 10. Scores are counted, so columns, not a line. */
+export function ScoreColumns({ spread, showPeaks }: { spread: ScoreSpread; showPeaks: boolean }) {
+  const most = Math.max(...spread.counts, 1)
+  // A small cellar gets a low chart, not one wine as a tall column.
+  const room = Math.min(most * 26, 104)
   return (
-    <ol className="price-band-list" aria-label="Average enjoyment by bottle price">
-      {bands.map((band) => {
-        const width = band.avg == null ? 0 : Math.max((band.avg / 10) * 100, 6)
-        const countLabel = band.count === 1 ? '1 bottle' : `${band.count} bottles`
+    <ol
+      role="list"
+      className="score-columns"
+      aria-label="Wines on each score"
+      style={{ '--column-room': `${room}px` } as CSSProperties}
+    >
+      {spread.counts.map((count, index) => {
+        const score = index + 1
         return (
-          <li className={`price-band-row${band.count === 0 ? ' is-empty' : ''}`} key={band.label}>
-            <span className="price-band-label">{band.label}</span>
-            <div className="insight-ranked-track" aria-hidden="true">
-              {width > 0 && <div className="insight-ranked-fill" style={{ width: `${width}%` }} />}
-            </div>
-            <span className="price-band-meta">
-              <span className="price-band-score">
-                {band.avg == null ? '—' : formatScoreAverage(band.avg)}
-              </span>
-              <span className="price-band-count">{countLabel}</span>
+          <li className={`score-column${showPeaks && spread.peaks.includes(score) ? ' is-peak' : ''}`} key={score}>
+            <span className="visually-hidden">{`Score ${score}: ${wineCount(count)}`}</span>
+            <span className="score-column-plot" aria-hidden="true">
+              {count > 0 && (
+                <>
+                  <span className="score-column-count">{count}</span>
+                  <span className="score-column-bar" style={{ height: `${(count / most) * room}px` }} />
+                </>
+              )}
+            </span>
+            <span className="score-column-label" aria-hidden="true">
+              {score}
             </span>
           </li>
         )
@@ -172,45 +137,102 @@ export function BottlePriceBands({ bands }: { bands: BottlePriceBand[] }) {
   )
 }
 
-export function RankedBreakdown({
-  title,
-  data,
-  emptyHint,
-}: {
-  title: string
-  data: GroupDatum[]
-  emptyHint: string
-}) {
-  if (data.length === 0) {
-    return <p className="insight-empty-copy">{emptyHint}</p>
-  }
-
-  // Same layout as the price bands: the bar is the average score out of 10,
-  // and the count sits under it, so one-bottle groups don't all look equal.
+/** The cellar's mix as one bar. The table under it names every type and its count. */
+export function TypeMixBar({ data }: { data: GroupDatum[] }) {
   return (
-    <ol className="insight-ranked-list" aria-label={title}>
-      {data.map((d, index) => (
-        <li className="insight-ranked-row" key={d.label}>
-          <span className="insight-ranked-rank">{index + 1}</span>
-          <div className="insight-ranked-main">
-            <span className="insight-ranked-label" title={d.label}>
-              {d.label}
-            </span>
-            <div className="insight-ranked-track" aria-hidden="true">
-              {d.avg > 0 && (
-                <div
-                  className="insight-ranked-fill"
-                  style={{ width: `${Math.max((d.avg / 10) * 100, 6)}%` }}
-                />
-              )}
-            </div>
-          </div>
-          <span className="insight-ranked-meta">
-            <span className="insight-ranked-score">{d.avg > 0 ? formatScoreAverage(d.avg) : '—'}</span>
-            <span className="insight-ranked-count">{d.count === 1 ? '1 wine' : `${d.count} wines`}</span>
-          </span>
-        </li>
+    <div className="type-mix" aria-hidden="true">
+      {data.map((d) => (
+        <span key={d.label} style={{ flexGrow: d.count, background: typeColor(d.label) }} />
       ))}
-    </ol>
+    </div>
+  )
+}
+
+/** Below this many scored wines, "above your average" says nothing. */
+const SCALE_MIN_RATED = 3
+
+/**
+ * Groups with their count and average score. The bar is the distance from the
+ * person's own average, because averages of 7 to 9 look alike from zero.
+ */
+export function AverageTable({
+  name,
+  caption,
+  data,
+  overall,
+  ratedTotal,
+  reach,
+  swatches = false,
+}: {
+  name: string
+  caption: string
+  data: GroupDatum[]
+  overall: number
+  ratedTotal: number
+  /** The distance from the average that fills half the column, shared by all tables. */
+  reach: number
+  swatches?: boolean
+}) {
+  // One wine each: a list of single scores, so no bars, no averages, no repeated count.
+  const singles = !swatches && allSingles(data)
+  const scale = !singles && ratedTotal >= SCALE_MIN_RATED && data.length > 1
+  return (
+    <table className="insight-table">
+      <caption className="visually-hidden">{caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{name}</th>
+          {scale && (
+            <th scope="col" className="is-scale">
+              Against your average
+            </th>
+          )}
+          <th scope="col" className="is-figure">
+            {singles ? 'Score' : 'Average'}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.map((d) => {
+          const gap = d.avg - overall
+          const shown = gapText(d.avg, overall)
+          return (
+            <tr key={d.label}>
+              <th scope="row">
+                {swatches && (
+                  <span className="type-swatch" style={{ background: typeColor(d.label) }} aria-hidden="true" />
+                )}
+                {d.label}
+                {!singles && (
+                  <span className="insight-table-count">
+                    {wineCount(d.count)}
+                    {d.rated > 0 && d.rated < d.count ? `, ${d.rated} scored` : ''}
+                  </span>
+                )}
+              </th>
+              {scale && (
+                <td className="is-scale">
+                  {d.rated > 0 && (
+                    <>
+                      {shown !== '0.0' && <span
+                        className={`average-bar${gap < 0 ? ' is-below' : ''}${d.rated === 1 ? ' is-single' : ''}`}
+                        style={{ width: `${Math.min(Math.abs(gap) / reach, 1) * 46}%` }}
+                        aria-hidden="true"
+                      />}
+                      <span className="visually-hidden">
+                        {shown === '0.0' ? 'the same' : `${shown} ${gap < 0 ? 'below' : 'above'}`}
+                      </span>
+                    </>
+                  )}
+                </td>
+              )}
+              <td className={`is-figure${d.rated > 0 ? '' : ' is-missing'}`}>
+                {d.rated > 0 ? formatAverageNumber(d.avg) : 'No score'}
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
   )
 }

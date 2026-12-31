@@ -17,7 +17,8 @@ export const check = async () => {
     await startSignIn(page, signInTitle)
     await finishSignIn(page)
     await page.getByText('Bring your wines with you?').waitFor({ timeout: 8000 })
-    await tap(page, 'Not now')
+    // This account is full (#897).
+    await tap(page, 'Keep for later')
     await store.asked(1)
     const name = await openEditProfile(page)
     const save = page.getByRole('button', { name: 'Save name' })

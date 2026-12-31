@@ -86,6 +86,14 @@
   --text-faint: #a08490;
   --score-text-tint: #ffffff;
   --score-text-amount: 42%;
+  /* The wine types on Stats: the colour in the glass, 3:1 on the background. */
+  --type-red: #c44d66;
+  --type-white: #d4c48a;
+  --type-rose: #e89ab0;
+  --type-sparkling: #9ec4e8;
+  --type-orange: #e8a86a;
+  --type-dessert: #c9a0dc;
+  --type-fortified: #8b7355;
 }
 
 [data-theme='light'] {
@@ -117,6 +125,13 @@
   --score-text-tint: #000000;
   /* 35% keeps mid-scale yellows (5–6) above 4.5:1 on white. */
   --score-text-amount: 35%;
+  --type-red: #9b2c44;
+  --type-white: #9c8536;
+  --type-rose: #cf6484;
+  --type-sparkling: #4c86ba;
+  --type-orange: #c06f22;
+  --type-dessert: #9561b0;
+  --type-fortified: #6b553a;
 }
 
 * {
@@ -1417,74 +1432,6 @@ a.icon-btn {
   content: '';
   position: absolute;
   inset: -0.375rem 0;
-}
-
-/* ── Stats ──────────────────────────────────────────── */
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.9rem;
-  margin-bottom: 1.5rem;
-}
-
-.stat {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.9rem 1.1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.stat-link {
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  width: 100%;
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-}
-
-.stat-link:hover {
-  border-color: var(--accent);
-  background: var(--surface-hover);
-}
-
-.stat-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.stat-value {
-  font-family: var(--font-display);
-  font-size: var(--fs-24);
-  font-weight: 700;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.stat-best {
-  font-size: var(--fs-17);
-  line-height: 1.9rem;
-}
-
-.stat-label {
-  color: var(--text-dim);
-  font-size: var(--fs-13);
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-/* Hero labels arrive lowercase ("your usual score"). */
-.stat-label::first-letter {
-  text-transform: uppercase;
 }
 
 /* ── Free limit banner ──────────────────────────────── */
@@ -5204,399 +5151,541 @@ html.app-scroll-locked.native-app .content {
   min-width: 1.5rem;
 }
 
-/* ── Insights ───────────────────────────────────────── */
+/* ── Stats ────────────────────────────────────────────── */
 
-.insights-lead {
-  margin: 0 0 0.85rem;
+.insights {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.insights h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.insights p {
+  margin: 0;
+}
+
+.insight-note {
+  font-size: var(--fs-13);
+  line-height: 1.45;
+  color: var(--text-dim);
+  text-wrap: pretty;
+}
+
+.insight-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+
+.insight-head {
+  display: grid;
+  gap: 0.3rem;
+}
+
+/* The answer first: the finding, the two averages, the wines behind them. */
+.insight-lead {
   font-size: var(--fs-15);
+  line-height: 1.4;
   color: var(--text-dim);
 }
 
-.insight-hero {
-  display: grid;
-  grid-template-columns: 1.15fr 1fr;
+.insight-lead strong {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.insight-answer {
   gap: 0.9rem;
-  margin-bottom: 0.9rem;
 }
 
-.insight-empty-copy {
-  margin: 0;
-  font-size: var(--fs-15);
-  color: var(--text-dim);
-}
-
-.rating-line-chart {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.rating-line-readout {
-  margin: 0;
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.rating-line-plot {
-  position: relative;
-  height: 7.5rem;
-}
-
-.rating-line-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.rating-line-baseline {
-  stroke: var(--border);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-
-.rating-line-area {
-  fill: color-mix(in srgb, var(--accent) 12%, transparent);
-  stroke: none;
-}
-
-.rating-line-path {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-}
-
-/* Each point is a 44pt-tall tap target centred on its dot. */
-.rating-line-point {
-  position: absolute;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  transform: translate(-50%, -50%);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.rating-line-point:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -4px;
-  border-radius: 8px;
-}
-
-.rating-line-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--surface);
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-
-.rating-line-point.is-zero .rating-line-dot {
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1.5px var(--text-faint);
-}
-
-.rating-line-point.is-shown .rating-line-dot {
-  transform: scale(1.5);
-}
-
-.rating-line-labels {
-  display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  font-size: var(--fs-11);
-  color: var(--text-faint);
-  text-align: center;
+.insights .insight-answer h2 {
+  font-size: var(--fs-24);
   line-height: 1.2;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .rating-line-dot {
-    transition: none;
-  }
-}
-
-.type-mix-chart {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem 1.25rem;
-}
-
-.type-mix-donut {
-  width: 7.5rem;
-  height: 7.5rem;
-  border-radius: 50%;
-  position: relative;
-  flex-shrink: 0;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-}
-
-.type-mix-donut-hole {
-  position: absolute;
-  inset: 22%;
-  border-radius: 50%;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 0.2rem;
-  line-height: 1.15;
-}
-
-.type-mix-total {
-  font-family: var(--font-display);
-  font-size: var(--fs-22);
-  font-weight: 700;
-}
-
-.type-mix-total-label {
-  font-size: var(--fs-11);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-faint);
-}
-
-.type-mix-legend {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  flex: 1 1 8.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  min-width: 0;
-}
-
-.type-mix-legend li {
+.insight-versus {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: var(--fs-13);
-}
-
-.type-mix-swatch {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-
-.type-mix-legend-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.type-mix-legend-value {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.05rem;
-}
-
-.type-mix-legend-avg {
-  font-size: var(--fs-11);
-  font-weight: 500;
-  color: var(--text-faint);
-}
-
-.insight-ranked-list {
-  list-style: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
-  padding: 0;
+}
+
+.insight-versus > div {
   display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
 }
 
-.insight-ranked-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.5rem 0.65rem;
-  align-items: end;
+.insight-versus > div + div {
+  padding-left: 1rem;
+  border-left: 1px solid var(--border);
 }
 
-.insight-ranked-rank {
-  font-size: var(--fs-12);
-  font-weight: 700;
-  color: var(--text-faint);
-  width: 1.1rem;
-  text-align: right;
-  align-self: center;
-}
-
-.insight-ranked-main {
-  min-width: 0;
-}
-
-.insight-ranked-label {
-  display: block;
+.insight-versus dt {
   font-size: var(--fs-13);
-  font-weight: 600;
-  margin-bottom: 0.25rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.insight-ranked-track {
-  height: 0.35rem;
-  border-radius: 999px;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-
-.insight-ranked-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--accent);
-  min-width: 4px;
-}
-
-.insight-ranked-meta {
-  font-size: var(--fs-13);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.05rem;
-  color: var(--text);
-  min-width: 3.4rem;
-}
-
-.insight-ranked-score {
-  font-size: var(--fs-13);
-  font-weight: 700;
-  color: var(--text);
-}
-
-.insight-ranked-count {
-  font-size: var(--fs-11);
-  font-weight: 500;
-  color: var(--text-faint);
-}
-
-.insights .stats {
-  grid-template-columns: repeat(4, 1fr);
-}
-
-.insights .stats > .stat:not(.stat-feature) .stat-value {
-  font-size: var(--fs-22);
-  line-height: 1.2;
-  white-space: normal;
-}
-
-.insights .stat.stat-feature {
-  text-align: left;
-  padding: 1.05rem 1.15rem;
-  min-height: 5.25rem;
-}
-
-.insights .stat-feature .stat-value {
-  white-space: normal;
-  overflow: visible;
-  text-overflow: unset;
   line-height: 1.35;
-  font-size: var(--fs-17);
-}
-
-.insight-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.1rem 1.3rem 1.2rem;
-  margin-bottom: 0.9rem;
-}
-
-.insight-card h3 {
-  font-family: var(--font-display);
-  margin: 0 0 0.9rem;
-  font-size: var(--fs-17);
-}
-
-.insight-card-lead {
-  margin: -0.45rem 0 0.85rem;
-  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
-.price-band-list {
-  list-style: none;
+.insight-versus dt > span {
+  display: block;
+}
+
+.insight-versus dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-34);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* Price against enjoyment. Sizes of marks are px: they are drawing, not text. */
+.price-plot {
+  --plot-height: 156px;
+  --axis: 1.4rem;
+  position: relative;
+  margin-top: 0.5rem;
+  padding-left: var(--axis);
+}
+
+.price-plot-grid {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--plot-height);
+}
+
+.price-plot-line {
+  position: absolute;
+  right: 0;
+  left: var(--axis);
+  border-top: 1px solid var(--border);
+}
+
+.price-plot-line > span {
+  position: absolute;
+  right: 100%;
+  width: var(--axis);
+  font-size: var(--fs-11);
+  line-height: 1;
+  color: var(--text-faint);
+  transform: translateY(-50%);
+}
+
+.price-plot-bands {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: var(--plot-height) auto auto auto;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
+  list-style: none;
 }
 
-.price-band-row {
+.price-band {
   display: grid;
-  grid-template-columns: 5.6rem minmax(0, 1fr) auto;
-  gap: 0.55rem;
-  align-items: center;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  text-align: center;
+  line-height: 1.25;
 }
 
-.price-band-row.is-empty {
-  opacity: 0.55;
+.price-band.is-sweet {
+  border-radius: 0 0 10px 10px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.price-band-plot {
+  position: relative;
+  width: 100%;
 }
 
 .price-band-label {
-  font-size: var(--fs-13);
-  font-weight: 600;
+  align-self: end;
+  padding: 0.6rem 0.1rem 0;
+  /* Five columns share the width: past 3.5vw a range would break in two. */
+  font-size: min(var(--fs-12), 3.5vw);
+  color: var(--text-dim);
 }
 
-.price-band-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.05rem;
-  min-width: 3.4rem;
-}
-
-.price-band-score {
-  font-size: var(--fs-13);
+.price-band-avg {
+  padding-top: 0.1rem;
+  font-size: var(--fs-17);
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-
-.price-band-row.is-empty .price-band-score {
-  color: var(--text-faint);
-  font-weight: 600;
 }
 
 .price-band-count {
-  font-size: var(--fs-11);
-  font-weight: 500;
+  padding: 0 0.1rem 0.5rem;
+  font-size: var(--fs-12);
   color: var(--text-faint);
 }
 
-.insight-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.9rem;
+.price-average {
+  /* Over the dots, so a crowded range keeps its average. */
+  z-index: 1;
+  position: absolute;
+  right: 5px;
+  left: 5px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: translateY(50%);
 }
 
-.insight-grid .insight-card {
-  margin-bottom: 0;
+.price-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  box-shadow: 0 0 0 1.5px var(--bg);
+  transform: translate(-50%, 50%);
+}
+
+/* The two wines named under the chart, marked the same way in both places. */
+.price-dot.is-value,
+.insight-mark.is-value {
+  z-index: 2;
+  width: 13px;
+  height: 13px;
+  border: 3.5px solid var(--text);
+  background: var(--bg);
+}
+
+.price-dot.is-splurge,
+.insight-mark.is-splurge {
+  z-index: 2;
+  width: 11px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--text);
+  transform: translate(-50%, 50%) rotate(45deg);
+}
+
+/* One wine with both marks: the ring goes round the diamond. */
+.price-dot.is-value.is-both {
+  width: 21px;
+  height: 21px;
+  border-width: 2.5px;
+}
+
+.price-dot.is-splurge.is-both {
+  z-index: 3;
+}
+
+.insight-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+.insight-plot-title + .price-plot {
+  margin-top: 0;
+}
+
+.insight-key .insight-mark {
+  flex: none;
+}
+
+.insight-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.insight-key-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.insight-key-average {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.insight-key-sweet {
+  width: 12px;
+  height: 14px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+}
+
+.insight-sweet {
+  font-size: var(--fs-15);
+  line-height: 1.4;
+  color: var(--text-dim);
+  text-wrap: pretty;
+}
+
+.insight-sweet strong {
+  color: var(--text);
+}
+
+/* The one card: two rows that open their lists. */
+.insight-picks {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.stat-feature {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.8rem 0.85rem 0.8rem 1rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stat-feature + .stat-feature {
+  border-top: 1px solid var(--border);
+}
+
+.stat-feature:active {
+  background: var(--surface-hover);
+}
+
+@media (hover: hover) {
+  .stat-feature:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.stat-feature:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
+  border-radius: var(--radius);
+}
+
+.stat-feature .ui-icon {
+  color: var(--text-faint);
+}
+
+.insight-mark {
+  justify-self: center;
+  border-radius: 50%;
+}
+
+.insight-mark.is-value {
+  background: transparent;
+}
+
+.insight-mark.is-splurge {
+  transform: rotate(45deg);
+}
+
+.insight-pick-name {
+  display: block;
+  font-size: var(--fs-16);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.insight-pick-why {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+/* How many wines on each whole score: separate columns, counts on top. */
+.score-columns {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.score-column-plot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: calc(var(--column-room) + 1.4rem);
+  border-bottom: 1px solid var(--text-faint);
+}
+
+.score-column-count {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1.4rem;
+}
+
+.score-column-bar {
+  width: min(24px, 100% - 6px);
+  border-radius: 2px 2px 0 0;
+  background: var(--text-faint);
+}
+
+.score-column.is-peak .score-column-bar {
+  background: var(--accent);
+}
+
+.score-column-label {
+  display: block;
+  padding-top: 0.35rem;
+  font-size: var(--fs-12);
+  color: var(--text-dim);
+}
+
+/* What you drink: one bar for the mix, then the same table as places and grapes. */
+.type-mix {
+  display: flex;
+  gap: 2px;
+  height: 20px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.type-mix > span {
+  flex-basis: 0;
+  min-width: 4px;
+}
+
+.type-swatch {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.5rem;
+  border-radius: 2px;
+}
+
+.insight-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  line-height: 1.3;
+}
+
+.insight-table thead th {
+  padding: 0 0 0.5rem;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--text-dim);
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.insight-table .is-scale {
+  position: relative;
+  width: 29%;
+  text-align: center;
+}
+
+.insight-table .is-figure {
+  width: 21%;
+  text-align: right;
+}
+
+/* Two figure columns side by side need a gap, and the room for it. */
+.insight-table .is-figure + .is-figure {
+  width: 26%;
+  padding-left: 0.5rem;
+}
+
+.insight-table tbody th,
+.insight-table tbody td {
+  height: 44px;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.insight-table tbody th {
+  padding-right: 0.75rem;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
+.insight-table-count {
+  display: block;
+  font-size: var(--fs-13);
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.insight-table tbody .is-figure {
+  font-size: var(--fs-17);
+  font-weight: 700;
+}
+
+.insight-table tbody .is-figure.is-missing {
+  font-size: var(--fs-13);
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+/* The person's average runs down the table; bars leave it to either side. */
+.insight-table tbody .is-scale::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 1px solid var(--text-faint);
+}
+
+.average-bar {
+  position: absolute;
+  top: calc(50% - 5px);
+  left: 50%;
+  height: 10px;
+  min-width: 2px;
+  border: 1.5px solid var(--accent);
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+.average-bar.is-below {
+  right: 50%;
+  left: auto;
+  border-color: var(--text-faint);
+  border-radius: 2px 0 0 2px;
+  background: var(--text-faint);
+}
+
+.average-bar.is-single {
+  background: transparent;
+}
+
+.insight-breakdowns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+}
+
+@media (min-width: 700px) {
+  .insight-breakdowns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .empty.locked {
@@ -7435,21 +7524,6 @@ html.show-banner-ad .account-panel {
     margin-top: 0.05rem;
     max-width: 100%;
     white-space: nowrap;
-  }
-
-  .stats:not(.stats-cellar),
-  .insights .stats,
-  .insight-grid,
-  .insight-hero {
-    grid-template-columns: 1fr;
-  }
-
-  .insights .stats {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .insights .stat.stat-feature {
-    grid-column: 1 / -1;
   }
 
   .wine-card {
@@ -10295,6 +10369,12 @@ html.native-ios-tab-bar .user-guide-card {
   grid-column: 1 / -1;
 }
 
+/* --safe-bottom already ends at the native tab bar's top edge, so the offer's
+   last row needs its own room above the bar (#897). */
+html.native-ios-tab-bar .upload-local-sheet {
+  padding-bottom: calc(var(--safe-bottom) + 1.1rem - var(--text-growth));
+}
+
 /* ── Cellar: one-line summary, search row, filter chips ─────────────── */
 
 .cellar-summary {
@@ -11395,6 +11475,7 @@ button.predicted-score.is-locked {
 
 .import-sheet {
   max-height: 90dvh;
+  padding-top: calc(0.65rem - var(--text-growth) * 0.6);
   overflow-y: auto;
 }
 
@@ -11406,8 +11487,63 @@ button.predicted-score.is-locked {
   padding: 0.7rem 0.9rem;
 }
 
+/* What a file needs and what else is read, on the first screen. */
+.import-fields {
+  margin: 0 0 0.85rem;
+  font-size: var(--fs-15);
+  line-height: 1.4;
+}
+
+.import-fields dt {
+  font-weight: 600;
+}
+
+.import-fields dd {
+  margin: 0.1rem 0 0;
+  color: var(--text-dim);
+}
+
+.import-fields dd + dt {
+  margin-top: 0.6rem;
+}
+
+/* At large text the gaps give way, so what was left out shows above the buttons. */
+.import-sheet > .rank-reveal-footer {
+  position: relative;
+  padding-top: calc(1rem - var(--text-growth) * 2);
+}
+
+.import-sheet > .share-sheet-grab {
+  margin-bottom: calc(0.85rem - var(--text-growth) * 1.5);
+}
+
+.import-sheet > .rank-reveal-footer > .rank-reveal-actions {
+  gap: calc(0.6rem - var(--text-growth) * 0.8);
+}
+
+.import-sheet > .rank-reveal-footer .btn {
+  min-height: calc(3rem - var(--text-growth) * 3.5);
+  padding-block: calc(0.6rem - var(--text-growth) * 0.8);
+}
+
+.import-sheet > .rank-reveal-footer > .rank-reveal-done {
+  margin-top: calc(0.8rem - var(--text-growth));
+}
+
+.import-sheet :is(.rank-reveal-lead, .import-skipped) {
+  margin-bottom: calc(0.85rem - var(--text-growth) * 1.6);
+  line-height: calc(1.35em - var(--text-growth) * 0.12);
+}
+
+.import-fields-note {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-13);
+  line-height: 1.4;
+}
+
 .import-help {
-  margin: 0.9rem 0 0.25rem;
+  margin: 0.9rem 0 0;
 }
 
 .import-source summary {
@@ -11480,6 +11616,12 @@ button.predicted-score.is-locked {
   border: 1px solid var(--border);
 }
 
+/* At large text the rows are tighter, so the best-rated wine shows above the buttons. */
+.import-sheet .import-top li {
+  padding-block: calc(0.55rem - var(--text-growth) * 1.5);
+  line-height: calc(1.5em - var(--text-growth) * 0.6);
+}
+
 .import-top-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -11498,6 +11640,30 @@ button.predicted-score.is-locked {
   font-size: var(--fs-13);
 }
 
+.import-sheet .import-skipped + .import-skipped {
+  margin-top: calc(var(--text-growth) * 1.2 - 0.55rem);
+}
+
+/* "Also add 12 wines without a rating": the switch and what it does, as in Settings. */
+.import-unrated {
+  margin: 0 0 calc(0.85rem - var(--text-growth) * 1.2);
+  line-height: 1.3;
+}
+
+/* In the text, with room around it for a finger. */
+.import-pick-ratings {
+  position: relative;
+  padding: 0;
+  color: var(--text);
+  font-size: inherit;
+}
+
+.import-pick-ratings::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem -0.5rem;
+}
+
 .import-error {
   margin: 0 0 0.85rem;
   color: var(--danger);
@@ -11506,7 +11672,26 @@ button.predicted-score.is-locked {
 
 .cellar-import-link {
   display: block;
+  min-height: 44px;
   margin: 0.9rem auto 0;
+  text-decoration: none;
+}
+
+.cellar-import-link > span {
+  display: block;
+}
+
+.cellar-import-link-label {
+  color: var(--text);
+  font-size: var(--fs-15);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--border);
+}
+
+.cellar-import-link-detail {
+  margin-top: 0.1rem;
+  color: var(--text-dim);
 }
 
 /* ── Shelf scan: more photos or one label ───────────────────────────── */
@@ -12203,9 +12388,16 @@ button.predicted-score.is-locked {
   margin-top: 0.5rem;
 }
 
-/* The same card under Scan the label, when the AI request couldn't connect (#334). */
+/* The same card under Scan the label (#334). At large text its space gives way, so its
+   first button stays above the form's pinned one on a small phone (#957). */
 .scan-box .scan-failed-card {
+  gap: calc(0.3rem - var(--text-growth) * 0.6);
   margin: 0.5rem 0 0;
+  padding: calc(0.9rem - var(--text-growth) * 1.4) calc(1rem - var(--text-growth) * 1.25) calc(1rem - var(--text-growth));
+}
+
+.scan-box .scan-failed-actions {
+  margin-top: calc(0.6rem - var(--text-growth) * 0.8);
 }
 
 .feed-invite {
@@ -13513,42 +13705,6 @@ html.vt-pop::view-transition-group(nav-left) {
   }
 }
 
-/* Stats: value insights (valueInsights.ts). */
-.insight-value-verdict {
-  margin: 0 0 1rem;
-  font-size: var(--fs-17);
-  line-height: 1.35;
-  color: var(--text);
-}
-
-.insight-value .insight-card-lead {
-  margin-top: 0;
-}
-
-.insight-value-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.6rem;
-}
-
-.insight-value-list li {
-  display: grid;
-  gap: 0.1rem;
-}
-
-.insight-value-label {
-  font-size: var(--fs-15);
-  font-weight: 600;
-}
-
-.insight-value-meta {
-  font-size: var(--fs-13);
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Under the tried list: share the top 10 (topListShare.ts). */
 .cellar-share-top {
   display: flex;
@@ -13762,7 +13918,8 @@ p.push-settings-detail {
   text-underline-offset: 3px;
 }
 
-.ai-consent-footer.has-more-above::before {
+/* Also under the import sheet's first screen. */
+:is(.ai-consent-footer, .rank-reveal-footer).has-more-above::before {
   content: '';
   position: absolute;
   inset: -2.5rem 0 100%;

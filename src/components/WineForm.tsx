@@ -12,9 +12,14 @@ import { showError, showToast } from '../lib/feedback'
 import { LoadError } from './LoadError'
 import {
   freeScansAfterBasicFallback,
+  failureOnPlan,
   isLabelNetworkError,
+  labelAppFailure,
   labelNetworkFailure,
+  labelNoneLeftFailure,
   basicReadFailure,
+  NONE_LEFT_NOTE,
+  STILL_CHECKING_NOTE,
   type ScanFailure,
 } from '../lib/scanFailure'
 import { aiScanConsent, useAiScanConsent } from '../lib/aiScanConsent'
@@ -22,7 +27,8 @@ import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
 import { chooseAiScan } from '../lib/aiScanConsentSync'
 import { AiScanConsentSheet, AiScanOffLine, type AiScanAnswer } from './AiScanConsentSheet'
 import { ScanFailedCard } from './ScanFailedCard'
-import { setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
+import { freeScansLeft, setFreeScansLeft, useFreeScansLeft } from '../lib/freeScans'
+import { giveBackScan, scanReturnsWaiting, settleScanReturns, useScanReturnPending } from '../lib/scanReturns'
 import {
   baselineFromAiLabel,
   reportLabelScanCorrection,
@@ -44,7 +50,8 @@ import {
   releaseKeyboardFrameSoon,
   shouldDismissKeyboardOnScroll,
 } from '../lib/keyboardInset'
-import { canonicalVarietal, isListedVarietal, typeForVarietal, varietalFitsType } from '../lib/wineVarietals'
+import { labelTypeAndGrape } from '../lib/labelScanType'
+import { varietalFitsType } from '../lib/wineVarietals'
 import { guessWineType } from '../lib/wineTypeGuess'
 import { IconCamera } from './icons/UiIcons'
 import { wineTypePillClass } from '../lib/wineTypePill'
@@ -163,6 +170,8 @@ export function WineForm({
   const [type, setType] = useState<WineType | null>(initial?.type ?? null)
   // A prefilled wine without a type had nothing to guess from, so it isn't guessed again here (#537).
   const [typeTouched, setTypeTouched] = useState(Boolean(initial))
+  /** The type the person tapped: a scan never changes it, even one that was already reading (#745). */
+  const tappedTypeRef = useRef<WineType | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(editingExisting)
   const [varietal, setVarietal] = useState(initial?.varietal ?? '')
   const [region, setRegion] = useState(initial?.region ?? '')
@@ -213,8 +222,8 @@ export function WineForm({
   const [scanSummary, setScanSummary] = useState('')
   /** The photo to send again when a scan failed for a reason a retry could fix. */
   const [scanRetryFile, setScanRetryFile] = useState<File | null>(null)
-  /** The AI request couldn't reach the server: offers a basic scan of the same photo (#334). */
-  const [scanNetworkFailure, setScanNetworkFailure] = useState<ScanFailure | null>(null)
+  /** The AI request couldn't reach the server (#334), or the app couldn't show the answer (#957): the card's words and offers. */
+  const [scanFailure, setScanFailure] = useState<ScanFailure | null>(null)
   /** The last scan was a basic one the person chose after a network failure. */
   const [scanFallback, setScanFallback] = useState(false)
   // Fields an AI scan filled in but could not read clearly. Editing one clears it.
@@ -224,17 +233,23 @@ export function WineForm({
     setUnsureFields((current) => (current.includes(field) ? current.filter((f) => f !== field) : current))
   const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null)
   const scanInputRef = useRef<HTMLInputElement>(null)
+  const failedCardRef = useRef<HTMLDivElement>(null)
   const formBodyRef = useRef<HTMLDivElement>(null)
   const typeFieldRef = useRef<HTMLDivElement>(null)
   /** A menu or shelf wine nobody could read the type of: this form is here to ask for it. */
   const askType = Boolean(initial && !initial.type)
+  /** Read from the saved wine, so moving the slider doesn't change it. */
+  const awaitsRating = editingExisting && !wishlistForm && initial?.status !== 'wishlist' && !((initial?.ratingEnjoyment ?? initial?.rating ?? 0) > 0)
   const ratingRef = useRef<HTMLDivElement>(null)
   const scanAbortRef = useRef<AbortController | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const aiScanBaselineRef = useRef<LabelScanBaseline | null>(null)
-  const freeScans = useFreeScansLeft()
+  /** Null until it is known: no number is shown, and the server decides a scan. */
+  const freeScans = useFreeScansLeft(userId)
+  const returnPending = useScanReturnPending(userId)
   // Free accounts use their shared free AI scans; then the on-device reader takes over.
-  const aiAvailable = signedIn && cloudConfigured && (pro || freeScans > 0)
+  const aiAvailable = signedIn && cloudConfigured && (pro || freeScans !== 0)
+  const scansOut = !pro && freeScans === 0
   // They could use AI scans but turned them down: no photo leaves the phone (#616).
   const aiOff = useAiScanConsent(userId) === 'off' && aiAvailable
   /** The consent sheet is open: for this photo, or for none when it came from "Turn on". */
@@ -245,6 +260,8 @@ export function WineForm({
     if (scanState !== 'done' && scanState !== 'failed') return
     dismissKeyboard()
     formBodyRef.current?.scrollTo({ top: 0 })
+    // At large text a failed scan's buttons can start under the pinned button (#957).
+    if (formBodyRef.current && failedCardRef.current) showInScrollBox(formBodyRef.current, failedCardRef.current, 'auto')
     // The photo picker hands focus back after it closes. Blur again so the
     // keyboard stays down until the person taps a field.
     const timers = [80, 320, 700].map((ms) => window.setTimeout(dismissKeyboard, ms))
@@ -518,48 +535,36 @@ export function WineForm({
       setVintage(String(scan.vintage))
       found.push('vintage')
     }
-    const scannedVarietal = !varietal.trim()
-      ? scan.varietal
-        ? canonicalVarietal(scan.varietal)
-        : scan.name && isListedVarietal(scan.name)
-          ? canonicalVarietal(scan.name)
-          : ''
-      : ''
     if (scan.region && !region.trim()) {
       setRegion(scan.region)
       found.push('region')
     }
-    let nextType = type
-    if (scan.type && !initial) {
-      nextType = scan.type
-      found.push('type')
-    } else if (!initial && !scan.type && scannedVarietal) {
-      const inferred = typeForVarietal(scannedVarietal)
-      if (inferred) {
-        nextType = inferred
-        found.push('type')
-      }
+    const keptType = initial ? type : tappedTypeRef.current
+    const scanned = labelTypeAndGrape({ scan, fromAi: mode === 'ai', keptType, hasGrape: Boolean(varietal.trim()) })
+    if (!initial && scanned.type) {
+      setType(scanned.type)
+      // The label said what it is. Keep it unless the person changes it.
+      setTypeTouched(true)
+      if (scanned.type !== type) found.push('type')
     }
-    if (!initial && scannedVarietal && nextType && !varietalFitsType(scannedVarietal, nextType)) {
-      const inferred = typeForVarietal(scannedVarietal)
-      if (inferred) nextType = inferred
-    }
-    const varietalToApply =
-      scannedVarietal && (!nextType || varietalFitsType(scannedVarietal, nextType)) ? scannedVarietal : ''
-    if (varietalToApply) {
-      setVarietal(varietalToApply)
+    if (scanned.varietal) {
+      setVarietal(scanned.varietal)
       found.push('varietal')
     }
-    if (nextType !== type) {
-      setType(nextType)
-      // The label said what it is. Keep it unless the person changes it.
-      if (nextType) setTypeTouched(true)
-    }
     // Only flag what this scan actually filled in.
-    const unsure = uncertain.filter((field) => found.includes(field))
+    // A type the scan states again stays marked, though it changed nothing.
+    const unsure = uncertain.filter((field) => found.includes(field) || (field === 'type' && !initial && scanned.type != null))
     setUnsureFields(unsure)
     if (unsure.some((field) => field !== 'name' && field !== 'type')) setDetailsOpen(true)
-    if (found.length === 0) {
+    // The on-device reader makes a name out of stray letters too: there it counts only when it is one already in the form.
+    const typed = [name, winery].map((each) => each.trim().toLowerCase())
+    const readName = [scan.name, scan.winery].some((each) => each && (mode === 'ai' || typed.includes(each.toLowerCase())))
+    const read = readName || scan.vintage || scan.region || scan.varietal || scan.type
+    if (found.length === 0 && unsure.length === 0 && read) {
+      // It was read, but the form has everything it says already.
+      setScanState('done')
+      setScanSummary('The scan had nothing to add to what you entered.')
+    } else if (found.length === 0 && unsure.length === 0) {
       setScanState('failed')
       setScanSummary("Couldn't read anything useful — try a straighter, closer photo in good light.")
     } else {
@@ -591,7 +596,7 @@ export function WineForm({
     setScanState('scanning')
     setScanPct(0)
     setScanSummary('')
-    setScanNetworkFailure(null)
+    setScanFailure(null)
     setScanFallback(fallback)
     setUnsureFields([])
     const { scanLabel } = await import('../scanner')
@@ -603,23 +608,28 @@ export function WineForm({
     track({ name: 'scan_fallback_basic', props: { kind: 'label' } })
     try {
       await runBasicScan(file, true)
-      const freeLeft = freeScansAfterBasicFallback(freeScans, Boolean(pro))
-      if (freeLeft != null) setFreeScansLeft(freeLeft)
+      const freeLeft = freeScansAfterBasicFallback(freeScans ?? 0, Boolean(pro))
+      if (freeLeft != null) setFreeScansLeft(userId, freeLeft)
     } catch {
       setScanState('failed')
       setScanSummary('Scanning failed on this device. You can still enter the wine manually.')
     }
   }
 
-  /** The AI request couldn't reach the server. Nothing is counted on this phone. */
-  function showNetworkFailure(file: File, online: boolean) {
+  /** The AI request couldn't reach the server. Nothing is counted on this phone. `scanKept`: the server doesn't count it either (#957). */
+  function showNetworkFailure(file: File, online: boolean, scanKept = false) {
+    showFailure(file, labelNetworkFailure(online, scanKept))
+  }
+
+  function showFailure(file: File, failure: ScanFailure) {
     setScanState('failed')
     setScanSummary('')
     setScanRetryFile(file)
-    setScanNetworkFailure(labelNetworkFailure(online))
+    setScanFailure(failure)
   }
 
-  async function runAiScan(file: File) {
+  /** `retry`: from "Try again", which never becomes a basic scan by itself (#957). */
+  async function runAiScan(file: File, retry = false) {
     const preview = URL.createObjectURL(file)
     setAiPreviewUrl(preview)
     setScanMode('ai')
@@ -627,15 +637,23 @@ export function WineForm({
     setScanPct(15)
     setScanSummary('')
     setScanRetryFile(null)
-    setScanNetworkFailure(null)
+    setScanFailure(null)
     setScanFallback(false)
     setUnsureFields([])
     const controller = new AbortController()
     scanAbortRef.current = controller
+    /** The server has read the photo, so what fails from here on is the app. */
+    let answered = false
+    const scanId = crypto.randomUUID()
+    const freeBefore = freeScansLeft(userId)
+    /** This scan wasn't shown: asks for it back, and is true when it is certain not to count (#957). Pro doesn't use the free scans. */
+    const giveBack = async (reason: string) =>
+      !pro && userId !== undefined && (await giveBackScan(userId, { id: scanId, kind: 'label', reason }, freeBefore))
     try {
-      const { label, remaining } = await scanLabelWithAi(file, controller.signal)
+      const { label, remaining } = await scanLabelWithAi(file, controller.signal, scanId)
       if (controller.signal.aborted) return
-      if (!pro) setFreeScansLeft(remaining)
+      answered = true
+      if (!pro) setFreeScansLeft(userId, remaining)
       track({ name: 'label_scan_completed', props: { pro: Boolean(pro) } })
       setScanPct(100)
       aiScanBaselineRef.current = baselineFromAiLabel(label)
@@ -644,7 +662,8 @@ export function WineForm({
       // Cancelled: the form is already back as it was.
       if (controller.signal.aborted) return
       const online = isOnline()
-      if (err instanceof LabelScanError) {
+      const unreadable = err instanceof LabelScanError ? err.unreadable : undefined
+      if (err instanceof LabelScanError && !unreadable) {
         if (err.code === 'not_configured') {
           await runBasicScan(file)
           return
@@ -655,13 +674,19 @@ export function WineForm({
           return
         }
         if (err.code === 'pro_required' || err.code === 'auth_required') {
-          if (err.code === 'pro_required') setFreeScansLeft(0)
-          await runBasicScan(file)
+          if (err.code === 'pro_required') setFreeScansLeft(userId, 0)
+          if (retry && err.code === 'pro_required' && !pro) showFailure(file, labelNoneLeftFailure())
+          else await runBasicScan(file)
           return
         }
         if (isLabelNetworkError(err.code, online)) {
-          showNetworkFailure(file, online)
+          const kept = err.lost && (await giveBack(labelNetworkFailure(online).reason))
+          if (!controller.signal.aborted) showNetworkFailure(file, online, kept)
           return
+        }
+        if (err.lost) {
+          await giveBack('error')
+          if (controller.signal.aborted) return
         }
         setScanState('failed')
         setScanSummary(scanErrorMessage(err.message, err.code))
@@ -669,6 +694,12 @@ export function WineForm({
         return
       }
       console.warn('Label scan failed', err)
+      if (answered || unreadable) {
+        if (unreadable?.remaining !== undefined && !pro) setFreeScansLeft(userId, unreadable.remaining)
+        const kept = await giveBack('app_error')
+        if (!controller.signal.aborted) showFailure(file, labelAppFailure(kept))
+        return
+      }
       if (isLabelNetworkError(undefined, online)) {
         showNetworkFailure(file, online)
         return
@@ -683,8 +714,23 @@ export function WineForm({
     }
   }
 
-  async function handleScanFile(file: File) {
+  /** Scans that wait to be given back go first, so this one starts from the real count (#957). False when cancelled meanwhile. */
+  async function settleReturns(account: string): Promise<boolean> {
+    const controller = new AbortController()
+    scanAbortRef.current = controller
+    setScanMode('ai')
+    setScanState('scanning')
+    setScanPct(5)
+    await settleScanReturns(account)
+    if (scanAbortRef.current === controller) scanAbortRef.current = null
+    return !controller.signal.aborted
+  }
+
+  async function handleScanFile(file: File, retry = false) {
     const consent = aiScanConsent(userId)
+    if (!pro && userId && consent === 'allowed' && scanReturnsWaiting(userId) && !(await settleReturns(userId))) return
+    // As it is now: a scan may just have been given back.
+    const aiAvailable = signedIn && cloudConfigured && (pro || freeScansLeft(userId) !== 0)
     try {
       if (aiAvailable && consent === 'off') {
         setScanRetryFile(null)
@@ -696,7 +742,9 @@ export function WineForm({
         // Nothing is sent before a yes. The photo waits here for the answer.
         setAsking({ userId, file })
       } else if (aiAvailable) {
-        await runAiScan(file)
+        await runAiScan(file, retry)
+      } else if (retry && signedIn && cloudConfigured) {
+        showFailure(file, labelNoneLeftFailure())
       } else {
         await runBasicScan(file)
       }
@@ -724,6 +772,11 @@ export function WineForm({
   useLayoutEffect(() => {
     if (askType && formBodyRef.current && typeFieldRef.current) return showWhileOpening(formBodyRef.current, typeFieldRef.current)
   }, [askType])
+
+  // A wine they've had and not scored yet: the score is what's missing, so the form opens on it (#939).
+  useLayoutEffect(() => {
+    if (awaitsRating && formBodyRef.current && ratingRef.current) return showWhileOpening(formBodyRef.current, ratingRef.current)
+  }, [awaitsRating])
 
   function reportError(message: string) {
     setError(message)
@@ -992,13 +1045,15 @@ export function WineForm({
                 e.target.value = ''
               }}
             />
-            {scanNetworkFailure && scanState === 'failed' && scanRetryFile ? (
+            {scanFailure && scanState === 'failed' && scanRetryFile ? (
               <ScanFailedCard
-                failure={scanNetworkFailure}
-                showScanKept={false}
-                anotherPhotoWithBasic
+                ref={failedCardRef}
+                failure={failureOnPlan(scanFailure, Boolean(pro), freeScans, returnPending)}
+                showScanKept={!pro}
+                // An app failure or a refusal says nothing against this photo.
+                anotherPhotoWithBasic={scanFailure.reason === 'offline' || scanFailure.reason === 'network_error'}
                 onAnotherPhoto={() => scanInputRef.current?.click()}
-                onRetrySame={() => void handleScanFile(scanRetryFile)}
+                onRetrySame={() => void handleScanFile(scanRetryFile, true)}
                 onBasicScan={() => void runBasicFallback(scanRetryFile)}
               />
             ) : scanFallback && scanSummary && scanState === 'failed' ? (
@@ -1011,8 +1066,10 @@ export function WineForm({
             ) : scanSummary && scanState === 'failed' && scanRetryFile ? (
               <LoadError
                 className="scan-summary-error"
-                message={scanSummary}
-                onRetry={() => void handleScanFile(scanRetryFile)}
+                // Out of free scans, "Try again" would only be a basic scan: it goes by its own name (#957).
+                message={scansOut ? `Couldn't read that photo. ${returnPending ? STILL_CHECKING_NOTE : NONE_LEFT_NOTE}` : scanSummary}
+                retryLabel={scansOut ? 'Use basic scan' : undefined}
+                onRetry={() => void (scansOut ? runBasicFallback(scanRetryFile) : handleScanFile(scanRetryFile, true))}
               />
             ) : scanSummary && (
               <p
@@ -1026,7 +1083,7 @@ export function WineForm({
             {aiOff && scanMode === 'basic' && (scanState === 'done' || scanState === 'failed') && (
               <AiScanOffLine className="scan-summary" onTurnOn={() => setAsking({ userId })} />
             )}
-            {!pro && signedIn && cloudConfigured && onUpgrade && !aiAvailable && scanMode === 'basic' && !scanFallback && !scanNetworkFailure &&
+            {!pro && signedIn && cloudConfigured && onUpgrade && !aiAvailable && scanMode === 'basic' && !scanFallback && !scanFailure &&
               (scanState === 'done' || scanState === 'failed') && (
                 <p className="scan-summary">
                   <button type="button" className="link-btn" onClick={() => onUpgrade('label_scan')}>
@@ -1035,9 +1092,9 @@ export function WineForm({
                   for more accurate details.
                 </p>
               )}
-            {!pro && signedIn && cloudConfigured && aiAvailable && !aiOff && (scanState === 'idle' ||
+            {!pro && signedIn && cloudConfigured && aiAvailable && !aiOff && freeScans !== null && (scanState === 'idle' ||
               // After a basic read, someone with free scans is told so, not offered Pro.
-              (scanMode === 'basic' && !scanFallback && !scanNetworkFailure && scanState !== 'scanning')) && (
+              (scanMode === 'basic' && !scanFallback && !scanFailure && scanState !== 'scanning')) && (
               <p className="scan-summary">
                 {freeScans} free AI scan{freeScans === 1 ? '' : 's'} left, for labels, menus and shelves.
               </p>
@@ -1080,6 +1137,7 @@ export function WineForm({
                   className={`type-chip${type === t ? ` selected ${wineTypePillClass(t)}` : ''}`}
                   onClick={() => {
                     setType(t)
+                    tappedTypeRef.current = t
                     setTypeTouched(true)
                     clearUnsure('type')
                     setVarietal((current) => (varietalFitsType(current, t) ? current : ''))

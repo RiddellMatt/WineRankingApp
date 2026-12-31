@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MIN_PASSWORD_LENGTH } from './passwordRule'
 
 /** Keep this in step with the phone auth rules in index.css. */
 export const AUTH_PHONE_MAX_WIDTH_PX = 640
@@ -54,7 +55,9 @@ export function authFieldErrors(input: {
   else if (!EMAIL_PATTERN.test(email)) errors.email = 'Check the email address.'
   if (input.mode !== 'forgot') {
     if (!input.password) errors.password = input.mode === 'signup' ? 'Choose a password.' : 'Enter your password.'
-    else if (input.mode === 'signup' && input.password.length < 6) errors.password = 'Use at least 6 characters.'
+    else if (input.mode === 'signup' && input.password.length < MIN_PASSWORD_LENGTH) {
+      errors.password = `Use at least ${MIN_PASSWORD_LENGTH} characters.`
+    }
   }
   return errors
 }

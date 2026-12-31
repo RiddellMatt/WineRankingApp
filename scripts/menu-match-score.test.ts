@@ -37,6 +37,24 @@ test('with a quiz, a type from a place, a heading or the AI scan gives a real sc
   assert.ok(one(typed[1]!, redLover).score < one(typed[2]!, redLover).score)
 })
 
+test('a wine with no blurb and no grape never loses the list (#932)', () => {
+  for (const description of [null, undefined, '']) {
+    const wines = [
+      wine('Special Selection', { winery: 'Caymus', description, varietal: null, region: null, type: null }),
+      wine('Opus One', { description, varietal: null, region: 'Napa Valley', type: 'Red' }),
+      wine('Cabernet Sauvignon', { winery: 'Caymus', description, varietal: 'Cabernet Sauvignon' }),
+    ]
+    for (const prior of [redLover, null]) {
+      const matches = list(wines, prior)
+      assert.equal(matches.length, 3)
+      for (const m of matches) {
+        assert.equal(m.description, undefined)
+        likely(m, prior)
+      }
+    }
+  }
+})
+
 test('the basic scan heading reaches the score too', () => {
   const scored = matchMenu('WHITE WINES\n2021 Domaine Roulot 90\nRED WINES\n2019 Opus One 450', [], 'taste_first', redLover)
   assert.match(scored[0]!.line, /Opus One/)

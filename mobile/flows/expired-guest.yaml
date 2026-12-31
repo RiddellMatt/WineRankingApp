@@ -1,0 +1,102 @@
+# A guest comes back after their session has run out, with the server out of reach (#452 B, #428, #648).
+# Their cellar opens, never the welcome screen. They add a wine and remove one, close the app and open
+# it again, still without a server. Once it is back, both changes arrive once, from the same guest.
+# Waits about 100 seconds for the session to run out, so it needs FLOW_WAIT=420.
+# screen: welcome
+# fresh: yes
+# server: yes
+# relaunches: 2
+# needs: server-reached start-empty welcome guest empty-cellar cellar:1:Simulator-Red reopened:2:expired kept:2:0:Simulator-Red line:2:unreachable kept:2:2:Second-Red reopened:3:expired kept:3:2:Second-Red line:3:unreachable line-gone:3 cellar:1:Second-Red
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=short-token').ok}
+- tapOn: "Try it first, no account needed"
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 30000
+- tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible: "Tried ?\\(0\\)"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Simulator Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Simulator Red, show details"
+    timeout: 15000
+# Out of reach from here on. Answers once every session given out has ended.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=drop&until=expired').ok}
+- launchApp:
+    stopApp: true
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Couldn.t reach your account.*"
+    timeout: 30000
+- takeScreenshot: reopened
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Second Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Second Red, show details"
+    timeout: 15000
+- tapOn: "Simulator Red, show details"
+- extendedWaitUntil:
+    visible: "Delete Simulator Red"
+    timeout: 15000
+- takeScreenshot: details
+- tapOn: "Delete Simulator Red"
+- extendedWaitUntil:
+    visible: "It comes off your cellar.*"
+    timeout: 15000
+- tapOn: "Remove"
+- extendedWaitUntil:
+    notVisible: "Simulator Red, show details"
+    timeout: 15000
+- takeScreenshot: changed
+- launchApp:
+    stopApp: true
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Couldn.t reach your account.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Second Red, show details"
+    timeout: 15000
+- takeScreenshot: reopened-again
+# Maestro sees the message through the launch screen. The server stays away until the app has measured it uncovered.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=line:3:unreachable').ok}
+- extendedWaitUntil:
+    notVisible: "Couldn.t reach your account.*"
+    timeout: 60000
+- takeScreenshot: back

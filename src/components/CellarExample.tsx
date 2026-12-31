@@ -1,4 +1,5 @@
 import { CELLAR_EXAMPLE, CELLAR_EXAMPLE_CAPTION } from '../lib/cellarExample'
+import { CellarImportLink } from './CellarImportLink'
 import { ScoreReadout } from './ScoreSlider'
 
 interface Props {
@@ -51,11 +52,7 @@ export function CellarExample({ onPickLoved, onScan, onRemove, onImport }: Props
           Remove example
         </button>
       </div>
-      {onImport && (
-        <button type="button" className="link-btn cellar-import-link" onClick={onImport}>
-          Import from Vivino or CellarTracker
-        </button>
-      )}
+      {onImport && <CellarImportLink onClick={onImport} />}
     </section>
   )
 }

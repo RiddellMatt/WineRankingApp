@@ -310,11 +310,14 @@ export const watchForFree = (page) => page.addInitScript((signs) => {
 }, FREE_SIGNS)
 export const assertNeverFree = async (page) => assert.deepEqual(await page.evaluate(() => window.freeSeen), [], 'a free-plan sign was drawn')
 
-/** Every request for account data from now on, in order (`GET /rest/v1/wines`), with the body for a write. */
-export function recordData(page) {
+/** Every request for account data from now on (or only once the next page has loaded: `fromNextLoad`), in order (`GET /rest/v1/wines`), with the body for a write. */
+export function recordData(page, { fromNextLoad = false } = {}) {
   const sent = []
+  // On a busy machine the page being left can still send its last requests just before it goes (#938).
+  let recording = !fromNextLoad
+  if (fromNextLoad) page.on('framenavigated', (frame) => (recording ||= frame === page.mainFrame()))
   page.on('request', (request) => {
-    if (request.method() !== 'OPTIONS' && isAccountData(request.url())) sent.push({ what: `${request.method()} ${new URL(request.url()).pathname}`, url: request.url(), body: request.postData() })
+    if (recording && request.method() !== 'OPTIONS' && isAccountData(request.url())) sent.push({ what: `${request.method()} ${new URL(request.url()).pathname}`, url: request.url(), body: request.postData() })
   })
   return sent
 }
@@ -436,6 +439,8 @@ export const expectWaitingForPro = (page, count, timeout = 12_000) => page.locat
 export const SAVED_UNTIL_PRO = 'Saved on this phone. It reaches your account once Pro is linked.'
 export const unsentGone = (page, timeout = 12_000) => unsentLine(page).waitFor({ state: 'detached', timeout })
 export const BUSY = { status: 503, body: { message: 'Service Unavailable' } }
+/** The database itself says no: nothing was saved. */
+export const REFUSED = { status: 400, body: { code: '23514', message: 'violates check constraint' } }
 /** Notes which wine and photo requests the app cancelled, and each time it says points were earned. */
 export const watchSends = (page) => page.evaluate(() => {
   window.cancelled = []
@@ -934,4 +939,287 @@ export async function scanMenuPhoto(page, mode, lines = WINE_LIST) {
     return canvas.toDataURL('image/png').split(',')[1]
   }, lines)
   await page.locator('.menu-scan input[type=file]').nth(mode === 'shelf' ? 1 : 0).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
+}
+
+/**
+ * A server that counts scans and gives them back as `return_scan` does (#957).
+ * `used`: scans counted before. `cap`: give-backs left. `answer(n)` is what the
+ * n-th scan gets, once it is counted: a body, a full answer, or null for none.
+ * `asks`: what giving back answers instead, when it returns something.
+ */
+export function scanCounter({ used = 0, cap = 5, allowance = 5, answer, asks = () => undefined }) {
+  const server = { rows: [], asked: [], scans: 0, answer, asks }
+  const counted = () => used + server.rows.filter((row) => row.counted).length
+  const scan = (body) => {
+    server.scans++
+    server.rows.push({ id: body.scanId, counted: true })
+    const given = server.answer(server.scans, Math.max(0, allowance - counted()))
+    return given === null || given instanceof Promise || given.status ? given : { status: 200, body: given }
+  }
+  server.left = () => allowance - counted()
+  server.routes = {
+    'HEAD /rest/v1/menu_scan_usage': () => ({ status: 200, headers: { 'content-range': `*/${counted()}` }, body: '' }),
+    'HEAD /rest/v1/label_scan_usage': () => ({ status: 200, headers: { 'content-range': '*/0' }, body: '' }),
+    'POST /functions/v1/scan-menu': ({ body }) => scan(body),
+    'POST /functions/v1/scan-label': ({ body }) => scan(body),
+    'POST /rest/v1/rpc/return_scan': ({ body }) => {
+      server.asked.push(body.scan_id)
+      const instead = server.asks(server.asked.length)
+      if (instead !== undefined) return instead
+      const row = server.rows.find(({ id }) => id === body.scan_id)
+      const result = !row ? 'none' : !row.counted ? 'already' : cap <= 0 ? 'cap' : 'returned'
+      if (result === 'returned') {
+        row.counted = false
+        cap--
+      }
+      return { status: 200, body: JSON.stringify(result), headers: { 'content-type': 'application/json' } }
+    },
+  }
+  return server
+}
+/** Makes the app fail on the next list of scanned wines, after the server's answer (#936). */
+export const failNextList = (page) => page.evaluate(() => {
+  const { sort } = Array.prototype
+  Array.prototype.sort = function (...order) {
+    if (this[0]?.scanned === undefined) return sort.apply(this, order)
+    Array.prototype.sort = sort
+    throw new TypeError('forced by the check')
+  }
+})
+export const KEPT = "This didn't use up a free scan."
+export const CHECKING = "We're still checking your free scan."
+export const NONE_LEFT = 'You have no free AI scans left.'
+/** The free scans the Add screen says are left. */
+export const scansShown = async (page) => Number((await page.getByText(/\d+ free AI scans? left/).first().innerText()).match(/\d+/)[0])
+
+const IMPORTED = 'Import Wine'
+/** A spreadsheet with `count` rated wines. */
+export const importFile = (count = 30, title = IMPORTED) => ({
+  name: 'wines.csv', mimeType: 'text/csv',
+  buffer: Buffer.from(`Winery,Wine name,Vintage,Region,Country,Wine type,Your rating\n${Array.from({ length: count }, (_, n) => `House ${n},${title} ${n},2019,Napa,United States,Red,${n % 2 ? 4 : 3.5}`).join('\n')}\n`),
+})
+/**
+ * A free account and its database for "Go Pro, import all" (#877): `cellar` tasted wines, and the
+ * rules the usual backend leaves out: one wine past the free cap is refused, and so is a batch with
+ * one id twice. `userId`: whose it is; the other person's requests are left alone. `fail(n)` answers the nth save from now and all after it 503, until `fail(0)`.
+ */
+export function importServer({ account = 'free', cellar = 20, wishlist = Infinity, userId = USER_ID } = {}) {
+  const backend = createBackend({ account, userId })
+  const ask = (method, path, body = null) => backend.handle({ method, url: `${BACKEND}${path}`, body, headers: {} })
+  const all = () => ask('GET', `/rest/v1/wines?user_id=eq.${userId}`).body
+  const tried = () => all().filter((row) => row.status === 'tried')
+  const [template] = tried()
+  for (const row of [...tried().slice(cellar), ...all().filter((row) => row.status === 'wishlist').slice(wishlist)]) ask('DELETE', `/rest/v1/wines?id=eq.${row.id}`)
+  const second = (request) => Buffer.from(request.headers.authorization?.split('.')[1] ?? '', 'base64url').toString().includes(SECOND_USER_ID) === (userId === USER_ID)
+  let failFrom = 0
+  const server = {
+    batches: 0,
+    faults: [],
+    fail: (n) => (failFrom = n),
+    /** Set to a function to see each request for the wines first: it can wait, or answer instead. */
+    before: undefined,
+    /** Adds the file's nth wine as another phone would, with notes and a rating of its own. `more`: what else is different. */
+    add: (n, more) => ask('POST', '/rest/v1/wines', {
+      ...template, id: crypto.randomUUID(), name: `${IMPORTED} ${n}`, winery: `House ${n}`, vintage: 2019, region: 'Napa, United States',
+      rating: 6, rating_enjoyment: 6, notes: 'Mine', added_at: Date.now(), ...more,
+    }),
+    edit: (id, change) => ask('PATCH', `/rest/v1/wines?user_id=eq.${userId}&id=eq.${id}`, change),
+    rows: (title = IMPORTED) => tried().filter((row) => row.name.startsWith(title)),
+    /** How many of the file's wines are in the cellar, and how many different ones. */
+    imported: (title = IMPORTED) => {
+      const names = tried().map((row) => row.name).filter((each) => each.startsWith(title))
+      return [names.length, new Set(names).size]
+    },
+    total: () => tried().length,
+    /** Every wine, the wishlist's too. */
+    all,
+    remove: (name) => ask('DELETE', `/rest/v1/wines?id=eq.${all().find((row) => row.name === name).id}`),
+    pro: (is_pro = true) => void ask('PATCH', `${PROFILES}?id=eq.${userId}`, { is_pro }),
+    routes: {
+      [PROFILES]: (request) => (second(request) ? undefined : backend.handle(request)),
+      '/rest/v1/wines': (request) => {
+        if (second(request)) return undefined
+        return server.before ? Promise.resolve(server.before(request)).then((own) => own ?? answer(request)) : answer(request)
+      },
+    },
+  }
+  function answer(request) {
+    if (request.method !== 'POST') return backend.handle(request)
+    server.batches++
+    if (failFrom && --failFrom === 0) {
+      failFrom = 1
+      return BUSY
+    }
+    const ids = [request.body].flat().map((row) => row.id)
+    if (new Set(ids).size < ids.length) {
+      server.faults.push('one id twice in a batch')
+      return { status: 500, body: { code: '21000', message: 'ON CONFLICT DO UPDATE command cannot affect row a second time' } }
+    }
+    const have = new Set(tried().map((row) => row.id))
+    const more = [request.body].flat().filter((row) => row.status === 'tried' && !have.has(row.id)).length
+    const pro = ask('GET', `${PROFILES}?id=eq.${userId}`).body[0].is_pro
+    if (!pro && more > 0 && have.size + more > 20) return CELLAR_FULL
+    return backend.handle(request)
+  }
+  return server
+}
+/** Opens an iPhone with the stand-in store on an `importServer`. `linked`: the store's yes reaches the account. */
+export const withImport = ({ linked = true, server: given, ...options }, run) => {
+  const server = importServer(given)
+  return withApp({ account: given?.account ?? 'free', store: true, phone: 'ios', ...options, routes: { ...server.routes, ...options.routes } }, async (page) => {
+    if (linked) await page.exposeFunction('harnessStoreLink', () => server.pro())
+    await run(page, server)
+    assert.deepEqual(server.faults, [])
+  })
+}
+/** Two servers on one phone: the first person's, and the one an email or a second Google sign-in opens. */
+export const bothServers = (first, second) => Object.fromEntries(Object.keys(first.routes).map((path) => [path, async (request) => (await first.routes[path](request)) ?? second.routes[path](request)]))
+export const importSheet = (page) => page.getByRole('dialog').filter({ has: page.locator('#import-title') })
+export const proSheetOf = (page) => page.getByRole('dialog').filter({ has: page.locator('#pro-paywall-title') })
+export const importTitle = (page, words) => importSheet(page).getByRole('heading', { name: words, exact: true }).waitFor({ timeout: 10_000 })
+export async function pickImport(page, file = importFile()) {
+  if (!(await importSheet(page).count())) {
+    await page.getByRole('navigation').getByRole('button', { name: 'More', exact: true }).first().click()
+    await page.getByRole('button', { name: /^Import your wines/ }).click()
+  }
+  await importSheet(page).locator('input[type=file]').setInputFiles(file)
+  await importSheet(page).getByRole('button', { name: 'Choose a different file' }).waitFor()
+}
+export async function goProFromImport(page, button = 'Go Pro, import all') {
+  await importSheet(page).getByRole('button', { name: button, exact: true }).click()
+  await proSheetOf(page).waitFor()
+}
+export const buyPro = (page) => proSheetOf(page).locator('.pro-paywall-cta').click()
+export async function closePro(page) {
+  await proSheetOf(page).getByRole('button', { name: 'Close' }).click()
+  await proSheetOf(page).waitFor({ state: 'detached' })
+}
+/** Names of the wines waiting on the phone for Pro. */
+export const heldNames = (page, userId = USER_ID) => page.evaluate((id) => JSON.parse(localStorage.getItem(`decanti.held-back-wines.v1.${id}`) ?? '[]').map((wine) => wine.name), userId)
+
+export const guestOffer = (page) => page.getByRole('dialog').filter({ has: page.locator('#upload-local-title') })
+export const offerButton = (page, name) => guestOffer(page).getByRole('button', { name, exact: true })
+export const offerWords = async (page) => (await guestOffer(page).locator('.rank-reveal-lead').innerText()).replaceAll('\u2019', "'")
+/**
+ * A guest with `guest` wines signs in to a free account that has `cellar` tried wines and `wishlist` bottles, and is
+ * offered to bring theirs (#897). A guest's wine is a name, or a name and what else differs, oldest first.
+ * `first(page)` runs as the guest, before the sign-in is begun. `prepare(account, page)` runs just before the sign-in. `run(page, account, everyWine)`: `everyWine(names)` makes the
+ * account Pro, opens the app again and checks that it has what it had, plus those names, once each, with nothing left waiting.
+ */
+export async function withGuestOffer({ guest: guestWines, cellar = 20, wishlist = 0, first, prepare, offered = true, ...options }, run) {
+  const guest = importServer({ account: 'guest', cellar: 0, wishlist: 0 })
+  guestWines.forEach((given, n) => {
+    const [title, more] = [given].flat()
+    guest.add(n, { name: title, winery: 'Guest', added_at: NOW - (100 - n) * DAY, ...more })
+  })
+  const account = importServer({ account: 'free', cellar: Math.min(cellar, 20), wishlist, userId: SECOND_USER_ID })
+  for (let n = 20; n < cellar; n++) account.add(n)
+  const names = () => account.all().map((row) => row.name).sort()
+  // `answered(request, answer)` sees each request for the account's wines with the server's answer, and may change it.
+  const usual = account.routes['/rest/v1/wines']
+  account.routes['/rest/v1/wines'] = async (request) => {
+    const answer = await usual(request)
+    return answer && account.answered ? account.answered(request, answer) : answer
+  }
+  await withApp({ account: 'guest', emailAccount: 'free', store: true, phone: 'ios', ...options, routes: bothServers(guest, account) }, async (page) => {
+    await page.exposeFunction('harnessStoreLink', () => account.pro())
+    await first?.(page)
+    await openSaveSheet(page)
+    await startSignIn(page, GOOGLE)
+    const signInTitle = await refuseLogin(page, GOOGLE)
+    await prepare?.(account, page)
+    const before = names()
+    await startSignIn(page, signInTitle)
+    await finishSignIn(page)
+    if (offered) await guestOffer(page).waitFor({ timeout: 15_000 })
+    await run(page, account, async (brought, had = before) => {
+      account.answered = undefined
+      account.before = undefined
+      account.pro()
+      await page.reload()
+      const expected = [...had, ...brought].sort()
+      const deadline = Date.now() + 15_000
+      while (Date.now() < deadline && (names().length < expected.length || (await heldNames(page, SECOND_USER_ID)).length > 0)) await later(200)
+      assert.deepEqual([names(), await heldNames(page, SECOND_USER_ID)], [expected, []], 'at Pro, every wine once')
+    })
+    assert.deepEqual(account.faults, [])
+  })
+}
+export const GUEST_COPY = 'decanti.guest-carry-over.v1'
+/** The guest's deletion waits for `land()`, and they sign in to a free account meanwhile. `other`: another guest's wine waits on the phone too. */
+export async function offeredWhileDeleting({ other = false, ...options }, run) {
+  const answer = Promise.withResolvers()
+  let asked = 0
+  const first = async (page) => {
+    await page.context().route('**/functions/v1/delete-account', async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fallback()
+      asked++
+      await answer.promise
+      return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { ok: true } })
+    })
+    if (other) {
+      await page.evaluate(([key, fromUserId]) => localStorage.setItem(key, JSON.stringify([{ fromUserId, wines: [{ id: 'theirs', name: 'Theirs', winery: 'Guest', vintage: 2018, type: 'red', varietal: '', region: 'Napa, United States', price: null, rating: 7, ratingEnjoyment: 7, notes: '', purchasedAt: '', taste: {}, photos: [], status: 'tried', addedAt: 1 }] }])), [GUEST_COPY, '33333333-3333-4333-8333-333333333333'])
+    }
+    await openEditProfile(page)
+    await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
+    await page.getByLabel('Type DELETE to confirm').fill('DELETE')
+    await page.locator('.account-delete-form').getByRole('button', { name: 'Delete account' }).click()
+    for (let i = 0; i < 50 && !asked; i++) await later(100)
+    assert.equal(asked, 1)
+    await tab(page, 'Cellar')
+  }
+  await withGuestOffer({ cellar: 3, guest: ['Mine 1', 'Mine 2'], first, ...options }, async (page, account, everyWine) => {
+    const land = async () => {
+      const heard = page.waitForResponse((response) => response.url().endsWith('/delete-account'))
+      answer.resolve()
+      await heard
+    }
+    await run(page, account, land, everyWine)
+    assert.equal(await savedUser(page), SECOND_USER_ID, 'still signed in')
+  })
+}
+/**
+ * After an offer, in the same run: signs out, then a second guest tries the app, types in `wines` and signs in to
+ * the same account. The stand-in server knows one guest, so this one is that guest with an id of their own.
+ */
+export async function nextGuest(page, wines) {
+  await signOut(page)
+  const sure = page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' })
+  if (await sure.waitFor({ timeout: 1000 }).then(() => true, () => false)) await sure.click()
+  const id = '44444444-4444-4444-8444-444444444444'
+  const { body } = await createBackend({ account: 'guest' }).handle({ method: 'POST', url: `${BACKEND}/auth/v1/signup`, body: {}, headers: {} })
+  const session = JSON.parse(JSON.stringify(body).replaceAll(USER_ID, id))
+  const [head, claims, signature] = session.access_token.split('.')
+  session.access_token = [head, Buffer.from(Buffer.from(claims, 'base64url').toString().replaceAll(USER_ID, id)).toString('base64url'), signature].join('.')
+  const path = /auth\/v1\/(signup|user)$/
+  const asThem = (route) => (route.request().method() === 'OPTIONS'
+    ? route.fallback()
+    : route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: route.request().url().endsWith('/user') ? session.user : session }))
+  await page.context().route(path, asThem)
+  await page.getByRole('button', { name: 'Try it first, no account needed' }).click()
+  await page.locator('.tabs-dock').waitFor()
+  await later(1000)
+  assert.equal(await savedUser(page), id)
+  for (const wine of wines) {
+    await typeWine(page, wine)
+    await saveWine(page)
+  }
+  await openSaveSheet(page)
+  await page.context().unroute(path, asThem)
+  await startSignIn(page, GOOGLE)
+  await startSignIn(page, await refuseLogin(page, GOOGLE))
+  await finishSignIn(page)
+  await guestOffer(page).waitFor({ timeout: 15_000 })
+}
+/** The names of the guest's wines that are in the account now. */
+export const broughtNames = (account) => account.all().filter((row) => row.winery === 'Guest').map((row) => row.name).sort()
+export async function offerGone(page) {
+  await guestOffer(page).waitFor({ state: 'detached' })
+}
+/** Opens the app again. The offer has had its time to come back. */
+export async function offeredAgain(page) {
+  await page.reload()
+  await page.locator('.wine-list .wine-card').first().waitFor({ timeout: 15_000 })
+  await later(1500)
+  return (await guestOffer(page).count()) > 0
 }

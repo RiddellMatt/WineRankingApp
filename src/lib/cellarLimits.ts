@@ -1,4 +1,4 @@
-import { FREE_WINE_LIMIT } from '../config'
+import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from '../config'
 
 /** Raised by the database when a free account inserts a tasted wine past the cap. */
 export const FREE_CELLAR_FULL_MESSAGE = 'Free cellar is full.'
@@ -23,25 +23,23 @@ export function isFreeCellarFullError(error: unknown): boolean {
 }
 
 type CellarSlot = { status?: string; addedAt?: number }
+export type FreeRoom = { tried: number; wishlist: number }
 
-/**
- * Wines that fit in a free account. Keeps every wishlist bottle and the
- * earliest tasted wines, up to the cap. Pro accounts keep the whole list.
- */
-export function winesWithinFreeCellar<T extends CellarSlot>(
-  wines: T[],
-  isPro: boolean,
-  limit = FREE_WINE_LIMIT,
-): T[] {
-  if (isPro) return wines
-  const triedIndexes: number[] = []
-  wines.forEach((wine, index) => {
-    if (wine.status !== 'wishlist') triedIndexes.push(index)
-  })
-  const keptTried = new Set(
-    triedIndexes
-      .sort((a, b) => (wines[a].addedAt ?? 0) - (wines[b].addedAt ?? 0) || a - b)
-      .slice(0, limit),
-  )
-  return wines.filter((wine, index) => wine.status === 'wishlist' || keptTried.has(index))
+/** How many more wines of each kind a free account with this cellar can take. */
+export function freeRoom(cellar: readonly CellarSlot[]): FreeRoom {
+  const wishlist = cellar.filter((wine) => wine.status === 'wishlist').length
+  return {
+    tried: Math.max(0, FREE_WINE_LIMIT - (cellar.length - wishlist)),
+    wishlist: Math.max(0, FREE_WISHLIST_LIMIT - wishlist),
+  }
+}
+
+/** The wines that fit in that room, oldest first, in the order they came. */
+export function winesWithinFreeCellar<T extends CellarSlot>(wines: readonly T[], room: FreeRoom): T[] {
+  const oldestFirst = [...wines].sort((a, b) => (a.addedAt ?? 0) - (b.addedAt ?? 0))
+  const kept = new Set([
+    ...oldestFirst.filter((wine) => wine.status !== 'wishlist').slice(0, room.tried),
+    ...oldestFirst.filter((wine) => wine.status === 'wishlist').slice(0, room.wishlist),
+  ])
+  return wines.filter((wine) => kept.has(wine))
 }

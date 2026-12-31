@@ -1,0 +1,87 @@
+# A guest saves two wines with the server out of reach, and the app is never closed (#524, #648). The first time the server
+# comes back with the app open, the second time with the app in the background. Each time the line above the cellar
+# goes by itself, and each wine arrives once.
+# screen: welcome
+# fresh: yes
+# server: yes
+# needs: server-reached start-empty welcome guest empty-cellar saved-here:Simulator-Red line:1:unsent:1 line-gone:1 cellar:1:Simulator-Red saved-here:Second-Red background:1 line-gone:1:after-background cellar:2:Second-Red+Simulator-Red
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- tapOn: "Try it first, no account needed"
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 30000
+- tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible: "Tried ?\\(0\\)"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=drop').ok}
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Simulator Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "1 change hasn.t reached your account yet.*"
+    timeout: 15000
+- takeScreenshot: unsent
+# Nothing is tapped until the line has gone.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=line:1:unsent:1').ok}
+- extendedWaitUntil:
+    notVisible: "1 change hasn.t reached your account yet.*"
+    timeout: 60000
+- takeScreenshot: back
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=drop&after-seen=cellar:1:Simulator-Red').ok}
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Type it in"
+    timeout: 15000
+- tapOn: "Type it in"
+- tapOn: "e\\.g\\. Barolo Riserva"
+- inputText: "Second Red"
+# Tapping outside the field puts the keyboard away.
+- tapOn: "Add wine"
+- tapOn: "Red"
+- tapOn: "Add to cellar"
+- extendedWaitUntil:
+    visible: "Saved to your cellar"
+    timeout: 15000
+- tapOn: "Done"
+- extendedWaitUntil:
+    visible: "1 change hasn.t reached your account yet.*"
+    timeout: 15000
+# To the home screen, with the wine unsent. The server comes back while the app isn't there to see it.
+- pressKey: Home
+- extendedWaitUntil:
+    notVisible: "1 change hasn.t reached your account yet.*"
+    timeout: 15000
+- takeScreenshot: home
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal').ok}
+# Forward again, as from the app switcher: not a restart, and nothing is tapped.
+- launchApp:
+    stopApp: false
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Second Red, show details"
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible: "1 change hasn.t reached your account yet.*"
+    timeout: 60000
+- takeScreenshot: returned

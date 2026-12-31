@@ -60,17 +60,6 @@ test('a different legacy price next to a glass is the bottle', () => {
   assert.equal(resolved.bottlePrice, 42)
 })
 
-test('usual score is enjoyment to one decimal', () => {
-  const wines = [
-    wine({ id: 'a', name: 'A', ratingEnjoyment: 7 }),
-    wine({ id: 'b', name: 'B', ratingEnjoyment: 8 }),
-    wine({ id: 'c', name: 'C', ratingEnjoyment: 8.5 }),
-  ]
-  const tiles = hero.buildInsightHero(wines)
-  assert.equal(tiles.usual.value, '7.8')
-  assert.equal(tiles.usual.label, 'your usual score')
-})
-
 test('every bottle-price range shows an average, including a single bottle', () => {
   const wines = [
     wine({ id: 'a', name: 'A', price: 30, ratingEnjoyment: 8 }),
@@ -88,40 +77,60 @@ test('every bottle-price range shows an average, including a single bottle', () 
   assert.equal(bands.find((band: { label: string }) => band.label === 'Under $15').count, 0)
 })
 
-test('three priced bottles show favorites instead of a sweet spot', () => {
-  const wines = [
-    wine({ id: 'a', name: 'A', price: 30, ratingEnjoyment: 8, ratingBuyAgain: 5 }),
-    wine({ id: 'b', name: 'B', price: 40, ratingEnjoyment: 7 }),
-    wine({ id: 'c', name: 'C', price: 150, ratingEnjoyment: 9 }),
-  ]
-  const tiles = hero.buildInsightHero(wines)
-  assert.equal(tiles.secondary.value, '1')
-  assert.equal(tiles.secondary.label, 'favorite')
+const priced = (rows: [number, number][]) =>
+  hero.bottlePriceBands(
+    rows.map(([price, ratingEnjoyment], i) => wine({ id: String(i), name: String(i), bottlePrice: price, ratingEnjoyment })),
+  )
+
+test('favorites and wines opened again are counted, and left out while there are none', () => {
+  assert.equal(hero.cellarCounts([wine({ id: 'a', name: 'A' })]), '')
+  assert.equal(
+    hero.cellarCounts([
+      wine({ id: 'a', name: 'A', ratingBuyAgain: 5 }),
+      wine({ id: 'b', name: 'B', pours: [{ triedOn: '2026-11-01' }] }),
+    ]),
+    '1 favorite, 1 opened again',
+  )
 })
 
-test('opened again is the fallback when nothing is a favorite', () => {
-  const wines = [
-    wine({ id: 'a', name: 'A', price: 22, ratingEnjoyment: 7, pours: [{ triedOn: '2026-11-01' }] }),
-    wine({ id: 'b', name: 'B', ratingEnjoyment: 6 }),
-  ]
-  const tiles = hero.buildInsightHero(wines)
-  assert.equal(tiles.secondary.value, '1')
-  assert.equal(tiles.secondary.label, 'opened again')
+test('sweet spot is the cheapest range within half a point of the best', () => {
+  const spot = hero.bottleSweetSpot(priced([[18, 6], [20, 6], [22, 6], [28, 8.5], [30, 8.5], [34, 8.5], [90, 9], [95, 9], [99, 9]]))
+  assert.equal(spot.band.label, '$25–40')
+  assert.equal(spot.best.label, '$75+')
 })
 
-test('sweet spot is the bottle band with the highest enjoyment', () => {
-  const wines = [
-    wine({ id: 'a', name: 'A', price: 18, ratingEnjoyment: 6 }),
-    wine({ id: 'b', name: 'B', price: 22, ratingEnjoyment: 6.5 }),
-    wine({ id: 'c', name: 'C', bottlePrice: 28, ratingEnjoyment: 9 }),
-    wine({ id: 'd', name: 'D', bottlePrice: 34, ratingEnjoyment: 8.5 }),
-    wine({ id: 'e', name: 'E', bottlePrice: 90, ratingEnjoyment: 7 }),
-    wine({ id: 'f', name: 'F', glassPrice: 12, ratingEnjoyment: 10 }),
-  ]
-  assert.equal(hero.bottleSweetSpot(wines), '$25–40')
-  const tiles = hero.buildInsightHero(wines)
-  assert.equal(tiles.secondary.value, '$25–40')
-  assert.equal(tiles.secondary.label, 'your sweet spot')
+test('the priciest range is never the sweet spot', () => {
+  assert.equal(hero.bottleSweetSpot(priced([[18, 6], [20, 6], [22, 6], [90, 9], [95, 9], [99, 9]])), null)
+})
+
+test('a range with two wines is not compared', () => {
+  assert.equal(hero.bottleSweetSpot(priced([[18, 6], [20, 6], [22, 6], [90, 9], [95, 9]])), null)
+})
+
+test('no sweet spot while a range with a wine or two scores higher', () => {
+  assert.equal(hero.bottleSweetSpot(priced([[18, 8], [20, 8], [22, 8], [28, 7], [30, 7], [34, 7], [90, 9.5], [95, 9.5]])), null)
+  assert.equal(hero.bottleSweetSpot(priced([[18, 8], [20, 8], [22, 8], [28, 9.5], [30, 9.5], [80, 8.5], [90, 8.5], [95, 8.5]])), null)
+})
+
+test('no best type while one with fewer wines averages higher', () => {
+  const rows = [{ label: 'Red', rated: 3, avg: 8 }, { label: 'White', rated: 3, avg: 7 }, { label: 'Sparkling', rated: 2, avg: 9.5 }]
+  assert.equal(hero.likedTypes(rows), null)
+})
+
+test('a favorite type is named only when two types have three scored wines', () => {
+  const type = (label: string, rated: number, avg: number) => ({ label, rated, avg })
+  assert.equal(hero.likedTypes([type('Red', 9, 8), type('White', 2, 9)]), null)
+  assert.equal(hero.likedTypes([type('Red', 3, 9), type('White', 3, 7)]), 'You like reds best')
+  assert.equal(hero.likedTypes([type('Red', 3, 8), type('White', 3, 8.2)]), 'You like whites and reds alike')
+  assert.equal(hero.likedTypes([type('Red', 3, 8), type('White', 3, 8), type('Rosé', 3, 8)]), 'You like several types about the same')
+})
+
+test('scores are counted on whole numbers, ties are both peaks, unrated wines stay out', () => {
+  const scores = [8, 8.25, 9, 9, 0.25, 0]
+  const spread = hero.scoreSpread(scores.map((ratingEnjoyment, i) => wine({ id: String(i), name: String(i), ratingEnjoyment })), 'balanced')
+  assert.equal(spread.rated, 5)
+  assert.deepEqual(spread.counts, [1, 0, 0, 0, 0, 0, 0, 2, 2, 0])
+  assert.deepEqual(spread.peaks, [8, 9])
 })
 
 test('best value ignores a cheap glass when the cellar has bottle prices', () => {
@@ -143,4 +152,11 @@ test('biggest splurge can be a glass when that pour cost more', () => {
   const [splurge] = leaders.topInsightWines(wines, 'splurge', 'balanced', 1)
   assert.equal(splurge.name, 'Rare pour')
   assert.equal(leaders.formatInsightWinePrice(splurge, 'splurge'), '$45 glass')
+})
+
+test('biggest splurge gives the price alone while the wine has no score (#939)', () => {
+  const label = (partial: Partial<Wine>) => leaders.splurgeLabel(wine({ id: 'a', name: 'A', bottlePrice: 140, ...partial }), 'balanced')
+  assert.equal(label({ ratingEnjoyment: 0 }), '$140 bottle')
+  assert.equal(label({ ratingEnjoyment: 0, ratingValue: 8 }), '$140 bottle')
+  assert.equal(label({ ratingEnjoyment: 9.25 }), '$140 bottle, 9.25/10')
 })

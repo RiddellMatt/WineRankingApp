@@ -7,7 +7,7 @@ import test from 'node:test'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from '../src/config.ts'
 import { FREE_AI_SCANS } from '../supabase/functions/_shared/scanQuota.ts'
 // @ts-expect-error plain JavaScript, no types
-import { BACKEND, createBackend, SECOND_USER_ID, USER_ID } from './harness/backend.mjs'
+import { BACKEND, createBackend, SECOND_USER_ID, USER_ID, withRows } from './harness/backend.mjs'
 // @ts-expect-error plain JavaScript, no types
 import { INVENTED } from './store/fixture.mjs'
 
@@ -120,6 +120,12 @@ test('the free account sits at every free limit (#424)', () => {
   assert.equal(wines.filter((wine) => wine.status === 'tried').length, FREE_WINE_LIMIT)
   assert.equal(wines.filter((wine) => wine.status === 'wishlist').length, FREE_WISHLIST_LIMIT)
   assert.equal(get(backend, '/rest/v1/menu_scan_usage?counted=eq.true', 'HEAD').headers['content-range'], `*/${FREE_AI_SCANS}`)
+})
+
+test('a wines answer with other rows carries their count (#900)', () => {
+  const answer = get(createBackend({ account: 'guest' }), `/rest/v1/wines?user_id=eq.${USER_ID}`)
+  const none = withRows(answer, [])
+  assert.deepEqual([none.body, none.headers['content-range'], none.status], [[], '*/0', answer.status])
 })
 
 test('no seeded bottle shows twice, in the cellar or on the wishlist (#424)', () => {

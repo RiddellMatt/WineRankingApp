@@ -61,7 +61,7 @@ test('password reset errors read as plain sentences', () => {
     ['Auth session missing!', /reset link didn't work/],
     ['New password should be different from the old password.', /current password/],
     ['Password is known to be weak and easy to guess, please choose a different one.', /too easy to guess/],
-    ['Password should be at least 6 characters.', /at least 6 characters/],
+    ['Password should be at least 8 characters.', /^Use at least 8 characters/],
     ['email rate limit exceeded', /Too many tries/],
     ['Email address not authorized', /couldn't send the email/],
     ['Error sending recovery email', /couldn't send the email/],

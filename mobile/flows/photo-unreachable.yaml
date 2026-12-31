@@ -1,0 +1,154 @@
+# Someone with a profile photo removes it, then changes it, with the server out of reach (#447, #648): each says so at
+# once, in words about the connection. With the server back, both work and the app was never closed.
+# The email is one the server gives a photo to. The new photo comes from the iPhone's own picker, as in menu-scan.
+# screen: welcome
+# fresh: yes
+# server: yes
+# photo: sample-menu.jpg
+# needs: server-reached start-empty welcome email-account photo-said:remove-failed photo-picked photo-said:change-failed photo-said:changed photo-said:removed
+appId: com.northline.decanti
+---
+# The script has already launched the app. This only brings it forward: an empty
+# list of permissions leaves the notification prompt for the app to raise.
+- launchApp:
+    stopApp: false
+    permissions: {}
+# A guest has no profile photo, so this signs in. The server takes any email and password, and its verdict wants these.
+- tapOn: "Continue with email"
+- tapOn: "Email"
+- inputText: "photo@example.com"
+# The script switches off iOS's slide-to-type introduction, which lies over a new simulator's first keyboard.
+# If it shows anyway, this dismisses it. Its own "Continue" only: the ads consent form has one too.
+- runFlow:
+    when:
+      visible:
+        id: "UIContinuousPathIntroductionView"
+    commands:
+      - tapOn:
+          text: "Continue"
+          childOf:
+            id: "UIContinuousPathIntroductionView"
+# "next", "go" and "send" are keys of the software keyboard. Without one on the screen, the flow stops here.
+- tapOn: "[Nn]ext:?"
+- inputText: "stand-in-only"
+- takeScreenshot: sign-in
+- tapOn: "[Gg]o"
+# In case iOS offers to save the password.
+- tapOn:
+    text: "Not Now"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*Would Like to Send You Notifications.*"
+    timeout: 30000
+- tapOn: "Don.t Allow"
+- extendedWaitUntil:
+    visible: "Tried ?\\(0\\)"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "More"
+- extendedWaitUntil:
+    visible: "Ranking preference.*"
+    timeout: 15000
+# Short, slow swipes, as in menu-scan, until the row three below "Edit profile" shows: then that one is clear of the tab bar.
+- repeat:
+    times: 15
+    while:
+      notVisible: "App tour.*"
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- tapOn: "Edit profile.*"
+- extendedWaitUntil:
+    visible: "Change photo"
+    timeout: 15000
+- takeScreenshot: profile
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=drop').ok}
+- tapOn: "Remove"
+- tapOn: "Remove photo"
+- extendedWaitUntil:
+    visible: "Couldn.t remove your profile photo\\. You.re offline or the connection dropped\\..*"
+    timeout: 15000
+- takeScreenshot: remove-failed
+# Still out of reach, once the app has measured the message.
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=drop&after-seen=photo-said:remove-failed').ok}
+- tapOn: "Change photo"
+# WebKit's own menu: Photo Library, Take Photo, Choose File.
+- extendedWaitUntil:
+    visible: "Photo Library"
+    timeout: 15000
+- takeScreenshot: source
+- tapOn: "Photo Library"
+# The picker names a photo by its date, perhaps without the year. The menu says it
+# was taken on June 15, 2021; the simulator's own photos should be from March,
+# August and October of 2018 or earlier. Should iOS go by the day it was added
+# instead, a year in the 2020s finds it too. A wrong photo would pass here:
+# any picture will do.
+- extendedWaitUntil:
+    visible: "Photo, (June 15|.*202[0-9]).*"
+    timeout: 45000
+- takeScreenshot: picker
+- tapOn: "Photo, (June 15|.*202[0-9]).*"
+- waitForAnimationToEnd:
+    timeout: 3000
+# One tap should do, as it did on iOS 16.4. The picker takes a moment to close, so
+# wait for that: only one that stays up wants its own button, at the top. Neither
+# step can fail the flow. What the app says next decides.
+- extendedWaitUntil:
+    notVisible: "Photo, (June 15|.*202[0-9]).*"
+    timeout: 15000
+    optional: true
+- runFlow:
+    when:
+      visible: "Photo, (June 15|.*202[0-9]).*"
+    commands:
+      - tapOn:
+          text: "Add|Choose|Done"
+          above: "Photo, (June 15|.*202[0-9]).*"
+          optional: true
+- extendedWaitUntil:
+    visible: "Couldn.t update your profile photo\\. You.re offline or the connection dropped\\..*"
+    timeout: 15000
+- takeScreenshot: change-failed
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=photo-said:change-failed').ok}
+# The same again, with the server back.
+- tapOn: "Change photo"
+- extendedWaitUntil:
+    visible: "Photo Library"
+    timeout: 15000
+- tapOn: "Photo Library"
+- extendedWaitUntil:
+    visible: "Photo, (June 15|.*202[0-9]).*"
+    timeout: 45000
+- tapOn: "Photo, (June 15|.*202[0-9]).*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    notVisible: "Photo, (June 15|.*202[0-9]).*"
+    timeout: 15000
+    optional: true
+- runFlow:
+    when:
+      visible: "Photo, (June 15|.*202[0-9]).*"
+    commands:
+      - tapOn:
+          text: "Add|Choose|Done"
+          above: "Photo, (June 15|.*202[0-9]).*"
+          optional: true
+- extendedWaitUntil:
+    visible: "Profile photo updated\\."
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: changed
+- assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=photo-said:changed').ok}
+- tapOn: "Remove"
+- tapOn: "Remove photo"
+- extendedWaitUntil:
+    visible: "Profile photo removed\\."
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: removed

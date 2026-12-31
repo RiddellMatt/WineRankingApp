@@ -248,6 +248,14 @@ export function createInstallSource(deps: InstallSourceDeps) {
       save({ launches, ...(answer ? { answer } : {}) })
     },
 
+    /** The same for one account, once it is deleted. */
+    forgetAccount(userId: string): void {
+      const { firstFor, ...rest } = load()
+      if (!firstFor?.includes(userId)) return
+      const others = firstFor.filter((id) => id !== userId)
+      save(others.length > 0 ? { ...rest, firstFor: others } : rest)
+    },
+
     /**
      * What to record on an account now. Its first install may write over
      * anything, even "unknown" while there is no answer yet. Any other install

@@ -26,6 +26,10 @@ export interface ScanFailure {
   offerPro?: boolean
   /** "Try again" leads, ahead of the basic scan: an AI scan of this photo is open again. Set by `failureOnPlan`. */
   retryLeads?: boolean
+  /** One more line: where the free scans stand. Set by `failureOnPlan`. */
+  note?: string
+  /** What the card says and offers instead while the free AI scans are used up (#957). Read it through `failureOnPlan`. */
+  whenOut?: Partial<ScanFailure>
 }
 
 export type ScanFailureMode = 'menu' | 'shelf'
@@ -182,14 +186,31 @@ export function shelfNeedsProFailure(): ScanFailure {
   return { ...limitFailure('No free AI scans left', 'Pro includes shelf scans.', 'pro_required'), offerPro: true }
 }
 
+/** On a card that can't offer another AI scan: why, or that one may still come back (#957). */
+export const NONE_LEFT_NOTE = 'You have no free AI scans left.'
+export const STILL_CHECKING_NOTE = "We're still checking your free scan."
+
+/** A card that said none are left, once one is again: given back, or a guest saved the account. */
+const SCANS_AGAIN = {
+  title: 'Ready to scan again',
+  detail: 'Your photo is still here. Tap Try again to scan it with AI.',
+}
+
 /**
  * The failure as the card offers it right now: someone who has gone Pro since,
- * or has free scans again (a guest who saved the account), is offered the same
- * photo again instead of Pro.
+ * or has free scans again (one given back, or a guest who saved the account), is
+ * offered the same photo again instead of Pro. An app failure is the other way
+ * round: it offers the same photo again, unless no free scan is left to read it
+ * with. `freeLeft` is null while the count isn't known. `pending`: a scan that
+ * couldn't be shown may still be given back.
  */
-export function failureOnPlan(failure: ScanFailure, pro: boolean, freeLeft: number): ScanFailure {
-  if (!failure.offerPro || (!pro && freeLeft <= 0)) return failure
-  return { ...failure, offerPro: false, retrySame: true, retryLeads: true }
+export function failureOnPlan(failure: ScanFailure, pro: boolean, freeLeft: number | null, pending = false): ScanFailure {
+  if (!pro && freeLeft === 0) {
+    if (!failure.whenOut && !(failure.offerPro && pending)) return failure
+    return { ...failure, ...failure.whenOut, ...(pending && { note: STILL_CHECKING_NOTE }) }
+  }
+  if (!failure.offerPro || (!pro && freeLeft === null)) return failure
+  return { ...failure, ...(!pro && SCANS_AGAIN), offerPro: false, retrySame: true, retryLeads: true }
 }
 
 /** The reason on the card below; the card then offers to turn AI scan on. */
@@ -198,6 +219,50 @@ export const AI_SCAN_OFF = 'ai_scan_off'
 /** A shelf photo while AI scan is off (#616): only AI scan can read a shelf, so nothing was sent. */
 export function aiScanOffFailure(): ScanFailure {
   return limitFailure(AI_SCAN_CONSENT_COPY.shelfOffTitle, AI_SCAN_CONSENT_COPY.shelfOffDetail, AI_SCAN_OFF)
+}
+
+/**
+ * The server read the photo, then the app failed on its answer (#936): not the
+ * photo's fault, and not the connection's. `scanKept`: the scan was given back (#957).
+ */
+export function appFailure(mode: ScanFailureMode, scanKept = false): ScanFailure {
+  return {
+    title: "Couldn't show your wines",
+    detail: 'Your photo was fine. Something went wrong in the app. Try again in a moment.',
+    anotherPhoto: false,
+    retrySame: true,
+    scanKept,
+    reason: 'app_error',
+    whenOut: {
+      detail: 'Your photo was fine. Something went wrong in the app.',
+      note: NONE_LEFT_NOTE,
+      retrySame: false,
+      offerPro: true,
+      basicFallback: mode === 'menu',
+    },
+  }
+}
+
+/** The same for a label scan, which has no "Go Pro" of its own. */
+export function labelAppFailure(scanKept = false): ScanFailure {
+  const { whenOut, ...failure } = appFailure('menu', scanKept)
+  return { ...failure, title: "Couldn't fill in the details", whenOut: { ...whenOut, offerPro: false } }
+}
+
+const LABEL_BASIC = 'A basic scan reads the label on this phone instead.'
+
+/** "Try again" on a label card, when it turns out that no free AI scan is left: never a basic scan unasked (#957). */
+export function labelNoneLeftFailure(): ScanFailure {
+  return {
+    ...SCANS_AGAIN,
+    anotherPhoto: false,
+    retrySame: true,
+    retryLeads: true,
+    scanKept: false,
+    reason: 'pro_required',
+    basicFallback: true,
+    whenOut: { title: 'No free AI scans left', detail: LABEL_BASIC, retrySame: false },
+  }
 }
 
 /** The on-device reader itself failed (not a connection problem). */
@@ -216,17 +281,18 @@ export function deviceFailure(): ScanFailure {
  * A label scan whose AI request couldn't reach the server: the phone is
  * offline (`online` false) or the request failed on the network. Offers the
  * same photo again and a basic scan on this phone. Other label failures keep
- * their own messages in WineForm.
+ * their own messages in WineForm. `scanKept`: the scan was given back (#957).
  */
-export function labelNetworkFailure(online: boolean): ScanFailure {
+export function labelNetworkFailure(online: boolean, scanKept = false): ScanFailure {
   return {
     title: online ? "Couldn't connect" : "You're offline",
-    detail: 'AI label scans need a connection. A basic scan reads the label on this phone instead.',
+    detail: `AI label scans need a connection. ${LABEL_BASIC}`,
     anotherPhoto: false,
     retrySame: true,
-    scanKept: false,
+    scanKept,
     reason: online ? 'network_error' : 'offline',
     basicFallback: true,
+    whenOut: { retrySame: false, note: NONE_LEFT_NOTE },
   }
 }
 

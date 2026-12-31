@@ -5,6 +5,7 @@
  *
  * Checks share nothing, so they run a few at a time, each in one of several
  * processes with its own browser and build. `--jobs 1` runs them one by one.
+ * `--part 2/4` runs the second quarter of them (.github/workflows/harness.yml).
  */
 import { fork } from 'node:child_process'
 import { readdirSync } from 'node:fs'
@@ -79,11 +80,22 @@ async function main() {
     wanted.splice(at, 2)
   }
 
+  let part = null
+  const partAt = wanted.indexOf('--part')
+  if (partAt >= 0) {
+    part = /^([1-9]\d*)\/([1-9]\d*)$/.exec(wanted[partAt + 1])?.slice(1).map(Number)
+    if (!part || part[0] > part[1]) {
+      console.log('HARNESS_CHECK FAIL "--part" needs a part and how many there are, such as 2/4.')
+      process.exit(1)
+    }
+    wanted.splice(partAt, 2)
+  }
+
   const files = readdirSync(folder).filter((file) => file.endsWith('.mjs')).map((file) => file.replace(/\.mjs$/, '')).sort()
   // `npm run harness:check -- plan toast` runs the checks with "plan" or "toast" in their file name or title.
   const all = await Promise.all(files.map(async (file) => ({ file, name: (await load(file)).name })))
   const matches = ({ file, name }, asked) => file.includes(asked) || name.includes(asked)
-  const running = all.filter((check) => wanted.length === 0 || wanted.some((asked) => matches(check, asked))).map(({ file, name }) => ({ file, title: `${file}: ${name}` }))
+  const running = all.filter((check) => wanted.length === 0 || wanted.some((asked) => matches(check, asked))).filter((_, at) => !part || at % part[1] === part[0] - 1).map(({ file, name }) => ({ file, title: `${file}: ${name}` }))
   // A bare number would match issue numbers in titles; a typo would quietly run less than was asked.
   for (const asked of wanted) {
     const why = /^\d+$/.test(asked) ? 'checks have names now, not numbers' : all.some((check) => matches(check, asked)) ? null : 'no check matches it'
@@ -96,7 +108,7 @@ async function main() {
   const { failed, brokenProcesses } = await runAll(running, jobs)
   if (failed) console.log(`HARNESS_CHECK ${failed} failed`)
   else if (brokenProcesses) console.log('HARNESS_CHECK 0 checks failed, but the run did: see HARNESS FAIL above')
-  else console.log(`HARNESS_CHECK ${wanted.length ? '' : 'all '}${running.length} passed`)
+  else console.log(`HARNESS_CHECK ${wanted.length || part ? '' : 'all '}${running.length} passed`)
   // Loading the checks may leave a handle open; the work is done.
   process.exit(failed || brokenProcesses ? 1 : 0)
 }

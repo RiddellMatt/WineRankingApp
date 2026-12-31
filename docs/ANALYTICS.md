@@ -12,7 +12,7 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
    - Codemagic `decanti_env` group (iOS and Android builds)
 5. EU project only: also set `VITE_POSTHOG_HOST=https://eu.i.posthog.com` in the same places.
 6. **Trial results (server).** Trial starts, cancellations and trial-to-paid happen in the App Store, so the `revenuecat-webhook` function sends them. Add the same `phc_…` key as a Supabase function secret: **Supabase → Edge Functions → Secrets → `POSTHOG_KEY`** (and `POSTHOG_HOST` for an EU project). Then redeploy `revenuecat-webhook`. Without the secret these events are simply not sent.
-7. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too. Edge functions send their failures as `$exception` with `platform = server` and `function` (the function's name) through `captureServerError` in `supabase/functions/_shared/posthog.ts`. They carry no user id or person profile, so they're sent whatever the opt-out. They need the `POSTHOG_KEY` secret too. Two alerts email you: **Error spike** (more than 3 errors of any kind in an hour) and **Edge function failed** (any server error in an hour).
+7. **Error tracking** — open it once in PostHog so crashes have somewhere to land. The app sends uncaught errors and render crashes (message and stack trace) with `capture_exceptions`, and the opt-out stops these too. When the app fails on a scan's answer (#936), it sends one handled error with `source = scan_results`: the error's kind, where in the code it was thrown, and how many wines were read and failed (`wines`, `wines_failed`). The original message is never sent, because it can quote the menu (`src/lib/scanErrorReport.ts`). Edge functions send their failures as `$exception` with `platform = server` and `function` (the function's name) through `captureServerError` in `supabase/functions/_shared/posthog.ts`. They carry no user id or person profile, so they're sent whatever the opt-out. They need the `POSTHOG_KEY` secret too. Two alerts email you: **Error spike** (more than 3 errors of any kind in an hour) and **Edge function failed** (any server error in an hour).
 
 ## Events
 
@@ -37,12 +37,13 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `purchase_restored` | Restore purchases finds Pro | `store` |
 | `promo_redeemed` | A promo code unlocks Pro | |
 | `menu_scan_completed` | AI menu scan returns | `pro`, `wines_found`, `free_remaining` |
-| `menu_scan_failed` | AI menu scan errors | `reason` (`pro_required`, `quota_exceeded`, …) |
+| `menu_scan_failed` | AI menu scan errors | `reason` (`pro_required`, `quota_exceeded`, …; `app_error` when the server answered and the app then failed, or couldn't read the answer) |
 | `shelf_scan_completed` | AI shop-shelf scan returns | `pro`, `wines_found` (this photo), `more_photos` (added to an earlier shelf photo), `free_remaining` |
 | `shelf_scan_failed` | AI shop-shelf scan errors | `reason` |
 | `label_scan_completed` | AI label scan returns | `pro` |
 | `ai_scan_consent` | Someone allows or turns down sending scan photos to Google, on the sheet before the first AI scan or with the switch in Edit profile (#616). Closing the sheet sends nothing | `choice` (`allow`, `decline`), `from` (`sheet`, `settings`), `kind` (`menu`, `shelf`, `label`; absent from settings) |
-| `scan_fallback_basic` | Someone taps "Use basic scan" after an AI scan failed offline or on the network, or was refused for want of Pro: no free scans left, or a member whose Pro the server has missed (menu only) (#334, #564, #775) | `kind` (`menu`, `label`) |
+| `scan_returned` | The app asked for a free scan it couldn't show not to count, and was answered (#957). Not sent offline, for Pro, or for a retry that fails again | `kind` (`menu`, `shelf`, `label`), `reason` (as in the failure: `app_error`, `network_error`, `offline`, `error` when a gateway answered), `result` (`returned`; `already`: it didn't count anyway; `none`: the server doesn't know the scan; `cap`: no give-backs left, so it counts; `failed`: no answer, asked again later), `late` (true from a retry). No ids |
+| `scan_fallback_basic` | Someone taps "Use basic scan" after an AI scan failed offline or on the network, or was refused for want of Pro: no free scans left, or a member whose Pro the server has missed (menu only), or, with no free scans left, after a scan the app couldn't show (#334, #564, #775, #957) | `kind` (`menu`, `label`) |
 | `wine_shared` | A share card is published | `context` (card format) |
 | `invite_shared` | An invite link is shared | |
 | `friend_request_sent` | A friend request is sent | |
@@ -64,9 +65,9 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `ranking_preference_prompt_dismissed` | "Not now" on that question. Saves nothing; it comes back at most once every 7 days on that device until answered (#376) | `rated_count` |
 | `year_recap_opened` | "Your year in wine" opens | `source` (`profile`, `cellar_banner`), `year` |
 | `year_recap_shared` | The year card is shared | `format` (`story`, `post`) |
-| `history_import_opened` | The Vivino / CellarTracker import opens | `source` (`settings`, `empty_cellar`) |
-| `history_import_previewed` | A file was read | `source` (`vivino`, `cellartracker`, `spreadsheet`), `wines`, `unrated`, `duplicates` |
-| `history_import_failed` | A file couldn't be used | `reason` (`empty`, `not_csv`, `no_name_column`, `no_rating_column`, `numbers_file`, `pick_columns`, `no_wines`, `too_big`, `unreadable`) |
+| `history_import_opened` | The Import your wines sheet opens | `source` (`settings`, `empty_cellar`) |
+| `history_import_previewed` | A file was read | `source` (`vivino`, `cellartracker`, `spreadsheet`), `wines` (rated), `unrated`, `duplicates` (rated or not) |
+| `history_import_failed` | A file couldn't be used | `reason` (`empty`, `not_csv`, `no_name_column`, `numbers_file`, `pick_columns`, `no_wines`, `too_big`, `unreadable`) |
 | `history_import_completed` | Imported wines were saved | `source`, `imported`, `held_back`, `pro` |
 
 `source` values: `cellar_full`, `cellar_limit_banner`, `wishlist_full`, `wishlist_limit_banner`, `wishlist_from_menu`, `menu_scan`, `insights`, `export`, `import`, `history_import`, `label_scan`, `shelf_scan`, `tasting_tags`, `predicted_score`, `checkout_return`, `settings`, `other`.
@@ -147,7 +148,7 @@ The **Decanti launch** dashboard has *Filter out internal and test users* on for
 5. **Virality:** count of `wine_shared` and `invite_shared` per week, next to `signed_up`.
 6. **Onboarding:** `taste_quiz_started` → `taste_quiz_completed` → first tasted `wine_added`, within 7 days, plus `taste_quiz_skipped` by `step` to see which question people quit on.
 7. **Ranking choice:** `ranking_preference_set` by `source`, to check the quiz now catches most people. Dismiss rate: `ranking_preference_prompt_dismissed` against `ranking_preference_prompt_shown`, next to `ranking_preference_set` with `source = prompt`.
-8. **Scan failures:** `menu_scan_failed` and `shelf_scan_failed` by `reason`.
+8. **Scan failures:** `menu_scan_failed` and `shelf_scan_failed` by `reason`, next to `scan_returned` by `reason` and `result`. Any `cap` means the limit or a repeating fault needs a look.
 9. **Free limit to purchase:** `free_limit_reached` → `paywall_viewed` → `purchase_completed`, by `kind`.
 10. **Releases:** weekly users of `app_opened` by `app_version`.
 11. **Trial to paid:** `trial_started` → `trial_converted`, with `trial_cancelled` alongside. Needs the `POSTHOG_KEY` function secret.

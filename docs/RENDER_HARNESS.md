@@ -48,7 +48,7 @@ await page.close() // the script ends once every page is closed
 - **A second person:** `openApp({ account: 'guest', emailAccount: 'pro' })` makes any email and password open someone else's account, with their own id (`SECOND_USER_ID` in `backend.mjs`) and wines.
 - **A toast over another screen:** call `showToast(page)` on the cellar, then go to the screen. It works under an open sheet too.
 - **Before the first AI scan:** accounts here have allowed AI scans, so a scan runs at once. `openApp({ aiScan: 'unset' })` asks first, as for a new account, and `'off'` is someone who said no (#616). The `emailAccount` person has not been asked.
-- **A store that says yes:** `openApp({ store: true })` swaps in `scripts/harness/store.ts`: restoring from the Pro sheet succeeds and linking it to the account doesn't. The launch's store check can't be asked, unless the page has a `harnessReconcile` function (`page.exposeFunction`) that answers `'confirmed'` (or true), `'unconfirmed'` (subscribed, but the server doesn't have it) or `'inactive'`. It isn't RevenueCat, so it proves only what the app does with the answer. To buy, add `phone: 'ios'`. With `window.harnessStoreHold = true` in the page, a purchase or restore stays open until `window.harnessStoreEnd()`, or `harnessStoreEnd('message')` to fail it. `window.harnessStoreCalls` lists the purchases and restores made since the page loaded.
+- **A store that says yes:** `openApp({ store: true })` swaps in `scripts/harness/store.ts`: restoring from the Pro sheet succeeds and linking it to the account doesn't. The launch's store check can't be asked, unless the page has a `harnessReconcile` function (`page.exposeFunction`) that answers `'confirmed'` (or true), `'unconfirmed'` (subscribed, but the server doesn't have it) or `'inactive'`. It isn't RevenueCat, so it proves only what the app does with the answer. To buy, add `phone: 'ios'`. With `window.harnessStoreHold = true` in the page, a purchase or restore stays open until `window.harnessStoreEnd()`, `harnessStoreEnd('message')` to fail it, or `harnessStoreEnd(null)` to close it without buying. Give the page a `harnessStoreLink` function to link the purchase to the account (mark the profile Pro in it); `withImport` in `check-helpers.mjs` does both, with a database that keeps the free cap (#877): its `add(n)` puts one of the file's wines in the cellar as another phone would, and `before` sees each request for the wines first. `window.harnessStoreCalls` lists the purchases and restores made since the page loaded.
 - **The iPhone's own tab bar:** `tabBar: 'ios', nativeTabs: true` swaps in `scripts/harness/tabBar.ts` for `src/lib/nativeTabBar.ts`: the app draws no dock, the bar highlights the tapped tab by itself, and only the app can put it back. Use it for what a tab tap does; `.tabs-dock` isn't there.
 - **A phone's sign-in browser:** `openApp({ phone: 'ios' })`, or `'android'`, swaps in `scripts/harness/phone.ts`: the app thinks it runs on that phone, and Apple and Google go through a stand-in browser that opens nothing (#458). Then:
 
@@ -75,11 +75,27 @@ await page.close() // the script ends once every page is closed
   }
   ```
 
-  For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example.
+  For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example. To change the rows of the stand-in's own wines answer, use `withRows(answer, rows)` from `backend.mjs`: the app checks the rows against the answer's count (#900).
 - **Pictures of only the app:** `tabBar: 'ios-empty'` lays the app out for the iOS tab bar but draws no stand-in, and `pixelRatio` sets the pixels per CSS px. The store screenshots use both, at their own sizes (`docs/store/SCREENSHOTS.md`). `pageErrors(page)` and `unansweredRequests()` say what has gone wrong so far.
 - **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
 
 `npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- plan toast` runs just the checks with "plan" or "toast" in their file name or title. Each check is a file in `scripts/harness/checks/`; what they share is in `scripts/harness/check-helpers.mjs`. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in, opening without a connection). A full run takes about 14 minutes, four checks at a time (`--jobs <n>` changes that). While you work, run only the checks your change touches: the full run is done once per pull request, by the main session, before the gate.
+
+### On GitHub
+
+The full run can happen on GitHub's machines instead (`.github/workflows/harness.yml`), so a session can carry on meanwhile. Add the label `run:harness` to the pull request once its commit is final: `gh api repos/RiddellMatt/WineRankingApp/issues/<number>/labels -f 'labels[]=run:harness'`. It tests the pull request merged with `main`, in eight parts. For another run, take the label off and add it again.
+
+The result is the check named `harness` on the commit. Adding any other label later leaves skipped `harness` and `part` entries beside it: read the newest one that wasn't skipped. A failure is treated like any other: run that check alone here, and on `main`.
+
+**The switch** is the repository variable `HARNESS_ON_GITHUB` (on GitHub: Settings, Secrets and variables, Actions, Variables). Only Matt can change it.
+
+| Value | On GitHub |
+|---|---|
+| not set | On while the repo is public, when it is free. Turns itself off when the repo goes private |
+| `on` | Always on. Costs money in a private repo |
+| `off` | Always off |
+
+When it is off, the label only leaves skipped entries, which cost nothing. The main session then runs `npm run harness:check` itself, as before.
 
 When you add a check:
 
@@ -98,7 +114,7 @@ A pass here isn't a pass on a phone. Say so in reports.
 - **Clock and ids:** every run starts at noon in New York on 17 June 2026, then ticks. The December recap doesn't show.
 - **Offline cold start:** the app is opened once online, then again without signal, so the cellar shows the copy saved on the phone. With `--offline` the sign-in token is fresh; call `expireSession` for one that ran out, as on a phone an hour later.
 - **Account:** the ranking question is answered and the taste quiz card skipped, so neither covers the cellar. There are no friends or activity; `checks/friend-lookup-limit.mjs` shows how to add some through `routes`.
-- **Server rules:** the fake backend accepts any save. It doesn't enforce the free cap, row-level security or scan quotas.
+- **Server rules:** the fake backend accepts any save, and gives at most 1,000 wines per request, as Supabase does by default (#900). It doesn't enforce the free cap, row-level security or scan quotas.
 
 ## The switch in the Pro sheet
 

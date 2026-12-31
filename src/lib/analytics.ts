@@ -91,6 +91,15 @@ export type AnalyticsEvent =
   | { name: 'label_scan_completed'; props: { pro: boolean } }
   | { name: 'scan_fallback_basic'; props: { kind: 'menu' | 'label' } }
   | {
+      name: 'scan_returned'
+      props: {
+        kind: 'menu' | 'shelf' | 'label'
+        reason: string
+        result: 'returned' | 'already' | 'none' | 'cap' | 'failed'
+        late: boolean
+      }
+    }
+  | {
       name: 'ai_scan_consent'
       props: { choice: 'allow' | 'decline'; from: 'sheet' | 'settings'; kind?: 'menu' | 'shelf' | 'label' }
     }
@@ -491,18 +500,33 @@ function writeKey(key: string, value: string): void {
   }
 }
 
+function removeKey(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // Ignore.
+  }
+}
+
 export function setUserProperties(props: Record<string, string | number | boolean>): void {
   withClient((ph) => ph.setPersonProperties(props))
 }
 
-export function resetAnalyticsUser(): void {
+/** What this phone noted about one account, once it is deleted. Another account's notes stay (#768). */
+export function forgetAnalyticsAccount(userId: string): void {
+  installSource.forgetAccount(userId)
+  for (const key of [LAST_USER_KEY, CLAIMED_KEY, LEGACY_SIGNED_UP_KEY]) {
+    if (readKey(key) === userId) removeKey(key)
+  }
+}
+
+/** `accountDeleted`: `forgetAnalyticsAccount` has dropped its notes, and any left are another account's. */
+export function resetAnalyticsUser(accountDeleted = false): void {
   activeUserId = null
-  installSource.forgetAccounts()
-  try {
-    localStorage.removeItem(LAST_USER_KEY)
-    localStorage.removeItem(CLAIMED_KEY)
-  } catch {
-    // Ignore.
+  if (!accountDeleted) {
+    installSource.forgetAccounts()
+    removeKey(LAST_USER_KEY)
+    removeKey(CLAIMED_KEY)
   }
   withClient((ph) => resetKeepingLabels(ph, buildLabels))
 }

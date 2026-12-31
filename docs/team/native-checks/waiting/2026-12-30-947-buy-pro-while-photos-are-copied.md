@@ -1,0 +1,1 @@
+- [ ] iOS and Android · #947 · as a guest with several photo wines, sign in to a free test account with a full cellar, tap Go Pro, bring all and buy (sandbox) straight away, on a slow connection; after a restart every wine still shows its photo · if wrong: a wine bought in that moment can lose its photo · added 2026-12-30

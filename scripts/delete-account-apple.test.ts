@@ -53,6 +53,8 @@ g.__createClient = () => ({
       },
     },
   },
+  // A database without the guest photo clean-up (#947).
+  rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'no such function' } }),
   storage: { from: (bucket: string) => ({ list: async () => (happened.push(`files ${bucket}`), { data: [], error: null }) }) },
 })
 /** The app's modules read their Supabase session and native plugin from here. */
@@ -68,7 +70,7 @@ const FAKES: Record<string, string> = {
   './howWasIt': 'export const cancelAllHowWasIt = () => void globalThis.__app.remindersOff++',
   './mobileOAuth': 'export const startNativeOAuth = async () => null',
   './platform': "export const nativePlatform = () => 'ios'",
-  './supabase': 'export const getSupabase = () => ({})',
+  './supabase': 'export const getSupabase = () => ({}); export const getSavedAccount = async () => null',
   './profileDb': "export const PROFILE_CHANGED_EVENT = 'x'; export const updateDisplayName = async () => {}",
 }
 const server = await createServer({

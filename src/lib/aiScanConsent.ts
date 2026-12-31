@@ -88,9 +88,8 @@ export function mergeAccountChoice(userId: string, account: AiScanChoice | null)
 }
 
 /** With the account's other copies on this phone, once it is deleted. */
-export function forgetAiScanChoices(): void {
-  load().clear()
-  changed()
+export function forgetAiScanChoice(userId: string): void {
+  if (load().delete(userId)) changed()
 }
 
 function subscribe(listener: () => void): () => void {
