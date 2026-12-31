@@ -1,1 +1,1 @@
-A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes and button feedback](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
+A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).

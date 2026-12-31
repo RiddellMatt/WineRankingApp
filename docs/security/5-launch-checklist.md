@@ -35,7 +35,7 @@ State on 2026-12-30. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #603 | A paying member the server has missed | Done, merged; smaller leftovers in #797 |
 | #613 | Badge levels follow blocks ([Login rules](2-login-rules.md#who-can-see-what)) | Done 2026-12-27: merged (PR #772) and its migration is live (`badge-levels-blocks` test; the live rule read back) |
 | #614 | Limits on notices one person sends another ([Security rules](1-security-rules.md#limits-on-repeated-tries)) | Done: migration live since 2026-12-28 (`notification_limits`), push function deployed |
-| #615 | Account deletion: revoke Sign in with Apple tokens | Done 2026-12-30: a real iPhone deleted an account made with Apple on build 131, and the server had no Apple warning |
+| #615 | Account deletion: revoke Sign in with Apple tokens | Done 2026-12-30: a real iPhone deleted an account made with Apple on build 131, and the server had no Apple warning. To confirm on a phone: Decanti is gone from Settings → Sign in with Apple |
 | #616 | Say in the app that AI scan photos go to Google, and ask before the first one | Done: a real scan worked on build 131 (2026-12-29), and the policy is public |
 | #617 | User reports: an alert and a written review process ([Reports](../REPORTS.md)) | The alert is live since 2026-12-29 and its test email arrived (`report-alert-database` test). What to report, how fast and how long to keep files: settled 2026-12-30 from the federal law. Still open: the private place for such files (#828), required before launch |
 | #619 | Push tokens saved without an install secret ([Threat map](4-threat-map.md)) | Migration applied 2026-12-27 (4 without a secret before, 0 after). Count again right before the store submission: it must be 0. If it isn't, an old build is still in use, and that phone needs the update |
@@ -47,7 +47,7 @@ State on 2026-12-30. Release steps are in [launch readiness](../LAUNCH_READINESS
 | #931 | Signing up | Decided 2026-12-29; needs building and testing first |
 | Photos aren't in the backups | [Data rules](3-data-rules.md#what-is-kept-and-for-how-long) | Known gap; 8 files on 2026-12-29 |
 
-Left before the public release: the private place for reported files (#828). Matt decided on 2026-12-30 to use the federal reporting law as the answer to the #617 questions, without a lawyer. #617 is a possible App Review risk.
+Left before the public release: the private place for reported files (#828), and the last phone check for #615 (Decanti gone from the Sign in with Apple list). Matt decided on 2026-12-30 to use the federal reporting law as the answer to the #617 questions, without a lawyer. #615 and #617 are possible App Review risks.
 
 ## Outside penetration test
 

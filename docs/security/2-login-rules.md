@@ -29,7 +29,7 @@ Checked 2026-12-24, and brought up to date 2026-12-30. What the proof words mean
 | Android doesn't put the session in backups. | Code: `allowBackup="false"` in [`AndroidManifest.xml`](../../android/app/src/main/AndroidManifest.xml) |
 | Deleting the account ends all its sessions. | Code and live: `delete-account` signs out everywhere before it removes the account; the deployed copy matches |
 
-Open around signing in and out: #463, #590 and #931.
+Open around signing in and out: #463, #590, #931, and one phone check for #615 (Decanti gone from the Sign in with Apple list).
 
 ## Who can see what
 

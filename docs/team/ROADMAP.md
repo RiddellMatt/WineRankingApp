@@ -8,7 +8,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 - **Store accounts and submission, #321 (p0, Matt).** The critical path: D-U-N-S requested 2026-12-23 (answer expected in early January), then the Apple and Google organisation accounts. If the Apple account isn't ready on 2027-01-15, the date moves, and iPhone releases without waiting for Android (Matt, 2026-12-24).
 - **Waiting for Matt's decision:**
-  - #615 (p0) Deleting an account asks Apple to revoke Sign in with Apple (PR #649, merged 2026-12-26 on Matt's OK). The three secrets are set and `delete-account` version 11 is live (2026-12-26). Whether Apple accepts them is not proven: that needs a new iPhone build and one check with a throwaway Apple-login account.
+  - #615 (p0) Deleting an account asks Apple to revoke Sign in with Apple (PR #649, merged 2026-12-26 on Matt's OK). The three secrets are set and `delete-account` version 11 is live (2026-12-26). On 2026-12-30 an account made with Apple was deleted on an iPhone (build 131) with no Apple warning. Left: confirm that Decanti leaves the iPhone's Sign in with Apple list.
   - #616 (p0) Ask before the first AI scan sends a photo to Google: merged 2026-12-26 on Matt's OK (PR #639), with Gemini billing on and the key on a paid tier (#597). Phones get it with the next build; one real scan on a phone is left.
   - **From the night shift of 2026-12-27, eight pull requests waiting.** Order matters for the first two.
     - #817 (p1) An account can change only the read mark on its own notices (PR #820, `gate:board`, one migration). Apply this migration before #815's, or in the same sitting.
@@ -23,7 +23,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 - **Specced, waiting on Matt (p1):** #727 the official store badges on the website; #547 the launch plan. #657 and #581 are closed.
 - **Merged, not finished:**
   - #593 (p1) Friends share only the profile fields the app needs: done 2026-12-30: both migrations and `find-friend` are live (PR #607).
-  - #537 (p0) Menu scan wine types: all parts merged (PRs #544, #551, #553, #567, #577) and `scan-menu` deployed; Matt is testing it on real menus.
+  - #537 (p0) Menu scan wine types: all parts merged (PRs #544, #551, #553, #567, #577) and `scan-menu` deployed; a real page of 24 white Burgundies read right on build 131 (2026-12-30). Closed; more real menus stay under #404.
   - #393 (p1) Launch funnel events: checked on a dev build (PR #394). `checkout_started` and `purchase_completed` arrived from release builds. `signed_up` needs one look on the next build (#750). A real `trial_started` is an accepted risk, not a release blocker (Matt, 2026-12-26): check the first real trial.
   - #747 (p1) New Supabase API keys: step 1 is merged (PR #777) and all 15 edge functions are live on the new keys since 2026-12-27, with the legacy keys as fallback. Left: the three cron functions' first runs (trial reminders daily, upload cleanup daily, dinner nudges 2027-01-01), then Matt puts the publishable key in Codemagic (`docs/OWNER_TODO.md`), a build, and the legacy keys go off once the logs are clean for 3 days.
   - #570 (p2) The launch-crash check needs one more simulator run, not before 2027-01-01 (Matt, 2026-12-25).
