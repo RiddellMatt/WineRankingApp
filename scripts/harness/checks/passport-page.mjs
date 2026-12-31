@@ -80,7 +80,7 @@ const faults = (page) => page.evaluate(() => {
     // A stamp's own fill, and the page's fine lines at their darkest.
     const stamp = element.closest('.passport-stamp')
     const page = element.closest('.passport-page')
-    if (page && !element.closest('.passport-next, .btn')) grounds.push(getComputedStyle(page, '::before').backgroundColor.replace(/^rgb\((.*)\)$/, 'rgba($1, 0.13)'))
+    if (page && !element.closest('.btn')) grounds.push(getComputedStyle(page, '::before').backgroundColor.replace(/^rgb\((.*)\)$/, 'rgba($1, 0.13)'))
     if (stamp) {
       const frame = getComputedStyle(stamp.querySelector('svg'))
       grounds.push(`color-mix(in srgb, ${frame.fill} ${frame.fillOpacity * 100}%, transparent)`)

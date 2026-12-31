@@ -81,7 +81,7 @@ export function MonthlyChallengeCard({
         <h2 id="monthly-challenge-title">
           {month}’s challenge: {challenge.title}
         </h2>
-        <p className="passport-note">
+        <p className="passport-note passport-rule">
           {progress.complete
             ? `${monthlyChallengeDetailLine(challenge)}. Done, and ${CHALLENGE_COMPLETE_XP} points earned.`
             : `${monthlyChallengeDetailLine(challenge)}. Worth ${CHALLENGE_COMPLETE_XP} points, until ${lastDay}.`}

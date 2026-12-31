@@ -227,9 +227,7 @@ export function WinePassport({
             <JourneySeal journey={leads} />
             <span className="passport-next-copy">
               <span className="passport-next-step">{journeyNextStep(leads)}</span>
-              <span className="passport-note">
-                {progressText(leads)} logged
-              </span>
+              <span className="passport-next-progress">{progressText(leads)} logged</span>
             </span>
             <IconChevron size={18} />
           </button>

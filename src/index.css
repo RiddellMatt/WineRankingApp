@@ -5103,6 +5103,18 @@ html.app-scroll-locked.native-app .content {
   background: var(--bg-soft);
 }
 
+/* A stamp's or a journey's wines are rows between thin lines. */
+.stamp-wines-list {
+  gap: 0;
+}
+
+.stamp-wine-row {
+  padding-inline: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .stamp-wine-copy,
 .insights-leader-copy {
   flex: 1;
@@ -7936,16 +7948,16 @@ html.show-banner-ad .account-panel {
   line-height: 1.15;
 }
 
-/* What is closest to finished. */
+/* What is closest to finished: a row on the page, between two thin lines. */
 .passport-next {
   display: flex;
   align-items: center;
   gap: 0.85rem;
   width: 100%;
-  padding: 0.65rem 0.85rem 0.65rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding: 0.65rem 0;
+  border: 1px solid color-mix(in srgb, var(--text-faint) 45%, transparent);
+  border-width: 1px 0;
+  background: transparent;
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -7954,7 +7966,7 @@ html.show-banner-ad .account-panel {
 .passport-next .ui-icon,
 .passport-standing .ui-icon {
   flex: 0 0 auto;
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
 
 .passport-next-copy {
@@ -7969,6 +7981,11 @@ html.show-banner-ad .account-panel {
   font-weight: 600;
   line-height: 1.35;
   text-wrap: balance;
+}
+
+.passport-next-progress {
+  font-size: var(--fs-13);
+  line-height: 1.45;
 }
 
 .passport-stamp-grid {
@@ -8139,6 +8156,9 @@ html.show-banner-ad .account-panel {
   margin-top: 0.1rem;
   font-size: var(--fs-12);
   line-height: 1.25;
+}
+
+.passport-seal-progress .ui-icon {
   color: var(--text-dim);
 }
 
@@ -8204,7 +8224,6 @@ html.show-banner-ad .account-panel {
 .passport-standings {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.35rem;
 }
 
 .passport-standing {
@@ -8213,7 +8232,7 @@ html.show-banner-ad .account-panel {
   gap: 0.7rem;
   width: 100%;
   min-height: 3.25rem;
-  padding: 0.4rem 0.75rem;
+  padding: 0.4rem 0;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -8222,14 +8241,15 @@ html.show-banner-ad .account-panel {
   text-align: left;
 }
 
+/* Room for the chevron a friend's row has, so the dots line up. */
 .passport-standing.is-you {
-  padding-right: calc(0.75rem + 18px + 0.7rem);
+  padding-right: calc(18px + 0.7rem);
   font-weight: 600;
 }
 
 /* Alone, with no list of friends to line up with. */
 .passport-standing.is-you:only-child {
-  padding-inline: 0;
+  padding-right: 0;
 }
 
 .passport-standing.is-more {
@@ -8264,21 +8284,20 @@ html.show-banner-ad .account-panel {
   min-width: 2.6rem;
   font-size: var(--fs-13);
   text-align: right;
-  color: var(--text-dim);
 }
 
 .passport-friends {
   margin: 0;
   padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
   list-style: none;
 }
 
-.passport-friends li + li {
+.passport-friends li {
   border-top: 1px solid var(--border);
+}
+
+.passport-friends li:last-child {
+  border-bottom: 1px solid var(--border);
 }
 
 .passport-friends-failed,
@@ -8305,6 +8324,12 @@ html.show-banner-ad .account-panel {
 
 .wine-passport .btn {
   min-height: 44px;
+}
+
+/* Plain ground and a thin line, in the text's full strength. */
+.wine-passport .btn.ghost {
+  border-color: var(--text-faint);
+  color: var(--text);
 }
 
 .passport-dots {
@@ -8352,6 +8377,12 @@ html.show-banner-ad .account-panel {
 .passport-ledger dd {
   flex: none;
   margin: 0;
+}
+
+/* The month's rule, points and last day. */
+.passport-note.passport-rule {
+  font-size: var(--fs-15);
+  color: var(--text);
 }
 
 .passport-singles {
@@ -8481,6 +8512,7 @@ html.show-banner-ad .account-panel {
   }
 }
 
+.passport-next:active,
 .passport-friends button:active {
   background: var(--surface-hover);
 }
