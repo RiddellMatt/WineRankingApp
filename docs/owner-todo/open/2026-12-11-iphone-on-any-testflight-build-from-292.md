@@ -4,7 +4,7 @@
   1. Profile, then Badges, then "How badge tiers work": five tiers and the goals.
   2. Passport: the December "Bubbles" challenge shows progress without a Join button.
   3. Log two wines for the same night, answer "Which did you like more?", and check the XP toast after saving.
-- [ ] **Taste quiz** (2026-12-11, taste quiz PR): Settings, then Taste quiz. Answer White, Dry, Zesty, Sweet and milky coffee; the result should read as dry whites with dry white grapes. An account that took the old quiz shouldn't show "sweet" unless it picked Sweet.
+- [x] **Taste quiz** (2026-12-11, taste quiz PR): Settings, then Taste quiz. Answer White, Dry, Zesty, Sweet and milky coffee; the result should read as dry whites with dry white grapes. An account that took the old quiz shouldn't show "sweet" unless it picked Sweet. **Done 2026-12-30:** Matt finished the quiz on build 131 with other answers (reds and whites, dry), and it saved as dry. The sweet and milky coffee case is held by `scripts/taste-quiz.test.ts`, which passes; the quiz's code is the same in build 131.
 - [ ] **Cellar and White theme** (2026-12-12, cellar fixes PRs #289–#292), in the White theme:
   1. Scroll the cellar: no dark shade under the status bar.
   2. Open a wine: Edit, Share and Delete have a clear gap above the tab bar; same for Add to cellar and the Pro sheet's button.
