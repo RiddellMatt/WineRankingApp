@@ -13418,7 +13418,8 @@ p.push-settings-detail {
   top: 0;
   z-index: 6;
   display: flex;
-  gap: 0.5rem;
+  /* At large text the padding and gaps across the bar give way, so a typed word stays whole. */
+  gap: calc(0.5rem - var(--text-growth) * 0.5);
   height: var(--cellar-bar-height);
   margin-inline: -0.85rem;
   padding: 0 0.85rem 8px;
@@ -13433,7 +13434,7 @@ p.push-settings-detail {
 
 .cellar-search-icon {
   position: absolute;
-  left: 0.75rem;
+  left: calc(0.75rem - var(--text-growth));
   top: 50%;
   transform: translateY(-50%);
   color: var(--text-faint);
@@ -13443,7 +13444,8 @@ p.push-settings-detail {
 .cellar-search .cellar-search-input {
   width: 100%;
   height: calc(var(--cellar-bar-height) - 8px);
-  padding: 0 2.6rem 0 calc(0.75rem + 26px);
+  /* 26px for the magnifier; the right side clears the 44px clear button. */
+  padding: 0 calc(2.6rem - var(--text-growth) * 2) 0 calc(0.75rem - var(--text-growth) + 26px);
   border-radius: 12px;
   font-size: var(--fs-16);
   -webkit-appearance: none;
@@ -13476,11 +13478,11 @@ p.push-settings-detail {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 0.5rem;
+  gap: calc(0.5rem - var(--text-growth) * 0.5);
   height: calc(var(--cellar-bar-height) - 8px);
   /* Large text gives its second line a turn before the search field loses its word. */
-  max-width: calc(8rem - var(--text-growth) * 5);
-  padding: 0 0.75rem;
+  max-width: calc(8rem - var(--text-growth) * 7.5);
+  padding: 0 calc(0.75rem - var(--text-growth));
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg-soft);
