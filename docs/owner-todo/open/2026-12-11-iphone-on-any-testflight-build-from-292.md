@@ -12,7 +12,7 @@
   3. Drag the filter chips up and down: the row only scrolls sideways.
   4. Signed in, tap a wine's heart: no points toast.
   5. Phone in dark mode, app on White, force-quit and reopen: light glass tab bar, terracotta selected tab, no black band. Check with Reduce Transparency on and off.
-  **So far 2026-12-30** (Matt, build 131): 1, 3, 4, 5 and the wine details' buttons are right. Seen once: the details sheet too high after fast scrolling (#). Left: 5 with Reduce Transparency on, and the gap under Add to cellar and the Pro sheet's button.
+  **So far 2026-12-30** (Matt, build 131): 1, 3, 4, 5 and the wine details' buttons are right. Seen once: the details sheet too high after fast scrolling (#1044). Left: 5 with Reduce Transparency on, and the gap under Add to cellar and the Pro sheet's button.
 - [ ] **Server-side checks (any build)** (2026-12-12, launch checks and security audit PRs; Claude checked 1, 3 and part of 5 on 2026-12-19):
   1. ~~Enter a wrong Pro code six times~~ Passed 2026-12-19 on `redeem-pro` v31, signed in as the free test account (the Pro one's password wasn't in that session): tries 1–5 said "That code is not valid.", try 6 "Too many tries. Try again tomorrow." (429). On a phone, check only that the app shows those messages.
   2. With a friend account, unlock a badge: the friend gets "… earned 🍷 First Pour" in the feed and as a push. Then check your profile, friends list and avatar upload still load.
