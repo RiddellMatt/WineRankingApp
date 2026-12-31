@@ -18,23 +18,22 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 **In your phone's browser or mail**
 
-2. Watch admin@lowcountrylabs.app for D&B's answer (proof sent 2026-12-29), and answer unknown calls. Everything in the Apple and Google accounts waits on the D-U-N-S number.
-3. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
-4. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
-5. Watch admin@lowcountrylabs.app for [NCMEC's answer](#email-alert-for-user-reports-617) on whether a small app should register before launch. Asked on 2026-12-30.
-6. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30.
+2. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
+3. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
+4. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30; they say 2 to 3 business days.
 
 **In the app, on the current TestFlight build** (131, 2026-12-29; from `9345655a`)
 
-7. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
-8. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-9. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
+5. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
+6. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+7. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
-1. The day the D-U-N-S number arrives: [Apple conversion, then the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
-2. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
-3. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
+1. The D-U-N-S number arrived on 2026-12-31: [ask Apple to convert the account, then open the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
+2. Before launch, free: [register Decanti with NCMEC's CyberTipline](#email-alert-for-user-reports-617) (step 7).
+3. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
+4. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
 
 ### Waiting for the next TestFlight build
 
@@ -77,10 +76,11 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Email alert for user reports (#617)
 
-Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. The alert has worked since 2026-12-29; only the answer in step 6 is left. How to handle a report: `docs/REPORTS.md`.
+Added 2026-12-28 by the night shift (issue #617). When someone reports a person or a wine, you get an email at info@decantiwine.com. The alert has worked since 2026-12-29; only step 7 is left. How to handle a report: `docs/REPORTS.md`.
 
 - [x] **5. Reports of sexual content involving a child: what the law asks** (2026-12-28, #617, #828). **Decided 2026-12-30:** Matt uses the federal law as our answer instead of paying a lawyer now. It is written into `docs/REPORTS.md`; the private place for such files (#828) must be ready before launch.
-- [ ] **6. Watch for NCMEC's answer about registering** (2026-12-30, #617). Claude sent the question from admin@lowcountrylabs.app on 2026-12-30, with Matt's OK: should a small app register before launch, and does it cost anything? Tell Claude when they reply. Why: a registered company has its own way to report, and it is better set up before it is needed.
+- [x] **6. Watch for NCMEC's answer about registering** (2026-12-30, #617). Claude sent the question from admin@lowcountrylabs.app on 2026-12-30, with Matt's OK: should a small app register before launch, and does it cost anything? Tell Claude when they reply. Why: a registered company has its own way to report, and it is better set up before it is needed. **Answered 2026-12-31:** they recommend registering before launch, and it is free. Until then, the public form works.
+- [ ] **7. Register Decanti with NCMEC's CyberTipline** (2026-12-31, #617). Before launch, about 10 minutes, free. Fill in the form at https://esp.ncmec.org/registration as Lowcountry Labs Software LLC, with the business address, phone and admin@lowcountrylabs.app. NCMEC reviews it before the account opens. Tell Claude when it's sent. Why: a registered company gets a secure form that takes files and gives a receipt, so it is ready if it's ever needed.
 
 ### Apple sign-in secret for Android and web (#637)
 
@@ -384,6 +384,7 @@ Added 2026-12-24 by the night shift. The five pages are in `docs/security/`; sta
   **8. Get a D-U-N-S number** (free; Apple says allow up to 5 business days, Google says up to 30 days)
   - **Requested 2026-12-23** through Apple's D-U-N-S lookup, with the USPS spelling of the mailbox address, (843) 732-0817, lowcountrylabs.app and admin@lowcountrylabs.app. Waiting on D&B's email with the 9-digit number (expect early January with the holidays). Answer unknown calls in case D&B phones to verify; if they ask for proof, send the Articles, the EIN letter and the Bluevine letter. Apple can take 2 more business days to recognise a new number.
   - **2026-12-29:** D&B asked for proof. You sent the Articles, the EIN letter and the Bluevine letter from admin@ the same day. Waiting for their answer there.
+  - **2026-12-31: done.** D&B created the number; it is in their email to admin@ ("Resolved Inquiry"). It can take about 2 business days before Apple recognises it. Their record lists the legal form as "Corporation", though the company is an LLC. The name and address are right. If Apple or Google objects, ask D&B to correct it.
   - Use Apple's lookup tool: https://developer.apple.com/support/D-U-N-S/. If the company isn't found, it links to Dun & Bradstreet's free request for Apple developers. Don't pay D&B for faster processing.
   - The legal name and address you give D&B must match the Articles exactly, including "LLC", and use the 3a business address. Apple and Google read the name and address from D&B, so any later change happens at D&B first.
 
