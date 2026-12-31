@@ -36,7 +36,7 @@ Updated 2026-12-25 (Friday clean-up). 37 days left. Code items blocking release 
 
 - **Checkpoints, agreed by Matt on 2026-12-23 (#539).** Research estimates until our own numbers replace them; the weekly brief reports against them.
   - Matt's hours: about 6 a week until release, about 3 after.
-  - Before release: one outside group of 5 to 10 on TestFlight (`docs/OWNER_TODO.md`); read week three from PostHog.
+  - Before release: no outside TestFlight group (Matt, 2026-12-30: two steady testers instead). The first read on a real group comes after release.
   - Day 45 (about 2027-03-17): at least 35% of installers scan a list or log 3 wines, and at least 15% of those return in week 4. Under about 150 installs, record "not found yet", not "bad product". The 500-sign-up target (2027-03-18) stays as well.
   - Day 90 (about 2027-05-01): at least 1,000 installs in total, 20 paying, and 150 installs in the last 30 days; otherwise maintenance mode (about an hour a week).
   - Paid ads: none for the first 4 to 6 weeks. Then Apple search ads only, $500 to $750 for a sample, hard cap $2,000; stop if an install costs over $7 after $300 or there are fewer than 5 trials after $750; continue only while a trial costs $20 or less. Install-source tracking is merged (#538) but must pass its phone check first. Every spend still needs Matt's approval of that campaign.
