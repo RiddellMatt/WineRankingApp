@@ -42,7 +42,8 @@ await page.close() // the script ends once every page is closed
 
 - **Text past the app's range:** `openApp` refuses it. A stress test can pass `textBeyondPhone: true`, but what it shows can't happen on a phone.
 - **Going offline partway:** `await page.context().setOffline(true)`, and `false` to reconnect. The fake backend follows.
-- **Signed out:** `openApp({ account: 'signed-out' })` waits for the welcome screen. Anonymous sign-up is answered; a form sign-up and a reset email aren't. Apple and Google end in "work in the Decanti app", because this is a browser (but see `phone` below).
+- **Signed out:** `openApp({ account: 'signed-out' })` waits for the welcome screen. Anonymous sign-up is answered; a reset email isn't, and a form sign-up only with the routes below. Apple and Google end in "work in the Decanti app", because this is a browser (but see `phone` below).
+- **Email sign-up and a guest's save by email** (#931): `const mail = confirmEmail()` from `scripts/harness/confirmEmail.mjs`, then `openApp({ account: 'signed-out', routes: mail.routes })`. For a guest pass `user: createBackend({ account: 'guest' }).session().user`. `on: false` is "Confirm email" switched off, `mail.code(address)` the last code sent, `mail.minute()` lets another be sent (`mail.wait(20)` is 20 seconds), `taken` lists addresses with an account, and `mail.next` sets one answer. It follows the rules in Supabase's own code; it isn't the live project.
 - **A session that ran out:** `await expireSession(page)`, then `page.reload()`. Offline, or with the sign-in server failing through `routes`, that reload opens the account's saved cellar with nothing sent for it (#452). The saved session is put in the storage once, on the first load, so a relaunch finds what the app left there.
 - **What the app sends for an account:** every request to its tables, photos, functions or `/auth/v1/user` is checked. One with the public key or a token that ran out is named and fails the run, offline too (#452). `isAccountData(url)` says whether a request is one of these.
 - **A second person:** `openApp({ account: 'guest', emailAccount: 'pro' })` makes any email and password open someone else's account, with their own id (`SECOND_USER_ID` in `backend.mjs`) and wines.
@@ -77,7 +78,7 @@ await page.close() // the script ends once every page is closed
 
   For another host, use the full URL as the key. `scripts/render-menu-cards.mjs` is a worked example. To change the rows of the stand-in's own wines answer, use `withRows(answer, rows)` from `backend.mjs`: the app checks the rows against the answer's count (#900).
 - **Pictures of only the app:** `tabBar: 'ios-empty'` lays the app out for the iOS tab bar but draws no stand-in, and `pixelRatio` sets the pixels per CSS px. The store screenshots use both, at their own sizes (`docs/store/SCREENSHOTS.md`). `pageErrors(page)` and `unansweredRequests()` say what has gone wrong so far.
-- **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`.
+- **An unmocked request:** if the app now uses a new table, function or column, add it to `scripts/harness/backend.mjs`. The one other service answered there is the place search, which finds nothing; for places, answer `GET https://photon.komoot.io/api/` in `routes`.
 
 `npm run harness:check` proves each state and prints a `HARNESS_CHECK PASS` line per check; `npm run harness:check -- plan toast` runs just the checks with "plan" or "toast" in their file name or title. Each check is a file in `scripts/harness/checks/`; what they share is in `scripts/harness/check-helpers.mjs`. Run it after changing the harness, or anything it leans on (the cellar's toast and paywall buttons, the offline banner, the Pro sheet, the ways in on the welcome screen, the browser sign-in, opening without a connection). A full run takes about 14 minutes, four checks at a time (`--jobs <n>` changes that). While you work, run only the checks your change touches: the full run is done once per pull request, by the main session, before the gate.
 
@@ -108,7 +109,7 @@ When you add a check:
 A pass here isn't a pass on a phone. Say so in reports.
 
 - **Pro sheet:** prices are the fallbacks in `src/config.ts`. There is no 14-day trial text, trial timeline or store name, so the real sheet is taller for someone who can start a trial. Nothing can be bought (but see `store: true` above): for a free account, buying and restoring end in an error; for a guest, both open the "Save your account" sheet, as on a phone.
-- **Engine:** Chromium, not the iPhone's WebKit. No status bar or notch inset, keyboard, haptics, ads, push, camera or native share sheet. On a phone, free accounts also lose room to the ad banner.
+- **Engine:** Chromium, not the iPhone's WebKit. No status bar or notch inset, keyboard (`pretendKeyboard(page)` in `check-helpers.mjs` covers the bottom 260 px while a field has the focus), haptics, ads, push, camera or native share sheet. On a phone, free accounts also lose room to the ad banner.
 - **Tab bar:** a plain, opaque stand-in, on top of everything and with working tabs, not Apple's glass. It has no icons, so Stats shows no lock. It is 83px, the height on a Face ID iPhone. An iPhone SE (375×667) has no home indicator, so its real bar is 49px and the stand-in is stricter there. Without `--tabbar ios` you see the Android and web dock.
 - **Motion:** runs with reduced motion on.
 - **Clock and ids:** every run starts at noon in New York on 17 June 2026, then ticks. The December recap doesn't show.

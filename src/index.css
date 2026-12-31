@@ -5998,7 +5998,7 @@ html.native-ios .google .oauth-logo {
   font-size: var(--fs-15);
 }
 
-/* "Resend confirmation email" under the sign-up message; greyed while it counts down. */
+/* "Send a new code" on the code screens; greyed while it counts down. */
 .auth-resend {
   align-self: flex-start;
   min-height: 44px;
@@ -6138,6 +6138,37 @@ html.native-ios .google .oauth-logo {
 .auth-code-resend {
   align-self: center;
   margin: 0;
+}
+
+.auth-code-said {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  scroll-margin: 0.5rem;
+}
+
+/* The code for a new address opens with the keyboard up: what it says and the boxes come before the logo (#931). */
+html.keyboard-open .auth-confirm .auth-brand {
+  display: none;
+}
+
+/* Room given up at large text, so the address shows above the keyboard. */
+.auth-confirm .reset-code-tile {
+  height: calc(3.5rem - var(--text-growth) * 1.5);
+}
+
+.auth-screen.auth-save.auth-confirm .auth-save-pinned {
+  padding-bottom: calc(0.5rem - var(--text-growth) * 1.25);
+}
+
+/* In the save sheet the title shares the row with Close, for the same reason. */
+.auth-save.auth-confirm .auth-save-pinned h1 {
+  margin-top: -44px;
+  padding-inline: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 @keyframes reset-code-caret {
@@ -11933,7 +11964,29 @@ button.predicted-score.is-locked {
   min-height: 44px;
 }
 
-/* A name can be one long word. */
+/* Large text takes from the room around it, so "Enter code" stays above the ad and the tab bar (#931). */
+.taste-quiz-prompt.guest-save-code {
+  padding: calc(0.95rem - var(--text-growth) * 1.4) calc(1rem - var(--text-growth) * 1.4) calc(1rem - var(--text-growth) * 1.4);
+}
+
+.feed-invite.guest-save-code {
+  padding: calc(1.25rem - var(--text-growth) * 2) calc(1.1rem - var(--text-growth) * 1.4) calc(0.75rem - var(--text-growth));
+}
+
+.guest-save-code p {
+  line-height: calc(1.4em - var(--text-growth) * 0.25);
+}
+
+.guest-save-code .taste-quiz-prompt-actions {
+  margin-top: calc(0.8rem - var(--text-growth));
+}
+
+.guest-save-code .btn {
+  padding-block: calc(0.6rem - var(--text-growth) * 0.8);
+}
+
+/* A name can be one long word, and so can an email address. */
+.guest-save-code p,
 .name-prompt .taste-quiz-prompt-lead {
   overflow-wrap: anywhere;
 }
@@ -13105,7 +13158,7 @@ html .auth-screen.auth-save .auth-card {
   flex: 0 0 auto;
   width: 100%;
   max-width: 480px;
-  max-height: calc(100dvh - var(--safe-top) - 1rem);
+  max-height: calc(100dvh - var(--safe-top) - 1rem - var(--keyboard-inset, 0px));
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);

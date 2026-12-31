@@ -1,9 +1,32 @@
 type Props =
   | { variant: 'cellar'; count: number; onSave: () => void; onDismiss: () => void }
   | { variant: 'social'; onSave: () => void }
+  | { variant: 'code'; place: 'cellar' | 'social'; email: string; onEnter: () => void }
 
 /** Asks a guest to save their account: in the cellar after a few wines, and in place of Social. */
 export function GuestSaveCard(props: Props) {
+  // They have asked to save it by email: only the code is missing (#931).
+  if (props.variant === 'code') {
+    const social = props.place === 'social'
+    const block = social ? 'feed-invite' : 'taste-quiz-prompt'
+    return (
+      <section className={`${block} guest-save-code${social ? ' guest-save-social' : ''}`} aria-labelledby="guest-save-code-title">
+        <h2 id="guest-save-code-title" className={`${block}-title`}>
+          Finish saving your account
+        </h2>
+        <p className={`${block}-lead`}>
+          Enter the code we sent to {props.email}. Until then you&apos;re still a guest: deleting Decanti or changing phones
+          would lose your wines.
+        </p>
+        <div className={`${block}-actions`}>
+          <button type="button" className={social ? 'btn primary' : 'btn ghost taste-quiz-prompt-start'} onClick={props.onEnter}>
+            Enter code
+          </button>
+        </div>
+      </section>
+    )
+  }
+
   if (props.variant === 'social') {
     return (
       <section className="feed-invite guest-save-social" aria-labelledby="guest-save-social-title">

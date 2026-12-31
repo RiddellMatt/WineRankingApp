@@ -90,6 +90,33 @@ and a link. The code is typed straight into the app. The link opens
    has no code and only the link works. The default link works too, but only on the phone where
    the reset was asked for, and email security scanners that open links in advance can use it up.
 
+### Confirming an email address (#931)
+
+With **Confirm email** on, an email sign-up and a guest saving by email each get a 6-digit code to type in the app.
+Both emails must have the code and **no link**: the two are used up together, and mail scanners open links.
+In **Authentication → Emails**, both with the subject `Your Decanti code`:
+
+**Confirm sign up**
+
+```html
+<h2>Confirm your email</h2>
+<p>Enter this code in Decanti:</p>
+<p style="font-size:28px;font-weight:600;letter-spacing:6px">{{ .Token }}</p>
+<p>Didn't ask for this? Ignore this email.</p>
+```
+
+**Change email address** (a guest saving their account)
+
+```html
+<h2>Save your Decanti account</h2>
+<p>Enter this code in Decanti:</p>
+<p style="font-size:28px;font-weight:600;letter-spacing:6px">{{ .Token }}</p>
+<p>Didn't ask for this? Ignore this email.</p>
+```
+
+**Email OTP Length** stays at 6, and the code lasts as long as the reset code (**Email OTP Expiration**).
+Builds from before #931 have no place to type the code, so testers update before the setting goes on.
+
 Enable **Google** and **Apple** providers in Supabase (same as web OAuth setup). Step-by-step Apple: [APPLE_SIGN_IN.md](./APPLE_SIGN_IN.md).
 
 Run **section 5** of `supabase/run-in-sql-editor.sql` so OAuth names/avatars seed profiles.

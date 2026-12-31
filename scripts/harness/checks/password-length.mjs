@@ -20,12 +20,12 @@ export const check = async () => {
     assert.deepEqual(sent, [], '7 characters: nothing sent')
     await password(page).fill(EIGHT)
     await submit(page)
-    await page.waitForFunction(() => !document.querySelector('.auth-submit')?.disabled)
+    await page.waitForFunction(() => !document.querySelector('.auth-submit:disabled'))
     assert.deepEqual(sent, [EIGHT], '8 characters: sent')
   }
   const saysSo = (page) => page.locator('#auth-password-error', { hasText: 'Use at least 8 characters.' }).waitFor()
 
-  // Sign-up. The answer is a sign-up waiting for its email link, which keeps the welcome screen.
+  // Sign-up. The answer is a sign-up waiting for its emailed code.
   const signUps = []
   const waiting = { id: USER_ID, email: 'second@example.com', identities: [{}] }
   await withApp({ account: 'signed-out', routes: { [SIGN_UP]: ({ body }) => (signUps.push(body.password), { status: 200, body: waiting }) } }, async (page) => {

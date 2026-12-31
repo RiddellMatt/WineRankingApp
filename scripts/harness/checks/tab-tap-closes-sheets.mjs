@@ -372,15 +372,15 @@ async function saveAccount(options, where) {
       await asks(page, 'Stats', 'Discard your changes?', values(page, '.auth-form'), `${where}: save your account, ${input}`)
     }
 
-    // Sent, waiting on the link: nothing unsent is left.
+    // Sent, waiting for the code: nothing unsent is left.
     await open()
     if (!(await sheet.locator('.auth-form').count())) await sheet.getByRole('button', { name: /email/i }).first().click()
     await sheet.locator('input[name=displayName]').fill('Someone')
     await sheet.locator('input[name=email]').fill('someone@example.com')
     await sheet.locator('input[name=password]').fill('a-long-password-1')
     await sheet.locator('.auth-form [type=submit]').click()
-    await sheet.getByText(/Open the link we sent/).waitFor()
-    await shot(page, 'link-sent', where)
+    await sheet.getByRole('heading', { name: 'Enter the code' }).waitFor()
+    await shot(page, 'code-sent', where)
     await closes(page, 'Stats', `${where}: save your account, sent`)
   })
 }
@@ -503,8 +503,12 @@ async function plainSheets(options, where) {
     const code = []
     let loaded = false
     await page.route(/WineForm[^/]*\.js/, (route) => (loaded ? route.fallback() : code.push(route)))
+    // The app fetches that code by itself 2.5 seconds after it opens, which a slow machine has already done by now.
+    const asked = page.waitForRequest(/WineForm[^/]*\.js/)
+    await page.reload()
     await tapTab(page, 'Add')
     await button(page, 'Type it in').click()
+    await asked
     await later(400)
     assert.ok(code.length > 0, 'the form loads on its own')
     await closes(page, 'Stats', `${where}: a form still loading`)

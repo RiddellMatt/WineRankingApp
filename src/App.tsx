@@ -333,6 +333,8 @@ const demoScanOverlay =
   import.meta.env.DEV &&
   (new URLSearchParams(window.location.search).get('demoScan') as 'menu' | 'label' | null)
 
+const GUEST_CELLAR_REASON = 'A guest cellar is lost if you delete the app or change phones. Add a login to keep it.'
+
 export default function App() {
   const {
     loading: authLoading,
@@ -342,7 +344,10 @@ export default function App() {
     exitOffline,
     configured,
     passwordRecovery,
+    passwordPending,
     isGuest,
+    emailCode,
+    setEmailCodeOpen,
     session,
     away,
     retryAccount,
@@ -820,7 +825,7 @@ export default function App() {
 
   const mainAppShell =
     !authLoading && (offlineMode || !configured || Boolean(user))
-  const authGateScreen = configured && !offlineMode && !user
+  const authGateScreen = configured && !offlineMode && (!user || passwordPending)
 
   // Right after signing in, `profileLoaded` and `profile` still speak for whoever was here before.
   const ownProfile = accountId !== null && profile?.id === accountId ? profile : null
@@ -1743,6 +1748,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser, isGuest])
 
+  // Closed on the code screen, perhaps while they were in Mail: back to it (#931). Once, for whoever this launch opens.
+  const launchedRef = useRef(false)
+  useEffect(() => {
+    if (!cloudUser || launchedRef.current) return
+    launchedRef.current = true
+    if (isGuest && emailCode && !emailCode.closed) setSaveAccountReason(GUEST_CELLAR_REASON)
+  }, [cloudUser, isGuest, emailCode])
+
   function openSaveAccount(reason: string) {
     if (refuseWithoutConnection()) return
     setSaveAccountReason(reason)
@@ -2591,22 +2604,25 @@ export default function App() {
   const rhythm = useMemo(() => computeTastingRhythm(wines), [wines])
 
   // One promo above the Cellar list at a time (DESIGN.md, Screen layout): a
-  // limit first, then the time-limited year recap, then the rest. The others
-  // wait their turn, so wines show above the fold.
-  const cellarPromo: 'limit' | 'recap' | 'guest' | 'quiz' | null =
+  // guest's unfinished code first, because their wines aren't safe yet and the
+  // card is the way back to it (#931), then a limit, the time-limited year recap
+  // and the rest. The others wait their turn, so wines show above the fold.
+  const cellarPromo: 'code' | 'limit' | 'recap' | 'guest' | 'quiz' | null =
     cellarSegment !== 'tried'
       ? null
-      : atFreeLimit
-        ? 'limit'
-        : noCopy
-          ? null
-          : yearRecapReady && isRecapSeason() && !recapBannerDismissed
-            ? 'recap'
-            : isGuest && guestNudgeDue(cellarTried.length, guestNudgeTick)
-              ? 'guest'
-              : cellarTried.length > 0 && tasteQuizPromptVisible
-                ? 'quiz'
-                : null
+      : emailCode
+        ? 'code'
+        : atFreeLimit
+          ? 'limit'
+          : noCopy
+            ? null
+            : yearRecapReady && isRecapSeason() && !recapBannerDismissed
+              ? 'recap'
+              : isGuest && guestNudgeDue(cellarTried.length, guestNudgeTick)
+                ? 'guest'
+                : cellarTried.length > 0 && tasteQuizPromptVisible
+                  ? 'quiz'
+                  : null
   const atWishlistLimit = !pro && wishlistCount(wines) >= FREE_WISHLIST_LIMIT
 
   function goToAddTab() {
@@ -3812,7 +3828,7 @@ export default function App() {
     return <AuthScreen />
   }
 
-  if (configured && !offlineMode && passwordRecovery) {
+  if (configured && !offlineMode && (passwordRecovery || passwordPending)) {
     return <NewPasswordScreen />
   }
 
@@ -3955,6 +3971,8 @@ export default function App() {
                 setFriendView(null)
               }}
             />
+          ) : cloudUser && isGuest && emailCode ? (
+            <GuestSaveCard variant="code" place="social" email={emailCode.email} onEnter={() => openSaveAccount(GUEST_CELLAR_REASON)} />
           ) : cloudUser && isGuest ? (
             <GuestSaveCard
               variant="social"
@@ -4140,6 +4158,10 @@ export default function App() {
               </div>
             )}
 
+            {cellarPromo === 'code' && emailCode && (
+              <GuestSaveCard variant="code" place="cellar" email={emailCode.email} onEnter={() => openSaveAccount(GUEST_CELLAR_REASON)} />
+            )}
+
             {cellarPromo === 'recap' && (
               <YearRecapEntry
                 year={recapYear}
@@ -4156,7 +4178,7 @@ export default function App() {
               <GuestSaveCard
                 variant="cellar"
                 count={cellarTried.length}
-                onSave={() => openSaveAccount('A guest cellar is lost if you delete the app or change phones. Add a login to keep it.')}
+                onSave={() => openSaveAccount(GUEST_CELLAR_REASON)}
                 onDismiss={() => {
                   dismissGuestNudge(cellarTried.length)
                   setGuestNudgeTick((n) => n + 1)
@@ -4502,7 +4524,10 @@ export default function App() {
         <AuthScreen
           save={{
             reason: saveAccountReason,
-            onClose: () => setSaveAccountReason(null),
+            onClose: () => {
+              setEmailCodeOpen(false)
+              setSaveAccountReason(null)
+            },
             onBeforeSignIn: () => {
               if (!cloudUser) return
               saveGuestCarryOver(cloudUser.id, wines)

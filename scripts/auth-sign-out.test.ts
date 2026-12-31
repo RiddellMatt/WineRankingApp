@@ -152,7 +152,7 @@ test('signing out sticks whatever the server says, and each way in then starts a
       assert.ok(Date.now() - start < 1000, `${name}, ${age}: prompt`)
       assert.equal(store.has(KEY), false, `${name}, ${age}: gone`)
 
-      answers = { settings, token: () => Response.json(session(3600, 'old')), signup: () => Response.json(session(3600, 'new-guest')) }
+      answers = { settings, token: () => Response.json(session(3600, 'old')), signup: () => Response.json(guestSession(3600, 'new-guest')) }
       assert.deepEqual(await auth.signInWithOAuth('apple'), APP_ONLY, 'Apple starts its own flow')
       assert.deepEqual(await auth.signInWithOAuth('google'), APP_ONLY, 'so does Google')
       assert.equal(store.has(KEY), false)

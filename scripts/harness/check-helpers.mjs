@@ -1223,3 +1223,18 @@ export async function offeredAgain(page) {
   await later(1500)
   return (await guestOffer(page).count()) > 0
 }
+
+export const KEYBOARD_PX = 260
+/** A keyboard over the bottom of the page while a field has the focus, 250 ms after it. Only the visual viewport tells, as in a browser on a phone. */
+export const pretendKeyboard = (page) => page.evaluate((px) => {
+  const view = window.visualViewport
+  let up = false
+  Object.defineProperty(view, 'height', { get: () => innerHeight - (up ? px : 0) })
+  const settle = () => setTimeout(() => {
+    const typing = document.activeElement.matches('input')
+    if (typing === up) return
+    up = typing
+    view.dispatchEvent(new Event('resize'))
+  }, 250)
+  for (const event of ['focusin', 'focusout']) document.addEventListener(event, settle)
+}, KEYBOARD_PX)

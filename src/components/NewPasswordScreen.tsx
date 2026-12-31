@@ -2,14 +2,19 @@ import { useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { APP_NAME } from '../brand'
 import { DecantiLogo, usesThemeWordmarkLogo } from './DecantiLogo'
+import { showError } from '../lib/feedback'
+import { signOutOfPush } from '../lib/pushNotifications'
+import { GUEST_FAILED } from '../lib/supabaseConfig'
 import { MIN_PASSWORD_LENGTH } from '../lib/passwordRule'
 import { useAppTheme } from '../lib/useAppTheme'
 
-/** Opens after a password reset link or code, signed in, before the rest of the app. */
+/** Opens signed in, before the rest of the app: after a password reset link or code, or when a sign-up code is in and the password isn't set (#931). */
 export function NewPasswordScreen() {
   const theme = useAppTheme()
   const showThemeLogo = usesThemeWordmarkLogo(theme)
-  const { user, updatePassword, finishPasswordRecovery } = useAuth()
+  const { user, updatePassword, finishPasswordRecovery, passwordRecovery, passwordPending, signOut } = useAuth()
+  // Not after a reset: that one was asked for.
+  const afterSignUp = passwordPending && !passwordRecovery
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
@@ -51,7 +56,8 @@ export function NewPasswordScreen() {
           ) : (
             <>
               <div className="auth-reset-intro">
-                <h2>Choose a new password</h2>
+                <h2>{afterSignUp ? 'Set your password' : 'Choose a new password'}</h2>
+                {afterSignUp && <p>Your email is confirmed. Enter a password to finish. The one you just chose is fine.</p>}
                 {user?.email && <p>For {user.email}</p>}
               </div>
 
@@ -90,9 +96,15 @@ export function NewPasswordScreen() {
                 </button>
               </form>
 
-              <button type="button" className="link-btn auth-toggle" onClick={finishPasswordRecovery}>
-                Skip for now
-              </button>
+              {passwordPending ? (
+                <button type="button" className="link-btn auth-toggle" onClick={() => void signOutOfPush(() => signOut()).catch((err) => showError(GUEST_FAILED, err))}>
+                  Sign out
+                </button>
+              ) : (
+                <button type="button" className="link-btn auth-toggle" onClick={finishPasswordRecovery}>
+                  Skip for now
+                </button>
+              )}
             </>
           )}
         </div>

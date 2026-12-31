@@ -11,6 +11,7 @@
  * Where the install came from (ad campaign or link) is a person property (#538).
  */
 import type { PostHog } from 'posthog-js'
+import type { EmailCodeFlow } from './emailCode'
 import { installSource } from './installSource'
 import { isNativeApp, nativePlatform } from './platform'
 
@@ -52,7 +53,8 @@ export type AnalyticsEvent =
   | { name: 'password_reset_requested'; props?: Record<string, never> }
   | { name: 'password_reset_code_verified'; props?: Record<string, never> }
   | { name: 'password_reset_completed'; props?: Record<string, never> }
-  | { name: 'confirmation_email_resent'; props?: Record<string, never> }
+  | { name: 'email_code_sent'; props: { flow: EmailCodeFlow } }
+  | { name: 'email_code_verified'; props: { flow: EmailCodeFlow } }
   | {
       name: 'wine_added'
       props: {

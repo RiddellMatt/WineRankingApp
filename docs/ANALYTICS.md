@@ -26,7 +26,8 @@ Decanti sends product events to [PostHog](https://posthog.com). Analytics stay o
 | `password_reset_requested` | "Forgot password?" sends a reset email | |
 | `password_reset_code_verified` | The code from the reset email is accepted in the app | |
 | `password_reset_completed` | A new password is saved from a reset link or code | |
-| `confirmation_email_resent` | "Resend confirmation email" sends a new sign-up link | |
+| `email_code_sent` | A 6-digit code to confirm an email address was asked for, a new one included (#931). Only while "Confirm email" is on in Supabase. A sign-up with an address that already has an account counts too: Supabase sends nothing then, and doesn't tell the app | `flow` (`signup`, or `guest_save` for a guest saving their account) |
+| `email_code_verified` | That code is accepted. For a sign-up, `signed_up` follows; a guest's was sent when they became one | `flow` |
 | `wine_added` | A new tasted or wishlist wine is saved, or a wishlist wine is marked tasted | `status`, `tried_count`, `rated`, `pro`, `method` (`manual`, `label_scan`, `from_wishlist`, `menu` for menu and shelf scans, `friend`) |
 | `pour_logged` | **Had it again** on a wine's details logs another pour, dated today | `times` (times tried, after this one), `source` (`details`) |
 | `free_limit_reached` | A free account hits the cellar or wishlist cap | `kind` |

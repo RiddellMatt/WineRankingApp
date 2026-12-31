@@ -110,9 +110,8 @@ export function isNetworkFailure(message: string): boolean {
   return /failed to fetch|network ?error|load failed|network connection was lost|connection appears to be offline/i.test(message)
 }
 
-/** Sign-in before the confirmation link was opened. The sign-in screen offers to resend it. */
-export const EMAIL_NOT_CONFIRMED =
-  'Confirm your email first: open the link we sent you, then sign in.'
+/** Sign-in before the address was confirmed. The code screen opens with it (#931). */
+export const EMAIL_NOT_CONFIRMED = 'Confirm your email first. Send yourself a code and enter it here.'
 
 /**
  * Email sign-in and sign-up errors in plain words. Supabase's own messages
@@ -151,6 +150,28 @@ export const RESET_CODE_FAILED = "That code didn't work. Check the digits, or se
 export function friendlyResetCodeError(message: string): string {
   if (/expired|invalid|otp|token|not found/i.test(message)) return RESET_CODE_FAILED
   return friendlyEmailAuthError(message)
+}
+
+/**
+ * The code that confirms an address (#931), typed or asked for. Only the server's own refusal of the code reads
+ * as a wrong one: anything else leaves the digits in the boxes, and never shows a raw message.
+ */
+export function friendlyEmailCodeError(error: { message: string; code?: string } | null): string {
+  if (!error) return GUEST_FAILED
+  if (error.code === 'otp_expired' || /token has expired or is invalid/i.test(error.message)) return RESET_CODE_FAILED
+  const words = friendlyEmailAuthError(error.message)
+  return words === error.message ? GUEST_FAILED : words
+}
+
+/** Seconds until Supabase sends this person another email, when that is why it refused. Null for any other answer. */
+export function secondsUntilNextEmail(error: { message: string } | null): number | null {
+  const seconds = /only request this after (\d+) seconds?/i.exec(error?.message ?? '')?.[1]
+  return seconds === undefined ? null : Number(seconds)
+}
+
+/** The password sent is the one the account has already. */
+export function isSamePassword(error: { message: string; code?: string } | null): boolean {
+  return error !== null && (error.code === 'same_password' || /different from the old password/i.test(error.message))
 }
 
 /** Password reset errors: the email link, then saving the new password. */
