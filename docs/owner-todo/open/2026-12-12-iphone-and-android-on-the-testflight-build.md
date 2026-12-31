@@ -9,7 +9,7 @@ The iOS build from #301 finished and uploaded to TestFlight on 2026-12-12. Andro
   4. Scroll the cellar, switch to Stats and back: same place. Tap Cellar again: scrolls to the top.
   5. Delete a throwaway account with a wine photo: the photo URL no longer opens.
   6. Android: AdMob banners and wine photos still load.
-  7. Forgot password: the keyboard offers the code from Mail, it fills all six boxes; a wrong code turns them red and shakes.
+  7. Forgot password: the keyboard offers the code from Mail, it fills all six boxes; a wrong code turns them red and shakes. **Done on iPhone 2026-12-30**, except that nobody noted whether the keyboard offered the code.
 - [ ] **Button feedback** (2026-12-12, PR #300):
   1. Tap a wine's heart: it pops with a light tap; unfavouriting gives neither.
   2. More, then Push notifications: iOS-style switches; tapping the text or the switch flips it with no blue flash; with "Allow push notifications" off, the others are greyed out.
