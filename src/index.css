@@ -11962,7 +11962,7 @@ html.is-offline .content::after {
 /* The same room at the end of a sheet's scroll area (#390). FeedbackHost sets
    it on each open sheet; it is 0 when the sheet ends above the banner. */
 html.is-offline :is(
-  .modal-backdrop > .modal:not(.wine-form-modal, .wine-detail-sheet, .pro-paywall, .insights-leaders-modal, .ranking-onboarding),
+  .modal-backdrop > .modal:not(.wine-form-modal, .wine-detail-sheet, .pro-paywall, .insights-leaders-modal, .ranking-onboarding, .cellar-view-sheet),
   .share-sheet-panel,
   .rank-reveal-panel,
   .share-sheet-body,
@@ -11973,6 +11973,7 @@ html.is-offline :is(
   .insights-leaders-body,
   .taste-quiz-body,
   .rank-reveal-body,
+  .cellar-view-body,
   .footer-unpinned
 )::after {
   content: '';

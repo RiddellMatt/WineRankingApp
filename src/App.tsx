@@ -68,7 +68,7 @@ import { useHowWasIt } from './lib/useHowWasIt'
 import { fetchPushNotificationPrefs } from './lib/pushPrefs'
 import { CellarSkeleton } from './components/CellarSkeleton'
 import { cellarBands } from './lib/cellarBands'
-import {
+import { countMatches,
   NO_CELLAR_FILTERS,
   isPriceFilterActive,
   priceBoundsFromWines,
@@ -2556,6 +2556,12 @@ export default function App() {
     return (cellarSegment === 'wishlist' ? cellarTried : cellarWishlist).filter((w) => wineMatchesSearch(w, search)).length
   }, [visible, search, cellarSegment, cellarTried, cellarWishlist])
 
+  /** Wines here that the search finds and the filters leave out: they are not missing, and must not be said to be. */
+  const hiddenByFilters = useMemo(() => {
+    if (visible.length > 0 || !search.trim() || !cellarFiltered) return 0
+    return countMatches(cellarSegment === 'wishlist' ? cellarWishlist : cellarTried, search, NO_CELLAR_FILTERS, null)
+  }, [visible, search, cellarFiltered, cellarSegment, cellarTried, cellarWishlist])
+
   // The bar stays put over the list, so a change made from deep in it starts the new list at its first wine.
   const listStartRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -2593,18 +2599,25 @@ export default function App() {
     return { count: cellarTried.length, avg }
   }, [cellarTried, rankingPreference])
 
-  // Search, sort and filters are hidden below CELLAR_TOOLS_MIN wines, so a
-  // filter set earlier (or on the other segment) must not keep narrowing the
-  // list with no visible way to clear it.
+  // Search and filters stay until the person takes them off, however short the list
+  // (#1014). So whenever one is on, the bar is there to show it and undo it. Once
+  // shown for that it stays until they leave the list: taking the last one off must
+  // not pull the search box, or the open sheet, from under them.
   const segmentCount = cellarSegment === 'wishlist' ? cellarWishlist.length : cellarTried.length
-  const cellarToolsShown = segmentCount >= CELLAR_TOOLS_MIN
+  const [barHeldOn, setBarHeldOn] = useState<CellarSegment | null>(null)
+  const holdBarOn = view === 'cellar' && (cellarNarrowed || barHeldOn === cellarSegment) ? cellarSegment : null
+  if (holdBarOn !== barHeldOn) setBarHeldOn(holdBarOn)
+  const cellarBarShown = segmentCount > 0 && (segmentCount >= CELLAR_TOOLS_MIN || cellarNarrowed || holdBarOn !== null)
+  // An emptied cellar, as after signing out, starts clean.
+  const noWines = cellarTried.length === 0 && cellarWishlist.length === 0
   useEffect(() => {
-    if (cellarToolsShown) return
+    if (!noWines) return
     setSearch('')
     setTypeFilter('All')
+    setTagFilter(null)
     setPriceFilter(null)
     setFavoriteFilter(false)
-  }, [cellarToolsShown])
+  }, [noWines])
 
   const cellarTypes = useMemo(() => {
     const base = cellarSegment === 'wishlist' ? cellarWishlist : cellarTried
@@ -4225,8 +4238,7 @@ export default function App() {
             )}
 
             <div ref={listStartRef} />
-            {/* A tag tapped in a wine's details can narrow a short list too: its chip is the way back. */}
-            {(cellarToolsShown || cellarFiltered) && (
+            {cellarBarShown && (
               <CellarFilterBar
                 search={search}
                 onSearchChange={setSearch}
@@ -4281,14 +4293,22 @@ export default function App() {
             ) : visible.length === 0 ? (
               <section className="cellar-no-match">
                 <h2>
-                  {search.trim()
-                    ? `No “${search.trim()}” in ${cellarSegment === 'wishlist' ? 'Want to try' : 'the wines you’ve tried'}`
-                    : 'No wines match your filters'}
+                  {hiddenByFilters > 0
+                    ? `Your filters hide ${hiddenByFilters} ${hiddenByFilters === 1 ? 'match' : 'matches'} for “${search.trim()}”`
+                    : search.trim()
+                      ? `No “${search.trim()}” in ${cellarSegment === 'wishlist' ? 'Want to try' : 'the wines you’ve tried'}`
+                      : 'No wines match your filters'}
                 </h2>
+                {/* Each button takes off one thing and keeps the other. */}
+                {hiddenByFilters > 0 && (
+                  <button type="button" className="btn primary" onClick={() => changeFilters(NO_CELLAR_FILTERS)}>
+                    {`Show ${hiddenByFilters === 1 ? 'it' : 'them'} without filters`}
+                  </button>
+                )}
                 {foundOnOtherSide > 0 && (
                   <button
                     type="button"
-                    className="btn primary"
+                    className={`btn ${hiddenByFilters > 0 ? 'ghost' : 'primary'}`}
                     onClick={() => {
                       // Only the search goes along: the count is of what it finds there.
                       setTypeFilter('All')
@@ -4301,17 +4321,16 @@ export default function App() {
                     {`See ${foundOnOtherSide} in ${cellarSegment === 'wishlist' ? 'Tried' : 'Want to try'}`}
                   </button>
                 )}
-                {cellarNarrowed && (
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => {
-                      setSearch('')
-                      changeFilters(NO_CELLAR_FILTERS)
-                    }}
-                  >
-                    {cellarFiltered ? 'Clear all filters' : 'Clear search'}
+                {search.trim() ? (
+                  <button type="button" className="btn ghost" onClick={() => setSearch('')}>
+                    Clear search
                   </button>
+                ) : (
+                  cellarFiltered && (
+                    <button type="button" className="btn ghost" onClick={() => changeFilters(NO_CELLAR_FILTERS)}>
+                      Clear all filters
+                    </button>
+                  )
                 )}
               </section>
             ) : cellarSegment === 'wishlist' ? (

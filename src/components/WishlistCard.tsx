@@ -31,7 +31,7 @@ export function WishlistCard({
   return (
     <li className="wishlist-card">
       <div className="wishlist-main">
-        <WineRowText wine={wine} />
+        <WineRowText wine={wine} sayType />
         <p className="wishlist-meta">
           {priceLabel && <span className="wishlist-price">{priceLabel}</span>}
           <span className="wishlist-saved">Saved {formatWishlistDate(wine.addedAt)}</span>

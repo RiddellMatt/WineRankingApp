@@ -129,6 +129,8 @@ export function WineCard({
   const meta = [wine.varietal, wine.region].filter(Boolean).join(' · ')
   const score = compositeScore(wine, rankingPreference)
   const favorited = isWineFavorite(wine)
+  // Two vintages of one wine must not sound the same.
+  const spokenName = [wine.name, wine.vintage].filter(Boolean).join(' ')
   // A friend's cellar shows their wishlist on these cards too: nothing to rate there.
   const unrated = wine.status !== 'wishlist' && score <= 0
 
@@ -277,7 +279,7 @@ export function WineCard({
         <button
           type="button"
           className={`wine-favorite-btn ${favorited ? 'active' : ''} ${heartPop ? 'is-popping' : ''}`}
-          aria-label={favorited ? `Unfavorite ${wine.name}` : `Favorite ${wine.name}`}
+          aria-label={favorited ? `Unfavorite ${spokenName}` : `Favorite ${spokenName}`}
           aria-pressed={favorited}
           title={favorited ? 'Remove from favorites' : 'Add to favorites'}
           onClick={(e) => {
@@ -298,7 +300,7 @@ export function WineCard({
         <button
           type="button"
           className={`wine-favorite-btn wine-wishlist-save-btn ${wishlistSaved ? 'active' : ''}`}
-          aria-label={wishlistSaved ? 'Saved to try' : `Save ${wine.name} to try`}
+          aria-label={wishlistSaved ? 'Saved to try' : `Save ${spokenName} to try`}
           title={wishlistSaved ? 'Saved to try' : 'Save to try'}
           disabled={wishlistSaved || wishlistSaving}
           onClick={(e) => {
