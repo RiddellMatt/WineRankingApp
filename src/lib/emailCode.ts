@@ -25,6 +25,8 @@ export interface EmailCode {
   unanswered?: string
   /** The last code came from "Forgot password?"'s email, because the first may have been used up. */
   byReset?: true
+  /** The server's answer to the sign-up showed that the address has an account already, so it sent no code. */
+  noCode?: true
 }
 
 /** Supabase sends one code a minute. */
@@ -59,29 +61,46 @@ export function saveEmailCode(code: EmailCode | null): void {
 
 const PASSWORD_KEY = `${STORAGE_PREFIX}.choose-password.v1`
 
-/** The address whose password still has to be set on this phone after a sign-up code, also after a restart. */
-export function loadPasswordPending(): string | null {
+/**
+ * How far an address got: its sign-up code was sent off, was accepted, or was accepted and the account's
+ * password has been replaced. While an address has a note, its password still has to be chosen.
+ */
+export type PasswordNote = 'sent' | 'accepted' | 'replaced'
+
+/** One for each address, so one person's never replaces or clears another's on the same phone. */
+export type PasswordNotes = Record<string, PasswordNote>
+
+/** Kept on this phone after a sign-up code, also after a restart. */
+export function loadPasswordNotes(): PasswordNotes {
   try {
-    return localStorage.getItem(PASSWORD_KEY) || null
+    const saved = JSON.parse(localStorage.getItem(PASSWORD_KEY) ?? 'null') as PasswordNotes | null
+    return saved && typeof saved === 'object' ? saved : {}
   } catch {
-    return null
+    return {}
   }
 }
 
-export function savePasswordPending(email: string | null): void {
+export function savePasswordNotes(notes: PasswordNotes): void {
   try {
-    if (email === null) return localStorage.removeItem(PASSWORD_KEY)
+    if (Object.keys(notes).length === 0) return localStorage.removeItem(PASSWORD_KEY)
+    const value = JSON.stringify(notes)
     try {
-      localStorage.setItem(PASSWORD_KEY, email)
+      localStorage.setItem(PASSWORD_KEY, value)
     } catch {
       // Too full: this matters more than finding the code screen again.
       localStorage.removeItem(KEY)
-      localStorage.setItem(PASSWORD_KEY, email)
+      localStorage.setItem(PASSWORD_KEY, value)
     }
   } catch {
     // Storage blocked: it holds until the app closes.
   }
 }
+
+/**
+ * A password nobody knows, for an account whose own has still to be chosen. Never kept, logged or shown.
+ * Within the server's 72 characters, with every kind of character it can be set to ask for.
+ */
+export const randomPassword = (): string => `${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))}aA1!`
 
 /** Seconds until another code may be asked for. A clock that was set back never makes it more than a minute. */
 export function secondsToWait(sentAt: number, now = Date.now()): number {
@@ -89,4 +108,5 @@ export function secondsToWait(sentAt: number, now = Date.now()): number {
 }
 
 /** Supabase keeps addresses in lower case. */
-export const sameAddress = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+export const addressKey = (email: string): string => email.trim().toLowerCase()
+export const sameAddress = (a: string, b: string): boolean => addressKey(a) === addressKey(b)

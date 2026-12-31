@@ -12,7 +12,9 @@ import { useAppTheme } from '../lib/useAppTheme'
 export function NewPasswordScreen() {
   const theme = useAppTheme()
   const showThemeLogo = usesThemeWordmarkLogo(theme)
-  const { user, updatePassword, finishPasswordRecovery, passwordPending, signOut } = useAuth()
+  const { user, updatePassword, finishPasswordRecovery, passwordRecovery, passwordPending, signOut } = useAuth()
+  // Not after a reset: that one was asked for.
+  const afterSignUp = passwordPending && !passwordRecovery
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
@@ -54,7 +56,8 @@ export function NewPasswordScreen() {
           ) : (
             <>
               <div className="auth-reset-intro">
-                <h2>Choose a new password</h2>
+                <h2>{afterSignUp ? 'Set your password' : 'Choose a new password'}</h2>
+                {afterSignUp && <p>Your email is confirmed. Enter a password to finish. The one you just chose is fine.</p>}
                 {user?.email && <p>For {user.email}</p>}
               </div>
 
@@ -94,7 +97,7 @@ export function NewPasswordScreen() {
               </form>
 
               {passwordPending ? (
-                <button type="button" className="link-btn auth-toggle" disabled={busy} onClick={() => void signOutOfPush(() => signOut()).catch((err) => showError(GUEST_FAILED, err))}>
+                <button type="button" className="link-btn auth-toggle" onClick={() => void signOutOfPush(() => signOut()).catch((err) => showError(GUEST_FAILED, err))}>
                   Sign out
                 </button>
               ) : (

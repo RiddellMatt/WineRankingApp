@@ -137,6 +137,8 @@ export function confirmEmail({ on = true, user = null, taken = {}, clock = () =>
       const email = body.email?.toLowerCase()
       if (body.password && person.user.is_anonymous && !email) return refuse(422, 'validation_failed', 'Updating password of an anonymous user without an email or phone is not allowed')
       if (email && email !== person.user.email && mail.find(email)) return refuse(422, 'email_exists', 'A user with this email address has already been registered')
+      // bcrypt's limit, which the server enforces.
+      if (body.password?.length > 72) return refuse(422, 'validation_failed', 'Password cannot be longer than 72 characters')
       if (body.password && body.password === person.password) return refuse(422, 'same_password', 'New password should be different from the old password.')
       if (email && email !== person.user.email) {
         if (!mail.on && person.user.is_anonymous) confirm(person, email)

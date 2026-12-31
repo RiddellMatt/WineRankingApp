@@ -19,6 +19,8 @@ const store = new Map<string, string>()
 let full = false
 /** Requests of this method take a while. */
 let slow = ''
+/** Requests of this method are never answered, not even by being given up. */
+let silent = ''
 const localStorage = {
   getItem: (k: string) => store.get(k) ?? null,
   setItem: (k: string, v: string) => {
@@ -47,6 +49,7 @@ globalThis.fetch = async (input, init) => {
     claimed.add(sub)
     return Response.json(first)
   }
+  if (init?.method === silent) await new Promise(() => {})
   if (init?.method === slow) await new Promise((resolve) => setTimeout(resolve, 300))
   if (url.endsWith('/logout')) return new Response(null, { status: 204 })
   const answer = mail.handle({ method: init?.method ?? 'GET', url, headers, body: init?.body ? JSON.parse(String(init.body)) : null })
@@ -99,6 +102,7 @@ const asked = (what: string) => mail.asked.filter((one) => one.what === what).ma
 beforeEach(async () => {
   full = false
   slow = ''
+  silent = ''
   await getSupabase().auth.initialize()
   await getSupabase().auth.signOut({ scope: 'local' }).catch(() => {})
   store.clear()
@@ -292,8 +296,8 @@ async function signedUpTwice() {
   await later()
   return app
 }
-const enter = async (app: Awaited<ReturnType<typeof open>>, code = mail.code('ann@example.com')!) => {
-  const result = await app.auth.verifyEmailCode('signup', 'ann@example.com', code)
+const enter = async (app: Awaited<ReturnType<typeof open>>, code = mail.code('ann@example.com')!, email = 'ann@example.com') => {
+  const result = await app.auth.verifyEmailCode('signup', email, code)
   await later()
   return result
 }
@@ -336,7 +340,8 @@ test('the typed password is set before the app opens; when that fails twice, it 
   const app = await signedUpTwice()
   const back = always('PUT user', failed)
   assert.deepEqual(await enter(app), { status: 'ok' })
-  assert.deepEqual([asked('PUT user').length, app.auth.passwordPending, app.auth.loading], [2, true, false])
+  // Two tries for the typed one, then two for one nobody knows.
+  assert.deepEqual([asked('PUT user').length, app.auth.passwordPending, app.auth.loading], [4, true, false])
   back()
   assert.equal(await app.auth.updatePassword('secret-three'), null)
   assert.deepEqual(worksWith('ann@example.com', 'secret-one', 'secret-two', 'secret-three'), ['secret-three'])
@@ -376,7 +381,7 @@ for (const restart of [false, true]) {
       app = await open()
     }
     assert.deepEqual(await enter(app), { status: 'ok' })
-    assert.deepEqual([app.auth.user?.email, app.auth.passwordPending, app.auth.passwordRecovery], ['ann@example.com', restart, restart])
+    assert.deepEqual([app.auth.user?.email, app.auth.passwordPending, app.auth.passwordRecovery], ['ann@example.com', restart, false])
     if (restart) assert.equal(await app.auth.updatePassword('secret-two'), null)
     assert.deepEqual(worksWith('ann@example.com', 'secret-one', 'secret-two'), ['secret-two'])
     assert.equal(names().filter((name) => name === 'email_code_verified').length, 1)
@@ -384,7 +389,7 @@ for (const restart of [false, true]) {
   })
 }
 
-test('signing out is a way out of choosing a password; a reset asks for it again, the own password does not', async () => {
+test('signing out is a way out of choosing a password, and a reset asks for it again', async () => {
   const app = await signedUpTwice()
   app.close()
   const again = await open()
@@ -395,12 +400,200 @@ test('signing out is a way out of choosing a password; a reset asks for it again
   await again.auth.sendPasswordReset('ann@example.com')
   assert.deepEqual(await again.auth.verifyResetCode('ann@example.com', mail.code('ann@example.com')!), { status: 'ok' })
   await later()
-  assert.equal(again.auth.passwordPending, true)
+  assert.deepEqual([again.auth.passwordPending, again.auth.passwordRecovery], [true, true])
+  again.close()
+})
+
+test('where no other password could be written, signing in with the one it has asks for nothing', async () => {
+  const app = await signedUpTwice()
+  app.close()
+  const again = await open()
+  const back = always('PUT user', failed)
+  await enter(again)
   await again.auth.signOut()
-  // Whoever types the password it has is not asked.
-  assert.deepEqual(await again.auth.signIn('ann@example.com', 'secret-one'), { status: 'ok' })
+  await later()
+  back()
+  assert.deepEqual(await again.auth.signIn('ann@example.com', mail.find('ann@example.com')!.password!), { status: 'ok' })
   await later()
   assert.deepEqual([again.auth.user?.email, again.auth.passwordPending], ['ann@example.com', false])
+  again.close()
+})
+
+const notes = () => JSON.parse(store.get(PENDING) ?? '{}') as Record<string, string>
+/** The account's password is none that anyone typed. */
+const nobodyKnows = (email: string) => {
+  const { password } = mail.find(email)!
+  assert.deepEqual(worksWith(email, 'secret-one', 'secret-two'), [])
+  assert.ok(password!.length >= 32 && password!.length <= 72, 'long, and within the server’s limit')
+  assert.ok(![...store.values(), JSON.stringify(seen)].some((kept) => kept.includes(password!)), 'never kept on the phone or sent in an event')
+  return password!
+}
+/** Signed up twice, restarted, and the code accepted: the app has no typed password. */
+async function acceptedAfterRestart() {
+  const first = await signedUpTwice()
+  first.close()
+  const app = await open()
+  assert.deepEqual(await enter(app), { status: 'ok' })
+  return app
+}
+
+/** Neither password typed before the code was accepted opens the account. */
+async function refused(app: Awaited<ReturnType<typeof open>>) {
+  for (const password of ['secret-one', 'secret-two']) assert.equal((await app.auth.signIn('ann@example.com', password)).status, 'error')
+}
+
+test("an accepted code always replaces the account's password", async () => {
+  const app = await acceptedAfterRestart()
+  assert.equal(app.auth.passwordPending, true)
+  await app.auth.signOut()
+  await later()
+  nobodyKnows('ann@example.com')
+  await refused(app)
+  // A second person on the same phone, who enters a wrong code and then the right one.
+  mail.minute()
+  await app.auth.signUp('cat@example.com', 'secret-cat')
+  await enter(app, '000000', 'cat@example.com')
+  assert.equal(notes()['ann@example.com'], 'replaced', "another's wrong code leaves it")
+  assert.deepEqual(await enter(app, mail.code('cat@example.com'), 'cat@example.com'), { status: 'ok' })
+  assert.deepEqual([app.auth.user?.email, notes()], ['cat@example.com', { 'ann@example.com': 'replaced' }])
+  // Deleting their account clears what is theirs only.
+  await app.auth.signOut(undefined, true)
+  await later()
+  assert.deepEqual(notes(), { 'ann@example.com': 'replaced' })
+  await refused(app)
+  app.close()
+
+  // A second phone, which has no note.
+  store.clear()
+  const phone = await open()
+  await refused(phone)
+  // The owner gets in by "Forgot password?", which asks in its own words.
+  mail.minute()
+  await phone.auth.sendPasswordReset('ann@example.com')
+  assert.deepEqual(await phone.auth.verifyResetCode('ann@example.com', mail.code('ann@example.com')!), { status: 'ok' })
+  await later()
+  assert.deepEqual([phone.auth.user?.email, phone.auth.passwordRecovery, phone.auth.passwordPending], ['ann@example.com', true, false])
+  assert.equal(await phone.auth.updatePassword('secret-new'), null)
+  assert.deepEqual(worksWith('ann@example.com', 'secret-one', 'secret-two', 'secret-new'), ['secret-new'])
+  phone.close()
+})
+
+test('two people can each have a password still to choose on one phone', async () => {
+  const app = await acceptedAfterRestart()
+  await app.auth.signOut()
+  await later()
+  mail.minute()
+  await app.auth.signUp('cat@example.com', 'secret-cat')
+  app.close()
+  const again = await open()
+  await enter(again, mail.code('cat@example.com'), 'cat@example.com')
+  assert.deepEqual(notes(), { 'ann@example.com': 'replaced', 'cat@example.com': 'replaced' })
+  assert.equal(await again.auth.updatePassword('secret-cat-2'), null)
+  await later()
+  assert.deepEqual(notes(), { 'ann@example.com': 'replaced' })
+  again.close()
+})
+
+test("the random password can't be written: still asked, and written when the app opens again", async () => {
+  const first = await signedUpTwice()
+  first.close()
+  const app = await open()
+  const back = always('PUT user', failed)
+  const before = mail.find('ann@example.com')!.password
+  assert.deepEqual(await enter(app), { status: 'ok' })
+  assert.deepEqual([app.auth.passwordPending, notes(), mail.find('ann@example.com')!.password], [true, { 'ann@example.com': 'accepted' }, before])
+  app.close()
+  back()
+  const again = await open()
+  await later()
+  assert.deepEqual([again.auth.passwordPending, notes()], [true, { 'ann@example.com': 'replaced' }])
+  nobodyKnows('ann@example.com')
+  again.close()
+  // Once is enough.
+  const writes = asked('PUT user').length
+  const third = await open()
+  await later()
+  assert.equal(asked('PUT user').length, writes)
+  third.close()
+})
+
+test("a password chosen while the random one is still on its way is the one that stays", async () => {
+  const first = await signedUpTwice()
+  first.close()
+  const app = await open()
+  const back = always('PUT user', failed)
+  await enter(app)
+  app.close()
+  back()
+  slow = 'PUT'
+  const again = await open()
+  assert.equal(await again.auth.updatePassword('secret-three'), null)
+  await later(700)
+  assert.deepEqual(worksWith('ann@example.com', 'secret-one', 'secret-three'), ['secret-three'])
+  again.close()
+})
+
+test('a save the server never answers ends with the connection message, and signing out does not wait for it', async () => {
+  const app = await acceptedAfterRestart()
+  silent = 'PUT'
+  const began = Date.now()
+  assert.equal(await app.auth.updatePassword('secret-three'), COULD_NOT_REACH)
+  assert.ok(Date.now() - began < 10_000)
+  assert.equal(app.auth.passwordPending, true)
+  const saving = app.auth.updatePassword('secret-three')
+  await later()
+  const left = Date.now()
+  await app.auth.signOut()
+  await saving
+  assert.ok(Date.now() - left < 1_000)
+  await later()
+  assert.equal(app.auth.user, null)
+  app.close()
+})
+
+/** What an account's owner does on "Create account" with their own address, then six digits though none were sent. */
+async function ownerTriesToSignUp() {
+  mail = confirmEmail({ clock: Date.now, taken: { 'ann@example.com': 'theirs-already' } })
+  const app = await open()
+  await app.auth.signUp('ann@example.com', 'secret-two')
+  await later()
+  mail.next['POST verify'] = null
+  assert.deepEqual(await enter(app, '123456'), { status: 'error', message: COULD_NOT_REACH })
+  return app
+}
+
+for (const restart of [false, true]) {
+  test(`an existing account is never asked to choose a password${restart ? ', after a restart too' : ''}`, async () => {
+    let app = await ownerTriesToSignUp()
+    if (restart) {
+      app.close()
+      app = await open()
+    }
+    // The same digits again: no email, and nothing of the form reaches the account.
+    assert.deepEqual(await enter(app, '123456'), { status: 'error', message: RESET_CODE_FAILED })
+    mail.minute()
+    await app.auth.sendEmailCode('signup', 'ann@example.com')
+    assert.deepEqual([mail.sent, asked('POST recover'), asked('PUT user'), notes()], [[], [], [], {}])
+    await app.auth.sendPasswordReset('ann@example.com')
+    await app.auth.verifyResetCode('ann@example.com', mail.code('ann@example.com')!)
+    await later()
+    assert.deepEqual([app.auth.user?.email, app.auth.passwordPending, app.auth.passwordRecovery], ['ann@example.com', false, true])
+    app.close()
+  })
+}
+
+test('signing up again after an accepted code whose answer got lost keeps what was noted', async () => {
+  const app = await signedUpTwice()
+  const code = mail.code('ann@example.com')!
+  mail.next['POST verify'] = 'lost'
+  await enter(app, code)
+  app.auth.setEmailCodeOpen(false)
+  app.close()
+  mail.minute()
+  const again = await open()
+  await again.auth.signUp('ann@example.com', 'secret-two')
+  await later()
+  assert.deepEqual(notes(), { 'ann@example.com': 'sent' })
   again.close()
 })
 
@@ -414,7 +607,7 @@ test('a wrong code leaves nothing to choose later', async () => {
 
 test('Google asks for no password when the account has none, and does when one from the code is still there', async () => {
   for (const [identities, pending] of [[[{ provider: 'google' }], false], [[{ provider: 'email' }, { provider: 'google' }], true]] as const) {
-    store.set(PENDING, 'ann@example.com')
+    store.set(PENDING, JSON.stringify({ 'ann@example.com': 'replaced' }))
     const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
     const exp = Math.floor(Date.now() / 1000) + 3600
     const user = { ...GUEST, id: 'ann', email: 'ann@example.com', is_anonymous: false, identities }
