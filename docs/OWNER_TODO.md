@@ -12,7 +12,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### Pull requests waiting for your decision
 
-- [ ] [#1054](https://github.com/RiddellMatt/WineRankingApp/pull/1054): Update vite, sharp and the packages behind the 16 Dependabot alerts (#1048)
+- [ ] [#1057](https://github.com/RiddellMatt/WineRankingApp/pull/1057): Passport: its own page, stamps first (#1013)
 
 ### Do now, on your phone
 
