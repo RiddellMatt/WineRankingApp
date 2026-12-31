@@ -49,6 +49,7 @@
   **8. Get a D-U-N-S number** (free; Apple says allow up to 5 business days, Google says up to 30 days)
   - **Requested 2026-12-23** through Apple's D-U-N-S lookup, with the USPS spelling of the mailbox address, (843) 732-0817, lowcountrylabs.app and admin@lowcountrylabs.app. Waiting on D&B's email with the 9-digit number (expect early January with the holidays). Answer unknown calls in case D&B phones to verify; if they ask for proof, send the Articles, the EIN letter and the Bluevine letter. Apple can take 2 more business days to recognise a new number.
   - **2026-12-29:** D&B asked for proof. You sent the Articles, the EIN letter and the Bluevine letter from admin@ the same day. Waiting for their answer there.
+  - **2026-12-31: done.** D&B created the number; it is in their email to admin@ ("Resolved Inquiry"). It can take about 2 business days before Apple recognises it. Their record lists the legal form as "Corporation", though the company is an LLC. The name and address are right. If Apple or Google objects, ask D&B to correct it.
   - Use Apple's lookup tool: https://developer.apple.com/support/D-U-N-S/. If the company isn't found, it links to Dun & Bradstreet's free request for Apple developers. Don't pay D&B for faster processing.
   - The legal name and address you give D&B must match the Articles exactly, including "LLC", and use the 3a business address. Apple and Google read the name and address from D&B, so any later change happens at D&B first.
 
