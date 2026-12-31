@@ -1,122 +1,139 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Avatar } from './Avatar'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
-  buildFriendStandings,
   buildPersonalPassport,
   friendSnapshotFromWines,
   type FriendCellarSnapshot,
+  type PersonalPassport,
 } from '../lib/explorerStats'
 import { fetchFriendships } from '../lib/friendsDb'
-import { computeJourneyProgress } from '../lib/journeys'
-import { fetchWines } from '../lib/wineDb'
-import type { CountEntry } from '../lib/wineGeo'
-import type { Wine } from '../types'
-import {
-  buildPassportStamps,
-  passportSocialHook,
-  pickActiveJourney,
-  type PassportStamp,
-} from '../lib/passportAtlas'
-import { MonthlyChallengeCard } from './MonthlyChallengeCard'
-import { StampWinesModal } from './StampWinesModal'
-import { winesForPassportStamp } from '../lib/passportStampWines'
-import type { RankingPreference } from '../types'
-import { shareReferralInvite } from '../lib/referrals'
 import { showError } from '../lib/feedback'
-import { MilestoneGlyph } from './icons/MilestoneGlyph'
+import { wineCount } from '../lib/insightGroups'
+import { computeJourneyProgress, type JourneyProgress } from '../lib/journeys'
+import {
+  allWines,
+  buildCountryStamps,
+  compareWithFriends,
+  countryFlag,
+  drankSummary,
+  journeyNextStep,
+  originsSummary,
+  pickActiveJourney,
+  singleRegions,
+  sortJourneys,
+} from '../lib/passportAtlas'
+import { winesForCountry } from '../lib/passportStampWines'
+import { shareReferralInvite } from '../lib/referrals'
+import { fetchWines } from '../lib/wineDb'
+import { typeColor } from '../lib/wineTypeColor'
+import type { RankingPreference, Wine } from '../types'
+import { MonthlyChallengeCard, type FriendsState } from './MonthlyChallengeCard'
+import { JourneySeal, StampButton } from './PassportMarks'
+import { StampWinesModal } from './StampWinesModal'
+import { IconChevron } from './icons/UiIcons'
 
 interface Props {
   userId: string
   wines: Wine[]
   completedJourneys: Set<string>
   rankingPreference: RankingPreference
+  viewerName: string
   viewerEmail?: string
   viewerAvatarUrl?: string
   inviteCode?: string
   onViewCellar?: (friendId: string, friendName: string, avatarUrl?: string) => void
+  onLogWine: () => void
 }
 
-function PassportBars({ title, data, emptyHint }: { title: string; data: CountEntry[]; emptyHint: string }) {
-  if (data.length === 0) {
-    return (
-      <section className="passport-card">
-        <h3>{title}</h3>
-        <p className="passport-empty">{emptyHint}</p>
-      </section>
-    )
-  }
+/** Two rows of seals; the rest are asked for. */
+const SEALS_SHOWN = 8
+/** Regions and places listed before the rest is asked for or added up. */
+const PLACES_SHOWN = 6
 
-  const max = Math.max(...data.map((d) => d.count), 1)
+const progressText = (journey: JourneyProgress) =>
+  journey.completed ? 'Finished' : `${journey.current} of ${journey.requiredWines}`
 
+function OriginsSection({ passport }: { passport: PersonalPassport }) {
+  const [all, setAll] = useState(false)
+  const { heading, note } = originsSummary(passport)
+  const repeated = passport.regions.filter((region) => region.count > 1)
+  const singles = passport.regions.filter((region) => region.count === 1)
+  const rows = all ? repeated : repeated.slice(0, PLACES_SHOWN)
   return (
-    <section className="passport-card">
-      <h3>{title}</h3>
-      <div className="passport-bars">
-        {data.slice(0, 6).map((d) => (
-          <div className="passport-bar-row" key={d.label}>
-            <span className="passport-bar-label">{d.label}</span>
-            <div className="passport-bar-track">
-              <div
-                className="passport-bar-fill"
-                style={{ width: `${Math.max((d.count / max) * 100, 6)}%` }}
-              />
-            </div>
-            <span className="passport-bar-value">{d.count}</span>
-          </div>
-        ))}
+    <section className="passport-section" aria-labelledby="passport-origins-title">
+      <div className="passport-head">
+        <h2 id="passport-origins-title">{heading}</h2>
+        <p className="passport-note">{note}</p>
       </div>
+      {rows.length > 0 && (
+        <dl className="passport-ledger">
+          {rows.map((region) => (
+            <div key={region.label}>
+              <dt>{region.label}</dt>
+              <dd>{wineCount(region.count)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {repeated.length > rows.length && (
+        <button type="button" className="passport-more" onClick={() => setAll(true)}>
+          Show {repeated.length - rows.length} more
+        </button>
+      )}
+      {/* A single wine's region is already in the heading. */}
+      {singles.length > 0 && passport.regions.length > 1 && (
+        <p className="passport-singles">
+          <span>{singles.length === 1 ? 'One wine from' : 'One wine each from'}</span>{' '}
+          {singleRegions(singles, Math.max(3, PLACES_SHOWN - repeated.length))}.
+        </p>
+      )}
     </section>
   )
 }
 
-function ActiveJourneyCard({ journey }: { journey: NonNullable<ReturnType<typeof pickActiveJourney>> }) {
-  const pct = Math.min(100, (journey.current / journey.requiredWines) * 100)
+function DrankSection({ passport, wines }: { passport: PersonalPassport; wines: Wine[] }) {
+  const { heading, note } = drankSummary(passport, wines)
+  const places = passport.drinkLocations
+  const shown = places.slice(0, PLACES_SHOWN)
+  const others = places.slice(PLACES_SHOWN)
+  const rest = others.reduce((sum, place) => sum + place.count, 0)
+  const step = (index: number) => ({ '--step': index }) as CSSProperties
   return (
-    <article className="passport-active-journey">
-      <div className="passport-active-journey-head">
-        <span className="passport-active-journey-icon" aria-hidden="true">
-          <MilestoneGlyph icon={journey.icon} />
-        </span>
-        <div>
-          <p className="passport-active-journey-eyebrow">Active journey</p>
-          <h3 className="passport-active-journey-title">{journey.title}</h3>
-          <p className="passport-active-journey-desc">{journey.description}</p>
-        </div>
+    <section className="passport-section" aria-labelledby="passport-drank-title">
+      <div className="passport-head">
+        <h2 id="passport-drank-title">{heading}</h2>
+        <p className="passport-note">{note}</p>
       </div>
-      {journey.nudge && <p className="passport-active-journey-nudge">{journey.nudge}</p>}
-      <div className="journey-progress-row">
-        <div className="journey-progress-track">
-          <div className="journey-progress-fill" style={{ width: `${pct}%` }} />
-        </div>
-        <span className="journey-progress-label">{journey.progressLabel}</span>
-      </div>
-    </article>
-  )
-}
-
-function StampCell({ stamp, onSelect }: { stamp: PassportStamp; onSelect: () => void }) {
-  return (
-    <li>
-      <button
-        type="button"
-        className={`passport-stamp passport-stamp-${stamp.kind} passport-stamp-btn`}
-        title={stamp.detail}
-        onClick={onSelect}
-      >
-        <span className="passport-stamp-icon" aria-hidden="true">
-          <MilestoneGlyph icon={stamp.icon} />
-        </span>
-        <span className="passport-stamp-label">{stamp.label}</span>
-        {stamp.kind === 'journey' && (
-          <span className="passport-stamp-badge" aria-label="Journey complete">
-            ✓
-          </span>
-        )}
-        {stamp.detail && stamp.kind === 'country' && (
-          <span className="passport-stamp-detail">{stamp.detail}</span>
-        )}
-      </button>
-    </li>
+      {places.length > 1 && (
+        <>
+          <div className="passport-split" aria-hidden="true">
+            {shown.map((place, index) => (
+              <span key={place.label} style={{ ...step(index), flexGrow: place.count }} />
+            ))}
+            {rest > 0 && <span className="is-rest" style={{ flexGrow: rest }} />}
+          </div>
+          <dl className="passport-ledger">
+            {shown.map((place, index) => (
+              <div key={place.label}>
+                <dt>
+                  <i className="passport-swatch" style={step(index)} aria-hidden="true" />
+                  {place.label}
+                </dt>
+                <dd>{wineCount(place.count)}</dd>
+              </div>
+            ))}
+            {rest > 0 && (
+              <div>
+                <dt>
+                  <i className="passport-swatch is-rest" aria-hidden="true" />
+                  {others.length} more {others.length === 1 ? 'place' : 'places'}
+                </dt>
+                <dd>{wineCount(rest)}</dd>
+              </div>
+            )}
+          </dl>
+        </>
+      )}
+    </section>
   )
 }
 
@@ -125,235 +142,227 @@ export function WinePassport({
   wines,
   completedJourneys,
   rankingPreference,
+  viewerName,
   viewerEmail,
   viewerAvatarUrl,
   inviteCode,
   onViewCellar,
+  onLogWine,
 }: Props) {
-  const [friendSnapshots, setFriendSnapshots] = useState<FriendCellarSnapshot[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [activeStamp, setActiveStamp] = useState<PassportStamp | null>(null)
+  const [friends, setFriends] = useState<FriendCellarSnapshot[]>([])
+  const [friendsState, setFriendsState] = useState<FriendsState>('loading')
+  const [openCountry, setOpenCountry] = useState<string | null>(null)
+  const [openJourney, setOpenJourney] = useState<JourneyProgress | null>(null)
+  const [allSeals, setAllSeals] = useState(false)
+  const sealList = useRef<HTMLUListElement>(null)
 
   const passport = useMemo(() => buildPersonalPassport(wines), [wines])
+  const stamps = useMemo(() => buildCountryStamps(wines), [wines])
   const journeys = useMemo(
-    () => computeJourneyProgress(wines, completedJourneys),
+    () => sortJourneys(computeJourneyProgress(wines, completedJourneys)),
     [wines, completedJourneys],
   )
-  const stamps = useMemo(() => buildPassportStamps(passport, journeys), [passport, journeys])
-  const activeJourney = useMemo(() => pickActiveJourney(journeys), [journeys])
-  const completedJourneyCount = journeys.filter((j) => j.earnedComplete).length
+  const next = useMemo(() => pickActiveJourney(journeys), [journeys])
 
   const loadFriends = useCallback(async () => {
-    setLoading(true)
-    setError('')
+    setFriendsState('loading')
     try {
-      const friendships = await fetchFriendships(userId)
-      const accepted = friendships.filter((f) => f.status === 'accepted')
-      if (accepted.length === 0) {
-        setFriendSnapshots([])
-        return
-      }
-
-      const snapshots = await Promise.all(
-        accepted.map(async (f) => {
-          const friendId =
-            f.friend?.id ?? (f.requesterId === userId ? f.addresseeId : f.requesterId)
-          const profile = f.friend ?? { id: friendId, displayName: '' }
-          const friendWines = await fetchWines(friendId)
-          return friendSnapshotFromWines(profile, friendWines)
-        }),
+      const accepted = (await fetchFriendships(userId)).filter((f) => f.status === 'accepted')
+      setFriends(
+        await Promise.all(
+          accepted.map(async (f) => {
+            const friendId = f.friend?.id ?? (f.requesterId === userId ? f.addresseeId : f.requesterId)
+            return friendSnapshotFromWines(f.friend ?? { id: friendId, displayName: '' }, await fetchWines(friendId))
+          }),
+        ),
       )
-      setFriendSnapshots(snapshots)
-    } catch (e) {
-      setError(String((e as Error).message ?? e))
-      setFriendSnapshots([])
-    } finally {
-      setLoading(false)
+      setFriendsState('ready')
+    } catch (error) {
+      console.error(error)
+      setFriends([])
+      setFriendsState('failed')
     }
   }, [userId])
 
   useEffect(() => {
-    loadFriends().catch(() => {})
+    void loadFriends()
   }, [loadFriends])
 
-  const standings = useMemo(
-    () => buildFriendStandings(wines, friendSnapshots),
-    [wines, friendSnapshots],
-  )
-  const social = useMemo(() => passportSocialHook(standings), [standings])
+  const comparison = useMemo(() => compareWithFriends(wines, friends), [wines, friends])
 
-  if (passport.totalTried === 0) {
-    return (
-      <div className="wine-passport wine-passport-atlas">
-        <MonthlyChallengeCard
-          wines={wines}
-          friendSnapshots={friendSnapshots}
-          viewerId={userId}
-          viewerEmail={viewerEmail}
-          viewerAvatarUrl={viewerAvatarUrl}
-        />
-        <section className="passport-empty-state">
-          <span className="empty-icon" aria-hidden="true">
-            <MilestoneGlyph icon="🌍" />
-          </span>
-          <p>Log wines to collect country stamps and journey seals.</p>
-        </section>
-      </div>
-    )
+  const tried = passport.totalTried
+  const stamped = stamps.reduce((sum, stamp) => sum + stamp.count, 0)
+  const inks = [...new Set(stamps.map((stamp) => stamp.firstType))]
+  const finished = journeys.filter((journey) => journey.completed).length
+  // The closest one leads the page, so it isn't listed twice.
+  const leads = next && next.current > 0 ? next : null
+  const otherJourneys = journeys.filter((journey) => journey !== leads)
+  const seals = allSeals ? otherJourneys : otherJourneys.slice(0, SEALS_SHOWN)
+  const needs = [...new Set(journeys.map((journey) => journey.requiredWines))].sort((a, b) => a - b)
+  const takes = needs.length === 1 ? wineCount(needs[0]!) : `${needs[0]} to ${needs[needs.length - 1]} wines`
+  // "Show more" goes away once it's tapped, so VoiceOver carries on from the first ring it added.
+  const showAllSeals = () => {
+    setAllSeals(true)
+    requestAnimationFrame(() => sealList.current?.querySelectorAll('button')[SEALS_SHOWN]?.focus({ preventScroll: true }))
   }
 
   return (
-    <div className="wine-passport wine-passport-atlas">
-      {passport.highlight && (
-        <section className="passport-highlight">
-          <span className="passport-highlight-icon" aria-hidden="true">
-            <MilestoneGlyph icon="🌍" />
-          </span>
-          <p>{passport.highlight}</p>
-        </section>
-      )}
+    <div className="wine-passport">
+      <section className="passport-page passport-stamps-card" aria-labelledby="passport-stamps-title">
+        <div className="passport-head">
+          <h2 id="passport-stamps-title" className="passport-title">
+            {stamps.length === 0 ? 'No stamps yet' : `${stamps.length} ${stamps.length === 1 ? 'country' : 'countries'} so far`}
+          </h2>
+          <p className="passport-note">
+            {tried === 0
+              ? 'Log a wine with its region, and its country is stamped here with the day you tried it.'
+              : stamps.length === 0
+                ? `We can’t match ${allWines(tried)} to a country yet. Add a region and its country is stamped here.`
+                : `Stamped by ${stamped === tried ? allWines(tried) : `${stamped} of your ${wineCount(tried)}`}.`}
+          </p>
+        </div>
 
-      <section className="passport-atlas-summary" aria-label="Atlas summary">
-        <div className="passport-atlas-metric">
-          <span className="passport-atlas-metric-value">{passport.countries.length}</span>
-          <span className="passport-atlas-metric-label">countries stamped</span>
+        {leads && (
+          <button type="button" className="passport-next" onClick={() => setOpenJourney(leads)}>
+            <JourneySeal journey={leads} />
+            <span className="passport-next-copy">
+              <span className="passport-next-step">{journeyNextStep(leads)}</span>
+              <span className="passport-note">
+                {progressText(leads)} logged
+              </span>
+            </span>
+            <IconChevron size={18} />
+          </button>
+        )}
+
+        {stamps.length > 0 ? (
+          <>
+            <ol className="passport-stamp-grid">
+              {stamps.map((stamp) => (
+                <li key={stamp.country}>
+                  <StampButton stamp={stamp} onSelect={() => setOpenCountry(stamp.country)} />
+                </li>
+              ))}
+            </ol>
+            <p className="passport-note passport-ink-key">
+              Dated and inked by the first wine you tried there:{' '}
+              {inks.map((type) => (
+                <span key={type}>
+                  <i style={{ background: typeColor(type) }} aria-hidden="true" />
+                  {type.toLowerCase()}
+                </span>
+              ))}
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="passport-blank passport-empty-state" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+            <button type="button" className="btn primary passport-first" onClick={onLogWine}>
+              {tried === 0 ? 'Log your first wine' : 'Log a wine'}
+            </button>
+          </>
+        )}
+      </section>
+
+      <section className="passport-section" aria-labelledby="passport-journeys-title">
+        <div className="passport-head">
+          <h2 id="passport-journeys-title">
+            {finished === 0
+              ? `${journeys.length} journeys to finish`
+              : finished === journeys.length
+                ? `All ${journeys.length} journeys finished`
+                : `${finished} of ${journeys.length} journeys finished`}
+          </h2>
+          <p className="passport-note">
+            {`Each takes ${takes} of one grape or place. Tap one for what it needs.${leads ? ` ${leads.title} is at the top.` : ''}`}
+          </p>
         </div>
-        <div className="passport-atlas-metric">
-          <span className="passport-atlas-metric-value">{completedJourneyCount}</span>
-          <span className="passport-atlas-metric-label">journey seals</span>
-        </div>
+        <ul className="passport-seals" ref={sealList}>
+          {seals.map((journey) => (
+            <li key={journey.id}>
+              <button
+                type="button"
+                className="passport-seal"
+                aria-label={`${journey.title}, ${progressText(journey)}${journey.completed ? '. See its wines' : ' logged. See what it needs'}`}
+                onClick={() => setOpenJourney(journey)}
+              >
+                <JourneySeal journey={journey} />
+                <span className="passport-seal-title">{journey.title}</span>
+                <span className="passport-seal-progress">
+                  {progressText(journey)}
+                  <IconChevron size={12} />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {otherJourneys.length > seals.length && (
+          <button type="button" className="passport-more" onClick={showAllSeals}>
+            Show {otherJourneys.length - seals.length} more
+          </button>
+        )}
       </section>
 
       <MonthlyChallengeCard
         wines={wines}
-        friendSnapshots={friendSnapshots}
+        friends={friends}
+        friendsState={friendsState}
+        onRetryFriends={() => void loadFriends()}
+        comparison={comparison}
+        onShare={
+          inviteCode
+            ? () => {
+                void shareReferralInvite(inviteCode, comparison?.share).catch((err: unknown) => {
+                  showError("Couldn't share that. Please try again.", err)
+                })
+              }
+            : undefined
+        }
+        onViewCellar={onViewCellar}
         viewerId={userId}
+        viewerName={viewerName}
         viewerEmail={viewerEmail}
         viewerAvatarUrl={viewerAvatarUrl}
       />
 
-      {activeJourney ? (
-        <ActiveJourneyCard journey={activeJourney} />
-      ) : (
-        <section className="passport-card passport-all-journeys-done">
-          <p className="passport-empty">All journeys complete for now.</p>
-        </section>
+      {tried > 0 && (
+        <>
+          <OriginsSection passport={passport} />
+          <DrankSection passport={passport} wines={wines} />
+        </>
       )}
 
-      <section className="passport-card passport-stamps-card" aria-labelledby="passport-stamps-title">
-        <h3 id="passport-stamps-title">Your stamps</h3>
-        {stamps.length === 0 ? (
-          <p className="passport-empty">Add regions to collect stamps.</p>
-        ) : (
-          <ol className="passport-stamp-grid">
-            {stamps.map((stamp) => (
-              <StampCell
-                stamp={stamp}
-                key={stamp.id}
-                onSelect={() => setActiveStamp(stamp)}
-              />
-            ))}
-          </ol>
-        )}
-      </section>
-
-      {friendSnapshots.length > 0 && (
-        <section className="passport-card passport-social-hook" aria-label="Friends">
-          <h3>Among friends</h3>
-          {loading ? (
-            <p className="auth-info">Loading…</p>
-          ) : social ? (
-            <>
-              <p className={`passport-social-message ${social.youLead ? 'leads' : ''}`}>{social.message}</p>
-              {inviteCode && (
-                <button
-                  type="button"
-                  className="btn ghost small passport-social-share"
-                  onClick={() => {
-                    void shareReferralInvite(inviteCode, social.message).catch((err: unknown) => {
-                      showError("Couldn't share that. Please try again.", err)
-                    })
-                  }}
-                >
-                  Share
-                </button>
-              )}
-            </>
-          ) : (
-            <p className="passport-empty">You&apos;re tied with friends.</p>
-          )}
-          {error && <p className="form-error">{error}</p>}
-          <ul className="passport-friend-avatars">
-            {friendSnapshots.map((f) => (
-              <li key={f.id}>
-                {onViewCellar ? (
-                  <button
-                    type="button"
-                    className="passport-friend-avatar-btn"
-                    title={f.name}
-                    onClick={() => onViewCellar(f.id, f.name, f.avatarUrl)}
-                  >
-                    <Avatar displayName={f.name} avatarUrl={f.avatarUrl} seed={f.id} size="sm" />
-                  </button>
-                ) : (
-                  <span title={f.name}>
-                    <Avatar displayName={f.name} avatarUrl={f.avatarUrl} seed={f.id} size="sm" />
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="passport-details" aria-labelledby="passport-details-title">
-        <h3 id="passport-details-title" className="passport-details-heading">
-          Details
-        </h3>
-        <div className="passport-grid">
-          <PassportBars
-            title="Wine origins"
-            data={passport.countries}
-            emptyHint="Add regions when you log wines."
-          />
-          <PassportBars
-            title="Where you drank it"
-            data={passport.drinkLocations}
-            emptyHint='Add “Where you drank it” on each wine.'
-          />
-          {passport.regions.length > 0 && (
-            <PassportBars title="Top regions" data={passport.regions} emptyHint="" />
-          )}
-        </div>
-        <section className="passport-card journeys-card">
-          <h3>All journeys</h3>
-          <ul className="journey-list journey-list-compact">
-            {journeys.map((journey) => (
-              <li
-                className={`journey-card ${journey.earnedComplete ? 'complete' : ''}`}
-                key={journey.id}
-              >
-                <span className="journey-icon" aria-hidden="true">
-                  <MilestoneGlyph icon={journey.icon} />
-                </span>
-                <div className="journey-copy">
-                  <h4 className="journey-title">{journey.title}</h4>
-                  <p className="journey-requirement">{journey.description}</p>
-                  <span className="journey-progress-label">{journey.progressLabel}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </section>
-
-      {activeStamp && (
+      {openCountry && (
         <StampWinesModal
-          stamp={activeStamp}
-          wines={winesForPassportStamp(activeStamp, wines)}
+          icon={countryFlag(openCountry)}
+          title={openCountry}
+          hint={wineCount(winesForCountry(openCountry, wines).length)}
+          wines={winesForCountry(openCountry, wines)}
           rankingPreference={rankingPreference}
-          onClose={() => setActiveStamp(null)}
+          onClose={() => setOpenCountry(null)}
+        />
+      )}
+      {openJourney && (
+        <StampWinesModal
+          icon={openJourney.icon}
+          title={openJourney.title}
+          hint={`${openJourney.description}. ${openJourney.completed ? 'Finished.' : `${progressText(openJourney)} so far.`}`}
+          emptyText="None yet. The first one you log shows here."
+          wines={[...openJourney.matchingWines].sort((a, b) => b.addedAt - a.addedAt)}
+          rankingPreference={rankingPreference}
+          onClose={() => setOpenJourney(null)}
+          onLogWine={
+            openJourney.completed
+              ? undefined
+              : () => {
+                  setOpenJourney(null)
+                  onLogWine()
+                }
+          }
         />
       )}
     </div>

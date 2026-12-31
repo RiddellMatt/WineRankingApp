@@ -94,17 +94,17 @@ export const SHOTS = [
   },
   {
     id: '05-passport',
-    scroll: { 'ios-6.3': -11 },
+    scroll: { 'ios-6.3': 14 },
     caption: 'Your wine passport, stamped as you taste.',
     alt: 'Your stamps: Burgundy, Piedmont and Tuscany marked complete, above nine countries, each with its number of wines.',
     async open(page) {
       await press(page.locator('.header-profile'))
       await press(page.getByRole('button', { name: 'Passport', exact: true }))
-      await page.locator('.passport-social-hook').waitFor()
+      await page.locator('#monthly-challenge-title').waitFor()
       await page.locator('.passport-stamps-card').evaluate((card) => card.scrollIntoView({ block: 'start' }))
     },
-    // The first stamps are the regions; the countries follow.
-    claim: [{ selector: '#passport-stamps-title', count: 1 }, { selector: '.passport-stamp-journey', count: 3 }, { selector: '.passport-stamp', count: 6 }],
+    // The committed picture, and its `alt`, still show the Passport as it was before #1013.
+    claim: [{ selector: '#passport-stamps-title', count: 1 }, { selector: '.passport-stamp-label', count: 6 }, { selector: '.passport-stamp-count', count: 6 }],
     pro: [],
   },
 ]
@@ -116,5 +116,5 @@ export const UNWANTED = [
   '.guest-save-cellar', '.year-recap', '.pro-paywall', '.ad-banner-probe', '.scan-pour-overlay', '.app-launch-overlay',
   '.referral-notice', '#harness-tab-bar', '[aria-busy="true"]',
 ]
-/** Other apps, the sign-in providers and a ranking claim (the passport's "You lead your friends"). The app's own prices are added from src/config.ts. */
-export const FORBIDDEN = ['you lead', 'vivino', 'cellartracker', 'delectable', 'wine-searcher', 'untappd', 'apple', 'google', 'facebook', 'instagram']
+/** Other apps, the sign-in providers and a ranking claim (the passport's "You have the most wines"). The app's own prices are added from src/config.ts. */
+export const FORBIDDEN = ['you have the most', 'you have had wine in the most', 'you share the lead', 'vivino', 'cellartracker', 'delectable', 'wine-searcher', 'untappd', 'apple', 'google', 'facebook', 'instagram']

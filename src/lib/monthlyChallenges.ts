@@ -159,10 +159,6 @@ export function monthKey(date: Date = new Date()): string {
   return `${y}-${m}`
 }
 
-export function monthDisplayLabel(date: Date = new Date()): string {
-  return date.toLocaleString(undefined, { month: 'long', year: 'numeric' })
-}
-
 export function challengeForMonth(date: Date = new Date()): MonthlyChallengeDefinition {
   return MONTHLY_CHALLENGES[date.getMonth()]!
 }

@@ -663,13 +663,18 @@ export default function App() {
   const importInputRef = useRef<HTMLInputElement>(null)
   const contentRef = useRef<HTMLElement>(null)
 
+  // The passport is a page of its own, pushed from Profile.
+  const [passportOpen, setPassportOpen] = useState(false)
+  const passportPushed = view === 'profile' && passportOpen
+
   const headerPageTitle = useMemo(() => {
     if (view === 'friends' && friendView) return `${friendView.name}'s cellar`
     if (view === 'more' && profileSettingsSection !== 'menu') {
       return SETTINGS_SECTION_TITLES[profileSettingsSection]
     }
+    if (passportPushed) return 'Passport'
     return VIEW_PAGE_TITLES[view]
-  }, [view, friendView, profileSettingsSection])
+  }, [view, friendView, profileSettingsSection, passportPushed])
 
   // A settings page is pushed from More: Back and its title share the nav bar, as in iOS.
   const settingsPushed = view === 'more' && profileSettingsSection !== 'menu'
@@ -678,7 +683,7 @@ export default function App() {
   // friend's cellar (DESIGN.md, Navigation). Tab switches stay instant.
   const headerTitleRef = useRef<HTMLHeadingElement>(null)
   const navMotionRef = useRef<{ kind: 'push' } | { kind: 'pop'; out: Animation | null } | null>(null)
-  const navPageKey = `${view}:${view === 'more' ? profileSettingsSection : ''}:${view === 'friends' ? (friendView?.id ?? '') : ''}`
+  const navPageKey = `${view}:${view === 'more' ? profileSettingsSection : ''}:${view === 'friends' ? (friendView?.id ?? '') : ''}:${passportPushed ? 'passport' : ''}`
   useLayoutEffect(() => {
     const motion = navMotionRef.current
     navMotionRef.current = null
@@ -729,6 +734,17 @@ export default function App() {
     })
   }
 
+  function openPassport() {
+    tabScrollRef.current.profile = contentRef.current?.scrollTop ?? 0
+    pushPage(() => setPassportOpen(true))
+  }
+  function leavePassport() {
+    void popPage(() => {
+      restoreTabScrollRef.current = 'profile'
+      setPassportOpen(false)
+    })
+  }
+
   // A pushed page puts Back in the nav bar's left slot, in place of the avatar.
   const friendPushed = view === 'friends' && Boolean(cloudUser && friendView)
   const navBack = settingsPushed && nameEdit
@@ -744,7 +760,9 @@ export default function App() {
       }
     : friendPushed
       ? { label: 'Friends', onClick: () => void popPage(() => setFriendView(null)) }
-      : null
+      : passportPushed
+        ? { label: 'Profile', onClick: leavePassport }
+        : null
 
   const changeSettingsSection = (section: AccountSettingsSection) => {
     if (section === profileSettingsSection) return
@@ -818,7 +836,7 @@ export default function App() {
         if (el.scrollTop < saved) el.scrollTop = saved
       })
     }
-  }, [view, friendView, profileSettingsSection])
+  }, [view, friendView, profileSettingsSection, passportPushed])
 
   const lastNativeTabRef = useRef<NativeTabId>(view === 'profile' ? 'cellar' : view)
   if (view !== 'profile') lastNativeTabRef.current = view
@@ -1174,6 +1192,7 @@ export default function App() {
   ])
 
   function openProfile() {
+    setPassportOpen(false)
     setFriendView(null)
     setView('profile')
   }
@@ -3901,6 +3920,9 @@ export default function App() {
         {view === 'profile' || view === 'more' ? (
           <ProfileScreen
             surface={view}
+            passportOpen={passportPushed}
+            onOpenPassport={openPassport}
+            onLogWine={() => startAddWine('tried', false)}
             profileLoaded={profileReady}
             // While the store is still asked, badges and journeys aren't synced: any level would be a low one.
             levelKnown={profileLoaded}

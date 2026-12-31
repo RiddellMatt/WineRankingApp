@@ -24,6 +24,7 @@ Exported share cards (wine and year) are always the Red look, whatever the app's
 | `--selected-bg`, `--selected-border` | Selection. Neutral, so the red button stands out. |
 | `--gold` | Rewards: Pro, levels, badges, passport, journeys, challenges, the year recap. Gold on Red, terracotta on White. |
 | `--text`, `--text-dim`, `--text-faint` | Text, from primary to quiet. `--text-faint` still reaches 4.5:1 on cards. |
+| `--type-red` … `--type-fortified` | The colour in the glass: dots and swatches on Stats, the ink of Passport stamps (`src/lib/wineTypeColor.ts`). |
 | `--surface`, `--surface-hover`, `--border` | Cards and their raised or pressed state. There is no `--surface-2`. |
 
 Status messages are neutral grey, never gold or red, so they don't read as errors.
@@ -45,6 +46,7 @@ Store screenshots are the exception for the accent: their captions stand in `--o
 - Card radius: `--radius` (14px). Pills and chips: 999px.
 - Cards are flat: a surface colour and a 1px border. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the story-style year recap and scroll-edge fades (a short fade to the surface colour at the edge of a scroll box, only while more content is below).
 - **Stats sections sit on the page, not on cards.** Each opens with its finding as the heading; a card there means it can be tapped. Counts are columns, comparisons are distances from the person's average, and a figure resting on one wine is drawn hollow (`src/components/InsightsVisuals.tsx`).
+- **The Passport follows the same rule**, with one object of its own: the stamps lie on a tinted page with fine printed lines, edge to edge. A stamp is inked in the colour of the first wine tried there (the `--type-*` tokens, moved toward `--text` until the words reach 4.5:1) and tilted a little; a key under the stamps says so. Its shape and tilt come from the order the countries were earned, so they stay put as others join. A journey is a ring with one part per wine it takes, filled in `--gold`, and a solid seal once finished; a small chevron says it opens. Parts of a whole are one bar in steps of `--gold`, with the counts under it (`src/components/PassportMarks.tsx`, `WinePassport.tsx`).
 
 ## Icons
 
@@ -81,7 +83,7 @@ Same screens, but motion decides whether they feel cheap or finished. Use the to
 How screens move, modelled on iOS. See Motion for timings.
 
 - **Tabs** (Cellar, Social, Add, Stats, More) switch instantly, with no slide.
-- **Pushed pages** go one level deeper inside a tab: a settings page, a friend's cellar. They slide in from the right over the current screen, which shifts a little to the left. Back and the page title share the nav bar (`BackButton` in the left slot). Back, or a swipe from the left edge, slides the page out to the right. The swipe follows the finger: let go early and the page springs back; past a third of the width, or with a flick, it goes back.
+- **Pushed pages** go one level deeper inside a tab: a settings page, a friend's cellar, the Passport from Profile. They slide in from the right over the current screen, which shifts a little to the left. Back and the page title share the nav bar (`BackButton` in the left slot). Back, or a swipe from the left edge, slides the page out to the right. The swipe follows the finger: let go early and the page springs back; past a third of the width, or with a flick, it goes back.
 - **Sheets** are for a task or for one item: Add wine, wine details, the Pro sheet. They slide up from the bottom and cover most of the screen, with the screen behind still visible at the top. Drag the grabber or the top of the sheet down to close it: past a quarter of its height, or with a quick flick, it closes; otherwise it springs back. A sheet with unsaved input asks before a drag closes it. A tab tap closes the open sheet; when the Pro sheet was opened from the import, it closes only the Pro sheet, so the picked file isn't lost. If the sheet has unsaved text, it asks first. During a purchase or restore, a tab tap does nothing.
 - **Full-screen sheets** are for flows of several steps that need the whole screen: the taste quiz, sign-in, the year recap. They have a nav bar with Back and Close, a progress indicator when there are steps, and a footer pinned within thumb reach.
 - **Wine details** open as a sheet over the list from the tapped card, so the list keeps its place. Where the WebView has View Transitions (iOS 18+) the card grows into the sheet; otherwise the sheet slides up. Cards don't expand inside the list.

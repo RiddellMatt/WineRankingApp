@@ -3,19 +3,24 @@ import { useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import { compositeScore } from '../lib/ranking'
 import { formatScoreOutOf } from '../lib/scoreScale'
-import type { PassportStamp } from '../lib/passportAtlas'
 import type { RankingPreference, Wine } from '../types'
 import { CloseButton } from './CloseButton'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
 
 interface Props {
-  stamp: PassportStamp
+  icon: string
+  title: string
+  /** What the stamp or journey stands for, and how far along it is. */
+  hint: string
+  emptyText?: string
   wines: Wine[]
   rankingPreference: RankingPreference
   onClose: () => void
+  /** For a journey still open: the way to its next wine. */
+  onLogWine?: () => void
 }
 
-export function StampWinesModal({ stamp, wines, rankingPreference, onClose }: Props) {
+export function StampWinesModal({ icon, title, hint, emptyText, wines, rankingPreference, onClose, onLogWine }: Props) {
   const exit = useDialogExit(onClose)
   useTabTap({ close: onClose, slideClose: exit.close })
   return (
@@ -23,32 +28,30 @@ export function StampWinesModal({ stamp, wines, rankingPreference, onClose }: Pr
       className={`modal-backdrop${exit.closingClass}`}
       onMouseDown={(e) => e.target === e.currentTarget && exit.close()}
     >
-      <div className="modal stamp-wines-modal" role="dialog" aria-labelledby="stamp-wines-title">
+      <div className="modal stamp-wines-modal" role="dialog" aria-modal="true" aria-labelledby="stamp-wines-title">
         <div className="modal-header">
           <div className="modal-header-titles">
             <h2 id="stamp-wines-title">
               <span className="stamp-wines-modal-icon" aria-hidden="true">
-                <MilestoneGlyph icon={stamp.icon} />
+                <MilestoneGlyph icon={icon} />
               </span>{' '}
-              {stamp.label}
+              {title}
             </h2>
-            <p className="modal-destination-hint">
-              {stamp.kind === 'journey' ? stamp.detail : `${wines.length} wines`}
-            </p>
+            <p className="modal-destination-hint">{hint}</p>
           </div>
           <CloseButton onClick={exit.close} />
         </div>
         {wines.length === 0 ? (
-          <p className="passport-empty">No wines in this stamp yet.</p>
+          <p className="passport-empty">{emptyText ?? 'No wines here yet.'}</p>
         ) : (
           <ol className="stamp-wines-list">
             {wines.map((wine) => {
-              const title = [wine.name, wine.vintage].filter(Boolean).join(' ')
+              const name = [wine.name, wine.vintage].filter(Boolean).join(' ')
               const score = compositeScore(wine, rankingPreference)
               return (
                 <li key={wine.id} className="stamp-wine-row">
                   <div className="stamp-wine-copy">
-                    <p className="stamp-wine-name">{title}</p>
+                    <p className="stamp-wine-name">{name}</p>
                     {wine.winery?.trim() && <p className="stamp-wine-winery">{wine.winery.trim()}</p>}
                   </div>
                   <div className="stamp-wine-meta">
@@ -61,9 +64,15 @@ export function StampWinesModal({ stamp, wines, rankingPreference, onClose }: Pr
           </ol>
         )}
         <div className="modal-actions">
-          <button type="button" className="btn primary" onClick={exit.close}>
-            Done
-          </button>
+          {onLogWine ? (
+            <button type="button" className="btn primary" onClick={onLogWine}>
+              Log a wine
+            </button>
+          ) : (
+            <button type="button" className="btn primary" onClick={exit.close}>
+              Done
+            </button>
+          )}
         </div>
       </div>
     </div>

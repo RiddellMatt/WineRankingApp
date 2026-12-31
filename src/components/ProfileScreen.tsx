@@ -1,6 +1,8 @@
 import { AccountPanel } from './AccountPanel'
 import { NeedsConnection } from './NeedsConnection'
 import { ProfilePanel } from './ProfilePanel'
+import { WinePassport } from './WinePassport'
+import { ownDisplayName } from '../lib/displayName'
 import type { AccountSettingsSection } from './accountSettings'
 import type { RankingPreference, Wine } from '../types'
 import type { ComponentProps, ReactNode } from 'react'
@@ -14,6 +16,10 @@ interface Props extends AccountPanelProps {
   rankingPreference: RankingPreference
   onRankingPreferenceSaved: (preference: RankingPreference) => Promise<void>
   surface: ProfileSurface
+  /** The passport page is showing, pushed from Profile. */
+  passportOpen: boolean
+  onOpenPassport: () => void
+  onLogWine: () => void
   profileLoaded: boolean
   /** False while what the level counts hasn't been read. */
   levelKnown: boolean
@@ -34,6 +40,9 @@ interface Props extends AccountPanelProps {
 
 export function ProfileScreen({
   surface,
+  passportOpen,
+  onOpenPassport,
+  onLogWine,
   profileLoaded,
   levelKnown,
   settingsSection,
@@ -62,6 +71,23 @@ export function ProfileScreen({
       return <p className="auth-info">Loading profile…</p>
     }
 
+    if (signedIn && profile && !noCopy && passportOpen) {
+      return (
+        <WinePassport
+          userId={profile.id}
+          wines={wines}
+          completedJourneys={completedJourneys}
+          rankingPreference={rankingPreference}
+          viewerName={ownDisplayName(profile.displayName)}
+          viewerEmail={profile.email ?? accountProps.email}
+          viewerAvatarUrl={profile.avatarUrl}
+          inviteCode={profile.referralCode}
+          onViewCellar={onViewFriendCellar}
+          onLogWine={onLogWine}
+        />
+      )
+    }
+
     if (signedIn && profile && !noCopy) {
       return (
         <ProfilePanel
@@ -72,7 +98,7 @@ export function ProfileScreen({
           wines={wines}
           completedJourneys={completedJourneys}
           rankingPreference={rankingPreference}
-          onViewFriendCellar={onViewFriendCellar}
+          onOpenPassport={onOpenPassport}
           tastePrior={tastePrior}
           onTakeTasteQuiz={onTakeTasteQuiz}
           yearRecap={yearRecap}
