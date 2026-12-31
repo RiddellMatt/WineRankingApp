@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { typeColor } from '../lib/wineTypeColor'
-import type { CountryStamp } from '../lib/passportAtlas'
+import { stampDay, type CountryStamp } from '../lib/passportAtlas'
 import type { JourneyProgress } from '../lib/journeys'
 import { wineCount } from '../lib/insightGroups'
 import { MilestoneGlyph } from './icons/MilestoneGlyph'
@@ -14,9 +14,6 @@ const FRAMES = [
   ['M12 2H88A10 10 0 0 0 98 12V76A10 10 0 0 0 88 86H12A10 10 0 0 0 2 76V12A10 10 0 0 0 12 2Z', 'M16 6H84A12 12 0 0 0 94 16V72A12 12 0 0 0 84 82H16A12 12 0 0 0 6 72V16A12 12 0 0 0 16 6Z'],
 ]
 const TILTS = [-3, 2.5, -1.5, 3.5, 1, -4, 2]
-
-const stampDay = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
 export function StampButton({ stamp, onSelect }: { stamp: CountryStamp; onSelect: () => void }) {
   const [outer, inner] = FRAMES[stamp.order % FRAMES.length]!

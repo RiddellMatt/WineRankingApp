@@ -21,7 +21,7 @@ import {
   singleRegions,
   sortJourneys,
 } from '../lib/passportAtlas'
-import { winesForCountry } from '../lib/passportStampWines'
+import { newestTried, winesForCountry } from '../lib/passportStampWines'
 import { shareReferralInvite } from '../lib/referrals'
 import { fetchWines } from '../lib/wineDb'
 import { typeColor } from '../lib/wineTypeColor'
@@ -52,9 +52,9 @@ const PLACES_SHOWN = 6
 const progressText = (journey: JourneyProgress) =>
   journey.completed ? 'Finished' : `${journey.current} of ${journey.requiredWines}`
 
-function OriginsSection({ passport }: { passport: PersonalPassport }) {
+function OriginsSection({ passport, wines }: { passport: PersonalPassport; wines: Wine[] }) {
   const [all, setAll] = useState(false)
-  const { heading, note } = originsSummary(passport)
+  const { heading, note } = originsSummary(passport, wines)
   const repeated = passport.regions.filter((region) => region.count > 1)
   const singles = passport.regions.filter((region) => region.count === 1)
   const rows = all ? repeated : repeated.slice(0, PLACES_SHOWN)
@@ -217,8 +217,10 @@ export function WinePassport({
             {tried === 0
               ? 'Log a wine with its region, and its country is stamped here with the day you tried it.'
               : stamps.length === 0
-                ? `We can’t match ${allWines(tried)} to a country yet. Add a region and its country is stamped here.`
-                : `Stamped by ${stamped === tried ? allWines(tried) : `${stamped} of your ${wineCount(tried)}`}.`}
+                ? `We can’t match ${allWines(tried)} to a country yet. Log a wine with its region and that country is stamped here.`
+                : stamped === tried
+                  ? `Stamped by ${allWines(tried)}.`
+                  : `Stamped by ${stamped} of your ${wineCount(tried)}. ${tried - stamped} ${tried - stamped === 1 ? 'has' : 'have'} no country we recognize.`}
           </p>
         </div>
 
@@ -243,7 +245,7 @@ export function WinePassport({
               ))}
             </ol>
             <p className="passport-note passport-ink-key">
-              Dated and inked by the first wine you tried there:{' '}
+              Tap a stamp for its wines. Dated and inked by the first wine you tried there:{' '}
               {inks.map((type) => (
                 <span key={type}>
                   <i style={{ background: typeColor(type) }} aria-hidden="true" />
@@ -329,7 +331,7 @@ export function WinePassport({
 
       {tried > 0 && (
         <>
-          <OriginsSection passport={passport} />
+          <OriginsSection passport={passport} wines={wines} />
           <DrankSection passport={passport} wines={wines} />
         </>
       )}
@@ -349,8 +351,10 @@ export function WinePassport({
           icon={openJourney.icon}
           title={openJourney.title}
           hint={`${openJourney.description}. ${openJourney.completed ? 'Finished.' : `${progressText(openJourney)} so far.`}`}
-          emptyText="None yet. The first one you log shows here."
-          wines={[...openJourney.matchingWines].sort((a, b) => b.addedAt - a.addedAt)}
+          emptyText={
+            openJourney.completed ? 'None of your wines count toward it now.' : 'None yet. The first one you log shows here.'
+          }
+          wines={[...openJourney.matchingWines].sort(newestTried)}
           rankingPreference={rankingPreference}
           onClose={() => setOpenJourney(null)}
           onLogWine={

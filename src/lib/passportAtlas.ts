@@ -1,7 +1,7 @@
 import type { FriendCellarSnapshot, PersonalPassport } from './explorerStats'
 import { wineCount } from './insightGroups'
 import type { JourneyProgress } from './journeys'
-import { countDrinkLocations, countOriginCombos, wineOriginCountry, type CountEntry } from './wineGeo'
+import { countBy, countDrinkLocations, countOriginCombos, countRegions, wineOriginCountry, type CountEntry } from './wineGeo'
 import { triedWines } from './wishlist'
 import type { Wine } from '../types'
 
@@ -22,6 +22,10 @@ export function triedAt(wine: Pick<Wine, 'triedOn' | 'addedAt'>): number {
   const day = wine.triedOn ? new Date(`${wine.triedOn}T12:00:00`).getTime() : NaN
   return Number.isNaN(day) ? wine.addedAt : day
 }
+
+/** The date as a stamp carries it, and as the wines inside it do. */
+export const stampDay = (at: number) =>
+  new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
 /** One stamp per country, the newest first. */
 export function buildCountryStamps(wines: Wine[]): CountryStamp[] {
@@ -106,14 +110,25 @@ export const allWines = (count: number) =>
 const capital = (text: string) => `${text[0]!.toUpperCase()}${text.slice(1)}`
 const regionCount = (count: number) => (count === 1 ? '1 region' : `${count} regions`)
 
+/**
+ * Tried wines by place and type. A wine whose country we don't know counts under its own
+ * region, written as in the list below the heading, so the claim can't pass over it (#1013).
+ */
+function countKinds(wines: Wine[]): CountEntry[] {
+  return countBy(triedWines(wines), (wine) => {
+    const place = wineOriginCountry(wine) ?? countRegions([wine])[0]?.label
+    return place ? `${place} · ${wine.type}` : null
+  })
+}
+
 /** What is logged most. No claim from one wine; a tie names both, or nobody. */
 function mostLogged(combos: CountEntry[]): { heading: string; count: number; tied: boolean } | null {
   const count = combos[0]?.count ?? 0
   const top = combos.filter((combo) => combo.count === count)
   if (count < 2 || top.length > 2) return null
   const kinds = top.map(({ label }) => {
-    const [country, type] = label.split(' · ')
-    return `${type!.toLowerCase()} wine from ${inSentence(country!)}`
+    const split = label.lastIndexOf(' · ')
+    return `${label.slice(split + 3).toLowerCase()} wine from ${inSentence(label.slice(0, split))}`
   })
   const tied = kinds.length === 2
   return { heading: capital(tied ? `${kinds.join(' and ')} are level` : `${kinds[0]} is what you log most`), count, tied }
@@ -125,7 +140,7 @@ export interface PassportSummary {
 }
 
 /** Where the wines come from: the kind logged most, and how many wines and regions that rests on. */
-export function originsSummary({ regions, originCombos, totalTried }: PersonalPassport): PassportSummary {
+export function originsSummary({ regions, totalTried }: PersonalPassport, wines: Wine[]): PassportSummary {
   const placed = regions.reduce((sum, region) => sum + region.count, 0)
   if (placed === 0) {
     return {
@@ -134,18 +149,29 @@ export function originsSummary({ regions, originCombos, totalTried }: PersonalPa
     }
   }
   const from = regions.length === 1 ? inSentence(regions[0]!.label) : regionCount(regions.length)
-  const top = mostLogged(originCombos)
+  // "All 24 come from 24 regions" reads like a mistake.
+  const apart = placed > 1 && regions.length === placed
+  const allApart = 'Every wine is from a different region.'
+  const top = mostLogged(countKinds(wines))
   if (!top) {
-    return placed === totalTried
-      ? { heading: totalTried === 1 ? `Your wine comes from ${from}` : `Your wines come from ${from}`, note: `From ${allWines(totalTried)}.` }
-      : {
-          heading: `${wineCount(placed)} from ${from}`,
-          note: totalTried - placed === 1 ? 'Your other wine has no region.' : `Your other ${totalTried - placed} wines have no region.`,
-        }
+    if (placed === totalTried) {
+      return {
+        heading: totalTried === 1 ? `Your wine comes from ${from}` : `Your wines come from ${from}`,
+        note: apart ? allApart : `From ${allWines(totalTried)}.`,
+      }
+    }
+    return {
+      heading: apart ? `${placed} wines, each from a different region` : `${wineCount(placed)} from ${from}`,
+      note: totalTried - placed === 1 ? 'Your other wine has no region.' : `Your other ${totalTried - placed} wines have no region.`,
+    }
   }
-  if (top.count === totalTried) return { heading: top.heading, note: `${capital(allWines(totalTried))}, from ${from}.` }
+  if (top.count === totalTried) {
+    return { heading: top.heading, note: `${capital(allWines(totalTried))}, ${apart ? 'each from a different region' : `from ${from}`}.` }
+  }
   const share = top.tied ? `${top.count} wines each, of your ${totalTried}.` : `${top.count} of your ${totalTried} wines.`
-  const rest = placed === totalTried ? `All ${totalTried} come from ${from}.` : `The ${placed} with a region come from ${from}.`
+  let rest: string
+  if (placed === totalTried) rest = apart ? allApart : `All ${totalTried} come from ${from}.`
+  else rest = apart ? `The ${placed} with a region each come from a different one.` : `The ${placed} with a region come from ${from}.`
   return { heading: top.heading, note: `${share} ${rest}` }
 }
 
@@ -208,24 +234,35 @@ export function compareWithFriends(wines: Wine[], friends: FriendCellarSnapshot[
   if (friends.length === 0) return null
   const tried = triedWines(wines)
   const combo = countOriginCombos(tried)[0]?.label
-  // `most` follows "have" or "has".
-  const measures: { most: string; share: string; count: (list: Wine[]) => number }[] = [
-    { most: 'the most wines', share: 'wines logged', count: (list) => list.length },
-    { most: 'the most countries', share: 'origin countries', count: (list) => new Set(list.map(wineOriginCountry).filter(Boolean)).size },
-    { most: 'had wine in the most places', share: 'places you’ve drunk', count: (list) => countDrinkLocations(list).length },
+  // `most` follows "have" or "has", and so does what `has` answers. `share` follows "I lead my friends on".
+  const measures: { most: string; share: string; has: (count: number) => string; count: (list: Wine[]) => number }[] = [
+    { most: 'the most wines', share: 'wines logged', has: (n) => `logged ${wineCount(n)}`, count: (list) => list.length },
+    {
+      most: 'the most countries',
+      share: 'origin countries',
+      has: (n) => `wines from ${n} ${n === 1 ? 'country' : 'countries'}`,
+      count: (list) => new Set(list.map(wineOriginCountry).filter(Boolean)).size,
+    },
+    {
+      most: 'had wine in the most places',
+      share: 'places I’ve had wine',
+      has: (n) => `had wine in ${n} ${n === 1 ? 'place' : 'places'}`,
+      count: (list) => countDrinkLocations(list).length,
+    },
   ]
   if (combo) {
     const [country, type] = combo.split(' · ')
     const kind = `${type!.toLowerCase()} wine from ${inSentence(country!)}`
-    measures.push({ most: `the most ${kind}`, share: kind, count: (list) => countOriginCombos(list).find((entry) => entry.label === combo)?.count ?? 0 })
+    const has = (n: number) => `logged ${n} ${type!.toLowerCase()} ${n === 1 ? 'wine' : 'wines'} from ${inSentence(country!)}`
+    measures.push({ most: `the most ${kind}`, share: kind, has, count: (list) => countOriginCombos(list).find((entry) => entry.label === combo)?.count ?? 0 })
   }
-  const rows = measures.map(({ most, share, count }) => {
+  const rows = measures.map(({ most, share, has, count }) => {
     const counts = friends.map((friend) => ({ name: friend.name, count: count(friend.tried) }))
     const best = Math.max(...counts.map((friend) => friend.count))
     const names = counts.filter((friend) => friend.count === best).map((friend) => friend.name).sort((a, b) => a.localeCompare(b))
     const you = count(tried)
     return {
-      most, share, you, best, gap: best - you,
+      most, share, has, you, best, gap: best - you,
       who: names.length > 2 ? `${names[0]} and ${names.length - 1} others` : listed(names),
       each: names.length > 1 ? ' each' : '',
     }
@@ -242,7 +279,7 @@ export function compareWithFriends(wines: Wine[], friends: FriendCellarSnapshot[
   if (chase) {
     return {
       line: `${chase.who} ${chase.each ? 'have' : 'has'} ${chase.most}: ${chase.best}${chase.each} to your ${chase.you}.`,
-      share: `${chase.who} ${chase.each ? 'lead' : 'leads'} on ${chase.share} (${chase.best}${chase.each} · me ${chase.you}).`,
+      share: `${chase.who} ${chase.each ? 'have' : 'has'} ${chase.has(chase.best)}${chase.each} to my ${chase.you}.`,
     }
   }
   if (tried.length === 0) return { line: 'None of you has logged a wine yet.', share: '' }

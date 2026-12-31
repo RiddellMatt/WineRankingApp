@@ -44,6 +44,13 @@ const open = async (page) => {
 }
 const heading = (page) => page.locator('.header-page-title').innerText()
 
+/** Whether a sheet's button shows whole, without scrolling to it. */
+const inView = (button) => button.evaluate((element) => {
+  const box = element.getBoundingClientRect()
+  const at = document.elementFromPoint(box.left + box.width / 2, box.bottom - 3)
+  return box.top >= 0 && box.bottom <= innerHeight && element.contains(at)
+})
+
 /** Everything wrong with the page as drawn: past the edge, cut, on top of each other, small to tap, or faint. */
 const faults = (page) => page.evaluate(() => {
   const found = []
@@ -114,6 +121,8 @@ export const check = async () => {
       await page.getByRole('button', { name: /^Alex Moreau/ }).waitFor()
       await shot(page, `top ${where}`)
       assert.equal(await page.locator('.passport-ink-key span').count(), 7, `${where}: a key for each colour`)
+      assert.match(await page.locator('.passport-ink-key').innerText(), /^Tap a stamp for its wines\./, where)
+      assert.match(await page.locator('.passport-stamps-card .passport-head .passport-note').innerText(), /^Stamped by 21 of your 24 wines\. 3 have no country we recognize\.$/, where)
       if (look.size === '375x667' && look.textScale === 100) {
         const bar = await page.locator('#harness-tab-bar').evaluate((element) => element.getBoundingClientRect().top)
         const whole = await page.locator('.passport-stamp').evaluateAll((stamps, top) => stamps.filter((stamp) => stamp.getBoundingClientRect().bottom <= top).length, bar)
@@ -136,9 +145,13 @@ export const check = async () => {
       await assertClearOfTabBar(last)
 
       // A stamp's wines, then a ring's: what the journey needs.
-      await page.locator('.passport-stamp').filter({ hasText: 'Austria' }).click()
+      const austria = page.locator('.passport-stamp').filter({ hasText: 'Austria' })
+      const stamped = await austria.locator('.passport-stamp-date').innerText()
+      await austria.click()
       const sheet = page.locator('.stamp-wines-modal')
       assert.match(await sheet.innerText(), /Austria[\s\S]*1 wine[\s\S]*Federspiel/, where)
+      // Its one wine is the one it is dated by.
+      assert.equal(await sheet.locator('.stamp-wine-when').innerText(), stamped, `${where}: one date`)
       await sheet.getByRole('button', { name: 'Done' }).click()
       await sheet.waitFor({ state: 'detached' })
       await page.getByRole('button', { name: /^Mosel March, 1 of 3 logged/ }).click()
@@ -146,10 +159,25 @@ export const check = async () => {
       await shot(page, `ring ${where}`)
       await sheet.getByRole('button', { name: 'Close' }).click()
       await sheet.waitFor({ state: 'detached' })
+      // The journey with the most wines listed: its action shows without scrolling.
+      await page.locator('.passport-next').click()
+      await sheet.locator('.stamp-wine-row').first().waitFor()
+      // The sheet rises into place.
+      await sheet.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+      assert.ok(await inView(sheet.getByRole('button', { name: 'Log a wine' })), `${where}: Log a wine in view`)
+      await shot(page, `journey ${where}`)
+      await sheet.getByRole('button', { name: 'Close' }).click()
+      await sheet.waitFor({ state: 'detached' })
 
       await page.locator('.nav-back').click()
       await page.locator('.profile-panel').waitFor()
-      for (const name of ['Badges', 'Activity']) await page.locator('.profile-panel').getByRole('button', { name, exact: true }).click()
+      // Back finds the tab it left.
+      const badges = page.locator('.profile-panel').getByRole('button', { name: 'Badges', exact: true })
+      await badges.click()
+      await open(page)
+      await page.locator('.nav-back').click()
+      await page.locator('.profile-panel').waitFor()
+      assert.match(await badges.getAttribute('class'), /\bactive\b/, `${where}: Back to Badges`)
       await open(page)
       await page.getByRole('button', { name: /^Alex Moreau, .*Open their cellar$/ }).click()
       await page.locator('.header-page-title', { hasText: "Alex Moreau's cellar" }).waitFor()
@@ -166,6 +194,21 @@ export const check = async () => {
     broken.friends = FRIENDS
     await page.getByRole('button', { name: 'Try again' }).click()
     await page.getByRole('button', { name: /^Alex Moreau/ }).waitFor()
+  })
+
+  // No wine has a country we know: the words go with the button. A finished journey with no wines left says so.
+  const unmatched = {
+    ...routes({ friends: [], rows: (all) => all.map((row) => ({ ...row, region: '' })) }),
+    'GET /rest/v1/user_journey_completions': () => ({ status: 200, body: [{ journey_id: 'mosel' }] }),
+  }
+  await withApp({ account: 'pro', tabBar: 'ios', routes: unmatched }, async (page) => {
+    await open(page)
+    assert.match(await page.locator('#passport-stamps-title ~ .passport-note').innerText(), /Log a wine with its region and that country is stamped here\.$/)
+    await page.getByRole('button', { name: 'Log a wine', exact: true }).waitFor()
+    await page.getByRole('button', { name: /^Mosel March, Finished/ }).click()
+    const sheet = page.locator('.stamp-wines-modal')
+    assert.match(await sheet.innerText(), /Finished\.[\s\S]*None of your wines count toward it now\./)
+    assert.doesNotMatch(await sheet.innerText(), /None yet/)
   })
 
   // Nothing logged: one action, and it opens the form over the Passport.

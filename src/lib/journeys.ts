@@ -27,8 +27,6 @@ export interface JourneyProgress {
   requiredWines: number
   current: number
   completed: boolean
-  /** Permanent completion from earned ledger */
-  earnedComplete: boolean
   matchingWines: Wine[]
 }
 
@@ -271,8 +269,7 @@ export function computeJourneyProgress(
     const matchingWines = matchingJourneyWines(wines, def)
     const current = matchingWines.length
     const liveComplete = current >= def.requiredWines
-    const earnedComplete = earnedCompletions.has(def.id)
-    const completed = earnedComplete || liveComplete
+    const completed = earnedCompletions.has(def.id) || liveComplete
     return {
       id: def.id,
       title: def.title,
@@ -283,7 +280,6 @@ export function computeJourneyProgress(
       requiredWines: def.requiredWines,
       current,
       completed,
-      earnedComplete,
       matchingWines,
     }
 

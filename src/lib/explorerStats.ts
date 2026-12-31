@@ -1,6 +1,5 @@
 import {
   countDrinkLocations,
-  countOriginCombos,
   countOriginCountries,
   countRegions,
   type CountEntry,
@@ -12,7 +11,6 @@ import type { Wine } from '../types'
 export interface PersonalPassport {
   totalTried: number
   countries: CountEntry[]
-  originCombos: CountEntry[]
   regions: CountEntry[]
   drinkLocations: CountEntry[]
 }
@@ -27,14 +25,12 @@ export interface FriendCellarSnapshot {
 export function buildPersonalPassport(wines: Wine[]): PersonalPassport {
   const tried = triedWines(wines)
   const countries = countOriginCountries(tried)
-  const originCombos = countOriginCombos(tried)
   const regions = countRegions(tried)
   const drinkLocations = countDrinkLocations(tried)
 
   return {
     totalTried: tried.length,
     countries,
-    originCombos,
     regions,
     drinkLocations,
   }

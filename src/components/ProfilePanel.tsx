@@ -26,7 +26,7 @@ import type { UserProfile } from '../lib/profileDb'
 import type { RankingPreference, Wine } from '../types'
 import { askConfirm } from '../lib/feedback'
 
-type ProfileTab = 'activity' | 'badges'
+export type ProfileTab = 'activity' | 'badges'
 
 interface Props {
   profile: UserProfile
@@ -38,6 +38,8 @@ interface Props {
   completedJourneys: Set<string>
   rankingPreference: RankingPreference
   onOpenPassport: () => void
+  tab: ProfileTab
+  onTabChange: (tab: ProfileTab) => void
   tastePrior?: TastePrior | null
   onTakeTasteQuiz?: () => void
   /** Set when there's a year worth recapping. */
@@ -56,13 +58,14 @@ export function ProfilePanel({
   completedJourneys,
   rankingPreference,
   onOpenPassport,
+  tab,
+  onTabChange: setTab,
   tastePrior = null,
   onTakeTasteQuiz,
   yearRecap = null,
   onOpenYearRecap,
   namePrompt = null,
 }: Props) {
-  const [tab, setTab] = useState<ProfileTab>('activity')
   const [friendCount, setFriendCount] = useState(0)
   const [friendProfiles, setFriendProfiles] = useState<Map<string, FriendProfile>>(() => new Map())
   const [milestoneRows, setMilestoneRows] = useState<ActivityEventRow[]>([])

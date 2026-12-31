@@ -20,7 +20,7 @@ export type MonthlyChallengeKind =
 export interface MonthlyChallengeDefinition {
   id: string
   kind: MonthlyChallengeKind
-  /** Stored key for MilestoneGlyph, which draws it as a line icon. */
+  /** A key MilestoneGlyph can draw. Nothing shows it at the moment. */
   icon: string
   title: string
   description: string

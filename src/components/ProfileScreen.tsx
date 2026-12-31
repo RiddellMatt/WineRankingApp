@@ -1,11 +1,11 @@
 import { AccountPanel } from './AccountPanel'
 import { NeedsConnection } from './NeedsConnection'
-import { ProfilePanel } from './ProfilePanel'
+import { ProfilePanel, type ProfileTab } from './ProfilePanel'
 import { WinePassport } from './WinePassport'
 import { ownDisplayName } from '../lib/displayName'
 import type { AccountSettingsSection } from './accountSettings'
 import type { RankingPreference, Wine } from '../types'
-import type { ComponentProps, ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import type { TastePrior } from '../lib/tasteQuiz'
 
 type AccountPanelProps = ComponentProps<typeof AccountPanel>
@@ -66,6 +66,10 @@ export function ProfileScreen({
   namePrompt,
   ...accountProps
 }: Props) {
+  // Kept here so Back from the Passport finds the tab it left; More starts Profile over.
+  const [tab, setTab] = useState<ProfileTab>('activity')
+  if (surface !== 'profile' && tab !== 'activity') setTab('activity')
+
   if (surface === 'profile') {
     if (signedIn && !profileLoaded) {
       return <p className="auth-info">Loading profile…</p>
@@ -99,6 +103,8 @@ export function ProfileScreen({
           completedJourneys={completedJourneys}
           rankingPreference={rankingPreference}
           onOpenPassport={onOpenPassport}
+          tab={tab}
+          onTabChange={setTab}
           tastePrior={tastePrior}
           onTakeTasteQuiz={onTakeTasteQuiz}
           yearRecap={yearRecap}

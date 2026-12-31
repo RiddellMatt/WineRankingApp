@@ -1,4 +1,4 @@
-import { formatActivityTime } from '../lib/activityFeed'
+import { stampDay, triedAt } from '../lib/passportAtlas'
 import { useTabTap } from '../lib/tabTap'
 import { useDialogExit } from '../lib/useSheetDismiss'
 import { compositeScore } from '../lib/ranking'
@@ -56,7 +56,7 @@ export function StampWinesModal({ icon, title, hint, emptyText, wines, rankingPr
                   </div>
                   <div className="stamp-wine-meta">
                     {score > 0 && <span className="stamp-wine-rating">{formatScoreOutOf(score)}</span>}
-                    <span className="stamp-wine-when">{formatActivityTime(wine.addedAt)}</span>
+                    <span className="stamp-wine-when">{stampDay(triedAt(wine))}</span>
                   </div>
                 </li>
               )
