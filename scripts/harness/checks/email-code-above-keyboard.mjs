@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createBackend } from '../backend.mjs'
 import { confirmEmail } from '../confirmEmail.mjs'
-import { fillEmail, later, pretendKeyboard, submit, tap, withApp } from '../check-helpers.mjs'
+import { fillEmail, later, pretendKeyboard, tap, withApp } from '../check-helpers.mjs'
 
 export const name = 'the code screen with the keyboard up: where the code went, the note and what went wrong can be read, at every text size (#931)'
 
@@ -9,6 +9,19 @@ export const name = 'the code screen with the keyboard up: where the code went, 
 const TAB_BAR_AND_AD_PX = 83 + 60
 const ADDRESS = 'christopher.vandenberg@example-company.com'
 const NOTE = '.auth-reset-intro p:nth-of-type(2)'
+
+/**
+ * Taps the form's button once the keyboard is up and the form has made room for it: a tap while the button moves
+ * lands beside it. With a finger, because a slow mouse click lets the stand-in keyboard go before the button is up.
+ */
+async function press(page) {
+  await page.waitForFunction(() => {
+    const { top } = document.querySelector('.auth-submit').getBoundingClientRect()
+    if (visualViewport.height === innerHeight || window.buttonAt?.top !== top) window.buttonAt = { top, since: performance.now() }
+    return performance.now() - window.buttonAt.since > 500
+  })
+  await page.locator('.auth-submit').tap()
+}
 
 export const check = async () => {
   const failed = []
@@ -41,9 +54,17 @@ export const check = async () => {
     await withApp({ account: 'signed-out', size, textScale, routes: mail.routes }, async (page) => {
       await pretendKeyboard(page)
       await fillEmail(page, 'Create account')
-      await submit(page)
+      await press(page)
       await page.locator('.reset-code-input').waitFor()
       await seen(page, 'sign-up', '.auth-reset-email', NOTE, '.reset-code')
+      // The keyboard goes and comes back, with the page scrolled meanwhile: the address shows again.
+      await page.evaluate(() => {
+        document.documentElement.classList.remove('keyboard-open')
+        document.querySelector('.auth-screen').scrollTop = 9999
+      })
+      await later(400)
+      await page.evaluate(() => document.documentElement.classList.add('keyboard-open'))
+      await seen(page, 'sign-up, the keyboard back', '.auth-reset-email', NOTE, '.reset-code')
       await wrongAndOffline(page, mail, 'sign-up')
     })
 
@@ -56,7 +77,7 @@ export const check = async () => {
       await page.locator('[name="email"]').fill(ADDRESS)
       await page.locator('[name="password"]').fill('grapes78')
       await seen(page, 'the save form', '#auth-save-title', '.auth-save-header button', '[name="password"]')
-      await submit(page)
+      await press(page)
       await page.locator('.reset-code-input').waitFor()
       await seen(page, 'guest', '#auth-save-title', '.auth-save-header button', '.auth-reset-email', '.reset-code')
       await wrongAndOffline(page, saving, 'guest')

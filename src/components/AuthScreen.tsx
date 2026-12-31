@@ -271,7 +271,19 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   useLayoutEffect(() => {
     if (!confirmingEmail || !screenRef.current) return
     const scroller = isSheet ? screenRef.current.querySelector('.auth-card') : screenRef.current
-    if (scroller) scroller.scrollTop = 0
+    if (!scroller) return
+    scroller.scrollTop = 0
+    // Again once the keyboard is up: the logo goes then, and what was scrolled for it would hide the address (#931).
+    // `revealFocusedField` follows, and scrolls only as far as the boxes need.
+    const root = document.documentElement
+    let open = root.classList.contains('keyboard-open')
+    const keyboard = new MutationObserver(() => {
+      const was = open
+      open = root.classList.contains('keyboard-open')
+      if (open && !was) scroller.scrollTop = 0
+    })
+    keyboard.observe(root, { attributes: true, attributeFilter: ['class'] })
+    return () => keyboard.disconnect()
   }, [confirmingEmail, isSheet])
 
   // A reset link that failed lands here, ready to send a new one.
