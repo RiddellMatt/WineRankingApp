@@ -503,8 +503,12 @@ async function plainSheets(options, where) {
     const code = []
     let loaded = false
     await page.route(/WineForm[^/]*\.js/, (route) => (loaded ? route.fallback() : code.push(route)))
+    // The app fetches that code by itself 2.5 seconds after it opens, which a slow machine has already done by now.
+    const asked = page.waitForRequest(/WineForm[^/]*\.js/)
+    await page.reload()
     await tapTab(page, 'Add')
     await button(page, 'Type it in').click()
+    await asked
     await later(400)
     assert.ok(code.length > 0, 'the form loads on its own')
     await closes(page, 'Stats', `${where}: a form still loading`)
