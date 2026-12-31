@@ -1,6 +1,6 @@
 ### Website badges and icon (#515)
 
-- [ ] **Before launch: accept Apple's App Store badge terms** (2026-12-23, issue #515).
+- [ ] **Before launch: accept Apple's App Store badge terms** (2026-12-23, issue #515). Wait for the Apple conversion to the company (step 9 of the accounts item): the agreement is with whoever holds the developer account.
   1. Read the guidelines and licence at https://developer.apple.com/app-store/marketing/guidelines/, signed in with the company's developer account.
   2. Tell Claude in chat "I accept Apple's App Store badge terms for the company", with the date. Claude then adds the step that downloads the official black badge when the site is built, checks it against a fixed hash, and shows you the result.
   Why: without the badge the build stops once the App Store switch is on, so the launch update of the site would not go out. The file is Apple's, so it is never saved in this public repo.
