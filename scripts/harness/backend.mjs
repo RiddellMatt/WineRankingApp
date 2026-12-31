@@ -13,6 +13,8 @@ import { HARNESS_ENV } from './env.ts'
 export const BACKEND = HARNESS_ENV.VITE_SUPABASE_URL
 /** The oldest build that may run (src/lib/minVersion.ts). Here, any build. */
 export const APP_VERSION_FILE = `${SITE_URL}app-version.json`
+/** The map's place search (src/lib/placeSearch.ts), asked a moment after typing in the place field. */
+const PLACE_SEARCH = 'https://photon.komoot.io/api/'
 export const USER_ID = '11111111-1111-4111-8111-111111111111'
 /** The person an email sign-in opens, with `emailAccount`. */
 export const SECOND_USER_ID = '22222222-2222-4222-8222-222222222222'
@@ -235,6 +237,7 @@ export function createBackend({ account, routes = {}, emailAccount = null, userI
   function answer(request) {
     const { method, url, body } = request
     if (method === 'GET' && url.href === APP_VERSION_FILE) return reply({ ios: { minBuild: 0 }, android: { minBuild: 0 } })
+    if (method === 'GET' && url.origin + url.pathname === PLACE_SEARCH) return reply({ type: 'FeatureCollection', features: [] })
     if (url.origin !== BACKEND) return undefined
     const [, area, , ...rest] = url.pathname.split('/')
     const path = rest.join('/')

@@ -7,6 +7,7 @@ import test from 'node:test'
 import { FREE_WINE_LIMIT, FREE_WISHLIST_LIMIT } from '../src/config.ts'
 import { FREE_AI_SCANS } from '../supabase/functions/_shared/scanQuota.ts'
 // @ts-expect-error plain JavaScript, no types
+import { placesFromPhoton } from '../src/lib/placeSearch.ts'
 import { BACKEND, createBackend, SECOND_USER_ID, USER_ID, withRows } from './harness/backend.mjs'
 // @ts-expect-error plain JavaScript, no types
 import { INVENTED } from './store/fixture.mjs'
@@ -150,4 +151,12 @@ test('the fake backend knows what it answers, and routes come first (#424)', () 
   assert.equal(backend.handle({ method: 'GET', url: 'https://example.com/b' }), undefined)
   assert.equal(backend.handle({ method: 'GET', url: 'https://example.com/a' }), null)
   assert.deepEqual(get(backend, '/functions/v1/scan-menu', 'POST').body, { wines: [] })
+})
+
+test("the place search finds nothing unless a check says otherwise, and nothing else on the map's server is answered (#556)", () => {
+  const search = 'https://photon.komoot.io/api/'
+  const ask = (url: string, routes = {}) => createBackend({ account: 'pro', routes }).handle({ method: 'GET', url })
+  assert.deepEqual(placesFromPhoton((ask(`${search}?q=Zq&limit=8&lang=en`) as { body: unknown }).body), [])
+  assert.equal(ask(`${search}?q=Zq`, { [`GET ${search}`]: () => null }), null)
+  assert.equal(ask('https://photon.komoot.io/reverse?lat=1&lon=1'), undefined)
 })
