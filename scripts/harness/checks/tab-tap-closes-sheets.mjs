@@ -111,6 +111,14 @@ async function proSheet(options, where) {
     await closes(page, 'Cellar', `${where}: Pro, same tab`)
     assert.equal(await scrolled(), before, `${where}: the same tab doesn't scroll as well`)
 
+    // Sort and filter, from deep in the list: the same tab closes it and scrolls nothing.
+    for (const tab of ['Cellar', 'Stats']) {
+      await page.locator('.cellar-order-btn').click()
+      await page.locator('.cellar-view-sheet').waitFor()
+      await closes(page, tab, `${where}: sort and filter`)
+      if (tab === 'Cellar') assert.equal(await scrolled(), before, `${where}: sort and filter, same tab`)
+    }
+
     // From the import, and with it underneath.
     await tapTab(page, 'More')
     await button(page, /^Import your wines/).click()
@@ -237,11 +245,6 @@ async function wineForm(options, where) {
     await form.locator('[type=submit]').first().click()
     await page.getByRole('dialog').filter({ hasText: /already/i }).waitFor()
     await asks(page, 'Cellar', 'Discard this wine?', values(page, '.wine-form-modal'), `${where}: the same wine twice`)
-
-    await tapTab(page, 'Cellar')
-    await page.locator('.cellar-order-btn').click()
-    await page.locator('.cellar-view-sheet').waitFor()
-    await closes(page, 'Stats', `${where}: sort and filter`)
 
     // Editing: untouched closes with its details, changed asks.
     for (const changed of [false, true]) {

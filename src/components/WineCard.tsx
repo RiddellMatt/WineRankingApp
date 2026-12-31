@@ -132,97 +132,99 @@ export function WineCard({
   // A friend's cellar shows their wishlist on these cards too: nothing to rate there.
   const unrated = wine.status !== 'wishlist' && score <= 0
 
-  const reference = lookupTaste(wine.varietal, wine.name, wine.type)
-  const ownTaste = hasTaste(wine.taste)
-  const taste = ownTaste ? wine.taste : reference.taste
-  const isTypical = !ownTaste || wine.tasteSource === 'typical'
-
-  const details = (
-    <div className="wine-details">
-        {wine.status !== 'wishlist' && (
-          <div className="wine-tastings">
-            <div className="wine-times-row">
-              <p className="wine-times">
-                {timesTried(wine) === 1 ? 'Tried once' : `Tried ${timesTried(wine)} times`}
-              </p>
-              {onPourAgain && !readOnly && (
-                <button type="button" className="btn ghost small wine-pour-again" onClick={onPourAgain}>
-                  Had it again
-                </button>
+  /** Only for the open sheet: worked out for every row, it slows a long list down. */
+  function renderDetails() {
+    const reference = lookupTaste(wine.varietal, wine.name, wine.type)
+    const ownTaste = hasTaste(wine.taste)
+    const taste = ownTaste ? wine.taste : reference.taste
+    const isTypical = !ownTaste || wine.tasteSource === 'typical'
+    return (
+      <div className="wine-details">
+          {wine.status !== 'wishlist' && (
+            <div className="wine-tastings">
+              <div className="wine-times-row">
+                <p className="wine-times">
+                  {timesTried(wine) === 1 ? 'Tried once' : `Tried ${timesTried(wine)} times`}
+                </p>
+                {onPourAgain && !readOnly && (
+                  <button type="button" className="btn ghost small wine-pour-again" onClick={onPourAgain}>
+                    Had it again
+                  </button>
+                )}
+              </div>
+              {(tastingMoments(wine).length > 1 || tastingMoments(wine).some((moment) => moment.triedOn)) && (
+                <ul className="wine-tasting-dates">
+                  {[...tastingMoments(wine)].reverse().map((moment, index) => (
+                    <li key={`${moment.triedOn ?? 'undated'}-${index}`}>
+                      {moment.triedOn ? formatTriedOn(moment.triedOn) : 'Date not recorded'}
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
-            {(tastingMoments(wine).length > 1 || tastingMoments(wine).some((moment) => moment.triedOn)) && (
-              <ul className="wine-tasting-dates">
-                {[...tastingMoments(wine)].reverse().map((moment, index) => (
-                  <li key={`${moment.triedOn ?? 'undated'}-${index}`}>
-                    {moment.triedOn ? formatTriedOn(moment.triedOn) : 'Date not recorded'}
-                  </li>
-                ))}
-              </ul>
-            )}
+          )}
+          {wine.purchasedAt && (
+            <p className="wine-purchased">
+              <IconMapPin className="wine-purchased-icon" />
+              {wine.purchasedAt}
+            </p>
+          )}
+          <WinePhotoStrip photos={wine.photos ?? []} />
+          {withFriendsLabel && (
+            <p className="wine-with-friends">
+              <span className="wine-with-friends-icon" aria-hidden="true">
+                <MilestoneGlyph icon="👥" />
+              </span>
+              {withFriendsLabel}
+            </p>
+          )}
+          {wine.notes && <p className="wine-notes">“{wine.notes}”</p>}
+          {(wine.tastingTags?.length ?? 0) > 0 && (
+            <div
+              className="tasting-tags-display"
+              onClick={onTagFilter ? (e) => e.stopPropagation() : undefined}
+            >
+              {wine.tastingTags!.map((id) =>
+                onTagFilter ? (
+                  <button
+                    type="button"
+                    key={id}
+                    className={`tasting-tag-pill tasting-tag-pill-btn ${activeTagFilter === id ? 'active' : ''}`}
+                    onClick={() => {
+                      setDetailOpen(false)
+                      onTagFilter(id)
+                    }}
+                  >
+                    {tastingTagLabel(id)}
+                  </button>
+                ) : (
+                  <span className="tasting-tag-pill" key={id}>
+                    {tastingTagLabel(id)}
+                  </span>
+                ),
+              )}
+            </div>
+          )}
+          <TasteDisplay taste={taste} />
+          {isTypical && (
+            <p className="taste-source-caption">Typical {reference.basedOn} profile</p>
+          )}
+          <div className="pairings">
+            <span className="pairings-label">Pairs with</span>
+            {getPairings(wine).map((dish) => (
+              <span className="pairing-chip" key={dish}>
+                {dish}
+              </span>
+            ))}
           </div>
-        )}
-        {wine.purchasedAt && (
-          <p className="wine-purchased">
-            <IconMapPin className="wine-purchased-icon" />
-            {wine.purchasedAt}
-          </p>
-        )}
-        <WinePhotoStrip photos={wine.photos ?? []} />
-        {withFriendsLabel && (
-          <p className="wine-with-friends">
-            <span className="wine-with-friends-icon" aria-hidden="true">
-              <MilestoneGlyph icon="👥" />
-            </span>
-            {withFriendsLabel}
-          </p>
-        )}
-        {wine.notes && <p className="wine-notes">“{wine.notes}”</p>}
-        {(wine.tastingTags?.length ?? 0) > 0 && (
-          <div
-            className="tasting-tags-display"
-            onClick={onTagFilter ? (e) => e.stopPropagation() : undefined}
-          >
-            {wine.tastingTags!.map((id) =>
-              onTagFilter ? (
-                <button
-                  type="button"
-                  key={id}
-                  className={`tasting-tag-pill tasting-tag-pill-btn ${activeTagFilter === id ? 'active' : ''}`}
-                  onClick={() => {
-                    setDetailOpen(false)
-                    onTagFilter(id)
-                  }}
-                >
-                  {tastingTagLabel(id)}
-                </button>
-              ) : (
-                <span className="tasting-tag-pill" key={id}>
-                  {tastingTagLabel(id)}
-                </span>
-              ),
-            )}
-          </div>
-        )}
-        <TasteDisplay taste={taste} />
-        {isTypical && (
-          <p className="taste-source-caption">Typical {reference.basedOn} profile</p>
-        )}
-        <div className="pairings">
-          <span className="pairings-label">Pairs with</span>
-          {getPairings(wine).map((dish) => (
-            <span className="pairing-chip" key={dish}>
-              {dish}
-            </span>
-          ))}
-        </div>
-        {favorited && !readOnly && (
-          <div className="wine-find-again">
-            <ShopForWine target={wine} wineName={wine.name} variant="text" />
-          </div>
-        )}
-          </div>
-  )
+          {favorited && !readOnly && (
+            <div className="wine-find-again">
+              <ShopForWine target={wine} wineName={wine.name} variant="text" />
+            </div>
+          )}
+            </div>
+    )
+  }
 
   return (
     <li id={`wine-card-${wine.id}`} ref={cardRef} className="wine-card">
@@ -330,7 +332,7 @@ export function WineCard({
               onDelete()
             }}
           >
-            {details}
+            {renderDetails()}
           </WineDetailSheet>,
           document.body,
         )}
