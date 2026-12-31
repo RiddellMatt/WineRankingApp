@@ -3,7 +3,7 @@
 The iOS build from #301 finished and uploaded to TestFlight on 2026-12-12. Android hasn't been built: ask Claude when you want it. You start builds by asking; automatic builds on push are off by choice. When you're happy with a build, submit it for App Store review.
 
 - [ ] **Release fixes** (2026-12-12, release plan PR #297; plan in `docs/DEVELOPMENT_PLAN.md`):
-  1. Offline saves: sign in, Airplane Mode on, add a wine and delete another, force-quit and reopen: both changes show. Airplane Mode off and reopen: they're in your account.
+  1. Offline saves: sign in, Airplane Mode on, add a wine and delete another, force-quit and reopen: both changes show. Airplane Mode off and reopen: they're in your account. **Done on iPhone 2026-12-30** (build 131): the wine added offline and the one deleted offline both reached the account.
   2. Google and Apple sign-in still work (no blank page).
   3. More, then any settings page: the More list slides a little left under the new page and back on Back.
   4. Scroll the cellar, switch to Stats and back: same place. Tap Cellar again: scrolls to the top.
