@@ -70,26 +70,53 @@ async function uploadDataUrl(userId: string, wineId: string, dataUrl: string, si
   return data.publicUrl
 }
 
-async function removeDroppedPhotos(userId: string, wineId: string, kept: string[], signals: (AbortSignal | undefined)[]): Promise<void> {
+const PHOTO_PATH = /^([0-9a-f-]{36})\/[0-9a-f-]{36}\/([0-9a-f-]{36}\.jpg)$/
+
+/** The folder and file name of a photo in our own store. Null for anything else. */
+function storedPhoto(url: string): { path: string; folder: string; file: string } | null {
+  const path = storagePathFromPublicUrl(url)
+  const [, folder, file] = PHOTO_PATH.exec(path ?? '') ?? []
+  return path && folder && file && url === publicUrl(path) ? { path, folder, file } : null
+}
+
+const publicUrl = (path: string) => getSupabase().storage.from(WINE_PHOTO_BUCKET).getPublicUrl(path).data.publicUrl
+
+/** Where this account's own copy of a photo in someone else's folder goes, under the same name (#947). Null: it is no such photo. */
+export function ownCopyOf(userId: string, wineId: string, url: string): { path: string; url: string } | null {
+  if (!url.startsWith('https:') && !url.startsWith('http:')) return null
+  const photo = storedPhoto(url)
+  if (!photo || photo.folder === userId) return null
+  const path = `${userId}/${wineId}/${photo.file}`
+  return { path, url: publicUrl(path) }
+}
+
+/** Removes what the wine no longer uses, and returns its photos: in place of one from another folder, the copy made of it (#947). */
+async function removeDroppedPhotos(userId: string, wineId: string, photos: string[], signals: (AbortSignal | undefined)[]): Promise<string[]> {
   const folder = `${userId}/${wineId}`
+  const { data, error } = await getSupabase().storage.from(WINE_PHOTO_BUCKET).list(folder)
+  if (error || !data?.length) return photos
+  const there = new Set(data.map((file) => `${folder}/${file.name}`))
+  const kept = [...new Set(photos.map((photo) => {
+    const own = ownCopyOf(userId, wineId, photo)
+    return own && there.has(own.path) ? own.url : photo
+  }))]
   const keptPaths = new Set(
     kept.map(storagePathFromPublicUrl).filter((path): path is string => path?.startsWith(`${folder}/`) ?? false),
   )
-  const { data, error } = await getSupabase().storage.from(WINE_PHOTO_BUCKET).list(folder)
-  if (error || !data?.length) return
   const drop = data
     .filter((file) => file.name && !keptPaths.has(`${folder}/${file.name}`))
     .map((file) => `${folder}/${file.name}`)
-  if (drop.length === 0) return
+  if (drop.length === 0) return kept
   // Once this is given up, a later send may have added photos since the list was asked for.
   signals.forEach(stopIfCancelled)
   await getSupabase().storage.from(WINE_PHOTO_BUCKET).remove(drop)
+  return kept
 }
 
 /** Upload new data-URL photos and drop storage files the card no longer uses. */
 export async function persistWinePhotos(userId: string, wine: Wine, signal?: AbortSignal, waitAgain?: WaitAgain): Promise<Wine> {
   const photos = normalizeWinePhotos(wine.photos).slice(0, MAX_WINE_PHOTOS)
-  const next: string[] = []
+  let next: string[] = []
   for (const photo of photos) {
     if (photo.startsWith('data:')) {
       stopIfCancelled(signal)
@@ -101,7 +128,7 @@ export async function persistWinePhotos(userId: string, wine: Wine, signal?: Abo
   }
   waitAgain?.()
   try {
-    await withTimeLimit(TIDY_WAIT_MS, (tidying) => removeDroppedPhotos(userId, wine.id, next, [signal, tidying]))
+    next = await withTimeLimit(TIDY_WAIT_MS, (tidying) => removeDroppedPhotos(userId, wine.id, next, [signal, tidying]))
     waitAgain?.()
   } catch {
     // A leftover file, or a photo store that says nothing, should not block saving the bottle.

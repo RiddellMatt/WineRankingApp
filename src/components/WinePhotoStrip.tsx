@@ -1,9 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEventHandler } from 'react'
 import { createPortal } from 'react-dom'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { useTabTap } from '../lib/tabTap'
 
 const PREVIEW_COUNT = 3
+
+/** The same file at another address: what `ownCopyOf` makes (#947). */
+const sameFile = (a: string, b: string) => a.slice(a.lastIndexOf('/')) === b.slice(b.lastIndexOf('/'))
+
+/** A photo whose address changes while it is shown keeps the old picture if the new one doesn't load. */
+function Photo({ src, alt, onClick }: { src: string; alt: string; onClick?: MouseEventHandler }) {
+  const [loaded, setLoaded] = useState('')
+  const [failed, setFailed] = useState('')
+  const shown = failed === src && sameFile(loaded, src) ? loaded : src
+  return <img src={shown} alt={alt} onClick={onClick} onLoad={() => setLoaded(shown)} onError={() => setFailed(src)} />
+}
 
 export function WinePhotoStrip({ photos }: { photos: string[] }) {
   const [expanded, setExpanded] = useState(false)
@@ -61,7 +72,7 @@ export function WinePhotoStrip({ photos }: { photos: string[] }) {
                 ‹
               </button>
             )}
-            <img
+            <Photo
               src={photos[openIndex]}
               alt={`Photo ${openIndex + 1} of ${photos.length}`}
               onClick={(event) => event.stopPropagation()}
@@ -95,7 +106,7 @@ export function WinePhotoStrip({ photos }: { photos: string[] }) {
             onClick={() => setOpenIndex(index)}
             aria-label={`Open photo ${index + 1}`}
           >
-            <img src={photo} alt="" />
+            <Photo src={photo} alt="" />
           </button>
         ))}
         {hidden > 0 && !expanded && (

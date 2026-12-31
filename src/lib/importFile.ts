@@ -174,6 +174,8 @@ function readWorkbook(files: Files): ImportFileResult {
           const style = Number(attr(tag, 's') ?? -1)
           // 0.30000000000000004 → 0.3: Excel stores floats, people typed decimals.
           value = dates.has(style) && number > 0 ? excelDate(number) : String(Number(number.toPrecision(12)))
+          // 24.125 → 24.13: a number has no thousands mark, but as text "24.125" could be 24125.
+          if (/^\d{1,3}\.\d{3}$/.test(value)) value = String(Math.round(Number(value) * 100) / 100)
         }
       }
       while (row.length < index) row.push('')

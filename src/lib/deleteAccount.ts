@@ -1,6 +1,7 @@
 import { FunctionsHttpError, type User } from '@supabase/supabase-js'
 import { clearLocalAccountData } from './clearLocalAccount'
 import { invokeEdgeFunction } from './invokeEdgeFunction'
+import { handInBeforeDeleting } from './movedPhotos'
 import { activeProgressUserId, watchForOtherAccounts } from './progressStorage'
 import { getSavedAccount } from './supabase'
 
@@ -93,6 +94,8 @@ export async function deleteMyAccount({ login, code }: { login: DeleteLogin; cod
   // Asked now: the session can end before the answer comes (#877).
   const userId = activeProgressUserId()
   const othersOpened = watchForOtherAccounts(userId)
+  // Nothing to send, nearly always: it is done when a guest's wines are added (#947).
+  if (userId) await handInBeforeDeleting(userId)
   const { data, error } = await invokeEdgeFunction<DeleteAccountPayload>('delete-account', {
     confirm: 'DELETE',
     ...(code && { appleCode: code }),

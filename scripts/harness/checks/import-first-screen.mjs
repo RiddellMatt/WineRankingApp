@@ -10,10 +10,10 @@ const FIRST_SCREEN = [
   'Import your wines',
   'Use your own spreadsheet, or your export from Vivino or CellarTracker.',
   'Each wine needs',
-  'Wine name and Rating (out of 5, 10 or 100)',
+  'Wine name',
   'Also read, if you have them',
-  'Producer, Vintage, Type, Grape, Region, Country, Date tasted, Place, Notes, Price',
-  'In your own spreadsheet, use these as column titles. Wines without a rating are left out.',
+  'Rating (out of 5, 10 or 100), Producer, Vintage, Type, Grape, Region, Country, Date tasted, Place, Notes, Price',
+  'In your own spreadsheet, use these as column titles. You can add wines without a rating too. Scores out of 20 work when written like 18/20.',
   'How do I get my file?',
   'Choose file',
   'Cancel',
@@ -22,7 +22,8 @@ const NUMBERS = "That's a Numbers file. In Numbers, choose File → Export To �
 const ERRORS = [
   [{ name: 'wines.csv', content: ' ' }, 'That file is empty.'],
   [{ name: 'wines.csv', content: '[{"id":1}]' }, "That file isn't a CSV export. Save it as CSV and try again."],
-  [{ name: 'wines.csv', content: 'Wine,Rating\nA,\nB,' }, 'There were no rated wines in that file.'],
+  [{ name: 'wines.csv', content: 'Wine,Rating\n,8\n,9' }, 'There were no wines in that file.'],
+  [{ name: 'wines.csv', content: 'Wine,Rating\nA,A-\nB,B+' }, "We couldn't read the ratings in that file, such as “A-”. Use numbers out of 5, 10 or 100, or write scores out of 20 like 18/20."],
   [{ name: 'wines.csv', content: Buffer.alloc(20 * 1024 * 1024 + 1) }, 'That file is too big. Exports are usually well under 20 MB.'],
   [{ name: 'wines.numbers', content: 'x' }, NUMBERS],
 ]

@@ -75,6 +75,18 @@ export function findCellarDuplicate(
   })
 }
 
+/** `findCellarDuplicate` for many wines in a row: only the cellar's wines of the same name are compared. */
+export function cellarLookup(wines: readonly Wine[]): (candidate: Parameters<typeof findCellarDuplicate>[1]) => Wine | undefined {
+  const byName = new Map<string, Wine[]>()
+  for (const wine of wines) {
+    const name = identityText(wine.name)
+    const same = byName.get(name)
+    if (same) same.push(wine)
+    else byName.set(name, [wine])
+  }
+  return (candidate) => findCellarDuplicate(byName.get(identityText(candidate.name)) ?? [], candidate)
+}
+
 /**
  * Whether to say "In your cellar" about a wine. A grape or place with no
  * producer never is, even when the cellar has one saved under the same name.

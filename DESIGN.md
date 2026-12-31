@@ -28,7 +28,7 @@ Exported share cards (wine and year) are always the Red look, whatever the app's
 
 Status messages are neutral grey, never gold or red, so they don't read as errors.
 
-The website (`public/site.css`) is the exception for gold: its text links are `--gold-soft` and underlined, because the accent red is too dark to read as text on its dark background. Its buttons still use `--accent`, and footer links stay dim (`--text-dim`).
+The website (`public/site.css`) is the exception for gold: its text links are `--gold-soft` and underlined, because the accent red is too dark to read as text on its dark background. Its buttons still use `--accent`, and footer links stay dim (`--text-dim`). The home page is the exception to the dark ground: full-width bands in `--accent`, `--gold`, `--bg` and a pale pink, with its own three headline sizes (`--headline-*`) and cropped pictures of the real app, never drawn ones. Gold is a ground there, always with dark text.
 
 Store screenshots are the exception for the accent: their captions stand in `--on-accent` on a solid band of the White theme's `--accent` (`docs/store/SCREENSHOTS.md`). No screen in the app uses a fill that large.
 
@@ -44,6 +44,7 @@ Store screenshots are the exception for the accent: their captions stand in `--o
 
 - Card radius: `--radius` (14px). Pills and chips: 999px.
 - Cards are flat: a surface colour and a 1px border. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the story-style year recap and scroll-edge fades (a short fade to the surface colour at the edge of a scroll box, only while more content is below).
+- **Stats sections sit on the page, not on cards.** Each opens with its finding as the heading; a card there means it can be tapped. Counts are columns, comparisons are distances from the person's average, and a figure resting on one wine is drawn hollow (`src/components/InsightsVisuals.tsx`).
 
 ## Icons
 
@@ -55,7 +56,7 @@ Store screenshots are the exception for the accent: their captions stand in `--o
 
 ## Controls
 
-- Every tap target is at least 44×44px. Small text links get an invisible 44px layer.
+- Every tap target is at least 44×44px. Small text links get an invisible 44px layer (`::after`): measure that layer, not the text, before calling a target too small.
 - Sheets have a grabber, a `CloseButton`, and one sticky primary action within thumb reach. The grabber works: dragging it closes the sheet (see Navigation).
 - A pinned footer never hides the top of its sheet. The Pro sheet's stays pinned only while the header, the whole title and any one line of the offer fit above it (offline, where the banner takes the room, the header and title are enough); at large text on a small phone the whole sheet scrolls, footer included, and the header with Close stays at the top. While the plans are below the screen then, a strip with a down chevron at the bottom edge goes to them. The strip paints only its own box, never the content below it. Its plan cards stack, Yearly first, when a price wouldn't fit on one line.
 - **Provider sign-in buttons are the one exception to the theme tokens.** "Continue with Apple" and "Continue with Google" (`ProviderButton`) use the providers' own colours, logos and, for Google, font (Google Sans Medium), as their brand rules require. Apple is white on Red and black on White; Google is white with a grey edge on both. Use only the providers' own artwork (`src/assets/sign-in/README.md`), and only the titles "Continue with …" and "Sign in with …". Apple's logo file is always as tall as its button and never cropped or padded. Both buttons are as tall as "Continue with email"; where the longer title can't fit on one line, both take two.

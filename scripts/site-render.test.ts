@@ -25,7 +25,7 @@ const AGENTS = {
   desktop: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
 }
 const TYPES: Record<string, string> = {
-  '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+  '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 }
 
 // Playwright isn't in package.json, so only what is used here is typed.
@@ -138,7 +138,7 @@ before(async () => {
   server = createServer((request, response) => {
     const path = new URL(request.url ?? '/', 'http://site').pathname
     if (trouble && !path.endsWith('.html')) return trouble(response)
-    const file = join(ROOT, path === '/' ? 'site/index.html' : `public${path}`)
+    const file = join(ROOT, path === '/' ? 'site/index.html' : `${path.startsWith('/home/') ? 'site' : 'public'}${path}`)
     if (!existsSync(file)) return response.writeHead(404).end()
     response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
     response.end(readFileSync(file))
@@ -225,7 +225,7 @@ const measure = () => {
     return box.width > 0 && (box.right > width + 0.5 || box.left < -0.5)
   })
   const broken: string[] = []
-  for (const element of document.querySelectorAll('h1, h2, h3, .site-brand, .phone b, .phone small, .phone .score')) {
+  for (const element of document.querySelectorAll('h1, h2, h3, .site-brand, .pricing th, .pricing td, .pricing b, .pricing thead span')) {
     const text = element.firstChild as Text
     for (const word of (text?.data ?? '').matchAll(/[\p{L}\d'.]+/gu)) {
       if (word[0].length >= 30) continue
@@ -552,6 +552,33 @@ test('a shared top 10 shows its rows, and each kind of trouble its own message',
   }
 })
 
+test('text on the home page is readable on its band, with every notice showing', async (t) => {
+  if (!browser) return t.skip(SKIPPED)
+  for (const width of [375, 1280]) {
+    const page = await open(browser, { viewport: { width, height: 760 } })
+    await page.goto(`${site}/`, { waitUntil: 'networkidle' })
+    const pale = await page.evaluate(() => {
+      for (const hidden of document.querySelectorAll<HTMLElement>('main [hidden]')) hidden.hidden = false
+      for (const details of document.querySelectorAll('details')) details.open = true
+      const channel = (value: number) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
+      const light = (colour: string) => {
+        const [r, g, b] = (colour.match(/[\d.]+/g) ?? []).map(Number)
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+      }
+      return [...document.querySelectorAll<HTMLElement>('body *')].filter((element) => {
+        if (!element.getClientRects().length || ![...element.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim())) return false
+        let behind: Element = element
+        while (getComputedStyle(behind).backgroundColor === 'rgba(0, 0, 0, 0)') behind = behind.parentElement as Element
+        const back = light(getComputedStyle(behind).backgroundColor)
+        const text = light(getComputedStyle(element).color)
+        return (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05) < 4.5
+      }).map((element) => element.textContent)
+    })
+    assert.deepEqual(pale, [], `${width}`)
+    await page.close()
+  }
+})
+
 test('text on the share pages is readable on its background', async (t) => {
   if (!browser) return t.skip(SKIPPED)
   for (const path of SHARED) {
@@ -586,10 +613,13 @@ test('regenerating the share card keeps its reds', async (t) => {
     execFileSync(process.execPath, [join(ROOT, 'scripts/generate-og-image.mjs'), card])
     const { data, info } = await sharp(card).removeAlpha().raw().toBuffer({ resolveWithObject: true })
     assert.deepEqual([info.width, info.height], [1200, 630])
-    // The first wine's dot, #b3243f in site.css.
-    const at = (181 * info.width + 847) * info.channels
-    const dot = [...data.subarray(at, at + 3)]
-    assert.ok([0xb3, 0x24, 0x3f].every((value, i) => Math.abs(value - dot[i]) <= 6), `the dot is rgb(${dot.join(', ')})`)
+    // The ground, --accent in site.css.
+    const at = (40 * info.width + 40) * info.channels
+    const ground = [...data.subarray(at, at + 3)]
+    assert.ok([0xc4, 0x1e, 0x3a].every((value, i) => Math.abs(value - ground[i]) <= 6), `the ground is rgb(${ground.join(', ')})`)
+    // The app's picture loaded: its own dark ground, not the crimson.
+    const app = (80 * info.width + 850) * info.channels
+    assert.ok(data[app] < 60, `the app is rgb(${[...data.subarray(app, app + 3)].join(', ')})`)
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }

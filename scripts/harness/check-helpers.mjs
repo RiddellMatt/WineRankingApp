@@ -439,6 +439,8 @@ export const expectWaitingForPro = (page, count, timeout = 12_000) => page.locat
 export const SAVED_UNTIL_PRO = 'Saved on this phone. It reaches your account once Pro is linked.'
 export const unsentGone = (page, timeout = 12_000) => unsentLine(page).waitFor({ state: 'detached', timeout })
 export const BUSY = { status: 503, body: { message: 'Service Unavailable' } }
+/** The database itself says no: nothing was saved. */
+export const REFUSED = { status: 400, body: { code: '23514', message: 'violates check constraint' } }
 /** Notes which wine and photo requests the app cancelled, and each time it says points were earned. */
 export const watchSends = (page) => page.evaluate(() => {
   window.cancelled = []
@@ -939,6 +941,57 @@ export async function scanMenuPhoto(page, mode, lines = WINE_LIST) {
   await page.locator('.menu-scan input[type=file]').nth(mode === 'shelf' ? 1 : 0).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
 }
 
+/**
+ * A server that counts scans and gives them back as `return_scan` does (#957).
+ * `used`: scans counted before. `cap`: give-backs left. `answer(n)` is what the
+ * n-th scan gets, once it is counted: a body, a full answer, or null for none.
+ * `asks`: what giving back answers instead, when it returns something.
+ */
+export function scanCounter({ used = 0, cap = 5, allowance = 5, answer, asks = () => undefined }) {
+  const server = { rows: [], asked: [], scans: 0, answer, asks }
+  const counted = () => used + server.rows.filter((row) => row.counted).length
+  const scan = (body) => {
+    server.scans++
+    server.rows.push({ id: body.scanId, counted: true })
+    const given = server.answer(server.scans, Math.max(0, allowance - counted()))
+    return given === null || given instanceof Promise || given.status ? given : { status: 200, body: given }
+  }
+  server.left = () => allowance - counted()
+  server.routes = {
+    'HEAD /rest/v1/menu_scan_usage': () => ({ status: 200, headers: { 'content-range': `*/${counted()}` }, body: '' }),
+    'HEAD /rest/v1/label_scan_usage': () => ({ status: 200, headers: { 'content-range': '*/0' }, body: '' }),
+    'POST /functions/v1/scan-menu': ({ body }) => scan(body),
+    'POST /functions/v1/scan-label': ({ body }) => scan(body),
+    'POST /rest/v1/rpc/return_scan': ({ body }) => {
+      server.asked.push(body.scan_id)
+      const instead = server.asks(server.asked.length)
+      if (instead !== undefined) return instead
+      const row = server.rows.find(({ id }) => id === body.scan_id)
+      const result = !row ? 'none' : !row.counted ? 'already' : cap <= 0 ? 'cap' : 'returned'
+      if (result === 'returned') {
+        row.counted = false
+        cap--
+      }
+      return { status: 200, body: JSON.stringify(result), headers: { 'content-type': 'application/json' } }
+    },
+  }
+  return server
+}
+/** Makes the app fail on the next list of scanned wines, after the server's answer (#936). */
+export const failNextList = (page) => page.evaluate(() => {
+  const { sort } = Array.prototype
+  Array.prototype.sort = function (...order) {
+    if (this[0]?.scanned === undefined) return sort.apply(this, order)
+    Array.prototype.sort = sort
+    throw new TypeError('forced by the check')
+  }
+})
+export const KEPT = "This didn't use up a free scan."
+export const CHECKING = "We're still checking your free scan."
+export const NONE_LEFT = 'You have no free AI scans left.'
+/** The free scans the Add screen says are left. */
+export const scansShown = async (page) => Number((await page.getByText(/\d+ free AI scans? left/).first().innerText()).match(/\d+/)[0])
+
 const IMPORTED = 'Import Wine'
 /** A spreadsheet with `count` rated wines. */
 export const importFile = (count = 30, title = IMPORTED) => ({
@@ -1091,6 +1144,72 @@ export async function withGuestOffer({ guest: guestWines, cellar = 20, wishlist 
     })
     assert.deepEqual(account.faults, [])
   })
+}
+export const GUEST_COPY = 'decanti.guest-carry-over.v1'
+/** The guest's deletion waits for `land()`, and they sign in to a free account meanwhile. `other`: another guest's wine waits on the phone too. */
+export async function offeredWhileDeleting({ other = false, ...options }, run) {
+  const answer = Promise.withResolvers()
+  let asked = 0
+  const first = async (page) => {
+    await page.context().route('**/functions/v1/delete-account', async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fallback()
+      asked++
+      await answer.promise
+      return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { ok: true } })
+    })
+    if (other) {
+      await page.evaluate(([key, fromUserId]) => localStorage.setItem(key, JSON.stringify([{ fromUserId, wines: [{ id: 'theirs', name: 'Theirs', winery: 'Guest', vintage: 2018, type: 'red', varietal: '', region: 'Napa, United States', price: null, rating: 7, ratingEnjoyment: 7, notes: '', purchasedAt: '', taste: {}, photos: [], status: 'tried', addedAt: 1 }] }])), [GUEST_COPY, '33333333-3333-4333-8333-333333333333'])
+    }
+    await openEditProfile(page)
+    await page.locator('.content').getByRole('button', { name: 'Delete account' }).click()
+    await page.getByLabel('Type DELETE to confirm').fill('DELETE')
+    await page.locator('.account-delete-form').getByRole('button', { name: 'Delete account' }).click()
+    for (let i = 0; i < 50 && !asked; i++) await later(100)
+    assert.equal(asked, 1)
+    await tab(page, 'Cellar')
+  }
+  await withGuestOffer({ cellar: 3, guest: ['Mine 1', 'Mine 2'], first, ...options }, async (page, account, everyWine) => {
+    const land = async () => {
+      const heard = page.waitForResponse((response) => response.url().endsWith('/delete-account'))
+      answer.resolve()
+      await heard
+    }
+    await run(page, account, land, everyWine)
+    assert.equal(await savedUser(page), SECOND_USER_ID, 'still signed in')
+  })
+}
+/**
+ * After an offer, in the same run: signs out, then a second guest tries the app, types in `wines` and signs in to
+ * the same account. The stand-in server knows one guest, so this one is that guest with an id of their own.
+ */
+export async function nextGuest(page, wines) {
+  await signOut(page)
+  const sure = page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' })
+  if (await sure.waitFor({ timeout: 1000 }).then(() => true, () => false)) await sure.click()
+  const id = '44444444-4444-4444-8444-444444444444'
+  const { body } = await createBackend({ account: 'guest' }).handle({ method: 'POST', url: `${BACKEND}/auth/v1/signup`, body: {}, headers: {} })
+  const session = JSON.parse(JSON.stringify(body).replaceAll(USER_ID, id))
+  const [head, claims, signature] = session.access_token.split('.')
+  session.access_token = [head, Buffer.from(Buffer.from(claims, 'base64url').toString().replaceAll(USER_ID, id)).toString('base64url'), signature].join('.')
+  const path = /auth\/v1\/(signup|user)$/
+  const asThem = (route) => (route.request().method() === 'OPTIONS'
+    ? route.fallback()
+    : route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: route.request().url().endsWith('/user') ? session.user : session }))
+  await page.context().route(path, asThem)
+  await page.getByRole('button', { name: 'Try it first, no account needed' }).click()
+  await page.locator('.tabs-dock').waitFor()
+  await later(1000)
+  assert.equal(await savedUser(page), id)
+  for (const wine of wines) {
+    await typeWine(page, wine)
+    await saveWine(page)
+  }
+  await openSaveSheet(page)
+  await page.context().unroute(path, asThem)
+  await startSignIn(page, GOOGLE)
+  await startSignIn(page, await refuseLogin(page, GOOGLE))
+  await finishSignIn(page)
+  await guestOffer(page).waitFor({ timeout: 15_000 })
 }
 /** The names of the guest's wines that are in the account now. */
 export const broughtNames = (account) => account.all().filter((row) => row.winery === 'Guest').map((row) => row.name).sort()

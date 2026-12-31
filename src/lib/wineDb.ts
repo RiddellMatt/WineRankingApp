@@ -153,6 +153,23 @@ export async function fetchWines(userId: string, onPage?: () => void): Promise<W
   })
 }
 
+/** These wines whole, without the rest of the cellar: a large one takes long to read (#939). */
+export async function fetchWinesById(userId: string, ids: readonly string[]): Promise<Wine[]> {
+  return withSupabaseAuthRetry(() =>
+    withTimeLimit(SAVE_WAIT_MS, async (signal, waitAgain) => {
+      const rows: WineRow[] = []
+      // A request's address has room for this many ids.
+      for (let i = 0; i < ids.length; i += 100) {
+        waitAgain()
+        const { data, error } = await getSupabase().from('wines').select('*').eq('user_id', userId).in('id', ids.slice(i, i + 100)).abortSignal(signal)
+        if (error) throw error
+        rows.push(...(data as unknown as WineRow[]))
+      }
+      return rows.map(wineFromRow)
+    }),
+  )
+}
+
 /** What the wines in the account are recognised by. */
 export async function fetchCellarWines(userId: string): Promise<CellarWine[]> {
   return withTimeLimit(SAVE_WAIT_MS, async (signal, waitAgain) => {
@@ -251,7 +268,8 @@ export async function deleteWine(userId: string, wineId: string): Promise<void> 
   }
 }
 
-const UPSERT_BATCH = 500
+/** Wines saved in one request. With more, a try that fails may have saved the first ones. */
+export const UPSERT_BATCH = 500
 
 export async function bulkUpsertWines(
   userId: string,
@@ -276,8 +294,8 @@ export async function bulkUpsertWines(
     const batch = rows.slice(i, i + UPSERT_BATCH)
     waitAgain?.(photoWaitMs(JSON.stringify(batch)))
     const write = getSupabase().from('wines').upsert(batch)
-    const { error } = await (signal ? write.abortSignal(signal) : write)
-    if (error) throw error
+    const { error, status } = await (signal ? write.abortSignal(signal) : write)
+    if (error) throw Object.assign(error, { status })
   }
   waitAgain?.()
   if (rows.some((row) => row.status === 'tried' && Number(row.rating) > 0)) {

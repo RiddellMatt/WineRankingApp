@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createBackend, USER_ID } from '../backend.mjs'
-import { EMAIL_FORMS, GUEST_STAYS, LEAVE, RECONNECTING, countEmail, expectNotice, fillEmail, notice, savedCopy, savedRefreshToken, savedUser, shownCellar, skipAhead, submit, typed, welcomeWithSaved, withApp } from '../check-helpers.mjs'
+import { EMAIL_FORMS, GUEST_STAYS, LEAVE, RECONNECTING, countEmail, expectNotice, fillEmail, notice, savedCopy, savedRefreshToken, savedUser, shownCellar, skipAhead, submit, typed, withApp } from '../check-helpers.mjs'
+import { loadedCellar, welcomeWithSaved } from '../settled.mjs'
 
 export const name = 'email and a saved account, no connection: ten submits of each form send nothing, then the account opens by itself (#452)'
 
@@ -21,13 +22,13 @@ export const check = async () => {
     await page.locator('.toast').filter({ hasText: GUEST_STAYS }).waitFor({ timeout: 20_000 })
     await page.locator('.tabs-dock').waitFor()
     assert.deepEqual([sent, await savedUser(page)], [[], USER_ID])
-    assert.deepEqual(await shownCellar(page), cellar)
+    assert.deepEqual(await loadedCellar(page), cellar)
     // Their wines are still the ones on the phone (#461).
     assert.equal(await savedCopy(page, USER_ID), copy)
     await page.context().setOffline(true)
     await page.reload()
     await page.locator('.cellar-load-error').waitFor()
-    assert.deepEqual(await shownCellar(page), cellar)
+    assert.deepEqual(await loadedCellar(page), cellar)
   })))
   // The code step, which a saved account can only meet by coming back while it is open.
   await withApp({ account: 'signed-out', routes: { 'POST /auth/v1/recover': {} } }, async (page) => {

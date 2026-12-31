@@ -138,7 +138,7 @@ test('only offline or network errors count as a label network failure', () => {
 })
 
 test('WineForm checks limit answers before the network, and keeps today\'s other messages', () => {
-  const body = functionBody(formSrc, 'async function runAiScan(file: File)')
+  const body = functionBody(formSrc, 'async function runAiScan(file: File, retry = false)')
   const network = body.indexOf('isLabelNetworkError(err.code, online)')
   assert.ok(network > 0)
   for (const code of ["'not_configured'", "'quota_exceeded'", "'pro_required'"]) {
@@ -148,7 +148,7 @@ test('WineForm checks limit answers before the network, and keeps today\'s other
   assert.match(body, /setScanSummary\(scanErrorMessage\(err\.message, err\.code\)\)/)
   assert.match(body, /Couldn't read that photo\. Try again in a moment\./)
   // Offline before sending: say so now, without sending the photo.
-  const handle = functionBody(formSrc, 'async function handleScanFile(file: File)')
+  const handle = functionBody(formSrc, 'async function handleScanFile(file: File, retry = false)')
   assert.match(handle, /if \(aiAvailable && !isOnline\(\)\) \{[^}]*showNetworkFailure\(file, false\)/)
 })
 
@@ -166,8 +166,9 @@ test('the basic fallback only runs from the button, never on its own', () => {
   assert.doesNotMatch(offline, /runBasicScan|runBasicFallback/)
 
   assert.equal((formSrc.match(/runBasicScan\(file, true\)/g) ?? []).length, 1)
-  assert.equal((formSrc.match(/runBasicFallback\(/g) ?? []).length, 2)
-  const show = functionBody(formSrc, 'function showNetworkFailure(file: File, online: boolean)')
+  // Defined, and called from the two places with a "Use basic scan" button.
+  assert.equal((formSrc.match(/runBasicFallback\(/g) ?? []).length, 3)
+  const show = functionBody(formSrc, 'function showNetworkFailure(file: File, online: boolean, scanKept = false)')
   assert.doesNotMatch(show, /runBasicScan|runBasicFallback/)
 })
 
@@ -208,7 +209,7 @@ test('with no AI scans left, scans go straight to the basic reader with no new p
   const formFallback = functionBody(formSrc, 'async function runBasicFallback(file: File)')
   assert.doesNotMatch(formFallback, /onUpgrade/)
   // The label form's Pro nudge stays off on the network card and after a fallback the person chose.
-  assert.match(formSrc, /scanMode === 'basic' && !scanFallback && !scanNetworkFailure &&/)
+  assert.match(formSrc, /scanMode === 'basic' && !scanFallback && !scanFailure &&/)
 })
 
 test('results from a fallback say they came from the basic scan', () => {
