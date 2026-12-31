@@ -1,0 +1,1 @@
+- **Any iOS build, then any Android build, #1054 (#1048):** the first build after the package update finishes (`npm ci`, the mobile web build with `vite` 8.2.6, `npx cap sync`), and the app opens and saves a wine. Settled by the next simulator or TestFlight run; it needs no run of its own. **If it's wrong:** the build stops, or the app opens to a blank screen.
