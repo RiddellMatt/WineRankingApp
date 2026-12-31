@@ -18,6 +18,7 @@ import {
   accountAnswers,
   cancelledBy,
   endSession,
+  fromBeforeSave,
   getSavedAccount,
   getSupabase,
   hasSavedSession,
@@ -349,6 +350,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** A session to use. One that was already here when the account went away says nothing new, unless `confirmed`. */
   function open(next: Session, confirmed = false) {
+    // The launch's renewal can end after the code that saved this guest's account.
+    if (fromBeforeSave(next)) return
     now.current.user = next.user
     dropCodeOfOthers(next.user)
     if (next.user.email && isPending(next.user) && passwordIsSettled(next)) keepNote(next.user.email, null)

@@ -21,6 +21,8 @@ let full = false
 let slow = ''
 /** Requests of this method are never answered, not even by being given up. */
 let silent = ''
+/** Requests whose address ends like this get the answer the server had at once, but only when `until` has passed. */
+let held: { path: string; until: Promise<unknown> } | null = null
 const localStorage = {
   getItem: (k: string) => store.get(k) ?? null,
   setItem: (k: string, v: string) => {
@@ -54,6 +56,7 @@ globalThis.fetch = async (input, init) => {
   if (url.endsWith('/logout')) return new Response(null, { status: 204 })
   const answer = mail.handle({ method: init?.method ?? 'GET', url, headers, body: init?.body ? JSON.parse(String(init.body)) : null })
   if (!answer) throw new TypeError('Failed to fetch')
+  if (held && url.endsWith(held.path)) await held.until
   return Response.json(answer.body, { status: answer.status })
 }
 
@@ -87,8 +90,10 @@ async function open() {
   return { get auth() { return auth! }, close: () => root.unmount() }
 }
 const GUEST = { id: 'guest-1', aud: 'authenticated', email: '', is_anonymous: true, app_metadata: {}, user_metadata: {}, identities: [], created_at: '' }
-/** A guest's phone. */
+let guests = 0
+/** A guest's phone. Someone new each time: a saved account never becomes a guest's again. */
 async function openGuest(options: Parameters<typeof confirmEmail>[0] = {}) {
+  GUEST.id = `guest-${++guests}`
   mail = confirmEmail({ user: GUEST, clock: Date.now, ...options })
   const { body } = mail.routes['POST /auth/v1/token']({ method: 'POST', url: 'https://x.test/auth/v1/token?grant_type=refresh_token', headers: {}, body: { refresh_token: `mail.${GUEST.id}.0` } })
   store.set(SESSION, JSON.stringify(body))
@@ -103,6 +108,7 @@ beforeEach(async () => {
   full = false
   slow = ''
   silent = ''
+  held = null
   await getSupabase().auth.initialize()
   await getSupabase().auth.signOut({ scope: 'local' }).catch(() => {})
   store.clear()
@@ -248,6 +254,61 @@ test('a guest stays the same guest until the code, then the same person with a l
   assert.deepEqual(names(), ['signed_up', 'email_code_sent', 'email_code_verified'])
   assert.equal(mail.find('gus@example.com')!.password, 'secret-gus')
   app.close()
+})
+
+const storedUser = () => (JSON.parse(store.get(SESSION)!) as { user: { is_anonymous?: boolean; email?: string } }).user
+/** The guest's app closed on the code screen and opened again, with its launch renewal still on its way. */
+async function reopenedWithRenewalWaiting() {
+  const app = await openGuest()
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  app.close()
+  let answer = () => {}
+  held = { path: 'grant_type=refresh_token', until: new Promise<void>((resolve) => (answer = resolve)) }
+  mail.asked.length = 0
+  const again = await open()
+  assert.deepEqual([again.auth.isGuest, asked('POST token').length], [true, 1], 'the launch is renewing the session')
+  return { app: again, answer }
+}
+
+test("a code entered while the app is still starting saves the account: the launch's renewal, ending later, doesn't bring the guest back", async () => {
+  const { app, answer } = await reopenedWithRenewalWaiting()
+  assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', mail.code('gus@example.com')!), { status: 'ok' })
+  await later()
+  assert.equal(app.auth.isGuest, false)
+  answer()
+  await later()
+  assert.deepEqual([app.auth.isGuest, app.auth.user?.email, app.auth.emailCode, storedUser().is_anonymous], [false, 'gus@example.com', null, false])
+  app.close()
+})
+
+test("a guest's change sent before the code and answered after it doesn't bring the guest back, on the phone either", async () => {
+  const app = await openGuest()
+  await app.auth.saveGuestWithEmail('gus@example.com', 'secret-gus')
+  let answer = () => {}
+  held = { path: '/auth/v1/user', until: new Promise<void>((resolve) => (answer = resolve)) }
+  const change = getSupabase().auth.updateUser({ data: { analytics_opt_out: true } })
+  await later()
+  assert.deepEqual(await app.auth.verifyEmailCode('guest_save', 'gus@example.com', mail.code('gus@example.com')!), { status: 'ok' })
+  // Only the change is answered: setting the password after the code would hide what it left on the phone.
+  held = { path: '/auth/v1/user', until: new Promise(() => {}) }
+  answer()
+  await change
+  await later()
+  assert.deepEqual([app.auth.isGuest, storedUser().is_anonymous, storedUser().email], [false, false, 'gus@example.com'])
+  app.close()
+})
+
+test('a sign-up reopened on its code screen has no renewal on its way that could undo the code', async () => {
+  const app = await open()
+  await app.auth.signUp('ann@example.com', 'secret-ann')
+  app.close()
+  mail.asked.length = 0
+  const again = await open()
+  assert.deepEqual(mail.asked, [])
+  assert.deepEqual(await again.auth.verifyEmailCode('signup', 'ann@example.com', mail.code('ann@example.com')!), { status: 'ok' })
+  await later()
+  assert.deepEqual([again.auth.user?.email, again.auth.loading], ['ann@example.com', false])
+  again.close()
 })
 
 test('a guest who mistyped tries another address with the same password (criterion 5)', async () => {

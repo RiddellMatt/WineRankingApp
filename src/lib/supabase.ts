@@ -42,18 +42,30 @@ const cancelling = (send: typeof fetch): typeof fetch => (input, init) => {
   return send(input, signal ? { ...init, signal } : init)
 }
 
+/** Undefined when the browser blocks it: auth-js then keeps the session in memory. */
+function browserStorage(): Storage | undefined {
+  try {
+    const probe = `${sessionKey}-probe`
+    localStorage.setItem(probe, '1')
+    localStorage.removeItem(probe)
+    return localStorage
+  } catch {
+    return undefined
+  }
+}
+
 export function getSupabase(): SupabaseClient {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.')
   }
   if (!client) {
-    const nativeStorage = createNativeAuthStorage()
+    const storage = createNativeAuthStorage() ?? browserStorage()
     client = createClient(url!, anonKey!, {
       auth: {
         flowType: 'pkce',
         storageKey: sessionKey,
         detectSessionInUrl: true,
-        ...(nativeStorage ? { storage: nativeStorage } : {}),
+        ...(storage ? { storage: savedSession.keepingStorage(storage) } : {}),
       },
       global: {
         fetch: cancelling(gate.guard(savedSession.keepingFetch(createJwtFutureRetryFetch()))),
@@ -74,6 +86,9 @@ export const getSavedAccount = savedSession.account
 
 /** Whether the person signed out of this session on this phone. */
 export const wasSignedOut = savedSession.wasEnded
+
+/** Whether this is a guest's session from before they saved the account, so it must not open the app again. */
+export const fromBeforeSave = savedSession.fromBeforeSave
 
 /** A connection check ended: whether the server answered it. */
 export const heardFromServer = savedSession.heardFromServer

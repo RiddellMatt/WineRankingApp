@@ -58,6 +58,8 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
   const ended = new Set<string>()
   /** Each renewed refresh token, and the one it replaced. */
   const renewedFrom = new Map<string, string>()
+  /** Guests whose account has been saved since the app opened. */
+  const savedGuests = new Set<string>()
   const isEnded = (token: string | undefined): boolean => token !== undefined && (ended.has(token) || isEnded(renewedFrom.get(token)))
   /** One for each wait below: stops it if its account was signed out. */
   const waiting = new Set<() => void>()
@@ -165,7 +167,31 @@ export function createSavedSession(storage: () => SupportedStorage, key: string)
   }
   const exists = async () => (await account()) !== null
 
+  /**
+   * Whether this session is from before its guest saved their account: a saved account never becomes a guest's
+   * again. A renewal or change sent before the save can end after it, and must not undo it (#931).
+   */
+  const fromBeforeSave = (session: { user?: Saved['user'] } | null): boolean =>
+    Boolean(session?.user?.id && session.user.is_anonymous && savedGuests.has(session.user.id))
+
   return {
+    fromBeforeSave,
+
+    /** The storage for auth-js, which never lets a session from before the save replace the saved account's. */
+    keepingStorage: (kept: SupportedStorage): SupportedStorage => ({
+      getItem: (name) => kept.getItem(name),
+      removeItem: (name) => kept.removeItem(name),
+      setItem: (name, value) => {
+        if (name === key) {
+          const session = JSON.parse(value) as Saved | null
+          if (fromBeforeSave(session)) return
+          // Noted before it is written: on a phone that takes a moment.
+          if (session?.user?.id && !session.user.is_anonymous) savedGuests.add(session.user.id)
+        }
+        return kept.setItem(name, value)
+      },
+    }),
+
     /** Whether a session is saved, even an expired one that can't be refreshed yet. */
     exists,
 

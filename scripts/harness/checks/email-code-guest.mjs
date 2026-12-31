@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createBackend, USER_ID } from '../backend.mjs'
 import { confirmEmail } from '../confirmEmail.mjs'
-import { savedUser, shownCellar, submit, tap, typed, withApp } from '../check-helpers.mjs'
+import { savedUser, shownCellar, submit, tap, TOKEN, typed, withApp } from '../check-helpers.mjs'
 
 export const name = 'a guest saves by email with a code: still a guest until it is in, a card leads back to it, and the wines stay (#931)'
 
@@ -20,7 +20,14 @@ async function fill(page, email) {
 
 export const check = async () => {
   const mail = confirmEmail({ user: guest() })
-  await withApp({ account: 'guest', phone: 'ios', routes: mail.routes }, async (page) => {
+  // While set, a renewal is answered with what the server had when it was asked, but only then.
+  let renewal = null
+  const token = async (request) => {
+    const answer = mail.handle(request)
+    await renewal
+    return answer
+  }
+  await withApp({ account: 'guest', phone: 'ios', routes: { ...mail.routes, [TOKEN]: token } }, async (page) => {
     const cellar = await shownCellar(page)
     await tap(page, 'Save account')
     await fill(page, 'gsu@example.com')
@@ -67,11 +74,20 @@ export const check = async () => {
     assert.match(await sheet(page).innerText(), /gus@example\.com/)
     assert.equal(mail.sent.length, 2)
 
-    // Closed by the phone while the screen was open: back to it.
+    // Closed by the phone while the screen was open: back to it. On a slow connection the launch is still
+    // renewing the guest's session when the code is in, and that answer, coming last, changes nothing.
+    let answerRenewal
+    renewal = new Promise((resolve) => (answerRenewal = resolve))
+    const renewing = page.waitForRequest((request) => request.url().includes('grant_type=refresh_token'))
     await page.reload()
+    await renewing
     await heading(page).waitFor()
     await page.locator('.reset-code-input').fill(mail.code('gus@example.com'))
     await page.locator('.toast', { hasText: 'Account saved. Your cellar is safe.' }).waitFor()
+    const renewed = page.waitForResponse((response) => response.url().includes('grant_type=refresh_token'))
+    answerRenewal()
+    await renewed
+    await page.waitForTimeout(500)
     assert.deepEqual([await sheet(page).count(), await card(page).count(), await savedUser(page)], [0, 0, USER_ID])
     assert.deepEqual(await shownCellar(page), cellar)
     assert.deepEqual(await page.evaluate(() => [localStorage.getItem('decanti.email-code.v1'), window.harnessPhone.opened]), [null, []])
