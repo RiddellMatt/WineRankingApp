@@ -9,7 +9,8 @@ import { OAUTH_CANCEL_EVENT, OAUTH_ERROR_EVENT, OAUTH_SUCCESS_EVENT } from '../l
 import { APPLE_SIGN_IN_CANCELLED, hasNativeAppleSignIn } from '../lib/appleSignIn'
 import { focusNextTextField, isTextField } from '../lib/keyboardInset'
 import { isNativeApp } from '../lib/platform'
-import { COULD_NOT_REACH, EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED } from '../lib/supabaseConfig'
+import { CODE_WAIT_SECONDS, secondsToWait, type EmailCodeFlow } from '../lib/emailCode'
+import { COULD_NOT_REACH, EMAIL_NOT_CONFIRMED, IDENTITY_ALREADY_USED, RESET_CODE_FAILED } from '../lib/supabaseConfig'
 import { fitNotice } from '../lib/noticeRoom'
 import { holdOfflineRoom } from '../lib/offlineRoom'
 import { watchConnection, wayInNoticeText, type WayInNotice, type WayInResult } from '../lib/authWayIn'
@@ -47,7 +48,7 @@ interface Notice {
   atButton?: boolean
 }
 
-type AuthMode = 'signin' | 'signup' | 'forgot' | 'code'
+type AuthMode = 'signin' | 'signup' | 'forgot' | 'code' | 'confirm'
 
 export interface SaveAccountOptions {
   /** Why we're asking now, in one sentence. */
@@ -80,7 +81,11 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     signInWithOAuth,
     sendPasswordReset,
     verifyResetCode,
-    resendConfirmation,
+    emailCode,
+    emailCodeSentAt,
+    sendEmailCode,
+    verifyEmailCode,
+    setEmailCodeOpen,
     resetLinkError,
     clearResetLinkError,
     user,
@@ -96,10 +101,12 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const isSheet = Boolean(save)
   const phone = usePhoneAuthLayout()
   const [referralCode, setReferralCode] = useState(loadRememberedReferralCode)
-  const [emailOpen, setEmailOpen] = useState(() => Boolean(loadRememberedReferralCode()))
-  // 'code': the reset email is sent, and its code is typed here.
+  // A code this person still has to enter, from before the app or the sheet was closed (#931).
+  const [unfinished] = useState(emailCode)
+  const [emailOpen, setEmailOpen] = useState(() => Boolean(unfinished || loadRememberedReferralCode()))
+  // 'code': the reset email is sent, and its code is typed here. 'confirm': the same for a new address.
   const [mode, setMode] = useState<AuthMode>(
-    save || loadRememberedReferralCode() ? 'signup' : 'signin',
+    unfinished ? 'confirm' : save || loadRememberedReferralCode() ? 'signup' : 'signin',
   )
   // Providers whose login already has an account: their button signs in to it (save sheet only).
   const [takenProviders, setTakenProviders] = useState<readonly SignInProvider[]>([])
@@ -111,13 +118,11 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     hasReferral: Boolean(normalizeReferralCode(referralCode)),
   })
   const [displayName, setDisplayName] = useState('')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(unfinished?.email ?? '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthField, string>>>({})
   const [info, setInfo] = useState('')
-  /** What "Save your account" sent for a confirmation link: none of it is left to lose. */
-  const [sent, setSent] = useState('')
   const [busy, setBusy] = useState(false)
   // Which button `busy` belongs to; null when it is the email form.
   const [tapped, setTapped] = useState<WayInButton | null>(null)
@@ -138,21 +143,41 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
   const stillRef = useRef<HTMLButtonElement>(null)
   /** Where that button was before the message changed. */
   const stillAt = useRef<number | null>(null)
-  // The address waiting on a confirmation link, so it can be sent again.
-  const [unconfirmedEmail, setUnconfirmedEmail] = useState('')
-  const [resendWait, setResendWait] = useState(0)
+  const [resendWait, setResendWait] = useState(() => (unfinished ? secondsToWait(unfinished.sentAt) : 0))
+  /** When another code may be sent: a phone stops the countdown while the person is in Mail. */
+  const resendAt = useRef(Date.now() + resendWait * 1000)
+  /** What the 'confirm' code is for, the form it came from, and whether one was sent to this address. */
+  const [confirming, setConfirming] = useState<{ flow: EmailCodeFlow; from: 'signin' | 'signup'; sent: boolean }>({
+    flow: unfinished?.flow ?? 'signup',
+    from: 'signup',
+    sent: true,
+  })
   const [resending, setResending] = useState(false)
   const [code, setCode] = useState('')
   const [codeStatus, setCodeStatus] = useState<ResetCodeStatus>('idle')
   const [codeAttempt, setCodeAttempt] = useState(0)
-  const resetting = mode === 'forgot' || mode === 'code'
+  const confirmingEmail = mode === 'confirm'
+  const enteringCode = mode === 'code' || confirmingEmail
+  const alone = mode === 'forgot' || enteringCode
 
-  // Supabase allows one confirmation email a minute per address.
+  // Supabase sends one code a minute.
+  const counting = resendWait > 0
   useEffect(() => {
-    if (resendWait <= 0) return
-    const id = window.setTimeout(() => setResendWait((s) => s - 1), 1000)
-    return () => window.clearTimeout(id)
-  }, [resendWait])
+    if (!counting) return
+    const id = window.setInterval(() => setResendWait(Math.max(0, Math.ceil((resendAt.current - Date.now()) / 1000))), 1000)
+    return () => window.clearInterval(id)
+  }, [counting])
+
+  function waitToResend(seconds: number) {
+    resendAt.current = Date.now() + seconds * 1000
+    setResendWait(seconds)
+  }
+
+  // Open again, so it comes back after a restart too.
+  useEffect(() => {
+    if (unfinished) setEmailCodeOpen(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (user && !save) setBusy(false)
@@ -234,6 +259,13 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     if (error || info) saidRef.current?.scrollIntoView({ block: 'nearest' })
   }, [error, info])
 
+  // The code screen starts at its top: at large text it would keep the form's scroll, with the title out of sight.
+  useLayoutEffect(() => {
+    if (!confirmingEmail || !screenRef.current) return
+    const scroller = isSheet ? screenRef.current.querySelector('.auth-card') : screenRef.current
+    if (scroller) scroller.scrollTop = 0
+  }, [confirmingEmail, isSheet])
+
   // A reset link that failed lands here, ready to send a new one.
   useEffect(() => {
     if (!resetLinkError) return
@@ -251,9 +283,22 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     setError('')
     setInfo('')
     setNotice(null)
-    setUnconfirmedEmail('')
     setCode('')
     setCodeStatus('idle')
+  }
+
+  /** The screen for the code that confirms the address in the form. */
+  function askForCode(flow: EmailCodeFlow, from: 'signin' | 'signup') {
+    const sentAt = emailCodeSentAt(flow, email.trim())
+    switchMode('confirm')
+    setConfirming({ flow, from, sent: sentAt !== null })
+    waitToResend(sentAt === null ? 0 : secondsToWait(sentAt))
+  }
+
+  /** "Use a different email", on either code screen. What was typed is still in the form. */
+  function changeEmail() {
+    if (confirmingEmail) setEmailCodeOpen(false)
+    switchMode(confirmingEmail ? confirming.from : 'forgot')
   }
 
   /** Shows why a request didn't go through. True when it did. */
@@ -279,42 +324,36 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     hushNotice()
     setCodeStatus('checking')
     // The code signs in to that account, so a guest's wines come along as with signing in.
-    save?.onBeforeSignIn()
-    const result = await verifyResetCode(email.trim(), value)
+    if (!confirmingEmail || confirming.flow === 'signup') save?.onBeforeSignIn()
+    const result = confirmingEmail
+      ? await verifyEmailCode(confirming.flow, email.trim(), value)
+      : await verifyResetCode(email.trim(), value)
     if (!wentThrough(result)) {
-      const wrong = result.status === 'error'
+      // A new address keeps its digits when only the connection or the server failed.
+      const wrong = result.status === 'error' && (!confirmingEmail || result.message === RESET_CODE_FAILED)
       setCodeStatus(wrong ? 'wrong' : 'idle')
       if (wrong) setCodeAttempt((n) => n + 1)
+      if (wrong && confirmingEmail) setCode('')
     }
-    // On success the new-password screen takes over.
+    // On success the new-password screen or the cellar takes over.
   }
 
   async function handleResendCode() {
     setError('')
     setInfo('')
     hushNotice()
-    setCode('')
+    if (!confirmingEmail) setCode('')
     setCodeStatus('idle')
     setResending(true)
-    const result = await sendPasswordReset(email.trim())
+    const result = confirmingEmail
+      ? await sendEmailCode(confirming.flow, email.trim())
+      : await sendPasswordReset(email.trim())
     setResending(false)
     if (!wentThrough(result)) return
+    setCode('')
+    setConfirming((was) => ({ ...was, sent: true }))
     setInfo('A new code is on its way.')
-    setResendWait(60)
-  }
-
-  async function handleResend() {
-    setError('')
-    setInfo('')
-    setResending(true)
-    const err = await resendConfirmation(unconfirmedEmail)
-    setResending(false)
-    if (err) {
-      setError(err)
-      return
-    }
-    setInfo(`A new confirmation link is on its way to ${unconfirmedEmail}.`)
-    setResendWait(60)
+    waitToResend(CODE_WAIT_SECONDS)
   }
 
   useEffect(() => {
@@ -323,7 +362,8 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       if (!code) return
       setReferralCode(code)
       setNotice(null)
-      setMode('signup')
+      // The account is made already: only its code is missing.
+      setMode((shown) => (shown === 'confirm' ? shown : 'signup'))
       setEmailOpen(true)
     }
     window.addEventListener(REFERRAL_CAPTURED_EVENT, onReferral)
@@ -423,7 +463,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (mode === 'code' || busy) return
+    if (mode === 'code' || mode === 'confirm' || busy) return
     const invalid = authFieldErrors({ mode, displayName, email, password })
     setFieldErrors(invalid)
     const first = (['displayName', 'email', 'password'] as const).find((field) => invalid[field])
@@ -434,7 +474,6 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
     setError('')
     setInfo('')
     hushNotice()
-    setUnconfirmedEmail('')
     setTapped(null)
     setBusy(true)
     if (mode === 'forgot') {
@@ -442,7 +481,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       setBusy(false)
       if (!wentThrough(result)) return
       switchMode('code')
-      setResendWait(60)
+      waitToResend(CODE_WAIT_SECONDS)
       return
     }
     if (mode === 'signup' && save) {
@@ -456,10 +495,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
         setError(err)
         return
       }
-      if (needsConfirmation) {
-        setSent(JSON.stringify([displayName, email, password]))
-        setInfo(`Open the link we sent to ${email.trim()} to finish saving your account.`)
-      }
+      if (needsConfirmation) askForCode('guest_save', 'signup')
       return
     }
     if (mode === 'signin' && save) save.onBeforeSignIn()
@@ -473,20 +509,13 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
       setBusy(false)
       if (!wentThrough(result)) return
       // Without a confirmation step, sign-up has already signed them in.
-      if (result.needsConfirmation) {
-        setInfo(
-          `We sent a confirmation link to ${email.trim()}. Open it, then come back here and sign in.`,
-        )
-        setMode('signin')
-        setUnconfirmedEmail(email.trim())
-        setResendWait(60)
-      }
+      if (result.needsConfirmation) askForCode('signup', 'signup')
       return
     }
     const result = await signIn(email.trim(), password)
     setBusy(false)
-    wentThrough(result)
-    if (result.status === 'error' && result.message === EMAIL_NOT_CONFIRMED) setUnconfirmedEmail(email.trim())
+    if (result.status === 'error' && result.message === EMAIL_NOT_CONFIRMED) askForCode('signup', 'signin')
+    else wentThrough(result)
   }
 
   async function handleGuest(event: MouseEvent<HTMLButtonElement>) {
@@ -566,15 +595,15 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           close: save.onClose,
           slideClose: () => void saveSheet.close(true),
           busy: () => busy || resending || codeStatus === 'checking',
+          // On the code screen everything has been sent, and a card leads back to it.
           unsaved: () =>
-            !saveSheet.closing &&
-            [displayName, email, password, code].some((text) => text !== '') &&
-            JSON.stringify([displayName, email, password]) !== sent,
+            !saveSheet.closing && !confirmingEmail && [displayName, email, password, code].some((text) => text !== ''),
         }
       : null,
   )
 
   function backToChoices() {
+    if (confirmingEmail) setEmailCodeOpen(false)
     setEmailOpen(false)
     switchMode('signin')
   }
@@ -611,7 +640,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           </div>
         )}
         {save ? (
-          <div className="auth-save-intro">
+          !confirmingEmail && <div className="auth-save-intro">
             <p>{save.reason}</p>
           </div>
         ) : (
@@ -627,7 +656,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
           {!save && !showEmail && noticeSlot}
           {configError && <p className="form-error auth-config-error">{configError}</p>}
 
-          {!resetting && (
+          {!alone && (
             <div className="auth-oauth">
               {/* Each place is on the page from the start and never moves: a screen reader may not
                   announce a region that arrives together with its text. */}
@@ -647,14 +676,18 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             </div>
           )}
 
-          {showEmail && mode === 'code' ? (
+          {showEmail && enteringCode ? (
             <>
               <div className="auth-reset-intro">
                 <h2>Enter the code</h2>
-                <p>
-                  We emailed a {RESET_CODE_LENGTH}-digit code to <span className="auth-reset-email">{email.trim()}</span>.
-                  Tapping the link in the email works too.
-                </p>
+                {confirmingEmail && !confirming.sent ? (
+                  <p>{EMAIL_NOT_CONFIRMED}</p>
+                ) : (
+                  <p>
+                    We emailed a {RESET_CODE_LENGTH}-digit code to <span className="auth-reset-email">{email.trim()}</span>.{' '}
+                    {confirmingEmail ? 'It can take a minute; check spam too.' : 'Tapping the link in the email works too.'}
+                  </p>
+                )}
               </div>
               <form
                 className="auth-form auth-code-form"
@@ -668,7 +701,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                   value={code}
                   onChange={(next) => {
                     setCode(next)
-                    if (codeStatus === 'wrong') {
+                    if (codeStatus === 'wrong' || confirmingEmail) {
                       setCodeStatus('idle')
                       setError('')
                     }
@@ -687,6 +720,12 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                     <p className="auth-info">{info}</p>
                   ) : null}
                 </div>
+                {/* A full code that wasn't refused: the connection failed, and the phone's number pad has no Go key. */}
+                {confirmingEmail && codeStatus === 'idle' && code.length === RESET_CODE_LENGTH && (
+                  <button type="submit" className="btn primary auth-submit">
+                    Try again
+                  </button>
+                )}
                 <button
                   ref={stillRef}
                   type="button"
@@ -702,10 +741,16 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                 type="button"
                 className="link-btn auth-toggle"
                 disabled={codeStatus === 'checking'}
-                onClick={() => switchMode('forgot')}
+                onClick={changeEmail}
               >
                 Use a different email
               </button>
+              {/* Always there for a new account, so it doesn't say whether this address has one. */}
+              {confirmingEmail && confirming.flow === 'signup' && confirming.from === 'signup' && (
+                <p className="auth-info auth-code-note">
+                  Already have an account with this email? No code is sent: sign in, or use Apple or Google.
+                </p>
+              )}
             </>
           ) : showEmail ? (
             <>
@@ -849,20 +894,6 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
                 )}
                 {error && <p ref={saidRef} className="form-error">{error}</p>}
                 {info && <p ref={saidRef} className="auth-info">{info}</p>}
-                {unconfirmedEmail && mode === 'signin' && (
-                  <button
-                    type="button"
-                    className="link-btn auth-resend"
-                    disabled={resending || resendWait > 0}
-                    onClick={handleResend}
-                  >
-                    {resending
-                      ? 'Sending…'
-                      : resendWait > 0
-                        ? `Resend confirmation email (${resendWait}s)`
-                        : 'Resend confirmation email'}
-                  </button>
-                )}
                 <button ref={stillRef} type="submit" className="btn primary auth-submit" disabled={busy}>
                   {busy && !tapped
                     ? 'Please wait…'
@@ -905,7 +936,7 @@ export function AuthScreen({ save }: { save?: SaveAccountOptions } = {}) {
             </button>
           )}
 
-          {!save && !resetting && (
+          {!save && !alone && (
             <button ref={showEmail ? undefined : stillRef} type="button" className="link-btn auth-guest" disabled={busy} onClick={(event) => void handleGuest(event)}>
               {wayInLabel('guest', 'Try it first, no account needed')}
             </button>

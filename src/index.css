@@ -5998,7 +5998,7 @@ html.native-ios .google .oauth-logo {
   font-size: var(--fs-15);
 }
 
-/* "Resend confirmation email" under the sign-up message; greyed while it counts down. */
+/* "Send a new code" on the code screens; greyed while it counts down. */
 .auth-resend {
   align-self: flex-start;
   min-height: 44px;
@@ -6138,6 +6138,11 @@ html.native-ios .google .oauth-logo {
 .auth-code-resend {
   align-self: center;
   margin: 0;
+}
+
+/* Under the choices on a new account's code screen (#931). */
+.auth-code-note {
+  text-align: center;
 }
 
 @keyframes reset-code-caret {
@@ -11933,7 +11938,8 @@ button.predicted-score.is-locked {
   min-height: 44px;
 }
 
-/* A name can be one long word. */
+/* A name can be one long word, and so can an email address. */
+.guest-save-code p,
 .name-prompt .taste-quiz-prompt-lead {
   overflow-wrap: anywhere;
 }

@@ -42,6 +42,7 @@ import {
   type WayInResult,
 } from '../lib/authWayIn'
 import { askConfirm, dismissToast, LONG_TOAST_MS, showError, showToast } from '../lib/feedback'
+import { loadEmailCode, sameAddress, saveEmailCode, secondsToWait, type EmailCode, type EmailCodeFlow } from '../lib/emailCode'
 import { forgetFriendRequestAddresses } from '../lib/friendRequestAddresses'
 import { clearGuestCarryOver } from '../lib/guestCarryOver'
 import { NEEDS_CONNECTION, setAccountAway, type Away } from '../lib/accountAway'
@@ -61,15 +62,19 @@ import {
 } from '../lib/passwordRecovery'
 import {
   COULD_NOT_REACH,
+  EMAIL_NOT_CONFIRMED,
   friendlyAuthError,
   friendlyEmailAuthError,
+  friendlyEmailCodeError,
   friendlyGuestError,
   friendlyPasswordResetError,
   friendlyResetCodeError,
   friendlySupabaseConfigError,
   getSupabaseEnv,
   GUEST_FAILED,
+  isSamePassword,
   looksLikePlaceholderConfig,
+  RESET_CODE_FAILED,
   verifySupabaseConnection,
 } from '../lib/supabaseConfig'
 
@@ -126,8 +131,18 @@ interface AuthState {
   signOut: (notice?: string, accountDeleted?: boolean) => Promise<void>
   exitOffline: () => void
   configError: string | null
-  /** Send the sign-up confirmation email again. */
-  resendConfirmation: (email: string) => Promise<string | null>
+  /**
+   * The emailed code this person still has to enter (#931): signed out, for the account they are making; as a
+   * guest, for the address they are saving it with. Always null while "Confirm email" is off in Supabase.
+   */
+  emailCode: EmailCode | null
+  /** When a code was last sent to this address, or null when this phone doesn't know of one. */
+  emailCodeSentAt: (flow: EmailCodeFlow, email: string) => number | null
+  sendEmailCode: (flow: EmailCodeFlow, email: string) => Promise<WayInResult>
+  /** The right code signs in, or saves the guest's account. */
+  verifyEmailCode: (flow: EmailCodeFlow, email: string, code: string) => Promise<WayInResult>
+  /** The code screen opened, so it comes back after a restart, or the person left it. */
+  setEmailCodeOpen: (open: boolean) => void
   /** Email a link, and a code, to choose a new password. */
   sendPasswordReset: (email: string) => Promise<WayInResult>
   /** Sign in with the code from the reset email; the new-password screen follows. */
@@ -142,8 +157,8 @@ interface AuthState {
 }
 
 /**
- * After sign-up: an error in plain words, or whether the person must open a
- * confirmation email first. When "Confirm email" is off in Supabase, sign-up
+ * After sign-up: an error in plain words, or whether the person must enter the
+ * code from an email first. When "Confirm email" is off in Supabase, sign-up
  * signs them straight in and there is no email to wait for.
  */
 export type SignUpResult = { error: string | null; needsConfirmation: boolean }
@@ -177,6 +192,9 @@ function eitherAnswers(connection: Promise<string | null>, account: Promise<bool
     void connection.then(async (code) => resolve(code === null || (await account) ? null : code))
   })
 }
+
+/** When Supabase asks to confirm a guest's address, it waits in new_email. */
+const waitsForCode = (user: User | null): boolean => Boolean(user?.new_email) && !user?.email
 
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
@@ -217,6 +235,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const heldFor = useRef<string | null>(null)
   const openSession = useRef<Session | null>(null)
 
+  // The emailed code (#931). The ref is for code that runs between renders.
+  const [savedCode, setSavedCode] = useState(loadEmailCode)
+  const waitingCode = useRef(savedCode)
+  /** The last code sent, also once its screen was left: it still works. */
+  const lastCode = useRef(savedCode)
+  /** What was typed with it. In memory only: the password is set again once the code is in. */
+  const typed = useRef<{ email: string; password: string; name?: string } | null>(null)
+  /** A code the server may have taken without its answer getting here. */
+  const unansweredCode = useRef<string | null>(null)
+
+  function keepCode(next: EmailCode | null) {
+    waitingCode.current = next
+    saveEmailCode(next)
+    setSavedCode(next)
+  }
+
+  /** An account is open: any code but this guest's own has nothing left to do. */
+  function dropCodeOfOthers(user: User) {
+    const code = waitingCode.current
+    if (code && !(code.flow === 'guest_save' && user.is_anonymous && code.userId === user.id)) keepCode(null)
+  }
+
   // The account opened from the phone because the server couldn't be asked (#452).
   const [held, setHeld] = useState<User | null>(null)
   const [away, setAway] = useState<Away | null>(null)
@@ -250,6 +290,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** A session to use. One that was already here when the account went away says nothing new, unless `confirmed`. */
   function open(next: Session, confirmed = false) {
     now.current.user = next.user
+    dropCodeOfOthers(next.user)
     setSession(next)
     setHeld(null)
     setAccountEnded(false)
@@ -265,6 +306,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   function close() {
     now.current.user = null
     now.current.launched = null
+    // Only that guest could finish it. A sign-up's code waits for nobody's session.
+    if (waitingCode.current?.flow === 'guest_save') keepCode(null)
+    typed.current = null
     setSession(null)
     setHeld(null)
     setAccountEnded(false)
@@ -650,6 +694,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (code) data.referral_code = code
     let needsConfirmation = false
     const result = await byEmail(async () => {
+      typed.current = { email, password }
+      // Back from "Use a different email" with the same one: the code on its way still works, and another is refused for a minute.
+      if (backToLastCode('signup', email)) {
+        needsConfirmation = true
+        return { status: 'ok' }
+      }
       const { data: created, error } = await getSupabase().auth.signUp({
         email,
         password,
@@ -658,6 +708,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) return { status: 'error', message: friendlyEmailAuthError(error.message) }
       // A session means the account is ready and the person is signed in.
       needsConfirmation = !created.session
+      if (needsConfirmation) noteCodeSent('signup', email)
+      else typed.current = null
       return { status: 'ok' }
     })
     return { ...result, needsConfirmation }
@@ -666,15 +718,119 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   function signIn(email: string, password: string): Promise<WayInResult> {
     return byEmail(async () => {
       const { error } = await getSupabase().auth.signInWithPassword({ email, password })
-      return error ? { status: 'error', message: friendlyEmailAuthError(error.message) } : { status: 'ok' }
+      if (!error) return { status: 'ok' }
+      const message = friendlyEmailAuthError(error.message)
+      if (message === EMAIL_NOT_CONFIRMED) typed.current = { email, password }
+      return { status: 'error', message }
     })
   }
 
-  async function resendConfirmation(email: string): Promise<string | null> {
-    const { error } = await getSupabase().auth.resend({ type: 'signup', email })
-    if (error) return friendlyEmailAuthError(error.message)
-    track({ name: 'confirmation_email_resent' })
-    return null
+  /** The last code, when it went to this address for the same person. */
+  function lastCodeTo(flow: EmailCodeFlow, email: string): EmailCode | null {
+    const last = lastCode.current
+    if (!last || last.flow !== flow || !sameAddress(last.email, email)) return null
+    return flow === 'signup' || last.userId === now.current.user?.id ? last : null
+  }
+
+  function noteCodeSent(flow: EmailCodeFlow, email: string): void {
+    const userId = flow === 'guest_save' ? now.current.user?.id : undefined
+    const code: EmailCode = { flow, email, sentAt: Date.now(), userId }
+    lastCode.current = code
+    // A guest signing in to another account opens as that guest after a restart, not on this screen.
+    if (flow === 'guest_save' || !now.current.user) keepCode(code)
+    track({ name: 'email_code_sent', props: { flow } })
+  }
+
+  /** Under a minute since a code went to this address: opens its screen again instead of asking for another. */
+  function backToLastCode(flow: EmailCodeFlow, email: string): boolean {
+    const last = lastCodeTo(flow, email)
+    if (!last || secondsToWait(last.sentAt) === 0) return false
+    if (flow === 'guest_save' || !now.current.user) keepCode({ ...last, closed: undefined })
+    return true
+  }
+
+  function setEmailCodeOpen(open: boolean): void {
+    const user = now.current.user
+    const code = waitingCode.current
+    if (!user) {
+      if (!open && code?.flow === 'signup') keepCode(null)
+      return
+    }
+    const email = openSession.current?.user.new_email
+    if (code) keepCode({ ...code, closed: open ? undefined : true })
+    // The server knows of one this phone has no note of.
+    else if (open && user.is_anonymous && email) keepCode({ flow: 'guest_save', email, sentAt: 0, userId: user.id })
+  }
+
+  async function sendEmailCode(flow: EmailCodeFlow, email: string): Promise<WayInResult> {
+    if (flow === 'signup') {
+      return byEmail(async () => {
+        const { error } = await getSupabase().auth.resend({ type: 'signup', email })
+        if (error) return { status: 'error', message: friendlyEmailCodeError(error) }
+        noteCodeSent(flow, email)
+        return { status: 'ok' }
+      })
+    }
+    if (!(await reach())) return { status: 'offline' }
+    // `resend` does nothing for a guest, so the save is asked for again.
+    const { data, error } = await getSupabase().auth.updateUser({ email })
+    if (error) return { status: 'error', message: friendlyEmailCodeError(error) }
+    if (waitsForCode(data.user)) noteCodeSent(flow, email)
+    return { status: 'ok' }
+  }
+
+  /**
+   * The code was refused, but an earlier try got no answer: it may have been
+   * taken then, and each code works once. Looks whether the account is confirmed.
+   */
+  async function codeWasTaken(flow: EmailCodeFlow, email: string): Promise<boolean> {
+    if (flow === 'guest_save') {
+      const { data } = await getSupabase().auth.refreshSession()
+      return Boolean(data.user && !data.user.is_anonymous)
+    }
+    if (!typed.current || !sameAddress(typed.current.email, email)) return false
+    const { error } = await getSupabase().auth.signInWithPassword({ email, password: typed.current.password })
+    return !error
+  }
+
+  async function verifyEmailCode(flow: EmailCodeFlow, email: string, code: string): Promise<WayInResult> {
+    const verify = async (): Promise<WayInResult> => {
+      const { data, error } = await getSupabase().auth.verifyOtp({ email, token: code, type: flow === 'signup' ? 'email' : 'email_change' })
+      if (error || !data.session) {
+        const message = friendlyEmailCodeError(error)
+        const wrong = message === RESET_CODE_FAILED
+        if (!wrong) unansweredCode.current = code
+        if (!wrong || unansweredCode.current !== code || !(await codeWasTaken(flow, email))) return { status: 'error', message }
+      }
+      unansweredCode.current = null
+      lastCode.current = null
+      track({ name: 'email_code_verified', props: { flow } })
+      void setTypedPassword(email)
+      return { status: 'ok' }
+    }
+    if (flow === 'signup') return byEmail(verify)
+    return (await reach()) ? verify() : { status: 'offline' }
+  }
+
+  /**
+   * The password last typed is the one that works (#931): Supabase keeps the first one when an address signs up
+   * twice, and its guide sets a guest's after the code. Most of the time it is there already.
+   */
+  async function setTypedPassword(email: string): Promise<void> {
+    const last = typed.current
+    typed.current = null
+    const userId = now.current.user?.id
+    if (!last || !userId || !sameAddress(last.email, email)) return
+    for (let tries = 0; tries < 2; tries++) {
+      // Someone else may be signed in by the second try.
+      if (now.current.user?.id !== userId) return
+      const { error } = await getSupabase().auth.updateUser({ password: last.password })
+      if (!error || isSamePassword(error)) return
+      console.error('Setting the password after the code failed:', error.message)
+    }
+    if (now.current.user?.id === userId) {
+      showToast("We couldn't check that your password was saved. If it doesn't work next time, use Forgot password?", 'info', LONG_TOAST_MS)
+    }
   }
 
   function sendPasswordReset(email: string): Promise<WayInResult> {
@@ -769,14 +925,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   ): Promise<SignUpResult> {
     if (!(await reach())) return { error: NEEDS_CONNECTION, needsConfirmation: false }
     const trimmedName = displayName?.trim()
-    const { data: result, error } = await getSupabase().auth.updateUser({
-      email,
-      password,
-      data: trimmedName ? { display_name: trimmedName } : undefined,
-    })
+    const before = typed.current
+    if (before && before.name === trimmedName && backToLastCode('guest_save', email)) {
+      typed.current = { email, password, name: trimmedName }
+      return { error: null, needsConfirmation: true }
+    }
+    const change = { email, data: trimmedName ? { display_name: trimmedName } : undefined }
+    let { data: result, error } = await getSupabase().auth.updateUser({ ...change, password })
+    // An earlier try, perhaps with a mistyped address, has set it already: only the address is left to save (#931).
+    if (isSamePassword(error)) ({ data: result, error } = await getSupabase().auth.updateUser(change))
     if (error) return { error: friendlyAuthError(friendlyEmailAuthError(error.message)), needsConfirmation: false }
-    // When Supabase asks to confirm the address, the email waits in new_email.
-    const needsConfirmation = Boolean(result.user?.new_email) && !result.user?.email
+    const needsConfirmation = waitsForCode(result.user)
+    if (needsConfirmation) {
+      typed.current = { email, password, name: trimmedName }
+      noteCodeSent('guest_save', email)
+    }
     return { error: null, needsConfirmation }
   }
 
@@ -847,6 +1010,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(OFFLINE_KEY)
   }
 
+  // For a guest the server's word counts. Opened without it, what the phone noted has to do.
+  const shownUser = session?.user ?? held
+  const guestAddress = !shownUser?.is_anonymous ? undefined : session ? session.user.new_email : savedCode?.email
+  const emailCode: EmailCode | null = !shownUser
+    ? savedCode?.flow === 'signup' ? savedCode : null
+    : !guestAddress
+      ? null
+      : savedCode?.userId === shownUser.id && sameAddress(savedCode.email, guestAddress)
+        ? savedCode
+        : session ? { flow: 'guest_save', email: guestAddress, sentAt: 0, userId: shownUser.id, closed: true } : null
+
   return (
     <AuthContext.Provider
       value={{
@@ -861,7 +1035,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         endedNotice,
         offlineMode: !configured || offlineMode,
         signUp,
-        resendConfirmation,
+        emailCode,
+        emailCodeSentAt: (flow, email) => lastCodeTo(flow, email)?.sentAt ?? null,
+        sendEmailCode,
+        verifyEmailCode,
+        setEmailCodeOpen,
         signIn,
         signInWithOAuth,
         isGuest: Boolean((session?.user ?? held)?.is_anonymous),
