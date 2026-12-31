@@ -1,1 +1,1 @@
-[Search the app name for trademarks](#app-store-listing-421).
+[Ask a trademark lawyer about the app name](#app-store-listing-421) before launch.
