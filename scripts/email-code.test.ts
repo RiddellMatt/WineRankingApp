@@ -44,6 +44,7 @@ const claimed = new Set<string>()
 globalThis.fetch = async (input, init) => {
   const url = String(input instanceof Request ? input.url : input)
   const headers = Object.fromEntries(new Headers(init?.headers))
+  if (navigator.onLine === false) throw new TypeError('Failed to fetch')
   if (url.endsWith('/auth/v1/settings')) return Response.json({})
   if (url.endsWith('/rpc/claim_signup_event')) {
     const { sub } = JSON.parse(Buffer.from(headers.authorization!.split('.')[1]!, 'base64url').toString()) as { sub: string }
@@ -401,8 +402,10 @@ test('the typed password is set before the app opens; when that fails twice, it 
   const app = await signedUpTwice()
   const back = always('PUT user', failed)
   assert.deepEqual(await enter(app), { status: 'ok' })
-  // Two tries for the typed one, then two for one nobody knows.
-  assert.deepEqual([asked('PUT user').length, app.auth.passwordPending, app.auth.loading], [4, true, false])
+  // Two tries for the typed one, then only ones nobody knows: two, and two more once the account is open.
+  const tries = asked('PUT user').map(({ password }) => password === 'secret-two')
+  assert.deepEqual([tries.slice(0, 4), tries.slice(4).includes(true)], [[true, true, false, false], false])
+  assert.deepEqual([app.auth.passwordPending, app.auth.loading], [true, false])
   back()
   assert.equal(await app.auth.updatePassword('secret-three'), null)
   assert.deepEqual(worksWith('ann@example.com', 'secret-one', 'secret-two', 'secret-three'), ['secret-three'])
@@ -590,6 +593,70 @@ test("a password chosen while the random one is still on its way is the one that
   const again = await open()
   assert.equal(await again.auth.updatePassword('secret-three'), null)
   await later(700)
+  assert.deepEqual(worksWith('ann@example.com', 'secret-one', 'secret-three'), ['secret-three'])
+  again.close()
+})
+
+for (const expired of [false, true]) test(`a password saved just as the signal returns is never replaced by the random one (${expired ? 'expired' : 'valid'} session)`, async () => {
+  const first = await signedUpTwice()
+  first.close()
+  const app = await open()
+  const back = always('PUT user', failed)
+  await enter(app)
+  app.close()
+  back()
+  if (expired) {
+    const session = JSON.parse(store.get(SESSION)!) as { access_token: string; expires_at: number }
+    const [head, body, sign] = session.access_token.split('.')
+    const claims = JSON.parse(Buffer.from(body!, 'base64url').toString()) as { exp: number }
+    claims.exp -= 90_000
+    store.set(SESSION, JSON.stringify({ ...session, expires_at: claims.exp, access_token: [head, Buffer.from(JSON.stringify(claims)).toString('base64url'), sign].join('.') }))
+  }
+  let online = false
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online })
+  const again = await open()
+  await later(300)
+  assert.deepEqual([again.auth.away, again.auth.passwordPending], ['offline', true])
+  const writes = asked('PUT user').length
+  online = true
+  slow = 'PUT'
+  assert.equal(await again.auth.updatePassword('secret-three'), null)
+  window.dispatchEvent(new Event('online'))
+  await later(700)
+  assert.deepEqual(asked('PUT user').slice(writes).map(({ password }) => password), ['secret-three'], 'nothing else is written')
+  assert.deepEqual([worksWith('ann@example.com', 'secret-three'), store.has(PENDING)], [['secret-three'], false])
+  again.close()
+  delete (navigator as { onLine?: boolean }).onLine
+})
+
+for (const [when, happens] of [['the connection returns', () => window.dispatchEvent(new Event('online'))], ['the app is in front again', () => page.dispatchEvent(new Event('visibilitychange'))]] as const) test(`the replacement is retried when ${when}, until it succeeds`, async () => {
+  const first = await signedUpTwice()
+  first.close()
+  const app = await open()
+  const back = always('PUT user', failed)
+  await enter(app)
+  app.close()
+  const again = await open()
+  await later()
+  for (let i = 0; i < 2; i++) {
+    const before = asked('PUT user').length
+    happens()
+    await later()
+    assert.ok(asked('PUT user').length > before, 'tried again')
+    assert.deepEqual(notes(), { 'ann@example.com': 'accepted' })
+  }
+  back()
+  happens()
+  await later()
+  assert.deepEqual(notes(), { 'ann@example.com': 'replaced' })
+  nobodyKnows('ann@example.com')
+  const writes = asked('PUT user').length
+  happens()
+  await later()
+  assert.equal(asked('PUT user').length, writes, 'once it succeeded, no more')
+  assert.equal(await again.auth.updatePassword('secret-three'), null)
+  happens()
+  await later()
   assert.deepEqual(worksWith('ann@example.com', 'secret-one', 'secret-three'), ['secret-three'])
   again.close()
 })
