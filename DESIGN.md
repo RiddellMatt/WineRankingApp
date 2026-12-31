@@ -25,7 +25,7 @@ Exported share cards (wine and year) are always the Red look, whatever the app's
 | `--gold` | Rewards: Pro, levels, badges, passport, journeys, challenges, the year recap. Gold on Red, terracotta on White. |
 | `--text`, `--text-dim`, `--text-faint` | Text, from primary to quiet. `--text-faint` still reaches 4.5:1 on cards. |
 | `--type-red` … `--type-fortified` | The colour in the glass: dots and swatches on Stats, the ink of Passport stamps (`src/lib/wineTypeColor.ts`). |
-| `--surface`, `--surface-hover`, `--border` | Cards and their raised or pressed state. There is no `--surface-2`. |
+| `--surface`, `--surface-hover`, `--border` | The few cards that remain (see Shape and spacing), and their raised or pressed state. `--border` is also the thin line between rows. There is no `--surface-2`. |
 
 Status messages are neutral grey, never gold or red, so they don't read as errors.
 
@@ -44,9 +44,10 @@ Store screenshots are the exception for the accent: their captions stand in `--o
 ## Shape and spacing
 
 - Card radius: `--radius` (14px). Pills and chips: 999px.
-- Cards are flat: a surface colour and a 1px border. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the story-style year recap and scroll-edge fades (a short fade to the surface colour at the edge of a scroll box, only while more content is below).
+- **Crisp, not boxed (Matt, 2026-12-31).** Content sits on the page background, in full-strength text (`--text`), and size and spacing show what matters. Rows are separated by a thin line, not each put in a card. Keep a filled card for the one thing on the screen that matters most, or for something that has to stand apart from what's around it, such as a promo or a sheet. `--text-dim` and `--text-faint` are for supporting details, never the name or the score. Buttons aren't grey fills: red for the main one, `--text` on the page for the rest. Selection stays neutral (`--selected-bg`). Screens built before this change over as they are redesigned.
+- Cards are flat: a surface colour and a 1px border. That goes for the few that remain. No glossy bevels, glows or decorative gradients. Gradients are kept only for the brand background, the metal rank medals, the story-style year recap and scroll-edge fades (a short fade to the surface colour at the edge of a scroll box, only while more content is below).
 - **Stats sections sit on the page, not on cards.** Each opens with its finding as the heading; a card there means it can be tapped. Counts are columns, comparisons are distances from the person's average, and a figure resting on one wine is drawn hollow (`src/components/InsightsVisuals.tsx`).
-- **The Passport follows the same rule**, with one object of its own: the stamps lie on a tinted page with fine printed lines, edge to edge. A stamp is inked in the colour of the first wine tried there (the `--type-*` tokens, moved toward `--text` until the words reach 4.5:1) and tilted a little; a key under the stamps says so. Its shape and tilt come from the order the countries were earned, so they stay put as others join. A journey is a ring with one part per wine it takes, filled in `--gold`, and a solid seal once finished; a small chevron says it opens. Parts of a whole are one bar in steps of `--gold`, with the counts under it (`src/components/PassportMarks.tsx`, `WinePassport.tsx`).
+- **The Passport follows the same rule.** The closest journey, friends and places are rows on the page between thin lines, with a chevron where a row opens something. It has one object of its own: the stamps lie on a tinted page with fine printed lines, edge to edge. A stamp is inked in the colour of the first wine tried there (the `--type-*` tokens, moved toward `--text` until the words reach 4.5:1) and tilted a little; a key under the stamps says so. Its shape and tilt come from the order the countries were earned, so they stay put as others join. A journey is a ring with one part per wine it takes, filled in `--gold`, and a solid seal once finished; a small chevron says it opens. Parts of a whole are one bar in steps of `--gold`, with the counts under it (`src/components/PassportMarks.tsx`, `WinePassport.tsx`).
 
 ## Icons
 
