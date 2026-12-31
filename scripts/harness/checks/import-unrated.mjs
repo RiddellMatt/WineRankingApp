@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { closePro, buyPro, goProFromImport, heldNames, importSheet, importTitle, later, looks, pickImport, tap, withImport } from '../check-helpers.mjs'
 import { expireSession } from '../index.mjs'
 
-export const name = 'import: wines without a rating go in only when asked, unrated, after the rated ones, once each, and a file with no ratings column works (#939, #982)'
+export const name = 'import: wines without a rating go in only when asked, unrated, after the rated ones, once each, and a file with no ratings column works (#939, #982, #996)'
 
 const csv = (...lines) => ({ name: 'wines.csv', mimeType: 'text/csv', buffer: Buffer.from(lines.join('\n')) })
 const named = (title, count, more = '') => Array.from({ length: count }, (_, n) => `${title} ${n}${more}`)
@@ -156,5 +156,17 @@ export const check = async () => {
     await button(page, 'Continue').click()
     await importTitle(page, '1 wine from your spreadsheet')
     assert.match(await lead(page), / \| We didn't use “My number” as your rating\. Pick the column$/)
+
+    // Somebody else's scores: no question, named, and theirs to pick on purpose (#996).
+    await button(page, 'Choose a different file').click()
+    await importSheet(page).locator('input[type=file]').setInputFiles(csv('Wine,Critic score', 'Harness Hill,92', 'Harness Creek,88'))
+    await importTitle(page, '2 wines from your spreadsheet')
+    assert.match(await lead(page), / \| We didn't use “Critic score” as your rating\. Pick the column$/)
+    await button(page, 'Pick the column').click()
+    await importTitle(page, 'Which columns are which?')
+    await importSheet(page).locator('select').nth(1).selectOption({ label: 'Critic score' })
+    await button(page, 'Continue').click()
+    await importTitle(page, '2 wines from your spreadsheet')
+    assert.match(await importSheet(page).locator('.import-top').innerText(), /8\.5\/10[\s\S]*7\.5\/10/)
   })
 }

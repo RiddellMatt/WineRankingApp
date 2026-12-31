@@ -36,7 +36,11 @@ Don't download, copy or forward it, and open it no more than you must. **Delete 
 1. Suspend the account.
 2. Move every file concerned (wine photo, profile photo, share card) within its bucket to a new folder `held-` plus a long random string. Storage > the file > Move. The old address can keep working from caches for about an hour, and the new one opens for anyone who has it, so keep the new paths in your own notes only.
 3. Write the old text in the alert's email thread, never the new paths. Then clear text and delete rows as under "Do it", but delete no file: skip every step there that deletes one.
-4. Report it to the [NCMEC CyberTipline](https://report.cybertip.org). Confirm with a lawyer before launch: what we must report, how fast, and how long to keep the files.
+4. Report it to the [NCMEC CyberTipline](https://report.cybertip.org). What [18 U.S.C. 2258A](https://www.law.cornell.edu/uscode/text/18/2258A) asks (Matt took this as our answer on 2026-12-30; read by Claude, no lawyer has checked it, and state law was not looked at):
+   - **What:** apparent child sexual abuse images, and the related crimes the law lists, once we actually know of them. We don't have to scan or monitor.
+   - **How fast:** as soon as reasonably possible. Do it the same day.
+   - **Keep:** everything in the report, and files that give it context, for 1 year after reporting, in a secure place that only people who need it can open. The `held-` folder in step 2 is not that place; the private one (#828) must be ready before launch.
+   - After a real report, call a lawyer.
 
 ## Do it
 
