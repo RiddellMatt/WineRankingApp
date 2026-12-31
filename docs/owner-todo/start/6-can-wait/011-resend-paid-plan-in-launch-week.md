@@ -1,0 +1,1 @@
+- In launch week: [move Resend to a paid plan](#email-sign-up-before-confirm-email-goes-on-931), so sign-up emails do not stop at 100 a day.
