@@ -927,6 +927,8 @@ for (const [flow, { modes, needs, calm }] of Object.entries(STAYS_OPEN)) {
 test('offline-welcome knows each step of the guide by the name of its card, never by "1 of 6", which iOS lists as three texts', () => {
   const body = readFileSync(join(ROOT, 'mobile/flows/offline-welcome.yaml'), 'utf8')
   assert.deepEqual([...body.matchAll(/^ {4}visible: "(.*), \.\*dialog"$/gm)].map(([, name]) => name), USER_GUIDE_STEPS.map(({ title }) => title))
+  // Nor by what lies behind the open guide, which iOS leaves out of its list.
+  assert.doesNotMatch(body.slice(body.indexOf('App tour.*')), /isible: "You.re offline/)
   for (const flow of FLOWS) assert.ok(!/^[^#]*isible: "\d+ of \d+"/m.test(readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')), flow)
 })
 

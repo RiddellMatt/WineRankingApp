@@ -62,10 +62,8 @@ appId: com.northline.decanti
     visible: "Your cellar, .*dialog"
     timeout: 15000
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline').ok}
-- extendedWaitUntil:
-    visible: "You.re offline\\. Some things won.t load.*"
-    timeout: 15000
-# On to the next step only once this one was measured.
+# The pill's text can't be waited for here: iOS lists nothing behind the open guide. The app measures the pill itself,
+# and the flow goes on to the next step only once it did.
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:1').ok}
 - takeScreenshot: guide-1
 - tapOn: "Next"
