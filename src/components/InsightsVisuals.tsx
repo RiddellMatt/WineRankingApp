@@ -1,124 +1,167 @@
 import type { CSSProperties } from 'react'
-import type { BottlePriceBand, PricedBottle, ScoreSpread } from '../lib/insightHero'
-import { allSingles, gapText, wineCount, type GroupDatum } from '../lib/insightGroups'
+import { scoreColumns, type BottlePriceBand, type ScoreColumn, type ScoreSpread } from '../lib/insightHero'
+import { typeMix, wineCount, type GroupDatum } from '../lib/insightGroups'
 import { formatAverageNumber } from '../lib/scoreScale'
+import { PLOT_MIN_IN_BAND } from '../lib/valueInsights'
 import { typeColor } from '../lib/wineTypeColor'
+import { IconChevron } from './icons/UiIcons'
 
-/** Distance between two dots on the same score, and the room a range has for them (px). */
-const DOT_PITCH = 9.5
-const DOT_ROOM = 44
+/** "10 wines", or how many of them the average rests on when that is fewer. */
+const countText = ({ count, rated }: GroupDatum) => `${wineCount(count)}${rated < count ? `, ${rated} scored` : ''}`
 
-/** Wines with the same score sit side by side, closer together when there are many. */
-function dotOffsets(wines: PricedBottle[]): { wine: PricedBottle; offset: number }[] {
-  const byScore = new Map<number, PricedBottle[]>()
-  for (const wine of wines) byScore.set(wine.enjoyment, [...(byScore.get(wine.enjoyment) ?? []), wine])
-  return [...byScore.values()].flatMap((row) => {
-    const pitch = Math.min(DOT_PITCH, DOT_ROOM / Math.max(row.length - 1, 1))
-    return row
-      .sort((a, b) => a.price - b.price)
-      .map((wine, index) => ({ wine, offset: (index - (row.length - 1) / 2) * pitch }))
-  })
-}
+/** Ranges with an average of their own. */
+export const plottedBands = (bands: BottlePriceBand[]) =>
+  bands.filter((band): band is BottlePriceBand & { avg: number } => band.avg != null && band.count >= PLOT_MIN_IN_BAND)
 
 /**
- * Every priced and scored wine as a dot over its price range, with each range's
- * average. The scale starts near the lowest score and says so on the axis:
- * dots compare by position, so it needs no zero.
+ * The average score in each price range, as one line with its figures on it.
+ * A range with a wine or none keeps its place and its count, and breaks the line.
  */
-export function PriceScorePlot({
+export function PriceLine({
   bands,
   sweetSpot,
-  valueId,
-  splurgeId,
+  averageOf,
+  onOpen,
 }: {
   bands: BottlePriceBand[]
   sweetSpot: string | null
-  valueId?: string
-  splurgeId?: string
+  /** What the averages are of, for VoiceOver: "average" or "average enjoyment". */
+  averageOf: string
+  onOpen: (band: BottlePriceBand) => void
 }) {
-  const lowest = Math.min(...bands.flatMap((band) => band.wines.map((wine) => wine.enjoyment)))
-  const step = lowest >= 6 ? 1 : 2
-  const floor = Math.min(6, Math.floor(lowest / step) * step)
-  const at = (score: number) => `${((score - floor) / (10 - floor)) * 100}%`
-  const ticks: number[] = []
-  for (let tick = floor; tick <= 10; tick += step) ticks.push(tick)
+  // Ranges before the cheapest wine and after the dearest say nothing.
+  const first = bands.findIndex((band) => band.count > 0)
+  const last = bands.findLastIndex((band) => band.count > 0)
+  const shown = bands.slice(first, last + 1)
+  const averages = plottedBands(shown).map((band) => band.avg)
+  const low = Math.min(...averages)
+  // At least a point from bottom to top, so small differences look small.
+  const reach = Math.max(1, Math.max(...averages) - low)
+  const spare = (reach - (Math.max(...averages) - low)) / 2
+  const points = shown.map((band, index) => ({
+    band,
+    x: ((index + 0.5) / shown.length) * 100,
+    y: band.avg != null && band.count >= PLOT_MIN_IN_BAND ? ((band.avg - low + spare) / reach) * 100 : null,
+  }))
+  const runs: string[][] = [[]]
+  for (const { x, y } of points) {
+    if (y == null) runs.push([])
+    else runs[runs.length - 1]!.push(`${x},${100 - y}`)
+  }
 
   return (
-    <div className="price-plot">
-      <div className="price-plot-grid" aria-hidden="true">
-        {ticks.map((tick) => (
-          <div className="price-plot-line" style={{ bottom: at(tick) }} key={tick}>
-            <span>{tick}</span>
-          </div>
-        ))}
-      </div>
-      <ol role="list" className="price-plot-bands" aria-label="Average enjoyment by bottle price">
-        {bands.map((band) => (
-          <li className={`price-band${band.label === sweetSpot ? ' is-sweet' : ''}`} key={band.label}>
-            <div className="price-band-plot" aria-hidden="true">
-              {/* One wine is not an average: its dot says it all. */}
-              {band.avg != null && band.count > 1 && (
-                <span className="price-average" style={{ bottom: at(band.avg) }} />
-              )}
-              {dotOffsets(band.wines).map(({ wine, offset }) => {
-                // One wine can be both: it gets both marks.
-                const marks = [wine.id === splurgeId && ' is-splurge', wine.id === valueId && ' is-value'].filter(Boolean)
-                return (marks.length ? marks : ['']).map((mark) => (
-                  <span
-                    className={`price-dot${mark}${marks.length > 1 ? ' is-both' : ''}`}
-                    style={{ bottom: at(wine.enjoyment), left: `calc(50% + ${offset}px)` }}
-                    key={`${wine.id}${mark}`}
-                  />
-                ))
-              })}
-            </div>
-            <span className="price-band-label">{band.label}</span>
-            <span className="price-band-avg">
-              {band.avg != null && (
-                <>
-                  {formatAverageNumber(band.avg)}
-                  <span className="visually-hidden">
-                    {band.label === sweetSpot ? ' out of 10, your sweet spot,' : ' out of 10,'}
-                  </span>
-                </>
-              )}
+    <div className="price-line" style={{ '--ranges': shown.length } as CSSProperties}>
+      <div className={`price-line-plot${sweetSpot ? ' has-sweet' : ''}`} aria-hidden="true">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+          {runs.filter((run) => run.length > 1).map((run) => (
+            <polyline points={run.join(' ')} key={run[0]} />
+          ))}
+        </svg>
+        {points.map(({ band, x, y }, index) => {
+          if (y == null) return null
+          const sweet = band.label === sweetSpot
+          const sides = [points[index - 1]?.y, points[index + 1]?.y].filter((side) => side != null)
+          // In a dip the line rises on either side, so the figure goes under the point.
+          const dip = !sweet && sides.length > 0 && sides.every((side) => side > y)
+          return (
+            <span
+              className={`price-point${sweet ? ' is-sweet' : ''}${dip ? ' is-dip' : ''}`}
+              style={{ left: `${x}%`, bottom: `${y}%` }}
+              key={band.label}
+            >
+              <span className="price-point-avg">{formatAverageNumber(band.avg!)}</span>
+              {sweet && <span className="price-point-sweet">Sweet spot</span>}
             </span>
-            <span className="price-band-count">{band.count === 0 ? 'No wines' : wineCount(band.count)}</span>
-          </li>
-        ))}
+          )
+        })}
+      </div>
+      <ol role="list" className="price-ranges">
+        {shown.map((band) => {
+          const spoken = [
+            `${band.label} a bottle`,
+            band.avg != null && band.count >= PLOT_MIN_IN_BAND && `${averageOf} ${formatAverageNumber(band.avg)}`,
+            band.count === 0 ? 'no wines' : wineCount(band.count),
+            band.label === sweetSpot && 'your sweet spot',
+          ].filter(Boolean)
+          const text = (
+            <>
+              <span className="price-range-label">
+                {band.label}
+                {band.count > 0 && <IconChevron />}
+              </span>
+              <span className="price-range-count">{band.count === 0 ? 'No wines' : wineCount(band.count)}</span>
+            </>
+          )
+          return (
+            <li key={band.label}>
+              {band.count === 0 ? (
+                <span className="price-range">{text}</span>
+              ) : (
+                <button type="button" className="price-range" aria-label={spoken.join(', ')} onClick={() => onOpen(band)}>
+                  {text}
+                </button>
+              )}
+            </li>
+          )
+        })}
       </ol>
     </div>
   )
 }
 
-/** How many wines landed on each whole score, 1 to 10. Scores are counted, so columns, not a line. */
-export function ScoreColumns({ spread, showPeaks }: { spread: ScoreSpread; showPeaks: boolean }) {
-  const most = Math.max(...spread.counts, 1)
+export const columnLabel = ({ from, to }: ScoreColumn) => (from === to ? String(to) : `${from}–${to}`)
+
+/** How many wines landed on each whole score. Scores are counted, so columns, not a line. */
+export function ScoreColumns({
+  spread,
+  peaks,
+  onOpen,
+}: {
+  spread: ScoreSpread
+  peaks: number[]
+  onOpen: (column: ScoreColumn) => void
+}) {
+  const columns = scoreColumns(spread)
+  const most = Math.max(...columns.map((column) => column.count), 1)
   // A small cellar gets a low chart, not one wine as a tall column.
-  const room = Math.min(most * 26, 104)
+  const room = Math.min(most * 24, 180)
   return (
     <ol
       role="list"
       className="score-columns"
       aria-label="Wines on each score"
-      style={{ '--column-room': `${room}px` } as CSSProperties}
+      style={{ '--column-room': `${room}px`, '--columns': columns.length } as CSSProperties}
     >
-      {spread.counts.map((count, index) => {
-        const score = index + 1
-        return (
-          <li className={`score-column${showPeaks && spread.peaks.includes(score) ? ' is-peak' : ''}`} key={score}>
-            <span className="visually-hidden">{`Score ${score}: ${wineCount(count)}`}</span>
+      {columns.map((column) => {
+        const label = columnLabel(column)
+        const spoken = `Score ${label.replace('–', ' to ')}: ${wineCount(column.count)}`
+        const drawing = (
+          <>
             <span className="score-column-plot" aria-hidden="true">
-              {count > 0 && (
+              {column.count > 0 && (
                 <>
-                  <span className="score-column-count">{count}</span>
-                  <span className="score-column-bar" style={{ height: `${(count / most) * room}px` }} />
+                  <span className="score-column-count">{column.count}</span>
+                  <span className="score-column-bar" style={{ height: `${(column.count / most) * room}px` }} />
                 </>
               )}
             </span>
             <span className="score-column-label" aria-hidden="true">
-              {score}
+              {label}
             </span>
+          </>
+        )
+        return (
+          <li className={peaks.includes(column.to) ? 'is-peak' : undefined} key={label}>
+            {column.count > 0 ? (
+              <button type="button" className="score-column" aria-label={spoken} onClick={() => onOpen(column)}>
+                {drawing}
+              </button>
+            ) : (
+              <span className="score-column">
+                <span className="visually-hidden">{spoken}</span>
+                {drawing}
+              </span>
+            )}
           </li>
         )
       })}
@@ -126,102 +169,62 @@ export function ScoreColumns({ spread, showPeaks }: { spread: ScoreSpread; showP
   )
 }
 
-/** The cellar's mix as one bar. The table under it names every type and its count. */
-export function TypeMixBar({ data }: { data: GroupDatum[] }) {
+/** The cellar's mix as one bar, each part with its name on it. */
+export function TypeMixBar({ groups }: { groups: GroupDatum[] }) {
+  const parts = typeMix(groups)
   return (
-    <div className="type-mix" aria-hidden="true">
-      {data.map((d) => (
-        <span key={d.label} style={{ flexGrow: d.count, background: typeColor(d.label) }} />
-      ))}
-    </div>
+    <>
+      <div className="type-mix" aria-hidden="true">
+        {parts.map(({ label, count }) => (
+          <span key={label} style={{ flexGrow: count, '--part': typeColor(label) } as CSSProperties}>
+            {label}
+          </span>
+        ))}
+      </div>
+      <p className="visually-hidden">{parts.map(({ label, count }) => `${label}: ${wineCount(count)}`).join(', ')}.</p>
+    </>
   )
 }
 
-/** Below this many scored wines, "above your average" says nothing. */
-const SCALE_MIN_RATED = 3
-
-/**
- * Groups with their count and average score. The bar is the distance from the
- * person's own average, because averages of 7 to 9 look alike from zero.
- */
-export function AverageTable({
-  name,
-  caption,
-  data,
-  overall,
-  ratedTotal,
-  reach,
-  swatches = false,
+/** Groups with their number of wines and their average. A row opens its wines. */
+export function GroupRows({
+  groups,
+  bars = false,
+  onOpen,
 }: {
-  name: string
-  caption: string
-  data: GroupDatum[]
-  overall: number
-  ratedTotal: number
-  /** The distance from the average that fills half the column, shared by all tables. */
-  reach: number
-  swatches?: boolean
+  groups: GroupDatum[]
+  /** Draws the number of wines as a bar beside it. */
+  bars?: boolean
+  onOpen: (group: GroupDatum) => void
 }) {
-  // One wine each: a list of single scores, so no bars, no averages, no repeated count.
-  const singles = !swatches && allSingles(data)
-  const scale = !singles && ratedTotal >= SCALE_MIN_RATED && data.length > 1
+  const most = Math.max(...groups.map((group) => group.count))
   return (
-    <table className="insight-table">
-      <caption className="visually-hidden">{caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{name}</th>
-          {scale && (
-            <th scope="col" className="is-scale">
-              Against your average
-            </th>
-          )}
-          <th scope="col" className="is-figure">
-            {singles ? 'Score' : 'Average'}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {data.map((d) => {
-          const gap = d.avg - overall
-          const shown = gapText(d.avg, overall)
-          return (
-            <tr key={d.label}>
-              <th scope="row">
-                {swatches && (
-                  <span className="type-swatch" style={{ background: typeColor(d.label) }} aria-hidden="true" />
-                )}
-                {d.label}
-                {!singles && (
-                  <span className="insight-table-count">
-                    {wineCount(d.count)}
-                    {d.rated > 0 && d.rated < d.count ? `, ${d.rated} scored` : ''}
-                  </span>
-                )}
-              </th>
-              {scale && (
-                <td className="is-scale">
-                  {d.rated > 0 && (
-                    <>
-                      {shown !== '0.0' && <span
-                        className={`average-bar${gap < 0 ? ' is-below' : ''}${d.rated === 1 ? ' is-single' : ''}`}
-                        style={{ width: `${Math.min(Math.abs(gap) / reach, 1) * 46}%` }}
-                        aria-hidden="true"
-                      />}
-                      <span className="visually-hidden">
-                        {shown === '0.0' ? 'the same' : `${shown} ${gap < 0 ? 'below' : 'above'}`}
-                      </span>
-                    </>
-                  )}
-                </td>
-              )}
-              <td className={`is-figure${d.rated > 0 ? '' : ' is-missing'}`}>
-                {d.rated > 0 ? formatAverageNumber(d.avg) : 'No score'}
-              </td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
+    <div className="group-rows">
+      <p className="group-rows-head" aria-hidden="true">
+        Average
+      </p>
+      <ol role="list">
+        {groups.map((group) => (
+          <li key={group.label}>
+            <button
+              type="button"
+              className="group-row"
+              aria-label={`${group.label}, ${countText(group)}, average ${formatAverageNumber(group.avg)}`}
+              onClick={() => onOpen(group)}
+            >
+              <span className="group-row-copy">
+                <span className="group-row-name">{group.label}</span>
+                <span className="group-row-count">
+                  {bars && <span className="group-row-bar" style={{ width: `${(group.count / most) * 45}%` }} />}
+                  <span>{countText(group)}</span>
+                </span>
+              </span>
+              <span className="group-row-avg">{formatAverageNumber(group.avg)}</span>
+              <IconChevron size={18} />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }

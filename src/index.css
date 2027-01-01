@@ -4201,31 +4201,59 @@ html.app-scroll-locked.native-app .content {
 /* ── Stats ────────────────────────────────────────────── */
 
 .insights {
+  /* Ink on the type colours: the theme's darkest on a tint of its lightest. */
+  --mix-ink: var(--bg);
+  --mix-light: var(--text);
+  --mix-share: 82%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2.5rem;
+  gap: 1rem;
   font-variant-numeric: tabular-nums;
+}
+
+[data-theme='light'] .insights {
+  --mix-ink: var(--text);
+  --mix-light: var(--bg);
+  --mix-share: 58%;
 }
 
 .insights h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-20);
+  /* Past 10.5vw a long grape's name would break in two. */
+  font-size: min(var(--fs-34), 10.5vw);
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.15;
   text-wrap: balance;
   overflow-wrap: break-word;
+  outline: none;
 }
 
-.insights p {
+.insights p,
+.insights ol {
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
+.insight-lead,
 .insight-note {
-  font-size: var(--fs-13);
-  line-height: 1.45;
+  font-size: var(--fs-15);
+  line-height: 1.4;
   color: var(--text-dim);
   text-wrap: pretty;
+}
+
+.insight-text {
+  font-size: var(--fs-17);
+  line-height: 1.4;
+  color: var(--text-dim);
+  text-wrap: pretty;
+}
+
+.insight-text strong {
+  font-weight: 700;
+  color: var(--text);
 }
 
 .insight-section {
@@ -4233,255 +4261,230 @@ html.app-scroll-locked.native-app .content {
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   min-width: 0;
+  margin-top: 0.5rem;
 }
 
-.insight-head {
+.insight-figure {
   display: grid;
-  gap: 0.3rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
 }
 
-/* The answer first: the finding, the two averages, the wines behind them. */
-.insight-lead {
-  font-size: var(--fs-15);
-  line-height: 1.4;
-  color: var(--text-dim);
+/* The findings to choose from. Wider than the phone at large text: it scrolls. */
+.stats-tabs {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
 }
 
-.insight-lead strong {
-  font-weight: 700;
-  color: var(--text);
-}
-
-.insight-answer {
-  gap: 0.9rem;
-}
-
-.insights .insight-answer h2 {
-  font-size: var(--fs-24);
-  line-height: 1.2;
-}
-
-.insight-versus {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-}
-
-.insight-versus > div {
+.stats-tabs-row {
+  /* The chosen button is placed from its offset in here. */
+  position: relative;
   display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
+  padding: 3px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-radius: inherit;
 }
 
-.insight-versus > div + div {
-  padding-left: 1rem;
-  border-left: 1px solid var(--border);
+.stats-tabs-row::-webkit-scrollbar {
+  display: none;
 }
 
-.insight-versus dt {
-  font-size: var(--fs-13);
-  line-height: 1.35;
-  color: var(--text-dim);
+.stats-tabs-row button {
+  flex: 1 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    scale var(--dur-fast) var(--ease-spring);
 }
 
-.insight-versus dt > span {
-  display: block;
+.stats-tabs-row button[aria-pressed='true'] {
+  background: var(--selected-bg);
 }
 
-.insight-versus dd {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-34);
+.stats-tabs-row button:active {
+  scale: var(--press-scale);
+}
+
+.stats-tabs-row button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
+}
+
+.stats-tabs.has-after .stats-tabs-row {
+  -webkit-mask-image: linear-gradient(to left, transparent 1.4rem, #000 3.6rem);
+  mask-image: linear-gradient(to left, transparent 1.4rem, #000 3.6rem);
+}
+
+.stats-tabs.has-before .stats-tabs-row {
+  -webkit-mask-image: linear-gradient(to right, transparent 1.4rem, #000 3.6rem);
+  mask-image: linear-gradient(to right, transparent 1.4rem, #000 3.6rem);
+}
+
+.stats-tabs.has-before.has-after .stats-tabs-row {
+  -webkit-mask-image: linear-gradient(to right, transparent 1.4rem, #000 3.6rem calc(100% - 3.6rem), transparent calc(100% - 1.4rem));
+  mask-image: linear-gradient(to right, transparent 1.4rem, #000 3.6rem calc(100% - 3.6rem), transparent calc(100% - 1.4rem));
+}
+
+.stats-tabs > .ui-icon {
+  position: absolute;
+  top: 50%;
+  color: var(--text);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.stats-tabs-after {
+  right: 0.5rem;
+}
+
+.stats-tabs > .stats-tabs-before {
+  left: 0.5rem;
+  transform: translateY(-50%) rotate(180deg);
+}
+
+/* Average by price range. Sizes of marks are px: they are drawing, not text. */
+.price-line {
+  /* A range's share of the screen: figures and labels stop growing at it. */
+  --range-figure: min(var(--fs-22), calc(38vw / var(--ranges)));
+  --range-text: min(var(--fs-15), calc(20.4vw / var(--ranges)));
+}
+
+.price-line-plot {
+  position: relative;
+  height: 100px;
+  margin: calc(var(--range-figure) * 1.2 + 14px) 0 calc(var(--range-figure) * 1.2 + 14px);
+}
+
+.price-line-plot.has-sweet {
+  margin-bottom: 3.6rem;
+}
+
+.price-line-plot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.price-line-plot polyline {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.price-point {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--bg);
+  transform: translate(-50%, 50%);
+}
+
+.price-point.is-sweet {
+  width: 20px;
+  height: 20px;
+  background: var(--accent);
+}
+
+.price-point > span {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* The figure clears the line behind it. */
+.price-point-avg {
+  bottom: calc(100% + 5px);
+  padding: 0 0.15rem;
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: var(--range-figure);
   font-weight: 700;
   line-height: 1.1;
 }
 
-/* Price against enjoyment. Sizes of marks are px: they are drawing, not text. */
-.price-plot {
-  --plot-height: 156px;
-  --axis: 1.4rem;
-  position: relative;
-  margin-top: 0.5rem;
-  padding-left: var(--axis);
+.price-point.is-dip .price-point-avg {
+  top: calc(100% + 5px);
+  bottom: auto;
 }
 
-.price-plot-grid {
-  position: absolute;
-  inset: 0 0 auto;
-  height: var(--plot-height);
-}
-
-.price-plot-line {
-  position: absolute;
-  right: 0;
-  left: var(--axis);
-  border-top: 1px solid var(--border);
-}
-
-.price-plot-line > span {
-  position: absolute;
-  right: 100%;
-  width: var(--axis);
-  font-size: var(--fs-11);
-  line-height: 1;
-  color: var(--text-faint);
-  transform: translateY(-50%);
-}
-
-.price-plot-bands {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-template-rows: var(--plot-height) auto auto auto;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.price-band {
-  display: grid;
-  grid-row: span 4;
-  grid-template-rows: subgrid;
-  justify-items: center;
-  text-align: center;
+.price-point-sweet {
+  top: calc(100% + 5px);
+  width: max-content;
+  max-width: calc(86vw / var(--ranges));
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.9rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: min(var(--fs-13), calc(22vw / var(--ranges)));
+  font-weight: 600;
   line-height: 1.25;
+  text-align: center;
 }
 
-.price-band.is-sweet {
-  border-radius: 0 0 10px 10px;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-}
-
-.price-band-plot {
-  position: relative;
-  width: 100%;
-}
-
-.price-band-label {
-  align-self: end;
-  padding: 0.6rem 0.1rem 0;
-  /* Five columns share the width: past 3.5vw a range would break in two. */
-  font-size: min(var(--fs-12), 3.5vw);
-  color: var(--text-dim);
-}
-
-.price-band-avg {
-  padding-top: 0.1rem;
-  font-size: var(--fs-17);
-  font-weight: 700;
-}
-
-.price-band-count {
-  padding: 0 0.1rem 0.5rem;
-  font-size: var(--fs-12);
-  color: var(--text-faint);
-}
-
-.price-average {
-  /* Over the dots, so a crowded range keeps its average. */
-  z-index: 1;
-  position: absolute;
-  right: 5px;
-  left: 5px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-  transform: translateY(50%);
-}
-
-.price-dot {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-dim);
-  box-shadow: 0 0 0 1.5px var(--bg);
-  transform: translate(-50%, 50%);
-}
-
-/* The two wines named under the chart, marked the same way in both places. */
-.price-dot.is-value,
-.insight-mark.is-value {
-  z-index: 2;
-  width: 13px;
-  height: 13px;
-  border: 3.5px solid var(--text);
-  background: var(--bg);
-}
-
-.price-dot.is-splurge,
-.insight-mark.is-splurge {
-  z-index: 2;
-  width: 11px;
-  height: 11px;
-  border-radius: 1px;
-  background: var(--text);
-  transform: translate(-50%, 50%) rotate(45deg);
-}
-
-/* One wine with both marks: the ring goes round the diamond. */
-.price-dot.is-value.is-both {
-  width: 21px;
-  height: 21px;
-  border-width: 2.5px;
-}
-
-.price-dot.is-splurge.is-both {
-  z-index: 3;
-}
-
-.insight-key {
+.insights .price-ranges {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 1rem;
-  font-size: var(--fs-13);
-  color: var(--text-dim);
 }
 
-.insight-plot-title + .price-plot {
-  margin-top: 0;
+.price-ranges > li {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
-.insight-key .insight-mark {
-  flex: none;
-}
-
-.insight-key > span {
-  display: inline-flex;
+.price-range {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.45rem;
-}
-
-.insight-key-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-dim);
-}
-
-.insight-key-average {
-  width: 18px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-
-.insight-key-sweet {
-  width: 12px;
-  height: 14px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--text) 20%, transparent);
-}
-
-.insight-sweet {
-  font-size: var(--fs-15);
-  line-height: 1.4;
-  color: var(--text-dim);
-  text-wrap: pretty;
-}
-
-.insight-sweet strong {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.3rem 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   color: var(--text);
+  font: inherit;
+  font-size: var(--range-text);
+  line-height: 1.3;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.price-range-label {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.price-range-label .ui-icon {
+  flex: none;
+  width: 0.85em;
+  height: 0.85em;
+  color: var(--text-dim);
+}
+
+.price-range-count {
+  font-size: min(var(--fs-13), 1em);
+  color: var(--text-dim);
 }
 
 /* The one card: two rows that open their lists. */
@@ -4494,7 +4497,7 @@ html.app-scroll-locked.native-app .content {
 
 .stat-feature {
   display: grid;
-  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
@@ -4512,6 +4515,11 @@ html.app-scroll-locked.native-app .content {
   border-top: 1px solid var(--border);
 }
 
+button.price-range:active,
+button.score-column:active,
+.group-row:active,
+.insight-tip:active,
+.insight-more:active,
 .stat-feature:active {
   background: var(--surface-hover);
 }
@@ -4522,52 +4530,56 @@ html.app-scroll-locked.native-app .content {
   }
 }
 
+button.price-range:focus-visible,
+button.score-column:focus-visible,
+.group-row:focus-visible,
+.insight-tip:focus-visible,
+.insight-more:focus-visible,
 .stat-feature:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: -3px;
   border-radius: var(--radius);
 }
 
-.stat-feature .ui-icon {
-  color: var(--text-faint);
-}
-
-.insight-mark {
-  justify-self: center;
-  border-radius: 50%;
-}
-
-.insight-mark.is-value {
-  background: transparent;
-}
-
-.insight-mark.is-splurge {
-  transform: rotate(45deg);
+.insights .stat-feature .ui-icon,
+.group-row .ui-icon,
+.insight-tip .ui-icon {
+  flex: none;
+  color: var(--text-dim);
 }
 
 .insight-pick-name {
   display: block;
-  font-size: var(--fs-16);
+  font-size: var(--fs-17);
   font-weight: 600;
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .insight-pick-why {
   display: block;
-  margin-top: 0.1rem;
   font-size: var(--fs-13);
   line-height: 1.4;
   color: var(--text-dim);
 }
 
 /* How many wines on each whole score: separate columns, counts on top. */
-.score-columns {
+.insights .score-columns {
   display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   text-align: center;
+}
+
+.score-column {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .score-column-plot {
@@ -4575,164 +4587,149 @@ html.app-scroll-locked.native-app .content {
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  height: calc(var(--column-room) + 1.4rem);
+  height: calc(var(--column-room) + 1.7rem);
   border-bottom: 1px solid var(--text-faint);
 }
 
 .score-column-count {
-  font-size: var(--fs-13);
-  font-weight: 600;
-  line-height: 1.4rem;
+  font-size: var(--fs-17);
+  font-weight: 700;
+  line-height: 1.7rem;
 }
 
 .score-column-bar {
-  width: min(24px, 100% - 6px);
-  border-radius: 2px 2px 0 0;
+  width: calc(100% - 10px);
+  border-radius: 4px 4px 0 0;
   background: var(--text-faint);
 }
 
-.score-column.is-peak .score-column-bar {
+.is-peak .score-column-bar {
   background: var(--accent);
 }
 
 .score-column-label {
   display: block;
   padding-top: 0.35rem;
-  font-size: var(--fs-12);
+  font-size: var(--fs-15);
   color: var(--text-dim);
 }
 
-/* What you drink: one bar for the mix, then the same table as places and grapes. */
+/* The mix: each part has its name on it, and is never narrower than it. */
 .type-mix {
   display: flex;
   gap: 2px;
-  height: 20px;
-  border-radius: 4px;
+  border-radius: 6px;
   overflow: hidden;
 }
 
 .type-mix > span {
-  flex-basis: 0;
-  min-width: 4px;
-}
-
-.type-swatch {
-  display: inline-block;
-  width: 0.65rem;
-  height: 0.65rem;
-  margin-right: 0.5rem;
-  border-radius: 2px;
-}
-
-.insight-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
+  flex: 1 0 0;
+  min-width: max-content;
+  padding: 0.45rem min(0.6rem, 2.4vw);
+  background: color-mix(in srgb, var(--part) var(--mix-share), var(--mix-light));
+  color: var(--mix-ink);
+  /* Four long names still fit side by side. */
+  font-size: min(var(--fs-15), 4.2vw);
+  font-weight: 600;
   line-height: 1.3;
 }
 
-.insight-table thead th {
-  padding: 0 0 0.5rem;
-  font-size: var(--fs-12);
-  font-weight: 500;
-  color: var(--text-dim);
-  text-align: left;
-  vertical-align: bottom;
-}
-
-.insight-table .is-scale {
-  position: relative;
-  width: 29%;
-  text-align: center;
-}
-
-.insight-table .is-figure {
-  width: 21%;
-  text-align: right;
-}
-
-/* Two figure columns side by side need a gap, and the room for it. */
-.insight-table .is-figure + .is-figure {
-  width: 26%;
-  padding-left: 0.5rem;
-}
-
-.insight-table tbody th,
-.insight-table tbody td {
-  height: 44px;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--border);
-}
-
-.insight-table tbody th {
-  padding-right: 0.75rem;
+/* Types, countries and grapes: the number of wines, then the average. */
+.insights .group-rows-head {
+  padding: 0 28px 0.4rem 0;
   font-size: var(--fs-15);
-  font-weight: 600;
+  line-height: 1.3;
+  text-align: right;
+  color: var(--text-dim);
+}
+
+.group-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 0.6rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
   text-align: left;
-  overflow-wrap: break-word;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.insight-table-count {
+.group-row-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.group-row-name {
   display: block;
-  font-size: var(--fs-13);
-  font-weight: 400;
-  color: var(--text-dim);
-}
-
-.insight-table tbody .is-figure {
   font-size: var(--fs-17);
-  font-weight: 700;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
-.insight-table tbody .is-figure.is-missing {
-  font-size: var(--fs-13);
-  font-weight: 400;
+.group-row-count {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--fs-15);
+  line-height: 1.4;
   color: var(--text-dim);
 }
 
-/* The person's average runs down the table; bars leave it to either side. */
-.insight-table tbody .is-scale::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  border-left: 1px solid var(--text-faint);
-}
-
-.average-bar {
-  position: absolute;
-  top: calc(50% - 5px);
-  left: 50%;
+.group-row-bar {
+  flex: none;
   height: 10px;
   min-width: 2px;
-  border: 1.5px solid var(--accent);
-  border-radius: 0 2px 2px 0;
-  background: var(--accent);
-}
-
-.average-bar.is-below {
-  right: 50%;
-  left: auto;
-  border-color: var(--text-faint);
-  border-radius: 2px 0 0 2px;
+  border-radius: 3px;
   background: var(--text-faint);
 }
 
-.average-bar.is-single {
+.group-row-avg {
+  font-size: var(--fs-22);
+  font-weight: 700;
+}
+
+.insight-more,
+.insight-tip {
+  min-height: 48px;
+  padding: 0.5rem 0;
+  border: 0;
   background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.insight-breakdowns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2.5rem;
+/* One line to a finding on another tab. */
+.insight-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  border-block: 1px solid var(--border);
 }
 
-@media (min-width: 700px) {
-  .insight-breakdowns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+/* The figure a list on Stats was opened from is made of these. */
+.stats-wine-score {
+  flex: none;
+  font-size: var(--fs-17);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-wine-score.is-missing {
+  font-size: var(--fs-13);
+  font-weight: 400;
+  color: var(--text-dim);
 }
 
 .empty.locked {

@@ -1,129 +1,53 @@
-import { compositeScore, wineEnjoyment } from './ranking'
-import { shownAverage } from './scoreScale'
-import { resolveWinePrices } from './winePrice'
-import type { RankingPreference, Wine } from '../types'
+import type { BottlePriceBand } from './insightHero'
 
 /**
- * Value insights on Stats (Pro, DEVELOPMENT_PLAN #33): does spending more
- * buy more enjoyment for this person, and where do they find great wine for
- * less? Bottle prices only; glass prices aren't comparable.
+ * Value on Stats (Pro, DEVELOPMENT_PLAN #33): does spending more buy more
+ * enjoyment for this person? Bottle prices only, in the same ranges as the
+ * chart, so the headline can't say one thing and the figures another (#1116).
  */
-export const VALUE_MIN_PRICED = 6
-export const VALUE_MIN_IN_GROUP = 2
-/** Wines needed on each side of the price split before comparing them. */
-export const VERDICT_MIN_PER_SIDE = 3
 
-interface Priced {
-  wine: Wine
-  price: number
-  enjoyment: number
-}
+/** Scored wines a price range needs before anything is claimed about it. */
+export const VERDICT_MIN_IN_BAND = 3
+/** Scored wines a price range needs before it has an average of its own. */
+export const PLOT_MIN_IN_BAND = 2
+/** Averages closer than this count as the same. */
+export const SAME_WITHIN = 0.3
 
-function priced(wines: Wine[]): Priced[] {
-  return wines.flatMap((wine) => {
-    if (wine.status === 'wishlist') return []
-    const price = resolveWinePrices(wine).bottlePrice
-    const enjoyment = wineEnjoyment(wine)
-    if (price == null || price <= 0 || enjoyment <= 0) return []
-    return [{ wine, price, enjoyment }]
-  })
-}
+/** To the hundredth: averages can sit on a quarter step, so 0.25 must not round up to 0.3. */
+export const gapBetween = (a: number, b: number) => Math.round((a - b) * 100) / 100
 
-const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length
+type Averaged = BottlePriceBand & { avg: number }
+const atLeast = (bands: BottlePriceBand[], count: number) =>
+  bands.filter((band): band is Averaged => band.avg != null && band.count >= count)
 
-export interface PriceVerdict {
-  /** Bottles under this price are "cheaper", the rest "pricier". */
-  split: number
-  cheaperAvg: number
-  pricierAvg: number
-  cheaperCount: number
-  pricierCount: number
-  /** The finding alone: the averages and counts behind it stand next to it. */
-  sentence: string
-}
-
-/** Split the priced bottles at the median price and compare enjoyment. */
-export function priceVerdict(wines: Wine[]): PriceVerdict | null {
-  const rows = priced(wines).sort((a, b) => a.price - b.price)
-  if (rows.length < VALUE_MIN_PRICED) return null
-  const middle = rows[Math.floor(rows.length / 2)]!.price
-  // A round number people read easily, then the median itself, then the price that
-  // splits the rest most evenly: whichever first leaves enough wines on each side.
-  const balance = (price: number) => Math.abs(rows.filter((r) => r.price < price).length - rows.length / 2)
-  const others = [...new Set(rows.map((r) => r.price))].sort((a, b) => balance(a) - balance(b))
-  const split = [Math.max(5, Math.round(middle / 5) * 5), middle, ...others].find((price) => {
-    const under = rows.filter((r) => r.price < price).length
-    return under >= VERDICT_MIN_PER_SIDE && rows.length - under >= VERDICT_MIN_PER_SIDE
-  })
-  if (split == null) return null
-  const cheaper = rows.filter((r) => r.price < split)
-  const pricier = rows.filter((r) => r.price >= split)
-  const cheaperAvg = shownAverage(mean(cheaper.map((r) => r.enjoyment)))
-  const pricierAvg = shownAverage(mean(pricier.map((r) => r.enjoyment)))
-  // To the hundredth: averages can sit on a quarter step, so 0.25 must not round up to 0.3.
-  const gap = Math.round((pricierAvg - cheaperAvg) * 100) / 100
-  let sentence: string
-  if (gap <= -0.3) sentence = 'You enjoy cheaper bottles more'
-  else if (gap < 0.3) sentence = `You enjoy bottles under $${formatPrice(split)} as much as pricier ones`
-  else if (gap < 1) sentence = 'Pricier bottles score a little higher for you'
-  else sentence = 'Spending more pays off for you'
-  return {
-    split,
-    cheaperAvg,
-    pricierAvg,
-    cheaperCount: cheaper.length,
-    pricierCount: pricier.length,
-    sentence,
-  }
-}
-
-export interface ValueGroup {
-  label: string
-  count: number
-  avg: number
-  avgPrice: number
-}
+const bottles = (label: string) =>
+  label.startsWith('Under') ? `bottles ${label.replace('Under', 'under')}` : `${label} bottles`
 
 /**
- * Regions or grapes this person scores at or above their usual score while
- * paying less than their average price, cheapest first: "great wine for less".
- * Scores are the cellar's, over every scored wine, so they agree with the
- * place and grape tables on Stats.
+ * How price and enjoyment go together, or null while nothing holds: too few
+ * ranges with enough wines, or a figure on the chart that would argue with it.
  */
-export function greatForLess(
-  wines: Wine[],
-  by: 'region' | 'varietal',
-  rankingPreference: RankingPreference,
-  limit = 3,
-): ValueGroup[] {
-  const rows = priced(wines)
-  if (rows.length < VALUE_MIN_PRICED) return []
-  const prices = new Map(rows.map((r) => [r.wine, r.price]))
-  const overallPrice = mean(rows.map((r) => r.price))
-  const scored = wines
-    .map((wine) => ({ wine, score: compositeScore(wine, rankingPreference), price: prices.get(wine) }))
-    .filter((r) => r.score > 0)
-  const overall = mean(scored.map((r) => r.score))
-  const groups = new Map<string, typeof scored>()
-  for (const row of scored) {
-    const label = row.wine[by].trim()
-    if (!label) continue
-    groups.set(label, [...(groups.get(label) ?? []), row])
+export function priceVerdict(bands: BottlePriceBand[]): string | null {
+  const compared = atLeast(bands, VERDICT_MIN_IN_BAND)
+  if (compared.length < 2) return null
+  const averages = compared.map((band) => band.avg)
+  const top = Math.max(...averages)
+  // Every average on the chart, the ranges of two wines included.
+  const plotted = atLeast(bands, PLOT_MIN_IN_BAND).map((band) => band.avg)
+  if (gapBetween(Math.max(...plotted), Math.min(...plotted)) < SAME_WITHIN) {
+    return 'You score cheaper and pricier bottles about the same'
   }
-  return [...groups.entries()]
-    .map(([label, list]) => ({ label, list, paid: list.flatMap((r) => (r.price == null ? [] : [r.price])) }))
-    .filter(({ list, paid }) => paid.length >= VALUE_MIN_IN_GROUP && mean(list.map((r) => r.score)) >= overall)
-    .map(({ label, list, paid }) => ({
-      label,
-      count: list.length,
-      avg: mean(list.map((r) => r.score)),
-      avgPrice: Math.round(mean(paid)),
-    }))
-    .filter((g) => g.avgPrice < overallPrice)
-    .sort((a, b) => a.avgPrice - b.avgPrice || b.avg - a.avg)
-    .slice(0, limit)
-}
+  // A range with a wine or two that scores higher still: no best to name.
+  if (bands.some((band) => band.avg != null && band.avg > top)) return null
 
-export function formatPrice(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2)
+  const gap = gapBetween(averages[averages.length - 1]!, averages[0]!)
+  if (gap >= SAME_WITHIN && plotted.every((avg, i) => i === 0 || avg >= plotted[i - 1]!)) {
+    return gap < 1 ? 'Pricier bottles score a little higher for you' : 'Spending more pays off for you'
+  }
+  if (gap <= -SAME_WITHIN && plotted.every((avg, i) => i === 0 || avg <= plotted[i - 1]!)) {
+    return 'You enjoy cheaper bottles more'
+  }
+  const best = compared.filter((band) => gapBetween(top, band.avg) < SAME_WITHIN)
+  if (best.length > 1) return null
+  return `You score ${bottles(best[0]!.label)} best`
 }

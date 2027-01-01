@@ -1,5 +1,8 @@
+import { groupWines } from './insightGroups'
+import { bestType } from './insightHero'
 import { compositeScore } from './ranking'
-import { formatScore } from './scoreScale'
+import { formatAverageNumber, shownAverage } from './scoreScale'
+import { gapBetween } from './valueInsights'
 import type { RankingPreference, Wine } from '../types'
 
 /**
@@ -13,18 +16,13 @@ export function statsTeaserHook(wines: readonly Wine[], pref: RankingPreference)
     const left = 3 - rated.length
     return `Rate ${left} more ${left === 1 ? 'wine' : 'wines'} and your taste profile starts to take shape.`
   }
-  const byType = new Map<string, number[]>()
-  for (const wine of rated) {
-    byType.set(wine.type, [...(byType.get(wine.type) ?? []), compositeScore(wine, pref)])
+  const { groups } = groupWines(rated, (wine) => wine.type, pref)
+  const overall = shownAverage(rated.reduce((sum, wine) => sum + compositeScore(wine, pref), 0) / rated.length)
+  // The same rules as the screen behind the lock: never a claim from a wine or two.
+  const best = bestType(groups)
+  if (best && best.avg - overall >= 0.25 - 1e-9) {
+    const gap = formatAverageNumber(gapBetween(best.avg, overall))
+    return `You rate ${best.label.toLowerCase()} wines ${gap} ${gap === '1' ? 'point' : 'points'} above your average.`
   }
-  const averages = [...byType.entries()]
-    .map(([type, scores]) => ({ type, avg: scores.reduce((a, b) => a + b, 0) / scores.length, n: scores.length }))
-    .sort((a, b) => b.avg - a.avg || b.n - a.n)
-  const overall = rated.reduce((sum, wine) => sum + compositeScore(wine, pref), 0) / rated.length
-  const top = averages[0]
-  if (averages.length > 1 && top.avg - overall >= 0.25) {
-    const gap = formatScore(top.avg - overall)
-    return `You rate ${top.type.toLowerCase()} wines ${gap} ${gap === '1' ? 'point' : 'points'} above your average.`
-  }
-  return `Your usual score is ${formatScore(overall)} across ${rated.length} wines.`
+  return `Your usual score is ${formatAverageNumber(overall)} across ${rated.length} wines.`
 }
