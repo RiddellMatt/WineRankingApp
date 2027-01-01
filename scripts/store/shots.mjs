@@ -59,9 +59,8 @@ export const SHOTS = [
   },
   {
     id: '02-cellar',
-    // The app's own row of filters, which slides sideways under a thumb.
-    sideways: '.cellar-chip-row',
-    scroll: { 'ios-6.9': 192, 'ios-6.3': 206, play: 206 },
+    // Past the Tried and Want to try switch. Search and the order stay at the top, as in the app (#1062).
+    scroll: { 'ios-6.9': 62, 'ios-6.3': 52, play: 54 },
     caption: 'Rate your wines and see them ranked.',
     alt: 'The cellar: your wines numbered in order of their rating out of 10, the first three numbers in gold, silver and bronze.',
     open: (page) => goTo(page, 'Cellar'),
@@ -70,13 +69,13 @@ export const SHOTS = [
   },
   {
     id: '03-friends',
+    scroll: { 'ios-6.9': 64, 'ios-6.3': 60, play: 66 },
     caption: 'See the bottles your friends share.',
     alt: "A feed of wines three friends tried, each with the producer, the friend's score out of 10 and buttons to react or save it.",
     async open(page) {
       await goTo(page, 'Social')
       await page.locator('.activity-item:not(.post-skeleton)').first().waitFor()
     },
-    // The committed picture, and its `alt`, still show the feed as it was before #1018.
     claim: ['.activity-item', '.post-title', '.post-score'].map((selector) => ({ selector, count: 2 })),
     pro: [],
   },
@@ -98,16 +97,15 @@ export const SHOTS = [
   },
   {
     id: '05-passport',
-    scroll: { 'ios-6.3': 14 },
+    scroll: { 'ios-6.9': 8 },
     caption: 'Your wine passport, stamped as you taste.',
-    alt: 'Your stamps: Burgundy, Piedmont and Tuscany marked complete, above nine countries, each with its number of wines.',
+    alt: 'The passport page: nine countries so far, each an inked stamp with its flag, the date of the first wine and the number of wines.',
     async open(page) {
       await press(page.locator('.header-profile'))
       await press(page.getByRole('button', { name: 'Passport', exact: true }))
       await page.locator('#monthly-challenge-title').waitFor()
       await page.locator('.passport-stamps-card').evaluate((card) => card.scrollIntoView({ block: 'start' }))
     },
-    // The committed picture, and its `alt`, still show the Passport as it was before #1013.
     claim: [{ selector: '#passport-stamps-title', count: 1 }, { selector: '.passport-stamp-label', count: 6 }, { selector: '.passport-stamp-count', count: 6 }],
     pro: [],
   },

@@ -34,20 +34,21 @@ export const TYPE = { weight: 800, lineHeight: 1.18, letterSpacing: '-0.02em' }
 /**
  * In the file's pixels. `band` is the label's height and `left` where its text
  * starts. `skip` is how much of the empty top of the app's header is left out.
- * The three are a few pixels off the art director's mock-up (460, 420 and 340)
+ * The three are at or a few pixels off the art director's mock-up (460, 420 and 340)
  * so that on every shot the bottom edge falls between two lines, never through one.
  */
 export const LAYOUT = {
-  'ios-6.9': { band: 472, left: 66, size: 85, skip: 0 },
-  'ios-6.3': { band: 404, left: 60, size: 78, skip: 6 },
+  'ios-6.9': { band: 460, left: 66, size: 85, skip: 0 },
+  'ios-6.3': { band: 412, left: 60, size: 78, skip: 6 },
   play: { band: 322, left: 54, size: 70, skip: 8 },
 }
 
 /**
- * A `skip` for one picture only. Play's friends feed, with the usual 8px left out,
- * ends 2px above its fourth card's bottom border, which draws a line along the edge.
+ * A `skip` for one picture only. The passport on the 6.9" size, with its top kept
+ * whole, ends between the first row of journeys and their names; this much less
+ * of the header's empty top brings the names in.
  */
-export const SKIP = { 'play/03-friends': 0 }
+export const SKIP = { 'ios-6.9/05-passport': 22 }
 
 /** A taller label for one picture only: the scan has a note under its caption, and ends above the second card's reasons. */
 export const BAND = { 'play/01-menu-scan': 368 }
