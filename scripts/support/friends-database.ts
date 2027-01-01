@@ -34,7 +34,7 @@ export const SUPABASE = `
   create schema storage;
   create table auth.users (
     id uuid primary key, email text, raw_user_meta_data jsonb default '{}',
-    is_anonymous boolean not null default false, created_at timestamptz default now()
+    is_anonymous boolean not null default false, created_at timestamptz default now(), banned_until timestamptz
   );
   create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users on delete cascade, created_at timestamptz default now(), refreshed_at timestamp);
   create table auth.audit_log_entries (

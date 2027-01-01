@@ -50,17 +50,27 @@ async function person(who: string, guest: boolean) {
   await db.query('insert into auth.users (id, email, is_anonymous) values ($1, $2, $3)', [who, guest ? null : `${who}@example.com`, guest])
   await db.query(`insert into auth.sessions (user_id, created_at, refreshed_at) values ($1, now() - interval '50 days', now() at time zone 'UTC' - interval '45 days')`, [who])
 }
-interface Bottle { name?: string; winery?: string; vintage?: number | null; rating?: number; status?: string; added?: number; notes?: string; photos?: string[] }
-const wine = (owner: string, n: number, { name = 'Barolo', winery = 'Vietti', vintage = 2019, rating = 8, status = 'tried', added = 1000, notes = '', photos = [] }: Bottle = {}) =>
+interface Bottle { name?: string; winery?: string; vintage?: number | null; rating?: number; status?: string; added?: number; notes?: string; photos?: string[]; created?: string }
+const wine = (owner: string, n: number, { name = 'Barolo', winery = 'Vietti', vintage = 2019, rating = 8, status = 'tried', added = 1000, notes = '', photos = [], created }: Bottle = {}) =>
   db.query(
-    `insert into public.wines (id, user_id, name, winery, vintage, type, rating, rating_enjoyment, status, added_at, notes, photo_urls) values ($1, $2, $3, $4, $5, 'Red', $6, $6, $7, $8, $9, $10)`,
-    [id(n), owner, name, winery, vintage, rating, status, added, notes, photos.map(at)],
+    `insert into public.wines (id, user_id, name, winery, vintage, type, rating, rating_enjoyment, status, added_at, notes, photo_urls, created_at, updated_at) values ($1, $2, $3, $4, $5, 'Red', $6, $6, $7, $8, $9, $10, now() - $11::interval, now() - $11::interval)`,
+    // A guest's wines are older than the hand-in, and an account's rows are made now, after the ticket.
+    [id(n), owner, name, winery, vintage, rating, status, added, notes, photos.map(at), created ?? (owner === ACCOUNT || owner === STRANGER ? '0 days' : '60 days')],
   )
+/** A change that was there before the hand-in: the database doesn't note it as one made since. */
+async function earlier(sql: string, params: unknown[] = []) {
+  await db.exec('set session_replication_role = replica')
+  try {
+    await db.query(sql, params)
+  } finally {
+    await db.exec('set session_replication_role = origin')
+  }
+}
 const stored = (path: string, bucket = 'wine-photos', age = '60 days') =>
   db.query(`insert into storage.objects (bucket_id, name, created_at, updated_at) values ($1, $2, now() - $3::interval, now() - $3::interval)`, [bucket, path, age])
 const files = async () => (await db.query<{ path: string }>(`select bucket_id || '/' || name as path from storage.objects order by 1`)).rows.map((row) => row.path)
 const exists = (who: string) => one<boolean>('select exists (select 1 from auth.users where id = $1)', [who])
-const age = (days: number) => db.query(`update private.guest_photo_moves set handed_in_at = now() - make_interval(days => $1), copied_at = now() - make_interval(days => $1) where account_id is not null`, [days])
+const age = (days: number) => db.query(`update private.guest_photo_moves set created_at = now() - make_interval(days => $1), handed_in_at = now() - make_interval(days => $1), copied_at = now() - make_interval(days => $1) where account_id is not null`, [days])
 
 /** Runs before the server answers, and may throw or answer itself. */
 let before: (what: string) => unknown
@@ -140,12 +150,13 @@ async function moved(days = 31) {
   await wine(GUEST, 11, { ...PHOTO, photos: [P1] })
   await wine(GUEST, 12, NOTED)
   await wine(GUEST, 13, WISHED)
+  // Theirs from before.
+  await wine(ACCOUNT, 120, { name: 'Rioja', added: 5, created: '90 days' })
+  // The ticket first, then the account's rows, as in the app.
+  const ticket = await ask(GUEST)
   await wine(ACCOUNT, 111, { ...PHOTO, photos: [OWN1] })
   await wine(ACCOUNT, 112, NOTED)
   await wine(ACCOUNT, 113, WISHED)
-  // Theirs from before.
-  await wine(ACCOUNT, 120, { name: 'Rioja', added: 5 })
-  const ticket = await ask(GUEST)
   assert.equal(await handIn(ACCOUNT, ticket), true)
   assert.equal(await finish(ACCOUNT, ticket), true)
   await age(days)
@@ -176,7 +187,7 @@ test('30 days on, with every wine in the account, the guest goes: files in all f
 
 test('a guest without photos goes too, and so does one whose wines all had been removed', async () => {
   await moved()
-  await db.query(`update public.wines set photo_urls = '{}' where user_id in ($1, $2)`, [GUEST, ACCOUNT])
+  await earlier(`update public.wines set photo_urls = '{}' where user_id in ($1, $2)`, [GUEST, ACCOUNT])
   assert.deepEqual(await run(), DELETED)
   await moved()
   await db.query('delete from public.wines where user_id = $1', [GUEST])
@@ -204,12 +215,14 @@ test('a dry run is what happens unless the setting is exactly "on": it counts, a
  */
 const cut = (from: string, to: string): [string, string] => [from, to]
 const rule = (why: string) => cut(`return '${why}';`, 'null;')
+const CHANGED = cut('    or exists (select 1 from public.wines w where w.user_id = guest and greatest(w.created_at, w.updated_at) > move.handed_in_at)\n', '')
 const WINE_RULES: Record<string, [string, string]> = {
   name: cut('      and w.name = g.name\n', ''),
   winery: cut('      and w.winery = g.winery\n', ''),
   vintage: cut('      and coalesce(w.vintage, -1) = coalesce(g.vintage, -1)\n', ''),
   status: cut('      and w.status = g.status\n', ''),
   added: cut('      and w.added_at = g.added_at\n', ''),
+  since: cut('      and w.created_at >= move.created_at\n', ''),
   rated: cut('      and (not coalesce(g.rating_enjoyment, g.rating) > 0 or coalesce(w.rating_enjoyment, w.rating) > 0)\n', ''),
   note: cut("      and (btrim(g.notes, blank) = '' or strpos(w.notes, btrim(g.notes, blank)) > 0)\n", ''),
   once: cut('    where fit.id <> all (taken)\n', ''),
@@ -235,6 +248,19 @@ const KEEPS: [name: string, why: string, rule: [string, string], happens: () => 
   ['someone else’s wine shows a photo of the guest’s', 'photo_needed', rule('photo_needed'), () => wine(STRANGER, 71, { photos: [P1] })],
   ['a wine held back for Pro', 'wine_missing', WINE_RULES.missing, change('delete from public.wines where id = $1', id(112))],
   ['a wine held back for Pro, with the same bottle in the account from before', 'wine_missing', WINE_RULES.added, change('update public.wines set added_at = 7 where id = $1', id(112))],
+  ['a wine held back for Pro, with the same one from the same imported file in the account from before', 'wine_missing', WINE_RULES.since, async () => {
+    // A dated wine's "added" time comes from the file, so both accounts have the same one.
+    await db.query('delete from public.wines where id = $1', [id(112)])
+    await wine(ACCOUNT, 112, { ...NOTED, created: '40 days' })
+  }],
+  ['a wine of theirs changed since: a price', 'used', CHANGED, () => as(GUEST, () => db.query('update public.wines set price = 40, tried_on = current_date where id = $1', [id(11)]))],
+  ['a wine added since', 'used', CHANGED, async () => {
+    const more: Bottle = { name: 'Fleurie', added: 4000 }
+    await wine(ACCOUNT, 114, more)
+    await as(GUEST, () => wine(GUEST, 14, more))
+  }],
+  ['the guest is banned', 'banned', rule('banned'), change(`update auth.users set banned_until = now() + interval '30 days' where id = $1`, GUEST)],
+  ['the account that took the wines is banned', 'banned', rule('banned'), change(`update auth.users set banned_until = now() + interval '30 days' where id = $1`, ACCOUNT)],
   ['one wine declined, or removed from the account since', 'wine_missing', WINE_RULES.missing, change('delete from public.wines where id = $1', id(113))],
   ['a wine that is someone else’s now', 'wine_missing', cut('      on w.user_id = account\n', '      on true\n'), change('update public.wines set user_id = $1 where id = $2', STRANGER, id(113))],
   ['renamed in the account since', 'wine_missing', WINE_RULES.name, change(`update public.wines set name = 'Barolo Castiglione' where id = $1`, id(111))],
@@ -248,11 +274,11 @@ const KEEPS: [name: string, why: string, rule: [string, string], happens: () => 
   ['a photo that wasn’t copied: the wine still has the old address', 'photo_missing', WINE_RULES.photos, async () => {
     await db.query('update public.wines set photo_urls = $1 where id = $2', [[], id(111)])
   }],
-  ['a second photo that wasn’t copied', 'photo_missing', WINE_RULES.photos, change('update public.wines set photo_urls = photo_urls || $1 where id = $2', [at(file(GUEST, 11, 22))], id(11))],
+  ['a second photo that wasn’t copied', 'photo_missing', WINE_RULES.photos, () => earlier('update public.wines set photo_urls = photo_urls || $1 where id = $2', [[at(file(GUEST, 11, 22))], id(11)])],
   ['the copy’s file is gone', 'photo_missing', WINE_RULES.stored, change('delete from storage.objects where name = $1', OWN1)],
   ['the copy’s file is in another bucket', 'photo_missing', cut("where o.bucket_id = 'wine-photos' and o.name collate \"C\" = own.path", 'where o.name collate "C" = own.path'), change(`update storage.objects set bucket_id = 'avatars' where name = $1`, OWN1)],
   ['the file is there, and the wine doesn’t show it', 'photo_missing', WINE_RULES.shown, change('update public.wines set photo_urls = $1 where id = $2', [at(file(ACCOUNT, 111, 29))], id(111))],
-  ['a photo address the app doesn’t write', 'photo_missing', WINE_RULES.photos, change(`update public.wines set photo_urls = $1 where id = $2`, [at(`${GUEST}/${id(11)}/ABCDEF00-0000-4000-8000-000000000021.jpg`)], id(11))],
+  ['a photo address the app doesn’t write', 'photo_missing', WINE_RULES.photos, () => earlier(`update public.wines set photo_urls = $1 where id = $2`, [[at(`${GUEST}/${id(11)}/ABCDEF00-0000-4000-8000-000000000021.jpg`)], id(11)])],
 ]
 
 /** The rules with one of them taken out. `part` may stand once only, or the wrong one could go. */
@@ -364,11 +390,11 @@ async function second(n = 4, days = 40) {
   await db.query('update public.profiles set is_pro = true where id = $1', [ACCOUNT])
   await person(guest, true)
   await wine(guest, 1000 + n, { name: `Other ${n}`, added: 9000 + n })
-  await wine(ACCOUNT, 2000 + n, { name: `Other ${n}`, added: 9000 + n })
   const ticket = await ask(guest)
+  await wine(ACCOUNT, 2000 + n, { name: `Other ${n}`, added: 9000 + n })
   await handIn(ACCOUNT, ticket)
   await finish(ACCOUNT, ticket)
-  await db.query(`update private.guest_photo_moves set handed_in_at = now() - make_interval(days => $2), copied_at = now() - make_interval(days => $2) where guest_id = $1`, [guest, days])
+  await db.query(`update private.guest_photo_moves set created_at = now() - make_interval(days => $2), handed_in_at = now() - make_interval(days => $2), copied_at = now() - make_interval(days => $2) where guest_id = $1`, [guest, days])
 }
 
 test('two guests with the same bottle: one of theirs in the account doesn’t stand for both', async () => {
@@ -384,6 +410,9 @@ test('from guest to guest to account: both go, the second first while its wine s
   await person(GUEST_2, true)
   await wine(GUEST_2, 81, { ...PHOTO, photos: [P1] })
   const ticket = await ask(GUEST_2)
+  // The account's own row for the second guest's wine, made after its ticket.
+  await stored(file(ACCOUNT, 181, 21))
+  await wine(ACCOUNT, 181, { ...PHOTO, photos: [file(ACCOUNT, 181, 21)] })
   await handIn(ACCOUNT, ticket)
   await finish(ACCOUNT, ticket)
   await age(31)
@@ -503,6 +532,60 @@ test('records without photos left don’t keep the clean-up busy', async () => {
   assert.equal(calls, 1)
 })
 
+test('the record of a move goes once the account and the photos are gone, and the guest stays', async () => {
+  await moved(10)
+  const records = () => one<number>('select count(*)::int from private.guest_photo_moves where account_id = $1', [ACCOUNT])
+  await db.query('delete from auth.users where id = $1', [ACCOUNT])
+  // The first run lists the guest's photos, and the record stays while one is there.
+  assert.equal((await clean()).removed, 1)
+  await db.exec(`update private.guest_photo_moves set checked_at = checked_at - interval '1 day'`)
+  await clean()
+  assert.equal(await records(), 0)
+  await age(31)
+  assert.deepEqual(await run(), NOTHING)
+  assert.equal(await exists(GUEST), true)
+})
+
+test('a record of a guest whose photos went earlier goes too when the account is deleted', async () => {
+  await moved(10)
+  await clean()
+  await clean()
+  assert.equal(await one('select count(*)::int from private.guest_photo_moves where emptied_at is not null'), 1)
+  await db.query('delete from auth.users where id = $1', [ACCOUNT])
+  await db.exec(`update private.guest_photo_moves set checked_at = checked_at - interval '1 day'`)
+  await clean()
+  assert.equal(await one('select count(*)::int from private.guest_photo_moves'), 0)
+  assert.equal(await exists(GUEST), true)
+})
+
+for (const [who, banned] of [['the guest', GUEST], ['the account that took the wines', ACCOUNT]]) {
+  test(`no photo is cleaned up while ${who} is banned`, async () => {
+    await moved(10)
+    const all = await files()
+    await db.query(`update auth.users set banned_until = now() + interval '30 days' where id = $1`, [banned])
+    assert.equal((await clean()).removed, 0)
+    assert.deepEqual(await files(), all)
+    // Once the ban is over, as before.
+    await db.query(`update auth.users set banned_until = now() - interval '1 minute' where id = $1`, [banned])
+    assert.equal((await clean()).removed, 1)
+  })
+}
+
+test('the app can’t set or backdate when a wine was added, and every change of one is noted', async () => {
+  await moved()
+  const times = () => one<string>(`select concat_ws(' ', (created_at > now() - interval '1 minute')::text, (updated_at > now() - interval '1 minute')::text) from public.wines where id = $1`, [id(70)])
+  const old = `now() - interval '90 days'`
+  await as(GUEST, () => db.query(`insert into public.wines (id, user_id, name, type, rating, added_at, created_at, updated_at) values ($1, $2, 'Gamay', 'Red', 7, 1, ${old}, ${old})`, [id(70), GUEST]))
+  assert.equal(await times(), 'true true')
+  await earlier(`update public.wines set created_at = ${old}, updated_at = ${old} where id = $1`, [id(70)])
+  // The save the app makes: an upsert, which leaves both columns out.
+  await as(GUEST, () => db.query(`insert into public.wines (id, user_id, name, type, rating, added_at) values ($1, $2, 'Gamay', 'Red', 7, 1) on conflict (id) do update set name = excluded.name`, [id(70), GUEST]))
+  assert.equal(await times(), 'false true')
+  await earlier(`update public.wines set updated_at = ${old} where id = $1`, [id(70)])
+  await as(GUEST, () => db.query(`update public.wines set created_at = now(), updated_at = ${old} where id = $1`, [id(70)]))
+  assert.equal(await times(), 'false true')
+})
+
 test('the links a guest shared stop with the account', async () => {
   await moved()
   await db.query(`insert into public.wine_shares (id, user_id, wine_name, score_label, image_path) values ($1, $2, 'Barolo', '8', $3)`, [id(900), GUEST, `${GUEST}/card.png`])
@@ -550,11 +633,11 @@ test('the check in the file, running it twice, and the undo', async () => {
   const state = async () => (await fresh.query(check)).rows[0]
   const rules = async () => (await fresh.query(RULES_SQL)).rows
   const rulesBefore = await rules()
-  const none = { columns: 0, functions: 1, private_functions: 0, open_to_app_users: 0, without_empty_path: 0, keeps_record: false }
+  const none = { columns: 0, functions: 1, private_functions: 0, open_to_app_users: 0, without_empty_path: 0, keeps_record: false, stamps_wine_times: 0 }
   assert.deepEqual(await state(), none)
   await fresh.exec(SQL)
   const applied = await rules()
-  assert.deepEqual(await state(), { columns: 2, functions: 2, private_functions: 1, open_to_app_users: 0, without_empty_path: 0, keeps_record: true })
+  assert.deepEqual(await state(), { columns: 2, functions: 2, private_functions: 1, open_to_app_users: 0, without_empty_path: 0, keeps_record: true, stamps_wine_times: 1 })
   await fresh.exec(SQL)
   assert.deepEqual(await rules(), applied)
   const earlier = readFileSync(`${DIR}/20270112_guest_photo_moves.sql`, 'utf8')

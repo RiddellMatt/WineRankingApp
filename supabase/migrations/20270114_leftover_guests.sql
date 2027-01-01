@@ -7,15 +7,19 @@
 -- waiting, and every app build and function works with or without it. It can be
 -- run twice.
 --
--- It changes two things that are there:
+-- It changes three things that are there:
 --   * private.guest_photo_moves gets two empty columns;
 --   * guest_photo_cleanup keeps the record of a move once the guest's photos are
---     gone, where it used to drop it. Which files it lists is the same.
+--     gone, where it used to drop it, until the account that took them is gone
+--     too. It no longer lists files while the guest or that account is banned;
+--   * public.wines gets a trigger: the database, not the app, says when a wine
+--     was added (created_at) and last changed (updated_at). It touches those two
+--     columns only, and no row is changed by applying this file.
 -- And it adds two functions. Neither deletes anything.
 --
 -- Check, before and after (read-only). Before: columns 0, functions 1, keeps_record
--- false. After: columns 2, functions 2, private_functions 1, open_to_app_users 0,
--- without_empty_path 0, keeps_record true.
+-- false, stamps_wine_times 0. After: columns 2, functions 2, private_functions 1,
+-- open_to_app_users 0, without_empty_path 0, keeps_record true, stamps_wine_times 1.
 --   select (select count(*) from information_schema.columns where table_schema = 'private'
 --       and table_name = 'guest_photo_moves' and column_name in ('emptied_at', 'deletion_checked_at')) as columns,
 --     count(*) filter (where pronamespace = 'public'::regnamespace) as functions,
@@ -24,7 +28,8 @@
 --       or has_function_privilege('authenticated', oid, 'execute')) as open_to_app_users,
 --     count(*) filter (where (pronamespace = 'public'::regnamespace and not prosecdef)
 --       or proconfig is distinct from array['search_path=""']) as without_empty_path,
---     bool_or(proname = 'guest_photo_cleanup' and prosrc like '%emptied_at%') as keeps_record
+--     bool_or(proname = 'guest_photo_cleanup' and prosrc like '%emptied_at%') as keeps_record,
+--     (select count(*) from pg_trigger where tgrelid = 'public.wines'::regclass and tgname = 'wines_stamp_times') as stamps_wine_times
 --   from pg_proc where (pronamespace = 'public'::regnamespace and proname in ('guest_photo_cleanup', 'leftover_guests'))
 --     or (pronamespace = 'private'::regnamespace and proname = 'leftover_guest_kept');
 --
@@ -35,7 +40,35 @@
 alter table private.guest_photo_moves add column if not exists emptied_at timestamptz;
 alter table private.guest_photo_moves add column if not exists deletion_checked_at timestamptz;
 
--- As in 20270112_guest_photo_moves.sql, but for `emptied_at`.
+-- leftover_guest_kept goes by when a wine was added and changed. The app sends
+-- neither, but without this it could, and a change would leave no trace.
+create or replace function private.stamp_wine_times()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' then
+    new.updated_at := now();
+    if current_user in ('anon', 'authenticated') then
+      new.created_at := old.created_at;
+    end if;
+  elsif current_user in ('anon', 'authenticated') then
+    new.created_at := now();
+    new.updated_at := now();
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.stamp_wine_times() from public, anon, authenticated, service_role;
+
+drop trigger if exists wines_stamp_times on public.wines;
+create trigger wines_stamp_times
+  before insert or update on public.wines
+  for each row execute function private.stamp_wine_times();
+
+-- As in 20270112_guest_photo_moves.sql, but for `emptied_at` and bans.
 create or replace function public.guest_photo_cleanup(for_account uuid default null, max_files integer default 100)
 returns jsonb
 language plpgsql
@@ -56,6 +89,8 @@ begin
       and (for_account is null or m.account_id = for_account)
       and (m.copied_at < now() - interval '7 days'
         or not exists (select 1 from auth.users u where u.id = m.account_id))
+      -- Nothing of a banned guest, or of what a banned account took, is cleaned up.
+      and not exists (select 1 from auth.users u where u.id in (m.guest_id, m.account_id) and u.banned_until > now())
       -- No photos left: once a day is enough, to hear whether the guest is used again.
       and (m.emptied_at is null or m.checked_at < now() - interval '12 hours')
     order by m.checked_at nulls first, m.id
@@ -71,6 +106,17 @@ begin
   -- Nothing left of that guest's photos. The record stays, for leftover_guests.
   update private.guest_photo_moves m set emptied_at = now()
   where m.id = any (batch) and m.emptied_at is null
+    and not exists (
+      select 1 from storage.objects o
+      where o.bucket_id = 'wine-photos'
+        and o.name collate "C" > m.guest_id || '/' and o.name collate "C" < m.guest_id || '0'
+    );
+
+  -- The account is gone and so are the photos: nothing is left to wait for, and
+  -- the record, which holds the account's ID, goes. Without it the guest stays.
+  delete from private.guest_photo_moves m
+  where m.id = any (batch)
+    and not exists (select 1 from auth.users u where u.id = m.account_id)
     and not exists (
       select 1 from storage.objects o
       where o.bucket_id = 'wine-photos'
@@ -120,8 +166,9 @@ $$;
 -- keeps the guest unless it is certain, so a null or an error keeps them too.
 --   too_soon     not handed in, less than 30 days ago, or the copies aren't a week old
 --   saved        no guest any more: they saved their account
---   used         signed in, renewed or added a photo since
+--   used         signed in, renewed, added a photo or added or changed a wine since
 --   no_account   the account that took the wines is gone
+--   banned       this guest or that account is banned
 --   pro          has Pro, or there is no profile to tell
 --   reported     a report names this guest, one of their wines or the account that
 --                took them, or is by this guest. Their files can be evidence (#828).
@@ -150,11 +197,16 @@ begin
   if not exists (select 1 from auth.users u where u.id = guest and u.is_anonymous) then
     return 'saved';
   end if;
-  if private.guest_left_behind(guest, move.handed_in_at) is not true then
+  if private.guest_left_behind(guest, move.handed_in_at) is not true
+    or exists (select 1 from public.wines w where w.user_id = guest and greatest(w.created_at, w.updated_at) > move.handed_in_at)
+  then
     return 'used';
   end if;
   if not exists (select 1 from auth.users u where u.id = account) then
     return 'no_account';
+  end if;
+  if exists (select 1 from auth.users u where u.id in (guest, account) and u.banned_until > now()) then
+    return 'banned';
   end if;
   if not exists (
     select 1 from public.profiles p
@@ -182,7 +234,9 @@ begin
   -- Every wine of the guest is in the account, each as a wine of its own. Bringing
   -- a wine over gives it a new id and changes nothing else, so the same name,
   -- producer, vintage and list aren't enough: the moment it was added has to be the
-  -- same as well. Otherwise a bottle the account had already would pass for one
+  -- same as well. And its row in the account has to be as new as the ticket, which
+  -- the guest's app asked for before the wines could be brought. Otherwise a bottle
+  -- the account had already, from the same imported file for one, would pass for one
   -- that still waits on a phone for Pro.
   -- The match has a rating if the guest's has one, the guest's note is in its
   -- note, and it shows a copy of each photo, stored in the account's own folder
@@ -200,6 +254,7 @@ begin
       and coalesce(w.vintage, -1) = coalesce(g.vintage, -1)
       and w.status = g.status
       and w.added_at = g.added_at
+      and w.created_at >= move.created_at
       and (not coalesce(g.rating_enjoyment, g.rating) > 0 or coalesce(w.rating_enjoyment, w.rating) > 0)
       and (btrim(g.notes, blank) = '' or strpos(w.notes, btrim(g.notes, blank)) > 0)
     left join lateral (
@@ -291,9 +346,11 @@ revoke all on function private.leftover_guest_kept(private.guest_photo_moves) fr
 revoke all on function public.leftover_guests(uuid, integer) from public, anon, authenticated, service_role;
 grant execute on function public.leftover_guests(uuid, integer) to service_role;
 
--- To undo (a deleted guest doesn't come back). First run the part of
+-- To undo (a deleted guest doesn't come back, and neither does a dropped record). First run the part of
 -- 20270112_guest_photo_moves.sql that creates guest_photo_cleanup again, then:
 --   drop function if exists public.leftover_guests(uuid, integer);
 --   drop function if exists private.leftover_guest_kept(private.guest_photo_moves);
+--   drop trigger if exists wines_stamp_times on public.wines;
+--   drop function if exists private.stamp_wine_times();
 --   alter table private.guest_photo_moves drop column if exists deletion_checked_at;
 --   alter table private.guest_photo_moves drop column if exists emptied_at;
