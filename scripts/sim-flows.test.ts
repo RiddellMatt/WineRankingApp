@@ -799,9 +799,23 @@ test('the first-run flows start on a fresh install, and fail without any one lin
   assert.match(failed.output, /DECANTI_DATA FAIL check=start-empty wines=1/)
 })
 
+/**
+ * A port no other test can take meanwhile (#556): each part of this file has its own thousand, and all are
+ * below the ports a system hands out for `listen(0)`. One of those can go to another test in between, which then looks like our server left running.
+ */
+const PORTS = 20_000 + 1_000 * Number(process.env.TEST_PART ?? 1)
+const freePort = () => execFileSync('python3', ['-c', `
+import random, socket
+for port in random.sample(range(${PORTS}, ${PORTS + 1_000}), 1000):
+    with socket.socket() as s:
+        try: s.bind(("127.0.0.1", port))
+        except OSError: continue
+    print(port)
+    break`], { encoding: 'utf8' }).trim()
+
 /** `guest-first-run` with the real stand-in server on a port of its own. */
 function withServer(env: Record<string, string> = {}, flows = 'guest-first-run first-run') {
-  const port = execFileSync('python3', ['-c', 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'], { encoding: 'utf8' }).trim()
+  const port = freePort()
   const out = shoot({ SIM_RUNTIME: '16.4', FAKE_RUNTIMES: '16.4', SIM_CONFIGURATION: 'Release', SIM_SCREENS: 'none', SIM_FLOWS: flows, SERVER_PORT: port, REACH_WAIT: '3', SERVER_WAIT: '1', ...env })
   const listening = spawnSync('python3', ['-c', `import socket; socket.create_connection(("127.0.0.1", ${port}), 1)`]).status === 0
   assert.ok(!listening, 'the stand-in server was left running')
