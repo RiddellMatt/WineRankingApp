@@ -1,1 +1,1 @@
-**In the app, on the current TestFlight build** (131, 2026-12-29; from `9345655a`)
+**In the app, on the current TestFlight build** (132, 2027-01-01; from `cfd4a460`)
