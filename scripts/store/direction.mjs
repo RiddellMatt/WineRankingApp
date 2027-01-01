@@ -46,9 +46,10 @@ export const LAYOUT = {
 /**
  * A `skip` for one picture only. The passport on the 6.9" size, with its top kept
  * whole, ends between the first row of journeys and their names; this much less
- * of the header's empty top brings the names in.
+ * of the header's empty top brings the names in. The 6.3" scan, with the usual
+ * 6px left out, ends just under a divider, which draws a line along the edge.
  */
-export const SKIP = { 'ios-6.9/05-passport': 16 }
+export const SKIP = { 'ios-6.9/05-passport': 16, 'ios-6.3/01-menu-scan': 0 }
 
 /** A taller label for one picture only: the scan has a note under its caption, and ends above the second card's reasons. */
 export const BAND = { 'play/01-menu-scan': 368 }

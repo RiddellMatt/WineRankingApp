@@ -69,7 +69,7 @@ export const SHOTS = [
   },
   {
     id: '03-friends',
-    scroll: { 'ios-6.9': 64, 'ios-6.3': 60, play: 66 },
+    scroll: { 'ios-6.9': 62, 'ios-6.3': 60, play: 66 },
     caption: 'See the bottles your friends share.',
     alt: "A feed of wines three friends tried, each with the producer, the friend's score out of 10 and buttons to react or save it.",
     async open(page) {
