@@ -4368,9 +4368,10 @@ html.app-scroll-locked.native-app .content {
 
 /* Average by price range. Sizes of marks are px: they are drawing, not text. */
 .price-line {
-  /* A range's share of the screen: figures and labels stop growing at it. */
-  --range-figure: min(var(--fs-22), calc(38vw / var(--ranges)));
-  --range-text: min(var(--fs-15), calc(20.4vw / var(--ranges)));
+  /* A range's share of the width: figures and labels stop growing at it. */
+  --range-figure: min(var(--fs-22), calc(38cqw / var(--ranges)));
+  --range-text: min(var(--fs-15), calc(21.5cqw / var(--ranges)));
+  container-type: inline-size;
 }
 
 .price-line-plot {
@@ -4441,12 +4442,12 @@ html.app-scroll-locked.native-app .content {
 .price-point-sweet {
   top: calc(100% + 5px);
   width: max-content;
-  max-width: calc(89vw / var(--ranges));
+  max-width: calc(98cqw / var(--ranges));
   padding: 0.15rem 0.4rem;
   border-radius: 0.9rem;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: min(var(--fs-13), calc(22vw / var(--ranges)));
+  font-size: min(var(--fs-13), calc(25cqw / var(--ranges)));
   font-weight: 600;
   line-height: 1.25;
   text-align: center;
@@ -4483,6 +4484,12 @@ html.app-scroll-locked.native-app .content {
   display: flex;
   align-items: center;
   font-weight: 600;
+}
+
+.price-range-label b {
+  display: inline-block;
+  font-weight: inherit;
+  white-space: nowrap;
 }
 
 .price-range-label .ui-icon {

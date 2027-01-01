@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { Fragment, type CSSProperties } from 'react'
 import { scoreColumns, type BottlePriceBand, type ScoreColumn, type ScoreSpread } from '../lib/insightHero'
 import { typeMix, wineCount, type GroupDatum } from '../lib/insightGroups'
 import { formatAverageNumber } from '../lib/scoreScale'
@@ -80,7 +80,15 @@ export function PriceLine({
           const text = (
             <>
               <span className="price-range-label">
-                {band.label}
+                {/* "$15–25" never breaks at its dash; "Under $15" may take two lines. */}
+                <span>
+                  {band.label.split(' ').map((word, index) => (
+                    <Fragment key={word}>
+                      {index > 0 && ' '}
+                      <b>{word}</b>
+                    </Fragment>
+                  ))}
+                </span>
                 {band.count > 0 && <IconChevron />}
               </span>
               <span className="price-range-count">{band.count === 0 ? 'No wines' : wineCount(band.count)}</span>
