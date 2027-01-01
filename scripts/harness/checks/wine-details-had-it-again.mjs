@@ -25,6 +25,11 @@ export const check = async () => {
         for (const row of [body].flat()) stored.set(row.id, { ...stored.get(row.id), ...row })
         return undefined
       },
+      'PATCH /rest/v1/wines': ({ url, body }) => {
+        const id = url.searchParams.get('id').slice(3)
+        stored.set(id, { ...stored.get(id), ...body })
+        return undefined
+      },
     }
     await withApp({ ...look, account: 'pro', tabBar: 'ios', routes }, async (page) => {
       const sheet = page.locator('.wine-detail-sheet')
@@ -38,8 +43,9 @@ export const check = async () => {
         await sheet.waitFor()
       }
       const inAccount = async (id, pours, what) => {
-        for (let i = 0; i < 100 && JSON.stringify(stored.get(id).pours) !== JSON.stringify(pours); i++) await later(100)
-        assert.deepEqual(stored.get(id).pours, pours, `${where}: ${what}`)
+        const dates = () => JSON.stringify(stored.get(id).pours.map(({ triedOn }) => ({ triedOn })))
+        for (let i = 0; i < 100 && dates() !== JSON.stringify(pours); i++) await later(100)
+        assert.equal(dates(), JSON.stringify(pours), `${where}: ${what}`)
       }
       const [dated, once] = rows.map((row) => row.id)
       const sent = recordData(page)
@@ -102,7 +108,7 @@ export const check = async () => {
       await page.keyboard.press('Escape')
 
       // Offline, through a force-close.
-      const before = stored.get(dated).pours
+      const before = stored.get(dated).pours.map(({ triedOn }) => ({ triedOn }))
       await page.context().setOffline(true)
       await open('Dated Barolo')
       await again.click()
@@ -110,12 +116,13 @@ export const check = async () => {
       await undo.click()
       await says("Undone on this phone. You've had it 4 times.")
       await tried('4 times')
-      assert.deepEqual(await outbox(page), ['upsert Dated Barolo'], `${where}: one change waits`)
+      assert.deepEqual(await outbox(page), [], `${where}: nothing of the tap is left to send`)
       const writes = sent.length
       await page.reload()
       await page.context().setOffline(false)
-      for (let i = 0; i < 300 && (await outbox(page)).length; i++) await later(100)
-      assert.deepEqual(await outbox(page), [], `${where}: sent`)
+      const waiting = () => page.evaluate((id) => localStorage.getItem(`decanti.pour-undos.v1.${id}`), USER_ID)
+      for (let i = 0; i < 300 && (await waiting()); i++) await later(100)
+      assert.equal(await waiting(), null, `${where}: the Undo was sent`)
       assert.ok(sent.length > writes)
       await inAccount(dated, before, 'undone offline')
       await open('Dated Barolo')

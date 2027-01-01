@@ -9,6 +9,7 @@ import {
 import { forgetAiScanChoice } from './aiScanConsent'
 import { forgetAnalyticsAccount } from './analytics'
 import { cellarCacheKey, cellarOutboxKey } from './cellarSync'
+import { pourUndoKey } from './pourUndo'
 import { forgetEndedAccount } from './endedAccount'
 import { forgetFriendRequestAddressesOf } from './friendRequestAddresses'
 import { forgetDeletedAccount } from './guestCarryOver'
@@ -62,6 +63,7 @@ export function clearLocalProgressData(userId?: string | null): void {
     heldBackWinesKey(userId),
     cellarCacheKey(userId),
     cellarOutboxKey(userId),
+    pourUndoKey(userId),
   ])
 }
 

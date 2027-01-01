@@ -5,6 +5,8 @@ import { isGrapeOrRegionOnly, producerMissing } from './wineWords'
 /** One more time this bottle was opened, after the original tasting. */
 export interface Pour {
   triedOn: string | null
+  /** Names the one "Had it again" logged, so its Undo takes that one and no other (#1015). */
+  id?: string
 }
 
 const MAX_POURS = 50
@@ -14,8 +16,8 @@ export function normalizePours(value: unknown): Pour[] {
   const pours: Pour[] = []
   for (const item of value) {
     if (!item || typeof item !== 'object') continue
-    const raw = item as { triedOn?: unknown; tried_on?: unknown }
-    pours.push({ triedOn: normalizeTriedOn(raw.triedOn ?? raw.tried_on) })
+    const raw = item as { triedOn?: unknown; tried_on?: unknown; id?: unknown }
+    pours.push({ triedOn: normalizeTriedOn(raw.triedOn ?? raw.tried_on), ...(typeof raw.id === 'string' && { id: raw.id }) })
     if (pours.length >= MAX_POURS) break
   }
   return pours
@@ -33,14 +35,22 @@ export function tastingMoments(wine: Pick<Wine, 'status' | 'triedOn' | 'pours'>)
   return [{ triedOn: normalizeTriedOn(wine.triedOn) }, ...normalizePours(wine.pours)]
 }
 
+/** The days of these pours, to compare by. */
+export function pourDays(pours: Pour[] | undefined): (string | null)[] {
+  return normalizePours(pours).map((pour) => pour.triedOn)
+}
+
 /**
- * The wine as it is now, with the dates it had before "Had it again" was tapped
- * (#1015). Null when its dates aren't the ones that tap left: someone changed them
- * another way since, and no date of theirs is taken off.
+ * These pours without the one "Had it again" logged as `id` (#1015). Unchanged
+ * when they are the days from before that tap: it isn't among them. Null when it
+ * can't be told which one it was: something rewrote the dates without the id, and
+ * no date is taken off.
  */
-export function withoutLoggedPour(now: Wine, before: Wine, logged: Wine): Wine | null {
-  const dates = (wine: Wine) => JSON.stringify(normalizePours(wine.pours))
-  return dates(now) === dates(logged) ? { ...now, pours: before.pours } : null
+export function withoutPour(pours: Pour[] | undefined, id: string, before: (string | null)[]): Pour[] | null {
+  const now = normalizePours(pours)
+  const rest = now.filter((pour) => pour.id !== id)
+  if (rest.length < now.length) return rest
+  return JSON.stringify(pourDays(now)) === JSON.stringify(before) ? now : null
 }
 
 function identityText(value: string): string {

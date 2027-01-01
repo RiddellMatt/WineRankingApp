@@ -129,7 +129,7 @@ import {
   shouldOpenUserGuide,
   USER_GUIDE_STEPS,
 } from './lib/userGuide'
-import { bulkUpsertWines, deleteWine, ensureWineId, fetchCellarWines, fetchFriendsTriedWines, fetchWines, fetchWinesById, qualifyInvite, UPSERT_BATCH, upsertWine, upsertWinesTogether } from './lib/wineDb'
+import { bulkUpsertWines, deleteWine, ensureWineId, fetchCellarWines, fetchFriendsTriedWines, fetchWines, fetchWinesById, qualifyInvite, updateWinePours, UPSERT_BATCH, upsertWine, upsertWinesTogether } from './lib/wineDb'
 import { NoAnswerError, LINK_WAIT_MS, SAVE_WAIT_MS, STORE_WAIT_MS, withTimeLimit } from './lib/timeLimit'
 import {
   flushOutbox,
@@ -151,7 +151,8 @@ import {
 } from './lib/cellarSync'
 import { parseDecantiExport } from './lib/decantiExport'
 import { normalizeWinePhotos } from './lib/wineMoments'
-import { isInCellar, normalizePours, timesTried, withoutLoggedPour } from './lib/winePours'
+import { isInCellar, normalizePours, pourDays, timesTried, withoutPour, type Pour } from './lib/winePours'
+import { addPourUndo, forgetPourUndos, loadPourUndos, removePourUndo, withoutUndone, type PourUndo } from './lib/pourUndo'
 import { createFriendCircle, friendIdsOf, type FriendsRead } from './lib/friendCircle'
 import { fetchFriendships, type Friendship } from './lib/friendsDb'
 import { formatWithFriendsNames } from './lib/wineWithFriends'
@@ -442,7 +443,7 @@ export default function App() {
     userId: cloudUser?.id ?? null,
     canSend: accountOnline && phoneOnline,
     resend: () => void flushCellarOutboxRef.current(true),
-    alsoWaiting: heldWaits,
+    alsoWaiting: () => heldWaits() || Boolean(accountRef.current && loadPourUndos(accountRef.current).length > 0),
   })
   const unsentShown = showsUnsent({
     count: unsentChanges.count,
@@ -2967,8 +2968,9 @@ export default function App() {
         sendSoon()
         // Changed again meanwhile: that change stays on screen, and is sent next.
         if (!changedAgain) {
+          const [shown] = withoutUndone(userId, [synced])
           setWines((prev) => {
-            const next = prev.map((w) => (w.id === wine.id ? synced : w))
+            const next = prev.map((w) => (w.id === wine.id ? shown! : w))
             winesRef.current = next
             // The save already announced these points. The server row is a new
             // array, not a second award.
@@ -3225,6 +3227,7 @@ export default function App() {
       isOpen() && !awayRef.current ? send() : Promise.reject(new TypeError('Failed to fetch'))
     const keyOf = (entry: OutboxEntry) => `${outboxEntryId(entry)}:${entry.queuedAt}`
     const tried = new Set<string>()
+    const undosTried = new Set<string>()
     let left = false
     let holding = false
     /** When the one now on its way was sent: they go one at a time. */
@@ -3257,8 +3260,15 @@ export default function App() {
     // Again for what was queued while this ran.
     for (;;) {
       const queued = loadOutbox(userId).filter((entry) => !tried.has(keyOf(entry)) && !isSentDirectly(userId, outboxEntryId(entry)))
-      if (queued.length === 0) return left
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return left
+      if (queued.length === 0) {
+        // Each after whatever else waits for its wine, and then the queue again, for what came meanwhile.
+        const undo = loadPourUndos(userId).find((each) => !undosTried.has(each.pourId) && !isQueued(userId, each.wineId) && !isSentDirectly(userId, each.wineId))
+        if (!undo || !isOpen() || awayRef.current) return left
+        undosTried.add(undo.pourId)
+        if (await sendPourUndo(userId, undo)) left = true
+        continue
+      }
       for (const entry of queued) {
         tried.add(keyOf(entry))
         through.delete(outboxEntryId(entry))
@@ -3311,7 +3321,7 @@ export default function App() {
       if (result.saved.length > 0) {
         // Changed again meanwhile: that change is still to be sent, and stays on screen.
         const changed = new Set(loadOutbox(userId).map(outboxEntryId))
-        const savedById = new Map(result.saved.filter((s) => !changed.has(s.queuedId)).map((s) => [s.queuedId, s.wine]))
+        const savedById = new Map(result.saved.filter((s) => !changed.has(s.queuedId)).map((s) => [s.queuedId, withoutUndone(userId, [s.wine])[0]!]))
         setWines((prev) => {
           const next = prev.map((w) => savedById.get(w.id) ?? w)
           winesRef.current = next
@@ -3338,41 +3348,74 @@ export default function App() {
   const flushCellarOutboxRef = useRef(flushCellarOutbox)
   flushCellarOutboxRef.current = flushCellarOutbox
 
-  const persistWineRef = useRef(persistWine)
-  persistWineRef.current = persistWine
-
   /** The "Had it again" message on screen, whose Undo takes that one back. */
   const pourToastRef = useRef<number | null>(null)
-  /** From here the dates can be changed by hand, so Undo no longer knows which one it logged. */
-  function dropPourUndo() {
+  /** When that message goes by itself. */
+  const pourToastUntilRef = useRef(0)
+  /** How much longer an Undo is on screen. */
+  const undoUpFor = () => (pourToastRef.current === null ? 0 : Math.max(0, pourToastUntilRef.current - Date.now()))
+  /** It goes with the sheet it was said over: another wine is never under it. */
+  function dropPourToast() {
     if (pourToastRef.current !== null) dismissToast(pourToastRef.current)
     pourToastRef.current = null
   }
   useEffect(() => {
-    if (formOpen) dropPourUndo()
-    else setFormOpenAt(undefined)
+    if (!formOpen) setFormOpenAt(undefined)
   }, [formOpen])
+  /** Says it once no wine's Undo is on screen, so it never takes one away. */
+  function sayAfterUndo(words: string, userId: string | undefined) {
+    if (accountRef.current !== userId) return
+    const left = undoUpFor()
+    if (left === 0) return showError(words)
+    window.setTimeout(() => sayAfterUndo(words, userId), left)
+  }
+
+  /** What one tap on "Had it again" did, for its Undo. */
+  interface PourTap extends PourUndo {
+    userId: string | undefined
+    /** A change to this wine was already waiting when it was tapped. */
+    hadQueued: boolean
+    logged: Wine
+    undone?: boolean
+  }
 
   /** "Had it again" on the wine details: one more pour, dated today, without the form. */
   async function handlePourAgain(wine: Wine) {
     const now = new Date()
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    const next = applyCompositeRating({ ...wine, pours: [...normalizePours(wine.pours), { triedOn: today }] }, rankingPreference)
+    const pourId = crypto.randomUUID()
+    const next = applyCompositeRating({ ...wine, pours: [...normalizePours(wine.pours), { triedOn: today, id: pourId }] }, rankingPreference)
     const userId = accountRef.current
-    const undo = { label: 'Undo', run: () => accountRef.current === userId && void undoPourAgain(wine, next) }
+    const tap: PourTap = {
+      wineId: wine.id,
+      pourId,
+      before: pourDays(wine.pours),
+      name: wine.name,
+      userId,
+      hadQueued: userId !== undefined && isQueued(userId, wine.id),
+      logged: next,
+    }
+    const undo = { label: 'Undo', run: () => accountRef.current === userId && void undoPourAgain(tap) }
     // Offline it is short: the message stays ten seconds, and the line under it says the rest.
     const say = (where?: string) => {
       const logged = `${where === SAVED_ON_PHONE ? 'Saved on this phone' : 'Logged'}. You've had it ${timesTried(next)} times.`
       const words = where && where !== SAVED_ON_PHONE ? `${logged} ${where}` : logged
+      pourToastUntilRef.current = Date.now() + ACTION_TOAST_MS
       return (pourToastRef.current = showToast(words, 'info', ACTION_TOAST_MS, undo))
     }
     let toast = 0
-    const saving = persistWine(next, undefined, (message, error) => {
-      console.warn(message, error)
-      // With Undo still there, unless it was used or went since.
-      if (pourToastRef.current === toast) say(message)
-      else showError(message)
-    })
+    const saving = persistWine(
+      next,
+      (message) => sayAfterUndo(`${wine.name}: ${message}`, userId),
+      (message, error) => {
+        console.warn(message, error)
+        if (tap.undone) return
+        // With Undo still there, unless it went since. Over another wine's Undo nothing is said:
+        // the cellar's line says what hasn't reached the account.
+        if (pourToastRef.current === toast) say(message)
+        else if (undoUpFor() === 0) showError(message)
+      },
+    )
     // Said at once: the count it changes can be below what shows, and a second tap would log a second date.
     hapticSuccess()
     toast = say(awayRef.current ? (needsProLinked(next, false) ? SAVED_UNTIL_PRO : SAVED_ON_PHONE) : undefined)
@@ -3380,24 +3423,94 @@ export default function App() {
     else dismissToast(toast)
   }
 
-  async function undoPourAgain(before: Wine, logged: Wine) {
+  /** Changes a wine's later dates on screen and in the phone's copy, and nothing else about it. */
+  function showPours(wineId: string, pours: Pour[]) {
+    const previous = winesRef.current
+    const next = previous.map((each) => (each.id === wineId ? { ...each, pours } : each))
+    setWines(next)
+    winesRef.current = next
+    if (cellarUnknownRef.current) return
+    badgeCellarBaselineRef.current = next
+    applyBadgeProgressChangeRef.current(buildBadgeInput(previous, badgeFriendCountRef.current), buildBadgeInput(next, friendCount))
+  }
+
+  /** The Undo just tapped, until the account has answered it. */
+  const freshUndoRef = useRef<{ pourId: string; times: number; at: number } | null>(null)
+  const timesSaid = (times: number) => `You've had it ${times === 1 ? 'once' : `${times} times`}.`
+  const sayUndone = (times: number, here: boolean) => showToast(`Undone${here ? ' on this phone' : ''}. ${timesSaid(times)}`)
+  const datesChanged = (name: string) => `The dates for “${name}” have changed since, so none was removed. Edit has them all.`
+
+  async function undoPourAgain(tap: PourTap) {
     pourToastRef.current = null
-    const now = winesRef.current.find((wine) => wine.id === before.id)
-    if (!now) return
-    const restored = withoutLoggedPour(now, before, logged)
-    if (!restored) {
-      showToast("This wine's dates have changed since, so none was removed. Edit has them all.")
+    tap.undone = true
+    const { userId, wineId, pourId, before } = tap
+    const current = winesRef.current.find((each) => each.id === wineId)
+    if (!current) return
+    const pours = normalizePours(current.pours)
+    const rest = pours.filter((pour) => pour.id !== pourId)
+    const times = timesTried({ ...current, pours: rest })
+    if (!userId) {
+      // The cellar on this device is the only copy.
+      const without = withoutPour(pours, pourId, before)
+      if (!without) return void showToast(datesChanged(tap.name))
+      sayUndone(timesTried({ ...current, pours: without }), false)
+      await persistWine({ ...current, pours: without })
       return
     }
-    const times = timesTried(restored)
-    const say = (here: boolean) => showToast(`Undone${here ? ' on this phone' : ''}. You've had it ${times === 1 ? 'once' : `${times} times`}.`)
-    const saving = persistWineRef.current(restored, undefined, (message, error) => {
-      console.warn(message, error)
-      say(true)
-    })
+    addPourUndo(userId, { wineId, pourId, before, name: tap.name })
+    const waiting = loadOutbox(userId).find((entry) => outboxEntryId(entry) === wineId)
+    if (waiting?.op === 'upsert' && !isSentDirectly(userId, wineId)) {
+      // Nothing but this tap waits: drop it, and the account's dates are never written over.
+      // Anything more waiting goes as it is, and the Undo follows it.
+      if (!tap.hadQueued && JSON.stringify(waiting.wine) === JSON.stringify(tap.logged)) {
+        saveOutbox(userId, loadOutbox(userId).filter((entry) => outboxEntryId(entry) !== wineId))
+      }
+    }
+    if (rest.length < pours.length) showPours(wineId, rest)
+    freshUndoRef.current = { pourId, times, at: Date.now() }
     // The first tap offline may be what finds the connection gone, so the phone's own word counts too.
-    say(awayRef.current !== null || navigator.onLine === false)
-    await saving
+    sayUndone(times, awayRef.current !== null || navigator.onLine === false)
+    sendSoon()
+  }
+
+  /**
+   * Takes the undone pour from the dates the account has now, which may hold some
+   * from another device. False while it still has to be sent.
+   */
+  async function sendPourUndo(userId: string, undo: PourUndo): Promise<boolean> {
+    const fresh = () => {
+      const said = freshUndoRef.current
+      return said?.pourId === undo.pourId && pourToastRef.current === null && Date.now() - said.at < ACTION_TOAST_MS ? said : null
+    }
+    try {
+      const stored = (await fetchWinesById(userId, [undo.wineId])).find((each) => each.id === undo.wineId)
+      if (accountRef.current !== userId) return false
+      // Changed again while that was read: this goes after it.
+      if (isQueued(userId, undo.wineId) || isSentDirectly(userId, undo.wineId)) return false
+      const pours = stored && withoutPour(stored.pours, undo.pourId, undo.before)
+      if (pours && pours.length < normalizePours(stored.pours).length) await updateWinePours(userId, undo.wineId, pours)
+      removePourUndo(userId, undo.pourId)
+      if (!stored || accountRef.current !== userId) return true
+      const said = fresh()
+      // A change made while it was sent has these dates already, and stays as it is.
+      if (!isQueued(userId, undo.wineId) && !isSentDirectly(userId, undo.wineId)) {
+        showPours(undo.wineId, withoutUndone(userId, [{ ...stored, pours: pours ?? stored.pours }])[0]!.pours ?? [])
+      }
+      if (!pours) sayAfterUndo(datesChanged(undo.name), userId)
+      else if (said && said.times !== timesTried({ ...stored, pours })) sayUndone(timesTried({ ...stored, pours }), false)
+      return true
+    } catch (error) {
+      console.warn("Couldn't send an Undo", error)
+      if (accountRef.current !== userId) return false
+      if (isTemporaryFailure(error)) {
+        const said = fresh()
+        if (said) sayUndone(said.times, true)
+        return false
+      }
+      removePourUndo(userId, undo.pourId)
+      sayAfterUndo(`Couldn't undo that for “${undo.name}”. Edit has its dates.`, userId)
+      return true
+    }
   }
 
   async function handleToggleFavorite(wine: Wine) {
@@ -3446,6 +3559,7 @@ export default function App() {
     // Taken before the wait: someone else may be signed in after it.
     const menuScan = menuScanSession(accountId)
     let notSaved: string | undefined
+    if (cloudUser) forgetPourUndos(cloudUser.id, normalized.id)
     const saved = await persistWine(normalized, (message) => (notSaved = message))
     if (!saved) {
       topShareRef.current = null
@@ -4452,6 +4566,7 @@ export default function App() {
                       onToggleFavorite={() => void handleToggleFavorite(wine)}
                       onDelete={() => handleDelete(wine)}
                       onPourAgain={() => void handlePourAgain(wine)}
+                      onDetailsGone={dropPourToast}
                     />
                   )),
                 ])}

@@ -8,7 +8,7 @@ import { assertCleanText } from './contentFilter'
 import { applyCompositeRating, resolveRankingPreference, wineEnjoyment } from './ranking'
 import { toTenPoint } from './scoreScale'
 import { normalizeTriedOn, normalizeWinePhotos } from './wineMoments'
-import { normalizePours } from './winePours'
+import { normalizePours, type Pour } from './winePours'
 import { resolveWinePrices } from './winePrice'
 import { persistWinePhotos, removeWinePhotoFolder } from './winePhotos'
 import { prepareReferralForSession, retryReferralQualification } from './referrals'
@@ -161,8 +161,8 @@ export async function fetchWinesById(userId: string, ids: readonly string[]): Pr
       // A request's address has room for this many ids.
       for (let i = 0; i < ids.length; i += 100) {
         waitAgain()
-        const { data, error } = await getSupabase().from('wines').select('*').eq('user_id', userId).in('id', ids.slice(i, i + 100)).abortSignal(signal)
-        if (error) throw error
+        const { data, error, status } = await getSupabase().from('wines').select('*').eq('user_id', userId).in('id', ids.slice(i, i + 100)).abortSignal(signal)
+        if (error) throw Object.assign(error, { status })
         rows.push(...(data as unknown as WineRow[]))
       }
       return rows.map(wineFromRow)
@@ -252,6 +252,14 @@ async function updateStoredWine(userId: string, row: ReturnType<typeof wineToRow
   const { data, error, status } = await (signal ? write.abortSignal(signal) : write)
   if (error) throw Object.assign(error, { status })
   return data.length > 0
+}
+
+/** Only the later dates of a stored wine, so nothing else about it is overwritten (#1015). */
+export async function updateWinePours(userId: string, wineId: string, pours: Pour[]): Promise<void> {
+  const { error, status } = await withTimeLimit(SAVE_WAIT_MS, async (signal) =>
+    getSupabase().from('wines').update({ pours }).eq('id', wineId).eq('user_id', userId).abortSignal(signal),
+  )
+  if (error) throw Object.assign(error, { status })
 }
 
 /** Fails as a dropped connection does when the server doesn't answer in time (#658). */

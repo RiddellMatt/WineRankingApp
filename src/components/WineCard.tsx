@@ -93,6 +93,8 @@ interface Props {
   withFriendsLabel?: string | null
   /** Log another time this bottle was opened, dated today. */
   onPourAgain?: () => void
+  /** The details sheet has gone, however it was closed. */
+  onDetailsGone?: () => void
 }
 
 export function WineCard({
@@ -111,6 +113,7 @@ export function WineCard({
   onTagFilter,
   withFriendsLabel = null,
   onPourAgain,
+  onDetailsGone,
 }: Props) {
   // Details open in a sheet over the list (DESIGN.md, Navigation), so the
   // list keeps its place.
@@ -240,6 +243,7 @@ export function WineCard({
               })
             }
             onPourAgain={onPourAgain}
+            onGone={onDetailsGone}
             onClose={() => setDetailOpen(false)}
             onEdit={(at) => {
               setDetailOpen(false)
@@ -270,6 +274,7 @@ interface DetailSheetProps {
   activeTagFilter: string | null
   onTagFilter?: (tagId: string) => void
   onPourAgain?: () => void
+  onGone?: () => void
   onClose: () => void
   onEdit: (at?: WineFormPart) => void
   onDelete: () => void
@@ -413,6 +418,7 @@ function WineDetailSheet({
   activeTagFilter,
   onTagFilter,
   onPourAgain,
+  onGone,
   onClose,
   onEdit,
   onDelete,
@@ -423,6 +429,11 @@ function WineDetailSheet({
   const titleId = `wine-detail-title-${wine.id}`
 
   useEffect(() => lockAppScroll(), [])
+
+  // What was said over this sheet goes with it (#1015).
+  const gone = useRef(onGone)
+  gone.current = onGone
+  useEffect(() => () => gone.current?.(), [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
