@@ -235,9 +235,17 @@ export function foldRuns(events: readonly ActivityEvent[], keep: (event: Activit
 /**
  * Decanti's own line in the note of a saved wine (`friendWineToWishlist`), with any brackets
  * around it and the mark after it. It is taken out of a friend's note, and nothing else is.
+ * Every repeat has a limit, so the time it takes grows only with the length of the note.
  */
-const LINE = String.raw`Saved from .+?['’]s cellar`
-const SAVED_FROM = new RegExp(String.raw`[ \t]*(?:\(\s*${LINE}\.?\s*\)|\[\s*${LINE}\.?\s*\]|${LINE})([ \t]*[.!?,;:–—-])?`, 'g')
+const LINE = String.raw`Saved from .{1,200}?['’]s cellar`
+const SAVED_FROM = new RegExp(String.raw`[ \t]{0,3}(?:\(\s{0,3}${LINE}\.?\s{0,3}\)|\[\s{0,3}${LINE}\.?\s{0,3}\]|${LINE})([ \t]{0,3}(?:[.!?,;:–—]|-(?!\d)))?`, 'g')
+
+/** Without the spaces and marks left at either end. A minus before a number stays: it is theirs. */
+function tidyEnds(text: string): string {
+  let end = text.length
+  while (end > 0 && /[\s,;:–—-]/.test(text[end - 1]!)) end--
+  return text.slice(0, end).replace(/^(?:[\s.,;:–—]|-(?!\d))+/, '')
+}
 
 /** A note without that line, which isn't the person's own words. */
 function withoutSavedFrom(note: string): string {
@@ -247,10 +255,10 @@ function withoutSavedFrom(note: string): string {
     .flatMap((line) => {
       // The mark after it stays only when their words run up to the line with none of their own.
       const rest = line.replace(SAVED_FROM, (_, mark: string | undefined, at: number) =>
-        /(^|[.!?,;:–—([-])\s*$/.test(line.slice(0, at)) ? ' ' : (mark ?? ''),
+        /^$|[.!?,;:–—([-]/.test(line.slice(0, at).trimEnd().slice(-1)) ? ' ' : (mark ?? ''),
       )
       if (rest === line) return [line]
-      const words = rest.replace(/\s{2,}/g, ' ').replace(/^[\s.,;:–—-]+|[\s,;:–—-]+$/g, '')
+      const words = tidyEnds(rest.replace(/\s{2,}/g, ' '))
       return words ? [words] : []
     })
     .join('\n')

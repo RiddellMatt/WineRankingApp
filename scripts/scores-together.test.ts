@@ -196,3 +196,16 @@ test('only their own words are quoted', () => {
 test("one possessive, whatever the name's last letter", () => {
   assert.equal(possessive('Theo Hughes'), "Theo Hughes's")
 })
+
+test("a friend's note: a minus before a number stays, and a very long note is read at once", () => {
+  const line = "Saved from Zed Third's cellar"
+  const shown = (notes: string) => ownWords({ notes, status: 'tried' })
+  assert.equal(shown(`${line}. -5/10`), '-5/10')
+  assert.equal(shown(`Wow! (${line}.) -5 from me`), 'Wow! -5 from me')
+  const gap = ' '.repeat(100_000)
+  for (const long of [`Saved from x${gap}y`, `${line}${gap}y`, `a${gap}${line}`, `${line} a${'-'.repeat(100_000)}b`, 'Saved from '.repeat(20_000)]) {
+    const start = performance.now()
+    shown(long)
+    assert.ok(performance.now() - start < 2_000, `${long.slice(0, 14)}… took too long`)
+  }
+})
