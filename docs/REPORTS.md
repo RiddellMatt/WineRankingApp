@@ -16,6 +16,10 @@ where r.created_at > now() - interval '7 days' order by r.created_at desc;
 
 `note` is the reporter's; `target_user_id` is the reported account. With no wine, look at that account's name and photo in `profiles`, and its wines.
 
+## A complaint about a shared wine that comes by email
+
+Ban the account that shared it first (Authentication > Users > the account > Ban user), for long enough to decide, so nothing is cleaned up while you do: while an account is banned, the guest account clean-up and the moved-photo clean-up leave it, and any guest whose wines it took, alone. Then go on as below.
+
 ## Proposal for Matt to confirm: what each reason leads to
 
 Nothing here is decided yet.
