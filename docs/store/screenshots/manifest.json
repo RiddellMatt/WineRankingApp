@@ -4,156 +4,156 @@
   "files": [
     {
       "file": "ios-6.9/01-menu-scan.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1320,
       "height": 2868,
       "caption": "Scan a wine list. See what matches your taste.",
       "note": "Likely scores and “Save to try” need Decanti Pro.",
-      "sha256": "6644ab7f8eb3c676fce351482b6aa7ad2aeecc8eaa3d45f69a5f6b0de67e785c"
+      "sha256": "60555f220379c021c9bd54bf54eb8fe18a1b13d6aff875bed168f3d6c87b7856"
     },
     {
       "file": "ios-6.9/02-cellar.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1320,
       "height": 2868,
       "caption": "Rate your wines and see them ranked.",
-      "sha256": "79974eeb4f0f43b6b824d4f4716097a5625df67e638b6c5233e044e5a2d07200"
+      "sha256": "d1b6d7150dec0595790f8e05b17b100521bd6ffed1b4f55d1b56956a56f42d91"
     },
     {
       "file": "ios-6.9/03-friends.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1320,
       "height": 2868,
       "caption": "See the bottles your friends share.",
-      "sha256": "5227f1dcd8c5043a841d72b609c67cdb6e664c94fba08e84343187eb5590cf4b"
+      "sha256": "9aecc475ab0df128fde16cdf5b82a5a1923e709e36cc64c89aa8678d92df55f4"
     },
     {
       "file": "ios-6.9/04-wine.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1320,
       "height": 2868,
       "caption": "Keep the price, place and tasting notes.",
-      "sha256": "be52306502737eceff0b7e32fc56e4343150f60734adbecf01158e8282305e67"
+      "sha256": "d69c1e22443553333f03a85d2b51e4f838714b7d0aa67d115921683791b392f7"
     },
     {
       "file": "ios-6.9/05-passport.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "red",
       "width": 1320,
       "height": 2868,
       "caption": "Your wine passport, stamped as you taste.",
-      "sha256": "bea2bddb8b607e4f29159daeb3c5bee9cd430c33a57c522790e4109d0b512365"
+      "sha256": "f6f5d2b4c8a29b15aeed05da8e67a7677ed4c16776aaa56e03a1c2dce686cdd6"
     },
     {
       "file": "ios-6.3/01-menu-scan.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1206,
       "height": 2622,
       "caption": "Scan a wine list. See what matches your taste.",
       "note": "Likely scores and “Save to try” need Decanti Pro.",
-      "sha256": "881c301aa1aa6fdf5743d9762d45fc3acd257cadcda8ea327fcb215761e4614c"
+      "sha256": "720d4e221a5a208d19624ebfc53d8a293d64d30c52d6cafd7eb60d8c944cbb5f"
     },
     {
       "file": "ios-6.3/02-cellar.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1206,
       "height": 2622,
       "caption": "Rate your wines and see them ranked.",
-      "sha256": "d951fa5e6c2861ce7ce26b51ae1b057da1b81ed6c8fb766c03c264faafc53bf3"
+      "sha256": "dfb8f5da930afecba2d5f70c4dc3f4324eba6c4e7947e8400caa565dffbfaf66"
     },
     {
       "file": "ios-6.3/03-friends.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1206,
       "height": 2622,
       "caption": "See the bottles your friends share.",
-      "sha256": "9338100593a49987ae100020ad882655487a176978fc47115ad816e21948ec84"
+      "sha256": "4a3210472c42c6ef6fe16bdcb1f7062de7159abfa44ab2d794b63e0f3442517b"
     },
     {
       "file": "ios-6.3/04-wine.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1206,
       "height": 2622,
       "caption": "Keep the price, place and tasting notes.",
-      "sha256": "6d96ed7f19ce06ed9e8001d93573cafff9654f1d5ecb5f78eef1e2dd75b13907"
+      "sha256": "ef4533b05ce6119f82f06f9cc785ffff268e8585775c709eccaeaeac59b88df9"
     },
     {
       "file": "ios-6.3/05-passport.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "red",
       "width": 1206,
       "height": 2622,
       "caption": "Your wine passport, stamped as you taste.",
-      "sha256": "8261d760111df86f2d91ad797185455fc1a90d65a40288574b9cd8969b7f9b23"
+      "sha256": "4a2207278fb00538dd9aec386b5ec196a32eab99d858282dc787a0bf1eeb1717"
     },
     {
       "file": "play/01-menu-scan.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1080,
       "height": 1920,
       "caption": "Scan a wine list. See what matches your taste.",
       "note": "Likely scores and “Save to try” need Decanti Pro.",
       "alt": "Wine list scan: bottles with match percentages, reasons and your likely score. Likely scores and “Save to try” need Decanti Pro.",
-      "sha256": "3de1e71e22944cc3cc931203b8b99e3840ceee2f001415154553a95b8f3657a0"
+      "sha256": "941374fb11b7b6cc6869a7dac5afc3fedf5f1de66a5d636b737340657ec25194"
     },
     {
       "file": "play/02-cellar.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1080,
       "height": 1920,
       "caption": "Rate your wines and see them ranked.",
       "alt": "The cellar: your wines numbered in order of their rating out of 10, the first three numbers in gold, silver and bronze.",
-      "sha256": "5da6707217fa4d1de6e2c538985553902816d2613c495c277e3ebbb7e4c72572"
+      "sha256": "ee000eb527b2867a04914676dc7649ffa2e92222f368ba60342439e548ba767c"
     },
     {
       "file": "play/03-friends.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1080,
       "height": 1920,
       "caption": "See the bottles your friends share.",
       "alt": "A feed of wines three friends tried, each with the producer, the friend's score out of 10 and buttons to react or save it.",
-      "sha256": "2f169bc3a4691aa42db2206fed248617dc8c37f65186083206aefee907b7be38"
+      "sha256": "03986a3d42484d83c23b329c6ea7b93521c2d35848475328cc25833949c818f4"
     },
     {
       "file": "play/04-wine.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1080,
       "height": 1920,
       "caption": "Keep the price, place and tasting notes.",
       "alt": "The details of a Barolo: its score, the price of the bottle, the restaurant, a tasting note, and its taste from light to bold.",
-      "sha256": "589145b73824816d108afb8e8fd7f87ff3b2ff6f82431891cefa69be3b8b94c5"
+      "sha256": "49a7bd3fa1030297c749e80034679bf42ced5dd18d66d3f70fe1450984247aad"
     },
     {
       "file": "play/05-passport.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "red",
       "width": 1080,
       "height": 1920,
       "caption": "Your wine passport, stamped as you taste.",
-      "alt": "Your stamps: Burgundy, Piedmont and Tuscany marked complete, above nine countries, each with its number of wines.",
-      "sha256": "61ed1d7157211ec5dfca7320eca1c7f5451ba255d0668ad1c62abeb66f3e0a03"
+      "alt": "The passport page: nine countries so far, each an inked stamp with its flag, the date of the first wine and the number of wines.",
+      "sha256": "04ebcd07189623ff60911ed93578293c65720c0d4d23ba04a0de2f7624a58c58"
     },
     {
       "file": "play/feature-graphic.png",
-      "commit": "91652704adcaddd847bc2fab4df9c724b994f54d",
+      "commit": "3cc5894abac1e8cc3464f426248c531095272c42",
       "theme": "white",
       "width": 1024,
       "height": 500,
       "caption": "Scan a wine list. See what matches your taste.",
       "alt": "The Decanti wordmark, with a wine glass for its letter c, beside the words \"Scan a wine list. See what matches your taste.\"",
-      "sha256": "f403b31ec070b8e30cc2eecac80a3a41c0ba466512514f191f0bbd744b1c44f1"
+      "sha256": "dd65f97402a6f387f47f74163cdfd6871f56b085f35cb6692629698729072409"
     }
   ]
 }
