@@ -287,6 +287,40 @@ test('a count read earlier never replaces a later one', async () => {
   assert.equal(app.freeScansLeft('ann'), 2)
 })
 
+test("a guest's 0 is not kept once the account is saved, even when the new count can't be read (#1070)", async () => {
+  const { fakeSupabase } = globalThis as unknown as { fakeSupabase: { from: unknown } }
+  const from = fakeSupabase.from
+  const down = async () => ({ count: null, data: null, error: new Error('down') })
+  const failing = () => ({ select: () => ({ eq: () => ({ eq: down, maybeSingle: down, then: (done: (answer: unknown) => void) => void down().then(done) }) }) })
+  try {
+    const app = await open()
+    used = 2
+    await app.refreshFreeScansLeft('ann', true)
+    assert.equal(app.freeScansLeft('ann'), 0)
+    fakeSupabase.from = failing
+    await app.refreshFreeScansLeft('ann', true)
+    assert.equal(app.freeScansLeft('ann'), 0, 'still a guest: the last known count stands')
+    // A guest's count asked for before the save, and answered after it.
+    fakeSupabase.from = from
+    const late = app.refreshFreeScansLeft('ann', true)
+    fakeSupabase.from = failing
+    const saved = app.refreshFreeScansLeft('ann', false)
+    assert.equal(app.freeScansLeft('ann'), null, 'at once')
+    await Promise.all([late, saved])
+    assert.equal(app.freeScansLeft('ann'), null)
+    fakeSupabase.from = from
+    await app.refreshFreeScansLeft('ann', false)
+    assert.equal(app.freeScansLeft('ann'), 3)
+    used = 5
+    await app.refreshFreeScansLeft('ann', false)
+    fakeSupabase.from = failing
+    await app.refreshFreeScansLeft('ann', false)
+    assert.equal(app.freeScansLeft('ann'), 0, "a saved account's own 0 stands")
+  } finally {
+    fakeSupabase.from = from
+  }
+})
+
 type Failed = { code?: string; lost: boolean; unreadable?: { remaining?: number } }
 /** What a menu and a label scan make of this answer from the function, and the bodies sent. */
 async function scanned(answer: { data?: unknown; error?: () => Error }) {

@@ -46,6 +46,7 @@ import {
   scanRequestFailure,
   shelfNeedsProFailure,
 } from '../lib/scanFailure'
+import { SHELF_NEEDS_PRO_LINE } from '../lib/viewfinderCopy'
 import { reportScanError } from '../lib/scanErrorReport'
 import { aiScanConsent, useAiScanConsent } from '../lib/aiScanConsent'
 import { AI_SCAN_CONSENT_COPY } from '../lib/aiScanConsentCopy'
@@ -87,6 +88,10 @@ interface Props {
   finder?: (controls: FinderControls) => ReactNode
   /** The frame's own button goes to Pro, so the line under it doesn't offer it too. */
   goProShown?: boolean
+  /** The frame is on Shelf and locked: the page says why, once, and doesn't offer Pro a second way (#1070). */
+  shelfLocked?: boolean
+  /** No free AI scan is left to read a shelf with: every way to a new shelf photo opens the Pro sheet instead (#1070). */
+  shelfNeedsPro?: boolean
   wines: Wine[]
   /** Where `wines` came from: results offer an update when the cellar loads after them. */
   cellarSource: CellarSource
@@ -137,6 +142,8 @@ function scoreClass(score: number): string {
 export function MenuScan({
   finder,
   goProShown = false,
+  shelfLocked = false,
+  shelfNeedsPro = false,
   wines,
   cellarSource,
   wishlist,
@@ -520,6 +527,11 @@ export function MenuScan({
   const reading = state.phase === 'scanning' && state.mode === 'basic' ? `Reading menu… ${state.pct}%` : null
 
   function pickPhoto(mode: MenuScanMode, append = false, from: PhotoSource = 'photos') {
+    // Before the camera, not after the photo. What is on the page stays.
+    if (mode === 'shelf' && shelfNeedsPro) {
+      onUpgrade('shelf_scan')
+      return
+    }
     session.setSource(mode)
     setUpdatedSaid('')
     appendShelfRef.current = append
@@ -542,7 +554,9 @@ export function MenuScan({
   const showQuota = aiAvailable && !aiOff && state.phase === 'results' && state.remaining != null && scansLeft != null
   const showFreeNote = aiAvailable && !aiOff && !pro && !showQuota && freeRemaining !== null
   // One way to Pro at a time: the card's button stands in for the line.
-  const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining === 0 && !offersPro
+  const showUpgrade = !aiAvailable && !pro && signedIn && freeRemaining === 0 && !offersPro && !shelfLocked
+  // With results or a failed scan below, the frame has no words. A card that offers Pro has its own.
+  const showShelfLocked = shelfLocked && (state.phase === 'results' || state.phase === 'failed') && !offersPro
   const showSignIn = !signedIn && cloudConfigured
   const showOcrNote = !aiAvailable && pro && signedIn
   // Under a menu read on this phone; the shelf's own card says it.
@@ -553,6 +567,7 @@ export function MenuScan({
   const showStatus =
     showFreeNote ||
     showUpgrade ||
+    showShelfLocked ||
     showSignIn ||
     showQuota ||
     showOcrNote ||
@@ -639,6 +654,7 @@ export function MenuScan({
                 )}
               </p>
             )}
+            {showShelfLocked && <p className="menu-scan-note">{SHELF_NEEDS_PRO_LINE}</p>}
             {showUpgrade && (
               <p className="menu-scan-note">
                 <button type="button" className="link-btn" onClick={() => onUpgrade()}>

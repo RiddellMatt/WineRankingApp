@@ -41,10 +41,23 @@ export function remainingFreeScans(used: number, bonus = 0, isGuest = false): nu
 let reads = 0
 /** The latest read shown, by account. */
 const shownRead = new Map<string, number>()
+/** Accounts last counted as a guest's, which has fewer free scans. */
+const guests = new Set<string>()
+
+/** The guest saved the account, which has more: their 0 no longer holds, even if the new count can't be read (#1070). */
+function forgetGuestCount(userId: string, read: number): void {
+  // Nor does a guest's count still on its way.
+  shownRead.set(userId, read)
+  if (left.get(userId) !== 0) return
+  left.delete(userId)
+  for (const listener of listeners) listener()
+}
 
 /** Read the account's scan history to show the right number: before the first scan, and once one was given back (#957). */
 export async function refreshFreeScansLeft(userId: string, isGuest = false): Promise<void> {
   const read = ++reads
+  if (isGuest) guests.add(userId)
+  else if (guests.delete(userId)) forgetGuestCount(userId, read)
   const supabase = getSupabase()
   const countRows = async (table: 'label_scan_usage' | 'menu_scan_usage') => {
     const query = () =>

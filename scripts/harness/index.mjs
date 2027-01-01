@@ -73,14 +73,14 @@ function whyStray(request, now) {
 
 const bundles = new Map()
 /** Builds the app fresh once per process, so a run never shows old code, and keeps it in memory. */
-function loadBundle({ store, phone, nativeTabs }) {
-  const kind = `${store ? 'store' : ''} ${phone ? 'phone' : ''} ${nativeTabs ? 'tabs' : ''}`
+function loadBundle({ store, phone, nativeTabs, events }) {
+  const kind = `${store ? 'store' : ''} ${phone ? 'phone' : ''} ${nativeTabs ? 'tabs' : ''} ${events ? 'events' : ''}`
   if (bundles.has(kind)) return bundles.get(kind)
   // A folder per process: QA and the UX tester can run at the same time.
   const out = join(ROOT, 'dist-harness', String(process.pid))
   mkdirSync(out, { recursive: true })
   try {
-    execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'harness', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, HARNESS_STORE: store ? '1' : '', HARNESS_PHONE: phone ? '1' : '', HARNESS_TAB_BAR: nativeTabs ? '1' : '' }, stdio: ['ignore', 'ignore', 'inherit'] })
+    execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--mode', 'harness', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, HARNESS_STORE: store ? '1' : '', HARNESS_PHONE: phone ? '1' : '', HARNESS_TAB_BAR: nativeTabs ? '1' : '', HARNESS_EVENTS: events ? '1' : '' }, stdio: ['ignore', 'ignore', 'inherit'] })
     const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
     bundles.set(kind, new Map(files.map((entry) => {
       const path = join(entry.parentPath, entry.name)
@@ -226,6 +226,7 @@ function choose(name, value, allowed) {
  * - `emailAccount`: a second person with that account's wines, opened by signing in with email
  * - `aiScan`: the account's answer about scan photos going to Google: 'allowed', 'off' or
  *   'unset', which asks before the first AI scan (#616)
+ * - `events`: analytics is on, into `window.harnessEvents`, and nothing is sent (posthog.ts)
  * - `store`: a stand-in app store whose link to the account fails (store.ts)
  * - `phone`: 'ios' or 'android' makes the app think it runs there, with a stand-in
  *   sign-in browser (phone.ts); see `openedInBrowser`, `closeBrowser` and `finishSignIn`
@@ -238,7 +239,7 @@ function choose(name, value, allowed) {
  * - `appleSheet`: that phone has Apple's own sheet. `window.harnessPhone.appleSheets` lists what
  *   each was asked for, and `endAppleSheet(answer)` ends the one that is up; no answer closes it
  */
-export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, nativeTabs = false, routes = {}, emailAccount = null, aiScan = 'allowed', store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null, appleLogin = false, googleLogin = false, appleSheet = false } = {}) {
+export async function openApp({ account = 'free', theme = 'red', size = '375x667', pixelRatio = 2, textScale = 100, textBeyondPhone = false, offline = false, tabBar = null, nativeTabs = false, routes = {}, emailAccount = null, aiScan = 'allowed', store = false, phone = null, build = '100', privacyOptions = 'NOT_REQUIRED', ads = null, appleLogin = false, googleLogin = false, appleSheet = false, events = false } = {}) {
   choose('account', account, Object.keys(ACCOUNTS))
   choose('theme', theme, Object.keys(THEMES))
   choose('size', size, STORE_SIZES.includes(size) ? STORE_SIZES : SIZES)
@@ -252,7 +253,7 @@ export async function openApp({ account = 'free', theme = 'red', size = '375x667
   if (ads && !phone) throw badOption('phone', "'ios' or 'android' with ads", phone)
   const [smallest, largest] = textBeyondPhone ? [50, 300] : [TEXT_MIN, TEXT_MAX]
   if (!(textScale >= smallest && textScale <= largest)) throw badOption('textScale', `from ${smallest} to ${largest} percent, the app's range`, textScale)
-  const files = loadBundle({ store, phone, nativeTabs })
+  const files = loadBundle({ store, phone, nativeTabs, events })
   const backend = createBackend({ account, routes, emailAccount, appleLogin, googleLogin, aiScan })
   const [width, height] = size.split('x').map(Number)
 
