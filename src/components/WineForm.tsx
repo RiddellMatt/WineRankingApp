@@ -1029,9 +1029,11 @@ export function WineForm({
   function recordAgain(triedOnAgain: string | null) {
     if (!duplicate) return
     const date = normalizeTriedOn(triedOnAgain)
+    // As it is now: its dates may have changed since it was matched, by an Undo (#1015).
+    const wine = cellarWines.find((each) => each.id === duplicate.id) ?? duplicate
     void send({
-      ...duplicate,
-      pours: [...normalizePours(duplicate.pours), { triedOn: date }],
+      ...wine,
+      pours: [...normalizePours(wine.pours), { triedOn: date }],
     })
   }
 

@@ -2826,7 +2826,12 @@ export default function App() {
     setWines((prev) => {
       const next = prev.map((w) => applyCompositeRating(w, preference))
       if (cloudUser) {
-        bulkUpsertWines(cloudUser.id, next, preference).catch(() => {
+        // A wine being undone waits in the queue for its turn.
+        const held = next.filter((wine) => isUndoing(wine.id))
+        if (held.length > 0) {
+          saveOutbox(cloudUser.id, held.reduce((queue, wine) => queueUpsert(queue, wine, preference, Date.now(), proRef.current), loadOutbox(cloudUser.id)))
+        }
+        bulkUpsertWines(cloudUser.id, next.filter((wine) => !held.includes(wine)), preference).catch(() => {
           // Local ranks still updated; cloud sync can retry on next save.
         })
       }
@@ -3052,14 +3057,16 @@ export default function App() {
    * Whether a change goes to the queue first: the account can't be reached, its
    * token is waiting for a renewal that may fail, the cellar on its way may be
    * from before the change, the queue is being sent, or an older change to this
-   * wine waits in it or is on its way. One change per wine is sent at a time, so
-   * the last one made is the last to land, whatever becomes of the others.
+   * wine waits in it or is on its way, or its Undo is running. One change per wine
+   * is sent at a time, so the last one made is the last to land, whatever becomes
+   * of the others.
    */
   function mustQueue(wineId: string): boolean {
     return (
       awayRef.current !== null ||
       cellarLoadingRef.current ||
       !tokenHolds(sessionRef.current?.access_token) ||
+      isUndoing(wineId) ||
       (cloudUser !== null &&
         (flushingOutboxRef.current.has(cloudUser.id) || isQueued(cloudUser.id, wineId) || isSentDirectly(cloudUser.id, wineId)))
     )
@@ -3102,6 +3109,11 @@ export default function App() {
 
   /** Send queued changes; see `lib/cellarSync.ts`. */
   const flushingOutboxRef = useRef(new Map<string, Promise<boolean>>())
+  /** Wines the queue has sent and not yet settled, as `${userId}:${wineId}`: an Undo waits for these. */
+  const queueSendsRef = useRef(new Set<string>())
+  function queueSettled(userId: string) {
+    for (const key of queueSendsRef.current) if (key.startsWith(`${userId}:`)) queueSendsRef.current.delete(key)
+  }
   /** True when any change left the queue. */
   function flushCellarOutbox(byTimer = false): Promise<boolean> {
     const userId = cloudUser?.id
@@ -3113,8 +3125,9 @@ export default function App() {
     if (running) return running
     const next = sendOutbox(userId).finally(() => {
       sending.delete(userId)
+      queueSettled(userId)
       if (accountRef.current !== userId) return
-      unsentChanges.sendEnded(userId, canTry(), (wineId) => isSentDirectly(userId, wineId))
+      unsentChanges.sendEnded(userId, canTry(), (wineId) => isSentDirectly(userId, wineId) || isUndoing(wineId))
       if (canTry()) sayRestoreWaits(userId, stillWaiting(userId))
       sendHeldAgain()
     })
@@ -3122,9 +3135,9 @@ export default function App() {
     void next.then((left) => progressUpload.sendEnded(userId, left))
     return next
   }
-  /** Queued, and not on its way outside the queue. */
+  /** Queued, and neither on its way outside the queue nor waiting for an Undo. */
   function stillWaiting(userId: string): string[] {
-    return loadOutbox(userId).map(outboxEntryId).filter((id) => !isSentDirectly(userId, id))
+    return loadOutbox(userId).map(outboxEntryId).filter((id) => !isSentDirectly(userId, id) && !isUndoing(id))
   }
   /** The wines of a restored file, until they are in the account or their first failed send has been said. */
   const restoredRef = useRef<{ userId: string; ids: Set<string> } | null>(null)
@@ -3236,8 +3249,17 @@ export default function App() {
     }
     // Once one is held, the server would only say no to the other wines waiting for Pro.
     // They go with the next send, which linking Pro starts (#586).
-    const holdsBack = (entry: OutboxEntry) =>
+    const forPro = (entry: OutboxEntry) =>
       holding && entry.op === 'upsert' && entry.wine.status !== 'wishlist' && (entry.waits === true || unsentChanges.isForPro(entry.wine.id))
+    // The Undo each wine had when this round read the queue: one since then may have changed what waits.
+    let undosThen = new Map<string, { running: boolean } | undefined>()
+    const holdsBack = (entry: OutboxEntry) => {
+      const id = outboxEntryId(entry)
+      if (!isUndoing(id) && undosRef.current.get(id) === undosThen.get(id)) return forPro(entry)
+      // Read again in a later round, as the Undo left it.
+      tried.delete(keyOf(entry))
+      return true
+    }
     // By wine: what this send got into the account, which leaves the queue when it ends.
     const through = new Set<string>()
     let unanswered = false
@@ -3256,18 +3278,23 @@ export default function App() {
     }
     // Again for what was queued while this ran.
     for (;;) {
-      const queued = loadOutbox(userId).filter((entry) => !tried.has(keyOf(entry)) && !isSentDirectly(userId, outboxEntryId(entry)))
+      const queued = loadOutbox(userId).filter(
+        (entry) => !tried.has(keyOf(entry)) && !isSentDirectly(userId, outboxEntryId(entry)) && !isUndoing(outboxEntryId(entry)),
+      )
       if (queued.length === 0) return left
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return left
       for (const entry of queued) {
         tried.add(keyOf(entry))
         through.delete(outboxEntryId(entry))
       }
+      undosThen = new Map(queued.map((entry) => [outboxEntryId(entry), undosRef.current.get(outboxEntryId(entry))]))
+      const onItsWay = (...ids: string[]) => ids.forEach((id) => queueSendsRef.current.add(`${userId}:${id}`))
       const result = await flushOutbox(queued, {
         holdsBack,
         // Without an answer it ends and is tried again later: nothing else is sent while it is out (#580).
         upsert: async (wine, pref) => {
           sentAt = performance.now()
+          onItsWay(wine.id)
           const saved = await still(() =>
             withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWine(userId, wine, pref ?? rankingPreference, { signal, waitAgain })),
           ).catch(noteNoAnswer)
@@ -3276,6 +3303,7 @@ export default function App() {
           return saved
         },
         upsertTogether: async (changes) => {
+          onItsWay(...changes.map((change) => change.wine.id))
           const saved = await still(() =>
             withTimeLimit(SAVE_WAIT_MS, (signal, waitAgain) => upsertWinesTogether(userId, changes, { signal, waitAgain })),
           ).catch(noteNoAnswer)
@@ -3285,6 +3313,7 @@ export default function App() {
           return saved
         },
         remove: async (id) => {
+          onItsWay(id)
           await still(() => deleteWine(userId, id))
           arrived(id)
         },
@@ -3319,6 +3348,7 @@ export default function App() {
           return next
         })
       }
+      queueSettled(userId)
       if (result.rejected.length > 0) {
         const first = result.rejected[0]!.error
         // One message at a time, and this is the worse news.
@@ -3360,11 +3390,11 @@ export default function App() {
     if (!formOpen) setFormOpenAt(undefined)
   }, [formOpen])
   /** Says it once no wine's Undo is on screen, so it never takes one away. */
-  function sayAfterUndo(words: string, userId: string | undefined) {
+  function sayAfterUndo(words: string, userId: string | undefined, ms?: number) {
     if (accountRef.current !== userId) return
     const left = undoUpFor()
-    if (left === 0) return showError(words)
-    window.setTimeout(() => sayAfterUndo(words, userId), left)
+    if (left === 0) return void showToast(words, 'error', ms)
+    window.setTimeout(() => sayAfterUndo(words, userId, ms), left)
   }
 
   /** What one tap on "Had it again" did, for its Undo. */
@@ -3382,16 +3412,27 @@ export default function App() {
     saving: Promise<boolean>
     undone?: boolean
   }
-  /** Wines with an Undo still running. */
-  const undoingRef = useRef(new Set<string>())
+  /**
+   * The last Undo of each wine. While it runs, nothing else sends or edits that wine:
+   * a change to it waits in the queue, and Edit waits for the person (#1015). Never stored.
+   */
+  const undosRef = useRef(new Map<string, { running: boolean }>())
+  function isUndoing(wineId: string): boolean {
+    return undosRef.current.get(wineId)?.running === true
+  }
+  /** Says to wait, when it has to. */
+  const waitToastRef = useRef<number | null>(null)
+  function refusedForUndo(wineId: string): boolean {
+    if (!isUndoing(wineId)) return false
+    // Long, so it stays until what became of the Undo replaces it.
+    waitToastRef.current = undoToastRef.current = showToast('Still undoing the last one. Try again in a moment.', 'info', LONG_TOAST_MS)
+    return true
+  }
 
   /** "Had it again" on the wine details: one more pour, dated today, without the form. */
   async function handlePourAgain(wine: Wine) {
     // Both would change the same dates, and the later one could bring back what the earlier took off.
-    if (undoingRef.current.has(wine.id)) {
-      undoToastRef.current = showToast('Still undoing the last one. Try again in a moment.')
-      return
-    }
+    if (refusedForUndo(wine.id)) return
     const now = new Date()
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
     const pourId = crypto.randomUUID()
@@ -3443,7 +3484,7 @@ export default function App() {
       // Nothing but this tap waits: drop it, and the account's dates are never written over.
       if (!hadQueued && JSON.stringify(waiting.wine) === JSON.stringify(logged)) {
         saveOutbox(userId, loadOutbox(userId).filter((entry) => outboxEntryId(entry) !== wineId))
-      } else queueChange(userId, without(waiting.wine))
+      } else saveOutbox(userId, queueUpsert(loadOutbox(userId), without(waiting.wine), waiting.pref, Date.now(), proRef.current))
     }
     const previous = winesRef.current
     const next = previous.map((wine) => (wine.id === wineId ? without(wine) : wine))
@@ -3478,7 +3519,7 @@ export default function App() {
     const sheet = sheetsGoneRef.current
     const sameSheet = () => sheetsGoneRef.current === sheet
     const couldNot = () =>
-      sayAfterUndo(`Couldn't undo that${sameSheet() ? '' : ` for “${tap.name}”`}. You can take the date off in Edit.`, userId)
+      sayAfterUndo(`Couldn't undo that${sameSheet() ? '' : ` for “${tap.name}”`}. You can take the date off in Edit, under Had it again.`, userId, ACTION_TOAST_MS)
     const undone = () => {
       const wine = winesRef.current.find((each) => each.id === wineId)
       if (!wine || !sameSheet()) return
@@ -3497,10 +3538,11 @@ export default function App() {
       await saving
       return
     }
-    undoingRef.current.add(wineId)
+    const undo = { running: true }
+    undosRef.current.set(wineId, undo)
     try {
       // On its way, by itself or with the queue: what becomes of it decides. Another wine's send is not waited for.
-      const onItsWay = () => isSentDirectly(userId, wineId) || (flushingOutboxRef.current.has(userId) && isQueued(userId, wineId))
+      const onItsWay = () => isSentDirectly(userId, wineId) || queueSendsRef.current.has(`${userId}:${wineId}`)
       if (onItsWay()) {
         undoToastRef.current = showToast('Undoing…', 'info', LONG_TOAST_MS)
         while (onItsWay()) await new Promise((resolve) => window.setTimeout(resolve, 100))
@@ -3524,7 +3566,9 @@ export default function App() {
       console.warn("Couldn't undo", error)
       if (accountRef.current === userId) couldNot()
     } finally {
-      undoingRef.current.delete(wineId)
+      undo.running = false
+      // "Try again in a moment" is over, unless another wine's Undo still runs.
+      if (waitToastRef.current !== null && ![...undosRef.current.values()].some((each) => each.running)) dismissToast(waitToastRef.current)
       sendSoon()
     }
   }
@@ -3965,6 +4009,7 @@ export default function App() {
     for (const wine of noRoom) {
       // An older change to it goes first.
       await flushingOutboxRef.current.get(userId)
+      while (isUndoing(wine.id)) await new Promise((resolve) => window.setTimeout(resolve, 100))
       if (accountRef.current !== userId) return
       if (awayRef.current) break
       // Changed or removed meanwhile, or an older change to it still waits: the others can go.
@@ -4572,6 +4617,8 @@ export default function App() {
                       activeTagFilter={tagFilter}
                       onTagFilter={(id) => setTagFilter(tagFilter === id ? null : id)}
                       onEdit={(at) => {
+                        // The form would open with the date being taken off, and Save would put it back.
+                        if (refusedForUndo(wine.id)) return false
                         setFormMode('tried')
                         setEditing(wine)
                         setFormOpenAt(at)

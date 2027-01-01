@@ -78,8 +78,8 @@ interface Props {
   wine: Wine
   rank: number
   rankingPreference: RankingPreference
-  /** Opens the form, at its note or photos when one is named. */
-  onEdit: (at?: WineFormPart) => void
+  /** Opens the form, at its note or photos when one is named. False when it can't yet: the sheet stays. */
+  onEdit: (at?: WineFormPart) => void | boolean
   onDelete: () => void
   onToggleFavorite?: () => void
   readOnly?: boolean
@@ -246,8 +246,7 @@ export function WineCard({
             onGone={onDetailsGone}
             onClose={() => setDetailOpen(false)}
             onEdit={(at) => {
-              setDetailOpen(false)
-              onEdit(at)
+              if (onEdit(at) !== false) setDetailOpen(false)
             }}
             onDelete={() => {
               setDetailOpen(false)

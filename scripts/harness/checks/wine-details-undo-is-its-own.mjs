@@ -10,7 +10,7 @@ const OLD = { triedOn: '2026-05-01' }
 const OTHER = { triedOn: TODAY, id: 'another-device' }
 const THIRD = { triedOn: TODAY, id: 'a-third' }
 const rows = ['First Wine', 'Second Wine'].map((name, i) => ({ ...wineRow(i, 'tried', USER_ID, NOW), name, pours: [OLD] }))
-const COULD_NOT = "Couldn't undo that. You can take the date off in Edit."
+const COULD_NOT = "Couldn't undo that. You can take the date off in Edit, under Had it again."
 const DOWN = { status: 500, body: { message: 'down' } }
 
 export const check = async () => {
