@@ -2886,6 +2886,12 @@ export default function App() {
     onRefused: (message: string) => void = showError,
     onKept: (message: string, error: unknown) => void = showError,
   ): Promise<boolean> {
+    // A change that has to wait but finds no room on the phone isn't made: nothing would ever send it.
+    const queue = cloudUser !== null && mustQueue(wine.id)
+    if (cloudUser && queue && !queueChange(cloudUser.id, wine)) {
+      onRefused(failureMessage("Couldn't save that.", undefined))
+      return false
+    }
     const previousWines = winesRef.current
     noRoomRef.current.delete(wine.id)
     // Build the next cellar here, not inside a setWines updater: React can run
@@ -2916,7 +2922,6 @@ export default function App() {
         pendingXpRef.current = pending ? { previous: pending.previous, next: to } : { previous: from, next: to }
       }
     }
-    const queue = cloudUser !== null && mustQueue(wine.id)
     // A newly tried wine sent straight away can be refused (the free cellar cap), so
     // it earns nothing until the server has answered.
     const before = previousWines.find((w) => w.id === wine.id)
@@ -2941,7 +2946,6 @@ export default function App() {
       )
     }
     if (cloudUser && queue) {
-      queueChange(cloudUser.id, wine)
       const needsPro = needsProLinked(wine, newlyTried)
       if (awayRef.current) showToast(needsPro ? SAVED_UNTIL_PRO : SAVED_ON_PHONE)
       else {
@@ -3094,9 +3098,9 @@ export default function App() {
   function sendSoon() {
     if (!cellarLoadingRef.current) void flushCellarOutboxRef.current()
   }
-  /** Waits on this phone until the account can be reached. */
-  function queueChange(userId: string, ...changed: Wine[]) {
-    saveOutbox(userId, changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference, Date.now(), proRef.current), loadOutbox(userId)))
+  /** Waits on this phone until the account can be reached. False when the phone had no room for it. */
+  function queueChange(userId: string, ...changed: Wine[]): boolean {
+    return saveOutbox(userId, changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference, Date.now(), proRef.current), loadOutbox(userId)))
   }
 
   /** Without a connection it wasn't a try: the reconnect is the first. */
@@ -3457,9 +3461,14 @@ export default function App() {
       return (pourToastRef.current = showToast(words, 'info', ACTION_TOAST_MS, undo))
     }
     let toast = 0
+    /** Why it wasn't kept, when that was known at once: then it was never logged. */
+    let notKept: string | undefined
     tap.saving = persistWine(
       next,
-      (message) => sayAfterUndo(`${wine.name}: ${message}`, userId),
+      (message) => {
+        if (toast) sayAfterUndo(`${wine.name}: ${message}`, userId)
+        else notKept = `${wine.name}: ${message}`
+      },
       (message, error) => {
         console.warn(message, error)
         if (tap.undone) return
@@ -3469,6 +3478,7 @@ export default function App() {
         else if (undoUpFor() === 0) showError(message)
       },
     )
+    if (notKept) return sayAfterUndo(notKept, userId)
     // Said at once: the count it changes can be below what shows, and a second tap would log a second date.
     hapticSuccess()
     toast = say(awayRef.current ? (needsProLinked(next, false) ? SAVED_UNTIL_PRO : SAVED_ON_PHONE) : undefined)
@@ -3518,8 +3528,12 @@ export default function App() {
     tap.undone = true
     const sheet = sheetsGoneRef.current
     const sameSheet = () => sheetsGoneRef.current === sheet
-    const couldNot = () =>
-      sayAfterUndo(`Couldn't undo that${sameSheet() ? '' : ` for “${tap.name}”`}. You can take the date off in Edit, under Had it again.`, userId, ACTION_TOAST_MS)
+    const couldNot = () => {
+      const words = (which: string) => `Couldn't undo that${which}. You can take the date off in Edit, under Had it again.`
+      // Over its own sheet it goes with it: it must not stand over another wine.
+      if (sameSheet()) undoToastRef.current = showToast(words(''), 'error', ACTION_TOAST_MS)
+      else sayAfterUndo(words(` for “${tap.name}”`), userId, ACTION_TOAST_MS)
+    }
     const undone = () => {
       const wine = winesRef.current.find((each) => each.id === wineId)
       if (!wine || !sameSheet()) return
@@ -3766,6 +3780,11 @@ export default function App() {
       destructive: true,
     })
     if (!ok) return
+    // Queued first: with no room on the phone for the removal, the wine stays on screen.
+    const queued = cloudUser !== null && mustQueue(wine.id)
+    if (cloudUser && queued && !saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))) {
+      return showError(failureMessage("Couldn't remove that.", undefined))
+    }
     setWines((prev) => prev.filter((w) => w.id !== wine.id))
     noRoomRef.current.delete(wine.id)
     if (cloudUser) {
@@ -3773,8 +3792,7 @@ export default function App() {
       const held = heldWines(cloudUser.id)
       if (held.some((each) => each.id === wine.id)) holdWines(cloudUser.id, held.filter((each) => each.id !== wine.id))
     }
-    if (cloudUser && mustQueue(wine.id)) {
-      saveOutbox(cloudUser.id, queueDelete(loadOutbox(cloudUser.id), wine.id))
+    if (cloudUser && queued) {
       if (awayRef.current) showToast(REMOVED_ON_PHONE)
       else sendSoon()
     } else if (cloudUser) {
