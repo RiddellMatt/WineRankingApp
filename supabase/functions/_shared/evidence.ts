@@ -9,6 +9,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1
  *   {report}/records/{time}.json   written first in every run: the rows, and every file known so far
  *   {report}/files/{hash}.{ext}    one per version of a file, named in the record as `held_as`
  *   {report}/originals/{hash}.{ext}  an original taken off its public address, under the name of its copy
+ *   {report}/doubts/{time}.json    copies that can't be tied to one version; they don't count as held
  *   {report}/results/{time}.json   written last: by path, what isn't held or removed yet, and the originals taken
  * Nothing in that folder is ever overwritten or deleted here, and no original
  * is deleted either: it is moved in. Storage moves whatever is there at that
@@ -222,18 +223,19 @@ async function readHeld(admin: SupabaseClient, reportId: string): Promise<Set<st
   return new Set(held.names)
 }
 
-async function readRecords(admin: SupabaseClient, reportId: string, held: Set<string>): Promise<EvidenceRecord[]> {
-  const records: EvidenceRecord[] = []
-  for (const name of [...held].filter((path) => path.startsWith(`${reportId}/records/`)).sort()) {
+/** What earlier runs wrote under a folder, oldest first. */
+async function readSaved<T>(admin: SupabaseClient, folder: string, held: Set<string>): Promise<T[]> {
+  const saved: T[] = []
+  for (const name of [...held].filter((path) => path.startsWith(folder)).sort()) {
     const { data, error } = await admin.storage.from(EVIDENCE_BUCKET).download(name)
     if (error || !data) throw new EvidenceError('reading an earlier record')
     try {
-      records.push(JSON.parse(await data.text()) as EvidenceRecord)
+      saved.push(JSON.parse(await data.text()) as T)
     } catch {
       throw new EvidenceError('reading an earlier record')
     }
   }
-  return records
+  return saved
 }
 
 async function save(admin: SupabaseClient, step: string, path: string, content: unknown): Promise<void> {
@@ -261,7 +263,9 @@ export async function holdEvidence(
   const fileName = `${heldAt.replace(/[:.]/g, '-')}-${crypto.randomUUID().slice(0, 8)}.json`
 
   const before = await readHeld(admin, reportId)
-  const records = await readRecords(admin, reportId, before)
+  const records = await readSaved<EvidenceRecord>(admin, `${reportId}/records/`, before)
+  const doubts = await readSaved<{ held_as: string[] }>(admin, `${reportId}/doubts/`, before)
+  const doubtful = new Set(doubts.flatMap((doubt) => doubt.held_as))
   const extraSoFar = [...new Set([...records.flatMap((record) => record.extra), ...extra])]
   // The report goes with either account, so from the second run on the record stands in for it.
   const rows = await call<Rows>(admin, 'reading the rows', 'evidence_rows', {
@@ -307,12 +311,29 @@ export async function holdEvidence(
   })
 
   const after = await readHeld(admin, reportId)
+  // The record names the version each copy is of, so the source is read again
+  // after copying, and a copy that can't be tied to its version is written down.
+  // Not by eTag: Storage's copy gets a new one, which on S3 can differ from the
+  // original's although the bytes are the same.
+  const copied = files.filter((file) => !before.has(file.held_as) && after.has(file.held_as))
+  if (copied.length > 0) {
+    const there = new Map((await readSource()).map((file) => [fullPath(file), file]))
+    const unsure = copied.filter((file) => {
+      const current = there.get(fullPath(file))
+      return current !== undefined && current.version !== file.version && current.size === file.size
+    })
+    if (unsure.length > 0) {
+      const held_as = unsure.map((file) => file.held_as)
+      for (const name of held_as) doubtful.add(name)
+      await save(admin, 'writing what is in doubt', `${reportId}/doubts/${fileName}`, { held_as })
+    }
+  }
   const sizes = new Map<string, number>()
   await each(files.filter((file) => after.has(file.held_as)), MEASURES_AT_ONCE, startedAt + untilMs.measure, async (file) => {
     const size = await measure(file.held_as, file.size ?? 1)
     if (size !== null) sizes.set(file.held_as, size)
   })
-  const isHeld = (file: KnownFile) => file.size !== null && sizes.get(file.held_as) === file.size
+  const isHeld = (file: KnownFile) => file.size !== null && sizes.get(file.held_as) === file.size && !doubtful.has(file.held_as)
 
   // By path, which version is there now. A version never comes back once it is
   // replaced, so one that is still there is the one that was copied.
@@ -344,7 +365,7 @@ export async function holdEvidence(
   const notCopied = files.filter((file) => !isHeld(file))
   const uploadedSince = current.source.filter((file) => !files.some((old) => fullPath(old) === fullPath(file) && old.version === file.version))
   // A copy that is there but couldn't be measured this time isn't lost: the next run measures it.
-  const canStillBeHeld = (file: KnownFile) => current.has(file) || (after.has(file.held_as) && !sizes.has(file.held_as))
+  const canStillBeHeld = (file: KnownFile) => current.has(file) || (after.has(file.held_as) && !sizes.has(file.held_as) && !doubtful.has(file.held_as))
   const notHeld = [...notCopied.filter(canStillBeHeld), ...uploadedSince]
   const seen = new Set([...knownPaths, ...uploadedSince.map(fullPath)])
   const missing = [

@@ -36,6 +36,8 @@ Don't download, copy or forward it, and open it no more than you must. **Delete 
 1. Suspend the account (under "Do it").
 2. Straight away, hold its files as evidence, and take the ones concerned off their public address: "Hold evidence" below. Do this before you clear any text: the record it keeps is a copy of the rows as they are at that moment.
 3. An hour later, run it again without `remove`. An open app can still upload for about an hour after the suspension.
+   - **A new file stays public, and the run still answers `"ok": true`.** So check for new files yourself. In Storage, look in the folder named with the account ID in `avatars`, `wine-photos`, `share-cards` and `ai-scan-uploads`, and in the folders inside it, for anything added since your first run. Go by names and dates: don't open or preview a file.
+   - To remove one from public view, run step 2 again with it in `remove`, written as its bucket, folders and file name. It is moved into `evidence`, not deleted.
 4. Once a run has answered `"ok": true`, or named only `missing` files, clear text and delete rows as under "Do it", but skip every step there that deletes a file. To take another file down, run step 2 again with it in `remove`.
 5. Report it to the [NCMEC CyberTipline](https://report.cybertip.org). What [18 U.S.C. 2258A](https://www.law.cornell.edu/uscode/text/18/2258A) asks (Matt took this as our answer on 2026-12-30; read by Claude, no lawyer has checked it, and state law was not looked at):
    - **What:** apparent child sexual abuse images, and the related crimes the law lists, once we actually know of them. We don't have to scan or monitor.

@@ -604,6 +604,29 @@ test('a file replaced or added during or between runs is held too, next to the e
   assert.ok(held.includes(`content of ${AVATAR}`) && held.includes('a second avatar'))
 })
 
+test('the record of which version is held stays exact', async () => {
+  const later = `CHANGED of ${AVATAR}`
+  assert.equal(later.length, `content of ${AVATAR}`.length)
+  const replace = async (full: string) => void (full === AVATAR && (await put(AVATAR, later)))
+  // Within one run, and across two.
+  for (const between of [false, true]) {
+    await setUp()
+    if (between) {
+      hooks.copy = async (full) => (full === AVATAR ? 'fail' : undefined)
+      await run()
+      await replace(AVATAR)
+      hooks = {}
+    } else hooks.copy = replace
+    const first = await run({ remove: [AVATAR] })
+    assert.deepEqual(first.answer.missing, { avatars: 1 })
+    hooks = {}
+    const next = await run({ remove: [AVATAR] })
+    assert.deepEqual([next.answer.ok, next.answer.missing, next.answer.not_held, next.answer.removed, next.answer.run_again], [false, { avatars: 1 }, {}, 1, false])
+    assert.deepEqual((await saved('results')).at(-1).missing, [AVATAR])
+    assert.ok((await stored('evidence')).some((full) => contents.get(full) === later))
+  }
+})
+
 test('only the account’s own files and those asked for by name can be removed', async () => {
   await setUp()
   // GUEST_PHOTO is in another folder: the account's wine names it, so it is held.
