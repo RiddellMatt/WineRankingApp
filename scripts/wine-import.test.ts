@@ -1099,9 +1099,9 @@ test('the line about types names three wines and counts the rest (#998)', () => 
   const ten = ['Whispering Angel', 'Veuve Clicquot Yellow Label', 'Kim Crawford', ...Array.from({ length: 7 }, (_, i) => `Hill ${i}`)]
   assert.equal(
     lib.unknownTypesMessage(ten),
-    "10 wines don't say what kind they are, so they'll be saved as Red: Whispering Angel, Veuve Clicquot Yellow Label, Kim Crawford and 7 more. You can change each one with Edit.",
+    '10 wines of unknown type will be saved as Red: Whispering Angel, Veuve Clicquot Yellow Label, Kim Crawford and 7 more. After importing, open one and tap Edit.',
   )
-  assert.equal(lib.unknownTypesMessage(['Kim Crawford']), "1 wine doesn't say what kind it is, so it'll be saved as Red: Kim Crawford. You can change it with Edit.")
+  assert.equal(lib.unknownTypesMessage(['Kim Crawford']), '1 wine of unknown type will be saved as Red: Kim Crawford. After importing, open it and tap Edit.')
   assert.match(lib.unknownTypesMessage(ten.slice(0, 2)), /^2 wines .*: Whispering Angel and Veuve Clicquot Yellow Label\. /)
   assert.match(lib.unknownTypesMessage(ten.slice(0, 3)), /: Whispering Angel, Veuve Clicquot Yellow Label and Kim Crawford\. /)
   assert.match(lib.unknownTypesMessage(ten.slice(0, 4)), /, Kim Crawford and 1 more\. /)
@@ -1115,6 +1115,7 @@ test('a column of bottle counts is noticed in every language the importer reads 
   for (const title of [
     'Quantity', 'Qty', 'TotalQuantity', 'Bottles', 'Bottle count', 'Number of bottles', 'Quantità', 'Bottiglie', 'Quantité', 'Nombre de bouteilles',
     'Anzahl', 'Menge', 'Anzahl Flaschen', 'Stück', 'Cantidad', 'Botellas', 'Quantidade', 'Garrafas',
+    'Quantity (750ml)', 'Qty 750ml', 'Bottles (75 cl)', 'totalquantity', 'TOTALQUANTITY', 'totalqty', 'User cellar count', 'Cellar Count',
   ]) {
     assert.equal(counted(title, '0', '2'), true, title)
     assert.equal(counted(title, '', '0', 'n/a'), false, `${title}, empty or 0`)
@@ -1122,7 +1123,7 @@ test('a column of bottle counts is noticed in every language the importer reads 
   for (const cell of ['1', '2.0', 'x6', '12 bottles']) assert.equal(counted('Bottles', cell), true, cell)
   for (const title of [
     'ID', 'WineID', 'iWine', 'Rating count', 'Number of ratings', 'Bin', 'Size', 'Bottle size', 'Bottles cost', 'Anzahl Bewertungen', 'Nombre de notes',
-    'Quantità di voti', 'Flaschengröße', 'Vintage', 'Price',
+    'Quantità di voti', 'Flaschengröße', 'Vintage', 'Price', 'Size (750ml)', 'Bottle size (ml)', 'Bin cellar count', 'Rating count (750ml)', 'totalratings',
   ]) {
     assert.equal(counted(title, '3', '2'), false, title)
   }
@@ -1138,4 +1139,33 @@ test('both ways on from letter grades bring every wine in unrated (#998)', () =>
   for (const way of [importOf(file('', '', '')), lib.parseWineTable(lib.parseCsv(file('A-', 'B+', 'A')), [], { ...opts, columns: { name: 0, rating: 'none' } })]) {
     assert.deepEqual([way.ok, way.preview.wines.length, way.preview.unratedWines.length, way.preview.unreadable], [true, 0, 3, 0])
   }
+})
+
+test('port and sweet wine words in a Type or Color cell are read, and win over a colour beside them (#998)', () => {
+  const read = (type: string, color = '', name = 'Hill Block') => {
+    const { preview } = importOf(`Wine;Type;Color\n${name};${type};${color}`)
+    return [typesOf(preview)[0], preview.unknownTypes.length]
+  }
+  for (const [expected, cells] of [['Fortified', ['Porto', 'Portwein', 'PORTWEIN']], ['Dessert', ['Süßwein', 'Süsswein', 'Suesswein', 'Susswein', 'SÜSSWEIN']]] as const) {
+    for (const cell of cells) {
+      assert.deepEqual([read(cell), read('', cell), read(cell, 'Weiß'), read('Rotwein', cell), read(`${cell} weiß`), read(`${cell} Branco`)], Array(6).fill([expected, 0]), cell)
+    }
+  }
+  assert.deepEqual(read('Porto Branco', '', 'Porto Cruz'), ['Fortified', 0])
+  assert.deepEqual(read('Portwein weiß', '', 'X Port'), ['Fortified', 0])
+  for (const name of ['Royal Tokaji Aszu', 'Kracher Beerenauslese']) assert.deepEqual(read('Süßwein', 'Weiß', name), ['Dessert', 0], name)
+  assert.deepEqual(read('Portwein', 'Rotwein', 'Taylor Tawny'), ['Fortified', 0])
+  assert.deepEqual(read('Weiß', '', 'Pol Roger Champagne'), ['White', 0])
+  assert.deepEqual(read('Schaumwein', 'Süßwein'), ['Sparkling', 0])
+})
+
+test('a type on a row whose rating cannot be read is used only when no other row gives one (#998)', () => {
+  const typeOf = (...rows: string[]) => {
+    const { preview } = importOf(['Wine,Rating,Type', ...rows].join('\n'))
+    return [typesOf(preview), preview.unknownTypes.length]
+  }
+  assert.deepEqual(typeOf('Hill Block,A-,White', 'Hill Block,4,'), [['White'], 0])
+  assert.deepEqual(typeOf('Hill Block,4,', 'Hill Block,A-,White'), [['White'], 0])
+  assert.deepEqual(typeOf('Hill Block,4,', 'Hill Block,A-,Red', 'Hill Block,5,White'), [['White'], 0])
+  assert.deepEqual(typeOf('Hill Block,A-,White', 'Hill Block,4,Red'), [['Red'], 0])
 })

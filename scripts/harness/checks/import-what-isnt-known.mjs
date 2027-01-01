@@ -30,7 +30,7 @@ async function looksRight(look) {
   await withImport({ server: { account: 'pro' }, tabBar: 'ios', ...look }, async (page) => {
     await pickImport(page, MIXED)
     await importTitle(page, '4 wines from your spreadsheet')
-    const said = "2 wines don't say what kind they are, so they'll be saved as Red: Minuty Prestige and Veuve Clicquot Yellow Label. You can change each one with Edit."
+    const said = '2 wines of unknown type will be saved as Red: Minuty Prestige and Veuve Clicquot Yellow Label. After importing, open one and tap Edit.'
     assert.deepEqual((await lines(page)).slice(-2), [said, COUNTS], at)
     assert.ok(await onScreen(importSheet(page).locator('.import-top li').first()), `${at}: the best-rated wine needs scrolling`)
     await shot(page, 'top')
@@ -41,7 +41,7 @@ async function looksRight(look) {
     await row.click()
     await importTitle(page, '7 wines from your spreadsheet')
     assert.deepEqual((await lines(page)).slice(-2), [
-      "5 wines don't say what kind they are, so they'll be saved as Red: Minuty Prestige, Veuve Clicquot Yellow Label, Kim Crawford and 2 more. You can change each one with Edit.",
+      '5 wines of unknown type will be saved as Red: Minuty Prestige, Veuve Clicquot Yellow Label, Kim Crawford and 2 more. After importing, open one and tap Edit.',
       COUNTS,
     ], at)
     assert.ok(await onScreen(row), `${at}: the switch left the screen when it was tapped`)
@@ -50,12 +50,13 @@ async function looksRight(look) {
     assert.ok(await body.evaluate((element) => element.scrollWidth - element.clientWidth) <= 1, `${at}: the text is too wide`)
     await shot(page, 'on')
 
-    // Nothing but names.
+    // Nothing but names: the line is read whole without scrolling, also at large text.
     await button(page, 'Choose a different file').click()
-    await pickImport(page, csv('Wine', 'Kim Crawford'))
-    assert.deepEqual(await lines(page), ["1 wine doesn't say what kind it is, so it'll be saved as Red: Kim Crawford. You can change it with Edit."], at)
-    await reachable(importSheet(page).locator('.import-skipped'), `${at}: the line`)
+    await pickImport(page, csv('Wine', 'Kim Crawford', 'Cloudy Bay', 'Santa Margherita', 'Miraval', 'Dom Perignon', 'Moet Imperial', 'Minuty', 'Oyster Bay', 'Hill Block'))
+    assert.deepEqual(await lines(page), ['9 wines of unknown type will be saved as Red: Kim Crawford, Cloudy Bay, Santa Margherita and 6 more. After importing, open one and tap Edit.'], at)
+    assert.ok(await onScreen(importSheet(page).locator('.import-skipped')), `${at}: the line is cut off`)
     await shot(page, 'names-only')
+    await reachable(importSheet(page).locator('.import-top li').last(), `${at}: the names`)
 
     // Letter grades, on the first screen: empty the column.
     await button(page, 'Choose a different file').click()
@@ -105,11 +106,21 @@ export const check = async () => {
     assert.deepEqual(await lines(page), [
       'Ratings read as out of 5.',
       'Left out: 1 wine already in your cellar.',
-      "1 wine doesn't say what kind it is, so it'll be saved as Red: Harness Creek. You can change it with Edit.",
+      '1 wine of unknown type will be saved as Red: Harness Creek. After importing, open it and tap Edit.',
       COUNTS,
     ])
     await button(page, 'Choose a different file').click()
     await importSheet(page).locator('input[type=file]').setInputFiles(GRADES)
     await importSheet(page).getByRole('alert').filter({ hasText: 'Or empty that column' }).waitFor()
+  })
+
+  // A wine that waits for Pro with a score and a type goes in as it waits: it isn't named as Red.
+  await withImport({}, async (page) => {
+    await pickImport(page, csv('Wine,Rating,Type', 'Harness Hill,4,White'))
+    await button(page, 'Keep for later').click()
+    await button(page, 'See my cellar').click()
+    await importSheet(page).waitFor({ state: 'detached' })
+    await pickImport(page, csv('Wine', 'Harness Hill', 'Harness Creek'))
+    assert.deepEqual(await lines(page), ['1 wine of unknown type will be saved as Red: Harness Creek. After importing, open it and tap Edit.'])
   })
 }

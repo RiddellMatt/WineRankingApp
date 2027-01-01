@@ -131,9 +131,9 @@ export function unreadableRatingsMessage(example: string, asked: boolean): strin
 export function unknownTypesMessage(names: readonly string[]): string | null {
   if (names.length === 0) return null
   const shown = names.slice(0, 3).map((name) => cut(name, 48))
-  if (names.length === 1) return `1 wine doesn't say what kind it is, so it'll be saved as Red: ${shown[0]}. You can change it with Edit.`
+  if (names.length === 1) return `1 wine of unknown type will be saved as Red: ${shown[0]}. After importing, open it and tap Edit.`
   const last = names.length > 3 ? `${(names.length - 3).toLocaleString()} more` : shown.pop()
-  return `${names.length.toLocaleString()} wines don't say what kind they are, so they'll be saved as Red: ${shown.join(', ')} and ${last}. You can change each one with Edit.`
+  return `${names.length.toLocaleString()} wines of unknown type will be saved as Red: ${shown.join(', ')} and ${last}. After importing, open one and tap Edit.`
 }
 
 /** Most wines one import takes. */
@@ -506,17 +506,19 @@ const MONEY_OR_QUANTITY_WORD =
 
 /** Bottles, counted: "TotalQuantity", "Bottles", "Anzahl Flaschen", "Qté". */
 const BOTTLE_COUNT_WORD =
-  /^(?:qty|qt[ead]|quantit\p{L}*|quantidades?|anzahl|menge|cantidad(?:es)?|bottles|bottiglie|bouteilles|flaschen|botellas|garrafas|stuck)$/iu
+  /^(?:(?:total)?(?:qty|quantit\p{L}*|bottles)|qt[ead]|quantidades?|anzahl|menge|cantidad(?:es)?|bottiglie|bouteilles|flaschen|botellas|garrafas|stuck)$/iu
+/** The size of the bottles that are counted, as in "Quantity (750ml)". */
+const BOTTLE_SIZE = /(^|[^\p{L}\p{N}])\d+(?:[.,]\d+)?\s*(?:ml|cl|l)(?![\p{L}\p{N}])/giu
 /** With one of those, the column holds something else: "Number of bottles rated", "Anzahl Bewertungen", "Bottles cost", "Bottles bin". */
 const NOT_BOTTLE_COUNT_WORD =
   /^(?:ids?|reviews?|votes?|ratings?|voti|votos|bins?|racks?|shelf|shelves|locations?|sizes?|volumes?|ml|cl|prices?|cost|value|paid|eur|usd|gbp|chf|prix|valeur|prezzo|valore|costo|preis|wert|kosten|precio|valor|coste|preco|custo)$/i
 
 /** A title that says the column is how many bottles there are (#998). */
 function isBottleCountTitle(title: string): boolean {
-  const words = titleWords(title)
+  const words = titleWords(title.replace(BOTTLE_SIZE, '$1 '))
   if (/[$€£¥]/.test(title) || isRatingTitle(title)) return false
   if (words.some((word) => NOT_BOTTLE_COUNT_WORD.test(word) || NOTE_OR_RATING.test(word))) return false
-  return words.some((word) => BOTTLE_COUNT_WORD.test(word)) || /\bbottle count\b/i.test(words.join(' '))
+  return words.some((word) => BOTTLE_COUNT_WORD.test(word)) || /\b(?:bottle|cellar) count\b/i.test(words.join(' '))
 }
 
 /** "3", "2.0", "x6", "12 bottles". Not "750 ml". */
@@ -1094,10 +1096,19 @@ const COLOUR_CELL_WORDS: [string, WineType][] = [
   ['rotwein', 'Red'],
 ]
 
-/** A Type or Color cell, which may be in another language (#998). Only there: in a name or a style these words say less. */
+/** Port and sweet wine in German and Portuguese. They say more than a colour beside them: "Porto Branco". */
+const FORTIFIED_CELL_WORDS = ['porto', 'portwein']
+const DESSERT_CELL_WORDS = ['süßwein', 'süsswein', 'suesswein', 'susswein']
+
+/** The Type and Color cells, which may be in another language (#998). Only there: in a name or a style these words say less. */
 function cellWineType(text: string): WineType | undefined {
-  if (['schaumwein', 'espumoso'].some((word) => containsPhrase(text, word))) return 'Sparkling'
-  return importWineType(text) ?? findPhrase(text, COLOUR_CELL_WORDS)?.[1]
+  const says = (words: string[]) => words.some((word) => containsPhrase(text, word))
+  if (says(['schaumwein', 'espumoso'])) return 'Sparkling'
+  const read = importWineType(text)
+  if (read === 'Sparkling' || read === 'Fortified') return read
+  if (says(FORTIFIED_CELL_WORDS)) return 'Fortified'
+  if (says(DESSERT_CELL_WORDS)) return 'Dessert'
+  return read ?? findPhrase(text, COLOUR_CELL_WORDS)?.[1]
 }
 
 function titleCase(value: string): string {
@@ -1307,6 +1318,8 @@ export function parseWineTable(
   const unknownTypeIds = new Set<string>()
   /** What the first row of a wine that says its type says, for a wine whose own row doesn't. */
   const saidTypes = new Map<string, WineType>()
+  /** The same from a row whose rating couldn't be read: only when no other row says one. */
+  const unreadTypes = new Map<string, WineType>()
   type Entry = { wine: Wine; tastings: { triedOn: string | null; score: number; notes: string }[]; notesRemoved: number }
   const byIdentity = new Map<string, Entry>()
   /** Wines with a row without a rating. The ones that aren't in `rated` or `unreadableRatings` too can go in unrated. */
@@ -1327,12 +1340,6 @@ export function parseWineTable(
     }
     const key = importIdentity(draft)
     const score = scoreOf(index)
-    if (score == null && readings[index].kind !== 'none') {
-      if (!unreadableRatings.has(key)) unreadableRatings.set(key, { draft, example: ratings[index] })
-      continue
-    }
-    if (score != null) rated.add(key)
-    const group = score == null ? withoutRating : byIdentity
     const style = cell(row, 'style')
     const varietalText = cell(row, 'varietal')
     const varietal =
@@ -1343,7 +1350,15 @@ export function parseWineTable(
       importWineType(style) ??
       guessWineType(name, varietal?.name, style) ??
       findVarietal(varietal?.name ?? '', name)?.type
-    if (saidType && !saidTypes.has(key)) saidTypes.set(key, saidType)
+    const unread = score == null && readings[index].kind !== 'none'
+    const said = unread ? unreadTypes : saidTypes
+    if (saidType && !said.has(key)) said.set(key, saidType)
+    if (unread) {
+      if (!unreadableRatings.has(key)) unreadableRatings.set(key, { draft, example: ratings[index] })
+      continue
+    }
+    if (score != null) rated.add(key)
+    const group = score == null ? withoutRating : byIdentity
     const type: WineType = saidType ?? 'Red'
     const region = joinRegion(
       [cell(row, 'appellation'), cell(row, 'subregion'), cell(row, 'region')],
@@ -1408,7 +1423,7 @@ export function parseWineTable(
   }
 
   for (const [key, { wine }] of [...byIdentity, ...withoutRating]) {
-    const type = saidTypes.get(key)
+    const type = saidTypes.get(key) ?? unreadTypes.get(key)
     if (!type || !unknownTypeIds.delete(wine.id)) continue
     wine.type = type
     wine.taste = lookupTaste(wine.varietal, wine.name, type).taste
