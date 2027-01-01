@@ -19,7 +19,10 @@ export const check = async () => {
     const stored = new Map(rows.map((row) => [row.id, row]))
     let slow = null
     const routes = {
-      'GET /rest/v1/wines': () => withRows({ status: 200 }, [...stored.values()]),
+      'GET /rest/v1/wines': ({ url }) => {
+        const one = url.searchParams.get('id')?.match(/^eq\.(.+)$/)?.[1]
+        return withRows({ status: 200 }, one ? [stored.get(one)] : [...stored.values()])
+      },
       'POST /rest/v1/wines': async ({ body }) => {
         if (slow) await slow
         for (const row of [body].flat()) stored.set(row.id, { ...stored.get(row.id), ...row })
@@ -78,17 +81,19 @@ export const check = async () => {
       await inAccount(dated, [...THEIRS, { triedOn: TODAY }], 'one of two')
       await page.keyboard.press('Escape')
 
-      // A slow server: said at once, and Undo works before the answer.
+      // A slow server: said at once. Undo tapped before the answer waits for it, and says so.
       await open('Once Only')
       let answer
       slow = new Promise((resolve) => (answer = resolve))
       await again.click()
       await says("You've had it 2 times.")
       await undo.click()
-      await says("Undone. You've had it once.")
-      await tried('Once')
+      await says('Undoing…')
+      await tried('2 times')
       slow = null
       answer()
+      await says("Undone. You've had it once.")
+      await tried('Once')
       await inAccount(once, [], 'undone before the answer')
       await later(800)
       assert.deepEqual(stored.get(once).pours, [], `${where}: the late answer brought it back`)
@@ -120,10 +125,8 @@ export const check = async () => {
       const writes = sent.length
       await page.reload()
       await page.context().setOffline(false)
-      const waiting = () => page.evaluate((id) => localStorage.getItem(`decanti.pour-undos.v1.${id}`), USER_ID)
-      for (let i = 0; i < 300 && (await waiting()); i++) await later(100)
-      assert.equal(await waiting(), null, `${where}: the Undo was sent`)
-      assert.ok(sent.length > writes)
+      for (let i = 0; i < 100 && (await outbox(page)).length; i++) await later(100)
+      assert.equal(sent.slice(writes).filter(({ what }) => /^(POST|PATCH) .*\/wines$/.test(what)).length, 0, `${where}: an unsent tap that was undone was sent`)
       await inAccount(dated, before, 'undone offline')
       await open('Dated Barolo')
       await tried('4 times')

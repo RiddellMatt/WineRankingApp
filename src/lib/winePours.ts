@@ -36,21 +36,20 @@ export function tastingMoments(wine: Pick<Wine, 'status' | 'triedOn' | 'pours'>)
 }
 
 /** The days of these pours, to compare by. */
-export function pourDays(pours: Pour[] | undefined): (string | null)[] {
+export function pourDays(pours: unknown): (string | null)[] {
   return normalizePours(pours).map((pour) => pour.triedOn)
 }
 
 /**
- * These pours without the one "Had it again" logged as `id` (#1015). Unchanged
- * when they are the days from before that tap: it isn't among them. Null when it
- * can't be told which one it was: something rewrote the dates without the id, and
- * no date is taken off.
+ * These pours, each as it was given, without the one "Had it again" logged as
+ * `id` (#1015). All of them when they are the days from before that tap: it isn't
+ * among them. Null when it can't be told which one it was: something rewrote the
+ * dates without the id, and no date is taken off.
  */
-export function withoutPour(pours: Pour[] | undefined, id: string, before: (string | null)[]): Pour[] | null {
-  const now = normalizePours(pours)
-  const rest = now.filter((pour) => pour.id !== id)
-  if (rest.length < now.length) return rest
-  return JSON.stringify(pourDays(now)) === JSON.stringify(before) ? now : null
+export function withoutPour<T>(pours: readonly T[], id: string, before: (string | null)[]): T[] | null {
+  const rest = pours.filter((pour) => (pour as { id?: unknown } | null)?.id !== id)
+  if (rest.length < pours.length) return rest
+  return JSON.stringify(pourDays(pours)) === JSON.stringify(before) ? rest : null
 }
 
 function identityText(value: string): string {

@@ -161,8 +161,8 @@ export async function fetchWinesById(userId: string, ids: readonly string[]): Pr
       // A request's address has room for this many ids.
       for (let i = 0; i < ids.length; i += 100) {
         waitAgain()
-        const { data, error, status } = await getSupabase().from('wines').select('*').eq('user_id', userId).in('id', ids.slice(i, i + 100)).abortSignal(signal)
-        if (error) throw Object.assign(error, { status })
+        const { data, error } = await getSupabase().from('wines').select('*').eq('user_id', userId).in('id', ids.slice(i, i + 100)).abortSignal(signal)
+        if (error) throw error
         rows.push(...(data as unknown as WineRow[]))
       }
       return rows.map(wineFromRow)
@@ -191,6 +191,18 @@ export async function qualifyInvite(wine: Wine): Promise<void> {
   }
 }
 
+/**
+ * The "Had it again" dates a save was sent with since the app opened, by id: the
+ * account may hold them, whatever became of the answer (#1015). A phone that says
+ * it has no connection sends nothing.
+ */
+const sentPours = new Set<string>()
+function noteSent(rows: { pours?: unknown }[]): void {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+  for (const row of rows) for (const pour of normalizePours(row.pours)) if (pour.id) sentPours.add(pour.id)
+}
+export const pourMayBeSent = (pourId: string): boolean => sentPours.has(pourId)
+
 /** `signal` gives the save up, and `waitAgain` hears before each request. `qualifyInvite` is the caller's, once this is through. */
 export async function upsertWine(
   userId: string,
@@ -205,6 +217,7 @@ export async function upsertWine(
   await prepareReferralForSession()
   stopIfCancelled(signal)
   waitAgain?.()
+  noteSent([row])
   const write = getSupabase().from('wines').upsert(row)
   const { error, status } = await (signal ? write.abortSignal(signal) : write)
   if (error) {
@@ -237,6 +250,7 @@ export async function upsertWinesTogether(
   stopIfCancelled(signal)
   waitAgain()
   const rows = prepared.map(({ wine, pref }) => wineToRow(userId, wine, pref))
+  noteSent(rows)
   const { error, status } = await getSupabase().from('wines').upsert(rows).abortSignal(signal)
   if (error) throw Object.assign(error, { status })
   return prepared.map(({ wine, pref }) => applyCompositeRating(wine, pref))
@@ -254,12 +268,26 @@ async function updateStoredWine(userId: string, row: ReturnType<typeof wineToRow
   return data.length > 0
 }
 
-/** Only the later dates of a stored wine, so nothing else about it is overwritten (#1015). */
-export async function updateWinePours(userId: string, wineId: string, pours: Pour[]): Promise<void> {
-  const { error, status } = await withTimeLimit(SAVE_WAIT_MS, async (signal) =>
-    getSupabase().from('wines').update({ pours }).eq('id', wineId).eq('user_id', userId).abortSignal(signal),
+/** A stored wine's later dates, exactly as they are kept. Null when the account hasn't the wine. */
+export async function readWinePours(userId: string, wineId: string): Promise<unknown[] | null> {
+  const { data, error } = await withTimeLimit(SAVE_WAIT_MS, async (signal) =>
+    getSupabase().from('wines').select('pours').eq('id', wineId).eq('user_id', userId).abortSignal(signal),
   )
-  if (error) throw Object.assign(error, { status })
+  if (error) throw error
+  const row = (data as unknown as { pours: unknown }[])[0]
+  return row ? (Array.isArray(row.pours) ? row.pours : []) : null
+}
+
+/**
+ * Writes only a wine's later dates, and only while they are still `was`: a date
+ * added since they were read is not written over (#1015). False: they had changed.
+ */
+export async function replaceWinePours(userId: string, wineId: string, was: unknown[], pours: unknown[]): Promise<boolean> {
+  const { data, error } = await withTimeLimit(SAVE_WAIT_MS, async (signal) =>
+    getSupabase().from('wines').update({ pours: pours as Pour[] }).eq('id', wineId).eq('user_id', userId).eq('pours', JSON.stringify(was)).select('id').abortSignal(signal),
+  )
+  if (error) throw error
+  return data.length > 0
 }
 
 /** Fails as a dropped connection does when the server doesn't answer in time (#658). */

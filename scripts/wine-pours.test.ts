@@ -92,6 +92,9 @@ test('Undo of "Had it again" takes off only the date that tap added, whatever el
   assert.deepEqual(pours.withoutPour([...before, theirs, mine], 'mine', days), [...before, theirs])
   // The tap never arrived: nothing to take.
   assert.deepEqual(pours.withoutPour(before, 'mine', days), before)
+  // The rest stay as they are stored, which is what the write is conditional on.
+  const stored = [{ tried_on: day, extra: 1 }, mine]
+  assert.deepEqual(pours.withoutPour(stored, 'mine', days), [stored[0]])
 })
 
 test('Undo of "Had it again" takes nothing off when it can\'t be told which date was its own (#1015)', () => {

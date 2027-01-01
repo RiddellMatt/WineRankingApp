@@ -3,7 +3,6 @@ import { loadWines } from '../storage'
 import type { Wine } from '../types'
 import { applyOutbox, loadCellarCache, loadOutbox, outboxEntryId, saveCellarCache } from './cellarSync'
 import type { Away } from './accountAway'
-import { withoutUndone } from './pourUndo'
 
 export interface AccountCellarOptions {
   /** The signed-in account, guests included. Null when signed out. */
@@ -136,7 +135,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
     }
     // Kept, for a change that is sent while this loads: neither the queue nor what was fetched need have it.
     let queued = loadOutbox(userId)
-    const withQueue = (wines: Wine[]) => withoutUndone(userId, applyOutbox(applyOutbox(wines, queued), loadOutbox(userId)))
+    const withQueue = (wines: Wine[]) => applyOutbox(applyOutbox(wines, queued), loadOutbox(userId))
     /** What the phone has: the last copy of this account's cellar, not the device-only cellar, with unsent changes. */
     const showCopy = (failed: boolean, loading: boolean) => {
       const copy = loadCellarCache(userId)
@@ -210,7 +209,7 @@ export function useAccountCellar(options: AccountCellarOptions) {
         window.clearTimeout(slow)
         window.clearTimeout(quiet)
         // Changes made without signal sit on top until the account has them.
-        const loaded = inTime ? withoutUndone(userId, applyOutbox(applyOutbox(cloud, waiting), loadOutbox(userId))) : withQueue(cloud)
+        const loaded = inTime ? applyOutbox(applyOutbox(cloud, waiting), loadOutbox(userId)) : withQueue(cloud)
         // Read again once a late send is through, for what the account made of it.
         if (!inTime) void sending.then((changed) => changed && !cancelled && retryCellar())
         else {
