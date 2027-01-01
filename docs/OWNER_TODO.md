@@ -22,26 +22,28 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 **Reply to Claude in chat**
 
 1. [Say whether a Google Play listing exists](#store-screenshots-514). The store pictures are checked; uploading them waits for the release build.
+2. Before launch: [go through the points kept off GitHub](#points-kept-off-github-to-go-through-with-claude), in a new chat.
 
 **In your phone's browser or mail**
 
-2. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
-3. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
-4. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30; they say 2 to 3 business days.
+3. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
+4. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
+5. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30; they say 2 to 3 business days.
 
 **In the app, on the current TestFlight build** (132, 2027-01-01; from `cfd4a460`)
 
-5. [The new screens on build 132](#the-new-screens-on-your-iphone-build-132): Cellar, wine details, Add, a menu scan, Social, Passport and Stats. About 10 minutes.
-6. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
-7. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-8. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
+6. [The new screens on build 132](#the-new-screens-on-your-iphone-build-132): Cellar, wine details, Add, a menu scan, Social, Passport and Stats. About 10 minutes.
+7. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
+8. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+9. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
-1. The D-U-N-S number arrived on 2026-12-31: [ask Apple to convert the account, then open the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
-2. Before launch, free: [register Decanti with NCMEC's CyberTipline](#email-alert-for-user-reports-617) (step 7).
-3. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
-4. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
+1. Before launch: [set up the private place for reported files](#private-place-for-reported-files-828). Start by saving its secret in Supabase, then tell Claude in a new chat.
+2. The D-U-N-S number arrived on 2026-12-31: [ask Apple to convert the account, then open the Google Play account](#company-and-store-accounts) (steps 9 and 10). Blocks release.
+3. Before launch, free: [register Decanti with NCMEC's CyberTipline](#email-alert-for-user-reports-617) (step 7).
+4. After the Apple conversion and the Google Play account: accept the [Apple and Google badge terms](#website-badges-and-icon-515). The terms bind whoever holds the account, so not before.
+5. [Security checklist](#security-documents-594): read it and sign before the release build. The settings are filled in.
 
 ### Waiting for the next TestFlight build
 
@@ -69,6 +71,36 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
   7. Stats: see [its own item](#the-new-stats-screen-on-your-iphone-994).
 
   Tell Claude what looks wrong; a screenshot helps. Why: they were checked in a browser at both iPhone sizes, never on a real phone.
+
+### Points kept off GitHub, to go through with Claude
+
+- [ ] **Go through the points kept off GitHub** (2027-01-01, from the day shift of 2026-12-31, 7:10pm ET). They are in [that shift's chat](https://claude.ai/code/session_018BtSFURnFLuZZAvuaUQR6X), in the long reply that lists what waits on you, under "Private, not on GitHub". Open a new chat, paste that section, and ask Claude to help you decide on the first one and fix the rest. Why: the first needs your decision before launch, and this repo is public, so the details aren't written here.
+
+### Private place for reported files (#828)
+
+Added 2027-01-01 by the day shift of 2026-12-31, 7:10pm ET (issue #828, pull request #1067). Required before launch: the law asks that what we report to NCMEC is kept for a year where only people who need it can open it. The database change is live and checked since 2027-01-01 and nothing uses it yet. The order matters: the secret before the merge, because the merge publishes the privacy sentence.
+
+- [ ] **1. Save the function's secret** (2026-12-31, #828). Let your password manager make a password of 40 letters and digits, and keep it there as "Decanti hold-evidence". Then Supabase > Edge Functions > Secrets > add `HOLD_EVIDENCE_SECRET` with that value. Never paste it in chat. Why: without it, or with one under 32 characters, the function refuses every call.
+- [ ] **2. Read the new privacy sentence** (2026-12-31, #828), at https://decantiwine.com/privacy.html under "How long we keep it": "If we report content to NCMEC, we keep a copy of it and related account details for 1 year in a restricted store, even if the account or content is deleted." It goes live when the pull request merges (until then it is in the pull request), so say so before the merge if you want other words. Why: it is a public promise.
+- [ ] **3. Merge, then deploy** (2026-12-31, #828). Reply "the evidence secret is saved, merge and deploy #1067" in a new chat. Claude brings the pull request up to date with `main`, merges it, deploys `hold-evidence` straight after in the same chat, and reports the version. Why: from the merge on, the privacy policy promises a store that only works once the function is live.
+- [ ] **4. Test it with harmless files** (2026-12-31, #828), on the test account only, about 10 minutes.
+  1. In Supabase > SQL Editor, run this and copy the ID it prints. You also get the usual report email.
+
+     ```sql
+     insert into public.user_reports (reporter_id, target_user_id, reason, note)
+     select r.id, t.id, 'other', 'evidence test, harmless' from auth.users r, auth.users t
+     where r.email = 'testdecanti+free@gmail.com' and t.email = 'testdecanti@gmail.com'
+     returning id, target_user_id;
+     ```
+
+  2. Storage > `wine-photos` > the folder named with the `target_user_id` it printed (create it if it isn't there): upload any harmless picture as `evidence-test.jpg`.
+  3. Edge Functions > `hold-evidence` > Test: method POST, header `x-evidence-secret` with the secret, body `{"report_id": "THE ID", "remove": ["wine-photos/THE TARGET_USER_ID/evidence-test.jpg"]}`. If that page has no place for a header, stop and tell Claude.
+  4. Expect `"ok": true` and `"removed": 1`. Send Claude the answer: it holds counts only. `"ok": false` with only `missing` above zero, and `"run_again": false`, is fine here too: it means a wine on the test account names a photo that no longer exists. Look yourself that `evidence-test.jpg` is gone from `wine-photos` and that `evidence` has a folder named with the report ID.
+  5. Run the same once more: the same answer again.
+  6. Clean up: delete that folder in Storage > `evidence`, and the row in Table Editor > `user_reports`.
+
+  Why: it has run against a local copy of Supabase, never against the real one.
+- [ ] **5. Check two-factor sign-in on your Supabase login** (2026-12-31, #828). Supabase > your picture > Account preferences > Security: an authenticator app should be listed. If not, add one. Check too that nobody else is a member of the organization. Why: whoever can open the dashboard can open the evidence.
 
 ### Email sign-up, before Confirm email goes on (#931)
 
