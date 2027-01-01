@@ -3,13 +3,17 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1
 /**
  * Copies the files of a reported account to the private `evidence` bucket and
  * keeps a record of the rows that belong with them (#828, docs/REPORTS.md).
- * Storage copies each file itself: nothing here downloads or opens one.
+ * Storage copies and moves each file itself: nothing here downloads or opens one.
  *
  * In `evidence`, one folder per report:
  *   {report}/records/{time}.json   written first in every run: the rows, and every file known so far
  *   {report}/files/{hash}.{ext}    one per version of a file, named in the record as `held_as`
- *   {report}/results/{time}.json   written last: by path, what isn't held or removed yet
- * Nothing in that folder is ever overwritten or deleted here.
+ *   {report}/originals/{hash}.{ext}  an original taken off its public address, under the name of its copy
+ *   {report}/results/{time}.json   written last: by path, what isn't held or removed yet, and the originals taken
+ * Nothing in that folder is ever overwritten or deleted here, and no original
+ * is deleted either: it is moved in. Storage moves whatever is there at that
+ * moment, or refuses if it changes meanwhile (read in its code and tested on
+ * 1.112.1, what production ran on 2026-12-31).
  *
  * The answer and the logs carry counts and the report ID only. Messages from
  * Supabase can hold a path, so they are never passed on: a failure is named by
@@ -20,10 +24,10 @@ export const EVIDENCE_BUCKET = 'evidence'
 export const SOURCE_BUCKETS = ['avatars', 'wine-photos', 'share-cards', 'ai-scan-uploads'] as const
 
 const MAX_PATHS = 1000
-/** Supabase ends a request at 150 seconds. What is left is for the checks after the copying. */
-const COPY_MS = 90_000
+/** When to start no more of each, from the start of the run. Supabase ends a request at 150 seconds. */
+const UNTIL_MS = { copy: 80_000, measure: 100_000, move: 115_000 }
 const COPIES_AT_ONCE = 6
-const REMOVE_AT_ONCE = 100
+const MEASURES_AT_ONCE = 20
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -134,6 +138,15 @@ function isPastDay(value: unknown, now: number): boolean {
   return Number.isFinite(time) && new Date(time).toISOString().startsWith(value) && time <= now + DAY_MS
 }
 
+/** Runs `work` on each item, some at the same time, and starts no more after `until`. */
+async function each<T>(items: T[], atOnce: number, until: number, work: (item: T) => Promise<void>): Promise<void> {
+  const waiting = [...items]
+  const next = async () => {
+    while (waiting.length > 0 && Date.now() < until) await work(waiting.shift()!)
+  }
+  await Promise.all(Array.from({ length: atOnce }, next))
+}
+
 /** One year on. */
 function yearAfter(day: string): string {
   const date = new Date(`${day.slice(0, 10)}T00:00:00Z`)
@@ -155,6 +168,32 @@ async function heldAs(reportId: string, file: SourceFile): Promise<string> {
   return `${reportId}/files/${hash}${ext ? `.${ext.toLowerCase()}` : ''}`
 }
 
+/** Where the original of a held file goes when it is taken down. */
+const originalAs = (file: KnownFile) => file.held_as.replace('/files/', '/originals/')
+
+/** The size of what is stored in the evidence bucket under a name, or null if that can't be told now. */
+export type Measure = (name: string, expected: number) => Promise<number | null>
+
+/**
+ * Asks for the first byte only: the answer says how long the stored file is.
+ * The size on a copy's row, which `info` and HEAD give, is the original's.
+ */
+export function measureStored(storageUrl: string, key: string, fetcher: typeof fetch): Measure {
+  return async (name, expected) => {
+    try {
+      const res = await fetcher(`${storageUrl}/storage/v1/object/${EVIDENCE_BUCKET}/${name}`, {
+        // An empty file has no first byte to ask for.
+        headers: { apikey: key, Authorization: `Bearer ${key}`, 'Accept-Encoding': 'identity', ...(expected > 0 && { Range: 'bytes=0-0' }) },
+      })
+      await res.body?.cancel()
+      const size = res.status === 206 ? /\/(\d+)$/.exec(res.headers.get('content-range') ?? '')?.[1] : res.ok ? res.headers.get('content-length') : null
+      return size ? Number(size) : null
+    } catch {
+      return null
+    }
+  }
+}
+
 /**
  * The files the rows name. A wine's photo can be in another folder than its
  * owner's: a guest's wines keep their old addresses after a move (#947).
@@ -174,18 +213,18 @@ async function call<T>(admin: SupabaseClient, step: string, fn: string, args: Re
   return data as T
 }
 
-/** Path and size of everything held for the report. Refuses a bucket that is missing or public. */
-async function readHeld(admin: SupabaseClient, reportId: string): Promise<Map<string, number | null>> {
-  const held = await call<{ private: boolean; objects: { name: string; size: number | null }[] }>(admin, 'reading what is held', 'evidence_held', {
+/** The path of everything held for the report. Refuses a bucket that is missing or public. */
+async function readHeld(admin: SupabaseClient, reportId: string): Promise<Set<string>> {
+  const held = await call<{ private: boolean; names: string[] }>(admin, 'reading what is held', 'evidence_held', {
     for_report: reportId,
   })
   if (!held.private) throw new EvidenceError('the evidence bucket is missing or not private')
-  return new Map(held.objects.map(({ name, size }) => [name, size]))
+  return new Set(held.names)
 }
 
-async function readRecords(admin: SupabaseClient, reportId: string, held: Map<string, unknown>): Promise<EvidenceRecord[]> {
+async function readRecords(admin: SupabaseClient, reportId: string, held: Set<string>): Promise<EvidenceRecord[]> {
   const records: EvidenceRecord[] = []
-  for (const name of [...held.keys()].filter((path) => path.startsWith(`${reportId}/records/`)).sort()) {
+  for (const name of [...held].filter((path) => path.startsWith(`${reportId}/records/`)).sort()) {
     const { data, error } = await admin.storage.from(EVIDENCE_BUCKET).download(name)
     if (error || !data) throw new EvidenceError('reading an earlier record')
     try {
@@ -213,9 +252,10 @@ export async function holdEvidence(
   admin: SupabaseClient,
   { reportId, extra, remove, ncmecReportedOn }: EvidenceRequest,
   storageUrl: string,
-  copyMs = COPY_MS,
+  measure: Measure,
+  untilMs = UNTIL_MS,
 ): Promise<EvidenceAnswer> {
-  const copyUntil = Date.now() + copyMs
+  const startedAt = Date.now()
   const heldAt = new Date().toISOString()
   // Two runs at the same moment each write their own.
   const fileName = `${heldAt.replace(/[:.]/g, '-')}-${crypto.randomUUID().slice(0, 8)}.json`
@@ -252,8 +292,8 @@ export async function holdEvidence(
     report_id: reportId,
     account_id: account,
     held_at: heldAt,
-    // Never sooner than an earlier record said.
-    keep_until: [yearAfter(ncmec ?? reportedAt), ...records.map((earlier) => earlier.keep_until)].sort().at(-1)!,
+    // The latest of them, so a mistyped day, or an earlier one, never shortens it.
+    keep_until: [yearAfter(reportedAt), ...(ncmec ? [yearAfter(ncmec)] : []), ...records.map((earlier) => earlier.keep_until)].sort().at(-1)!,
     ncmec_reported_on: ncmec,
     rows,
     extra: foundExtra,
@@ -261,48 +301,68 @@ export async function holdEvidence(
   }
   await save(admin, 'writing the record', `${reportId}/records/${fileName}`, record)
 
-  const isHeld = (held: Map<string, number | null>, file: KnownFile) => file.size !== null && held.get(file.held_as) === file.size
-  const waiting = files.filter((file) => !before.has(file.held_as))
-  const copyNext = async () => {
-    for (let file = waiting.shift(); file && Date.now() < copyUntil; file = waiting.shift()) {
-      // Refused when the copy exists: only `x-upsert` would overwrite. How it went is read back below.
-      await admin.storage.from(file.bucket).copy(file.path, file.held_as, { destinationBucket: EVIDENCE_BUCKET }).catch(() => undefined)
-    }
-  }
-  await Promise.all(Array.from({ length: COPIES_AT_ONCE }, copyNext))
+  await each(files.filter((file) => !before.has(file.held_as)), COPIES_AT_ONCE, startedAt + untilMs.copy, async (file) => {
+    // Refused when the copy exists: only `x-upsert` would overwrite. How it went is read back below.
+    await admin.storage.from(file.bucket).copy(file.path, file.held_as, { destinationBucket: EVIDENCE_BUCKET }).catch(() => undefined)
+  })
 
   const after = await readHeld(admin, reportId)
-  const source = await readSource()
+  const sizes = new Map<string, number>()
+  await each(files.filter((file) => after.has(file.held_as)), MEASURES_AT_ONCE, startedAt + untilMs.measure, async (file) => {
+    const size = await measure(file.held_as, file.size ?? 1)
+    if (size !== null) sizes.set(file.held_as, size)
+  })
+  const isHeld = (file: KnownFile) => file.size !== null && sizes.get(file.held_as) === file.size
+
   // By path, which version is there now. A version never comes back once it is
   // replaced, so one that is still there is the one that was copied.
-  const current = new Map(source.map((file) => [fullPath(file), file.version]))
-  const isCurrent = (file: KnownFile) => current.get(fullPath(file)) === file.version
+  const readCurrent = async () => {
+    const source = await readSource()
+    const versions = new Map(source.map((file) => [fullPath(file), file.version]))
+    return { source, versions, has: (file: KnownFile) => versions.get(fullPath(file)) === file.version }
+  }
+  // Only what was listed, in the account's own folders or asked for by name, and
+  // with the version that is there now confirmed as held.
+  if (remove.length > 0) {
+    const now = await readCurrent()
+    const removable = files.filter(
+      (file) =>
+        remove.includes(fullPath(file)) &&
+        (file.path.startsWith(`${account}/`) || foundExtra.includes(fullPath(file))) &&
+        now.has(file) &&
+        isHeld(file),
+    )
+    await each(removable, COPIES_AT_ONCE, startedAt + untilMs.move, async (file) => {
+      await admin.storage.from(file.bucket).move(file.path, originalAs(file), { destinationBucket: EVIDENCE_BUCKET }).catch(() => undefined)
+    })
+  }
+  // A moved file still belongs to the account, and Supabase says it won't delete an account that owns files.
+  await call<number>(admin, 'clearing the owner of what is held', 'evidence_disown', { for_report: reportId })
 
-  const notCopied = files.filter((file) => !isHeld(after, file))
-  const uploadedSince = source.filter((file) => !files.some((old) => fullPath(old) === fullPath(file) && old.version === file.version))
-  const notHeld = [...notCopied.filter(isCurrent), ...uploadedSince]
+  const current = await readCurrent()
+  const left = current.versions
+  const notCopied = files.filter((file) => !isHeld(file))
+  const uploadedSince = current.source.filter((file) => !files.some((old) => fullPath(old) === fullPath(file) && old.version === file.version))
+  // A copy that is there but couldn't be measured this time isn't lost: the next run measures it.
+  const canStillBeHeld = (file: KnownFile) => current.has(file) || (after.has(file.held_as) && !sizes.has(file.held_as))
+  const notHeld = [...notCopied.filter(canStillBeHeld), ...uploadedSince]
   const seen = new Set([...knownPaths, ...uploadedSince.map(fullPath)])
   const missing = [
-    ...notCopied.filter((file) => !isCurrent(file)).map(({ bucket, path }) => ({ bucket, path })),
+    ...notCopied.filter((file) => !canStillBeHeld(file)).map(({ bucket, path }) => ({ bucket, path })),
     ...named.filter((path) => !seen.has(path)).map((path) => ({ bucket: path.slice(0, path.indexOf('/')), path: path.slice(path.indexOf('/') + 1) })),
   ]
   const extraNotFound = extra.filter((path) => !seen.has(path))
-
-  // Only what was listed, in the account's own folders or asked for by name, and
-  // with the version that is there now confirmed as held.
-  const mayRemove = (file: KnownFile) =>
-    (file.path.startsWith(`${account}/`) || foundExtra.includes(fullPath(file))) && isCurrent(file) && isHeld(after, file)
-  const removable = files.filter((file) => remove.includes(fullPath(file)) && mayRemove(file))
-  for (const bucket of SOURCE_BUCKETS) {
-    const inBucket = removable.filter((file) => file.bucket === bucket).map((file) => file.path)
-    for (let i = 0; i < inBucket.length; i += REMOVE_AT_ONCE) {
-      await admin.storage.from(bucket).remove(inBucket.slice(i, i + REMOVE_AT_ONCE)).catch(() => undefined)
-    }
-  }
-  const left = removable.length > 0 ? new Set((await readSource()).map(fullPath)) : new Set(current.keys())
   // An original that is gone counts as removed only when a copy is held. By path, so a second run agrees with the first.
-  const removed = remove.filter((path) => !left.has(path) && files.some((file) => fullPath(file) === path && isHeld(after, file)))
+  const removed = remove.filter((path) => !left.has(path) && files.some((file) => fullPath(file) === path && isHeld(file)))
   const notRemoved = remove.filter((path) => !removed.includes(path))
+  // Read back, so this also names what an earlier run took and didn't get to write down.
+  const now = await readHeld(admin, reportId)
+  const taken = files.filter((file) => now.has(originalAs(file)))
+  // Another size than the record has: the file was replaced right before it was taken, and the later one is here.
+  const originals: { path: string; held_as: string; size: number | null }[] = []
+  await each(taken, MEASURES_AT_ONCE, startedAt + untilMs.move, async (file) => {
+    originals.push({ path: fullPath(file), held_as: originalAs(file), size: await measure(originalAs(file), file.size ?? 1) })
+  })
 
   const ok = notHeld.length + missing.length + extraNotFound.length + notRemoved.length === 0
   await save(admin, 'writing the result', `${reportId}/results/${fileName}`, {
@@ -314,6 +374,7 @@ export async function holdEvidence(
     extra_not_found: extraNotFound,
     removed,
     not_removed: notRemoved,
+    originals,
   })
 
   return {

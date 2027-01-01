@@ -31,7 +31,7 @@ Nothing wrong: change nothing. Someone in danger: contact the police first.
 
 ## Anything sexual about a child
 
-Don't download, copy or forward it, and open it no more than you must. **Delete no file and no account by hand.**
+Don't download, copy or forward it, and open it no more than you must. **Delete no file and no account by hand** before step 8.
 
 1. Suspend the account (under "Do it").
 2. Straight away, hold its files as evidence, and take the ones concerned off their public address: "Hold evidence" below. Do this before you clear any text: the record it keeps is a copy of the rows as they are at that moment.
@@ -42,8 +42,13 @@ Don't download, copy or forward it, and open it no more than you must. **Delete 
    - **How fast:** as soon as reasonably possible. Do it the same day.
    - **Keep:** everything in the report, and files that give it context, for 1 year after reporting, in a secure place that only people who need it can open. That is the `evidence` bucket.
    - After a real report, call a lawyer.
-6. Run it once more with `"ncmec_reported_on": "YYYY-MM-DD"`, so the year counts from that day.
+6. Run it once more with `"ncmec_reported_on": "YYYY-MM-DD"`, so the year counts from that day. Typed the wrong day? Run it again with the right one. The latest day counts, and a day too early never shortens the year.
 7. Put a dated reminder in the owner to-do list for a year and a day after the NCMEC report. That list is public: write only "Reports: check the evidence bucket", with no report ID, name or reason.
+8. To delete the account as well (leaving it suspended is fine too):
+   1. Check that it has been suspended for at least an hour, so nothing new can arrive, and that steps 5 and 6 are done. Note the report ID: the report's row goes with the account, and the evidence folder has that name.
+   2. Hold evidence once more, without `remove`. Go on only if it answers `"ok": true`, or `"run_again": false` with only `missing` files.
+   3. Follow "Delete an account" under "Do it", all of it. You can now delete the account's folder in each of the four buckets whole, without listing any file: a copy of everything in them is in `evidence`. Delete nothing in `evidence` itself.
+   4. A friend's card or a photo in another account's folder doesn't go with the account. Take those down with `extra` and `remove` (below), before or after.
 
 ## Hold evidence
 
@@ -51,7 +56,7 @@ Don't download, copy or forward it, and open it no more than you must. **Delete 
 
 **Who may open it:** only Matt, and his Supabase login has two-factor sign-in on. Nobody else, unless this file names them. Anyone with access to the Supabase project, and anything holding its server key, could technically read it, so give out neither. No AI session lists or opens what is in the `evidence` bucket, or is given the function's secret.
 
-**What it does:** the `hold-evidence` function copies every file in the account's folders (`avatars`, `wine-photos`, `share-cards`, `ai-scan-uploads`) and every photo its wines name to a private bucket, one folder per report. Nobody downloads or opens a file. It keeps a record of the report, profile, wines, shares, email and sign-up time, which stays when the account or its rows are deleted.
+**What it does:** the `hold-evidence` function copies every file in the account's folders (`avatars`, `wine-photos`, `share-cards`, `ai-scan-uploads`) and every photo its wines name to a private bucket, one folder per report. Nobody downloads or opens a file: to check that a copy is whole, the function asks Storage for its first byte, and the answer says how long it is. An original you take down is not deleted but moved into the same private folder. It keeps a record of the report, profile, wines, shares, email and sign-up time, which stays when the account or its rows are deleted.
 
 **Run it:** Supabase > Edge Functions > `hold-evidence` > Test. Method POST, a header `x-evidence-secret` with the secret from your password manager, and this body:
 
@@ -63,7 +68,7 @@ Don't download, copy or forward it, and open it no more than you must. **Delete 
 }
 ```
 
-- `remove` (optional): the originals to take down. Each goes only after its copy is confirmed. A file is written as its bucket and path: what follows `/public/` in its address, up to any `?`. For a wine photo that is in `photo_urls` in the query above.
+- `remove` (optional): the originals to take down. Each goes only after its copy is confirmed by its real size. A file is written as its bucket and path: what follows `/public/` in its address, up to any `?`. For a wine photo that is in `photo_urls` in the query above.
 - `extra` (optional): files outside the account's folders, such as a card a friend shared of the wine (the query under "Shared links" finds them). To take one down, put it in `remove` as well. The same goes for a photo in another account's folder.
 - Police asked, and nobody reported the account: first add a row in Table Editor > `user_reports`, with the account as `target_user_id`, a test account as `reporter_id` and `other` as the reason, and use its ID.
 
@@ -72,10 +77,15 @@ Don't download, copy or forward it, and open it no more than you must. **Delete 
 | In the answer | Meaning | Do |
 |---|---|---|
 | `"ok": true` | Everything is held, and everything in `remove` is gone | Nothing |
-| `"run_again": true` | Something isn't held or removed yet. Its original is still there | Run the same again. It goes on where it stopped and never overwrites what is held. After three times, leave the original and ask Claude, with the answer only |
+| `"run_again": true` | Something isn't held, checked or removed yet. Nothing was lost by it | Run the same again. It goes on where it stopped and never overwrites what is held. After three times, leave the original and ask Claude, with the answer only |
 | `missing` | Gone before it could be copied, for example because the person deleted it. Running it again can't bring it back | Write it down for the NCMEC report |
 | `extra_not_found` | A path in `extra` names no file | Check it for a typing mistake |
 | `not_removed`, without `run_again` | A path in `remove` that isn't a held file of this account, or isn't in `extra` too | Check the path |
+| `"error": "Unauthorized"` | The secret is missing or wrong. Nothing was done | Check the header's name, `x-evidence-secret`, and copy the secret again from your password manager. Still refused: ask Claude, without pasting the secret |
+| `"error": "Stopped: there is no such report..."` | The report ID is wrong, or the account was deleted before anything was held. Nothing was done | Check the ID against the alert. If it is right, don't run it again: write down for the NCMEC report that the files were gone |
+| `"error": "Stopped: ..."`, anything else | One step failed. What was already held stays held, and no original went without a confirmed copy | Run the same again. After three times, ask Claude, with the answer only |
+| Any other `"error"` | The body has a mistake, and the text says where. Nothing was done | Correct it and run it again |
+| No answer, or an error about time or resources, after about two and a half minutes | It was cut off. What was already held stays held, and no original went without a confirmed copy | Run the same again: it goes on where it stopped. After three times, ask Claude |
 
 A removed file's public address can still answer from caches for about an hour.
 

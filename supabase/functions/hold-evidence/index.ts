@@ -6,7 +6,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { jsonResponse } from '../_shared/cors.ts'
-import { EvidenceError, holdEvidence, parseEvidenceRequest } from '../_shared/evidence.ts'
+import { EvidenceError, holdEvidence, measureStored, parseEvidenceRequest } from '../_shared/evidence.ts'
 import { secretKey } from '../_shared/keys.ts'
 import { captureServerError } from '../_shared/posthog.ts'
 
@@ -32,13 +32,15 @@ Deno.serve(async (req) => {
   if (typeof request === 'string') return jsonResponse({ ok: false, error: request }, 400)
 
   const url = Deno.env.get('SUPABASE_URL')!
-  const admin = createClient(url, secretKey()!, {
+  const key = secretKey()!
+  const timedFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(CALL_MS) })
+  const admin = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
-    global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(CALL_MS) }) },
+    global: { fetch: timedFetch },
   })
 
   try {
-    const answer = await holdEvidence(admin, request, url)
+    const answer = await holdEvidence(admin, request, url, measureStored(url, key, timedFetch))
     // Counts and the report ID, never a path.
     const line = JSON.stringify(answer)
     if (answer.ok) console.log('hold-evidence: done', line)

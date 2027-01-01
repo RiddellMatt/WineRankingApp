@@ -13,7 +13,8 @@ import { DIR, id, RULES_SQL, schemaFiles, undoOf } from './support/friends-datab
  *
  * A real Postgres (PGlite, in memory) with every migration, and the real edge
  * function. Storage is a stand-in that keeps its files in storage.objects, as
- * Supabase does. Every name, path and file here is made up.
+ * Supabase does. What it says about size, owner and a taken name was read off
+ * Storage 1.112.1, run locally. Every name, path and file here is made up.
  */
 
 type Handler = (req: Request) => Promise<Response>
@@ -59,12 +60,13 @@ for (const { name, sql } of files) {
 await db.exec('grant all on storage.objects, storage.buckets to anon, authenticated, service_role')
 
 const split = (full: string) => [full.slice(0, full.indexOf('/')), full.slice(full.indexOf('/') + 1)] as const
+/** What is really stored. The size on a file's row can be something else, as in Supabase. */
 const contents = new Map<string, string>()
 async function put(full: string, content = `content of ${full}`, metadata = true) {
   const [bucket, path] = split(full)
   await db.query('delete from storage.objects where bucket_id = $1 and name = $2', [bucket, path])
-  await db.query('insert into storage.objects (bucket_id, name, version, metadata) values ($1, $2, $3, $4)', [
-    bucket, path, randomUUID(), metadata ? JSON.stringify({ size: content.length, mimetype: 'image/jpeg' }) : null,
+  await db.query('insert into storage.objects (bucket_id, name, version, metadata, owner_id) values ($1, $2, $3, $4, $5)', [
+    bucket, path, randomUUID(), metadata ? JSON.stringify({ size: content.length, mimetype: 'image/jpeg' }) : null, bucket === 'evidence' ? null : path.split('/')[0],
   ])
   contents.set(full, content)
 }
@@ -78,7 +80,8 @@ let hooks: {
   copy?: (full: string, to: string) => Promise<'fail' | void>
   copied?: (full: string, to: string) => Promise<void>
   upload?: (full: string) => boolean
-  remove?: (paths: string[]) => boolean
+  move?: (full: string) => Promise<'fail' | void>
+  measure?: (full: string) => boolean
   rpc?: (name: string) => boolean
 } = {}
 let calls: string[] = []
@@ -104,9 +107,26 @@ const admin = {
         calls.push(`copy ${from}`)
         if ((await hooks.copy?.(from, dest)) === 'fail') return storageError(from)
         if (!(await has(from)) || (await has(dest))) return storageError(from)
-        await put(dest, contents.get(from))
+        // The copy's row gets the original's recorded size, whatever was stored, and no owner.
+        await db.query(
+          `insert into storage.objects (bucket_id, name, version, metadata) select $1, $2, $3, metadata from storage.objects where bucket_id = $4 and name = $5`,
+          [destinationBucket, to, randomUUID(), bucket, path],
+        )
+        contents.set(dest, contents.get(from)!)
         await hooks.copied?.(from, dest)
         return { data: { path: to }, error: null }
+      },
+      move: async (path: string, to: string, { destinationBucket }: { destinationBucket: string }) => {
+        const [from, dest] = [`${bucket}/${path}`, `${destinationBucket}/${to}`]
+        calls.push(`move ${from}`)
+        if ((await hooks.move?.(from)) === 'fail') return storageError(from)
+        if (!(await has(from)) || (await has(dest))) return storageError(from)
+        // The same row goes, so it keeps its owner. This time the size is measured.
+        await db.query(`update storage.objects set bucket_id = $1, name = $2, version = $3, metadata = metadata || $4 where bucket_id = $5 and name = $6`, [
+          destinationBucket, to, randomUUID(), JSON.stringify({ size: contents.get(from)!.length }), bucket, path,
+        ])
+        contents.set(dest, contents.get(from)!)
+        return { data: { message: 'Successfully moved' }, error: null }
       },
       upload: async (path: string, body: Blob, { upsert }: { upsert: boolean }) => {
         calls.push(`upload ${bucket}/${path}`)
@@ -121,7 +141,6 @@ const admin = {
       },
       remove: async (paths: string[]) => {
         calls.push(`remove ${bucket} ${paths.length}`)
-        if (hooks.remove?.(paths)) return storageError(paths.join())
         const { rows } = await db.query('delete from storage.objects where bucket_id = $1 and name = any ($2) returning name', [bucket, paths])
         return { data: rows, error: null }
       },
@@ -191,12 +210,27 @@ const withShortSecret = await load('hold-evidence', '?short')
 env.HOLD_EVIDENCE_SECRET = `${SECRET}\n`
 const hold = await load('hold-evidence')
 
+/** A file's own address, with the server key. HEAD and `info` would give the size on its row. */
+async function readStored(full: string, headers: Headers): Promise<Response> {
+  calls.push(`measure ${full}`)
+  assert.equal(headers.get('authorization'), 'Bearer sb_secret_test')
+  if (hooks.measure?.(full)) throw new Error(`no answer for ${full}`)
+  if (!(await has(full))) return new Response('{}', { status: 400 })
+  const content = contents.get(full)!
+  if (!headers.has('range')) return new Response(content, { headers: { 'content-length': `${content.length}` } })
+  assert.equal(headers.get('range'), 'bytes=0-0', 'no more than one byte')
+  if (content.length === 0) return new Response('{}', { status: 416 })
+  return new Response(content[0], { status: 206, headers: { 'content-range': `bytes 0-0/${content.length}` } })
+}
+
 /** Everything logged or sent to PostHog. */
 let said: string[] = []
 const real = { fetch: globalThis.fetch, log: console.log, warn: console.warn, error: console.error }
 test.before(() => {
   for (const name of ['log', 'warn', 'error'] as const) console[name] = (...args: unknown[]) => void said.push(args.map(String).join(' '))
-  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+  globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+    const full = /\/storage\/v1\/object\/(evidence\/.+)$/.exec(String(url))?.[1]
+    if (full) return readStored(full, new Headers(init?.headers))
     said.push(String(init?.body))
     return new Response('{}')
   }) as typeof fetch
@@ -286,7 +320,7 @@ test('app users can do nothing in the bucket, and can’t call its functions', a
       assert.equal((await db.query(`update storage.objects set name = name where bucket_id = 'evidence' returning id`)).rows.length, 0, 'change')
       assert.equal((await db.query(`delete from storage.objects where bucket_id = 'evidence' returning id`)).rows.length, 0, 'delete')
       if (who) await assert.rejects(db.query(`update storage.objects set bucket_id = 'evidence' where bucket_id = 'avatars'`), /row-level security/, 'move in')
-      for (const call of [`evidence_held('${REPORT}')`, `evidence_rows('${REPORT}')`, `evidence_files('${REPORTED}')`]) {
+      for (const call of [`evidence_held('${REPORT}')`, `evidence_rows('${REPORT}')`, `evidence_files('${REPORTED}')`, `evidence_disown('${REPORT}')`]) {
         await assert.rejects(db.query(`select public.${call}`), /permission denied/, call)
       }
     } finally {
@@ -367,7 +401,7 @@ test('every file of the account is copied with a record of the rows, and nobody 
   assert.equal(record.rows.wines[0].name, 'Secret wine')
   assert.deepEqual(record.rows.wine_shares.map((share: { user_id: string }) => share.user_id).sort(), [REPORTED, FRIEND])
   assert.equal(record.keep_until, nextYear(today()))
-  assert.match(calls.find((call) => /^(copy|upload|remove)/.test(call))!, /^upload evidence\/.+\/records\//, 'the record is written first')
+  assert.match(calls.find((call) => /^(copy|upload|move)/.test(call))!, /^upload evidence\/.+\/records\//, 'the record is written first')
   assert.ok(!calls.some((call) => call.startsWith('download')), 'no file is downloaded')
 })
 
@@ -377,6 +411,15 @@ test('listed originals go once their copy is confirmed; the record stays when th
   assert.equal(answer.ok, true)
   assert.equal(answer.removed, 2)
   assert.deepEqual((await stored()).filter((full) => !full.startsWith('evidence/')), [AVATAR, CARD, SCAN, GUEST_PHOTO, ...OTHERS].sort())
+
+  const { rows } = await db.query(`select 1 from storage.objects where bucket_id = 'evidence' and owner_id is not null`)
+  assert.equal(rows.length, 0, 'the account owns nothing that is held, so it can be deleted')
+  const [{ originals }] = await saved('results')
+  assert.deepEqual(originals.map((original: { path: string }) => original.path).sort(), [PHOTO, FRIEND_CARD].sort())
+  for (const { path, held_as, size } of originals) {
+    assert.equal(contents.get(`evidence/${held_as}`), `content of ${path}`, 'the original itself is kept too')
+    assert.equal(size, `content of ${path}`.length)
+  }
 
   await deleteReported()
   for (const full of [AVATAR, CARD, SCAN]) await loseOriginal(full)
@@ -404,16 +447,38 @@ test('a copy that fails: its original stays, the rest is held, and the next run 
   assert.deepEqual(calls.filter((call) => call.startsWith('copy')), [`copy ${PHOTO}`], 'only what was left')
 })
 
-test('a copy of another size, or a file without a size, is not confirmed', async () => {
+test('a copy that is cut short is not confirmed, although its row has the right size; nor is a file without a size', async () => {
   await setUp()
   hooks.copied = async (full, to) => {
-    if (full === PHOTO) await db.query(`update storage.objects set metadata = '{"size": 1}' where bucket_id || '/' || name = $1`, [to])
+    if (full === PHOTO) contents.set(to, contents.get(to)!.slice(0, 10))
   }
   await put(SCAN, 'x', false)
   const { answer } = await run({ remove: [PHOTO, SCAN] })
+  const { rows } = await db.query<{ size: number }>(`select (metadata ->> 'size')::int as size from storage.objects where bucket_id = 'evidence' and metadata ->> 'size' = $1`, [`${`content of ${PHOTO}`.length}`])
+  assert.ok(rows.length > 0, 'the row doesn’t show it')
   assert.deepEqual(answer.not_held, { 'wine-photos': 1, 'ai-scan-uploads': 1 })
-  assert.equal(answer.not_removed, 2)
+  assert.deepEqual([answer.ok, answer.held, answer.not_removed, answer.run_again], [false, 3, 2, true])
   assert.ok((await has(PHOTO)) && (await has(SCAN)))
+})
+
+test('a copy that can’t be measured now: its original stays, and it never counts as lost', async () => {
+  await setUp()
+  await run()
+  await loseOriginal(AVATAR)
+  hooks.measure = () => true
+  const first = await run({ remove: [PHOTO] })
+  assert.deepEqual([first.answer.ok, first.answer.held, first.answer.missing, first.answer.not_removed, first.answer.run_again], [false, 0, {}, 1, true])
+  assert.ok(await has(PHOTO))
+  hooks = {}
+  const second = await run({ remove: [PHOTO] })
+  assert.deepEqual([second.answer.ok, second.answer.held, second.answer.removed], [true, 5, 1])
+})
+
+test('an empty file is held and can be taken down', async () => {
+  await setUp()
+  await put(SCAN, '')
+  const { answer } = await run({ remove: [SCAN] })
+  assert.deepEqual([answer.ok, answer.held, answer.removed], [true, 5, 1])
 })
 
 test('if the record can’t be written, or a check fails, nothing is removed', async () => {
@@ -422,14 +487,14 @@ test('if the record can’t be written, or a check fails, nothing is removed', a
   const noRecord = await run({ remove: [PHOTO] })
   assert.equal(noRecord.status, 500)
   assert.match(noRecord.answer.error!, /^Stopped: writing the record/)
-  assert.deepEqual(calls.filter((call) => /^(copy|remove)/.test(call)), [])
+  assert.deepEqual(calls.filter((call) => /^(copy|move)/.test(call)), [])
 
   // The check after the copying fails.
   let reads = 0
   hooks = { rpc: (name) => name === 'evidence_held' && ++reads === 2 }
   const noCheck = await run({ remove: [PHOTO] })
   assert.equal(noCheck.answer.ok, false)
-  assert.ok(!calls.some((call) => call.startsWith('remove')))
+  assert.ok(!calls.some((call) => call.startsWith('move')))
   hooks = {}
   assert.equal((await run({ remove: [PHOTO] })).answer.ok, true)
 })
@@ -445,13 +510,54 @@ test('a bucket that is public or missing stops it', async () => {
   await db.exec(readFileSync(`${DIR}/${MIGRATION}`, 'utf8'))
 })
 
-test('a remove that fails is reported, and done on the next run', async () => {
+test('a removal that fails is reported, and done on the next run', async () => {
   await setUp()
-  hooks.remove = () => true
+  hooks.move = async () => 'fail'
   const { answer } = await run({ remove: [PHOTO] })
   assert.deepEqual([answer.ok, answer.held, answer.not_removed, answer.run_again], [false, 5, 1, true])
   hooks = {}
   assert.equal((await run({ remove: [PHOTO] })).answer.ok, true)
+})
+
+test('a run that stops halfway through the removals: the next one is right about all of them', async () => {
+  await setUp()
+  let moves = 0
+  hooks.move = async () => (++moves > 1 ? 'fail' : undefined)
+  hooks.rpc = (name) => name === 'evidence_disown'
+  const first = await run({ remove: [PHOTO, CARD, SCAN] })
+  assert.match(first.answer.error!, /^Stopped: /)
+  assert.equal((await stored()).filter((full) => [PHOTO, CARD, SCAN].includes(full)).length, 2)
+  hooks = {}
+  const second = await run({ remove: [PHOTO, CARD, SCAN] })
+  assert.deepEqual([second.answer.ok, second.answer.held, second.answer.removed, second.answer.missing], [true, 5, 3, {}])
+  assert.equal((await saved('results')).at(-1).originals.length, 3, 'also the one the first run took')
+  const { rows } = await db.query(`select 1 from storage.objects where bucket_id = 'evidence' and owner_id is not null`)
+  assert.equal(rows.length, 0)
+})
+
+test('whatever is at a path when it is taken down is held', async () => {
+  await setUp()
+  hooks.move = async (full) => void (full === AVATAR && (await put(AVATAR, 'a later avatar')))
+  const { answer } = await run({ remove: [AVATAR] })
+  assert.deepEqual([answer.ok, answer.removed], [true, 1])
+  const held = (await stored('evidence')).map((full) => contents.get(full))
+  assert.ok(held.includes(`content of ${AVATAR}`) && held.includes('a later avatar'))
+  assert.equal((await saved('results'))[0].originals[0].size, 'a later avatar'.length)
+
+  // Storage refuses when it changes during the move itself. Then it stays, and the answer says so.
+  await put(AVATAR, 'a third avatar')
+  hooks.move = async (full) => {
+    if (full !== AVATAR) return
+    await put(AVATAR, 'a fourth avatar')
+    return 'fail'
+  }
+  const refused = await run({ remove: [AVATAR] })
+  assert.deepEqual([refused.answer.ok, refused.answer.not_held, refused.answer.not_removed, refused.answer.run_again], [false, { avatars: 1 }, 1, true])
+  assert.ok(await has(AVATAR))
+  hooks = {}
+  assert.equal((await run({ remove: [AVATAR] })).answer.ok, true)
+  const all = (await stored('evidence')).map((full) => contents.get(full))
+  for (const content of [`content of ${AVATAR}`, 'a later avatar', 'a third avatar', 'a fourth avatar']) assert.ok(all.includes(content), content)
 })
 
 test('the account is deleted midway: what was gone first is reported, every time, and the rest is held', async () => {
@@ -528,9 +634,9 @@ test('odd names, deep folders and more files than one page are all held', async 
 
 test('out of time: it stops copying, says so, and the next run goes on', async (t) => {
   await setUp()
-  const { holdEvidence } = (await server.ssrLoadModule('/supabase/functions/_shared/evidence.ts')) as typeof import('../supabase/functions/_shared/evidence.ts')
+  const { holdEvidence, measureStored } = (await server.ssrLoadModule('/supabase/functions/_shared/evidence.ts')) as typeof import('../supabase/functions/_shared/evidence.ts')
   const ask = { reportId: REPORT, extra: [], remove: [PHOTO], ncmecReportedOn: null }
-  const answer = await holdEvidence(admin as never, ask, URL_BASE, 0)
+  const answer = await holdEvidence(admin as never, ask, URL_BASE, measureStored(URL_BASE, 'sb_secret_test', fetch), { copy: 0, measure: 1e5, move: 1e5 })
   assert.deepEqual([answer.ok, answer.held, answer.not_removed, answer.run_again], [false, 0, 1, true])
   assert.ok(await has(PHOTO))
   await t.test('and goes on', async () => assert.equal((await run({ remove: [PHOTO] })).answer.ok, true))
@@ -551,6 +657,14 @@ test('keep_until is a year after the NCMEC report, and never gets earlier', asyn
   await run({ ncmec_reported_on: '2026-12-31' })
   await run()
   assert.deepEqual((await saved('records')).map((record) => record.keep_until).sort(), ['2027-12-30', '2027-12-31', '2027-12-31'])
+})
+
+test('a mistyped NCMEC day on the first run doesn’t make keep_until too early', async () => {
+  await setUp()
+  await db.query(`update public.user_reports set created_at = '2026-12-30T10:00:00Z' where id = $1`, [REPORT])
+  await run({ ncmec_reported_on: '2016-01-02' })
+  await run({ ncmec_reported_on: '2026-12-31' })
+  assert.deepEqual((await saved('records')).map((record) => record.keep_until).sort(), ['2027-12-30', '2027-12-31'])
 })
 
 test('a report nobody made, or whose rows went before the first run, is a clear no', async () => {
@@ -577,15 +691,16 @@ test('deleting the account and the daily clean-up leave the evidence alone', asy
   assert.deepEqual(await stored('evidence'), evidence)
 })
 
-test('no other code names the bucket, and the function makes no link and removes nothing from it', () => {
+test('no other code names the bucket, and the function makes no link and deletes nothing', () => {
   const code = ['src', 'supabase/functions', 'supabase/migrations', 'scripts', '.github/workflows'].flatMap((dir) =>
     (readdirSync(dir, { recursive: true }) as string[]).filter((file) => /(?<!\.test)\.(tsx?|mjs|js|sql|ya?ml|sh|py)$/.test(file)).map((file) => `${dir}/${file}`),
   )
   const naming = code.filter((file) => /['"`]evidence['"`/]|EVIDENCE_BUCKET|hold-evidence/.test(readFileSync(file, 'utf8'))).sort()
   assert.deepEqual(naming, ['supabase/functions/_shared/evidence.ts', 'supabase/functions/hold-evidence/index.ts', `supabase/migrations/${MIGRATION}`])
   const source = readFileSync('supabase/functions/_shared/evidence.ts', 'utf8')
-  assert.doesNotMatch(source, /createSigned|getPublicUrl|\.move\(|upsert: true/)
-  assert.deepEqual([...source.matchAll(/from\((\w+)\)\.remove\(/g)].map((match) => match[1]), ['bucket'])
-  assert.match(source, /for \(const bucket of SOURCE_BUCKETS\) \{/)
+  assert.doesNotMatch(source, /createSigned|getPublicUrl|\.remove\(|upsert: true/)
+  // Files go one way: into the bucket.
+  assert.deepEqual([...source.matchAll(/from\(([\w.]+)\)\.(copy|move)\([^\n]*destinationBucket: (\w+)/g)].map((match) => match.slice(1).join(' ')), ['file.bucket copy EVIDENCE_BUCKET', 'file.bucket move EVIDENCE_BUCKET'])
+  assert.equal([...source.matchAll(/\.(copy|move)\(/g)].length, 2)
   assert.match(source, /SOURCE_BUCKETS = \['avatars', 'wine-photos', 'share-cards', 'ai-scan-uploads'\]/)
 })

@@ -1,18 +1,19 @@
 -- Issue #828: a private place for the files of a report that we have to keep as
--- evidence, and the three reads the hold-evidence function needs. When and how
--- it is used: docs/REPORTS.md.
+-- evidence, and what the hold-evidence function needs to read and keep it.
+-- When and how it is used: docs/REPORTS.md.
 --
--- Needs Matt's OK in chat before it is applied. Apply it before deploying
--- hold-evidence. It depends on no migration still waiting, no app build uses it,
--- and it can be run twice.
+-- Needs Matt's OK in chat before it is applied. Apply it before the merge, and
+-- deploy hold-evidence straight after it. It depends on no migration still
+-- waiting, no app build uses it, and it can be run twice.
 --
--- It only adds: one private bucket and three functions that only the server key
--- can call. They read and change nothing. No policy is added, so no app user,
--- signed in or not, can list, read, write or delete in the bucket. No limit on
--- size or type is set on it: a file that can't be copied would be lost as evidence.
+-- It only adds: one private bucket and four functions that only the server key
+-- can call. Three only read; evidence_disown clears the owner of files in the
+-- new bucket, nothing else. No policy is added, so no app user, signed in or
+-- not, can list, read, write or delete in the bucket. No limit on size or type
+-- is set on it: a file that can't be copied would be lost as evidence.
 --
 -- Check, before (private empty, functions 0, policies 0) and after (private true,
--- functions 3, open_to_app_users 0, without_empty_path 0, policies 0):
+-- functions 4, open_to_app_users 0, without_empty_path 0, policies 0):
 --   select (select not public from storage.buckets where id = 'evidence') as private,
 --     count(*) as functions,
 --     count(*) filter (where has_function_privilege('anon', oid, 'execute')
@@ -21,9 +22,10 @@
 --     (select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects'
 --       and concat(qual, with_check) not like '%bucket_id = %') as policies
 --   from pg_proc where pronamespace = 'public'::regnamespace
---     and proname in ('evidence_held', 'evidence_rows', 'evidence_files');
+--     and proname in ('evidence_held', 'evidence_rows', 'evidence_files', 'evidence_disown');
 -- `policies` counts storage rules that name no bucket: one of those would reach
--- this bucket too.
+-- this bucket too. Before applying, this must be true as well (evidence_disown needs it):
+--   select has_table_privilege('postgres', 'storage.objects', 'update');
 --
 -- Tested in scripts/evidence-database.test.ts.
 
@@ -41,8 +43,8 @@ set search_path = ''
 as $$
   select jsonb_build_object(
     'private', coalesce((select not b.public from storage.buckets b where b.id = 'evidence'), false),
-    'objects', coalesce((
-      select jsonb_agg(jsonb_build_object('name', o.name, 'size', (o.metadata ->> 'size')::bigint) order by o.name collate "C")
+    'names', coalesce((
+      select jsonb_agg(o.name order by o.name collate "C")
       from storage.objects o
       -- Paths compare as bytes, as the storage index has them: '0' comes right after '/'.
       where o.bucket_id = 'evidence'
@@ -106,15 +108,37 @@ as $$
     );
 $$;
 
+-- An original moved into the bucket still has the account as its owner, and
+-- Supabase says it won't delete an account that owns files. Says how many it changed.
+create or replace function public.evidence_disown(for_report uuid)
+returns integer
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  with changed as (
+    update storage.objects o set owner = null, owner_id = null
+    where o.bucket_id = 'evidence'
+      and o.name collate "C" > for_report || '/' and o.name collate "C" < for_report || '0'
+      and (o.owner is not null or o.owner_id is not null)
+    returning 1
+  )
+  select count(*)::integer from changed;
+$$;
+
 revoke all on function public.evidence_held(uuid) from public, anon, authenticated;
 revoke all on function public.evidence_rows(uuid, uuid, text[]) from public, anon, authenticated;
 revoke all on function public.evidence_files(uuid, text[]) from public, anon, authenticated;
+revoke all on function public.evidence_disown(uuid) from public, anon, authenticated;
 grant execute on function public.evidence_held(uuid) to service_role;
 grant execute on function public.evidence_rows(uuid, uuid, text[]) to service_role;
 grant execute on function public.evidence_files(uuid, text[]) to service_role;
+grant execute on function public.evidence_disown(uuid) to service_role;
 
 -- To undo (the bucket stays, with anything held in it: an empty one can be
 -- deleted in the dashboard):
+--   drop function if exists public.evidence_disown(uuid);
 --   drop function if exists public.evidence_files(uuid, text[]);
 --   drop function if exists public.evidence_rows(uuid, uuid, text[]);
 --   drop function if exists public.evidence_held(uuid);
