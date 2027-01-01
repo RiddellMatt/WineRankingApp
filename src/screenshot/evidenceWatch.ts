@@ -363,7 +363,7 @@ function emptyCellar(): Reading[] {
     problems: [
       counts.join() !== 'Tried (0),Want to try (0)' && `the lists say ${counts.join(', ')}`,
       unreachable(one('#cellar-example-title', example), 'the example'),
-      ...all('.cellar-example-actions .btn', example).map((button) => buttonAt(button, `"${button.textContent}"`)),
+      ...all('.cellar-example-actions .btn, .cellar-way', example).map((button) => buttonAt(button, `"${button.textContent}"`)),
     ],
   }]
 }
@@ -539,7 +539,7 @@ function watchFirstRun(): void {
   window.setInterval(() => {
     savedHere()
     // Only the on-device reader says this; the AI scan has a screen of its own.
-    if (/^Reading menu… \d+%$/.test(one('.scan-hub-row-detail')?.textContent ?? '')) log('DATA', { check: 'basic-scan', problems: [] })
+    if (/^Reading menu… \d+%$/.test(one('.finder-words h2')?.textContent ?? '')) log('DATA', { check: 'basic-scan', problems: [] })
     void lookForGuest()
     timePhotoWords()
     const readings = [...welcome(), ...cellarList(), ...keptCellar(), ...cellarLine()]

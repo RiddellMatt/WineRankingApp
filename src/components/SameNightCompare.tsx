@@ -1,8 +1,8 @@
+import { useState } from 'react'
 import { formatScore } from '../lib/scoreScale'
 import {
   companionDayLabel,
   sameNightHeading,
-  thisBottleChoice,
   type NightPick,
   type SameNightCompanion,
 } from '../lib/sameNight'
@@ -14,89 +14,86 @@ interface Props {
   place: string
   night: string
   today: string
-  thisName: string
   picks: Readonly<Record<string, NightPick>>
   note: string | null
+  /** The wine had its score already: a line offers the question instead of asking it. */
+  quiet?: boolean
   onPick: (companion: SameNightCompanion, pick: NightPick) => void
 }
 
+/** "Which did you like more?", for a wine that has a score: one other bottle, the rest a tap away. */
 export function SameNightCompare({
   companions,
   weekCompanions = [],
   place,
   night,
   today,
-  thisName,
   picks,
   note,
+  quiet = false,
   onPick,
 }: Props) {
-  if (companions.length === 0 && weekCompanions.length === 0) return null
-  const heading = sameNightHeading(night, place, today)
-  const thisLabel = thisBottleChoice(thisName)
+  const [asked, setAsked] = useState(!quiet)
+  const [all, setAll] = useState(false)
+  const others = [...companions, ...weekCompanions]
+  if (others.length === 0) return null
 
-  const item = (companion: SameNightCompanion, question: string) => {
-    const selected = picks[companion.id]
+  if (!asked) {
     return (
-      <div className="same-night-item" key={companion.id}>
-        <p className="same-night-question">{question}</p>
-        <div className="buy-again-options" role="group" aria-label={`Compare with ${companion.name}`}>
-          <button
-            type="button"
-            className={`buy-again-btn${selected === 'this' ? ' active' : ''}`}
-            aria-pressed={selected === 'this'}
-            onClick={() => onPick(companion, 'this')}
-          >
-            {thisLabel}
-          </button>
-          <button
-            type="button"
-            className={`buy-again-btn${selected === 'other' ? ' active' : ''}`}
-            aria-pressed={selected === 'other'}
-            onClick={() => onPick(companion, 'other')}
-          >
-            {companion.name}
-          </button>
-          <button
-            type="button"
-            className={`buy-again-btn${selected === 'same' ? ' active' : ''}`}
-            aria-pressed={selected === 'same'}
-            onClick={() => onPick(companion, 'same')}
-          >
-            About the same
-          </button>
-        </div>
-      </div>
+      <button type="button" className="link-btn same-night-open" onClick={() => setAsked(true)}>
+        Compare with {others[0].name}
+      </button>
     )
   }
 
+  const whenAndWhere = (companion: SameNightCompanion) => {
+    if (companion.when === 'night') {
+      const heading = sameNightHeading(night, place, today)
+      return `You also had ${companion.name} ${night === today ? heading.replace(/^Tonight/, 'tonight') : `on ${heading}`}`
+    }
+    return `You had ${companion.name} ${companionDayLabel(companion.day, today)}${companion.place ? ` at ${companion.place}` : ''}`
+  }
+  const shown = all ? others : others.slice(0, 1)
+  const more = others.length - shown.length
+
   return (
     <div className="same-night">
-      {note && <p className="same-night-note">{note}</p>}
-      {companions.length > 0 && (
-        <>
-          <p className="same-night-kicker">{heading}</p>
-          {companions.map((companion) =>
-            item(
-              companion,
-              `You also had ${companion.name}, scored ${formatScore(companion.enjoyment)}. Which did you like more?`,
-            ),
-          )}
-        </>
+      <p className="same-night-question">Which did you like more?</p>
+      {all && weekCompanions.length > 0 && <p className="same-night-about">Skip any you don't remember well.</p>}
+      {shown.map((companion) => {
+        const selected = picks[companion.id]
+        const choice = (pick: NightPick, words: string) => (
+          <button
+            type="button"
+            className={`same-night-pick${selected === pick ? ' active' : ''}`}
+            aria-pressed={selected === pick}
+            onClick={() => onPick(companion, pick)}
+          >
+            <span>{words}</span>
+          </button>
+        )
+        return (
+          <div className="same-night-item" key={companion.id}>
+            <p className="same-night-about">
+              {whenAndWhere(companion)}, scored {formatScore(companion.enjoyment)}.
+            </p>
+            <div className="same-night-picks" role="group" aria-label={`Compare with ${companion.name}`}>
+              {choice('this', 'This one')}
+              {choice('other', companion.name)}
+              {choice('same', 'About the same')}
+            </div>
+          </div>
+        )
+      })}
+      {note && (
+        <p className="same-night-note" role="status">
+          {note}
+        </p>
       )}
-      {weekCompanions.length > 0 && (
-        <>
-          <p className="same-night-kicker">Within a week</p>
-          <p className="same-night-hint">Skip any you don't remember well.</p>
-          {weekCompanions.map((companion) => {
-            const when = companionDayLabel(companion.day, today)
-            const where = companion.place ? ` at ${companion.place}` : ''
-            return item(
-              companion,
-              `You had ${companion.name} ${when}${where}, scored ${formatScore(companion.enjoyment)}. Which did you like more?`,
-            )
-          })}
-        </>
+      {more > 0 && (
+        <button type="button" className="link-btn same-night-open" onClick={() => setAll(true)}>
+          Compare with {more} more
+        </button>
       )}
     </div>
   )

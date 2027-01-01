@@ -512,6 +512,28 @@ export function IconPen({ className = 'ui-icon', size = defaultSize }: IconProps
   )
 }
 
+/** A picture from the phone's library. */
+export function IconPhoto({ className = 'ui-icon', size = defaultSize }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+      <path d="M4 15.5 8.5 11l4 4 2.5-2.5 5 5" />
+      <circle cx="15.5" cy="9.5" r="1.2" />
+    </svg>
+  )
+}
+
 /** SF Symbol–style xmark. */
 export function IconClose({ className = 'ui-icon', size = 14 }: IconProps) {
   return (
@@ -547,6 +569,49 @@ export function IconCheck({ className = 'ui-icon', size = defaultSize }: IconPro
       aria-hidden
     >
       <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  )
+}
+
+/** A magnifying glass. */
+export function IconSearch({ className = 'ui-icon', size = defaultSize }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <circle cx="10.75" cy="10.75" r="6.25" />
+      <path d="m15.5 15.5 4.5 4.5" />
+    </svg>
+  )
+}
+
+/** Three lines, each shorter than the last: sort and filter. */
+export function IconSliders({ className = 'ui-icon', size = defaultSize }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M4 7h16" />
+      <path d="M7 12h10" />
+      <path d="M10 17h4" />
     </svg>
   )
 }

@@ -1,0 +1,1 @@
+- [ ] iOS · #1014 · on an iPhone SE and a Face ID iPhone, with 24 or more wines, scroll deep in the cellar, tap Search and type: the search field and the first match show above the keyboard while typing, and clearing it brings the full list back · if wrong: people can't see what their search found · added 2026-12-31

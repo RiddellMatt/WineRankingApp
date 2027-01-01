@@ -28,6 +28,8 @@ const accountHas = (page) => page.evaluate(() => {
 /** A photo for "Scan the label", with print the on-device reader can read. */
 async function scanLabelPhoto(page) {
   await page.locator('.tab-fab, .tabs-dock button').filter({ hasText: 'Add' }).first().evaluate((button) => button.click())
+  // After a menu or shelf scan the frame is still on that.
+  await page.locator('.finder-modes').getByText('Label').click()
   await page.getByRole('button', { name: 'Type it in' }).click()
   await pickLabel(page)
 }
@@ -153,6 +155,8 @@ export const check = async () => {
     // Criterion 5 on the label form: Escape closes the question only, wherever focus is.
     () => withApp({ ...unset, account: 'guest' }, async (page) => {
       await page.locator('.tab-fab, .tabs-dock button').filter({ hasText: 'Add' }).first().evaluate((button) => button.click())
+      // After a menu or shelf scan the frame is still on that.
+      await page.locator('.finder-modes').getByText('Label').click()
       await page.getByRole('button', { name: 'Type it in' }).click()
       const name = page.getByPlaceholder('e.g. Barolo Riserva')
       await name.fill('Typed By Hand')
@@ -190,6 +194,8 @@ export const check = async () => {
       }
       // Over a wine form with typed text: it asks first, and the question is on top.
       await tap('Add')
+      // After a menu or shelf scan the frame is still on that.
+      await page.locator('.finder-modes').getByText('Label').click()
       await page.getByRole('button', { name: 'Type it in' }).click()
       const name = page.getByPlaceholder('e.g. Barolo Riserva')
       await name.fill('Typed By Hand')

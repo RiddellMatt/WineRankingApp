@@ -384,6 +384,8 @@ export const check = async () => {
         assert.match(await quota.innerText(), /^2 free AI scans left/)
         await later(500)
         const picker = page.waitForEvent('filechooser')
+        // The results keep the frame on Menu: a label is one tap away.
+        await page.locator('.finder-modes').getByText('Label').evaluate((el) => el.click())
         await page.getByRole('button', { name: 'Scan label' }).evaluate((el) => el.click())
         await (await picker).setFiles(await choose(page))
         await page.waitForFunction(() => document.querySelector('.wine-form-modal input[placeholder="e.g. Barolo Riserva"]')?.value === 'Label Wine')

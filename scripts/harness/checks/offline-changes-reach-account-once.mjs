@@ -32,9 +32,9 @@ export const check = async () => {
       const names = await page.locator('.wine-name').allInnerTexts()
       assert.ok(names.some((name) => name.includes('Meiomi Coastal')) && !names.some((name) => name.includes('Whispering Angel')))
       // Search, filter and sort work as usual.
-      await page.getByPlaceholder('Search your cellar').fill('gamay')
+      await page.getByRole('searchbox', { name: 'Search by name, winery, region or tag' }).fill('gamay')
       await page.waitForFunction(() => document.querySelectorAll('.wine-list .wine-name').length === 1)
-      await page.getByPlaceholder('Search your cellar').fill('')
+      await page.getByRole('searchbox', { name: 'Search by name, winery, region or tag' }).fill('')
       await later(15_000)
       assert.deepEqual(whatOf(sent), [], `${how}: nothing sent, however long it takes`)
 

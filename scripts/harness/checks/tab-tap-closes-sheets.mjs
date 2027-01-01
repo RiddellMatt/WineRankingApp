@@ -72,7 +72,14 @@ async function openWineForm(page) {
   await button(page, 'Type it in').click()
   await page.locator('.wine-form-modal').waitFor()
 }
-const moreDetails = (page) => page.locator('.form-details-toggle').click()
+/** Opens "More details", when it is closed. */
+async function moreDetails(page) {
+  const closed = page.locator('.form-details-toggle[aria-expanded=false]')
+  if (await closed.count()) await closed.click()
+}
+/** Opens, or closes, one line of "More details". */
+const detailRow = (page, title) => page.locator('.form-row-head').filter({ hasText: title }).click()
+const ROW_OF = { 'glass price': 'Price and value', 'bottle price': 'Price and value', place: 'Where you drank it' }
 const HISTORY = { name: 'vivino.csv', mimeType: 'text/csv', buffer: Buffer.from(`Winery,Wine name,Vintage,Region,Country,Wine type,Your rating\n${Array.from({ length: 6 }, (_, n) => `House ${n},Wine ${n},2019,Napa,United States,Red,4`).join('\n')}\n`) }
 const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 const wine = (n, owner, title, photos = []) => ({
@@ -110,6 +117,14 @@ async function proSheet(options, where) {
     assert.ok(before > 0, where)
     await closes(page, 'Cellar', `${where}: Pro, same tab`)
     assert.equal(await scrolled(), before, `${where}: the same tab doesn't scroll as well`)
+
+    // Sort and filter, from deep in the list: the same tab closes it and scrolls nothing.
+    for (const tab of ['Cellar', 'Stats']) {
+      await page.locator('.cellar-order-btn').click()
+      await page.locator('.cellar-view-sheet').waitFor()
+      await closes(page, tab, `${where}: sort and filter`)
+      if (tab === 'Cellar') assert.equal(await scrolled(), before, `${where}: sort and filter, same tab`)
+    }
 
     // From the import, and with it underneath.
     await tapTab(page, 'More')
@@ -196,6 +211,8 @@ async function wineForm(options, where) {
     for (const [what, find] of Object.entries(fields)) {
       await openWineForm(page)
       await moreDetails(page)
+      if (ROW_OF[what]) await detailRow(page, ROW_OF[what])
+      if (what === 'notes') await form.getByRole('button', { name: 'Write a note' }).click()
       if (what === 'varietal') {
         // A grape that isn't listed keeps its box open; a listed one is typed over.
         await form.locator('.varietal-select select').selectOption('Merlot')
@@ -203,6 +220,8 @@ async function wineForm(options, where) {
         await question(page).getByRole('button', { name: 'Keep editing' }).click()
         await question(page).waitFor({ state: 'detached' })
       } else await find().pressSequentially(/price|vintage/.test(what) ? '21' : 'Zq')
+      // Out of sight in its closed line, it is still asked about.
+      if (what === 'bottle price') await detailRow(page, ROW_OF[what])
       if (what === 'name' || what === 'place') await asks(page, 'Stats', 'Discard this wine?', values(page, '.wine-form-modal'), `${where}: ${what}`)
       else {
         await tapTab(page, 'Stats')
@@ -214,6 +233,7 @@ async function wineForm(options, where) {
     // A tag, and the Pro sheet over the form.
     await openWineForm(page)
     await moreDetails(page)
+    await detailRow(page, 'Tasting tags')
     await form.locator('.tasting-tag-chip').first().click()
     await tapTab(page, 'Stats')
     await question(page).getByRole('button', { name: 'Discard' }).click()
@@ -223,6 +243,7 @@ async function wineForm(options, where) {
     await openWineForm(page)
     await fields.name().fill('Under Pro')
     await moreDetails(page)
+    await detailRow(page, 'Tasting tags')
     await form.locator('.tasting-tags-pro-note .link-btn').click()
     await pro(page).waitFor()
     await asks(page, 'Cellar', 'Discard this wine?', values(page, '.wine-form-modal'), `${where}: Pro over the form`)
@@ -256,26 +277,41 @@ async function wineForm(options, where) {
 
     // What isn't typed counts too, on an edit that is otherwise untouched.
     const calendarDay = async () => {
-      await form.locator('.tried-on-trigger').click()
+      await detailRow(page, 'Tried on')
       await form.getByRole('button', { name: 'Previous month' }).click()
       await form.locator('.tried-on-day').first().click()
     }
     const changes = {
       '"Tried on"': calendarDay,
-      'a "Had it again" date': () => form.getByRole('button', { name: 'Add a date' }).click(),
-      'a taste slider': () => form.locator('.taste-section').getByRole('slider').first().press('End'),
+      'a "Had it again" date': async () => {
+        await detailRow(page, 'Had it again')
+        await form.locator('.repeat-pours').getByRole('button', { name: 'Add a date' }).click()
+      },
+      'a taste slider': async () => {
+        await detailRow(page, /^Taste/)
+        await form.locator('.taste-section').getByRole('slider').first().press('End')
+      },
+      'the value score': async () => {
+        await detailRow(page, 'Price and value')
+        await form.getByRole('slider', { name: 'Value' }).press('End')
+      },
       'an added photo': async () => {
+        await form.getByRole('button', { name: 'Add a photo' }).click()
         await form.locator('.wine-photo-field input[type=file]').nth(1).setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PHOTO.split(',')[1], 'base64') })
         await form.locator('.wine-photo-editor-item').waitFor()
       },
-      'the wine type': () => form.locator('.type-chips').getByText('White', { exact: true }).click(),
+      'the wine type': async () => {
+        await form.getByRole('button', { name: 'Change type' }).click()
+        await form.locator('.type-chips').getByText('White', { exact: true }).click()
+      },
     }
     for (const [what, change] of Object.entries(changes)) {
       await tapTab(page, 'Cellar')
       await button(page, 'Barolo Riserva, show details').click()
       await page.locator('.wine-detail-edit').click()
       await form.waitFor()
-      await fields.notes().waitFor({ timeout: 1000 }).catch(() => moreDetails(page))
+      await fields.notes().waitFor()
+      await moreDetails(page)
       await change()
       await tapTab(page, 'Stats')
       await question(page).waitFor({ timeout: 4000 }).catch(() => assert.fail(`${where}: ${what} was lost unasked`))
@@ -316,13 +352,16 @@ async function formScans(options, where) {
     const form = page.locator('.wine-form-modal')
     for (const [what, change] of Object.entries({
       'a removed photo': () => form.getByRole('button', { name: 'Remove photo 1' }).click(),
-      '"Drank with"': () => form.getByRole('button', { name: /Alex/ }).click(),
+      '"Drank with"': async () => {
+        await detailRow(page, 'Drank with')
+        await form.locator('.form-row-body').getByRole('button', { name: /Alex/ }).click()
+      },
     })) {
       await tapTab(page, 'Cellar')
       await button(page, 'Photo One, show details').click()
       await page.locator('.wine-detail-edit').click()
       await form.waitFor()
-      await form.locator('textarea').first().waitFor({ timeout: 1000 }).catch(() => moreDetails(page))
+      await moreDetails(page)
       await change()
       await tapTab(page, 'Stats')
       await question(page).waitFor({ timeout: 4000 }).catch(() => assert.fail(`${where}: ${what} was lost unasked`))
@@ -518,6 +557,7 @@ async function plainSheets(options, where) {
     await expectAt(page, 'Stats', `${where}: and it doesn't turn up afterwards`)
     await openWineForm(page)
     await moreDetails(page)
+    await detailRow(page, 'Tasting tags')
     await page.getByPlaceholder(/^Add your own tag/).pressSequentially('flint')
     await asks(page, 'Stats', 'Discard this wine?', values(page, '.wine-form-modal'), `${where}: a tag not added yet`)
   })

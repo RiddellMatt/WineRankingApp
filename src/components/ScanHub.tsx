@@ -1,6 +1,12 @@
+import { useRef, useState, type ChangeEvent } from 'react'
 import { MenuScan } from './MenuScan'
-import { IconCamera, IconPen } from './icons/UiIcons'
+import { Viewfinder, type PhotoSource } from './Viewfinder'
 import type { AddWineDestination } from '../lib/addWine'
+import { useFreeScansLeft } from '../lib/freeScans'
+import { menuScanSession } from '../lib/menuScanSession'
+import { useOnline } from '../lib/useOnline'
+import { compositeScore } from '../lib/ranking'
+import { finderCopy, finderLocked, type FinderMode } from '../lib/viewfinderCopy'
 import type { RankingPreference, Wine, WineDraft } from '../types'
 import type { TastePrior } from '../lib/tasteQuiz'
 import type { FriendWine } from '../lib/friendRatings'
@@ -26,9 +32,11 @@ interface Props {
   onScanBottle?: () => void
   onSaveWishlist: (wine: WineDraft) => void | Promise<void>
   onAddToCellar?: (wine: WineDraft) => void
-  /** Start a new wine: straight to the camera, or straight to the form. */
-  onAddWine: (destination: AddWineDestination, openScan: boolean) => void
+  /** Start a new wine: with the photo of its label to read, or to type in. */
+  onAddWine: (destination: AddWineDestination, label: File | null) => void
+  /** The free plan has no room for another wine tried, or to try. */
   cellarFull?: boolean
+  wishlistFull?: boolean
   tastePrior?: TastePrior | null
   /** Open the taste quiz over scan results that have nothing to rank by. */
   onTakeTasteQuiz?: () => void
@@ -52,33 +60,71 @@ export function ScanHub({
   onAddToCellar,
   onAddWine,
   cellarFull = false,
+  wishlistFull = false,
   tastePrior = null,
   onTakeTasteQuiz,
   friendWines,
 }: Props) {
+  // A scan, or what came of it, is kept when the tab is left (#695): come back to its kind.
+  const [mode, setMode] = useState<FinderMode>(() => {
+    const { state, source } = menuScanSession(userId ?? null).view()
+    if (state.phase === 'results') return state.source
+    if (state.phase === 'failed') return state.mode
+    return state.phase === 'scanning' ? source : 'label'
+  })
+  const [wish, setWish] = useState(false)
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const photosRef = useRef<HTMLInputElement>(null)
+  const freeScans = useFreeScansLeft(userId)
+
+  const destination: AddWineDestination = wish ? 'wishlist' : 'tried'
+  const online = useOnline()
+  const facts = {
+    online,
+    mode,
+    wish,
+    tried: wines.length,
+    cellarKnown: !signedIn || cellarSource !== 'none',
+    rated: wines.some((wine) => compositeScore(wine, rankingPreference) > 0),
+    quiz: tastePrior !== null,
+    cellarFull,
+    wishlistFull,
+    shelfReady: signedIn && cloudConfigured && (pro || freeScans !== 0),
+  }
+  const locked = finderLocked(facts)
+  const words = finderCopy(facts)
+
+  function pickLabel(from: PhotoSource) {
+    // No room: the way to Pro comes before the camera, not after the photo.
+    if (locked) onAddWine(destination, null)
+    else (from === 'camera' ? cameraRef : photosRef).current?.click()
+  }
+
+  function readLabel(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) onAddWine(destination, file)
+  }
+
   return (
     <div className="scan-hub">
-      <section className="scan-hub-add" aria-labelledby="scan-hub-add-title">
-        <h2 id="scan-hub-add-title">Log a wine</h2>
-        <p className="scan-hub-add-lead">
-          {cellarFull
-            ? 'Your free cellar is full. Go Pro to keep logging.'
-            : 'Snap the label, or type the name and rate it.'}
-        </p>
-        <div className="scan-hub-add-actions">
-          <button type="button" className="btn primary scan-hub-add-btn" onClick={() => onAddWine('tried', true)}>
-            <IconCamera size={26} /> Scan label
-          </button>
-          <button type="button" className="btn ghost scan-hub-add-btn" onClick={() => onAddWine('tried', false)}>
-            <IconPen size={26} /> Type it in
-          </button>
-        </div>
-        <button type="button" className="link-btn scan-hub-wishlist" onClick={() => onAddWine('wishlist', false)}>
-          Want to try it later? Save to your wishlist
-        </button>
-      </section>
-
       <MenuScan
+        finder={({ pick, reading, scanning, settled }) => (
+          <Viewfinder
+            mode={mode}
+            onMode={setMode}
+            wish={wish}
+            onWish={setWish}
+            title={mode === 'menu' && reading ? reading : words.title}
+            detail={words.detail}
+            locked={locked}
+            busy={mode !== 'label' && scanning}
+            compact={mode !== 'label' && settled}
+            onPick={(from) => (mode === 'label' ? pickLabel(from) : pick(mode, from))}
+            onType={() => onAddWine(destination, null)}
+          />
+        )}
+        goProShown={locked}
         wines={wines}
         cellarSource={cellarSource}
         wishlist={wishlist}
@@ -97,6 +143,9 @@ export function ScanHub({
         onTakeTasteQuiz={onTakeTasteQuiz}
         friendWines={friendWines}
       />
+      {/* `capture` goes straight to the camera; without it the phone offers its photos. */}
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-scan="label-camera" onChange={readLabel} />
+      <input ref={photosRef} type="file" accept="image/*" hidden data-scan="label-photos" onChange={readLabel} />
     </div>
   )
 }

@@ -45,11 +45,9 @@ export function WinePhotoField({
 
   return (
     <div className="wine-photo-field">
-      <div className="tried-on-label">
-        <span>Photos</span>
-        <span className="field-optional">Optional</span>
-      </div>
-      <p className="wine-photo-hint">The bottle, the table, the night. Up to {MAX_WINE_PHOTOS}.</p>
+      <p className="wine-photo-hint">
+        <span className="wine-photo-title">Photos</span> The bottle, the table, the night. Up to {MAX_WINE_PHOTOS}.
+      </p>
       {photos.length > 0 && (
         <div className="wine-photo-editor">
           {photos.map((photo, index) => (
@@ -70,7 +68,7 @@ export function WinePhotoField({
       <div className="wine-photo-actions">
         <button
           type="button"
-          className="btn ghost small"
+          className="btn ghost"
           disabled={busy || remaining <= 0}
           onClick={() => cameraRef.current?.click()}
         >
@@ -78,7 +76,7 @@ export function WinePhotoField({
         </button>
         <button
           type="button"
-          className="btn ghost small"
+          className="btn ghost"
           disabled={busy || remaining <= 0}
           onClick={() => libraryRef.current?.click()}
         >

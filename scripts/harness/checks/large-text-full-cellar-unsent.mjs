@@ -23,7 +23,7 @@ export const check = async () => {
         await expectUnsent(page, count)
         for (const [segment, list, sentence] of [
           ['Tried', '.wine-list', `You've used all ${FREE_WINE_LIMIT} free wines.`],
-          ['Want to try', '.wishlist-list', `You've used all ${FREE_WISHLIST_LIMIT} free wishlist spots.`],
+          ['Want to try', '.wishlist-list', `You've used all ${FREE_WISHLIST_LIMIT} free want-to-try spots.`],
         ]) {
           const name = `${Object.values(rest).join(' ')}, ${count} unsent, ${segment}`
           await page.locator('.cellar-segment-btn').filter({ hasText: segment }).click()
@@ -34,7 +34,7 @@ export const check = async () => {
             const words = document.createRange()
             words.selectNodeContents(wine)
             const line = [...words.getClientRects()].find((box) => box.width > 0)
-            const rows = ['.cellar-load-error', '.cellar-segment', '.cellar-summary', '.limit-banner', '.cellar-search-row', '.cellar-chip', '.wine-card, .wishlist-card']
+            const rows = ['.cellar-load-error', '.cellar-segment', '.limit-banner', '.cellar-bar', '.cellar-band', '.wine-card, .wishlist-card']
               .map((part) => [part, document.querySelector(part)?.getBoundingClientRect()]).filter(([, box]) => box)
             return {
               // Its letters and the whole line they sit on.
@@ -61,8 +61,8 @@ export const check = async () => {
     }
   }
   await Promise.all(Array.from({ length: 4 }, open))
-  // With no banner in between, the summary sits right on the search box: Pro, and a
-  // free account with room, whose counter is in the summary (19 of 20).
+  // With no banner in between, the tabs sit right on the search box: Pro, and a free
+  // account with little room, whose counter is between them (19 of 20).
   ACCOUNTS.nearlyFull = { tried: FREE_WINE_LIMIT - 1, wishlist: 2, pro: false, scansUsed: 0 }
   try {
     for (const [account, textScale] of [['pro', 115], ['pro', 125], ['pro', 135], ['pro', 150], ['nearlyFull', 110], ['nearlyFull', 120], ['nearlyFull', 130], ['nearlyFull', 140], ['nearlyFull', 148], ['nearlyFull', 150]]) {

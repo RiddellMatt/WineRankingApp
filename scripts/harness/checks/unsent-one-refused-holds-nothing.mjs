@@ -66,7 +66,7 @@ export const check = async () => {
         await fillOutbox(page, ['One'])
         await page.reload()
         await expectUnsent(page, 1)
-        const heart = page.getByRole('button', { name: /^(Unf|F)avorite One$/ })
+        const heart = page.getByRole('button', { name: /^(Unf|F)avorite One 2016$/ })
         const wasFavorite = (await heart.getAttribute('aria-pressed')) === 'true'
         // The launch's second send is over.
         await later(1500)
