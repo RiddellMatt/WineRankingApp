@@ -6125,6 +6125,14 @@ html.keyboard-open .auth-confirm .auth-brand {
   min-height: 1.35rem;
 }
 
+/* "Not rated". Large text stacks the two words, as in your own cellar, so the name keeps its room. */
+.cellar-row-side > .post-status:first-child:not(:only-child) {
+  min-width: min-content;
+  max-width: calc(6rem - var(--text-growth) * 16);
+  line-height: 1.25;
+  text-align: right;
+}
+
 .cellar-row-side {
   flex: none;
   display: flex;

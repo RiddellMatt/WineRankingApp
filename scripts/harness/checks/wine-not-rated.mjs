@@ -101,7 +101,7 @@ export const check = async () => {
       const words = theirs.locator('.cellar-row-side > :first-child')
       assert.equal(await words.innerText(), 'Not rated', `${where}, friend`)
       await fits(theirs, `${where}, friend`)
-      await leavesTheName(theirs, look, `${where}, friend`, '.cellar-row-side > :first-child', '.cellar-row-side .post-action')
+      await leavesTheName(theirs, look, `${where}, friend`, '.cellar-row-side > :first-child', '.cellar-row-side > :last-child')
       // Their one scored wine leads as number one; the other has no rank, because it has no score.
       assert.match(await page.locator('.cellar-best').innerText(), /number one/, `${where}, friend`)
       assert.equal(await page.locator('.cellar-row').count(), 2, `${where}, friend`)
