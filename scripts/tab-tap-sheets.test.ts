@@ -29,6 +29,7 @@ const WIRED: Record<string, number> = {
   'components/ShareWineCardSheet.tsx': 1,
   'components/ShopAgeGate.tsx': 1,
   'components/StampWinesModal.tsx': 1,
+  'components/StatsWinesModal.tsx': 1,
   // The questions and the result: one component, one hook.
   'components/TasteQuiz.tsx': 2,
   'components/UploadLocalWinesSheet.tsx': 1,

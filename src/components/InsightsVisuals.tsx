@@ -27,9 +27,8 @@ export function PriceLine({
   onOpen: (band: BottlePriceBand) => void
 }) {
   // Ranges before the cheapest wine and after the dearest say nothing.
-  const first = bands.findIndex((band) => band.count > 0)
-  const last = bands.findLastIndex((band) => band.count > 0)
-  const shown = bands.slice(first, last + 1)
+  const filled = bands.flatMap((band, index) => (band.count > 0 ? [index] : []))
+  const shown = bands.slice(filled[0], filled[filled.length - 1]! + 1)
   const averages = plottedBands(shown).map((band) => band.avg)
   const low = Math.min(...averages)
   // At least a point from bottom to top, so small differences look small.

@@ -479,6 +479,12 @@ async function plainSheets(options, where) {
         await tapTab(page, 'Stats')
         await page.locator('button', { hasText: 'Best value' }).first().click()
       },
+      'the wines behind a Stats figure': async () => {
+        await tapTab(page, 'Stats')
+        await page.locator('.stats-tabs-row button', { hasText: 'Scores' }).click()
+        await page.locator('button.score-column').last().click()
+        await page.locator('#stats-wines-title').waitFor()
+      },
       'stamp wines': async () => {
         await profile()
         await button(page, /^Passport/).click()

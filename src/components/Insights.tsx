@@ -356,7 +356,6 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
             <IconChevron size={18} />
           </button>
         )}
-
       </div>
       {leadersOpen && (
         <InsightsLeadersModal
