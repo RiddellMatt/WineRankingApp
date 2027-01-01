@@ -81,7 +81,7 @@ export interface Wine {
   /** Calendar day the bottle was first tasted, YYYY-MM-DD. Optional. */
   triedOn?: string | null
   /** Later times this same bottle was opened. The cellar count is 1 plus this list. */
-  pours?: { triedOn: string | null }[]
+  pours?: { triedOn: string | null; id?: string }[]
   /** Photo URLs or local data URLs. Optional. */
   photos?: string[]
   taste: TasteProfile
@@ -94,5 +94,8 @@ export interface Wine {
 
 /** A wine that isn't saved yet. The type can be unknown until the person picks one. */
 export type WineDraft = Omit<Wine, 'type'> & { type: WineType | null }
+
+/** A part of the wine form that another screen can open it at. */
+export type WineFormPart = 'note' | 'photos'
 
 export type SortKey = 'rating' | 'name' | 'vintage' | 'price' | 'addedAt'

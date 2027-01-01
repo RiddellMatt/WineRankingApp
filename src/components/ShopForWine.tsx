@@ -9,16 +9,16 @@ import { IconGlobe } from './icons/UiIcons'
 interface Props {
   target: ShopTarget
   wineName: string
-  /** icon: globe button. text: plain link. button: secondary pill button. */
-  variant: 'icon' | 'text' | 'button'
+  /** icon: globe button. text: plain link. button: secondary pill button. row: a full-width line that names the shop. */
+  variant: 'icon' | 'text' | 'button' | 'row'
 }
 
 export function ShopForWine({ target, wineName, variant }: Props) {
   const [gateOpen, setGateOpen] = useState(false)
   const href = shopUrl(target)
   const retailer = shopRetailerName()
-  const accessibleName =
-    variant === 'icon' ? `Find ${wineName} on ${retailer}` : `Find a bottle, ${wineName}`
+  const words = variant === 'row' ? `Find a bottle on ${retailer}` : 'Find a bottle'
+  const accessibleName = variant === 'icon' ? `Find ${wineName} on ${retailer}` : `${words}, ${wineName}`
 
   async function openShop() {
     // Affiliate links open in Safari itself so the referral cookie outlives this visit.
@@ -35,14 +35,24 @@ export function ShopForWine({ target, wineName, variant }: Props) {
     setGateOpen(true)
   }
 
-  const className =
-    variant === 'icon' ? 'icon-btn' : variant === 'button' ? 'btn ghost small' : 'link-btn shop-find-btn'
+  const className = {
+    icon: 'icon-btn',
+    button: 'btn ghost small',
+    text: 'link-btn shop-find-btn',
+    row: 'wine-detail-row',
+  }[variant]
+  const label = (
+    <>
+      {(variant === 'icon' || variant === 'row') && <IconGlobe />}
+      {variant !== 'icon' && words}
+    </>
+  )
   const title = `Find ${wineName} on ${retailer}`
 
   const control =
     nativePlatform() === 'ios' ? (
       <button type="button" className={className} aria-label={accessibleName} title={title} onClick={onIosShop}>
-        {variant === 'icon' ? <IconGlobe /> : 'Find a bottle'}
+        {label}
       </button>
     ) : (
       <a
@@ -55,7 +65,7 @@ export function ShopForWine({ target, wineName, variant }: Props) {
         aria-label={accessibleName}
         title={title}
       >
-        {variant === 'icon' ? <IconGlobe /> : 'Find a bottle'}
+        {label}
       </a>
     )
 

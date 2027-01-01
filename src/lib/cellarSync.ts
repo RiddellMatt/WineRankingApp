@@ -122,24 +122,30 @@ export function loadOutbox(userId: string): OutboxEntry[] {
   return Array.isArray(raw) ? raw.filter((e) => e && (e.op === 'upsert' || e.op === 'delete')) : []
 }
 
-export function saveOutbox(userId: string, outbox: OutboxEntry[]): void {
+/**
+ * False when the phone had no room for it: the queue then stays as it was. Short of room, unsent photos are
+ * left out of it to make it fit, unless `whole`: for a change whose only other copy is let go of next (#1026).
+ */
+export function saveOutbox(userId: string, outbox: OutboxEntry[], whole = false): boolean {
   if (outbox.length === 0) {
     try {
       localStorage.removeItem(cellarOutboxKey(userId))
     } catch {
       // ignore
     }
-    return
+    return true
   }
-  if (write(cellarOutboxKey(userId), outbox)) return
+  if (write(cellarOutboxKey(userId), outbox)) return true
+  if (whole) return false
   // A full phone can't hold new photos: keep the wines, and drop unsent photos from the newest change back until it fits.
   const lighter = [...outbox]
   for (let i = lighter.length - 1; i >= 0; i--) {
     const entry = lighter[i]!
     if (entry.op !== 'upsert' || !hasLocalPhotos(entry.wine)) continue
     lighter[i] = { ...entry, wine: withoutLocalPhotos(entry.wine) }
-    if (write(cellarOutboxKey(userId), lighter)) return
+    if (write(cellarOutboxKey(userId), lighter)) return true
   }
+  return false
 }
 
 /**

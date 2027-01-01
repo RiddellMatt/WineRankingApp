@@ -38,7 +38,7 @@ Two runs from one commit on one machine give the same bytes. Another machine can
 
 ## When a run fails after the app changed
 
-The run names what is cut. The bottom edge of the picture has to fall between two lines on every shot, so these are tuned by hand: `scroll` in `shots.mjs` (how far a shot is scrolled per size), `LAYOUT` in `direction.mjs` (a few pixels of label height, for a whole size), `SKIP` and `BAND` there (one picture's own header crop or label height) and the length of the wines' names and notes in the fixture. `BY_SET` in the fixture changes two wines on the 6.9" size only.
+The run names what is cut. The bottom edge of the picture has to fall between two lines on every shot, so these are tuned by hand: `scroll` in `shots.mjs` (how far a shot is scrolled per size), `LAYOUT` in `direction.mjs` (a few pixels of label height, for a whole size), `SKIP` and `BAND` there (one picture's own header crop or label height) and the length of the wines' names and notes in the fixture. `BY_SET` in the fixture changes two wines on the 6.9" size and one on the 6.3".
 
 ## Another direction
 
@@ -58,8 +58,8 @@ The scale is at most 1 of the file's own pixels: a detail shown larger needs a h
 - **Look at the last rows of every finished image** even when the script passes. A hairline or sliced border got through three times (#521, #529; the gap left is #531).
 - **The scan is real.** On 2026-12-23 the fixture's wine list was drawn as a menu and scanned once with the live `scan-menu` function on the Pro test account. All six wines came back with the same fields and text; a wine without a year comes back as "NV", which the fixture now says too.
 - **Shot 1 is a Pro account** (Matt, 2026-12-29), so it shows the likely score where a free account sees a lock. A Pro account has no "Pro" markers, so the line under its caption (`note` in `shots.mjs`) says what needs Pro (App Review guideline 2.3.2). Never crop or drop it. The other shots are the free account.
-- **The clinking-glasses reaction** is on shot 3 as the app's small unused button. No friend in the picture used it, because the stores want images fit for ages 4 and up.
-- **Shot 2 is scrolled past the search and filters**, so the ranking starts at the top.
+- **The clinking-glasses reaction** is not on shot 3: a post nobody has reacted to shows the word "React", and no friend in the fixture used the glasses, because the stores want images fit for ages 4 and up.
+- **Shot 2 is scrolled past the Tried and Want to try switch.** Search and the order stay at the top, as they do in the app (#1062), and the ranking starts right under them.
 - **Flags and emoji** come from the capture machine's font: compare with a real iPhone before upload.
 
 ## What a real phone shows that these don't

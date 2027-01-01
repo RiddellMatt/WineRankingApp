@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cardFaults, later, scanCard, scanMenuPhoto, withApp } from '../check-helpers.mjs'
+import { cardFaults, later, openResult, scanCard, scanMenuPhoto, withApp } from '../check-helpers.mjs'
 
 export const name = 'scan: a wine that fails to rank is listed without a score, and an app error after the answer is not blamed on the photo (#936)'
 
@@ -36,8 +36,9 @@ export const check = async () => {
         const cards = page.locator('.menu-result')
         assert.equal(await cards.count(), 3, where)
         const odd = cards.last()
-        assert.match(await odd.innerText(), /2019 Tin Gate Reserve\s+Not enough to score this one/, where)
-        assert.equal(await odd.locator('.menu-score, .predicted-score').count(), 0, where)
+        assert.match(await odd.innerText(), /2019 Tin Gate Reserve\s+Not enough to match this one/, where)
+        await openResult(odd)
+        assert.equal(await odd.locator('.menu-score, .predicted-score').count(), 0, `${where}: open or not`)
         assert.equal(await page.locator('.menu-score').count(), 2, `${where}: the others keep their scores`)
         await odd.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
         await later(300)

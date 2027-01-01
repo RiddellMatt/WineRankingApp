@@ -1,24 +1,24 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { startGrowTransition } from '../lib/navMotion'
-import type { RankingPreference, Wine } from '../types'
+import type { RankingPreference, Wine, WineFormPart } from '../types'
 import { compositeScore, isWineFavorite } from '../lib/ranking'
 import { getPairings } from '../pairings'
 import { hasTaste, lookupTaste } from '../tasteData'
 import { ScoreReadout } from './ScoreSlider'
-import { TasteDisplay } from './TasteProfile'
+import { TasteLines } from './TasteProfile'
 import { ShareWineButton } from './ShareWineButton'
+import { formatScore, scoreTextStyle } from '../lib/scoreScale'
 import { tastingTagLabel } from '../lib/tastingTags'
 import { WineRowText } from './WineRowText'
-import { WineTypePill } from './WineTypePill'
 import { hapticTap } from '../lib/haptics'
-import { IconHeart, IconMapPin, IconPencil, IconTrash } from './icons/UiIcons'
+import { wineTypePillClass } from '../lib/wineTypePill'
+import { IconBookmark, IconCamera, IconHeart, IconPencil, IconTrash } from './icons/UiIcons'
 import { ShopForWine } from './ShopForWine'
 import { WinePhotoStrip } from './WinePhotoStrip'
 import { formatTriedOn } from '../lib/wineMoments'
 import { tastingMoments, timesTried } from '../lib/winePours'
-import { formatDollars, winePriceParts } from '../lib/winePrice'
-import { MilestoneGlyph } from './icons/MilestoneGlyph'
+import { formatDollars, formatWinePriceSummary, winePriceParts } from '../lib/winePrice'
 import { CloseButton } from './CloseButton'
 import { lockAppScroll } from '../lib/lockAppScroll'
 import { useTabTap } from '../lib/tabTap'
@@ -78,7 +78,8 @@ interface Props {
   wine: Wine
   rank: number
   rankingPreference: RankingPreference
-  onEdit: () => void
+  /** Opens the form, at its note or photos when one is named. False when it can't yet: the sheet stays. */
+  onEdit: (at?: WineFormPart) => void | boolean
   onDelete: () => void
   onToggleFavorite?: () => void
   readOnly?: boolean
@@ -92,6 +93,10 @@ interface Props {
   withFriendsLabel?: string | null
   /** Log another time this bottle was opened, dated today. */
   onPourAgain?: () => void
+  /** The details sheet has gone, however it was closed. */
+  onDetailsGone?: () => void
+  /** Another look for the row, as in a friend's cellar. Its details open in the same sheet. */
+  row?: { className: string; render: (openDetail: () => void) => ReactNode }
 }
 
 export function WineCard({
@@ -110,6 +115,8 @@ export function WineCard({
   onTagFilter,
   withFriendsLabel = null,
   onPourAgain,
+  onDetailsGone,
+  row,
 }: Props) {
   // Details open in a sheet over the list (DESIGN.md, Navigation), so the
   // list keeps its place.
@@ -126,7 +133,6 @@ export function WineCard({
   // Pops the heart once when a wine becomes a favourite.
   const [heartPop, setHeartPop] = useState(false)
   const medal = rank === 1 ? 'gold' : rank === 2 ? 'silver' : rank === 3 ? 'bronze' : ''
-  const meta = [wine.varietal, wine.region].filter(Boolean).join(' · ')
   const score = compositeScore(wine, rankingPreference)
   const favorited = isWineFavorite(wine)
   // Two vintages of one wine must not sound the same.
@@ -134,97 +140,48 @@ export function WineCard({
   // A friend's cellar shows their wishlist on these cards too: nothing to rate there.
   const unrated = wine.status !== 'wishlist' && score <= 0
 
-  /** Only for the open sheet: worked out for every row, it slows a long list down. */
-  function renderDetails() {
-    const reference = lookupTaste(wine.varietal, wine.name, wine.type)
-    const ownTaste = hasTaste(wine.taste)
-    const taste = ownTaste ? wine.taste : reference.taste
-    const isTypical = !ownTaste || wine.tasteSource === 'typical'
+  const detailSheet =
+    detailOpen &&
+    createPortal(
+      <WineDetailSheet
+        wine={wine}
+        rank={rank}
+        score={score}
+        unrated={unrated}
+        readOnly={readOnly}
+        shareAttribution={shareAttribution}
+        onSaveToWishlist={onSaveToWishlist}
+        wishlistSaved={wishlistSaved}
+        wishlistSaving={wishlistSaving}
+        withFriendsLabel={withFriendsLabel}
+        activeTagFilter={activeTagFilter}
+        onTagFilter={
+          onTagFilter &&
+          ((id) => {
+            setDetailOpen(false)
+            onTagFilter(id)
+          })
+        }
+        onPourAgain={onPourAgain}
+        onGone={onDetailsGone}
+        onClose={() => setDetailOpen(false)}
+        onEdit={(at) => {
+          if (onEdit(at) !== false) setDetailOpen(false)
+        }}
+        onDelete={() => {
+          setDetailOpen(false)
+          onDelete()
+        }}
+      />,
+      document.body,
+    )
+
+  if (row) {
     return (
-      <div className="wine-details">
-          {wine.status !== 'wishlist' && (
-            <div className="wine-tastings">
-              <div className="wine-times-row">
-                <p className="wine-times">
-                  {timesTried(wine) === 1 ? 'Tried once' : `Tried ${timesTried(wine)} times`}
-                </p>
-                {onPourAgain && !readOnly && (
-                  <button type="button" className="btn ghost small wine-pour-again" onClick={onPourAgain}>
-                    Had it again
-                  </button>
-                )}
-              </div>
-              {(tastingMoments(wine).length > 1 || tastingMoments(wine).some((moment) => moment.triedOn)) && (
-                <ul className="wine-tasting-dates">
-                  {[...tastingMoments(wine)].reverse().map((moment, index) => (
-                    <li key={`${moment.triedOn ?? 'undated'}-${index}`}>
-                      {moment.triedOn ? formatTriedOn(moment.triedOn) : 'Date not recorded'}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          {wine.purchasedAt && (
-            <p className="wine-purchased">
-              <IconMapPin className="wine-purchased-icon" />
-              {wine.purchasedAt}
-            </p>
-          )}
-          <WinePhotoStrip photos={wine.photos ?? []} />
-          {withFriendsLabel && (
-            <p className="wine-with-friends">
-              <span className="wine-with-friends-icon" aria-hidden="true">
-                <MilestoneGlyph icon="👥" />
-              </span>
-              {withFriendsLabel}
-            </p>
-          )}
-          {wine.notes && <p className="wine-notes">“{wine.notes}”</p>}
-          {(wine.tastingTags?.length ?? 0) > 0 && (
-            <div
-              className="tasting-tags-display"
-              onClick={onTagFilter ? (e) => e.stopPropagation() : undefined}
-            >
-              {wine.tastingTags!.map((id) =>
-                onTagFilter ? (
-                  <button
-                    type="button"
-                    key={id}
-                    className={`tasting-tag-pill tasting-tag-pill-btn ${activeTagFilter === id ? 'active' : ''}`}
-                    onClick={() => {
-                      setDetailOpen(false)
-                      onTagFilter(id)
-                    }}
-                  >
-                    {tastingTagLabel(id)}
-                  </button>
-                ) : (
-                  <span className="tasting-tag-pill" key={id}>
-                    {tastingTagLabel(id)}
-                  </span>
-                ),
-              )}
-            </div>
-          )}
-          <TasteDisplay taste={taste} />
-          {isTypical && (
-            <p className="taste-source-caption">Typical {reference.basedOn} profile</p>
-          )}
-          <div className="pairings">
-            <span className="pairings-label">Pairs with</span>
-            {getPairings(wine).map((dish) => (
-              <span className="pairing-chip" key={dish}>
-                {dish}
-              </span>
-            ))}
-          </div>
-          {favorited && !readOnly && (
-            <div className="wine-find-again">
-              <ShopForWine target={wine} wineName={wine.name} variant="text" />
-            </div>
-          )}
-            </div>
+      <li id={`wine-card-${wine.id}`} ref={cardRef} className={row.className}>
+        {row.render(openDetail)}
+        {detailSheet}
+      </li>
     )
   }
 
@@ -296,83 +253,173 @@ export function WineCard({
         </button>
       )}
 
-      {readOnly && onSaveToWishlist && (
-        <button
-          type="button"
-          className={`wine-favorite-btn wine-wishlist-save-btn ${wishlistSaved ? 'active' : ''}`}
-          aria-label={wishlistSaved ? 'Saved to try' : `Save ${spokenName} to try`}
-          title={wishlistSaved ? 'Saved to try' : 'Save to try'}
-          disabled={wishlistSaved || wishlistSaving}
-          onClick={(e) => {
-            e.stopPropagation()
-            onSaveToWishlist()
-          }}
-        >
-          <IconHeart className="wine-favorite-icon" size={20} filled={wishlistSaved} />
-        </button>
-      )}
-
-      {detailOpen &&
-        createPortal(
-          <WineDetailSheet
-            wine={wine}
-            score={score}
-            unrated={unrated}
-            meta={meta}
-            readOnly={readOnly}
-            shareAttribution={shareAttribution}
-            onSaveToWishlist={onSaveToWishlist}
-            wishlistSaved={wishlistSaved}
-            wishlistSaving={wishlistSaving}
-            onClose={() => setDetailOpen(false)}
-            onEdit={() => {
-              setDetailOpen(false)
-              onEdit()
-            }}
-            onDelete={() => {
-              setDetailOpen(false)
-              onDelete()
-            }}
-          >
-            {renderDetails()}
-          </WineDetailSheet>,
-          document.body,
-        )}
+      {detailSheet}
     </li>
   )
 }
 
 interface DetailSheetProps {
   wine: Wine
+  rank: number
   score: number
   unrated: boolean
-  meta: string
   readOnly: boolean
   shareAttribution?: string
   onSaveToWishlist?: () => void
   wishlistSaved: boolean
   wishlistSaving: boolean
+  withFriendsLabel: string | null
+  activeTagFilter: string | null
+  onTagFilter?: (tagId: string) => void
+  onPourAgain?: () => void
+  onGone?: () => void
   onClose: () => void
-  onEdit: () => void
+  onEdit: (at?: WineFormPart) => void
   onDelete: () => void
-  children: ReactNode
 }
 
-/** One wine's details, as a bottom sheet over the list. */
-function WineDetailSheet({
+/** "Red Nebbiolo from Piedmont, Italy": the type, grape and place as one line. */
+function wineKind({ type, varietal, region }: Wine): string {
+  const grape = varietal.trim()
+  const saysType = grape.toLowerCase().startsWith(type.toLowerCase())
+  const kind = grape ? (saysType ? grape : `${type} ${grape}`) : `${type} wine`
+  return region.trim() ? `${kind} from ${region.trim()}` : kind
+}
+
+/** What they made of it: the score, its place in the cellar, and the bottle's photo beside them. */
+function WineVerdict({
   wine,
+  rank,
   score,
   unrated,
-  meta,
+  readOnly,
+  onEdit,
+}: Pick<DetailSheetProps, 'wine' | 'rank' | 'score' | 'unrated' | 'readOnly' | 'onEdit'>) {
+  const photos = wine.photos ?? []
+  const value = wine.ratingValue ?? 0
+  const favorite = isWineFavorite(wine) && (
+    <p className="wine-verdict-favorite">
+      <IconHeart size={16} filled />
+      Favorite
+    </p>
+  )
+  return (
+    // With no photo the facts stand beside the score, so its place is never left empty.
+    <div className={`wine-detail-summary${photos.length > 0 ? ' has-photo' : ''}`}>
+      {score > 0 ? (
+        <div className="wine-verdict">
+          <p className="wine-verdict-score score-text" style={scoreTextStyle(score)}>
+            <span aria-hidden="true">
+              {formatScore(score)}
+              <span className="wine-verdict-denom">/10</span>
+            </span>
+            <span className="visually-hidden">{formatScore(score)} out of 10</span>
+          </p>
+          <div className="wine-verdict-facts">
+            {rank > 0 && (
+              <p className={`wine-verdict-rank${rank <= 3 ? ' is-top' : ''}`}>
+                <strong>#{rank}</strong> in {readOnly ? 'their' : 'your'} cellar
+              </p>
+            )}
+            {wine.ratingEnjoyment > 0 && value > 0 && (
+              <p className="wine-verdict-parts">
+                <span>
+                  Taste <b>{formatScore(wine.ratingEnjoyment)}</b>
+                </span>{' '}
+                <span>
+                  Value <b>{formatScore(value)}</b>
+                </span>
+              </p>
+            )}
+            {favorite}
+          </div>
+        </div>
+      ) : (
+        <div className="wine-verdict">
+          <p className="wine-verdict-words">{unrated ? 'Not rated yet' : 'On their list to try'}</p>
+          {unrated && !readOnly && (
+            <button type="button" className="btn primary" onClick={() => onEdit()}>
+              Rate it
+            </button>
+          )}
+          {favorite}
+        </div>
+      )}
+      <WinePhotoStrip photos={photos} part="lead" />
+    </div>
+  )
+}
+
+/** More dates than this wait behind a tap. */
+const DATES_SHOWN = 6
+
+/** How many times, and when, newest first. */
+function TimesTried({ wine }: { wine: Wine }) {
+  const [all, setAll] = useState(false)
+  const moments = tastingMoments(wine)
+  const dates = moments.flatMap((moment) => moment.triedOn ?? []).sort().reverse()
+  const undated = moments.length - dates.length
+  if (moments.length === 1) return <>{dates[0] ? `Once, on ${formatTriedOn(dates[0])}` : 'Once'}</>
+  const shown = all ? dates : dates.slice(0, DATES_SHOWN)
+  return (
+    <>
+      {timesTried(wine)} times
+      {dates.length > 0 && (
+        <span className="wine-record-dates">
+          {shown.map((date, index) => (
+            <span key={`${date}-${index}`}>{formatTriedOn(date)}</span>
+          ))}
+          {undated > 0 && shown.length === dates.length && <span>{undated} with no date</span>}
+        </span>
+      )}
+      {shown.length < dates.length && (
+        <button type="button" className="link-btn wine-record-more" onClick={() => setAll(true)}>
+          Show all {dates.length} dates
+        </button>
+      )}
+    </>
+  )
+}
+
+/** One line of the record: a quiet label and its fact. Nothing here can be tapped, so nothing has a box. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="wine-record-row">
+      {/* The space keeps the two apart where the row is read as one text: "Tried 3 times". */}
+      <dt>{label}</dt> <dd>{children}</dd>
+    </div>
+  )
+}
+
+/** "What Malbec usually tastes like", "What red wines usually taste like". */
+function typicalHeading(basedOn: string) {
+  return basedOn.endsWith(' wines')
+    ? `What ${basedOn.charAt(0).toLowerCase()}${basedOn.slice(1)} usually taste like`
+    : `What ${basedOn} usually tastes like`
+}
+
+/**
+ * One wine's details, as a bottom sheet over the list. In the order people ask:
+ * did I like it, what did I say about it, when and where, what is it like.
+ */
+function WineDetailSheet({
+  wine,
+  rank,
+  score,
+  unrated,
   readOnly,
   shareAttribution,
   onSaveToWishlist,
   wishlistSaved,
   wishlistSaving,
+  withFriendsLabel,
+  activeTagFilter,
+  onTagFilter,
+  onPourAgain,
+  onGone,
   onClose,
   onEdit,
   onDelete,
-  children,
 }: DetailSheetProps) {
   const sheet = useSheetDismiss({ onClose })
   useTabTap({ close: onClose, slideClose: () => void sheet.close(true) })
@@ -381,6 +428,11 @@ function WineDetailSheet({
 
   useEffect(() => lockAppScroll(), [])
 
+  // What was said over this sheet goes with it (#1015).
+  const gone = useRef(onGone)
+  gone.current = onGone
+  useEffect(() => () => gone.current?.(), [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') void closeSheet()
@@ -388,6 +440,15 @@ function WineDetailSheet({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [closeSheet])
+
+  const photos = wine.photos ?? []
+  const tags = wine.tastingTags ?? []
+  const prices = formatWinePriceSummary(wine)
+  const pairings = getPairings(wine)
+
+  const reference = lookupTaste(wine.varietal, wine.name, wine.type)
+  const ownTaste = hasTaste(wine.taste)
+  const isTypical = !ownTaste || wine.tasteSource === 'typical'
 
   return (
     <div
@@ -404,84 +465,139 @@ function WineDetailSheet({
       >
         <span className="sheet-grabber" aria-hidden="true" {...sheet.dragHandleProps} />
         <header className="wine-detail-header" {...sheet.dragHandleProps}>
-          <div className="wine-detail-titles">
-            <h2 id={titleId} className="wine-detail-name">
-              {wine.name}
-              {wine.vintage && <span className="wine-vintage"> {wine.vintage}</span>}
-            </h2>
-            {wine.winery && <p className="wine-detail-winery">{wine.winery}</p>}
-          </div>
+          <h2 id={titleId} className="wine-detail-name">
+            {wine.name}
+            {wine.vintage && <span className="wine-vintage"> {wine.vintage}</span>}
+          </h2>
           <CloseButton onClick={() => void sheet.close()} />
         </header>
 
         <div className="wine-detail-body">
-          <div className="wine-detail-summary">
-            <WineScore
-              score={score}
-              taste={wine.ratingEnjoyment}
-              value={wine.ratingValue}
-              unrated={
-                unrated && (
-                  <>
-                    <p className="wine-detail-meta">Not rated yet</p>
-                    {!readOnly && (
-                      <button type="button" className="btn primary small" onClick={onEdit}>
-                        Rate it
-                      </button>
-                    )}
-                  </>
-                )
-              }
-            />
-            <div className="wine-detail-facts">
-              <WineTypePill type={wine.type} />
-              {meta && <p className="wine-detail-meta">{meta}</p>}
-              <WinePriceLines wine={wine} />
+          {/* Under the pinned name, but scrolling with the rest: at large text a long name alone fills the header. */}
+          {wine.winery && <p className="wine-detail-winery">{wine.winery}</p>}
+          <p className="wine-detail-meta wine-detail-kind">
+            <span className={`wine-type-dot ${wineTypePillClass(wine.type).replace('type-', 'dot-')}`} aria-hidden="true" />
+            <span>{wineKind(wine)}</span>
+          </p>
+
+          <WineVerdict wine={wine} rank={rank} score={score} unrated={unrated} readOnly={readOnly} onEdit={onEdit} />
+
+          {wine.notes && <p className="wine-notes">{wine.notes}</p>}
+          {/* Not on an unrated wine: "Rate it" is the one thing to do there, and opens the same form. */}
+          {!readOnly && !unrated && !wine.notes && (
+            <div className="wine-detail-invite">
+              <button type="button" onClick={() => onEdit('note')}>
+                <IconPencil />
+                Write a note
+              </button>
+              {photos.length === 0 && (
+                <button type="button" onClick={() => onEdit('photos')}>
+                  <IconCamera />
+                  Add a photo
+                </button>
+              )}
             </div>
-          </div>
-          {children}
+          )}
+          <WinePhotoStrip photos={photos} part="rest" />
+
+          {tags.length > 0 && onTagFilter && (
+            <div className="wine-detail-tags">
+              <p id={`${titleId}-tags`}>See your wines tagged</p>
+              <div className="tasting-tags-display" role="group" aria-labelledby={`${titleId}-tags`}>
+                {tags.map((id) => (
+                  <button
+                    type="button"
+                    key={id}
+                    className={`tasting-tag-pill${activeTagFilter === id ? ' active' : ''}`}
+                    aria-pressed={activeTagFilter === id}
+                    onClick={() => onTagFilter(id)}
+                  >
+                    {tastingTagLabel(id)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <dl className="wine-record">
+            {wine.status !== 'wishlist' && (
+              <Fact label="Tried">
+                <TimesTried wine={wine} />
+              </Fact>
+            )}
+            {wine.purchasedAt && (
+              <Fact label="Where">
+                <span className="wine-purchased">{wine.purchasedAt}</span>
+              </Fact>
+            )}
+            {withFriendsLabel && <Fact label="With">{withFriendsLabel.replace(/^With /, '')}</Fact>}
+            {prices && (
+              <Fact label="Price">
+                <span className="wine-price">{prices}</span>
+              </Fact>
+            )}
+            {tags.length > 0 && !onTagFilter && <Fact label="Tags">{tags.map(tastingTagLabel).join(' · ')}</Fact>}
+          </dl>
+
+          <section className="wine-detail-taste">
+            <h3>{isTypical ? typicalHeading(reference.basedOn) : `How it tasted to ${readOnly ? 'them' : 'you'}`}</h3>
+            <TasteLines taste={ownTaste ? wine.taste : reference.taste} typical={isTypical} />
+            {pairings.length > 0 && (
+              <dl className="wine-record">
+                <Fact label="Goes with">{pairings.join(' · ')}</Fact>
+              </dl>
+            )}
+          </section>
+
+          {!readOnly && (
+            <div className="wine-detail-tools">
+              <ShopForWine target={wine} wineName={wine.name} variant="row" />
+              {/* Last, and away from everything else; deleting asks first. */}
+              <button
+                type="button"
+                className="wine-detail-row wine-detail-delete"
+                onClick={onDelete}
+                aria-label={`Delete ${wine.name}`}
+              >
+                <IconTrash />
+                Delete
+              </button>
+            </div>
+          )}
         </div>
 
         <footer className="wine-detail-footer">
-          {readOnly ? (
-            <>
-              {onSaveToWishlist && (
+          {readOnly
+            ? onSaveToWishlist && (
                 <button
                   type="button"
                   className="btn primary"
                   disabled={wishlistSaved || wishlistSaving}
                   onClick={onSaveToWishlist}
                 >
-                  <IconHeart size={18} filled={wishlistSaved} />
+                  <IconBookmark size={18} filled={wishlistSaved} />
                   {wishlistSaved ? 'Saved to try' : 'Save to try'}
                 </button>
-              )}
-              <div className="wine-detail-tools">
-                <ShareWineButton wine={wine} score={score} attribution={shareAttribution} />
-              </div>
-            </>
-          ) : (
-            <>
-              <button type="button" className="btn ghost wine-detail-edit" onClick={onEdit}>
-                <IconPencil />
-                Edit
-              </button>
-              <div className="wine-detail-tools">
-                <ShareWineButton wine={wine} score={score} />
-                <ShopForWine target={wine} wineName={wine.name} variant="icon" />
-                {/* Kept apart from the other tools; deleting asks first. */}
-                <button
-                  type="button"
-                  className="icon-btn danger wine-detail-delete"
-                  onClick={onDelete}
-                  aria-label={`Delete ${wine.name}`}
-                  title="Delete"
-                >
-                  <IconTrash />
+              )
+            : onPourAgain && (
+                // One red button a screen: on an unrated wine that is "Rate it".
+                <button type="button" className={`btn ${unrated ? 'ghost' : 'primary'}`} onClick={onPourAgain}>
+                  Had it again
                 </button>
-              </div>
-            </>
+              )}
+          {!readOnly && (
+            <button type="button" className="icon-btn wine-detail-action wine-detail-edit" onClick={() => onEdit()}>
+              <IconPencil size={20} />
+              Edit
+            </button>
           )}
+          <ShareWineButton
+            wine={wine}
+            score={score}
+            attribution={readOnly ? shareAttribution : undefined}
+            className="wine-detail-action"
+            labelled
+          />
         </footer>
       </div>
     </div>

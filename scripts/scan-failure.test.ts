@@ -127,6 +127,9 @@ test('a failed on-device menu scan shows the device failure, online or not', () 
   assert.doesNotMatch(block, /offlineFailure|isOnline/)
   const device = f.deviceFailure()
   assert.doesNotMatch(`${device.title} ${device.detail}`, /offline|connection/i)
+  // Nor the photo: the reader can fail on a good one (#959).
+  assert.match(device.detail, /may not be the photo/)
+  assert.doesNotMatch(device.detail, /blur|light|glare|clearer|closer/i)
   assert.equal(device.retrySame, false)
 })
 
