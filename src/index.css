@@ -5265,6 +5265,7 @@ html.keyboard-open .auth-confirm .auth-brand {
 
 /* One bottle, two people: their picture above the line, yours below, each on its score. */
 .score-line {
+  container: score / inline-size;
   /* Room for half a picture past each end. */
   padding: 0.35rem 0.75rem 0;
   font-size: var(--fs-13);
@@ -5333,12 +5334,25 @@ html.keyboard-open .auth-confirm .auth-brand {
 
 .score-line-who {
   min-width: 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
   overflow-wrap: anywhere;
   color: var(--text-dim);
+}
+
+/* At large text a name has a line of its own, away from the rule, and is never cut. */
+@container score (max-width: 20rem) {
+  .score-line-mark {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .score-line-who {
+    flex: 1 0 100%;
+    order: -1;
+  }
+
+  .score-line-rule ~ .score-line-mark .score-line-who {
+    order: 0;
+  }
 }
 
 .score-line-score {
@@ -6014,6 +6028,39 @@ html.keyboard-open .auth-confirm .auth-brand {
   color: var(--text);
 }
 
+/* At large text the words take the width under the picture, and the whole row still opens. */
+.friends-open {
+  container: friend / inline-size;
+}
+
+@container friend (max-width: 15rem) {
+  .friends-open > .ui-icon {
+    display: none;
+  }
+
+  .friends-open .friends-row-main {
+    display: block;
+  }
+
+  .friends-open .avatar {
+    float: left;
+    margin: 0 0.6rem 0.25rem 0;
+  }
+
+  .friends-open .friends-identity {
+    display: block;
+  }
+
+  .friends-open .friends-best {
+    display: block;
+    clear: left;
+  }
+
+  .friends-open .friends-shared {
+    display: block;
+  }
+}
+
 .friends-best-wine b {
   flex: none;
   font-family: var(--font-display);
@@ -6079,6 +6126,26 @@ html.keyboard-open .auth-confirm .auth-brand {
   border-radius: var(--radius);
   background: var(--selected-bg);
   box-shadow: inset 0 0 0 1.5px var(--text-dim);
+}
+
+/* On their number one the mark takes in its heading and score too. */
+.cellar-row.is-lead.wine-card-highlight {
+  padding: 0.5rem;
+}
+
+.cellar-best:has(.wine-card-highlight) {
+  margin-inline: -0.5rem;
+  padding: 0.5rem;
+  border-radius: var(--radius);
+  background: var(--selected-bg);
+  box-shadow: inset 0 0 0 1.5px var(--text-dim);
+}
+
+.cellar-best:has(.wine-card-highlight) .cellar-row {
+  margin: 0;
+  padding: 0.5rem 0 0;
+  background: none;
+  box-shadow: none;
 }
 
 .cellar-row-rank {
@@ -6147,6 +6214,11 @@ html.keyboard-open .auth-confirm .auth-brand {
   font-weight: 700;
   line-height: 1.35rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* Nothing to tap here, so Save comes right under it. */
+.cellar-row-you {
+  min-height: 1.35rem;
 }
 
 .cellar-row-side .post-action {

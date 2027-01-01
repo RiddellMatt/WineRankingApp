@@ -63,7 +63,7 @@ export function FeedPost({
   const both = score > 0 && yourScore != null
   const weight = `${!wine ? ' is-milestone' : score >= LOVED ? ' is-loved' : score > 0 ? '' : ' is-quiet'}${both ? ' is-shared' : ''}`
   // Beside a single score the place has its own column. With two, the line has the numbers.
-  const under = [withFriends, both && place && `${place} in their cellar`].filter(Boolean).join(' · ')
+  const under = [withFriends, both && place].filter(Boolean).join(' · ')
 
   const text = (
     <>
@@ -141,7 +141,7 @@ function PostMedal({ event }: { event: ActivityEvent }) {
   return <BadgeMedal icon={icon} tier={tier} size="sm" ribbon={false} />
 }
 
-/** The reactions a post has, each one tap to join or take back. "React" opens all three. */
+/** The reactions a post has, each one tap to join or take back. "React", then "Change", opens all three. */
 function Reactions({ event, busy, onReact }: { event: ActivityEvent; busy: boolean; onReact: (reaction: ReactionType) => void }) {
   const [choosing, setChoosing] = useState(false)
   const mine = event.reactions?.myReaction ?? null
@@ -168,9 +168,15 @@ function Reactions({ event, busy, onReact }: { event: ActivityEvent; busy: boole
           </button>
         )
       })}
-      {!choosing && !mine && (
-        <button type="button" className="post-action" disabled={busy} onClick={() => setChoosing(true)}>
-          React
+      {!choosing && (
+        <button
+          type="button"
+          className="post-action"
+          disabled={busy}
+          aria-label={mine ? 'Change your reaction' : undefined}
+          onClick={() => setChoosing(true)}
+        >
+          {mine ? 'Change' : 'React'}
         </button>
       )}
     </div>

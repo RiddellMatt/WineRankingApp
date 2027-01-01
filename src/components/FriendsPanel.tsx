@@ -27,7 +27,7 @@ import type { FriendsRead } from '../lib/friendCircle'
 import type { FriendWine } from '../lib/friendRatings'
 import { compareByRank, compositeScore } from '../lib/ranking'
 import { formatScore, scoreTextStyle } from '../lib/scoreScale'
-import { bothRated, bottleTitle, sharedScores } from '../lib/scoresTogether'
+import { bothRated, bottleTitle, scoreFinder, sharedScores } from '../lib/scoresTogether'
 import {
   acceptedFriendIds,
   messageLine,
@@ -69,7 +69,7 @@ interface Props {
   onViewCellar: (friendId: string, friendName: string, avatarUrl?: string) => void
   onSaveToWishlist?: (wine: Wine, friendName: string) => void | Promise<void>
   onAddToCellar?: (wine: Wine) => void
-  isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
+  isInCellar?: (wine: Wine) => boolean
   isWishlistSaved?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
   savingWishlistKey?: string | null
   /** Your own cellar, to put your scores beside theirs. */
@@ -576,6 +576,7 @@ export function FriendsPanel({
 
   /** What each friend's row says: their best bottle, and how many you have both rated. */
   const cellarsByFriend = useMemo(() => {
+    const yourScoreFor = scoreFinder(viewerWines, rankingPreference)
     const byFriend = new Map<string, Wine[]>()
     for (const { friendId, wine } of friendWines) byFriend.set(friendId, [...(byFriend.get(friendId) ?? []), wine])
     return new Map(
@@ -583,7 +584,7 @@ export function FriendsPanel({
         const [best] = wines
           .filter((wine) => compositeScore(wine, rankingPreference) > 0)
           .sort((a, b) => compareByRank(a, b, rankingPreference))
-        return [id, { best, shared: sharedScores(wines, viewerWines, rankingPreference).length }]
+        return [id, { best, shared: sharedScores(wines, yourScoreFor, rankingPreference).length }]
       }),
     )
   }, [friendWines, viewerWines, rankingPreference])

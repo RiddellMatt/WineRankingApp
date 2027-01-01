@@ -8,7 +8,7 @@ import { ProfileLevelBar } from './ProfileLevelBar'
 import { TasteDisplay } from './TasteProfile'
 import { fetchFriendTastePrior } from '../lib/profileDb'
 import { tasteSummary, type TastePrior } from '../lib/tasteQuiz'
-import { bothRated, bottleTitle, groupByScore, placesInCellar, possessive, scoresByBottle, sharedFinding, sharedScores } from '../lib/scoresTogether'
+import { asShown, bothRated, bottleTitle, groupByScore, placesInCellar, possessive, scoreFinder, sharedFinding, sharedScores } from '../lib/scoresTogether'
 import { FriendWineRow } from './FriendWineRow'
 import { MoreMenu } from './MoreMenu'
 import { ScoreLine, type ScorePerson } from './ScoreLine'
@@ -51,7 +51,7 @@ export interface FriendCellarViewProps {
   /** Your own wines, to set your scores beside theirs. Left out on the owner's own preview. */
   viewerWines?: Wine[]
   viewer?: ScorePerson
-  isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
+  isInCellar?: (wine: Wine) => boolean
 }
 
 const NONE: Wine[] = []
@@ -73,7 +73,7 @@ export function FriendCellarView({
   displayName,
   avatarUrl,
   userId,
-  wines,
+  wines: given,
   highlightWineId,
   rankingPreference,
   shareAttribution,
@@ -101,12 +101,13 @@ export function FriendCellarView({
   const [reporting, setReporting] = useState(false)
   const [tasteOpen, setTasteOpen] = useState(false)
   const [allShared, setAllShared] = useState(false)
+  const wines = useMemo(() => given.map(asShown), [given])
   // No score, no rank, as in your own cellar.
   const places = useMemo(() => placesInCellar(wines, rankingPreference), [wines, rankingPreference])
-  const yourScores = useMemo(() => scoresByBottle(viewerWines, rankingPreference), [viewerWines, rankingPreference])
+  const yourScoreFor = useMemo(() => scoreFinder(viewerWines, rankingPreference), [viewerWines, rankingPreference])
   const shared = useMemo(
-    () => sharedScores(wines, viewerWines, rankingPreference),
-    [wines, viewerWines, rankingPreference],
+    () => sharedScores(wines, yourScoreFor, rankingPreference),
+    [wines, yourScoreFor, rankingPreference],
   )
 
   const tried = triedWines(wines)
@@ -114,7 +115,9 @@ export function FriendCellarView({
   const best = tried.find((wine) => places.get(wine.id)?.rank === 1)
   const bestScore = best ? compositeScore(best, rankingPreference) : 0
   const [widest, ...otherShared] = shared
-  const finding = sharedFinding(shared)
+  // The one wine you both rated is their number one, just above: its name and your score aren't said twice.
+  const onlyBest = shared.length === 1 && widest!.wine === best
+  const finding = sharedFinding(shared, onlyBest ? 'their number one' : undefined)
   const groups = groupByScore(tried.filter((wine) => wine !== best), rankingPreference)
   const favorites = useMemo(
     () =>
@@ -190,7 +193,8 @@ export function FriendCellarView({
         rank={places.get(wine.id)?.rank ?? 0}
         rankingPreference={rankingPreference}
         lead={lead}
-        yourScore={yourScores.get(key)}
+        yourScore={yourScoreFor(wine)}
+        scoresBelow={lead && onlyBest}
         inYourCellar={isInCellar?.(wine)}
         onSave={onSaveToWishlist ? () => void onSaveToWishlist(wine) : undefined}
         saved={isWishlistSaved?.(wine)}
@@ -286,7 +290,7 @@ export function FriendCellarView({
           <h2 id="cellar-shared-title" className="cellar-shared-title">{finding}</h2>
           <p className="cellar-shared-basis">{bothRated(shared.length)}</p>
           {/* Only the widest gap gets the line. Its wine is named here when the heading doesn't. */}
-          {!finding.endsWith(bottleTitle(widest.wine)) && <SharedWine wine={widest.wine} />}
+          {!onlyBest && !finding.endsWith(bottleTitle(widest.wine)) && <SharedWine wine={widest.wine} />}
           <ScoreLine
             friend={{ id: userId, name: displayName, avatarUrl }}
             theirs={widest.theirs}

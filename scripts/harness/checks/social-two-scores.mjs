@@ -24,8 +24,8 @@ const MAYAS = [
   wine(MAYA, 'Volnay', "Marquis d'Angerville", 2017, 0, 3, { status: 'wishlist', notes: "Saved from Theo Hughes's cellar" }),
   wine(MAYA, 'Gattinara', 'Travaglini', 2018, 8.5, 4),
   wine(MAYA, ...THEIR_BAROLO, 9.25, 5),
-  wine(MAYA, 'Whispering Angel', "Château d'Esclans", 2023, 4.5, 6),
-  wine(MAYA, 'Cloudy Bay Sauvignon Blanc', 'Cloudy Bay', 2022, 8, 7),
+  wine(MAYA, 'Whispering Angel', "Château d'Esclans", 2023, 4.5, 6, { type: 'Rosé', varietal: 'Grenache', region: 'Provence, France' }),
+  wine(MAYA, 'Cloudy Bay Sauvignon Blanc', 'Cloudy Bay', 2022, 8, 7, { type: 'White', varietal: 'Sauvignon Blanc', region: 'Marlborough, New Zealand' }),
   wine(MAYA, 'Roero', 'Malvirà', 2019, 7.5, 8),
 ]
 const THEOS = [wine(THEO, ...THEIR_BAROLO, 9.5, 0.1), wine(THEO, 'Chinon', 'Olga Raffault', 2019, 7, 9)]
@@ -61,6 +61,18 @@ const nothingLogged = (friends) => {
 
 const post = (page, title) => page.locator('.activity-item', { hasText: title })
 const lines = (scope) => scope.locator('.score-line').evaluateAll((all) => all.map((line) => line.getAttribute('aria-label')))
+/** The line as drawn, not as read aloud: each score with the name beside it, in its person's place, where it falls from 0 to 10. */
+const drawn = (scope) => scope.locator('.score-line').first().evaluate((line) => {
+  const rule = line.querySelector('.score-line-rule').getBoundingClientRect()
+  return [...line.querySelectorAll('.score-line-mark')].map((mark) => {
+    const face = mark.querySelector('.score-line-face').getBoundingClientRect()
+    return [
+      face.top < rule.top ? 'above' : 'below', mark.querySelector('.score-line-who').innerText, mark.querySelector('.score-line-score').innerText,
+      Math.round(((face.left + face.width / 2 - rule.left) / rule.width) * 20) / 2,
+    ]
+  })
+})
+const ANGEL = [['above', 'Maya Chen', '4.5', 4.5], ['below', 'You', '8', 8]]
 const manage = async (page) => {
   await page.locator('.friends-tab', { hasText: 'Friends' }).click()
   await page.locator('.friends-add').waitFor()
@@ -117,6 +129,7 @@ export const check = async () => {
       const titles = () => mayas.locator('.post-title').allInnerTexts()
       assert.deepEqual(await titles(), ['Morgon 2021', 'Etna Rosso 2020', 'Volnay 2017', 'Whispering Angel 2023'], where)
       assert.deepEqual(await lines(post(page, 'Whispering Angel')), ['Maya Chen gave it 4.5 out of 10, you gave it 8.'], where)
+      assert.deepEqual(await drawn(post(page, 'Whispering Angel')), ANGEL, `${where}: the line in the feed`)
       await sound(page, 'feed')
       await shot(page, '1-feed')
       await page.getByRole('button', { name: 'Show 4 more from Maya Chen' }).click()
@@ -163,6 +176,7 @@ export const check = async () => {
       assert.match(await page.locator('.cellar-best').innerText(), /^Maya Chen's number one\s+9\.75\s+Morgon 2021/, where)
       assert.match(await shared.innerText(), /^You differ most on Whispering Angel 2023\s+3 wines you both rated/, where)
       assert.deepEqual(await lines(shared), ['Maya Chen gave it 4.5 out of 10, you gave it 8.'], where)
+      assert.deepEqual(await drawn(shared), ANGEL, `${where}: the line in their cellar`)
       assert.deepEqual((await shared.locator('li').allInnerTexts()).map((words) => words.replace(/\s+/g, ' ')), [
         'Cloudy Bay Sauvignon Blanc 2022 Maya Chen 8 You 8.5',
         'Barolo Riserva 2016 Maya Chen 9.25 You 9.5',
@@ -179,7 +193,10 @@ export const check = async () => {
     // One in common, the same score; then none, under a name with no room to break (#835).
     await open({ routes: routes([THEO]) }, async (page) => {
       await openCellar(page, 'Theo Hughes')
-      assert.match(await page.locator('.cellar-shared').innerText(), /^You gave it the same score\s+1 wine you both rated\s+Barolo Riserva 2016/, where)
+      assert.match(await page.locator('.cellar-shared').innerText(), /^You gave it the same score\s+1 wine you both rated/, where)
+      // It is their number one, right above: its name and your score are there once.
+      assert.doesNotMatch(await page.locator('.cellar-shared').innerText(), /Barolo/, where)
+      assert.doesNotMatch(await page.locator('.cellar-best').innerText(), /You/, where)
       assert.equal(await page.locator('.cellar-shared li').count(), 0, where)
       assert.equal(await page.locator('.header-page-title').innerText(), "Theo Hughes's cellar", where)
       assert.match(await page.locator('.cellar-best').innerText(), /^Theo Hughes's number one/, where)
@@ -276,6 +293,19 @@ export const check = async () => {
       await choose('Block Maya Chen')
       await dialog.getByRole('button', { name: 'Block' }).click()
       assert.equal((await until('block'))[1].blocked_id, MAYA, where)
+    })
+
+    // Block from a friend's cellar reaches the account too, and their cellar closes.
+    const blocked = []
+    await open({
+      routes: { ...routes([MAYA, THEO]), 'POST /rest/v1/user_blocks': ({ body }) => (blocked.push(Array.isArray(body) ? body[0] : body), { status: 201, body: '' }) },
+    }, async (page) => {
+      await openCellar(page, 'Theo Hughes')
+      await page.getByRole('button', { name: 'Report or block Theo Hughes' }).click()
+      await page.getByRole('menuitem', { name: 'Block Theo Hughes' }).click()
+      await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: 'Block' }).click()
+      await page.locator('.friends-panel').waitFor()
+      assert.deepEqual(blocked.map((row) => row.blocked_id), [THEO], `${where}: Block in their cellar`)
     })
   }
   const shows = [...looks]

@@ -2,17 +2,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ActivityEvent } from '../src/lib/activityFeed.ts'
 import {
+  asShown,
   bothRated,
   DISAGREES,
   foldRuns,
   ownWords,
   groupByScore,
+  inYourCellar,
   placeLabel,
   placesInCellar,
   possessive,
-  scoresByBottle,
+  sameVintage,
+  scoreFinder,
   sharedFinding,
-  sharedScores,
+  sharedScores as shared,
 } from '../src/lib/scoresTogether.ts'
 import type { Wine } from '../src/types.ts'
 
@@ -22,6 +25,13 @@ const wine = (name: string, rating: number, extra: Partial<Wine> = {}): Wine => 
   ratingScale: 10, rating, notes: '', purchasedAt: '', taste: {}, status: 'tried', addedAt: made, ...extra,
 })
 const pref = 'taste_first' as const
+const sharedScores = (theirs: Wine[], yours: Wine[], _: typeof pref) => shared(theirs, scoreFinder(yours, pref), pref)
+/** Whether two people's scores for these two wines are set side by side, whoever is asking. */
+const compared = (a: Wine, b: Wine) => {
+  const [one, other] = [sharedScores([a], [b], pref).length, sharedScores([b], [a], pref).length]
+  assert.equal(one, other, `${a.name}: not the same both ways`)
+  return one === 1
+}
 
 test('a shared bottle needs the same name, winery and vintage, and a score from both', () => {
   const theirs = [wine('Tignanello', 7.5), wine('Solaia', 9), wine('Guado al Tasso', 8), wine('Cervaro', 0), wine('Pian delle Vigne', 8, { status: 'wishlist' })]
@@ -32,15 +42,55 @@ test('a shared bottle needs the same name, winery and vintage, and a score from 
   assert.deepEqual(sharedScores(theirs, [], pref), [])
 })
 
-test('a kind of wine with no producer is not a bottle two people share', () => {
-  const rose = (rating: number) => wine('Rosé', rating, { winery: '', vintage: null })
-  const house = (rating: number) => wine('House red at Lucia', rating, { winery: '', vintage: null })
-  assert.deepEqual(sharedScores([rose(8), house(6)], [rose(7), house(7)], pref).map((s) => s.wine.name), ['House red at Lucia'])
+test('two wines are one bottle only when both say enough to tell', () => {
+  const same = (name: string, one: Partial<Wine>, other: Partial<Wine> = one) => compared(wine(name, 3, one), wine(name, 8.5, other))
+  // No winery: a name alone doesn't say whose wine it was, whatever it is.
+  for (const name of ['House Red', 'Pinot Noir Reserve', 'Rosé', 'House red at Lucia', 'Birthday wine', 'Tignanello', 'Lot 218']) {
+    assert.equal(same(name, { winery: '' }), false, `${name}, no winery`)
+    assert.equal(same(name, { winery: '' }, {}), false, `${name}, one winery`)
+  }
+  // Words in the winery box that name no winery.
+  for (const winery of ['House', 'Unknown', 'N/A', '?', 'Napa Valley', 'Merlot']) assert.equal(same('House Red', { winery, region: 'Napa Valley' }), false, winery)
+  // A maker's plain grape, place or style needs the same place too: one sells it from several.
+  const oak = (region: string) => ({ winery: 'Silver Oak', region })
+  assert.equal(same('Cabernet Sauvignon', oak('Napa Valley'), oak('Alexander Valley')), false)
+  assert.equal(same('Cabernet Sauvignon', oak('Napa Valley'), oak('')), false)
+  assert.equal(same('Cabernet Sauvignon', oak('California')), false)
+  assert.equal(same('Cabernet Sauvignon', oak('Napa Valley, California'), oak('Napa Valley')), true)
+  assert.equal(same('Estate Reserve', oak('')), false)
+  assert.equal(same('Barolo Riserva', { winery: 'Marchesi di Barolo' }), true, 'the name says the place')
+  // What the two fill in may not disagree.
+  assert.equal(same('Lumina', { type: 'White' }, { type: 'Rosé' }), false)
+  assert.equal(same('Conundrum', { varietal: 'Chardonnay' }, { varietal: 'Viognier' }), false)
+  assert.equal(same('Tignanello', { varietal: 'Sangiovese', region: 'Tuscany' }, { varietal: 'Sangiovese, Cabernet Franc', region: 'Chianti Classico' }), true)
+  // A year missing on either side could be any year, except where wines are sold without one.
+  assert.equal(same('Tignanello', { vintage: 2019 }, { vintage: 2018 }), false)
+  assert.equal(same('Tignanello', { vintage: 2019 }, { vintage: null }), false)
+  assert.equal(same('Tignanello', { vintage: null }), false)
+  assert.equal(same('Brut Impérial', { winery: 'Moët & Chandon', vintage: null, type: 'Sparkling' }), true)
+  assert.equal(sameVintage({ vintage: null, type: 'Red' }, { vintage: null, type: 'Red' }), false)
+})
+
+test('"In your cellar" needs the same year, and a name or a winery that says which wine', () => {
+  const have = (name: string, mine: Partial<Wine>, theirs: Partial<Wine> = mine) => inYourCellar([wine(name, 0, mine)], wine(name, 8, theirs))
+  assert.equal(have('Tignanello', {}), true)
+  assert.equal(have('Tignanello', {}, { winery: '' }), true)
+  assert.equal(have('Tignanello', {}, { vintage: null }), false)
+  assert.equal(have('Tignanello', { vintage: null }, {}), false)
+  assert.equal(have('Tignanello', { vintage: null }), false)
+  assert.equal(have('Brut Réserve', { vintage: null, type: 'Sparkling' }), true)
+  assert.equal(have('Pinot Noir Reserve', { winery: '' }), false)
+})
+
+test('accents, capitals and punctuation never stop a match', () => {
+  const [theirs, yours] = [wine('Château Bel-Air', 4, { winery: 'Château Bel-Air' }), wine('chateau bel air', 9, { winery: 'Chateau Bel Air', region: 'Bordeaux' })]
+  assert.equal(compared({ ...theirs, region: 'Bordeaux, France' }, yours), true)
+  assert.equal(compared(wine('Brut Réserve No 7 Cuvée Léonie', 9, { winery: 'Domaine Exemplé' }), wine('Brut Reserve No. 7 Cuvee Leonie', 9, { winery: 'Domaine Exemple' })), true)
 })
 
 test('a bottle logged twice counts once, by its latest score', () => {
   const again = [wine('Tignanello', 6, { addedAt: 1 }), wine('Tignanello', 8, { addedAt: 9 })]
-  assert.deepEqual([...scoresByBottle(again, pref).values()], [8])
+  assert.equal(scoreFinder(again, pref)(wine('Tignanello', 9)), 8)
   const [only, ...rest] = sharedScores(again, [wine('Tignanello', 9)], pref)
   assert.deepEqual([only!.theirs, only!.gap, rest.length], [8, 1, 0])
 })
@@ -55,6 +105,9 @@ test('the finding never says more than the scores do', () => {
   assert.equal(pairs(['A', 8, 8.5], ['B', 7, 7]), 'Never more than 0.5 apart')
   assert.equal(pairs(['A', 8, 8.5], ['B', 7, 9]), 'You differ most on B 2019')
   assert.equal(pairs(['A', 8, 6], ['B', 7, 9]), 'As much as 2 apart')
+  // The only one, right under their number one: its name isn't said again.
+  const [only] = sharedScores([wine('A', 8)], [wine('A', 6)], pref)
+  assert.equal(sharedFinding([only!], 'their number one'), '2 apart on their number one')
   assert.equal(bothRated(1), '1 wine you both rated')
   assert.equal(bothRated(3), '3 wines you both rated')
 })
@@ -62,7 +115,7 @@ test('the finding never says more than the scores do', () => {
 test('places number the scored wines only, and a small cellar says nothing', () => {
   const cellar = [wine('A', 7), wine('B', 9), wine('C', 0), wine('D', 9.5, { status: 'wishlist' }), wine('E', 8), wine('F', 6), wine('G', 5)]
   const places = placesInCellar(cellar, pref)
-  assert.deepEqual(cellar.map((w) => placeLabel(places.get(w.id))), ['No. 3 of 5', 'No. 1 of 5', null, null, 'No. 2 of 5', 'No. 4 of 5', 'No. 5 of 5'])
+  assert.deepEqual(cellar.map((w) => placeLabel(places.get(w.id))), ['No. 3 of 5 in their cellar', 'No. 1 of 5 in their cellar', null, null, 'No. 2 of 5 in their cellar', 'No. 4 of 5 in their cellar', 'No. 5 of 5 in their cellar'])
   assert.equal(placeLabel({ rank: 1, of: 4 }), null)
 })
 
@@ -93,6 +146,23 @@ test('only their own words are quoted', () => {
   assert.equal(said(' Worth the wait. '), 'Worth the wait.')
   assert.equal(said("Saved from Theo Hughes's cellar"), '')
   assert.equal(said('A gift from Ana', 'wishlist'), '')
+  // Decanti's own line goes, wherever it sits; every word of theirs stays.
+  const line = "Saved from Theo Hughes's cellar"
+  for (const [note, left] of [
+    [`${line}\nWorth the wait.`, 'Worth the wait.'],
+    [`Worth the wait.\n\n${line}`, 'Worth the wait.'],
+    [`Smoky.\n\n${line}\n\nWorth the wait.`, 'Smoky.\n\nWorth the wait.'],
+    [`${line}. Worth the wait.`, 'Worth the wait.'],
+    [`Worth the wait. (${line})`, 'Worth the wait.'],
+    [`${line}\n${line}\nSmoky.`, 'Smoky.'],
+    ['Saved from the sink by Ana.', 'Saved from the sink by Ana.'],
+  ] as const) {
+    assert.equal(said(note), left, note)
+    assert.equal(asShown(wine('A', 8, { notes: note })).notes, left, note)
+    assert.equal(asShown(wine('A', 8, { notes: note, status: 'wishlist' })).notes, left, note)
+  }
+  const plain = wine('A', 8, { notes: ' As typed.  ' })
+  assert.equal(asShown(plain), plain, 'any other note is left alone')
 })
 
 test("one possessive, whatever the name's last letter", () => {

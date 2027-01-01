@@ -1,30 +1,119 @@
-import type { RankingPreference, Wine } from '../types'
+import type { RankingPreference, Wine, WineType } from '../types'
 import type { ActivityEvent } from './activityFeed'
 import { compareByRank, compositeScore } from './ranking'
 import { scoreBand } from './cellarBands'
+import { hasOwnWord } from './sameBottle'
 import { formatScore, snapScore } from './scoreScale'
-import { isWishlist, triedWines, wishlistIdentityKey } from './wishlist'
-import { isGrapeOrRegionOnly } from './wineWords'
+import { identityText, isInCellar } from './winePours'
+import { isWishlist, triedWines } from './wishlist'
+import { isIdentifyingWord, readPieces, realGrapes, sumUp, tellingWords, unknownPlaces, wineWords, withoutFiller } from './wineWords'
 
 /**
  * What Social says about two people and one bottle: whose score is whose, how far
  * apart they are, and where a bottle stands in the cellar it came from.
  */
 
-type Bottle = Pick<Wine, 'name' | 'winery' | 'vintage'>
+/** Often sold without a year, so there a missing one says something. */
+const YEARLESS: readonly WineType[] = ['Sparkling', 'Fortified']
 
-/** "Rosé" with no producer is a kind of wine, not a bottle two people can share. */
-const isOneBottle = (wine: Bottle) => Boolean(wine.winery?.trim()) || !isGrapeOrRegionOnly(wine.name)
+/** The same year. Left out of any other wine, it isn't known, and says nothing. */
+export const sameVintage = (a: Pick<Wine, 'vintage' | 'type'>, b: Pick<Wine, 'vintage' | 'type'>) =>
+  a.vintage != null || b.vintage != null ? a.vintage === b.vintage : a.type === b.type && YEARLESS.includes(a.type)
 
-/** A person's scores by bottle. Logged twice, the latest one counts. */
-export function scoresByBottle(wines: readonly Wine[], preference: RankingPreference): Map<string, number> {
-  const scores = new Map<string, number>()
-  for (const wine of [...triedWines([...wines])].sort((a, b) => (a.addedAt ?? 0) - (b.addedAt ?? 0))) {
-    // As shown, so the distance between two is the one people see.
-    const score = snapScore(compositeScore(wine, preference))
-    if (score > 0 && isOneBottle(wine)) scores.set(wishlistIdentityKey(wine), score)
+/** What people type in the winery box when they don't know it. */
+const NO_MAKER = new Set(['unknown', 'none', 'na'])
+
+/** Names a producer: not blank, not "House", and not only a grape or a place ("Napa Valley"). */
+function namesMaker(winery: string): boolean {
+  const all = wineWords(winery)
+  const telling = withoutFiller(all)
+  const pieces = readPieces(telling, [], true)
+  if (pieces.some((piece) => piece.kind === 'rest' && isIdentifyingWord(piece.id) && !NO_MAKER.has(piece.id))) return true
+  // "Château Margaux" is a producer, "Margaux" a place.
+  return all.length > telling.length && pieces.some((piece) => piece.kind === 'region')
+}
+
+interface Told {
+  maker: boolean
+  /** The name has a word of its own beside its maker's: "Tignanello", not "Cabernet Sauvignon" or "Reserve". */
+  ownName: boolean
+  places: Set<string>
+  grapes: string[]
+}
+
+const told = new WeakMap<Wine, Told>()
+
+/** What a wine's own fields say about which bottle it is, read once. */
+function tell(wine: Wine): Told {
+  let known = told.get(wine)
+  if (!known) {
+    const winery = wine.winery ?? ''
+    const region = wine.region ?? ''
+    const words = tellingWords(wine.name)
+    const name = sumUp(readPieces(words, unknownPlaces(region)))
+    const makers = tellingWords(winery)
+    known = {
+      maker: namesMaker(winery),
+      ownName: hasOwnWord(name.rest.filter((word) => !makers.includes(word)), words),
+      places: new Set([...name.regions, ...sumUp(readPieces(tellingWords(region))).regions, ...unknownPlaces(region)]),
+      grapes: [...new Set([...realGrapes(name), ...realGrapes(sumUp(readPieces(tellingWords(wine.varietal ?? ''))))])],
+    }
+    told.set(wine, known)
   }
-  return scores
+  return known
+}
+
+const shareOne = <T,>(a: Iterable<T>, b: Iterable<T>) => {
+  const others = new Set(b)
+  return [...a].some((each) => others.has(each))
+}
+
+/** The name and winery as compared. What differs here is never one bottle. */
+const nameKey = (wine: Wine) => `${identityText(wine.name)}|${identityText(wine.winery ?? '')}`
+
+/**
+ * One bottle, for two wines of the same name and winery. Setting two people's scores side by
+ * side says more than "In your cellar" or a menu match (`sameBottle.ts`) does, so this asks for
+ * more: when it can't be told, the answer is no.
+ */
+function isOneBottle(a: Wine, b: Wine): boolean {
+  if (a.type !== b.type || !sameVintage(a, b)) return false
+  const [one, other] = [tell(a), tell(b)]
+  if (!one.maker || !other.maker) return false
+  if (one.grapes.length > 0 && other.grapes.length > 0 && !shareOne(one.grapes, other.grapes)) return false
+  // One maker can sell a "Cabernet Sauvignon" from each of two valleys: then the place has to be the same.
+  return one.ownName || shareOne(one.places, other.places)
+}
+
+/**
+ * Whether Social says "In your cellar" about a friend's wine. A year missing on either side isn't
+ * known to be the same one, and "Pinot Noir Reserve" with no winery isn't known to be any one wine.
+ */
+export function inYourCellar(yourWines: readonly Wine[], wine: Wine): boolean {
+  const { maker, ownName } = tell(wine)
+  return (maker || ownName) && isInCellar(yourWines.filter((mine) => sameVintage(mine, wine)), wine)
+}
+
+/** Tried and scored, the latest first. The score is as shown, so a distance is the one people see. */
+function scored(wines: readonly Wine[], preference: RankingPreference): { wine: Wine; score: number }[] {
+  return triedWines([...wines])
+    .map((wine) => ({ wine, score: snapScore(compositeScore(wine, preference)) }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => (b.wine.addedAt ?? 0) - (a.wine.addedAt ?? 0))
+}
+
+/** Looks up a person's score for a bottle. Logged twice, the latest one counts. */
+export type ScoreFor = (wine: Wine) => number | undefined
+
+export function scoreFinder(wines: readonly Wine[], preference: RankingPreference): ScoreFor {
+  const byName = new Map<string, { wine: Wine; score: number }[]>()
+  for (const entry of scored(wines, preference)) {
+    const key = nameKey(entry.wine)
+    const same = byName.get(key)
+    if (same) same.push(entry)
+    else byName.set(key, [entry])
+  }
+  return (wine) => byName.get(nameKey(wine))?.find((mine) => isOneBottle(mine.wine, wine))?.score
 }
 
 export interface SharedScore {
@@ -35,24 +124,14 @@ export interface SharedScore {
 }
 
 /** Bottles both people scored, furthest apart first. */
-export function sharedScores(
-  theirWines: readonly Wine[],
-  yourWines: readonly Wine[],
-  preference: RankingPreference,
-): SharedScore[] {
-  const yours = scoresByBottle(yourWines, preference)
-  const theirs = scoresByBottle(theirWines, preference)
-  const seen = new Set<string>()
-  return [...theirWines]
-    .sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0))
-    .flatMap((wine) => {
-      const key = wishlistIdentityKey(wine)
-      const [their, your] = [theirs.get(key), yours.get(key)]
-      if (isWishlist(wine) || their == null || your == null || seen.has(key)) return []
-      seen.add(key)
-      return [{ wine, theirs: their, yours: your, gap: Math.abs(their - your) }]
-    })
-    .sort((a, b) => b.gap - a.gap || b.theirs - a.theirs)
+export function sharedScores(theirWines: readonly Wine[], yourScore: ScoreFor, preference: RankingPreference): SharedScore[] {
+  const shared: SharedScore[] = []
+  for (const { wine, score } of scored(theirWines, preference)) {
+    const yours = yourScore(wine)
+    if (yours == null || shared.some((other) => nameKey(other.wine) === nameKey(wine) && isOneBottle(other.wine, wine))) continue
+    shared.push({ wine, theirs: score, yours, gap: Math.abs(score - yours) })
+  }
+  return shared.sort((a, b) => b.gap - a.gap || b.theirs - a.theirs)
 }
 
 /** "3 wines you both rated". */
@@ -63,12 +142,12 @@ export const bottleTitle = (wine: Pick<Wine, 'name' | 'vintage'>) => [wine.name,
 /** From a whole point apart, two scores disagree: worth naming, and never folded away. */
 export const DISAGREES = 1
 
-/** The finding over the shared bottles, in words the numbers under it bear out. */
-export function sharedFinding(shared: readonly SharedScore[]): string {
+/** The finding over the shared bottles, in words the numbers under it bear out. `named`: what to call the only one, when it isn't its name. */
+export function sharedFinding(shared: readonly SharedScore[], named?: string): string {
   const [first, second] = shared
   if (!first) return ''
   if (first.gap === 0) return shared.length === 1 ? 'You gave it the same score' : 'You gave the same score every time'
-  if (shared.length === 1) return `${formatScore(first.gap)} apart on ${bottleTitle(first.wine)}`
+  if (shared.length === 1) return `${formatScore(first.gap)} apart on ${named ?? bottleTitle(first.wine)}`
   if (first.gap < DISAGREES) return `Never more than ${formatScore(first.gap)} apart`
   return second!.gap === first.gap ? `As much as ${formatScore(first.gap)} apart` : `You differ most on ${bottleTitle(first.wine)}`
 }
@@ -89,9 +168,9 @@ export function placesInCellar(wines: readonly Wine[], preference: RankingPrefer
 /** Fewer than this and a place says nothing. */
 const MIN_FOR_PLACE = 5
 
-/** "No. 2 of 11", or nothing for a very small cellar. */
+/** "No. 2 of 11 in their cellar", or nothing for a very small one. */
 export function placeLabel(place: Place | undefined): string | null {
-  return place && place.of >= MIN_FOR_PLACE ? `No. ${place.rank} of ${place.of}` : null
+  return place && place.of >= MIN_FOR_PLACE ? `No. ${place.rank} of ${place.of} in their cellar` : null
 }
 
 /** Always 's, as in the page title. */
@@ -143,8 +222,33 @@ export function foldRuns(events: readonly ActivityEvent[], keep: (event: Activit
   })
 }
 
-/** What they wrote about it. The line Decanti adds to a wine saved from a friend isn't their words. */
+/** Decanti's own line in the note of a saved wine (`friendWineToWishlist`). */
+const SAVED_FROM = /Saved from (?:.{1,60}|.+?)['’]s cellar/g
+
+/** A note without that line, which isn't the person's own words. */
+function withoutSavedFrom(note: string): string {
+  if (!note.includes('Saved from ')) return note
+  return note
+    .split('\n')
+    .flatMap((line) => {
+      const rest = line.replace(SAVED_FROM, '')
+      if (rest === line) return [line]
+      // Nor the brackets, or the full stop, that stood around it.
+      const words = rest.replace(/\(\s*\)|\[\s*\]/g, '').replace(/^[\s.,;:–—-]+/, '').replace(/\s{2,}/g, ' ').trim()
+      return words ? [words] : []
+    })
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/** Somebody else's wine as Social shows it: the note is their own words only. */
+export function asShown(wine: Wine): Wine {
+  const notes = withoutSavedFrom(wine.notes ?? '')
+  return notes === (wine.notes ?? '') ? wine : { ...wine, notes }
+}
+
+/** What they wrote about a wine they tried. */
 export function ownWords(wine: Pick<Wine, 'notes' | 'status'>): string {
-  const note = wine.notes?.trim() ?? ''
-  return isWishlist(wine) || /^Saved from .+'s cellar$/.test(note) ? '' : note
+  return isWishlist(wine) ? '' : withoutSavedFrom(wine.notes ?? '').trim()
 }

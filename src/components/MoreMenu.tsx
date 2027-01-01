@@ -7,6 +7,26 @@ export interface MoreAction {
   destructive?: boolean
 }
 
+/** The tap that closes the menu does nothing else: the click it ends in reaches nothing under the finger. */
+function swallowClick() {
+  const stop = (e: MouseEvent) => {
+    done()
+    // Enter or Space on a button is a click too, with no tap behind it.
+    if (e.detail === 0) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  const done = () => {
+    document.removeEventListener('click', stop, true)
+    document.removeEventListener('pointerdown', done, true)
+    document.removeEventListener('pointercancel', done, true)
+  }
+  document.addEventListener('click', stop, true)
+  // A scroll ends in no click: then the next tap is its own.
+  document.addEventListener('pointerdown', done, true)
+  document.addEventListener('pointercancel', done, true)
+}
+
 /** "…": the actions a row has but doesn't need to show. */
 export function MoreMenu({ label, actions, disabled }: { label: string; actions: MoreAction[]; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
@@ -25,7 +45,9 @@ export function MoreMenu({ label, actions, disabled }: { label: string; actions:
   useEffect(() => {
     if (!open) return
     const onPointerDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false)
+      if (root.current?.contains(e.target as Node)) return
+      setOpen(false)
+      swallowClick()
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

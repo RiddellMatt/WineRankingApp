@@ -14,6 +14,8 @@ interface Props {
   /** Their best bottle, set large. */
   lead?: boolean
   yourScore?: number
+  /** Both scores stand on the line right under this row. */
+  scoresBelow?: boolean
   inYourCellar?: boolean
   onSave?: () => void
   saved?: boolean
@@ -29,6 +31,7 @@ export function FriendWineRow({
   rankingPreference,
   lead = false,
   yourScore,
+  scoresBelow = false,
   inYourCellar = false,
   onSave,
   saved = false,
@@ -39,20 +42,20 @@ export function FriendWineRow({
   const score = compositeScore(wine, rankingPreference)
   const toTry = wine.status === 'wishlist'
   const yours = yourScore != null || inYourCellar
-  const save = yours ? undefined : onSave
   const title = bottleTitle(wine)
   const note = ownWords(wine)
 
-  const you =
-    yourScore != null ? (
-      <span className="post-status">
-        You <b className="score-text" style={scoreTextStyle(yourScore)}>{formatScore(yourScore)}</b>
-      </span>
-    ) : yours ? (
-      <span className="post-status">In your cellar</span>
-    ) : (
-      save && <SaveToTry wineTitle={title} saved={saved} saving={saving} onSave={save} short={!lead} className={lead ? 'btn primary' : undefined} />
-    )
+  const you = yours && !scoresBelow && (
+    <span className="post-status cellar-row-you">
+      {yourScore == null ? (
+        'In your cellar'
+      ) : (
+        <>
+          You <b className="score-text" style={scoreTextStyle(yourScore)}>{formatScore(yourScore)}</b>
+        </>
+      )}
+    </span>
+  )
 
   return (
     <WineCard
@@ -63,7 +66,7 @@ export function FriendWineRow({
       onDelete={() => {}}
       readOnly
       shareAttribution={shareAttribution}
-      onSaveToWishlist={save}
+      onSaveToWishlist={onSave}
       wishlistSaved={saved}
       wishlistSaving={saving}
       withFriendsLabel={withFriendsLabel}
@@ -99,6 +102,9 @@ export function FriendWineRow({
               )}
               {!toTry && score <= 0 && <span className="post-status">Not rated</span>}
               {you}
+              {onSave && (
+                <SaveToTry wineTitle={title} saved={saved} saving={saving} onSave={onSave} short={!lead} className={lead && !yours ? 'btn primary' : undefined} />
+              )}
             </div>
           </>
         ),

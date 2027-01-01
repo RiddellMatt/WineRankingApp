@@ -53,7 +53,7 @@ import {
 import { Avatar } from './components/Avatar'
 import { NotificationsBell } from './components/NotificationsBell'
 import { FriendCellarView } from './components/FriendCellarView'
-import { possessive } from './lib/scoresTogether'
+import { inYourCellar, possessive } from './lib/scoresTogether'
 import { requestNotificationsRefresh } from './lib/notificationsRefresh'
 import { LoadError } from './components/LoadError'
 import { UnsentChanges, UnsentStatus } from './components/UnsentChanges'
@@ -152,7 +152,7 @@ import {
 } from './lib/cellarSync'
 import { parseDecantiExport } from './lib/decantiExport'
 import { normalizeWinePhotos } from './lib/wineMoments'
-import { isInCellar, normalizePours, pourDays, timesTried, withoutPour } from './lib/winePours'
+import { normalizePours, pourDays, timesTried, withoutPour } from './lib/winePours'
 import { createFriendCircle, friendIdsOf, type FriendsRead } from './lib/friendCircle'
 import { fetchFriendships, type Friendship } from './lib/friendsDb'
 import { formatWithFriendsNames } from './lib/wineWithFriends'
@@ -2810,8 +2810,8 @@ export default function App() {
     setFormOpen(true)
   }
 
-  function wineIsInCellar(wine: Pick<Wine, 'name' | 'winery' | 'vintage'>): boolean {
-    return isInCellar(wines, wine)
+  function wineIsInCellar(wine: Wine): boolean {
+    return inYourCellar(wines, wine)
   }
 
   async function applyRankingPreference(

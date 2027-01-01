@@ -4,7 +4,8 @@ import { actorLabel, type ActivityEvent } from '../lib/activityFeed'
 import type { FriendWine } from '../lib/friendRatings'
 import { compositeScore } from '../lib/ranking'
 import { snapScore } from '../lib/scoreScale'
-import { bottleTitle, DISAGREES, foldRuns, placeLabel, placesInCellar, possessive, scoresByBottle, type Place } from '../lib/scoresTogether'
+import { openedRuns } from '../lib/openedRuns'
+import { asShown, bottleTitle, DISAGREES, foldRuns, placeLabel, placesInCellar, possessive, scoreFinder, type Place } from '../lib/scoresTogether'
 import type { ShareWineCardInput } from '../lib/shareWineCard'
 import { isWishlist, wishlistIdentityKey } from '../lib/wishlist'
 import { viewerIsTagged } from '../lib/wineWithFriends'
@@ -37,7 +38,7 @@ interface Props {
   isWishlistSaved?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
   /** Log a wine a friend tagged you on as one you tried. */
   onAddToCellar?: (wine: Wine) => void
-  isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
+  isInCellar?: (wine: Wine) => boolean
   savingWishlistKey?: string | null
   onToggleReaction?: (event: ActivityEvent, reaction: ReactionType) => void | Promise<void>
   togglingReactionKey?: string | null
@@ -50,7 +51,7 @@ interface Props {
 const NONE: never[] = []
 
 export function ActivityFeed({
-  events,
+  events: given,
   viewerId,
   viewer,
   rankingPreference,
@@ -69,22 +70,29 @@ export function ActivityFeed({
   viewerWines = NONE,
   friendWines = NONE,
 }: Props) {
-  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(new Set())
+  // Kept while the app is open, so Back from a friend's cellar finds them as they were.
+  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => openedRuns(viewerId))
   const [sharing, setSharing] = useState<ShareWineCardInput | null>(null)
   const [reporting, setReporting] = useState<{ id: string; name: string; wineId?: string } | null>(null)
 
-  const yourScores = useMemo(() => scoresByBottle(viewerWines, rankingPreference), [viewerWines, rankingPreference])
+  const events = useMemo(
+    () => given.map((event) => (event.wine && event.actor.id !== viewerId ? { ...event, wine: asShown(event.wine) } : event)),
+    [given, viewerId],
+  )
+  const yourScoreFor = useMemo(() => scoreFinder(viewerWines, rankingPreference), [viewerWines, rankingPreference])
   const places = useMemo(() => cellarPlaces(friendWines, events, rankingPreference), [friendWines, events, rankingPreference])
   const scoresOn = (event: ActivityEvent) => {
     const { wine } = event
     const logged = wine && event.type === 'logged' && !isWishlist(wine)
     return {
       score: logged ? snapScore(compositeScore(wine, rankingPreference)) : 0,
-      yourScore: logged && event.actor.id !== viewerId ? yourScores.get(wishlistIdentityKey(wine)) : undefined,
+      yourScore: logged && event.actor.id !== viewerId ? yourScoreFor(wine) : undefined,
     }
   }
-  // A wine the two of you disagree on is the post most worth seeing: it never waits behind "Show more".
+  // These never wait behind "Show more": what a notification can be about (a wine you are tagged in, a
+  // badge, a journey), since a push opens the feed without saying which post; and a wine the two of you disagree on.
   const runs = foldRuns(events, (event) => {
+    if (!event.wine || viewerIsTagged(event.withFriends, viewerId)) return true
     const { score, yourScore } = scoresOn(event)
     return score > 0 && yourScore != null && Math.abs(score - yourScore) >= DISAGREES
   })
@@ -169,17 +177,18 @@ export function ActivityFeed({
     }
     const title = bottleTitle(wine) || 'this wine'
     const canAdd = !isOwn && !yours && logged && onAddToCellar && viewerIsTagged(event.withFriends, viewerId)
+    // With both scores on the post, "In your cellar" is already said.
+    const owned = yours && yourScore == null
     const status = !isOwn && (
       <>
-        {/* With both scores on the post, "In your cellar" is already said. */}
-        {yours && !(score > 0 && yourScore != null) && <span className="post-status">In your cellar</span>}
-        {!yours && onSaveToWishlist && (
+        {owned && <span className="post-status">In your cellar</span>}
+        {onSaveToWishlist && (
           <SaveToTry
             wineTitle={title}
             saved={isWishlistSaved?.(wine) ?? false}
             saving={savingWishlistKey === wishlistIdentityKey(wine)}
             onSave={() => void onSaveToWishlist(wine, name)}
-            short={Boolean(canAdd)}
+            short={Boolean(canAdd || owned)}
           />
         )}
         {canAdd && (
@@ -213,7 +222,7 @@ export function ActivityFeed({
             ...run.events.filter((event) => isOpen || !run.folded.has(event)).map(renderPost),
             !isOpen && run.folded.size > 0 && (
               <li className="post-fold" key={`${run.id}-more`}>
-                <button type="button" onClick={() => setOpenRuns((ids) => new Set(ids).add(run.id))}>
+                <button type="button" onClick={() => setOpenRuns(openedRuns(viewerId, run.id))}>
                   Show {run.folded.size} more from {actorLabel(run.events[0]!.actor, viewerId)}
                 </button>
               </li>
