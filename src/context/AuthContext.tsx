@@ -49,14 +49,12 @@ import {
   CODE_WAIT_SECONDS,
   loadEmailCode,
   loadPasswordNotes,
-  randomPassword,
   sameAddress,
   saveEmailCode,
   savePasswordNotes,
   secondsToWait,
   type EmailCode,
   type EmailCodeFlow,
-  type PasswordNote,
 } from '../lib/emailCode'
 import { signedInBy } from '../lib/accountGate'
 import { forgetFriendRequestAddresses } from '../lib/friendRequestAddresses'
@@ -286,27 +284,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** The passwords still to be chosen after a sign-up code, by address. */
   const [notes, setNotes] = useState(loadPasswordNotes)
   const notesRef = useRef(notes)
-  /** The write of the open account's password that may still be given up, and the one nobody typed. */
+  /** The write of the open account's password that may still be given up. */
   const writing = useRef<AbortController | null>(null)
-  const replacing = useRef<Promise<void> | null>(null)
-  /** Who submitted a password of their own that the server has, or may have: no random one is written after it. */
-  const chosenBy = useRef<string | null>(null)
-  /** A sign-up code is being entered, up to its password being set. The ref is for code that runs between renders. */
+  /** A sign-up code is being entered, up to its password being set. */
   const [settling, setSettling] = useState(false)
-  const settlingNow = useRef(false)
 
-  const noteOf = (email: string): PasswordNote | undefined => notesRef.current[addressKey(email)]
+  const hasNote = (email: string): boolean => Boolean(notesRef.current[addressKey(email)])
 
-  function keepNote(email: string, note: PasswordNote | null) {
+  function keepNote(email: string, pending: boolean) {
     const next = { ...notesRef.current }
-    if (note) next[addressKey(email)] = note
+    if (pending) next[addressKey(email)] = true
     else delete next[addressKey(email)]
     notesRef.current = next
     savePasswordNotes(next)
     setNotes(next)
   }
 
-  const isPending = (user: User | null | undefined): boolean => Boolean(user?.email && !user.is_anonymous && noteOf(user.email))
+  const isPending = (user: User | null | undefined): boolean => Boolean(user?.email && !user.is_anonymous && hasNote(user.email))
 
   function keepCode(next: EmailCode | null) {
     waitingCode.current = next
@@ -356,7 +350,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (fromBeforeSave(next)) return
     now.current.user = next.user
     dropCodeOfOthers(next.user)
-    if (next.user.email && isPending(next.user) && passwordIsSettled(next)) keepNote(next.user.email, null)
+    if (next.user.email && isPending(next.user) && passwordIsSettled(next)) keepNote(next.user.email, false)
     setSession(next)
     setHeld(null)
     setAccountEnded(false)
@@ -698,26 +692,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('online', sync)
   }, [session?.user, away])
 
-  // An accepted code whose new password did not get through: tried again when the account opens or is back, when
-  // the connection returns and when the app is in front again, until it succeeds.
-  useEffect(() => {
-    const user = session?.user
-    if (!user?.email || user.is_anonymous || away) return
-    const email = user.email
-    const retry = () => {
-      if (document.visibilityState === 'hidden' || settlingNow.current || replacing.current || chosenBy.current === user.id) return
-      if (now.current.user?.id === user.id && noteOf(email) === 'accepted') void replacePassword(email)
-    }
-    retry()
-    window.addEventListener('online', retry)
-    document.addEventListener('visibilitychange', retry)
-    return () => {
-      window.removeEventListener('online', retry)
-      document.removeEventListener('visibilitychange', retry)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.user, away])
-
   /** Whether the open account can be used now, after one more look if it couldn't. */
   async function reach(): Promise<boolean> {
     if (now.current.away) await wayIn.recheck('reconnecting').catch(() => false)
@@ -886,17 +860,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   /**
-   * The code was refused, but an earlier try got no answer: it may have been
-   * taken then, and each code works once. Looks whether the account is confirmed.
+   * A guest's code was refused, but an earlier try got no answer: it may have been
+   * taken then, and each code works once. Looks whether the account is saved.
    */
-  async function codeWasTaken(flow: EmailCodeFlow, email: string): Promise<boolean> {
-    if (flow === 'guest_save') {
-      const { data } = await getSupabase().auth.refreshSession()
-      return Boolean(data.user && !data.user.is_anonymous)
-    }
-    if (!typed.current || !sameAddress(typed.current.email, email)) return false
-    const { error } = await getSupabase().auth.signInWithPassword({ email, password: typed.current.password })
-    return !error
+  async function guestCodeWasTaken(): Promise<boolean> {
+    const { data } = await getSupabase().auth.refreshSession()
+    return Boolean(data.user && !data.user.is_anonymous)
   }
 
   /** The first code may have been used up without its answer getting here: "Forgot password?"'s email has one that works either way. */
@@ -913,11 +882,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function verifySignUpCode(email: string, code: string): Promise<WayInResult & { newCode?: true }> {
     // Before the code goes: its answer can get lost, or the app closed, once it was accepted. Where the server
     // sent no code there is none to accept, and that account is never asked to choose a password.
-    const had = noteOf(email)
+    const had = hasNote(email)
     const none = !had && Boolean(tried(email)?.noCode)
-    if (!had && !none) keepNote(email, 'sent')
+    if (!had && !none) keepNote(email, true)
     setSettling(true)
-    settlingNow.current = true
     try {
       const { data, error } = await getSupabase().auth.verifyOtp({ email, token: code, type: tried(email)?.byReset ? 'recovery' : 'email' })
       if (error || !data.session) {
@@ -928,13 +896,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (tried(email)?.unanswered !== code) {
           // Refused, and nothing earlier went unanswered: no account opened.
-          if (!had) keepNote(email, null)
+          if (!had) keepNote(email, false)
           return { status: 'error', message }
         }
-        if (!(await codeWasTaken('signup', email))) {
-          const sent = await sendResetCode(email)
-          return sent.status === 'ok' ? { ...sent, newCode: true } : sent
-        }
+        // It may have been taken then, and the account has no password to try since.
+        const sent = await sendResetCode(email)
+        return sent.status === 'ok' ? { ...sent, newCode: true } : sent
       }
       triedCode.current = null
       lastCode.current = null
@@ -944,7 +911,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await settlePassword(email)
       return { status: 'ok' }
     } finally {
-      settlingNow.current = false
       setSettling(false)
     }
   }
@@ -955,7 +921,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const message = friendlyEmailCodeError(error)
       const wrong = message === RESET_CODE_FAILED
       if (!wrong) noteTried({ email, unanswered: code })
-      if (!wrong || tried(email)?.unanswered !== code || !(await codeWasTaken('guest_save', email))) return { status: 'error', message }
+      if (!wrong || tried(email)?.unanswered !== code || !(await guestCodeWasTaken())) return { status: 'error', message }
     }
     triedCode.current = null
     lastCode.current = null
@@ -1005,28 +971,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return false
   }
 
-  /** An accepted code always replaces the account's password, also before one is chosen. */
-  function replacePassword(email: string): Promise<void> {
-    const write = inTime((signal) => setPassword(randomPassword(), signal)).then((done) => {
-      if (done && noteOf(email)) keepNote(email, 'replaced')
-    }).finally(() => {
-      if (replacing.current === write) replacing.current = null
-    })
-    replacing.current = write
-    return write
-  }
-
   /**
-   * After a sign-up code: the password typed with it is set before the app opens. When the app no longer has it,
-   * or it can't be set, a random one is, `passwordPending` stays and the person chooses one (#931).
+   * After a sign-up code the account has no password (#1049): the one typed with the code is set before the app
+   * opens. When the app no longer has it, or it can't be set, `passwordPending` stays and the person chooses one.
    */
   async function settlePassword(email: string): Promise<void> {
     const password = takeTyped(email)
     // Nothing is pending after signing in with that password itself.
-    if (!noteOf(email)) return
-    keepNote(email, 'accepted')
-    if (password !== null && (await inTime((signal) => setPassword(password, signal)))) keepNote(email, null)
-    else await replacePassword(email)
+    if (!hasNote(email)) return
+    if (password !== null && (await inTime((signal) => setPassword(password, signal)))) keepNote(email, false)
   }
 
   /** Supabase's guide sets a guest's password after the code. Most of the time it is there already. */
@@ -1060,12 +1013,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function updatePassword(password: string): Promise<string | null> {
-    // From here on, also while the account is being reached, so that nothing is written after this one.
-    chosenBy.current = now.current.user?.id ?? null
-    if (!(await reach())) {
-      chosenBy.current = null
-      return NEEDS_CONNECTION
-    }
+    if (!(await reach())) return NEEDS_CONNECTION
     const user = now.current.user
     if (!user?.email || !isPending(user)) {
       const { error } = await getSupabase().auth.updateUser({ password })
@@ -1073,21 +1021,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       track({ name: 'password_reset_completed' })
       return null
     }
-    // The random one must not land after this one.
-    await replacing.current
-    // They may have signed out during the wait.
-    if (now.current.user?.id !== user.id) return null
     const answer = await inTime((signal) => cancelledBy(signal, '/auth/v1/user', () => getSupabase().auth.updateUser({ password })))
     if (!answer) return COULD_NOT_REACH
     // The one it has already is as good: an earlier try may have set it without an answer.
-    if (answer.error && !isSamePassword(answer.error)) {
-      // Refused, so it isn't there. Any other failure may have come after the server took it.
-      if ((answer.error.status ?? 0) >= 400 && (answer.error.status ?? 0) < 500) chosenBy.current = null
-      return friendlyPasswordResetError(answer.error.message)
-    }
+    if (answer.error && !isSamePassword(answer.error)) return friendlyPasswordResetError(answer.error.message)
     // The screen stays to say that it was saved.
     setPasswordRecovery(true)
-    keepNote(user.email, null)
+    keepNote(user.email, false)
     return null
   }
 
@@ -1211,7 +1151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPasswordRecovery(false)
     // Deleting the account has already cleared what was its own; the rest is someone else's (#768).
     if (accountDeleted) {
-      if (leaving) keepNote(leaving, null)
+      if (leaving) keepNote(leaving, false)
     } else {
       void import('../lib/howWasIt').then((m) => m.cancelAllHowWasIt())
       forgetFriendRequestAddresses()

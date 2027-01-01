@@ -4,11 +4,12 @@ import { withApp } from '../check-helpers.mjs'
 export const name = 'import: the preview says how ratings were read and what was left out or blank, and still fits; a file with numbers of an unknown kind asks, with its buttons in reach (#879)'
 
 const LOOKS = ['375x667', '430x932'].flatMap((size) => ['red', 'white'].flatMap((theme) => [100, 150].map((textScale) => ({ size, theme, textScale }))))
+// Every type is read, so nothing is said of them (#998): import-what-isnt-known has those lines.
 const FILE = [
-  'Wine name,Rating,Price,Notes',
-  'Hill Block,4.5,24.50,this is shit',
-  'Creek Bend,4,1.200,',
-  'Stone Row,3.5,2 x $20,',
+  'Wine name,Rating,Price,Notes,Type',
+  'Hill Block,4.5,24.50,this is shit,Red',
+  'Creek Bend,4,1.200,,White',
+  'Stone Row,3.5,2 x $20,,Rotwein',
   'Low Gate,A-,,',
   'Far Field,45,,',
   'Long Barn,3/4/2026,,',
@@ -66,7 +67,7 @@ export const check = async () => {
 
       // One price, and nothing else to say about it.
       await sheet.getByRole('button', { name: 'Choose a different file' }).click()
-      await pick('Wine name,Rating,Price\nHill Block,18/20,1.200')
+      await pick('Wine name,Rating,Price,Type\nHill Block,18/20,1.200,Red')
       await sheet.getByText('1 wine from your spreadsheet').waitFor()
       assert.deepEqual(await sheet.locator('.import-skipped').allInnerTexts(), ["1 price we couldn't read is blank."], at)
 

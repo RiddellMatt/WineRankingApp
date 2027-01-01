@@ -43,6 +43,7 @@ export function FeedbackHost() {
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const exitTimer = useRef<number | undefined>(undefined)
+  const shownToast = useRef<number | null>(null)
   const confirmButton = useRef<HTMLButtonElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
   const offline = useOfflinePill()
@@ -184,6 +185,7 @@ export function FeedbackHost() {
         window.clearTimeout(timer.current)
         window.clearTimeout(exitTimer.current)
         setToastLeaving(false)
+        shownToast.current = next.id
         setToast(next)
         timer.current = window.setTimeout(hideToast, next.ms ?? TOAST_MS)
       },
@@ -193,7 +195,8 @@ export function FeedbackHost() {
           return next
         })
       },
-      dismiss: () => {
+      dismiss: (id) => {
+        if (id !== undefined && id !== shownToast.current) return
         window.clearTimeout(timer.current)
         window.clearTimeout(exitTimer.current)
         setToast(null)
@@ -265,9 +268,23 @@ export function FeedbackHost() {
         {toast && (
           <div key={toast.id} className={`toast toast-${toast.tone}${toastLeaving ? ' is-leaving' : ''}`} role={toast.tone === 'error' ? 'alert' : 'status'}>
             <span>{toast.message}</span>
-            <button type="button" className="toast-dismiss" aria-label="Dismiss" onClick={hideToast}>
-              OK
-            </button>
+            {toast.action ? (
+              <button
+                type="button"
+                className="toast-dismiss toast-action"
+                onClick={() => {
+                  // First, since what it does may say something itself.
+                  hideToast()
+                  toast.action?.run()
+                }}
+              >
+                {toast.action.label}
+              </button>
+            ) : (
+              <button type="button" className="toast-dismiss" aria-label="Dismiss" onClick={hideToast}>
+                OK
+              </button>
+            )}
           </div>
         )}
       </div>

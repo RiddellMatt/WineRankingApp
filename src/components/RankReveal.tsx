@@ -105,7 +105,11 @@ export function RankReveal({
               </ol>
             </>
           ) : (
-            <p className="rank-reveal-lead">Rate it to see where it ranks against your other wines.</p>
+            <p className="rank-reveal-lead">
+              {placement.total > 0
+                ? 'Rate it to see where it ranks against your other wines.'
+                : 'Rate it to start your ranking.'}
+            </p>
           )}
         </div>
 

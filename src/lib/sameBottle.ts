@@ -195,7 +195,7 @@ function savedElsewhere(mine: CellarBottle, b: NameParts): boolean {
 }
 
 /** A word only one maker's wine would use, so not from a style name ("Black Label"). */
-function hasOwnWord(rest: readonly string[], name: readonly string[]): boolean {
+export function hasOwnWord(rest: readonly string[], name: readonly string[]): boolean {
   const own = rest.filter(isIdentifyingWord)
   if (own.length === 0) return false
   const styled = STYLE_NAMES.filter((style) => hasPhrase(name, style)).flat()

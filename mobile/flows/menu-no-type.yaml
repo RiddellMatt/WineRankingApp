@@ -14,11 +14,30 @@ appId: com.northline.decanti
 # screen holds, so momentum can't carry it past. The list ends above the note
 # "Your cellar is saved on this phone only." (builds with no server), so one
 # more short swipe takes the target clear of that edge and the tab bar.
+# A tap on a wine's name opens it in place, with its buttons (#1017).
 - repeat:
     times: 25
     while:
       notVisible:
-        text: "Not enough to score this one"
+        text: "2021 Quarry Lane.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "2021 Quarry Lane.*"
+- waitForAnimationToEnd:
+    timeout: 2000
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Not enough to match this one"
         above: "Your cellar is saved on this phone only\\."
     commands:
       - swipe:
@@ -31,7 +50,7 @@ appId: com.northline.decanti
     duration: 1500
 # To the end of the list, however far the swipes above went.
 - repeat:
-    times: 3
+    times: 6
     commands:
       - swipe:
           start: "50%,60%"
@@ -39,20 +58,20 @@ appId: com.northline.decanti
           duration: 1000
 - tapOn:
     text: "Save to try"
-    below: "Not enough to score this one"
+    below: "Not enough to match this one"
 - extendedWaitUntil:
     visible: "To your want-to-try list"
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: opened-wishlist
-# The cards behind the form say "Save to try" too. The last card's own is under
-# its "Not enough to score this one", so only the form's is below that.
+# The wine behind the form says "Save to try" too. The last wine's own is under
+# its "Not enough to match this one", so only the form's is below that.
 - tapOn:
     text: "Save to try"
     below:
       text: "Save to try"
-      below: "Not enough to score this one"
+      below: "Not enough to match this one"
 - extendedWaitUntil:
     visible: "Pick a type\\..*"
     timeout: 10000
@@ -65,21 +84,21 @@ appId: com.northline.decanti
     timeout: 10000
 - tapOn:
     text: "Add to cellar"
-    below: "Not enough to score this one"
+    below: "Not enough to match this one"
 - extendedWaitUntil:
     visible: "Fortified"
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: opened-cellar
-# The cards behind the form have a button with the same words, and Maestro takes
-# the match nearest to its anchor. The last card's own is above its "Save to
+# The wine behind the form has a button with the same words, and Maestro takes
+# the match nearest to its anchor. The last wine's own is above its "Save to
 # try", so only the form's is below that.
 - tapOn:
     text: "Add to cellar"
     below:
       text: "Save to try"
-      below: "Not enough to score this one"
+      below: "Not enough to match this one"
 - extendedWaitUntil:
     visible: "Pick a type\\..*"
     timeout: 10000
@@ -92,7 +111,7 @@ appId: com.northline.decanti
     text: "Add to cellar"
     below:
       text: "Save to try"
-      below: "Not enough to score this one"
+      below: "Not enough to match this one"
 - extendedWaitUntil:
     visible: "Saved to your cellar"
     timeout: 15000

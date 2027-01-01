@@ -5,6 +5,8 @@ import { isGrapeOrRegionOnly, producerMissing } from './wineWords'
 /** One more time this bottle was opened, after the original tasting. */
 export interface Pour {
   triedOn: string | null
+  /** Names the one "Had it again" logged, so its Undo takes that one and no other (#1015). */
+  id?: string
 }
 
 const MAX_POURS = 50
@@ -14,8 +16,8 @@ export function normalizePours(value: unknown): Pour[] {
   const pours: Pour[] = []
   for (const item of value) {
     if (!item || typeof item !== 'object') continue
-    const raw = item as { triedOn?: unknown; tried_on?: unknown }
-    pours.push({ triedOn: normalizeTriedOn(raw.triedOn ?? raw.tried_on) })
+    const raw = item as { triedOn?: unknown; tried_on?: unknown; id?: unknown }
+    pours.push({ triedOn: normalizeTriedOn(raw.triedOn ?? raw.tried_on), ...(typeof raw.id === 'string' && { id: raw.id }) })
     if (pours.length >= MAX_POURS) break
   }
   return pours
@@ -33,7 +35,25 @@ export function tastingMoments(wine: Pick<Wine, 'status' | 'triedOn' | 'pours'>)
   return [{ triedOn: normalizeTriedOn(wine.triedOn) }, ...normalizePours(wine.pours)]
 }
 
-function identityText(value: string): string {
+/** The days of these pours, to compare by. */
+export function pourDays(pours: unknown): (string | null)[] {
+  return normalizePours(pours).map((pour) => pour.triedOn)
+}
+
+/**
+ * These pours, each as it was given, without the one "Had it again" logged as
+ * `id` (#1015). All of them when they are the days from before that tap: it isn't
+ * among them. Null when it can't be told which one it was: something rewrote the
+ * dates without the id, and no date is taken off.
+ */
+export function withoutPour<T>(pours: readonly T[], id: string, before: (string | null)[]): T[] | null {
+  const rest = pours.filter((pour) => (pour as { id?: unknown } | null)?.id !== id)
+  if (rest.length < pours.length) return rest
+  return JSON.stringify(pourDays(pours)) === JSON.stringify(before) ? rest : null
+}
+
+/** A name as it is compared: no case, accents or punctuation. */
+export function identityText(value: string): string {
   return value
     .normalize('NFD')
     .replace(/\p{M}/gu, '')

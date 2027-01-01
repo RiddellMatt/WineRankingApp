@@ -44,11 +44,14 @@ async function assertNoMatch(page, count) {
   assert.equal(await page.locator('.menu-result').count(), count)
   assert.equal(await page.locator('.menu-score, .best-pick').count(), 0, 'a match or a top pick shows')
   assert.equal(await offer(page).count(), 0, 'the quiz is offered')
+  await openAll(page)
   const text = await page.locator('.menu-scan').innerText()
   assert.doesNotMatch(text, /% match|\d%|Top pick|Rate a few wines first|Rankings are in|Share this pick/i)
 }
 
 const offer = (page) => page.locator('.menu-quiz-offer')
+/** What a wine has to say is in the part a tap opens (#1017). A locked wine has none. */
+const openAll = (page) => page.evaluate(() => document.querySelectorAll('.menu-open[aria-expanded=false]').forEach((button) => button.click()))
 const lines = (page) => page.locator('.menu-line').allInnerTexts()
 const addTab = (page) => page.getByRole('navigation', { name: 'Tab bar' }).getByRole('button', { name: 'Add' }).click()
 const choosePhoto = (page, mode) => page.locator('.menu-scan input[type=file]').nth(mode === 'shelf' ? 1 : 0).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: photo })
@@ -57,9 +60,10 @@ async function assertUnranked(page, count) {
   await offer(page).waitFor()
   assert.equal(await page.locator('.menu-result').count(), count)
   assert.equal(await page.locator('.menu-score, .best-pick').count(), 0, 'a match or a top pick shows')
+  await openAll(page)
   const text = await page.locator('.menu-scan').innerText()
   assert.doesNotMatch(text, /%|Top pick|Rate a few wines first|Rankings are in|Share this pick/i)
-  assert.equal(await offer(page).locator('p').innerText(), LINE)
+  assert.equal(await offer(page).locator('.menu-quiz-offer-text').innerText(), LINE)
   assert.equal(await offer(page).locator('button').count(), 1)
 }
 
@@ -67,7 +71,7 @@ async function assertFits(page) {
   const problems = await page.evaluate(() => {
     const bad = []
     if (document.documentElement.scrollWidth > innerWidth) bad.push('sideways scroll')
-    for (const el of document.querySelectorAll('.menu-quiz-offer *, .menu-line, .menu-unscored, .menu-reason, .menu-desc, .menu-price, .menu-save-btn')) {
+    for (const el of document.querySelectorAll('.menu-quiz-offer *, .menu-line, .menu-unscored, .menu-reason, .menu-desc, .menu-price, .predicted-score, .menu-save-btn')) {
       const box = el.closest('.menu-quiz-offer, .menu-result').getBoundingClientRect()
       const r = el.getBoundingClientRect()
       if (r.left < box.left || r.right > box.right + 0.5 || el.scrollWidth > el.clientWidth + 1) bad.push(`${el.className} leaves its card`)
@@ -126,6 +130,8 @@ for (const size of ['375x667', '430x932']) {
       const name = `${size}-${theme}-${textScale}`
       await run(name, app({ size, theme, textScale }), async (page, shot, scans) => {
         await addTab(page)
+        // Said for a menu or a shelf; the tab may open on Label (#1016).
+        await page.locator('.finder-modes').getByText('Menu', { exact: true }).click()
         await page.getByText('Rate a few wines first').waitFor()
         await choosePhoto(page, 'menu')
         await assertUnranked(page, 4)
@@ -134,6 +140,7 @@ for (const size of ['375x667', '430x932']) {
         await assertClearOfTabBar(offer(page).locator('button'))
         await shot('1-unranked')
         const before = await lines(page)
+        const headerBefore = (await page.locator('.menu-results-header').boundingBox()).y
         const status = await page.locator('.menu-scan-quota').innerText()
 
         await offer(page).getByRole('button').click()
@@ -150,10 +157,13 @@ for (const size of ['375x667', '430x932']) {
         await page.locator('.taste-quiz').waitFor({ state: 'detached' })
         await page.waitForTimeout(300)
         const header = await page.locator('.menu-results-header').boundingBox()
-        assert.ok(header.y >= 0 && header.y < 200, `the results header is at ${header.y}px`)
+        // At the top, or where it was before the quiz when a short list left the page no room to bring it there.
+        assert.ok(header.y >= 0 && (header.y < 200 || header.y === headerBefore), `the results header is at ${header.y}px, from ${headerBefore}px`)
+        assert.ok(header.y + header.height < Number(size.split('x')[1]) / 2, 'the results are below the middle of the screen')
         const after = await lines(page)
-        assert.match(after[0], /^Top pick\s*2020 Orchard Bend Malbec|^TOP PICK\s*2020 Orchard Bend Malbec/)
-        assert.deepEqual(after.map((l) => l.replace(/^top pick\s*/i, '')).sort(), [...before].sort())
+        assert.equal(after[0], '2020 Orchard Bend Malbec')
+        assert.match(await page.locator('.menu-result').first().innerText(), /^Top pick/i)
+        assert.deepEqual([...after].sort(), [...before].sort())
         assert.equal(await page.locator('.menu-score').count(), 4)
         assert.equal(await offer(page).count(), 0)
         assert.equal(await page.getByText('Rate a few wines first').count(), 0)
@@ -330,7 +340,7 @@ await run('with-ratings', { routes: { 'GET /rest/v1/wines': () => undefined } },
 })
 
 // A ranked list with wines nothing is known about, and one with a shared top percentage (#565).
-const UNSCORED = 'Not enough to score this one'
+const UNSCORED = 'Not enough to match this one'
 const WITH_UNKNOWNS = [
   { vintage: '2016', name: 'Collines Rhodaniennes Grande Selection', price: '$118 / $1,250', description: 'Cellar selection' },
   { vintage: '2020', name: 'Orchard Bend Malbec', price: '$39' },
@@ -340,18 +350,18 @@ const WITH_UNKNOWNS = [
 ]
 const TIED = [WITH_UNKNOWNS[1], { vintage: '2019', name: 'Second Row Malbec', price: '$64' }, ...WITH_UNKNOWNS.slice(2)]
 
-/** `scored` cards with a percentage come first, then the unknown ones in the order they were read. */
-async function assertRanked(page, { list, scored, topPick, locked = false }) {
+/** `scored` cards with a percentage come first, then the unknown ones in the order they were read. `guess`: the cellar gives those a likely score too, as the form would (#960). */
+async function assertRanked(page, { list, scored, topPick, locked = false, guess = false }) {
   await page.locator('.menu-score').first().waitFor()
+  await openAll(page)
   const cards = await page.locator('.menu-result').evaluateAll((els) => els.map((el) => {
-    const box = el.getBoundingClientRect()
     const line = el.querySelector('.menu-line')
     const quiet = el.querySelector('.menu-unscored')?.getBoundingClientRect()
     return {
-      text: el.innerText, match: el.querySelector('.menu-score')?.getAttribute('aria-label') ?? null,
-      labels: el.querySelectorAll('[aria-label*="match"]').length, likely: el.querySelectorAll('.predicted-score').length,
+      text: el.innerText, match: el.querySelector('.menu-score .visually-hidden')?.textContent ?? null,
+      labels: el.querySelectorAll('.menu-score').length, likely: el.querySelectorAll('.predicted-score').length,
       badge: el.querySelectorAll('.best-pick').length, name: line.innerText,
-      indent: line.getBoundingClientRect().left - box.left - parseFloat(getComputedStyle(el).paddingLeft),
+      left: line.getBoundingClientRect().left,
       lineGap: quiet ? quiet.top - line.getBoundingClientRect().bottom : null,
     }
   }))
@@ -360,14 +370,16 @@ async function assertRanked(page, { list, scored, topPick, locked = false }) {
   assert.deepEqual(cards.map((c) => c.badge), cards.map((_, i) => (topPick && i === 0 ? 1 : 0)), 'which card is the top pick')
   assert.deepEqual(cards.map((c) => /Share this pick/.test(c.text)), cards.map((_, i) => !locked && i === 0), 'which card can be shared')
   const unknown = cards.slice(scored)
+  // The top pick is a card of its own; every row keeps one edge, with a match or without.
+  const edge = cards[topPick ? 1 : 0].left
   const read = list.map((w) => w.name).filter((name) => unknown.some((c) => c.name.includes(name)))
   unknown.forEach((c, i) => {
     assert.ok(c.name.includes(read[i]), 'the unknown wines moved')
     assert.ok(c.text.includes(UNSCORED), `${c.name} does not say why it has no score`)
     assert.ok(c.lineGap >= 0 && c.lineGap < 12, `the line is ${c.lineGap}px under the name`)
-    assert.ok(Math.abs(c.indent) <= 1.5, `the name is indented ${c.indent}px where the circle was`)
-    assert.deepEqual([c.labels, c.likely], [0, 0], `${c.name} shows a match or a likely score`)
-    assert.doesNotMatch(c.text, /\d%|New territory|in your cellar yet|You haven't rated|See how much/i)
+    assert.ok(Math.abs(c.left - edge) <= 0.5, `the name starts ${c.left - edge}px from the edge the other rows' names share`)
+    assert.deepEqual([c.labels, c.likely], [0, guess ? 1 : 0], `${c.name} shows a match, or a guess nothing backs, or lacks one`)
+    assert.doesNotMatch(c.text, /\d%|New territory|in your cellar yet|You haven't rated/i)
   })
   for (const c of cards.slice(0, scored)) assert.ok(!c.text.includes(UNSCORED))
 }
@@ -397,7 +409,7 @@ for (const [name, list, scored, topPick] of [['unknowns', WITH_UNKNOWNS, 2, true
   }
 }
 
-// The same with rated wines (a likely score, or its locked prompt, on the scored cards only), and with details locked.
+// The same with rated wines (a likely score, or its locked prompt, on every wine), and with details locked.
 for (const [name, options, locked] of [
   ['unknowns-rated-free', { account: 'free' }, false], ['unknowns-rated-pro', { account: 'pro' }, false],
   ['unknowns-locked', { account: 'free', remaining: 0, theme: 'white' }, true], ['unknowns-locked-150', { account: 'free', remaining: 0, textScale: 150 }, true],
@@ -409,8 +421,8 @@ for (const [name, options, locked] of [
     await page.locator('.menu-score').first().waitFor()
     const scored = await page.locator('.menu-score').count()
     assert.ok(scored < list.length, 'the case needs an unknown wine')
-    await assertRanked(page, { list, scored, topPick: scored === 1, locked })
-    assert.equal(await page.locator('.predicted-score').count(), locked ? 0 : scored)
+    await assertRanked(page, { list, scored, topPick: scored === 1, locked, guess: !locked })
+    assert.equal(await page.locator('.predicted-score').count(), locked ? 0 : list.length)
     await page.waitForTimeout(300)
     await assertFits(page)
     await shot('ranked')

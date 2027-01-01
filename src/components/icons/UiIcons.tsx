@@ -615,3 +615,27 @@ export function IconSliders({ className = 'ui-icon', size = defaultSize }: IconP
     </svg>
   )
 }
+
+/** Save to try. The heart means Favorite, in your own cellar only. */
+export function IconBookmark({
+  className = 'ui-icon',
+  size = defaultSize,
+  filled = false,
+}: IconProps & { filled?: boolean }) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M6.5 3.5h11a1 1 0 0 1 1 1V20.5L12 16l-6.5 4.5V4.5a1 1 0 0 1 1-1z" />
+    </svg>
+  )
+}

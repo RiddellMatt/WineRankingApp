@@ -185,7 +185,8 @@ export const check = async () => {
       await page.getByRole('button', { name: 'View cellar' }).nth(1).waitFor({ state: 'detached' })
 
       // A friend is still removed with the words for a friend.
-      await page.getByRole('button', { name: 'Remove' }).click()
+      await page.getByRole('button', { name: 'Remove or block Alex Moreau' }).click()
+      await page.getByRole('menuitem', { name: 'Remove friend' }).click()
       await dialog.waitFor()
       assert.equal(await dialog.getByRole('heading').innerText(), 'Remove this friend?', where)
       await dialog.getByRole('button', { name: 'Cancel' }).click()

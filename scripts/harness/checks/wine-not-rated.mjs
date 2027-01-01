@@ -7,9 +7,7 @@ export const name = 'a tried wine with no score: "Not rated" on its card, "Rate 
 
 const PORT = '10 Year Old Tawny Port'
 const FRIEND = '33333333-0000-4000-8000-000000000001'
-const DASH = '—'
 const TWO_TRIED = [wineRow(0, 'tried', FRIEND, NOW), wineRow(11, 'tried', FRIEND, NOW)]
-/** Their cellar shows what they want to try only while they've tried nothing. */
 const ONE_TO_TRY = [wineRow(0, 'wishlist', FRIEND, NOW)]
 const friendWith = (friendWines) => ({
   'GET /rest/v1/friendships': [{ id: '33333333-0000-4000-8000-000000000011', requester_id: USER_ID, addressee_id: FRIEND, status: 'accepted', created_at: new Date(NOW).toISOString() }],
@@ -18,6 +16,8 @@ const friendWith = (friendWines) => ({
 })
 
 const card = (page, wine) => page.locator('.wine-card', { hasText: wine })
+/** In a friend's cellar: a row of its own (#1018). */
+const row = (page, wine) => page.locator('.cellar-row', { hasText: wine })
 const sheet = (page) => page.locator('.wine-detail-sheet')
 const noZero = async (page, where) => assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /(^|[^\d.])0(\.0)?\/10/, `${where}: 0/10`)
 async function openFriend(page) {
@@ -32,11 +32,11 @@ const fits = async (locator, where) => assert.equal(
     return part.width > 0 && (part.right > whole.right + 0.5 || part.left < whole.left - 0.5)
   }).map((el) => el.textContent).join(', ')), '', `${where}: cut off`)
 
-/** At 150% text the words take no more width than the heart under them, as main's dash did, so the name keeps its room. */
-async function leavesTheName(wine, look, where) {
+/** At 150% text the words take no more width than the control under them, as main's dash did, so the name keeps its room. */
+async function leavesTheName(wine, look, where, words = '.wine-side', control = '.wine-favorite-btn') {
   if (look.textScale !== 150) return
-  const [side, heart] = await wine.evaluate((box) => ['.wine-side', '.wine-favorite-btn'].map((part) => box.querySelector(part).getBoundingClientRect().width))
-  assert.ok(side <= heart + 0.5, `${where}: "Not rated" takes ${side}px of the card, the heart ${heart}px`)
+  const [side, under] = await wine.evaluate((box, parts) => parts.map((part) => box.querySelector(part).getBoundingClientRect().width), [words, control])
+  assert.ok(side <= under + 0.5, `${where}: "Not rated" takes ${side}px of the card, the control under it ${under}px`)
 }
 
 export const check = async () => {
@@ -82,11 +82,12 @@ export const check = async () => {
       await form.locator('.wine-form-submit').click()
       await form.waitFor({ state: 'detached' })
 
-      // Its first 10 takes first place, so the share card comes up by itself: close it.
-      const share = page.locator('.share-sheet-panel')
-      await share.waitFor()
-      await share.getByRole('button', { name: 'Cancel' }).click()
-      await share.waitFor({ state: 'detached' })
+      // Its first score shows where it ranks, as for a wine scored while adding (#1118).
+      const reveal = page.locator('.rank-reveal-panel')
+      await reveal.getByText('Your new #1', { exact: true }).waitFor()
+      assert.equal(await page.locator('.share-sheet-panel').count(), 0, where)
+      await reveal.getByRole('button', { name: 'Done' }).click()
+      await reveal.waitFor({ state: 'detached' })
       assert.equal(await port.locator('.rank-badge').innerText(), '1', where)
       assert.match(await port.locator('.wine-side').innerText(), /^10\/10/, where)
       await port.locator('.wine-main').click()
@@ -96,12 +97,19 @@ export const check = async () => {
       await sheet(page).waitFor({ state: 'detached' })
 
       await openFriend(page)
-      await port.waitFor()
-      assert.equal(await port.locator('.wine-side p').innerText(), 'Not rated', `${where}, friend`)
-      await leavesTheName(port, look, `${where}, friend`)
-      assert.deepEqual(await page.locator('.wine-card .rank-badge').allInnerTexts(), ['1', '–'], `${where}, friend: no rank without a score`)
+      const theirs = row(page, PORT)
+      await theirs.waitFor()
+      const words = theirs.locator('.cellar-row-side > :first-child')
+      assert.equal(await words.innerText(), 'Not rated', `${where}, friend`)
+      await fits(theirs, `${where}, friend`)
+      await leavesTheName(theirs, look, `${where}, friend`, '.cellar-row-side > :first-child', '.cellar-row-side > :last-child')
+      // Their one scored wine leads as number one; the other has no rank, because it has no score.
+      assert.match(await page.locator('.cellar-best').innerText(), /number one/, `${where}, friend`)
+      assert.equal(await page.locator('.cellar-row').count(), 2, `${where}, friend`)
+      assert.equal(await theirs.locator('.cellar-row-rank').innerText(), '', `${where}, friend: no rank without a score`)
+      assert.equal(await theirs.locator('.cellar-row-score').count(), 0, `${where}, friend`)
       await noZero(page, `${where}, friend`)
-      await port.locator('.wine-main').click()
+      await theirs.locator('.cellar-row-open').click()
       assert.match(await summary.innerText(), /^Not rated yet/, `${where}, friend`)
       assert.equal(await sheet(page).getByRole('button', { name: 'Rate it' }).count(), 0, `${where}, friend`)
       await shot(page, '4-friend')
@@ -113,11 +121,11 @@ export const check = async () => {
 
   await withApp({ account: 'pro', routes: friendWith(ONE_TO_TRY) }, async (page) => {
     await openFriend(page)
-    const toTry = card(page, 'Brunello di Montalcino')
+    const toTry = row(page, 'Brunello di Montalcino')
     await toTry.waitFor()
-    assert.equal(await toTry.locator('.wine-rating').innerText(), DASH, "a friend's wine to try is unchanged")
-    assert.doesNotMatch(await toTry.innerText(), /Not rated/)
-    await toTry.locator('.wine-main').click()
+    assert.equal(await toTry.locator('.score-text').count(), 0, "a friend's wine to try has no score")
+    assert.doesNotMatch(await toTry.innerText(), /Not rated|\d\/10/)
+    await toTry.locator('.cellar-row-open').click()
     await sheet(page).waitFor()
     assert.doesNotMatch(await sheet(page).innerText(), /Not rated|Rate it/)
   })
