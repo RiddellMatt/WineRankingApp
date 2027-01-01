@@ -214,6 +214,69 @@ export const check = async () => {
       await sound(page, 'no friends, nothing scored')
       await shot(page, '5-example')
     })
+
+    // What moved behind a menu still goes all the way to the account, for the right person and wine.
+    const sent = []
+    const noted = (what, answer = { status: 201, body: '' }) => ({ url, body }) => {
+      sent.push([what, body && (Array.isArray(body) ? body[0] : body), url.searchParams.get('id')])
+      return answer
+    }
+    const people = routes([MAYA, THEO])
+    people['GET /rest/v1/friendships'].push({ id: id(899), requester_id: TAGGED, addressee_id: USER_ID, status: 'pending', created_at: new Date(NOW - DAY).toISOString() })
+    await open({
+      routes: {
+        ...people,
+        'POST /rest/v1/activity_reactions': noted('react'),
+        'POST /rest/v1/activity_milestone_reactions': noted('react to badge'),
+        'POST /rest/v1/user_reports': noted('report'),
+        'POST /rest/v1/user_blocks': noted('block'),
+        'PATCH /rest/v1/friendships': noted('answer', { status: 204, body: '' }),
+        'DELETE /rest/v1/friendships': noted('remove', { status: 204, body: '' }),
+      },
+    }, async (page) => {
+      const until = async (what) => {
+        for (let tries = 0; tries < 100 && !sent.some(([kind]) => kind === what); tries++) await page.waitForTimeout(50)
+        return sent.find(([kind]) => kind === what) ?? assert.fail(`${where}: nothing sent for "${what}"`)
+      }
+      const choose = (item) => page.getByRole('menuitem', { name: item }).click()
+      const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'))
+      const morgon = post(page, 'Morgon')
+      await morgon.getByRole('button', { name: 'React' }).click()
+      await morgon.locator('.post-reaction').first().click()
+      const [, reaction] = await until('react')
+      assert.deepEqual([reaction.target_user_id, reaction.target_wine_id], [MAYA, MAYAS[0].id], where)
+      await morgon.locator('.post-reaction.is-mine').waitFor()
+      const badge = post(page, 'Grape Explorer')
+      await badge.getByRole('button', { name: 'React' }).click()
+      await badge.locator('.post-reaction').first().click()
+      await until('react to badge')
+
+      await morgon.getByRole('button', { name: /^Save to try/ }).click()
+      await morgon.getByText('Saved to try', { exact: true }).waitFor()
+
+      await morgon.locator('.more-menu-trigger').click()
+      await choose('Report Maya Chen')
+      await dialog.getByText('Spam').click()
+      await dialog.getByRole('button', { name: 'Submit report' }).click()
+      const [, report] = await until('report')
+      assert.deepEqual([report.target_user_id, report.wine_id, report.reason], [MAYA, MAYAS[0].id, 'spam'], where)
+      await dialog.locator('.btn.primary').click()
+      await dialog.waitFor({ state: 'detached' })
+
+      await manage(page)
+      await page.getByRole('button', { name: 'Accept' }).click()
+      const [, answer, request] = await until('answer')
+      assert.deepEqual([answer.status, request], ['accepted', `eq.${id(899)}`], where)
+      await page.getByRole('button', { name: 'Remove or block Theo Hughes' }).click()
+      await choose('Remove friend')
+      await dialog.getByRole('button', { name: 'Remove' }).click()
+      assert.equal((await until('remove'))[2], `eq.${id(801)}`, where)
+      await dialog.waitFor({ state: 'detached' })
+      await page.getByRole('button', { name: 'Remove or block Maya Chen' }).click()
+      await choose('Block Maya Chen')
+      await dialog.getByRole('button', { name: 'Block' }).click()
+      assert.equal((await until('block'))[1].blocked_id, MAYA, where)
+    })
   }
   const shows = [...looks]
   await Promise.all([0, 1].map(async () => {
