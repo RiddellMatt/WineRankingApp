@@ -912,9 +912,14 @@ function proSheet(): Reading[] {
   const readings: Reading[] = []
   // Wherever the sheet stands by then: coming back online can move it.
   if (how.startsWith('back')) readings.push({ check: `pro-close:${how}`, problems: always, facts: `${facts} scrolled=${sheet.scrollTop.toFixed(0)}` })
-  if (plansMoved) readings.push({ check: `pro-chose:${plansMoved.plan}:${how}`, problems: [Math.abs(plansMoved.by) > 0.5 && `the plans moved ${plansMoved.by.toFixed(1)}px`, ...always], facts })
+  // The sheet scrolls to keep the plans where they were, and WebKit scrolls by whole pixels: up to 1px is left over (0.7 on iOS 16.4).
+  if (plansMoved) readings.push({ check: `pro-chose:${plansMoved.plan}:${how}`, problems: [Math.abs(plansMoved.by) > 1 && `the plans moved ${plansMoved.by.toFixed(1)}px`, ...always], facts })
   const parts = `pro-parts:${how}`
-  if (!partsSaid.has(parts) && all('.pro-paywall-timeline li', sheet).length > 0) readings.push({ check: parts, problems: [wrongPrices, ...priceProblems(sheet), ...proParts(sheet)], facts })
+  if (!partsSaid.has(parts) && all('.pro-paywall-timeline li', sheet).length > 0) {
+    readings.push({ check: parts, problems: [wrongPrices, ...priceProblems(sheet), ...proParts(sheet)], facts })
+    // The rest comes with the next reading: right after that scroll and back, iOS 16.4 doesn't find the sticky arrow where it stands.
+    return readings
+  }
   const seen = plans.getBoundingClientRect()
   if (sheet.scrollTop < 1) {
     // Somebody has to see that there is more: the arrow, unless the prices are there already.

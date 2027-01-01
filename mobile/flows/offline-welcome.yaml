@@ -57,43 +57,42 @@ appId: com.northline.decanti
           end: "50%,40%"
           duration: 1500
 - tapOn: "App tour.*"
+# Each step by the name of its card. "1 of 6" can't be found: iOS lists it as three texts, "1", "OF" and "6".
 - extendedWaitUntil:
-    visible: "1 of 6"
+    visible: "Your cellar, .*dialog"
     timeout: 15000
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline').ok}
-- extendedWaitUntil:
-    visible: "You.re offline\\. Some things won.t load.*"
-    timeout: 15000
-# On to the next step only once this one was measured.
+# The pill's text can't be waited for here: iOS lists nothing behind the open guide. The app measures the pill itself,
+# and the flow goes on to the next step only once it did.
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:1').ok}
 - takeScreenshot: guide-1
 - tapOn: "Next"
 - extendedWaitUntil:
-    visible: "2 of 6"
+    visible: "Want to try, .*dialog"
     timeout: 15000
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:2').ok}
 - tapOn: "Next"
 - extendedWaitUntil:
-    visible: "3 of 6"
+    visible: "Social, .*dialog"
     timeout: 15000
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:3').ok}
 - tapOn: "Next"
 - extendedWaitUntil:
-    visible: "4 of 6"
+    visible: "Add a bottle, .*dialog"
     timeout: 15000
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:4').ok}
 - tapOn: "Next"
 - extendedWaitUntil:
-    visible: "5 of 6"
+    visible: "More, .*dialog"
     timeout: 15000
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:5').ok}
 - tapOn: "Next"
 - extendedWaitUntil:
-    visible: "6 of 6"
+    visible: "Scan your first wine, .*dialog"
     timeout: 15000
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline&after-seen=guide-offline:6').ok}
 - takeScreenshot: guide-6
 - tapOn: "Not now"
 - extendedWaitUntil:
-    notVisible: "6 of 6"
+    notVisible: "Scan your first wine, .*dialog"
     timeout: 15000
