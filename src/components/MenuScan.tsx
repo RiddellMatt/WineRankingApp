@@ -73,7 +73,7 @@ import type { ShareWineCardInput } from '../lib/shareWineCard'
 import { ScanPourOverlay } from './ScanPourOverlay'
 import { ShareWineCardSheet } from './ShareWineCardSheet'
 import type { PhotoSource } from './Viewfinder'
-import { IconCamera, IconChevron, IconHeart } from './icons/UiIcons'
+import { IconBookmark, IconCamera, IconChevron } from './icons/UiIcons'
 
 /** What the Add tab's frame needs from menu and shelf scans. */
 export interface FinderControls {
@@ -991,7 +991,7 @@ export function MenuScan({
                         disabled={saved || saving}
                         onClick={() => handleSaveToWishlist(m, key)}
                       >
-                        <IconHeart size={16} filled={saved} />
+                        <IconBookmark size={16} filled={saved} />
                         {saved ? SAVED_LABEL : saving ? 'Saving…' : pro ? 'Save to try' : 'Save · Pro'}
                       </button>
                       {/* Secondary actions read as links under the two buttons. */}
