@@ -608,6 +608,7 @@ async function plainSheets(options, where) {
       await button(page, /^Friends/).click()
       await button(page, 'View cellar').click()
       await page.locator('.friend-cellar-safety button').first().click()
+      await page.getByRole('menuitem', { name: /^Report/ }).click()
       await page.locator('.report-sheet').waitFor()
     }
     await open()

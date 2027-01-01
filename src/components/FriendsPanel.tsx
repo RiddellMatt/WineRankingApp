@@ -1,9 +1,12 @@
 import { track } from '../lib/analytics'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { postsAfterRefresh } from '../lib/pullToRefresh'
 import { ActivityFeed } from './ActivityFeed'
 import { Avatar } from './Avatar'
-import { IconCheck } from './icons/UiIcons'
+import { FeedInvite } from './FeedInvite'
+import { InviteButtons } from './InviteButtons'
+import { MoreMenu } from './MoreMenu'
+import { IconChevron } from './icons/UiIcons'
 import { PullRefreshIndicator } from './PullToRefresh'
 import { usePullToRefresh } from './usePullToRefresh'
 import {
@@ -21,6 +24,10 @@ import {
 } from '../lib/activityFeed'
 import { blockUser, listMyBlocks, unblockUser, type BlockedPerson } from '../lib/blocksDb'
 import type { FriendsRead } from '../lib/friendCircle'
+import type { FriendWine } from '../lib/friendRatings'
+import { compareByRank, compositeScore } from '../lib/ranking'
+import { formatScore, scoreTextStyle } from '../lib/scoreScale'
+import { bothRated, bottleTitle, scoreFinder, sharedScores } from '../lib/scoresTogether'
 import {
   acceptedFriendIds,
   messageLine,
@@ -54,6 +61,7 @@ import { referralInviteUrl, shareReferralInvite } from '../lib/referrals'
 import type { RankingPreference, Wine } from '../types'
 import { askConfirm, dismissToast, failureMessage, showError } from '../lib/feedback'
 import { LoadError } from './LoadError'
+import type { ScorePerson } from './ScoreLine'
 
 interface Props {
   userId: string
@@ -61,9 +69,15 @@ interface Props {
   onViewCellar: (friendId: string, friendName: string, avatarUrl?: string) => void
   onSaveToWishlist?: (wine: Wine, friendName: string) => void | Promise<void>
   onAddToCellar?: (wine: Wine) => void
-  isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
+  isInCellar?: (wine: Wine) => boolean
   isWishlistSaved?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
   savingWishlistKey?: string | null
+  /** Your own cellar, to put your scores beside theirs. */
+  viewerWines: Wine[]
+  /** You, for the picture beside your score. */
+  viewer: ScorePerson
+  /** Your friends' tried wines, as the app last read them. */
+  friendWines: FriendWine[]
   /** A friend list was read: how many friends, the read it came from, and the list. */
   onFriendshipsChanged: (friendCount: number, read: FriendsRead, rows: Friendship[]) => void
   /** Called before each friend list read, so an older answer can't undo a block (#738). */
@@ -95,12 +109,14 @@ function FriendIdentity({
   userId,
   fallbackLabel,
   address,
+  children,
 }: {
   friendship: Friendship
   userId: string
   fallbackLabel?: string
   /** Only for requests you sent: what you typed, kept on this phone. */
   address?: string
+  children?: ReactNode
 }) {
   const name = friendDisplayLabel(friendship.friend, fallbackLabel ?? 'Someone')
   const friend = friendship.friend
@@ -113,10 +129,12 @@ function FriendIdentity({
         avatarUrl={friend?.avatarUrl}
         seed={otherId}
         size="sm"
+        decorative
       />
       <div className="friends-identity">
         <span className="friends-name">{name}</span>
         {address && <span className="friends-email">{address}</span>}
+        {children}
       </div>
     </div>
   )
@@ -131,6 +149,9 @@ export function FriendsPanel({
   isInCellar,
   isWishlistSaved,
   savingWishlistKey = null,
+  viewerWines,
+  viewer,
+  friendWines,
   onFriendshipsChanged,
   startFriendsRead,
   onFriendGone,
@@ -553,6 +574,32 @@ export function FriendsPanel({
     }
   }
 
+  /** What each friend's row says: their best bottle, and how many you have both rated. */
+  const cellarsByFriend = useMemo(() => {
+    const yourScoreFor = scoreFinder(viewerWines, rankingPreference)
+    const byFriend = new Map<string, Wine[]>()
+    for (const { friendId, wine } of friendWines) byFriend.set(friendId, [...(byFriend.get(friendId) ?? []), wine])
+    return new Map(
+      [...byFriend].map(([id, wines]) => {
+        const [best] = wines
+          .filter((wine) => compositeScore(wine, rankingPreference) > 0)
+          .sort((a, b) => compareByRank(a, b, rankingPreference))
+        return [id, { best, shared: sharedScores(wines, yourScoreFor, rankingPreference).length }]
+      }),
+    )
+  }, [friendWines, viewerWines, rankingPreference])
+
+  const inviteButtons = (label: string) => (
+    <InviteButtons
+      label={label}
+      code={inviteCode}
+      copied={linkCopied}
+      message={inviteMessage}
+      onShare={() => void handleShareInvite()}
+      onCopy={() => void handleCopyInvite()}
+    />
+  )
+
   return (
     <div className="friends-panel">
       <section className="friends-tabs" aria-label="Friends views">
@@ -599,51 +646,19 @@ export function FriendsPanel({
           <ActivityFeed
             events={posts}
             viewerId={userId}
+            viewer={viewer}
             rankingPreference={rankingPreference}
             loading={activityLoading || !friendshipsLoaded}
             emptyHint={feedEmptyHint}
             emptyContent={
               friendshipsLoaded && friendIds.length === 0 ? (
-                <section className="feed-invite" aria-labelledby="feed-invite-title">
-                  <h2 id="feed-invite-title" className="feed-invite-title">
-                    Rank wines with friends
-                  </h2>
-                  <p className="feed-invite-lead">
-                    See what your friends are drinking, how they rate it, and save their best bottles to try.
-                  </p>
-                  {inviteCode ? (
-                    <div className="feed-invite-actions">
-                      <button type="button" className="btn primary" onClick={() => void handleShareInvite()}>
-                        Invite friends
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn ghost invite-copy-btn ${linkCopied ? 'is-copied' : ''}`}
-                        onClick={() => void handleCopyInvite()}
-                      >
-                        {linkCopied ? (
-                          <>
-                            <IconCheck size={18} />
-                            Copied
-                          </>
-                        ) : (
-                          'Copy link'
-                        )}
-                        <span className="visually-hidden" aria-live="polite">
-                          {linkCopied ? 'Invite link copied' : ''}
-                        </span>
-                      </button>
-                    </div>
-                  ) : null}
-                  {inviteMessage && (
-                    <p className={inviteMessage === 'Invite link copied.' ? 'auth-info' : 'form-error'}>
-                      {inviteMessage}
-                    </p>
-                  )}
-                  <button type="button" className="link-btn feed-invite-email" onClick={() => setTab('manage')}>
-                    Add someone by email
-                  </button>
-                </section>
+                <FeedInvite
+                  wines={viewerWines}
+                  viewer={viewer}
+                  rankingPreference={rankingPreference}
+                  actions={inviteButtons('Invite friends')}
+                  onAddByEmail={() => setTab('manage')}
+                />
               ) : undefined
             }
             reactionsEnabled={friendIds.length > 0}
@@ -653,6 +668,8 @@ export function FriendsPanel({
             isInCellar={isInCellar}
             isWishlistSaved={isWishlistSaved}
             savingWishlistKey={savingWishlistKey}
+            viewerWines={viewerWines}
+            friendWines={friendWines}
             onToggleReaction={handleToggleReaction}
             togglingReactionKey={togglingReactionKey}
           />
@@ -669,7 +686,7 @@ export function FriendsPanel({
                     <FriendIdentity friendship={f} userId={userId} />
                     <div className="friends-row-actions">
                       <button
-                        className="btn primary small"
+                        className="btn small friends-accept"
                         onClick={() => handleRespond(f.id, 'accepted')}
                       >
                         Accept
@@ -686,89 +703,6 @@ export function FriendsPanel({
               </ul>
             </section>
           )}
-
-          <section className="friends-invite">
-            <h2>Invite a friend</h2>
-            <p className="friends-hint">
-              Share your link. It fills in your code. After they rate a wine, they get extra menu
-              scans. You get a month of Pro when they subscribe.
-            </p>
-            {inviteCode ? (
-              <>
-                <p className="friends-invite-code">{inviteCode}</p>
-                {qualifiedReferralCount > 0 && (
-                  <p className="friends-hint">
-                    {qualifiedReferralCount === 1
-                      ? '1 friend has joined with your invite.'
-                      : `${qualifiedReferralCount} friends have joined with your invite.`}
-                  </p>
-                )}
-                <div className="friends-invite-actions">
-                  <button type="button" className="btn primary" onClick={() => void handleShareInvite()}>
-                    Share invite
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn ghost invite-copy-btn ${linkCopied ? 'is-copied' : ''}`}
-                    onClick={() => void handleCopyInvite()}
-                  >
-                    {linkCopied ? (
-                      <>
-                        <IconCheck size={18} />
-                        Copied
-                      </>
-                    ) : (
-                      'Copy link'
-                    )}
-                    <span className="visually-hidden" aria-live="polite">
-                      {linkCopied ? 'Invite link copied' : ''}
-                    </span>
-                  </button>
-                </div>
-              </>
-            ) : (
-              <p className="friends-hint">Your invite code will show here once your profile loads.</p>
-            )}
-            {inviteMessage && (
-              <p className={inviteMessage === 'Invite link copied.' ? 'auth-info' : 'form-error'}>
-                {inviteMessage}
-              </p>
-            )}
-          </section>
-
-          <section className="friends-add">
-            <h2>Add a friend</h2>
-            <p className="friends-hint">Invite with their Decanti sign-in email.</p>
-            <div className="friends-add-row">
-              <input
-                type="email"
-                placeholder="friend@example.com"
-                value={email}
-                enterKeyHint="send"
-                autoComplete="email"
-                onChange={(e) => setEmail(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    handleAddFriend()
-                  }
-                }}
-              />
-              <button
-                className="btn primary"
-                disabled={busy || !email.trim()}
-                onClick={handleAddFriend}
-              >
-                Send request
-              </button>
-            </div>
-            {info && <p className="auth-info">{info.text}</p>}
-            {error && (
-              <p className="form-error" ref={formErrorRef}>
-                {error}
-              </p>
-            )}
-          </section>
 
           {outgoing.length > 0 && (
             <section className="friends-section">
@@ -789,44 +723,124 @@ export function FriendsPanel({
             </section>
           )}
 
-          <section className="friends-section">
-            <h3>Your friends</h3>
-            {friends.length === 0 ? (
-              <p className="friends-empty">No friends yet. Share your invite, or add someone by email.</p>
-            ) : (
+          {friends.length > 0 && (
+            <section className="friends-section">
+              <h3>Your friends</h3>
               <ul className="friends-list">
                 {friends.map((f) => {
                   const name = friendDisplayLabel(f.friend, 'Friend')
                   const friendId = otherPersonId(f, userId)
+                  const { best, shared = 0 } = cellarsByFriend.get(friendId) ?? {}
+                  const score = best ? compositeScore(best, rankingPreference) : 0
                   return (
-                    <li className="friends-row" key={f.id}>
-                      <FriendIdentity friendship={f} userId={userId} fallbackLabel="Friend" />
-                      <div className="friends-row-actions">
-                        <button
-                          className="btn primary small"
-                          onClick={() => onViewCellar(friendId, name, f.friend?.avatarUrl)}
-                        >
-                          View cellar
-                        </button>
-                        <button className="btn ghost small" onClick={() => handleBlock(friendId, name, f.friend?.avatarUrl)}>
-                          Block
-                        </button>
-                        <button className="btn ghost small" onClick={() => handleRemove(f.id, friendId)}>
-                          Remove
-                        </button>
-                      </div>
+                    <li className="friends-row is-friend" key={f.id}>
+                      <button
+                        type="button"
+                        className="friends-open"
+                        onClick={() => onViewCellar(friendId, name, f.friend?.avatarUrl)}
+                      >
+                        <FriendIdentity friendship={f} userId={userId} fallbackLabel="Friend">
+                          <span className="visually-hidden">. View cellar. </span>
+                          {best ? (
+                            // The score stands against the wine's name, under words that say whose favourite it is.
+                            <span className="friends-best">
+                              <span className="friends-best-label">Their number one </span>
+                              <span className="friends-best-wine">
+                                <b className="score-text" style={scoreTextStyle(score)}>
+                                  {formatScore(score)}
+                                </b>
+                                <span className="visually-hidden"> out of 10, </span>
+                                <span>{bottleTitle(best)}</span>
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="friends-best" aria-hidden="true">
+                              View cellar
+                            </span>
+                          )}
+                          {shared > 0 && <span className="friends-shared">{bothRated(shared)}</span>}
+                        </FriendIdentity>
+                        <IconChevron size={18} />
+                      </button>
+                      <MoreMenu
+                        label={`Remove or block ${name}`}
+                        actions={[
+                          { label: 'Remove friend', onSelect: () => void handleRemove(f.id, friendId) },
+                          {
+                            label: `Block ${name}`,
+                            onSelect: () => void handleBlock(friendId, name, f.friend?.avatarUrl),
+                            destructive: true,
+                          },
+                        ]}
+                      />
                     </li>
                   )
                 })}
               </ul>
+            </section>
+          )}
+
+          <section className="friends-invite">
+            <h3>Invite a friend</h3>
+            <p className="friends-hint">
+              Share your link. It fills in your code. After they rate a wine, they get extra menu
+              scans. You get a month of Pro when they subscribe.
+            </p>
+            {inviteCode ? (
+              <p className="friends-invite-line">
+                Your code <span className="friends-invite-code">{inviteCode}</span>
+              </p>
+            ) : (
+              <p className="friends-hint">Your invite code will show here once your profile loads.</p>
+            )}
+            {inviteCode && qualifiedReferralCount > 0 && (
+              <p className="friends-hint">
+                {qualifiedReferralCount === 1
+                  ? '1 friend has joined with your invite.'
+                  : `${qualifiedReferralCount} friends have joined with your invite.`}
+              </p>
+            )}
+            {inviteButtons('Share invite')}
+          </section>
+
+          <section className="friends-add">
+            <h3>Add a friend</h3>
+            <p className="friends-hint">Invite with their Decanti sign-in email.</p>
+            <div className="friends-add-row">
+              <input
+                type="email"
+                aria-label="Their Decanti sign-in email"
+                placeholder="friend@example.com"
+                value={email}
+                enterKeyHint="send"
+                autoComplete="email"
+                onChange={(e) => setEmail(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    handleAddFriend()
+                  }
+                }}
+              />
+              <button
+                className="btn ghost"
+                disabled={busy || !email.trim()}
+                onClick={handleAddFriend}
+              >
+                Send request
+              </button>
+            </div>
+            {info && <p className="auth-info">{info.text}</p>}
+            {error && (
+              <p className="form-error" ref={formErrorRef}>
+                {error}
+              </p>
             )}
           </section>
 
-          <section className="friends-section">
-            <h3>Blocked</h3>
-            {blocked.length === 0 ? (
-              <p className="friends-empty">No one is blocked.</p>
-            ) : (
+          {blocked.length > 0 && (
+            <section className="friends-section">
+              <h3>Blocked</h3>
               <ul className="friends-list">
                 {blocked.map((person) => (
                   <li className="friends-row" key={person.id}>
@@ -847,8 +861,8 @@ export function FriendsPanel({
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
+            </section>
+          )}
         </>
       )}
 
