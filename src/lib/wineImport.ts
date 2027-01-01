@@ -1,6 +1,6 @@
 import { VARIETALS } from '../scanner'
 import { lookupTaste } from '../tasteData'
-import { findPhrase } from '../textMatch'
+import { containsPhrase, findPhrase } from '../textMatch'
 import type { Wine, WineType } from '../types'
 import { containsBlockedPhrase } from './contentFilter'
 import { snapScore } from './scoreScale'
@@ -42,6 +42,10 @@ export interface ImportPreview {
   scale: Scale | null
   /** Ids of the wines whose price is there but can't be read: it is left blank. */
   unreadPrices: string[]
+  /** Ids of the wines saved as Red only because nothing in the file says what they are (#998). */
+  unknownTypes: string[]
+  /** The file says how many bottles there are, which isn't imported (#998). */
+  bottleCounts: boolean
   /** Wines already in the cellar, rated in the file or not. */
   duplicates: number
   /** Rows without a wine name. */
@@ -115,8 +119,21 @@ export const IMPORT_ERROR_MESSAGES: Record<ImportError, string> = {
     "That's a Numbers file. In Numbers, choose File → Export To → Excel or CSV, then pick the new file.",
 }
 
-export function unreadableRatingsMessage(example: string): string {
-  return `We couldn't read the ratings in that file, such as “${example}”. Use numbers out of 5, 10 or 100, or write scores out of 20 like 18/20.`
+/** `asked`: on the step that asks which column is which, where the way on without ratings is a choice, not the file. */
+export function unreadableRatingsMessage(example: string, asked: boolean): string {
+  const without = asked
+    ? "Or pick “They aren't in this file” to add them without ratings."
+    : 'Or empty that column to add the wines without ratings, then rate them in Decanti.'
+  return `We couldn't read the ratings in that file, such as “${example}”. Use numbers out of 5, 10 or 100, or write scores out of 20 like 18/20. ${without}`
+}
+
+/** Which wines are saved as Red for want of anything better, by name (#998). Null when there are none. */
+export function unknownTypesMessage(names: readonly string[]): string | null {
+  if (names.length === 0) return null
+  const shown = names.slice(0, 3).map((name) => cut(name, 48))
+  if (names.length === 1) return `1 wine doesn't say what kind it is, so it'll be saved as Red: ${shown[0]}. You can change it with Edit.`
+  const last = names.length > 3 ? `${(names.length - 3).toLocaleString()} more` : shown.pop()
+  return `${names.length.toLocaleString()} wines don't say what kind they are, so they'll be saved as Red: ${shown.join(', ')} and ${last}. You can change each one with Edit.`
 }
 
 /** Most wines one import takes. */
@@ -486,6 +503,27 @@ function isCountTitle(title: string): boolean {
 /** Money, or bottles counted in another language: such a column is asked about at most, never filled in (#982). */
 const MONEY_OR_QUANTITY_WORD =
   /^(?:price|cost|value|valuation|paid|worth|msrp|amount|total|eur|usd|gbp|chf|prix|valeur|prezzo|valore|costo|preis|wert|kosten|precio|valor|coste|preco|custo|bottiglie|bouteilles|flaschen|botellas|garrafas|stuck)$/i
+
+/** Bottles, counted: "TotalQuantity", "Bottles", "Anzahl Flaschen", "Qté". */
+const BOTTLE_COUNT_WORD =
+  /^(?:qty|qt[ead]|quantit\p{L}*|quantidades?|anzahl|menge|cantidad(?:es)?|bottles|bottiglie|bouteilles|flaschen|botellas|garrafas|stuck)$/iu
+/** With one of those, the column holds something else: "Number of bottles rated", "Anzahl Bewertungen", "Bottles cost", "Bottles bin". */
+const NOT_BOTTLE_COUNT_WORD =
+  /^(?:ids?|reviews?|votes?|ratings?|voti|votos|bins?|racks?|shelf|shelves|locations?|sizes?|volumes?|ml|cl|prices?|cost|value|paid|eur|usd|gbp|chf|prix|valeur|prezzo|valore|costo|preis|wert|kosten|precio|valor|coste|preco|custo)$/i
+
+/** A title that says the column is how many bottles there are (#998). */
+function isBottleCountTitle(title: string): boolean {
+  const words = titleWords(title)
+  if (/[$€£¥]/.test(title) || isRatingTitle(title)) return false
+  if (words.some((word) => NOT_BOTTLE_COUNT_WORD.test(word) || NOTE_OR_RATING.test(word))) return false
+  return words.some((word) => BOTTLE_COUNT_WORD.test(word)) || /\bbottle count\b/i.test(words.join(' '))
+}
+
+/** "3", "2.0", "x6", "12 bottles". Not "750 ml". */
+function isSomeBottles(cell: string): boolean {
+  const match = /^x?\s*(\d+(?:[.,]\d+)?)\s*(\p{L}*)\.?$/iu.exec(cell)
+  return match != null && Number(match[1].replace(',', '.')) > 0 && !/^(?:ml|cl|l|lit(?:er|re)s?)$/i.test(match[2])
+}
 
 function isMoneyOrQuantityTitle(title: string): boolean {
   return !isRatingTitle(title) && (/[$€£¥]/.test(title) || titleWords(title).some((word) => MONEY_OR_QUANTITY_WORD.test(word)))
@@ -894,10 +932,14 @@ function readingScore(reading: RatingReading, scale: Scale | null): number | nul
   return onDecantiScale((low + high) / 2, scale)
 }
 
+function cut(text: string, longest: number): string {
+  const letters = [...text]
+  return letters.length > longest ? `${letters.slice(0, longest - 1).join('').trimEnd()}…` : text
+}
+
 /** A cell as quoted on screen: long ones are cut. */
 function quoted(cell: string): string {
-  const letters = [...cell]
-  return letters.length > 24 ? `${letters.slice(0, 23).join('').trimEnd()}…` : cell
+  return cut(cell, 24)
 }
 
 function pad(n: number): string {
@@ -1040,6 +1082,22 @@ export function importWineType(...parts: string[]): WineType | undefined {
   if (/white|blanc|bianco/.test(text)) return 'White'
   if (/\bred\b|rouge|rosso|tinto/.test(text)) return 'Red'
   return undefined
+}
+
+/** Colours in German and Portuguese. Whole words: a Weißherbst is a rosé. */
+const COLOUR_CELL_WORDS: [string, WineType][] = [
+  ['branco', 'White'],
+  ['weiss', 'White'],
+  ['weiß', 'White'],
+  ['weisswein', 'White'],
+  ['weißwein', 'White'],
+  ['rotwein', 'Red'],
+]
+
+/** A Type or Color cell, which may be in another language (#998). Only there: in a name or a style these words say less. */
+function cellWineType(text: string): WineType | undefined {
+  if (['schaumwein', 'espumoso'].some((word) => containsPhrase(text, word))) return 'Sparkling'
+  return importWineType(text) ?? findPhrase(text, COLOUR_CELL_WORDS)?.[1]
 }
 
 function titleCase(value: string): string {
@@ -1246,6 +1304,9 @@ export function parseWineTable(
   const unreadableRatings = new Map<string, { draft: Pick<Wine, 'name' | 'winery' | 'vintage'>; example: string }>()
   const rated = new Set<string>()
   const unreadPriceIds = new Set<string>()
+  const unknownTypeIds = new Set<string>()
+  /** What the first row of a wine that says its type says, for a wine whose own row doesn't. */
+  const saidTypes = new Map<string, WineType>()
   type Entry = { wine: Wine; tastings: { triedOn: string | null; score: number; notes: string }[]; notesRemoved: number }
   const byIdentity = new Map<string, Entry>()
   /** Wines with a row without a rating. The ones that aren't in `rated` or `unreadableRatings` too can go in unrated. */
@@ -1277,12 +1338,13 @@ export function parseWineTable(
     const varietal =
       (varietalText ? { name: varietalText } : undefined) ?? findVarietal(style, name)
     const typeText = `${cell(row, 'type')} ${cell(row, 'color')}`
-    const type: WineType =
-      importWineType(typeText) ??
+    const saidType =
+      cellWineType(typeText) ??
       importWineType(style) ??
       guessWineType(name, varietal?.name, style) ??
-      findVarietal(varietal?.name ?? '', name)?.type ??
-      'Red'
+      findVarietal(varietal?.name ?? '', name)?.type
+    if (saidType && !saidTypes.has(key)) saidTypes.set(key, saidType)
+    const type: WineType = saidType ?? 'Red'
     const region = joinRegion(
       [cell(row, 'appellation'), cell(row, 'subregion'), cell(row, 'region')],
       cell(row, 'country'),
@@ -1341,7 +1403,15 @@ export function parseWineTable(
       addedAt: 0,
     }
     if (priceUnread) unreadPriceIds.add(wine.id)
+    if (!saidType) unknownTypeIds.add(wine.id)
     group.set(key, { wine, tastings: [tasting], notesRemoved: Number(blocked) })
+  }
+
+  for (const [key, { wine }] of [...byIdentity, ...withoutRating]) {
+    const type = saidTypes.get(key)
+    if (!type || !unknownTypeIds.delete(wine.id)) continue
+    wine.type = type
+    wine.taste = lookupTaste(wine.varietal, wine.name, type).taste
   }
 
   let duplicates = 0
@@ -1404,6 +1474,10 @@ export function parseWineTable(
       unreadableExample: quoted(unreadable[0]?.example ?? ''),
       scale: source === 'spreadsheet' && plainRead ? scale : null,
       unreadPrices: [...wines, ...unratedWines].filter((wine) => unreadPriceIds.has(wine.id)).map((wine) => wine.id),
+      unknownTypes: [...wines, ...unratedWines].filter((wine) => unknownTypeIds.has(wine.id)).map((wine) => wine.id),
+      bottleCounts: header.some(
+        (title, index) => index !== columns.name && index !== columns.rating && isBottleCountTitle(clean(title)) && body.some((row) => isSomeBottles(clean(row[index]))),
+      ),
       duplicates,
       invalid,
       notesRemoved,

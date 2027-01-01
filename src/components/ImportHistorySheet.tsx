@@ -10,6 +10,7 @@ import {
   parseWineTable,
   splitImportForPlan,
   topImportedWines,
+  unknownTypesMessage,
   unreadableRatingsMessage,
   type ColumnChoice,
   type ColumnPick,
@@ -194,7 +195,7 @@ export function ImportHistorySheet({
         return
       }
       if (parsed.error === 'unreadable_ratings') {
-        fail('no_wines', unreadableRatingsMessage(parsed.example))
+        fail('no_wines', unreadableRatingsMessage(parsed.example, columns != null))
         return
       }
       fail(parsed.error, IMPORT_ERROR_MESSAGES[parsed.error])
@@ -557,6 +558,9 @@ export function ImportHistorySheet({
                   ))}
                 </ul>
               )}
+              {/* Under the wines: above them, the best-rated one and its score would leave a small screen at large text (#955). */}
+              <UnknownTypes preview={preview} adding={adding} />
+              {preview.bottleCounts && <p className="import-skipped">Bottle counts aren't imported.</p>}
               {/* Last: how the ratings were read shows first at any text size (#955). */}
               {preview.wines.length > 0 && preview.unratedWines.length > 0 && (
                 <label className="push-settings-row import-unrated">
@@ -796,6 +800,12 @@ function UnreadPrices({ preview, adding }: { preview: ImportPreview; adding: rea
       {count === 1 ? "1 price we couldn't read is blank." : `${count.toLocaleString()} prices we couldn't read are blank.`}
     </p>
   )
+}
+
+function UnknownTypes({ preview, adding }: { preview: ImportPreview; adding: readonly Wine[] }) {
+  const unknown = new Set(preview.unknownTypes)
+  const message = unknownTypesMessage(adding.filter((wine) => unknown.has(wine.id)).map(wineLabel))
+  return message && <p className="import-skipped">{message}</p>
 }
 
 /** Says which columns are only our guess, at the top, where it shows before Continue at any text size. */

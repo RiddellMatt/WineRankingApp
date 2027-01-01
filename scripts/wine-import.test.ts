@@ -518,10 +518,10 @@ test('explains a file whose ratings it cannot read (#879)', () => {
   assert.deepEqual(readAs('18', '14', '16.5').result, { ok: false, error: 'unreadable_ratings', example: '18' })
   // Nothing to fix here: they can go in without a rating (#939).
   assert.equal(readAs('NR', '', '0').result.preview.unratedWines.length, 3)
-  assert.equal(
-    lib.unreadableRatingsMessage('A-'),
-    "We couldn't read the ratings in that file, such as “A-”. Use numbers out of 5, 10 or 100, or write scores out of 20 like 18/20.",
-  )
+  // The ways on without ratings are in the test on letter grades (#998).
+  const fix = "We couldn't read the ratings in that file, such as “A-”. Use numbers out of 5, 10 or 100, or write scores out of 20 like 18/20."
+  assert.equal(lib.unreadableRatingsMessage('A-', false), `${fix} Or empty that column to add the wines without ratings, then rate them in Decanti.`)
+  assert.equal(lib.unreadableRatingsMessage('A-', true), `${fix} Or pick “They aren't in this file” to add them without ratings.`)
 })
 
 test('reads prices with thousands, and leaves blank what it cannot read (#879)', () => {
@@ -1030,4 +1030,112 @@ test('with only a vintage beside somebody else’s scores, the first row is read
   // Nothing in the row is a score of theirs: the columns are asked about, under the row's own words.
   assert.deepEqual(headerless(file), ['Hill Block', 'none'])
   assert.deepEqual(headerless(file, 'none'), ['Creek Bend'])
+})
+
+// ── What the file doesn't say, and what isn't imported (#998) ───────────────
+
+type Typed = { id: string; name: string; type: string; taste: unknown }
+const allOf = (preview: { wines: Typed[]; unratedWines: Typed[] }) => [...preview.wines, ...preview.unratedWines]
+const typesOf = (preview: { wines: Typed[]; unratedWines: Typed[] }) => allOf(preview).map((wine) => wine.type)
+const unknownOf = (preview: { wines: Typed[]; unratedWines: Typed[]; unknownTypes: string[] }) =>
+  allOf(preview).filter((wine) => preview.unknownTypes.includes(wine.id)).map((wine) => wine.name)
+
+test('wines saved as Red for want of anything better are named, rated or not, without the ones in the cellar (#998)', () => {
+  const file = ['Wine,Rating', 'Whispering Angel,4', 'Kim Crawford,', 'Miraval,5', 'Cloudy Bay Sauvignon Blanc,4', 'Dom Perignon,'].join('\n')
+  const { preview } = importOf(file)
+  assert.deepEqual(unknownOf(preview), ['Whispering Angel', 'Miraval', 'Kim Crawford', 'Dom Perignon'])
+  assert.deepEqual(typesOf(preview), ['Red', 'Red', 'White', 'Red', 'Red'])
+  const again = lib.parseWineImport(file, preview.wines, opts).preview
+  assert.deepEqual(unknownOf(again), ['Kim Crawford', 'Dom Perignon'])
+  assert.equal(again.unknownTypes.length, 2)
+})
+
+test('a wine whose type comes from a column, its name, grape or place is never counted, also when it is Red (#998)', () => {
+  for (const file of [
+    'Wine\nChateau Margaux\nApothic Red\nBarolo Cannubi\nHouse Merlot\nBrut Imperial',
+    'Wine,Type\nHill Block,Red\nCreek Bend,White Wine',
+    'Wine,Color\nHill Block,Rouge',
+    'Wine,Style\nHill Block,Red\nCreek Bend,Argentinian Malbec',
+    'Wine,Grape\nHill Block,Syrah\nCreek Bend,Chardonnay',
+  ]) {
+    assert.deepEqual(importOf(file).preview.unknownTypes, [], file)
+  }
+  assert.deepEqual(lib.parseWineImport(CELLARTRACKER, [], opts).preview.unknownTypes, [])
+  assert.deepEqual(lib.parseWineImport(VIVINO, [], opts).preview.unknownTypes, [])
+})
+
+test('a type on another row of the same wine is used, and never replaces one the wine has (#998)', () => {
+  const { preview } = importOf('Wine,Rating,Type\nHill Block,4,\nHill Block,5,White\nCreek Bend,3,Rosé\nCreek Bend,4,Red\nStone Row,,Sparkling\nStone Row,2,\nLow Gate,1,')
+  assert.deepEqual(typesOf(preview), ['White', 'Rosé', 'Sparkling', 'Red'])
+  assert.deepEqual(unknownOf(preview), ['Low Gate'])
+  const white = importOf('Wine,Rating,Type\nHill Block,4,White').preview.wines[0]
+  assert.deepEqual(preview.wines[0].taste, white.taste)
+})
+
+test('a Type or Color cell in German, Portuguese or Spanish is read, and one that is not is counted (#998)', () => {
+  const words = {
+    White: ['Branco', 'Weiss', 'Weiß', 'Weißwein', 'WEISSWEIN', 'Vinho branco', 'Weißwein, trocken'],
+    Red: ['Rotwein', 'rotwein'],
+    Sparkling: ['Schaumwein', 'Espumoso', 'Espumoso Rosado', 'Espumoso Blanco'],
+  }
+  for (const title of ['Type', 'Color']) {
+    for (const [type, cells] of Object.entries(words)) {
+      for (const cell of cells) {
+        const { preview } = importOf(`Wine;${title}\nHill Block;${cell}`)
+        assert.deepEqual([typesOf(preview), preview.unknownTypes], [[type], []], `${title}: ${cell}`)
+      }
+    }
+    // A Weißherbst is a rosé: only whole words count.
+    for (const cell of ['Weißherbst', 'Still', '3']) {
+      const { preview } = importOf(`Wine;${title}\nHill Block;${cell}`)
+      assert.deepEqual([typesOf(preview), unknownOf(preview)], [['Red'], ['Hill Block']], `${title}: ${cell}`)
+    }
+  }
+  // What a name already says stays as it was: a winery called Weiss, a place called Branco.
+  assert.deepEqual(typesOf(importOf('Wine\nWeiss Spätburgunder Rosé\nRotwein\nBranco Brut').preview), ['Rosé', 'Red', 'Sparkling'])
+})
+
+test('the line about types names three wines and counts the rest (#998)', () => {
+  const ten = ['Whispering Angel', 'Veuve Clicquot Yellow Label', 'Kim Crawford', ...Array.from({ length: 7 }, (_, i) => `Hill ${i}`)]
+  assert.equal(
+    lib.unknownTypesMessage(ten),
+    "10 wines don't say what kind they are, so they'll be saved as Red: Whispering Angel, Veuve Clicquot Yellow Label, Kim Crawford and 7 more. You can change each one with Edit.",
+  )
+  assert.equal(lib.unknownTypesMessage(['Kim Crawford']), "1 wine doesn't say what kind it is, so it'll be saved as Red: Kim Crawford. You can change it with Edit.")
+  assert.match(lib.unknownTypesMessage(ten.slice(0, 2)), /^2 wines .*: Whispering Angel and Veuve Clicquot Yellow Label\. /)
+  assert.match(lib.unknownTypesMessage(ten.slice(0, 3)), /: Whispering Angel, Veuve Clicquot Yellow Label and Kim Crawford\. /)
+  assert.match(lib.unknownTypesMessage(ten.slice(0, 4)), /, Kim Crawford and 1 more\. /)
+  assert.match(lib.unknownTypesMessage(['A'.repeat(200)]), /: A{47}…\. /)
+  assert.equal(lib.unknownTypesMessage([]), null)
+})
+
+test('a column of bottle counts is noticed in every language the importer reads (#998)', () => {
+  const counted = (title: string, ...cells: string[]) =>
+    importOf([`Wine;Rating;${title}`, ...cells.map((cell, i) => `Hill ${i};${i % 2 ? '' : 4};${cell}`)].join('\n')).preview.bottleCounts
+  for (const title of [
+    'Quantity', 'Qty', 'TotalQuantity', 'Bottles', 'Bottle count', 'Number of bottles', 'Quantità', 'Bottiglie', 'Quantité', 'Nombre de bouteilles',
+    'Anzahl', 'Menge', 'Anzahl Flaschen', 'Stück', 'Cantidad', 'Botellas', 'Quantidade', 'Garrafas',
+  ]) {
+    assert.equal(counted(title, '0', '2'), true, title)
+    assert.equal(counted(title, '', '0', 'n/a'), false, `${title}, empty or 0`)
+  }
+  for (const cell of ['1', '2.0', 'x6', '12 bottles']) assert.equal(counted('Bottles', cell), true, cell)
+  for (const title of [
+    'ID', 'WineID', 'iWine', 'Rating count', 'Number of ratings', 'Bin', 'Size', 'Bottle size', 'Bottles cost', 'Anzahl Bewertungen', 'Nombre de notes',
+    'Quantità di voti', 'Flaschengröße', 'Vintage', 'Price',
+  ]) {
+    assert.equal(counted(title, '3', '2'), false, title)
+  }
+  assert.equal(counted('Bottles', '750 ml', '750 ml'), false)
+  // Picked as the rating, it is imported.
+  const picked = lib.parseWineTable(lib.parseCsv('Wine,Bottles\nHill Block,4'), [], { ...opts, columns: { name: 0, rating: 1 } })
+  assert.equal(picked.preview.bottleCounts, false)
+})
+
+test('both ways on from letter grades bring every wine in unrated (#998)', () => {
+  const file = (...grades: string[]) => ['Wine,My grade', ...grades.map((grade, i) => `Hill ${i},${grade}`)].join('\n')
+  assert.equal(importOf(file('A-', 'B+', 'A')).error, 'unreadable_ratings')
+  for (const way of [importOf(file('', '', '')), lib.parseWineTable(lib.parseCsv(file('A-', 'B+', 'A')), [], { ...opts, columns: { name: 0, rating: 'none' } })]) {
+    assert.deepEqual([way.ok, way.preview.wines.length, way.preview.unratedWines.length, way.preview.unreadable], [true, 0, 3, 0])
+  }
 })
