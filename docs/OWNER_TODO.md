@@ -29,11 +29,12 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 3. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
 4. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30; they say 2 to 3 business days.
 
-**In the app, on the current TestFlight build** (131, 2026-12-29; from `9345655a`)
+**In the app, on the current TestFlight build** (132, 2027-01-01; from `cfd4a460`)
 
-5. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
-6. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-7. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
+5. [The new screens on build 132](#the-new-screens-on-your-iphone-build-132): Cellar, wine details, Add, a menu scan, Social, Passport and Stats. About 10 minutes.
+6. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
+7. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+8. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -56,6 +57,19 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ## To do
 
+### The new screens on your iPhone (build 132)
+
+- [ ] **Look at the redesigned screens in TestFlight build 132** (2027-01-01, #1013 to #1018, from the night shift of 2026-12-31). About 10 minutes.
+  1. Cellar: scroll fast, then slowly. The search bar and the score headings stay put, with no wine showing through.
+  2. Wine details: open a wine from deep in the list and scroll up and down quickly. The sheet never ends too high, with its title under the clock (#1044).
+  3. Add: tap the red button under Label, Menu and Shelf. The camera opens straight away, with no menu first.
+  4. Menu scan: the waiting screen is solid, with no tab bar or ad showing. Then tap a few wines: each opens in place and the list doesn't jump.
+  5. Social: tap "…" on the last post above the tab bar. The whole menu shows.
+  6. Passport: the stamps show flags, and a swipe from the left edge goes back to Profile.
+  7. Stats: see [its own item](#the-new-stats-screen-on-your-iphone-994).
+
+  Tell Claude what looks wrong; a screenshot helps. Why: they were checked in a browser at both iPhone sizes, never on a real phone.
+
 ### Email sign-up, before Confirm email goes on (#931)
 
 - [x] **Resend: turn off tracking and check the plan** (2026-12-30, #931, night shift). About 3 minutes. Resend → Domains → your domain: turn off click tracking and open tracking. Then check which plan you're on: the free one allows 100 emails a day, which is enough for testing but may not be for launch day. Why: tracking can break the links and codes in sign-in emails, and past the limit people can't sign up by email or reset a password. **Done 2026-12-30:** click and open tracking are both off (Matt). The plan is the free one: 3,000 emails a month and 100 a day, with no card on file.
@@ -65,7 +79,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 
 ### The new Stats screen on your iPhone (#994)
 
-- [ ] **Look at Stats in the next TestFlight build** (2026-12-30, PR #1005). About 2 minutes, in a build made after 2026-12-30.
+- [ ] **Look at Stats in TestFlight build 132** (2026-12-30, PR #1005). About 2 minutes.
   1. Open Profile, then Stats, with your own cellar.
   2. Check that the headline matches the numbers under it, the dots are easy to read, and tapping best value and biggest splurge opens their lists.
   Why: it was checked in a browser at both iPhone sizes, never on a real phone, and some of your averages will differ from the old screen.
@@ -80,6 +94,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Delete a throwaway branch (#648)
 
 - [ ] **Delete the branch `claude/648-negative-throwaway` on GitHub** (2026-12-28, day shift, #648). On the repository's Branches page, find it and press the bin. It holds one commit that breaks the app on purpose (the save wait set to 14 seconds) for the simulator run that had to fail; the run is done and a session can't delete branches from here. Can wait. Why: nobody should ever build or merge from it.
+- [ ] **Delete the branch `claude/debug-name-load-556` as well** (2027-01-01, night shift of 2026-12-31, #556). Same page, same button. It only added logging to find out why a test failed. Can wait. Why: it is never to be merged.
 
 ### Email alert for user reports (#617)
 
