@@ -212,6 +212,7 @@ async function wineForm(options, where) {
       await openWineForm(page)
       await moreDetails(page)
       if (ROW_OF[what]) await detailRow(page, ROW_OF[what])
+      if (what === 'notes') await form.getByRole('button', { name: 'Write a note' }).click()
       if (what === 'varietal') {
         // A grape that isn't listed keeps its box open; a listed one is typed over.
         await form.locator('.varietal-select select').selectOption('Merlot')
