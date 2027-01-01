@@ -4324,6 +4324,16 @@ html.app-scroll-locked.native-app .content {
   outline-offset: -3px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .stats-tabs-row button {
+    transition: none;
+  }
+
+  .stats-tabs-row button:active {
+    scale: none;
+  }
+}
+
 .stats-tabs.has-after .stats-tabs-row {
   -webkit-mask-image: linear-gradient(to left, transparent 1.4rem, #000 3.6rem);
   mask-image: linear-gradient(to left, transparent 1.4rem, #000 3.6rem);
@@ -4370,7 +4380,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .price-line-plot.has-sweet {
-  margin-bottom: 3.6rem;
+  margin-bottom: 3.4rem;
 }
 
 .price-line-plot > svg {
@@ -4431,8 +4441,8 @@ html.app-scroll-locked.native-app .content {
 .price-point-sweet {
   top: calc(100% + 5px);
   width: max-content;
-  max-width: calc(86vw / var(--ranges));
-  padding: 0.15rem 0.5rem;
+  max-width: calc(89vw / var(--ranges));
+  padding: 0.15rem 0.4rem;
   border-radius: 0.9rem;
   background: var(--accent);
   color: var(--on-accent);

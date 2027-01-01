@@ -36,14 +36,18 @@ const TIP_ORDER: readonly Tab[] = ['Price', 'Country', 'Type', 'Grape', 'Scores'
 /** Wines before one tab points to a finding on another: below this the tabs are quick to look through. */
 const TIP_MIN_WINES = 6
 
+/** Scored wines with a bottle price before there is a chart: fewer are a few loose points. */
+const CHART_MIN_PRICED = 6
+
 /** Countries and grapes listed before "Show more". */
 const GROUPS_SHOWN = 6
 
 const PICKS: Record<InsightsLeaderKind, string> = { value: 'Best value', splurge: 'Biggest splurge' }
 
 /** The rows of a long list, with a button that says how many more there are. */
-function LongRows({ groups, one, many, onOpen }: {
+function LongRows({ groups, bars, one, many, onOpen }: {
   groups: GroupDatum[]
+  bars: boolean
   one: string
   many: string
   onOpen: (group: GroupDatum) => void
@@ -52,7 +56,7 @@ function LongRows({ groups, one, many, onOpen }: {
   const hidden = all ? 0 : Math.max(0, groups.length - GROUPS_SHOWN)
   return (
     <>
-      <GroupRows bars groups={hidden > 0 ? groups.slice(0, GROUPS_SHOWN) : groups} onOpen={onOpen} />
+      <GroupRows bars={bars} groups={hidden > 0 ? groups.slice(0, GROUPS_SHOWN) : groups} onOpen={onOpen} />
       {hidden > 0 && (
         <button type="button" className="insight-more" onClick={() => setAll(true)}>
           Show {hidden} more {hidden === 1 ? one : many}
@@ -175,10 +179,10 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
     return (
       <>
         {listed.length > 0 ? (
-          <LongRows key={words.one} groups={listed} one={words.one} many={words.many} onOpen={openGroup} />
+          <LongRows key={words.one} groups={listed} bars={groups !== types.groups} one={words.one} many={words.many} onOpen={openGroup} />
         ) : (
           <p className="insight-text">
-            {noScores ? 'None of your wines has a score yet. ' : ''}A {words.one} shows here once you have scored two of its wines.
+            {noScores ? 'None of your wines has a score yet. ' : ''}A {words.one} gets its average here once you have scored two of its wines.
           </p>
         )}
         {note && <p className="insight-note">{note}</p>}
@@ -187,7 +191,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
   }
 
   const priced = bands.reduce((sum, band) => sum + band.count, 0)
-  const plotted = plottedBands(bands).length > 1
+  const charted = priced >= CHART_MIN_PRICED && plottedBands(bands).length > 1
   const comparable = bands.filter((band) => band.count >= VERDICT_MIN_IN_BAND).length > 1
 
   const panels: Record<Tab, { title: string; body: () => ReactNode }> = {
@@ -202,7 +206,7 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
               {priced === 0 ? ' yet' : ''}.
             </p>
           )}
-          {plotted && (
+          {charted && (
             <div className="insight-figure">
               <p className="insight-note">
                 {priceDiffers ? 'Your average enjoyment by bottle price, without your value ratings' : 'Your average score by bottle price'}

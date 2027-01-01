@@ -168,13 +168,13 @@ export function scoreColumns(spread: ScoreSpread): ScoreColumn[] {
 }
 
 /**
- * The scores a headline may name: one or two, from five scored wines up. None
- * while the shared low column stands as tall, which would argue with it.
+ * The scores a headline may name: one or two, from five scored wines up with
+ * three on the score. None while the shared low column stands as tall, which would argue with it.
  */
 export function namedPeaks(spread: ScoreSpread): number[] {
-  if (spread.rated < 5 || spread.peaks.length > 2) return []
-  const shared = scoreColumns(spread).find((column) => column.from !== column.to)
   const most = Math.max(...spread.counts)
+  if (spread.rated < 5 || most < CLAIM_MIN || spread.peaks.length > 2) return []
+  const shared = scoreColumns(spread).find((column) => column.from !== column.to)
   return shared && shared.count >= most ? [] : spread.peaks
 }
 

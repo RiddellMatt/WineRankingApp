@@ -15,7 +15,8 @@ export const plottedBands = (bands: BottlePriceBand[]) =>
 
 /**
  * The average score in each price range, as one line with its figures on it.
- * A range with a wine or none keeps its place and its count, and breaks the line.
+ * A range with a wine or none keeps its place and its count, with no figure and
+ * no point: the line passes over it.
  */
 export function PriceLine({
   bands,
@@ -43,26 +44,19 @@ export function PriceLine({
     x: ((index + 0.5) / shown.length) * 100,
     y: band.avg != null && band.count >= PLOT_MIN_IN_BAND ? ((band.avg - low + spare) / reach) * 100 : null,
   }))
-  const runs: string[][] = [[]]
-  for (const { x, y } of points) {
-    if (y == null) runs.push([])
-    else runs[runs.length - 1]!.push(`${x},${100 - y}`)
-  }
+  const line = points.flatMap(({ x, y }) => (y == null ? [] : [`${x},${100 - y}`])).join(' ')
 
   return (
     <div className="price-line" style={{ '--ranges': shown.length } as CSSProperties}>
       <div className={`price-line-plot${sweetSpot ? ' has-sweet' : ''}`} aria-hidden="true">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-          {runs.filter((run) => run.length > 1).map((run) => (
-            <polyline points={run.join(' ')} key={run[0]} />
-          ))}
+          <polyline points={line} />
         </svg>
         {points.map(({ band, x, y }, index) => {
           if (y == null) return null
           const sweet = band.label === sweetSpot
-          const sides = [points[index - 1]?.y, points[index + 1]?.y].filter((side) => side != null)
           // In a dip the line rises on either side, so the figure goes under the point.
-          const dip = !sweet && sides.length > 0 && sides.every((side) => side > y)
+          const dip = !sweet && (points[index - 1]?.y ?? 0) > y && (points[index + 1]?.y ?? 0) > y
           return (
             <span
               className={`price-point${sweet ? ' is-sweet' : ''}${dip ? ' is-dip' : ''}`}
