@@ -52,8 +52,9 @@ export const SHOTS = [
       await page.locator('.menu-result').first().waitFor()
     },
     // The top pick says what you'd think of it; the other wines keep that for a tap (#1017).
-    claim: [...['.best-pick', '.menu-score', '.menu-line', '.predicted-score', '.menu-reason'].map((part) => [1, part]), ...['.menu-score', '.menu-line', '.menu-reason'].map((part) => [2, part])]
-      .map(([n, part]) => ({ selector: `.menu-result:nth-child(${n}) ${part}`, count: 1 })),
+    // The match is two parts, the number and its word; a third says both to a screen reader, and no picture shows it.
+    claim: [...['.best-pick', '.menu-line', '.predicted-score', '.menu-reason'].map((part) => [1, part, 1]), ...['.menu-line', '.menu-reason'].map((part) => [2, part, 1]), ...[1, 2].map((n) => [n, '.menu-score > :not(.visually-hidden)', 2])]
+      .map(([n, part, count]) => ({ selector: `.menu-result:nth-child(${n}) ${part}`, count })),
     pro: [],
   },
   {
