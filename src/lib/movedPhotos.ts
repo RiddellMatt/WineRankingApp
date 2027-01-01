@@ -66,11 +66,11 @@ export function createPhotoMover(api: MovedPhotosApi = movedPhotosApi, wait = pa
     else console.warn('A guest ticket call failed', error)
   }
 
-  /** While still the guest, once there is a photo that could be left behind. */
+  /** While still the guest, once there is a wine that could be left behind (#1030). */
   async function askTicket(guest: string, wines: readonly Wine[]): Promise<void> {
     const mine = loadGuestTickets().find((t) => t.guest === guest)
     if (noTickets || asking.has(guest) || (mine && !mine.account && now() - mine.asked < RENEW_MS)) return
-    if (now() - askedAt < ASK_AGAIN_MS || !wines.some((wine) => wine.photos?.some((url) => url.startsWith('http')))) return
+    if (now() - askedAt < ASK_AGAIN_MS || wines.length === 0) return
     askedAt = now()
     asking.add(guest)
     try {

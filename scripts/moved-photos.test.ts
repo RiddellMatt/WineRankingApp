@@ -527,8 +527,8 @@ function take() {
 test('from guest to account: ticket, hand-in, copies, and only then “finished”', async () => {
   const said = server()
   const one = mover()
-  await one.askTicket(GUEST, [wine(11, [])])
-  assert.deepEqual(said, [], 'no photo, no ticket')
+  await one.askTicket(GUEST, [])
+  assert.deepEqual(said, [], 'no wine, no ticket')
   await one.askTicket(GUEST, guestWines())
   await one.askTicket(GUEST, guestWines())
   assert.deepEqual(said, ['ask'])
@@ -541,6 +541,19 @@ test('from guest to account: ticket, hand-in, copies, and only then “finished�
   await again.tend(move)
   assert.deepEqual(said, ['ask', 'hand in true true', 'finish'])
   assert.deepEqual(inAccount(), [[at(path(ME, 111, 21))]])
+  assert.equal(kept.has(tickets.TICKETS_KEY), false)
+})
+
+test('a guest without a photo gets a ticket too, and it is handed in and finished (#1030)', async () => {
+  const said = server()
+  await mover().askTicket(GUEST, [wine(11, [])])
+  assert.deepEqual(said, ['ask'])
+  carry.saveGuestCarryOver(GUEST, [wine(11, [])])
+  const offered = carry.offerGuestCarryOver(ME, () => id(111))!
+  has(...offered)
+  carry.answerGuestCarryOver(ME, offered)
+  await mover().tend(move)
+  assert.deepEqual(said, ['ask', 'hand in true true', 'finish'])
   assert.equal(kept.has(tickets.TICKETS_KEY), false)
 })
 
