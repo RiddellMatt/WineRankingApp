@@ -143,9 +143,9 @@ export const MENU = [
   { vintage: '2021', winery: 'Finca Olvarenda', name: 'Malbec', price: '$48', description: 'Mendoza' },
   { vintage: '2020', winery: 'Quinta do Sarilhal', name: 'Douro Reserva', price: '$58', description: 'Touriga Nacional, Douro' },
 ]
-/** One free scan was used before this one, so three of the five are left after it. */
+/** One scan is counted as used. SCANS_LEFT is what the Pro account's wine list scan answers with: one of the month's 30 gone. */
 const SCANS_USED = 1
-export const SCANS_LEFT = 3
+export const SCANS_LEFT = 29
 
 /** [reactor, index in FRIEND_WINES, reaction]. No 'cheers': its glasses stay the app's small unused button, not something a friend did (4+ rule for store images). */
 const REACTIONS = [
