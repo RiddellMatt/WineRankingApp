@@ -3,7 +3,8 @@ import { STORAGE_PREFIX } from '../brand'
 /**
  * Tickets that tell the server, after a guest's wines went to another account,
  * that they did: only then may the photo files left in the guest's folder go
- * (#947, 20270112_guest_photo_moves.sql). A ticket signs nobody in. This file is
+ * (#947, 20270112_guest_photo_moves.sql), and a month later the guest account
+ * (#1030, 20270114_leftover_guests.sql). A ticket signs nobody in. This file is
  * what the phone keeps; `movedPhotos.ts` talks to the server.
  */
 export const TICKETS_KEY = `${STORAGE_PREFIX}.guest-move-tickets.v1`

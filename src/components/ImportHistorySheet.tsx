@@ -10,6 +10,7 @@ import {
   parseWineTable,
   splitImportForPlan,
   topImportedWines,
+  unknownTypesMessage,
   unreadableRatingsMessage,
   type ColumnChoice,
   type ColumnPick,
@@ -61,8 +62,8 @@ interface Props {
   onImport: (now: Wine[], later: Wine[], preview: ImportPreview) => Promise<{ kept: boolean; unrated: number }>
   /** Holds the picked wines (null: they wait already), then opens the Pro sheet. `added`: the ids that weren't held yet. */
   onGoPro: (picked: { wines: Wine[]; source: ImportSource } | null) => { kept: boolean; added: string[] }
-  /** How many of these wines without a rating wait for Pro with a score, which goes in with them. */
-  waitingScores: (wines: Wine[]) => number
+  /** Which of these wines without a rating wait for Pro with a score, and what goes in for each. 0: nothing is held. */
+  waitingScores: (wines: Wine[]) => ReadonlyMap<string, Wine> | 0
   /** Another file is wanted: `added` are the ids this one's "Go Pro" held. */
   onDropPicked: (added: string[]) => void
   onRetry: () => void
@@ -112,7 +113,8 @@ export function ImportHistorySheet({
   const onlyUnrated = preview != null && preview.wines.length === 0 && preview.unratedWines.length > 0
   const withUnrated = onlyUnrated || addUnrated
   // What they wait with is part of what the preview says of these wines (#939).
-  const waiting = step === 'preview' && preview ? waitingScores(preview.unratedWines) : 0
+  const waitingWines = (step === 'preview' || step === 'saving') && preview ? waitingScores(preview.unratedWines) || null : null
+  const waiting = waitingWines?.size ?? 0
   /** What the import adds. */
   const adding = useMemo(
     () => (!preview ? [] : withUnrated ? [...preview.wines, ...preview.unratedWines] : preview.wines),
@@ -194,7 +196,7 @@ export function ImportHistorySheet({
         return
       }
       if (parsed.error === 'unreadable_ratings') {
-        fail('no_wines', unreadableRatingsMessage(parsed.example))
+        fail('no_wines', unreadableRatingsMessage(parsed.example, columns != null))
         return
       }
       fail(parsed.error, IMPORT_ERROR_MESSAGES[parsed.error])
@@ -325,6 +327,13 @@ export function ImportHistorySheet({
     closeSheet()
   }
   const sourceLabel = preview ? IMPORT_SOURCE_LABELS[preview.source] : ''
+  /** What the file doesn't say, and what of it isn't imported (#998). */
+  const unsaved = preview && (
+    <>
+      <UnknownTypes preview={preview} adding={adding} waiting={waitingWines} />
+      {preview.bottleCounts && <p className="import-skipped">Bottle counts aren't imported.</p>}
+    </>
+  )
 
   return (
     <div
@@ -547,6 +556,8 @@ export function ImportHistorySheet({
                   ))}
                 </ul>
               )}
+              {/* With no scores to show, above the names: at large text the lines would be cut off below them. */}
+              {onlyUnrated && unsaved}
               {/* No scores to show: the names, so a badly read one is seen before importing. */}
               {onlyUnrated && (
                 <ul className="import-top" aria-label="First wines in the file">
@@ -557,6 +568,8 @@ export function ImportHistorySheet({
                   ))}
                 </ul>
               )}
+              {/* Under the wines: above them, the best-rated one and its score would leave a small screen at large text (#955). */}
+              {!onlyUnrated && unsaved}
               {/* Last: how the ratings were read shows first at any text size (#955). */}
               {preview.wines.length > 0 && preview.unratedWines.length > 0 && (
                 <label className="push-settings-row import-unrated">
@@ -796,6 +809,14 @@ function UnreadPrices({ preview, adding }: { preview: ImportPreview; adding: rea
       {count === 1 ? "1 price we couldn't read is blank." : `${count.toLocaleString()} prices we couldn't read are blank.`}
     </p>
   )
+}
+
+function UnknownTypes({ preview, adding, waiting }: { preview: ImportPreview; adding: readonly Wine[]; waiting: ReadonlyMap<string, Wine> | null }) {
+  const unknown = new Set(preview.unknownTypes)
+  // One that waits for Pro with a score goes in as it waits, which may be with a type.
+  const red = adding.filter((wine) => unknown.has(wine.id) && (waiting?.get(wine.id)?.type ?? 'Red') === 'Red')
+  const message = unknownTypesMessage(red.map(wineLabel))
+  return message && <p className="import-skipped">{message}</p>
 }
 
 /** Says which columns are only our guess, at the top, where it shows before Continue at any text size. */

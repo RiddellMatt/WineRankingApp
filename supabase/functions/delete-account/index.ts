@@ -1,12 +1,11 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { requireUser } from '../_shared/auth.ts'
+import { removeAccountFiles } from '../_shared/accountFiles.ts'
 import { appleIdsOf, revokeAppleAccess, type AppleFailure } from '../_shared/appleRevoke.ts'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
 import { cleanGuestPhotos } from '../_shared/guestPhotoCleanup.ts'
 import { captureServerError } from '../_shared/posthog.ts'
 
-/** Folders are `{userId}/{file}`. Postgres rows cascade from auth.users; these objects do not. */
-const BUCKETS = ['avatars', 'wine-photos', 'ai-scan-uploads', 'share-cards']
 /** How long a finished deletion may wait for the failure report to be sent. */
 const REPORT_MS = 2000
 /** The same for the photos left by guests whose wines this account took over. The daily job does the rest. */
@@ -40,9 +39,7 @@ Deno.serve(async (req) => {
     }))
     const reported = appleFailure ? reportAppleFailure(appleFailure) : null
 
-    for (const bucket of BUCKETS) {
-      await removeUserFolder(admin, bucket, user.id)
-    }
+    await removeAccountFiles(admin, user.id)
 
     const accessToken = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '') ?? ''
     if (accessToken) {
@@ -92,57 +89,4 @@ async function reportAppleFailure({ step, status, error }: AppleFailure): Promis
     ...(status !== undefined && { status }),
     ...(error !== undefined && { apple_error: error }),
   })
-}
-
-/**
- * Removes everything under `{userId}/`, including sub-folders: wine photos
- * live at `{userId}/{wineId}/{file}`. Storage lists one level at a time, and
- * a folder shows up as an entry with no id.
- */
-async function removeUserFolder(
-  admin: SupabaseClient,
-  bucket: string,
-  userId: string,
-): Promise<void> {
-  await removeFolder(admin, bucket, userId, 0)
-}
-
-const MAX_DEPTH = 4
-
-async function removeFolder(
-  admin: SupabaseClient,
-  bucket: string,
-  folder: string,
-  depth: number,
-): Promise<void> {
-  const pageSize = 100
-  for (;;) {
-    const { data, error } = await admin.storage.from(bucket).list(folder, {
-      limit: pageSize,
-      offset: 0,
-    })
-    if (error) {
-      if (error.message.toLowerCase().includes('bucket not found')) {
-        console.warn(`delete-account: skip ${bucket}: ${error.message}`)
-        return
-      }
-      throw error
-    }
-
-    const entries = (data ?? []).filter((entry) => entry.name && !entry.name.startsWith('.'))
-    const files = entries.filter((entry) => entry.id).map((entry) => `${folder}/${entry.name}`)
-    const folders = entries.filter((entry) => !entry.id).map((entry) => `${folder}/${entry.name}`)
-
-    if (depth < MAX_DEPTH) {
-      for (const sub of folders) await removeFolder(admin, bucket, sub, depth + 1)
-    }
-    if (files.length > 0) {
-      const { error: removeError } = await admin.storage.from(bucket).remove(files)
-      if (removeError) throw removeError
-    }
-    // A full page means there may be more. Emptied folders drop out of the
-    // next listing; stop if nothing on this page could be removed.
-    if (entries.length < pageSize) return
-    if (files.length === 0 && (folders.length === 0 || depth >= MAX_DEPTH)) return
-  }
 }
