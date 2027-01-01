@@ -13,7 +13,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#1067](https://github.com/RiddellMatt/WineRankingApp/pull/1067): Reports: a private place to hold reported files as evidence (#828)
-- [ ] [#1079](https://github.com/RiddellMatt/WineRankingApp/pull/1079): Delete a guest account 30 days after its wines moved to another account (#1030)
 - [ ] [#1124](https://github.com/RiddellMatt/WineRankingApp/pull/1124): Pro sheet: the import line says unrated wines come in too (#998)
 
 ### Do now, on your phone
@@ -21,20 +20,21 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 **Reply to Claude in chat**
 
 1. [Say whether a Google Play listing exists](#store-screenshots-514). The store pictures are checked; uploading them waits for the release build.
-2. Before launch: [go through the points kept off GitHub](#points-kept-off-github-to-go-through-with-claude), in a new chat.
+2. Before the store submission: [delete guest accounts left behind](#delete-guest-accounts-left-behind-1030). Start by replying "apply the leftover guests migration" in chat.
+3. Before launch: [go through the points kept off GitHub](#points-kept-off-github-to-go-through-with-claude), in a new chat.
 
 **In your phone's browser or mail**
 
-3. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
-4. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
-5. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30; they say 2 to 3 business days.
+4. Watch for Apple's [Small Business Program confirmation](#app-store-listing-421): 15% instead of 30% of every sale. You applied on 2026-12-29.
+5. Watch for Apple's [privacy manifest email](#privacy-manifest): build 131 was uploaded on 2026-12-29.
+6. Pay the City's invoice for the [business license](#company-and-store-accounts) (under 3a) when it arrives. You applied on 2026-12-30; they say 2 to 3 business days.
 
 **In the app, on the current TestFlight build** (132, 2027-01-01; from `cfd4a460`)
 
-6. [The new screens on build 132](#the-new-screens-on-your-iphone-build-132): Cellar, wine details, Add, a menu scan, Social, Passport and Stats. About 10 minutes.
-7. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
-8. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
-9. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
+7. [The new screens on build 132](#the-new-screens-on-your-iphone-build-132): Cellar, wine details, Add, a menu scan, Social, Passport and Stats. About 10 minutes.
+8. What the airplane mode checks left: the label part of [basic scan offline](#basic-scan-offline).
+9. Next time you're out: [scan real menus or shelves](#same-wine-matching-404), and save one wine for the ["How was it?" reminder](#how-was-it-reminder).
+10. A few minutes each, any time: [White theme leftovers](#iphone-on-any-testflight-build-from-292-on), [release fixes](#iphone-and-android-on-the-testflight-build-from-301-started-2026-12-12), and the [Friday dinner reminder](#iphone-on-a-build-from-after-pr-302).
 
 ### Better at a computer
 
@@ -100,6 +100,15 @@ Added 2027-01-01 by the day shift of 2026-12-31, 7:10pm ET (issue #828, pull req
 
   Why: it has run against a local copy of Supabase, never against the real one.
 - [ ] **5. Check two-factor sign-in on your Supabase login** (2026-12-31, #828). Supabase > your picture > Account preferences > Security: an authenticator app should be listed. If not, add one. Check too that nobody else is a member of the organization. Why: whoever can open the dashboard can open the evidence.
+
+### Delete guest accounts left behind (#1030)
+
+Added 2026-12-31 by the night shift (issue #1030). You decided on 2026-12-30 that Decanti deletes a guest account 30 days after its wines moved to another account, before the store submission. It starts as a dry run that only counts, so nothing is deleted until step 4.
+
+- [ ] **1. Say OK to the migration** (2026-12-31, #1030). Reply "apply the leftover guests migration" in chat and stay there while Claude applies `supabase/migrations/20270114_leftover_guests.sql` and checks it. It keeps the record of a move for longer, stops the photo clean-up for a banned guest or account, adds a trigger so the database itself notes when a wine is added or changed, and adds two functions that only say which guests are due. It deletes and changes no row when applied. After the merge and the migration, Claude deploys `clean-scan-uploads` and `delete-account`. Why: without it the daily job has nothing to go by.
+- [ ] **2. Read the new words before the merge** (2026-12-31, #1030 and #1023; reworded 2027-01-01 after QA). The spec gave only the first sentence. The second is new and needs your OK. Both go live with the merge, on the privacy page under "How long we keep it" and on the delete-account page under "What stays": "If you bring all of a guest account's wines into another account, we delete the guest account, and any link it shared, 30 days later. We keep it if we can't confirm that every wine and photo is still in the other account, if the guest account has Pro or is used again, or if a report or a suspension is involved." The delete-account page no longer adds "as long as that other account still exists": the second sentence covers it. Say so if you want other words. Why: they are public promises, and have to be live before step 4.
+- [ ] **3. Say OK to a test on one throwaway guest** (2026-12-31, #1030), after step 1 and the deploy. Reply "test the leftover guests" in chat. Claude makes a new guest, brings its wine into the free test account, dates that one record back 31 days in the database, and shows you the dry run's count: 1 due, 0 deleted. Why: no guest had been moved yet on 2026-12-31, so without a test the dry run has nothing to count for its first 30 days.
+- [ ] **4. Turn off the dry run** (2026-12-31, #1030), before the store submission, once steps 1 to 3 are done and both pages are live. In the Supabase dashboard: Edge Functions > Secrets > add the name `DELETE_LEFTOVER_GUESTS` with the value `on`, in small letters and without spaces or quotes. It isn't a secret. Then tell Claude "leftover guests is on": it checks the next daily run, where the throwaway guest from step 3 should be the one deleted. To stop it again, delete that entry. Why: until then the pages promise a deletion that doesn't happen. A deleted guest can't be brought back.
 
 ### Email sign-up, before Confirm email goes on (#931)
 
