@@ -16,7 +16,6 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 - [ ] [#1078](https://github.com/RiddellMatt/WineRankingApp/pull/1078): Email sign-up: only a password set after the address is confirmed opens the account (#1049)
 - [ ] [#1079](https://github.com/RiddellMatt/WineRankingApp/pull/1079): Delete a guest account 30 days after its wines moved to another account (#1030)
 - [ ] [#1087](https://github.com/RiddellMatt/WineRankingApp/pull/1087): Import: say which wines are saved as Red, that bottle counts stay out, and the way on from letter grades (#998, Part A)
-- [ ] [#1101](https://github.com/RiddellMatt/WineRankingApp/pull/1101): Social: two scores on one line, and a friend's cellar that opens on their number one (#1018)
 - [ ] [#1102](https://github.com/RiddellMatt/WineRankingApp/pull/1102): Scan results: one top pick, rows that open in place, and a solid wait (#1017)
 - [ ] [#1106](https://github.com/RiddellMatt/WineRankingApp/pull/1106): Saving a friend's wine: the note says "Saved from a friend's cellar" (#1105)
 
