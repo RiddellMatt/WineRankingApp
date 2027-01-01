@@ -11,7 +11,7 @@ import {
 } from '../lib/wishlist'
 import { TasteDisplay } from './TasteProfile'
 import { tasteSummaryLine, toggleKey } from '../lib/tasteSummary'
-import { SAVED_LABEL, likelyBasis, matchNote, menuName, priceLines, reasonsOnce, rowReason, tieNote } from '../lib/menuCardText'
+import { SAVED_LABEL, likelyBasis, matchNote, menuName, priceLines, reasonsOnce, rowReason, strongestFirst, tieNote } from '../lib/menuCardText'
 import { compositeScore } from '../lib/ranking'
 import { scoreTextStyle } from '../lib/scoreScale'
 import {
@@ -591,7 +591,7 @@ export function MenuScan({
     state.phase !== 'results' || unranked || locks.detailsLocked
       ? null
       : // By the wines that ranked them: one rated since has moved no match here.
-        [matchNote(state.wines.filter((wine) => compositeScore(wine, rankingPreference) > 0).length, tastePrior !== null), tieNote(shown)]
+        [matchNote(state.wines.filter((wine) => compositeScore(wine, rankingPreference) > 0).length, state.quiz), tieNote(shown)]
           .filter(Boolean)
           .join(' ')
 
@@ -823,12 +823,18 @@ export function MenuScan({
             const cellarBtn = added ? { label: 'In your cellar', inCellar: true } : button
             const reasons = detailsLocked
               ? []
-              : reasonsOnce(card.reasons.map((r) => rowReason(r, rated, rankingPreference)), rated, rankingPreference)
+              : reasonsOnce(
+                  strongestFirst(card.reasons, m.standInReason).map((r) => rowReason(r, rated, rankingPreference)),
+                  rated,
+                  rankingPreference,
+                )
             // The one that counts most stands on the row. On an unranked list they only say there is nothing to go on.
             const why = showsMatch ? reasons[0] : undefined
             const moreReasons = why ? reasons.slice(1) : reasons
             const prediction = detailsLocked ? null : menuPrediction(m, scoredBy, rankingPreference, tastePrior)
-            const own = prediction?.alreadyRated === true
+            // Their own score for this bottle, however few wines they have rated.
+            const ownScore = !detailsLocked && m.cellarWine ? compositeScore(m.cellarWine, rankingPreference) : 0
+            const own = ownScore > 0
             const friends = findFriendRatings(
               {
                 name: m.wineName ?? m.line,
@@ -844,7 +850,8 @@ export function MenuScan({
               <PredictedScore
                 plain
                 prediction={prediction}
-                basisLine={likelyBasis(prediction, card.topPick || !friendsFirst ? why : undefined)}
+                // A wine that can't be matched says it as the add form does (#960).
+                basisLine={m.fallback ? undefined : likelyBasis(prediction, card.topPick || !friendsFirst ? why : undefined)}
                 ratedVintage={m.cellarVintage}
                 locked={!pro}
                 onUpgrade={() => onUpgrade()}
@@ -869,9 +876,11 @@ export function MenuScan({
                 <div className="menu-row">
                   {card.topPick && <span className="best-pick">Top pick</span>}
                   {showsMatch && (
-                    <div className={`menu-score ${scoreClass(m.score)}`} aria-label={`${m.score}% match`}>
+                    <div className={`menu-score ${scoreClass(m.score)}`}>
                       <span aria-hidden="true">{m.score}%</span>
                       <span className="menu-score-label" aria-hidden="true">match</span>
+                      {/* A screen reader drops a label on a plain box, so the words are text. */}
+                      <span className="visually-hidden">{m.score}% match</span>
                     </div>
                   )}
                   <p className="menu-line">
@@ -895,7 +904,7 @@ export function MenuScan({
                       {card.unknown && <p className="menu-unscored">Not enough to match this one</p>}
                       {why && (
                         <p className="menu-reason">
-                          {own && <span className="score-given-mark" style={scoreTextStyle(prediction.score)} aria-hidden="true" />}
+                          {own && <span className="score-given-mark" style={scoreTextStyle(ownScore)} aria-hidden="true" />}
                           {why}
                         </p>
                       )}

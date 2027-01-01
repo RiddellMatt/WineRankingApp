@@ -358,8 +358,8 @@ async function assertRanked(page, { list, scored, topPick, locked = false, guess
     const line = el.querySelector('.menu-line')
     const quiet = el.querySelector('.menu-unscored')?.getBoundingClientRect()
     return {
-      text: el.innerText, match: el.querySelector('.menu-score')?.getAttribute('aria-label') ?? null,
-      labels: el.querySelectorAll('[aria-label*="match"]').length, likely: el.querySelectorAll('.predicted-score').length,
+      text: el.innerText, match: el.querySelector('.menu-score .visually-hidden')?.textContent ?? null,
+      labels: el.querySelectorAll('.menu-score').length, likely: el.querySelectorAll('.predicted-score').length,
       badge: el.querySelectorAll('.best-pick').length, name: line.innerText,
       left: line.getBoundingClientRect().left,
       lineGap: quiet ? quiet.top - line.getBoundingClientRect().bottom : null,

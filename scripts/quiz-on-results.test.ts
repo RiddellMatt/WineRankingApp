@@ -73,7 +73,7 @@ test('the card shows its percentage, "Top pick", share link, likely score and re
   assert.match(src, /const prediction = detailsLocked \? null : menuPrediction\(m,/)
   assert.match(src, /const likely = prediction && /)
   assert.equal(src.match(/<PredictedScore/g)?.length, 1)
-  assert.match(src, /const reasons = detailsLocked\s*\? \[\]\s*: reasonsOnce\(card\.reasons\.map\(/)
+  assert.match(src, /const reasons = detailsLocked\s*\? \[\]\s*: reasonsOnce\(\s*strongestFirst\(card\.reasons, m\.standInReason\)\.map\(/)
   assert.match(src, /\{card\.unknown && <p className="menu-unscored">Not enough to match this one<\/p>\}/, 'also when details are locked')
 })
 

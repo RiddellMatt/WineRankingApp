@@ -1,8 +1,8 @@
 // The words of a scan result (#1017), and that its guess is the one the form gives (#960).
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { likelyBasis, matchNote, menuName, priceLines, reasonsOnce, rowReason, tieNote } from '../src/lib/menuCardText.ts'
-import { menuPrediction, updateOffered, withPhoto, type ScoreBasis } from '../src/lib/menuResults.ts'
+import { likelyBasis, matchNote, menuName, priceLines, reasonsOnce, rowReason, strongestFirst, tieNote } from '../src/lib/menuCardText.ts'
+import { caughtUp, menuPrediction, updateOffered, withPhoto, type ScoreBasis } from '../src/lib/menuResults.ts'
 import { predictScore, type ScorePrediction } from '../src/lib/predictScore.ts'
 import { formatScore } from '../src/lib/scoreScale.ts'
 import { menuCard, type ParsedMenuWine } from '../src/menuMatch.ts'
@@ -94,16 +94,53 @@ test('a tie is said wherever no wine is the top pick, and nowhere else', () => {
   assert.equal(tieNote(withPhoto(null, list('House Pour', 'Bin 12'), basis([])).matches), null, 'nothing ranked is no tie')
 })
 
-test('a wine there is not enough to match shows the guess the form then shows (#960)', () => {
-  const cellar = [bottle('Old Malbec', 'Malbec', 9), bottle('Old Merlot', 'Merlot', 6), bottle('Old Syrah', 'Syrah', 7), bottle('Old Riesling', 'Riesling', 8, 'White'), bottle('Old Gamay', 'Gamay', 5)]
-  const { matches } = withPhoto(null, list('Plain Creek Malbec', 'House Pour'), basis(cellar))
-  const at = matches.findIndex((m) => /House Pour/.test(m.line))
-  assert.equal(menuCard(matches, at).unknown, true)
-  const shown = menuPrediction(matches[at], cellar, PREF, null)!
-  const { name, winery, varietal, region, type } = menuMatchToTriedDraft(matches[at]) as never as Record<'name' | 'winery' | 'varietal' | 'region' | 'type', string>
-  const form = predictScore({ name, winery, varietal, region, type } as never, cellar, PREF, null)!
-  assert.equal(formatScore(shown.score), formatScore(form.score))
-  assert.equal(shown.basis, form.basis)
+test('a wine there is not enough to match shows the guess the form then shows, whatever else the scan read (#960)', () => {
+  const cellar = [
+    bottle('Side Cab', 'Cabernet Sauvignon', 9.5, 'Red', 'Napa Valley'), bottle('Side Cab Two', 'Cabernet Sauvignon', 9, 'Red', 'Napa Valley'), bottle('Old Merlot', 'Merlot', 6),
+    bottle('Old Riesling', 'Riesling', 6.5, 'White'), bottle('Old Mill Grenache', '', 9.5),
+    { ...bottle('Dry Creek Cuvee', '', 9), winery: 'Tin Gate' },
+  ]
+  const read: Partial<ParsedMenuWine>[] = [
+    { name: 'House Pour' },
+    // A region, and a grape the name leaves out: the form is given neither. A winery it is given.
+    { name: 'Stone Gate Brut Reserve', type: 'Sparkling', region: 'Napa Valley' },
+    { name: 'Plain Creek Reserve', varietal: 'Grenache', type: 'Rosé' },
+    { name: 'Hill Reserve', description: 'Old vine Grenache', type: 'Rosé' },
+    { name: 'Proprietor Blend', winery: 'Tin Gate' },
+  ]
+  const wines = [...list('Side Cab'), ...read.map((wine) => ({ vintage: '2021', price: '$40', ...wine }) as ParsedMenuWine)]
+  const { matches } = withPhoto(null, wines, basis(cellar))
+  const unknown = matches.filter((_, i) => menuCard(matches, i).unknown)
+  assert.equal(unknown.length, read.length)
+  for (const m of unknown) {
+    const shown = menuPrediction(m, cellar, PREF, null)!
+    const { name, winery, varietal, region, type } = menuMatchToTriedDraft(m)
+    const form = predictScore({ name, winery, varietal, region, type }, cellar, PREF, null)!
+    assert.deepEqual([formatScore(shown.score), shown.basis], [formatScore(form.score), form.basis], m.line)
+  }
+})
+
+test('the reason a match rests on goes before "nothing to go on" and "not rated yet"', () => {
+  const standIn = 'New territory for your cellar'
+  const loved = 'You loved Side Cab from Napa Valley'
+  const unrated = 'In your cellar — the 2016, not rated yet'
+  assert.deepEqual(strongestFirst([standIn, loved], standIn), [loved, standIn])
+  assert.deepEqual(strongestFirst([unrated, 'You average 7.0/10 on Red wines', loved]), ['You average 7.0/10 on Red wines', loved, unrated])
+  assert.deepEqual(strongestFirst(['In your cellar — not rated yet']), ['In your cellar — not rated yet'])
+})
+
+test('a list says the quiz ranked it only when it did', () => {
+  const cellar = [bottle('Old Malbec', 'Malbec', 9)]
+  const prior = { version: 1, target: {}, types: { Red: 7 }, grapes: {}, adventure: 0.5, answers: { types: ['Red'], grapes: {} }, completedAt: 1 } as never
+  const ranked = withPhoto(null, list('Plain Creek Malbec'), basis(cellar))
+  assert.equal(ranked.quiz, false)
+  // Taken later, it moves nothing on a ranked list.
+  assert.equal(caughtUp(ranked, { ...basis(cellar), tastePrior: prior }, { pro: true, detailsLocked: false }), null)
+  assert.equal(withPhoto(null, list('Plain Creek Malbec'), { ...basis(cellar), tastePrior: prior }).quiz, true)
+  // Nor does one more shelf photo forget it.
+  assert.equal(withPhoto({ ...ranked, quiz: true }, list('Bin 12'), basis(cellar)).quiz, true)
+  const unranked = withPhoto(null, list('House Pour'), basis([]))
+  assert.equal(caughtUp({ ...unranked, matches: withPhoto(null, list('Plain Creek Malbec'), basis([])).matches }, { ...basis([]), tastePrior: prior }, { pro: true, detailsLocked: false })?.quiz, true)
 })
 
 test('a late cellar that changes only such a guess is offered, never slipped in', () => {

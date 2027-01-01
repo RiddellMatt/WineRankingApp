@@ -48,7 +48,7 @@ const chooser = (page, mode) => page.locator('.menu-scan input[type=file]').nth(
 const choose = (page, mode, buffer = pixel) => chooser(page, mode).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer })
 const cards = (page) => page.locator('.menu-result').evaluateAll((els) => els.map((el) => ({
   name: el.querySelector('.menu-line').innerText.replace(/^top pick\s*/i, ''),
-  match: el.querySelector('.menu-score')?.getAttribute('aria-label') ?? null,
+  match: el.querySelector('.menu-score .visually-hidden')?.textContent ?? null,
   top: el.querySelectorAll('.best-pick').length > 0,
   owned: /In your cellar/.test(el.querySelector('.menu-save-btn')?.innerText ?? ''),
   unknown: el.innerText.includes('Not enough to match this one'),

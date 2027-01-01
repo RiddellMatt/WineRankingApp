@@ -54,6 +54,14 @@ export function rowReason(reason: string, tried: readonly Wine[], preference: Ra
   return reason.replace(/ — an adventure$/, '')
 }
 
+const NOT_RATED = /^In your cellar — (?:the \d{4}, )?not rated yet$/
+
+/** The reason the match rests on goes first: "nothing to go on" and "not rated yet" say less than any other. */
+export function strongestFirst(reasons: readonly string[], standIn?: string): string[] {
+  const weak = (reason: string) => Number(reason === standIn || NOT_RATED.test(reason))
+  return [...reasons].sort((a, b) => weak(a) - weak(b))
+}
+
 const RATED_ONE = /^You rated a (.+) (\d+(?:\.\d+)?\/10)$/
 const LOVED = /^You loved (.+) from (.+)$/
 

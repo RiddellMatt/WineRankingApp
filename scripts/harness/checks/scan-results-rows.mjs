@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { BACKEND, NOW, USER_ID, createBackend } from '../backend.mjs'
 import { looks, openResult, scanMenuPhoto, withApp } from '../check-helpers.mjs'
 
-export const name = 'scan results: one top pick, none on a tie; a wine opens in place with all its facts and buttons; locked wines give nothing away; the quiz first when nothing ranks; a wine that can’t be matched shows the form’s guess; nothing is cut at 150% text (#1017, #959, #960)'
+export const name = 'scan results: one top pick, none on a tie; a wine opens in place with all its facts and buttons; locked wines give nothing away; the quiz first when nothing ranks; a wine that can’t be matched shows the form’s guess and reason, whatever region or grape the scan read; every wine they rated has the dot; a row gives the reason its match rests on; the quiz is named only if it ranked the list; a screen reader gets each match; nothing is cut at 150% text (#1017, #959, #960)'
 
 const ALEX = '33333333-0000-4000-8000-000000000001'
 const { body: rows } = await createBackend({ account: 'pro' }).handle({ method: 'GET', url: `${BACKEND}/rest/v1/wines?select=*&user_id=eq.${USER_ID}`, headers: {}, body: null })
@@ -23,6 +23,20 @@ const MERLOT = wine('Stone Gate Merlot', '$48', 'Soft cherry, a little smoke')
 const WIDE = wine('Hillside Cabernet Sauvignon Old Vines Limited Estate Selection', 'EUR 1,250.00 / EUR 4,850.00')
 const ODD = { ...wine('House Pour', '$12', 'Ask us'), vintage: '' }
 const MENU = [MERLOT, ODD, WIDE, PICK, wine('Plain Creek Syrah', '$52')]
+// Two loved reds from Napa, a grape only a name gives, and a bottle not rated yet.
+const NAPA = [
+  ['Side Cab', 'Cabernet Sauvignon', 9.5, { region: 'Napa Valley' }], ['Side Cab Two', 'Cabernet Sauvignon', 9, { region: 'Napa Valley' }], ['Back Row Merlot', 'Merlot', 6],
+  ['Quay Riesling', 'Riesling', 6.5, { type: 'White', region: 'Mosel' }], ['Old Mill Grenache', '', 9.5], ['Cellar Nine', 'Cabernet Sauvignon', 0], ['Dry Creek Cuvee', '', 9, { winery: 'Tin Gate' }],
+].map(([title, varietal, rating, more], n) => tried({ name: title, varietal, rating, ...more }, n))
+const SPARKLING = { ...wine('Brut Reserve', '$70'), vintage: 'NV', winery: 'Stone Gate', type: 'Sparkling', region: 'Napa Valley' }
+const GRENACHE = { ...wine('Plain Creek Reserve', '$45'), varietal: 'Grenache', type: 'Rosé' }
+const ESTATE = { ...wine('Proprietor Blend', '$55'), winery: 'Tin Gate' }
+const AGREE = [SPARKLING, GRENACHE, ESTATE, { ...wine('Proprietor Cuvee', '$90'), region: 'Napa Valley' }, { ...wine('Cellar Nine', '$60'), vintage: '2019', type: 'Red', region: 'Napa Valley' }, wine('Hill Merlot', '$40')]
+const QUIZ = {
+  version: 1, target: { sweetness: 5, tannin: 75, acidity: 40, body: 80, fizz: 20 },
+  types: { Red: 7.5, White: 5.5, 'Rosé': 5.5, Sparkling: 4.5, Dessert: 5.5, Fortified: 5.5, Orange: 5.5 },
+  grapes: {}, adventure: 0.5, answers: { types: ['Red'], grapes: {} }, completedAt: 1,
+}
 const TIE = [wine('Plain Creek Malbec', '$40'), wine('Orchard Bend Malbec', '$44'), MERLOT]
 
 const card = (page, title) => page.locator('.menu-result').filter({ hasText: title })
@@ -116,6 +130,11 @@ export const check = async () => {
       assert.ok(sizes.slice(1).every((size) => size < sizes[0]), `${where}: the top pick's match must be the largest`)
       // The facts to choose by are on the row: match, reason, a friend's score for this very wine, and the whole price.
       assert.match(await pick.innerText(), /You rated it 9\/10|You rated it 9\.0\/10/, where)
+      // The match is words for a screen reader, not a label on a plain box, which it drops.
+      for (const result of await page.locator('.menu-result:has(.menu-score)').all()) {
+        const shown = await result.locator('.menu-score > span:first-child').innerText()
+        assert.match(await result.ariaSnapshot(), new RegExp(`${shown} match`), `${where}: the match isn't read`)
+      }
       assert.equal(await pick.locator('.score-given-mark').count(), 1, `${where}: the dot of a wine they rated`)
       assert.equal(await page.locator('.score-given-mark').count(), 1, where)
       assert.deepEqual(await texts(pick.locator('.menu-price-value')), ['$18 glass', '$72 bottle'], where)
@@ -161,7 +180,7 @@ export const check = async () => {
     await withApp(pro(look, TIE), async (page) => {
       await scan(page)
       // On a tie no wine is set above the other.
-      const matches = await page.locator('.menu-score').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
+      const matches = await page.locator('.menu-score .visually-hidden').allTextContents()
       assert.equal(matches[0], matches[1], 'the walk needs a tie')
       assert.equal(await page.locator('.is-pick, .best-pick').count(), 0, `${where}: a tie has no top pick`)
       assert.match((await texts(page.locator('.menu-results-note'))).join(' '), /The first 2 tie\./, where)
@@ -228,5 +247,61 @@ export const check = async () => {
     await openResult(card(page, 'Stone Gate Merlot'))
     assert.match(await card(page, 'Stone Gate Merlot').innerText(), LOCK)
     assert.equal(await page.locator('.predicted-score-value').count(), 0, 'a free account must not read a likely score from their ratings')
+  })
+
+  const one = { size: '375x667', theme: 'red', textScale: 100 }
+  const rows = (cellar, wines, routes) => pro(one, wines, { 'GET /rest/v1/wines': cellar, ...routes })
+
+  // A wine that can't be matched says what the add form says, though the form is given neither the scan's region nor its grape (#960).
+  await withApp(rows(NAPA, AGREE), async (page) => {
+    await scan(page)
+    for (const title of ['Brut Reserve', 'Plain Creek Reserve', 'Proprietor Blend']) {
+      await openResult(card(page, title))
+      assert.match(await card(page, title).innerText(), /Not enough to match this one/, title)
+      const guess = await card(page, title).locator('.predicted-score-value').innerText()
+      const reason = await card(page, title).locator('.predicted-score-basis').innerText()
+      await card(page, title).getByRole('button', { name: 'Add to cellar' }).click()
+      const form = page.locator('.wine-form-modal .predicted-score')
+      assert.equal(await form.innerText(), `Likely score ${guess}, b${reason.slice(1)}.`, `${title}: the form and the scan must agree`)
+      await page.keyboard.press('Escape')
+      await page.locator('.wine-form-modal').waitFor({ state: 'detached' })
+    }
+    // The row gives what the match rests on; "nothing to go on" and "not rated yet" wait under it.
+    for (const title of ['Proprietor Cuvee', 'Cellar Nine']) {
+      assert.doesNotMatch(await card(page, title).locator('.menu-why .menu-reason').innerText(), /New territory|not rated yet/, title)
+      await openResult(card(page, title))
+      assert.match(await card(page, title).locator('.menu-reasons').innerText(), /New territory|not rated yet/, title)
+    }
+    assert.match(await card(page, 'Proprietor Cuvee').locator('.menu-why .menu-reason').innerText(), /^You loved Side Cab/)
+  })
+
+  // Their own score has its dot with too few ratings for a likely score, and no quiz.
+  await withApp(rows(CELLAR.slice(0, 2), [PICK, MERLOT]), async (page) => {
+    await scan(page)
+    assert.match(await page.locator('.is-pick').innerText(), /You rated it/)
+    assert.equal(await page.locator('.is-pick .score-given-mark').count(), 1, 'a wine they rated, 2 ratings in all')
+    assert.equal(await page.locator('.score-given-mark').count(), 1)
+  })
+
+  // A quiz that arrives after a list was ranked without it isn't named over that list.
+  const held = Promise.withResolvers()
+  let holding = false
+  const profile = ({ url }) => {
+    if (url.searchParams.get('select') !== 'taste_prior') return undefined
+    return holding ? held.promise.then(() => ({ status: 200, body: { taste_prior: QUIZ } })) : { status: 200, body: { taste_prior: null } }
+  }
+  await withApp(rows(CELLAR, MENU, { 'GET /rest/v1/profiles': profile }), async (page) => {
+    // Opening waits for the quiz's answer, so hold it back from the next launch, which has the cellar on the phone.
+    holding = true
+    await page.reload()
+    await scan(page)
+    const note = page.locator('.menu-results-note').filter({ hasText: 'Match is' })
+    const ratings = await note.innerText()
+    assert.doesNotMatch(ratings, /quiz/)
+    held.resolve()
+    await page.waitForTimeout(1500)
+    assert.equal(await note.innerText(), ratings, 'the quiz didn’t rank the list on screen')
+    await scan(page)
+    await note.filter({ hasText: 'and your taste quiz' }).waitFor()
   })
 }
