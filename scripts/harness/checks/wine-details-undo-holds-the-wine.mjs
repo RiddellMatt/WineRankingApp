@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { NOW, USER_ID, withRows, wineRow } from '../backend.mjs'
-import { later, outbox, withApp, wineCard } from '../check-helpers.mjs'
+import { deleteWine, later, outbox, withApp, wineCard } from '../check-helpers.mjs'
 
 export const name = 'While the Undo of "Had it again" runs, nothing else sends or edits that wine, and it is free again however the Undo ends (#1015)'
 
@@ -216,6 +216,70 @@ export const check = async () => {
     assert.equal(await toast.filter({ hasText: COULD_NOT }).count(), 1, 'gone too soon')
     await toast.filter({ hasText: COULD_NOT }).waitFor({ state: 'detached', timeout: 4000 })
     await free('after a failure')
+
+    // It goes with its sheet, so it never stands over another wine.
+    await startOver()
+    await logged()
+    server.read = 'down'
+    await undo.click()
+    await says(COULD_NOT)
+    server.read = null
+    await close()
+    await open('Second Wine')
+    await later(500)
+    assert.equal(await toast.filter({ hasText: "Couldn't undo" }).count(), 0, 'it stood over another wine')
+
+    // No room left on the phone: what can't wait for the Undo isn't made, and the app says so.
+    const fillPhone = () =>
+      page.evaluate(() => {
+        for (let size = 1 << 20; size >= 1; size >>= 1) {
+          for (let i = 0; ; i++) {
+            try {
+              localStorage.setItem(`fill-${size}-${i}`, 'x'.repeat(size))
+            } catch {
+              break
+            }
+          }
+        }
+      })
+    const emptyPhone = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('fill-')).forEach((key) => localStorage.removeItem(key)))
+    const favorite = wineCard(page, 'First Wine').locator('.wine-favorite-btn')
+    await startOver()
+    await logged()
+    answer = await undoSlowly()
+    await close()
+    await fillPhone()
+    const pressed = await favorite.getAttribute('aria-pressed')
+    await heart('First Wine')
+    await says("Couldn't save that. Please try again.")
+    assert.equal(await favorite.getAttribute('aria-pressed'), pressed, 'the heart shows as saved')
+    await deleteWine(page, 'First Wine')
+    await says("Couldn't remove that. Please try again.")
+    assert.equal(await wineCard(page, 'First Wine').count(), 1, 'the wine shows as removed')
+    answer()
+    await until('the Undo did not reach the account', () => inAccount().length === 1)
+    await later(1000)
+    assert.equal(savesOf(first).length, 1, 'something was sent after all')
+
+    // The same for a tap made while another change is being sent: it is never called logged.
+    await emptyPhone()
+    await startOver()
+    await close()
+    let arrive
+    server.hold = new Promise((resolve) => (arrive = resolve))
+    server.holdId = first
+    await heart('First Wine')
+    await until('the heart is on its way', () => savesOf(first).length === 1)
+    await fillPhone()
+    await open('First Wine')
+    await again.click()
+    await says("First Wine: Couldn't save that. Please try again.")
+    assert.equal(await undo.count(), 0, 'an Undo for nothing')
+    arrive()
+    await later(1500)
+    assert.equal(savesOf(first).length, 1)
+    assert.deepEqual(inAccount(), ['old'])
+    await emptyPhone()
 
     // No answer at all: the time limit ends it, what waited goes with the date still there, and the wine is free.
     await startOver()
