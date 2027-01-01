@@ -13,6 +13,7 @@ Ranked 2026-12-24 against the release target (iPhone live by 2027-01-31). Tap a 
 ### Pull requests waiting for your decision
 
 - [ ] [#1067](https://github.com/RiddellMatt/WineRankingApp/pull/1067): Reports: a private place to hold reported files as evidence (#828)
+- [ ] [#1068](https://github.com/RiddellMatt/WineRankingApp/pull/1068): Add a wine: one-screen Add tab, and a form with the wine and the score first (#1016)
 
 ### Do now, on your phone
 
