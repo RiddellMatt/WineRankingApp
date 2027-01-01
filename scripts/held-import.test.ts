@@ -20,6 +20,7 @@ const store = (await vite.ssrLoadModule('/src/lib/heldBackWines.ts')) as typeof 
 const carry = (await vite.ssrLoadModule('/src/lib/guestCarryOver.ts')) as typeof import('../src/lib/guestCarryOver')
 const ended = (await vite.ssrLoadModule('/src/lib/endedAccount.ts')) as typeof import('../src/lib/endedAccount')
 const clear = (await vite.ssrLoadModule('/src/lib/clearLocalAccount.ts')) as typeof import('../src/lib/clearLocalAccount')
+const sync = (await vite.ssrLoadModule('/src/lib/cellarSync.ts')) as typeof import('../src/lib/cellarSync')
 const { deleteMyAccount } = (await vite.ssrLoadModule('/src/lib/deleteAccount.ts')) as typeof import('../src/lib/deleteAccount')
 const progress = (await vite.ssrLoadModule('/src/lib/progressStorage.ts')) as typeof import('../src/lib/progressStorage')
 const pending = (await vite.ssrLoadModule('/src/lib/pendingPurchase.ts')) as typeof import('../src/lib/pendingPurchase')
@@ -548,4 +549,33 @@ test('the toast says a score that went onto a wine already there as that (#939)'
   assert.equal(addedToast(2, 0), 'Added 2 wines to your cellar.')
   assert.equal(addedToast(0, 1), 'Added your score to 1 wine in your cellar.')
   assert.equal(addedToast(1, 3), 'Added 1 wine to your cellar, and your scores to 3 already there.')
+})
+
+const PHOTO = `data:image/jpeg;base64,${'A'.repeat(2000)}`
+const queued = () => sync.loadOutbox('me').flatMap((entry) => (entry.op === 'upsert' ? [entry.wine] : []))
+
+test('a waiting wine keeps its photo on a full phone: the queue takes it whole or not at all (#1026)', () => {
+  // Recorded by the person, with a photo that was never uploaded; the file has the same wine without a rating.
+  const held = [scored({ photos: [PHOTO] })]
+  assert.ok(store.saveHeldBackWines('me', held))
+  const { now, left } = takeWaiting(held, [unrated()])
+  assert.deepEqual([now[0].id, now[0].photos, left], [held[0].id, [PHOTO], []])
+  const queue = sync.queueUpsert(sync.loadOutbox('me'), now[0], undefined, 1)
+  phone.room = 1500
+  assert.equal(sync.saveOutbox('me', queue, true), false)
+  assert.deepEqual([queued(), store.loadHeldBackWines('me')?.[0].photos], [[], [PHOTO]])
+  // Room again, and the app closes before the waiting copy is let go of: it is known as the one in the queue, so never twice.
+  phone.room = Infinity
+  assert.equal(sync.saveOutbox('me', queue, true), true)
+  assert.deepEqual(queued()[0].photos, [PHOTO])
+  const after = compareHeld(store.loadHeldBackWines('me')!, sync.applyOutbox([], sync.loadOutbox('me')))
+  assert.deepEqual([after.missing, names(after.sent), after.already, after.rate], [[], ['A'], [], []])
+})
+
+test('queueing a waiting wine or its score never costs another queued wine its photo (#1026)', () => {
+  sync.saveOutbox('me', sync.queueUpsert([], wine('Earlier', { photos: [PHOTO] }), undefined, 1))
+  phone.room = phone.data.get(sync.cellarOutboxKey('me'))!.length + 10
+  const [onto] = ratedOnto([{ held: picked(scored())[0], onto: 'mine' }], [unrated({ id: 'mine' })])
+  assert.equal(sync.saveOutbox('me', sync.queueUpsert(sync.loadOutbox('me'), onto, undefined, 2), true), false)
+  assert.deepEqual([names(queued()), queued()[0].photos], [['Earlier'], [PHOTO]])
 })

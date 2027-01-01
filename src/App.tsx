@@ -1632,10 +1632,7 @@ export default function App() {
     const read = await fetchWinesById(userId, rate.map((each) => each.onto))
     if (accountRef.current !== userId) return null
     const scored = ratedOnto(rate, applyOutbox(asNow(read, before, winesRef.current), loadOutbox(userId)))
-    queueChange(userId, ...scored)
-    // A full phone keeps no queue.
-    const queued = loadOutbox(userId)
-    if (scored.some((wine) => !queued.some((e) => e.op === 'upsert' && e.wine.id === wine.id && !isUnrated(e.wine)))) throw new Error('No room to queue the scores')
+    if (!queueWhole(userId, scored)) throw new Error('No room to queue the scores')
     setWines((current) => current.map((wine) => scored.find((each) => each.id === wine.id) ?? wine))
     sendSoon()
     return scored
@@ -3102,7 +3099,14 @@ export default function App() {
   }
   /** Waits on this phone until the account can be reached. False when the phone had no room for it. */
   function queueChange(userId: string, ...changed: Wine[]): boolean {
-    return saveOutbox(userId, changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference, Date.now(), proRef.current), loadOutbox(userId)))
+    return saveOutbox(userId, queueWith(userId, changed))
+  }
+  /** The same for wines that wait for Pro, before they are let go of: with every photo in the queue, or not at all (#1026). */
+  function queueWhole(userId: string, changed: Wine[]): boolean {
+    return saveOutbox(userId, queueWith(userId, changed), true)
+  }
+  function queueWith(userId: string, changed: Wine[]): OutboxEntry[] {
+    return changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference, Date.now(), proRef.current), loadOutbox(userId))
   }
 
   /** Without a connection it wasn't a try: the reconnect is the first. */
@@ -3951,9 +3955,8 @@ export default function App() {
     let saved = prepared
     if (cloudUser) {
       if (awayRef.current) {
-        queueChange(cloudUser.id, ...prepared)
-        // A full phone keeps no queue: a waiting score stays waiting (#1024).
-        if (!prepared.every((wine) => isQueued(cloudUser.id, wine.id))) throw new Error('This phone has no room to keep them.')
+        // A waiting wine stays waiting until the queue has it with its score (#1024) and its photos (#1026).
+        if (!queueWhole(cloudUser.id, prepared)) throw new Error('This phone has no room to keep them.')
       } else if (prepared.length > 0) {
         const sentAt = performance.now()
         const madeUnderPro = proRef.current
