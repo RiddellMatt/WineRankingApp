@@ -32,13 +32,13 @@ const CASES = [
   ],
   [
     "a bordered button that ends one pixel past the picture's bottom edge (#531)",
-    `.menu-result:nth-child(2) .menu-save-btn { position: fixed !important; bottom: ${ONE_PAST}px !important }`,
-    /01-menu-scan.*puts the bottom line of <button class="btn ghost small menu-save-btn/,
+    `.menu-results-header .btn { position: fixed !important; bottom: ${ONE_PAST}px !important }`,
+    /01-menu-scan.*puts the bottom line of <button class="btn ghost small"/,
   ],
   [
     'the same button between two pixels, its border painted past the edge',
-    `.menu-result:nth-child(2) .menu-save-btn { position: fixed !important; bottom: ${ONE_PAST + 0.47}px !important; height: 31.8px !important; min-height: 0 !important }`,
-    /01-menu-scan.*puts the bottom line of <button class="btn ghost small menu-save-btn/,
+    `.menu-results-header .btn { position: fixed !important; bottom: ${ONE_PAST + 0.47}px !important; height: 31.8px !important; min-height: 0 !important }`,
+    /01-menu-scan.*puts the bottom line of <button class="btn ghost small"/,
   ],
 ]
 

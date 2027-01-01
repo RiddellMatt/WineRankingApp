@@ -13,7 +13,7 @@ import { tastingTagLabel } from '../lib/tastingTags'
 import { WineRowText } from './WineRowText'
 import { hapticTap } from '../lib/haptics'
 import { wineTypePillClass } from '../lib/wineTypePill'
-import { IconCamera, IconHeart, IconPencil, IconTrash } from './icons/UiIcons'
+import { IconBookmark, IconCamera, IconHeart, IconPencil, IconTrash } from './icons/UiIcons'
 import { ShopForWine } from './ShopForWine'
 import { WinePhotoStrip } from './WinePhotoStrip'
 import { formatTriedOn } from '../lib/wineMoments'
@@ -95,6 +95,8 @@ interface Props {
   onPourAgain?: () => void
   /** The details sheet has gone, however it was closed. */
   onDetailsGone?: () => void
+  /** Another look for the row, as in a friend's cellar. Its details open in the same sheet. */
+  row?: { className: string; render: (openDetail: () => void) => ReactNode }
 }
 
 export function WineCard({
@@ -114,6 +116,7 @@ export function WineCard({
   withFriendsLabel = null,
   onPourAgain,
   onDetailsGone,
+  row,
 }: Props) {
   // Details open in a sheet over the list (DESIGN.md, Navigation), so the
   // list keeps its place.
@@ -136,6 +139,51 @@ export function WineCard({
   const spokenName = [wine.name, wine.vintage].filter(Boolean).join(' ')
   // A friend's cellar shows their wishlist on these cards too: nothing to rate there.
   const unrated = wine.status !== 'wishlist' && score <= 0
+
+  const detailSheet =
+    detailOpen &&
+    createPortal(
+      <WineDetailSheet
+        wine={wine}
+        rank={rank}
+        score={score}
+        unrated={unrated}
+        readOnly={readOnly}
+        shareAttribution={shareAttribution}
+        onSaveToWishlist={onSaveToWishlist}
+        wishlistSaved={wishlistSaved}
+        wishlistSaving={wishlistSaving}
+        withFriendsLabel={withFriendsLabel}
+        activeTagFilter={activeTagFilter}
+        onTagFilter={
+          onTagFilter &&
+          ((id) => {
+            setDetailOpen(false)
+            onTagFilter(id)
+          })
+        }
+        onPourAgain={onPourAgain}
+        onGone={onDetailsGone}
+        onClose={() => setDetailOpen(false)}
+        onEdit={(at) => {
+          if (onEdit(at) !== false) setDetailOpen(false)
+        }}
+        onDelete={() => {
+          setDetailOpen(false)
+          onDelete()
+        }}
+      />,
+      document.body,
+    )
+
+  if (row) {
+    return (
+      <li id={`wine-card-${wine.id}`} ref={cardRef} className={row.className}>
+        {row.render(openDetail)}
+        {detailSheet}
+      </li>
+    )
+  }
 
   return (
     <li id={`wine-card-${wine.id}`} ref={cardRef} className="wine-card">
@@ -205,56 +253,7 @@ export function WineCard({
         </button>
       )}
 
-      {readOnly && onSaveToWishlist && (
-        <button
-          type="button"
-          className={`wine-favorite-btn wine-wishlist-save-btn ${wishlistSaved ? 'active' : ''}`}
-          aria-label={wishlistSaved ? 'Saved to try' : `Save ${spokenName} to try`}
-          title={wishlistSaved ? 'Saved to try' : 'Save to try'}
-          disabled={wishlistSaved || wishlistSaving}
-          onClick={(e) => {
-            e.stopPropagation()
-            onSaveToWishlist()
-          }}
-        >
-          <IconHeart className="wine-favorite-icon" size={20} filled={wishlistSaved} />
-        </button>
-      )}
-
-      {detailOpen &&
-        createPortal(
-          <WineDetailSheet
-            wine={wine}
-            rank={rank}
-            score={score}
-            unrated={unrated}
-            readOnly={readOnly}
-            shareAttribution={shareAttribution}
-            onSaveToWishlist={onSaveToWishlist}
-            wishlistSaved={wishlistSaved}
-            wishlistSaving={wishlistSaving}
-            withFriendsLabel={withFriendsLabel}
-            activeTagFilter={activeTagFilter}
-            onTagFilter={
-              onTagFilter &&
-              ((id) => {
-                setDetailOpen(false)
-                onTagFilter(id)
-              })
-            }
-            onPourAgain={onPourAgain}
-            onGone={onDetailsGone}
-            onClose={() => setDetailOpen(false)}
-            onEdit={(at) => {
-              if (onEdit(at) !== false) setDetailOpen(false)
-            }}
-            onDelete={() => {
-              setDetailOpen(false)
-              onDelete()
-            }}
-          />,
-          document.body,
-        )}
+      {detailSheet}
     </li>
   )
 }
@@ -576,7 +575,7 @@ function WineDetailSheet({
                   disabled={wishlistSaved || wishlistSaving}
                   onClick={onSaveToWishlist}
                 >
-                  <IconHeart size={18} filled={wishlistSaved} />
+                  <IconBookmark size={18} filled={wishlistSaved} />
                   {wishlistSaved ? 'Saved to try' : 'Save to try'}
                 </button>
               )

@@ -1412,26 +1412,27 @@ a.icon-btn {
   padding-left: 0;
 }
 
-/* Add and Save side by side at one width; share and shop as links below. */
+/* Add and Save side by side at one width while both labels fit, else one under
+   the other. Share and shop are links below them. */
 .menu-result-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.45rem;
-  margin-top: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.9rem), 1fr));
+  gap: 0.6rem;
 }
 
 .menu-result-actions > .btn {
-  width: 100%;
   min-width: 0;
-  justify-content: center;
+  min-height: max(2.75rem, 44px);
+  padding-inline: 0.5rem;
   white-space: nowrap;
-  padding-left: 0.5rem;
-  padding-right: 0.5rem;
+  color: var(--text);
+  border-color: var(--text-faint);
 }
 
-/* A lone button (locked details) keeps a natural width. */
-.menu-result-actions > .btn:only-of-type {
-  grid-column: 1 / -1;
+.menu-result-actions > .menu-save-btn.saved {
+  color: var(--text-dim);
+  border-color: var(--border);
+  opacity: 1;
 }
 
 .menu-result-links {
@@ -1439,24 +1440,29 @@ a.icon-btn {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.2rem 1.1rem;
+  gap: 0 1.1rem;
 }
 
-.menu-result-links:empty {
-  display: none;
+/* As tall as its tap area (#959), so links that wrap don't overlap. */
+.menu-result-links > .link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 0;
+  color: var(--text);
+  text-decoration-color: var(--text-faint);
 }
 
 /* One taste line per result card; the sliders open under it on tap (#327). */
 .menu-taste {
-  margin-top: 0.55rem;
   container-type: inline-size;
 }
 
 /* The whole line is the toggle: it reads as a summary and opens the sliders. */
 .menu-taste-toggle {
-  position: relative;
   display: block;
   width: 100%;
+  min-height: 44px;
   padding: 0;
   background: transparent;
   border: none;
@@ -1467,17 +1473,6 @@ a.icon-btn {
   color: var(--text-dim);
   cursor: pointer;
   transition: color var(--dur-fast);
-}
-
-/* Invisible 44px tap area when the line is a single row. */
-.menu-taste-toggle::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: max(100%, 44px);
-  transform: translateY(-50%);
 }
 
 .menu-taste-summary {
@@ -1499,7 +1494,11 @@ a.icon-btn {
   color: var(--text);
 }
 
-/* Sits right after the last word, so it stays with the text when the line wraps. */
+/* The chevron stays with the last word when the line wraps. */
+.menu-taste-end {
+  white-space: nowrap;
+}
+
 .menu-taste-chevron {
   display: inline-block;
   vertical-align: -0.2em;
@@ -1532,11 +1531,31 @@ a.icon-btn {
   overflow: hidden;
 }
 
+/* The dots reach past their line, and the fold cuts at its edge. */
 .menu-taste .taste-display {
   margin-top: 0;
-  padding-top: 0.55rem;
+  padding: 0.35rem 0 0.5rem;
   max-width: none;
   gap: 0.28rem;
+}
+
+/* A typical profile isn't a tasting: hollow dots on a line. */
+.menu-taste .taste-track {
+  height: 1px;
+  border: none;
+  border-radius: 0;
+  background: var(--text-faint);
+}
+
+.menu-taste .taste-pill {
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid var(--text);
+  background: var(--bg);
+}
+
+.is-pick .menu-taste .taste-pill {
+  background: var(--surface);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1575,109 +1594,9 @@ a.icon-btn {
   }
 }
 
-.menu-save-btn {
-  margin-top: 0;
-}
-
-.menu-save-btn.saved {
-  opacity: 0.75;
-}
-
 /* ── Wine list ──────────────────────────────────────── */
 
-.friend-favorites {
-  margin: 0 0 1.15rem;
-  min-width: 0;
-}
-
-.friend-favorites-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.55rem;
-}
-
-.friend-favorites-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-15);
-  font-weight: 600;
-}
-
-.friend-favorites-all {
-  flex-shrink: 0;
-  font-weight: 600;
-  color: var(--accent);
-  text-decoration-color: transparent;
-}
-
-.friend-favorites-scroller {
-  display: flex;
-  gap: 0.6rem;
-  max-width: 100%;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-x;
-  overscroll-behavior-x: contain;
-  padding-bottom: 0.15rem;
-}
-
-.friend-favorites-scroller::-webkit-scrollbar {
-  display: none;
-}
-
-.friend-favorite-chip {
-  flex: 0 0 10.25rem;
-  scroll-snap-align: start;
-  min-width: 0;
-  padding: 0.75rem 0.85rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.friend-favorite-name {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-15);
-  font-weight: 700;
-  line-height: 1.25;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.friend-favorite-winery {
-  margin: 0.3rem 0 0;
-  color: var(--text-dim);
-  font-size: var(--fs-13);
-  line-height: 1.3;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.friend-favorites-screen-title {
-  margin: 0 0 0.9rem;
-}
-
-.friend-cellar-wishlist {
-  margin-top: 1.25rem;
-}
-
-.friend-cellar-wishlist-title {
-  margin: 0 0 0.65rem;
-  font-size: var(--fs-15);
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-/* The heart (or Save to try, in a friend's cellar) fills the row's corner under the
+/* The heart fills the row's corner under the
    score. Quiet until it means something: an outline that still reaches 3:1. */
 .wine-favorite-btn {
   grid-area: heart;
@@ -2396,53 +2315,49 @@ a.icon-btn {
   margin: 0;
 }
 
+/* The best pick is a card, and the only one (#1017). Every other wine is a row
+   on the page: match, name, then the reason and the price. */
 .menu-results {
   list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
+  /* Room for the press and focus marks, which reach past the words. */
+  margin: 0 -0.5rem;
+  padding: 0 0.5rem;
 }
 
-.menu-result {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.9rem 1.1rem;
+.menu-result:not(.is-pick) + .menu-result {
+  border-top: 1px solid var(--border);
+}
+
+/* A fixed first column keeps every name on one edge. */
+.menu-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'line' 'facts';
+  gap: 0.2rem 0.75rem;
+  padding: 0.75rem 0;
+}
+
+.menu-results.is-ranked .menu-row {
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  grid-template-areas: 'score line' 'score facts';
 }
 
 .menu-score {
-  flex-shrink: 0;
-  width: 3.2rem;
-  height: 3.2rem;
-  border-radius: 50%;
+  grid-area: score;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  gap: 0.2rem;
   font-family: var(--font-display);
-  font-weight: 700;
   font-size: var(--fs-17);
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
   color: var(--text-dim);
-  line-height: 1;
-  gap: 0.15rem;
 }
 
-.menu-score.good {
-  border-color: var(--selected-border);
-  color: var(--text);
-}
-
-/* A strong match reads as filled, not gold: gold is for rewards. */
+.menu-score.good,
 .menu-score.great {
-  background: var(--selected-bg);
-  border-color: var(--text-dim);
   color: var(--text);
 }
 
@@ -2450,133 +2365,290 @@ a.icon-btn {
   font-family: var(--font-body);
   font-size: var(--fs-11);
   font-weight: 500;
+  line-height: 1.2;
   color: var(--text-dim);
-}
-
-.menu-result-main {
-  flex: 1;
-  min-width: 0;
 }
 
 .menu-line {
+  grid-area: line;
+  min-width: 0;
   margin: 0;
-  font-weight: 600;
   font-size: var(--fs-15);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
-.best-pick {
-  display: inline-block;
-  background: linear-gradient(145deg, #f5cf6e, #c8901f);
-  color: #3a2a05;
-  font-size: 0.66rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  border-radius: 5px;
-  padding: 0.14rem 0.45rem;
-  margin-right: 0.5rem;
-  vertical-align: middle;
+.menu-open {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
-/* Stands in for the match circle on a wine nothing is known about. */
-.menu-unscored {
-  margin: 0.2rem 0 0;
-  font-size: var(--fs-13);
+/* The whole row opens the wine; a control on it sits above this layer. */
+.menu-open::after {
+  content: '';
+  position: absolute;
+  inset: 0 -0.5rem;
+  border-radius: var(--radius);
+}
+
+.menu-open:active::after {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.menu-open:focus-visible {
+  outline: none;
+}
+
+.menu-open:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.menu-open-chevron {
+  margin-top: 0.15em;
   color: var(--text-dim);
+  transform: rotate(90deg);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 
-.menu-desc {
-  margin: 0.2rem 0 0;
-  font-size: var(--fs-13);
-  color: var(--text-faint);
-  font-style: italic;
+.menu-result.is-open .menu-open-chevron {
+  transform: rotate(-90deg);
+}
+
+/* The price keeps the right edge, and takes a line of its own when the words
+   need the room (#388, #405). */
+.menu-facts {
+  grid-area: facts;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0.15rem 0.75rem;
+  min-width: 0;
+}
+
+.menu-why {
+  flex: 1 1 9rem;
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.menu-why:empty {
+  display: none;
+}
+
+/* A locked wine's one link stands level with its price. Nothing else there can
+   be tapped, so its tap area may lie under the name. */
+.menu-result.is-locked .menu-facts {
+  align-items: center;
+}
+
+.menu-why > .menu-result-links {
+  margin-block: -0.6rem;
 }
 
 .menu-reasons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.4rem;
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.menu-reason {
-  font-size: var(--fs-12);
+.menu-reason,
+.menu-unscored,
+.menu-desc {
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: 1.4;
   color: var(--text-dim);
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0.16rem 0.6rem;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* A score they gave, in its own colour. A guess is hollow (.score-likely-mark). */
+.score-given-mark {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--score-color) calc(100% - var(--score-text-amount)), var(--score-text-tint));
 }
 
 .menu-price {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  max-width: 100%;
+  margin: 0;
   text-align: right;
 }
 
 .menu-price-value {
+  display: block;
   font-family: var(--font-display);
+  font-size: var(--fs-15);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
   color: var(--text);
+}
+
+/* The answer: name, match and price at a size to read across a table. */
+.menu-result.is-pick {
+  margin-bottom: 0.4rem;
+  padding: 0 calc(1rem - var(--text-growth) * 0.5);
+  background: var(--surface);
+  border: 1px solid var(--selected-border);
+  border-radius: var(--radius);
+}
+
+.menu-results .is-pick .menu-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'tag tag'
+    'line line'
+    'score price'
+    'why why'
+    'more more';
+  gap: 0.45rem 0.75rem;
+  padding: 0.85rem 0 0.75rem;
+}
+
+.is-pick .menu-open::after {
+  inset: 0 calc(var(--text-growth) * 0.5 - 1rem);
+}
+
+.best-pick {
+  grid-area: tag;
+  margin-bottom: -0.25rem;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--gold);
+}
+
+.is-pick .menu-line {
+  font-family: var(--font-display);
+  font-size: var(--fs-22);
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.is-pick .menu-score {
+  flex-flow: row wrap;
+  align-items: baseline;
+  align-self: baseline;
+  gap: 0 0.35rem;
+  font-size: var(--fs-24);
+  line-height: 1.1;
+}
+
+.is-pick .menu-score-label {
   font-size: var(--fs-15);
 }
 
-.menu-price-label {
-  font-size: var(--fs-11);
+.is-pick .menu-facts {
+  display: contents;
+}
+
+.is-pick .menu-price {
+  grid-area: price;
+  align-self: baseline;
+}
+
+.is-pick .menu-price-value {
+  font-size: var(--fs-20);
+  line-height: 1.1;
+}
+
+.is-pick .menu-why {
+  grid-area: why;
+  gap: 0.5rem;
+}
+
+.is-pick .menu-why > .menu-reason {
+  font-size: var(--fs-15);
+  color: var(--text);
+}
+
+.menu-more {
+  grid-area: more;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: var(--fs-13);
   color: var(--text-dim);
 }
 
-/* Large text on a phone (#388) or a wide price (#405), set by useTightCards:
-   score and price share the top row, and the text and buttons get the card's
-   full width below. */
-.menu-result.is-tight {
-  flex-wrap: wrap;
-  align-items: center;
-  row-gap: 0.6rem;
+.menu-more .menu-open-chevron {
+  margin-top: 0;
 }
 
-.menu-result.is-tight .menu-price {
-  margin-left: auto;
-  max-width: 100%;
+/* One wine in full, in place: level with the names, giving the indent back as
+   text grows. It only fades in: a transform would trap the 21+ dialog inside. */
+.menu-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 0.1rem 0 0.5rem;
+  animation: menu-detail-in var(--dur-base) var(--ease-out);
 }
 
-.menu-result.is-tight .menu-result-main {
-  order: 1;
-  flex-basis: 100%;
+.menu-results.is-ranked .menu-detail {
+  padding-left: max(0px, 3.5rem - var(--text-growth) * 11);
 }
 
-/* No match circle beside it (an unranked list, or a wine with no score): the price is a line of its own above the name. */
-.menu-result.is-tight.is-unranked {
-  row-gap: 0.25rem;
+.menu-results .is-pick .menu-detail {
+  padding-top: 0.75rem;
+  padding-left: 0;
+  border-top: 1px solid var(--border);
 }
 
-.menu-result.is-tight.is-unranked .menu-price {
-  flex-direction: row;
-  align-items: baseline;
-  gap: 0.35rem;
-  margin-left: 0;
+@keyframes menu-detail-in {
+  from {
+    opacity: 0;
+  }
 }
 
-/* Side by side only while the longest label fits; otherwise stacked. 40% stops
-   a third column on a wide card. Each tap area reaches 6px past its button, so
-   rows stay at least 12px apart. */
-.menu-result.is-tight .menu-result-actions {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7rem, 40%)), 1fr));
-  row-gap: max(0.75rem, 12px);
+@media (prefers-reduced-motion: reduce) {
+  .menu-detail {
+    animation: none;
+  }
+
+  .menu-open-chevron {
+    transition: none;
+  }
 }
 
 .menu-results-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.6rem 0.75rem;
   margin: 1.25rem 0 0.75rem;
   scroll-margin-top: 0.75rem;
 }
 
+/* Under 19rem the button goes below, so the title keeps the whole line. */
 .menu-results-title {
+  flex: 1 1 max(0px, (19rem - 100%) * 999);
+  max-width: 100%;
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--fs-20);
@@ -2588,41 +2660,49 @@ a.icon-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  color: var(--text);
+  border-color: var(--text-faint);
 }
 
-/* Results with nothing to rank by offer the taste quiz (#493). */
+/* Results with nothing to rank by lead with the one step that ranks them (#493). */
 .menu-quiz-offer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem 0.75rem;
-  margin: 0 0 0.75rem;
-  padding: 0.75rem 1rem;
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.5rem;
+  padding: 1rem;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--selected-border);
   border-radius: var(--radius);
 }
 
 .menu-quiz-offer-text {
-  flex: 1 1 9rem;
   margin: 0;
-  font-size: var(--fs-15);
-  font-weight: 600;
-  line-height: 1.35;
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
   color: var(--text);
 }
 
+.menu-quiz-offer-detail {
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+/* An outline: the red button on this screen is the camera's. */
 .menu-quiz-offer .menu-quiz-offer-start {
-  flex: 0 1 auto;
-  min-height: 44px;
+  min-height: max(2.75rem, 44px);
+  margin-top: 0.4rem;
   color: var(--text);
   border-color: var(--text-faint);
-  font-weight: 600;
 }
 
-/* One line about the results, level with the header above and clear of the first card. */
+/* One line about the results, level with the header above and clear of the first wine. */
 .menu-results-note {
-  margin: 0 0 0.9rem;
+  margin: 0 0 0.75rem;
   color: var(--text-dim);
   font-size: var(--fs-13);
   line-height: 1.4;
@@ -3183,23 +3263,31 @@ a.icon-btn {
   align-items: center;
   justify-content: center;
   padding:
-    calc(1rem + env(safe-area-inset-top, 0px))
+    calc(1rem + var(--safe-top))
     1.25rem
-    calc(1rem + env(safe-area-inset-bottom, 0px));
+    calc(1rem + var(--safe-bottom));
   pointer-events: all;
   touch-action: none;
   overflow: hidden;
+  /* It wears Red's tokens; the room for the tab bar stays the page's own. */
+  --safe-top: inherit;
+  --safe-bottom: inherit;
+  /* Solid: nothing of the page behind shows through (#804). */
+  background: var(--bg);
+  color: var(--text);
 }
 
+/* The person's own photo, whole and clear, above the words and never under them. */
 .scan-pour-preview {
-  position: absolute;
-  inset: -12px;
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
-  filter: blur(14px) saturate(0.85);
-  transform: scale(1.06);
-  opacity: 0.55;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+
+.scan-pour-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: max(5rem, 100vh - 17.5rem - var(--safe-top) - var(--safe-bottom));
 }
 
 .scan-pour-sweep-beam {
@@ -3217,13 +3305,6 @@ a.icon-btn {
     transparent 100%
   );
   animation: scan-pour-sweep 2.5s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.scan-pour-overlay-scrim {
-  position: absolute;
-  inset: 0;
-  background: rgba(10, 4, 6, 0.78);
   pointer-events: none;
 }
 
@@ -3260,7 +3341,7 @@ a.icon-btn {
 
 .scan-pour-ring-track {
   fill: none;
-  stroke: rgba(247, 238, 241, 0.12);
+  stroke: var(--border);
   stroke-width: 3;
 }
 
@@ -3269,13 +3350,8 @@ a.icon-btn {
   stroke: #c46858;
   stroke-width: 3;
   stroke-linecap: round;
-  transition: stroke-dashoffset 0.35s ease;
-}
-
-.scan-pour-ring-indeterminate {
   stroke-dasharray: 72 268;
   animation: scan-pour-ring-dash 1.25s ease-in-out infinite;
-  transition: none;
 }
 
 .scan-pour-glass-tilt {
@@ -3297,6 +3373,21 @@ a.icon-btn {
   overflow: visible;
 }
 
+/* Under a photo the glass steps back: the photo is what is being read. */
+.has-photo .scan-pour-ring-wrap {
+  width: 5.5rem;
+  height: 5.5rem;
+}
+
+.has-photo .scan-pour-glass-tilt {
+  width: 4.3rem;
+  height: 4.9rem;
+}
+
+.has-photo .scan-pour-glass-svg {
+  width: 4.3rem;
+}
+
 .scan-pour-svg-glow {
   animation: scan-pour-glow-pulse 3.5s ease-in-out infinite;
 }
@@ -3305,18 +3396,13 @@ a.icon-btn {
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.25));
 }
 
-.scan-pour-cancel {
+/* The overlay is dark in White too. Named with .btn, so .btn.ghost's colours don't win. */
+.btn.scan-pour-cancel,
+.btn.scan-pour-cancel:hover {
   min-width: 8rem;
-  color: #f7eef1;
-  border-color: rgba(247, 238, 241, 0.45);
-  background: rgba(0, 0, 0, 0.25);
-}
-
-/* The overlay is dark in White too, so .btn.ghost's dark text can't be read. */
-[data-theme='light'] .btn.scan-pour-cancel,
-[data-theme='light'] .btn.scan-pour-cancel:hover {
-  color: var(--on-accent);
-  border-color: color-mix(in srgb, var(--on-accent) 45%, transparent);
+  min-height: max(2.75rem, 44px);
+  color: var(--text);
+  border-color: var(--text-faint);
 }
 
 .scan-pour-message {
@@ -3325,7 +3411,7 @@ a.icon-btn {
   min-height: 2.8em;
   font-size: var(--fs-15);
   font-weight: 600;
-  color: #f7eef1;
+  color: var(--text);
   line-height: 1.4;
   animation: scan-pour-message-in var(--dur-slow) var(--ease-out) both;
 }
@@ -3412,12 +3498,10 @@ a.icon-btn {
   }
 
   .scan-pour-sweep-beam {
-    animation: none;
-    opacity: 0.35;
-    top: 30%;
+    display: none;
   }
 
-  .scan-pour-ring-indeterminate {
+  .scan-pour-ring-progress {
     animation: none;
   }
 
@@ -5170,7 +5254,8 @@ html.keyboard-open .auth-confirm .auth-brand {
 .friends-panel {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: calc(1.1rem - var(--text-growth));
+  padding-bottom: 0.75rem;
 }
 
 .pull-refresh {
@@ -5288,66 +5373,6 @@ html.keyboard-open .auth-confirm .auth-brand {
   line-height: 1.25rem;
 }
 
-.activity-feed {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-/* Avatar and text side by side; the footer wraps to its own full-width row. */
-.activity-item {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.7rem;
-  padding: 0.75rem 0.85rem 0.6rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.activity-item-interactive {
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-@media (hover: hover) {
-  .activity-item-interactive:hover {
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-    background: var(--bg-soft);
-  }
-}
-
-.activity-item-interactive:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.activity-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.activity-line {
-  margin: 0;
-  line-height: 1.4;
-}
-
-/* Who did what on the left, the score in its own column like the cellar. */
-.activity-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-}
-
-.activity-head .activity-line {
-  flex: 1;
-  min-width: 0;
-}
-
 /* The same size as the score on a Cellar card. */
 .activity-score {
   flex: none;
@@ -5364,170 +5389,11 @@ html.keyboard-open .auth-confirm .auth-brand {
   opacity: 0.8;
 }
 
-/* Winery and when, on one line. */
-.activity-sub-meta {
-  display: flex;
-  align-items: baseline;
-  gap: 0.45rem;
-  font-size: var(--fs-13);
-}
-
-.activity-sub-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.activity-sub-time {
-  flex: none;
-  color: var(--text-faint);
-}
-
-.activity-sub-type {
-  flex: none;
-  white-space: nowrap;
-}
-
-.activity-sub-type .wine-type-dot {
-  margin-right: 0.3rem;
-}
-
-.activity-sub-type + .activity-sub-text::before,
-.activity-sub-type + .activity-sub-time::before,
-.activity-sub-text + .activity-sub-time::before {
-  content: '·';
-  margin-right: 0.45rem;
-}
-
-.activity-wine {
-  font-weight: 600;
-}
-
-.activity-rating {
-  color: var(--gold);
-  font-weight: 600;
-}
-
-.activity-sub {
-  margin: 0.2rem 0 0;
-  color: var(--text-muted);
-  font-size: var(--fs-15);
-}
-
 
 .activity-empty {
   text-align: center;
   padding: 2rem 1rem;
   color: var(--text-muted);
-}
-
-.activity-reactions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.55rem;
-}
-
-.activity-reaction-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.55rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-soft);
-  color: var(--text-muted);
-  font-size: var(--fs-13);
-  line-height: 1.2;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-  position: relative;
-}
-
-.activity-reaction-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.activity-reaction-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.activity-reaction-btn:disabled {
-  opacity: 0.65;
-  cursor: wait;
-}
-
-.activity-reaction-btn::after {
-  content: '';
-  position: absolute;
-  inset: -5px -3px;
-}
-
-.activity-reaction-emoji {
-  font-size: var(--fs-16);
-  line-height: 1;
-}
-
-/* Pale emoji such as the champagne glass fade into the White theme's light
-   chips: a hairline outline keeps them readable without recolouring them. */
-[data-theme='light'] .activity-reaction-btn:not(.active) {
-  background: color-mix(in srgb, var(--text) 7%, var(--surface));
-}
-
-[data-theme='light'] .activity-reaction-emoji {
-  filter: drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.4));
-}
-
-.activity-reaction-count {
-  font-weight: 600;
-  font-size: var(--fs-12);
-}
-
-.friends-invite {
-  margin-bottom: 1.4rem;
-}
-
-.friends-invite h2,
-.friends-add h2,
-.friends-section h3 {
-  font-family: var(--font-display);
-  margin: 0 0 0.4rem;
-}
-
-.friends-hint {
-  color: var(--text-dim);
-  font-size: var(--fs-15);
-  margin: 0 0 0.8rem;
-}
-
-.friends-add-row {
-  display: flex;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-
-.friends-add-row input {
-  flex: 1;
-  min-width: 12rem;
-}
-
-.friends-invite-code {
-  margin: 0 0 0.35rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: var(--fs-17);
-  font-weight: 700;
-  letter-spacing: 0.14em;
-}
-
-.friends-invite-actions {
-  display: flex;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.8rem;
 }
 
 .referral-notice {
@@ -5542,33 +5408,727 @@ html.keyboard-open .auth-confirm .auth-brand {
   background: var(--accent-soft);
 }
 
-.friends-list {
+/* ── Social ─────────────────────────────────────────────
+   Nothing here is a card. Size does the sorting: a wine a friend loved is set
+   larger than one they didn't, and two people's scores for one bottle meet on
+   the score line. */
+
+.activity-feed,
+.friends-list,
+.cellar-shared-list {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.wine-facts p,
+.post-line,
+.post-with,
+.post-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.wine-facts {
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.wine-facts-winery {
+  color: var(--text);
+}
+
+/* One bottle, two people: their picture above the line, yours below, each on its score. */
+.score-line {
+  container: score / inline-size;
+  /* Room for half a picture past each end. */
+  padding: 0.35rem 0.75rem 0;
+  font-size: var(--fs-13);
+  line-height: 1.25;
+}
+
+.score-line-mark {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+/* The words stand on the side of the picture with the most room, the score next to it. */
+.score-line-mark.is-before {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.score-line-face {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  margin-left: -0.75rem;
+}
+
+.is-before > .score-line-face {
+  margin: 0 -0.75rem 0 0;
+}
+
+.score-line-face .avatar,
+.score-line-nobody {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: var(--fs-12);
+}
+
+/* A likely score is a hollow dot; so is a person who isn't there. */
+.score-line-nobody {
+  display: inline-grid;
+  place-items: center;
+  border: 1.5px dashed var(--text-dim);
+  border-radius: 50%;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.score-line-face::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  height: 0.4rem;
+  background: var(--text-dim);
+}
+
+.score-line-rule ~ .score-line-mark .score-line-face::after {
+  top: auto;
+  bottom: 100%;
+}
+
+.score-line-face.is-off::after {
+  content: none;
+}
+
+.score-line-who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-dim);
+}
+
+/* At large text a name has a line of its own, away from the rule, and is never cut. */
+@container score (max-width: 20rem) {
+  .score-line-mark {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .score-line-who {
+    flex: 1 0 100%;
+    order: -1;
+  }
+
+  .score-line-rule ~ .score-line-mark .score-line-who {
+    order: 0;
+  }
+}
+
+.score-line-score {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: var(--fs-22);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-line-rule {
+  position: relative;
+  display: block;
+  height: 5px;
+  margin: 0.3rem 0;
+}
+
+.score-line-rule::before {
+  content: '';
+  position: absolute;
+  inset: 2px 0;
+  background: var(--text-faint);
+}
+
+.score-line-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 5px;
+  background: var(--text-faint);
+}
+
+.score-line-gap {
+  position: absolute;
+  top: 0;
+  height: 5px;
+  background: var(--text);
+}
+
+/* 5 to 6 out of 10 is a yellow: a little darker, it reaches 4.5:1 on the white page. */
+[data-theme='light'] :is(.friends-panel, .cellar-best, .cellar-shared, .cellar-row) {
+  --score-text-amount: 40%;
+}
+
+/* A post. The score leads in its own column, as on Wine details. */
+.post {
+  padding: 0.85rem 0 0.3rem;
+  border-top: 1px solid var(--border);
+}
+
+.activity-feed {
+  container: feed / inline-size;
+}
+
+.activity-feed > .post:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.post-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  border-radius: 6px;
+}
+
+.post-open[role='button'],
+.cellar-row-open {
+  cursor: pointer;
+  transition: opacity var(--dur-fast);
+}
+
+.post-open[role='button']:active,
+.cellar-row-open:active {
+  opacity: 0.6;
+}
+
+.post-open:focus-visible,
+.cellar-row-open:focus-visible,
+.friends-open:focus-visible,
+.post-action:focus-visible,
+.post-reaction:focus-visible,
+.more-menu button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.post-mark {
+  /* As wide as 9.25 set large. */
+  flex: 0 0 4.65rem;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  align-items: flex-start;
+  gap: 0.2rem;
+  color: var(--text-faint);
+}
+
+.post-text {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.post .score-line {
+  flex: 1 0 100%;
+}
+
+.post-score {
+  font-family: var(--font-display);
+  font-size: var(--fs-24);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.post-place {
+  font-size: var(--fs-12);
+  line-height: 1.3;
+  color: var(--text-dim);
+}
+
+.post-line {
+  font-size: var(--fs-13);
+  line-height: 1.5rem;
+  color: var(--text-dim);
+}
+
+.post-line strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.post-time {
+  float: right;
+  margin-left: 0.5rem;
+  color: var(--text-faint);
+}
+
+.post-line .post-avatar {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: 0.15rem;
+  font-size: var(--fs-11);
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* Its own line, still read as one sentence. */
+.post-title {
+  display: inline-block;
+  width: 100%;
+  font-family: var(--font-display);
+  font-size: var(--fs-17);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.post-with {
+  font-size: var(--fs-13);
+  line-height: 1.4;
+}
+
+.post-with::first-letter {
+  text-transform: uppercase;
+}
+
+.post-note {
+  margin-top: 0.35rem;
+  font-size: var(--fs-15);
+  line-height: 1.4;
+}
+
+/* A long note is quoted: the wine's details have all of it. */
+.post-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.post.is-loved .post-score {
+  font-size: var(--fs-34);
+}
+
+.post.is-loved .post-title {
+  font-size: var(--fs-24);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.post.is-loved .post-note {
+  font-size: var(--fs-17);
+}
+
+.post.is-milestone .post-title {
+  display: block;
+}
+
+.post:is(.is-quiet, .is-milestone) .post-title {
+  font-family: var(--font-body);
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.post-skeleton {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.post-skeleton-score {
+  flex: none;
+  width: 3.5rem;
+  height: 2rem;
+}
+
+/* Words, not pills: louder than the wine only while held. */
+.post-actions {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding-left: max(0px, 5.15rem - var(--text-growth) * 15);
+}
+
+.post.is-shared .post-actions {
+  padding-left: 0;
+  /* Its tap area reaches up to the line; what shows in it stays clear of "You". */
+  margin-top: -0.3rem;
+}
+
+/* One line of facts, so the two scores come sooner. */
+.is-shared .wine-facts p {
+  display: inline;
+}
+
+.is-shared .wine-facts-winery::after {
+  content: ' · ';
+}
+
+.post-actions-main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.1rem;
+  min-width: 0;
+}
+
+/* At large text the mark stands above the words, and "wants to try" says what it would. */
+@container feed (max-width: 20rem) {
+  .post-mark:has(> svg) {
+    display: none;
+  }
+}
+
+/* A badge or a journey: two lines, with its actions at the end of the second. They take
+   a line of their own at large text, or once there are reactions to show. */
+@container feed (min-width: 20rem) {
+  .post.is-milestone:not(:has(.post-reaction)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .post.is-milestone:not(:has(.post-reaction)) > * {
+    grid-area: 1 / 1;
+  }
+
+  .post.is-milestone:not(:has(.post-reaction)) > .post-actions {
+    align-self: end;
+    justify-self: end;
+    gap: 0.5rem;
+    padding: 0;
+  }
+
+  .post.is-milestone:not(:has(.post-reaction)) .post-title {
+    width: calc(100% - 5.5rem);
+    min-height: 44px;
+    align-content: center;
+  }
+}
+
+.post-action,
+.post-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.post-status {
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+.post-action {
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+
+.post-action:active {
+  opacity: 0.55;
+}
+
+.post-action:disabled {
+  opacity: 0.6;
+}
+
+.post-reactions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.post-reaction {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-15);
+  isolation: isolate;
+}
+
+.post-reaction::before {
+  content: '';
+  position: absolute;
+  inset: 7px 1px;
+  z-index: -1;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.post-reaction.is-mine::before {
+  background: var(--selected-bg);
+  box-shadow: inset 0 0 0 1.5px var(--text-dim);
+}
+
+/* Pale emoji fade into the White theme: a hairline keeps them readable. */
+[data-theme='light'] .post-reaction > [aria-hidden] {
+  filter: drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.4));
+}
+
+.post-reaction-count {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.post-fold {
+  border-top: 1px solid var(--border);
+}
+
+.post-fold button {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-15);
+  font-weight: 600;
+  text-align: left;
+}
+
+.more-menu {
+  position: relative;
+  flex: none;
+}
+
+.more-menu.is-open {
+  z-index: 30;
+}
+
+.more-menu-trigger {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -0.7rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+}
+
+.more-menu-list {
+  position: absolute;
+  top: calc(100% - 0.25rem);
+  right: 0;
+  width: max-content;
+  min-width: 11rem;
+  max-width: min(18rem, 80vw);
+  padding: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-hover);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transform-origin: top right;
+  animation: motion-pop-in var(--dur-fast) var(--ease-out);
+}
+
+.more-menu-list.is-above {
+  top: auto;
+  bottom: calc(100% - 0.25rem);
+  transform-origin: bottom right;
+}
+
+.more-menu-list button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-15);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.more-menu-list button:active {
+  background: var(--selected-bg);
+}
+
+.more-menu-list .is-destructive {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .more-menu-list {
+    animation: none;
+  }
+}
+
+/* No friends yet, and a guest's save card. */
+.feed-invite {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+}
+
+.feed-invite-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-28);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.feed-invite-lead,
+.feed-invite-reward {
+  margin: 0;
+  font-size: var(--fs-15);
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.feed-invite-kicker,
+.feed-invite-name,
+.feed-invite-winery {
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.feed-invite-kicker {
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.feed-invite-name {
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* On the page, beside the red one: the page's own text colour. */
+:is(.feed-invite, .friends-panel) .btn.ghost {
+  color: var(--text);
+}
+
+.feed-invite-reward {
+  font-size: var(--fs-13);
+}
+
+.feed-invite-actions,
+.friends-invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.feed-invite-actions .btn,
+.friends-invite-actions .btn {
+  flex: 1 1 auto;
+}
+
+.feed-invite-email {
+  justify-self: start;
+  font-size: var(--fs-15);
+}
+
+/* The Friends tab. */
+.friends-invite,
+.friends-add,
+.friends-section:has(.friends-list) + * {
+  margin-top: 0.6rem;
+}
+
+.friends-invite h3,
+.friends-add h3,
+.friends-section h3 {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-display);
+  font-size: var(--fs-17);
+}
+
+.friends-hint,
+.friends-invite-line {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-15);
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.friends-invite-code {
+  margin-left: 0.35rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.friends-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.friends-add-row input {
+  flex: 1 1 13rem;
+  min-width: 0;
+  min-height: 46px;
+  font-size: var(--fs-16);
+}
+
+.friends-add-row .btn {
+  flex: 0 1 auto;
+}
+
+.friends-add .auth-info {
+  margin-top: 0.6rem;
 }
 
 .friends-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.8rem;
   flex-wrap: wrap;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.75rem 1rem;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0;
+}
+
+.friends-row + .friends-row {
+  border-top: 1px solid var(--border);
+}
+
+.friends-row-main {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1 1 8rem;
 }
 
 .friends-identity {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .friends-name {
@@ -5576,29 +6136,414 @@ html.keyboard-open .auth-confirm .auth-brand {
 }
 
 /* Wraps, never cut short: it's there to be checked. */
-.friends-email {
+.friends-email,
+.friends-best,
+.friends-shared {
   font-size: var(--fs-13);
+  line-height: 1.4;
   color: var(--text-dim);
-  overflow-wrap: anywhere;
 }
 
 .friends-row-actions {
   display: flex;
-  gap: 0.45rem;
   flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
-.friends-empty {
-  color: var(--text-dim);
-  font-size: var(--fs-15);
+.friends-accept {
+  background: var(--text);
+  color: var(--bg);
 }
 
-.friend-back {
-  margin-bottom: 1rem;
+.friends-row.is-friend {
+  flex-wrap: nowrap;
+  gap: 0.25rem;
 }
 
-.friend-cellar-title {
+.friends-open {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.friends-open:active {
+  opacity: 0.6;
+}
+
+.friends-open > .ui-icon {
+  color: var(--text-faint);
+}
+
+.friends-open .friends-name {
   font-family: var(--font-display);
+  font-size: var(--fs-17);
+  font-weight: 700;
+}
+
+/* The score leads the wine's name, so it can't be read as a mark for the friend. */
+.friends-best-label {
+  display: block;
+}
+
+.friends-best-wine {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+/* At large text the words take the width under the picture, and the whole row still opens. */
+.friends-open {
+  container: friend / inline-size;
+}
+
+@container friend (max-width: 15rem) {
+  .friends-open > .ui-icon {
+    display: none;
+  }
+
+  .friends-open .friends-row-main {
+    display: block;
+  }
+
+  .friends-open .avatar {
+    float: left;
+    margin: 0 0.6rem 0.25rem 0;
+  }
+
+  .friends-open .friends-identity {
+    display: block;
+  }
+
+  .friends-open .friends-best {
+    display: block;
+    clear: left;
+  }
+
+  .friends-open .friends-shared {
+    display: block;
+  }
+}
+
+.friends-best-wine b {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: var(--fs-17);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A friend's cellar. */
+.friend-cellar-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: calc(1rem - var(--text-growth));
+}
+
+.friend-cellar-header .avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.friend-cellar-header .profile-level {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.friend-cellar-title,
+.cellar-shared-title,
+.cellar-group-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-17);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.cellar-best,
+.cellar-shared,
+.cellar-group,
+.friend-favorites {
+  margin-bottom: 1.75rem;
+}
+
+.cellar-rows {
+  gap: 0;
+}
+
+.cellar-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.cellar-rows > .cellar-row:first-child {
+  border-top: 0;
+}
+
+.cellar-row.wine-card-highlight {
+  margin: 0 -0.5rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--radius);
+  background: var(--selected-bg);
+  box-shadow: inset 0 0 0 1.5px var(--text-dim);
+}
+
+/* On their number one the mark takes in its heading and score too. */
+.cellar-row.is-lead.wine-card-highlight {
+  padding: 0.5rem;
+}
+
+.cellar-best:has(.wine-card-highlight) {
+  margin-inline: -0.5rem;
+  padding: 0.5rem;
+  border-radius: var(--radius);
+  background: var(--selected-bg);
+  box-shadow: inset 0 0 0 1.5px var(--text-dim);
+}
+
+.cellar-best:has(.wine-card-highlight) .cellar-row {
+  margin: 0;
+  padding: 0.5rem 0 0;
+  background: none;
+  box-shadow: none;
+}
+
+.cellar-row-rank {
+  flex: 0 0 1.5rem;
+  font-size: var(--fs-15);
+  line-height: 1.35rem;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.cellar-row-open {
+  flex: 1;
+  min-width: 0;
+  border-radius: 6px;
+}
+
+.cellar-row .wine-name {
+  font-size: var(--fs-17);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.cellar-row :is(.wine-winery, .wine-meta) {
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.cellar-row .wine-winery {
+  color: var(--text);
+}
+
+.cellar-row .wine-meta {
+  padding-left: 0.85rem;
+  color: var(--text-dim);
+}
+
+.cellar-row .wine-type-dot {
+  margin: 0 0.35rem 0 -0.85rem;
+}
+
+.cellar-row-side > .post-status:first-child {
+  min-height: 1.35rem;
+}
+
+/* "Not rated". Large text stacks the two words, as in your own cellar, so the name keeps its room. */
+.cellar-row-side > .post-status:first-child:not(:only-child) {
+  min-width: min-content;
+  max-width: calc(6rem - var(--text-growth) * 16);
+  line-height: 1.25;
+  text-align: right;
+}
+
+.cellar-row-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 3.5rem;
+}
+
+.cellar-row-score {
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 700;
+  line-height: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Nothing to tap here, so Save comes right under it. */
+.cellar-row-you {
+  min-height: 1.35rem;
+}
+
+.cellar-row-side .post-action {
+  margin-bottom: -0.6rem;
+}
+
+/* Their number one: the page opens on it. */
+.cellar-row.is-lead {
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.5rem 0 0;
+}
+
+.cellar-best-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.cellar-best-score {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: var(--fs-34);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cellar-row.is-lead .wine-name {
+  font-size: var(--fs-28);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.4rem;
+}
+
+.is-lead .post-note {
+  margin-top: 0.6rem;
+  font-size: var(--fs-17);
+}
+
+.is-lead .cellar-row-side {
+  align-items: flex-start;
+}
+
+.cellar-shared-basis {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+.cellar-shared .score-line {
+  padding-top: 0.6rem;
+}
+
+.cellar-shared-basis + .cellar-shared-wine {
+  margin-top: 0.6rem;
+}
+
+/* The others, in short: each score says whose it is. */
+.cellar-shared-list {
+  margin-top: 0.75rem;
+}
+
+.cellar-shared-list > li {
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.cellar-shared-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.1rem;
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: 1.5;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.cellar-shared-scores b {
+  font-family: var(--font-display);
+  font-size: var(--fs-15);
+  font-variant-numeric: tabular-nums;
+}
+
+.cellar-shared-wine {
+  margin: 0;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cellar-taste {
+  margin-bottom: 1.75rem;
+  border-block: 1px solid var(--border);
+}
+
+.cellar-taste > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.6rem 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-15);
+  line-height: 1.4;
+  text-align: left;
+}
+
+.cellar-taste-label {
+  display: block;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+
+.cellar-taste .ui-icon {
+  color: var(--text-dim);
+  transform: rotate(90deg);
+  transition: transform var(--dur-fast);
+}
+
+.cellar-taste > [aria-expanded='true'] .ui-icon {
+  transform: rotate(-90deg);
+}
+
+.cellar-taste .taste-display {
+  margin: 0;
+  padding-bottom: 0.9rem;
+}
+
+.friend-favorites-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.friend-favorites-names,
+.cellar-empty-note p {
+  margin: 0;
+  font-size: var(--fs-15);
+  line-height: 1.45;
+  color: var(--text-dim);
 }
 
 /* ── Account tab ─────────────────────────────────────── */
@@ -5617,10 +6562,6 @@ html.keyboard-open .auth-confirm .auth-brand {
   min-height: 2rem;
   /* The panel's gap already spaces the toolbar from the page below it. */
   margin-bottom: -0.35rem;
-}
-
-.account-settings-toolbar .friend-back {
-  margin-bottom: 0;
 }
 
 html.show-banner-ad .account-panel {
@@ -5680,14 +6621,6 @@ html.show-banner-ad .account-panel {
   display: block;
 }
 
-.friends-row-main {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-  flex: 1;
-}
-
 .profile-public-preview {
   display: flex;
   flex-direction: column;
@@ -5742,29 +6675,6 @@ html.show-banner-ad .account-panel {
   margin-top: 0.5rem;
 }
 
-.friend-cellar-header {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  margin-bottom: 1rem;
-}
-
-.friend-cellar-identity {
-  flex: 1;
-  min-width: 0;
-}
-
-.friend-cellar-header .friend-cellar-title {
-  margin: 0 0 0.35rem;
-}
-
-.friend-cellar-safety {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.9rem;
-  margin-top: 0.35rem;
-}
-
 .report-reasons {
   border: 0;
   margin: 0.25rem 0 0.9rem;
@@ -5802,24 +6712,6 @@ html.show-banner-ad .account-panel {
   justify-content: space-between;
   gap: 0.5rem;
   margin-top: 0.35rem;
-}
-
-.activity-item.activity-milestone {
-  position: relative;
-}
-
-.activity-milestone-medal {
-  position: absolute;
-  top: 0.55rem;
-  right: 0.65rem;
-  z-index: 1;
-  pointer-events: none;
-}
-
-/* Room for the medal beside the text; the footer row can run under it. */
-.activity-body--milestone .activity-line,
-.activity-body--milestone .activity-sub {
-  padding-right: 2.85rem;
 }
 
 .own-activity-wine-title {
@@ -6577,16 +7469,6 @@ html.show-banner-ad .account-panel {
     width: 100%;
   }
 
-  .menu-result {
-    align-items: flex-start;
-  }
-
-  .menu-score {
-    width: 2.75rem;
-    height: 2.75rem;
-    font-size: var(--fs-15);
-  }
-
   .modal-backdrop {
     padding:
       max(var(--modal-sheet-top-gap), calc(var(--safe-top) + 0.5rem))
@@ -6642,31 +7524,6 @@ html.show-banner-ad .account-panel {
 
   .modal-actions .btn {
     width: 100%;
-  }
-
-  .friends-add-row {
-    flex-direction: column;
-  }
-
-  .friends-add-row input,
-  .friends-add-row .btn,
-  .friends-invite-actions .btn {
-    width: 100%;
-  }
-
-  .friends-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .friends-row-actions {
-    width: 100%;
-    display: flex;
-    gap: 0.5rem;
-  }
-
-  .friends-row-actions .btn {
-    flex: 1;
   }
 
   .account-panel {
@@ -7721,99 +8578,6 @@ html.show-banner-ad .account-panel {
 .journey-form-hint-line {
   color: var(--gold);
   font-weight: 600;
-}
-
-.activity-milestone-headline {
-  font-weight: 600;
-}
-
-/* Feed card footer: reactions and actions on one row. */
-
-.activity-footer {
-  flex-basis: 100%;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.3rem 0.4rem;
-  margin: 0.4rem -0.5rem 0 0;
-}
-
-.activity-footer:empty {
-  display: none;
-}
-
-.activity-footer .activity-reactions {
-  margin: 0;
-}
-
-.activity-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.1rem;
-  margin-left: auto;
-}
-
-/* Feed footer fits one row on a phone: smaller visible buttons, same 44pt taps. */
-.activity-footer .activity-reactions {
-  gap: 0.3rem;
-}
-
-.activity-footer .activity-reaction-btn {
-  padding: 0.18rem 0.42rem;
-}
-
-.activity-footer .activity-reaction-emoji {
-  font-size: var(--fs-15);
-}
-
-.activity-save-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font: inherit;
-  font-size: var(--fs-13);
-  font-weight: 600;
-  min-height: 1.85rem;
-  padding: 0.25rem 0.7rem;
-  margin-right: 0.2rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  white-space: nowrap;
-  cursor: pointer;
-  position: relative;
-}
-
-.activity-save-pill::after {
-  content: '';
-  position: absolute;
-  inset: -6px -3px;
-}
-
-.activity-save-pill.saved {
-  color: var(--text-faint);
-  cursor: default;
-}
-
-.activity-save-pill:disabled {
-  color: var(--text-faint);
-  cursor: default;
-}
-
-.activity-actions .icon-btn {
-  min-width: 2.25rem;
-  min-height: 2.25rem;
-  padding: 0.3rem;
-  position: relative;
-}
-
-.activity-actions .icon-btn::after {
-  content: '';
-  position: absolute;
-  inset: -4px -2px;
 }
 
 /* ── Friend milestones (passport) ─────────────────────── */
@@ -9682,6 +10446,47 @@ a.btn {
   color: var(--text-faint);
 }
 
+/* On a scan result (#1017): a line of the wine's record, not a box. */
+.predicted-score.is-plain {
+  align-items: baseline;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+
+.predicted-score.is-plain .score-likely-mark {
+  position: static;
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  border-width: 2px;
+  background: none;
+  transform: none;
+}
+
+.predicted-score.is-plain .predicted-score-value {
+  font-size: var(--fs-17);
+}
+
+.predicted-score.is-plain .predicted-score-basis {
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+/* Above the layer that opens the row. */
+button.predicted-score.is-plain {
+  position: relative;
+  z-index: 1;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+  text-align: left;
+}
+
 button.predicted-score.is-locked {
   font: inherit;
   font-size: var(--fs-13);
@@ -10315,6 +11120,22 @@ button.predicted-score.is-locked {
   margin-left: auto;
 }
 
+/* On a scan result it is a plain line: an outlined tag there looked like a button. */
+.menu-result .friend-ratings {
+  gap: 0.1rem 0.4rem;
+  margin: 0;
+}
+
+.menu-result .friend-ratings .friend-ratings-tag {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 /* ── Import from Vivino, CellarTracker or a spreadsheet ─────────────── */
 
 .import-sheet {
@@ -10517,24 +11338,29 @@ button.predicted-score.is-locked {
 /* ── Shelf scan: more photos or one label ───────────────────────────── */
 
 .shelf-more {
-  margin: 0.75rem 0 0;
-  padding: 0.85rem 1rem;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius);
-  text-align: center;
+  margin: 0;
+  padding: 1rem 0 0.75rem;
+  border-top: 1px solid var(--border);
 }
 
 .shelf-more-note {
   margin: 0 0 0.6rem;
-  color: var(--text-dim);
+  color: var(--text);
   font-size: var(--fs-15);
+  font-weight: 600;
 }
 
 .shelf-more-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 0.5rem;
+}
+
+.shelf-more-actions .btn {
+  flex: 1 1 9rem;
+  padding-inline: 0.6rem;
+  color: var(--text);
+  border-color: var(--text-faint);
 }
 
 /* Visually hidden, still read by screen readers. */
@@ -10927,34 +11753,6 @@ button.predicted-score.is-locked {
   border-radius: 999px;
 }
 
-.activity-save-pill {
-  position: relative;
-}
-
-.activity-save-pill::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 44px;
-  transform: translateY(-50%);
-}
-
-/* Feed reactions: 44px tall taps without making the pills bigger. */
-.activity-reaction-btn::after,
-.activity-footer .activity-reaction-btn::after {
-  inset: auto -4px;
-  top: 50%;
-  height: 44px;
-  transform: translateY(-50%);
-}
-
-/* Report and Block on a friend's cellar: further apart. */
-.friend-cellar-safety {
-  gap: 0.35rem 1.75rem;
-}
-
 /* iOS-style back: chevron and the previous screen's name. */
 .nav-back {
   display: inline-flex;
@@ -10994,7 +11792,7 @@ button.predicted-score.is-locked {
   inset: -7px 0;
 }
 
-/* ── Social: feed placeholders and the no-friends invite ── */
+/* ── Loading placeholders ── */
 .skeleton {
   display: block;
   border-radius: 6px;
@@ -11012,17 +11810,6 @@ button.predicted-score.is-locked {
   .skeleton {
     animation: none;
   }
-}
-
-.activity-skeleton-item {
-  align-items: center;
-}
-
-.skeleton-avatar {
-  flex: 0 0 auto;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 50%;
 }
 
 .activity-skeleton-lines {
@@ -11213,45 +12000,6 @@ button.predicted-score.is-locked {
 
 .scan-box .scan-failed-actions {
   margin-top: calc(0.6rem - var(--text-growth) * 0.8);
-}
-
-.feed-invite {
-  display: grid;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
-  padding: 1.25rem 1.1rem 0.75rem;
-  text-align: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.feed-invite-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-20);
-}
-
-.feed-invite-lead {
-  margin: 0 0 0.35rem;
-  font-size: var(--fs-15);
-  line-height: 1.45;
-  color: var(--text-dim);
-}
-
-.feed-invite-actions {
-  display: grid;
-  gap: 0.6rem;
-}
-
-.feed-invite-actions .btn {
-  min-height: 44px;
-}
-
-.feed-invite .feed-invite-email {
-  justify-self: center;
-  min-height: 44px;
-  font-size: var(--fs-15);
 }
 
 /* Friend request answered from the bell. */

@@ -269,7 +269,7 @@ export function labelNoneLeftFailure(): ScanFailure {
 export function deviceFailure(): ScanFailure {
   return {
     title: "Couldn't read that photo",
-    detail: 'Something went wrong reading it on this phone. Try another photo.',
+    detail: 'Something went wrong on this phone. It may not be the photo, so you can pick the same one again.',
     anotherPhoto: true,
     retrySame: false,
     scanKept: true,

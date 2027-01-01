@@ -53,6 +53,7 @@ import {
 import { Avatar } from './components/Avatar'
 import { NotificationsBell } from './components/NotificationsBell'
 import { FriendCellarView } from './components/FriendCellarView'
+import { inYourCellar, possessive } from './lib/scoresTogether'
 import { requestNotificationsRefresh } from './lib/notificationsRefresh'
 import { LoadError } from './components/LoadError'
 import { UnsentChanges, UnsentStatus } from './components/UnsentChanges'
@@ -151,7 +152,7 @@ import {
 } from './lib/cellarSync'
 import { parseDecantiExport } from './lib/decantiExport'
 import { normalizeWinePhotos } from './lib/wineMoments'
-import { isInCellar, normalizePours, pourDays, timesTried, withoutPour } from './lib/winePours'
+import { normalizePours, pourDays, timesTried, withoutPour } from './lib/winePours'
 import { createFriendCircle, friendIdsOf, type FriendsRead } from './lib/friendCircle'
 import { fetchFriendships, type Friendship } from './lib/friendsDb'
 import { formatWithFriendsNames } from './lib/wineWithFriends'
@@ -684,7 +685,7 @@ export default function App() {
   const passportPushed = view === 'profile' && passportOpen
 
   const headerPageTitle = useMemo(() => {
-    if (view === 'friends' && friendView) return `${friendView.name}'s cellar`
+    if (view === 'friends' && friendView) return `${possessive(friendView.name)} cellar`
     if (view === 'more' && profileSettingsSection !== 'menu') {
       return SETTINGS_SECTION_TITLES[profileSettingsSection]
     }
@@ -834,6 +835,7 @@ export default function App() {
   const headerProfileLabel = cloudUser
     ? headerName(profile, (signInNames?.display_name ?? signInNames?.full_name ?? signInNames?.name) as string | undefined)
     : 'You'
+  const socialViewer = { id: profile?.id ?? cloudUser?.id, name: headerProfileLabel, avatarUrl: profile?.avatarUrl }
 
   // Each tab keeps its place, as in iOS: switching tabs puts the list back
   // where it was. A pushed page (settings, a friend's cellar) opens at its top.
@@ -1630,10 +1632,7 @@ export default function App() {
     const read = await fetchWinesById(userId, rate.map((each) => each.onto))
     if (accountRef.current !== userId) return null
     const scored = ratedOnto(rate, applyOutbox(asNow(read, before, winesRef.current), loadOutbox(userId)))
-    queueChange(userId, ...scored)
-    // A full phone keeps no queue.
-    const queued = loadOutbox(userId)
-    if (scored.some((wine) => !queued.some((e) => e.op === 'upsert' && e.wine.id === wine.id && !isUnrated(e.wine)))) throw new Error('No room to queue the scores')
+    if (!queueWhole(userId, scored)) throw new Error('No room to queue the scores')
     setWines((current) => current.map((wine) => scored.find((each) => each.id === wine.id) ?? wine))
     sendSoon()
     return scored
@@ -2808,8 +2807,8 @@ export default function App() {
     setFormOpen(true)
   }
 
-  function wineIsInCellar(wine: Pick<Wine, 'name' | 'winery' | 'vintage'>): boolean {
-    return isInCellar(wines, wine)
+  function wineIsInCellar(wine: Wine): boolean {
+    return inYourCellar(wines, wine)
   }
 
   async function applyRankingPreference(
@@ -3100,7 +3099,14 @@ export default function App() {
   }
   /** Waits on this phone until the account can be reached. False when the phone had no room for it. */
   function queueChange(userId: string, ...changed: Wine[]): boolean {
-    return saveOutbox(userId, changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference, Date.now(), proRef.current), loadOutbox(userId)))
+    return saveOutbox(userId, queueWith(userId, changed))
+  }
+  /** The same for wines that wait for Pro, before they are let go of: with every photo in the queue, or not at all (#1026). */
+  function queueWhole(userId: string, changed: Wine[]): boolean {
+    return saveOutbox(userId, queueWith(userId, changed), true)
+  }
+  function queueWith(userId: string, changed: Wine[]): OutboxEntry[] {
+    return changed.reduce((queue, wine) => queueUpsert(queue, wine, rankingPreference, Date.now(), proRef.current), loadOutbox(userId))
   }
 
   /** Without a connection it wasn't a try: the reconnect is the first. */
@@ -3949,9 +3955,8 @@ export default function App() {
     let saved = prepared
     if (cloudUser) {
       if (awayRef.current) {
-        queueChange(cloudUser.id, ...prepared)
-        // A full phone keeps no queue: a waiting score stays waiting (#1024).
-        if (!prepared.every((wine) => isQueued(cloudUser.id, wine.id))) throw new Error('This phone has no room to keep them.')
+        // A waiting wine stays waiting until the queue has it with its score (#1024) and its photos (#1026).
+        if (!queueWhole(cloudUser.id, prepared)) throw new Error('This phone has no room to keep them.')
       } else if (prepared.length > 0) {
         const sentAt = performance.now()
         const madeUnderPro = proRef.current
@@ -4302,11 +4307,14 @@ export default function App() {
               highlightWineId={friendView.focusWineId}
               friendNameById={friendNameById}
               rankingPreference={rankingPreference}
-              shareAttribution={`From ${friendView.name}'s cellar`}
+              shareAttribution={`From ${possessive(friendView.name)} cellar`}
               onSaveToWishlist={(wine) => handleSaveWishlistFromFriend(wine, friendView.name)}
               completedJourneys={friendCompletedJourneys}
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}
               wishlistSavingKey={savingFriendWishlistKey}
+              viewerWines={wines}
+              viewer={socialViewer}
+              isInCellar={wineIsInCellar}
               canModerate
               onBlocked={() => {
                 friendCircle.drop(cloudUser.id, friendView.id)
@@ -4337,6 +4345,9 @@ export default function App() {
               onSaveToWishlist={handleSaveWishlistFromFriend}
               onAddToCellar={(wine) => openTriedDraft(friendWineToTriedDraft(wine), 'friend')}
               isInCellar={wineIsInCellar}
+              viewerWines={wines}
+              viewer={socialViewer}
+              friendWines={friendRatedWines}
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}
               savingWishlistKey={savingFriendWishlistKey}
               onFriendshipsChanged={handleFriendshipsChanged}

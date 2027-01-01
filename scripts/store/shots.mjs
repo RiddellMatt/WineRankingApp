@@ -41,16 +41,18 @@ export const SHOTS = [
     id: '01-menu-scan',
     account: 'pro',
     note: 'Likely scores and “Save to try” need Decanti Pro.',
-    scroll: { 'ios-6.3': 11 },
+    // Back to the top: the list is too short there to bring its heading under the header.
+    scroll: { 'ios-6.3': -200 },
     caption: 'Scan a wine list. See what matches your taste.',
     alt: 'Wine list scan: bottles with match percentages, reasons and your likely score. Likely scores and “Save to try” need Decanti Pro.',
     async open(page) {
       await goTo(page, 'Add')
+      await page.locator('.finder-modes').getByText('Menu', { exact: true }).click()
       await page.locator('.menu-scan input[type=file]').first().setInputFiles({ name: 'list.png', mimeType: 'image/png', buffer: PHOTO })
       await page.locator('.menu-result').first().waitFor()
     },
-    // The second card's reasons are below the picture on Play.
-    claim: [...['.menu-score', '.menu-line', '.predicted-score', '.menu-reasons'].map((part) => [1, part]), ...['.menu-score', '.menu-line', '.predicted-score'].map((part) => [2, part])]
+    // The top pick says what you'd think of it; the other wines keep that for a tap (#1017).
+    claim: [...['.best-pick', '.menu-score', '.menu-line', '.predicted-score', '.menu-reason'].map((part) => [1, part]), ...['.menu-score', '.menu-line', '.menu-reason'].map((part) => [2, part])]
       .map(([n, part]) => ({ selector: `.menu-result:nth-child(${n}) ${part}`, count: 1 })),
     pro: [],
   },
@@ -71,9 +73,10 @@ export const SHOTS = [
     alt: "A feed of wines three friends tried, each with the producer, the friend's score out of 10 and buttons to react or save it.",
     async open(page) {
       await goTo(page, 'Social')
-      await page.locator('.activity-item:not(.activity-skeleton-item)').first().waitFor()
+      await page.locator('.activity-item:not(.post-skeleton)').first().waitFor()
     },
-    claim: ['.activity-item', '.activity-line', '.activity-score'].map((selector) => ({ selector, count: 2 })),
+    // The committed picture, and its `alt`, still show the feed as it was before #1018.
+    claim: ['.activity-item', '.post-title', '.post-score'].map((selector) => ({ selector, count: 2 })),
     pro: [],
   },
   {

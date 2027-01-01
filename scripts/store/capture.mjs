@@ -53,7 +53,8 @@ function survey(sideways) {
   const cut = new Set()
   const parts = []
   const check = (element, box, what, card = false, lined = false) => {
-    // Hidden parts, and what a sheet dims behind it, are not in the picture.
+    // Hidden parts, words only a screen reader gets, and what a sheet dims behind it, are not in the picture.
+    if (element.closest('.visually-hidden')) return
     if (!box.height || !box.width || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return
     if (sheet && !sheet.contains(element)) return
     const inBar = bars.some((bar) => bar.contains(element))

@@ -889,6 +889,12 @@ export async function startMissed(page, store) {
   await isPro(page)
 }
 
+/** Opens one wine of a scan's results in place, if it isn't open: its likely score, taste and buttons are in there (#1017). */
+export async function openResult(result) {
+  const name = result.locator('.menu-open')
+  if ((await name.getAttribute('aria-expanded')) !== 'true') await name.evaluate((button) => button.click())
+  await result.locator('.menu-detail').waitFor()
+}
 export const scanCard = (page) => page.locator('.menu-scan .scan-failed-card')
 /** Anything in the card that is cut off, too small to tap, or outside the card or the screen. */
 export const cardFaults = (card) => card.evaluate((element) => {

@@ -758,11 +758,20 @@ test('the scrolling flows rely on neither one blind swipe nor a name off screen'
     const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
     assert.ok(!/centerElement/.test(body), flow)
     // Under a name only where the flow has already brought that name on screen.
-    for (const [, anchor] of body.matchAll(/below: "(.*)"/g)) assert.ok(['Not enough to score this one', 'Fortified'].includes(anchor), `${flow}: ${anchor}`)
+    for (const [, anchor] of body.matchAll(/below: "(.*)"/g)) assert.ok(['Not enough to match this one', 'Fortified'].includes(anchor), `${flow}: ${anchor}`)
     // The iPhone's photo picker isn't the app's, so its photo is named by the flow alone.
     for (const [, anchor] of body.matchAll(/above: "(.*)"/g)) if (!(['menu-scan', 'photo-unreachable'].includes(flow) && anchor.startsWith('Photo, '))) assert.ok(app.includes(anchor.replace(/\.\*$/, '').replace(/\\/g, '')), `${flow}: ${anchor} isn't in the app`)
     // Maestro takes the match nearest to the anchor. A menu card behind the form has this button too, and can be nearer (run 1 of #648).
     assert.ok(!/text: "Add to cellar"\n +below: "Fortified"/.test(body), `${flow}: may tap a card behind the form`)
+  }
+  // A menu wine's buttons show once it is open (#1017): each flow that taps one opens that wine by its name, in the order of the list.
+  const sample = readFileSync(join(ROOT, 'src/screenshot/sampleScreens.ts'), 'utf8')
+  for (const [flow, wines] of Object.entries({ 'menu-prices': 4, 'menu-cards': 5, 'menu-reminder': 2, 'menu-taste': 1, 'menu-no-type': 1 })) {
+    const body = readFileSync(join(ROOT, `mobile/flows/${flow}.yaml`), 'utf8')
+    const opened = [...body.matchAll(/^- tapOn: "(\d{4}) (.*)\.\*"$/gm)]
+    assert.equal(opened.length, wines, flow)
+    for (const [, year, name] of opened) assert.match(sample, new RegExp(`vintage: '${year}', name: '${name}`), `${flow}: ${name} isn't on the sample menu`)
+    assert.ok(body.indexOf(opened[0][0]) < body.search(/^- tapOn:( "|\n    text: ")(Save to try|Typical|Add to cellar)/m), `${flow}: taps a button before its wine is open`)
   }
   assert.match(readFileSync(join(ROOT, 'mobile/flows/menu-reminder.yaml'), 'utf8'), /visible: "Want to try \?\\\\\(2\\\\\)"/)
 })
@@ -791,9 +800,23 @@ test('the first-run flows start on a fresh install, and fail without any one lin
   assert.match(failed.output, /DECANTI_DATA FAIL check=start-empty wines=1/)
 })
 
+/**
+ * A port no other test can take meanwhile (#556): each part of this file has its own thousand, and all are
+ * below the ports a system hands out for `listen(0)`. One of those can go to another test in between, which then looks like our server left running.
+ */
+const PORTS = 20_000 + 1_000 * Number(process.env.TEST_PART ?? 1)
+const freePort = () => execFileSync('python3', ['-c', `
+import random, socket
+for port in random.sample(range(${PORTS}, ${PORTS + 1_000}), 1000):
+    with socket.socket() as s:
+        try: s.bind(("127.0.0.1", port))
+        except OSError: continue
+    print(port)
+    break`], { encoding: 'utf8' }).trim()
+
 /** `guest-first-run` with the real stand-in server on a port of its own. */
 function withServer(env: Record<string, string> = {}, flows = 'guest-first-run first-run') {
-  const port = execFileSync('python3', ['-c', 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'], { encoding: 'utf8' }).trim()
+  const port = freePort()
   const out = shoot({ SIM_RUNTIME: '16.4', FAKE_RUNTIMES: '16.4', SIM_CONFIGURATION: 'Release', SIM_SCREENS: 'none', SIM_FLOWS: flows, SERVER_PORT: port, REACH_WAIT: '3', SERVER_WAIT: '1', ...env })
   const listening = spawnSync('python3', ['-c', `import socket; socket.create_connection(("127.0.0.1", ${port}), 1)`]).status === 0
   assert.ok(!listening, 'the stand-in server was left running')

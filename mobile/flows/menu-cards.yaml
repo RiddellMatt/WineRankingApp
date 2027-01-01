@@ -1,9 +1,9 @@
-# Menu results at the largest text size: each card's layout, and the last card's
+# Menu results at the largest text size: each wine's layout, open, and the last wine's
 # button clear of the tab bar (#388).
 # screen: menu
-# needs: menu-cards menu-last
+# needs: menu-cards menu-buttons menu-last
 # resize: large
-# needs resized: menu-cards
+# needs resized: menu-cards menu-buttons
 appId: com.northline.decanti
 ---
 # The script has already launched the app. This only brings it forward: an empty
@@ -15,11 +15,102 @@ appId: com.northline.decanti
 # screen holds, so momentum can't carry it past. The list ends above the note
 # "Your cellar is saved on this phone only." (builds with no server), so one
 # more short swipe takes the target clear of that edge and the tab bar.
+# A tap on a wine's name opens it in place, with its buttons (#1017): all five, from the top.
 - repeat:
     times: 25
     while:
       notVisible:
-        text: "Not enough to score this one"
+        text: "2018 Harrow Gate.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "2018 Harrow Gate.*"
+- waitForAnimationToEnd:
+    timeout: 2000
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "2022 Juniper Flat.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "2022 Juniper Flat.*"
+- waitForAnimationToEnd:
+    timeout: 2000
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "2020 Orchard Bend.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "2020 Orchard Bend.*"
+- waitForAnimationToEnd:
+    timeout: 2000
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "2019 Cellar Hill.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "2019 Cellar Hill.*"
+- waitForAnimationToEnd:
+    timeout: 2000
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "2021 Quarry Lane.*"
+        above: "Your cellar is saved on this phone only\\."
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,40%"
+          duration: 1500
+- swipe:
+    start: "50%,60%"
+    end: "50%,47%"
+    duration: 1500
+- tapOn: "2021 Quarry Lane.*"
+- waitForAnimationToEnd:
+    timeout: 2000
+- repeat:
+    times: 25
+    while:
+      notVisible:
+        text: "Not enough to match this one"
         above: "Your cellar is saved on this phone only\\."
     commands:
       - swipe:
@@ -32,7 +123,7 @@ appId: com.northline.decanti
     duration: 1500
 # To the end of the list, however far the swipes above went.
 - repeat:
-    times: 3
+    times: 6
     commands:
       - swipe:
           start: "50%,60%"
@@ -43,7 +134,7 @@ appId: com.northline.decanti
 # tabs. "below" compares top edges, and the text it names is on screen here.
 - tapOn:
     text: "Save to try"
-    below: "Not enough to score this one"
+    below: "Not enough to match this one"
     point: "50%,90%"
 - extendedWaitUntil:
     visible: "To your want-to-try list"
@@ -53,4 +144,4 @@ appId: com.northline.decanti
     notVisible: "To your want-to-try list"
     timeout: 10000
 # The script now changes the text size with these results still open.
-- assertVisible: "Not enough to score this one"
+- assertVisible: "Not enough to match this one"
