@@ -69,6 +69,9 @@ const faults = (page) => page.evaluate(() => {
     const { width, height } = button.getBoundingClientRect()
     if (width < 43.9 || height < 43.9) found.push(`${button.textContent}: ${width}x${height}px to tap`)
   }
+  for (const range of root.querySelectorAll('.insight-range, .price-range-label b')) {
+    if (range.getClientRects().length > 1) found.push(`${range.textContent}: on two lines`)
+  }
   const texts = []
   for (const element of root.querySelectorAll('*')) {
     if (element.closest('.visually-hidden') || ![...element.childNodes].some((node) => node.nodeType === 3 && node.data.trim())) continue

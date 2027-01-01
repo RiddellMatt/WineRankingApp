@@ -4229,6 +4229,10 @@ html.app-scroll-locked.native-app .content {
   outline: none;
 }
 
+.insight-range {
+  white-space: nowrap;
+}
+
 .insights p,
 .insights ol {
   margin: 0;
@@ -4370,7 +4374,7 @@ html.app-scroll-locked.native-app .content {
 .price-line {
   /* A range's share of the width: figures and labels stop growing at it. */
   --range-figure: min(var(--fs-22), calc(38cqw / var(--ranges)));
-  --range-text: min(var(--fs-15), calc(21.5cqw / var(--ranges)));
+  --range-text: min(var(--fs-15), calc(20.5cqw / var(--ranges)));
   container-type: inline-size;
 }
 
@@ -4458,6 +4462,7 @@ html.app-scroll-locked.native-app .content {
 }
 
 .price-ranges > li {
+  display: flex;
   flex: 1 1 0;
   min-width: 0;
 }
@@ -4483,6 +4488,8 @@ html.app-scroll-locked.native-app .content {
 .price-range-label {
   display: flex;
   align-items: center;
+  /* Beside an "Under $15" on two lines, the others stand on its last. */
+  margin-top: auto;
   font-weight: 600;
 }
 

@@ -54,6 +54,10 @@ const GROUPS_SHOWN = 6
 
 const PICKS: Record<InsightsLeaderKind, string> = { value: 'Best value', splurge: 'Biggest splurge' }
 
+/** A finding in which "$40–75" never breaks at its dash. */
+const unbroken = (text: string) =>
+  text.split(/(\$\d+–\d+)/).map((part, index) => (index % 2 === 1 ? <span className="insight-range" key={index}>{part}</span> : part))
+
 /** The rows of a long list, with a button that says how many more there are. */
 function LongRows({ groups, bars, one, many, onOpen }: {
   groups: GroupDatum[]
@@ -341,13 +345,13 @@ export function Insights({ wines, rankingPreference, onLogWine }: Props) {
       <StatsTabs tabs={TABS} active={tab} onPick={setTab} />
       <section className="insight-section" key={tab}>
         <h2 ref={heading} tabIndex={-1}>
-          {panels[tab].title}
+          {unbroken(panels[tab].title)}
         </h2>
         {panels[tab].body()}
       </section>
       {tipTab && tip && (
         <button type="button" className="insight-tip" onClick={() => followTip(tipTab)}>
-          <span>{tip}</span>
+          <span>{unbroken(tip)}</span>
           <IconChevron size={18} />
         </button>
       )}
