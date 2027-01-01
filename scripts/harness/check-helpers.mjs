@@ -912,6 +912,7 @@ const WINE_LIST = ['RED WINES', '2019 Both Ridge Cabernet Sauvignon, Napa Valley
 export async function scanMenuPhoto(page, mode, lines = WINE_LIST) {
   await page.locator('.tab-fab, .tabs-dock button, [aria-label="Tab bar"] button').filter({ hasText: 'Add' }).first().evaluate((button) => button.click())
   await page.locator('.menu-scan').waitFor()
+  await page.locator('.finder-modes').getByText(mode === 'shelf' ? 'Shelf' : 'Menu').evaluate((button) => button.click())
   const photo = await page.evaluate((words) => {
     const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 700 })
     const draw = canvas.getContext('2d')
@@ -922,7 +923,7 @@ export async function scanMenuPhoto(page, mode, lines = WINE_LIST) {
     words.forEach((line, n) => draw.fillText(line, 60, 120 + n * 130))
     return canvas.toDataURL('image/png').split(',')[1]
   }, lines)
-  await page.locator('.menu-scan input[type=file]').nth(mode === 'shelf' ? 1 : 0).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
+  await page.locator(`.menu-scan input[data-scan=${mode}-photos]`).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') })
 }
 
 /**

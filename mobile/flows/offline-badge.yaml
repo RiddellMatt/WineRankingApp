@@ -45,19 +45,20 @@ appId: com.northline.decanti
     timeout: 3000
 - tapOn: "Add"
 - extendedWaitUntil:
-    visible: "Want to try it later\\? Save to your want-to-try list"
+    visible: "Type it in"
     timeout: 15000
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=offline').ok}
 - extendedWaitUntil:
     visible: "You.re offline\\. Some things won.t load.*"
     timeout: 15000
-- tapOn: "Want to try it later\\? Save to your want-to-try list"
+- tapOn: "Want to try"
+- tapOn: "Type it in"
 - tapOn: "e\\.g\\. Barolo Riserva"
 - inputText: "Simulator Red"
 # Tapping outside the field puts the keyboard away.
 - tapOn: "Add wine"
 - tapOn: "Red"
-- tapOn: "Add to wishlist"
+- tapOn: "Save to try"
 # The toasts stay 4.5 seconds. Nothing is waited for or photographed until the app has measured both places.
 - assertTrue: ${http.get(SERVER + '/stand-in/mode?set=normal&after-seen=badge-toast:over-both').ok}
 - takeScreenshot: came-down

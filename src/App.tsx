@@ -9,6 +9,7 @@ import { CONTENT_REJECTED_MESSAGE } from './lib/contentFilter'
 import { REFERRAL_MENU_SCAN_BONUS } from './lib/referrals'
 import { applyProfilePlan, createProfileOrder, hasSavedPlan, loadSavedPro, noteUnconfirmedOpen, planFromProfile, saveUnlockedPro } from './pro'
 import { ACCOUNT_EVENT, FRIENDS_PUSH_EVENT, SCAN_EVENT, takePendingScan } from './lib/mobileDeepLinks'
+import { oneUsePhoto, type OneUsePhoto } from './lib/oneUsePhoto'
 import { PUSH_NAV_EVENT, signOutOfPush } from './lib/pushNotifications'
 import { usePushNotifications } from './lib/usePushNotifications'
 import { hideNativeSplashOnce, onLaunchComplete } from './lib/nativeSplash'
@@ -560,7 +561,8 @@ export default function App() {
   const [cellarSegment, setCellarSegment] = useState<CellarSegment>('tried')
   const [formMode, setFormMode] = useState<'tried' | 'wishlist'>('tried')
   const [formOpen, setFormOpen] = useState(false)
-  const [autoOpenScan, setAutoOpenScan] = useState(false)
+  /** The form opens on a label scan: true asks for the photo, a file is the photo. */
+  const [autoOpenScan, setAutoOpenScan] = useState<boolean | OneUsePhoto>(false)
   const [editing, setEditing] = useState<WineDraft | null>(null)
   const [formCreate, setFormCreate] = useState(false)
   /** The prefill in the form came from a menu scan. */
@@ -2762,7 +2764,7 @@ export default function App() {
     startAddWine(destination, true)
   }
 
-  function startAddWine(destination: AddWineDestination, openScan: boolean) {
+  function startAddWine(destination: AddWineDestination, openScan: boolean | File) {
     if (destination === 'tried' && atFreeLimit) {
       openPaywall('cellar_full')
       return
@@ -2775,7 +2777,7 @@ export default function App() {
     setFormMode(destination)
     setEditing(null)
     setFormCreate(false)
-    setAutoOpenScan(openScan)
+    setAutoOpenScan(openScan instanceof File ? oneUsePhoto(openScan, cloudUser?.id) : openScan)
     setFormOpen(true)
   }
 
@@ -4122,8 +4124,9 @@ export default function App() {
             onScanBottle={() => startAddWine('wishlist', true)}
             onSaveWishlist={handleSaveWishlistFromMenu}
             onAddToCellar={(wine) => openTriedDraft(wine, 'menu')}
-            onAddWine={startAddWine}
+            onAddWine={(destination, label) => startAddWine(destination, label ?? false)}
             cellarFull={atFreeLimit}
+            wishlistFull={atWishlistLimit}
             tastePrior={tastePrior}
             onTakeTasteQuiz={() => setTasteQuiz({ retake: false, fromResults: true })}
             friendWines={friendRatedWines}
@@ -4499,7 +4502,8 @@ export default function App() {
         <WineForm
           initial={editing}
           formMode={formMode}
-          autoOpenScan={autoOpenScan}
+          autoOpenScan={autoOpenScan === true}
+          scanPhoto={typeof autoOpenScan === 'object' ? autoOpenScan : null}
           cellarWines={wines}
           completedJourneys={completedJourneys}
           onSave={handleSave}

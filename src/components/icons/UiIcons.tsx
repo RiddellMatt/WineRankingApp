@@ -512,6 +512,28 @@ export function IconPen({ className = 'ui-icon', size = defaultSize }: IconProps
   )
 }
 
+/** A picture from the phone's library. */
+export function IconPhoto({ className = 'ui-icon', size = defaultSize }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+      <path d="M4 15.5 8.5 11l4 4 2.5-2.5 5 5" />
+      <circle cx="15.5" cy="9.5" r="1.2" />
+    </svg>
+  )
+}
+
 /** SF Symbol–style xmark. */
 export function IconClose({ className = 'ui-icon', size = 14 }: IconProps) {
   return (

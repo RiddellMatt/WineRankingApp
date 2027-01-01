@@ -14,7 +14,7 @@ export const check = async () => {
     await watchSends(page)
     await typeWine(page, 'Slow Photo')
     const photo = await page.screenshot({ clip: { x: 0, y: 0, width: 8, height: 8 } })
-    await page.locator('.wine-form-modal').getByRole('button', { name: /More details/ }).click()
+    await page.locator('.wine-form-modal').getByRole('button', { name: 'Add a photo' }).click()
     await page.locator('.wine-form-modal input[type=file][multiple]').setInputFiles({ name: 'bottle.png', mimeType: 'image/png', buffer: photo })
     await page.locator('.wine-form-modal img').first().waitFor()
     await page.locator('.wine-form-submit').click()

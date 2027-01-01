@@ -9,7 +9,7 @@ appId: com.northline.decanti
     permissions: {}
 - tapOn: "Add"
 - extendedWaitUntil:
-    visible: "Log a wine"
+    visible: "Type it in"
     timeout: 15000
 - tapOn: "Stats"
 - extendedWaitUntil:

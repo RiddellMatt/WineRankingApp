@@ -173,9 +173,10 @@ async function addAWine(page) {
 
 const scan = (picture) => async (page) => {
   await page.evaluate(() => window.tapTab('scan'))
-  const row = page.getByRole('button', { name: /^Scan a menu/ })
-  if (!picture) return void (await row.waitFor())
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), row.click()])
+  await press(page.getByRole('button', { name: 'Menu', exact: true }))
+  const photos = page.getByRole('button', { name: 'Photos', exact: true })
+  if (!picture) return void (await photos.waitFor())
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(photos)])
   await chooser.setFiles({ name: 'IMG_0007.jpeg', mimeType: 'image/jpeg', buffer: picture })
   await page.locator('.menu-results, .scan-failed, .menu-scan-status [role=alert]').first().waitFor()
 }
@@ -514,14 +515,15 @@ const offlineBadge = async (page, mode) => {
   await typeSignIn(page, WISH_FLOW, 'offline-badge')
   await signedInEmpty(page)
   await page.evaluate(() => window.tapTab('scan'))
-  const wish = page.getByText('Want to try it later? Save to your want-to-try list')
+  const wish = page.getByRole('button', { name: 'Want to try', exact: true })
   await wish.waitFor()
   await mode('offline')
   await pill(page)
   await press(wish)
+  await press(page.getByText('Type it in'))
   await page.getByPlaceholder('e.g. Barolo Riserva').fill('Simulator Red')
   await press(page.getByRole('radio', { name: 'Red', exact: true }))
-  await press(page.getByRole('button', { name: 'Add to wishlist' }))
+  await press(page.getByRole('button', { name: 'Save to try' }))
   await mode('normal&after-seen=badge-toast:over-both')
   await pill(page, 'hidden')
 }

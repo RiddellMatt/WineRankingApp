@@ -52,7 +52,8 @@ const summary = (page) => page.locator('.scan-summary').first()
 
 async function openForm(page, list = 'cellar') {
   await page.locator('.tab-fab, .tabs-dock button').filter({ hasText: 'Add' }).first().evaluate((button) => button.click())
-  await page.getByRole('button', { name: list === 'wishlist' ? /Save to your want-to-try list/ : 'Type it in' }).click()
+  if (list === 'wishlist') await page.getByRole('button', { name: 'Want to try', exact: true }).click()
+  await page.getByRole('button', { name: 'Type it in' }).click()
   await nameField(page).waitFor()
 }
 async function closeForm(page) {
@@ -80,7 +81,14 @@ async function scan(page, lines) {
   await done(page)
 }
 const done = (page) => page.locator('.scan-btn:not([disabled])').waitFor({ timeout: 60_000 })
-const tapType = (page, type) => page.locator('.type-chips').getByText(type, { exact: true }).evaluate((chip) => chip.click())
+/** A type already known shows alone, and "Change type" brings back the rest. */
+async function tapType(page, type) {
+  const change = page.getByRole('button', { name: 'Change type' })
+  if (await change.count()) await change.evaluate((button) => button.click())
+  const chip = page.locator('.type-chips').getByText(type, { exact: true })
+  assert.ok(await chip.isVisible(), `${type} can be tapped`)
+  await chip.evaluate((button) => button.click())
+}
 /** The type picked and the grape in the form. */
 async function shown(page) {
   const more = page.locator('.form-details-toggle[aria-expanded=false]')

@@ -12,7 +12,8 @@ import type { Wine } from '../src/types.ts'
 const server: ViteDevServer = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 const menu = await server.ssrLoadModule('/src/menuMatch.ts')
 const quiz = await server.ssrLoadModule('/src/lib/tasteQuiz.ts')
-const { MenuScan } = await server.ssrLoadModule('/src/components/MenuScan.tsx')
+const { ScanHub } = await server.ssrLoadModule('/src/components/ScanHub.tsx')
+const { menuScanSession } = await server.ssrLoadModule('/src/lib/menuScanSession.ts')
 
 test.after(async () => {
   await server.close()
@@ -120,16 +121,24 @@ test('the quiz opened from results leads back to them', () => {
 })
 
 test('"Rate a few wines first" shows only without ratings and without the quiz', () => {
+  // Said in the Add tab's frame, for the menu and the shelf (#1016).
   const hub = (wines: Wine[], tastePrior: unknown) =>
     renderToStaticMarkup(
-      createElement(MenuScan, {
-        wines, tastePrior, wishlist: [], rankingPreference: 'taste_first', pro: false, signedIn: true, cloudConfigured: true,
-        onUpgrade: () => {}, onSaveWishlist: () => {},
+      createElement(ScanHub, {
+        wines, tastePrior, cellarSource: 'account', wishlist: [], rankingPreference: 'taste_first', pro: false, signedIn: true, cloudConfigured: true,
+        onUpgrade: () => {}, onSaveWishlist: () => {}, onAddWine: () => {},
       }),
     )
-  assert.match(hub([], null), /Rate a few wines first/)
-  assert.doesNotMatch(hub([], prior), /Rate a few wines first/)
-  assert.doesNotMatch(hub([bottle('A', 'Malbec', 8)], null), /Rate a few wines first/)
+  const session = menuScanSession(null)
+  for (const mode of ['menu', 'shelf']) {
+    session.setSource(mode)
+    session.setState({ phase: 'scanning', pct: 1, mode: 'basic' })
+    assert.match(hub([], null), /Rate a few wines first/)
+    assert.doesNotMatch(hub([], prior), /Rate a few wines first/)
+    assert.doesNotMatch(hub([bottle('A', 'Malbec', 8)], null), /Rate a few wines first/)
+  }
+  session.setState({ phase: 'idle' })
+  assert.doesNotMatch(hub([], null), /Rate a few wines first/, 'a label needs no ratings')
 })
 
 test('one real score ranks the list, with the unknown wines last', () => {

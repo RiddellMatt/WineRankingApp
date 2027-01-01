@@ -539,7 +539,7 @@ function watchFirstRun(): void {
   window.setInterval(() => {
     savedHere()
     // Only the on-device reader says this; the AI scan has a screen of its own.
-    if (/^Reading menu… \d+%$/.test(one('.scan-hub-row-detail')?.textContent ?? '')) log('DATA', { check: 'basic-scan', problems: [] })
+    if (/^Reading menu… \d+%$/.test(one('.finder-words h2')?.textContent ?? '')) log('DATA', { check: 'basic-scan', problems: [] })
     void lookForGuest()
     timePhotoWords()
     const readings = [...welcome(), ...cellarList(), ...keptCellar(), ...cellarLine()]
