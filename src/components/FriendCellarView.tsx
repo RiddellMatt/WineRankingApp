@@ -3,23 +3,27 @@ import { fetchEarnedBadgeTiersForUsers } from '../lib/badgeDb'
 import { lockedBadgeSnapshot, type BadgeTierSnapshot } from '../lib/badgeUnlocks'
 import { blockUser } from '../lib/blocksDb'
 import { Avatar } from './Avatar'
-import { ReportControl } from './ReportSheet'
+import { ReportSheet } from './ReportSheet'
 import { ProfileLevelBar } from './ProfileLevelBar'
-import { TasteCard } from './TasteCard'
+import { TasteDisplay } from './TasteProfile'
 import { fetchFriendTastePrior } from '../lib/profileDb'
-import type { TastePrior } from '../lib/tasteQuiz'
-import { WineCard } from './WineCard'
+import { tasteSummary, type TastePrior } from '../lib/tasteQuiz'
+import { bothRated, bottleTitle, groupByScore, placesInCellar, possessive, scoresByBottle, sharedFinding, sharedScores } from '../lib/scoresTogether'
+import { FriendWineRow } from './FriendWineRow'
+import { MoreMenu } from './MoreMenu'
+import { ScoreLine, type ScorePerson } from './ScoreLine'
+import { IconChevron } from './icons/UiIcons'
 import { computePlayerLevel } from '../lib/playerLevel'
 import { compareByRank, compositeScore, isWineFavorite } from '../lib/ranking'
+import { formatScore, formatScoreOutOf, scoreTextStyle } from '../lib/scoreScale'
 import { triedWines, wishlistIdentityKey, wishlistWines } from '../lib/wishlist'
 import { formatWithFriendsNames } from '../lib/wineWithFriends'
 import type { RankingPreference, Wine } from '../types'
 import { BackButton } from './BackButton'
 import { askConfirm } from '../lib/feedback'
 
-function sortWinesByRating(wines: Wine[], rankingPreference: RankingPreference): Wine[] {
-  return [...wines].sort((a, b) => compareByRank(a, b, rankingPreference))
-}
+/** Shared bottles listed under the one on the line, before "Show all". */
+const SHARED_SHOWN = 3
 
 export interface FriendCellarViewProps {
   displayName: string
@@ -44,7 +48,26 @@ export interface FriendCellarViewProps {
   onBlocked?: () => void
   /** Their taste quiz result. Left out, it is loaded from their profile. */
   tastePrior?: TastePrior | null
+  /** Your own wines, to set your scores beside theirs. Left out on the owner's own preview. */
+  viewerWines?: Wine[]
+  viewer?: ScorePerson
+  isInCellar?: (wine: Pick<Wine, 'name' | 'winery' | 'vintage'>) => boolean
 }
+
+const NONE: Wine[] = []
+
+const SharedWine = ({ wine }: { wine: Wine }) => (
+  <h3 className="cellar-shared-wine">
+    {wine.name}
+    {wine.vintage && <span className="wine-vintage"> {wine.vintage}</span>}
+  </h3>
+)
+
+const Score = ({ value }: { value: number }) => (
+  <b className="score-text" style={scoreTextStyle(value)}>
+    {formatScore(value)}
+  </b>
+)
 
 export function FriendCellarView({
   displayName,
@@ -66,22 +89,33 @@ export function FriendCellarView({
   canModerate = false,
   onBlocked,
   tastePrior,
+  viewerWines = NONE,
+  viewer = { name: 'You' },
+  isInCellar,
 }: FriendCellarViewProps) {
   const [loadedPrior, setLoadedPrior] = useState<TastePrior | null>(null)
   const [safetyError, setSafetyError] = useState('')
   const [blockBusy, setBlockBusy] = useState(false)
   const [favoritesOpen, setFavoritesOpen] = useState(false)
   const [earnedBadges, setEarnedBadges] = useState<BadgeTierSnapshot>(() => lockedBadgeSnapshot())
-  const rankById = useMemo(() => {
-    // No score, no rank, as in your own cellar.
-    const tried = triedWines(wines).filter((wine) => compositeScore(wine, rankingPreference) > 0)
-    const ordered = sortWinesByRating(tried, rankingPreference)
-    return new Map(ordered.map((w, i) => [w.id, i + 1]))
-  }, [wines, rankingPreference])
+  const [reporting, setReporting] = useState(false)
+  const [tasteOpen, setTasteOpen] = useState(false)
+  const [allShared, setAllShared] = useState(false)
+  // No score, no rank, as in your own cellar.
+  const places = useMemo(() => placesInCellar(wines, rankingPreference), [wines, rankingPreference])
+  const yourScores = useMemo(() => scoresByBottle(viewerWines, rankingPreference), [viewerWines, rankingPreference])
+  const shared = useMemo(
+    () => sharedScores(wines, viewerWines, rankingPreference),
+    [wines, viewerWines, rankingPreference],
+  )
 
   const tried = triedWines(wines)
   const wishlist = wishlistWines(wines)
-  const sorted = sortWinesByRating(tried, rankingPreference)
+  const best = tried.find((wine) => places.get(wine.id)?.rank === 1)
+  const bestScore = best ? compositeScore(best, rankingPreference) : 0
+  const [widest, ...otherShared] = shared
+  const finding = sharedFinding(shared)
+  const groups = groupByScore(tried.filter((wine) => wine !== best), rankingPreference)
   const favorites = useMemo(
     () =>
       triedWines(wines)
@@ -90,12 +124,10 @@ export function FriendCellarView({
     [wines, rankingPreference],
   )
   const favoritePreview = favorites.slice(0, 5)
-  const highlightInWishlist = Boolean(
-    highlightWineId && wishlist.some((w) => w.id === highlightWineId),
-  )
-
   useEffect(() => {
     setFavoritesOpen(false)
+    setTasteOpen(false)
+    setAllShared(false)
   }, [userId])
 
   useEffect(() => {
@@ -148,22 +180,22 @@ export function FriendCellarView({
       document.getElementById(`wine-card-${highlightWineId}`)?.classList.remove('wine-card-highlight')
     }
   }, [highlightWineId, wines])
-  const possessive = displayName.endsWith('s') ? `${displayName}'` : `${displayName}'s`
 
-  function renderWineCard(wine: Wine) {
+  function renderWine(wine: Wine, lead = false) {
+    const key = wishlistIdentityKey(wine)
     return (
-      <WineCard
+      <FriendWineRow
         key={wine.id}
         wine={wine}
-        rank={rankById.get(wine.id) ?? 0}
+        rank={places.get(wine.id)?.rank ?? 0}
         rankingPreference={rankingPreference}
-        onEdit={() => {}}
-        onDelete={() => {}}
-        readOnly
+        lead={lead}
+        yourScore={yourScores.get(key)}
+        inYourCellar={isInCellar?.(wine)}
+        onSave={onSaveToWishlist ? () => void onSaveToWishlist(wine) : undefined}
+        saved={isWishlistSaved?.(wine)}
+        saving={wishlistSavingKey === key}
         shareAttribution={shareAttribution}
-        onSaveToWishlist={onSaveToWishlist ? () => onSaveToWishlist(wine) : undefined}
-        wishlistSaved={isWishlistSaved?.(wine)}
-        wishlistSaving={wishlistSavingKey != null && wishlistSavingKey === wishlistIdentityKey(wine)}
         withFriendsLabel={friendNameById ? formatWithFriendsNames(wine, friendNameById) : null}
       />
     )
@@ -178,18 +210,37 @@ export function FriendCellarView({
     [wines, friendCount, completedJourneys, earnedBadges],
   )
 
+  async function askToBlock() {
+    const ok = await askConfirm({
+      title: `Block ${displayName}?`,
+      message: 'They disappear from your friends, feed, and notifications until you unblock them.',
+      confirmLabel: 'Block',
+      destructive: true,
+    })
+    if (!ok) return
+    setBlockBusy(true)
+    setSafetyError('')
+    void blockUser(userId)
+      .then(() => onBlocked?.())
+      .catch((err: unknown) => {
+        setSafetyError(err instanceof Error ? err.message : 'Could not block this person.')
+        setBlockBusy(false)
+      })
+  }
+
   if (favoritesOpen) {
     return (
       <>
         <BackButton label="Cellar" onClick={() => setFavoritesOpen(false)} />
         {toolbar}
-        <h2 className="friend-cellar-title friend-favorites-screen-title">{possessive} favorites</h2>
-        <ol className="wine-list">
-          {favorites.map((wine) => renderWineCard(wine))}
-        </ol>
+        <h2 className="friend-cellar-title">{possessive(displayName)} favorites</h2>
+        <ol className="wine-list cellar-rows">{favorites.map((wine) => renderWine(wine))}</ol>
       </>
     )
   }
+
+  const prior = tastePrior !== undefined ? tastePrior : loadedPrior
+  const empty = tried.length === 0 && wishlist.length === 0
 
   return (
     <>
@@ -197,94 +248,125 @@ export function FriendCellarView({
         <BackButton label={backButton.label} onClick={backButton.onClick} />
       )}
       {toolbar}
+      {/* The page title already says whose cellar this is. */}
       <div className="friend-cellar-header">
-        <Avatar
-          displayName={displayName}
-          avatarUrl={avatarUrl}
-          seed={userId}
-          size="lg"
-        />
-        <div className="friend-cellar-identity">
-          <h2 className="friend-cellar-title">{possessive} cellar</h2>
-          <ProfileLevelBar level={playerLevel} compact />
-          {canModerate && (
-            <div className="friend-cellar-safety">
-              <ReportControl targetUserId={userId} targetName={displayName} />
-              <button
-                type="button"
-                className="link-btn"
-                disabled={blockBusy}
-                onClick={async () => {
-                  const ok = await askConfirm({
-                    title: `Block ${displayName}?`,
-                    message: 'They disappear from your friends, feed, and notifications until you unblock them.',
-                    confirmLabel: 'Block',
-                    destructive: true,
-                  })
-                  if (!ok) return
-                  setBlockBusy(true)
-                  setSafetyError('')
-                  void blockUser(userId)
-                    .then(() => onBlocked?.())
-                    .catch((err: unknown) => {
-                      setSafetyError(err instanceof Error ? err.message : 'Could not block this person.')
-                      setBlockBusy(false)
-                    })
-                }}
-              >
-                {blockBusy ? 'Blocking…' : 'Block'}
-              </button>
-            </div>
-          )}
-          {safetyError && <p className="form-error">{safetyError}</p>}
-        </div>
+        <Avatar displayName={displayName} avatarUrl={avatarUrl} seed={userId} size="lg" />
+        <ProfileLevelBar level={playerLevel} compact />
+        {canModerate && (
+          <div className="friend-cellar-safety">
+            <MoreMenu
+              label={`Report or block ${displayName}`}
+              disabled={blockBusy}
+              actions={[
+                { label: `Report ${displayName}`, onSelect: () => setReporting(true) },
+                { label: `Block ${displayName}`, onSelect: () => void askToBlock(), destructive: true },
+              ]}
+            />
+          </div>
+        )}
       </div>
-      <TasteCard prior={tastePrior !== undefined ? tastePrior : loadedPrior} />
+      {blockBusy && <p className="auth-info" role="status">Blocking…</p>}
+      {safetyError && <p className="form-error">{safetyError}</p>}
+      {reporting && <ReportSheet targetUserId={userId} targetName={displayName} onClose={() => setReporting(false)} />}
+
+      {best && (
+        <section className="cellar-best">
+          <div className="cellar-best-head">
+            <h2 className="friend-cellar-title">{possessive(displayName)} number one</h2>
+            <span className="cellar-best-score score-text" style={scoreTextStyle(bestScore)} aria-label={`Rated ${formatScoreOutOf(bestScore)}`}>
+              {formatScore(bestScore)}
+            </span>
+          </div>
+          <ol className="wine-list cellar-rows">{renderWine(best, true)}</ol>
+        </section>
+      )}
+
+      {widest && (
+        <section className="cellar-shared" aria-labelledby="cellar-shared-title">
+          <h2 id="cellar-shared-title" className="cellar-shared-title">{finding}</h2>
+          <p className="cellar-shared-basis">{bothRated(shared.length)}</p>
+          {/* Only the widest gap gets the line. Its wine is named here when the heading doesn't. */}
+          {!finding.endsWith(bottleTitle(widest.wine)) && <SharedWine wine={widest.wine} />}
+          <ScoreLine
+            friend={{ id: userId, name: displayName, avatarUrl }}
+            theirs={widest.theirs}
+            viewer={viewer}
+            yours={widest.yours}
+          />
+          {otherShared.length > 0 && (
+            <ul className="cellar-shared-list">
+              {(allShared ? otherShared : otherShared.slice(0, SHARED_SHOWN)).map(({ wine, theirs, yours }) => (
+                <li key={wine.id}>
+                  <SharedWine wine={wine} />
+                  <p className="cellar-shared-scores">
+                    <span>
+                      {displayName} <Score value={theirs} />
+                    </span>{' '}
+                    <span>
+                      You <Score value={yours} />
+                    </span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!allShared && otherShared.length > SHARED_SHOWN && (
+            <button type="button" className="post-action" onClick={() => setAllShared(true)}>
+              Show all {shared.length}
+            </button>
+          )}
+        </section>
+      )}
+
+      {prior && (
+        <section className="cellar-taste" aria-label="Taste">
+          <button type="button" aria-expanded={tasteOpen} onClick={() => setTasteOpen((open) => !open)}>
+            <span>
+              <span className="cellar-taste-label">Taste</span>
+              {tasteSummary(prior)}
+            </span>
+            <IconChevron size={18} />
+          </button>
+          {tasteOpen && <TasteDisplay taste={prior.target} />}
+        </section>
+      )}
+
       {favorites.length > 0 && (
         <section className="friend-favorites" aria-label="Favorites">
           <div className="friend-favorites-head">
-            <h3 className="friend-favorites-title">Favorites</h3>
-            <button
-              type="button"
-              className="link-btn friend-favorites-all"
-              onClick={() => setFavoritesOpen(true)}
-            >
+            <h2 className="cellar-group-title">Favorites</h2>
+            <button type="button" className="post-action" onClick={() => setFavoritesOpen(true)}>
               View all
             </button>
           </div>
-          <div className="friend-favorites-scroller">
-            {favoritePreview.map((wine) => (
-              <article key={wine.id} className="friend-favorite-chip">
-                <p className="friend-favorite-name">
-                  {wine.name}
-                  {wine.vintage ? <span className="wine-vintage"> {wine.vintage}</span> : null}
-                </p>
-                {wine.winery ? <p className="friend-favorite-winery">{wine.winery}</p> : null}
-              </article>
-            ))}
-          </div>
+          <p className="friend-favorites-names">
+            {favoritePreview.map((wine) => [wine.name, wine.vintage].filter(Boolean).join(' ')).join(', ')}
+            {favorites.length > favoritePreview.length && ` and ${favorites.length - favoritePreview.length} more`}
+          </p>
         </section>
       )}
-      {tried.length === 0 && wishlist.length === 0 ? (
-        <section className="empty">
+
+      {empty && (
+        <section className="cellar-empty-note">
+          <h2 className="friend-cellar-title">No wines yet</h2>
           <p>{emptyMessage}</p>
         </section>
-      ) : (
-        <>
-          {tried.length > 0 && (
-            <ol className="wine-list">
-              {sorted.map((wine) => renderWineCard(wine))}
-            </ol>
-          )}
-          {wishlist.length > 0 && (highlightInWishlist || tried.length === 0) && (
-            <section className="friend-cellar-wishlist" aria-label="Want to try">
-              <h3 className="friend-cellar-wishlist-title">Want to try</h3>
-              <ol className="wine-list">
-                {wishlist.map((wine) => renderWineCard(wine))}
-              </ol>
-            </section>
-          )}
-        </>
+      )}
+
+      {groups.map((group) => (
+        <section className="cellar-group" key={group.label}>
+          <h2 className={`cellar-group-title${best ? '' : ' friend-cellar-title'}`}>{group.label}</h2>
+          <ol className="wine-list cellar-rows">{group.wines.map((wine) => renderWine(wine))}</ol>
+        </section>
+      ))}
+
+      {wishlist.length > 0 && (
+        <section className="cellar-group" aria-labelledby="cellar-to-try">
+          <h2 id="cellar-to-try" className={tried.length > 0 ? 'cellar-group-title' : 'friend-cellar-title'}>
+            Want to try
+          </h2>
+          <ol className="wine-list cellar-rows">{wishlist.map((wine) => renderWine(wine))}</ol>
+        </section>
       )}
     </>
   )

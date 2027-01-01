@@ -53,6 +53,7 @@ import {
 import { Avatar } from './components/Avatar'
 import { NotificationsBell } from './components/NotificationsBell'
 import { FriendCellarView } from './components/FriendCellarView'
+import { possessive } from './lib/scoresTogether'
 import { requestNotificationsRefresh } from './lib/notificationsRefresh'
 import { LoadError } from './components/LoadError'
 import { UnsentChanges, UnsentStatus } from './components/UnsentChanges'
@@ -684,7 +685,7 @@ export default function App() {
   const passportPushed = view === 'profile' && passportOpen
 
   const headerPageTitle = useMemo(() => {
-    if (view === 'friends' && friendView) return `${friendView.name}'s cellar`
+    if (view === 'friends' && friendView) return `${possessive(friendView.name)} cellar`
     if (view === 'more' && profileSettingsSection !== 'menu') {
       return SETTINGS_SECTION_TITLES[profileSettingsSection]
     }
@@ -834,6 +835,7 @@ export default function App() {
   const headerProfileLabel = cloudUser
     ? headerName(profile, (signInNames?.display_name ?? signInNames?.full_name ?? signInNames?.name) as string | undefined)
     : 'You'
+  const socialViewer = { id: profile?.id ?? cloudUser?.id, name: headerProfileLabel, avatarUrl: profile?.avatarUrl }
 
   // Each tab keeps its place, as in iOS: switching tabs puts the list back
   // where it was. A pushed page (settings, a friend's cellar) opens at its top.
@@ -4284,11 +4286,14 @@ export default function App() {
               highlightWineId={friendView.focusWineId}
               friendNameById={friendNameById}
               rankingPreference={rankingPreference}
-              shareAttribution={`From ${friendView.name}'s cellar`}
+              shareAttribution={`From ${possessive(friendView.name)} cellar`}
               onSaveToWishlist={(wine) => handleSaveWishlistFromFriend(wine, friendView.name)}
               completedJourneys={friendCompletedJourneys}
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}
               wishlistSavingKey={savingFriendWishlistKey}
+              viewerWines={wines}
+              viewer={socialViewer}
+              isInCellar={wineIsInCellar}
               canModerate
               onBlocked={() => {
                 friendCircle.drop(cloudUser.id, friendView.id)
@@ -4319,6 +4324,9 @@ export default function App() {
               onSaveToWishlist={handleSaveWishlistFromFriend}
               onAddToCellar={(wine) => openTriedDraft(friendWineToTriedDraft(wine), 'friend')}
               isInCellar={wineIsInCellar}
+              viewerWines={wines}
+              viewer={socialViewer}
+              friendWines={friendRatedWines}
               isWishlistSaved={(wine) => isWishlistDuplicate(wines, wine)}
               savingWishlistKey={savingFriendWishlistKey}
               onFriendshipsChanged={handleFriendshipsChanged}
