@@ -36,7 +36,7 @@ Don't download, copy or forward it, and open it no more than you must. **Delete 
 1. Suspend the account (under "Do it").
 2. Straight away, hold its files as evidence, and take the ones concerned off their public address: "Hold evidence" below. Do this before you clear any text: the record it keeps is a copy of the rows as they are at that moment.
 3. An hour later, run it again without `remove`. An open app can still upload for about an hour after the suspension.
-   - **A new file stays public, and the run still answers `"ok": true`.** So check for new files yourself. In Storage, look in the folder named with the account ID in `avatars`, `wine-photos`, `share-cards` and `ai-scan-uploads`, and in the folders inside it, for anything added since your first run. Go by names and dates: don't open or preview a file.
+   - **A new file stays public, and the run still answers `"ok": true`.** So check for new files yourself. In Storage, look in the folder named with the account ID in `avatars`, `wine-photos`, `share-cards` and `ai-scan-uploads`, and in the folders inside it, for anything added or changed since your first run. A file replaced under the same name, such as the profile photo, may keep its old added date, so go by the last modified date too. Don't open or preview a file.
    - To remove one from public view, run step 2 again with it in `remove`, written as its bucket, folders and file name. It is moved into `evidence`, not deleted.
 4. Once a run has answered `"ok": true`, or named only `missing` files, clear text and delete rows as under "Do it", but skip every step there that deletes a file. To take another file down, run step 2 again with it in `remove`.
 5. Report it to the [NCMEC CyberTipline](https://report.cybertip.org). What [18 U.S.C. 2258A](https://www.law.cornell.edu/uscode/text/18/2258A) asks (Matt took this as our answer on 2026-12-30; read by Claude, no lawyer has checked it, and state law was not looked at):
@@ -80,7 +80,7 @@ Don't download, copy or forward it, and open it no more than you must. **Delete 
 |---|---|---|
 | `"ok": true` | Everything is held, and everything in `remove` is gone | Nothing |
 | `"run_again": true` | Something isn't held, checked or removed yet. Nothing was lost by it | Run the same again. It goes on where it stopped and never overwrites what is held. After three times, leave the original and ask Claude, with the answer only |
-| `missing` | Gone before it could be copied, for example because the person deleted it. Running it again can't bring it back | Write it down for the NCMEC report |
+| `missing` | Gone before it could be copied, for example because the person deleted it. Or, rarely, it was replaced just as it was being copied, so the run can't say which version the copy is: that copy stays in the report's folder but isn't counted as held. Running it again changes neither | Write it down for the NCMEC report, and say that a copy may exist |
 | `extra_not_found` | A path in `extra` names no file | Check it for a typing mistake |
 | `not_removed`, without `run_again` | A path in `remove` that isn't a held file of this account, or isn't in `extra` too | Check the path |
 | `"error": "Unauthorized"` | The secret is missing or wrong. Nothing was done | Check the header's name, `x-evidence-secret`, and copy the secret again from your password manager. Still refused: ask Claude, without pasting the secret |
