@@ -52,7 +52,7 @@ const summary = (page) => page.locator('.scan-summary').first()
 
 async function openForm(page, list = 'cellar') {
   await page.locator('.tab-fab, .tabs-dock button').filter({ hasText: 'Add' }).first().evaluate((button) => button.click())
-  await page.getByRole('button', { name: list === 'wishlist' ? /Save to your wishlist/ : 'Type it in' }).click()
+  await page.getByRole('button', { name: list === 'wishlist' ? /Save to your want-to-try list/ : 'Type it in' }).click()
   await nameField(page).waitFor()
 }
 async function closeForm(page) {

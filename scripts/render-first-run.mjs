@@ -514,7 +514,7 @@ const offlineBadge = async (page, mode) => {
   await typeSignIn(page, WISH_FLOW, 'offline-badge')
   await signedInEmpty(page)
   await page.evaluate(() => window.tapTab('scan'))
-  const wish = page.getByText('Want to try it later? Save to your wishlist')
+  const wish = page.getByText('Want to try it later? Save to your want-to-try list')
   await wish.waitFor()
   await mode('offline')
   await pill(page)

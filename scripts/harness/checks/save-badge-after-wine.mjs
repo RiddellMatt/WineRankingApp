@@ -41,7 +41,7 @@ export const check = async () => {
       })
       const addToWishlist = async (wine) => {
         await tab(page, 'Add')
-        await page.getByRole('button', { name: 'Save to your wishlist' }).click()
+        await page.getByRole('button', { name: 'Save to your want-to-try list' }).click()
         await page.getByPlaceholder('e.g. Barolo Riserva').fill(wine)
         await page.locator('.wine-form-modal .type-chips').getByText('Red', { exact: true }).click()
         await page.locator('.wine-form-submit').click()

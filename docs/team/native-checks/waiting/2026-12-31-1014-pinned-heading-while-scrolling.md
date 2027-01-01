@@ -1,0 +1,1 @@
+- [ ] iOS · #1014 · scroll a long cellar slowly, with a flick and past the top (rubber band): search, the order button and the score heading stay still under the title, no wine shows through or between them, and one heading takes over from the next without a jump · if wrong: the list flickers or shows through on the screen people open most · added 2026-12-31

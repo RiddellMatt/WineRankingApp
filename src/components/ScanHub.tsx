@@ -74,7 +74,7 @@ export function ScanHub({
           </button>
         </div>
         <button type="button" className="link-btn scan-hub-wishlist" onClick={() => onAddWine('wishlist', false)}>
-          Want to try it later? Save to your wishlist
+          Want to try it later? Save to your want-to-try list
         </button>
       </section>
 

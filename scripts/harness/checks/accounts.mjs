@@ -21,7 +21,7 @@ export const check = async () => {
   })
   await withApp({ account: 'pro' }, async (page) => {
     assert.equal(await page.getByRole('button', { name: 'Stats', exact: true }).count(), 1, 'Stats is unlocked')
-    assert.equal(await page.locator('.limit-banner, .cellar-summary-limit').count(), 0)
+    assert.equal(await page.locator('.limit-banner, .cellar-free-used').count(), 0)
     await page.locator('.tab-fab').click()
     await page.getByRole('button', { name: 'Type it in' }).click()
     await page.locator('.wine-form-modal').waitFor()

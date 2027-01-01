@@ -23,6 +23,7 @@ const BODIES = [
   '.ranking-onboarding-body',
   '.taste-quiz-body',
   '.rank-reveal-body',
+  '.cellar-view-body',
 ].join(', ')
 
 const SPACE = '--offline-sheet-space'
