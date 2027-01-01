@@ -681,154 +681,6 @@ textarea::placeholder {
   color: inherit;
 }
 
-.scan-hub-add {
-  margin-bottom: 1.5rem;
-  padding: 1.25rem 1.1rem 1rem;
-  border-radius: 16px;
-  border: 1px solid var(--border);
-  background: var(--bg-soft);
-}
-
-.scan-hub-add h2 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-20);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-}
-
-.scan-hub-add-lead {
-  margin: 0.25rem 0 0;
-  font-size: var(--fs-15);
-  line-height: 1.3;
-  color: var(--text-dim);
-}
-
-.scan-hub-add-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.6rem;
-  margin-top: 1.1rem;
-}
-
-/* Tall tiles, icon over label, so the two ways to log fill the card. */
-.btn.scan-hub-add-btn {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  /* Taller on taller phones, so a Pro Max isn't mostly empty. */
-  min-height: clamp(6rem, 15dvh, 8.5rem);
-  border-radius: var(--radius);
-  font-size: var(--fs-16);
-  box-shadow: none;
-}
-
-.btn.scan-hub-add-btn:hover {
-  box-shadow: none;
-}
-
-.scan-hub-wishlist {
-  display: block;
-  min-height: 44px;
-  margin: 0.5rem auto 0;
-  font-size: var(--fs-13);
-}
-
-.scan-hub-section-title {
-  margin: 0 0.25rem 0.5rem;
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--text-faint);
-}
-
-/* Menu and shelf scans as one grouped list, like an iOS inset list. */
-.scan-hub-modes {
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-  overflow: hidden;
-}
-
-.scan-hub-modes .scan-hub-row + .scan-hub-row {
-  border-top: 1px solid var(--border);
-}
-
-.scan-hub-icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid transparent;
-}
-
-.scan-hub-icon-muted {
-  background: var(--bg);
-  color: var(--text-dim);
-  border-color: var(--border);
-}
-
-.scan-hub-row {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  width: 100%;
-  min-height: clamp(4.75rem, 9dvh, 5.75rem);
-  margin: 0;
-  padding: 1rem;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  font: inherit;
-}
-
-.scan-hub-row:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-}
-
-.scan-hub-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.scan-hub-row:disabled {
-  cursor: default;
-}
-
-.scan-hub-row-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 0.12rem;
-  min-width: 0;
-  flex: 1;
-}
-
-.scan-hub-row-title {
-  font-weight: 600;
-  font-size: var(--fs-15);
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-}
-
-.scan-hub-row-detail {
-  font-size: var(--fs-13);
-  line-height: 1.3;
-  color: var(--text-dim);
-}
-
-.scan-hub-row-chevron {
-  flex-shrink: 0;
-  color: var(--text-faint);
-}
-
 .menu-scan-status {
   display: flex;
   flex-direction: column;
@@ -2043,13 +1895,6 @@ a.icon-btn {
   margin-top: 0.1rem;
 }
 
-.repeat-pours {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  margin-top: 0.85rem;
-}
-
 .repeat-pour-row {
   display: flex;
   align-items: center;
@@ -2115,43 +1960,11 @@ a.icon-btn {
   opacity: 0.85;
 }
 
-.tried-on-field,
 .wine-photo-field {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
   margin-top: 0.85rem;
-}
-
-.tried-on-label {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  font-size: var(--fs-13);
-  font-weight: 500;
-  color: var(--text-dim);
-}
-
-.field-optional {
-  font-weight: 500;
-  color: var(--text-faint);
-}
-
-.tried-on-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-}
-
-.tried-on-trigger {
-  flex: 1;
-  text-align: left;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  color: var(--text);
-  padding: 0.6rem 0.75rem;
 }
 
 .tried-on-calendar {
@@ -2417,25 +2230,6 @@ a.icon-btn {
   max-width: 100%;
 }
 
-.taste-section {
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 0.9rem 1rem;
-  margin-top: 0.8rem;
-  margin-bottom: 0.8rem;
-}
-
-.taste-section-title {
-  display: block;
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 0.7rem;
-}
-
 .taste-input {
   display: flex;
   flex-direction: column;
@@ -2537,29 +2331,6 @@ a.icon-btn {
   font-style: italic;
 }
 
-.tasting-tags-field {
-  margin: 0.85rem 0 0.5rem;
-  padding: 0.85rem 1rem;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
-
-.tasting-tags-header {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  margin-bottom: 0.55rem;
-}
-
-.tasting-tags-label {
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
 .tasting-tags-chips {
   display: flex;
   flex-wrap: wrap;
@@ -2645,18 +2416,6 @@ button.tasting-tag-pill-btn.active {
   color: var(--text-dim);
 }
 
-.with-friends-field {
-  margin-top: 0.75rem;
-}
-
-.with-friends-field-label {
-  display: block;
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--text-dim);
-  margin-bottom: 0.45rem;
-}
-
 .with-friends-hint {
   margin: 0 0 0.55rem;
   font-size: var(--fs-13);
@@ -2725,11 +2484,6 @@ button.tasting-tag-pill-btn.active {
 }
 
 /* ── Menu sommelier ─────────────────────────────────── */
-
-.menu-scan-status .menu-scan-warning {
-  color: var(--text-dim);
-  font-size: var(--fs-15);
-}
 
 .menu-scan-quota,
 .menu-scan-note {
@@ -3009,21 +2763,6 @@ button.tasting-tag-pill-btn.active {
   white-space: nowrap;
 }
 
-/* ── Label scanner ──────────────────────────────────── */
-
-.scan-box {
-  margin-bottom: 1rem;
-}
-
-.scan-btn {
-  width: 100%;
-  border-style: dashed;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-}
-
 .scan-summary {
   margin: 0.55rem 0 0;
   font-size: var(--fs-13);
@@ -3034,21 +2773,9 @@ button.tasting-tag-pill-btn.active {
   color: var(--danger);
 }
 
-.scan-summary.unsure {
-  padding: 0.5rem 0.65rem;
-  border-radius: 10px;
-  border: 1px solid var(--selected-border);
-  background: var(--selected-bg);
-  color: var(--text);
-  line-height: 1.4;
-}
-
-.field.unsure input,
-.field.unsure select,
-.field.unsure .type-chips {
-  outline: 1.5px solid var(--selected-border);
-  outline-offset: 2px;
-  border-radius: 10px;
+.field.unsure :is(input, select) {
+  border-color: var(--text-dim);
+  box-shadow: inset 0 0 0 1px var(--text-dim);
 }
 
 .unsure-tag {
@@ -3531,10 +3258,6 @@ button.tasting-tag-pill-btn.active {
 .rating-tip-title {
   font-weight: 600;
   color: var(--text);
-}
-
-.rank-preview .score-readout {
-  font-weight: 700;
 }
 
 /* Scores keep their red-to-green hue, mixed toward the theme's text color. */
@@ -4020,124 +3743,10 @@ button.tasting-tag-pill-btn.active {
   min-width: 0;
 }
 
-.modal-destination-hint {
-  margin: 0.2rem 0 0;
-  font-size: var(--fs-13);
-  color: var(--text-faint);
-}
-
-.form-rating {
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 0.8rem 1rem;
-  margin-bottom: 1.1rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.form-rating > label {
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.form-ratings {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin-top: 1.15rem;
-  margin-bottom: 0.35rem;
-}
-
-.form-ratings .form-rating {
-  margin-bottom: 0;
-  flex-direction: column;
-  align-items: stretch;
-}
-
 .form-rating-hint {
   margin: 0;
   font-size: var(--fs-13);
   color: var(--text-dim);
-}
-
-.same-night {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-  margin-top: 0.75rem;
-}
-
-.same-night-kicker {
-  margin: 0;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--border);
-  font-size: var(--fs-12);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-.same-night-hint {
-  margin: -0.5rem 0 0;
-  font-size: var(--fs-13);
-  color: var(--text-muted);
-}
-
-.same-night-question {
-  margin: 0 0 0.55rem;
-  font-size: var(--fs-15);
-  line-height: 1.4;
-  color: var(--text);
-}
-
-.same-night-note {
-  margin: 0;
-  font-size: var(--fs-13);
-  line-height: 1.4;
-  color: var(--star);
-}
-
-.rank-preview {
-  margin: 0;
-  padding: 0.75rem 1rem;
-  border-radius: 12px;
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
-  font-size: var(--fs-15);
-}
-
-.rank-preview-detail {
-  color: var(--text-dim);
-  font-size: var(--fs-13);
-}
-
-.buy-again-options {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.buy-again-btn {
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  border-radius: 999px;
-  padding: 0.35rem 0.85rem;
-  font-size: var(--fs-13);
-  cursor: pointer;
-}
-
-.buy-again-btn.active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .ranking-preference-list {
@@ -4335,12 +3944,6 @@ html .modal-backdrop.modal-backdrop.ranking-onboarding-backdrop {
   color: var(--text-dim);
 }
 
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.8rem;
-}
-
 .field {
   display: flex;
   flex-direction: column;
@@ -4351,10 +3954,6 @@ html .modal-backdrop.modal-backdrop.ranking-onboarding-backdrop {
   font-size: var(--fs-13);
   font-weight: 500;
   color: var(--text-dim);
-}
-
-.field.span-2 {
-  grid-column: span 2;
 }
 
 textarea {
@@ -4435,7 +4034,6 @@ html.keyboard-open .wine-form-modal .modal-actions-buttons {
   min-width: 0;
 }
 
-.form-grid,
 .field,
 .region-picker,
 .place-picker,
@@ -7097,14 +6695,6 @@ html.show-banner-ad .account-panel {
     font-size: var(--fs-13);
   }
 
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .field.span-2 {
-    grid-column: span 1;
-  }
-
   .limit-banner {
     flex-direction: column;
     align-items: stretch;
@@ -9655,97 +9245,6 @@ html.native-ios-tab-bar .user-guide-card {
   color: var(--text-faint);
 }
 
-/* ── Quick log: type chips, details toggle, single save ─────────────── */
-
-.type-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.type-chip {
-  font: inherit;
-  font-size: var(--fs-13);
-  font-weight: 600;
-  padding: calc(0.42rem - var(--text-growth) * 0.5) 0.8rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  cursor: pointer;
-  min-height: calc(2.25rem - var(--text-growth));
-}
-
-/* Unselected chips are outlines; the selected one takes its type's colour. */
-.type-chip:not(.selected) {
-  background: transparent;
-  color: var(--text-dim);
-}
-
-.type-chip.selected {
-  border-color: transparent;
-}
-
-.type-chip:focus-visible {
-  outline: 2px solid var(--brand-gold);
-  outline-offset: 2px;
-}
-
-.form-ratings-quick {
-  margin-top: 1rem;
-}
-
-.form-ratings-quick .form-rating > label {
-  font-size: var(--fs-17);
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-.form-details-toggle {
-  font: inherit;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 0.15rem 0.75rem;
-  width: 100%;
-  margin: 1.1rem 0 0.4rem;
-  padding: 0.8rem 0.95rem;
-  text-align: left;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
-.form-details-toggle-title {
-  font-weight: 600;
-}
-
-.form-details-toggle-sub {
-  grid-column: 1;
-  font-size: var(--fs-13);
-  color: var(--text-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.form-details-chevron {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  font-size: var(--fs-22);
-  line-height: 1;
-  color: var(--text-faint);
-  transition: transform 0.15s ease;
-}
-
-.form-details-chevron.open {
-  transform: rotate(90deg);
-}
-
-.form-details {
-  margin-top: 0.6rem;
-}
-
 .wine-form-modal .modal-actions-buttons {
   width: 100%;
 }
@@ -11760,7 +11259,7 @@ button.predicted-score.is-locked {
 }
 
 /* A failed menu, shelf or label scan: a flat card with what went wrong and the next
-   step. The main action is neutral, since Scan label already holds the one red
+   step. The main action is neutral, since the camera button already holds the one red
    button on this screen. */
 .scan-failed-card {
   display: flex;
@@ -12435,10 +11934,6 @@ html.is-offline .user-guide-actions-stack .btn:last-child {
 
 .settings-pro-card-cta {
   margin-left: auto;
-}
-
-.scan-hub-add-actions {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 }
 
 /* ---------- Guest accounts ---------- */
@@ -14072,5 +13567,988 @@ html.native-ios-tab-bar .cellar-view-footer {
 @media (prefers-reduced-motion: reduce) {
   .modal-backdrop.modal-backdrop.cellar-view-backdrop > .modal.cellar-view-sheet {
     animation: none;
+  }
+}
+
+/* ── Adding a wine: the Add tab (Viewfinder.tsx, #1016) ─────────────────
+   One screen: the frame takes what the controls under it leave. Its picture
+   gives way first, so the camera button stays above the tab bar. */
+
+.content:has(> .scan-hub) {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The room kept for the offline message or an offer must not shrink away. */
+.content:has(> .scan-hub)::after {
+  flex: none;
+}
+
+.content > .scan-hub {
+  flex: 1 0 auto;
+}
+
+.scan-hub,
+.scan-hub > .menu-scan,
+.menu-scan-start {
+  display: flex;
+  flex-direction: column;
+}
+
+.scan-hub > .menu-scan,
+.menu-scan-start {
+  flex: 1 0 auto;
+}
+
+/* With results below, the frame keeps to its own height. */
+.menu-scan-start:has(> .finder.is-compact) {
+  flex: none;
+}
+
+.finder {
+  --finder-ground: radial-gradient(ellipse at 50% 40%, #4a1c2a 0, #24101a 55%, #190b12 100%);
+  --finder-edge: var(--border);
+  --finder-quiet: #e3cdd3;
+  --finder-corner: #f4d58d;
+  --finder-glass: #0d0508;
+  --finder-shelf: #7a4a3a;
+  --finder-switch: rgba(0, 0, 0, 0.42);
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.45rem - var(--text-growth) * 0.3);
+  /* Clear of the tab bar when no line about scans comes under it. */
+  padding-bottom: 0.5rem;
+}
+
+[data-theme='light'] .finder {
+  --finder-ground: #efe7e2;
+  --finder-edge: #e2d8d2;
+  --finder-quiet: #554c4a;
+  --finder-corner: var(--accent);
+  --finder-glass: #3b2a2e;
+  --finder-shelf: #9a6d58;
+  --finder-switch: #fff;
+}
+
+.finder button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+
+.finder button:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+.finder button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.finder-stage {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--finder-edge);
+  border-radius: 24px;
+  background: var(--finder-ground);
+}
+
+.finder-saveas {
+  align-self: center;
+  display: flex;
+  max-width: calc(100% - 1rem);
+  margin-top: calc(0.6rem - var(--text-growth) * 0.5);
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--finder-switch);
+}
+
+.finder .finder-saveas button {
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.finder .finder-saveas button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.finder-picture {
+  flex: 1 1 auto;
+  position: relative;
+  min-height: calc(7.5rem - var(--text-growth) * 8);
+  margin-top: 0.5rem;
+}
+
+html.is-offline .finder-picture {
+  min-height: 3.5rem;
+}
+
+.finder-picture svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.finder-picture text {
+  font-family: var(--font-body);
+}
+
+.finder-picture .finder-print text {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.finder-picture .finder-print .finder-small-print {
+  font-family: var(--font-body);
+  font-weight: 400;
+}
+
+.finder-corners {
+  fill: none;
+  stroke: var(--finder-corner);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.finder-corners[stroke-width='2'] {
+  stroke-width: 2;
+}
+
+.finder-example {
+  position: absolute;
+  left: 0.75rem;
+  top: 0;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--finder-quiet);
+}
+
+.finder-words {
+  padding: 0.4rem 0.9rem calc(0.75rem - var(--text-growth) * 0.7);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.finder-words h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-17);
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.finder-words p {
+  margin: 0.1rem 0 0;
+  font-size: var(--fs-13);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--finder-quiet);
+}
+
+.finder-modes {
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.finder .finder-modes button {
+  min-width: calc(5.25rem - var(--text-growth) * 4);
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.finder .finder-modes button[aria-pressed='true'] {
+  background: var(--selected-bg);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+}
+
+.finder-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+}
+
+.finder .finder-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 5rem;
+  max-width: 100%;
+  min-height: 56px;
+  font-size: var(--fs-13);
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.finder .finder-shutter {
+  display: grid;
+  width: 80px;
+  height: 80px;
+  padding: 4px;
+  border: 4px solid var(--text);
+  border-radius: 50%;
+}
+
+.finder-shutter span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* No room on the free plan: gold, as everywhere Pro is offered. */
+.finder-shutter.is-locked span {
+  background: var(--gold);
+  color: var(--bg);
+}
+
+.finder button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finder button {
+    transition: none;
+  }
+
+  .finder button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* The lines about scans, under the camera button. */
+.menu-scan-start > .menu-scan-status {
+  margin: 0 0.2rem 0.35rem;
+}
+
+.menu-scan-start > .menu-scan-status > p {
+  text-align: center;
+}
+
+.menu-scan-note strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ── Adding a wine: the form ────────────────────────────────────────────
+   The wine, the score, then what can wait. Nothing sits in a box unless it
+   can be tapped or typed in; a hairline parts the three. */
+
+.wine-form-body [hidden] {
+  display: none !important;
+}
+
+.wine-form-modal .modal-header {
+  margin-bottom: calc(0.4rem - var(--text-growth) * 0.4);
+}
+
+.wine-form-modal .modal-header-titles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.6rem;
+}
+
+.modal-destination-hint {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--text-faint);
+}
+
+.wine-form-modal .modal-actions {
+  margin-top: 0;
+  padding-top: calc(0.7rem - var(--text-growth) * 0.5);
+}
+
+.wine-form-body {
+  padding-bottom: 1rem;
+}
+
+.wine-form-body :is(input:not([type='range'], [type='file']), select) {
+  min-height: 2.75rem;
+}
+
+.wine-form-body :is(input:not([type='range']), select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.wine-form-body .field > span,
+.name-head label,
+.wine-photo-title {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.wine-form-body .btn.ghost {
+  color: var(--text);
+}
+
+/* The wine's name, with the scan as the other way to give it. */
+.name-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 0.75rem;
+}
+
+.scan-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  margin-left: auto;
+  padding-inline: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.scan-btn:disabled {
+  color: var(--text-dim);
+}
+
+.name-field input {
+  font-size: var(--fs-17);
+}
+
+.name-head.is-read {
+  gap: 0 1rem;
+  margin-top: 0.35rem;
+}
+
+.name-head.is-read .scan-summary {
+  flex: 1 1 5.5rem;
+  margin: 0;
+  line-height: 1.35;
+}
+
+/* Longer words take the whole line at large text, and the button goes under them. */
+.name-head.is-read .scan-summary.unsure {
+  flex-basis: 12.5rem;
+}
+
+.name-head.is-read .scan-btn {
+  flex-shrink: 0;
+}
+
+.scan-summary.unsure {
+  color: var(--text);
+}
+
+/* What a scan read, as a wine: its picture, its name, then who made it and where. */
+.read-wine {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  margin-top: 0.35rem;
+}
+
+.read-wine-photo {
+  flex: 0 0 auto;
+  width: calc(4.25rem - var(--text-growth) * 5);
+  height: calc(5.5rem - var(--text-growth) * 6);
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--bg-soft);
+}
+
+.read-wine-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.read-wine h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.read-wine p {
+  margin: 0.15rem 0 0;
+  font-size: var(--fs-15);
+  line-height: 1.35;
+  color: var(--text-dim);
+  overflow-wrap: break-word;
+}
+
+/* Winery, vintage, grape and region. Side by side while the words fit. */
+.label-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem 0.75rem;
+}
+
+.scan-box ~ .label-fields {
+  margin-top: 0.35rem;
+}
+
+.label-fields > .field {
+  flex: 1 1 9rem;
+}
+
+.label-fields > :is(.is-winery, .is-region) {
+  flex-basis: 100%;
+}
+
+.label-fields.is-check > .is-vintage {
+  flex: 1 1 6.25rem;
+}
+
+.label-fields.is-check > .is-region {
+  flex: 3 1 12rem;
+}
+
+.unsure-tag {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The type: all seven while it is unknown, then only the one it is. */
+.type-field {
+  gap: 0;
+  margin-top: 0.5rem;
+}
+
+.type-field:not(.open) > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.type-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.75rem;
+}
+
+.type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.type-field.open .type-chips {
+  margin-top: 0.35rem;
+}
+
+.type-chip {
+  font: inherit;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0 0.95rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+
+.type-chip:active {
+  transform: scale(var(--press-scale));
+}
+
+/* Unselected chips are outlines; the selected one takes its type's colour. */
+.type-chip:not(.selected) {
+  background: transparent;
+  color: var(--text-dim);
+}
+
+.type-chip.selected {
+  border-color: transparent;
+}
+
+.type-chip:focus-visible {
+  outline: 2px solid var(--brand-gold);
+  outline-offset: 2px;
+}
+
+.read-wine-fix {
+  margin-left: auto;
+  min-width: 44px;
+}
+
+/* The score. The number is the largest thing on the form, as it is on the wine. */
+.form-ratings-quick {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.7rem;
+  padding-top: calc(0.7rem - var(--text-growth) * 0.5);
+  border-top: 1px solid var(--border);
+}
+
+.score-slider.is-main {
+  display: block;
+}
+
+.score-slider-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.75rem;
+}
+
+.score-slider-beside {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.score-question {
+  margin: 0;
+  font-size: var(--fs-15);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.score-slider.is-main :is(.score-slider-value, .score-slider-type) {
+  flex: 0 0 auto;
+  width: 6.6rem;
+  min-height: 2.75rem;
+  padding-block: 0;
+  text-align: left;
+  font-size: var(--fs-34);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-slider-denom {
+  margin-left: 0.1rem;
+  font-size: var(--fs-15);
+  letter-spacing: 0;
+  color: var(--text-dim);
+}
+
+/* Room at both ends for half the thumb. */
+.score-slider.is-main .score-track {
+  height: 44px;
+  margin-inline: 14px;
+}
+
+.score-slider.is-main .score-thumb {
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+}
+
+.value-score .score-slider {
+  padding-left: 11px;
+}
+
+.value-score :is(.score-track, .score-slider-value) {
+  min-height: 44px;
+}
+
+/* Hollow, like a typical profile elsewhere: a guess, not a score. */
+.score-likely-mark {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border: 2.5px solid var(--text);
+  border-radius: 50%;
+  background: var(--surface);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.predicted-score.is-line {
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.predicted-score.is-line strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.predicted-score.is-line .score-likely-mark {
+  position: static;
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  border-width: 2px;
+  transform: translateY(1px);
+}
+
+button.predicted-score.is-line.is-locked {
+  min-height: 44px;
+  align-items: center;
+  text-align: left;
+}
+
+.rank-preview {
+  margin: 0.5rem 0 0;
+  font-size: var(--fs-15);
+}
+
+.rank-preview-detail {
+  color: var(--text-dim);
+  font-size: var(--fs-13);
+}
+
+.form-rating-hint {
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  color: var(--text-dim);
+}
+
+/* "Which did you like more?", asked once there is a score to compare. */
+.same-night {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+}
+
+.same-night-question {
+  margin: 0;
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.same-night-about,
+.same-night-note {
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.same-night-note {
+  color: var(--text);
+}
+
+.same-night-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr));
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.same-night-pick {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1.2;
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+
+.same-night-pick > span {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.same-night-pick:active {
+  transform: scale(var(--press-scale));
+}
+
+.same-night-pick.active {
+  border-color: var(--selected-border);
+  background: var(--selected-bg);
+}
+
+.same-night-open {
+  align-self: flex-start;
+  min-height: 44px;
+  padding-inline: 0;
+}
+
+/* What can wait: a note, a photo, then the rest behind one line. */
+.form-adds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+.note-field,
+.wine-form-body .wine-photo-field {
+  margin-top: 0.9rem;
+}
+
+.form-details-toggle {
+  font: inherit;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.1rem 0.75rem;
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 0.9rem;
+  padding: 0.6rem 0;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.form-details-toggle-title {
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.form-details-toggle-sub {
+  grid-column: 1;
+  font-size: var(--fs-13);
+  line-height: 1.35;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.form-details-chevron {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--text-faint);
+  transform: rotate(90deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.form-details-toggle[aria-expanded='true'] .form-details-chevron {
+  transform: rotate(-90deg);
+}
+
+.form-rows {
+  margin-top: 0.9rem;
+}
+
+.form-row {
+  border-top: 1px solid var(--border);
+}
+
+.form-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.75rem;
+  position: relative;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 1.75rem 0.5rem 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  font-size: var(--fs-15);
+  line-height: 1.3;
+}
+
+.form-row-title {
+  font-weight: 600;
+}
+
+.form-row-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+/* A long value takes the line under its title, from the left. */
+.form-row-value:not(.filled) {
+  color: var(--text-dim);
+}
+
+.form-row-value.filled {
+  color: var(--text);
+}
+
+.form-row-chevron {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  margin-top: -8px;
+  color: var(--text-faint);
+  transform: rotate(90deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.form-row.open .form-row-chevron {
+  transform: rotate(-90deg);
+}
+
+.form-row-body {
+  padding-bottom: 0.9rem;
+}
+
+.value-score {
+  margin-top: 0.8rem;
+}
+
+.repeat-pours {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.repeat-pour-row {
+  align-self: stretch;
+}
+
+.tried-on-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.wine-form-body .tried-on-calendar {
+  align-self: stretch;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.wine-form-body .tried-on-days {
+  gap: 0;
+}
+
+.wine-form-body .tried-on-calendar-nav {
+  grid-template-columns: 2.75rem 1fr 2.75rem;
+}
+
+.wine-form-body .tried-on-nav {
+  min-height: 2.75rem;
+}
+
+.wine-form-body .tried-on-day.selected {
+  color: var(--text);
+  background: var(--selected-bg);
+  box-shadow: inset 0 0 0 1.5px var(--selected-border);
+}
+
+.tried-on-field > .link-btn {
+  min-height: 44px;
+  padding-inline: 0;
+}
+
+.wine-form-body .taste-slider-row {
+  grid-template-columns: minmax(0, 3.4rem) 1fr minmax(0, 3.4rem) 2.75rem;
+  gap: 0.35rem;
+}
+
+.taste-section .taste-caption {
+  margin: 0 0 0.4rem;
+}
+
+.wine-form-body .taste-unset-hint {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.wine-form-body .tasting-tag-chip,
+.wine-form-body .with-friends-chip {
+  min-height: 44px;
+}
+
+.wine-form-body .tasting-tags-custom .btn.small {
+  min-height: 2.75rem;
+}
+
+.wine-form-body .combo-field input {
+  padding-right: 2.75rem;
+}
+
+.wine-form-body .combo-clear {
+  right: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.wine-form-body .place-picker-result,
+.wine-form-body .region-picker-result {
+  min-height: 2.75rem;
+}
+
+/* The disc stays small; the tap area around it doesn't. */
+.wine-form-body .wine-photo-editor-item {
+  width: 5.5rem;
+  height: 5.5rem;
+}
+
+.wine-form-body .wine-photo-remove {
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  background: radial-gradient(circle at 70% 30%, rgba(0, 0, 0, 0.72) 0 12px, transparent 12.5px);
+  padding: 0 0 18px 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .type-chip,
+  .same-night-pick,
+  .form-details-chevron,
+  .form-row-chevron {
+    transition: none;
+  }
+
+  .type-chip:active,
+  .same-night-pick:active {
+    transform: none;
   }
 }

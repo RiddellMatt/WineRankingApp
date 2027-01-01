@@ -41,14 +41,18 @@ appId: com.northline.decanti
     text: "Save to try"
     below: "Not enough to score this one"
 - extendedWaitUntil:
-    visible: "Add to wishlist"
+    visible: "To your want-to-try list"
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: opened-wishlist
+# The cards behind the form say "Save to try" too. The last card's own is under
+# its "Not enough to score this one", so only the form's is below that.
 - tapOn:
-    text: "Add to wishlist"
-    below: "Fortified"
+    text: "Save to try"
+    below:
+      text: "Save to try"
+      below: "Not enough to score this one"
 - extendedWaitUntil:
     visible: "Pick a type\\..*"
     timeout: 10000
@@ -57,7 +61,7 @@ appId: com.northline.decanti
 - takeScreenshot: asked-wishlist
 - tapOn: "Close"
 - extendedWaitUntil:
-    notVisible: "Add to wishlist"
+    notVisible: "To your want-to-try list"
     timeout: 10000
 - tapOn:
     text: "Add to cellar"

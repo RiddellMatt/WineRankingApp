@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { track } from '../lib/analytics'
 import {
   aiLabelToScanResult,
@@ -41,7 +41,7 @@ import { journeyFormHints } from '../lib/journeys'
 import type { ScanResult } from '../scanner'
 import { hasTaste, lookupTaste } from '../tasteData'
 import { WINE_TYPES, type RankingPreference, type TasteProfile, type Wine, type WineDraft, type WineType } from '../types'
-import { catalogTags } from '../lib/tastingTags'
+import { catalogTags, tastingTagLabel } from '../lib/tastingTags'
 import { triedWines } from '../lib/wishlist'
 import {
   dismissKeyboard,
@@ -53,7 +53,7 @@ import {
 import { labelTypeAndGrape } from '../lib/labelScanType'
 import { varietalFitsType } from '../lib/wineVarietals'
 import { guessWineType } from '../lib/wineTypeGuess'
-import { IconCamera } from './icons/UiIcons'
+import { IconCamera, IconChevron, IconPen } from './icons/UiIcons'
 import { wineTypePillClass } from '../lib/wineTypePill'
 import { predictScore } from '../lib/predictScore'
 import { PredictedScore } from './PredictedScore'
@@ -61,13 +61,14 @@ import type { TastePrior } from '../lib/tasteQuiz'
 import { findFriendRatings, type FriendWine } from '../lib/friendRatings'
 import { FriendRatingsLine } from './FriendRatingsLine'
 import { ScoreReadout, ScoreSlider } from './ScoreSlider'
+import { formatScoreOutOf } from '../lib/scoreScale'
 import { TasteInput } from './TasteProfile'
 import { TastingTagsInput } from './TastingTagsInput'
 import { TriedOnField } from './TriedOnField'
 import { DuplicateWineDialog } from './DuplicateWineDialog'
 import { findCellarDuplicate, normalizePours, type Pour } from '../lib/winePours'
 import { resolveWinePrices } from '../lib/winePrice'
-import { isoDateFromLocal, normalizeTriedOn } from '../lib/wineMoments'
+import { formatTriedOn, isoDateFromLocal, normalizeTriedOn } from '../lib/wineMoments'
 import {
   enjoymentAfterNightPick,
   openingTriedOn,
@@ -85,9 +86,10 @@ import { RegionPicker } from './RegionPicker'
 import { PlacePicker } from './PlacePicker'
 import { ScanPourOverlay } from './ScanPourOverlay'
 import { WithFriendsPicker } from './WithFriendsPicker'
-import { fetchFriendships, type FriendProfile } from '../lib/friendsDb'
+import { fetchFriendships, friendDisplayLabel, type FriendProfile } from '../lib/friendsDb'
 import { normalizeWithFriendIds } from '../lib/wineWithFriends'
 import { CloseButton } from './CloseButton'
+import { FormRow } from './FormRow'
 import { showInScrollBox, showWhileOpening } from '../lib/showInScrollBox'
 import { askDiscard, DISCARD_CHANGES, useTabTap } from '../lib/tabTap'
 import { hasUnsavedWine, type WineFormInput } from '../lib/unsavedWine'
@@ -98,6 +100,10 @@ import { MilestoneGlyph } from './icons/MilestoneGlyph'
 const PICK_A_TYPE = 'Pick a type.'
 /** For someone who doesn't know the wine: where the answer is. The scan can be of a menu or a shelf. */
 const TYPE_HELP = 'Check the menu or label, or ask the staff.'
+
+/** What a label says besides the name and type, in the order it is shown. */
+const LABEL_FIELDS = ['winery', 'vintage', 'varietal', 'region'] as const
+type LabelField = (typeof LABEL_FIELDS)[number]
 
 /** How long a save may take before the form says it is saving. */
 const SHOW_SAVING_MS = 250
@@ -119,6 +125,10 @@ interface Props {
   onUpgrade?: (source: 'label_scan' | 'tasting_tags' | 'predicted_score') => void
   /** Open the label scan file picker once when adding a new wine. */
   autoOpenScan?: boolean
+  /** The photo of a label, taken before this form opened: it is read at once. */
+  scanFile?: File | null
+  /** Open at the note, ready to type, or at the photos. */
+  openAt?: 'note' | 'photos'
   userId?: string
   /** The account can't be reached now (#452). */
   cantConnect?: boolean
@@ -151,6 +161,8 @@ export function WineForm({
   cloudConfigured = false,
   onUpgrade,
   autoOpenScan = false,
+  scanFile = null,
+  openAt,
   userId,
   cantConnect = false,
   tastePrior = null,
@@ -231,6 +243,23 @@ export function WineForm({
   const isUnsure = (field: LabelScanField) => unsureFields.includes(field)
   const clearUnsure = (field: LabelScanField) =>
     setUnsureFields((current) => (current.includes(field) ? current.filter((f) => f !== field) : current))
+  /** What the last scan asked to have checked. These stay on screen while they are corrected, until accepted. */
+  const [checkFields, setCheckFields] = useState<LabelScanField[]>([])
+  /** A scan filled this in: the wine is shown as it read it, not as fields. */
+  const [wineRead, setWineRead] = useState(false)
+  /** The last scan had something to check: its line follows what is still marked. */
+  const [checkAsked, setCheckAsked] = useState(false)
+  /** "Fix details": the same wine as fields. */
+  const [fixing, setFixing] = useState(false)
+  /** The scanned picture, to compare with. It is only shown here: it isn't kept with the wine. */
+  const [labelPhoto, setLabelPhoto] = useState<string | null>(null)
+  const labelPhotoRef = useRef<string | null>(null)
+  const scannedFileRef = useRef<File | null>(null)
+  const [typesOpen, setTypesOpen] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(Boolean(initial?.notes) || openAt === 'note')
+  const [photosOpen, setPhotosOpen] = useState(Boolean(initial?.photos?.length) || openAt === 'photos')
+  const noteRef = useRef<HTMLTextAreaElement>(null)
+  const openAtRef = useRef<HTMLDivElement>(null)
   const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null)
   const scanInputRef = useRef<HTMLInputElement>(null)
   const failedCardRef = useRef<HTMLDivElement>(null)
@@ -240,6 +269,8 @@ export function WineForm({
   const askType = Boolean(initial && !initial.type)
   /** Read from the saved wine, so moving the slider doesn't change it. */
   const awaitsRating = editingExisting && !wishlistForm && initial?.status !== 'wishlist' && !((initial?.ratingEnjoyment ?? initial?.rating ?? 0) > 0)
+  /** Scored before this form opened, so a comparison is offered, not asked. */
+  const [openedScored] = useState(ratingEnjoyment > 0)
   const ratingRef = useRef<HTMLDivElement>(null)
   const scanAbortRef = useRef<AbortController | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
@@ -318,10 +349,37 @@ export function WineForm({
   }, [])
 
   useEffect(() => {
+    return () => {
+      if (labelPhotoRef.current) URL.revokeObjectURL(labelPhotoRef.current)
+      labelPhotoRef.current = null
+    }
+  }, [])
+
+  /** Shows the scanned wine: what was read, beside the picture it was read from. */
+  function showReadWine(check: LabelScanField[], named: boolean) {
+    if (labelPhotoRef.current) URL.revokeObjectURL(labelPhotoRef.current)
+    labelPhotoRef.current = scannedFileRef.current ? URL.createObjectURL(scannedFileRef.current) : null
+    setLabelPhoto(labelPhotoRef.current)
+    setCheckFields(check)
+    setCheckAsked(check.length > 0)
+    // Nothing to show it by: its fields come up instead, so what was read is still in sight.
+    setFixing(!named)
+    setWineRead(true)
+  }
+
+  useEffect(() => {
     if (!autoOpenScan || initial) return
     const t = window.setTimeout(() => scanInputRef.current?.click(), 120)
     return () => window.clearTimeout(t)
   }, [autoOpenScan, initial])
+
+  const scanFileSent = useRef(false)
+  // No dependencies: `handleScanFile` is new on every render, and the ref sends the photo once.
+  useEffect(() => {
+    if (!scanFile || scanFileSent.current) return
+    scanFileSent.current = true
+    void handleScanFile(scanFile)
+  })
 
   useEffect(() => {
     if (!userId || !signedIn || !cloudConfigured) {
@@ -555,7 +613,6 @@ export function WineForm({
     // A type the scan states again stays marked, though it changed nothing.
     const unsure = uncertain.filter((field) => found.includes(field) || (field === 'type' && !initial && scanned.type != null))
     setUnsureFields(unsure)
-    if (unsure.some((field) => field !== 'name' && field !== 'type')) setDetailsOpen(true)
     // The on-device reader makes a name out of stray letters too: there it counts only when it is one already in the form.
     const typed = [name, winery].map((each) => each.trim().toLowerCase())
     const readName = [scan.name, scan.winery].some((each) => each && (mode === 'ai' || typed.includes(each.toLowerCase())))
@@ -563,32 +620,25 @@ export function WineForm({
     if (found.length === 0 && unsure.length === 0 && read) {
       // It was read, but the form has everything it says already.
       setScanState('done')
+      showReadWine([], Boolean(name.trim()))
       setScanSummary('The scan had nothing to add to what you entered.')
     } else if (found.length === 0 && unsure.length === 0) {
       setScanState('failed')
       setScanSummary("Couldn't read anything useful — try a straighter, closer photo in good light.")
     } else {
       setScanState('done')
-      // Nothing to double-check: take the person to the one thing left to do.
-      // After a basic fallback, stay at the top so the note and name stay in view.
-      // With AI scan off, stay at the top too: the line that says so, and turns it on, is there (#616).
-      const offLineAbove = aiAvailable && aiScanConsent(userId) === 'off'
-      if (unsure.length === 0 && !offLineAbove && mode !== 'fallback') revealRating()
+      showReadWine(unsure, Boolean(scan.name || name.trim()))
+      // The form stays at the top, on the wine that was read (#951).
       setScanSummary(
         mode === 'ai'
-          ? labelScanSummary(found, unsure)
+          ? unsure.length > 0
+            ? labelScanSummary(found, unsure)
+            : 'Filled in from AI label scan.'
           : mode === 'fallback'
             ? `Basic scan on this phone: updated ${found.join(', ')}.`
-            : `Updated ${found.join(', ')} from label scan.`,
+            : "Read from the label on this phone. Check it's right.",
       )
     }
-  }
-
-  function revealRating() {
-    window.setTimeout(() => {
-      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      ratingRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
-    }, 80)
   }
 
   async function runBasicScan(file: File, fallback = false) {
@@ -731,6 +781,7 @@ export function WineForm({
     if (!pro && userId && consent === 'allowed' && scanReturnsWaiting(userId) && !(await settleReturns(userId))) return
     // As it is now: a scan may just have been given back.
     const aiAvailable = signedIn && cloudConfigured && (pro || freeScansLeft(userId) !== 0)
+    scannedFileRef.current = file
     try {
       if (aiAvailable && consent === 'off') {
         setScanRetryFile(null)
@@ -775,8 +826,15 @@ export function WineForm({
 
   // A wine they've had and not scored yet: the score is what's missing, so the form opens on it (#939).
   useLayoutEffect(() => {
-    if (awaitsRating && formBodyRef.current && ratingRef.current) return showWhileOpening(formBodyRef.current, ratingRef.current)
-  }, [awaitsRating])
+    if (awaitsRating && !openAt && formBodyRef.current && ratingRef.current) return showWhileOpening(formBodyRef.current, ratingRef.current)
+  }, [awaitsRating, openAt])
+
+  // "Write a note" and "Add a photo" on a wine's details come straight to that part (#1015).
+  useLayoutEffect(() => {
+    if (!openAt || !formBodyRef.current || !openAtRef.current) return
+    if (openAt === 'note') noteRef.current?.focus({ preventScroll: true })
+    return showWhileOpening(formBodyRef.current, openAtRef.current)
+  }, [openAt])
 
   function reportError(message: string) {
     setError(message)
@@ -792,7 +850,7 @@ export function WineForm({
         nameInputRef.current?.focus()
         return
       }
-      body.scrollTo({ top: body.scrollHeight })
+      if (noteRef.current) showInScrollBox(body, noteRef.current, 'smooth')
     })
   }
 
@@ -836,7 +894,7 @@ export function WineForm({
       return
     }
     if (containsBlockedPhrase(notes)) {
-      setDetailsOpen(true)
+      setNoteOpen(true)
       reportError(CONTENT_REJECTED_MESSAGE)
       return
     }
@@ -925,36 +983,149 @@ export function WineForm({
   const modalTitle = promoteFromWishlist
     ? 'Mark as tried'
     : editingExisting
-      ? wishlistForm
-        ? 'Edit wishlist item'
-        : 'Edit wine'
+      ? 'Edit wine'
       : 'Add wine'
 
-  const destinationHint = !editingExisting
-    ? wishlistForm
-      ? 'To your wishlist'
+  const destinationHint = wishlistForm
+    ? editingExisting
+      ? 'On your want-to-try list'
+      : 'To your want-to-try list'
+    : editingExisting
+      ? null
       : 'To your cellar'
-    : null
 
   const submitLabel = promoteFromWishlist
     ? 'Save to cellar'
     : editingExisting
       ? 'Save changes'
       : wishlistForm
-        ? 'Add to wishlist'
+        ? 'Save to try'
         : 'Add to cellar'
 
   const aiScanning = scanState === 'scanning' && scanMode === 'ai'
 
-  // What is already filled in under "More details", so a scan's winery and
-  // vintage are not hidden without a trace.
+  const readable = !initial
+  /** The scan's answer as a wine. Without a name there is nothing to confirm, so the fields stay. */
+  const showWine = wineRead && !fixing && name.trim() !== ''
+  const makerLine = [winery.trim(), vintage.trim()].filter(Boolean).join(', ')
+  const placeLine = [varietal.trim(), region.trim()].filter(Boolean).join(' from ')
+  const marked = unsureFields.length > 0
+  /** The label's fields shown under the name. The others are in More details. */
+  const upFields = LABEL_FIELDS.filter((field) => wineRead && (fixing || checkFields.includes(field)))
+  const scanLine = !checkAsked ? scanSummary : marked ? labelScanSummary([], unsureFields) : 'Filled in from AI label scan, checked by you.'
+  const detailFields = LABEL_FIELDS.filter((field) => !upFields.includes(field))
+  const likelyLocked = !pro && !prediction?.fromQuiz
+  const showTypes = !type || typesOpen || isUnsure('type')
+  const showNote = noteOpen || notes.trim() !== ''
+  const showPhotos = !wishlistForm && (photosOpen || photos.length > 0)
+
+  function openNote() {
+    setNoteOpen(true)
+    window.requestAnimationFrame(() => noteRef.current?.focus())
+  }
+
+  // What is filled in under "More details". A scanned wine already says its own above.
   const detailsSummary = (() => {
-    const filled = [winery.trim(), vintage.trim(), varietal.trim(), region.trim(), purchasedAt.trim()].filter(Boolean)
-    if (filled.length > 0) return filled.join(' · ')
-    return wishlistForm
-      ? 'Winery, vintage, region, price, notes'
-      : 'Winery, vintage, price, place, taste, photos, notes'
+    const filled = showWine ? [] : [winery.trim(), vintage.trim(), varietal.trim(), region.trim()].filter(Boolean)
+    if (filled.length > 0) return filled.join(', ')
+    const own = wishlistForm ? ['price', 'where'] : ['price', 'where', 'when', 'taste']
+    const words = (showWine ? own : ['winery', 'vintage', 'grape', 'region', ...own]).join(', ')
+    return words[0].toUpperCase() + words.slice(1)
   })()
+
+  const priceSummary = (() => {
+    const [glass, bottle] = [parseOptionalPrice(glassPrice), parseOptionalPrice(bottlePrice)]
+    return [
+      glass != null && `$${glass} glass`,
+      bottle != null && `$${bottle} bottle`,
+      ratingValue > 0 && `value ${formatScoreOutOf(ratingValue)}`,
+    ].filter(Boolean).join(', ')
+  })()
+  const withNames = acceptedFriends.filter((friend) => withFriendIds.includes(friend.id)).map((friend) => friendDisplayLabel(friend))
+
+  const labelField: Record<LabelField, () => ReactNode> = {
+    winery: () => (
+      <label className={`field is-winery${isUnsure('winery') ? ' unsure' : ''}`}>
+            <span>
+              Winery{isUnsure('winery') && <UnsureTag />}
+            </span>
+        <input
+          value={winery}
+          onChange={(e) => {
+            setWinery(e.target.value)
+            clearUnsure('winery')
+          }}
+          placeholder="e.g. Marchesi di Barolo"
+          enterKeyHint="next"
+          autoComplete="organization"
+        />
+      </label>
+    ),
+    vintage: () => (
+      <label className={`field is-vintage${isUnsure('vintage') ? ' unsure' : ''}`}>
+            <span>
+              Vintage{isUnsure('vintage') && <UnsureTag />}
+            </span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min="1900"
+          max="2100"
+          value={vintage}
+          onChange={(e) => {
+            setVintage(e.target.value)
+            clearUnsure('vintage')
+          }}
+          placeholder="e.g. 2019"
+          enterKeyHint="next"
+        />
+      </label>
+    ),
+    varietal: () => (
+      <label className={`field is-varietal${isUnsure('varietal') ? ' unsure' : ''}`}>
+            <span>
+              Grape{isUnsure('varietal') && <UnsureTag />}
+            </span>
+        <VarietalSelect
+          value={varietal}
+          wineType={type}
+          onChange={(value) => {
+            setVarietal(value)
+            clearUnsure('varietal')
+          }}
+        />
+      </label>
+    ),
+    region: () => (
+      <label className={`field is-region${isUnsure('region') ? ' unsure' : ''}`}>
+            <span>
+              Region{isUnsure('region') && <UnsureTag />}
+            </span>
+        <RegionPicker
+          value={region}
+          onChange={(value) => {
+            setRegion(value)
+            clearUnsure('region')
+          }}
+          onDraft={noteDraft('region')}
+          suggestionChips={regionSuggestions.length > 0 && !region.trim() ? regionSuggestions : []}
+        />
+        {journeyHints.length > 0 && (
+          <ul className="journey-form-hints">
+            {journeyHints.map((hint) => (
+              <li className="journey-form-hint" key={hint.id}>
+                <span className="journey-form-hint-icon" aria-hidden="true">
+                  <MilestoneGlyph icon={hint.icon} />
+                </span>
+                <span className="journey-form-hint-line">{hint.line}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </label>
+    ),
+  }
+  const labelFields = (fields: readonly LabelField[]) => fields.map((field) => <Fragment key={field}>{labelField[field]()}</Fragment>)
 
   return (
     <div
@@ -1016,35 +1187,7 @@ export function WineForm({
             dismissKeyboard()
           }}
         >
-        {!initial && (
-          <div className="scan-box">
-            <button
-              type="button"
-              className="btn ghost scan-btn"
-              disabled={scanState === 'scanning'}
-              onClick={() => scanInputRef.current?.click()}
-            >
-              {scanState === 'scanning'
-                ? scanMode === 'ai'
-                  ? 'Scanning…'
-                  : `Reading label… ${scanPct}%`
-                : (
-                  <>
-                    <IconCamera size={18} /> {aiAvailable && !aiOff ? 'Scan the label (AI)' : 'Scan the label'}
-                  </>
-                )}
-            </button>
-            <input
-              ref={scanInputRef}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) handleScanFile(file)
-                e.target.value = ''
-              }}
-            />
+          <div className={readable ? 'scan-box' : undefined}>
             {scanFailure && scanState === 'failed' && scanRetryFile ? (
               <ScanFailedCard
                 ref={failedCardRef}
@@ -1071,82 +1214,176 @@ export function WineForm({
                 retryLabel={scansOut ? 'Use basic scan' : undefined}
                 onRetry={() => void (scansOut ? runBasicFallback(scanRetryFile) : handleScanFile(scanRetryFile, true))}
               />
-            ) : scanSummary && (
-              <p
-                className={`scan-summary${scanState === 'failed' ? ' failed' : ''}${
-                  scanState === 'done' && unsureFields.length > 0 ? ' unsure' : ''
-                }`}
-              >
-                {scanSummary}
-              </p>
+            ) : scanSummary && scanState === 'failed' && (
+              <p className="scan-summary failed">{scanSummary}</p>
             )}
-            {aiOff && scanMode === 'basic' && (scanState === 'done' || scanState === 'failed') && (
-              <AiScanOffLine className="scan-summary" onTurnOn={() => setAsking({ userId })} />
+            {showWine && (
+              <div className="read-wine">
+                {labelPhoto && (
+                  <img
+                    className="read-wine-photo"
+                    src={labelPhoto}
+                    alt="The label you scanned"
+                    onError={() => setLabelPhoto(null)}
+                  />
+                )}
+                <div className="read-wine-copy">
+                  <h3>{name.trim()}</h3>
+                  {makerLine && <p>{makerLine}</p>}
+                  {placeLine && <p>{placeLine}</p>}
+                </div>
+              </div>
             )}
-            {!pro && signedIn && cloudConfigured && onUpgrade && !aiAvailable && scanMode === 'basic' && !scanFallback && !scanFailure &&
-              (scanState === 'done' || scanState === 'failed') && (
-                <p className="scan-summary">
-                  <button type="button" className="link-btn" onClick={() => onUpgrade('label_scan')}>
-                    Try AI label scan with Pro
-                  </button>{' '}
-                  for more accurate details.
-                </p>
+            <div className={`name-head${showWine ? ' is-read' : ''}`}>
+              {showWine ? (
+                scanState === 'done' && scanSummary ? (
+                  <p className={`scan-summary${marked ? ' unsure' : ''}`}>{scanLine}</p>
+                ) : (
+                  <span />
+                )
+              ) : (
+              <label htmlFor="wine-name">
+                Wine name{isUnsure('name') && <UnsureTag />}
+              </label>
               )}
+              {readable && (
+                <button
+                  type="button"
+                  className="link-btn scan-btn"
+                  disabled={scanState === 'scanning'}
+                  onClick={() => scanInputRef.current?.click()}
+                >
+                  {scanState === 'scanning' ? (
+                    scanMode === 'ai' ? (
+                      'Scanning…'
+                    ) : (
+                      `Reading label… ${scanPct}%`
+                    )
+                  ) : (
+                    <>
+                      <IconCamera size={18} /> {wineRead ? 'Scan again' : 'Scan the label'}
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+            {readable && (
+              <input
+                ref={scanInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) handleScanFile(file)
+                  e.target.value = ''
+                }}
+              />
+            )}
+            <div
+              className={`field name-field${isUnsure('name') ? ' unsure' : ''}`}
+              hidden={showWine && !checkFields.includes('name')}
+            >
+              <input
+                ref={nameInputRef}
+                id="wine-name"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  clearUnsure('name')
+                  if (e.target.value.trim()) {
+                    setError((current) => (current === 'Give the wine a name.' ? '' : current))
+                  }
+                }}
+                placeholder="e.g. Barolo Riserva"
+                enterKeyHint="done"
+                autoComplete="off"
+                aria-invalid={error === 'Give the wine a name.' || undefined}
+              />
+            </div>
+            {readable && (
+              <>
+                {!showWine && scanSummary && scanState === 'done' && <p className="scan-summary">{scanLine}</p>}
+                {aiOff && scanMode === 'basic' && (scanState === 'done' || scanState === 'failed') && (
+                  <AiScanOffLine className="scan-summary" onTurnOn={() => setAsking({ userId })} />
+                )}
+            {!pro && signedIn && cloudConfigured && onUpgrade && !aiAvailable && scanMode === 'basic' && !scanFallback && !scanFailure &&
+                  (scanState === 'done' || scanState === 'failed') && (
+                    <p className="scan-summary">
+                      <button type="button" className="link-btn" onClick={() => onUpgrade('label_scan')}>
+                        Try AI label scan with Pro
+                      </button>{' '}
+                      for more accurate details.
+                    </p>
+                  )}
             {!pro && signedIn && cloudConfigured && aiAvailable && !aiOff && freeScans !== null && (scanState === 'idle' ||
-              // After a basic read, someone with free scans is told so, not offered Pro.
-              (scanMode === 'basic' && !scanFallback && !scanFailure && scanState !== 'scanning')) && (
-              <p className="scan-summary">
-                {freeScans} free AI scan{freeScans === 1 ? '' : 's'} left, for labels, menus and shelves.
-              </p>
+                    // After a basic read, someone with free scans is told so, not offered Pro.
+                    (scanMode === 'basic' && !scanFallback && !scanFailure && scanState !== 'scanning')) && (
+                    <p className="scan-summary">
+                      {freeScans} free AI scan{freeScans === 1 ? '' : 's'} left, for labels, menus and shelves.
+                    </p>
+                  )}
+              </>
             )}
           </div>
+
+        {upFields.length > 0 && (
+          <div className={`label-fields${fixing ? '' : ' is-check'}`}>{labelFields(upFields)}</div>
         )}
 
-        <div className="form-grid">
-          <label className={`field span-2${isUnsure('name') ? ' unsure' : ''}`}>
-            <span>
-              Wine name{isUnsure('name') && <UnsureTag />}
-            </span>
-            <input
-              ref={nameInputRef}
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value)
-                clearUnsure('name')
-                if (e.target.value.trim()) {
-                  setError((current) => (current === 'Give the wine a name.' ? '' : current))
-                }
-              }}
-              placeholder="e.g. Barolo Riserva"
-              enterKeyHint="done"
-              autoComplete="off"
-              aria-invalid={error === 'Give the wine a name.' || undefined}
-            />
-          </label>
-          <div ref={typeFieldRef} className={`field span-2${isUnsure('type') ? ' unsure' : ''}`}>
-            <span id="wine-type-label">
-              Type{isUnsure('type') && <UnsureTag />}
-            </span>
-            <div className="type-chips" role="radiogroup" aria-labelledby="wine-type-label" aria-describedby="wine-type-hint">
-              {WINE_TYPES.map((t) => (
+          <div ref={typeFieldRef} className={`field type-field${showTypes ? ' open' : ''}${isUnsure('type') ? ' unsure' : ''}`}>
+          <span id="wine-type-label">
+            Type{isUnsure('type') && <UnsureTag />}
+          </span>
+            <div className="type-line">
+              <div className="type-chips" role="radiogroup" aria-labelledby="wine-type-label" aria-describedby="wine-type-hint">
+                {WINE_TYPES.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={type === t}
+                    hidden={!showTypes && type !== t}
+                    className={`type-chip${type === t ? ` selected ${wineTypePillClass(t)}` : ''}`}
+                    onClick={() => {
+                      // Known already, so only this one shows: a tap brings back the rest.
+                      if (!showTypes && type === t) {
+                        setTypesOpen(true)
+                        return
+                      }
+                      setTypesOpen(false)
+                      setType(t)
+                      tappedTypeRef.current = t
+                      setTypeTouched(true)
+                      clearUnsure('type')
+                      setVarietal((current) => (varietalFitsType(current, t) ? current : ''))
+                      setError((current) => (current === PICK_A_TYPE ? '' : current))
+                    }}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              {!showTypes && (
+                <button type="button" className="link-btn type-change" aria-expanded={false} onClick={() => setTypesOpen(true)}>
+                  Change type
+                </button>
+              )}
+              {wineRead && (
                 <button
-                  key={t}
                   type="button"
-                  role="radio"
-                  aria-checked={type === t}
-                  className={`type-chip${type === t ? ` selected ${wineTypePillClass(t)}` : ''}`}
+                  className={`${marked && showWine ? 'btn ghost' : 'link-btn'} read-wine-fix`}
                   onClick={() => {
-                    setType(t)
-                    tappedTypeRef.current = t
-                    setTypeTouched(true)
-                    clearUnsure('type')
-                    setVarietal((current) => (varietalFitsType(current, t) ? current : ''))
-                    setError((current) => (current === PICK_A_TYPE ? '' : current))
+                    if (fixing || checkFields.length > 0) {
+                      setUnsureFields([])
+                      setCheckFields([])
+                      setFixing(false)
+                    } else setFixing(true)
                   }}
                 >
-                  {t}
+                  {fixing ? 'Done' : checkFields.length > 0 ? (marked ? 'Looks right' : 'Done') : 'Fix details'}
                 </button>
-              ))}
+              )}
             </div>
             {!type && (error === PICK_A_TYPE || name.trim()) && (
               <p
@@ -1159,26 +1396,9 @@ export function WineForm({
               </p>
             )}
           </div>
-        </div>
 
-        {prediction && !prediction.alreadyRated && (
-          <PredictedScore
-            compact
-            prediction={prediction}
-            locked={!pro}
-            onUpgrade={onUpgrade ? () => onUpgrade('predicted_score') : undefined}
-          />
-        )}
-
-        <FriendRatingsLine ratings={friendRatings} />
-
-        {!wishlistForm && (
-          <div className="form-ratings form-ratings-quick" ref={ratingRef}>
-            <div className="form-rating">
-              <label>Your rating</label>
-              <p className="form-rating-hint">
-                How much did you enjoy it? You can save now and rate later.
-              </p>
+          {!wishlistForm && (
+            <div className="form-ratings-quick" ref={ratingRef}>
               <ScoreSlider
                 value={ratingEnjoyment}
                 onChange={(value) => {
@@ -1187,302 +1407,295 @@ export function WineForm({
                   setNightPicks({})
                 }}
                 label="Enjoyment"
+                likely={prediction && !prediction.alreadyRated && !likelyLocked ? prediction.score : undefined}
+                beside={
+                  <>
+                    <p className="score-question">How much did you enjoy it?</p>
+                    <p className="form-rating-hint">
+                      {ratingEnjoyment > 0 ? 'Tap the number to type it.' : 'Drag to score, or save without one.'}
+                    </p>
+                  </>
+                }
               />
-              {nightOf && (
+              {prediction && !prediction.alreadyRated && (
+                <PredictedScore
+                  line
+                  prediction={prediction}
+                  locked={!pro}
+                  onUpgrade={onUpgrade ? () => onUpgrade('predicted_score') : undefined}
+                />
+              )}
+              <FriendRatingsLine ratings={friendRatings} />
+              {ratingEnjoyment > 0 && ratingValue > 0 && (
+                <p className="rank-preview">
+                  Overall <ScoreReadout value={previewRank} />
+                <span className="rank-preview-detail">
+                  {' '}
+                  From your rating, value score, and ranking preference.
+                </span>
+                </p>
+              )}
+              {nightOf && ratingEnjoyment > 0 && (
                 <SameNightCompare
                   companions={nightCompanions}
                   weekCompanions={weekCompanions}
                   place={purchasedAt}
                   night={nightOf}
                   today={tonight}
-                  thisName={name}
                   picks={nightPicks}
                   note={nightNote}
+                  quiet={openedScored}
                   onPick={(companion, pick) => chooseNightCompanion(companion.id, pick)}
                 />
               )}
             </div>
-            {ratingEnjoyment > 0 && ratingValue > 0 && (
-              <p className="rank-preview">
-                Overall <ScoreReadout value={previewRank} />
-                <span className="rank-preview-detail">
-                  {' '}
-                  From your rating, value score, and ranking preference.
-                </span>
-              </p>
-            )}
-          </div>
-        )}
-
-        <button
-          type="button"
-          className="form-details-toggle"
-          aria-expanded={detailsOpen}
-          onClick={() => setDetailsOpen((open) => !open)}
-        >
-          <span className="form-details-toggle-title">
-            {detailsOpen ? 'Fewer details' : 'More details'}
-          </span>
-          {!detailsOpen && (
-            <span className="form-details-toggle-sub">{detailsSummary}</span>
           )}
-          <span className={`form-details-chevron${detailsOpen ? ' open' : ''}`} aria-hidden>
-            ›
-          </span>
-        </button>
+          {wishlistForm && prediction && !prediction.alreadyRated && (
+            <PredictedScore
+              compact
+              prediction={prediction}
+              locked={!pro}
+              onUpgrade={onUpgrade ? () => onUpgrade('predicted_score') : undefined}
+            />
+          )}
+          {wishlistForm && <FriendRatingsLine ratings={friendRatings} />}
 
-        {detailsOpen && (
-          <div className="form-details">
-        <div className="form-grid">
-          <label className={`field${isUnsure('winery') ? ' unsure' : ''}`}>
-            <span>
-              Winery{isUnsure('winery') && <UnsureTag />}
-            </span>
-            <input
-              value={winery}
-              onChange={(e) => {
-                setWinery(e.target.value)
-                clearUnsure('winery')
-              }}
-              placeholder="e.g. Marchesi di Barolo"
-              enterKeyHint="next"
-              autoComplete="organization"
-            />
-          </label>
-          <label className={`field${isUnsure('vintage') ? ' unsure' : ''}`}>
-            <span>
-              Vintage{isUnsure('vintage') && <UnsureTag />}
-            </span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min="1900"
-              max="2100"
-              value={vintage}
-              onChange={(e) => {
-                setVintage(e.target.value)
-                clearUnsure('vintage')
-              }}
-              placeholder="e.g. 2019"
-              enterKeyHint="next"
-            />
-          </label>
-          <label className={`field${isUnsure('varietal') ? ' unsure' : ''}`}>
-            <span>
-              Varietal{isUnsure('varietal') && <UnsureTag />}
-            </span>
-            <VarietalSelect
-              value={varietal}
-              wineType={type}
-              onChange={(value) => {
-                setVarietal(value)
-                clearUnsure('varietal')
-              }}
-            />
-          </label>
-          <label className={`field span-2${isUnsure('region') ? ' unsure' : ''}`}>
-            <span>
-              Region{isUnsure('region') && <UnsureTag />}
-            </span>
-            <RegionPicker
-              value={region}
-              onChange={(value) => {
-                setRegion(value)
-                clearUnsure('region')
-              }}
-              onDraft={noteDraft('region')}
-              suggestionChips={regionSuggestions.length > 0 && !region.trim() ? regionSuggestions : []}
-            />
-            {journeyHints.length > 0 && (
-              <ul className="journey-form-hints">
-                {journeyHints.map((hint) => (
-                  <li className="journey-form-hint" key={hint.id}>
-                    <span className="journey-form-hint-icon" aria-hidden="true">
-                      <MilestoneGlyph icon={hint.icon} />
-                    </span>
-                    <span className="journey-form-hint-line">{hint.line}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </label>
-          <label className="field">
-            <span>Glass price ($)</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              value={glassPrice}
-              onChange={(e) => setGlassPrice(e.target.value)}
-              placeholder="Optional"
-              enterKeyHint="next"
-              aria-label="Glass price in dollars"
-            />
-          </label>
-          <label className="field">
-            <span>Bottle price ($)</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              value={bottlePrice}
-              onChange={(e) => setBottlePrice(e.target.value)}
-              placeholder="Optional"
-              enterKeyHint="next"
-              aria-label="Bottle price in dollars"
-            />
-          </label>
-          <p className="form-rating-hint field span-2">Both optional. Log a glass, a bottle, or both.</p>
-          <div className="field span-2">
-            <span id="drink-place-label">Where you drank it</span>
-            <PlacePicker
-              value={purchasedAt}
-              onChange={setPurchasedAt}
-              labelledBy="drink-place-label"
-              recentPlaces={recentDrinkPlaces}
-              onDraft={noteDraft('place')}
-            />
-          </div>
-        </div>
-
-        {!wishlistForm && (
-          <div className="form-ratings">
-            <div className="form-rating">
-              <label>Value</label>
-              <p className="form-rating-hint">Worth the price? Optional. 1 to 10.</p>
-              <ScoreSlider value={ratingValue} onChange={setRatingValue} label="Value" />
-            </div>
-          </div>
-        )}
-
-        {!wishlistForm && (
-          <>
-            <TriedOnField value={triedOn} onChange={setTriedOn} />
-            <div className="repeat-pours">
-              <div className="tried-on-label">
-                <span>Had it again</span>
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() =>
-                    setPours((current) => [
-                      ...current,
-                      { triedOn: isoDateFromLocal(new Date()) },
-                    ])
+          {showNote && (
+            <div ref={openAt === 'note' ? openAtRef : undefined}>
+              <label className="field note-field">
+                <span>{wishlistForm ? 'Notes' : 'Tasting notes'}</span>
+                <textarea
+                  ref={noteRef}
+                  rows={3}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={
+                    wishlistForm
+                      ? 'Why do you want to try it? Where did you hear about it?'
+                      : 'Anything else about this pour — story, food pairing, occasion…'
                   }
-                >
-                  Add a date
+                />
+              </label>
+            </div>
+          )}
+          {showPhotos && (
+            <div ref={openAt === 'photos' ? openAtRef : undefined}>
+              <WinePhotoField photos={photos} onChange={setPhotos} />
+            </div>
+          )}
+          {(!showNote || (!wishlistForm && !showPhotos)) && (
+            <div className="form-adds">
+              {!showNote && (
+                <button type="button" className="btn ghost" onClick={openNote}>
+                  <IconPen size={18} /> Write a note
                 </button>
-              </div>
-              <p className="form-rating-hint">
-                {pours.length === 0
-                  ? 'The date above is the first time. Add a date each time you have it again.'
-                  : `Tried ${1 + pours.length} times.`}
-              </p>
-              {pours.map((pour, index) => (
-                <div className="repeat-pour-row" key={`${pour.triedOn ?? 'open'}-${index}`}>
-                  <input
-                    type="date"
-                    aria-label={`Date for time ${index + 2}`}
-                    value={pour.triedOn ?? ''}
-                    max={isoDateFromLocal(new Date())}
-                    onChange={(e) =>
-                      setPours((current) =>
-                        current.map((item, itemIndex) =>
+              )}
+              {!wishlistForm && !showPhotos && (
+                <button type="button" className="btn ghost" onClick={() => setPhotosOpen(true)}>
+                  <IconCamera size={18} /> Add a photo
+                </button>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="form-details-toggle"
+            aria-expanded={detailsOpen}
+            onClick={() => {
+              // Asked for everything: the note and the photos come with it.
+              if (!detailsOpen) {
+                setNoteOpen(true)
+                setPhotosOpen(true)
+              }
+              setDetailsOpen(!detailsOpen)
+            }}
+          >
+            <span className="form-details-toggle-title">{detailsOpen ? 'Fewer details' : 'More details'}</span>{' '}
+            {!detailsOpen && <span className="form-details-toggle-sub">{detailsSummary}</span>}
+            <IconChevron className="ui-icon form-details-chevron" size={16} />
+          </button>
+
+          {detailsOpen && (
+            <div className="form-details">
+              {detailFields.length > 0 && <div className="label-fields">{labelFields(detailFields)}</div>}
+              <div className="form-rows">
+                <FormRow
+                  title="Where you drank it"
+                  titleId="drink-place-label"
+                  value={purchasedAt.trim() || 'Add a place'}
+                  filled={Boolean(purchasedAt.trim())}
+                >
+                  <PlacePicker
+                    value={purchasedAt}
+                    onChange={setPurchasedAt}
+                    labelledBy="drink-place-label"
+                    recentPlaces={recentDrinkPlaces}
+                    onDraft={noteDraft('place')}
+                  />
+                </FormRow>
+                <FormRow
+                  title={wishlistForm ? 'Price' : 'Price and value'}
+                  value={priceSummary || 'Add a price'}
+                  filled={Boolean(priceSummary)}
+                >
+                  <div className="label-fields">
+                    <label className="field">
+                      <span>Glass price ($)</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="0.01"
+                        value={glassPrice}
+                        onChange={(e) => setGlassPrice(e.target.value)}
+                        placeholder="Optional"
+                        enterKeyHint="next"
+                        aria-label="Glass price in dollars"
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Bottle price ($)</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="0.01"
+                        value={bottlePrice}
+                        onChange={(e) => setBottlePrice(e.target.value)}
+                        placeholder="Optional"
+                        enterKeyHint="next"
+                        aria-label="Bottle price in dollars"
+                      />
+                    </label>
+                  </div>
+                  {!wishlistForm && (
+                    <div className="value-score">
+                      <p className="form-rating-hint">Worth the price? 1 to 10.</p>
+                      <ScoreSlider value={ratingValue} onChange={setRatingValue} label="Value" />
+                    </div>
+                  )}
+                </FormRow>
+                {!wishlistForm && (
+                  <>
+                    <FormRow
+                      title="Tried on"
+                      value={nightOf ? (nightOf === tonight ? 'Today' : formatTriedOn(nightOf)) : 'Add a date'}
+                      filled={Boolean(nightOf)}
+                    >
+                      <TriedOnField value={triedOn} onChange={setTriedOn} />
+                    </FormRow>
+                    <FormRow
+                      title="Had it again"
+                      value={pours.length > 0 ? `Tried ${1 + pours.length} times` : 'Not yet'}
+                      filled={pours.length > 0}
+                    >
+                      <div className="repeat-pours">
+                        <p className="form-rating-hint">
+                          {pours.length === 0
+                            ? 'The date above is the first time. Add a date each time you have it again.'
+                            : `Tried ${1 + pours.length} times.`}
+                        </p>
+                        {pours.map((pour, index) => (
+                          <div className="repeat-pour-row" key={`${pour.triedOn ?? 'open'}-${index}`}>
+                            <input
+                              type="date"
+                              aria-label={`Date for time ${index + 2}`}
+                              value={pour.triedOn ?? ''}
+                              max={isoDateFromLocal(new Date())}
+                              onChange={(e) =>
+                                setPours((current) =>
+                                  current.map((item, itemIndex) =>
                           itemIndex === index
                             ? { triedOn: normalizeTriedOn(e.target.value) }
                             : item,
-                        ),
-                      )
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="btn ghost"
+                                  ),
+                                )
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="btn ghost"
                     onClick={() =>
                       setPours((current) => current.filter((_, itemIndex) => itemIndex !== index))
                     }
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
-            <WinePhotoField photos={photos} onChange={setPhotos} />
-          </>
-        )}
-
-        {!wishlistForm && (
-          <div className="taste-section">
-          <span className="taste-section-title">Taste characteristics</span>
-          <p className="taste-caption">
-            {tasteTouched ? (
-              <>
-                Customized to your palate.{' '}
-                <button type="button" className="link-btn" onClick={() => setTasteTouched(false)}>
-                  Reset to typical
-                </button>
-              </>
-            ) : (
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          className="btn ghost"
+                          onClick={() => setPours((current) => [...current, { triedOn: isoDateFromLocal(new Date()) }])}
+                        >
+                          Add a date
+                        </button>
+                      </div>
+                    </FormRow>
+                    {signedIn && cloudConfigured && (
+                      <FormRow
+                        title="Drank with"
+                      value={withNames.join(', ') || (withFriendIds.length > 0 ? `${withFriendIds.length} tagged` : 'Tag friends')}
+                        filled={withFriendIds.length > 0}
+                      >
+                        <WithFriendsPicker
+                          friends={acceptedFriends}
+                          selected={withFriendIds}
+                          onChange={setWithFriendIds}
+                          cantConnect={cantConnect}
+                        />
+                      </FormRow>
+                    )}
+                    <FormRow
+                      title="Taste"
+                      value={tasteTouched ? 'Your own' : type ? `Typical ${tasteBasedOn}` : 'Set your own'}
+                      filled={tasteTouched}
+                    >
+                      <div className="taste-section">
+                        <p className="taste-caption">
+                          {tasteTouched ? (
+                            <>
+                              Customized to your palate.{' '}
+                              <button type="button" className="link-btn" onClick={() => setTasteTouched(false)}>
+                                Reset to typical
+                              </button>
+                            </>
+                          ) : (
               type
                 ? `Typical ${tasteBasedOn} profile — drag to match your pour.`
                 : 'Pick a type to see its typical profile, or drag to set your own.'
-            )}
-          </p>
-          <TasteInput
-            taste={taste}
-            wineType={type}
-            onChange={(t) => {
-              setTaste(t)
-              setTasteTouched(true)
-            }}
-          />
-          </div>
-        )}
-
-        {!wishlistForm && (
-          <TastingTagsInput
-            selected={tastingTags}
-            onChange={setTastingTags}
-            pro={pro}
-            cellarWines={triedCellar}
-            onUpgrade={onUpgrade ? () => onUpgrade('tasting_tags') : undefined}
-            onDraft={noteDraft('tag')}
-          />
-        )}
-
-        {!wishlistForm && signedIn && cloudConfigured && (
-          <div className="with-friends-field">
-            <span className="with-friends-field-label">Drank with</span>
-            <WithFriendsPicker
-              friends={acceptedFriends}
-              selected={withFriendIds}
-              onChange={setWithFriendIds}
-              cantConnect={cantConnect}
-            />
-          </div>
-        )}
-
-        <div className="form-grid">
-          <label className="field span-2">
-            <span>{wishlistForm ? 'Notes' : 'Tasting notes'}</span>
-            <textarea
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={
-                wishlistForm
-                  ? 'Why do you want to try it? Where did you hear about it?'
-                  : 'Anything else about this pour — story, food pairing, occasion…'
-              }
-            />
-          </label>
-        </div>
-
-          </div>
-        )}
+                          )}
+                        </p>
+                        <TasteInput
+                          taste={taste}
+                          wineType={type}
+                          onChange={(t) => {
+                            setTaste(t)
+                            setTasteTouched(true)
+                          }}
+                        />
+                      </div>
+                    </FormRow>
+                    <FormRow
+                      title="Tasting tags"
+                      value={tastingTags.map(tastingTagLabel).join(', ') || 'Add tags'}
+                      filled={tastingTags.length > 0}
+                    >
+                      <TastingTagsInput
+                        selected={tastingTags}
+                        onChange={setTastingTags}
+                        pro={pro}
+                        cellarWines={triedCellar}
+                        onUpgrade={onUpgrade ? () => onUpgrade('tasting_tags') : undefined}
+                        onDraft={noteDraft('tag')}
+                      />
+                    </FormRow>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="modal-actions">

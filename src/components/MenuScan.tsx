@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { PredictedScore } from './PredictedScore'
 import { track } from '../lib/analytics'
@@ -69,9 +69,24 @@ import { FriendRatingsLine } from './FriendRatingsLine'
 import type { ShareWineCardInput } from '../lib/shareWineCard'
 import { ScanPourOverlay } from './ScanPourOverlay'
 import { ShareWineCardSheet } from './ShareWineCardSheet'
-import { IconCamera, IconChevron, IconHeart, IconWineBottle, IconWineList } from './icons/UiIcons'
+import type { PhotoSource } from './Viewfinder'
+import { IconCamera, IconChevron, IconHeart } from './icons/UiIcons'
+
+/** What the Add tab's frame needs from menu and shelf scans. */
+export interface FinderControls {
+  pick: (mode: MenuScanMode, from: PhotoSource) => void
+  /** How far the on-device reader is, in words. The AI scan has a screen of its own. */
+  reading: string | null
+  scanning: boolean
+  /** Results, or what went wrong, are on the page. */
+  settled: boolean
+}
 
 interface Props {
+  /** The frame above the results, which starts the scans. */
+  finder?: (controls: FinderControls) => ReactNode
+  /** The frame's own button goes to Pro, so the line under it doesn't offer it too. */
+  goProShown?: boolean
   wines: Wine[]
   /** Where `wines` came from: results offer an update when the cellar loads after them. */
   cellarSource: CellarSource
@@ -120,6 +135,8 @@ function scoreClass(score: number): string {
 }
 
 export function MenuScan({
+  finder,
+  goProShown = false,
   wines,
   cellarSource,
   wishlist,
@@ -140,11 +157,13 @@ export function MenuScan({
 }: Props) {
   // Kept outside this screen, which goes away with its tab (#695).
   const session = menuScanSession(userId ?? null)
-  const { state, openTaste, savedAs, addedAs, source, previewUrl } = useSyncExternalStore(session.subscribe, session.view, session.view)
+  const { state, openTaste, savedAs, addedAs, previewUrl } = useSyncExternalStore(session.subscribe, session.view, session.view)
   const { setState, setOpenTaste, basisRef, proRef } = session
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const shelfInputRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const shelfCameraRef = useRef<HTMLInputElement>(null)
   // The shelf being added to: more photos of it join the same results.
   const appendShelfRef = useRef(false)
   /** Null until it is known: no number is shown, and the server decides a scan. */
@@ -376,7 +395,7 @@ export function MenuScan({
             phase: 'failed',
             failure: limitFailure(
               "Shelf scan isn't available",
-              'Try again later, or scan one bottle at a time with Scan label.',
+              "Try again later, or scan one bottle's label instead.",
               'not_configured',
             ),
             mode,
@@ -498,29 +517,26 @@ export function MenuScan({
 
   const aiScanning = state.phase === 'scanning' && state.mode === 'ai'
 
-  const scanningLabel =
-    state.phase === 'scanning'
-      ? state.mode === 'ai'
-        ? state.linking
-          ? 'Linking…'
-          : 'Scanning…'
-        : `Reading menu… ${state.pct}%`
-      : null
-  const menuDetail = (source === 'menu' && scanningLabel) || 'Rank the list against your cellar'
-  const shelfDetail = (source === 'shelf' && scanningLabel) || 'Find the bottle on the shelf that suits you'
+  const reading = state.phase === 'scanning' && state.mode === 'basic' ? `Reading menu… ${state.pct}%` : null
 
-  function pickPhoto(mode: MenuScanMode, append = false) {
+  function pickPhoto(mode: MenuScanMode, append = false, from: PhotoSource = 'photos') {
     session.setSource(mode)
     setUpdatedSaid('')
     appendShelfRef.current = append
-    ;(mode === 'shelf' ? shelfInputRef : inputRef).current?.click()
+    const [photos, camera] = mode === 'shelf' ? [shelfInputRef, shelfCameraRef] : [inputRef, cameraRef]
+    ;(from === 'camera' ? camera : photos).current?.click()
+  }
+
+  function handlePicked(event: ChangeEvent<HTMLInputElement>, mode: MenuScanMode) {
+    const file = event.target.files?.[0]
+    if (file) void handleFile(file, mode)
+    else appendShelfRef.current = false
+    event.target.value = ''
   }
 
   const unranked = state.phase === 'results' && isUnranked(state.matches)
   const notice =
     state.phase === 'results' ? unrankedNotice(state.matches, scoredBy, rankingPreference, tastePrior) : null
-  // Unranked results have their own line under the header.
-  const showRateFirst = scoredBy.length === 0 && !tastePrior && !unranked
   // Free scans are counted for every kind of scan, so that count is the live one. Pro's is known only from a scan made on Pro.
   const scansLeft = pro ? (state.phase === 'results' && state.pro ? state.remaining : null) : freeRemaining
   const showQuota = aiAvailable && !aiOff && state.phase === 'results' && state.remaining != null && scansLeft != null
@@ -539,7 +555,6 @@ export function MenuScan({
     showUpgrade ||
     showSignIn ||
     showQuota ||
-    showRateFirst ||
     showOcrNote ||
     state.phase === 'failed' ||
     (state.phase === 'results' && state.basicFallback === true)
@@ -596,71 +611,26 @@ export function MenuScan({
         onCancel={cancelScan}
       />
       {asking && <AiScanConsentSheet kind={asking.mode} onAnswer={answerAiScan} />}
-      <section className="scan-hub-scan" aria-labelledby="scan-hub-choose-title">
-        <h2 className="scan-hub-section-title" id="scan-hub-choose-title">
-          Choosing a wine
-        </h2>
-        <div className="scan-hub-modes">
-          <button
-            type="button"
-            className="scan-hub-row"
-            disabled={state.phase === 'scanning'}
-            onClick={() => pickPhoto('menu')}
-          >
-            <span className="scan-hub-icon scan-hub-icon-muted" aria-hidden="true">
-              <IconWineList />
-            </span>
-            <span className="scan-hub-row-copy">
-              <span className="scan-hub-row-title">Scan a menu</span>
-              <span className="scan-hub-row-detail">{menuDetail}</span>
-            </span>
-            <IconChevron className="scan-hub-row-chevron" size={16} />
-          </button>
-          <button
-            type="button"
-            className="scan-hub-row"
-            disabled={state.phase === 'scanning'}
-            onClick={() => pickPhoto('shelf')}
-          >
-            <span className="scan-hub-icon scan-hub-icon-muted" aria-hidden="true">
-              <IconWineBottle />
-            </span>
-            <span className="scan-hub-row-copy">
-              <span className="scan-hub-row-title">Scan a shop shelf</span>
-              <span className="scan-hub-row-detail">{shelfDetail}</span>
-            </span>
-            <IconChevron className="scan-hub-row-chevron" size={16} />
-          </button>
-        </div>
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file) handleFile(file, 'menu')
-            e.target.value = ''
-          }}
-        />
-        <input
-          ref={shelfInputRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file) handleFile(file, 'shelf')
-            else appendShelfRef.current = false
-            e.target.value = ''
-          }}
-        />
+      <section className="menu-scan-start" aria-label="Scan">
+        {finder?.({
+          pick: (mode, from) => pickPhoto(mode, false, from),
+          reading,
+          scanning: state.phase === 'scanning',
+          settled: state.phase === 'results' || state.phase === 'failed',
+        })}
+        {/* "Photos" and, as before, every other way to a new photo; then the frame's button, which goes straight to the camera. */}
+        <input ref={inputRef} type="file" accept="image/*" hidden data-scan="menu-photos" onChange={(e) => handlePicked(e, 'menu')} />
+        <input ref={shelfInputRef} type="file" accept="image/*" hidden data-scan="shelf-photos" onChange={(e) => handlePicked(e, 'shelf')} />
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-scan="menu-camera" onChange={(e) => handlePicked(e, 'menu')} />
+        <input ref={shelfCameraRef} type="file" accept="image/*" capture="environment" hidden data-scan="shelf-camera" onChange={(e) => handlePicked(e, 'shelf')} />
         {showStatus && (
           <div className="menu-scan-status">
             {showFreeNote && (
               <p className="menu-scan-note">
-                {freeRemaining} free AI scan{freeRemaining === 1 ? '' : 's'} left.{' '}
-                {signedIn ? (
+                <strong>
+                  {freeRemaining} free AI scan{freeRemaining === 1 ? '' : 's'} left.
+                </strong>{' '}
+                {goProShown ? null : signedIn ? (
                   <button type="button" className="link-btn" onClick={() => onUpgrade()}>
                     Pro includes {MENU_SCAN_CONFIG.monthlyLimit} a month.
                   </button>
@@ -684,9 +654,6 @@ export function MenuScan({
                 {scansLeft} {pro ? 'AI' : 'free AI'} scan{scansLeft === 1 ? '' : 's'} left
                 {pro ? ' this month' : ''}
               </p>
-            )}
-            {showRateFirst && (
-              <p className="menu-scan-warning">Rate a few wines first for picks tailored to you.</p>
             )}
             {showAiOff && state.phase === 'failed' && (
               <AiScanOffLine className="menu-scan-note" onTurnOn={() => setAsking({ userId, mode: 'menu' })} />

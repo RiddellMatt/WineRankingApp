@@ -12,26 +12,13 @@ appId: com.northline.decanti
     stopApp: false
     permissions: {}
 - tapOn: "Add"
-# Short, slow swipes until it is high enough. Each moves less than the
-# screen holds, so momentum can't carry it past. The list ends above the note
-# "Your cellar is saved on this phone only." (builds with no server), so one
-# more short swipe takes the target clear of that edge and the tab bar.
-- repeat:
-    times: 25
-    while:
-      notVisible:
-        text: "Scan a menu.*"
-        above: "Your cellar is saved on this phone only\\."
-    commands:
-      - swipe:
-          start: "50%,60%"
-          end: "50%,40%"
-          duration: 1500
-- swipe:
-    start: "50%,60%"
-    end: "50%,47%"
-    duration: 1500
-- tapOn: "Scan a menu.*"
+# The frame fills the screen, so nothing has to be scrolled. "Photos", not the red
+# button: that one goes straight to the camera, which a simulator doesn't have.
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 15000
+- tapOn: "Menu"
+- tapOn: "Photos"
 # WebKit's own menu: Photo Library, Take Photo, Choose File.
 - extendedWaitUntil:
     visible: "Photo Library"

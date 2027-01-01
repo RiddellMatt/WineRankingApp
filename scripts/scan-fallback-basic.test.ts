@@ -225,5 +225,10 @@ test('a failed basic read after a fallback offers another photo, and the label c
   const form = (await import('node:fs')).readFileSync('src/components/WineForm.tsx', 'utf8')
   assert.match(form, /scanFallback && scanSummary && scanState === 'failed'/)
   assert.match(form, /anotherPhotoWithBasic/)
-  assert.match(form, /mode !== 'fallback'\) revealRating/)
+})
+
+// #951: a scan used to jump to the rating, past the wine it had read and the note about it.
+test('after any label scan the form is at the top, and nothing scrolls it on', () => {
+  assert.match(formSrc, /if \(scanState !== 'done' && scanState !== 'failed'\) return\s+dismissKeyboard\(\)\s+formBodyRef\.current\?\.scrollTo\(\{ top: 0 \}\)/)
+  assert.doesNotMatch(functionBody(formSrc, 'function applyScan('), /scroll|reveal|showInScrollBox/i)
 })

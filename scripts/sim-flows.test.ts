@@ -109,7 +109,7 @@ def play(file, server):
         elif step == '- tapOn: "Remove photo"': attempt(photo, False)
         elif step.startswith('- tapOn: "Photo, '): attempt(photo, True)
         elif step == '- tapOn: "Add to cellar"': change(state["name"])
-        elif step == '- tapOn: "Add to wishlist"': change(state["name"], "wish")
+        elif step == '- tapOn: "Save to try"': change(state["name"], "wish")
         elif step.startswith('- tapOn: "Delete '): change(step.split('"')[1][7:], True)
 if __name__ == "__main__":
     if sys.argv[1:] == ["look up"]: look_up()

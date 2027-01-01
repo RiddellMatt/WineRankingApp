@@ -46,11 +46,11 @@ appId: com.northline.decanti
     below: "Not enough to score this one"
     point: "50%,90%"
 - extendedWaitUntil:
-    visible: "Add to wishlist"
+    visible: "To your want-to-try list"
     timeout: 15000
 - tapOn: "Close"
 - extendedWaitUntil:
-    notVisible: "Add to wishlist"
+    notVisible: "To your want-to-try list"
     timeout: 10000
 # The script now changes the text size with these results still open.
 - assertVisible: "Not enough to score this one"

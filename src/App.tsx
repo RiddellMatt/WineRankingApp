@@ -560,7 +560,8 @@ export default function App() {
   const [cellarSegment, setCellarSegment] = useState<CellarSegment>('tried')
   const [formMode, setFormMode] = useState<'tried' | 'wishlist'>('tried')
   const [formOpen, setFormOpen] = useState(false)
-  const [autoOpenScan, setAutoOpenScan] = useState(false)
+  /** The form opens on a label scan: true asks for the photo, a file is the photo. */
+  const [autoOpenScan, setAutoOpenScan] = useState<boolean | File>(false)
   const [editing, setEditing] = useState<WineDraft | null>(null)
   const [formCreate, setFormCreate] = useState(false)
   /** The prefill in the form came from a menu scan. */
@@ -2762,7 +2763,7 @@ export default function App() {
     startAddWine(destination, true)
   }
 
-  function startAddWine(destination: AddWineDestination, openScan: boolean) {
+  function startAddWine(destination: AddWineDestination, openScan: boolean | File) {
     if (destination === 'tried' && atFreeLimit) {
       openPaywall('cellar_full')
       return
@@ -4122,8 +4123,9 @@ export default function App() {
             onScanBottle={() => startAddWine('wishlist', true)}
             onSaveWishlist={handleSaveWishlistFromMenu}
             onAddToCellar={(wine) => openTriedDraft(wine, 'menu')}
-            onAddWine={startAddWine}
+            onAddWine={(destination, label) => startAddWine(destination, label ?? false)}
             cellarFull={atFreeLimit}
+            wishlistFull={atWishlistLimit}
             tastePrior={tastePrior}
             onTakeTasteQuiz={() => setTasteQuiz({ retake: false, fromResults: true })}
             friendWines={friendRatedWines}
@@ -4499,7 +4501,8 @@ export default function App() {
         <WineForm
           initial={editing}
           formMode={formMode}
-          autoOpenScan={autoOpenScan}
+          autoOpenScan={autoOpenScan === true}
+          scanFile={autoOpenScan instanceof File ? autoOpenScan : null}
           cellarWines={wines}
           completedJourneys={completedJourneys}
           onSave={handleSave}

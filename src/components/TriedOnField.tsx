@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { formatTriedOn, isFutureDay, isoDateFromLocal, normalizeTriedOn } from '../lib/wineMoments'
+import { isFutureDay, isoDateFromLocal, normalizeTriedOn } from '../lib/wineMoments'
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
@@ -22,7 +22,6 @@ export function TriedOnField({
   const selected = normalizeTriedOn(value)
   const initial = selected ? selected.split('-').map(Number) : null
   const today = new Date()
-  const [open, setOpen] = useState(false)
   const [cursor, setCursor] = useState(() => ({
     year: initial?.[0] ?? today.getFullYear(),
     month: initial ? initial[1] - 1 : today.getMonth(),
@@ -41,65 +40,48 @@ export function TriedOnField({
 
   return (
     <div className="tried-on-field">
-      <div className="tried-on-label">
-        <span>Tried on</span>
-        <span className="field-optional">Optional</span>
-      </div>
-      <div className="tried-on-controls">
-        <button
-          type="button"
-          className="tried-on-trigger"
-          aria-expanded={open}
-          onClick={() => setOpen((current) => !current)}
-        >
-          {selected ? formatTriedOn(selected) : 'Choose a date'}
-        </button>
-        {selected && (
-          <button type="button" className="link-btn" onClick={() => onChange(null)}>
-            Clear
+      <div className="tried-on-calendar" role="group" aria-label="Choose the day you tried it">
+        <div className="tried-on-calendar-nav">
+          <button type="button" className="tried-on-nav" onClick={() => shiftMonth(-1)} aria-label="Previous month">
+            ‹
           </button>
-        )}
-      </div>
-      {open && (
-        <div className="tried-on-calendar" role="group" aria-label="Choose the day you tried it">
-          <div className="tried-on-calendar-nav">
-            <button type="button" className="tried-on-nav" onClick={() => shiftMonth(-1)} aria-label="Previous month">
-              ‹
-            </button>
-            <span className="tried-on-month">{monthLabel}</span>
-            <button type="button" className="tried-on-nav" onClick={() => shiftMonth(1)} aria-label="Next month">
-              ›
-            </button>
-          </div>
-          <div className="tried-on-weekdays" aria-hidden="true">
-            {WEEKDAYS.map((label, index) => (
-              <span key={`${label}-${index}`}>{label}</span>
-            ))}
-          </div>
-          <div className="tried-on-days">
-            {cells.map((date, index) => {
-              if (!date) return <span key={`empty-${index}`} />
-              const iso = isoDateFromLocal(date)
-              const future = isFutureDay(date)
-              const isSelected = iso === selected
-              return (
-                <button
-                  key={iso}
-                  type="button"
-                  className={`tried-on-day${isSelected ? ' selected' : ''}`}
-                  disabled={future}
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    onChange(iso)
-                    setOpen(false)
-                  }}
-                >
-                  {date.getDate()}
-                </button>
-              )
-            })}
-          </div>
+          <span className="tried-on-month">{monthLabel}</span>
+          <button type="button" className="tried-on-nav" onClick={() => shiftMonth(1)} aria-label="Next month">
+            ›
+          </button>
         </div>
+        <div className="tried-on-weekdays" aria-hidden="true">
+          {WEEKDAYS.map((label, index) => (
+            <span key={`${label}-${index}`}>{label}</span>
+          ))}
+        </div>
+        <div className="tried-on-days">
+          {cells.map((date, index) => {
+            if (!date) return <span key={`empty-${index}`} />
+            const iso = isoDateFromLocal(date)
+            const future = isFutureDay(date)
+            const isSelected = iso === selected
+            return (
+              <button
+                key={iso}
+                type="button"
+                className={`tried-on-day${isSelected ? ' selected' : ''}`}
+                disabled={future}
+                aria-pressed={isSelected}
+                onClick={() => {
+                  onChange(iso)
+                }}
+              >
+                {date.getDate()}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      {selected && (
+        <button type="button" className="link-btn" onClick={() => onChange(null)}>
+          Clear the date
+        </button>
       )}
     </div>
   )

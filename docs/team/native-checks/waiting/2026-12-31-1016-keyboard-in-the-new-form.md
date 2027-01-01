@@ -1,0 +1,1 @@
+- [ ] iOS (iPhone SE) · #1016 · in Add a wine, with the keyboard up: the name, "Write a note" and a place typed under More details stay visible above the keyboard and "Add to cellar"; after a label scan the keyboard stays down and the form is at the top, on the photo and the wine · if wrong: people type without seeing it · added 2026-12-31

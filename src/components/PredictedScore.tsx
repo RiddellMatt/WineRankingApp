@@ -13,17 +13,19 @@ interface Props {
   compact?: boolean
   /** The vintage the score is for, when it isn't the one on the card. */
   ratedVintage?: number
+  /** One line under the score slider, whose track shows the same score as a hollow mark. */
+  line?: boolean
 }
 
 /** A likely score out of 10, with what the guess rests on. */
-export function PredictedScore({ prediction, locked = false, onUpgrade, compact = false, ratedVintage }: Props) {
+export function PredictedScore({ prediction, locked = false, onUpgrade, compact = false, ratedVintage, line = false }: Props) {
   if (!prediction) return null
 
   if (locked && !prediction.fromQuiz) {
     return (
       <button
         type="button"
-        className={`predicted-score is-locked${compact ? ' is-compact' : ''}`}
+        className={`predicted-score is-locked${compact ? ' is-compact' : ''}${line ? ' is-line' : ''}`}
         onClick={(e) => {
           e.stopPropagation()
           onUpgrade?.()
@@ -32,6 +34,17 @@ export function PredictedScore({ prediction, locked = false, onUpgrade, compact 
         <IconLock size={14} />
         <span>See how much you&apos;d like it, from your ratings</span>
       </button>
+    )
+  }
+
+  if (line) {
+    return (
+      <p className="predicted-score is-line">
+        <span className="score-likely-mark" aria-hidden="true" />
+        <span>
+          Likely score <strong>{formatScore(prediction.score)}</strong>, based on {prediction.basis}.
+        </span>
+      </p>
     )
   }
 
