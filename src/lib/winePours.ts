@@ -52,7 +52,8 @@ export function withoutPour<T>(pours: readonly T[], id: string, before: (string 
   return JSON.stringify(pourDays(pours)) === JSON.stringify(before) ? rest : null
 }
 
-function identityText(value: string): string {
+/** A name as it is compared: no case, accents or punctuation. */
+export function identityText(value: string): string {
   return value
     .normalize('NFD')
     .replace(/\p{M}/gu, '')

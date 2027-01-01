@@ -73,9 +73,10 @@ export const SHOTS = [
     alt: "A feed of wines three friends tried, each with the producer, the friend's score out of 10 and buttons to react or save it.",
     async open(page) {
       await goTo(page, 'Social')
-      await page.locator('.activity-item:not(.activity-skeleton-item)').first().waitFor()
+      await page.locator('.activity-item:not(.post-skeleton)').first().waitFor()
     },
-    claim: ['.activity-item', '.activity-line', '.activity-score'].map((selector) => ({ selector, count: 2 })),
+    // The committed picture, and its `alt`, still show the feed as it was before #1018.
+    claim: ['.activity-item', '.post-title', '.post-score'].map((selector) => ({ selector, count: 2 })),
     pro: [],
   },
   {

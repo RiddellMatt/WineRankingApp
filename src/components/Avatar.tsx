@@ -9,6 +9,8 @@ interface Props {
   seed?: string
   size?: 'sm' | 'md' | 'lg'
   className?: string
+  /** The name stands beside it, so a screen reader needn't say the initial too. */
+  decorative?: boolean
 }
 
 export function Avatar({
@@ -18,6 +20,7 @@ export function Avatar({
   seed,
   size = 'md',
   className = '',
+  decorative = false,
 }: Props) {
   const initial = avatarInitial(displayName)
   const colorSeed = seed || email || displayName || initial
@@ -27,7 +30,7 @@ export function Avatar({
 
   if (avatarUrl) {
     return (
-      <span className={classes} title={label}>
+      <span className={classes} title={label} aria-hidden={decorative || undefined}>
         <img className="avatar-img" src={avatarUrl} alt="" />
       </span>
     )
@@ -37,7 +40,7 @@ export function Avatar({
     <span
       className={classes}
       style={{ background: color }}
-      aria-hidden={label ? undefined : true}
+      aria-hidden={decorative || !label || undefined}
       title={label}
     >
       {initial}
