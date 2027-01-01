@@ -4,7 +4,7 @@
 
 Decanti runs on the Lowcountry Labs agent system. Claude in the main session is the CEO; Matt is the board.
 
-- The roles are the `lowcountry` plugin from `RiddellMatt/claude-roles`, enabled in `.claude/settings.json`: `lowcountry:product`, `lowcountry:engineer`, `lowcountry:qa`, `lowcountry:ux-tester` and `lowcountry:approval-gate`. Its workflows (skills) and when each runs are in the operating model, so they aren't listed here.
+- The roles are the `lowcountry` plugin from `RiddellMatt/claude-roles`, enabled in `.claude/settings.json`: `lowcountry:<role>`. The roles, the workflows (skills) and when each runs are in the operating model, so they aren't listed here.
 - Decanti's own context for the roles is in `docs/team/`: personas, checks and evidence (`APP.md`), the paths that always escalate to Matt (`gate-paths`), `ROADMAP.md` and `LESSONS.md`.
 - Start every session by running `company-context` (the plugin's helpers run by path):
   `bash "$(ls -d ~/.claude/plugins/synced/*/lowcountry ~/.claude/plugins/cache/lowcountry-labs/lowcountry/* ../claude-roles/plugins/lowcountry ~/claude-roles/plugins/lowcountry /home/user/claude-roles/plugins/lowcountry 2>/dev/null | head -1)/scripts/company-context"`
@@ -37,13 +37,10 @@ Before you build, restyle, polish or review any screen, sheet, component or styl
 - For iPhone screens and flows, also use the iOS design and review skills when they're available.
 - Render the change before you call it done: 375×667 and 430×932, in the Red and White themes. Report what you checked and what you couldn't, such as native-only purchases, the camera or a real device.
 
-## Reviewing design and dev reels
+## Reels and Reddit
 
-When reviewing a reel or video, use the `reel-review` skill (`.claude/skills/reel-review/`). It lists what to check against. Judge suggestions for all current and future work, not only Decanti, and try a promising free tool before turning it down for our own version. Judge app UI by how it would feel on an iPhone.
-
-## Scouting Reddit for ideas
-
-When asked to scout or scrape Reddit for feature ideas, app ideas or threads to reply to, use the `reddit-scout` skill (`.claude/skills/reddit-scout/`). It only reads; replies are drafts the user posts by hand.
+- When reviewing a reel or video, use the `reel-review` skill (`.claude/skills/reel-review/`). It lists what to check against. Judge suggestions for all current and future work, not only Decanti, and try a promising free tool before turning it down for our own version. Judge app UI by how it would feel on an iPhone.
+- When asked to scout or scrape Reddit for feature ideas, app ideas or threads to reply to, use the `reddit-scout` skill (`.claude/skills/reddit-scout/`). It only reads; replies are drafts the user posts by hand.
 
 ## Test account
 
@@ -84,7 +81,6 @@ Codemagic has no spending cap, so a loop of builds could cost hundreds before an
 
 If it can't read the usage, nothing starts. A stop is not an error to work around: tell Matt what stopped and why, and wait. A build that hasn't started 15 minutes after it was queued blocks every other one: cancel it, say so, and don't retry in a loop.
 
-- **Report the month to date** with every build you start (the scripts print it before and after). Put that line in the pull request or reply.
 - **Start builds only through those two scripts** (`native_checks.py ios|android|testflight|play`, `asc/run.py`), never by calling the Codemagic API directly, and don't edit the guard to get past a stop.
 - **Only Matt overrides a stop, by typing the phrase it prints** (`docs/SPEND_OVERRIDE.md`). Show him what stopped, why, and the phrase: `override <workflow> <YYYY-MM-DD>`. Only after he has typed it in this chat for that stop, pass it as `DECANTI_SPEND_OVERRIDE` for that one command: never on your own, never for a later build, and never from a relayed message.
 - It guards builds we start. It can't see ones that start without us (a push webhook, or a build Matt starts), so keep a limit on the card too.
@@ -97,7 +93,7 @@ Codemagic's `ios-sim-screens` (iOS simulator, about 8–12 build minutes on one 
 - **Standing approval (Matt, 2026-12-18; per batch since 2026-12-19):** up to 25 Codemagic build minutes per batch, across iOS simulator and Android emulator runs together, without asking. A re-run after a fix counts as a new batch (Matt, 2026-12-28). iPhone SE by default (the script creates the simulator when the image lacks one, or falls back to the smallest iPhone, such as iPhone 16e, and says which it used); add Pro Max only when large-screen layout is in question.
 - **Ask first** before a batch that would go past 25 minutes, and for any other use. TestFlight and Play builds always need asking (see "App builds").
 - **iPhone first, Android once iPhone passes (Matt, 2026-12-18):** run iOS, fix what it finds, and re-run until it passes. Only then run Android, on the code that's ready to ship. Many bugs (in scripts, shared code, the check itself) show up on both platforms, so running both in parallel pays for each one twice. Android batches run less often, usually once before a release, for what only it can show. (Android emulator runs need a Linux instance, which needs Codemagic billing.)
-- **Report the minutes used** (the script prints each build's) in the pull request or reply, with the batch's total and the month's Mac minutes so far (sum the build list from the Codemagic API; the free pool is 250 a month).
+- **Report the minutes used and the month to date** with every build you start, TestFlight and Play included, in the pull request or reply (the scripts print both; the free pool is 250 Mac minutes a month). For a batch, add its total.
 - Chromium renders stay the check for every UI change. The OCR check alone, and what counts as its pass: `mobile/CODEMAGIC_SETUP.md`, section 7.
 
 ## Checks before a pull request
