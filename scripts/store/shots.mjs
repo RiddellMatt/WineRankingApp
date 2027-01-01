@@ -97,7 +97,7 @@ export const SHOTS = [
   },
   {
     id: '05-passport',
-    scroll: { 'ios-6.9': 8 },
+    scroll: { 'ios-6.9': 10 },
     caption: 'Your wine passport, stamped as you taste.',
     alt: 'The passport page: nine countries so far, each an inked stamp with its flag, the date of the first wine and the number of wines.',
     async open(page) {

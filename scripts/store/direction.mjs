@@ -48,7 +48,7 @@ export const LAYOUT = {
  * whole, ends between the first row of journeys and their names; this much less
  * of the header's empty top brings the names in.
  */
-export const SKIP = { 'ios-6.9/05-passport': 22 }
+export const SKIP = { 'ios-6.9/05-passport': 16 }
 
 /** A taller label for one picture only: the scan has a note under its caption, and ends above the second card's reasons. */
 export const BAND = { 'play/01-menu-scan': 368 }
