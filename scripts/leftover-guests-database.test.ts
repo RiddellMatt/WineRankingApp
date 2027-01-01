@@ -223,6 +223,14 @@ const WINE_RULES: Record<string, [string, string]> = {
   status: cut('      and w.status = g.status\n', ''),
   added: cut('      and w.added_at = g.added_at\n', ''),
   since: cut('      and w.created_at >= move.created_at\n', ''),
+  sinceChange: cut('      and w.created_at >= greatest(g.created_at, g.updated_at)\n', ''),
+  score: cut('coalesce(w.rating_enjoyment, w.rating) = coalesce(g.rating_enjoyment, g.rating)\n', 'true\n'),
+  value: cut('coalesce(w.rating_value, 0) = coalesce(g.rating_value, 0)', 'true'),
+  again: cut('coalesce(w.rating_buy_again, 0) = coalesce(g.rating_buy_again, 0)', 'true'),
+  price: cut('round(coalesce(w.price, 0), 2) = round(coalesce(g.price, 0), 2)', 'true'),
+  glass: cut('coalesce(w.glass_price, 0) = coalesce(g.glass_price, 0)', 'true'),
+  triedOn: cut('w.tried_on is not distinct from g.tried_on', 'true'),
+  pours: cut('w.pours = g.pours', 'true'),
   rated: cut('      and (not coalesce(g.rating_enjoyment, g.rating) > 0 or coalesce(w.rating_enjoyment, w.rating) > 0)\n', ''),
   note: cut("      and (btrim(g.notes, blank) = '' or strpos(w.notes, btrim(g.notes, blank)) > 0)\n", ''),
   once: cut('    where fit.id <> all (taken)\n', ''),
@@ -232,7 +240,14 @@ const WINE_RULES: Record<string, [string, string]> = {
   missing: cut("return case when brought.fits is null and brought.without_photos then 'photo_missing' else 'wine_missing' end;", 'null;'),
 }
 const change = (sql: string, ...params: unknown[]) => () => db.query(sql, params)
-const KEEPS: [name: string, why: string, rule: [string, string], happens: () => Promise<unknown>][] = [
+type Keep = [name: string, why: string, rule: [string, string], happens: () => Promise<unknown>]
+/** The ticket is 60 days old, the account's row 50, and the move 40. */
+async function qaTimes() {
+  await age(40)
+  await db.query(`update private.guest_photo_moves set created_at = now() - interval '60 days'`)
+  await earlier(`update public.wines set created_at = now() - interval '50 days', updated_at = now() - interval '50 days' where id = $1`, [id(112)])
+}
+const KEEPS: Keep[] = [
   ['the photos were copied 6 days ago', 'too_soon', cut("move.copied_at <= now() - interval '7 days'", 'true'), change(`update private.guest_photo_moves set copied_at = now() - interval '6 days 23 hours'`)],
   ['the account never said its photos are copied', 'too_soon', cut("move.copied_at <= now() - interval '7 days'", 'true'), change('update private.guest_photo_moves set copied_at = null')],
   ['a new sign-in since', 'used', rule('used'), change(`insert into auth.sessions (user_id, created_at) values ($1, now() - interval '1 day')`, GUEST)],
@@ -253,12 +268,34 @@ const KEEPS: [name: string, why: string, rule: [string, string], happens: () => 
     await db.query('delete from public.wines where id = $1', [id(112)])
     await wine(ACCOUNT, 112, { ...NOTED, created: '40 days' })
   }],
-  ['a wine of theirs changed since: a price', 'used', CHANGED, () => as(GUEST, () => db.query('update public.wines set price = 40, tried_on = current_date where id = $1', [id(11)]))],
+  // In these two the account's row is newer than the change, so only "used" keeps them.
+  ['a wine of theirs changed since: a price', 'used', CHANGED, async () => {
+    await as(GUEST, () => db.query('update public.wines set price = 40, tried_on = current_date where id = $1', [id(11)]))
+    await db.query('delete from public.wines where id = $1', [id(111)])
+    await wine(ACCOUNT, 111, { ...PHOTO, photos: [OWN1] })
+    await db.query('update public.wines set price = 40, tried_on = current_date where id = $1', [id(111)])
+  }],
   ['a wine added since', 'used', CHANGED, async () => {
     const more: Bottle = { name: 'Fleurie', added: 4000 }
-    await wine(ACCOUNT, 114, more)
     await as(GUEST, () => wine(GUEST, 14, more))
+    await wine(ACCOUNT, 114, more)
   }],
+  ['their wine changed after the account’s row was made, under a ticket older than both', 'wine_missing', WINE_RULES.sinceChange, async () => {
+    await qaTimes()
+    await earlier(`update public.wines set purchased_at = 'Enoteca', updated_at = now() - interval '45 days' where id = $1`, [id(12)])
+  }],
+  ...([
+    ['a score', 'score', 'rating = 6, rating_enjoyment = 6'],
+    ['a value score', 'value', 'rating_value = 7'],
+    ['a buy-again score', 'again', 'rating_buy_again = 7'],
+    ['a price', 'price', 'price = 40'],
+    ['a price by the glass', 'glass', 'glass_price = 14'],
+    ['a tasting date', 'triedOn', `tried_on = '2026-11-02'`],
+    ['a later tasting', 'pours', `pours = '[{"triedOn":"2026-11-02"}]'`],
+  ] as const).map(([what, column, set]): Keep => [
+    `the account’s row, unchanged since it was added, lacks ${what} of theirs`, 'wine_missing', WINE_RULES[column],
+    () => earlier(`update public.wines set ${set} where id = $1`, [id(12)]),
+  ]),
   ['the guest is banned', 'banned', rule('banned'), change(`update auth.users set banned_until = now() + interval '30 days' where id = $1`, GUEST)],
   ['the account that took the wines is banned', 'banned', rule('banned'), change(`update auth.users set banned_until = now() + interval '30 days' where id = $1`, ACCOUNT)],
   ['one wine declined, or removed from the account since', 'wine_missing', WINE_RULES.missing, change('delete from public.wines where id = $1', id(113))],
@@ -282,10 +319,14 @@ const KEEPS: [name: string, why: string, rule: [string, string], happens: () => 
 ]
 
 /** The rules with one of them taken out. `part` may stand once only, or the wrong one could go. */
-async function without([part, instead]: [string, string], check: () => Promise<void>) {
+async function without(cuts: [string, string] | [string, string][], check: () => Promise<void>) {
   const body = SQL.slice(SQL.indexOf('create or replace function private.leftover_guest_kept'), SQL.indexOf('-- For the daily clean-scan-uploads.'))
-  assert.equal(body.split(part).length, 2, `stands once: ${part}`)
-  await db.exec(body.replace(part, () => instead))
+  let less = body
+  for (const [part, instead] of (typeof cuts[0] === 'string' ? [cuts] : cuts) as [string, string][]) {
+    assert.equal(less.split(part).length, 2, `stands once: ${part}`)
+    less = less.replace(part, () => instead)
+  }
+  await db.exec(less)
   try {
     await check()
   } finally {
@@ -309,6 +350,28 @@ for (const [name, why, part, happens] of KEEPS) {
     })
   })
 }
+
+test('kept (wine_missing): the ticket 60 days old, the account’s row 50, their change of score and price 45, the move 40', async () => {
+  await moved()
+  await qaTimes()
+  await earlier(`update public.wines set rating = 6, rating_enjoyment = 6, price = 40, updated_at = now() - interval '45 days' where id = $1`, [id(12)])
+  assert.deepEqual(await run(), KEPT('wine_missing'))
+  // Two rules hold this one: either alone is enough.
+  const either = [WINE_RULES.sinceChange, WINE_RULES.score, WINE_RULES.price]
+  await without(WINE_RULES.sinceChange, async () => assert.deepEqual(await run(), KEPT('wine_missing')))
+  await without(either.slice(1), async () => assert.deepEqual(await run(), KEPT('wine_missing')))
+  await without(either, async () => assert.deepEqual(await run(), DELETED))
+})
+
+test('scores, price and dates that are the same in both let the guest go, and so does a row the person changed afterwards', async () => {
+  const set = `set rating_value = 7, rating_buy_again = 6, price = 40.5, glass_price = 14, tried_on = '2026-11-02', pours = '[{"triedOn":"2026-12-01"}]'`
+  await moved()
+  await earlier(`update public.wines ${set} where id in ($1, $2)`, [id(12), id(112)])
+  assert.deepEqual(await run(), DELETED)
+  await moved()
+  await db.query(`update public.wines ${set} where id = $1`, [id(112)])
+  assert.deepEqual(await run(), DELETED)
+})
 
 test('kept (too_soon): handed in 29 days ago, in the list and when asked about that guest', async () => {
   await moved()

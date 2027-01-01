@@ -235,9 +235,11 @@ begin
   -- a wine over gives it a new id and changes nothing else, so the same name,
   -- producer, vintage and list aren't enough: the moment it was added has to be the
   -- same as well. And its row in the account has to be as new as the ticket, which
-  -- the guest's app asked for before the wines could be brought. Otherwise a bottle
-  -- the account had already, from the same imported file for one, would pass for one
-  -- that still waits on a phone for Pro.
+  -- the guest's app asked for before the wines could be brought, and as the last
+  -- change of the guest's wine, which is brought after that. A row that hasn't been
+  -- changed since it was added must also have the same scores, price and tasting
+  -- dates. Otherwise a bottle the account had already, from the same imported file
+  -- for one, would pass for one that still waits on a phone for Pro.
   -- The match has a rating if the guest's has one, the guest's note is in its
   -- note, and it shows a copy of each photo, stored in the account's own folder
   -- under the same file name.
@@ -255,6 +257,17 @@ begin
       and w.status = g.status
       and w.added_at = g.added_at
       and w.created_at >= move.created_at
+      and w.created_at >= greatest(g.created_at, g.updated_at)
+      -- Once the account's row is changed, a difference is the person's own edit.
+      and (w.updated_at > w.created_at or (
+        coalesce(w.rating_enjoyment, w.rating) = coalesce(g.rating_enjoyment, g.rating)
+        and coalesce(w.rating_value, 0) = coalesce(g.rating_value, 0)
+        and coalesce(w.rating_buy_again, 0) = coalesce(g.rating_buy_again, 0)
+        and round(coalesce(w.price, 0), 2) = round(coalesce(g.price, 0), 2)
+        and coalesce(w.glass_price, 0) = coalesce(g.glass_price, 0)
+        and w.tried_on is not distinct from g.tried_on
+        and w.pours = g.pours
+      ))
       and (not coalesce(g.rating_enjoyment, g.rating) > 0 or coalesce(w.rating_enjoyment, w.rating) > 0)
       and (btrim(g.notes, blank) = '' or strpos(w.notes, btrim(g.notes, blank)) > 0)
     left join lateral (
